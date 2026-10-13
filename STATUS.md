@@ -9,7 +9,7 @@ version is done.
 2. [x] Tooling: Python, protobuf, ty, Ruff, Rust, formatting; ngspice from source; gf180mcu via ciel
 3. [x] Protos and units
 4. [x] ASCII schematic parser in Rust (tests ported from retone first)
-5. [ ] PDK descriptors for sky130A and gf180mcuD
+5. [x] PDK descriptors for sky130A and gf180mcuD
 6. [ ] Netlister, ngspice runner, raw file parser
 7. [ ] Spec framework and `ledare_block`; example blocks
 8. [ ] Corners and Monte Carlo
@@ -31,6 +31,13 @@ version is done.
 * ASCII parser ported to Rust (`ic/ledare/schematic/parser`), with all of
   retone's tests ported (118 tests) plus new ones; Python wrapper
   `ic/ledare/schematic/drawing.py`; syntax reference in docs.
+* `pdk.proto` and descriptors for sky130A and gf180mcuD, tested against the
+  PDKs' files (library sections and cells exist). Python `Pdk` with device,
+  resistor and capacitor classes that enforce minimum sizes and the grid.
+* Schematic authoring API (`ic/ledare/schematic/schematic.py`): `@schematic`
+  (drawing + parts), `@generator` (code), `Netlist`, `Block` (hierarchy),
+  `testbench()`; ideal parts for testbenches in `parts.py`. Modules are named
+  `<generator>_<content hash>`.
 
 ## In progress
 

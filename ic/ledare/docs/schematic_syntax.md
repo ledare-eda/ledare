@@ -41,6 +41,10 @@ ends next to a name, in any of the eight directions, connects to the element.
 net cannot have two different names. Net names are letters and digits. A
 block's ports are labeled nets.
 
+Brackets are junctions, so labels must not touch each other: write
+`[a] [b]`, not `[a][b]`, which would connect the two nets (an error, since a net
+cannot have two names).
+
 Nets without a label get a name from the alphabetically first pin on them, for
 example `MP.d`.
 

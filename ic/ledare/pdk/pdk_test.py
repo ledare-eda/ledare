@@ -1,0 +1,125 @@
+"""Checks the PDK descriptors against the PDKs' actual files."""
+
+from __future__ import annotations
+
+import re
+import unittest
+
+from ic.ledare import units
+from ic.ledare.pdk import pdk
+from ic.ledare.proto import pdk_pb2
+
+_PDKS = ("sky130A", "gf180mcuD")
+
+
+class DescriptorTest(unittest.TestCase):
+    def test_lists_are_sorted(self) -> None:
+        for name in _PDKS:
+            descriptor = pdk.load(name).descriptor
+            for field in (
+                [c.name for c in descriptor.device_classes],
+                [c.name for c in descriptor.resistor_classes],
+                [c.name for c in descriptor.capacitor_classes],
+                [c.name for c in descriptor.simulation.corners],
+            ):
+                with self.subTest(pdk=name, field=field):
+                    self.assertEqual(field, sorted(field))
+
+    def test_every_pdk_has_the_standard_corners_and_core_devices(self) -> None:
+        for name in _PDKS:
+            loaded = pdk.load(name)
+            corners = [c.name for c in loaded.descriptor.simulation.corners]
+            self.assertEqual(corners, ["ff", "fs", "sf", "ss", "tt"])
+            loaded.device_class("core")
+
+    def test_library_sections_exist(self) -> None:
+        for name in _PDKS:
+            loaded = pdk.load(name)
+            root = pdk.root(loaded)
+            simulation = loaded.descriptor.simulation
+            sections: list[pdk_pb2.LibSection] = list(simulation.always)
+            for corner in simulation.corners:
+                sections.extend(corner.libs)
+            for section in sections:
+                with self.subTest(pdk=name, file=section.file, section=section.section):
+                    text = (root / section.file).read_text(errors="replace")
+                    self.assertRegex(
+                        text,
+                        re.compile(rf"^\.lib\s+{section.section}\s*$", re.MULTILINE),
+                    )
+            for include in simulation.includes:
+                self.assertTrue((root / include).is_file(), include)
+
+    def test_cells_exist_in_the_models(self) -> None:
+        for name in _PDKS:
+            loaded = pdk.load(name)
+            root = pdk.root(loaded)
+            descriptor = loaded.descriptor
+            model_text = "\n".join(
+                path.read_text(errors="replace").lower()
+                for directory in (
+                    root / name / "libs.tech" / "ngspice",
+                    root / name / "libs.ref",
+                )
+                if directory.exists()
+                for path in directory.rglob("*.spice")
+            ) + "\n".join(
+                path.read_text(errors="replace").lower()
+                for path in (root / name / "libs.tech" / "ngspice").glob("*.ngspice")
+            )
+            cells = [c.nmos.cell for c in descriptor.device_classes]
+            cells += [c.pmos.cell for c in descriptor.device_classes]
+            cells += [c.cell for c in descriptor.resistor_classes]
+            cells += [c.cell for c in descriptor.capacitor_classes]
+            for cell in cells:
+                with self.subTest(pdk=name, cell=cell):
+                    pattern = rf"(\.subckt|\.model)\s+{re.escape(cell.lower())}[\s.]"
+                    self.assertRegex(model_text, pattern)
+
+    def test_verification_files_exist(self) -> None:
+        for name in _PDKS:
+            loaded = pdk.load(name)
+            root = pdk.root(loaded)
+            verification = loaded.descriptor.verification
+            self.assertTrue((root / verification.magicrc).is_file())
+            self.assertTrue((root / verification.netgen_setup).is_file())
+
+
+class LookupTest(unittest.TestCase):
+    def test_unknown_class_lists_alternatives(self) -> None:
+        with self.assertRaisesRegex(pdk.PdkError, "has: core, thick_oxide"):
+            pdk.load("sky130A").device_class("lvt")
+
+    def test_mosfet_from_device_class(self) -> None:
+        core = pdk.load("sky130A").device_class("core")
+        mosfet = core.nmos(w=units.um(2.0), l=150, fingers=2)
+        self.assertEqual(mosfet.cell, "sky130_fd_pr__nfet_01v8")
+        self.assertEqual(mosfet.finger_width_nm, 1000)
+        self.assertEqual(mosfet.fingers, 2)
+        self.assertEqual(core.nominal_supply, 1.8)
+
+    def test_mosfet_rules(self) -> None:
+        core = pdk.load("gf180mcuD").device_class("core")
+        with self.assertRaisesRegex(pdk.PdkError, "below the minimum 280 nm"):
+            core.pmos(w=1000, l=150)
+        with self.assertRaisesRegex(pdk.PdkError, "not on the 5 nm grid"):
+            core.pmos(w=1001, l=280)
+        with self.assertRaisesRegex(pdk.PdkError, "cannot be split into 3 fingers"):
+            core.pmos(w=1000, l=280, fingers=3)
+
+    def test_passives(self) -> None:
+        sky130 = pdk.load("sky130A")
+        resistor = sky130.resistor_class("poly_high").resistor(l=units.um(10))
+        self.assertEqual(resistor.width_nm, 350)
+        capacitor = sky130.capacitor_class("mim").capacitor(w=5000, l=5000)
+        self.assertEqual(capacitor.cell, "sky130_fd_pr__cap_mim_m3_1")
+
+    def test_grid(self) -> None:
+        sky130 = pdk.load("sky130A")
+        sky130.check_on_grid("width", 420)
+        with self.assertRaises(pdk.PdkError):
+            sky130.check_on_grid("width", 421)
+
+
+if __name__ == "__main__":
+    unittest.main()

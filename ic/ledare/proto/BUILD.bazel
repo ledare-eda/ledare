@@ -32,3 +32,14 @@ py_proto_library(
     name = "drawing_py_pb2",
     deps = [":drawing_proto"],
 )
+
+proto_library(
+    name = "pdk_proto",
+    srcs = ["pdk.proto"],
+    deps = [":units_proto"],
+)
+
+py_proto_library(
+    name = "pdk_py_pb2",
+    deps = [":pdk_proto"],
+)

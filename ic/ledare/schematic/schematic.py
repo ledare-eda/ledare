@@ -1,0 +1,326 @@
+"""Building circuits: blocks, netlists, drawings and schematic generators.
+
+A schematic generator is a pure function from a block's parameters (a proto
+message) and a PDK to a `Block`. Most generators are written with the
+`@schematic` decorator: an ASCII drawing for the topology, and a function that
+returns the parts placed in it. Structure that follows from parameters, such as
+arrays, is written with `@generator` and a `Netlist` instead.
+"""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass, field
+from typing import Generic, TypeVar
+
+from google.protobuf.message import Message
+
+from ic.ledare.circuit import canonical, validate
+from ic.ledare.pdk.pdk import Pdk
+from ic.ledare.proto import circuit_pb2
+from ic.ledare.schematic import drawing as drawing_parser
+from ic.ledare.schematic.parts import DevicePart, Part
+
+Direction = circuit_pb2.Port.Direction
+Role = circuit_pb2.Port.Role
+
+_NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+
+
+class SchematicError(ValueError):
+    """A schematic is malformed: unknown parts, unconnected pins, ..."""
+
+
+@dataclass(frozen=True)
+class PortSpec:
+    name: str
+    direction: Direction = circuit_pb2.Port.INOUT
+    role: Role = circuit_pb2.Port.SIGNAL
+
+    def proto(self) -> circuit_pb2.Port:
+        return circuit_pb2.Port(
+            name=self.name, direction=self.direction, role=self.role
+        )
+
+
+def inp(name: str) -> PortSpec:
+    """An input signal port."""
+    return PortSpec(name, circuit_pb2.Port.INPUT, circuit_pb2.Port.SIGNAL)
+
+
+def out(name: str) -> PortSpec:
+    """An output signal port."""
+    return PortSpec(name, circuit_pb2.Port.OUTPUT, circuit_pb2.Port.SIGNAL)
+
+
+def inout(name: str) -> PortSpec:
+    """A bidirectional signal port."""
+    return PortSpec(name, circuit_pb2.Port.INOUT, circuit_pb2.Port.SIGNAL)
+
+
+def supply(name: str) -> PortSpec:
+    return PortSpec(name, circuit_pb2.Port.INOUT, circuit_pb2.Port.SUPPLY)
+
+
+def ground(name: str) -> PortSpec:
+    return PortSpec(name, circuit_pb2.Port.INOUT, circuit_pb2.Port.GROUND)
+
+
+def bias(name: str) -> PortSpec:
+    return PortSpec(name, circuit_pb2.Port.INPUT, circuit_pb2.Port.BIAS)
+
+
+def clock(name: str) -> PortSpec:
+    return PortSpec(name, circuit_pb2.Port.INPUT, circuit_pb2.Port.CLOCK)
+
+
+@dataclass(frozen=True)
+class Block(Part):
+    """A module, together with every module it instantiates.
+
+    Placing a block in a schematic instantiates its module.
+    """
+
+    package: circuit_pb2.Package
+
+    @property
+    def name(self) -> str:
+        return self.package.top
+
+    @property
+    def module(self) -> circuit_pb2.Module:
+        return next(m for m in self.package.modules if m.name == self.package.top)
+
+    @property
+    def pins(self) -> tuple[str, ...]:
+        return tuple(port.name for port in self.module.ports)
+
+    @property
+    def ideal(self) -> bool:
+        return self.module.kind != circuit_pb2.Module.MANUFACTURABLE
+
+
+@dataclass
+class Netlist:
+    """A module under construction: parts connected to named nets."""
+
+    kind: circuit_pb2.Module.Kind = circuit_pb2.Module.MANUFACTURABLE
+    _nets: set[str] = field(default_factory=set)
+    _devices: list[circuit_pb2.Device] = field(default_factory=list)
+    _instances: list[circuit_pb2.Instance] = field(default_factory=list)
+    _modules: dict[str, circuit_pb2.Module] = field(default_factory=dict)
+    _constraints: list[circuit_pb2.Constraint] = field(default_factory=list)
+    _names: set[str] = field(default_factory=set)
+
+    def net(self, name: str) -> str:
+        """Declares a net, for example one that is only a port. Returns `name`."""
+        self._nets.add(name)
+        return name
+
+    def add(self, name: str, part: Part, **nets: str) -> None:
+        """Places `part` as `name`, with each pin connected to a net."""
+        self.place(name, part, nets)
+
+    def place(self, name: str, part: Part, nets: Mapping[str, str]) -> None:
+        """Like `add`, with the connections as a mapping from pin to net."""
+        if not _NAME.match(name):
+            raise SchematicError(f"invalid part name {name!r}")
+        if name in self._names:
+            raise SchematicError(f"part {name} is placed more than once")
+        unknown = sorted(set(nets) - set(part.pins))
+        if unknown:
+            raise SchematicError(
+                f"part {name} has no pin {', '.join(unknown)} "
+                f"(its pins are {', '.join(part.pins)})"
+            )
+        unconnected = [pin for pin in part.pins if not nets.get(pin)]
+        if unconnected:
+            raise SchematicError(
+                f"pin {', '.join(unconnected)} of part {name} is not connected"
+            )
+        if part.ideal and self.kind == circuit_pb2.Module.MANUFACTURABLE:
+            raise SchematicError(
+                f"part {name} is ideal (a testbench element) but this is a "
+                "manufacturable block"
+            )
+        self._names.add(name)
+        self._nets.update(nets.values())
+        if isinstance(part, DevicePart):
+            self._devices.append(part.device(name, nets))
+        elif isinstance(part, Block):
+            self._add_instance(name, part, nets)
+        else:
+            raise SchematicError(f"cannot place {type(part).__name__} {name}")
+
+    def _add_instance(self, name: str, block: Block, nets: Mapping[str, str]) -> None:
+        for module in block.package.modules:
+            existing = self._modules.get(module.name)
+            if existing is not None and existing != module:
+                raise SchematicError(f"two different modules are named {module.name}")
+            self._modules[module.name] = module
+        instance = circuit_pb2.Instance(name=name, module=block.name)
+        for pin in block.pins:
+            instance.connections.add(port=pin, net=nets[pin])
+        self._instances.append(instance)
+
+    def match(self, *members: str) -> None:
+        """Declares that parts must be matched, e.g. a differential pair."""
+        self._constraints.append(
+            circuit_pb2.Constraint(match=circuit_pb2.MatchGroup(members=members))
+        )
+
+    def symmetric(self, a: str, b: str) -> None:
+        """Declares that two parts are to be placed symmetrically."""
+        self._constraints.append(
+            circuit_pb2.Constraint(symmetry=circuit_pb2.SymmetryPair(a=a, b=b))
+        )
+
+    def build(self, base_name: str, ports: Sequence[PortSpec]) -> Block:
+        """Finishes the module.
+
+        The module is named `base_name` followed by a hash of its content, so
+        that modules with different contents never share a name.
+        """
+        missing = [port.name for port in ports if port.name not in self._nets]
+        if missing:
+            raise SchematicError(
+                f"port {', '.join(missing)} of {base_name} is not connected to "
+                "anything (in a drawing, label the net)"
+            )
+        module = circuit_pb2.Module(
+            kind=self.kind,
+            ports=[port.proto() for port in ports],
+            netlist=circuit_pb2.Netlist(
+                nets=sorted(self._nets),
+                instances=self._instances,
+                devices=self._devices,
+                constraints=self._constraints,
+            ),
+        )
+        package = circuit_pb2.Package(top="", modules=[*self._modules.values(), module])
+        digest = canonical.module_hash(package, "")
+        module_name = f"{base_name}_{digest[:12]}"
+        for candidate in package.modules:
+            if candidate.name == "":
+                candidate.name = module_name
+        package.top = module_name
+        package = canonical.canonicalize(package)
+        validate.validate(package)
+        return Block(package)
+
+
+def draw(
+    text: str,
+    parts: Mapping[str, Part],
+    kind: circuit_pb2.Module.Kind = circuit_pb2.Module.MANUFACTURABLE,
+) -> Netlist:
+    """Places `parts` (by element name) as connected in the drawing `text`."""
+    connectivity = drawing_parser.parse(
+        text, {name: part.pins for name, part in parts.items()}
+    )
+    drawn = {element.name: element for element in connectivity.elements}
+    missing = sorted(set(parts) - set(drawn))
+    if missing:
+        raise SchematicError(f"part {', '.join(missing)} is not in the drawing")
+    extra = sorted(set(drawn) - set(parts))
+    if extra:
+        raise SchematicError(f"element {', '.join(extra)} in the drawing has no part")
+    netlist = Netlist(kind=kind)
+    for label in connectivity.labeled_nets:
+        netlist.net(label)
+    for name in sorted(parts):
+        element = drawn[name]
+        unconnected = [pin.pin for pin in element.pins if not pin.net]
+        if unconnected:
+            raise SchematicError(
+                f"line {element.line}, column {element.column}: pin "
+                f"{', '.join(unconnected)} of {name} is not connected"
+            )
+        netlist.place(name, parts[name], {pin.pin: pin.net for pin in element.pins})
+    return netlist
+
+
+P = TypeVar("P", bound=Message)
+
+
+def _function_name(function: object) -> str:
+    name = getattr(function, "__name__", None)
+    if not isinstance(name, str):
+        raise TypeError(f"{function!r} has no name")
+    return name
+
+
+class Generator(Generic[P]):
+    """A schematic generator: a function from parameters and a PDK to a Block.
+
+    Generators are pure, so results are cached by parameters and PDK.
+    """
+
+    def __init__(self, name: str, build: Callable[[P, Pdk], Block]) -> None:
+        self.name = name
+        self._build = build
+        self._cache: dict[tuple[str, bytes, str], Block] = {}
+
+    def __call__(self, params: P, pdk: Pdk) -> Block:
+        key = (
+            f"{type(params).__module__}.{type(params).__qualname__}",
+            params.SerializeToString(deterministic=True),
+            pdk.name,
+        )
+        block = self._cache.get(key)
+        if block is None:
+            block = self._build(params, pdk)
+            self._cache[key] = block
+        return block
+
+
+def schematic(
+    *, ports: Sequence[PortSpec], drawing: str
+) -> Callable[[Callable[[P, Pdk], Mapping[str, Part]]], Generator[P]]:
+    """Declares a schematic generator drawn as ASCII art.
+
+    The decorated function returns the parts placed in the drawing, by element
+    name. The ports are labeled nets in the drawing.
+    """
+
+    def decorator(function: Callable[[P, Pdk], Mapping[str, Part]]) -> Generator[P]:
+        name = _function_name(function)
+
+        def build(params: P, pdk: Pdk) -> Block:
+            return draw(drawing, function(params, pdk)).build(name, ports)
+
+        return Generator(name, build)
+
+    return decorator
+
+
+def generator(
+    *, ports: Sequence[PortSpec]
+) -> Callable[[Callable[[P, Pdk, Netlist], None]], Generator[P]]:
+    """Declares a schematic generator written as code.
+
+    The decorated function adds parts to the Netlist it is given.
+    """
+
+    def decorator(function: Callable[[P, Pdk, Netlist], None]) -> Generator[P]:
+        name = _function_name(function)
+
+        def build(params: P, pdk: Pdk) -> Block:
+            netlist = Netlist()
+            function(params, pdk, netlist)
+            return netlist.build(name, ports)
+
+        return Generator(name, build)
+
+    return decorator
+
+
+GROUND = "gnd"
+
+
+def testbench(drawing: str, parts: Mapping[str, Part]) -> Block:
+    """A testbench drawn as ASCII art. The net labeled [gnd] is ground."""
+    return draw(drawing, parts, circuit_pb2.Module.TESTBENCH).build(
+        "testbench", [ground(GROUND)]
+    )

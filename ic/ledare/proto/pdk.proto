@@ -1,0 +1,135 @@
+// Describes a PDK to Ledare: its device classes, rules, simulation setup and
+// verification files. One textproto per PDK variant, in ic/ledare/pdk/.
+//
+// Blocks ask for devices by class (e.g. "core") rather than by cell name, so
+// that the framework never assumes a particular PDK.
+
+syntax = "proto3";
+
+package ledare;
+
+import "ic/ledare/proto/units.proto";
+
+message Pdk {
+  // Variant name, e.g. "sky130A".
+  string name = 1;
+  // Family, e.g. "sky130". Also the name of the Bazel repository holding the
+  // PDK's files.
+  string family = 2;
+
+  // Manufacturing grid. Device geometry must be a multiple of it.
+  int64 grid_nm = 3;
+
+  // Sorted by name.
+  repeated DeviceClass device_classes = 4;
+  repeated ResistorClass resistor_classes = 5;
+  repeated CapacitorClass capacitor_classes = 6;
+
+  Simulation simulation = 7;
+  Verification verification = 8;
+}
+
+// MOSFETs that share an oxide and a voltage rating, e.g. "core" (1.8 V on
+// SKY130, 3.3 V on GF180MCU) or "thick_oxide".
+message DeviceClass {
+  string name = 1;
+  string description = 2;
+  // The supply voltage the devices are rated for.
+  Voltage nominal_supply = 3;
+
+  MosfetCell nmos = 4;
+  MosfetCell pmos = 5;
+}
+
+message MosfetCell {
+  string cell = 1;
+  int64 min_length_nm = 2;
+  int64 min_finger_width_nm = 3;
+  // 0 means no limit.
+  int64 max_finger_width_nm = 4;
+}
+
+// A kind of PDK resistor, e.g. "poly_high".
+message ResistorClass {
+  string name = 1;
+  string description = 2;
+  string cell = 3;
+  // Approximate sheet resistance at the typical corner.
+  Resistance sheet_resistance = 4;
+  int64 min_width_nm = 5;
+  int64 min_length_nm = 6;
+  // If nonzero, the only allowed width.
+  int64 fixed_width_nm = 7;
+  SpiceGeometry spice = 8;
+}
+
+// A kind of PDK capacitor, e.g. "mim".
+message CapacitorClass {
+  string name = 1;
+  string description = 2;
+  string cell = 3;
+  // Approximate capacitance per area, in fF/um^2, at the typical corner.
+  double density_ff_per_um2 = 4;
+  int64 min_width_nm = 5;
+  int64 min_length_nm = 6;
+  SpiceGeometry spice = 7;
+}
+
+// Names of a cell's SPICE parameters for geometry, which differ between PDKs.
+message SpiceGeometry {
+  string width = 1;
+  string length = 2;
+  string multiplier = 3;
+}
+
+message Simulation {
+  enum MosfetForm {
+    MOSFET_FORM_UNSPECIFIED = 0;
+    // Cells are subcircuits, instantiated as X devices (SKY130).
+    SUBCIRCUIT = 1;
+    // Cells are (binned) models, instantiated as M devices (GF180MCU).
+    MODEL = 2;
+  }
+  MosfetForm mosfet_form = 1;
+
+  // The unit of geometry in netlists, in meters: 1e-6 when the models set
+  // ".option scale=1u" (SKY130), 1 when they expect meters (GF180MCU).
+  double length_unit_m = 2;
+
+  // Files to .include before the libraries, relative to the PDK root.
+  repeated string includes = 3;
+  // Library sections loaded at every corner.
+  repeated LibSection always = 4;
+  // Sorted by name. Corner names are the same for every PDK: "tt", "ff",
+  // "ss", "fs" and "sf" (NMOS first).
+  repeated Corner corners = 5;
+
+  // Parameters that turn on Monte Carlo variation.
+  repeated Param mismatch_params = 6;
+  repeated Param process_params = 7;
+
+  // The temperature the models are nominally characterized at.
+  Temperature nominal_temperature = 8;
+}
+
+message LibSection {
+  // Relative to the PDK root.
+  string file = 1;
+  string section = 2;
+}
+
+message Corner {
+  string name = 1;
+  repeated LibSection libs = 2;
+}
+
+message Param {
+  string name = 1;
+  string value = 2;
+}
+
+message Verification {
+  // Relative to the PDK root.
+  string magicrc = 1;
+  string netgen_setup = 2;
+}

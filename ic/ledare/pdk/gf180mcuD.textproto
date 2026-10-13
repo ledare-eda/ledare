@@ -1,0 +1,105 @@
+# proto-file: ic/ledare/proto/pdk.proto
+# proto-message: ledare.Pdk
+#
+# gf180mcuD: five metal layers, MIM option B.
+
+name: "gf180mcuD"
+family: "gf180mcu"
+grid_nm: 5
+
+device_classes {
+  name: "core"
+  description: "3.3 V devices"
+  nominal_supply { volts: 3.3 }
+  nmos {
+    cell: "nfet_03v3"
+    min_length_nm: 280
+    min_finger_width_nm: 220
+  }
+  pmos {
+    cell: "pfet_03v3"
+    min_length_nm: 280
+    min_finger_width_nm: 220
+  }
+}
+device_classes {
+  name: "thick_oxide"
+  description: "6 V devices, normally used at 5 V"
+  nominal_supply { volts: 5.0 }
+  nmos {
+    cell: "nfet_06v0"
+    min_length_nm: 700
+    min_finger_width_nm: 300
+  }
+  pmos {
+    cell: "pfet_06v0"
+    min_length_nm: 500
+    min_finger_width_nm: 300
+  }
+}
+
+resistor_classes {
+  name: "poly_high"
+  description: "1 kOhm/sq high-resistance p+ poly resistor (3.3 V area)"
+  cell: "ppolyf_u_1k"
+  sheet_resistance { ohms: 1000 }
+  min_width_nm: 1000
+  min_length_nm: 1000
+  spice { width: "r_width" length: "r_length" multiplier: "par" }
+}
+
+capacitor_classes {
+  name: "mim"
+  description: "2 fF/um^2 MIM capacitor (option B)"
+  cell: "cap_mim_2f0ff"
+  density_ff_per_um2: 2.0
+  min_width_nm: 5000
+  min_length_nm: 5000
+  spice { width: "c_width" length: "c_length" multiplier: "par" }
+}
+
+simulation {
+  mosfet_form: MODEL
+  length_unit_m: 1
+  includes: "gf180mcuD/libs.tech/ngspice/design.ngspice"
+  always { file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice" section: "res" }
+  always { file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice" section: "cap_mim" }
+  corners {
+    name: "ff"
+    libs { file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice" section: "ff" }
+    libs { file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice" section: "res_ff" }
+    libs { file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice" section: "mimcap_ff" }
+  }
+  corners {
+    name: "fs"
+    libs { file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice" section: "fs" }
+    libs { file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice" section: "res_typical" }
+    libs { file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice" section: "mimcap_typical" }
+  }
+  corners {
+    name: "sf"
+    libs { file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice" section: "sf" }
+    libs { file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice" section: "res_typical" }
+    libs { file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice" section: "mimcap_typical" }
+  }
+  corners {
+    name: "ss"
+    libs { file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice" section: "ss" }
+    libs { file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice" section: "res_ss" }
+    libs { file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice" section: "mimcap_ss" }
+  }
+  corners {
+    name: "tt"
+    libs { file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice" section: "typical" }
+    libs { file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice" section: "res_typical" }
+    libs { file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice" section: "mimcap_typical" }
+  }
+  mismatch_params { name: "sw_stat_mismatch" value: "1" }
+  process_params { name: "sw_stat_global" value: "1" }
+  nominal_temperature { celsius: 25 }
+}
+
+verification {
+  magicrc: "gf180mcuD/libs.tech/magic/gf180mcuD.magicrc"
+  netgen_setup: "gf180mcuD/libs.tech/netgen/gf180mcuD_setup.tcl"
+}

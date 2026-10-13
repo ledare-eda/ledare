@@ -1,0 +1,91 @@
+# proto-file: ic/ledare/proto/pdk.proto
+# proto-message: ledare.Pdk
+
+name: "sky130A"
+family: "sky130"
+grid_nm: 5
+
+device_classes {
+  name: "core"
+  description: "1.8 V core devices"
+  nominal_supply { volts: 1.8 }
+  nmos {
+    cell: "sky130_fd_pr__nfet_01v8"
+    min_length_nm: 150
+    min_finger_width_nm: 420
+  }
+  pmos {
+    cell: "sky130_fd_pr__pfet_01v8"
+    min_length_nm: 150
+    min_finger_width_nm: 420
+  }
+}
+device_classes {
+  name: "thick_oxide"
+  description: "5 V devices (g5v0d10v5)"
+  nominal_supply { volts: 5.0 }
+  nmos {
+    cell: "sky130_fd_pr__nfet_g5v0d10v5"
+    min_length_nm: 500
+    min_finger_width_nm: 420
+  }
+  pmos {
+    cell: "sky130_fd_pr__pfet_g5v0d10v5"
+    min_length_nm: 500
+    min_finger_width_nm: 420
+  }
+}
+
+resistor_classes {
+  name: "poly_high"
+  description: "High-resistance p+ poly resistor, 0.35 um wide"
+  cell: "sky130_fd_pr__res_high_po_0p35"
+  sheet_resistance { ohms: 320 }
+  min_width_nm: 350
+  min_length_nm: 500
+  fixed_width_nm: 350
+  spice { width: "w" length: "l" multiplier: "mult" }
+}
+
+capacitor_classes {
+  name: "mim"
+  description: "MIM capacitor between metal 3 and the cap metal"
+  cell: "sky130_fd_pr__cap_mim_m3_1"
+  density_ff_per_um2: 2.0
+  min_width_nm: 2000
+  min_length_nm: 2000
+  spice { width: "w" length: "l" multiplier: "mf" }
+}
+
+simulation {
+  mosfet_form: SUBCIRCUIT
+  length_unit_m: 1e-6
+  corners {
+    name: "ff"
+    libs { file: "sky130A/libs.tech/ngspice/sky130.lib.spice" section: "ff" }
+  }
+  corners {
+    name: "fs"
+    libs { file: "sky130A/libs.tech/ngspice/sky130.lib.spice" section: "fs" }
+  }
+  corners {
+    name: "sf"
+    libs { file: "sky130A/libs.tech/ngspice/sky130.lib.spice" section: "sf" }
+  }
+  corners {
+    name: "ss"
+    libs { file: "sky130A/libs.tech/ngspice/sky130.lib.spice" section: "ss" }
+  }
+  corners {
+    name: "tt"
+    libs { file: "sky130A/libs.tech/ngspice/sky130.lib.spice" section: "tt" }
+  }
+  mismatch_params { name: "mc_mm_switch" value: "1" }
+  process_params { name: "mc_pr_switch" value: "1" }
+  nominal_temperature { celsius: 27 }
+}
+
+verification {
+  magicrc: "sky130A/libs.tech/magic/sky130A.magicrc"
+  netgen_setup: "sky130A/libs.tech/netgen/sky130A_setup.tcl"
+}

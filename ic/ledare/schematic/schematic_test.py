@@ -1,0 +1,161 @@
+"""Tests for schematic generators, netlists and testbenches."""
+
+from __future__ import annotations
+
+import unittest
+
+from ic.ledare import units
+from ic.ledare.circuit import devices
+from ic.ledare.pdk import pdk as pdk_lib
+from ic.ledare.pdk.pdk import Pdk
+from ic.ledare.proto import circuit_pb2, units_pb2
+from ic.ledare.schematic import parts
+from ic.ledare.schematic.parts import Part
+from ic.ledare.schematic.schematic import (
+    Netlist,
+    SchematicError,
+    draw,
+    generator,
+    ground,
+    inp,
+    out,
+    schematic,
+    supply,
+    testbench,
+)
+
+_INVERTER = """
+               [vdd]
+                |
+                s
+          *---gMPb---[vdd]
+          |     d
+   [a]----*     *----[y]
+          |     d
+          *---gMNb---[vss]
+                s
+                |
+               [vss]
+"""
+
+_PORTS = [inp("a"), out("y"), supply("vdd"), ground("vss")]
+
+
+@schematic(ports=_PORTS, drawing=_INVERTER)
+def inverter(p: units_pb2.Length, pdk: Pdk) -> dict[str, Part]:
+    # A Length stands in for a block's parameter message here.
+    core = pdk.device_class("core")
+    length = units.length_nm(p)
+    return {
+        "MP": core.pmos(w=3 * core.min_width_nm, l=length),
+        "MN": core.nmos(w=core.min_width_nm, l=length),
+    }
+
+
+def _device(block_module: circuit_pb2.Module, name: str) -> circuit_pb2.Device:
+    return next(d for d in block_module.netlist.devices if d.name == name)
+
+
+class SchematicTest(unittest.TestCase):
+    def test_inverter_on_both_pdks(self) -> None:
+        for name, nmos_cell, length in (
+            ("sky130A", "sky130_fd_pr__nfet_01v8", 150),
+            ("gf180mcuD", "nfet_03v3", 280),
+        ):
+            with self.subTest(pdk=name):
+                block = inverter(units.nm(length), pdk_lib.load(name))
+                module = block.module
+                self.assertEqual(block.pins, ("a", "y", "vdd", "vss"))
+                self.assertTrue(block.name.startswith("inverter_"))
+                mn = _device(module, "MN")
+                self.assertEqual(mn.mosfet.cell, nmos_cell)
+                self.assertEqual(
+                    devices.terminals(mn),
+                    [("d", "y"), ("g", "a"), ("s", "vss"), ("b", "vss")],
+                )
+                self.assertEqual(sorted(module.netlist.nets), ["a", "vdd", "vss", "y"])
+
+    def test_different_parameters_give_different_modules(self) -> None:
+        sky130 = pdk_lib.load("sky130A")
+        short = inverter(units.nm(150), sky130)
+        long = inverter(units.nm(300), sky130)
+        self.assertNotEqual(short.name, long.name)
+        self.assertIs(inverter(units.nm(150), sky130), short)
+
+    def test_hierarchy(self) -> None:
+        sky130 = pdk_lib.load("sky130A")
+        stage = inverter(units.nm(150), sky130)
+
+        @generator(ports=[inp("a"), out("y"), supply("vdd"), ground("vss")])
+        def buffer(p: units_pb2.Length, pdk: Pdk, netlist: Netlist) -> None:
+            netlist.add("X1", stage, a="a", y="mid", vdd="vdd", vss="vss")
+            netlist.add("X2", stage, a="mid", y="y", vdd="vdd", vss="vss")
+
+        block = buffer(units.nm(0), sky130)
+        self.assertEqual(
+            sorted(m.name for m in block.package.modules),
+            sorted([block.name, stage.name]),
+        )
+        instances = block.module.netlist.instances
+        self.assertEqual([i.module for i in instances], [stage.name, stage.name])
+
+    def test_testbench(self) -> None:
+        dut = inverter(units.nm(150), pdk_lib.load("sky130A"))
+        bench = testbench(
+            """
+     *-pVDDn-*       *-pVINn-*
+     |       |       |       |
+   [vdd]   [gnd]   [in]    [gnd]
+
+   DUT(a   y   vdd   vss)
+       |   |    |     |
+     [in] [out] [vdd] [gnd]
+""",
+            {"DUT": dut, "VDD": parts.vsource(1.8), "VIN": parts.vsource(0, ac=1)},
+        )
+        self.assertEqual(bench.module.kind, circuit_pb2.Module.TESTBENCH)
+        self.assertEqual(bench.pins, ("gnd",))
+        instance = bench.module.netlist.instances[0]
+        self.assertEqual(
+            [(c.port, c.net) for c in instance.connections],
+            [("a", "in"), ("vdd", "vdd"), ("vss", "gnd"), ("y", "out")],
+        )
+
+
+class ErrorTest(unittest.TestCase):
+    def test_part_missing_from_drawing(self) -> None:
+        with self.assertRaisesRegex(SchematicError, "part R2 is not in the drawing"):
+            draw("[a]-R1-[b]", {"R1": parts.resistor(1), "R2": parts.resistor(1)})
+
+    def test_element_without_part(self) -> None:
+        with self.assertRaisesRegex(
+            SchematicError, "element R2 in the drawing has no part"
+        ):
+            draw("[a]-R1-R2-[b]", {"R1": parts.resistor(1)})
+
+    def test_unconnected_pin(self) -> None:
+        core = pdk_lib.load("sky130A").device_class("core")
+        with self.assertRaisesRegex(
+            SchematicError, "pin d, s, b of MN is not connected"
+        ):
+            draw("[a]---gMN", {"MN": core.nmos(w=420, l=150)})
+
+    def test_ideal_part_in_manufacturable_block(self) -> None:
+        with self.assertRaisesRegex(SchematicError, "R1 is ideal"):
+            draw("[a]-R1-[b]", {"R1": parts.resistor(1)})
+
+    def test_port_not_in_drawing(self) -> None:
+        netlist = draw(
+            "[a]-R1-[b]", {"R1": parts.resistor(1)}, circuit_pb2.Module.TESTBENCH
+        )
+        with self.assertRaisesRegex(SchematicError, "port c of x is not connected"):
+            netlist.build("x", [inp("a"), inp("c")])
+
+    def test_unknown_pin(self) -> None:
+        netlist = Netlist(kind=circuit_pb2.Module.TESTBENCH)
+        with self.assertRaisesRegex(SchematicError, "has no pin q"):
+            netlist.add("R1", parts.resistor(1), a="x", b="y", q="z")
+
+
+if __name__ == "__main__":
+    unittest.main()

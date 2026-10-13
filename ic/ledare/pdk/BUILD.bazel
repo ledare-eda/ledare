@@ -1,0 +1,53 @@
+load("@rules_python//python:py_library.bzl", "py_library")
+load("@rules_python//python:py_test.bzl", "py_test")
+
+package(default_visibility = ["//visibility:public"])
+
+py_library(
+    name = "pdk",
+    srcs = ["pdk.py"],
+    deps = [
+        "//ic/ledare:units",
+        "//ic/ledare/proto:circuit_py_pb2",
+        "//ic/ledare/proto:pdk_py_pb2",
+        "//ic/ledare/proto:units_py_pb2",
+        "//ic/ledare/schematic:parts",
+        "//tools/python:protobuf",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+# One target per PDK variant, with its descriptor and files. Blocks and tests
+# depend on the PDKs they use.
+py_library(
+    name = "sky130A",
+    data = [
+        "sky130A.textproto",
+        "@sky130//:PDK_ROOT",
+        "@sky130//:sky130A",
+    ],
+    deps = [":pdk"],
+)
+
+py_library(
+    name = "gf180mcuD",
+    data = [
+        "gf180mcuD.textproto",
+        "@gf180mcu//:PDK_ROOT",
+        "@gf180mcu//:gf180mcuD",
+    ],
+    deps = [":pdk"],
+)
+
+py_test(
+    name = "pdk_test",
+    size = "small",
+    srcs = ["pdk_test.py"],
+    deps = [
+        ":gf180mcuD",
+        ":pdk",
+        ":sky130A",
+        "//ic/ledare:units",
+        "//ic/ledare/proto:pdk_py_pb2",
+    ],
+)

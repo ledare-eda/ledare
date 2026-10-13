@@ -1,0 +1,235 @@
+"""PDK descriptors (ic/ledare/proto/pdk.proto) and access to PDK files.
+
+Block code uses `Pdk` to get devices by class. Only the framework's simulation
+and verification code uses `root`, which locates the PDK's files.
+"""
+
+from __future__ import annotations
+
+import functools
+from dataclasses import dataclass
+from pathlib import Path
+
+from google.protobuf import text_format
+from python.runfiles import runfiles
+
+from ic.ledare import units
+from ic.ledare.proto import circuit_pb2, pdk_pb2, units_pb2
+from ic.ledare.schematic import parts
+
+# A length: a Length message, or an integer number of nanometers.
+LengthLike = units_pb2.Length | int
+
+
+def _nm(value: LengthLike) -> int:
+    return value if isinstance(value, int) else units.length_nm(value)
+
+
+class PdkError(ValueError):
+    """A request the PDK cannot satisfy, e.g. a device below minimum size."""
+
+
+@dataclass(frozen=True)
+class Pdk:
+    """A PDK variant, as seen by block code."""
+
+    descriptor: pdk_pb2.Pdk
+
+    @property
+    def name(self) -> str:
+        return self.descriptor.name
+
+    @property
+    def grid_nm(self) -> int:
+        return self.descriptor.grid_nm
+
+    def device_class(self, name: str) -> DeviceClass:
+        """MOSFETs of a class, e.g. "core"."""
+        for descriptor in self.descriptor.device_classes:
+            if descriptor.name == name:
+                return DeviceClass(self, descriptor)
+        available = ", ".join(c.name for c in self.descriptor.device_classes)
+        raise PdkError(
+            f"{self.name} has no device class {name!r} (it has: {available})"
+        )
+
+    def resistor_class(self, name: str) -> ResistorClass:
+        for descriptor in self.descriptor.resistor_classes:
+            if descriptor.name == name:
+                return ResistorClass(self, descriptor)
+        available = ", ".join(c.name for c in self.descriptor.resistor_classes)
+        raise PdkError(f"{self.name} has no resistor class {name!r} ({available})")
+
+    def capacitor_class(self, name: str) -> CapacitorClass:
+        for descriptor in self.descriptor.capacitor_classes:
+            if descriptor.name == name:
+                return CapacitorClass(self, descriptor)
+        available = ", ".join(c.name for c in self.descriptor.capacitor_classes)
+        raise PdkError(f"{self.name} has no capacitor class {name!r} ({available})")
+
+    def check_on_grid(self, what: str, value_nm: int) -> None:
+        if value_nm % self.grid_nm != 0:
+            raise PdkError(
+                f"{what} of {value_nm} nm is not on the {self.grid_nm} nm grid "
+                f"of {self.name}"
+            )
+
+
+@dataclass(frozen=True)
+class DeviceClass:
+    """MOSFETs that share an oxide and voltage rating."""
+
+    pdk: Pdk
+    descriptor: pdk_pb2.DeviceClass
+
+    @property
+    def name(self) -> str:
+        return self.descriptor.name
+
+    @property
+    def nominal_supply(self) -> float:
+        """The supply voltage the devices are rated for, in volts."""
+        return self.descriptor.nominal_supply.volts
+
+    @property
+    def min_length_nm(self) -> int:
+        return max(
+            self.descriptor.nmos.min_length_nm, self.descriptor.pmos.min_length_nm
+        )
+
+    @property
+    def min_width_nm(self) -> int:
+        return max(
+            self.descriptor.nmos.min_finger_width_nm,
+            self.descriptor.pmos.min_finger_width_nm,
+        )
+
+    def nmos(
+        self, *, w: LengthLike, l: LengthLike, fingers: int = 1, multiplier: int = 1
+    ) -> parts.Mosfet:
+        """An NMOS transistor of total width `w`, split into `fingers`."""
+        return self._mosfet(
+            self.descriptor.nmos, circuit_pb2.NMOS, w, l, fingers, multiplier
+        )
+
+    def pmos(
+        self, *, w: LengthLike, l: LengthLike, fingers: int = 1, multiplier: int = 1
+    ) -> parts.Mosfet:
+        """A PMOS transistor of total width `w`, split into `fingers`."""
+        return self._mosfet(
+            self.descriptor.pmos, circuit_pb2.PMOS, w, l, fingers, multiplier
+        )
+
+    def _mosfet(
+        self,
+        cell: pdk_pb2.MosfetCell,
+        polarity: circuit_pb2.Polarity,
+        w: LengthLike,
+        l: LengthLike,
+        fingers: int,
+        multiplier: int,
+    ) -> parts.Mosfet:
+        width_nm, length_nm = _nm(w), _nm(l)
+        if fingers < 1 or multiplier < 1:
+            raise PdkError("fingers and multiplier must be at least 1")
+        if width_nm % fingers != 0:
+            raise PdkError(
+                f"width {width_nm} nm cannot be split into {fingers} fingers"
+            )
+        finger_nm = width_nm // fingers
+        self.pdk.check_on_grid(f"{cell.cell} finger width", finger_nm)
+        self.pdk.check_on_grid(f"{cell.cell} length", length_nm)
+        if length_nm < cell.min_length_nm:
+            raise PdkError(
+                f"{cell.cell} length {length_nm} nm is below the minimum "
+                f"{cell.min_length_nm} nm"
+            )
+        if finger_nm < cell.min_finger_width_nm:
+            raise PdkError(
+                f"{cell.cell} finger width {finger_nm} nm is below the minimum "
+                f"{cell.min_finger_width_nm} nm"
+            )
+        if cell.max_finger_width_nm and finger_nm > cell.max_finger_width_nm:
+            raise PdkError(
+                f"{cell.cell} finger width {finger_nm} nm is above the maximum "
+                f"{cell.max_finger_width_nm} nm; use more fingers"
+            )
+        return parts.Mosfet(
+            cell=cell.cell,
+            device_class=self.name,
+            polarity=polarity,
+            finger_width_nm=finger_nm,
+            length_nm=length_nm,
+            fingers=fingers,
+            multiplier=multiplier,
+        )
+
+
+@dataclass(frozen=True)
+class ResistorClass:
+    pdk: Pdk
+    descriptor: pdk_pb2.ResistorClass
+
+    def resistor(
+        self, *, l: LengthLike, w: LengthLike | None = None, multiplier: int = 1
+    ) -> parts.PdkResistor:
+        """A resistor with pins a, b and body. `w` defaults to the minimum."""
+        d = self.descriptor
+        width_nm = (d.fixed_width_nm or d.min_width_nm) if w is None else _nm(w)
+        length_nm = _nm(l)
+        if d.fixed_width_nm and width_nm != d.fixed_width_nm:
+            raise PdkError(f"{d.cell} must be {d.fixed_width_nm} nm wide")
+        if width_nm < d.min_width_nm or length_nm < d.min_length_nm:
+            raise PdkError(
+                f"{d.cell} must be at least {d.min_width_nm} nm wide and "
+                f"{d.min_length_nm} nm long"
+            )
+        self.pdk.check_on_grid(f"{d.cell} width", width_nm)
+        self.pdk.check_on_grid(f"{d.cell} length", length_nm)
+        return parts.PdkResistor(d.cell, d.name, width_nm, length_nm, multiplier)
+
+
+@dataclass(frozen=True)
+class CapacitorClass:
+    pdk: Pdk
+    descriptor: pdk_pb2.CapacitorClass
+
+    def capacitor(
+        self, *, w: LengthLike, l: LengthLike, multiplier: int = 1
+    ) -> parts.PdkCapacitor:
+        """A capacitor with pins a and b."""
+        d = self.descriptor
+        width_nm, length_nm = _nm(w), _nm(l)
+        if width_nm < d.min_width_nm or length_nm < d.min_length_nm:
+            raise PdkError(
+                f"{d.cell} must be at least {d.min_width_nm} by {d.min_length_nm} nm"
+            )
+        self.pdk.check_on_grid(f"{d.cell} width", width_nm)
+        self.pdk.check_on_grid(f"{d.cell} length", length_nm)
+        return parts.PdkCapacitor(d.cell, d.name, width_nm, length_nm, multiplier)
+
+
+def _runfile(path: str) -> Path:
+    files = runfiles.Create()
+    located = files.Rlocation(path) if files is not None else None
+    if located is None or not Path(located).exists():
+        raise FileNotFoundError(
+            f"{path} is not in the runfiles; is the PDK a dependency?"
+        )
+    return Path(located)
+
+
+@functools.cache
+def load(name: str) -> Pdk:
+    """Loads the descriptor of PDK variant `name`, e.g. "sky130A"."""
+    path = _runfile(f"_main/ic/ledare/pdk/{name}.textproto")
+    descriptor = text_format.Parse(path.read_text(), pdk_pb2.Pdk())
+    return Pdk(descriptor)
+
+
+def root(pdk: Pdk) -> Path:
+    """The directory holding the PDK's files (the PDK_ROOT of open_pdks).
+
+    For framework code only: block code must not read files.
+    """
+    return _runfile(f"{pdk.descriptor.family}/PDK_ROOT").parent

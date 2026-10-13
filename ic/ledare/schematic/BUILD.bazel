@@ -19,3 +19,39 @@ py_test(
     srcs = ["drawing_test.py"],
     deps = [":drawing"],
 )
+
+py_library(
+    name = "parts",
+    srcs = ["parts.py"],
+    deps = ["//ic/ledare/proto:circuit_py_pb2"],
+)
+
+py_library(
+    name = "schematic",
+    srcs = ["schematic.py"],
+    deps = [
+        ":drawing",
+        ":parts",
+        "//ic/ledare/circuit",
+        "//ic/ledare/pdk",
+        "//ic/ledare/proto:circuit_py_pb2",
+        "//tools/python:protobuf",
+    ],
+)
+
+py_test(
+    name = "schematic_test",
+    size = "small",
+    srcs = ["schematic_test.py"],
+    deps = [
+        ":parts",
+        ":schematic",
+        "//ic/ledare:units",
+        "//ic/ledare/circuit",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:gf180mcuD",
+        "//ic/ledare/pdk:sky130A",
+        "//ic/ledare/proto:circuit_py_pb2",
+        "//ic/ledare/proto:units_py_pb2",
+    ],
+)
