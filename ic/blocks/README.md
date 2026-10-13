@@ -1,0 +1,16 @@
+# Blocks
+
+Circuit blocks built with [Ledare](../ledare/docs/concepts.md). Each has a
+README describing it and its spec, and passes its spec on every PDK it has
+parameters for (currently sky130A and gf180mcuD for all of them).
+
+| Block | What it shows |
+|---|---|
+| [inverter](inverter) | The basic structure of a block; DC and transient benches |
+| [current_mirror](current_mirror) | Monte Carlo statistics in a spec |
+| [rc_lowpass](rc_lowpass) | PDK resistors and capacitors; AC analysis |
+| [voltage_divider](voltage_divider) | A generator written as code instead of a drawing |
+| [strongarm](strongarm) | A clocked comparator: transient sequences, offset over Monte Carlo |
+
+[docs/writing_a_block.md](../ledare/docs/writing_a_block.md) walks through a
+block's files.

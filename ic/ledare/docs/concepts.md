@@ -7,7 +7,8 @@ open source PDKs (currently SKY130 and GF180MCU) and an entirely open source,
 hermetic toolchain driven by Bazel.
 
 This page explains the ideas behind the design. [decisions.md](decisions.md)
-records the individual choices and why they were made.
+records the individual choices and why they were made, and
+[writing_a_block.md](writing_a_block.md) walks through a block's files.
 
 ## Goals
 
@@ -18,7 +19,8 @@ records the individual choices and why they were made.
   that can be diffed, reviewed and depended on by other blocks.
 * **The same specification checks the schematic and the layout.** Specs are
   written once and run against both the pre-layout schematic and the
-  post-layout extracted netlist.
+  post-layout extracted netlist. (Planned: layout, DRC, LVS and extraction
+  are not implemented yet; the circuit representation is ready for them.)
 * **The system is not tied to one PDK.** Individual blocks may support only one
   PDK, but the framework never assumes one.
 * **Everything is hermetic and reproducible.** Bazel fetches pinned versions of
@@ -95,11 +97,12 @@ manufacturable module cannot contain them, even indirectly.
 A spec is written like a unit test, in Arrange-Act-Assert style:
 
 ```python
-@spec(conditions=corners.all * supply.range)
-def test_output_levels(self, t: Condition, dut: Dut) -> None:
-    vtc = InverterBench(dut, t).dc_transfer()
-    expect(vtc.at(vin=0), "vout_high").at_least(0.95 * t.vdd)
-    expect(vtc.at(vin=t.vdd), "vout_low").at_most(0.05 * t.vdd)
+class InverterSpec(Spec):
+    @spec(corners() * temperatures(-40, 125) * supplies(0.9, 1.1))
+    def test_static_levels(self, condition: Condition) -> None:
+        curve = InverterBench(self.dut, condition).transfer_curve()
+        expect(curve.high, "output_high", "V").at_least(0.95 * condition.vdd)
+        expect(curve.low, "output_low", "V").at_most(0.05 * condition.vdd)
 ```
 
 Two things make it more than a unit test:
@@ -117,9 +120,15 @@ makes every sample a condition that must pass, which is a yield check. For
 statistics such as a 3σ offset, a test measures many samples itself:
 
 ```python
-offsets = evaluate(bench.offset, condition.monte_carlo(100))
+def offset(sample: Condition) -> float:
+    return ComparatorBench(self.dut, sample).offset()
+
+offsets = evaluate(offset, condition.monte_carlo(100))
 expect(3 * np.std(offsets), "offset_3sigma", "V").at_most(5e-3)
 ```
+
+Sample k always gets the same random values, so Monte Carlo results are
+reproducible and cacheable like everything else.
 
 The report (`SpecReport`, a proto) is what makes specs useful beyond pass/fail:
 it drives datasheets, tracks margins over time, and gives an optimizer a signal

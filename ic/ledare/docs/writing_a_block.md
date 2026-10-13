@@ -1,0 +1,165 @@
+# Writing a block
+
+A walkthrough of the files of a block, using the inverter in
+[ic/blocks/inverter](../../blocks/inverter) as the example. Read
+[concepts.md](concepts.md) first.
+
+```text
+ic/blocks/inverter/
+  BUILD.bazel             how to build and test it
+  README.md               what it is
+  inverter.proto          the type of its parameters
+  inverter.py             schematic generator
+  inverter_bench.py       measurements
+  inverter_spec.py        requirements
+  params/sky130A.textproto
+  params/gf180mcuD.textproto
+```
+
+## Parameters
+
+The parameters are a proto message, so parameter files are type checked:
+
+```proto
+message InverterParams {
+  ledare.Length wn = 1;
+  ledare.Length wp = 2;
+  ledare.Length l = 3;
+}
+```
+
+Use `ledare.Length` and the other unit messages of
+`ic/ledare/proto/units.proto` for physical values, and `ledare.MosfetSize`
+(`ic/ledare/proto/parameters.proto`) for transistor sizes. There is one
+parameter file per supported PDK:
+
+```text
+# proto-file: ic/blocks/inverter/inverter.proto
+# proto-message: ic.blocks.inverter.InverterParams
+
+wn { um: 0.84 }
+wp { um: 2.1 }
+l { um: 0.15 }
+```
+
+## Schematic generator
+
+A drawing for the topology, and a function that returns the parts placed in it:
+
+```python
+@schematic(
+    params=InverterParams,
+    ports=[inp("a"), out("y"), supply("vdd"), ground("vss")],
+    drawing="""
+               [vdd]
+                |
+                s
+          *---gMPb---[vdd]
+          |     d
+   [a]----*     *----[y]
+          |     d
+          *---gMNb---[vss]
+                s
+                |
+               [vss]
+""",
+)
+def inverter(p: InverterParams, pdk: Pdk) -> dict[str, Part]:
+    core = pdk.device_class("core")
+    return {"MP": core.pmos(w=p.wp, l=p.l), "MN": core.nmos(w=p.wn, l=p.l)}
+```
+
+* The drawing syntax is in [schematic_syntax.md](schematic_syntax.md). Ports
+  are labeled nets.
+* Devices come from a device class (`core`, `thick_oxide`) rather than a PDK
+  cell, so the generator works on every PDK. `w` is the total width; `fingers`
+  splits it. The PDK checks minimum sizes and the grid.
+* Other blocks are parts too: place the result of calling another generator,
+  and connect its ports by name (in a drawing, with a pin list such as
+  `X1(a y vdd vss)`).
+* For structure that follows from parameters (arrays, chains), write the
+  generator as code with `@generator` and a `Netlist`; see
+  [ic/blocks/voltage_divider](../../blocks/voltage_divider).
+* Generators are pure functions: the framework caches them and checks that
+  they are deterministic.
+
+## Bench
+
+A bench measures the block at a condition. It builds a testbench (usually a
+drawing with the block as `DUT`, ideal sources and loads) and simulates it with
+`condition.simulator`:
+
+```python
+class InverterBench:
+    def __init__(self, dut: Block, condition: Condition) -> None: ...
+
+    def transfer_curve(self) -> TransferCurve:
+        vdd = self.condition.vdd
+        bench = testbench(_BENCH, {"DUT": self.dut, "VDD": parts.vsource(vdd), ...})
+        result = self.condition.simulator.dc(bench, "VIN", 0, vdd, vdd / 200)
+        ...
+```
+
+* The testbench's ground is the net labeled `[gnd]`.
+* `Simulator` runs `op`, `dc`, `ac` and `tran`, or several analyses in one
+  session with `run`. Results give voltages by net (`result.v("out")`) and
+  currents through voltage sources (`result.i("VDD")`). Identical simulations
+  are cached.
+* `ic/ledare/analysis.py` has measurement helpers: crossings, cutoff
+  frequency, settling time.
+
+## Spec
+
+The requirements, as test methods run at each of their conditions:
+
+```python
+class InverterSpec(Spec):
+    @spec(corners() * temperatures(-40, 125) * supplies(0.9, 1.1))
+    def test_static_levels(self, condition: Condition) -> None:
+        curve = InverterBench(self.dut, condition).transfer_curve()
+        expect(curve.high, "output_high", "V").at_least(0.95 * condition.vdd)
+```
+
+* Conditions combine with `*`: `corners()`, `temperatures(...)`,
+  `supplies(...)` (fractions of the nominal supply), `sweep(name, ...)` (read
+  as `condition[name]`) and `monte_carlo(n)`.
+* `expect(value, label, unit)` followed by `at_least`, `at_most`, `between`,
+  `within` or `within_relative`; `expect_true(...)` for functional checks.
+  Keep labels stable: reports track them over time.
+* `self.dut`, `self.pdk` and `self.params` are the block under test, its PDK
+  and its parameters. Limits that differ between PDKs go in a dict keyed by
+  `self.pdk.name`.
+* For statistics over Monte Carlo samples, measure them with
+  `evaluate(measure, condition.monte_carlo(n))`.
+
+## BUILD
+
+```python
+ledare_block(
+    name = "inverter",
+    srcs = ["inverter.py", "inverter_bench.py", "inverter_spec.py"],
+    generator = "inverter:inverter",
+    spec = "inverter_spec:InverterSpec",
+    params = {
+        "gf180mcuD": "params/gf180mcuD.textproto",
+        "sky130A": "params/sky130A.textproto",
+    },
+    deps = [":inverter_py_pb2"],
+)
+```
+
+This creates the library `:inverter`, a spec test per PDK
+(`:inverter_sky130A`, `:inverter_gf180mcuD`) and `:inverter_purity`, which
+checks that the block's code has no side effects.
+
+## Running
+
+```sh
+bazel test //ic/blocks/inverter:all
+```
+
+Each spec test prints a summary of every expectation's worst value and margin,
+and writes the full report as `spec_report.textproto` to its undeclared outputs
+(`bazel-testlogs/ic/blocks/inverter/inverter_sky130A/test.outputs/`).
+Simulating on SKY130 takes seconds per ngspice session, mostly loading models;
+GF180MCU is much faster.
