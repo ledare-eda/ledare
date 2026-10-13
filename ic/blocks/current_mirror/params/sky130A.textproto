@@ -1,0 +1,7 @@
+# proto-file: ic/blocks/current_mirror/current_mirror.proto
+# proto-message: ic.blocks.current_mirror.CurrentMirrorParams
+
+w { um: 4 }
+l { um: 1 }
+fingers: 2
+ratio: 2

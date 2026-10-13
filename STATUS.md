@@ -42,6 +42,10 @@ version is done.
   tested), binary raw-file reader, and `Simulator` (PDK, corner, temperature)
   running op/dc/ac/tran in one ngspice session per call, cached by deck text.
   Tested against analytic RC results and inverters on both PDKs.
+* Spec framework (`ic/ledare/spec/`): conditions algebra (corners,
+  temperatures, supplies, sweeps), recording `expect`, runner writing a
+  SpecReport textproto, determinism check; `ledare_block` macro; purity lint.
+* Blocks: inverter and current mirror, passing their specs on both PDKs.
 
 ## In progress
 
@@ -60,6 +64,10 @@ version is done.
 * sky130 model loading takes ~11 s per ngspice run (parsing its binned models;
   `ng_nomodcheck` doesn't help); gf180 takes ~0.1 s. Plan: run Monte Carlo
   iterations in one ngspice session, and batch analyses per session.
+* SKY130 + ngspice gives wrong results with nf > 1 (binning by total width,
+  evaluation per finger): `w=8 nf=2` gave 16x the current of `w=4 nf=1`. The
+  netlister writes SKY130 fingers as parallel devices (`fingers_as_devices`).
+  Worth reporting upstream.
 * Pre-layout MOSFETs have no drain/source area or perimeter (ad/as/pd/ps), so
   junction capacitances are missing. Needs per-PDK diffusion geometry.
 * The conda lockfile must stay JSON (repository rules can only parse JSON). Plan:

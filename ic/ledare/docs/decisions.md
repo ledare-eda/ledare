@@ -59,6 +59,13 @@ grid. In SPICE netlists for both SKY130 and GF180MCU, `w` is the *total* width:
 netgen matches two extracted 2 µm fingers against `w=4 nf=2`, and reports
 property errors for `w=2 nf=2`. The netlister writes `w = finger width × nf`.
 
+**SKY130 fingers are simulated as parallel devices.** With `nf > 1`, ngspice
+picks a SKY130 model bin by total width but evaluates it per finger: `w=8 nf=2`
+gave 16 times the current of `w=4 nf=1`, and other sizes fail the model check.
+For SKY130 the netlister writes `w = finger width, m = fingers × multiplier`
+(`fingers_as_devices` in the PDK descriptor). GF180MCU handles `nf` correctly
+and keeps it. LVS is unaffected, since netgen merges parallel devices.
+
 **Typed device terminals.** A MOSFET has `d`, `g`, `s`, `b` fields rather than
 a generic terminal list.
 

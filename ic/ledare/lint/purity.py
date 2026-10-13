@@ -84,8 +84,14 @@ def check_source(source: str, filename: str) -> list[str]:
             module = node.module or ""
             if node.level:
                 problems.append(f"{where}: use absolute imports in block code")
-            elif not _allowed(module):
-                problems.append(f"{where}: block code may not import {module}")
+            else:
+                # `from ic.ledare import analysis` imports the module
+                # ic.ledare.analysis; `from math import pi` imports from math.
+                for alias in node.names:
+                    if not (_allowed(module) or _allowed(f"{module}.{alias.name}")):
+                        problems.append(
+                            f"{where}: block code may not import {module}.{alias.name}"
+                        )
             for alias in node.names:
                 reason = FORBIDDEN_IMPORTS.get((module, alias.name))
                 if reason:

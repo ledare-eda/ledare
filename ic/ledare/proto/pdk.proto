@@ -110,6 +110,12 @@ message Simulation {
 
   // The temperature the models are nominally characterized at.
   Temperature nominal_temperature = 8;
+
+  // Write MOSFET fingers as parallel devices of one finger's width (m)
+  // instead of with nf. SKY130's binned models give wrong results with nf > 1
+  // in ngspice (bins are selected by total width but evaluated per finger).
+  // LVS is unaffected, since netgen merges parallel devices.
+  bool fingers_as_devices = 9;
 }
 
 message LibSection {

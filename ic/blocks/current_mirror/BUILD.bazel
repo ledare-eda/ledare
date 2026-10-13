@@ -1,0 +1,32 @@
+load("@protobuf//bazel:proto_library.bzl", "proto_library")
+load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+load("//ic/ledare:ledare.bzl", "ledare_block")
+
+package(default_visibility = ["//visibility:public"])
+
+proto_library(
+    name = "current_mirror_proto",
+    srcs = ["current_mirror.proto"],
+    deps = ["//ic/ledare/proto:units_proto"],
+)
+
+py_proto_library(
+    name = "current_mirror_py_pb2",
+    deps = [":current_mirror_proto"],
+)
+
+ledare_block(
+    name = "current_mirror",
+    srcs = [
+        "current_mirror.py",
+        "current_mirror_bench.py",
+        "current_mirror_spec.py",
+    ],
+    generator = "current_mirror:current_mirror",
+    params = {
+        "gf180mcuD": "params/gf180mcuD.textproto",
+        "sky130A": "params/sky130A.textproto",
+    },
+    spec = "current_mirror_spec:CurrentMirrorSpec",
+    deps = [":current_mirror_py_pb2"],
+)

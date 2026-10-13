@@ -110,11 +110,22 @@ def _device_line(
         simulation = pdk.simulation
         if kind == "mosfet":
             m = device.mosfet
-            total_width = m.finger_width_nm * m.fingers
+            if simulation.fingers_as_devices:
+                width, fingers, multiplier = (
+                    m.finger_width_nm,
+                    1,
+                    m.fingers * m.multiplier,
+                )
+            else:
+                width, fingers, multiplier = (
+                    m.finger_width_nm * m.fingers,
+                    m.fingers,
+                    m.multiplier,
+                )
             return (
                 f"{name} {nets} {m.cell} "
-                f"w={_length(total_width, simulation)} l={_length(m.length_nm, simulation)} "
-                f"nf={m.fingers} m={m.multiplier}"
+                f"w={_length(width, simulation)} l={_length(m.length_nm, simulation)} "
+                f"nf={fingers} m={multiplier}"
             )
         message = getattr(device, kind)
         classes = (

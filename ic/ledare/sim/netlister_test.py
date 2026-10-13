@@ -38,13 +38,18 @@ class NetlisterTest(unittest.TestCase):
             "MMN y a vss vss sky130_fd_pr__nfet_01v8 w=0.42u l=0.15u nf=1 m=1", spice
         )
 
-    def test_total_width_from_fingers(self) -> None:
+    def test_fingers(self) -> None:
         package = _inverter()
         module = next(m for m in package.modules if m.name == "inverter")
         mn = next(d for d in module.netlist.devices if d.name == "MN")
         mn.mosfet.fingers = 4
+        mn.mosfet.multiplier = 2
+        # GF180MCU: total width with nf.
+        spice = netlister.circuit(package, pdk_lib.load("gf180mcuD").descriptor)
+        self.assertIn("w=1.68u l=0.15u nf=4 m=2", spice)
+        # SKY130: fingers as parallel devices.
         spice = netlister.circuit(package, pdk_lib.load("sky130A").descriptor)
-        self.assertIn("w=1.68 l=0.15 nf=4", spice)
+        self.assertIn("w=0.42 l=0.15 nf=1 m=8", spice)
 
     def test_micrometers_are_exact(self) -> None:
         for nm, text in ((420, "0.42"), (1000, "1"), (5, "0.005"), (1260, "1.26")):

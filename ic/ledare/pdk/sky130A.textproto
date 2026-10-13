@@ -83,6 +83,10 @@ simulation {
   mismatch_params { name: "mc_mm_switch" value: "1" }
   process_params { name: "mc_pr_switch" value: "1" }
   nominal_temperature { celsius: 27 }
+  # With nf > 1, ngspice selects a model bin by total width but evaluates it
+  # per finger: currents can be off by an order of magnitude, or the model
+  # check fails ("Dsub is negative").
+  fingers_as_devices: true
 }
 
 verification {
