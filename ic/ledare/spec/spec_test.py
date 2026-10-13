@@ -127,6 +127,20 @@ class RunnerTest(unittest.TestCase):
         self.assertEqual((summary.evaluations, summary.failures), (3, 1))
         self.assertEqual(summary.worst.condition.corner, "ff")
 
+    def test_nan_is_the_worst(self) -> None:
+        report = spec_report_pb2.SpecReport()
+        for value in (1.0, float("nan"), 0.5):
+            report.measurements.add(
+                test="t",
+                label="x",
+                value=value,
+                relative_margin=value,
+                passed=value > 0,
+            )
+        runner.summarize(report)
+        self.assertNotEqual(report.expectations[0].worst.value, 1.0)
+        self.assertNotEqual(report.expectations[0].worst.value, 0.5)
+
     def test_errors_are_failures(self) -> None:
         run, report = self._run()
         failures = run.run_test("test_raises")

@@ -122,11 +122,14 @@ def _device_line(
                     m.fingers,
                     m.multiplier,
                 )
-            return (
+            line = (
                 f"{name} {nets} {m.cell} "
                 f"w={_length(width, simulation)} l={_length(m.length_nm, simulation)} "
                 f"nf={fingers} m={multiplier}"
             )
+            if simulation.mosfet_parallel_param:
+                line += f" {simulation.mosfet_parallel_param}={multiplier}"
+            return line
         message = getattr(device, kind)
         classes = (
             pdk.resistor_classes if kind == "pdk_resistor" else pdk.capacitor_classes
@@ -185,11 +188,18 @@ def _module_lines(
         [i.name for i in netlist.instances] + [d.name for d in netlist.devices],
     )
     net = {name: name for name in netlist.nets}
+    grounds = [p.name for p in module.ports if p.role == circuit_pb2.Port.GROUND]
+    for name in netlist.nets:
+        # ngspice makes these global ground wherever they appear.
+        if name.lower() in ("gnd", "0") and not (top and name in grounds):
+            raise NetlistError(
+                f"{module.name}: SPICE treats a net named {name!r} as global ground; "
+                "rename it (e.g. vss)"
+            )
     lines: list[str] = []
     if top:
         if module.kind != circuit_pb2.Module.TESTBENCH:
             raise NetlistError(f"top module {module.name} is not a testbench")
-        grounds = [p.name for p in module.ports if p.role == circuit_pb2.Port.GROUND]
         if len(grounds) != 1:
             raise NetlistError(f"testbench {module.name} must have one GROUND port")
         net[grounds[0]] = "0"
@@ -215,13 +225,15 @@ def circuit(package: circuit_pb2.Package, pdk: pdk_pb2.Pdk | None) -> str:
     """
     ports = {m.name: [p.name for p in m.ports] for m in package.modules}
     _check_case_insensitive("package", [m.name for m in package.modules])
+    top = next((m for m in package.modules if m.name == package.top), None)
+    if top is None:
+        raise NetlistError(f"package has no top module {package.top!r}")
+    if top.kind != circuit_pb2.Module.TESTBENCH:
+        raise NetlistError(f"top module {top.name} is not a testbench")
     lines: list[str] = []
     for module in package.modules:
         if module.name != package.top:
             lines.extend(_module_lines(module, pdk, ports, top=False))
             lines.append("")
-    top = next((m for m in package.modules if m.name == package.top), None)
-    if top is None:
-        raise NetlistError(f"package has no top module {package.top!r}")
     lines.extend(_module_lines(top, pdk, ports, top=True))
     return "\n".join(lines) + "\n"

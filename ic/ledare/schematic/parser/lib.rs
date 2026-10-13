@@ -295,6 +295,12 @@ impl Grid {
         }
     }
 
+    /// Whether the cell is next to a letter or digit on the same line.
+    fn in_word(&self, x: usize, y: usize) -> bool {
+        (x > 0 && is_alphanumeric(self.cell(x - 1, y)))
+            || (x + 1 < self.width && is_alphanumeric(self.cell(x + 1, y)))
+    }
+
     fn process_wires(&mut self) -> Result<()> {
         use Direction::*;
         for y in 0..self.height {
@@ -308,7 +314,9 @@ impl Grid {
                         self.join_internal(x, y, Left, Right);
                         self.join_internal(x, y, Top, Bottom);
                     }
-                    b'x' => {
+                    // A lone x is a crossing of diagonal wires; an x in a
+                    // word (e.g. the pin label "xin") is a letter.
+                    b'x' if !self.in_word(x, y) => {
                         self.join_internal(x, y, TopLeft, BottomRight);
                         self.join_internal(x, y, TopRight, BottomLeft);
                     }

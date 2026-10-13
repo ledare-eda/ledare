@@ -4,7 +4,9 @@ Block code (schematic generators, benches, specs) may compute anything, but may
 not read or write files, run programs, read the environment or use unseeded
 randomness. The framework relies on this to cache and parallelize generators
 and simulations. This check runs as a test of every `ledare_block`; it looks at
-imports and names, so it catches mistakes, not determined circumvention.
+imports, names and attributes, so it catches mistakes, not determined
+circumvention. Unseeded numpy randomness is caught by Ruff (NPY002), which
+also runs on block code. Module-level mutable state is not detected.
 
 Usage: purity <file.py>...
 """
@@ -63,6 +65,38 @@ FORBIDDEN_IMPORTS = {
     ("ic.ledare.pdk.pdk", "load"): "loading PDKs (the framework passes one in)",
 }
 
+# Names that must not be imported from any module, since allowed modules may
+# themselves import them (e.g. `from ic.ledare.spec.spec import os`).
+FORBIDDEN_IMPORTED_NAMES = {
+    "Path": "file I/O",
+    "environ": "reading the environment",
+    "os": "the operating system",
+    "pathlib": "file I/O",
+    "shutil": "file I/O",
+    "socket": "network I/O",
+    "subprocess": "running programs",
+    "sys": "the interpreter's state",
+    "tempfile": "file I/O",
+}
+
+# Attributes that reach the outside world through allowed modules, e.g.
+# numpy's file functions or a framework module's own imports.
+FORBIDDEN_ATTRIBUTES = {
+    "environ": "reading the environment",
+    "fromfile": "file I/O",
+    "genfromtxt": "file I/O",
+    "getenv": "reading the environment",
+    "loadtxt": "file I/O",
+    "memmap": "file I/O",
+    "os": "the operating system",
+    "popen": "running programs",
+    "savetxt": "file I/O",
+    "savez": "file I/O",
+    "subprocess": "running programs",
+    "system": "running programs",
+    "tofile": "file I/O",
+}
+
 
 def _allowed(module: str) -> bool:
     return any(
@@ -70,10 +104,36 @@ def _allowed(module: str) -> bool:
     )
 
 
+# Attributes forbidden on particular modules, by the module's full name.
+FORBIDDEN_MODULE_ATTRIBUTES = {
+    "numpy": {"load": "file I/O", "save": "file I/O"},
+    "ic.ledare.pdk.pdk": {
+        "load": "loading PDKs (the framework passes one in)",
+        "root": "reading PDK files",
+    },
+}
+
+
+def _module_aliases(tree: ast.AST) -> dict[str, str]:
+    """Local names bound to modules by imports, and the modules' full names."""
+    aliases: dict[str, str] = {}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                aliases[alias.asname or alias.name.split(".")[0]] = (
+                    alias.name if alias.asname else alias.name.split(".")[0]
+                )
+        elif isinstance(node, ast.ImportFrom) and node.module:
+            for alias in node.names:
+                aliases[alias.asname or alias.name] = f"{node.module}.{alias.name}"
+    return aliases
+
+
 def check_source(source: str, filename: str) -> list[str]:
     """Returns the problems found in `source`."""
     problems: list[str] = []
     tree = ast.parse(source, filename)
+    aliases = _module_aliases(tree)
     for node in ast.walk(tree):
         where = f"{filename}:{getattr(node, 'lineno', 0)}"
         if isinstance(node, ast.Import):
@@ -93,7 +153,9 @@ def check_source(source: str, filename: str) -> list[str]:
                             f"{where}: block code may not import {module}.{alias.name}"
                         )
             for alias in node.names:
-                reason = FORBIDDEN_IMPORTS.get((module, alias.name))
+                reason = FORBIDDEN_IMPORTS.get(
+                    (module, alias.name)
+                ) or FORBIDDEN_IMPORTED_NAMES.get(alias.name)
                 if reason:
                     problems.append(
                         f"{where}: block code may not import {module}.{alias.name} "
@@ -102,6 +164,21 @@ def check_source(source: str, filename: str) -> list[str]:
         elif isinstance(node, ast.Name) and node.id in FORBIDDEN_NAMES:
             problems.append(
                 f"{where}: block code may not use {node.id} ({FORBIDDEN_NAMES[node.id]})"
+            )
+        elif (
+            isinstance(node, ast.Attribute)
+            and isinstance(node.value, ast.Name)
+            and node.attr
+            in FORBIDDEN_MODULE_ATTRIBUTES.get(aliases.get(node.value.id, ""), {})
+        ):
+            reason = FORBIDDEN_MODULE_ATTRIBUTES[aliases[node.value.id]][node.attr]
+            problems.append(
+                f"{where}: block code may not use {node.value.id}.{node.attr} ({reason})"
+            )
+        elif isinstance(node, ast.Attribute) and node.attr in FORBIDDEN_ATTRIBUTES:
+            problems.append(
+                f"{where}: block code may not use .{node.attr} "
+                f"({FORBIDDEN_ATTRIBUTES[node.attr]})"
             )
         elif isinstance(node, ast.Global):
             problems.append(f"{where}: block code may not modify global state")

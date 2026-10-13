@@ -7,11 +7,15 @@ Delete this file once you've read it.
 
 * All nine planned steps are done, including the stretch goal (a StrongARM
   comparator). Everything is on `main` and pushed.
-* `bazel test //...` runs 35 tests, all passing; `--config=lint` and
+* `bazel test //...` runs 36 tests, all passing; `--config=lint` and
   `//:format.check` are clean.
 * Five example blocks pass their specs on **both** sky130A and gf180mcuD:
   inverter, current mirror, RC low-pass, voltage divider and StrongARM
   comparator.
+* An independent review agent then read the code and found real bugs,
+  including two serious ones (a parser bug with `x` in pin labels, and
+  overstated mismatch for parallel devices); all of its findings are fixed,
+  with tests.
 * Writing the blocks surfaced a series of real PDK/simulator pitfalls,
   listed under "Findings" below. The most important: sky130 gives wrong
   results with `nf > 1` in ngspice, GF180 MOSFETs must be instantiated as
@@ -61,37 +65,46 @@ covered by tests.
    of `w=4 nf=1`, and some sizes fail the model check. The netlister writes
    sky130 fingers as parallel devices (`fingers_as_devices`). LVS is
    unaffected. Possibly worth reporting upstream.
-2. **GF180 MOSFETs must be `X` instances.** The `fets_mm` section wraps each
+2. **Parallel MOSFETs had too much mismatch** (found in review). The instance
+   multiplier `m` multiplies one device, random draw and all: four parallel
+   sky130 devices had 2.4 times the spread of one device of the same area.
+   The netlister now also writes the PDK's parallel-count parameter (`mult`,
+   `par`). The sky130 mirror and comparator had been upsized to meet their
+   mismatch specs under the inflated numbers; with the fix, the original
+   sizes pass and are back.
+3. **GF180 MOSFETs must be `X` instances.** The `fets_mm` section wraps each
    model in a same-named subcircuit that adds mismatch; `M` instances simulate
    fine but silently have no mismatch.
-3. **ngspice Monte Carlo was not reproducible.** ngspice reseeds its random
+4. **ngspice Monte Carlo was not reproducible.** ngspice reseeds its random
    numbers from the process ID at startup, so `set rndseed` has no effect on
    `agauss`. Found by a test that resimulates a sample in a fresh session.
    Each sample now runs `setseed k` + `mc_source`, which is reproducible and
-   fast (see 6). Some of my earlier sizing iterations on statistical specs
+   fast (see 7). Some of my earlier sizing iterations on statistical specs
    were partly reacting to this noise; all current results are deterministic.
-4. **GF180 resistors break if the `res` library section is loaded twice**
+5. **GF180 resistors break if the `res` library section is loaded twice**
    (the corner sections already load it from `sm141064.spice`). Both PDKs also
    want `set ngbehavior=hsa`, now written to a per-run `.spiceinit`.
-5. **Corners mean MOSFET corners only**, on both PDKs. sky130's corner
+6. **Corners mean MOSFET corners only**, on both PDKs. sky130's corner
    sections keep resistors and capacitors typical; my first GF180 descriptor
    tied them together, so "ff" meant different things on the two PDKs.
    Passive corners are a separate, not yet implemented dimension.
-6. **Model loading dominates sky130 simulation time** (about 6 s per ngspice
+7. **Model loading dominates sky130 simulation time** (about 6 s per ngspice
    session on an idle machine; GF180 takes 0.1 s). Monte Carlo on sky130 runs
    8 samples per session (`mc_source` takes milliseconds), which halved the
    Monte Carlo specs' run time.
-7. **MOSFET width:** SPICE `w` is the total width on both PDKs (checked with
+8. **MOSFET width:** SPICE `w` is the total width on both PDKs (checked with
    netgen); the circuit format stores the per-finger width.
-8. **Descriptor values for passives were calibrated against the models.** My
+9. **Descriptor values for passives were calibrated against the models.** My
    initial sky130 poly sheet resistance was 20 % low; resistors also have
    significant end resistance (now a descriptor field).
-9. **Parser rule change from retone:** letters only connect horizontally.
+10. **Parser rule change from retone:** letters only connect horizontally.
    Otherwise pin labels that touch diagonally in a compact MOSFET symbol
    (`s` above `b` in `gMPb`) silently short the pins. Pin labels must touch
    the element name (`gMPb`, not `gMP b`), and net labels must not touch each
-   other (`[a] [b]`, not `[a][b]`).
-10. **Writing ASCII drawings by hand is error-prone for me.** The parser
+   other (`[a] [b]`, not `[a][b]`). Also from review: an `x` inside a word
+   (`xin`, `aux`) is now a letter, not a wire crossing; a pin label that
+   touches no wire is an error.
+11. **Writing ASCII drawings by hand is error-prone for me.** The parser
     caught every mistake with a precise position, and the reliable method was
     generating drawings from coordinates with a small throwaway script. A
     small "drawing builder" tool may be worth adding.
@@ -107,9 +120,11 @@ covered by tests.
   table (plots, conditions).
 * **Remote execution** for Magic and netgen (`TODO_RELOCATABLE_ENV.md`); ngspice
   already works.
-* The comparator's sky130 offset (27.8 mV vs 30 mV) is now limited by the
-  small latch devices rather than the input pair; worth sizing if the spec
-  tightens.
+* Other review fixes: nets named `gnd` inside subcircuits are rejected
+  (ngspice makes them global ground), numpy numbers in analysis commands,
+  NaN measurements count as the worst case, more purity-lint loopholes closed
+  (module-level mutable state and per-process nondeterminism remain
+  undetected).
 
 ## Questions for you
 

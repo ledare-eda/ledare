@@ -1111,6 +1111,21 @@ mod additions {
     }
 
     #[test]
+    fn pin_labels_may_contain_x() {
+        let names = pin_names(&[("X1", &["xin", "outx"]), ("X2", &["aux", "b"])]);
+        let circuit = build_with("[a]---xinX1outx---[b]\n\n[c]-auxX2", &names);
+        assert_eq!(nets(&circuit, "X1"), vec![net("a"), net("b")]);
+        assert_eq!(nets(&circuit, "X2"), vec![net("c"), None]);
+    }
+
+    #[test]
+    fn pin_list_labels_may_contain_x() {
+        let names = pin_names(&[("X1", &["xin", "y"])]);
+        let circuit = build_with("X1(xin y)\n   |   |\n  [a] [b]", &names);
+        assert_eq!(nets(&circuit, "X1"), vec![net("a"), net("b")]);
+    }
+
+    #[test]
     fn pin_list_connects_hierarchical_instance() {
         let names = pin_names(&[("X1", &["a", "y", "vdd", "vss"])]);
         let circuit = build_with(

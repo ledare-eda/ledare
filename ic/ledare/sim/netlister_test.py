@@ -35,7 +35,8 @@ class NetlisterTest(unittest.TestCase):
     def test_gf180_uses_meters(self) -> None:
         spice = netlister.circuit(_inverter(), pdk_lib.load("gf180mcuD").descriptor)
         self.assertIn(
-            "XMN y a vss vss sky130_fd_pr__nfet_01v8 w=0.42u l=0.15u nf=1 m=1", spice
+            "XMN y a vss vss sky130_fd_pr__nfet_01v8 w=0.42u l=0.15u nf=1 m=1 par=1",
+            spice,
         )
 
     def test_model_form(self) -> None:
@@ -52,10 +53,10 @@ class NetlisterTest(unittest.TestCase):
         mn.mosfet.multiplier = 2
         # GF180MCU: total width with nf.
         spice = netlister.circuit(package, pdk_lib.load("gf180mcuD").descriptor)
-        self.assertIn("w=1.68u l=0.15u nf=4 m=2", spice)
+        self.assertIn("w=1.68u l=0.15u nf=4 m=2 par=2", spice)
         # SKY130: fingers as parallel devices.
         spice = netlister.circuit(package, pdk_lib.load("sky130A").descriptor)
-        self.assertIn("w=0.42 l=0.15 nf=1 m=8", spice)
+        self.assertIn("w=0.42 l=0.15 nf=1 m=8 mult=8", spice)
 
     def test_micrometers_are_exact(self) -> None:
         for nm, text in ((420, "0.42"), (1000, "1"), (5, "0.005"), (1260, "1.26")):
@@ -66,6 +67,13 @@ class NetlisterTest(unittest.TestCase):
         bench = next(m for m in package.modules if m.name == "inverter_tb")
         bench.netlist.nets.append("OUT")
         with self.assertRaisesRegex(netlister.NetlistError, "differ only in case"):
+            netlister.circuit(package, pdk_lib.load("sky130A").descriptor)
+
+    def test_gnd_inside_subcircuit_is_an_error(self) -> None:
+        package = _inverter()
+        inverter = next(m for m in package.modules if m.name == "inverter")
+        inverter.netlist.nets.append("gnd")
+        with self.assertRaisesRegex(netlister.NetlistError, "global ground"):
             netlister.circuit(package, pdk_lib.load("sky130A").descriptor)
 
     def test_top_must_be_a_testbench(self) -> None:

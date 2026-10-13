@@ -46,6 +46,24 @@ class PurityTest(unittest.TestCase):
             problems, ["b.py:1: block code may not import ic.ledare.sim.netlister"]
         )
 
+    def test_reexported_modules(self) -> None:
+        problems = check_source("from ic.ledare.spec.spec import os\n", "b.py")
+        self.assertIn("the operating system", problems[0])
+
+    def test_outside_world_through_attributes(self) -> None:
+        source = (
+            "import numpy as np\n"
+            "from ic.ledare.pdk import pdk as pdk_lib\n"
+            "a = np.loadtxt('x')\n"
+            "b = pdk_lib.root(pdk_lib.load('sky130A'))\n"
+        )
+        problems = check_source(source, "b.py")
+        self.assertEqual(len(problems), 3, problems)
+
+    def test_attributes_of_other_objects_are_fine(self) -> None:
+        source = "x = self.load + bench.root + np.mean(y)\nimport numpy as np\n"
+        self.assertEqual(check_source(source, "b.py"), [])
+
     def test_global_state(self) -> None:
         problems = check_source("def f() -> None:\n    global x\n", "b.py")
         self.assertIn("global state", problems[0])

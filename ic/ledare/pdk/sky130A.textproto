@@ -85,6 +85,8 @@ simulation {
   }
   mismatch_params { name: "mc_mm_switch" value: "1" }
   process_params { name: "mc_pr_switch" value: "1" }
+  # Scales mismatch for parallel devices (m).
+  mosfet_parallel_param: "mult"
   # As the PDK's xschem examples recommend.
   spiceinit: "set ngbehavior=hsa"
   nominal_temperature { celsius: 27 }

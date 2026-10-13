@@ -226,11 +226,29 @@ def draw(
     extra = sorted(set(drawn) - set(parts))
     if extra:
         raise SchematicError(f"element {', '.join(extra)} in the drawing has no part")
+    # A pin whose net reaches nothing else (e.g. a pin label without a wire)
+    # is almost always a forgotten connection.
+    pins_on_net: dict[str, int] = {}
+    for element in connectivity.elements:
+        for pin in element.pins:
+            if pin.net:
+                pins_on_net[pin.net] = pins_on_net.get(pin.net, 0) + 1
+    labeled = set(connectivity.labeled_nets)
     netlist = Netlist(kind=kind)
     for label in connectivity.labeled_nets:
         netlist.net(label)
     for name in sorted(parts):
         element = drawn[name]
+        dangling = [
+            pin.pin
+            for pin in element.pins
+            if pin.net and pin.net not in labeled and pins_on_net[pin.net] == 1
+        ]
+        if dangling:
+            raise SchematicError(
+                f"line {element.line}, column {element.column}: pin "
+                f"{', '.join(dangling)} of {name} is connected to nothing else"
+            )
         unconnected = [pin.pin for pin in element.pins if not pin.net]
         if unconnected:
             raise SchematicError(

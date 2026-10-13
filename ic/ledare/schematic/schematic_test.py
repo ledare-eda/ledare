@@ -143,6 +143,16 @@ class ErrorTest(unittest.TestCase):
         ):
             draw("[a]---gMN", {"MN": core.nmos(w=420, l=150)})
 
+    def test_dangling_pin(self) -> None:
+        core = pdk_lib.load("sky130A").device_class("core")
+        drawing = "\n".join(
+            ["    [d]", "     |", "     d", "[g]-gMNb", "     s", "     |", "    [s]"]
+        )
+        with self.assertRaisesRegex(
+            SchematicError, "pin b of MN is connected to nothing else"
+        ):
+            draw(drawing, {"MN": core.nmos(w=420, l=150)})
+
     def test_ideal_part_in_manufacturable_block(self) -> None:
         with self.assertRaisesRegex(SchematicError, "R1 is ideal"):
             draw("[a]-R1-[b]", {"R1": parts.resistor(1)})

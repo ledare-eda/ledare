@@ -148,11 +148,16 @@ class StrongArmBench:
         """The input-referred offset: the input difference at which the
         decisions change from -1 to +1, found by stepping the difference from
         -span to +span over `steps` cycles. Accurate to span / steps."""
-        differences = list(np.linspace(-span, span, steps))
+        differences = [float(d) for d in np.linspace(-span, span, steps)]
         decisions = [c.decision for c in self.cycles(differences, common_mode)]
-        for k in range(1, len(decisions)):
-            if decisions[k - 1] < 0 < decisions[k]:
-                return float((differences[k - 1] + differences[k]) / 2)
+        # Undecided (metastable) cycles near the threshold are skipped: the
+        # offset lies between the last -1 and the first +1 after it.
+        last_negative: int | None = None
+        for k, decision in enumerate(decisions):
+            if decision < 0:
+                last_negative = k
+            elif decision > 0 and last_negative is not None:
+                return (differences[last_negative] + differences[k]) / 2
         raise ValueError(
             f"the decisions never change from -1 to +1 within +-{span} V: {decisions}"
         )

@@ -29,6 +29,11 @@ from ic.ledare.sim import netlister, rawfile
 _NGSPICE = "_main/tools/ngspice/ngspice"
 
 
+def _number(value: float) -> str:
+    """A number as SPICE text; also for numpy scalars, whose repr is not."""
+    return repr(float(value))
+
+
 class SimulationError(RuntimeError):
     """ngspice failed, or an analysis did not produce results."""
 
@@ -54,7 +59,7 @@ class Dc:
     step: float
 
     def command(self) -> str:
-        return f"dc V{self.source} {self.start!r} {self.stop!r} {self.step!r}"
+        return f"dc V{self.source} {_number(self.start)} {_number(self.stop)} {_number(self.step)}"
 
     plot_prefix = "dc transfer characteristic"
 
@@ -68,7 +73,10 @@ class Ac:
     points_per_decade: int = 20
 
     def command(self) -> str:
-        return f"ac dec {self.points_per_decade} {self.start_hz!r} {self.stop_hz!r}"
+        return (
+            f"ac dec {int(self.points_per_decade)} {_number(self.start_hz)} "
+            f"{_number(self.stop_hz)}"
+        )
 
     plot_prefix = "ac analysis"
 
@@ -82,9 +90,9 @@ class Tran:
     max_step_s: float | None = None
 
     def command(self) -> str:
-        command = f"tran {self.step_s!r} {self.stop_s!r}"
+        command = f"tran {_number(self.step_s)} {_number(self.stop_s)}"
         if self.max_step_s is not None:
-            command += f" 0 {self.max_step_s!r}"
+            command += f" 0 {_number(self.max_step_s)}"
         return command
 
     plot_prefix = "transient analysis"
@@ -196,7 +204,7 @@ class Simulator:
                 lines.append(f'.lib "{root / section.file}" {section.section}')
         for name, value in self.params:
             lines.append(f".param {name}={value}")
-        lines.append(f".temp {self.temperature_c!r}")
+        lines.append(f".temp {_number(self.temperature_c)}")
         lines.append("")
         descriptor = self.pdk.descriptor if self.pdk is not None else None
         lines.append(netlister.circuit(bench.package, descriptor))

@@ -1,9 +1,7 @@
 # proto-file: ic/blocks/strongarm/strongarm.proto
 # proto-message: ic.blocks.strongarm.StrongArmParams
 
-# A 4 um wide input pair gave a 3-sigma offset of 30.6 mV (spec: 30 mV);
-# twice the width reduces it by about the square root of 2.
-input { w { um: 8 } l { um: 0.3 } fingers: 4 }
+input { w { um: 4 } l { um: 0.3 } fingers: 2 }
 tail { w { um: 2 } l { um: 0.15 } }
 latch_n { w { um: 1 } l { um: 0.15 } }
 latch_p { w { um: 1 } l { um: 0.15 } }

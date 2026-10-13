@@ -17,6 +17,7 @@ from __future__ import annotations
 import argparse
 import contextvars
 import importlib
+import math
 import os
 import sys
 import traceback
@@ -132,7 +133,13 @@ def summarize(report: spec_report_pb2.SpecReport) -> None:
         groups.setdefault((measurement.test, measurement.label), []).append(measurement)
     del report.expectations[:]
     for (test, label), measurements in sorted(groups.items()):
-        worst = min(measurements, key=lambda m: m.relative_margin)
+        # NaN (e.g. a failed measurement) counts as the worst.
+        worst = min(
+            measurements,
+            key=lambda m: (
+                -math.inf if math.isnan(m.relative_margin) else m.relative_margin
+            ),
+        )
         failures = sum(1 for m in measurements if not m.passed)
         report.expectations.add(
             test=test,

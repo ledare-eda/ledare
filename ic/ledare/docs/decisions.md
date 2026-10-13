@@ -66,6 +66,13 @@ For SKY130 the netlister writes `w = finger width, m = fingers × multiplier`
 (`fingers_as_devices` in the PDK descriptor). GF180MCU handles `nf` correctly
 and keeps it. LVS is unaffected, since netgen merges parallel devices.
 
+**Parallel MOSFETs tell the mismatch model their number.** The instance
+multiplier `m` multiplies one device, random draw and all, so `m=4` gets the
+mismatch of a single device: on SKY130, four parallel 2 µm devices had 2.4
+times the current spread of one 8 µm device. The netlister also writes the
+PDK's parallel-count parameter (`mult` on SKY130, `par` on GF180MCU), after
+which the two agree. Found in review.
+
 **Typed device terminals.** A MOSFET has `d`, `g`, `s`, `b` fields rather than
 a generic terminal list.
 

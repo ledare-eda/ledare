@@ -126,10 +126,16 @@ message Simulation {
   repeated string spiceinit = 10;
 
   // Monte Carlo samples simulated per ngspice session (default 1). Later
-  // samples of a session get new random values with `mc_source`, which avoids
-  // loading the models again: worth it when loading is slow. Changing this
-  // changes which random values each sample number gets.
+  // samples of a session are drawn with `mc_source`, which avoids loading the
+  // models again: worth it when loading is slow. A sample's random values do
+  // not depend on its session.
   int32 monte_carlo_session = 11;
+
+  // The MOSFET subcircuit parameter that tells the mismatch model how many
+  // devices are in parallel ("mult" in SKY130, "par" in GF180MCU). The
+  // instance multiplier m multiplies one device, random draw and all, so
+  // without this parallel devices get the mismatch of a single one.
+  string mosfet_parallel_param = 12;
 }
 
 message LibSection {
