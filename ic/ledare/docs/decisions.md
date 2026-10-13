@@ -1,0 +1,124 @@
+# Ledare design decisions
+
+Each entry states a decision, why it was made, and what was rejected. Open
+questions are at the end.
+
+## Language and formats
+
+**Python for block code.** Generators, benches, specs and (later) layout
+generators are Python. Layout generators need a mature geometry and PDK
+primitive library, and the only ones covering both SKY130 and GF180MCU are
+Python (glayout, on gdsfactory). With layout in Python, writing the other block
+parts in a second language would give every block two mental models. Python
+also brings numpy and scipy for benches.
+*Rejected:* Starlark with a Rust host (purity by construction, but we would have
+to build the numerics and the layout library ourselves); Rust for block code
+(strong typing, but no layout ecosystem and heavy for circuit authoring).
+
+**Strict scope, enforced by the build.** Block code may compute anything but
+has no side effects. This is enforced with an import allowlist, banned calls,
+a dependency firewall, determinism tests, and ty type checking in strict mode.
+*Rejected:* relying on convention.
+
+**Protobuf for every file format.** Textproto where humans read or write it,
+binary otherwise. Typed schemas catch mistakes at the boundaries between
+components and allow components in different languages.
+*Rejected:* JSON and YAML.
+
+**Rust for the ASCII schematic parser.** It is a self-contained, compiler-like
+component that will grow, which is where strong typing pays off most. Python
+calls it as a subprocess with protos in and out; the parse result depends only
+on the drawing, so it is cached per drawing.
+*Rejected:* a Python port (weaker typing for the most algorithmic code); keeping
+retone's C++ (depends on retone's `common/` and Abseil); a PyO3 extension (more
+build complexity, and ty would need hand-written stubs).
+
+## Schematics and circuits
+
+**ASCII drawings for hand-designed cells, code for generated structure.** Both
+produce the same circuit representation. Drawings are readable for humans in
+a way connection lists are not; generated structure (arrays, binary weighting)
+is clearer as code.
+*Rejected:* code only (hard for humans to follow even for small cells).
+
+**Our own circuit schema, modeled on VLSIR.** VLSIR's structure is right: a
+package of modules referenced by name, ports in order, connections by port
+name. But its devices are untyped key-value parameters with string
+expressions. We keep the structure and type the devices.
+
+**Fully elaborated circuits.** No parameters or expressions in the circuit;
+generators do the computation. This keeps hashing exact, netlisting trivial and
+LVS straightforward. Sweeps and Monte Carlo belong to simulation requests.
+
+**Geometry in integer nanometers.** Avoids floating-point noise in netlists
+and hashes, and makes off-grid sizes detectable before DRC.
+
+**Typed device terminals.** A MOSFET has `d`, `g`, `s`, `b` fields rather than
+a generic terminal list.
+
+**Scalar nets only (for now).** SPICE and LVS are scalar. Buses can be added as
+authoring syntax that expands to scalar names.
+
+**Ideal elements only in testbench modules.** Validation rejects them in
+manufacturable modules, including through instances.
+
+**Post-layout netlists stay as SPICE files.** A module can refer to an external
+SPICE subcircuit, so pre- and post-layout spec runs differ only in which module
+the testbench instantiates.
+
+**Source locations are excluded from the content hash.** Editing whitespace in
+a drawing shouldn't invalidate cached simulations.
+
+## Specs
+
+**Arrange-Act-Assert specs with recording expectations.** Specs look like unit
+tests, but conditions are declared on the test and `expect` records value,
+limit and margin rather than aborting. The output is a `SpecReport` proto.
+*Rejected:* plain asserts (pass/fail only, no margins); specs as a list of
+data-only objects (too weak for conditions, statistics and functional checks).
+
+**Optimizers live outside generators.** Sizing is an external optimization over
+the parameters a block declares, using spec margins. Generators never simulate.
+*Rejected:* BAG-style design scripts encoding a designer's procedure.
+
+## PDKs and tools
+
+**Devices by role.** Blocks ask the PDK for a device class (`core`,
+`thick_oxide`, ...) instead of naming cells. Escape hatch: a block may use a
+PDK-specific cell by name, and then declares that it only supports that PDK.
+
+**PDK selection per target, not a global flag.** One `bazel test //...` covers
+all PDKs, and each PDK's results are cached independently.
+
+**SKY130 and GF180MCU from the start.** Two PDKs keep the framework honest.
+GF180MCU uses the same tools but differs in voltages, metal stacks and model
+library structure, which exposes hidden assumptions.
+
+**PDKs from ciel releases.** Pinned by open_pdks commit; the same files are used
+by the simulator, DRC and LVS.
+*Rejected:* gdsfactory's PDK pip packages (`sky130` depends on the proprietary
+`gdsfactoryplus`; they would also be a second, separately versioned source of
+PDK data).
+
+**ngspice built from source by Bazel.** Hermetic, relocatable, and usable with
+remote execution. Includes KLU and OSDI.
+
+**Magic and netgen from pinned conda packages.** Fetched by Bazel, installed
+offline by a pinned micromamba. No container runtime needed.
+*Rejected:* Docker or rootless runc (needs user namespaces, large images);
+building Magic and netgen from source (large Tcl/Tk dependency tree).
+
+**Linux only (for now).** Magic and netgen have no native macOS arm64 builds.
+
+## Deferred
+
+* **Layout.** Planned on glayout's `MappedPDK`, in a separate Python
+  environment (glayout pins numpy ≤ 1.24 and gdsfactory ≤ 7.7).
+* **Optimizer and gm/Id characterization.**
+* **Remote execution for Magic and netgen.** See
+  [`TODO_RELOCATABLE_ENV.md`](../../../TODO_RELOCATABLE_ENV.md).
+
+## Open questions
+
+* **MOSFET width convention (per finger or total).** It must match what Magic
+  extracts for each PDK; to be settled with an LVS test.
