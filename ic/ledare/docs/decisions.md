@@ -100,6 +100,14 @@ the parameters a block declares, using spec margins. Generators never simulate.
 `thick_oxide`, ...) instead of naming cells. Escape hatch: a block may use a
 PDK-specific cell by name, and then declares that it only supports that PDK.
 
+**Corners vary MOSFETs only.** The standard corners ("tt", "ff", "ss", "fs",
+"sf") mean the same on every PDK: MOSFET process corners, with resistors and
+capacitors typical. This is how SKY130's corner sections work; GF180MCU's
+descriptor follows it. Resistor and capacitor corners will be a separate
+dimension of conditions.
+*Rejected:* tying passive corners to MOSFET corners (GF180MCU's "ff" would then
+mean something different from SKY130's).
+
 **PDK selection per target, not a global flag.** One `bazel test //...` covers
 all PDKs, and each PDK's results are cached independently.
 

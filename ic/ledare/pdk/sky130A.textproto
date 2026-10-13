@@ -40,7 +40,9 @@ resistor_classes {
   name: "poly_high"
   description: "High-resistance p+ poly resistor, 0.35 um wide"
   cell: "sky130_fd_pr__res_high_po_0p35"
-  sheet_resistance { ohms: 320 }
+  # Measured in the models: 6.14 kOhm at 5 um long, 22.7 kOhm at 20 um.
+  sheet_resistance { ohms: 387 }
+  end_resistance { ohms: 610 }
   min_width_nm: 350
   min_length_nm: 500
   fixed_width_nm: 350
@@ -51,6 +53,7 @@ capacitor_classes {
   name: "mim"
   description: "MIM capacitor between metal 3 and the cap metal"
   cell: "sky130_fd_pr__cap_mim_m3_1"
+  # Measured in the models: 813 fF at 20 x 20 um.
   density_ff_per_um2: 2.0
   min_width_nm: 2000
   min_length_nm: 2000
@@ -82,6 +85,8 @@ simulation {
   }
   mismatch_params { name: "mc_mm_switch" value: "1" }
   process_params { name: "mc_pr_switch" value: "1" }
+  # As the PDK's xschem examples recommend.
+  spiceinit: "set ngbehavior=hsa"
   nominal_temperature { celsius: 27 }
   # With nf > 1, ngspice selects a model bin by total width but evaluates it
   # per finger: currents can be off by an order of magnitude, or the model

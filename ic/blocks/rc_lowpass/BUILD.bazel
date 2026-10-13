@@ -1,0 +1,32 @@
+load("@protobuf//bazel:proto_library.bzl", "proto_library")
+load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+load("//ic/ledare:ledare.bzl", "ledare_block")
+
+package(default_visibility = ["//visibility:public"])
+
+proto_library(
+    name = "rc_lowpass_proto",
+    srcs = ["rc_lowpass.proto"],
+    deps = ["//ic/ledare/proto:units_proto"],
+)
+
+py_proto_library(
+    name = "rc_lowpass_py_pb2",
+    deps = [":rc_lowpass_proto"],
+)
+
+ledare_block(
+    name = "rc_lowpass",
+    srcs = [
+        "rc_lowpass.py",
+        "rc_lowpass_bench.py",
+        "rc_lowpass_spec.py",
+    ],
+    generator = "rc_lowpass:rc_lowpass",
+    params = {
+        "gf180mcuD": "params/gf180mcuD.textproto",
+        "sky130A": "params/sky130A.textproto",
+    },
+    spec = "rc_lowpass_spec:RcLowpassSpec",
+    deps = [":rc_lowpass_py_pb2"],
+)

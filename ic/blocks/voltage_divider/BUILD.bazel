@@ -1,0 +1,32 @@
+load("@protobuf//bazel:proto_library.bzl", "proto_library")
+load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+load("//ic/ledare:ledare.bzl", "ledare_block")
+
+package(default_visibility = ["//visibility:public"])
+
+proto_library(
+    name = "voltage_divider_proto",
+    srcs = ["voltage_divider.proto"],
+    deps = ["//ic/ledare/proto:units_proto"],
+)
+
+py_proto_library(
+    name = "voltage_divider_py_pb2",
+    deps = [":voltage_divider_proto"],
+)
+
+ledare_block(
+    name = "voltage_divider",
+    srcs = [
+        "voltage_divider.py",
+        "voltage_divider_bench.py",
+        "voltage_divider_spec.py",
+    ],
+    generator = "voltage_divider:voltage_divider",
+    params = {
+        "gf180mcuD": "params/gf180mcuD.textproto",
+        "sky130A": "params/sky130A.textproto",
+    },
+    spec = "voltage_divider_spec:VoltageDividerSpec",
+    deps = [":voltage_divider_py_pb2"],
+)

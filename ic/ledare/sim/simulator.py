@@ -218,11 +218,16 @@ class Simulator:
             directory = Path(temporary)
             deck = directory / "deck.cir"
             deck.write_text(self.deck(bench, analyses, directory))
+            # ngspice reads .spiceinit from the working directory, or else
+            # from HOME, which points here so the user's own is never read.
+            spiceinit = self.pdk.descriptor.simulation.spiceinit if self.pdk else []
+            (directory / ".spiceinit").write_text(
+                "".join(f"{line}\n" for line in spiceinit)
+            )
             completed = subprocess.run(
-                # -n: no init files from the user's home directory.
-                [ngspice, "-n", "-b", str(deck)],
+                [ngspice, "-b", str(deck)],
                 cwd=directory,
-                env=environment,
+                env={**environment, "HOME": str(directory)},
                 capture_output=True,
                 text=True,
                 check=False,

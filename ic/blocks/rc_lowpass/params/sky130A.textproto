@@ -1,0 +1,9 @@
+# proto-file: ic/blocks/rc_lowpass/rc_lowpass.proto
+# proto-message: ic.blocks.rc_lowpass.RcLowpassParams
+
+# About 22.7 kOhm (387 Ohm/sq at 0.35 um wide, plus 610 Ohm of ends) and
+# 813 fF (2 fF/um^2, plus the edges).
+r_length { um: 20 }
+c_width { um: 20 }
+c_length { um: 20 }
+target_cutoff { hertz: 8.6e6 }

@@ -54,8 +54,11 @@ message ResistorClass {
   string name = 1;
   string description = 2;
   string cell = 3;
-  // Approximate sheet resistance at the typical corner.
+  // Approximate sheet resistance and resistance of the two ends (contacts
+  // and heads) together, at the typical corner and 27 °C. For estimates; the
+  // models are the reference.
   Resistance sheet_resistance = 4;
+  Resistance end_resistance = 9;
   int64 min_width_nm = 5;
   int64 min_length_nm = 6;
   // If nonzero, the only allowed width.
@@ -101,7 +104,8 @@ message Simulation {
   // Library sections loaded at every corner.
   repeated LibSection always = 4;
   // Sorted by name. Corner names are the same for every PDK: "tt", "ff",
-  // "ss", "fs" and "sf" (NMOS first).
+  // "ss", "fs" and "sf" (NMOS first). Corners vary the MOSFETs only;
+  // resistors and capacitors are typical in all of them.
   repeated Corner corners = 5;
 
   // Parameters that turn on Monte Carlo variation.
@@ -116,6 +120,10 @@ message Simulation {
   // in ngspice (bins are selected by total width but evaluated per finger).
   // LVS is unaffected, since netgen merges parallel devices.
   bool fingers_as_devices = 9;
+
+  // ngspice commands for the .spiceinit file, read before the netlist, e.g.
+  // "set ngbehavior=hsa" for models written for HSPICE.
+  repeated string spiceinit = 10;
 }
 
 message LibSection {

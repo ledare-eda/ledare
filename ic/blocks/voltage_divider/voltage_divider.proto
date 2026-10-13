@@ -1,0 +1,14 @@
+syntax = "proto3";
+
+package ic.blocks.voltage_divider;
+
+import "ic/ledare/proto/units.proto";
+
+message VoltageDividerParams {
+  // Length of each unit resistor; its width is the PDK's minimum.
+  ledare.Length unit_length = 1;
+  // Unit resistors in series between the input and the output, and between
+  // the output and ground. The division ratio is bottom / (top + bottom).
+  int32 top_units = 2;
+  int32 bottom_units = 3;
+}

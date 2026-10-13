@@ -1,0 +1,27 @@
+"""Schematic generator for a resistive voltage divider.
+
+Both legs are chains of identical unit resistors, so the division ratio does
+not depend on the sheet resistance or on the resistors' end effects. The chains
+follow from the parameters, so this generator is code, not a drawing.
+"""
+
+from __future__ import annotations
+
+from ic.blocks.voltage_divider.voltage_divider_pb2 import VoltageDividerParams
+from ic.ledare.pdk.pdk import Pdk
+from ic.ledare.schematic.schematic import Netlist, generator, ground, inp, out
+
+
+@generator(params=VoltageDividerParams, ports=[inp("vin"), out("out"), ground("vss")])
+def voltage_divider(p: VoltageDividerParams, pdk: Pdk, netlist: Netlist) -> None:
+    unit = pdk.resistor_class("poly_high").resistor(l=p.unit_length)
+    chain = (
+        ["vin"]
+        + [f"top{i}" for i in range(1, p.top_units)]
+        + ["out"]
+        + [f"bottom{i}" for i in range(1, p.bottom_units)]
+        + ["vss"]
+    )
+    for index, (a, b) in enumerate(zip(chain, chain[1:])):
+        netlist.add(f"R{index}", unit, a=a, b=b, body="vss")
+    netlist.match(*[f"R{index}" for index in range(len(chain) - 1)])

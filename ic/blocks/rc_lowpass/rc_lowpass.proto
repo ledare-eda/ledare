@@ -1,0 +1,15 @@
+syntax = "proto3";
+
+package ic.blocks.rc_lowpass;
+
+import "ic/ledare/proto/units.proto";
+
+message RcLowpassParams {
+  // Length of the poly resistor; its width is the PDK's minimum.
+  ledare.Length r_length = 1;
+  // Dimensions of the MIM capacitor.
+  ledare.Length c_width = 2;
+  ledare.Length c_length = 3;
+  // The cutoff frequency the dimensions were chosen for.
+  ledare.Frequency target_cutoff = 4;
+}

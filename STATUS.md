@@ -45,7 +45,11 @@ version is done.
 * Spec framework (`ic/ledare/spec/`): conditions algebra (corners,
   temperatures, supplies, sweeps), recording `expect`, runner writing a
   SpecReport textproto, determinism check; `ledare_block` macro; purity lint.
-* Blocks: inverter and current mirror, passing their specs on both PDKs.
+* Blocks: inverter, current mirror, RC low-pass (drawing, PDK poly resistor and
+  MIM capacitor) and voltage divider (code generator, unit resistors), all
+  passing their specs on both PDKs.
+* Descriptor values for resistors and MIM capacitors calibrated against the
+  models (sheet and end resistance, capacitance density).
 
 ## In progress
 
@@ -68,6 +72,12 @@ version is done.
   evaluation per finger): `w=8 nf=2` gave 16x the current of `w=4 nf=1`. The
   netlister writes SKY130 fingers as parallel devices (`fingers_as_devices`).
   Worth reporting upstream.
+* GF180MCU's resistor definitions break if the "res" section of
+  sm141064.ngspice is loaded next to the corner sections (which already load
+  the one from sm141064.spice). The PDKs also need `set ngbehavior=hsa`
+  (now written to a per-run .spiceinit).
+* Resistor/capacitor corners (low/high) are not modeled yet; standard corners
+  vary MOSFETs only.
 * Pre-layout MOSFETs have no drain/source area or perimeter (ad/as/pd/ps), so
   junction capacitances are missing. Needs per-PDK diffusion geometry.
 * The conda lockfile must stay JSON (repository rules can only parse JSON). Plan:

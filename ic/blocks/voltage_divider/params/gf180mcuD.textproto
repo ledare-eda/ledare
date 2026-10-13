@@ -1,0 +1,6 @@
+# proto-file: ic/blocks/voltage_divider/voltage_divider.proto
+# proto-message: ic.blocks.voltage_divider.VoltageDividerParams
+
+unit_length { um: 5 }
+top_units: 2
+bottom_units: 1

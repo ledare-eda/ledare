@@ -42,7 +42,9 @@ resistor_classes {
   name: "poly_high"
   description: "1 kOhm/sq high-resistance p+ poly resistor (3.3 V area)"
   cell: "ppolyf_u_1k"
-  sheet_resistance { ohms: 1000 }
+  # Measured in the models: 5.32 kOhm at 5 um long, 20.7 kOhm at 20 um.
+  sheet_resistance { ohms: 1029 }
+  end_resistance { ohms: 170 }
   min_width_nm: 1000
   min_length_nm: 1000
   spice { width: "r_width" length: "r_length" multiplier: "par" }
@@ -52,6 +54,7 @@ capacitor_classes {
   name: "mim"
   description: "2 fF/um^2 MIM capacitor (option B)"
   cell: "cap_mim_2f0ff"
+  # Measured in the models: 815 fF at 20 x 20 um.
   density_ff_per_um2: 2.0
   min_width_nm: 5000
   min_length_nm: 5000
@@ -62,13 +65,18 @@ simulation {
   mosfet_form: MODEL
   length_unit_m: 1
   includes: "gf180mcuD/libs.tech/ngspice/design.ngspice"
-  always { file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice" section: "res" }
+  # Corners vary only the MOSFETs, as SKY130's do; resistors and capacitors
+  # are typical in all of them.
+  #
+  # The corner sections load the resistors (res_* includes the "res" section of
+  # sm141064.spice) but not these MIM capacitors. Loading the "res" section of
+  # sm141064.ngspice as well breaks the resistors.
   always { file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice" section: "cap_mim" }
   corners {
     name: "ff"
     libs { file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice" section: "ff" }
-    libs { file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice" section: "res_ff" }
-    libs { file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice" section: "mimcap_ff" }
+    libs { file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice" section: "res_typical" }
+    libs { file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice" section: "mimcap_typical" }
   }
   corners {
     name: "fs"
@@ -85,8 +93,8 @@ simulation {
   corners {
     name: "ss"
     libs { file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice" section: "ss" }
-    libs { file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice" section: "res_ss" }
-    libs { file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice" section: "mimcap_ss" }
+    libs { file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice" section: "res_typical" }
+    libs { file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice" section: "mimcap_typical" }
   }
   corners {
     name: "tt"
@@ -96,6 +104,8 @@ simulation {
   }
   mismatch_params { name: "sw_stat_mismatch" value: "1" }
   process_params { name: "sw_stat_global" value: "1" }
+  # As the PDK's xschem examples recommend.
+  spiceinit: "set ngbehavior=hsa"
   nominal_temperature { celsius: 25 }
 }
 
