@@ -3,21 +3,35 @@ load("@rules_shell//shell:sh_test.bzl", "sh_test")
 sh_test(
     name = "ngspice_rc_test",
     srcs = ["ngspice_rc_test.sh"],
-    args = ["$(rootpath @eda//:ngspice)"],
-    data = ["@eda//:ngspice"],
+    args = ["$(rootpath //tools/ngspice)"],
+    data = ["//tools/ngspice"],
 )
 
 sh_test(
     name = "ngspice_sky130_inverter_test",
     srcs = ["ngspice_sky130_inverter_test.sh"],
     args = [
-        "$(rootpath @eda//:ngspice)",
+        "$(rootpath //tools/ngspice)",
         "$(rootpath @sky130//:PDK_ROOT)",
     ],
     data = [
-        "@eda//:ngspice",
+        "//tools/ngspice",
         "@sky130//:PDK_ROOT",
         "@sky130//:sky130A",
+    ],
+)
+
+sh_test(
+    name = "ngspice_gf180_inverter_test",
+    srcs = ["ngspice_gf180_inverter_test.sh"],
+    args = [
+        "$(rootpath //tools/ngspice)",
+        "$(rootpath @gf180mcu//:PDK_ROOT)",
+    ],
+    data = [
+        "//tools/ngspice",
+        "@gf180mcu//:PDK_ROOT",
+        "@gf180mcu//:gf180mcuD",
     ],
 )
 

@@ -1,0 +1,40 @@
+--- a/BUILD.bazel
++++ b/BUILD.bazel
+@@ -520,10 +520,13 @@
+ # Python support
+ ################################################################################
+ 
++# Patched by mic: these are the pure-Python runtime. Python in mic uses
++# the PyPI protobuf wheel's upb backend through //tools/python:protobuf.
++
+ alias(
+     name = "protobuf_python",
+     actual = "//python:protobuf_python",
+-    visibility = ["//visibility:public"],
++    visibility = ["//:__subpackages__"],
+ )
+ 
+ alias(
+@@ -541,19 +544,19 @@
+ alias(
+     name = "well_known_types_py_pb2",
+     actual = "//python:well_known_types_py_pb2",
+-    visibility = ["//visibility:public"],
++    visibility = ["//:__subpackages__"],
+ )
+ 
+ alias(
+     name = "python_common_test_protos",
+     actual = "//python:python_common_test_protos",
+-    visibility = ["//visibility:public"],
++    visibility = ["//:__subpackages__"],
+ )
+ 
+ alias(
+     name = "python_specific_test_protos",
+     actual = "//python:python_specific_test_protos",
+-    visibility = ["//visibility:public"],
++    visibility = ["//:__subpackages__"],
+ )
+ 
+ proto_lang_toolchain(

@@ -1,0 +1,37 @@
+load("@aspect_rules_lint//format:defs.bzl", "format_multirun")
+load("@rules_python//python:py_binary.bzl", "py_binary")
+
+package(default_visibility = ["//visibility:public"])
+
+genrule(
+    name = "ruff_runfile",
+    srcs = ["@aspect_rules_lint//format:ruff"],
+    outs = ["ruff_runfile.py"],
+    cmd = "echo 'RUFF_RUNFILE = \"$(rlocationpath @aspect_rules_lint//format:ruff)\"' > $@",
+)
+
+py_binary(
+    name = "ruff_format",
+    srcs = [
+        "ruff_format.py",
+        ":ruff_runfile",
+    ],
+    data = ["@aspect_rules_lint//format:ruff"],
+    main = "ruff_format.py",
+    deps = ["@rules_python//python/runfiles"],
+)
+
+# `bazel run //:format` formats in place; `bazel run //:format.check` checks.
+format_multirun(
+    name = "format",
+    python = ":ruff_format",
+    python_check_args = ["check"],
+    python_fix_args = ["fix"],
+    rust = "@rules_rust//rust/toolchain:current_rustfmt_toolchain",
+    starlark = "@buildifier_prebuilt//:buildifier",
+    starlark_check_args = [
+        "-lint=warn",
+        "-mode=check",
+        "-warnings=all",
+    ],
+)

@@ -1,0 +1,35 @@
+load("@rules_python//python/uv:lock.bzl", "lock")
+
+package(default_visibility = ["//visibility:public"])
+
+alias(
+    name = "format",
+    actual = "//tools/format",
+)
+
+alias(
+    name = "format.check",
+    actual = "//tools/format:format.check",
+)
+
+exports_files([
+    "pyproject.toml",
+    "requirements.in",
+    "requirements_lock.txt",
+    "rustfmt.toml",
+    "ty.toml",
+])
+
+# Regenerate requirements_lock.txt after editing requirements.in:
+#   bazel run //:requirements.update
+lock(
+    name = "requirements",
+    srcs = ["requirements.in"],
+    out = "requirements_lock.txt",
+    args = [
+        "--only-binary=:all:",
+        "--python-version=3.12",
+        "--universal",
+    ],
+    python_version = "3.12",
+)

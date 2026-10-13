@@ -1,0 +1,29 @@
+# Coding agent instructions
+
+## Before changing Ledare
+
+Read [ic/ledare/docs/concepts.md](ic/ledare/docs/concepts.md) and
+[ic/ledare/docs/decisions.md](ic/ledare/docs/decisions.md). Record new design
+decisions in `decisions.md`, with the reason and the rejected alternatives.
+
+## Bazel
+
+- Use the pinned Bazel version from `.bazelversion` (via bazelisk).
+- Use finite timeouts so a stalled build cannot run indefinitely.
+- Trust Bazel's cache; do not force cached tests to rerun.
+- `bazel test //...` builds, type checks (ty) and tests everything.
+
+## Linting and formatting
+
+- `bazel build --config=lint //...` runs Ruff, Buildifier, Clippy and rustfmt.
+- `bazel run //:format.check` checks formatting; `bazel run //:format` fixes it.
+  Append `-- path/to/file ...` to limit either to some files.
+
+## Conventions
+
+- Python: every function is annotated; ty runs with warnings as errors.
+- File formats are protobuf: textproto where humans read or write them, binary
+  otherwise. Don't add JSON or YAML formats.
+- Block code (schematic generators, benches, specs) has no side effects: no
+  file or network I/O, no subprocesses, no environment variables, no unseeded
+  randomness. Simulation goes through the simulator the framework provides.

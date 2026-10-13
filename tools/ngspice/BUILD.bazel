@@ -1,0 +1,16 @@
+load(":defs.bzl", "ngspice_binary")
+
+package(default_visibility = ["//visibility:public"])
+
+exports_files(["ngspice.sh.tpl"])
+
+ngspice_binary(
+    name = "ngspice",
+    code_models = ["@ngspice//:code_models"],
+    ngspice = "@ngspice",
+    spinit = "scripts/spinit",
+
+    # Simulations use the exec-configuration build. Without this, `//...` would
+    # compile ngspice a second time for the target configuration.
+    tags = ["manual"],
+)

@@ -1,18 +1,158 @@
-module(name = "conda_bazel_spike")
+module(name = "mic")
 
+bazel_dep(name = "platforms", version = "1.1.0")
 bazel_dep(name = "rules_shell", version = "0.8.0")
+bazel_dep(name = "rules_python", version = "1.7.0")
+bazel_dep(name = "protobuf", version = "33.4")
+
+# Hides protobuf's pure-Python runtime; see //tools/python:protobuf.
+single_version_override(
+    module_name = "protobuf",
+    patch_strip = 1,
+    patches = ["//tools/python:protobuf_python_visibility.patch"],
+    version = "33.4",
+)
+
+bazel_dep(name = "rules_rust", version = "0.73.0")
+bazel_dep(name = "rules_rust_prost", version = "0.73.0")
+
+bazel_dep(name = "aspect_rules_lint", version = "2.9.0", dev_dependency = True)
+bazel_dep(name = "buildifier_prebuilt", version = "10.1.0", dev_dependency = True)
+bazel_dep(name = "rules_multirun", version = "0.9.0", dev_dependency = True)
+
+# aspect_rules_lint pulls rules_go transitively through rules_buf. Bazel 9
+# requires a newer release with explicit CcInfo loads.
+bazel_dep(name = "rules_go", version = "0.63.0", dev_dependency = True)
+
+# ngspice is built from its pinned source release with native C rules, and
+# these are what that build needs; see //tools/ngspice.
+bazel_dep(name = "rules_cc", version = "0.2.17")
+bazel_dep(name = "rules_cc_autoconf", version = "0.24.0")
+bazel_dep(name = "fftw", version = "3.3.10")
+
+# ---------------------------------------------------------------------------
+# C/C++ toolchain
+# ---------------------------------------------------------------------------
+
+# A pinned Clang and LLD for everything Bazel compiles or links, in place of
+# whichever compiler the machine has installed. .bazelrc turns off Bazel's
+# detection of that one, so nothing falls back to it.
+bazel_dep(name = "toolchains_llvm", version = "1.11.1")
+
+llvm = use_extension("@toolchains_llvm//toolchain/extensions:llvm.bzl", "llvm")
+llvm.toolchain(llvm_version = "22.1.8")
+
+# The C library headers, the startup files and libgcc come from this sysroot
+# rather than from the machine's own /usr. It is the Debian 11 one that Chromium
+# builds against, so what is linked here runs on glibc 2.31 and later.
+sysroot = use_repo_rule("@toolchains_llvm//toolchain:sysroot.bzl", "sysroot")
+
+sysroot(
+    name = "sysroot_linux_x86_64",
+    sha256 = "52d61d4446ffebfaa3dda2cd02da4ab4876ff237853f46d273e7f9b666652e1d",
+    urls = ["https://commondatastorage.googleapis.com/chrome-linux-sysroot/52d61d4446ffebfaa3dda2cd02da4ab4876ff237853f46d273e7f9b666652e1d"],
+)
+
+llvm.sysroot(
+    label = "@sysroot_linux_x86_64//sysroot",
+    targets = ["linux-x86_64"],
+)
+use_repo(llvm, "llvm_toolchain")
+
+register_toolchains("@llvm_toolchain//:all")
+
+# ---------------------------------------------------------------------------
+# Python toolchain and dependencies
+# ---------------------------------------------------------------------------
+
+python = use_extension("@rules_python//python/extensions:python.bzl", "python")
+python.toolchain(python_version = "3.12")
+use_repo(python, "python_3_12")
+
+uv = use_extension("@rules_python//python/uv:uv.bzl", "uv", dev_dependency = True)
+uv.configure(version = "0.6.3")
+use_repo(uv, "uv")
+
+register_toolchains("@uv//:all")
+
+# Registered before protobuf's pure-Python default; see //tools/python:protobuf.
+register_toolchains("//tools/python:python_proto_toolchain")
+
+pip = use_extension("@rules_python//python/extensions:pip.bzl", "pip")
+
+# ty ships as a native executable among the wheel's scripts, which rules_python
+# leaves out of the package; //tools/python:typecheck.bzl runs it from there.
+pip.whl_mods(
+    data = ["bin/ty"],
+    hub_name = "pypi_mods",
+    whl_name = "ty",
+)
+use_repo(pip, "pypi_mods")
+
+pip.parse(
+    download_only = True,
+    experimental_index_url = "https://pypi.org/simple",
+    hub_name = "pypi",
+    python_version = "3.12",
+    requirements_by_platform = {
+        "//:requirements_lock.txt": "linux_x86_64",
+    },
+    whl_modifications = {
+        "@pypi_mods//:ty.json": "ty",
+    },
+)
+use_repo(pip, "pypi")
+
+# ---------------------------------------------------------------------------
+# Rust toolchain
+# ---------------------------------------------------------------------------
+
+rust = use_extension("@rules_rust//rust:extensions.bzl", "rust")
+rust.toolchain(
+    edition = "2024",
+    versions = ["1.97.1"],
+)
+use_repo(rust, "rust_toolchains")
+
+register_toolchains("@rust_toolchains//:all")
+
+# ---------------------------------------------------------------------------
+# ngspice circuit simulator
+# ---------------------------------------------------------------------------
+
+http_archive = use_repo_rule("@bazel_tools//tools/build_defs/repo:http.bzl", "http_archive")
+
+# SourceForge moves a release under old-releases/ once a newer one is out, so
+# both locations are listed.
+http_archive(
+    name = "ngspice",
+    build_file = "//tools/ngspice:ngspice.BUILD.bazel",
+    sha256 = "894e649651f1838a14095e5a5439e7d3aa63e87ede14d283173fda4fcdef675f",
+    strip_prefix = "ngspice-47",
+    urls = [
+        "https://downloads.sourceforge.net/project/ngspice/ng-spice-rework/47/ngspice-47.tar.gz",
+        "https://downloads.sourceforge.net/project/ngspice/ng-spice-rework/old-releases/47/ngspice-47.tar.gz",
+    ],
+)
+
+# ---------------------------------------------------------------------------
+# Magic and netgen, from pinned conda packages; see //tools/conda
+# ---------------------------------------------------------------------------
 
 conda = use_extension("//tools/conda:conda.bzl", "conda")
 conda.env(
     name = "eda",
     lockfile = "//third_party/eda:eda.lock.json",
     tools = [
-        "ngspice",
         "magic",
         "netgen",
     ],
 )
 use_repo(conda, "eda", "micromamba")
+
+# ---------------------------------------------------------------------------
+# PDKs, from ciel releases; see //tools/pdk
+# ---------------------------------------------------------------------------
 
 ciel_pdk = use_repo_rule("//tools/pdk:ciel.bzl", "ciel_pdk")
 
@@ -25,4 +165,15 @@ ciel_pdk(
     commit = "f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7",
     family = "sky130",
     variants = ["sky130A"],
+)
+
+ciel_pdk(
+    name = "gf180mcu",
+    archives = {
+        "common": "5854187ad71aa56a184aeca9c1e651ff47a44841eeb54952e15754daa6eca430",
+        "gf180mcu_fd_pr": "c13d9bba5fb3d454ffee7eeaeb215d17987c90c981bbfb0b57258636ba7c38cc",
+    },
+    commit = "1e3554706ddbb2529193bdabbc7128296f3cb44a",
+    family = "gf180mcu",
+    variants = ["gf180mcuD"],
 )

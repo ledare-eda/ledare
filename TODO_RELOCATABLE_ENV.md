@@ -1,5 +1,9 @@
 # TODO: make the conda environment relocatable (for RBE and remote caching)
 
+The conda environment now only provides Magic and netgen; ngspice is built
+from source by Bazel and is already relocatable. The ngspice items below are
+obsolete but kept for reference.
+
 Temporary task description; delete when done.
 
 ## Problem

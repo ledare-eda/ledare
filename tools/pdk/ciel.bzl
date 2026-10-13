@@ -17,7 +17,12 @@ def _ciel_pdk_impl(rctx):
     for variant in rctx.attr.variants:
         build.append("""filegroup(
     name = "{variant}",
-    srcs = ["PDK_ROOT"] + glob(["{variant}/**"]),
+    srcs = ["PDK_ROOT"] + glob(
+        ["{variant}/**"],
+        # KLayout's technology files are most of the size of some PDKs (170 MB
+        # for gf180mcu), and nothing here uses KLayout.
+        exclude = ["{variant}/libs.tech/klayout/**"],
+    ),
     visibility = ["//visibility:public"],
 )
 """.format(variant = variant))
@@ -26,9 +31,9 @@ def _ciel_pdk_impl(rctx):
 ciel_pdk = repository_rule(
     implementation = _ciel_pdk_impl,
     attrs = {
-        "family": attr.string(mandatory = True, doc = "PDK family, e.g. sky130."),
-        "commit": attr.string(mandatory = True, doc = "open_pdks commit of the ciel build."),
         "archives": attr.string_dict(mandatory = True, doc = "Archive name (without .tar.zst) to sha256."),
+        "commit": attr.string(mandatory = True, doc = "open_pdks commit of the ciel build."),
+        "family": attr.string(mandatory = True, doc = "PDK family, e.g. sky130."),
         "variants": attr.string_list(mandatory = True, doc = "PDK variants to expose as filegroups, e.g. sky130A."),
     },
 )

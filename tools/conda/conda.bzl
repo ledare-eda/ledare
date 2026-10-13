@@ -84,8 +84,8 @@ def _conda_env_impl(rctx):
             str(rctx.path("_explicit.txt")),
         ],
         environment = {
-            "MAMBA_ROOT_PREFIX": str(rctx.path("_mamba_root")),
             "HOME": str(rctx.path("_home")),
+            "MAMBA_ROOT_PREFIX": str(rctx.path("_mamba_root")),
         },
         timeout = 1800,
     )
@@ -143,8 +143,8 @@ micromamba_repo = repository_rule(
 )
 
 _env_tag = tag_class(attrs = {
-    "name": attr.string(mandatory = True),
     "lockfile": attr.label(mandatory = True),
+    "name": attr.string(mandatory = True),
     "tools": attr.string_list(),
 })
 

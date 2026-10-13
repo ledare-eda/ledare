@@ -1,0 +1,6 @@
+numpy==2.3.2
+scipy==1.16.1
+ty==0.0.84
+# Must match the protobuf bazel_dep in MODULE.bazel, whose protoc generates the
+# Python protos: 6.33.x for 33.x. Update both together.
+protobuf==6.33.4

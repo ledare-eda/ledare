@@ -1,1 +1,30 @@
-common --test_output=errors
+common --repo_env=DO_NOT_TRACK=1
+
+# C and C++ are built with the LLVM release pinned in MODULE.bazel. Without this
+# Bazel also configures the compiler it finds on the host, and a target the
+# pinned toolchain did not cover would quietly be built with that instead.
+common --repo_env=BAZEL_DO_NOT_DETECT_CPP_TOOLCHAIN=1
+
+build --aspects=//tools/python:typecheck.bzl%ty_aspect
+build --output_groups=+ty
+build --incompatible_default_to_explicit_init_py
+
+build:lint --aspects=//tools/lint:linters.bzl%ruff
+build:lint --aspects=//tools/lint:linters.bzl%buildifier
+build:lint --aspects=@rules_rust//rust:defs.bzl%rust_clippy_aspect
+build:lint --aspects=@rules_rust//rust:defs.bzl%rustfmt_aspect
+build:lint --output_groups=+rules_lint_human
+build:lint --output_groups=+clippy_checks
+build:lint --output_groups=+rustfmt_checks
+build:lint --output_groups=-default
+build:lint --@aspect_rules_lint//lint:fail_on_violation
+build:lint --@rules_rust//rust/settings:rustfmt.toml=//:rustfmt.toml
+build:lint --keep_going
+
+# Concurrent test processes each spawning a full BLAS/OpenMP thread pool
+# oversubscribe the machine.
+test --test_env=OMP_NUM_THREADS=1
+test --test_env=OPENBLAS_NUM_THREADS=1
+test --test_env=MKL_NUM_THREADS=1
+
+test --test_output=errors

@@ -13,10 +13,18 @@ import tempfile
 
 def solve(micromamba, spec, platform, root):
     command = [
-        micromamba, "create", "--dry-run", "--json", "--yes",
-        "--no-rc", "--no-env", "--override-channels",
-        "--platform", platform,
-        "--prefix", os.path.join(root, "solve-" + platform),
+        micromamba,
+        "create",
+        "--dry-run",
+        "--json",
+        "--yes",
+        "--no-rc",
+        "--no-env",
+        "--override-channels",
+        "--platform",
+        platform,
+        "--prefix",
+        os.path.join(root, "solve-" + platform),
     ]
     for channel in spec["channels"]:
         command += ["-c", channel]
@@ -24,7 +32,9 @@ def solve(micromamba, spec, platform, root):
     env = dict(os.environ, MAMBA_ROOT_PREFIX=os.path.join(root, "mamba_root"))
     result = subprocess.run(command, env=env, capture_output=True, text=True)
     if result.returncode != 0:
-        sys.exit("Solving for %s failed:\n%s\n%s" % (platform, result.stdout, result.stderr))
+        sys.exit(
+            "Solving for %s failed:\n%s\n%s" % (platform, result.stdout, result.stderr)
+        )
     packages = json.loads(result.stdout)["actions"]["LINK"]
     return [
         {

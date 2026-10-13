@@ -6,7 +6,10 @@ load("@rules_shell//shell:sh_binary.bzl", "sh_binary")
 sh_binary(
     name = "update_lock",
     srcs = ["update_lock.sh"],
-    args = ["$(rootpath @micromamba//:_micromamba/micromamba)", "$(rootpath update_lock.py)"],
+    args = [
+        "$(rootpath @micromamba//:_micromamba/micromamba)",
+        "$(rootpath update_lock.py)",
+    ],
     data = [
         "update_lock.py",
         "@micromamba//:_micromamba/micromamba",

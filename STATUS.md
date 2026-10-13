@@ -6,7 +6,7 @@ version is done.
 ## Plan
 
 1. [x] Concept and decision docs (`ic/ledare/docs/`)
-2. [ ] Tooling: Python, protobuf, ty, Ruff, Rust, formatting; ngspice from source; gf180mcu via ciel
+2. [x] Tooling: Python, protobuf, ty, Ruff, Rust, formatting; ngspice from source; gf180mcu via ciel
 3. [ ] Protos and units
 4. [ ] ASCII schematic parser in Rust (tests ported from retone first)
 5. [ ] PDK descriptors for sky130A and gf180mcuD
@@ -17,6 +17,20 @@ version is done.
 
 ## Done
 
+* Tooling copied from finesse: rules_python (3.12, uv lock), protobuf 33.4 with
+  the upb runtime, ty as a build aspect, Ruff/Buildifier/Clippy/rustfmt lint
+  config, `//:format`, the sharded unittest runner, LLVM toolchain.
+* ngspice 47 built from source (finesse's build); conda now only provides Magic
+  and netgen.
+* gf180mcuD added via ciel (KLayout files excluded from the filegroup; they are
+  170 MB). A gf180 inverter simulation test passes.
+
 ## In progress
 
 ## Open questions and surprises
+
+* GF180MCU MOSFETs are binned `.model`s (SPICE `M` devices); SKY130's are
+  subcircuits (`X` devices). The PDK descriptor needs to say which.
+* sky130 model loading takes ~12 s per ngspice run; gf180 takes ~0.1 s.
+* The conda lockfile must stay JSON (repository rules can only parse JSON). Plan:
+  make it protobuf's JSON mapping of a typed message, validated by a test.
