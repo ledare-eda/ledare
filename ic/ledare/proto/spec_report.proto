@@ -1,0 +1,88 @@
+// The result of checking a block against its specification: every
+// expectation, evaluated at every condition, with its margin.
+//
+// Spec tests write one of these (as textproto) to Bazel's undeclared outputs.
+// Datasheets, margin tracking and optimizers read them.
+
+syntax = "proto3";
+
+package ledare;
+
+message SpecReport {
+  // Bazel label of the block, e.g. "//ic/blocks/inverter:inverter".
+  string block = 1;
+  string pdk = 2;
+  // Name of the module under test, including its content hash.
+  string module = 3;
+
+  // Per test and expectation label: the worst evaluation. Sorted by test,
+  // then label.
+  repeated ExpectationSummary expectations = 4;
+
+  // Every evaluation, in test, label and condition order.
+  repeated Measurement measurements = 5;
+
+  // Tests that raised an error instead of finishing, and why.
+  repeated TestError errors = 6;
+}
+
+message Condition {
+  string corner = 1;
+  double temperature_c = 2;
+  // Supply voltage, in volts.
+  double supply = 3;
+  // Block-specific dimensions, sorted by name.
+  repeated NamedValue values = 4;
+  // For Monte Carlo conditions, the sample number; otherwise 0.
+  int32 sample = 5;
+}
+
+message NamedValue {
+  string name = 1;
+  double value = 2;
+}
+
+message Limit {
+  oneof kind {
+    double at_least = 1;
+    double at_most = 2;
+    Range between = 3;
+  }
+}
+
+message Range {
+  double low = 1;
+  double high = 2;
+}
+
+message Measurement {
+  string test = 1;
+  string label = 2;
+  Condition condition = 3;
+  double value = 4;
+  string unit = 5;
+  Limit limit = 6;
+  bool passed = 7;
+
+  // Distance from the limit, positive when passing, in the value's unit.
+  double margin = 8;
+  // The margin relative to the limit's magnitude (or to half the range, for
+  // `between`). Comparable across expectations; what optimizers use.
+  double relative_margin = 9;
+}
+
+message ExpectationSummary {
+  string test = 1;
+  string label = 2;
+  bool passed = 3;
+  int32 evaluations = 4;
+  int32 failures = 5;
+  // The evaluation with the smallest relative margin.
+  Measurement worst = 6;
+}
+
+message TestError {
+  string test = 1;
+  Condition condition = 2;
+  string message = 3;
+}

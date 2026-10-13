@@ -257,12 +257,25 @@ class Generator(Generic[P]):
     Generators are pure, so results are cached by parameters and PDK.
     """
 
-    def __init__(self, name: str, build: Callable[[P, Pdk], Block]) -> None:
+    def __init__(
+        self, name: str, params_type: type[P], build: Callable[[P, Pdk], Block]
+    ) -> None:
         self.name = name
+        # The message type of the generator's parameters.
+        self.params_type = params_type
         self._build = build
         self._cache: dict[tuple[str, bytes, str], Block] = {}
 
+    def build_uncached(self, params: P, pdk: Pdk) -> Block:
+        """Builds the block without the cache, e.g. to check determinism."""
+        return self._build(params, pdk)
+
     def __call__(self, params: P, pdk: Pdk) -> Block:
+        if not isinstance(params, self.params_type):
+            raise TypeError(
+                f"{self.name} takes {self.params_type.__name__} parameters, "
+                f"not {type(params).__name__}"
+            )
         key = (
             f"{type(params).__module__}.{type(params).__qualname__}",
             params.SerializeToString(deterministic=True),
@@ -276,12 +289,13 @@ class Generator(Generic[P]):
 
 
 def schematic(
-    *, ports: Sequence[PortSpec], drawing: str
+    *, params: type[P], ports: Sequence[PortSpec], drawing: str
 ) -> Callable[[Callable[[P, Pdk], Mapping[str, Part]]], Generator[P]]:
     """Declares a schematic generator drawn as ASCII art.
 
-    The decorated function returns the parts placed in the drawing, by element
-    name. The ports are labeled nets in the drawing.
+    `params` is the message type of the generator's parameters. The decorated
+    function returns the parts placed in the drawing, by element name. The
+    ports are labeled nets in the drawing.
     """
 
     def decorator(function: Callable[[P, Pdk], Mapping[str, Part]]) -> Generator[P]:
@@ -290,17 +304,18 @@ def schematic(
         def build(params: P, pdk: Pdk) -> Block:
             return draw(drawing, function(params, pdk)).build(name, ports)
 
-        return Generator(name, build)
+        return Generator(name, params, build)
 
     return decorator
 
 
 def generator(
-    *, ports: Sequence[PortSpec]
+    *, params: type[P], ports: Sequence[PortSpec]
 ) -> Callable[[Callable[[P, Pdk, Netlist], None]], Generator[P]]:
     """Declares a schematic generator written as code.
 
-    The decorated function adds parts to the Netlist it is given.
+    `params` is the message type of the generator's parameters. The decorated
+    function adds parts to the Netlist it is given.
     """
 
     def decorator(function: Callable[[P, Pdk, Netlist], None]) -> Generator[P]:
@@ -311,7 +326,7 @@ def generator(
             function(params, pdk, netlist)
             return netlist.build(name, ports)
 
-        return Generator(name, build)
+        return Generator(name, params, build)
 
     return decorator
 

@@ -105,7 +105,7 @@ _INVERTER = """
 _PORTS = [inp("a"), out("y"), supply("vdd"), ground("vss")]
 
 
-@schematic(ports=_PORTS, drawing=_INVERTER)
+@schematic(params=NoParameters, ports=_PORTS, drawing=_INVERTER)
 def inverter(p: NoParameters, pdk: Pdk) -> dict[str, Part]:
     core = pdk.device_class("core")
     return {
@@ -114,7 +114,7 @@ def inverter(p: NoParameters, pdk: Pdk) -> dict[str, Part]:
     }
 
 
-@generator(ports=_PORTS)
+@generator(params=NoParameters, ports=_PORTS)
 def buffer(p: NoParameters, pdk: Pdk, netlist: Netlist) -> None:
     stage = inverter(p, pdk)
     netlist.add("X1", stage, a="a", y="mid", vdd="vdd", vss="vss")

@@ -41,7 +41,7 @@ _INVERTER = """
 _PORTS = [inp("a"), out("y"), supply("vdd"), ground("vss")]
 
 
-@schematic(ports=_PORTS, drawing=_INVERTER)
+@schematic(params=units_pb2.Length, ports=_PORTS, drawing=_INVERTER)
 def inverter(p: units_pb2.Length, pdk: Pdk) -> dict[str, Part]:
     # A Length stands in for a block's parameter message here.
     core = pdk.device_class("core")
@@ -86,7 +86,10 @@ class SchematicTest(unittest.TestCase):
         sky130 = pdk_lib.load("sky130A")
         stage = inverter(units.nm(150), sky130)
 
-        @generator(ports=[inp("a"), out("y"), supply("vdd"), ground("vss")])
+        @generator(
+            params=units_pb2.Length,
+            ports=[inp("a"), out("y"), supply("vdd"), ground("vss")],
+        )
         def buffer(p: units_pb2.Length, pdk: Pdk, netlist: Netlist) -> None:
             netlist.add("X1", stage, a="a", y="mid", vdd="vdd", vss="vss")
             netlist.add("X2", stage, a="mid", y="y", vdd="vdd", vss="vss")

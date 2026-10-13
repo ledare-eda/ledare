@@ -53,3 +53,13 @@ py_proto_library(
     name = "parameters_py_pb2",
     deps = [":parameters_proto"],
 )
+
+proto_library(
+    name = "spec_report_proto",
+    srcs = ["spec_report.proto"],
+)
+
+py_proto_library(
+    name = "spec_report_py_pb2",
+    deps = [":spec_report_proto"],
+)

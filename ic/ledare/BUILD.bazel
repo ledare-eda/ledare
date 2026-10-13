@@ -3,6 +3,8 @@ load("@rules_python//python:py_test.bzl", "py_test")
 
 package(default_visibility = ["//visibility:public"])
 
+exports_files(["ledare.bzl"])
+
 py_library(
     name = "units",
     srcs = ["units.py"],
@@ -16,5 +18,21 @@ py_test(
     deps = [
         ":units",
         "//ic/ledare/proto:units_py_pb2",
+    ],
+)
+
+py_library(
+    name = "analysis",
+    srcs = ["analysis.py"],
+    deps = ["@pypi//numpy"],
+)
+
+py_test(
+    name = "analysis_test",
+    size = "small",
+    srcs = ["analysis_test.py"],
+    deps = [
+        ":analysis",
+        "@pypi//numpy",
     ],
 )

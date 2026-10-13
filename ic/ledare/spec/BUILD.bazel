@@ -1,0 +1,49 @@
+load("@rules_python//python:py_library.bzl", "py_library")
+load("@rules_python//python:py_test.bzl", "py_test")
+
+package(default_visibility = ["//visibility:public"])
+
+py_library(
+    name = "spec",
+    srcs = [
+        "conditions.py",
+        "spec.py",
+    ],
+    deps = [
+        "//ic/ledare/pdk",
+        "//ic/ledare/proto:spec_report_py_pb2",
+        "//ic/ledare/schematic",
+        "//ic/ledare/sim:simulator",
+        "//tools/python:protobuf",
+    ],
+)
+
+py_library(
+    name = "runner",
+    srcs = ["runner.py"],
+    deps = [
+        ":spec",
+        "//ic/ledare/circuit",
+        "//ic/ledare/pdk",
+        "//ic/ledare/proto:spec_report_py_pb2",
+        "//ic/ledare/schematic",
+        "//tools/python:protobuf",
+        "//tools/python:sharded_unittest",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+py_test(
+    name = "spec_test",
+    size = "small",
+    srcs = ["spec_test.py"],
+    deps = [
+        ":runner",
+        ":spec",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:sky130A",
+        "//ic/ledare/proto:parameters_py_pb2",
+        "//ic/ledare/proto:spec_report_py_pb2",
+        "//ic/ledare/schematic",
+    ],
+)

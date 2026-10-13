@@ -1,0 +1,47 @@
+"""Tests for the block code purity check."""
+
+from __future__ import annotations
+
+import unittest
+
+from ic.ledare.lint.purity import check_source
+
+
+class PurityTest(unittest.TestCase):
+    def test_clean_code(self) -> None:
+        source = (
+            "import math\n"
+            "import numpy as np\n"
+            "from ic.ledare.schematic.schematic import schematic\n"
+            "from ic.blocks.inverter.inverter_pb2 import InverterParams\n"
+            "x = math.pi\n"
+        )
+        self.assertEqual(check_source(source, "block.py"), [])
+
+    def test_forbidden_imports(self) -> None:
+        problems = check_source("import os\nfrom subprocess import run\n", "b.py")
+        self.assertEqual(
+            problems,
+            [
+                "b.py:1: block code may not import os",
+                "b.py:2: block code may not import subprocess",
+            ],
+        )
+
+    def test_framework_internals(self) -> None:
+        problems = check_source("from ic.ledare.pdk.pdk import root\n", "b.py")
+        self.assertIn("reading PDK files", problems[0])
+        problems = check_source("import ic.ledare.sim.netlister\n", "b.py")
+        self.assertIn("may not import ic.ledare.sim.netlister", problems[0])
+
+    def test_forbidden_names(self) -> None:
+        problems = check_source("data = open('f').read()\n", "b.py")
+        self.assertEqual(problems, ["b.py:1: block code may not use open (file I/O)"])
+
+    def test_global_state(self) -> None:
+        problems = check_source("def f() -> None:\n    global x\n", "b.py")
+        self.assertIn("global state", problems[0])
+
+
+if __name__ == "__main__":
+    unittest.main()
