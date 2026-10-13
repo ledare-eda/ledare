@@ -1,0 +1,21 @@
+load("@rules_python//python:py_library.bzl", "py_library")
+load("@rules_python//python:py_test.bzl", "py_test")
+
+package(default_visibility = ["//visibility:public"])
+
+py_library(
+    name = "drawing",
+    srcs = ["drawing.py"],
+    data = ["//ic/ledare/schematic/parser:parse_drawing"],
+    deps = [
+        "//ic/ledare/proto:drawing_py_pb2",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+py_test(
+    name = "drawing_test",
+    size = "small",
+    srcs = ["drawing_test.py"],
+    deps = [":drawing"],
+)

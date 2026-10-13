@@ -116,6 +116,13 @@ use_repo(rust, "rust_toolchains")
 
 register_toolchains("@rust_toolchains//:all")
 
+# The prost runtime that rules_rust_prost's default toolchain generates code
+# for. Rust code that decodes or encodes protos depends on @rrprd//:prost, so it
+# always matches the generated code. (rrprd is rules_rust_prost's crate
+# repository; there are no other crates here, so no crate_universe setup.)
+rust_prost = use_extension("@rules_rust_prost//:extensions.bzl", "rust_ext")
+use_repo(rust_prost, "rrprd")
+
 # ---------------------------------------------------------------------------
 # ngspice circuit simulator
 # ---------------------------------------------------------------------------

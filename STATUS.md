@@ -8,7 +8,7 @@ version is done.
 1. [x] Concept and decision docs (`ic/ledare/docs/`)
 2. [x] Tooling: Python, protobuf, ty, Ruff, Rust, formatting; ngspice from source; gf180mcu via ciel
 3. [x] Protos and units
-4. [ ] ASCII schematic parser in Rust (tests ported from retone first)
+4. [x] ASCII schematic parser in Rust (tests ported from retone first)
 5. [ ] PDK descriptors for sky130A and gf180mcuD
 6. [ ] Netlister, ngspice runner, raw file parser
 7. [ ] Spec framework and `ledare_block`; example blocks
@@ -28,6 +28,9 @@ version is done.
   validation of circuits (`ic/ledare/circuit/`), with a golden inverter package.
 * MOSFET width convention settled by netgen experiments on both PDKs (SPICE `w`
   is total width); recorded in decisions.md.
+* ASCII parser ported to Rust (`ic/ledare/schematic/parser`), with all of
+  retone's tests ported (118 tests) plus new ones; Python wrapper
+  `ic/ledare/schematic/drawing.py`; syntax reference in docs.
 
 ## In progress
 
@@ -35,6 +38,12 @@ version is done.
 
 * GF180MCU MOSFETs are binned `.model`s (SPICE `M` devices); SKY130's are
   subcircuits (`X` devices). The PDK descriptor needs to say which.
+* Changed one parser rule from retone's C++: letters only connect horizontally.
+  Otherwise pin labels touching diagonally in a compact MOSFET symbol (`s`
+  above `b` in `gMPb`) silently short the pins.
+* Pin labels must touch the element name, e.g. `gMPb`, not `gMP b`.
+* Rust protos use rules_rust_prost's internal crate repo (`@rrprd//:prost`) for
+  the prost runtime, to avoid a crate_universe setup for one crate.
 * sky130's model library uses `.option scale=1e-6` (lengths in um without a
   suffix); gf180's uses meters. Another PDK descriptor field.
 * sky130 model loading takes ~12 s per ngspice run; gf180 takes ~0.1 s.

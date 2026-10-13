@@ -1,0 +1,68 @@
+# ASCII schematic syntax
+
+A drawing is text in which elements are connected by wires. The parser
+(`ic/ledare/schematic/parser`) finds which pin of which element is on which net;
+sizes and device types come from the generator's code, not the drawing.
+
+```text
+               [vdd]
+                |
+                s
+          *---gMPb---[vdd]
+          |     d
+   [a]----*     *----[y]
+          |     d
+          *---gMNb---[vss]
+                s
+                |
+               [vss]
+```
+
+## Elements
+
+An element name starts with an upper-case letter and continues with upper-case
+letters and digits: `MP`, `R1`, `X2`. Each element appears once. A wire that
+ends next to a name, in any of the eight directions, connects to the element.
+
+## Wires
+
+| Characters | Meaning |
+|---|---|
+| `-` | Horizontal wire |
+| `\|` | Vertical wire |
+| `/`, `\` | Diagonal wires |
+| `*` | Junction: connects everything around it |
+| `+` | Crossing of a horizontal and a vertical wire, not connected |
+| `x` | Crossing of two diagonal wires, not connected |
+
+## Nets
+
+`[name]` labels a net. All labels with the same name are the same net, and a
+net cannot have two different names. Net names are letters and digits. A
+block's ports are labeled nets.
+
+Nets without a label get a name from the alphabetically first pin on them, for
+example `MP.d`.
+
+## Pins
+
+Pins are identified by lower-case labels:
+
+* **Next to the name**: `gMPb` labels the pins `g` (left) and `b` (right).
+* **Above or below the name**, or diagonally next to it: the `s` and `d` above.
+* **In a pin list** directly after the name: `X1(a y vdd vss)`. Each label
+  connects to the wire that touches it from above or below.
+
+Pin labels must be names of the element's pins. A label belongs to exactly one
+element. Connections without a label fill the element's pins in order, which is
+only unambiguous for two-terminal elements; label the pins of everything else.
+
+Letters only connect to each other horizontally, as parts of one word. Labels
+touching vertically or diagonally are separate, so a compact symbol like the
+MOSFETs above does not short its pins. To connect two labels, draw a wire.
+
+## Errors
+
+Errors give the line and column, for example a wire character the parser
+doesn't know, an unmatched bracket, a pin label next to no element, or an
+element with more connections than pins.

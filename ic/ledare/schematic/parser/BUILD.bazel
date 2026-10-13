@@ -1,0 +1,35 @@
+load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("@rules_rust_prost//:defs.bzl", "rust_prost_library")
+
+package(default_visibility = ["//visibility:public"])
+
+rust_library(
+    name = "parser",
+    srcs = [
+        "lib.rs",
+        "tests.rs",
+    ],
+    crate_name = "schematic_parser",
+)
+
+rust_test(
+    name = "parser_test",
+    size = "small",
+    crate = ":parser",
+)
+
+rust_prost_library(
+    name = "drawing_rust_proto",
+    proto = "//ic/ledare/proto:drawing_proto",
+)
+
+# Reads a ParseRequest from stdin and writes a ParseResponse to stdout.
+rust_binary(
+    name = "parse_drawing",
+    srcs = ["main.rs"],
+    deps = [
+        ":drawing_rust_proto",
+        ":parser",
+        "@rrprd//:prost",
+    ],
+)
