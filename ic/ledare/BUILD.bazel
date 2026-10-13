@@ -1,0 +1,20 @@
+load("@rules_python//python:py_library.bzl", "py_library")
+load("@rules_python//python:py_test.bzl", "py_test")
+
+package(default_visibility = ["//visibility:public"])
+
+py_library(
+    name = "units",
+    srcs = ["units.py"],
+    deps = ["//ic/ledare/proto:units_py_pb2"],
+)
+
+py_test(
+    name = "units_test",
+    size = "small",
+    srcs = ["units_test.py"],
+    deps = [
+        ":units",
+        "//ic/ledare/proto:units_py_pb2",
+    ],
+)

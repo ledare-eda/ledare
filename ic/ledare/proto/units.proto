@@ -1,0 +1,45 @@
+// Physical quantities for files that humans write, such as block parameters.
+// Each is a typed wrapper, so that a voltage cannot be given where a length is
+// expected. The circuit representation itself uses plain integer nanometers and
+// SI doubles; see circuit.proto.
+
+syntax = "proto3";
+
+package ledare;
+
+// Lengths end up as integer nanometers. A value given in micrometers must be a
+// whole number of nanometers.
+message Length {
+  oneof value {
+    int64 nm = 1;
+    double um = 2;
+  }
+}
+
+message Voltage {
+  double volts = 1;
+}
+
+message Current {
+  double amperes = 1;
+}
+
+message Resistance {
+  double ohms = 1;
+}
+
+message Capacitance {
+  double farads = 1;
+}
+
+message Frequency {
+  double hertz = 1;
+}
+
+message Duration {
+  double seconds = 1;
+}
+
+message Temperature {
+  double celsius = 1;
+}

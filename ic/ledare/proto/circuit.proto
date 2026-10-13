@@ -1,0 +1,298 @@
+// The circuit representation that everything downstream of a schematic
+// generator consumes: netlisting, simulation, LVS, layout, caching and lints.
+//
+// Circuits are fully elaborated: generators do all the computation, so there
+// are no parameters or expressions, only concrete devices and connections.
+// Every reference is by name. Repeated fields are sorted by name, and there are
+// no map fields, so the binary encoding of a canonical Package is stable and
+// can be hashed; see ic/ledare/circuit/canonical.py.
+//
+// See ic/ledare/docs/concepts.md and decisions.md for the reasoning.
+
+syntax = "proto3";
+
+package ledare;
+
+// A closed set of module definitions. Instances refer to modules in the same
+// Package by name, so each distinct module is defined once.
+message Package {
+  // Sorted by name; names are unique.
+  repeated Module modules = 1;
+
+  // Name of the module the package is about, e.g. the block or testbench.
+  string top = 2;
+}
+
+message Module {
+  enum Kind {
+    KIND_UNSPECIFIED = 0;
+    // May contain PDK devices and instances of manufacturable modules only.
+    MANUFACTURABLE = 1;
+    // May also contain ideal elements such as sources, and instances of
+    // testbench modules.
+    TESTBENCH = 2;
+  }
+
+  // Unique within the Package. Generated modules carry a content-hash suffix.
+  string name = 1;
+  Kind kind = 2;
+
+  // The module's interface. The order is the order of the pins of the SPICE
+  // subcircuit.
+  repeated Port ports = 3;
+
+  oneof body {
+    Netlist netlist = 4;
+    // A module defined by SPICE text, e.g. a post-layout extracted netlist.
+    ExternalSpice external_spice = 5;
+  }
+}
+
+message Port {
+  enum Direction {
+    DIRECTION_UNSPECIFIED = 0;
+    INPUT = 1;
+    OUTPUT = 2;
+    INOUT = 3;
+  }
+
+  enum Role {
+    ROLE_UNSPECIFIED = 0;
+    SIGNAL = 1;
+    SUPPLY = 2;
+    GROUND = 3;
+    BIAS = 4;
+    CLOCK = 5;
+  }
+
+  // The port's name, which is also the name of the net it connects to inside
+  // the module.
+  string name = 1;
+  Direction direction = 2;
+  Role role = 3;
+}
+
+message Netlist {
+  // Every net in the module, including those of ports. Sorted.
+  repeated string nets = 1;
+
+  // Sorted by name. Instance and device names share one namespace.
+  repeated Instance instances = 2;
+  repeated Device devices = 3;
+
+  repeated Constraint constraints = 4;
+}
+
+message ExternalSpice {
+  // Name of the subcircuit in `spice`. Its pins are the module's ports, in
+  // order.
+  string subckt = 1;
+
+  // SPICE text defining `subckt` and anything it needs.
+  string spice = 2;
+}
+
+// An instance of another module of the same Package.
+message Instance {
+  string name = 1;
+  string module = 2;
+
+  // Exactly one per port of `module`, sorted by port name.
+  repeated Connection connections = 3;
+}
+
+message Connection {
+  string port = 1;
+  string net = 2;
+}
+
+message Device {
+  string name = 1;
+
+  oneof kind {
+    // PDK devices. Geometry is in integer nanometers.
+    Mosfet mosfet = 10;
+    PdkResistor pdk_resistor = 11;
+    PdkCapacitor pdk_capacitor = 12;
+
+    // Ideal elements, allowed only in TESTBENCH modules. Values are in SI
+    // units.
+    IdealResistor ideal_resistor = 20;
+    IdealCapacitor ideal_capacitor = 21;
+    IdealInductor ideal_inductor = 22;
+    VoltageSource voltage_source = 23;
+    CurrentSource current_source = 24;
+    Vcvs vcvs = 25;
+    Vccs vccs = 26;
+  }
+}
+
+enum Polarity {
+  POLARITY_UNSPECIFIED = 0;
+  NMOS = 1;
+  PMOS = 2;
+}
+
+message Mosfet {
+  // Nets of the drain, gate, source and bulk.
+  string d = 1;
+  string g = 2;
+  string s = 3;
+  string b = 4;
+
+  // The PDK cell, e.g. "sky130_fd_pr__nfet_01v8".
+  string cell = 5;
+  // The device class the PDK resolved the cell from, e.g. "core".
+  string device_class = 6;
+  Polarity polarity = 7;
+
+  // Width of one finger. In SPICE the width is the total width: the netlister
+  // writes w = finger_width_nm * fingers.
+  int64 finger_width_nm = 8;
+  int64 length_nm = 9;
+  // Number of fingers, at least 1.
+  int32 fingers = 10;
+  // Number of parallel devices, at least 1.
+  int32 multiplier = 11;
+}
+
+message PdkResistor {
+  // The two ends, and the body (substrate or well) terminal.
+  string a = 1;
+  string b = 2;
+  string body = 3;
+
+  string cell = 4;
+  string device_class = 5;
+  int64 width_nm = 6;
+  int64 length_nm = 7;
+  int32 multiplier = 8;
+}
+
+message PdkCapacitor {
+  string a = 1;
+  string b = 2;
+
+  string cell = 3;
+  string device_class = 4;
+  int64 width_nm = 5;
+  int64 length_nm = 6;
+  int32 multiplier = 7;
+}
+
+message IdealResistor {
+  string a = 1;
+  string b = 2;
+  double ohms = 3;
+}
+
+message IdealCapacitor {
+  string a = 1;
+  string b = 2;
+  double farads = 3;
+}
+
+message IdealInductor {
+  string a = 1;
+  string b = 2;
+  double henries = 3;
+}
+
+// What a source does in each kind of analysis. The DC value applies in
+// operating point and DC analyses, and in transient analyses without a
+// transient waveform.
+message SourceValue {
+  double dc = 1;
+
+  // Small-signal stimulus for AC analyses. Zero means no AC stimulus.
+  double ac_magnitude = 2;
+  double ac_phase_degrees = 3;
+
+  oneof transient {
+    Pulse pulse = 4;
+    Sine sine = 5;
+    PiecewiseLinear pwl = 6;
+  }
+}
+
+message Pulse {
+  double initial = 1;
+  double pulsed = 2;
+  double delay_s = 3;
+  double rise_s = 4;
+  double fall_s = 5;
+  double width_s = 6;
+  double period_s = 7;
+}
+
+message Sine {
+  double offset = 1;
+  double amplitude = 2;
+  double frequency_hz = 3;
+  double delay_s = 4;
+  double damping_per_s = 5;
+}
+
+message PiecewiseLinear {
+  message Point {
+    double time_s = 1;
+    double value = 2;
+  }
+
+  // Sorted by time.
+  repeated Point points = 1;
+}
+
+// Voltage source from `p` to `n`; current flows from `p` through the source
+// to `n`. Values are in volts.
+message VoltageSource {
+  string p = 1;
+  string n = 2;
+  SourceValue value = 3;
+}
+
+// Current source. As in SPICE, the current flows from `p` through the source
+// to `n`, so it leaves the source at `n`. Values are in amperes.
+message CurrentSource {
+  string p = 1;
+  string n = 2;
+  SourceValue value = 3;
+}
+
+// Voltage-controlled voltage source: v(p, n) = gain * v(cp, cn).
+message Vcvs {
+  string p = 1;
+  string n = 2;
+  string cp = 3;
+  string cn = 4;
+  double gain = 5;
+}
+
+// Voltage-controlled current source: i(p -> n) = transconductance * v(cp, cn).
+message Vccs {
+  string p = 1;
+  string n = 2;
+  string cp = 3;
+  string cn = 4;
+  double siemens = 5;
+}
+
+// Intent that layout and lints act on. Has no effect on simulation.
+message Constraint {
+  oneof kind {
+    MatchGroup match = 1;
+    SymmetryPair symmetry = 2;
+  }
+}
+
+// Devices or instances that must be matched, e.g. a differential pair.
+message MatchGroup {
+  // Sorted.
+  repeated string members = 1;
+}
+
+// Two devices or instances to be placed symmetrically.
+message SymmetryPair {
+  string a = 1;
+  string b = 2;
+}

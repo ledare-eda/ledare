@@ -53,6 +53,12 @@ LVS straightforward. Sweeps and Monte Carlo belong to simulation requests.
 **Geometry in integer nanometers.** Avoids floating-point noise in netlists
 and hashes, and makes off-grid sizes detectable before DRC.
 
+**MOSFET width is stored per finger.** The circuit's `finger_width_nm` is the
+width of one finger, which is what layout draws and keeps every finger on the
+grid. In SPICE netlists for both SKY130 and GF180MCU, `w` is the *total* width:
+netgen matches two extracted 2 µm fingers against `w=4 nf=2`, and reports
+property errors for `w=2 nf=2`. The netlister writes `w = finger width × nf`.
+
 **Typed device terminals.** A MOSFET has `d`, `g`, `s`, `b` fields rather than
 a generic terminal list.
 
@@ -120,5 +126,4 @@ building Magic and netgen from source (large Tcl/Tk dependency tree).
 
 ## Open questions
 
-* **MOSFET width convention (per finger or total).** It must match what Magic
-  extracts for each PDK; to be settled with an LVS test.
+None currently.

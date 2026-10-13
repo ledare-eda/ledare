@@ -1,0 +1,27 @@
+load("@rules_python//python:py_library.bzl", "py_library")
+load("@rules_python//python:py_test.bzl", "py_test")
+
+package(default_visibility = ["//visibility:public"])
+
+py_library(
+    name = "circuit",
+    srcs = [
+        "canonical.py",
+        "devices.py",
+        "validate.py",
+    ],
+    deps = ["//ic/ledare/proto:circuit_py_pb2"],
+)
+
+py_test(
+    name = "circuit_test",
+    size = "small",
+    srcs = ["circuit_test.py"],
+    data = ["testdata/inverter.textproto"],
+    deps = [
+        ":circuit",
+        "//ic/ledare/proto:circuit_py_pb2",
+        "//tools/python:protobuf",
+        "@rules_python//python/runfiles",
+    ],
+)

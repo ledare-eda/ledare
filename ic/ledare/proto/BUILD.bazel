@@ -1,0 +1,24 @@
+load("@protobuf//bazel:proto_library.bzl", "proto_library")
+load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+
+package(default_visibility = ["//visibility:public"])
+
+proto_library(
+    name = "circuit_proto",
+    srcs = ["circuit.proto"],
+)
+
+py_proto_library(
+    name = "circuit_py_pb2",
+    deps = [":circuit_proto"],
+)
+
+proto_library(
+    name = "units_proto",
+    srcs = ["units.proto"],
+)
+
+py_proto_library(
+    name = "units_py_pb2",
+    deps = [":units_proto"],
+)
