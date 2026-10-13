@@ -1,7 +1,9 @@
 # proto-file: ic/blocks/current_mirror/current_mirror.proto
 # proto-message: ic.blocks.current_mirror.CurrentMirrorParams
 
-w { um: 4 }
-l { um: 1 }
+# 4 x 1 um devices gave a 3-sigma ratio spread of 18 % from mismatch (spec:
+# 15 %); four times the area halves it.
+w { um: 8 }
+l { um: 2 }
 fingers: 2
 ratio: 2

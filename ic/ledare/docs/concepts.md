@@ -112,6 +112,15 @@ Two things make it more than a unit test:
   result is a structured report: for each expectation, the worst margin and the
   condition where it occurred.
 
+Monte Carlo variation works the same way. `monte_carlo(100)` as conditions
+makes every sample a condition that must pass, which is a yield check. For
+statistics such as a 3σ offset, a test measures many samples itself:
+
+```python
+offsets = evaluate(bench.offset, condition.monte_carlo(100))
+expect(3 * np.std(offsets), "offset_3sigma", "V").at_most(5e-3)
+```
+
 The report (`SpecReport`, a proto) is what makes specs useful beyond pass/fail:
 it drives datasheets, tracks margins over time, and gives an optimizer a signal
 to work with.

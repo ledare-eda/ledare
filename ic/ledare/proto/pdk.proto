@@ -88,9 +88,9 @@ message SpiceGeometry {
 message Simulation {
   enum MosfetForm {
     MOSFET_FORM_UNSPECIFIED = 0;
-    // Cells are subcircuits, instantiated as X devices (SKY130).
+    // Cells are subcircuits, instantiated as X devices.
     SUBCIRCUIT = 1;
-    // Cells are (binned) models, instantiated as M devices (GF180MCU).
+    // Cells are (binned) models, instantiated as M devices.
     MODEL = 2;
   }
   MosfetForm mosfet_form = 1;

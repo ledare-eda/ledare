@@ -17,7 +17,9 @@ if any of its expectations fails.
 from __future__ import annotations
 
 import contextvars
-from collections.abc import Callable
+import os
+from collections.abc import Callable, Sequence
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from typing import TypeVar
 
@@ -155,6 +157,21 @@ def expect(value: float, label: str, unit: str = "") -> Expectation:
     `label` identifies the expectation in reports; keep it stable over time.
     """
     return Expectation(value, label, unit)
+
+
+T = TypeVar("T")
+
+
+def evaluate(
+    measure: Callable[[Condition], T], conditions: Sequence[Condition]
+) -> list[T]:
+    """Measures at each of `conditions` in parallel, e.g. Monte Carlo samples:
+
+    offsets = evaluate(bench_offset, condition.monte_carlo(100))
+    """
+    workers = int(os.environ.get("LEDARE_WORKERS", "0")) or min(8, os.cpu_count() or 1)
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        return list(pool.map(measure, conditions))
 
 
 def expect_true(condition: bool, label: str) -> bool:

@@ -47,3 +47,16 @@ py_test(
         "//ic/ledare/schematic",
     ],
 )
+
+py_test(
+    name = "monte_carlo_test",
+    size = "small",
+    srcs = ["monte_carlo_test.py"],
+    deps = [
+        ":spec",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:gf180mcuD",
+        "//ic/ledare/schematic",
+        "//ic/ledare/schematic:parts",
+    ],
+)

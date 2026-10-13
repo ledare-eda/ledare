@@ -12,7 +12,7 @@ version is done.
 5. [x] PDK descriptors for sky130A and gf180mcuD
 6. [x] Netlister, ngspice runner, raw file parser
 7. [ ] Spec framework and `ledare_block`; example blocks
-8. [ ] Corners and Monte Carlo
+8. [x] Corners and Monte Carlo
 9. [ ] StrongARM comparator (stretch)
 
 ## Done
@@ -48,6 +48,11 @@ version is done.
 * Blocks: inverter, current mirror, RC low-pass (drawing, PDK poly resistor and
   MIM capacitor) and voltage divider (code generator, unit resistors), all
   passing their specs on both PDKs.
+* Monte Carlo: `monte_carlo(n)` conditions (yield checks) and
+  `condition.monte_carlo(n)` + `evaluate()` for statistics in a test; the
+  simulator seeds ngspice per sample and turns on the PDK's mismatch/process
+  switches. The current mirror's mismatch spec failed on sky130 with 4x1 um
+  devices (3-sigma 18 % vs 15 %); its sky130 parameters now use 4x the area.
 * Descriptor values for resistors and MIM capacitors calibrated against the
   models (sheet and end resistance, capacitance density).
 
@@ -76,6 +81,11 @@ version is done.
   sm141064.ngspice is loaded next to the corner sections (which already load
   the one from sm141064.spice). The PDKs also need `set ngbehavior=hsa`
   (now written to a per-run .spiceinit).
+* GF180MCU MOSFETs must be X instances: the "fets_mm" section wraps each model
+  in a subcircuit of the same name that adds mismatch. M instances simulated
+  fine but silently had no mismatch.
+* Monte Carlo on sky130 runs one ngspice session per sample (~11 s each, 8 in
+  parallel). Looping samples inside one session would avoid reloading models.
 * Resistor/capacitor corners (low/high) are not modeled yet; standard corners
   vary MOSFETs only.
 * Pre-layout MOSFETs have no drain/source area or perimeter (ad/as/pd/ps), so

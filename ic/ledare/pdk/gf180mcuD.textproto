@@ -62,7 +62,10 @@ capacitor_classes {
 }
 
 simulation {
-  mosfet_form: MODEL
+  # The "fets_mm" section (loaded by every corner) wraps each MOSFET model in
+  # a subcircuit of the same name, which adds mismatch; M devices would bypass
+  # it.
+  mosfet_form: SUBCIRCUIT
   length_unit_m: 1
   includes: "gf180mcuD/libs.tech/ngspice/design.ngspice"
   # Corners vary only the MOSFETs, as SKY130's do; resistors and capacitors

@@ -32,11 +32,17 @@ class NetlisterTest(unittest.TestCase):
         spice = netlister.circuit(_inverter(), pdk_lib.load("sky130A").descriptor)
         self.assertEqual(spice, expected.read_text())
 
-    def test_gf180_uses_models_and_meters(self) -> None:
+    def test_gf180_uses_meters(self) -> None:
         spice = netlister.circuit(_inverter(), pdk_lib.load("gf180mcuD").descriptor)
         self.assertIn(
-            "MMN y a vss vss sky130_fd_pr__nfet_01v8 w=0.42u l=0.15u nf=1 m=1", spice
+            "XMN y a vss vss sky130_fd_pr__nfet_01v8 w=0.42u l=0.15u nf=1 m=1", spice
         )
+
+    def test_model_form(self) -> None:
+        descriptor = pdk_lib.load("gf180mcuD").descriptor
+        descriptor.simulation.mosfet_form = descriptor.simulation.MODEL
+        spice = netlister.circuit(_inverter(), descriptor)
+        self.assertIn("MMN y a vss vss", spice)
 
     def test_fingers(self) -> None:
         package = _inverter()

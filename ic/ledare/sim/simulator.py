@@ -164,10 +164,15 @@ class Simulator:
     temperature_c: float = 27.0
     # Extra .param lines, e.g. to turn on Monte Carlo variation.
     params: tuple[tuple[str, str], ...] = ()
+    # Seed of ngspice's random numbers (Monte Carlo); 0 for ngspice's default.
+    seed: int = 0
 
     def deck(self, bench: Block, analyses: Sequence[Analysis], directory: Path) -> str:
         """The full ngspice deck, writing analysis i to directory/<i>.raw."""
         lines = [f"* ledare testbench {bench.name}"]
+        if self.seed:
+            # Set in .spiceinit; here so that the cache key depends on it.
+            lines.append(f"* random seed {self.seed}")
         if self.pdk is not None:
             root = pdk_lib.root(self.pdk)
             simulation = self.pdk.descriptor.simulation
@@ -220,7 +225,11 @@ class Simulator:
             deck.write_text(self.deck(bench, analyses, directory))
             # ngspice reads .spiceinit from the working directory, or else
             # from HOME, which points here so the user's own is never read.
-            spiceinit = self.pdk.descriptor.simulation.spiceinit if self.pdk else []
+            spiceinit = list(
+                self.pdk.descriptor.simulation.spiceinit if self.pdk else []
+            )
+            if self.seed:
+                spiceinit.append(f"set rndseed={self.seed}")
             (directory / ".spiceinit").write_text(
                 "".join(f"{line}\n" for line in spiceinit)
             )

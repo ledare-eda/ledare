@@ -13,7 +13,7 @@ their nominal values: the "tt" corner, 27 °C and the nominal supply.
 from __future__ import annotations
 
 from collections.abc import Iterator
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from ic.ledare.pdk.pdk import Pdk
 from ic.ledare.proto import spec_report_pb2
@@ -39,7 +39,11 @@ class Condition:
     # The device class whose nominal supply `vdd` is relative to.
     supply_class: str = "core"
     # For Monte Carlo conditions, the sample number (from 1); otherwise 0.
+    # It is also the seed of the simulator's random numbers.
     sample: int = 0
+    # What varies randomly between Monte Carlo samples.
+    mismatch: bool = False
+    process: bool = False
     values: tuple[tuple[str, float], ...] = field(default=())
 
     @property
@@ -51,8 +55,27 @@ class Condition:
 
     @property
     def simulator(self) -> Simulator:
-        """A simulator at this condition's corner and temperature."""
-        return Simulator(self.pdk, self.corner, self.temperature_c)
+        """A simulator at this condition's corner and temperature, and for
+        Monte Carlo samples, with the sample's random variation."""
+        simulation = self.pdk.descriptor.simulation
+        params: list[tuple[str, str]] = []
+        if self.mismatch:
+            params += [(p.name, p.value) for p in simulation.mismatch_params]
+        if self.process:
+            params += [(p.name, p.value) for p in simulation.process_params]
+        return Simulator(
+            self.pdk, self.corner, self.temperature_c, tuple(params), seed=self.sample
+        )
+
+    def monte_carlo(
+        self, samples: int, *, mismatch: bool = True, process: bool = False
+    ) -> list[Condition]:
+        """Monte Carlo samples at this condition, e.g. to compute statistics
+        in a test (see `spec.evaluate`)."""
+        return [
+            replace(self, sample=sample, mismatch=mismatch, process=process)
+            for sample in range(1, samples + 1)
+        ]
 
     def __getitem__(self, name: str) -> float:
         """The value of a block-specific dimension."""
@@ -69,7 +92,12 @@ class Condition:
         ]
         parts += [f"{name}={value:g}" for name, value in self.values]
         if self.sample:
-            parts.append(f"sample {self.sample}")
+            kinds = [
+                k
+                for k, on in (("mismatch", self.mismatch), ("process", self.process))
+                if on
+            ]
+            parts.append(f"{' and '.join(kinds)} sample {self.sample}")
         return ", ".join(parts)
 
     def proto(self) -> spec_report_pb2.Condition:
@@ -110,6 +138,7 @@ class Conditions:
             temperature_c = NOMINAL_TEMPERATURE_C
             supply_scale = 1.0
             sample = 0
+            mismatch = process = False
             values: dict[str, float] = {}
             for key, value in assignment:
                 if key == "corner":
@@ -120,6 +149,10 @@ class Conditions:
                     supply_scale = float(value)
                 elif key == "sample":
                     sample = int(value)
+                elif key == "mismatch":
+                    mismatch = bool(value)
+                elif key == "process":
+                    process = bool(value)
                 else:
                     values[key] = float(value)
             yield Condition(
@@ -128,6 +161,8 @@ class Conditions:
                 temperature_c=temperature_c,
                 supply_scale=supply_scale,
                 sample=sample,
+                mismatch=mismatch,
+                process=process,
                 values=tuple(sorted(values.items())),
             )
 
@@ -154,10 +189,36 @@ def supplies(*scales: float) -> Conditions:
 
 def sweep(name: str, *values: float) -> Conditions:
     """A block-specific dimension, read in tests as `condition[name]`."""
-    reserved = ("corner", "temperature_c", "supply_scale", "sample")
+    reserved = (
+        "corner",
+        "temperature_c",
+        "supply_scale",
+        "sample",
+        "mismatch",
+        "process",
+    )
     if name in reserved:
         raise ValueError(f"{name!r} is reserved; use the dedicated function")
     return Conditions(tuple(((name, float(v)),) for v in values))
+
+
+def monte_carlo(
+    samples: int, *, mismatch: bool = True, process: bool = False
+) -> Conditions:
+    """Monte Carlo samples, each a condition of its own. Every sample must meet
+    the test's expectations, which makes this a yield check. For statistics
+    over samples (e.g. a 3-sigma offset) use `Condition.monte_carlo` in a test
+    instead."""
+    return Conditions(
+        tuple(
+            (
+                ("sample", sample),
+                ("mismatch", float(mismatch)),
+                ("process", float(process)),
+            )
+            for sample in range(1, samples + 1)
+        )
+    )
 
 
 # The usual set of corners, extreme temperatures and supply variation.
