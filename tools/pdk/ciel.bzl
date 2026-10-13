@@ -1,0 +1,34 @@
+"""Fetches open PDK builds published by ciel (github.com/fossi-foundation/ciel).
+
+Ciel splits each PDK build into several archives that must be extracted into
+the same directory, since files in one (e.g. ngspice libraries in "common")
+refer to files in another (e.g. device models in "sky130_fd_pr").
+"""
+
+def _ciel_pdk_impl(rctx):
+    base = "https://github.com/fossi-foundation/ciel-releases/releases/download/%s-%s" % (rctx.attr.family, rctx.attr.commit)
+    for archive, sha256 in rctx.attr.archives.items():
+        rctx.download_and_extract(url = "%s/%s.tar.zst" % (base, archive), sha256 = sha256)
+
+    # Marker file in the root of the PDK, so that users can find PDK_ROOT from
+    # a runfiles path.
+    rctx.file("PDK_ROOT", "")
+    build = ['exports_files(["PDK_ROOT"])', ""]
+    for variant in rctx.attr.variants:
+        build.append("""filegroup(
+    name = "{variant}",
+    srcs = ["PDK_ROOT"] + glob(["{variant}/**"]),
+    visibility = ["//visibility:public"],
+)
+""".format(variant = variant))
+    rctx.file("BUILD.bazel", "\n".join(build))
+
+ciel_pdk = repository_rule(
+    implementation = _ciel_pdk_impl,
+    attrs = {
+        "family": attr.string(mandatory = True, doc = "PDK family, e.g. sky130."),
+        "commit": attr.string(mandatory = True, doc = "open_pdks commit of the ciel build."),
+        "archives": attr.string_dict(mandatory = True, doc = "Archive name (without .tar.zst) to sha256."),
+        "variants": attr.string_list(mandatory = True, doc = "PDK variants to expose as filegroups, e.g. sky130A."),
+    },
+)

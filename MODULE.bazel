@@ -1,0 +1,28 @@
+module(name = "conda_bazel_spike")
+
+bazel_dep(name = "rules_shell", version = "0.8.0")
+
+conda = use_extension("//tools/conda:conda.bzl", "conda")
+conda.env(
+    name = "eda",
+    lockfile = "//third_party/eda:eda.lock.json",
+    tools = [
+        "ngspice",
+        "magic",
+        "netgen",
+    ],
+)
+use_repo(conda, "eda", "micromamba")
+
+ciel_pdk = use_repo_rule("//tools/pdk:ciel.bzl", "ciel_pdk")
+
+ciel_pdk(
+    name = "sky130",
+    archives = {
+        "common": "5c7b29ca868346b3c6669db5251000f583f51372af66d56d895bf99e2fe7bc9f",
+        "sky130_fd_pr": "66a83db0a46d0d2d20d823d11e5167ea0b811c2ee4374e0e5f1efb49e7e85fac",
+    },
+    commit = "f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7",
+    family = "sky130",
+    variants = ["sky130A"],
+)

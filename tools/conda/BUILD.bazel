@@ -1,0 +1,14 @@
+load("@rules_shell//shell:sh_binary.bzl", "sh_binary")
+
+# Re-solves a conda environment spec and writes a lockfile.
+#
+#   bazel run //tools/conda:update_lock -- third_party/eda/eda.env.json third_party/eda/eda.lock.json
+sh_binary(
+    name = "update_lock",
+    srcs = ["update_lock.sh"],
+    args = ["$(rootpath @micromamba//:_micromamba/micromamba)", "$(rootpath update_lock.py)"],
+    data = [
+        "update_lock.py",
+        "@micromamba//:_micromamba/micromamba",
+    ],
+)
