@@ -22,7 +22,9 @@ container runtime. (ngspice is built from source instead; see
      work: extraction, prefix rewriting, post-link scripts.
   3. Generates `sh_binary` wrappers, e.g. `@eda//:magic` and `@eda//:netgen`.
 
-The lockfile is JSON because repository rules can only parse JSON.
+The spec and lockfile are JSON because repository rules can only parse JSON.
+Their schema is `conda_lock.proto`; `conda_lock_test` checks that they follow
+it.
 
 ## The environment is used by absolute path
 

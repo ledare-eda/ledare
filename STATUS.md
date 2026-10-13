@@ -106,5 +106,5 @@ version is done.
   vary MOSFETs only.
 * Pre-layout MOSFETs have no drain/source area or perimeter (ad/as/pd/ps), so
   junction capacitances are missing. Needs per-PDK diffusion geometry.
-* The conda lockfile must stay JSON (repository rules can only parse JSON). Plan:
-  make it protobuf's JSON mapping of a typed message, validated by a test.
+* The conda lockfile must stay JSON (repository rules can only parse JSON); it
+  is now the JSON encoding of `tools/conda/conda_lock.proto`, checked by a test.

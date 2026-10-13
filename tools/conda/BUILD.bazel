@@ -1,3 +1,6 @@
+load("@protobuf//bazel:proto_library.bzl", "proto_library")
+load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_shell//shell:sh_binary.bzl", "sh_binary")
 
 # Re-solves a conda environment spec and writes a lockfile.
@@ -13,5 +16,30 @@ sh_binary(
     data = [
         "update_lock.py",
         "@micromamba//:_micromamba/micromamba",
+    ],
+)
+
+proto_library(
+    name = "conda_lock_proto",
+    srcs = ["conda_lock.proto"],
+)
+
+py_proto_library(
+    name = "conda_lock_py_pb2",
+    deps = [":conda_lock_proto"],
+)
+
+py_test(
+    name = "conda_lock_test",
+    size = "small",
+    srcs = ["conda_lock_test.py"],
+    data = [
+        "//third_party/eda:eda.env.json",
+        "//third_party/eda:eda.lock.json",
+    ],
+    deps = [
+        ":conda_lock_py_pb2",
+        "//tools/python:protobuf",
+        "@rules_python//python/runfiles",
     ],
 )
