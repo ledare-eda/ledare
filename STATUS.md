@@ -1,110 +1,123 @@
 # Status (temporary)
 
-Working notes for the first implementation of Ledare. Delete when the first
-version is done.
+Notes on the first implementation of Ledare, written overnight 2026-10-13/14.
+Delete this file once you've read it.
 
-## Plan
+## Summary
 
-1. [x] Concept and decision docs (`ic/ledare/docs/`)
-2. [x] Tooling: Python, protobuf, ty, Ruff, Rust, formatting; ngspice from source; gf180mcu via ciel
-3. [x] Protos and units
-4. [x] ASCII schematic parser in Rust (tests ported from retone first)
-5. [x] PDK descriptors for sky130A and gf180mcuD
-6. [x] Netlister, ngspice runner, raw file parser
-7. [ ] Spec framework and `ledare_block`; example blocks
-8. [x] Corners and Monte Carlo
-9. [x] StrongARM comparator (stretch)
+* All nine planned steps are done, including the stretch goal (a StrongARM
+  comparator). Everything is on `main` and pushed.
+* `bazel test //...` runs 35 tests, all passing; `--config=lint` and
+  `//:format.check` are clean.
+* Five example blocks pass their specs on **both** sky130A and gf180mcuD:
+  inverter, current mirror, RC low-pass, voltage divider and StrongARM
+  comparator.
+* Writing the blocks surfaced a series of real PDK/simulator pitfalls,
+  listed under "Findings" below. The most important: sky130 gives wrong
+  results with `nf > 1` in ngspice, GF180 MOSFETs must be instantiated as
+  subcircuits to get mismatch, and ngspice's Monte Carlo is not reproducible
+  unless seeded with `setseed` per sample.
+* Not done: layout, DRC/LVS of generated layout, the optimizer. A first
+  datasheet tool renders spec reports as Markdown (see below).
 
-## Done
+## Where to start
 
-* Tooling copied from finesse: rules_python (3.12, uv lock), protobuf 33.4 with
-  the upb runtime, ty as a build aspect, Ruff/Buildifier/Clippy/rustfmt lint
-  config, `//:format`, the sharded unittest runner, LLVM toolchain.
-* ngspice 47 built from source (finesse's build); conda now only provides Magic
-  and netgen.
-* gf180mcuD added via ciel (KLayout files excluded from the filegroup; they are
-  170 MB). A gf180 inverter simulation test passes.
-* `circuit.proto` and `units.proto`; Python canonical form, content hashing and
-  validation of circuits (`ic/ledare/circuit/`), with a golden inverter package.
-* MOSFET width convention settled by netgen experiments on both PDKs (SPICE `w`
-  is total width); recorded in decisions.md.
-* ASCII parser ported to Rust (`ic/ledare/schematic/parser`), with all of
-  retone's tests ported (118 tests) plus new ones; Python wrapper
-  `ic/ledare/schematic/drawing.py`; syntax reference in docs.
-* `pdk.proto` and descriptors for sky130A and gf180mcuD, tested against the
-  PDKs' files (library sections and cells exist). Python `Pdk` with device,
-  resistor and capacitor classes that enforce minimum sizes and the grid.
-* Schematic authoring API (`ic/ledare/schematic/schematic.py`): `@schematic`
-  (drawing + parts), `@generator` (code), `Netlist`, `Block` (hierarchy),
-  `testbench()`; ideal parts for testbenches in `parts.py`. Modules are named
-  `<generator>_<content hash>`.
-* Simulation (`ic/ledare/sim/`): hierarchical SPICE netlister (golden-file
-  tested), binary raw-file reader, and `Simulator` (PDK, corner, temperature)
-  running op/dc/ac/tran in one ngspice session per call, cached by deck text.
-  Tested against analytic RC results and inverters on both PDKs.
-* Spec framework (`ic/ledare/spec/`): conditions algebra (corners,
-  temperatures, supplies, sweeps), recording `expect`, runner writing a
-  SpecReport textproto, determinism check; `ledare_block` macro; purity lint.
-* Blocks: inverter, current mirror, RC low-pass (drawing, PDK poly resistor and
-  MIM capacitor) and voltage divider (code generator, unit resistors), all
-  passing their specs on both PDKs.
-* Monte Carlo: `monte_carlo(n)` conditions (yield checks) and
-  `condition.monte_carlo(n)` + `evaluate()` for statistics in a test; the
-  simulator seeds ngspice per sample and turns on the PDK's mismatch/process
-  switches. The current mirror's mismatch spec failed on sky130 with 4x1 um
-  devices (3-sigma 18 % vs 15 %); its sky130 parameters now use 4x the area.
-* StrongARM comparator (`ic/blocks/strongarm`): 11 transistors drawn as ASCII
-  with the latch cross-coupling via labels; bench runs cycle sequences in one
-  transient and finds the offset by stepping the input; spec covers decisions,
-  decision time and reset over corners/temperatures/common mode, and the
-  3-sigma offset over 30 Monte Carlo samples. Passes on both PDKs; sky130
-  needed a wider input pair for the offset spec.
-* Descriptor values for resistors and MIM capacitors calibrated against the
-  models (sheet and end resistance, capacitance density).
+* `ic/ledare/docs/concepts.md`, then `writing_a_block.md`, then
+  `decisions.md` (every design decision with its reason, including the
+  findings below).
+* `ic/blocks/README.md` lists the blocks and what each demonstrates.
+* `bazel test //ic/blocks/strongarm:all`, then look at the summary in
+  `bazel-testlogs/ic/blocks/strongarm/strongarm_sky130A/test.log` and the
+  full report in `.../test.outputs/spec_report.textproto`.
+* A datasheet of a block on both PDKs, from its spec reports:
 
-## In progress
+  ```sh
+  bazel run //ic/ledare/spec:datasheet -- \
+      bazel-testlogs/ic/blocks/strongarm/strongarm_{sky130A,gf180mcuD}/test.outputs/spec_report.textproto
+  ```
 
-## Open questions and surprises
+## What was built
 
-* GF180MCU MOSFETs are binned `.model`s (SPICE `M` devices); SKY130's are
-  subcircuits (`X` devices). The PDK descriptor needs to say which.
-* Changed one parser rule from retone's C++: letters only connect horizontally.
-  Otherwise pin labels touching diagonally in a compact MOSFET symbol (`s`
-  above `b` in `gMPb`) silently short the pins.
-* Pin labels must touch the element name, e.g. `gMPb`, not `gMP b`.
-* Rust protos use rules_rust_prost's internal crate repo (`@rrprd//:prost`) for
-  the prost runtime, to avoid a crate_universe setup for one crate.
-* sky130's model library uses `.option scale=1e-6` (lengths in um without a
-  suffix); gf180's uses meters. Another PDK descriptor field.
-* sky130 model loading takes ~11 s per ngspice run (parsing its binned models;
-  `ng_nomodcheck` doesn't help); gf180 takes ~0.1 s. Plan: run Monte Carlo
-  iterations in one ngspice session, and batch analyses per session.
-* SKY130 + ngspice gives wrong results with nf > 1 (binning by total width,
-  evaluation per finger): `w=8 nf=2` gave 16x the current of `w=4 nf=1`. The
-  netlister writes SKY130 fingers as parallel devices (`fingers_as_devices`).
-  Worth reporting upstream.
-* GF180MCU's resistor definitions break if the "res" section of
-  sm141064.ngspice is loaded next to the corner sections (which already load
-  the one from sm141064.spice). The PDKs also need `set ngbehavior=hsa`
-  (now written to a per-run .spiceinit).
-* GF180MCU MOSFETs must be X instances: the "fets_mm" section wraps each model
-  in a subcircuit of the same name that adds mismatch. M instances simulated
-  fine but silently had no mismatch.
-* sky130 model loading is ~6 s on an idle machine (the earlier 11 s figure was
-  under heavy load from another agent). Monte Carlo on sky130 now simulates 8
-  samples per ngspice session with `mc_source` (milliseconds per sample
-  instead of seconds); `evaluate` schedules distinct sessions first. sky130
-  Monte Carlo specs got about twice as fast; GF180 keeps one sample per
-  session since its models load in 0.1 s.
-* Monte Carlo was not reproducible at first: ngspice reseeds from its process
-  ID at startup, so `set rndseed` did nothing for `agauss`. Found by a test
-  that resimulates a sample in a fresh session. Now each sample's seed is set
-  with `setseed` before `mc_source` (see decisions.md). Earlier sizing
-  iterations on statistical specs partly reacted to this noise; with
-  deterministic samples, the GF180 comparator needed a wider input pair too.
-* Resistor/capacitor corners (low/high) are not modeled yet; standard corners
-  vary MOSFETs only.
-* Pre-layout MOSFETs have no drain/source area or perimeter (ad/as/pd/ps), so
-  junction capacitances are missing. Needs per-PDK diffusion geometry.
-* The conda lockfile must stay JSON (repository rules can only parse JSON); it
-  is now the JSON encoding of `tools/conda/conda_lock.proto`, checked by a test.
+| Layer | Where | Notes |
+|---|---|---|
+| Tooling | `tools/`, `MODULE.bazel` | From finesse: rules_python + uv lock, upb protobuf, ty aspect, Ruff/Buildifier/Clippy/rustfmt, LLVM toolchain, ngspice 47 from source. Conda now only provides Magic and netgen. gf180mcuD added via ciel. |
+| Protos | `ic/ledare/proto/` | circuit, units, parameters, pdk, drawing (parser I/O), spec_report |
+| Circuits | `ic/ledare/circuit/` | Canonical form, content hashes, validation |
+| ASCII parser | `ic/ledare/schematic/parser/` | Rust port of retone's parser with all 118 tests ported plus new ones; run as a subprocess |
+| Schematic API | `ic/ledare/schematic/` | `@schematic` (drawing), `@generator` (code), `Netlist`, `Block`, `testbench()`, ideal parts |
+| PDKs | `ic/ledare/pdk/` | Descriptors for sky130A and gf180mcuD, tested against the PDK files; device/resistor/capacitor classes enforce minimum sizes and the grid |
+| Simulation | `ic/ledare/sim/` | Hierarchical SPICE netlister, raw file reader, `Simulator` with caching and Monte Carlo sessions |
+| Specs | `ic/ledare/spec/` | Conditions algebra, recording `expect`, runner writing `SpecReport`, determinism check, `evaluate()` for Monte Carlo statistics |
+| Enforcement | `ic/ledare/lint/`, `ledare.bzl` | Purity lint (import allowlist, banned calls) as a test per block |
+
+## Findings
+
+Ordered by how much they would have hurt if missed. Each is handled in the
+code, documented in `decisions.md` or the PDK descriptors, and most are
+covered by tests.
+
+1. **sky130 + ngspice is wrong with `nf > 1`.** Model bins are selected by
+   total width but evaluated per finger: `w=8 nf=2` gave 16 times the current
+   of `w=4 nf=1`, and some sizes fail the model check. The netlister writes
+   sky130 fingers as parallel devices (`fingers_as_devices`). LVS is
+   unaffected. Possibly worth reporting upstream.
+2. **GF180 MOSFETs must be `X` instances.** The `fets_mm` section wraps each
+   model in a same-named subcircuit that adds mismatch; `M` instances simulate
+   fine but silently have no mismatch.
+3. **ngspice Monte Carlo was not reproducible.** ngspice reseeds its random
+   numbers from the process ID at startup, so `set rndseed` has no effect on
+   `agauss`. Found by a test that resimulates a sample in a fresh session.
+   Each sample now runs `setseed k` + `mc_source`, which is reproducible and
+   fast (see 6). Some of my earlier sizing iterations on statistical specs
+   were partly reacting to this noise; all current results are deterministic.
+4. **GF180 resistors break if the `res` library section is loaded twice**
+   (the corner sections already load it from `sm141064.spice`). Both PDKs also
+   want `set ngbehavior=hsa`, now written to a per-run `.spiceinit`.
+5. **Corners mean MOSFET corners only**, on both PDKs. sky130's corner
+   sections keep resistors and capacitors typical; my first GF180 descriptor
+   tied them together, so "ff" meant different things on the two PDKs.
+   Passive corners are a separate, not yet implemented dimension.
+6. **Model loading dominates sky130 simulation time** (about 6 s per ngspice
+   session on an idle machine; GF180 takes 0.1 s). Monte Carlo on sky130 runs
+   8 samples per session (`mc_source` takes milliseconds), which halved the
+   Monte Carlo specs' run time.
+7. **MOSFET width:** SPICE `w` is the total width on both PDKs (checked with
+   netgen); the circuit format stores the per-finger width.
+8. **Descriptor values for passives were calibrated against the models.** My
+   initial sky130 poly sheet resistance was 20 % low; resistors also have
+   significant end resistance (now a descriptor field).
+9. **Parser rule change from retone:** letters only connect horizontally.
+   Otherwise pin labels that touch diagonally in a compact MOSFET symbol
+   (`s` above `b` in `gMPb`) silently short the pins. Pin labels must touch
+   the element name (`gMPb`, not `gMP b`), and net labels must not touch each
+   other (`[a] [b]`, not `[a][b]`).
+10. **Writing ASCII drawings by hand is error-prone for me.** The parser
+    caught every mistake with a precise position, and the reliable method was
+    generating drawings from coordinates with a small throwaway script. A
+    small "drawing builder" tool may be worth adding.
+
+## Not done, and next steps
+
+* **Layout**, DRC, LVS and extraction (planned on glayout in a separate Python
+  environment), and running specs post-layout.
+* **Junction capacitances:** pre-layout MOSFETs have no `ad/as/pd/ps`, so
+  delays are optimistic. Needs per-PDK diffusion geometry in the descriptor.
+* **Passive corners** (resistor/capacitor low/high) as a condition dimension.
+* **Optimizer** and gm/Id characterization. Datasheets beyond the Markdown
+  table (plots, conditions).
+* **Remote execution** for Magic and netgen (`TODO_RELOCATABLE_ENV.md`); ngspice
+  already works.
+* The comparator's sky130 offset (27.8 mV vs 30 mV) is now limited by the
+  small latch devices rather than the input pair; worth sizing if the spec
+  tightens.
+
+## Questions for you
+
+* Is the spec style (unittest-like methods with `@spec(conditions)` and
+  recording `expect`) what you had in mind, now that there are real examples?
+* The latch in the StrongARM drawing is cross-coupled through net labels rather
+  than crossing wires. Readable enough, or should drawings show such
+  connections as wires?
+* Rust protos use rules_rust_prost's internal crate repository
+  (`@rrprd//:prost`) to avoid a crate_universe setup for one crate. Fine for
+  now, or set up crate_universe?

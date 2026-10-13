@@ -163,3 +163,10 @@ and writes the full report as `spec_report.textproto` to its undeclared outputs
 (`bazel-testlogs/ic/blocks/inverter/inverter_sky130A/test.outputs/`).
 Simulating on SKY130 takes seconds per ngspice session, mostly loading models;
 GF180MCU is much faster.
+
+To compare a block across PDKs, render the reports as a datasheet:
+
+```sh
+bazel run //ic/ledare/spec:datasheet -- \
+    bazel-testlogs/ic/blocks/inverter/inverter_{sky130A,gf180mcuD}/test.outputs/spec_report.textproto
+```

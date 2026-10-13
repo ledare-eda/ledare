@@ -1,3 +1,4 @@
+load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 
@@ -60,5 +61,25 @@ py_test(
         "//ic/ledare/schematic",
         "//ic/ledare/schematic:parts",
         "//ic/ledare/sim:simulator",
+    ],
+)
+
+py_binary(
+    name = "datasheet",
+    srcs = ["datasheet.py"],
+    deps = [
+        "//ic/ledare/proto:spec_report_py_pb2",
+        "//tools/python:protobuf",
+    ],
+)
+
+py_test(
+    name = "datasheet_test",
+    size = "small",
+    srcs = ["datasheet_test.py"],
+    deps = [
+        ":datasheet",
+        "//ic/ledare/proto:spec_report_py_pb2",
+        "//tools/python:protobuf",
     ],
 )
