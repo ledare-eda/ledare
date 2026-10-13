@@ -1,0 +1,78 @@
+"""Tests for the SPICE netlister."""
+
+from __future__ import annotations
+
+import unittest
+from pathlib import Path
+
+from google.protobuf import text_format
+from python.runfiles import runfiles
+
+from ic.ledare.pdk import pdk as pdk_lib
+from ic.ledare.proto import circuit_pb2
+from ic.ledare.sim import netlister
+
+
+def _runfile(path: str) -> Path:
+    files = runfiles.Create()
+    assert files is not None
+    located = files.Rlocation(path)
+    assert located is not None
+    return Path(located)
+
+
+def _inverter() -> circuit_pb2.Package:
+    text = _runfile("_main/ic/ledare/circuit/testdata/inverter.textproto").read_text()
+    return text_format.Parse(text, circuit_pb2.Package())
+
+
+class NetlisterTest(unittest.TestCase):
+    def test_golden_sky130(self) -> None:
+        expected = _runfile("_main/ic/ledare/sim/testdata/inverter_sky130.spice")
+        spice = netlister.circuit(_inverter(), pdk_lib.load("sky130A").descriptor)
+        self.assertEqual(spice, expected.read_text())
+
+    def test_gf180_uses_models_and_meters(self) -> None:
+        spice = netlister.circuit(_inverter(), pdk_lib.load("gf180mcuD").descriptor)
+        self.assertIn(
+            "MMN y a vss vss sky130_fd_pr__nfet_01v8 w=0.42u l=0.15u nf=1 m=1", spice
+        )
+
+    def test_total_width_from_fingers(self) -> None:
+        package = _inverter()
+        module = next(m for m in package.modules if m.name == "inverter")
+        mn = next(d for d in module.netlist.devices if d.name == "MN")
+        mn.mosfet.fingers = 4
+        spice = netlister.circuit(package, pdk_lib.load("sky130A").descriptor)
+        self.assertIn("w=1.68 l=0.15 nf=4", spice)
+
+    def test_micrometers_are_exact(self) -> None:
+        for nm, text in ((420, "0.42"), (1000, "1"), (5, "0.005"), (1260, "1.26")):
+            self.assertEqual(netlister._micrometers(nm), text)
+
+    def test_case_collisions_are_errors(self) -> None:
+        package = _inverter()
+        bench = next(m for m in package.modules if m.name == "inverter_tb")
+        bench.netlist.nets.append("OUT")
+        with self.assertRaisesRegex(netlister.NetlistError, "differ only in case"):
+            netlister.circuit(package, pdk_lib.load("sky130A").descriptor)
+
+    def test_top_must_be_a_testbench(self) -> None:
+        package = _inverter()
+        package.top = "inverter"
+        with self.assertRaisesRegex(netlister.NetlistError, "is not a testbench"):
+            netlister.circuit(package, pdk_lib.load("sky130A").descriptor)
+
+    def test_sources(self) -> None:
+        source = circuit_pb2.SourceValue(
+            dc=0.5,
+            pulse=circuit_pb2.Pulse(initial=0, pulsed=1, rise_s=1e-9, width_s=1e-6),
+        )
+        self.assertEqual(
+            netlister._source_value(source),
+            "DC 0.5 PULSE(0.0 1.0 0.0 1e-09 0.0 1e-06 0.0)",
+        )
+
+
+if __name__ == "__main__":
+    unittest.main()

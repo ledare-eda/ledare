@@ -1,0 +1,70 @@
+load("@rules_python//python:py_library.bzl", "py_library")
+load("@rules_python//python:py_test.bzl", "py_test")
+
+package(default_visibility = ["//visibility:public"])
+
+py_library(
+    name = "netlister",
+    srcs = ["netlister.py"],
+    deps = [
+        "//ic/ledare/circuit",
+        "//ic/ledare/proto:circuit_py_pb2",
+        "//ic/ledare/proto:pdk_py_pb2",
+    ],
+)
+
+py_library(
+    name = "rawfile",
+    srcs = ["rawfile.py"],
+    deps = ["@pypi//numpy"],
+)
+
+py_library(
+    name = "simulator",
+    srcs = ["simulator.py"],
+    data = ["//tools/ngspice"],
+    deps = [
+        ":netlister",
+        ":rawfile",
+        "//ic/ledare/pdk",
+        "//ic/ledare/proto:circuit_py_pb2",
+        "//ic/ledare/schematic",
+        "@pypi//numpy",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+py_test(
+    name = "netlister_test",
+    size = "small",
+    srcs = ["netlister_test.py"],
+    data = [
+        "testdata/inverter_sky130.spice",
+        "//ic/ledare/circuit:testdata/inverter.textproto",
+    ],
+    deps = [
+        ":netlister",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:gf180mcuD",
+        "//ic/ledare/pdk:sky130A",
+        "//ic/ledare/proto:circuit_py_pb2",
+        "//tools/python:protobuf",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+py_test(
+    name = "simulator_test",
+    size = "medium",
+    srcs = ["simulator_test.py"],
+    deps = [
+        ":simulator",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:gf180mcuD",
+        "//ic/ledare/pdk:sky130A",
+        "//ic/ledare/proto:parameters_py_pb2",
+        "//ic/ledare/schematic",
+        "//ic/ledare/schematic:parts",
+        "@pypi//numpy",
+    ],
+)

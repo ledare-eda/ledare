@@ -10,7 +10,7 @@ version is done.
 3. [x] Protos and units
 4. [x] ASCII schematic parser in Rust (tests ported from retone first)
 5. [x] PDK descriptors for sky130A and gf180mcuD
-6. [ ] Netlister, ngspice runner, raw file parser
+6. [x] Netlister, ngspice runner, raw file parser
 7. [ ] Spec framework and `ledare_block`; example blocks
 8. [ ] Corners and Monte Carlo
 9. [ ] StrongARM comparator (stretch)
@@ -38,6 +38,10 @@ version is done.
   (drawing + parts), `@generator` (code), `Netlist`, `Block` (hierarchy),
   `testbench()`; ideal parts for testbenches in `parts.py`. Modules are named
   `<generator>_<content hash>`.
+* Simulation (`ic/ledare/sim/`): hierarchical SPICE netlister (golden-file
+  tested), binary raw-file reader, and `Simulator` (PDK, corner, temperature)
+  running op/dc/ac/tran in one ngspice session per call, cached by deck text.
+  Tested against analytic RC results and inverters on both PDKs.
 
 ## In progress
 
@@ -53,6 +57,10 @@ version is done.
   the prost runtime, to avoid a crate_universe setup for one crate.
 * sky130's model library uses `.option scale=1e-6` (lengths in um without a
   suffix); gf180's uses meters. Another PDK descriptor field.
-* sky130 model loading takes ~12 s per ngspice run; gf180 takes ~0.1 s.
+* sky130 model loading takes ~11 s per ngspice run (parsing its binned models;
+  `ng_nomodcheck` doesn't help); gf180 takes ~0.1 s. Plan: run Monte Carlo
+  iterations in one ngspice session, and batch analyses per session.
+* Pre-layout MOSFETs have no drain/source area or perimeter (ad/as/pd/ps), so
+  junction capacitances are missing. Needs per-PDK diffusion geometry.
 * The conda lockfile must stay JSON (repository rules can only parse JSON). Plan:
   make it protobuf's JSON mapping of a typed message, validated by a test.

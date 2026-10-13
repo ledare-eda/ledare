@@ -43,3 +43,13 @@ py_proto_library(
     name = "pdk_py_pb2",
     deps = [":pdk_proto"],
 )
+
+proto_library(
+    name = "parameters_proto",
+    srcs = ["parameters.proto"],
+)
+
+py_proto_library(
+    name = "parameters_py_pb2",
+    deps = [":parameters_proto"],
+)

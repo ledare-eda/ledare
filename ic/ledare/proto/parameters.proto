@@ -1,0 +1,8 @@
+// Messages shared by blocks' parameter definitions.
+
+syntax = "proto3";
+
+package ledare;
+
+// The parameters of a generator that has none.
+message NoParameters {}

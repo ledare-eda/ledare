@@ -1,0 +1,216 @@
+"""Turns circuits (circuit.proto) into hierarchical SPICE netlists for ngspice.
+
+Every module except the top one becomes a `.subckt`. The top module must be a
+testbench; its devices are written at the top level, and the net of its
+GROUND port becomes SPICE node 0.
+"""
+
+from __future__ import annotations
+
+from ic.ledare.circuit import devices
+from ic.ledare.proto import circuit_pb2, pdk_pb2
+
+
+class NetlistError(ValueError):
+    """A circuit that cannot be written as SPICE."""
+
+
+def _number(value: float) -> str:
+    """A number as SPICE text. Python's repr round-trips exactly."""
+    return repr(float(value))
+
+
+def _micrometers(nm: int) -> str:
+    """`nm` nanometers as exact decimal micrometers, e.g. 420 -> "0.42"."""
+    sign = "-" if nm < 0 else ""
+    whole, fraction = divmod(abs(nm), 1000)
+    text = f"{whole}.{fraction:03d}".rstrip("0").rstrip(".")
+    return sign + text
+
+
+def _length(nm: int, simulation: pdk_pb2.Simulation) -> str:
+    """A device dimension in the unit the PDK's models expect."""
+    if simulation.length_unit_m == 1e-6:
+        return _micrometers(nm)
+    if simulation.length_unit_m == 1:
+        return _micrometers(nm) + "u"
+    raise NetlistError(f"unsupported length unit {simulation.length_unit_m} m")
+
+
+def _source_value(value: circuit_pb2.SourceValue) -> str:
+    parts = [f"DC {_number(value.dc)}"]
+    if value.ac_magnitude:
+        parts.append(
+            f"AC {_number(value.ac_magnitude)} {_number(value.ac_phase_degrees)}"
+        )
+    transient = value.WhichOneof("transient")
+    if transient == "pulse":
+        p = value.pulse
+        numbers = [
+            p.initial,
+            p.pulsed,
+            p.delay_s,
+            p.rise_s,
+            p.fall_s,
+            p.width_s,
+            p.period_s,
+        ]
+        parts.append("PULSE(" + " ".join(_number(n) for n in numbers) + ")")
+    elif transient == "sine":
+        s = value.sine
+        numbers = [s.offset, s.amplitude, s.frequency_hz, s.delay_s, s.damping_per_s]
+        parts.append("SIN(" + " ".join(_number(n) for n in numbers) + ")")
+    elif transient == "pwl":
+        points = " ".join(
+            f"{_number(point.time_s)} {_number(point.value)}"
+            for point in value.pwl.points
+        )
+        parts.append(f"PWL({points})")
+    return " ".join(parts)
+
+
+_PREFIXES = {
+    "pdk_resistor": "X",
+    "pdk_capacitor": "X",
+    "ideal_resistor": "R",
+    "ideal_capacitor": "C",
+    "ideal_inductor": "L",
+    "voltage_source": "V",
+    "current_source": "I",
+    "vcvs": "E",
+    "vccs": "G",
+}
+
+
+def spice_name(device: circuit_pb2.Device, pdk: pdk_pb2.Pdk | None) -> str:
+    """The SPICE name of a device, e.g. "XMP" for MOSFET MP in SKY130.
+
+    This is also how its branch currents and parameters are named in results.
+    """
+    kind = devices.kind(device)
+    if kind == "mosfet":
+        if pdk is None:
+            raise NetlistError(f"device {device.name} needs a PDK")
+        subcircuit = pdk.simulation.mosfet_form == pdk_pb2.Simulation.SUBCIRCUIT
+        return ("X" if subcircuit else "M") + device.name
+    return _PREFIXES[kind] + device.name
+
+
+def _device_line(
+    device: circuit_pb2.Device,
+    net: dict[str, str],
+    pdk: pdk_pb2.Pdk | None,
+) -> str:
+    kind = devices.kind(device)
+    name = spice_name(device, pdk)
+    nets = " ".join(net[terminal_net] for _, terminal_net in devices.terminals(device))
+    if kind in ("mosfet", "pdk_resistor", "pdk_capacitor"):
+        if pdk is None:
+            raise NetlistError(f"device {device.name} needs a PDK")
+        simulation = pdk.simulation
+        if kind == "mosfet":
+            m = device.mosfet
+            total_width = m.finger_width_nm * m.fingers
+            return (
+                f"{name} {nets} {m.cell} "
+                f"w={_length(total_width, simulation)} l={_length(m.length_nm, simulation)} "
+                f"nf={m.fingers} m={m.multiplier}"
+            )
+        message = getattr(device, kind)
+        classes = (
+            pdk.resistor_classes if kind == "pdk_resistor" else pdk.capacitor_classes
+        )
+        spice = next((c.spice for c in classes if c.cell == message.cell), None)
+        if spice is None:
+            raise NetlistError(f"{pdk.name} has no {kind} cell {message.cell}")
+        return (
+            f"{name} {nets} {message.cell} "
+            f"{spice.width}={_length(message.width_nm, simulation)} "
+            f"{spice.length}={_length(message.length_nm, simulation)} "
+            f"{spice.multiplier}={message.multiplier}"
+        )
+    if kind == "ideal_resistor":
+        return f"{name} {nets} {_number(device.ideal_resistor.ohms)}"
+    if kind == "ideal_capacitor":
+        return f"{name} {nets} {_number(device.ideal_capacitor.farads)}"
+    if kind == "ideal_inductor":
+        return f"{name} {nets} {_number(device.ideal_inductor.henries)}"
+    if kind == "voltage_source":
+        return f"{name} {nets} {_source_value(device.voltage_source.value)}"
+    if kind == "current_source":
+        return f"{name} {nets} {_source_value(device.current_source.value)}"
+    if kind == "vcvs":
+        return f"{name} {nets} {_number(device.vcvs.gain)}"
+    if kind == "vccs":
+        return f"{name} {nets} {_number(device.vccs.siemens)}"
+    raise NetlistError(f"unsupported device kind {kind}")
+
+
+def _check_case_insensitive(where: str, names: list[str]) -> None:
+    seen: dict[str, str] = {}
+    for name in names:
+        other = seen.setdefault(name.lower(), name)
+        if other != name:
+            raise NetlistError(
+                f"{where}: {other!r} and {name!r} differ only in case, which SPICE "
+                "does not distinguish"
+            )
+
+
+def _module_lines(
+    module: circuit_pb2.Module,
+    pdk: pdk_pb2.Pdk | None,
+    ports: dict[str, list[str]],
+    top: bool,
+) -> list[str]:
+    if module.WhichOneof("body") == "external_spice":
+        if top:
+            raise NetlistError("the top module cannot be external SPICE")
+        return [module.external_spice.spice.rstrip()]
+    netlist = module.netlist
+    _check_case_insensitive(module.name, list(netlist.nets))
+    _check_case_insensitive(
+        module.name,
+        [i.name for i in netlist.instances] + [d.name for d in netlist.devices],
+    )
+    net = {name: name for name in netlist.nets}
+    lines: list[str] = []
+    if top:
+        if module.kind != circuit_pb2.Module.TESTBENCH:
+            raise NetlistError(f"top module {module.name} is not a testbench")
+        grounds = [p.name for p in module.ports if p.role == circuit_pb2.Port.GROUND]
+        if len(grounds) != 1:
+            raise NetlistError(f"testbench {module.name} must have one GROUND port")
+        net[grounds[0]] = "0"
+        lines.append(f"* testbench {module.name}")
+    else:
+        lines.append(f".subckt {module.name} " + " ".join(p.name for p in module.ports))
+    for instance in netlist.instances:
+        connections = {c.port: c.net for c in instance.connections}
+        nets = " ".join(net[connections[port]] for port in ports[instance.module])
+        lines.append(f"X{instance.name} {nets} {instance.module}")
+    for device in netlist.devices:
+        lines.append(_device_line(device, net, pdk))
+    if not top:
+        lines.append(f".ends {module.name}")
+    return lines
+
+
+def circuit(package: circuit_pb2.Package, pdk: pdk_pb2.Pdk | None) -> str:
+    """The SPICE text of a package's circuit: subcircuits, then the top module.
+
+    The result has no title line, analyses or model includes; see
+    `ic/ledare/sim/simulator.py`.
+    """
+    ports = {m.name: [p.name for p in m.ports] for m in package.modules}
+    _check_case_insensitive("package", [m.name for m in package.modules])
+    lines: list[str] = []
+    for module in package.modules:
+        if module.name != package.top:
+            lines.extend(_module_lines(module, pdk, ports, top=False))
+            lines.append("")
+    top = next((m for m in package.modules if m.name == package.top), None)
+    if top is None:
+        raise NetlistError(f"package has no top module {package.top!r}")
+    lines.extend(_module_lines(top, pdk, ports, top=True))
+    return "\n".join(lines) + "\n"
