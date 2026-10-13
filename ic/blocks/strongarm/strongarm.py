@@ -1,0 +1,83 @@
+"""Schematic generator for a StrongARM latch comparator.
+
+While the clock is low, the PMOS switches M7 to M10 reset both outputs and the
+internal nodes to the supply. When the clock rises, the tail M0 turns on and
+the input pair M1/M2 discharges the internal nodes at rates set by the inputs;
+the cross-coupled latch M3 to M6 then regenerates the difference to full
+swing. outp ends high when inp is above inn.
+
+The latch's cross-coupled gates are drawn with labels rather than crossing
+wires.
+"""
+
+from __future__ import annotations
+
+from ic.blocks.strongarm.strongarm_pb2 import StrongArmParams
+from ic.ledare.pdk.pdk import Pdk
+from ic.ledare.schematic.parts import Part
+from ic.ledare.schematic.schematic import (
+    clock,
+    ground,
+    inp,
+    out,
+    schematic,
+    supply,
+)
+
+
+@schematic(
+    params=StrongArmParams,
+    ports=[
+        inp("inp"),
+        inp("inn"),
+        clock("clk"),
+        out("outp"),
+        out("outn"),
+        supply("vdd"),
+        ground("vss"),
+    ],
+    drawing="""
+        [vdd]             [vdd]                 [vdd]             [vdd]
+         |                 |                     |                 |
+         s                 s                     s                 s
+  [clk]-gM7b-[vdd] [outp]-gM5b-[vdd]      [clk]-gM8b-[vdd] [outn]-gM6b-[vdd]
+         d                 d                     d                 d
+         |                 |                     |                 |
+         *-----------------*---[outn]            *-----------------*---[outp]
+         |                                       |
+         d                                       d
+ [outp]-gM3b-[vss]                       [outn]-gM4b-[vss]
+         s                                       s
+         |                                       |
+         *-----------------*                     *-----------------*
+         |                 |                     |                 |
+         d                 d                     d                 d
+  [inp]-gM1b-[vss]  [clk]-gM9b-[vdd]      [inn]-gM2b-[vss]  [clk]-gM10b-[vdd]
+         s                 s                     s                 s
+         |                 |                     |                 |
+        [tail]            [vdd]                 [tail]            [vdd]
+
+                                     [tail]
+                                      |
+                                      d
+                               [clk]-gM0b-[vss]
+                                      s
+                                      |
+                                     [vss]
+""",
+)
+def strongarm(p: StrongArmParams, pdk: Pdk) -> dict[str, Part]:
+    core = pdk.device_class("core")
+    return {
+        "M0": core.nmos_of(p.tail),
+        "M1": core.nmos_of(p.input),
+        "M2": core.nmos_of(p.input),
+        "M3": core.nmos_of(p.latch_n),
+        "M4": core.nmos_of(p.latch_n),
+        "M5": core.pmos_of(p.latch_p),
+        "M6": core.pmos_of(p.latch_p),
+        "M7": core.pmos_of(p.reset),
+        "M8": core.pmos_of(p.reset),
+        "M9": core.pmos_of(p.reset),
+        "M10": core.pmos_of(p.reset),
+    }

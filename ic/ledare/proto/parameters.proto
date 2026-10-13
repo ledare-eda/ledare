@@ -4,5 +4,17 @@ syntax = "proto3";
 
 package ledare;
 
+import "ic/ledare/proto/units.proto";
+
 // The parameters of a generator that has none.
 message NoParameters {}
+
+// The size of a MOSFET.
+message MosfetSize {
+  // Total width; split into `fingers` (default 1).
+  Length w = 1;
+  Length l = 2;
+  int32 fingers = 3;
+  // Parallel devices (default 1).
+  int32 multiplier = 4;
+}

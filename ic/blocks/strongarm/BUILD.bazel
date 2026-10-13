@@ -1,0 +1,33 @@
+load("@protobuf//bazel:proto_library.bzl", "proto_library")
+load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+load("//ic/ledare:ledare.bzl", "ledare_block")
+
+package(default_visibility = ["//visibility:public"])
+
+proto_library(
+    name = "strongarm_proto",
+    srcs = ["strongarm.proto"],
+    deps = ["//ic/ledare/proto:parameters_proto"],
+)
+
+py_proto_library(
+    name = "strongarm_py_pb2",
+    deps = [":strongarm_proto"],
+)
+
+ledare_block(
+    name = "strongarm",
+    size = "large",
+    srcs = [
+        "strongarm.py",
+        "strongarm_bench.py",
+        "strongarm_spec.py",
+    ],
+    generator = "strongarm:strongarm",
+    params = {
+        "gf180mcuD": "params/gf180mcuD.textproto",
+        "sky130A": "params/sky130A.textproto",
+    },
+    spec = "strongarm_spec:StrongArmSpec",
+    deps = [":strongarm_py_pb2"],
+)

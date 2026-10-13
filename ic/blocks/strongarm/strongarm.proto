@@ -1,0 +1,17 @@
+syntax = "proto3";
+
+package ic.blocks.strongarm;
+
+import "ic/ledare/proto/parameters.proto";
+
+message StrongArmParams {
+  // The input pair, M1 and M2.
+  ledare.MosfetSize input = 1;
+  // The clocked tail transistor, M0.
+  ledare.MosfetSize tail = 2;
+  // The cross-coupled latch: NMOS M3 and M4, PMOS M5 and M6.
+  ledare.MosfetSize latch_n = 3;
+  ledare.MosfetSize latch_p = 4;
+  // The PMOS switches that reset the outputs and internal nodes, M7 to M10.
+  ledare.MosfetSize reset = 5;
+}

@@ -9,6 +9,7 @@ py_library(
     deps = [
         "//ic/ledare:units",
         "//ic/ledare/proto:circuit_py_pb2",
+        "//ic/ledare/proto:parameters_py_pb2",
         "//ic/ledare/proto:pdk_py_pb2",
         "//ic/ledare/proto:units_py_pb2",
         "//ic/ledare/schematic:parts",

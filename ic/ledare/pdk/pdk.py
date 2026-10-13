@@ -14,7 +14,7 @@ from google.protobuf import text_format
 from python.runfiles import runfiles
 
 from ic.ledare import units
-from ic.ledare.proto import circuit_pb2, pdk_pb2, units_pb2
+from ic.ledare.proto import circuit_pb2, parameters_pb2, pdk_pb2, units_pb2
 from ic.ledare.schematic import parts
 
 # A length: a Length message, or an integer number of nanometers.
@@ -118,6 +118,24 @@ class DeviceClass:
         """A PMOS transistor of total width `w`, split into `fingers`."""
         return self._mosfet(
             self.descriptor.pmos, circuit_pb2.PMOS, w, l, fingers, multiplier
+        )
+
+    def nmos_of(self, size: parameters_pb2.MosfetSize) -> parts.Mosfet:
+        """An NMOS transistor of the size given in a block's parameters."""
+        return self.nmos(
+            w=size.w,
+            l=size.l,
+            fingers=size.fingers or 1,
+            multiplier=size.multiplier or 1,
+        )
+
+    def pmos_of(self, size: parameters_pb2.MosfetSize) -> parts.Mosfet:
+        """A PMOS transistor of the size given in a block's parameters."""
+        return self.pmos(
+            w=size.w,
+            l=size.l,
+            fingers=size.fingers or 1,
+            multiplier=size.multiplier or 1,
         )
 
     def _mosfet(

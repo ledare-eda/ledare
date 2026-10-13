@@ -13,7 +13,7 @@ version is done.
 6. [x] Netlister, ngspice runner, raw file parser
 7. [ ] Spec framework and `ledare_block`; example blocks
 8. [x] Corners and Monte Carlo
-9. [ ] StrongARM comparator (stretch)
+9. [x] StrongARM comparator (stretch)
 
 ## Done
 
@@ -53,6 +53,12 @@ version is done.
   simulator seeds ngspice per sample and turns on the PDK's mismatch/process
   switches. The current mirror's mismatch spec failed on sky130 with 4x1 um
   devices (3-sigma 18 % vs 15 %); its sky130 parameters now use 4x the area.
+* StrongARM comparator (`ic/blocks/strongarm`): 11 transistors drawn as ASCII
+  with the latch cross-coupling via labels; bench runs cycle sequences in one
+  transient and finds the offset by stepping the input; spec covers decisions,
+  decision time and reset over corners/temperatures/common mode, and the
+  3-sigma offset over 30 Monte Carlo samples. Passes on both PDKs; sky130
+  needed a wider input pair for the offset spec.
 * Descriptor values for resistors and MIM capacitors calibrated against the
   models (sheet and end resistance, capacitance density).
 
