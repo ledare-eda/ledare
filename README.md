@@ -84,6 +84,9 @@ netgen exits 0 even when LVS fails, so the test inspects its report.
 
 ## Notes for porting to macOS (Apple Silicon)
 
+**Decision (2026-10-13): Linux only for now**, since the tools have no native
+osx-arm64 builds. The notes below are kept for if this is revisited.
+
 * **None of ngspice, Magic or netgen-LVS has an `osx-arm64` build** on
   conda-forge or litex-hub (checked 2026-10-13):
   * conda-forge `ngspice`: linux-64, osx-64, win-64
