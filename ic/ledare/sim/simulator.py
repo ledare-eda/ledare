@@ -12,6 +12,7 @@ from __future__ import annotations
 import hashlib
 import subprocess
 import tempfile
+import threading
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -152,7 +153,12 @@ def _ngspice() -> tuple[str, dict[str, str]]:
     return path, files.EnvVars()
 
 
-_cache: dict[str, list[rawfile.Plot]] = {}
+# Results by deck, per Monte Carlo seed and analysis.
+_cache: dict[str, list[list[rawfile.Plot]]] = {}
+# One lock per deck, so that concurrent requests for the same session (e.g.
+# the samples of one Monte Carlo chunk) wait for one simulation.
+_locks: dict[str, threading.Lock] = {}
+_locks_lock = threading.Lock()
 
 
 @dataclass(frozen=True)
@@ -164,15 +170,18 @@ class Simulator:
     temperature_c: float = 27.0
     # Extra .param lines, e.g. to turn on Monte Carlo variation.
     params: tuple[tuple[str, str], ...] = ()
-    # Seed of ngspice's random numbers (Monte Carlo); 0 for ngspice's default.
+    # For Monte Carlo: the seed of this simulation's random values, and the
+    # seeds simulated together in one ngspice session (including `seed`).
+    # Each gets its random values from `setseed` and `mc_source`, which re-reads
+    # the circuit in milliseconds, without loading the models again. A seed's
+    # values do not depend on the other seeds of its session.
     seed: int = 0
+    session_seeds: tuple[int, ...] = ()
 
     def deck(self, bench: Block, analyses: Sequence[Analysis], directory: Path) -> str:
-        """The full ngspice deck, writing analysis i to directory/<i>.raw."""
+        """The full ngspice deck, writing analysis i for seed s to
+        directory/<s>_<i>.raw (seed 0 without Monte Carlo)."""
         lines = [f"* ledare testbench {bench.name}"]
-        if self.seed:
-            # Set in .spiceinit; here so that the cache key depends on it.
-            lines.append(f"* random seed {self.seed}")
         if self.pdk is not None:
             root = pdk_lib.root(self.pdk)
             simulation = self.pdk.descriptor.simulation
@@ -193,9 +202,17 @@ class Simulator:
         lines.append(netlister.circuit(bench.package, descriptor))
         lines.append(".control")
         lines.append("set filetype=binary")
-        for index, analysis in enumerate(analyses):
-            lines.append(analysis.command())
-            lines.append(f"write {directory / f'{index}.raw'} all")
+        # ngspice seeds its random numbers from its process ID at startup, so
+        # the values drawn while loading the deck are not reproducible. Each
+        # seed draws its own with setseed and mc_source instead. (A
+        # ".option seed" would be re-applied by every mc_source.)
+        for seed in self._seeds:
+            if seed:
+                lines.append(f"setseed {seed}")
+                lines.append("mc_source")
+            for index, analysis in enumerate(analyses):
+                lines.append(analysis.command())
+                lines.append(f"write {directory / f'{seed}_{index}.raw'} all")
         lines.append(".endc")
         lines.append(".end")
         return "\n".join(lines) + "\n"
@@ -209,15 +226,29 @@ class Simulator:
         key = hashlib.sha256(
             self.deck(bench, analyses, Path("/out")).encode()
         ).hexdigest()
-        plots = _cache.get(key)
-        if plots is None:
-            plots = self._simulate(bench, analyses)
-            _cache[key] = plots
-        return [Result(analysis, plot) for analysis, plot in zip(analyses, plots)]
+        with _locks_lock:
+            lock = _locks.setdefault(key, threading.Lock())
+        with lock:
+            plots = _cache.get(key)
+            if plots is None:
+                plots = self._simulate(bench, analyses)
+                _cache[key] = plots
+        position = self._seeds.index(self.seed)
+        return [
+            Result(analysis, plot) for analysis, plot in zip(analyses, plots[position])
+        ]
+
+    @property
+    def _seeds(self) -> tuple[int, ...]:
+        if not self.seed:
+            return (0,)
+        if self.session_seeds and self.seed not in self.session_seeds:
+            raise SimulationError(f"seed {self.seed} is not in its session")
+        return self.session_seeds or (self.seed,)
 
     def _simulate(
         self, bench: Block, analyses: Sequence[Analysis]
-    ) -> list[rawfile.Plot]:
+    ) -> list[list[rawfile.Plot]]:
         ngspice, environment = _ngspice()
         with tempfile.TemporaryDirectory(prefix="ledare-sim-") as temporary:
             directory = Path(temporary)
@@ -228,8 +259,6 @@ class Simulator:
             spiceinit = list(
                 self.pdk.descriptor.simulation.spiceinit if self.pdk else []
             )
-            if self.seed:
-                spiceinit.append(f"set rndseed={self.seed}")
             (directory / ".spiceinit").write_text(
                 "".join(f"{line}\n" for line in spiceinit)
             )
@@ -244,22 +273,26 @@ class Simulator:
             log = completed.stdout + completed.stderr
             if completed.returncode != 0:
                 raise SimulationError(f"ngspice failed:\n{_tail(log)}")
-            plots: list[rawfile.Plot] = []
-            for index, analysis in enumerate(analyses):
-                path = directory / f"{index}.raw"
-                if not path.exists():
-                    raise SimulationError(
-                        f"{analysis} produced no results:\n{_tail(log)}"
-                    )
-                found = rawfile.read(path.read_bytes())
-                # After a failed analysis ngspice writes the previous plot, so
-                # check that each file holds the analysis it should.
-                if len(found) != 1 or not found[0].name.lower().startswith(
-                    analysis.plot_prefix
-                ):
-                    raise SimulationError(f"{analysis} failed:\n{_tail(log)}")
-                plots.append(found[0])
-            return plots
+            per_seed: list[list[rawfile.Plot]] = []
+            for seed in self._seeds:
+                plots: list[rawfile.Plot] = []
+                for index, analysis in enumerate(analyses):
+                    path = directory / f"{seed}_{index}.raw"
+                    if not path.exists():
+                        raise SimulationError(
+                            f"{analysis} produced no results:\n{_tail(log)}"
+                        )
+                    found = rawfile.read(path.read_bytes())
+                    # After a failed analysis ngspice writes the previous
+                    # plot, so check that each file holds the analysis it
+                    # should.
+                    if len(found) != 1 or not found[0].name.lower().startswith(
+                        analysis.plot_prefix
+                    ):
+                        raise SimulationError(f"{analysis} failed:\n{_tail(log)}")
+                    plots.append(found[0])
+                per_seed.append(plots)
+            return per_seed
 
     def op(self, bench: Block) -> Result:
         return self.run(bench, [Op()])[0]
@@ -282,6 +315,13 @@ class Simulator:
         max_step_s: float | None = None,
     ) -> Result:
         return self.run(bench, [Tran(step_s, stop_s, max_step_s)])[0]
+
+
+def clear_cache() -> None:
+    """Forgets all cached results, e.g. for tests."""
+    with _locks_lock:
+        _cache.clear()
+        _locks.clear()
 
 
 def _tail(log: str, lines: int = 30) -> str:

@@ -20,6 +20,8 @@ from ic.ledare.proto import spec_report_pb2
 from ic.ledare.sim.simulator import Simulator
 
 ALL_CORNERS = ("tt", "ff", "ss", "fs", "sf")
+
+
 NOMINAL_TEMPERATURE_C = 27.0
 
 # A partial assignment of dimensions. Keys are "corner", "temperature_c",
@@ -39,7 +41,6 @@ class Condition:
     # The device class whose nominal supply `vdd` is relative to.
     supply_class: str = "core"
     # For Monte Carlo conditions, the sample number (from 1); otherwise 0.
-    # It is also the seed of the simulator's random numbers.
     sample: int = 0
     # What varies randomly between Monte Carlo samples.
     mismatch: bool = False
@@ -63,9 +64,31 @@ class Condition:
             params += [(p.name, p.value) for p in simulation.mismatch_params]
         if self.process:
             params += [(p.name, p.value) for p in simulation.process_params]
+        if not self.sample:
+            return Simulator(self.pdk, self.corner, self.temperature_c, tuple(params))
+        session, _ = self.monte_carlo_session
+        size = self._session_size
         return Simulator(
-            self.pdk, self.corner, self.temperature_c, tuple(params), seed=self.sample
+            self.pdk,
+            self.corner,
+            self.temperature_c,
+            tuple(params),
+            seed=self.sample,
+            session_seeds=tuple(range(session * size + 1, (session + 1) * size + 1)),
         )
+
+    @property
+    def _session_size(self) -> int:
+        return self.pdk.descriptor.simulation.monte_carlo_session or 1
+
+    @property
+    def monte_carlo_session(self) -> tuple[int, int]:
+        """For a Monte Carlo sample: the simulator session it is simulated in,
+        and its position in that session. Sample k always has seed k, so its
+        random values do not depend on the session."""
+        if not self.sample:
+            return (0, 0)
+        return divmod(self.sample - 1, self._session_size)
 
     def monte_carlo(
         self, samples: int, *, mismatch: bool = True, process: bool = False

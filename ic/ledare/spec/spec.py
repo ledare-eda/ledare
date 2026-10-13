@@ -170,8 +170,20 @@ def evaluate(
     offsets = evaluate(bench_offset, condition.monte_carlo(100))
     """
     workers = int(os.environ.get("LEDARE_WORKERS", "0")) or min(8, os.cpu_count() or 1)
+    # Start one sample of each simulator session before the second of any, so
+    # that workers simulate different sessions instead of waiting for the
+    # same one (see Condition.monte_carlo_session).
+    order = sorted(
+        range(len(conditions)),
+        key=lambda i: tuple(reversed(conditions[i].monte_carlo_session)),
+    )
+    results: dict[int, T] = {}
     with ThreadPoolExecutor(max_workers=workers) as pool:
-        return list(pool.map(measure, conditions))
+        for index, result in zip(
+            order, pool.map(measure, [conditions[i] for i in order])
+        ):
+            results[index] = result
+    return [results[i] for i in range(len(conditions))]
 
 
 def expect_true(condition: bool, label: str) -> bool:

@@ -90,8 +90,18 @@ version is done.
 * GF180MCU MOSFETs must be X instances: the "fets_mm" section wraps each model
   in a subcircuit of the same name that adds mismatch. M instances simulated
   fine but silently had no mismatch.
-* Monte Carlo on sky130 runs one ngspice session per sample (~11 s each, 8 in
-  parallel). Looping samples inside one session would avoid reloading models.
+* sky130 model loading is ~6 s on an idle machine (the earlier 11 s figure was
+  under heavy load from another agent). Monte Carlo on sky130 now simulates 8
+  samples per ngspice session with `mc_source` (milliseconds per sample
+  instead of seconds); `evaluate` schedules distinct sessions first. sky130
+  Monte Carlo specs got about twice as fast; GF180 keeps one sample per
+  session since its models load in 0.1 s.
+* Monte Carlo was not reproducible at first: ngspice reseeds from its process
+  ID at startup, so `set rndseed` did nothing for `agauss`. Found by a test
+  that resimulates a sample in a fresh session. Now each sample's seed is set
+  with `setseed` before `mc_source` (see decisions.md). Earlier sizing
+  iterations on statistical specs partly reacted to this noise; with
+  deterministic samples, the GF180 comparator needed a wider input pair too.
 * Resistor/capacitor corners (low/high) are not modeled yet; standard corners
   vary MOSFETs only.
 * Pre-layout MOSFETs have no drain/source area or perimeter (ad/as/pd/ps), so

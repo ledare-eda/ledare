@@ -108,6 +108,16 @@ dimension of conditions.
 *Rejected:* tying passive corners to MOSFET corners (GF180MCU's "ff" would then
 mean something different from SKY130's).
 
+**Monte Carlo sample k has seed k, set with `setseed` before `mc_source`.**
+ngspice seeds its random numbers from its process ID at startup (in the
+Wallace generator's initialization, after its own fixed seed), so `set
+rndseed` has no effect on `agauss` in the netlist, and results differ from run
+to run. `.option seed` works but is re-applied by every `mc_source`, so all
+samples of a session would be identical. Running `setseed k` and `mc_source`
+for every sample gives reproducible values that do not depend on which
+session a sample runs in; sessions of several samples (`monte_carlo_session`
+in the PDK descriptor) then only save model loading time.
+
 **PDK selection per target, not a global flag.** One `bazel test //...` covers
 all PDKs, and each PDK's results are cached independently.
 

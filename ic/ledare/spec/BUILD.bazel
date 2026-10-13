@@ -56,7 +56,9 @@ py_test(
         ":spec",
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:gf180mcuD",
+        "//ic/ledare/pdk:sky130A",
         "//ic/ledare/schematic",
         "//ic/ledare/schematic:parts",
+        "//ic/ledare/sim:simulator",
     ],
 )

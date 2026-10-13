@@ -92,6 +92,8 @@ simulation {
   # per finger: currents can be off by an order of magnitude, or the model
   # check fails ("Dsub is negative").
   fingers_as_devices: true
+  # Loading the models takes about 6 s; mc_source takes milliseconds.
+  monte_carlo_session: 8
 }
 
 verification {

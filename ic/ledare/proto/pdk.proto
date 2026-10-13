@@ -124,6 +124,12 @@ message Simulation {
   // ngspice commands for the .spiceinit file, read before the netlist, e.g.
   // "set ngbehavior=hsa" for models written for HSPICE.
   repeated string spiceinit = 10;
+
+  // Monte Carlo samples simulated per ngspice session (default 1). Later
+  // samples of a session get new random values with `mc_source`, which avoids
+  // loading the models again: worth it when loading is slow. Changing this
+  // changes which random values each sample number gets.
+  int32 monte_carlo_session = 11;
 }
 
 message LibSection {
