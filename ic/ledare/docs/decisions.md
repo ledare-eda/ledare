@@ -359,6 +359,27 @@ package, the layout is used elsewhere only through `name_<pdk>_gds`, and for
 a known failure that target fails to build, printing the reason. (It is
 tagged manual so that `bazel build //...` passes.)
 
+**A block with a known post-layout failure can't be used by other blocks.**
+Otherwise a parent would build on a block that isn't finished, and the only
+record of that would be a line in the child's BUILD file, which nobody
+reading the parent would look at. `name` is then a target that fails when
+anything depends on it, printing the reason, and the library is
+`name_library`, visible only to the block's package and to scratch code. The
+block's source files are private to its package, so they can't be used
+without the library either. This holds on every PDK, even those where the
+block passes: a parent can only use it once the failure is fixed, or once
+the block drops the parameters of the PDK where it fails. Changing a block
+that has parents so that it fails post-layout means fixing or removing the
+parents first; `bazel test //...` fails until then. A test of a block that is
+known to fail (`ic/ledare/known_failure_test`) checks that a parent can't be
+built.
+*Rejected:* relying on the parent's own post-layout spec (it can be marked
+as a known failure too, silencing the child's); private visibility (the
+error wouldn't say why, and invites widening the visibility); blocking only
+the PDKs where the block fails (a provider passing the known failures to
+parents, and parents accepting them in their BUILD files, which hides them
+again).
+
 **Extraction: Magic, with coupling capacitances and wire resistance.** Every
 net becomes a network of resistors (`extract do resistance`), with its
 capacitances spread over the network's nodes. Magic's defaults leave out nets

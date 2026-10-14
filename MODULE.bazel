@@ -20,6 +20,9 @@ bazel_dep(name = "aspect_rules_lint", version = "2.9.0", dev_dependency = True)
 bazel_dep(name = "buildifier_prebuilt", version = "10.1.0", dev_dependency = True)
 bazel_dep(name = "rules_multirun", version = "0.9.0", dev_dependency = True)
 
+# For analysis tests of build rules.
+bazel_dep(name = "bazel_skylib", version = "1.9.0", dev_dependency = True)
+
 # aspect_rules_lint pulls rules_go transitively through rules_buf. Bazel 9
 # requires a newer release with explicit CcInfo loads.
 bazel_dep(name = "rules_go", version = "0.63.0", dev_dependency = True)

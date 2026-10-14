@@ -22,6 +22,16 @@ _FRAMEWORK_DEPS = [
 def _module(package, file):
     return package.replace("/", ".") + "." + file
 
+def _unusable_impl(ctx):
+    fail(ctx.attr.reason)
+
+# A target that fails to build when it is analysed, i.e. when anything that
+# is built depends on it, saying why. Tag it "manual", so that `//...` skips it.
+_unusable = rule(
+    implementation = _unusable_impl,
+    attrs = {"reason": attr.string(mandatory = True)},
+)
+
 def ledare_block(
         name,
         srcs,
@@ -38,7 +48,11 @@ def ledare_block(
 
     Creates:
 
-    * `name`: a py_library of the block's code, for other blocks to use.
+    * `name`: a py_library of the block's code, for other blocks to use. If
+      the block is known to fail its spec post-layout on any PDK, it is
+      instead a target that fails to build, giving the reason, so that no
+      other block can use it; the library is then `name_library`, which only
+      the block's own package and scratch code (`//scratch/...`) can use.
     * `name_<pdk>`: for each PDK in `params`, a test that builds the block for
       that PDK and checks it against the spec. It writes a SpecReport textproto
       to the test's undeclared outputs.
@@ -72,7 +86,8 @@ def ledare_block(
         to fail its spec post-layout on that PDK. Its `name_<pdk>_postlayout`
         test is tagged "manual", so that `bazel test //...` skips it until the
         design is fixed; it can still be run by name. Its `name_<pdk>_gds`
-        fails to build, so that nothing can use the layout.
+        fails to build, so that nothing can use the layout, and so does
+        `name`, so that no other block can use the block.
       params: Dict from PDK name (e.g. "sky130A") to the textproto with the
         block's parameters for that PDK.
       deps: Further dependencies, e.g. the block's params proto library and
@@ -86,18 +101,42 @@ def ledare_block(
     generator_module, _, generator_function = generator.partition(":")
     spec_module, _, spec_class = spec.partition(":")
 
-    py_library(
-        name = name,
-        srcs = srcs,
-        deps = deps + _FRAMEWORK_DEPS + (["//ic/ledare/layout"] if layout else []),
-        visibility = visibility,
-    )
-
     for pdk in known_postlayout_failures:
         if not layout or pdk not in params:
             fail("known_postlayout_failures: %s has no layout on %s" % (name, pdk))
+
+    # A block that is known to fail post-layout isn't finished, so no other
+    # block may build on it: that would hide the failure, which only its
+    # BUILD file records.
+    library = name
+    library_visibility = visibility
+    if known_postlayout_failures:
+        library = name + "_library"
+        library_visibility = ["//scratch:__subpackages__"]
+        _unusable(
+            name = name,
+            reason = "//%s:%s is known to fail its spec post-layout (%s), so no other block can use it until that is fixed; see known_postlayout_failures in its BUILD.bazel. (Scratch code can use :%s.)" % (
+                package,
+                name,
+                "; ".join(["%s: %s" % (pdk, why) for pdk, why in sorted(known_postlayout_failures.items())]),
+                library,
+            ),
+            # Not built by `bazel build //...`, only by what needs it.
+            tags = ["manual"],
+            visibility = visibility,
+        )
+    py_library(
+        name = library,
+        srcs = srcs,
+        deps = deps + _FRAMEWORK_DEPS + (["//ic/ledare/layout"] if layout else []),
+        visibility = library_visibility,
+    )
+
+    # Other packages use the block's code through its library, not its files.
+    native.exports_files(srcs, visibility = ["//visibility:private"])
+
     if layout:
-        _layout(name, package, layout, params, known_postlayout_failures)
+        _layout(name, library, package, layout, params, known_postlayout_failures)
 
     for pdk, params_file in params.items():
         runner_args = [
@@ -108,7 +147,7 @@ def ledare_block(
             "--block=//" + package + ":" + name,
         ]
         runner_deps = [
-            ":" + name,
+            ":" + library,
             "//ic/ledare/pdk:" + pdk,
             "//ic/ledare/spec:runner",
         ]
@@ -143,11 +182,7 @@ def ledare_block(
         deps = ["//ic/ledare/lint:purity"],
     )
 
-def _shell_quote(text):
-    """`text` as one shell word in a genrule command."""
-    return "'" + text.replace("'", "'\\''").replace("$", "$$") + "'"
-
-def _layout(name, package, layout, params, known_postlayout_failures):
+def _layout(name, library, package, layout, params, known_postlayout_failures):
     # The layout's targets are private to the package: elsewhere, a layout is
     # only used through name_<pdk>_gds, which exists only if the block passes
     # its spec post-layout.
@@ -158,7 +193,7 @@ def _layout(name, package, layout, params, known_postlayout_failures):
         name = generate,
         main_module = "ic.ledare.layout.generate",
         deps = [
-            ":" + name,
+            ":" + library,
             "//ic/ledare/layout:generate",
         ] + ["//ic/ledare/pdk:" + pdk + "_descriptor" for pdk in params],
         visibility = private,
@@ -199,15 +234,14 @@ def _layout(name, package, layout, params, known_postlayout_failures):
             visibility = private,
         )
         if pdk in known_postlayout_failures:
-            message = "%s is known to fail its spec post-layout on %s (%s), so its layout can't be used" % (
-                name,
-                pdk,
-                known_postlayout_failures[pdk],
-            )
-            native.genrule(
+            _unusable(
                 name = name + "_" + pdk + "_gds",
-                outs = [name + "_" + pdk + "_unusable.gds"],
-                cmd = "echo " + _shell_quote(message) + " >&2; exit 1",
+                reason = "//%s:%s is known to fail its spec post-layout on %s (%s), so its layout can't be used" % (
+                    package,
+                    name,
+                    pdk,
+                    known_postlayout_failures[pdk],
+                ),
                 # Not built by `bazel build //...`, only by what needs it.
                 tags = ["manual"],
             )

@@ -211,6 +211,9 @@ targets are private to the block's package; elsewhere, the layout is
 `:inverter_sky130A_gds`. If a block is known to fail its spec post-layout on a
 PDK, `known_postlayout_failures` records why, tags that test manual, and makes
 `:<block>_<pdk>_gds` fail to build with the reason (see `ic/blocks/strongarm`).
+Other blocks can't use such a block either: `:<block>` then fails to build
+with the reason, and the library is `:<block>_library`, which only the
+block's package and scratch code can use.
 
 ## Running
 

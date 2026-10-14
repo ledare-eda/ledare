@@ -1,0 +1,36 @@
+load("@rules_python//python:py_library.bzl", "py_library")
+load("//ic/ledare:ledare.bzl", "ledare_block")
+load(":known_failure_test.bzl", "fails_to_build_test")
+
+# A block that is known to fail post-layout, and what that blocks.
+ledare_block(
+    name = "unfinished",
+    srcs = [
+        "unfinished.py",
+        "unfinished_spec.py",
+    ],
+    generator = "unfinished:unfinished",
+    known_postlayout_failures = {"gf180mcuD": "a test of known failures"},
+    layout = "unfinished:unfinished_layout",
+    params = {"gf180mcuD": "params/gf180mcuD.textproto"},
+    spec = "unfinished_spec:UnfinishedSpec",
+)
+
+# A block that would use it.
+py_library(
+    name = "parent",
+    tags = ["manual"],
+    deps = [":unfinished"],
+)
+
+fails_to_build_test(
+    name = "parent_test",
+    message = "//ic/ledare/known_failure_test:unfinished is known to fail its spec post-layout (gf180mcuD: a test of known failures), so no other block can use it",
+    target_under_test = ":parent",
+)
+
+fails_to_build_test(
+    name = "gds_test",
+    message = "//ic/ledare/known_failure_test:unfinished is known to fail its spec post-layout on gf180mcuD (a test of known failures), so its layout can't be used",
+    target_under_test = ":unfinished_gf180mcuD_gds",
+)
