@@ -122,8 +122,8 @@ covered by tests.
 * **Passive corners** (resistor/capacitor low/high) as a condition dimension.
 * **Optimizer** and gm/Id characterization. Datasheets beyond the Markdown
   table (plots, conditions).
-* **Remote execution** for Magic and netgen (`TODO_RELOCATABLE_ENV.md`); ngspice
-  already works.
+* **Remote execution** is not set up. All tools, Magic and netgen included,
+  are relocatable Bazel inputs, but no remote endpoint has been tried.
 * Other review fixes: nets named `gnd` inside subcircuits are rejected
   (ngspice makes them global ground), numpy numbers in analysis commands,
   NaN measurements count as the worst case, more purity-lint loopholes closed

@@ -181,6 +181,23 @@ offline by a pinned micromamba. No container runtime needed.
 *Rejected:* Docker or rootless runc (needs user namespaces, large images);
 building Magic and netgen from source (large Tcl/Tk dependency tree).
 
+**The conda environment is relocated after installing, and is a Bazel input.**
+Conda writes the install path, which differs per machine, into scripts and
+binaries. The repository rule replaces it: scripts get an environment
+variable the tool wrappers set, binaries a shorter, nonexistent placeholder,
+padded with NULs to the string's length. Magic, netgen and Tcl take what they need from environment variables
+instead (`CAD_ROOT`, `TCL_LIBRARY`), and netgen's startup script is passed on
+its command line (so netgen runs only with `-batch`, not reading commands from
+stdin). The result is the same on every machine, so actions that use
+the tools can run remotely and share a cache. The wrappers find the
+environment in their runfiles.
+*Rejected:* calling the tools by absolute path, with the environment outside
+Bazel's inputs (no remote execution, no shared cache); baking the tools into a
+remote worker image at a fixed path (an image to maintain, and local and
+remote setups would differ); rewriting binaries to `/proc/self/fd/<n>`, a
+directory descriptor the wrapper keeps open (breaks when a program closes
+inherited descriptors).
+
 **Linux only (for now).** Magic and netgen have no native macOS arm64 builds.
 
 ## Layout
@@ -336,8 +353,6 @@ modules with the same subcircuit name.
   not a substitute. KLayout is only packaged on litex-hub's conda channel, at
   0.28.17 (February 2024).
 * **Optimizer and gm/Id characterization.**
-* **Remote execution for Magic and netgen.** See
-  [`TODO_RELOCATABLE_ENV.md`](../../../TODO_RELOCATABLE_ENV.md).
 
 ## Open questions
 
