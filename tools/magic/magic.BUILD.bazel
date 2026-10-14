@@ -1,0 +1,599 @@
+"""Bazel build of the Magic source release; see //tools/magic.
+
+Magic as a Tcl extension (tclmagic.so) and the Tcl interpreter it runs in for
+batch mode (magicdnull), as `configure --without-tk --without-x` builds them:
+Tcl only, with no Tk, X11, Cairo or OpenGL, so there is no graphics but the
+null device, and Magic only runs with `-dnull`. Tcl and zlib come from their
+Bazel builds. The modules are configure's defaults, all linked into
+tclmagic.so as upstream does; net2ir and Magic's example technologies are
+left out.
+
+Magic's configure passes its results to the compiler as -D flags rather than
+in a header. Here they are checks against Bazel's toolchain, rendered into
+magic_config.h, which every source file includes first.
+"""
+
+load("@@//tools/magic:defs.bzl", "magic_binary", "renamed", "substituted")
+load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
+load("@rules_cc_autoconf//autoconf:autoconf.bzl", "autoconf")
+load("@rules_cc_autoconf//autoconf:autoconf_hdr.bzl", "autoconf_hdr")
+load("@rules_cc_autoconf//autoconf:checks.bzl", "checks", "macros")
+load("@rules_python//python:py_binary.bzl", "py_binary")
+
+package(default_visibility = ["//visibility:private"])
+
+VERSION = "8.3"
+
+REVISION = "685"
+
+# The warnings are upstream's to fix.
+COPTS = [
+    "-O2",
+    "-w",
+    "-include",
+    "magic_config.h",
+]
+
+# ---------------------------------------------------------------------------
+# magic_config.h
+# ---------------------------------------------------------------------------
+
+# Magic looks for its runtime files under its install prefix unless CAD_ROOT
+# says otherwise. A Bazel build has none, so these name nothing that can
+# exist rather than a place where a host installation might be found; the
+# launcher in //tools/magic sets CAD_ROOT.
+_NOWHERE = "/nonexistent/magic"
+
+# The checks of scripts/configure.in that the sources read, in the order they
+# appear there.
+autoconf(
+    name = "autoconf",
+    checks = macros.AC_CHECK_HEADERS([
+        "alloca.h",
+        "dirent.h",
+        "inttypes.h",
+        "limits.h",
+        "memory.h",
+        "paths.h",
+        "sgtty.h",
+        "stdbool.h",
+        "stdint.h",
+        "stdlib.h",
+        "string.h",
+        "strings.h",
+        "sys/ioctl.h",
+        "sys/mman.h",
+        "sys/resource.h",
+        "sys/stat.h",
+        "sys/time.h",
+        "sys/types.h",
+        "termio.h",
+        "termios.h",
+        "unistd.h",
+    ]) + macros.AC_CHECK_FUNCS([
+        "getrlimit",
+        "putenv",
+        "setenv",
+        "setrlimit",
+    ]) + [
+        checks.AC_CHECK_SIZEOF("void *", define = "SIZEOF_VOID_P"),
+        checks.AC_CHECK_SIZEOF("unsigned int", define = "SIZEOF_UNSIGNED_INT"),
+        checks.AC_CHECK_SIZEOF("unsigned long", define = "SIZEOF_UNSIGNED_LONG"),
+        checks.AC_CHECK_SIZEOF("unsigned long long", define = "SIZEOF_UNSIGNED_LONG_LONG"),
+        checks.AC_CHECK_TYPE("_Bool", define = "HAVE__BOOL"),
+        checks.AC_CHECK_MEMBER(
+            "struct dirent.d_type",
+            define = "HAVE_STRUCT_DIRENT_D_TYPE",
+            includes = ["#include <dirent.h>"],
+        ),
+        checks.AC_TRY_COMPILE(
+            name = "magic_cv_alloca",
+            code = "#include <alloca.h>\nint main(void) { char *p = alloca(8); return p == 0; }\n",
+            define = "HAVE_ALLOCA",
+        ),
+        checks.AC_TRY_COMPILE(
+            name = "magic_cv_va_copy",
+            code = "#include <stdarg.h>\nvoid f(va_list a) { va_list b; va_copy(b, a); va_end(b); }\nint main(void) { return 0; }\n",
+            define = "HAVE_VA_COPY",
+        ),
+        checks.AC_TRY_COMPILE(
+            name = "magic_cv___va_copy",
+            code = "#include <stdarg.h>\nvoid f(va_list a) { va_list b; __va_copy(b, a); va_end(b); }\nint main(void) { return 0; }\n",
+            define = "HAVE___VA_COPY",
+        ),
+        checks.AC_DEFINE("STDC_HEADERS"),
+        checks.AC_DEFINE("TIME_WITH_SYS_TIME"),
+
+        # Features: what configure enables by default, without graphics but
+        # the null device, and Tcl without Tk.
+        checks.AC_DEFINE("CALMA_MODULE"),
+        checks.AC_DEFINE("CIF_MODULE"),
+        checks.AC_DEFINE("FILE_LOCKS"),
+        checks.AC_DEFINE("HAVE_ZLIB"),
+        checks.AC_DEFINE("LEF_MODULE"),
+        checks.AC_DEFINE("MAGIC_NO_TK"),
+        checks.AC_DEFINE("MAGIC_WRAPPER"),
+        checks.AC_DEFINE("PLOT_MODULE"),
+        checks.AC_DEFINE("ROUTE_MODULE"),
+        checks.AC_DEFINE("USE_NEW_MACROS"),
+        checks.AC_DEFINE("X_DISPLAY_MISSING"),
+        checks.AC_DEFINE("NDEBUG"),
+        checks.AC_DEFINE("SHDLIB_EXT", '".so"'),
+        checks.AC_DEFINE("CAD_DIR", '"%s/lib"' % _NOWHERE),
+        checks.AC_DEFINE("BIN_DIR", '"%s/bin"' % _NOWHERE),
+        checks.AC_DEFINE("TCL_DIR", '"%s/lib/magic/tcl"' % _NOWHERE),
+
+        # Magic runs gdb's gcore on itself when it crashes, if it is there.
+        checks.AC_DEFINE("GCORE", '"/nonexistent/gcore"'),
+
+        # AC_INIT, which configure.in calls without a name.
+        checks.AC_DEFINE("PACKAGE_BUGREPORT", '""'),
+        checks.AC_DEFINE("PACKAGE_NAME", '""'),
+        checks.AC_DEFINE("PACKAGE_STRING", '""'),
+        checks.AC_DEFINE("PACKAGE_TARNAME", '""'),
+        checks.AC_DEFINE("PACKAGE_URL", '""'),
+        checks.AC_DEFINE("PACKAGE_VERSION", '""'),
+    ] + select({
+        # What configure.in defines for Linux.
+        "@platforms//os:linux": [
+            checks.AC_DEFINE("ISC"),
+            checks.AC_DEFINE("SYSV"),
+            checks.AC_DEFINE("linux"),
+        ],
+        "//conditions:default": [],
+    }),
+)
+
+autoconf_hdr(
+    name = "magic_config_h",
+    out = "magic_config.h",
+    template = "@@//tools/magic:magic_config.h.in",
+    deps = [":autoconf"],
+)
+
+# ---------------------------------------------------------------------------
+# Generated sources
+# ---------------------------------------------------------------------------
+
+# database.h's mask macros depend on the number of tile types; makedbh writes
+# them out.
+renamed(
+    name = "makedbh_py",
+    src = "scripts/makedbh.in",
+    out = "makedbh.py",
+)
+
+py_binary(
+    name = "makedbh",
+    srcs = [":makedbh_py"],
+    main = "makedbh.py",
+)
+
+genrule(
+    name = "database_h",
+    srcs = ["database/database.h.in"],
+    outs = ["database/database.h"],
+    cmd = "$(execpath :makedbh) $< $@",
+    tools = [":makedbh"],
+)
+
+# Magic's preprocessor for its tech files.
+py_binary(
+    name = "preproc",
+    srcs = ["scripts/preproc.py"],
+)
+
+genrule(
+    name = "minimum_tech",
+    srcs = ["scmos/minimum.tech.in"],
+    outs = ["scmos/minimum.tech"],
+    cmd = "$(execpath :preproc) $< $@ -ccomm",
+    tools = [":preproc"],
+)
+
+substituted(
+    name = "magic_tcl",
+    src = "tcltk/magic.tcl.in",
+    out = "tcltk/magic.tcl",
+    substitutions = {
+        "MAGIC_COMMIT": "%s.%s" % (VERSION, REVISION),
+        "MAGIC_REVISION": REVISION,
+        "MAGIC_VERSION": VERSION,
+    },
+)
+
+# ---------------------------------------------------------------------------
+# Magic
+# ---------------------------------------------------------------------------
+
+cc_library(
+    name = "headers",
+    hdrs = glob(["**/*.h"]) + [
+        ":database_h",
+        ":magic_config_h",
+    ],
+    includes = ["."],
+)
+
+# The one file that has the version, so that it is the only one to rebuild
+# when it changes. A build date would make the binary differ from one build
+# to the next.
+cc_library(
+    name = "buildinfo",
+    srcs = ["utils/buildinfo.c"],
+    copts = COPTS,
+    local_defines = [
+        'MAGIC_VERSION=\\"%s\\"' % VERSION,
+        'MAGIC_REVISION=\\"%s\\"' % REVISION,
+        'MAGIC_COMMIT=\\"%s.%s\\"' % (VERSION, REVISION),
+        # Bazel tokenizes defines like a shell, so quotes and spaces are
+        # escaped.
+        'MAGIC_BUILDDATE=\\"built\\ by\\ Bazel\\"',
+    ],
+    deps = [":headers"],
+    alwayslink = True,
+)
+
+# Every module, as tclmagic.so links them. Through Tcl's stubs, so that the
+# extension needs no Tcl symbols from the interpreter that loads it.
+cc_library(
+    name = "modules",
+    srcs = [
+        "bplane/bpBins.c",
+        "bplane/bpDump.c",
+        "bplane/bpEnum.c",
+        "bplane/bpMain.c",
+        "bplane/bpStat.c",
+        "bplane/bpUtils.c",
+        "calma/CalmaRdcl.c",
+        "calma/CalmaRdio.c",
+        "calma/CalmaRdpt.c",
+        "calma/CalmaRead.c",
+        "calma/CalmaWrite.c",
+        "calma/CalmaWriteZ.c",
+        "cif/CIFgen.c",
+        "cif/CIFhier.c",
+        "cif/CIFmain.c",
+        "cif/CIFrdcl.c",
+        "cif/CIFrdpoly.c",
+        "cif/CIFrdpt.c",
+        "cif/CIFrdtech.c",
+        "cif/CIFrdutils.c",
+        "cif/CIFsee.c",
+        "cif/CIFtech.c",
+        "cif/CIFwrite.c",
+        "cmwind/CMWcmmnds.c",
+        "cmwind/CMWmain.c",
+        "cmwind/CMWrgbhsv.c",
+        "cmwind/CMWundo.c",
+        "commands/CmdAB.c",
+        "commands/CmdAuto.c",
+        "commands/CmdCD.c",
+        "commands/CmdE.c",
+        "commands/CmdFI.c",
+        "commands/CmdLQ.c",
+        "commands/CmdRS.c",
+        "commands/CmdSubrs.c",
+        "commands/CmdTZ.c",
+        "commands/CmdWizard.c",
+        "database/DBbound.c",
+        "database/DBcell.c",
+        "database/DBcellbox.c",
+        "database/DBcellcopy.c",
+        "database/DBcellname.c",
+        "database/DBcellsel.c",
+        "database/DBcellsrch.c",
+        "database/DBcellsubr.c",
+        "database/DBconnect.c",
+        "database/DBcount.c",
+        "database/DBexpand.c",
+        "database/DBio.c",
+        "database/DBlabel.c",
+        "database/DBlabel2.c",
+        "database/DBpaint.c",
+        "database/DBpaint2.c",
+        "database/DBprop.c",
+        "database/DBtcontact.c",
+        "database/DBtech.c",
+        "database/DBtechname.c",
+        "database/DBtechtype.c",
+        "database/DBtiles.c",
+        "database/DBtimestmp.c",
+        "database/DBtpaint.c",
+        "database/DBtpaint2.c",
+        "database/DBundo.c",
+        "dbwind/DBWbuttons.c",
+        "dbwind/DBWcommands.c",
+        "dbwind/DBWdisplay.c",
+        "dbwind/DBWelement.c",
+        "dbwind/DBWfdback.c",
+        "dbwind/DBWhlights.c",
+        "dbwind/DBWprocs.c",
+        "dbwind/DBWtools.c",
+        "dbwind/DBWundo.c",
+        "debug/debugFlags.c",
+        "debug/hist.c",
+        "drc/DRCarray.c",
+        "drc/DRCbasic.c",
+        "drc/DRCcif.c",
+        "drc/DRCcontin.c",
+        "drc/DRCextend.c",
+        "drc/DRCmain.c",
+        "drc/DRCprint.c",
+        "drc/DRCsubcell.c",
+        "drc/DRCtech.c",
+        "ext2sim/ext2sim.c",
+        "ext2spice/ext2hier.c",
+        "ext2spice/ext2spice.c",
+        "extflat/EFantenna.c",
+        "extflat/EFargs.c",
+        "extflat/EFbuild.c",
+        "extflat/EFdef.c",
+        "extflat/EFerr.c",
+        "extflat/EFflat.c",
+        "extflat/EFhier.c",
+        "extflat/EFname.c",
+        "extflat/EFread.c",
+        "extflat/EFsym.c",
+        "extflat/EFvisit.c",
+        "extract/ExtArray.c",
+        "extract/ExtBasic.c",
+        "extract/ExtCell.c",
+        "extract/ExtCouple.c",
+        "extract/ExtHard.c",
+        "extract/ExtHier.c",
+        "extract/ExtInter.c",
+        "extract/ExtLength.c",
+        "extract/ExtMain.c",
+        "extract/ExtNghbors.c",
+        "extract/ExtPerim.c",
+        "extract/ExtRegion.c",
+        "extract/ExtSubtree.c",
+        "extract/ExtTech.c",
+        "extract/ExtTest.c",
+        "extract/ExtTimes.c",
+        "extract/ExtUnique.c",
+        "extract/ExtYank.c",
+        "garouter/gaChannel.c",
+        "garouter/gaMain.c",
+        "garouter/gaMaze.c",
+        "garouter/gaSimple.c",
+        "garouter/gaStem.c",
+        "garouter/gaTest.c",
+        "gcr/gcrChannel.c",
+        "gcr/gcrColl.c",
+        "gcr/gcrDebug.c",
+        "gcr/gcrEdge.c",
+        "gcr/gcrFeas.c",
+        "gcr/gcrFlags.c",
+        "gcr/gcrInit.c",
+        "gcr/gcrLib.c",
+        "gcr/gcrRiver.c",
+        "gcr/gcrRoute.c",
+        "gcr/gcrShwFlgs.c",
+        "gcr/gcrUnsplit.c",
+        "graphics/grCMap.c",
+        "graphics/grClip.c",
+        "graphics/grDStyle.c",
+        "graphics/grGlyphs.c",
+        "graphics/grLock.c",
+        "graphics/grMain.c",
+        "graphics/grNull.c",
+        "graphics/grText.c",
+        "grouter/grouteChan.c",
+        "grouter/grouteCrss.c",
+        "grouter/grouteDens.c",
+        "grouter/grouteMain.c",
+        "grouter/grouteMaze.c",
+        "grouter/grouteMult.c",
+        "grouter/groutePath.c",
+        "grouter/groutePen.c",
+        "grouter/grouteTest.c",
+        "irouter/irCommand.c",
+        "irouter/irMain.c",
+        "irouter/irRoute.c",
+        "irouter/irTestCmd.c",
+        "irouter/irUtils.c",
+        "lef/defRead.c",
+        "lef/defWrite.c",
+        "lef/lefCmd.c",
+        "lef/lefRead.c",
+        "lef/lefTech.c",
+        "lef/lefWrite.c",
+        "mzrouter/mzBlock.c",
+        "mzrouter/mzDebug.c",
+        "mzrouter/mzEstimate.c",
+        "mzrouter/mzHint.c",
+        "mzrouter/mzInit.c",
+        "mzrouter/mzMain.c",
+        "mzrouter/mzNumLine.c",
+        "mzrouter/mzSearch.c",
+        "mzrouter/mzStart.c",
+        "mzrouter/mzSubrs.c",
+        "mzrouter/mzTech.c",
+        "mzrouter/mzTestCmd.c",
+        "mzrouter/mzWalk.c",
+        "mzrouter/mzXtndDown.c",
+        "mzrouter/mzXtndLeft.c",
+        "mzrouter/mzXtndRght.c",
+        "mzrouter/mzXtndUp.c",
+        "netmenu/NMbutton.c",
+        "netmenu/NMcmdAK.c",
+        "netmenu/NMcmdLZ.c",
+        "netmenu/NMlabel.c",
+        "netmenu/NMmain.c",
+        "netmenu/NMnetlist.c",
+        "netmenu/NMshowcell.c",
+        "netmenu/NMshowpt.c",
+        "netmenu/NMundo.c",
+        "netmenu/NMwiring.c",
+        "plot/plotCmd.c",
+        "plot/plotGremln.c",
+        "plot/plotHP.c",
+        "plot/plotMain.c",
+        "plot/plotPNM.c",
+        "plot/plotPS.c",
+        "plot/plotPixels.c",
+        "plot/plotRutils.c",
+        "plot/plotVers.c",
+        "plow/PlowCmd.c",
+        "plow/PlowJogs.c",
+        "plow/PlowMain.c",
+        "plow/PlowQueue.c",
+        "plow/PlowRandom.c",
+        "plow/PlowRules1.c",
+        "plow/PlowRules2.c",
+        "plow/PlowRules3.c",
+        "plow/PlowSearch.c",
+        "plow/PlowTech.c",
+        "plow/PlowTest.c",
+        "plow/PlowWidth.c",
+        "plow/PlowYank.c",
+        "resis/ResBasic.c",
+        "resis/ResChecks.c",
+        "resis/ResDebug.c",
+        "resis/ResFract.c",
+        "resis/ResJunct.c",
+        "resis/ResMain.c",
+        "resis/ResMakeRes.c",
+        "resis/ResMerge.c",
+        "resis/ResPrint.c",
+        "resis/ResReadExt.c",
+        "resis/ResRex.c",
+        "resis/ResSimple.c",
+        "resis/ResUtils.c",
+        "router/rtrChannel.c",
+        "router/rtrCmd.c",
+        "router/rtrDcmpose.c",
+        "router/rtrFdback.c",
+        "router/rtrHazards.c",
+        "router/rtrMain.c",
+        "router/rtrPaint.c",
+        "router/rtrPin.c",
+        "router/rtrSide.c",
+        "router/rtrStem.c",
+        "router/rtrTech.c",
+        "router/rtrTravers.c",
+        "router/rtrVia.c",
+        "select/selCreate.c",
+        "select/selDisplay.c",
+        "select/selEnum.c",
+        "select/selOps.c",
+        "select/selUndo.c",
+        "select/selUnselect.c",
+        "sim/SimDBstuff.c",
+        "sim/SimExtract.c",
+        "sim/SimRsim.c",
+        "sim/SimSelect.c",
+        "tcltk/tclmagic.c",
+        "textio/txCommands.c",
+        "textio/txInput.c",
+        "textio/txMain.c",
+        "textio/txMore.c",
+        "textio/txOutput.c",
+        "tiles/search.c",
+        "tiles/tile.c",
+        "utils/args.c",
+        "utils/child.c",
+        "utils/dqueue.c",
+        "utils/finddisp.c",
+        "utils/flock.c",
+        "utils/flsbuf.c",
+        "utils/fraction.c",
+        "utils/geometry.c",
+        "utils/getrect.c",
+        "utils/hash.c",
+        "utils/heap.c",
+        "utils/ihash.c",
+        "utils/list.c",
+        "utils/lookup.c",
+        "utils/lookupany.c",
+        "utils/lookupfull.c",
+        "utils/macros.c",
+        "utils/main.c",
+        "utils/malloc.c",
+        "utils/match.c",
+        "utils/maxrect.c",
+        "utils/netlist.c",
+        "utils/niceabort.c",
+        "utils/parser.c",
+        "utils/path.c",
+        "utils/pathvisit.c",
+        "utils/port.c",
+        "utils/printstuff.c",
+        "utils/runstats.c",
+        "utils/set.c",
+        "utils/show.c",
+        "utils/signals.c",
+        "utils/stack.c",
+        "utils/strdup.c",
+        "utils/tech.c",
+        "utils/touchtypes.c",
+        "utils/undo.c",
+        "windows/windClient.c",
+        "windows/windCmdAM.c",
+        "windows/windCmdNR.c",
+        "windows/windCmdSZ.c",
+        "windows/windDebug.c",
+        "windows/windDisp.c",
+        "windows/windMain.c",
+        "windows/windMove.c",
+        "windows/windSearch.c",
+        "windows/windSend.c",
+        "windows/windTrans.c",
+        "windows/windView.c",
+        "wiring/wireOps.c",
+        "wiring/wireTech.c",
+        "wiring/wireUndo.c",
+    ],
+    copts = COPTS,
+    linkopts = ["-lm"],
+    local_defines = ["USE_TCL_STUBS"],
+    deps = [
+        ":buildinfo",
+        ":headers",
+        "@tcl//:headers",
+        "@zlib",
+    ],
+    alwayslink = True,
+)
+
+cc_binary(
+    name = "tclmagic.so",
+    linkshared = True,
+    deps = [
+        ":modules",
+        "@tcl//:tclstub",
+    ],
+)
+
+# tclsh with magic.tcl in place of ~/.tclshrc, which loads tclmagic.so.
+cc_binary(
+    name = "magicdnull",
+    srcs = ["tcltk/magicdnull.c"],
+    copts = COPTS,
+    deps = [
+        ":headers",
+        "@tcl",
+    ],
+)
+
+magic_binary(
+    name = "magic",
+    magicdnull = ":magicdnull",
+    sys = [":minimum_tech"] + glob([
+        "graphics/*.glyphs",
+        "graphics/*.pt3",
+        "scmos/*.cmap",
+        "scmos/*.dstyle",
+        "scmos/*_dstyle",
+        "windows/*.glyphs",
+        "windows/vfont.*",
+    ]),
+    tcl = [":magic_tcl"] + glob(["tcltk/*.tcl"]),
+    tcl_init = "@tcl//:library/init.tcl",
+    tcl_library = ["@tcl//:library"],
+    tclmagic = ":tclmagic.so",
+    visibility = ["//visibility:public"],
+)

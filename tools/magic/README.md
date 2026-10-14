@@ -1,0 +1,64 @@
+# Magic under Bazel
+
+Bazel builds [Magic](http://opencircuitdesign.com/magic/) from its pinned
+source release, 8.3.685, with Tcl from [`//tools/tcl`](../tcl/README.md). Ledare
+uses it for DRC, extraction for LVS, and parasitic extraction
+(`ic/ledare/layout/eda.py`).
+
+```bash
+bazel run //tools/magic -- -dnull -noconsole -rcfile path/to/pdk.magicrc script.tcl
+```
+
+`//tools/magic` is a launcher around the build; relative paths on its command
+line are taken from the directory `bazel run` was invoked in.
+
+`:magic_drc_test` runs SKY130's DRC on a clean and a dirty layout, and
+`//third_party/eda/tests:magic_netgen_lvs_test` checks a layout against its
+netlist with netgen.
+
+## The build
+
+[`magic.BUILD.bazel`](magic.BUILD.bazel) builds the release tarball with Bazel's
+own C rules. Nothing runs Magic's `configure` or `make`, and no tool is taken
+from the host's `PATH`.
+
+It is the build of `configure --without-tk --without-x`: Tcl only, with no Tk,
+X11, Cairo or OpenGL. Magic then has no graphics but its null device and runs
+only in batch mode, with `-dnull`, which is all Ledare uses. (This is the
+configuration of upstream's WebAssembly build.) What a GUI would need is a
+large tree of X11 libraries.
+
+- **Defines.** Magic's configure passes its results as -D flags. Here
+  `rules_cc_autoconf` runs its checks as compile actions against Bazel's C
+  toolchain and renders them into `magic_config.h`, from
+  [`magic_config.h.in`](magic_config.h.in), which every source file includes
+  first. The modules are configure's defaults: CIF, Calma (GDS), LEF/DEF,
+  plotting and the routers are in.
+- **Sources.** Every module is compiled into one library and linked into
+  `tclmagic.so`, as upstream does. `net2ir`, a program of its own, is left
+  out.
+- **Generated files.** `database/database.h` is written by upstream's
+  `scripts/makedbh` and `minimum.tech` by `scripts/preproc.py`, both Python,
+  run as `py_binary`s; `magic.tcl` is a template with the version substituted.
+- **Tcl.** `tclmagic.so` is built with Tcl's stubs, as upstream builds it, so
+  it links only Tcl's stub library and finds Tcl in the interpreter that
+  loads it. That interpreter is `magicdnull`, a tclsh with `magic.tcl` in
+  place of `~/.tclshrc`, linked with the static Tcl.
+- **No build date.** `magic --version` says "Compiled on built by Bazel", so
+  that the binary is the same from one build to the next.
+
+## Runtime files
+
+Magic finds its Tcl scripts in `$CAD_ROOT/magic/tcl` and its runtime files in
+`$CAD_ROOT/magic/sys`, and Tcl its script library in `$TCL_LIBRARY`. The
+`magic_binary` rule in [`defs.bzl`](defs.bzl) places both directories in the
+launcher's runfiles, and the launcher sets the variables. The paths compiled
+into the binaries name nothing that can exist (`/nonexistent/...`), so a Magic
+on the host is never used by accident.
+
+`sys` has what Magic reads when it starts: `minimum.tech`, the technology it
+loads before the PDK's, with the display styles, colour maps, glyphs and fonts
+that `minimum.tech` asks for. Magic's example technologies (scmos, nmos) and
+its PostScript prologue are left out, and so is the `.magicrc` that a Magic
+install puts there, which binds keys for the GUI. A PDK's `.magicrc` is given
+with `-rcfile`.

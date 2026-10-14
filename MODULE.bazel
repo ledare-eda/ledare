@@ -35,6 +35,8 @@ bazel_dep(name = "fftw", version = "3.3.10")
 
 # KLayout is built from its source release the same way; see //tools/klayout.
 bazel_dep(name = "libexpat", version = "2.8.3")
+
+# Tcl and Magic are built the same way; see //tools/tcl and //tools/magic.
 bazel_dep(name = "zlib", version = "1.3.1.bcr.5")
 
 # ---------------------------------------------------------------------------
@@ -188,22 +190,41 @@ http_archive(
 )
 
 # ---------------------------------------------------------------------------
-# Magic and netgen, from pinned conda packages; see //tools/conda
+# Magic, and the Tcl it runs in, built from source; see //tools/magic
+# ---------------------------------------------------------------------------
+
+http_archive(
+    name = "tcl",
+    build_file = "//tools/tcl:tcl.BUILD.bazel",
+    sha256 = "14f9af32b1767ff718477a8f974ad03c34341097e6b43f4ce54644ee974e268e",
+    strip_prefix = "tcl8.6.18",
+    urls = ["https://downloads.sourceforge.net/project/tcl/Tcl/8.6.18/tcl8.6.18-src.tar.gz"],
+)
+
+http_archive(
+    name = "magic",
+    build_file = "//tools/magic:magic.BUILD.bazel",
+    sha256 = "9c25516265babfee641cea785e79e1c0083aabd57b06d511c0d07e2de76f1112",
+    strip_prefix = "magic-8.3.685",
+    urls = ["https://github.com/RTimothyEdwards/magic/archive/refs/tags/8.3.685.tar.gz"],
+)
+
+# ---------------------------------------------------------------------------
+# netgen, from a pinned conda package; see //tools/conda
 # ---------------------------------------------------------------------------
 
 conda = use_extension("//tools/conda:conda.bzl", "conda")
 conda.env(
     name = "eda",
     # The environment is relocated, so the paths compiled into the tools point
-    # nowhere. Magic and netgen find their Tcl scripts and Magic its tech files
-    # under $CAD_ROOT instead, and Tcl its library under $TCL_LIBRARY.
+    # nowhere. netgen finds its Tcl scripts under $CAD_ROOT instead, and Tcl
+    # its library under $TCL_LIBRARY.
     environment = {
         "CAD_ROOT": "$EDA_PREFIX/lib",
         "TCL_LIBRARY": "$EDA_PREFIX/lib/tcl8.6",
     },
     lockfile = "//third_party/eda:eda.lock.json",
     tools = {
-        "magic": ["$EDA_PREFIX/bin/magic"],
         # netgen's launcher runs netgenexec, which reads netgen.tcl from a
         # compiled-in path and has no variable to override it. Given as the
         # script, netgen.tcl takes the same arguments, but Tcl exits after it

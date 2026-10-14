@@ -204,17 +204,37 @@ PDK data).
 **ngspice built from source by Bazel.** Hermetic, relocatable, and usable with
 remote execution. Includes KLU and OSDI.
 
-**Magic and netgen from pinned conda packages.** Fetched by Bazel, installed
-offline by a pinned micromamba. No container runtime needed.
+**netgen from a pinned conda package.** Fetched by Bazel, installed offline
+by a pinned micromamba. No container runtime needed.
 *Rejected:* Docker or rootless runc (needs user namespaces, large images);
-building Magic and netgen from source (large Tcl/Tk dependency tree).
+building netgen from source (not needed yet; with Tcl built for Magic, it
+would be a smaller job than Magic was).
+
+**Magic built from source, without Tk.** Magic's releases fix things that
+change Ledare's results: 8.3.679 corrected sidewall coupling, which open_pdks'
+tech files had double with older Magic, and conda-forge was still at 8.3.678.
+Building it also lets Ledare patch it. Ledare only runs Magic in batch mode
+(`-dnull`), so it is built as `configure --without-tk --without-x` builds it:
+Tcl only, no X11 libraries, and `magicdnull` as the interpreter. Tcl is built
+from source too (`//tools/tcl`): the Bazel Central Registry has none, and the
+conda package has no headers or stub library. As for ngspice, configure's
+checks run against Bazel's toolchain (`rules_cc_autoconf`). Moving to 8.3.685
+left DRC results, LVS netlists and resistor networks unchanged for every
+block on both PDKs, and took 20 to 47 % off coupling capacitances: the
+inverter's post-layout delay fell by 4 to 5 %, and the StrongARM's decision
+time on GF180MCU from 1.04 to 0.93 ns.
+*Rejected:* a version-bump PR to conda-forge's feedstock (a dependency on
+someone merging it, for every release, and no way to patch); linking against
+the conda environment's Tcl (it has no headers); building Tk and X11 (a GUI
+Ledare doesn't use).
 
 **The conda environment is relocated after installing, and is a Bazel input.**
 Conda writes the install path, which differs per machine, into scripts and
 binaries. The repository rule replaces it: scripts get an environment
 variable the tool wrappers set, binaries a shorter, nonexistent placeholder,
-padded with NULs to the string's length. Magic, netgen and Tcl take what they need from environment variables
-instead (`CAD_ROOT`, `TCL_LIBRARY`), and netgen's startup script is passed on
+padded with NULs to the string's length. netgen and Tcl take what they need
+from environment variables instead (`CAD_ROOT`, `TCL_LIBRARY`), and netgen's
+startup script is passed on
 its command line (so netgen runs only with `-batch`, not reading commands from
 stdin). The result is the same on every machine, so actions that use
 the tools can run remotely and share a cache. The wrappers find the
@@ -241,7 +261,7 @@ images (need Nix or a container runtime on the host); building Ruby from source
 (its build bootstraps itself through a `miniruby`, which is a large Bazel port
 for no gain over a pinned prebuilt release).
 
-**Linux only (for now).** Magic and netgen have no native macOS arm64 builds.
+**Linux only (for now).** netgen has no native macOS arm64 builds.
 
 ## Layout
 
@@ -464,7 +484,7 @@ transistor's drain wiring estimated under 10 ohms had 15. Resistance is not
 small: glayout's lowest routing layer on SKY130 is local interconnect, 12.8
 ohms per square, and its matched pairs reach their gates through poly, so
 the StrongARM has 100 to 800 ohms between an output and the latch's gates.
-With it, the inverter's post-layout delay at the slow corner grew by 17 %
+With it, the inverter's post-layout delay at the slow corner grew by 18 %
 (SKY130) and 1 % (GF180MCU), and the StrongARM's decision time on GF180MCU
 by 2 %; simulating the StrongARM takes 13 times as long (a transient: 1.3 s
 against 0.1 s). Extraction is a build action, so its netlist is cached and

@@ -208,7 +208,7 @@ one expensive transient run.
 
 ## Tooling
 
-Bazel builds and tests everything. Tools come from pinned sources: ngspice and
-KLayout are built from source, Magic and netgen come from pinned conda
-packages, and PDKs come from pinned ciel releases. Python code is type checked
-with ty and linted with Ruff as part of the build.
+Bazel builds and tests everything. Tools come from pinned sources: ngspice,
+KLayout, and Magic and the Tcl it runs in are built from source, netgen comes
+from a pinned conda package, and PDKs come from pinned ciel releases. Python
+code is type checked with ty and linted with Ruff as part of the build.

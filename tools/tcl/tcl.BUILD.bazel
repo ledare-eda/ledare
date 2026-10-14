@@ -1,0 +1,605 @@
+"""Bazel build of the Tcl 8.6 source release; see //tools/tcl.
+
+The interpreter as a static library, its stub library and its script library,
+built as `unix/configure --disable-shared` builds them on Linux: threaded, with
+zlib from its Bazel module and libtommath as bundled. The packages that the
+release bundles (itcl, sqlite, tdbc, thread) are left out.
+
+Tcl's configure passes its results to the compiler as -D flags rather than in
+a header. Here they are checks against Bazel's toolchain, rendered into
+tcl_config.h, which every source file includes first.
+"""
+
+load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
+load("@rules_cc_autoconf//autoconf:autoconf.bzl", "autoconf")
+load("@rules_cc_autoconf//autoconf:autoconf_hdr.bzl", "autoconf_hdr")
+load("@rules_cc_autoconf//autoconf:checks.bzl", "checks", "macros")
+
+package(default_visibility = ["//visibility:public"])
+
+# The warnings are upstream's to fix.
+COPTS = [
+    "-O2",
+    "-w",
+    "-include",
+    "tcl_config.h",
+]
+
+# ---------------------------------------------------------------------------
+# tcl_config.h
+# ---------------------------------------------------------------------------
+
+_NETWORK = [
+    "#include <sys/types.h>",
+    "#include <sys/socket.h>",
+    "#include <netinet/in.h>",
+    "#include <netdb.h>",
+]
+
+# Checks that tcl.m4 makes by compiling a test program: the signatures of the
+# reentrant lookup functions, and a few features.
+_COMPILES = [
+    (
+        "HAVE_GETPWUID_R_5",
+        ["#include <pwd.h>"],
+        "struct passwd pw, *pwp; char buf[512]; (void) getpwuid_r(0, &pw, buf, 512, &pwp);",
+    ),
+    (
+        "HAVE_GETPWNAM_R_5",
+        ["#include <pwd.h>"],
+        "struct passwd pw, *pwp; char buf[512]; (void) getpwnam_r(\"\", &pw, buf, 512, &pwp);",
+    ),
+    (
+        "HAVE_GETGRGID_R_5",
+        ["#include <grp.h>"],
+        "struct group gr, *grp; char buf[512]; (void) getgrgid_r(0, &gr, buf, 512, &grp);",
+    ),
+    (
+        "HAVE_GETGRNAM_R_5",
+        ["#include <grp.h>"],
+        "struct group gr, *grp; char buf[512]; (void) getgrnam_r(\"\", &gr, buf, 512, &grp);",
+    ),
+    (
+        "HAVE_GETHOSTBYNAME_R_6",
+        ["#include <netdb.h>"],
+        "struct hostent he, *res; char buf[2048]; int err; (void) gethostbyname_r(\"\", &he, buf, 2048, &res, &err);",
+    ),
+    (
+        "HAVE_GETHOSTBYADDR_R_8",
+        ["#include <netdb.h>"],
+        "struct hostent he, *res; char buf[2048]; int err; (void) gethostbyaddr_r(\"\", 0, 0, &he, buf, 2048, &res, &err);",
+    ),
+    (
+        "HAVE_TIMEZONE_VAR",
+        ["#include <time.h>"],
+        "extern long timezone; timezone += 1;",
+    ),
+    (
+        "HAVE_LANGINFO",
+        ["#include <langinfo.h>"],
+        "(void) nl_langinfo(CODESET);",
+    ),
+    (
+        "HAVE_FTS",
+        [
+            "#include <sys/types.h>",
+            "#include <sys/stat.h>",
+            "#include <fts.h>",
+        ],
+        "char *p = 0; FTS *f = fts_open(&p, 0, 0); (void) fts_read(f); fts_close(f);",
+    ),
+]
+
+# The checks of unix/configure.ac and tcl.m4 that the sources read, in the
+# order they appear there.
+autoconf(
+    name = "autoconf",
+    checks = macros.AC_CHECK_HEADERS([
+        "inttypes.h",
+        "memory.h",
+        "stdint.h",
+        "stdlib.h",
+        "string.h",
+        "strings.h",
+        "sys/ioctl.h",
+        "sys/param.h",
+        "sys/stat.h",
+        "sys/time.h",
+        "sys/types.h",
+        "termios.h",
+        "unistd.h",
+    ]) + macros.AC_CHECK_FUNCS([
+        "freeaddrinfo",
+        "gai_strerror",
+        "getaddrinfo",
+        "getcwd",
+        "getgrgid_r",
+        "getgrnam_r",
+        "gethostbyaddr_r",
+        "gethostbyname_r",
+        "getnameinfo",
+        "getpwnam_r",
+        "getpwuid_r",
+        "gmtime_r",
+        "localtime_r",
+        "mkstemp",
+        "mkstemps",
+        "mktime",
+        "opendir",
+        "posix_spawn_file_actions_adddup2",
+        "posix_spawnattr_setflags",
+        "posix_spawnp",
+        "strtol",
+        "vfork",
+        "waitpid",
+    ]) + [
+        checks.AC_CHECK_FUNC(
+            function,
+            define = "HAVE_" + function.upper(),
+            linkopts = ["-lpthread"],
+        )
+        for function in [
+            "pthread_atfork",
+            "pthread_attr_setstacksize",
+        ]
+    ] + [
+        checks.AC_TRY_COMPILE(
+            name = "tcl_cv_" + define.lower(),
+            code = "\n".join(includes) + "\nint main(void) {\n    " + body + "\n    return 0;\n}\n",
+            define = define,
+        )
+        for define, includes, body in _COMPILES
+    ] + macros.AC_CHECK_DECLS(
+        [
+            "gethostbyaddr_r",
+            "gethostbyname_r",
+        ],
+        includes = ["#include <netdb.h>"],
+    ) + macros.AC_CHECK_TYPES(
+        [
+            "struct addrinfo",
+            "struct in6_addr",
+            "struct sockaddr_in6",
+            "struct sockaddr_storage",
+        ],
+        includes = _NETWORK,
+    ) + macros.AC_CHECK_TYPES(
+        [
+            "blkcnt_t",
+            "intptr_t",
+            "uintptr_t",
+        ],
+        includes = [
+            "#include <sys/types.h>",
+            "#include <stdint.h>",
+        ],
+    ) + [
+        checks.AC_CHECK_MEMBER(
+            "struct stat.st_blksize",
+            define = "HAVE_STRUCT_STAT_ST_BLKSIZE",
+            includes = ["#include <sys/stat.h>"],
+        ),
+        checks.AC_CHECK_MEMBER(
+            "struct stat.st_blocks",
+            define = "HAVE_STRUCT_STAT_ST_BLOCKS",
+            includes = ["#include <sys/stat.h>"],
+        ),
+        checks.AC_CHECK_MEMBER(
+            "struct tm.tm_gmtoff",
+            define = "HAVE_TM_GMTOFF",
+            includes = ["#include <time.h>"],
+        ),
+
+        checks.AC_DEFINE("STDC_HEADERS"),
+        checks.AC_DEFINE("TIME_WITH_SYS_TIME"),
+
+        # Threads, as configure builds Tcl by default.
+        checks.AC_DEFINE("TCL_THREADS"),
+        checks.AC_DEFINE("USE_THREAD_ALLOC"),
+        checks.AC_DEFINE("_REENTRANT"),
+        checks.AC_DEFINE("_THREAD_SAFE"),
+
+        # A static library, with zlib from @zlib.
+        checks.AC_DEFINE("STATIC_BUILD"),
+        checks.AC_DEFINE("HAVE_ZLIB"),
+
+        # What tcl.m4 finds out about Clang (and GCC) without running it.
+        checks.AC_DEFINE("HAVE_CAST_TO_UNION"),
+        checks.AC_DEFINE("HAVE_HIDDEN"),
+        checks.AC_DEFINE("HAVE_SIGNED_CHAR"),
+        checks.AC_DEFINE("MODULE_SCOPE", 'extern __attribute__((__visibility__("hidden")))'),
+        checks.AC_DEFINE("NO_UNION_WAIT"),
+
+        checks.AC_DEFINE("MP_PREC", "4"),
+        checks.AC_DEFINE("NDEBUG"),
+        checks.AC_DEFINE("TCL_CFGVAL_ENCODING", '"iso8859-1"'),
+        checks.AC_DEFINE("TCL_CFG_OPTIMIZED"),
+        checks.AC_DEFINE("TCL_SHLIB_EXT", '".so"'),
+        checks.AC_DEFINE("TCL_UNLOAD_DLLS"),
+        checks.AC_DEFINE("_LARGEFILE64_SOURCE"),
+
+        # AC_INIT.
+        checks.AC_DEFINE("PACKAGE_BUGREPORT", '""'),
+        checks.AC_DEFINE("PACKAGE_NAME", '"tcl"'),
+        checks.AC_DEFINE("PACKAGE_STRING", '"tcl 8.6"'),
+        checks.AC_DEFINE("PACKAGE_TARNAME", '"tcl"'),
+        checks.AC_DEFINE("PACKAGE_VERSION", '"8.6"'),
+    ] + select({
+        "@platforms//cpu:x86_64": [
+            checks.AC_DEFINE("HAVE_CPUID"),
+            checks.AC_DEFINE("TCL_WIDE_INT_IS_LONG"),
+        ],
+        "@platforms//cpu:aarch64": [
+            checks.AC_DEFINE("TCL_WIDE_INT_IS_LONG"),
+        ],
+        "//conditions:default": [],
+    }),
+)
+
+autoconf_hdr(
+    name = "tcl_config_h",
+    out = "tcl_config.h",
+    template = "@@//tools/tcl:tcl_config.h.in",
+    deps = [":autoconf"],
+)
+
+# ---------------------------------------------------------------------------
+# Libraries
+# ---------------------------------------------------------------------------
+
+HDRS = glob([
+    "generic/*.decls",
+    "generic/*.h",
+    "libtommath/*.h",
+    "unix/*.h",
+]) + [":tcl_config_h"]
+
+cc_library(
+    name = "headers",
+    hdrs = HDRS,
+    includes = [
+        ".",
+        "generic",
+        "libtommath",
+        "unix",
+    ],
+)
+
+# Tcl looks for its script library and packages in its install locations,
+# unless TCL_LIBRARY says otherwise. A Bazel build has no install locations,
+# so these name nothing that can exist rather than a place where a host
+# installation might be found; //tools/magic sets TCL_LIBRARY.
+_NOWHERE = "/nonexistent/tcl"
+
+cc_library(
+    name = "unix_init",
+    srcs = ["unix/tclUnixInit.c"],
+    copts = COPTS,
+    local_defines = [
+        # Bazel tokenizes defines like a shell, so the quotes are escaped.
+        'TCL_LIBRARY=\\"%s/lib/tcl8.6\\"' % _NOWHERE,
+        'TCL_PACKAGE_PATH=\\"%s/lib\\"' % _NOWHERE,
+    ],
+    deps = [":headers"],
+    alwayslink = True,
+)
+
+cc_library(
+    name = "pkg_config",
+    srcs = ["generic/tclPkgConfig.c"],
+    copts = COPTS,
+    local_defines = [
+        'CFG_%s_%s=\\"%s/%s\\"' % (kind, name, _NOWHERE, name.lower())
+        for kind in ("INSTALL", "RUNTIME")
+        for name in ("LIBDIR", "BINDIR", "SCRDIR", "INCDIR", "DOCDIR")
+    ] + ['CFG_RUNTIME_DLLFILE=\\"libtcl8.6.a\\"'],
+    deps = [":headers"],
+    alwayslink = True,
+)
+
+cc_library(
+    name = "tcl",
+    srcs = [
+        "generic/regcomp.c",
+        "generic/regerror.c",
+        "generic/regexec.c",
+        "generic/regfree.c",
+        "generic/tclAlloc.c",
+        "generic/tclAssembly.c",
+        "generic/tclAsync.c",
+        "generic/tclBasic.c",
+        "generic/tclBinary.c",
+        "generic/tclCkalloc.c",
+        "generic/tclClock.c",
+        "generic/tclCmdAH.c",
+        "generic/tclCmdIL.c",
+        "generic/tclCmdMZ.c",
+        "generic/tclCompCmds.c",
+        "generic/tclCompCmdsGR.c",
+        "generic/tclCompCmdsSZ.c",
+        "generic/tclCompExpr.c",
+        "generic/tclCompile.c",
+        "generic/tclConfig.c",
+        "generic/tclDate.c",
+        "generic/tclDictObj.c",
+        "generic/tclDisassemble.c",
+        "generic/tclEncoding.c",
+        "generic/tclEnsemble.c",
+        "generic/tclEnv.c",
+        "generic/tclEvent.c",
+        "generic/tclExecute.c",
+        "generic/tclFCmd.c",
+        "generic/tclFileName.c",
+        "generic/tclGet.c",
+        "generic/tclHash.c",
+        "generic/tclHistory.c",
+        "generic/tclIO.c",
+        "generic/tclIOCmd.c",
+        "generic/tclIOGT.c",
+        "generic/tclIORChan.c",
+        "generic/tclIORTrans.c",
+        "generic/tclIOSock.c",
+        "generic/tclIOUtil.c",
+        "generic/tclIndexObj.c",
+        "generic/tclInterp.c",
+        "generic/tclLink.c",
+        "generic/tclListObj.c",
+        "generic/tclLiteral.c",
+        "generic/tclLoad.c",
+        "generic/tclMain.c",
+        "generic/tclNamesp.c",
+        "generic/tclNotify.c",
+        "generic/tclOO.c",
+        "generic/tclOOBasic.c",
+        "generic/tclOOCall.c",
+        "generic/tclOODefineCmds.c",
+        "generic/tclOOInfo.c",
+        "generic/tclOOMethod.c",
+        "generic/tclOOStubInit.c",
+        "generic/tclObj.c",
+        "generic/tclOptimize.c",
+        "generic/tclPanic.c",
+        "generic/tclParse.c",
+        "generic/tclPathObj.c",
+        "generic/tclPipe.c",
+        "generic/tclPkg.c",
+        "generic/tclPosixStr.c",
+        "generic/tclPreserve.c",
+        "generic/tclProc.c",
+        "generic/tclRegexp.c",
+        "generic/tclResolve.c",
+        "generic/tclResult.c",
+        "generic/tclScan.c",
+        "generic/tclStrToD.c",
+        "generic/tclStringObj.c",
+        "generic/tclStubInit.c",
+        "generic/tclThread.c",
+        "generic/tclThreadAlloc.c",
+        "generic/tclThreadJoin.c",
+        "generic/tclThreadStorage.c",
+        "generic/tclTimer.c",
+        "generic/tclTomMathInterface.c",
+        "generic/tclTrace.c",
+        "generic/tclUtf.c",
+        "generic/tclUtil.c",
+        "generic/tclVar.c",
+        "generic/tclZlib.c",
+        "unix/tclLoadDl.c",
+        "unix/tclUnixChan.c",
+        "unix/tclUnixCompat.c",
+        "unix/tclUnixEvent.c",
+        "unix/tclUnixFCmd.c",
+        "unix/tclUnixFile.c",
+        "unix/tclUnixNotfy.c",
+        "unix/tclUnixPipe.c",
+        "unix/tclUnixSock.c",
+        "unix/tclUnixThrd.c",
+        "unix/tclUnixTime.c",
+        "libtommath/bn_mp_add.c",
+        "libtommath/bn_mp_add_d.c",
+        "libtommath/bn_mp_and.c",
+        "libtommath/bn_mp_clamp.c",
+        "libtommath/bn_mp_clear.c",
+        "libtommath/bn_mp_clear_multi.c",
+        "libtommath/bn_mp_cmp.c",
+        "libtommath/bn_mp_cmp_d.c",
+        "libtommath/bn_mp_cmp_mag.c",
+        "libtommath/bn_mp_cnt_lsb.c",
+        "libtommath/bn_mp_copy.c",
+        "libtommath/bn_mp_count_bits.c",
+        "libtommath/bn_mp_div.c",
+        "libtommath/bn_mp_div_2.c",
+        "libtommath/bn_mp_div_2d.c",
+        "libtommath/bn_mp_div_d.c",
+        "libtommath/bn_mp_exch.c",
+        "libtommath/bn_mp_expt_n.c",
+        "libtommath/bn_mp_grow.c",
+        "libtommath/bn_mp_init.c",
+        "libtommath/bn_mp_init_copy.c",
+        "libtommath/bn_mp_init_multi.c",
+        "libtommath/bn_mp_init_set.c",
+        "libtommath/bn_mp_init_size.c",
+        "libtommath/bn_mp_lshd.c",
+        "libtommath/bn_mp_mod.c",
+        "libtommath/bn_mp_mod_2d.c",
+        "libtommath/bn_mp_mul.c",
+        "libtommath/bn_mp_mul_2.c",
+        "libtommath/bn_mp_mul_2d.c",
+        "libtommath/bn_mp_mul_d.c",
+        "libtommath/bn_mp_neg.c",
+        "libtommath/bn_mp_or.c",
+        "libtommath/bn_mp_pack.c",
+        "libtommath/bn_mp_pack_count.c",
+        "libtommath/bn_mp_radix_size.c",
+        "libtommath/bn_mp_radix_smap.c",
+        "libtommath/bn_mp_read_radix.c",
+        "libtommath/bn_mp_rshd.c",
+        "libtommath/bn_mp_set.c",
+        "libtommath/bn_mp_shrink.c",
+        "libtommath/bn_mp_signed_rsh.c",
+        "libtommath/bn_mp_sqr.c",
+        "libtommath/bn_mp_sqrt.c",
+        "libtommath/bn_mp_sub.c",
+        "libtommath/bn_mp_sub_d.c",
+        "libtommath/bn_mp_to_radix.c",
+        "libtommath/bn_mp_to_ubin.c",
+        "libtommath/bn_mp_ubin_size.c",
+        "libtommath/bn_mp_unpack.c",
+        "libtommath/bn_mp_xor.c",
+        "libtommath/bn_mp_zero.c",
+        "libtommath/bn_s_mp_add.c",
+        "libtommath/bn_s_mp_balance_mul.c",
+        "libtommath/bn_s_mp_div_3.c",
+        "libtommath/bn_s_mp_karatsuba_mul.c",
+        "libtommath/bn_s_mp_karatsuba_sqr.c",
+        "libtommath/bn_s_mp_mul_digs.c",
+        "libtommath/bn_s_mp_mul_digs_fast.c",
+        "libtommath/bn_s_mp_reverse.c",
+        "libtommath/bn_s_mp_sqr.c",
+        "libtommath/bn_s_mp_sqr_fast.c",
+        "libtommath/bn_s_mp_sub.c",
+        "libtommath/bn_s_mp_toom_mul.c",
+        "libtommath/bn_s_mp_toom_sqr.c",
+    ],
+    # Files that other source files include.
+    textual_hdrs = glob(
+        ["generic/*.c"],
+        exclude = [
+            "generic/regcomp.c",
+            "generic/regerror.c",
+            "generic/regexec.c",
+            "generic/regfree.c",
+            "generic/tclAlloc.c",
+            "generic/tclAssembly.c",
+            "generic/tclAsync.c",
+            "generic/tclBasic.c",
+            "generic/tclBinary.c",
+            "generic/tclCkalloc.c",
+            "generic/tclClock.c",
+            "generic/tclCmdAH.c",
+            "generic/tclCmdIL.c",
+            "generic/tclCmdMZ.c",
+            "generic/tclCompCmds.c",
+            "generic/tclCompCmdsGR.c",
+            "generic/tclCompCmdsSZ.c",
+            "generic/tclCompExpr.c",
+            "generic/tclCompile.c",
+            "generic/tclConfig.c",
+            "generic/tclDate.c",
+            "generic/tclDictObj.c",
+            "generic/tclDisassemble.c",
+            "generic/tclEncoding.c",
+            "generic/tclEnsemble.c",
+            "generic/tclEnv.c",
+            "generic/tclEvent.c",
+            "generic/tclExecute.c",
+            "generic/tclFCmd.c",
+            "generic/tclFileName.c",
+            "generic/tclGet.c",
+            "generic/tclHash.c",
+            "generic/tclHistory.c",
+            "generic/tclIO.c",
+            "generic/tclIOCmd.c",
+            "generic/tclIOGT.c",
+            "generic/tclIORChan.c",
+            "generic/tclIORTrans.c",
+            "generic/tclIOSock.c",
+            "generic/tclIOUtil.c",
+            "generic/tclIndexObj.c",
+            "generic/tclInterp.c",
+            "generic/tclLink.c",
+            "generic/tclListObj.c",
+            "generic/tclLiteral.c",
+            "generic/tclLoad.c",
+            "generic/tclMain.c",
+            "generic/tclNamesp.c",
+            "generic/tclNotify.c",
+            "generic/tclOO.c",
+            "generic/tclOOBasic.c",
+            "generic/tclOOCall.c",
+            "generic/tclOODefineCmds.c",
+            "generic/tclOOInfo.c",
+            "generic/tclOOMethod.c",
+            "generic/tclOOStubInit.c",
+            "generic/tclOOStubLib.c",
+            "generic/tclObj.c",
+            "generic/tclOptimize.c",
+            "generic/tclPanic.c",
+            "generic/tclParse.c",
+            "generic/tclPathObj.c",
+            "generic/tclPipe.c",
+            "generic/tclPkg.c",
+            "generic/tclPkgConfig.c",
+            "generic/tclPosixStr.c",
+            "generic/tclPreserve.c",
+            "generic/tclProc.c",
+            "generic/tclRegexp.c",
+            "generic/tclResolve.c",
+            "generic/tclResult.c",
+            "generic/tclScan.c",
+            "generic/tclStrToD.c",
+            "generic/tclStringObj.c",
+            "generic/tclStubInit.c",
+            "generic/tclStubLib.c",
+            "generic/tclThread.c",
+            "generic/tclThreadAlloc.c",
+            "generic/tclThreadJoin.c",
+            "generic/tclThreadStorage.c",
+            "generic/tclTimer.c",
+            "generic/tclTomMathInterface.c",
+            "generic/tclTomMathStubLib.c",
+            "generic/tclTrace.c",
+            "generic/tclUtf.c",
+            "generic/tclUtil.c",
+            "generic/tclVar.c",
+            "generic/tclZlib.c",
+        ],
+    ),
+    copts = COPTS,
+    linkopts = [
+        "-ldl",
+        "-lm",
+        "-lpthread",
+    ],
+    local_defines = [
+        "BUILD_tcl",
+        "MP_FIXED_CUTOFFS",
+        "MP_NO_STDINT",
+    ],
+    deps = [
+        ":headers",
+        ":pkg_config",
+        ":unix_init",
+        "@zlib",
+    ],
+)
+
+# For extensions built with USE_TCL_STUBS, such as Magic's tclmagic.so: they
+# reach Tcl through its stub table and link only this.
+cc_library(
+    name = "tclstub",
+    srcs = [
+        "generic/tclOOStubLib.c",
+        "generic/tclStubLib.c",
+        "generic/tclTomMathStubLib.c",
+    ],
+    copts = COPTS,
+    local_defines = ["BUILD_tcl"],
+    deps = [":headers"],
+)
+
+cc_binary(
+    name = "tclsh",
+    srcs = ["unix/tclAppInit.c"],
+    copts = COPTS,
+    deps = [":tcl"],
+)
+
+# The script library, which TCL_LIBRARY names the directory of.
+filegroup(
+    name = "library",
+    srcs = glob(["library/**"]),
+)
+
+exports_files(["library/init.tcl"])

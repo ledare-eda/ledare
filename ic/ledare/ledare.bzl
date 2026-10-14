@@ -224,12 +224,12 @@ def _layout(name, library, package, layout, params, known_postlayout_failures):
                 "$(execpath //ic/ledare/layout:extract)",
                 "--gds=$<",
                 "--pdk=" + pdk,
-                "--magic=$(execpath @eda//:magic)",
+                "--magic=$(execpath //tools/magic)",
                 "--out=$@",
             ]),
             tools = [
                 "//ic/ledare/layout:extract",
-                "@eda//:magic",
+                "//tools/magic",
             ],
             visibility = private,
         )
@@ -249,7 +249,7 @@ def _layout(name, library, package, layout, params, known_postlayout_failures):
             native.filegroup(name = name + "_" + pdk + "_gds", srcs = [gds])
         tools = {
             "klayout": "//tools/klayout:strmrun",
-            "magic": "@eda//:magic",
+            "magic": "//tools/magic",
             "netgen": "@eda//:netgen",
         }
         for check, files in (("drc", [gds]), ("lvs", [gds, spice])):

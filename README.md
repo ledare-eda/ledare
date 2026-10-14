@@ -12,7 +12,8 @@ GF180MCU) and an open source toolchain.
 | `ic/ledare/` | The Ledare library; start with [docs/concepts.md](ic/ledare/docs/concepts.md) |
 | `ic/blocks/` | Circuit blocks |
 | `tools/ngspice/` | ngspice, built from source |
-| `tools/conda/` | Magic and netgen, from pinned conda packages |
+| `tools/magic/`, `tools/tcl/` | Magic, and the Tcl it runs in, built from source |
+| `tools/conda/` | netgen, from a pinned conda package |
 | `tools/pdk/` | PDKs, from pinned ciel releases |
 | `tools/python/`, `tools/lint/`, `tools/format/` | Type checking, linting and formatting |
 | `third_party/eda/` | The conda environment's lockfile, and tests of the tools and PDKs |

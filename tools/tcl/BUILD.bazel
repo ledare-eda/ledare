@@ -1,0 +1,19 @@
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
+
+exports_files(["tcl_config.h.in"])
+
+# The interpreter runs scripts with its script library from its runfiles.
+sh_test(
+    name = "tclsh_test",
+    size = "small",
+    srcs = ["tclsh_test.sh"],
+    args = [
+        "$(rootpath @tcl//:tclsh)",
+        "$(rootpath @tcl//:library/init.tcl)",
+    ],
+    data = [
+        "@tcl//:library",
+        "@tcl//:library/init.tcl",
+        "@tcl//:tclsh",
+    ],
+)

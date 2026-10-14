@@ -23,5 +23,5 @@ sized by the buffer's parameters.
 
 | Worst over corners, driving 100 fF | sky130A schematic | sky130A post-layout | gf180mcuD schematic | gf180mcuD post-layout |
 |---|---|---|---|---|
-| Rising delay | 194 ps | 287 ps (limit 400) | 261 ps | 312 ps (limit 500) |
-| Falling delay | 186 ps | 274 ps (limit 400) | 274 ps | 318 ps (limit 500) |
+| Rising delay | 194 ps | 280 ps (limit 400) | 261 ps | 302 ps (limit 500) |
+| Falling delay | 186 ps | 266 ps (limit 400) | 274 ps | 309 ps (limit 500) |

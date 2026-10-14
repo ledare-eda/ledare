@@ -7,9 +7,9 @@
 # 4 um tail, rather than four with a 3 um tail: the larger pair's capacitance
 # is on the internal nodes, which affect decision times less than the
 # outputs' wiring, and the offset fell from 24.9 to 23.6 mV while decisions
-# post-layout at ss and 125 C went from 1.14 to 1.04 ns.
+# post-layout at ss and 125 C went from 0.99 to 0.93 ns.
 input { w { um: 2 } l { um: 0.5 } multiplier: 6 }
-# A 2 um tail takes 1.28 ns to decide post-layout at ss and 125 C, within the
+# A 2 um tail takes 1.13 ns to decide post-layout at ss and 125 C, within the
 # 1.5 ns limit; this one was made wider when the extraction overstated the
 # outputs' capacitance, and 2 um seemed to take 1.56 ns. Wider tails are
 # faster but raise the offset, as the input pair's overdrive grows.
