@@ -261,7 +261,11 @@ block meets its spec in the schematic but not post-layout, the design needs
 work that may take a while, but `bazel test //...` must stay green.
 `known_postlayout_failures` in `ledare_block` tags such a test manual, with
 the reason in the BUILD file; the test still runs by name, and its report
-still shows what fails.
+still shows what fails. So that a known failure can't go unnoticed, the
+layout can't be used either: a block's layout targets are private to its
+package, the layout is used elsewhere only through `name_<pdk>_gds`, and for
+a known failure that target fails to build, printing the reason. (It is
+tagged manual so that `bazel build //...` passes.)
 
 **Extraction: Magic, with coupling capacitances, without wire resistance.**
 Wire resistance matters little for small cells, and Magic's resistance

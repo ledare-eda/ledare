@@ -200,9 +200,11 @@ it also creates, per PDK, the layout (`:inverter_sky130A_layout`, which
 builds `inverter_sky130A.gds`) and its DRC and LVS tests
 (`:inverter_sky130A_drc`, `:inverter_sky130A_lvs`), the netlist extracted
 from the layout (`:inverter_sky130A_extraction`) and the spec test with that
-netlist as the block under test (`:inverter_sky130A_postlayout`). If a block
-is known to fail its spec post-layout on a PDK, `known_postlayout_failures`
-tags that test manual and records why (see `ic/blocks/strongarm`).
+netlist as the block under test (`:inverter_sky130A_postlayout`). These
+targets are private to the block's package; elsewhere, the layout is
+`:inverter_sky130A_gds`. If a block is known to fail its spec post-layout on a
+PDK, `known_postlayout_failures` records why, tags that test manual, and makes
+`:<block>_<pdk>_gds` fail to build with the reason (see `ic/blocks/strongarm`).
 
 ## Running
 

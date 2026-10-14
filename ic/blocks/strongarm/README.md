@@ -40,8 +40,9 @@ leaves out, adds about 25 % on its own. On gf180mcuD the spec still passes;
 on sky130A decisions are too slow at every corner, and at ss and sf with a
 common mode of half the supply none completes within the evaluation phase.
 The sky130A post-layout test is therefore tagged manual
-(`known_postlayout_failures` in `BUILD.bazel`): meeting the spec needs a
-denser layout or a redesign for the slower circuit.
+(`known_postlayout_failures` in `BUILD.bazel`), and
+`:strongarm_sky130A_gds` fails to build, so the layout can't be used: meeting
+the spec needs a denser layout or a redesign for the slower circuit.
 
 Post-layout simulation also showed that 0.5 µm wide reset switches did not
 fully reset the nodes in half a clock period, so that a decision depended on

@@ -55,6 +55,10 @@ def ledare_block(
       parasitic capacitances, `name_<pdk>_extracted.spice`.
     * `name_<pdk>_postlayout`: the spec test, with the extracted netlist as the
       block under test.
+    * `name_<pdk>_gds`: the layout, for use outside the package. The targets
+      above are private to the package, so this is the only way to use the
+      layout elsewhere. If the block is known to fail post-layout on the PDK,
+      building it fails with the reason.
 
     Args:
       name: Name of the block.
@@ -67,7 +71,8 @@ def ledare_block(
       known_postlayout_failures: Dict from PDK name to why the block is known
         to fail its spec post-layout on that PDK. Its `name_<pdk>_postlayout`
         test is tagged "manual", so that `bazel test //...` skips it until the
-        design is fixed; it can still be run by name.
+        design is fixed; it can still be run by name. Its `name_<pdk>_gds`
+        fails to build, so that nothing can use the layout.
       params: Dict from PDK name (e.g. "sky130A") to the textproto with the
         block's parameters for that PDK.
       deps: Further dependencies, e.g. the block's params proto library and
@@ -88,11 +93,11 @@ def ledare_block(
         visibility = visibility,
     )
 
-    if layout:
-        _layout(name, package, layout, params)
     for pdk in known_postlayout_failures:
         if not layout or pdk not in params:
             fail("known_postlayout_failures: %s has no layout on %s" % (name, pdk))
+    if layout:
+        _layout(name, package, layout, params, known_postlayout_failures)
 
     for pdk, params_file in params.items():
         runner_args = [
@@ -138,7 +143,15 @@ def ledare_block(
         deps = ["//ic/ledare/lint:purity"],
     )
 
-def _layout(name, package, layout, params):
+def _shell_quote(text):
+    """`text` as one shell word in a genrule command."""
+    return "'" + text.replace("'", "'\\''").replace("$", "$$") + "'"
+
+def _layout(name, package, layout, params, known_postlayout_failures):
+    # The layout's targets are private to the package: elsewhere, a layout is
+    # only used through name_<pdk>_gds, which exists only if the block passes
+    # its spec post-layout.
+    private = ["//visibility:private"]
     layout_module, _, layout_function = layout.partition(":")
     generate = name + "_layout_generator"
     py_binary(
@@ -148,6 +161,7 @@ def _layout(name, package, layout, params):
             ":" + name,
             "//ic/ledare/layout:generate",
         ] + ["//ic/ledare/pdk:" + pdk + "_descriptor" for pdk in params],
+        visibility = private,
     )
     for pdk, params_file in params.items():
         gds = name + "_" + pdk + ".gds"
@@ -165,6 +179,7 @@ def _layout(name, package, layout, params):
                 "--spice=$(execpath " + spice + ")",
             ]),
             tools = [":" + generate],
+            visibility = private,
         )
         native.genrule(
             name = name + "_" + pdk + "_extraction",
@@ -181,7 +196,23 @@ def _layout(name, package, layout, params):
                 "//ic/ledare/layout:extract",
                 "@eda//:magic",
             ],
+            visibility = private,
         )
+        if pdk in known_postlayout_failures:
+            message = "%s is known to fail its spec post-layout on %s (%s), so its layout can't be used" % (
+                name,
+                pdk,
+                known_postlayout_failures[pdk],
+            )
+            native.genrule(
+                name = name + "_" + pdk + "_gds",
+                outs = [name + "_" + pdk + "_unusable.gds"],
+                cmd = "echo " + _shell_quote(message) + " >&2; exit 1",
+                # Not built by `bazel build //...`, only by what needs it.
+                tags = ["manual"],
+            )
+        else:
+            native.filegroup(name = name + "_" + pdk + "_gds", srcs = [gds])
         tools = {
             "magic": "@eda//:magic",
             "netgen": "@eda//:netgen",
