@@ -13,10 +13,11 @@ build:lint --aspects=//tools/lint:linters.bzl%ruff
 build:lint --aspects=//tools/lint:linters.bzl%buildifier
 build:lint --aspects=@rules_rust//rust:defs.bzl%rust_clippy_aspect
 build:lint --aspects=@rules_rust//rust:defs.bzl%rustfmt_aspect
-build:lint --output_groups=+rules_lint_human
-build:lint --output_groups=+clippy_checks
-build:lint --output_groups=+rustfmt_checks
-build:lint --output_groups=-default
+# Build only the lint reports. Listing the groups without "+" also drops the
+# groups Bazel builds implicitly, such as executables' runfiles, which would
+# build the simulators and the layouts. "-ty" drops the group added above,
+# which a list without "+" does not reset.
+build:lint --output_groups=rules_lint_human,clippy_checks,rustfmt_checks,-ty
 build:lint --@aspect_rules_lint//lint:fail_on_violation
 build:lint --@rules_rust//rust/settings:rustfmt.toml=//:rustfmt.toml
 build:lint --keep_going
