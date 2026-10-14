@@ -67,13 +67,16 @@ simulation {
     name: "ff"
     libs { file: "sky130A/libs.tech/ngspice/sky130.lib.spice" section: "ff" }
   }
+  # SKY130 names its mixed corners PMOS first: its "fs" section has a slow
+  # NMOS and a fast PMOS (checked by conformance_test). Ledare's names are
+  # NMOS first, as in GF180MCU, so they map to the opposite sections.
   corners {
     name: "fs"
-    libs { file: "sky130A/libs.tech/ngspice/sky130.lib.spice" section: "fs" }
+    libs { file: "sky130A/libs.tech/ngspice/sky130.lib.spice" section: "sf" }
   }
   corners {
     name: "sf"
-    libs { file: "sky130A/libs.tech/ngspice/sky130.lib.spice" section: "sf" }
+    libs { file: "sky130A/libs.tech/ngspice/sky130.lib.spice" section: "fs" }
   }
   corners {
     name: "ss"

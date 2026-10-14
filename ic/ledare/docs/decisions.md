@@ -125,6 +125,19 @@ for every sample gives reproducible values that do not depend on which
 session a sample runs in; sessions of several samples (`monte_carlo_session`
 in the PDK descriptor) then only save model loading time.
 
+**Mixed corners are named NMOS first.** "fs" is a fast NMOS with a slow PMOS
+on every PDK. SKY130 names its corner sections the other way around, so its
+descriptor maps "fs" to its "sf" section and vice versa.
+
+**Every PDK passes a conformance suite.** The PDK and simulator pitfalls
+recorded here are fixed in descriptors and the netlister, where blocks can't
+hit them. `ic/ledare/pdk/conformance_test.py` guards against them coming back
+(or appearing in a new PDK) by checking physical invariants through the whole
+stack: fingers match parallel devices, mismatch scales with parallel devices,
+mismatch is present and reproducible, corners order NMOS and PMOS currents as
+named, and resistors and capacitors are typical at every corner and match the
+descriptor's estimates. Its first run found SKY130's reversed corner names.
+
 **PDK selection per target, not a global flag.** One `bazel test //...` covers
 all PDKs, and each PDK's results are cached independently.
 

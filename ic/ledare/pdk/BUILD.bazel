@@ -65,3 +65,29 @@ py_proto_library(
     name = "pdk_py_pb2",
     deps = [":pdk_proto"],
 )
+
+# Physical invariants every PDK must satisfy as described and simulated by
+# Ledare; see conformance_test.py. Add a target for each new PDK.
+[
+    py_test(
+        name = "conformance_" + pdk,
+        size = "medium",
+        srcs = ["conformance_test.py"],
+        args = [pdk],
+        main = "conformance_test.py",
+        deps = [
+            ":" + pdk,
+            ":pdk",
+            "//ic/ledare:units",
+            "//ic/ledare/circuit:circuit_py_pb2",
+            "//ic/ledare/schematic",
+            "//ic/ledare/schematic:parts",
+            "//ic/ledare/sim:simulator",
+            "//ic/ledare/spec",
+        ],
+    )
+    for pdk in [
+        "gf180mcuD",
+        "sky130A",
+    ]
+]
