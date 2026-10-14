@@ -12,7 +12,6 @@ from pathlib import Path
 import gdstk
 from python.runfiles import runfiles
 
-from ic.ledare.layout import parasitics
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.pdk.pdk import Pdk
 
@@ -352,13 +351,13 @@ def extract_parasitics(magic: Path, pdk: Pdk, gds: Path, workdir: Path) -> Path:
     resistance of wires is the same wherever in the hierarchy they are.
 
     Capacitances include coupling between nets. Every net with wire
-    resistance becomes a network of resistors, with the net's capacitances
-    spread over the network's nodes, which are named after the net (e.g.
-    `outp.n3`); see `parasitics.spread`, which corrects the capacitances
-    Magic gives the networks. Devices get their source and drain geometry
-    (ad, as, pd, ps).
+    resistance becomes a network of resistors, whose nodes are named after
+    the net (e.g. `outp.n3`), with the net's capacitance to substrate spread
+    over them; if the network replaces the net's node, its coupling
+    capacitances are on the network's largest node. (Magic is patched for
+    this; see tools/magic.) Devices get their source and drain geometry (ad,
+    as, pd, ps).
     """
-    raw = workdir / "magic.spice"
     netlist = workdir / "extracted.spice"
     script = (
         _load_top_cell(_flat(gds, workdir))
@@ -385,19 +384,12 @@ ext2spice format ngspice
 ext2spice scale off
 ext2spice subcircuit top on
 ext2spice cthresh 0
-ext2spice -o {_tcl_string(str(raw))}
+ext2spice -o {_tcl_string(str(netlist))}
 """
     )
-    cell = _cell(run_magic(magic, pdk, script, workdir), gds)
-    if not raw.exists():
+    _cell(run_magic(magic, pdk, script, workdir), gds)
+    if not netlist.exists():
         raise ToolError(f"magic did not extract {gds}; see {workdir / 'magic.log'}")
-    netlist.write_text(
-        parasitics.spread(
-            raw.read_text(),
-            (workdir / f"{cell}.ext").read_text(),
-            (workdir / f"{cell}.res.ext").read_text(),
-        )
-    )
     unconnected = _unconnected_pins(netlist.read_text())
     if unconnected:
         raise ToolError(

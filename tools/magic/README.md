@@ -47,6 +47,31 @@ large tree of X11 libraries.
 - **No build date.** `magic --version` says "Compiled on built by Bazel", so
   that the binary is the same from one build to the next.
 
+## Patches
+
+[`extresist_capacitance.patch`](extresist_capacitance.patch) makes resistance
+extraction (`extresist`, which `extract do resistance` runs) keep each net's
+capacitance. Unpatched, it spreads a net's coupling capacitance over its
+resistor network as capacitance to substrate and leaves out the net's own
+capacitance to substrate; nets that their network replaces lose their
+capacitance, and labelled nets get their coupling twice (see "Each net keeps
+the capacitance Magic extracts for it" in
+[decisions.md](../../ic/ledare/docs/decisions.md)). With the patch:
+
+- the network's nodes share the net's capacitance to substrate, by area;
+- a net that keeps its node has its lumped capacitance to substrate taken off
+  with an `adjust` line in the `.res.ext` file, which ext2spice now reads;
+- the coupling capacitances of a net that its network replaces are written
+  again from the network's largest node;
+- `rnode` capacitances are written in the units they were read in, rather than
+  divided by the extraction style's `cscale` a second time (the open PDKs'
+  `cscale` is 1).
+
+The network's RC delay, which decides whether a net gets one, still counts
+coupling as if it were to substrate. `//ic/ledare/layout:check_test_*` checks
+that every net has the same capacitances with resistance extraction as
+without.
+
 ## Runtime files
 
 Magic finds its Tcl scripts in `$CAD_ROOT/magic/tcl` and its runtime files in

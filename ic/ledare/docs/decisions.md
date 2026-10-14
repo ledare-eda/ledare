@@ -413,14 +413,14 @@ it; nothing checks that yet, but DRC and LVS fail if it isn't.
 
 **Post-layout netlists of hierarchical layouts are extracted flat.** The
 cells are flattened (`eda._flat`) before extraction with resistance, so that
-`parasitics.spread` sees one cell, and the capacitance and resistance of a
-wire don't depend on which cell it is in. Only the top cell's labels are
+the capacitance and resistance of a wire don't depend on which cell it is
+in. Only the top cell's labels are
 kept: the subcells' pins are labelled with their own nets' names, which
 would join nets of the same name in different blocks (Magic then makes pins
 `a_uq0`, ...). A test checks that a hierarchical layout extracted flat has
 the capacitance that Magic extracts hierarchically without resistance.
-*Rejected:* extracting with resistance hierarchically (`spread` would have to
-combine the cells' files, as ext2spice does).
+*Rejected:* extracting with resistance hierarchically, cell by cell (not
+needed at these sizes, and not tested; see Deferred).
 
 **Pins are pin-layer squares with labels, inside the metal.** Magic only makes
 ports from labels on pin shapes (SKY130's `met1.pin`, GF180MCU's `metal2.label`
@@ -513,7 +513,8 @@ again).
 
 **Extraction: Magic, with coupling capacitances and wire resistance.** Every
 net becomes a network of resistors (`extract do resistance`), with its
-capacitances spread over the network's nodes. Magic's defaults leave out nets
+capacitance to the substrate spread over the network's nodes (see below).
+Magic's defaults leave out nets
 whose resistance it estimates at under 10 ohms or whose RC delay at under 1
 ps; both are off, as resistance matters at DC too (e.g. in a current
 mirror's sources) and the estimate leaves out contacts and vias: a GF180MCU
@@ -523,8 +524,8 @@ ohms per square, and its matched pairs reach their gates through poly, so
 the StrongARM has 100 to 800 ohms between an output and the latch's gates.
 With it, the inverter's post-layout delay at the slow corner grew by 18 %
 (SKY130) and 1 % (GF180MCU), and the StrongARM's decision time on GF180MCU
-by 2 %; simulating the StrongARM takes 13 times as long (a transient: 1.3 s
-against 0.1 s). Extraction is a build action, so its netlist is cached and
+by 2 %; simulating the StrongARM takes 5 times as long (a transient: 1.1 s
+against 0.2 s). Extraction is a build action, so its netlist is cached and
 can be looked at (`bazel-bin/.../name_<pdk>_extracted.spice`).
 
 **Extraction keeps every resistor.** When Magic prunes resistors under
@@ -535,33 +536,32 @@ the netlist is unused. A test checks that a long wire adds its sheet
 resistance times its squares, within 5 %, between a pin and a transistor.
 
 **Each net keeps the capacitance Magic extracts for it, spread over its
-resistor network.** Magic's resistance extraction (still in 8.3.685) gets the
-networks' capacitance wrong: it spreads only a net's coupling capacitance
-over the network, as capacitance to the substrate, and leaves out the net's
-own capacitance to the substrate. A net that its network replaces, which is
-any net without a label, lost its capacitance to the substrate and its
-coupling to other nets: the node between the stages of a two-inverter buffer
-had 2.4 fF instead of 5.4 on SKY130. A net with a label kept both and got its
-coupling a second time: the StrongARM's outputs had 21.4 fF instead of 12.3
-on GF180MCU. `ic/ledare/layout/parasitics.py` replaces the netlist's
-capacitors with the capacitances in Magic's .ext file, which are those of an
-extraction without resistance, spread over each network's nodes in
-proportion to the shares Magic gave them (which follow their area). Each
-coupling capacitance is spread over the nodes of the net with fewer, each
-part going to the other net's nearest node. A test checks that every net has
-the same capacitances with resistance as without, labelled or not. With the
-correction, the inverter's post-layout delay is 7 % shorter on both PDKs and
-the StrongARM's decision time on GF180MCU 22 % shorter; earlier figures
-attributed to wire resistance were mostly the doubled coupling. A transient
-of the StrongARM takes about twice as long to simulate.
-*Rejected:* lumping each coupling capacitance at one node of each net, as
-Magic does for labelled nets (as fast as before and 0.8 % off the
-StrongARM's decision time, but on a long wire the coupling is then far from
-where it is); spreading each coupling capacitance over the nodes of both
-nets (within 0.3 % of spreading it over one, with two and a half times as
-many capacitors, which took half as long again to simulate); labelling every
-net (no net would lose its capacitance, but coupling would still count
-twice).
+resistor network.** Magic's resistance extraction (`extresist`, still in
+8.3.685) got the networks' capacitance wrong: it spread only a net's
+coupling capacitance over the network, as capacitance to the substrate, and
+left out the net's own capacitance to the substrate. A net that its network
+replaces, which is any net without a label, lost its capacitance to the
+substrate and its coupling to other nets: the node between the stages of a
+two-inverter buffer had 2.4 fF instead of 5.4 on SKY130. A net with a label
+kept both and got its coupling a second time: the StrongARM's outputs had
+21.4 fF instead of 12.3 on GF180MCU (both with Magic 8.3.678). Ledare's Magic
+is patched (`tools/magic/extresist_capacitance.patch`): a network's nodes
+share the net's capacitance to the substrate by area, a net that keeps its
+node has its lumped copy taken off with an `adjust` record, and the coupling
+capacitances of a net that its network replaces go from the network's
+largest node. A test checks that every net has the same capacitances with
+resistance as without, labelled or not. Correcting it made the inverter's
+post-layout delay 7 % shorter on both PDKs and the StrongARM's decision time
+on GF180MCU 22 % shorter; most of what had been attributed to wire
+resistance was the doubled coupling.
+*Rejected:* correcting Magic's netlist afterwards, from its .ext and .res.ext
+files, which Ledare did at first, in Python (it relied on file formats and
+node names that Magic doesn't document and could change in any release; it
+spread coupling over the nodes of a net, which moved the StrongARM's decision
+time by 0.2 % and took twice as long to simulate); spreading coupling over
+the networks' nodes in the patch (Magic would have to keep every network
+until the end of a cell); labelling every net (no net would lose its
+capacitance, but coupling would still count twice).
 
 **Extracted netlists are in physical units.** For GF180MCU, Magic writes
 sizes in its internal units with `.option scale=5n`, which ngspice applies to
