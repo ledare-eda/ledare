@@ -1,0 +1,78 @@
+// Sweeps: a block checked against its spec for many variants of its
+// parameters at once, through layout, DRC, LVS, extraction and post-layout
+// simulation. See ic/ledare/docs/sweeps.md.
+//
+// A sweep is a textproto written by hand; the sweep writes a SweepReport.
+
+syntax = "proto3";
+
+package ledare;
+
+import "ic/ledare/layout/verification.proto";
+import "ic/ledare/spec/spec_report.proto";
+
+message Sweep {
+  // The PDK, e.g. "gf180mcuD". The block's parameters for it are the base
+  // that variants change.
+  string pdk = 1;
+
+  // Variants, each a change to the block's parameters. Without axes, these
+  // are the sweep's variants; with axes, every combination of one value from
+  // each axis is applied to each of these (or, if there are none, to the
+  // block's parameters).
+  repeated Variant variants = 2;
+  repeated Axis axes = 3;
+
+  // The spec's tests to run, by method name (e.g. "test_decisions"); all of
+  // them if empty.
+  repeated string tests = 4;
+
+  // Check only the schematics, without layout.
+  bool schematic_only = 5;
+}
+
+message Variant {
+  // Names the variant in tables and reports, and its output directory.
+  // Combinations of axis values are named by joining the values' names with
+  // "_".
+  string name = 1;
+
+  // A textproto of the block's parameters message, merged over the base: the
+  // fields it sets replace the base's, recursively into nested messages, and
+  // the rest keep the base's values. E.g. "tail { w { um: 4 } }" changes only
+  // the tail's width. Empty for the base itself.
+  string params = 2;
+}
+
+// One dimension of a grid of variants.
+message Axis {
+  repeated Variant values = 1;
+}
+
+message SweepReport {
+  // Bazel label of the block.
+  string block = 1;
+  string pdk = 2;
+  // In the order of the sweep's variants.
+  repeated VariantReport variants = 3;
+}
+
+message VariantReport {
+  string name = 1;
+  // The variant's complete parameters, as textproto.
+  string params = 2;
+  // Why the variant couldn't be checked, e.g. invalid parameters or an error
+  // in the layout generator; empty if it could.
+  string error = 3;
+
+  SpecReport schematic = 4;
+
+  // With a layout (not schematic_only): its size, in micrometers, its DRC
+  // and LVS reports, and, if it passes LVS, the spec report of its extracted
+  // netlist.
+  double width_um = 5;
+  double height_um = 6;
+  DrcReport drc = 7;
+  LvsReport lvs = 8;
+  SpecReport extracted = 9;
+}

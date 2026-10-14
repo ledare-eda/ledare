@@ -57,6 +57,9 @@ def ledare_block(
       that PDK and checks it against the spec. It writes a SpecReport textproto
       to the test's undeclared outputs.
     * `name_purity`: a test that the block's code has no side effects.
+    * `name_sweep`: a binary that checks variants of the block's parameters
+      against its spec, through layout and post-layout simulation if the
+      block has a layout. See ic/ledare/docs/sweeps.md.
 
     With a layout generator, also for each PDK:
 
@@ -172,6 +175,36 @@ def ledare_block(
                 deps = runner_deps,
                 tags = ["manual"] if pdk in known_postlayout_failures else [],
             )
+
+    # Checks variants of the parameters; see ic/ledare/docs/sweeps.md.
+    py_binary(
+        name = name + "_sweep",
+        main_module = "ic.ledare.sweep.sweep",
+        args = [
+            "--block=//" + package + ":" + name,
+            "--generator=" + _module(package, generator_module) + ":" + generator_function,
+            "--spec=" + _module(package, spec_module) + ":" + spec_class,
+        ] + [
+            "--params=" + pdk + "=$(rlocationpath " + params_file + ")"
+            for pdk, params_file in params.items()
+        ] + ([
+            "--layout=" + _module(package, layout.partition(":")[0]) + ":" + layout.partition(":")[2],
+            "--magic=$(rlocationpath //tools/magic)",
+            "--netgen=$(rlocationpath @eda//:netgen)",
+            "--klayout=$(rlocationpath //tools/klayout:strmrun)",
+        ] if layout else []),
+        data = list(params.values()) + ([
+            "//tools/magic",
+            "@eda//:netgen",
+            "//tools/klayout:strmrun",
+        ] if layout else []),
+        deps = [
+            # The library, also if the block is known to fail post-layout:
+            # a sweep is how to explore fixes.
+            ":" + library,
+            "//ic/ledare/sweep",
+        ] + ["//ic/ledare/pdk:" + pdk for pdk in params],
+    )
 
     py_test(
         name = name + "_purity",

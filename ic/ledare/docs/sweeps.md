@@ -1,0 +1,162 @@
+# Sweeps
+
+A sweep checks many variants of a block's parameters against its spec at
+once: for each variant, the schematic's spec tests and, if the block has a
+layout generator, its layout, DRC, LVS, extraction and the spec tests on the
+extracted netlist. Use it to explore sizing, to see what a change costs
+post-layout, and to find what limits a block, before committing a change to
+its parameter files.
+
+Every block gets a sweep binary from `ledare_block`: `:<block>_sweep`.
+
+## Quick start
+
+Write a sweep file, e.g. `scratch/tail.textproto` (`scratch/` is git-ignored;
+see [AGENTS.md](../../../AGENTS.md)):
+
+```textproto
+# proto-file: ic/ledare/sweep/sweep.proto
+# proto-message: ledare.Sweep
+pdk: "gf180mcuD"
+variants { name: "base" }
+variants { name: "tail3" params: "tail { w { um: 3 } }" }
+variants { name: "tail6" params: "tail { w { um: 6 } }" }
+```
+
+and run it:
+
+```sh
+bazel run //ic/blocks/strongarm:strongarm_sweep -- scratch/tail.textproto
+```
+
+It prints progress, then a table with one row per variant (this one took
+about three minutes):
+
+```
+variant  size µm    DRC  LVS  correct_decisions  decision_time  reset_level  offset_3sigma    offset_mean
+base     34.2x58.2  0    ok   1 / 1              591ps / 927ps  3.3V / 3.3V  23.6mV / 19.2mV  1.49mV / 1.63mV
+tail3    34.2x57.7  0    ok   1 / 1              639ps / 990ps  3.3V / 3.3V  20.3mV / 17.8mV  1.49mV / 1.63mV
+tail6    34.2x59.2  0    ok   1 / 1              550ps / 929ps  3.3V / 3.3V  27.9mV / 21.3mV  2.24mV / 1.69mV
+```
+
+Each cell is the expectation's worst value over all the spec's conditions,
+before and after layout (schematic / post-layout). `!2` means it fails at two
+conditions. DRC is the number of violations; LVS must say `ok` for a
+post-layout result to appear. Here a 6 µm tail is hardly faster than the
+4 µm one after layout, and costs offset, while a 3 µm one has less offset
+and is still well within the 1.5 ns limit.
+
+## Sweep files
+
+A sweep file is a textproto of `ledare.Sweep`
+([sweep.proto](../sweep/sweep.proto)):
+
+* `pdk`: the PDK. The block's parameter file for it is the base that
+  variants change.
+* `variants`: each has a `name` (for the table and its output directory) and
+  `params`, a textproto of the block's parameters message that is merged
+  over the base: the fields it sets replace the base's, recursively into
+  nested messages, and everything else keeps the base's values. So
+  `"tail { w { um: 4 } }"` changes only the tail's width, and `params` may be
+  empty for the base itself.
+* `axes`: a grid. Every combination of one value from each axis is a
+  variant, applied to each of `variants` (or to the base if there are none),
+  named by joining the names with `_`. Later axes override earlier ones
+  where they set the same field.
+* `tests`: the spec's test methods to run, e.g. `"test_decisions"`; all of
+  them if empty. Leaving out slow tests (e.g. Monte Carlo offsets) makes a
+  first, broad sweep much faster.
+* `schematic_only: true`: skip layout, for quick screening.
+
+A grid of 3 × 3 tail and input sizes, each with two reset widths, is three
+axes:
+
+```textproto
+pdk: "sky130A"
+axes {
+  values { name: "t8" params: "tail { w { um: 8 } fingers: 2 }" }
+  values { name: "t16" params: "tail { w { um: 16 } fingers: 4 }" }
+  values { name: "t24" params: "tail { w { um: 24 } fingers: 6 }" }
+}
+axes {
+  values { name: "in4" params: "input { w { um: 4 } }" }
+  values { name: "in6" params: "input { w { um: 6 } }" }
+  values { name: "in8" params: "input { w { um: 8 } }" }
+}
+axes {
+  values { name: "r1" }
+  values { name: "r2" params: "reset { w { um: 2 } }" }
+}
+```
+
+## Running
+
+```sh
+bazel run //<package>:<block>_sweep -- <sweep file> [--out DIR] [--jobs N] [--workers N]
+```
+
+* Paths are relative to where you run `bazel run`.
+* Each variant runs in its own process, `--jobs` at a time, and simulates
+  `--workers` conditions at a time (default 4). By default `--jobs` is as
+  many as the CPUs and the available memory allow: an ngspice session with
+  SKY130's models takes about 0.8 GB. If a worker process dies (usually for
+  lack of memory), its variant reports it; lower `--jobs` or `--workers`.
+* Results go to `--out`, by default `scratch/sweeps/<block>_<sweep file
+  name>/` in the workspace. The report there is rewritten as each variant
+  finishes, so a long sweep's results can be read before it ends.
+* Time: a variant takes about as long as the block's spec tests before and
+  after layout. On a 32-core machine with 61 GB, a GF180MCU inverter variant
+  takes seconds and a StrongARM variant about three minutes; nine StrongARM
+  variants on SKY130, with the Monte Carlo offset test, took 14 minutes,
+  eight at a time, before the extraction kept every net's capacitance
+  (which made simulating them about twice as slow). Leaving out slow tests
+  (e.g. `tests: "test_decisions"`, without the offset test) makes a first,
+  broad sweep faster.
+
+## Results
+
+In the output directory:
+
+* `report.textproto`: a `ledare.SweepReport`. For each variant, its complete
+  parameters, layout size, DRC and LVS reports and two `SpecReport`s
+  (schematic and extracted) with **every measurement at every condition**,
+  not only the worst. To see why a variant fails, look for its measurements
+  with `passed: false`, or render one report as a datasheet. `error` says
+  why a variant couldn't be checked (e.g. invalid parameters, or an
+  exception in the layout generator).
+* `<variant>/params.textproto`: the variant's complete parameters, ready to
+  copy into the block's parameter file.
+* `<variant>/layout.gds`: its layout, e.g. to look at in KLayout.
+* `<variant>/extracted.spice`, `<variant>/schematic.spice`: the extracted
+  netlist and the netlist LVS compared it with.
+* `<variant>/drc/`, `lvs/`, `pex/`: Magic's and netgen's files and logs.
+* `<variant>/log.txt`: everything the variant's checks printed.
+
+## Adopting a variant
+
+Copy the changed fields from the variant's `params.textproto` into the
+block's `params/<pdk>.textproto`, with a comment saying why (what the sweep
+showed, and what the alternatives cost), then run the block's tests:
+
+```sh
+bazel test //ic/blocks/strongarm:all
+```
+
+The tests check the variant again from scratch, and are what counts: a sweep
+is for exploring.
+
+## Things to know
+
+* A sweep explores parameters, using the block's current generators. To
+  try a different layout, change the layout generator (or a copy of it in
+  `scratch/`) and sweep again.
+* Post-layout results need a layout that passes LVS. An exploration that
+  skips LVS can be badly misleading: an n-well that wasn't connected to the
+  supply once made a StrongARM look 10 % faster than it was.
+* The worst condition is often not the one you'd guess (for the StrongARM on
+  GF180MCU, a common mode of 0.8 of the supply rather than 0.5). A sweep
+  always runs the spec's own conditions; select tests, not conditions, to
+  make it faster.
+* A sweep optimizes what the spec measures, and only that. If the spec has
+  no limit on power or area, the best variants tend to be the biggest; weigh
+  that before adopting one, or add the limit to the spec.

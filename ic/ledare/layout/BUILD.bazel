@@ -40,6 +40,7 @@ py_library(
         ":parasitics",
         "//ic/ledare/pdk",
         "@pypi//gdstk",
+        "@rules_python//python/runfiles",
     ],
 )
 

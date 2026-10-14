@@ -38,7 +38,7 @@ from ic.ledare import parameters
 from ic.ledare.circuit import canonical
 from ic.ledare.layout import extracted
 from ic.ledare.pdk import pdk as pdk_lib
-from ic.ledare.schematic.schematic import Generator
+from ic.ledare.schematic.schematic import Block, Generator
 from ic.ledare.spec import spec as spec_lib
 from ic.ledare.spec import spec_report_pb2
 from ic.ledare.spec.conditions import Condition
@@ -69,12 +69,17 @@ class SpecRun:
         self.spec = spec
         self.report = report
 
-    def tests(self) -> list[str]:
+    @staticmethod
+    def test_names(spec_class: type[spec_lib.Spec]) -> list[str]:
+        """The names of a spec's test methods, sorted."""
         return [
             name
-            for name in sorted(dir(type(self.spec)))
-            if spec_lib.conditions_of(getattr(type(self.spec), name)) is not None
+            for name in sorted(dir(spec_class))
+            if spec_lib.conditions_of(getattr(spec_class, name)) is not None
         ]
+
+    def tests(self) -> list[str]:
+        return self.test_names(type(self.spec))
 
     def run_test(self, name: str) -> list[str]:
         """Runs test `name` at all its conditions. Returns failure messages."""
@@ -116,14 +121,14 @@ class SpecRun:
                     failures.append(
                         f"[{condition.describe()}] {measurement.label} = "
                         f"{measurement.value:.6g} {measurement.unit}, "
-                        f"limit {_describe_limit(measurement.limit)}"
+                        f"limit {describe_limit(measurement.limit)}"
                     )
             if not measurements and error is None:
                 failures.append(f"[{condition.describe()}] made no expectations")
         return failures
 
 
-def _describe_limit(limit: spec_report_pb2.Limit) -> str:
+def describe_limit(limit: spec_report_pb2.Limit) -> str:
     kind = limit.WhichOneof("kind")
     if kind == "at_least":
         return f">= {limit.at_least:.6g}"
@@ -157,6 +162,32 @@ def summarize(report: spec_report_pb2.SpecReport) -> None:
         )
 
 
+def run_spec(
+    spec_class: type[spec_lib.Spec],
+    dut: Block,
+    pdk: pdk_lib.Pdk,
+    params: Message,
+    report: spec_report_pb2.SpecReport,
+    tests: Sequence[str] = (),
+) -> spec_report_pb2.SpecReport:
+    """Runs the spec's tests (all, or those named in `tests`) on `dut` at all
+    their conditions, recording into `report`, which it returns summarized.
+    Failures are in the report rather than raised."""
+    run = SpecRun(spec_class(dut, pdk, params), report)
+    names = run.tests()
+    unknown = sorted(set(tests) - set(names))
+    if unknown:
+        raise ValueError(
+            f"{spec_class.__name__} has no test {', '.join(unknown)}; "
+            f"it has {', '.join(names)}"
+        )
+    for name in names:
+        if not tests or name in tests:
+            run.run_test(name)
+    summarize(report)
+    return report
+
+
 def _print_summary(report: spec_report_pb2.SpecReport) -> None:
     print(f"\nSpec report for {report.block} on {report.pdk} ({report.module}):")
     for summary in report.expectations:
@@ -164,7 +195,7 @@ def _print_summary(report: spec_report_pb2.SpecReport) -> None:
         status = "PASS" if summary.passed else "FAIL"
         print(
             f"  {status} {summary.test}/{summary.label}: worst "
-            f"{worst.value:.6g} {worst.unit} ({_describe_limit(worst.limit)}, "
+            f"{worst.value:.6g} {worst.unit} ({describe_limit(worst.limit)}, "
             f"margin {worst.relative_margin:+.1%}) over {summary.evaluations} "
             f"conditions"
         )

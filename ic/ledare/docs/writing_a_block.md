@@ -220,6 +220,8 @@ PDK, `known_postlayout_failures` records why, tags that test manual, and makes
 Other blocks can't use such a block either: `:<block>` then fails to build
 with the reason, and the library is `:<block>_library`, which only the
 block's package and scratch code can use.
+Every block also gets `:inverter_sweep`, for exploring its parameters (see
+[sweeps.md](sweeps.md)).
 
 ## Blocks of blocks
 
@@ -298,6 +300,11 @@ and writes the full report as `spec_report.textproto` to its undeclared outputs
 (`bazel-testlogs/ic/blocks/inverter/inverter_sky130A/test.outputs/`).
 Simulating on SKY130 takes seconds per ngspice session, mostly loading models;
 GF180MCU is much faster.
+
+To explore changes to the parameters, sweep them: `:inverter_sweep` checks
+many variants at once, through layout and post-layout simulation, and
+prints a table of every expectation before and after layout. See
+[sweeps.md](sweeps.md).
 
 To compare a block across PDKs, render the reports as a datasheet:
 

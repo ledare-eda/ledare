@@ -48,13 +48,13 @@ def _write(report: Message, path: Path) -> None:
     print(f"Report: {path}")
 
 
-def check_drc(args: argparse.Namespace, outputs: Path) -> bool:
-    pdk = pdk_lib.load(args.pdk)
-    gds = _runfile(args.gds)
-    deck, result = eda.pdk_drc(
-        pdk, gds, outputs / "drc", _runfile(args.magic), _runfile(args.klayout)
-    )
-    report = verification_pb2.DrcReport(
+def drc_report(
+    pdk: pdk_lib.Pdk, gds: Path, workdir: Path, magic: Path, klayout: Path
+) -> verification_pb2.DrcReport:
+    """Runs the DRC deck the PDK's descriptor names on the top cell of `gds`,
+    in `workdir`. `klayout` is //tools/klayout:strmrun."""
+    deck, result = eda.pdk_drc(pdk, gds, workdir, magic, klayout)
+    return verification_pb2.DrcReport(
         cell=result.cell,
         pdk=pdk.name,
         deck=deck,
@@ -64,36 +64,55 @@ def check_drc(args: argparse.Namespace, outputs: Path) -> bool:
             for rule, count in sorted(result.rules.items())
         ],
     )
-    _write(report, outputs / "drc_report.textproto")
-    print(f"DRC of {result.cell} on {pdk.name}: {result.violations} violation(s)")
-    for rule in report.rules:
-        print(f"  {rule.violations:6d}  {rule.description}")
-    return result.violations == 0
 
 
-def check_lvs(args: argparse.Namespace, outputs: Path) -> bool:
-    pdk = pdk_lib.load(args.pdk)
-    gds = _runfile(args.gds)
-    cell, extracted = eda.extract(_runfile(args.magic), pdk, gds, outputs / "lvs")
-    result = eda.lvs(
-        _runfile(args.netgen),
-        pdk,
-        (extracted, cell),
-        (_runfile(args.spice), cell),
-        outputs / "lvs",
-    )
-    report = verification_pb2.LvsReport(
+def lvs_report(
+    magic: Path, netgen: Path, pdk: pdk_lib.Pdk, gds: Path, spice: Path, workdir: Path
+) -> verification_pb2.LvsReport:
+    """Compares the top cell of `gds` with the subcircuit of the same name in
+    `spice`, in `workdir`."""
+    cell, extracted = eda.extract(magic, pdk, gds, workdir)
+    result = eda.lvs(netgen, pdk, (extracted, cell), (spice, cell), workdir)
+    return verification_pb2.LvsReport(
         cell=cell,
         pdk=pdk.name,
         netlists_match=result.netlists_match,
         properties_match=result.properties_match,
         result=result.result,
     )
+
+
+def check_drc(args: argparse.Namespace, outputs: Path) -> bool:
+    pdk = pdk_lib.load(args.pdk)
+    report = drc_report(
+        pdk,
+        _runfile(args.gds),
+        outputs / "drc",
+        _runfile(args.magic),
+        _runfile(args.klayout),
+    )
+    _write(report, outputs / "drc_report.textproto")
+    print(f"DRC of {report.cell} on {pdk.name}: {report.violations} violation(s)")
+    for rule in report.rules:
+        print(f"  {rule.violations:6d}  {rule.description}")
+    return report.violations == 0
+
+
+def check_lvs(args: argparse.Namespace, outputs: Path) -> bool:
+    pdk = pdk_lib.load(args.pdk)
+    report = lvs_report(
+        _runfile(args.magic),
+        _runfile(args.netgen),
+        pdk,
+        _runfile(args.gds),
+        _runfile(args.spice),
+        outputs / "lvs",
+    )
     _write(report, outputs / "lvs_report.textproto")
-    print(f"LVS of {cell} on {pdk.name}: {result.result}")
-    if not result.properties_match:
+    print(f"LVS of {report.cell} on {pdk.name}: {report.result}")
+    if not report.properties_match:
         print("Device sizes differ; see lvs/lvs.report")
-    return result.netlists_match and result.properties_match
+    return report.netlists_match and report.properties_match
 
 
 def main(argv: Sequence[str]) -> int:

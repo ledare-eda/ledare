@@ -1,0 +1,520 @@
+"""Sweeps: checks variants of a block's parameters against its spec, through
+layout and post-layout simulation. The main module of `ledare_block`'s
+`name_sweep` targets; see ic/ledare/docs/sweeps.md.
+
+    bazel run //ic/blocks/strongarm:strongarm_sweep -- my_sweep.textproto
+
+Each variant runs in its own process: the schematic's spec tests, then (with
+a layout generator) the layout, DRC, LVS, extraction and the spec tests on
+the extracted netlist. A table of the worst value of each expectation is
+printed, and the full SweepReport, with every measurement, is written to the
+output directory along with each variant's parameters, layout and netlists.
+"""
+
+from __future__ import annotations
+
+import argparse
+import importlib
+import itertools
+import math
+import multiprocessing
+import os
+import sys
+import time
+import traceback
+from collections.abc import Callable, Sequence
+from concurrent.futures import ProcessPoolExecutor, as_completed
+from concurrent.futures.process import BrokenProcessPool
+from dataclasses import dataclass
+from pathlib import Path
+
+from google.protobuf import text_format
+from google.protobuf.message import Message
+from python.runfiles import runfiles
+
+from ic.ledare import parameters
+from ic.ledare.layout import check, eda, extracted
+from ic.ledare.layout.layout import GDS_PRECISION, LayoutGenerator
+from ic.ledare.pdk import pdk as pdk_lib
+from ic.ledare.schematic.schematic import Generator
+from ic.ledare.sim import netlister
+from ic.ledare.spec import runner, spec_report_pb2
+from ic.ledare.spec import spec as spec_lib
+from ic.ledare.sweep import sweep_pb2
+
+
+class SweepError(ValueError):
+    """A sweep that can't run, e.g. with unknown tests or duplicate names."""
+
+
+def variants(sweep: sweep_pb2.Sweep) -> list[sweep_pb2.Variant]:
+    """The variants a sweep checks: its variants, or with axes, every
+    combination of one value from each axis applied to each of them. A
+    combination's params are its parts' params in order, so later axes
+    override earlier ones where they set the same field."""
+    if not sweep.axes:
+        result = list(sweep.variants)
+    else:
+        bases = list(sweep.variants) or [sweep_pb2.Variant()]
+        result = []
+        for base in bases:
+            for values in itertools.product(*(axis.values for axis in sweep.axes)):
+                parts = [base, *values]
+                result.append(
+                    sweep_pb2.Variant(
+                        name="_".join(part.name for part in parts if part.name),
+                        params="\n".join(part.params for part in parts),
+                    )
+                )
+    if not result:
+        raise SweepError("the sweep has no variants")
+    names = [variant.name for variant in result]
+    for name in names:
+        if not name or "/" in name or name.startswith("."):
+            raise SweepError(f"variant name {name!r} can't name a directory")
+    duplicates = sorted({name for name in names if names.count(name) > 1})
+    if duplicates:
+        raise SweepError(f"variant names are not unique: {', '.join(duplicates)}")
+    return result
+
+
+def merged(base: Message, changes: str, source: str) -> Message:
+    """`base` with the fields set in textproto `changes` replaced, recursing
+    into nested messages; checks required fields like `parameters.parse`."""
+    params = type(base)()
+    params.CopyFrom(base)
+    try:
+        text_format.Merge(changes, params)
+    except text_format.ParseError as error:
+        raise parameters.ParameterError(f"{source}: {error}") from error
+    return parameters.parse(text_format.MessageToString(params), type(base), source)
+
+
+@dataclass(frozen=True)
+class Block:
+    """What a sweep needs to know about a block: references to its code, as
+    "module:attribute", and its parameter files and tools as paths."""
+
+    label: str
+    generator: str
+    spec: str
+    layout: str | None
+    params: dict[str, Path]
+    magic: Path | None
+    netgen: Path | None
+    # //tools/klayout:strmrun, for PDKs whose DRC deck is KLayout's.
+    klayout: Path | None
+
+
+def _import(reference: str) -> object:
+    module_name, _, attribute = reference.partition(":")
+    return getattr(importlib.import_module(module_name), attribute)
+
+
+def _generator(block: Block) -> Generator[Message]:
+    imported = _import(block.generator)
+    if not isinstance(imported, Generator):
+        raise TypeError(f"{block.generator} is not a schematic generator")
+    return imported
+
+
+def _spec_class(block: Block) -> type[spec_lib.Spec]:
+    imported = _import(block.spec)
+    if not (isinstance(imported, type) and issubclass(imported, spec_lib.Spec)):
+        raise TypeError(f"{block.spec} is not a Spec")
+    return imported
+
+
+def check_variant(
+    block: Block,
+    sweep: sweep_pb2.Sweep,
+    variant: sweep_pb2.Variant,
+    directory: Path,
+) -> sweep_pb2.VariantReport:
+    """Checks one variant, writing its files to `directory`."""
+    report = sweep_pb2.VariantReport(name=variant.name)
+    try:
+        _check_variant(block, sweep, variant, directory, report)
+    except Exception:  # noqa: BLE001 - reported per variant.
+        report.error = traceback.format_exc()
+    return report
+
+
+def _check_variant(
+    block: Block,
+    sweep: sweep_pb2.Sweep,
+    variant: sweep_pb2.Variant,
+    directory: Path,
+    report: sweep_pb2.VariantReport,
+) -> None:
+    directory.mkdir(parents=True, exist_ok=True)
+    pdk = pdk_lib.load(sweep.pdk)
+    generator = _generator(block)
+    spec_class = _spec_class(block)
+    path = block.params[sweep.pdk]
+    base = parameters.parse(path.read_text(), generator.params_type, str(path))
+    params = merged(base, variant.params, f"variant {variant.name}")
+    report.params = text_format.MessageToString(params)
+    (directory / "params.textproto").write_text(report.params)
+
+    schematic = generator(params, pdk)
+    runner.run_spec(
+        spec_class,
+        schematic,
+        pdk,
+        params,
+        report.schematic,
+        sweep.tests,
+    )
+    report.schematic.block = block.label
+    report.schematic.pdk = pdk.name
+    report.schematic.module = schematic.name
+    report.schematic.netlist = spec_report_pb2.SpecReport.SCHEMATIC
+    if sweep.schematic_only or block.layout is None:
+        return
+    assert block.magic and block.netgen and block.klayout
+    layout = _import(block.layout)
+    if not isinstance(layout, LayoutGenerator):
+        raise TypeError(f"{block.layout} is not a layout generator")
+    component = layout(params, pdk)
+    gds = directory / "layout.gds"
+    component.write_gds(gds, precision=GDS_PRECISION)
+    width, height = (float(size) for size in component.size)
+    report.width_um, report.height_um = width, height
+    spice = directory / "schematic.spice"
+    spice.write_text(netlister.subcircuits(schematic.package, pdk.descriptor))
+    report.drc.CopyFrom(
+        check.drc_report(pdk, gds, directory / "drc", block.magic, block.klayout)
+    )
+    report.lvs.CopyFrom(
+        check.lvs_report(block.magic, block.netgen, pdk, gds, spice, directory / "lvs")
+    )
+    if not (report.lvs.netlists_match and report.lvs.properties_match):
+        return
+    netlist = eda.extract_parasitics(block.magic, pdk, gds, directory / "pex")
+    text = netlist.read_text()
+    (directory / "extracted.spice").write_text(text)
+    dut = extracted.block(schematic, text)
+    runner.run_spec(spec_class, dut, pdk, params, report.extracted, sweep.tests)
+    report.extracted.block = block.label
+    report.extracted.pdk = pdk.name
+    report.extracted.module = dut.name
+    report.extracted.netlist = spec_report_pb2.SpecReport.EXTRACTED
+
+
+def _check_serialized(
+    block: Block, sweep: bytes, variant: bytes, directory: Path
+) -> bytes:
+    """`check_variant` with serialized messages, for worker processes. What
+    the variant's checks print, including the tools' and libraries' output,
+    goes to `log.txt` in its directory."""
+    directory.mkdir(parents=True, exist_ok=True)
+    sys.stdout.flush()
+    sys.stderr.flush()
+    saved = [os.dup(1), os.dup(2)]
+    with (directory / "log.txt").open("w") as log:
+        os.dup2(log.fileno(), 1)
+        os.dup2(log.fileno(), 2)
+        try:
+            report = check_variant(
+                block,
+                sweep_pb2.Sweep.FromString(sweep),
+                sweep_pb2.Variant.FromString(variant),
+                directory,
+            )
+        finally:
+            sys.stdout.flush()
+            sys.stderr.flush()
+            os.dup2(saved[0], 1)
+            os.dup2(saved[1], 2)
+            for descriptor in saved:
+                os.close(descriptor)
+    return report.SerializeToString()
+
+
+def _check_in_pool(
+    block: Block,
+    sweep: sweep_pb2.Sweep,
+    variants: Sequence[sweep_pb2.Variant],
+    output: Path,
+    jobs: int,
+    finished: Callable[[str, sweep_pb2.VariantReport], None],
+) -> bool:
+    """Checks `variants` in a pool of `jobs` worker processes, calling
+    `finished` with each report. False if a worker process died, which loses
+    the variants that hadn't finished."""
+    context = multiprocessing.get_context("fork")
+    with ProcessPoolExecutor(max_workers=jobs, mp_context=context) as pool:
+        futures = {
+            pool.submit(
+                _check_serialized,
+                block,
+                sweep.SerializeToString(),
+                variant.SerializeToString(),
+                output / variant.name,
+            ): variant.name
+            for variant in variants
+        }
+        broken = False
+        for future in as_completed(futures):
+            try:
+                result = future.result()
+            except BrokenProcessPool:
+                broken = True
+                continue
+            finished(futures[future], sweep_pb2.VariantReport.FromString(result))
+    return not broken
+
+
+def run(
+    block: Block, sweep: sweep_pb2.Sweep, output: Path, jobs: int, workers: int = 4
+) -> sweep_pb2.SweepReport:
+    """Checks every variant of `sweep`, `jobs` at a time, each simulating
+    `workers` conditions at a time. Writes each variant's files to its
+    directory in `output`, and the report so far to `report.textproto` there
+    whenever a variant finishes. Prints progress."""
+    if sweep.pdk not in block.params:
+        raise SweepError(
+            f"{block.label} has no parameters for {sweep.pdk!r}; it has "
+            f"{', '.join(sorted(block.params))}"
+        )
+    known = runner.SpecRun.test_names(_spec_class(block))
+    unknown = sorted(set(sweep.tests) - set(known))
+    if unknown:
+        raise SweepError(f"no test {', '.join(unknown)}; there are {', '.join(known)}")
+    todo = variants(sweep)
+    output.mkdir(parents=True, exist_ok=True)
+    report = sweep_pb2.SweepReport(block=block.label, pdk=sweep.pdk)
+    reports: dict[str, sweep_pb2.VariantReport] = {}
+    start = time.monotonic()
+    os.environ["LEDARE_WORKERS"] = str(workers)
+
+    def finished(name: str, variant_report: sweep_pb2.VariantReport) -> None:
+        reports[name] = variant_report
+        status = "error" if variant_report.error else "done"
+        print(
+            f"[{len(reports)}/{len(todo)}] {name}: {status} "
+            f"({time.monotonic() - start:.0f} s)",
+            flush=True,
+        )
+        del report.variants[:]
+        report.variants.extend(reports[v.name] for v in todo if v.name in reports)
+        (output / "report.textproto").write_text(text_format.MessageToString(report))
+
+    # If a worker process dies (usually killed for lack of memory), the pool
+    # breaks and its unfinished variants are lost: check them again with half
+    # as many at once, and finally each in a pool of its own, so that a
+    # variant whose worker dies even then is the one reported.
+    pending = list(todo)
+    while pending:
+        pools = [pending] if jobs > 1 else [[variant] for variant in pending]
+        for batch in pools:
+            if not _check_in_pool(block, sweep, batch, output, jobs, finished):
+                if jobs == 1:
+                    finished(
+                        batch[0].name,
+                        sweep_pb2.VariantReport(
+                            name=batch[0].name,
+                            error="its worker process died, probably for lack of "
+                            "memory, even checked alone; simulate fewer conditions "
+                            "at once (--workers)",
+                        ),
+                    )
+        pending = [variant for variant in pending if variant.name not in reports]
+        if pending:
+            jobs = max(1, jobs // 2)
+            print(
+                f"A worker process died, probably for lack of memory; checking "
+                f"the {len(pending)} unfinished variant(s) again, {jobs} at once",
+                flush=True,
+            )
+    del report.variants[:]
+    report.variants.extend(reports[variant.name] for variant in todo)
+    (output / "report.textproto").write_text(text_format.MessageToString(report))
+    return report
+
+
+_PREFIXES = [(1e-15, "f"), (1e-12, "p"), (1e-9, "n"), (1e-6, "µ"), (1e-3, "m")]
+
+
+def quantity(value: float, unit: str) -> str:
+    """`value` with an SI prefix and three significant digits, e.g. 1.34n s
+    -> "1.34ns"."""
+    if math.isnan(value) or math.isinf(value):
+        return f"{value}"
+    if not unit:
+        return f"{value:.3g}"
+    scale, prefix = 1.0, ""
+    if value and abs(value) < 1:
+        for scale, prefix in _PREFIXES:
+            if abs(value) < scale * 1000:
+                break
+    return f"{value / scale:.3g}{prefix}{unit}"
+
+
+def _cell(report: spec_report_pb2.SpecReport, test: str, label: str) -> str:
+    """An expectation's worst value in a spec report, with "!" and the
+    number of failing conditions if it fails."""
+    for summary in report.expectations:
+        if (summary.test, summary.label) == (test, label):
+            text = quantity(summary.worst.value, summary.worst.unit)
+            return text if summary.passed else f"{text}!{summary.failures}"
+    if any(error.test == test for error in report.errors):
+        return "error"
+    return "-"
+
+
+def table(report: sweep_pb2.SweepReport) -> str:
+    """A table of the variants: layout size, DRC and LVS, and each
+    expectation's worst value in the schematic and post-layout."""
+    expectations: list[tuple[str, str]] = []
+    for variant in report.variants:
+        for spec_report in (variant.schematic, variant.extracted):
+            for summary in spec_report.expectations:
+                if (summary.test, summary.label) not in expectations:
+                    expectations.append((summary.test, summary.label))
+    header = ["variant", "size µm", "DRC", "LVS"] + [label for _, label in expectations]
+    rows = [header]
+    for variant in report.variants:
+        if variant.error:
+            rows.append([variant.name, "error: " + variant.error.splitlines()[-1]])
+            continue
+        has_layout = variant.HasField("drc")
+        row = [
+            variant.name,
+            f"{variant.width_um:.1f}x{variant.height_um:.1f}" if has_layout else "-",
+            str(variant.drc.violations) if has_layout else "-",
+            (
+                "ok"
+                if variant.lvs.netlists_match and variant.lvs.properties_match
+                else "FAIL"
+            )
+            if has_layout
+            else "-",
+        ]
+        for test, label in expectations:
+            cell = _cell(variant.schematic, test, label)
+            if variant.HasField("extracted"):
+                cell += " / " + _cell(variant.extracted, test, label)
+            row.append(cell)
+        rows.append(row)
+    widths = [
+        max(len(row[i]) for row in rows if i < len(row)) for i in range(len(header))
+    ]
+    lines = [
+        "  ".join(
+            cell.ljust(widths[i]) if i < len(widths) else cell
+            for i, cell in enumerate(row)
+        ).rstrip()
+        for row in rows
+    ]
+    legend = (
+        "Worst value over the spec's conditions: schematic / post-layout. "
+        "'!n': fails at n conditions."
+    )
+    return "\n".join([*lines, "", legend])
+
+
+# Memory, in GB, of a variant's worker process (with the layout libraries)
+# and of each simulation it runs, with some margin: a StrongARM variant on
+# SKY130 peaked at 1.8 GB, simulating 4 conditions at once.
+_WORKER_GB = 0.5
+_SIMULATION_GB = 0.5
+
+
+def default_jobs(variants: int, workers: int) -> int:
+    """How many variants to check at once: as many as the CPUs allow, if
+    their simulations fit in three quarters of the available memory."""
+    cpus = os.cpu_count() or 1
+    available_gb = 0.0
+    for line in Path("/proc/meminfo").read_text().splitlines():
+        if line.startswith("MemAvailable:"):
+            available_gb = int(line.split()[1]) / 2**20
+    per_job_gb = _WORKER_GB + workers * _SIMULATION_GB
+    by_memory = int(0.75 * available_gb / per_job_gb)
+    return max(1, min(variants, cpus // workers, by_memory))
+
+
+def _runfile(path: str) -> Path:
+    files = runfiles.Create()
+    located = files.Rlocation(path) if files is not None else None
+    if located is None or not Path(located).exists():
+        raise FileNotFoundError(f"{path} is not in the runfiles")
+    return Path(located)
+
+
+def _user_path(path: str) -> Path:
+    """`path` relative to where `bazel run` was invoked."""
+    base = os.environ.get("BUILD_WORKING_DIRECTORY", ".")
+    return Path(base, path)
+
+
+def main(argv: Sequence[str]) -> int:
+    parser = argparse.ArgumentParser(
+        description="Checks variants of a block's parameters against its spec."
+    )
+    parser.add_argument("sweep", help="a Sweep textproto (ic/ledare/sweep/sweep.proto)")
+    parser.add_argument(
+        "--out",
+        help="output directory (default: scratch/sweeps/<block>_<sweep file name> "
+        "in the workspace)",
+    )
+    parser.add_argument(
+        "--jobs",
+        type=int,
+        help="variants checked at once (default: as many as the CPUs and the "
+        "available memory allow)",
+    )
+    parser.add_argument(
+        "--workers",
+        type=int,
+        default=4,
+        help="simulations each variant runs at once (default: 4)",
+    )
+    # Set by ledare_block.
+    parser.add_argument("--block", required=True)
+    parser.add_argument("--generator", required=True)
+    parser.add_argument("--spec", required=True)
+    parser.add_argument("--layout")
+    parser.add_argument("--params", action="append", default=[], help="pdk=rlocation")
+    parser.add_argument("--magic")
+    parser.add_argument("--netgen")
+    parser.add_argument("--klayout")
+    args = parser.parse_args(argv)
+
+    block = Block(
+        label=args.block,
+        generator=args.generator,
+        spec=args.spec,
+        layout=args.layout,
+        params={
+            pdk: _runfile(path)
+            for pdk, _, path in (entry.partition("=") for entry in args.params)
+        },
+        magic=_runfile(args.magic) if args.magic else None,
+        netgen=_runfile(args.netgen) if args.netgen else None,
+        klayout=_runfile(args.klayout) if args.klayout else None,
+    )
+    sweep_path = _user_path(args.sweep)
+    sweep = text_format.Parse(sweep_path.read_text(), sweep_pb2.Sweep())
+    if args.out:
+        output = _user_path(args.out)
+    else:
+        workspace = Path(os.environ.get("BUILD_WORKSPACE_DIRECTORY", "."))
+        block_name = args.block.rpartition(":")[2]
+        output = workspace / "scratch" / "sweeps" / f"{block_name}_{sweep_path.stem}"
+    count = len(variants(sweep))
+    jobs = args.jobs or default_jobs(count, args.workers)
+    print(
+        f"Checking {count} variant(s) of {block.label} on {sweep.pdk}, {jobs} at "
+        f"once, each running {args.workers} simulations at once"
+    )
+    report = run(block, sweep, output, jobs, args.workers)
+    print()
+    print(table(report))
+    print(f"\nReport, parameters, layouts and netlists: {output}")
+    return 1 if any(variant.error for variant in report.variants) else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

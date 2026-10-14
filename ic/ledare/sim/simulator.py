@@ -4,7 +4,12 @@ A `Simulator` is bound to a PDK, a corner and a temperature. Benches get one
 from the framework and use it to run analyses of testbench Blocks. Each call
 runs one ngspice session, in which all requested analyses share the (for some
 PDKs slow) loading of device models. Results are cached by the text of the
-deck, so repeating a simulation is free.
+deck, so repeating a recent simulation is free.
+
+Results hold the voltages of the testbench's nets and the currents of its
+voltage sources; nets inside instances only if they are asked for (`probes`).
+Saving every node would make post-layout simulations, whose extracted
+netlists have a node per piece of wire, take gigabytes.
 """
 
 from __future__ import annotations
@@ -13,6 +18,7 @@ import hashlib
 import subprocess
 import tempfile
 import threading
+from collections import OrderedDict
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -106,8 +112,9 @@ class Result:
     """The vectors of one analysis.
 
     Nets are those of the testbench's top module; nets inside instances are
-    given with the path of instance names, e.g. `v("MP.d", inside=["DUT"])`.
-    Currents are of voltage sources, by their name in the testbench.
+    given with the path of instance names, e.g. `v("mid", inside=["DUT"])`,
+    and must have been named in the simulation's `probes` ("DUT.mid").
+    Currents are of the testbench's voltage sources, by their name.
     """
 
     analysis: Analysis
@@ -125,7 +132,10 @@ class Result:
         vector = self.plot.vectors.get(name.lower())
         if vector is None:
             known = ", ".join(sorted(self.plot.vectors))
-            raise KeyError(f"no vector {name!r} in the results (they have: {known})")
+            raise KeyError(
+                f"no vector {name!r} in the results (they have: {known}); nets "
+                "inside instances must be named in the simulation's probes"
+            )
         return vector
 
     def v(
@@ -161,8 +171,11 @@ def _ngspice() -> tuple[str, dict[str, str]]:
     return path, files.EnvVars()
 
 
-# Results by deck, per Monte Carlo seed and analysis.
-_cache: dict[str, list[list[rawfile.Plot]]] = {}
+# Results by deck, per Monte Carlo seed and analysis: the most recent ones,
+# so that a long-running process (e.g. a sweep) doesn't accumulate them all.
+# A Monte Carlo session is one entry, which its samples read concurrently.
+_cache: OrderedDict[str, list[list[rawfile.Plot]]] = OrderedDict()
+_CACHE_SIZE = 64
 # One lock per deck, so that concurrent requests for the same session (e.g.
 # the samples of one Monte Carlo chunk) wait for one simulation.
 _locks: dict[str, threading.Lock] = {}
@@ -186,9 +199,16 @@ class Simulator:
     seed: int = 0
     session_seeds: tuple[int, ...] = ()
 
-    def deck(self, bench: Block, analyses: Sequence[Analysis], directory: Path) -> str:
+    def deck(
+        self,
+        bench: Block,
+        analyses: Sequence[Analysis],
+        directory: Path,
+        probes: Sequence[str] = (),
+    ) -> str:
         """The full ngspice deck, writing analysis i for seed s to
-        directory/<s>_<i>.raw (seed 0 without Monte Carlo)."""
+        directory/<s>_<i>.raw (seed 0 without Monte Carlo). `probes` are
+        nets inside instances to save, as "DUT.mid" or "X1.X2.net"."""
         lines = [f"* ledare testbench {bench.name}"]
         if self.pdk is not None:
             root = pdk_lib.root(self.pdk)
@@ -210,6 +230,7 @@ class Simulator:
         lines.append(netlister.circuit(bench.package, descriptor))
         lines.append(".control")
         lines.append("set filetype=binary")
+        save = "save " + " ".join(_saved(bench, probes))
         # ngspice seeds its random numbers from its process ID at startup, so
         # the values drawn while loading the deck are not reproducible. Each
         # seed draws its own with setseed and mc_source instead. (A
@@ -218,6 +239,8 @@ class Simulator:
             if seed:
                 lines.append(f"setseed {seed}")
                 lines.append("mc_source")
+            # After mc_source too, which re-reads the circuit.
+            lines.append(save)
             for index, analysis in enumerate(analyses):
                 lines.append(analysis.command())
                 lines.append(f"write {directory / f'{seed}_{index}.raw'} all")
@@ -225,22 +248,32 @@ class Simulator:
         lines.append(".end")
         return "\n".join(lines) + "\n"
 
-    def run(self, bench: Block, analyses: Sequence[Analysis]) -> list[Result]:
-        """Runs `analyses` of testbench `bench`, in one ngspice session."""
+    def run(
+        self, bench: Block, analyses: Sequence[Analysis], probes: Sequence[str] = ()
+    ) -> list[Result]:
+        """Runs `analyses` of testbench `bench`, in one ngspice session.
+        `probes` are nets inside instances to save, e.g. "DUT.mid"."""
         if bench.module.kind != circuit_pb2.Module.TESTBENCH:
             raise SimulationError(f"{bench.name} is not a testbench")
         # The deck names its output files; hash a version with a fixed
         # directory so that the cache key does not depend on it.
         key = hashlib.sha256(
-            self.deck(bench, analyses, Path("/out")).encode()
+            self.deck(bench, analyses, Path("/out"), probes).encode()
         ).hexdigest()
         with _locks_lock:
             lock = _locks.setdefault(key, threading.Lock())
         with lock:
-            plots = _cache.get(key)
+            with _locks_lock:
+                plots = _cache.get(key)
+                if plots is not None:
+                    _cache.move_to_end(key)
             if plots is None:
-                plots = self._simulate(bench, analyses)
-                _cache[key] = plots
+                plots = self._simulate(bench, analyses, probes)
+                with _locks_lock:
+                    _cache[key] = plots
+                    while len(_cache) > _CACHE_SIZE:
+                        evicted, _ = _cache.popitem(last=False)
+                        _locks.pop(evicted, None)
         position = self._seeds.index(self.seed)
         return [
             Result(analysis, plot) for analysis, plot in zip(analyses, plots[position])
@@ -255,13 +288,13 @@ class Simulator:
         return self.session_seeds or (self.seed,)
 
     def _simulate(
-        self, bench: Block, analyses: Sequence[Analysis]
+        self, bench: Block, analyses: Sequence[Analysis], probes: Sequence[str]
     ) -> list[list[rawfile.Plot]]:
         ngspice, environment = _ngspice()
         with tempfile.TemporaryDirectory(prefix="ledare-sim-") as temporary:
             directory = Path(temporary)
             deck = directory / "deck.cir"
-            deck.write_text(self.deck(bench, analyses, directory))
+            deck.write_text(self.deck(bench, analyses, directory, probes))
             # ngspice reads .spiceinit from the working directory, or else
             # from HOME, which points here so the user's own is never read.
             spiceinit = list(
@@ -302,18 +335,29 @@ class Simulator:
                 per_seed.append(plots)
             return per_seed
 
-    def op(self, bench: Block) -> Result:
-        return self.run(bench, [Op()])[0]
+    def op(self, bench: Block, probes: Sequence[str] = ()) -> Result:
+        return self.run(bench, [Op()], probes)[0]
 
     def dc(
-        self, bench: Block, source: str, start: float, stop: float, step: float
+        self,
+        bench: Block,
+        source: str,
+        start: float,
+        stop: float,
+        step: float,
+        probes: Sequence[str] = (),
     ) -> Result:
-        return self.run(bench, [Dc(source, start, stop, step)])[0]
+        return self.run(bench, [Dc(source, start, stop, step)], probes)[0]
 
     def ac(
-        self, bench: Block, start_hz: float, stop_hz: float, points_per_decade: int = 20
+        self,
+        bench: Block,
+        start_hz: float,
+        stop_hz: float,
+        points_per_decade: int = 20,
+        probes: Sequence[str] = (),
     ) -> Result:
-        return self.run(bench, [Ac(start_hz, stop_hz, points_per_decade)])[0]
+        return self.run(bench, [Ac(start_hz, stop_hz, points_per_decade)], probes)[0]
 
     def tran(
         self,
@@ -321,8 +365,31 @@ class Simulator:
         step_s: float,
         stop_s: float,
         max_step_s: float | None = None,
+        probes: Sequence[str] = (),
     ) -> Result:
-        return self.run(bench, [Tran(step_s, stop_s, max_step_s)])[0]
+        return self.run(bench, [Tran(step_s, stop_s, max_step_s)], probes)[0]
+
+
+def _saved(bench: Block, probes: Sequence[str]) -> list[str]:
+    """The vectors to save: the testbench's nets (but ground), its voltage
+    sources' currents and the probed nets inside instances."""
+    module = bench.module
+    grounds = {p.name for p in module.ports if p.role == circuit_pb2.Port.GROUND}
+    vectors = [f"v({net})" for net in module.netlist.nets if net not in grounds]
+    vectors += [
+        f"i({netlister.spice_name(device, None)})"
+        for device in module.netlist.devices
+        if device.WhichOneof("kind") == "voltage_source"
+    ]
+    for probe in probes:
+        *instances, net = probe.split(".")
+        if not instances:
+            raise SimulationError(
+                f"probe {probe!r} is not inside an instance; the testbench's own "
+                "nets are always saved"
+            )
+        vectors.append("v(" + ".".join([f"x{i}" for i in instances] + [net]) + ")")
+    return vectors
 
 
 def clear_cache() -> None:
