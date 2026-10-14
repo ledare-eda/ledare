@@ -1,0 +1,30 @@
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
+
+package(default_visibility = ["//visibility:public"])
+
+exports_files([
+    "magic.sh.tpl",
+    "magic_config.h.in",
+])
+
+# Magic in batch mode, `magic -dnull`; see README.md.
+alias(
+    name = "magic",
+    actual = "@magic",
+)
+
+# Magic's DRC finds a too narrow wire in a SKY130 layout, and none in a clean
+# one.
+sh_test(
+    name = "magic_drc_test",
+    srcs = ["magic_drc_test.sh"],
+    args = [
+        "$(rootpath :magic)",
+        "$(rootpath @sky130//:PDK_ROOT)",
+    ],
+    data = [
+        ":magic",
+        "@sky130//:PDK_ROOT",
+        "@sky130//:sky130A",
+    ],
+)

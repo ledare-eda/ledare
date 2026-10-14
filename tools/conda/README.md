@@ -1,8 +1,8 @@
 # Conda environments under Bazel
 
-Magic and netgen are fetched as pinned conda packages and installed without a
-container runtime. (ngspice is built from source instead; see
-[tools/ngspice](../ngspice/README.md).)
+netgen is fetched as a pinned conda package and installed without a container
+runtime. (ngspice and Magic are built from source instead; see
+[tools/ngspice](../ngspice/README.md) and [tools/magic](../magic/README.md).)
 
 ## How it works
 
@@ -21,7 +21,7 @@ container runtime. (ngspice is built from source instead; see
      the packages from those files. micromamba only does the conda-specific
      work: extraction, prefix rewriting, post-link scripts.
   3. Relocates the environment (see below).
-  4. Generates `sh_binary` wrappers, e.g. `@eda//:magic` and `@eda//:netgen`.
+  4. Generates `sh_binary` wrappers, e.g. `@eda//:netgen`.
 
 The spec and lockfile are JSON because repository rules can only parse JSON.
 Their schema is `conda_lock.proto`; `conda_lock_test` checks that they follow
@@ -52,8 +52,7 @@ A path compiled into a binary can't refer to anything at runtime. Where it
 matters, the tool takes it from an environment variable the wrapper sets,
 configured in `MODULE.bazel`:
 
-* `CAD_ROOT`: where Magic and netgen find their Tcl scripts, and Magic its
-  `sys` files.
+* `CAD_ROOT`: where netgen finds its Tcl scripts.
 * `TCL_LIBRARY`: Tcl's script library.
 * netgenexec reads its startup script, `netgen.tcl`, from a compiled-in path
   and has no variable to override it, so the netgen wrapper passes it on the
@@ -67,14 +66,14 @@ the tests of the tools catch those that matter.
 
 ## Notes
 
-* Magic comes from conda-forge, netgen (the LVS tool) from litex-hub, which
-  stopped publishing builds in Feb 2024. conda-forge's `netgen` package is the
-  NGSolve mesher, not the LVS tool.
+* netgen (the LVS tool) comes from litex-hub, which stopped publishing builds
+  in Feb 2024. conda-forge's `netgen` package is the NGSolve mesher, not the
+  LVS tool.
 * The host (or remote worker) must provide glibc and the dynamic loader, and
   `/bin/sh`, `bash`, `uname` and `cut` for the launchers. The cache key doesn't
   include them, the same as with typical Bazel C++ toolchains.
-* Linux x86-64 only: neither channel has macOS arm64 builds of Magic or netgen
-  (checked 2026-10-13). There are macOS x86-64 builds on litex-hub.
+* Linux x86-64 only: litex-hub has no macOS arm64 builds of netgen (checked
+  2026-10-13), only macOS x86-64 ones.
 * netgen exits 0 even when LVS fails; inspect its report.
 * The lock tool runs the host's `python3`. It is only the developer-facing
   updater, not part of the build.

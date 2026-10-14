@@ -146,13 +146,13 @@ py_test(
         srcs = ["check_test.py"],
         args = [
             pdk,
-            "$(rlocationpath @eda//:magic)",
+            "$(rlocationpath //tools/magic)",
             "$(rlocationpath @eda//:netgen)",
             "$(rlocationpath //tools/klayout:strmrun)",
         ],
         data = [
             "//tools/klayout:strmrun",
-            "@eda//:magic",
+            "//tools/magic",
             "@eda//:netgen",
         ],
         main = "check_test.py",
