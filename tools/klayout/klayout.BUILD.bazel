@@ -1,0 +1,237 @@
+"""Bazel build of the KLayout source release; see //tools/klayout.
+
+This builds what KLayout's `build.sh -without-qt -nopython` builds that DRC and
+LVS need: the core libraries, the stream format plugins, the Ruby interpreter
+with the DRC and LVS engines, and the `strmrun` tool that runs a script with
+them. There is no GUI and no Qt. Python scripting is left out (the stub stands
+in for it), and so are the optional libraries: curl (HTTP streams), libpng
+(images), libgit2 (macro packages from git) and the LStream format, which needs
+its bundled Cap'n Proto.
+
+Upstream builds each module as a shared library and loads the stream format
+plugins with dlopen(). Here everything is linked statically into `strmrun`.
+Modules register their file formats and scripting classes from static
+initializers, so every library is `alwayslink`.
+
+The source lists are those of the qmake `.pro` files, which for the modules
+built here compile every `.cc` file in the module's directory except the ones
+excluded below.
+"""
+
+load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
+load("@rules_python//python:py_binary.bzl", "py_binary")
+load("@@//tools/klayout:module.bzl", "COPTS", "DEFINES", "klayout_module")
+
+package(default_visibility = ["//visibility:private"])
+
+SRC = "src/"
+
+# The non-Qt stand-in for Qt's resource compiler: it turns a .qrc file into C++
+# that registers the files' contents with tl::register_resource.
+py_binary(
+    name = "pyqrc",
+    srcs = ["scripts/pyqrc.py"],
+)
+
+klayout_module(
+    name = "tl",
+    define = "MAKE_TL_LIBRARY",
+    directory = SRC + "tl/tl",
+    exclude = [
+        # The Qt implementations, and those of the optional libraries.
+        "tlDeferredExecutionQt.cc",
+        "tlFileSystemWatcher.cc",
+        "tlGit.cc",
+        "tlHttpStreamCurl.cc",
+        "tlHttpStreamQt.cc",
+        "tlWebDAV.cc",
+        # Not in tl.pro.
+        "tlVector.cc",
+    ],
+    deps = [
+        "@libexpat",
+        "@zlib",
+    ],
+)
+
+klayout_module(
+    name = "gsi",
+    define = "MAKE_GSI_LIBRARY",
+    directory = SRC + "gsi/gsi",
+    deps = [":tl"],
+)
+
+klayout_module(
+    name = "db",
+    define = "MAKE_DB_LIBRARY",
+    directory = SRC + "db/db",
+    resources = "dbResources.qrc",
+    textual_hdrs = glob([SRC + "db/db/*.cc_gen"]),
+    deps = [
+        ":gsi",
+        ":tl",
+    ],
+)
+
+klayout_module(
+    name = "pex",
+    define = "MAKE_PEX_LIBRARY",
+    directory = SRC + "pex/pex",
+    deps = [
+        ":db",
+        ":gsi",
+        ":tl",
+    ],
+)
+
+klayout_module(
+    name = "rdb",
+    define = "MAKE_RDB_LIBRARY",
+    directory = SRC + "rdb/rdb",
+    deps = [
+        ":db",
+        ":gsi",
+        ":tl",
+    ],
+)
+
+klayout_module(
+    name = "lib",
+    define = "MAKE_LIB_LIBRARY",
+    directory = SRC + "lib/lib",
+    resources = "libResources.qrc",
+    deps = [
+        ":db",
+        ":gsi",
+        ":tl",
+    ],
+)
+
+klayout_module(
+    name = "rba",
+    define = "MAKE_RBA_LIBRARY",
+    directory = SRC + "rba/rba",
+    deps = [
+        ":gsi",
+        ":tl",
+        "@portable_ruby//:ruby",
+    ],
+)
+
+klayout_module(
+    name = "pyastub",
+    define = "MAKE_PYA_LIBRARY",
+    directory = SRC + "pyastub",
+    deps = [
+        ":gsi",
+        ":tl",
+    ],
+)
+
+klayout_module(
+    name = "lym",
+    define = "MAKE_LYM_LIBRARY",
+    directory = SRC + "lym/lym",
+    deps = [
+        ":gsi",
+        ":pyastub",
+        ":rba",
+        ":tl",
+    ],
+)
+
+klayout_module(
+    name = "drc",
+    define = "MAKE_DRC_LIBRARY",
+    directory = SRC + "drc/drc",
+    resources = "drcResources.qrc",
+    deps = [":rdb"],
+)
+
+klayout_module(
+    name = "lvs",
+    define = "MAKE_LVS_LIBRARY",
+    directory = SRC + "lvs/lvs",
+    resources = "lvsResources.qrc",
+    deps = [":rdb"],
+)
+
+STREAMERS = [
+    "cif",
+    "dxf",
+    "gds2",
+    "lefdef",
+    "magic",
+    "maly",
+    "oasis",
+    "pcb",
+]
+
+[
+    klayout_module(
+        name = streamer,
+        define = "MAKE_DB_PLUGIN_LIBRARY",
+        directory = SRC + "plugins/streamers/" + streamer + "/db_plugin",
+        extra_srcs = glob(
+            [SRC + "plugins/streamers/" + streamer + "/db_plugin/contrib/*." + extension for extension in ("cc", "h")],
+            allow_empty = True,
+        ),
+        includes = [
+            SRC + "plugins/common",
+            SRC + "plugins/streamers/" + streamer + "/db_plugin/contrib",
+        ],
+        deps = [
+            ":db",
+            ":gsi",
+            ":plugin_common",
+            ":tl",
+        ],
+    )
+    for streamer in STREAMERS
+]
+
+cc_library(
+    name = "plugin_common",
+    hdrs = glob([SRC + "plugins/common/*.h"]),
+    includes = [SRC + "plugins/common"],
+)
+
+cc_library(
+    name = "version",
+    hdrs = [SRC + "version/version.h"],
+    includes = [SRC + "version"],
+)
+
+# The command-line tools ("buddies"), of which only strmrun is linked.
+klayout_module(
+    name = "bd",
+    define = "MAKE_BD_LIBRARY",
+    directory = SRC + "buddies/src/bd",
+    exclude = ["main.cc"],
+    deps = [
+        ":db",
+        ":drc",
+        ":gsi",
+        ":lib",
+        ":lvs",
+        ":lym",
+        ":pex",
+        ":pyastub",
+        ":rba",
+        ":rdb",
+        ":tl",
+        ":version",
+    ] + [":" + streamer for streamer in STREAMERS],
+)
+
+cc_binary(
+    name = "strmrun",
+    srcs = [SRC + "buddies/src/bd/main.cc"],
+    copts = COPTS,
+    # Ruby's C extensions resolve its API against the executable.
+    linkopts = ["-rdynamic"],
+    local_defines = DEFINES + ["BD_TARGET=strmrun"],
+    visibility = ["//visibility:public"],
+    deps = [":bd"],
+)

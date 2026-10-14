@@ -64,3 +64,17 @@ sh_test(
         "@sky130//:sky130A",
     ],
 )
+
+sh_test(
+    name = "klayout_gf180_drc_test",
+    srcs = ["klayout_gf180_drc_test.sh"],
+    args = [
+        "$(rootpath //tools/klayout:strmrun)",
+        "$(rootpath @gf180mcu//:PDK_ROOT)",
+    ],
+    data = [
+        "//tools/klayout:strmrun",
+        "@gf180mcu//:PDK_ROOT",
+        "@gf180mcu//:gf180mcuD_klayout_drc",
+    ],
+)

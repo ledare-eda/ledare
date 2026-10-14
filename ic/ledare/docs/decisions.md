@@ -210,6 +210,21 @@ remote setups would differ); rewriting binaries to `/proc/self/fd/<n>`, a
 directory descriptor the wrapper keeps open (breaks when a program closes
 inherited descriptors).
 
+**KLayout built from source by Bazel, without Qt.** For PDK DRC decks written
+for KLayout (GF180MCU's signoff deck). The decks are Ruby, so the build embeds
+a prebuilt relocatable Ruby (bazel-contrib/portable-ruby, as rules_ruby uses)
+and runs decks with `strmrun`. Without Qt there is no `RBA::Application`, which
+GF180MCU's deck asks for KLayout's version; a patch to the PDK skips that check.
+See `tools/klayout/README.md`.
+*Rejected:* the `klayout` pip package (built without Ruby, so it cannot run the
+decks); conda packages (none on conda-forge; litex-hub's is 0.28.17 from 2024,
+and the newest, 0.30.7 on a personal channel, is before the 0.30.9 that the
+GF180MCU deck wants for parallel runs); klayout.org's `.deb` and `.rpm`
+packages (need the host's Qt 5, Ruby and Python libraries); Nix or container
+images (need Nix or a container runtime on the host); building Ruby from source
+(its build bootstraps itself through a `miniruby`, which is a large Bazel port
+for no gain over a pinned prebuilt release).
+
 **Linux only (for now).** Magic and netgen have no native macOS arm64 builds.
 
 ## Layout
@@ -281,12 +296,38 @@ ports from labels on pin shapes (SKY130's `met1.pin`, GF180MCU's `metal2.label`
 layer). The square is the metal's minimum width and placed behind the edge of
 the shape, so it adds no metal that could violate rules.
 
+**GDS files are written in 1 nm units.** glayout writes both PDKs in 5 nm, their
+manufacturing grid, but GF180MCU's KLayout DRC deck requires 1 nm (rule `DBU`).
+Only the unit changes: shapes stay on the PDK's grid, which the deck's off-grid
+rules check. With 1 nm, the shapes of every layout and Magic's DRC and LVS
+reports stayed the same, and the post-layout specs too, to rounding.
+*Rejected:* leaving out the deck's `DBU` rule (it is a requirement of the PDK);
+rescaling the GDS for DRC (DRC would check a different file than the one that
+is used).
+
 **Generating a layout needs no PDK files.** glayout's design rules are its
 own; PDK files are only read by DRC and LVS. The layout action depends only on
 the PDK descriptor, which keeps it small and cacheable. That glayout's rules
 agree with the pinned PDK is what DRC checks.
 
-**DRC is Magic's `drc(full)` deck, counted by error area.** Magic's default
+**The PDK's descriptor names its DRC deck: KLayout's for GF180MCU, Magic's for
+SKY130.** GF180MCU's signoff deck is KLayout's, and Magic's deck accepted an
+`lvpwell` layer without deep n-well in an early probe, so it is not a
+substitute. SKY130's signoff deck is Magic's. Layout tests get both tools and
+run the one the descriptor names. Magic still extracts and does LVS on both.
+
+**KLayout DRC leaves out the density rules, and counts the report's items.**
+GF180MCU's density rules (COMP, Poly2 and metal coverage: `DCF.1b`, `DCF.1d`,
+`PL.8`, `M1.4` to `MT.3`, `MT30.7`) are for whole dies, which fill shapes bring
+up to the required coverage; a block alone can't meet them, so the descriptor
+runs the deck with `decks=all,-density`. The deck exits successfully whether or
+not it finds violations (its own `exit` on failure is commented out), so
+violations are the items of the report it writes, and a failing run (nonzero
+exit, no report, or a report without rules, as when the options select none) is
+an error. A violation in a subcell is one item, however often the cell is used.
+Ledare passes the top cell, after checking there is exactly one.
+
+**DRC in Magic is the `drc(full)` deck, counted by error area.** Magic's default
 deck is `drc(fast)`, which skips rules. Its error count is per cell (an error
 in a subcell counts again in every cell using it), so violations are the error
 areas Magic lists for the top cell; a nonzero count with nothing listed is an
@@ -390,10 +431,6 @@ modules with the same subcircuit name.
   tie ring, and route between rows in tracks beside them. On SKY130, the
   StrongARM's wiring adds 8 to 10 fF to each of its outputs and internal
   nodes and makes its decisions twice as slow as its transistors alone would.
-* **KLayout DRC.** GF180MCU's signoff DRC deck is KLayout's. Magic's deck
-  accepted an `lvpwell` layer without deep n-well in an early probe, so it is
-  not a substitute. KLayout is only packaged on litex-hub's conda channel, at
-  0.28.17 (February 2024).
 * **Optimizer and gm/Id characterization.**
 
 ## Open questions

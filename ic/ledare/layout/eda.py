@@ -1,12 +1,15 @@
-"""Runs Magic and netgen on layouts, with a PDK's setup files."""
+"""Runs Magic, netgen and KLayout on layouts, with a PDK's setup files."""
 
 from __future__ import annotations
 
 import os
 import re
 import subprocess
+import xml.etree.ElementTree as ElementTree
 from dataclasses import dataclass
 from pathlib import Path
+
+import gdstk
 
 from ic.ledare.layout import parasitics
 from ic.ledare.pdk import pdk as pdk_lib
@@ -17,7 +20,7 @@ _MARK = "LEDARE"
 
 
 class ToolError(RuntimeError):
-    """Magic or netgen failed, or didn't print what was expected."""
+    """Magic, netgen or KLayout failed, or didn't print what was expected."""
 
 
 def _environment(pdk: Pdk) -> dict[str, str]:
@@ -142,6 +145,151 @@ foreach {{why boxes}} [drc listall why] {{
     if count and not violations:
         raise ToolError(f"magic counted {count} errors in {gds} but listed none")
     return Drc(cell, violations, rules)
+
+
+# Threads for a KLayout DRC run's operations. Tests run in parallel, and a
+# block's layout takes seconds on one thread.
+_KLAYOUT_THREADS = 1
+
+# Deck variables that klayout_drc sets itself.
+_KLAYOUT_VARIABLES = ("input", "report", "topcell", "threads")
+
+
+def _top_cell(gds: Path) -> str:
+    """The name of the single top cell of `gds`."""
+    tops = [cell.name for cell in gdstk.read_gds(str(gds)).top_level()]
+    if len(tops) != 1:
+        raise ToolError(f"{gds} must have one top cell, not {' '.join(tops)!r}")
+    return tops[0]
+
+
+def _report_categories(
+    categories: ElementTree.Element | None, path: str = ""
+) -> dict[str, str]:
+    """The descriptions of a KLayout report's categories, by path ("a.b")."""
+    found: dict[str, str] = {}
+    for category in [] if categories is None else categories.findall("category"):
+        name = path + (category.findtext("name") or "")
+        found[name] = " ".join((category.findtext("description") or name).split())
+        found |= _report_categories(category.find("categories"), name + ".")
+    return found
+
+
+def _unquote(quoted: str) -> str:
+    """Undoes KLayout's tl::to_quoted_string, without the quotes: backslash
+    escapes, with bytes other than printable ASCII as octal (of UTF-8)."""
+    escapes = {"n": b"\n", "r": b"\r", "t": b"\t"}
+    raw = re.sub(
+        rb"\\([0-7]{3}|.)",
+        lambda m: (
+            bytes([int(m[1], 8)])
+            if len(m[1]) == 3
+            else escapes.get(m[1].decode("latin-1"), m[1])
+        ),
+        quoted.encode(),
+    )
+    return raw.decode()
+
+
+def _category_path(reference: str) -> str:
+    """An item's category (e.g. "'M1.1'", or "a.'b.c'") as a path of names."""
+    names = re.findall(r"'((?:[^'\\]|\\.)*)'|([^.']+)", reference)
+    return ".".join(_unquote(quoted) if quoted else plain for quoted, plain in names)
+
+
+def read_klayout_report(report: Path, cell: str) -> dict[str, int]:
+    """The violations in a KLayout DRC report of `cell`, by the description of
+    their rule. A violation in a subcell counts once, not once per instance.
+    """
+    root = ElementTree.parse(report).getroot()
+    if root.findtext("top-cell") != cell:
+        raise ToolError(f"{report} is of {root.findtext('top-cell')!r}, not {cell!r}")
+    descriptions = _report_categories(root.find("categories"))
+    # KLayout makes a category for every rule the deck checks, violated or
+    # not. A deck whose options select no rules still exits successfully.
+    if not descriptions:
+        raise ToolError(f"{report} has no rules: the deck checked nothing")
+    rules: dict[str, int] = {}
+    for item in root.iterfind("items/item"):
+        path = _category_path(item.findtext("category") or "")
+        rule = descriptions.get(path, path)
+        rules[rule] = rules.get(rule, 0) + 1
+    return rules
+
+
+def klayout_drc(strmrun: Path, pdk: Pdk, gds: Path, workdir: Path) -> Drc:
+    """Runs the PDK's KLayout DRC deck on the top cell of `gds`.
+
+    Violations are the items of the report the deck writes; see
+    `read_klayout_report`.
+    """
+    config = pdk.descriptor.verification.klayout_drc
+    if not config.deck:
+        raise ToolError(f"{pdk.name} has no KLayout DRC deck")
+    reserved = [v.name for v in config.variables if v.name in _KLAYOUT_VARIABLES]
+    if reserved:
+        raise ToolError(
+            f"{pdk.name}'s KLayout DRC sets {', '.join(reserved)}, which Ledare sets"
+        )
+    cell = _top_cell(gds)
+    workdir.mkdir(parents=True, exist_ok=True)
+    report = workdir / "drc.lyrdb"
+    # The deck can exit successfully without writing a report.
+    report.unlink(missing_ok=True)
+    variables = {v.name: v.value for v in config.variables} | {
+        "input": str(gds),
+        "report": str(report),
+        "topcell": cell,
+        "threads": str(_KLAYOUT_THREADS),
+    }
+    command = [str(strmrun)]
+    for name, value in variables.items():
+        command += ["-v", f"{name}={value}"]
+    command.append(str(pdk_lib.root(pdk) / config.deck))
+    environment = dict(os.environ)
+    # Set by `bazel run`; the launcher would change to it.
+    environment.pop("BUILD_WORKING_DIRECTORY", None)
+    result = subprocess.run(
+        command,
+        cwd=workdir,
+        env=environment,
+        stdin=subprocess.DEVNULL,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    log = workdir / "klayout.log"
+    log.write_text(result.stdout + result.stderr)
+    # The deck exits successfully whether or not it finds violations, but not
+    # when it fails.
+    if result.returncode != 0:
+        raise ToolError(f"klayout failed; see {log}")
+    if not report.exists():
+        raise ToolError(f"klayout wrote no report; see {log}")
+    rules = read_klayout_report(report, cell)
+    return Drc(cell, sum(rules.values()), rules)
+
+
+def pdk_drc(
+    pdk: Pdk, gds: Path, workdir: Path, magic: Path, strmrun: Path
+) -> tuple[str, Drc]:
+    """Runs the DRC deck the PDK's descriptor names, in Magic or in KLayout
+    (`strmrun`, from //tools/klayout), on the top cell of `gds`.
+
+    Returns the tool and deck, e.g. "magic drc(full)", and the result.
+    """
+    verification = pdk.descriptor.verification
+    match verification.WhichOneof("drc"):
+        case "magic_drc":
+            style = verification.magic_drc.style
+            return f"magic {style}", drc(magic, pdk, gds, workdir, style)
+        case "klayout_drc":
+            config = verification.klayout_drc
+            variables = " ".join(f"{v.name}={v.value}" for v in config.variables)
+            deck = f"klayout {Path(config.deck).name} {variables}".strip()
+            return deck, klayout_drc(strmrun, pdk, gds, workdir)
+        case _:
+            raise ToolError(f"{pdk.name} has no DRC deck")
 
 
 def extract(magic: Path, pdk: Pdk, gds: Path, workdir: Path) -> tuple[str, Path]:

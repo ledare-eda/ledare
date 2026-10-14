@@ -1,6 +1,6 @@
 """Tests that DRC and LVS find what they should, on each PDK.
 
-Usage: check_test.py <pdk> <magic rlocation> <netgen rlocation>
+Usage: check_test.py <pdk> <magic rlocation> <netgen rlocation> <strmrun rlocation>
 """
 
 from __future__ import annotations
@@ -19,8 +19,15 @@ from python.runfiles import runfiles
 from ic.ledare import units
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout import eda, extracted
-from ic.ledare.layout.layout import Component, Layout, c_route, straight_route
+from ic.ledare.layout.layout import (
+    GDS_PRECISION,
+    Component,
+    Layout,
+    c_route,
+    straight_route,
+)
 from ic.ledare.pdk import pdk as pdk_lib
+from ic.ledare.pdk import pdk_pb2
 from ic.ledare.schematic import parts
 from ic.ledare.schematic.schematic import Block, Netlist, ground, inout, inp, out
 from ic.ledare.sim import netlister
@@ -29,6 +36,7 @@ from ic.ledare.spec.conditions import nominal
 PDK = ""
 MAGIC = ""
 NETGEN = ""
+STRMRUN = ""
 
 
 def _runfile(path: str) -> Path:
@@ -226,10 +234,11 @@ class CheckTest(unittest.TestCase):
         self.pdk = pdk_lib.load(PDK)
         self.magic = _runfile(MAGIC)
         self.netgen = _runfile(NETGEN)
+        self.strmrun = _runfile(STRMRUN)
         self.directory = Path(tempfile.mkdtemp())
         self.block = _nfet(self.pdk, 1)
         self.gds = self.directory / "nfet.gds"
-        _nfet_layout(self.block, self.pdk).write_gds(self.gds)
+        _nfet_layout(self.block, self.pdk).write_gds(self.gds, precision=GDS_PRECISION)
 
     def _lvs(self, reference: str) -> eda.Lvs:
         cell, extracted = eda.extract(
@@ -250,10 +259,15 @@ class CheckTest(unittest.TestCase):
         text = netlister.subcircuits(block.package, self.pdk.descriptor)
         return text.replace(block.name, self.block.name)
 
-    def test_drc_passes_a_clean_layout(self) -> None:
-        result = eda.drc(
-            self.magic, self.pdk, self.gds, self.directory / "drc", "drc(full)"
+    def _drc(self, gds: Path) -> eda.Drc:
+        """Runs the PDK's DRC deck, as the layout tests of blocks do."""
+        _, result = eda.pdk_drc(
+            self.pdk, gds, self.directory / "drc", self.magic, self.strmrun
         )
+        return result
+
+    def test_drc_passes_a_clean_layout(self) -> None:
+        result = self._drc(self.gds)
         self.assertEqual(
             (result.cell, result.violations, result.rules), (self.block.name, 0, {})
         )
@@ -263,8 +277,8 @@ class CheckTest(unittest.TestCase):
         dirty = Component("dirty")
         dirty << rectangle(size=(0.1, 2), layer=layout.glayout.get_glayer("met2"))
         gds = self.directory / "dirty.gds"
-        dirty.write_gds(gds)
-        result = eda.drc(self.magic, self.pdk, gds, self.directory / "drc", "drc(full)")
+        dirty.write_gds(gds, precision=GDS_PRECISION)
+        result = self._drc(gds)
         self.assertGreater(result.violations, 0)
         self.assertEqual(sum(result.rules.values()), result.violations)
         self.assertTrue(any("width" in rule for rule in result.rules), result.rules)
@@ -276,7 +290,19 @@ class CheckTest(unittest.TestCase):
         gds = self.directory / "two.gds"
         library.write_gds(str(gds))
         with self.assertRaisesRegex(eda.ToolError, "one top cell"):
-            eda.drc(self.magic, self.pdk, gds, self.directory / "drc", "drc(full)")
+            self._drc(gds)
+
+    def test_klayout_drc_fails_when_the_deck_fails(self) -> None:
+        """The deck exits successfully whether or not it finds violations;
+        a deck that stops with an error must not pass."""
+        if not self.pdk.descriptor.verification.HasField("klayout_drc"):
+            self.skipTest(f"{PDK} has no KLayout DRC deck")
+        descriptor = pdk_pb2.Pdk()
+        descriptor.CopyFrom(self.pdk.descriptor)
+        descriptor.verification.klayout_drc.variables.add(name="variant", value="Z")
+        broken = pdk_lib.Pdk(descriptor)
+        with self.assertRaisesRegex(eda.ToolError, "klayout failed"):
+            eda.klayout_drc(self.strmrun, broken, self.gds, self.directory / "drc")
 
     def test_drc_style_must_exist(self) -> None:
         with self.assertRaisesRegex(eda.ToolError, "no DRC style"):
@@ -337,7 +363,7 @@ class CheckTest(unittest.TestCase):
         ):
             layout.pin(port, net)
         gds = self.directory / f"{block.name}_{length}.gds"
-        layout.finish().write_gds(gds)
+        layout.finish().write_gds(gds, precision=GDS_PRECISION)
         return gds
 
     def _drain_wire_resistance(self, length: float) -> float:
@@ -425,7 +451,7 @@ ext2spice -o {netlist}
         layout.pin(m2.ports["drain_E"], "y")
         layout.pin(m1.ports["tie_S_top_met_S"], "s")
         gds = self.directory / "chain.gds"
-        layout.finish().write_gds(gds)
+        layout.finish().write_gds(gds, precision=GDS_PRECISION)
         workdir = self.directory / "pex"
         spice = eda.extract_parasitics(self.magic, self.pdk, gds, workdir)
         # x's resistor network replaced it.
@@ -446,7 +472,7 @@ ext2spice -o {netlist}
         """A pair's two transistors get the same parasitics."""
         block = _pair(self.pdk)
         gds = self.directory / "pair.gds"
-        _pair_layout(block, self.pdk).write_gds(gds)
+        _pair_layout(block, self.pdk).write_gds(gds, precision=GDS_PRECISION)
         cell, layout_netlist = eda.extract(
             self.magic, self.pdk, gds, self.directory / "ext"
         )
@@ -486,7 +512,7 @@ ext2spice -o {netlist}
         that their layouts have."""
         block = _transistors(self.pdk)
         gds = self.directory / "transistors.gds"
-        _transistors_layout(block, self.pdk).write_gds(gds)
+        _transistors_layout(block, self.pdk).write_gds(gds, precision=GDS_PRECISION)
         spice = eda.extract_parasitics(
             self.magic, self.pdk, gds, self.directory / "pex"
         )
@@ -532,6 +558,6 @@ ext2spice -o {netlist}
 
 
 if __name__ == "__main__":
-    PDK, MAGIC, NETGEN = sys.argv[1:4]
-    del sys.argv[1:4]
+    PDK, MAGIC, NETGEN, STRMRUN = sys.argv[1:5]
+    del sys.argv[1:5]
     unittest.main()

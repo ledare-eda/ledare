@@ -1,0 +1,43 @@
+Gives drc, lib and lvs the static _force_link_target that db and rdb have.
+Upstream links each module as its own shared library, where the hidden copies
+do not meet; //tools/klayout links them into one executable.
+
+diff --git a/src/drc/drc/drcForceLink.h b/src/drc/drc/drcForceLink.h
+index 5bf9174..5f54744 100644
+--- a/src/drc/drc/drcForceLink.h
++++ b/src/drc/drc/drcForceLink.h
+@@ -33,7 +33,7 @@
+ namespace drc
+ {
+   DRC_PUBLIC int _force_link_f ();
+-  int _force_link_target = _force_link_f ();
++  static int _force_link_target = _force_link_f ();
+ }
+ 
+ #endif
+diff --git a/src/lib/lib/libForceLink.h b/src/lib/lib/libForceLink.h
+index 99732e3..707e364 100644
+--- a/src/lib/lib/libForceLink.h
++++ b/src/lib/lib/libForceLink.h
+@@ -33,7 +33,7 @@
+ namespace lib
+ {
+   LIB_PUBLIC int _force_link_f ();
+-  int _force_link_target = _force_link_f ();
++  static int _force_link_target = _force_link_f ();
+ }
+ 
+ #endif
+diff --git a/src/lvs/lvs/lvsForceLink.h b/src/lvs/lvs/lvsForceLink.h
+index 4c63824..50ef502 100644
+--- a/src/lvs/lvs/lvsForceLink.h
++++ b/src/lvs/lvs/lvsForceLink.h
+@@ -33,7 +33,7 @@
+ namespace lvs
+ {
+   LVS_PUBLIC int _force_link_f ();
+-  int _force_link_target = _force_link_f ();
++  static int _force_link_target = _force_link_f ();
+ }
+ 
+ #endif

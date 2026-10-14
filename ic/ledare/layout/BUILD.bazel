@@ -38,7 +38,15 @@ py_library(
     deps = [
         ":parasitics",
         "//ic/ledare/pdk",
+        "@pypi//gdstk",
     ],
+)
+
+py_test(
+    name = "eda_test",
+    size = "small",
+    srcs = ["eda_test.py"],
+    deps = [":eda"],
 )
 
 py_library(
@@ -127,7 +135,7 @@ py_test(
     ],
 )
 
-# Runs Magic and netgen on known good and bad layouts, on each PDK.
+# Runs Magic, netgen and KLayout on known good and bad layouts, on each PDK.
 [
     py_test(
         name = "check_test_" + pdk,
@@ -138,8 +146,10 @@ py_test(
             pdk,
             "$(rlocationpath @eda//:magic)",
             "$(rlocationpath @eda//:netgen)",
+            "$(rlocationpath //tools/klayout:strmrun)",
         ],
         data = [
+            "//tools/klayout:strmrun",
             "@eda//:magic",
             "@eda//:netgen",
         ],
@@ -152,6 +162,7 @@ py_test(
             "//ic/ledare/circuit:circuit_py_pb2",
             "//ic/ledare/pdk",
             "//ic/ledare/pdk:" + pdk,
+            "//ic/ledare/pdk:pdk_py_pb2",
             "//ic/ledare/schematic",
             "//ic/ledare/schematic:parts",
             "//ic/ledare/sim:netlister",

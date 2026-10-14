@@ -1,10 +1,12 @@
 """Checks a block's layout: the main module of `ledare_block` layout tests.
 
     check drc --gds=<rlocation> --pdk=gf180mcuD --magic=<rlocation>
+              --klayout=<rlocation>
     check lvs --gds=<rlocation> --spice=<rlocation> --pdk=gf180mcuD
               --magic=<rlocation> --netgen=<rlocation>
 
-`drc` runs the PDK's full Magic DRC deck. `lvs` extracts the layout with Magic
+`drc` runs the DRC deck the PDK's descriptor names: Magic's or KLayout's
+(`--klayout` is //tools/klayout:strmrun). `lvs` extracts the layout with Magic
 and compares it in netgen with the schematic's netlist, whose subcircuit of the
 same name as the layout's top cell is the reference. Each writes its report
 (a DrcReport or LvsReport textproto) and the tools' logs to Bazel's undeclared
@@ -26,9 +28,6 @@ from python.runfiles import runfiles
 
 from ic.ledare.layout import eda, verification_pb2
 from ic.ledare.pdk import pdk as pdk_lib
-
-# Magic's most complete DRC deck. Its default, drc(fast), skips rules.
-DRC_STYLE = "drc(full)"
 
 
 def _runfile(path: str) -> Path:
@@ -52,11 +51,13 @@ def _write(report: Message, path: Path) -> None:
 def check_drc(args: argparse.Namespace, outputs: Path) -> bool:
     pdk = pdk_lib.load(args.pdk)
     gds = _runfile(args.gds)
-    result = eda.drc(_runfile(args.magic), pdk, gds, outputs / "drc", DRC_STYLE)
+    deck, result = eda.pdk_drc(
+        pdk, gds, outputs / "drc", _runfile(args.magic), _runfile(args.klayout)
+    )
     report = verification_pb2.DrcReport(
         cell=result.cell,
         pdk=pdk.name,
-        deck=f"magic {DRC_STYLE}",
+        deck=deck,
         violations=result.violations,
         rules=[
             verification_pb2.DrcRule(description=rule, violations=count)
@@ -104,6 +105,7 @@ def main(argv: Sequence[str]) -> int:
         command.add_argument("--gds", required=True)
         command.add_argument("--pdk", required=True)
         command.add_argument("--magic", required=True)
+    drc.add_argument("--klayout", required=True)
     lvs.add_argument("--spice", required=True)
     lvs.add_argument("--netgen", required=True)
     args = parser.parse_args(argv)

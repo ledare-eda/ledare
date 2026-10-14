@@ -214,11 +214,14 @@ def _layout(name, package, layout, params, known_postlayout_failures):
         else:
             native.filegroup(name = name + "_" + pdk + "_gds", srcs = [gds])
         tools = {
+            "klayout": "//tools/klayout:strmrun",
             "magic": "@eda//:magic",
             "netgen": "@eda//:netgen",
         }
         for check, files in (("drc", [gds]), ("lvs", [gds, spice])):
-            used = ["magic"] + (["netgen"] if check == "lvs" else [])
+            # DRC runs whichever of Magic and KLayout the PDK's descriptor
+            # names.
+            used = ["magic"] + (["klayout"] if check == "drc" else ["netgen"])
             py_test(
                 name = name + "_" + pdk + "_" + check,
                 size = "small",
