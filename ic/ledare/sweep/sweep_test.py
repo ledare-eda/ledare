@@ -1,0 +1,152 @@
+"""Tests for sweeps: variants, merging parameters, and the table."""
+
+from __future__ import annotations
+
+import unittest
+
+from google.protobuf import text_format
+
+from ic.ledare import parameters, parameters_pb2
+from ic.ledare.spec import spec_report_pb2
+from ic.ledare.sweep import sweep, sweep_pb2
+
+
+def _sweep(text: str) -> sweep_pb2.Sweep:
+    return text_format.Parse(text, sweep_pb2.Sweep())
+
+
+class VariantsTest(unittest.TestCase):
+    def test_without_axes_the_variants_are_the_sweep(self) -> None:
+        variants = sweep.variants(
+            _sweep('variants { name: "a" params: "x" } variants { name: "b" }')
+        )
+        self.assertEqual(
+            [(v.name, v.params) for v in variants], [("a", "x"), ("b", "")]
+        )
+
+    def test_axes_combine_with_each_variant(self) -> None:
+        variants = sweep.variants(
+            _sweep(
+                """
+                variants { name: "base" }
+                variants { name: "big" params: "B" }
+                axes { values { name: "t1" params: "T1" } values { name: "t2" params: "T2" } }
+                axes { values { name: "r1" params: "R1" } }
+                """
+            )
+        )
+        self.assertEqual(
+            [(v.name, v.params.split()) for v in variants],
+            [
+                ("base_t1_r1", ["T1", "R1"]),
+                ("base_t2_r1", ["T2", "R1"]),
+                ("big_t1_r1", ["B", "T1", "R1"]),
+                ("big_t2_r1", ["B", "T2", "R1"]),
+            ],
+        )
+
+    def test_axes_alone_vary_the_block_parameters(self) -> None:
+        variants = sweep.variants(
+            _sweep('axes { values { name: "a" } values { name: "b" } }')
+        )
+        self.assertEqual([v.name for v in variants], ["a", "b"])
+
+    def test_names_are_unique_directory_names(self) -> None:
+        for text, message in (
+            ('variants { name: "a" } variants { name: "a" }', "not unique: a"),
+            ('variants { name: "a/b" }', "can't name a directory"),
+            ("variants { }", "can't name a directory"),
+            ("", "no variants"),
+        ):
+            with (
+                self.subTest(text=text),
+                self.assertRaisesRegex(sweep.SweepError, message),
+            ):
+                sweep.variants(_sweep(text))
+
+
+class MergedTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.base = parameters.parse(
+            "w { um: 2 } l { um: 0.5 } multiplier: 4", parameters_pb2.MosfetSize
+        )
+
+    def test_replaces_only_the_fields_it_sets(self) -> None:
+        params = sweep.merged(self.base, "w { um: 4 }", "test")
+        assert isinstance(params, parameters_pb2.MosfetSize)
+        self.assertEqual(params.w.um, 4)
+        self.assertEqual(params.l.um, 0.5)
+        self.assertEqual(params.multiplier, 4)
+        # The base is unchanged.
+        assert isinstance(self.base, parameters_pb2.MosfetSize)
+        self.assertEqual(self.base.w.um, 2)
+
+    def test_later_changes_win(self) -> None:
+        params = sweep.merged(self.base, "multiplier: 6\nmultiplier: 8", "test")
+        assert isinstance(params, parameters_pb2.MosfetSize)
+        self.assertEqual(params.multiplier, 8)
+
+    def test_errors_name_the_variant(self) -> None:
+        with self.assertRaisesRegex(parameters.ParameterError, "variant x"):
+            sweep.merged(self.base, "width: 3", "variant x")
+
+
+class TableTest(unittest.TestCase):
+    def test_quantity(self) -> None:
+        for value, unit, text in (
+            (1.34e-9, "s", "1.34ns"),
+            (0.0236, "V", "23.6mV"),
+            (3.3, "V", "3.3V"),
+            (0.0, "V", "0V"),
+            (1.0, "", "1"),
+            (float("inf"), "s", "inf"),
+        ):
+            self.assertEqual(sweep.quantity(value, unit), text)
+
+    def test_table_shows_worst_values_and_failures(self) -> None:
+        def spec(value: float, passed: bool) -> spec_report_pb2.SpecReport:
+            worst = spec_report_pb2.Measurement(
+                test="test_speed", label="delay", value=value, unit="s"
+            )
+            return spec_report_pb2.SpecReport(
+                expectations=[
+                    spec_report_pb2.ExpectationSummary(
+                        test="test_speed",
+                        label="delay",
+                        passed=passed,
+                        failures=0 if passed else 3,
+                        worst=worst,
+                    )
+                ]
+            )
+
+        report = sweep_pb2.SweepReport(
+            variants=[
+                sweep_pb2.VariantReport(
+                    name="fast",
+                    schematic=spec(1e-9, True),
+                    width_um=4,
+                    height_um=15,
+                    drc=sweep_pb2.VariantReport().drc,
+                    lvs={"netlists_match": True, "properties_match": True},
+                    extracted=spec(2e-9, False),
+                ),
+                sweep_pb2.VariantReport(
+                    name="broken", error="Traceback\nValueError: no"
+                ),
+            ]
+        )
+        report.variants[0].drc.violations = 2
+        lines = sweep.table(report).splitlines()
+        self.assertEqual(
+            lines[0].split(), ["variant", "size", "µm", "DRC", "LVS", "delay"]
+        )
+        self.assertEqual(
+            lines[1].split(), ["fast", "4.0x15.0", "2", "ok", "1ns", "/", "2ns!3"]
+        )
+        self.assertEqual(lines[2].split()[:2], ["broken", "error:"])
+        self.assertIn("ValueError: no", lines[2])
+
+
+if __name__ == "__main__":
+    unittest.main()

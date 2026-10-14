@@ -190,21 +190,31 @@ schematic's sizes, the blocks the schematic instantiates with their own
 layouts, and the layout marks the schematic's ports with pins. The build
 checks every layout with DRC (the PDK's signoff deck, in KLayout or Magic)
 and LVS against the schematic (Magic extraction and netgen), as tests per
-PDK. It then extracts the layout with its parasitic capacitances and runs
-the block's spec again with the extracted netlist in place of the schematic.
-A datasheet shows both:
+PDK. It then extracts the layout with its parasitic capacitances and wire
+resistance, and runs the block's spec again with the extracted netlist in
+place of the schematic. A datasheet shows both:
 
 ```sh
 bazel run //ic/ledare/spec:datasheet -- \
     bazel-testlogs/ic/blocks/inverter/inverter_sky130A{,_postlayout}/test.outputs/spec_report.textproto
 ```
 
+## Sweeps
+
+To explore a block's parameters, a sweep checks many variants of them at once:
+each through the spec before layout and, with layout, DRC, LVS, extraction and
+the spec after layout. A sweep file lists the variants, or axes whose every
+combination is a variant, as changes to the block's parameter file. See
+[sweeps.md](sweeps.md).
+
 ## Simulation
 
 The framework turns circuits into hierarchical SPICE netlists, runs ngspice,
-and parses the results into typed waveform objects. Simulations are memoized by
-the content hash of the netlist and the analysis, so many expectations can share
-one expensive transient run.
+and parses the results into typed waveform objects. Results hold the
+testbench's nets and its sources' currents, and nets inside instances that a
+bench asks for. Recent simulations are memoized by the content hash of the
+netlist and the analysis, so many expectations can share one expensive
+transient run.
 
 ## Tooling
 

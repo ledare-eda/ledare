@@ -162,9 +162,34 @@ class PdkCircuitTest(unittest.TestCase):
     def test_nets_inside_instances(self) -> None:
         pdk = pdk_lib.load("gf180mcuD")
         dut = buffer(NoParameters(), pdk)
-        result = Simulator(pdk).op(_bench(dut, 3.3, 0))
+        result = Simulator(pdk).op(_bench(dut, 3.3, 0), probes=["DUT.mid"])
         self.assertGreater(result.scalar_v("mid", inside=["DUT"]), 3.2)
         self.assertLess(result.scalar_v("out"), 0.1)
+
+    def test_results_have_the_testbench_nets_and_sources(self) -> None:
+        pdk = pdk_lib.load("gf180mcuD")
+        result = Simulator(pdk).op(_bench(buffer(NoParameters(), pdk), 3.3, 0))
+        # Not the nets inside instances, unless probed.
+        self.assertEqual(
+            sorted(result.plot.vectors),
+            ["i(vvdd)", "i(vvin)", "v(in)", "v(out)", "v(vdd)"],
+        )
+        with self.assertRaisesRegex(KeyError, "probes"):
+            result.v("mid", inside=["DUT"])
+
+    def test_monte_carlo_results_have_the_testbench_nets_and_sources(self) -> None:
+        # mc_source re-reads the circuit, so each sample's results must still
+        # be only the saved vectors.
+        pdk = pdk_lib.load("gf180mcuD")
+        bench = _bench(buffer(NoParameters(), pdk), 3.3, 0)
+        mismatch = tuple(
+            (p.name, p.value) for p in pdk.descriptor.simulation.mismatch_params
+        )
+        for seed in (1, 2):
+            result = Simulator(
+                pdk, params=mismatch, seed=seed, session_seeds=(1, 2)
+            ).op(bench)
+            self.assertEqual(len(result.plot.vectors), 5, sorted(result.plot.vectors))
 
 
 if __name__ == "__main__":

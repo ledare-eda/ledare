@@ -151,6 +151,21 @@ data-only objects (too weak for conditions, statistics and functional checks).
 the parameters a block declares, using spec margins. Generators never simulate.
 *Rejected:* BAG-style design scripts encoding a designer's procedure.
 
+**Sweeps run the block's own spec, through layout.** A sweep
+(`:<block>_sweep`, [sweeps.md](sweeps.md)) checks variants of a block's
+parameters with the spec's tests at all their conditions, before and after
+layout, with DRC and LVS. Exploring the StrongARM by hand showed why each
+part matters: five hand-picked conditions missed the real worst one, so a
+change predicted to reach 1.28 ns reached 1.34 ns (with the extraction of
+the time); and without LVS, a layout whose n-well wasn't connected to the
+supply looked 10 % faster than it was. Variants are textproto merged over the block's parameter file, so a
+sweep states only what changes, and the result is a parameter file to copy.
+Each variant runs in a process of its own, as many at once as the CPUs and
+memory allow, and the report keeps every measurement. *Rejected:* a sweep
+with its own conditions or figures of merit, which would drift from the
+spec; a Bazel target per variant, which builds one at a time and can't be
+generated from a grid.
+
 ## PDKs and tools
 
 **Devices by role.** Blocks ask the PDK for a device class (`core`,
@@ -164,6 +179,16 @@ descriptor follows it. Resistor and capacitor corners will be a separate
 dimension of conditions.
 *Rejected:* tying passive corners to MOSFET corners (GF180MCU's "ff" would then
 mean something different from SKY130's).
+
+**Simulations save only the testbench's nets and sources.** ngspice saves
+every node by default, and an extracted netlist has a node per piece of
+wire: one StrongARM variant on SKY130, with 30 Monte Carlo samples of 60
+clock cycles, took 10.9 GB, in ngspice and in the results Python kept. The
+deck saves the testbench's nets and its voltage sources' currents, and nets
+inside instances only when named (`probes`); that variant then took 1.8 GB.
+The save list is repeated after each `mc_source`, which re-reads the circuit
+and resets it (a test checks this). Results are cached by deck, keeping the
+64 most recent, so a long-running process doesn't keep them all.
 
 **Monte Carlo sample k has seed k, set with `setseed` before `mc_source`.**
 ngspice seeds its random numbers from its process ID at startup (in the
@@ -260,6 +285,18 @@ packages (need the host's Qt 5, Ruby and Python libraries); Nix or container
 images (need Nix or a container runtime on the host); building Ruby from source
 (its build bootstraps itself through a `miniruby`, which is a large Bazel port
 for no gain over a pinned prebuilt release).
+
+**Tools get the runfiles environment.** The wrappers of Magic, netgen and
+KLayout find their files in the runfiles. Tests set `RUNFILES_DIR`, but
+binaries run with `bazel run` (such as sweeps) don't pass it to their
+subprocesses, so `eda.py` adds the runfiles variables to the tools'
+environment.
+
+**Throwaway code can skip type checking.** Scratch code is for exploring and
+is thrown away; type errors in it only slow that down. Targets tagged
+`no-typecheck` skip ty on their own sources (their dependencies are still
+checked), and `manual` keeps them out of `//...`; see AGENTS.md. A target
+with a deliberate type error checks that the tag works.
 
 **Linux only (for now).** netgen has no native macOS arm64 builds.
 

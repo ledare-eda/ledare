@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import gdstk
+from python.runfiles import runfiles
 
 from ic.ledare.layout import parasitics
 from ic.ledare.pdk import pdk as pdk_lib
@@ -25,6 +26,12 @@ class ToolError(RuntimeError):
 
 def _environment(pdk: Pdk) -> dict[str, str]:
     environment = dict(os.environ)
+    # The tools' wrappers (Magic's, netgen's and KLayout's) find their files
+    # in the runfiles. Tests set RUNFILES_DIR, but `bazel run` doesn't pass it
+    # on to subprocesses.
+    files = runfiles.Create()
+    if files is not None:
+        environment.update(files.EnvVars())
     environment["PDK_ROOT"] = str(pdk_lib.root(pdk))
     return environment
 
@@ -246,7 +253,7 @@ def klayout_drc(strmrun: Path, pdk: Pdk, gds: Path, workdir: Path) -> Drc:
     for name, value in variables.items():
         command += ["-v", f"{name}={value}"]
     command.append(str(pdk_lib.root(pdk) / config.deck))
-    environment = dict(os.environ)
+    environment = _environment(pdk)
     # Set by `bazel run`; the launcher would change to it.
     environment.pop("BUILD_WORKING_DIRECTORY", None)
     result = subprocess.run(

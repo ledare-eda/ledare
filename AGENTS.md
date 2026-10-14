@@ -13,6 +13,14 @@ decisions in `decisions.md`, with the reason and the rejected alternatives.
 - Trust Bazel's cache; do not force cached tests to rerun.
 - `bazel test //...` builds, type checks (ty) and tests everything.
 
+## Exploring a block's parameters
+
+Use the block's sweep binary rather than editing its parameter files one
+variant at a time: `bazel run //ic/blocks/<block>:<block>_sweep --
+scratch/<sweep>.textproto` checks many variants at once, through layout,
+DRC, LVS and post-layout simulation, with the spec's own tests and
+conditions. See [ic/ledare/docs/sweeps.md](ic/ledare/docs/sweeps.md).
+
 ## Scratch code
 
 Throwaway code for exploring (probing a simulation, rendering a layout,
