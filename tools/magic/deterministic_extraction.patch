@@ -1,0 +1,584 @@
+Extraction writes the same files in every run (upstream issue #538).
+
+Extraction, ext2spice and extresist gave files that differed from one run to
+the next, from the same layout. Some of Magic's hash tables are keyed by
+where things are in memory, which address space layout randomization changes
+between runs, and searches of them visit the entries in that order:
+
+* extract wrote a cell's coupling capacitances ("cap" lines) in the order of
+  a table keyed by node records, and the same for the coupling between
+  subcells.
+* ext2spice wrote its coupling capacitors in the order of efCapHashTable,
+  keyed by flattened nodes.
+* extresist looked for a triangle of resistors to turn into a Y through a
+  table keyed by its nodes, and which triangle it found first changes the
+  network.
+* extresist sorted a node's devices with a comparison of pointers that was
+  not an order (for two gate terminals it answered 1 both ways round), so the
+  order of devices with the same connections was left to qsort.
+
+Now extract and ext2spice write coupling capacitances sorted by the names of
+their nodes, with the two nodes of each in the order of their names; the
+triangle search goes through the node's list of resistors, as the search for
+short lists does; and devices are sorted by the names of their nodes, then
+their locations.
+
+diff -ruN a/extflat/EFhier.c b/extflat/EFhier.c
+--- a/extflat/EFhier.c
++++ b/extflat/EFhier.c
+@@ -683,26 +683,23 @@
+     int (*capProc)();
+     ClientData cdata;
+ {
+-    HashSearch hs;
+-    HashEntry *he;
+-    EFCoupleKey *ck;
+-    EFCapValue ccap;
++    EFCap *caps;
++    int i, n, result = 0;
+ 
+     /* Visit capacitors flattened from a lower level, as well	*/
+     /* as our own.  These have been created and saved in	*/
+     /* efCapHashTable using efFlatCaps().			*/
+ 
+-    HashStartSearch(&hs);
+-    while ((he = HashNext(&efCapHashTable, &hs)))
+-    {
+-	ccap = CapHashGetValue(he);
+-	ck = (EFCoupleKey *) he->h_key.h_words;
+-	if ((*capProc)(hc, ck->ck_1->efnode_name->efnn_hier,
+-			ck->ck_2->efnode_name->efnn_hier,
+-			(double) ccap, cdata))
+-	    return 1;
+-    }
+-    return 0;
++    caps = efSortedCaps(&n);
++    for (i = 0; i < n; i++)
++	if ((*capProc)(hc, caps[i].efc_hier1, caps[i].efc_hier2,
++			(double) caps[i].efc_cap, cdata))
++	{
++	    result = 1;
++	    break;
++	}
++    efFreeSortedCaps(caps, n);
++    return result;
+ }
+ 
+ /*
+diff -ruN a/extflat/EFint.h b/extflat/EFint.h
+--- a/extflat/EFint.h
++++ b/extflat/EFint.h
+@@ -327,6 +327,19 @@
+ extern void efBuildResistor();
+ extern void efBuildCap();
+ extern void efBuildAdjust();
++
++/* A capacitor of efCapHashTable, from efSortedCaps() */
++typedef struct
++{
++    HierName	*efc_hier1;	/* The nodes, in the order of their names */
++    HierName	*efc_hier2;
++    char	*efc_name1;
++    char	*efc_name2;
++    EFCapValue	 efc_cap;
++} EFCap;
++
++extern EFCap *efSortedCaps();
++extern void efFreeSortedCaps();
+ extern HierContext *EFFlatBuildOneLevel();
+ 
+ #endif /* _MAGIC__EXTFLAT__EFINT_H */
+diff -ruN a/extflat/EFvisit.c b/extflat/EFvisit.c
+--- a/extflat/EFvisit.c
++++ b/extflat/EFvisit.c
+@@ -630,23 +630,106 @@
+     int (*capProc)();
+     ClientData cdata;
+ {
++    EFCap *caps;
++    int i, n, result = 0;
++
++    caps = efSortedCaps(&n);
++    for (i = 0; i < n; i++)
++	if ((*capProc)(caps[i].efc_hier1, caps[i].efc_hier2,
++		       (double) caps[i].efc_cap, cdata))
++	{
++	    result = 1;
++	    break;
++	}
++    efFreeSortedCaps(caps, n);
++    return result;
++}
++
++static int
++efCapCompare(a, b)
++    const void *a, *b;
++{
++    const EFCap *c1 = (const EFCap *) a;
++    const EFCap *c2 = (const EFCap *) b;
++    int cmp;
++
++    if ((cmp = strcmp(c1->efc_name1, c2->efc_name1)) != 0) return cmp;
++    return strcmp(c1->efc_name2, c2->efc_name2);
++}
++
++/*
++ * ----------------------------------------------------------------------------
++ *
++ * efSortedCaps --
++ *
++ * The capacitors of efCapHashTable, sorted by the names of their nodes, with
++ * the two nodes of each in the order of their names.  efCapHashTable is
++ * keyed by where the nodes are in memory, which differs from one run to the
++ * next, and so does the order of a search of it.
++ *
++ * Results:
++ *	A list of the capacitors, which efFreeSortedCaps() frees; their
++ *	number is returned in *count.
++ *
++ * ----------------------------------------------------------------------------
++ */
++
++EFCap *
++efSortedCaps(count)
++    int *count;
++{
+     HashSearch hs;
+     HashEntry *he;
+     EFCoupleKey *ck;
+-    EFCapValue cap;
++    EFCap *caps, *cap;
++    HierName *hier;
++    char *name;
++    int n = 0;
++
++    HashStartSearch(&hs);
++    while (HashNext(&efCapHashTable, &hs)) n++;
++    caps = (EFCap *) mallocMagic((unsigned) ((n > 0 ? n : 1) * sizeof (EFCap)));
+ 
++    n = 0;
+     HashStartSearch(&hs);
+     while ((he = HashNext(&efCapHashTable, &hs)))
+     {
+-	cap = CapHashGetValue(he);
++	cap = &caps[n++];
+ 	ck = (EFCoupleKey *) he->h_key.h_words;
+-	if ((*capProc)(ck->ck_1->efnode_name->efnn_hier,
+-		       ck->ck_2->efnode_name->efnn_hier,
+-		       (double) cap, cdata))
+-	    return 1;
++	cap->efc_cap = CapHashGetValue(he);
++	cap->efc_hier1 = ck->ck_1->efnode_name->efnn_hier;
++	cap->efc_hier2 = ck->ck_2->efnode_name->efnn_hier;
++	/* EFHNToStr() returns a static buffer */
++	cap->efc_name1 = StrDup((char **) NULL, EFHNToStr(cap->efc_hier1));
++	cap->efc_name2 = StrDup((char **) NULL, EFHNToStr(cap->efc_hier2));
++	if (strcmp(cap->efc_name1, cap->efc_name2) > 0)
++	{
++	    hier = cap->efc_hier1;
++	    cap->efc_hier1 = cap->efc_hier2;
++	    cap->efc_hier2 = hier;
++	    name = cap->efc_name1;
++	    cap->efc_name1 = cap->efc_name2;
++	    cap->efc_name2 = name;
++	}
+     }
++    if (n > 0) qsort(caps, (size_t) n, sizeof (EFCap), efCapCompare);
++    *count = n;
++    return caps;
++}
+ 
+-    return 0;
++void
++efFreeSortedCaps(caps, count)
++    EFCap *caps;
++    int count;
++{
++    int i;
++
++    for (i = 0; i < count; i++)
++    {
++	freeMagic(caps[i].efc_name1);
++	freeMagic(caps[i].efc_name2);
++    }
++    freeMagic((char *) caps);
+ }
+ 
+ /*
+diff -ruN a/extract/ExtCouple.c b/extract/ExtCouple.c
+--- a/extract/ExtCouple.c
++++ b/extract/ExtCouple.c
+@@ -22,6 +22,8 @@
+ #endif  /* not lint */
+ 
+ #include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
+ #include <math.h>		/* For atan() */
+ 
+ #include "utils/magic.h"
+@@ -29,6 +31,8 @@
+ #include "utils/geofast.h"
+ #include "tiles/tile.h"
+ #include "utils/hash.h"
++#include "utils/malloc.h"
++#include "utils/utils.h"
+ #include "database/database.h"
+ #include "extract/extract.h"
+ #include "extract/extractInt.h"
+@@ -293,8 +297,12 @@
+     HashEntry *he;
+     CoupleKey *ck;
+     HashSearch hs;
+-    char *text;
++    char *name1;
+     CapValue cap;  /* value of capacitance. */
++    ExtCouplingList couplings;
++
++    couplings.ecl_couplings = NULL;
++    couplings.ecl_count = couplings.ecl_size = 0;
+ 
+     HashStartSearch(&hs);
+     while ((he = HashNext(table, &hs)))
+@@ -304,11 +312,113 @@
+ 	    continue;
+ 
+ 	ck = (CoupleKey *) he->h_key.h_words;
+-	text = extNodeName((LabRegion *) ck->ck_1);
+-	fprintf(outFile, "cap \"%s\" ", text);
+-	text = extNodeName((LabRegion *) ck->ck_2);
+-	fprintf(outFile, "\"%s\" %lg\n", text, cap);
++	/* extNodeName() returns a static buffer for generated names */
++	name1 = StrDup((char **) NULL, extNodeName((LabRegion *) ck->ck_1));
++	extCouplingAdd(&couplings, name1, extNodeName((LabRegion *) ck->ck_2), cap);
++	freeMagic(name1);
++    }
++    extCouplingWrite(&couplings, outFile);
++}
++
++/* One coupling capacitance of an ExtCouplingList */
++
++struct extcoupling
++{
++    char	*ec_name1;	/* The names of the nodes, in order */
++    char	*ec_name2;
++    CapValue	 ec_cap;
++};
++
++/*
++ * ----------------------------------------------------------------------------
++ *
++ * extCouplingAdd --
++ *
++ * Add a coupling capacitance between the nodes named 'name1' and 'name2' to
++ * 'list'.  The names are copied.
++ *
++ * ----------------------------------------------------------------------------
++ */
++
++void
++extCouplingAdd(list, name1, name2, cap)
++    ExtCouplingList *list;
++    char *name1, *name2;
++    CapValue cap;
++{
++    struct extcoupling *coupling, *larger;
++
++    if (list->ecl_count == list->ecl_size)
++    {
++	list->ecl_size = (list->ecl_size == 0) ? 64 : 2 * list->ecl_size;
++	larger = (struct extcoupling *) mallocMagic((unsigned)
++		(list->ecl_size * sizeof (struct extcoupling)));
++	if (list->ecl_couplings != NULL)
++	{
++	    memcpy(larger, list->ecl_couplings,
++		    list->ecl_count * sizeof (struct extcoupling));
++	    freeMagic((char *) list->ecl_couplings);
++	}
++	list->ecl_couplings = larger;
++    }
++    coupling = &list->ecl_couplings[list->ecl_count++];
++    if (strcmp(name1, name2) > 0)
++    {
++	char *name = name1;
++	name1 = name2;
++	name2 = name;
++    }
++    coupling->ec_name1 = StrDup((char **) NULL, name1);
++    coupling->ec_name2 = StrDup((char **) NULL, name2);
++    coupling->ec_cap = cap;
++}
++
++static int
++extCouplingCompare(a, b)
++    const void *a, *b;
++{
++    const struct extcoupling *c1 = (const struct extcoupling *) a;
++    const struct extcoupling *c2 = (const struct extcoupling *) b;
++    int cmp;
++
++    if ((cmp = strcmp(c1->ec_name1, c2->ec_name1)) != 0) return cmp;
++    return strcmp(c1->ec_name2, c2->ec_name2);
++}
++
++/*
++ * ----------------------------------------------------------------------------
++ *
++ * extCouplingWrite --
++ *
++ * Write the coupling capacitances of 'list' to 'outFile' as "cap" lines,
++ * sorted by the names of their nodes, and empty 'list'.
++ *
++ * ----------------------------------------------------------------------------
++ */
++
++void
++extCouplingWrite(list, outFile)
++    ExtCouplingList *list;
++    FILE *outFile;
++{
++    int i;
++    struct extcoupling *coupling;
++
++    if (list->ecl_count > 0)
++	qsort(list->ecl_couplings, (size_t) list->ecl_count,
++		sizeof (struct extcoupling), extCouplingCompare);
++    for (i = 0; i < list->ecl_count; i++)
++    {
++	coupling = &list->ecl_couplings[i];
++	fprintf(outFile, "cap \"%s\" \"%s\" %lg\n",
++		coupling->ec_name1, coupling->ec_name2, coupling->ec_cap);
++	freeMagic(coupling->ec_name1);
++	freeMagic(coupling->ec_name2);
+     }
++    if (list->ecl_couplings != NULL)
++	freeMagic((char *) list->ecl_couplings);
++    list->ecl_couplings = NULL;
++    list->ecl_count = list->ecl_size = 0;
+ }
+ 
+ /*
+diff -ruN a/extract/extract.h b/extract/extract.h
+--- a/extract/extract.h
++++ b/extract/extract.h
+@@ -161,4 +161,18 @@
+ extern void ExtInit();
+ extern bool ExtGetDevInfo();
+ 
++/* Coupling capacitances to write out in the order of their nodes' names,
++ * rather than that of a hash table keyed by where the nodes are in memory,
++ * which differs from one run to the next.
++ */
++typedef struct extcouplinglist
++{
++    struct extcoupling	*ecl_couplings;
++    int			 ecl_count;
++    int			 ecl_size;
++} ExtCouplingList;
++
++extern void extCouplingAdd();
++extern void extCouplingWrite();
++
+ #endif /* _MAGIC__EXTRACT__EXTRACT_H */
+diff -ruN a/extract/ExtSubtree.c b/extract/ExtSubtree.c
+--- a/extract/ExtSubtree.c
++++ b/extract/ExtSubtree.c
+@@ -41,6 +41,7 @@
+ #include "utils/hash.h"
+ #include "database/database.h"
+ #include "utils/malloc.h"
++#include "utils/utils.h"
+ #include "textio/textio.h"
+ #include "debug/debug.h"
+ #include "extract/extract.h"
+@@ -735,7 +736,11 @@
+     HashEntry *he;
+     Tile *tp;
+     HashSearch hs;
+-    char *name;
++    char *name, *name1;
++    ExtCouplingList couplings;
++
++    couplings.ecl_couplings = NULL;
++    couplings.ecl_count = couplings.ecl_size = 0;
+ 
+     HashStartSearch(&hs);
+     while ((he = HashNext(&ha->ha_cumFlat.et_coupleHash, &hs)))
+@@ -751,13 +756,15 @@
+ 	tp = extNodeToTile(ck->ck_1, &ha->ha_cumFlat, &dinfo);
+ 	name = extSubtreeTileToNode(tp, dinfo, ck->ck_1->nreg_pnum,
+ 			&ha->ha_cumFlat, ha, TRUE);
+-	fprintf(ha->ha_outf, "cap \"%s\" ", name);
++	name1 = StrDup((char **) NULL, name);
+ 
+ 	tp = extNodeToTile(ck->ck_2, &ha->ha_cumFlat, &dinfo);
+ 	name = extSubtreeTileToNode(tp, dinfo, ck->ck_2->nreg_pnum,
+ 			&ha->ha_cumFlat, ha, TRUE);
+-	fprintf(ha->ha_outf, "\"%s\" %lg\n", name, cap);
++	extCouplingAdd(&couplings, name1, name, cap);
++	freeMagic(name1);
+     }
++    extCouplingWrite(&couplings, ha->ha_outf);
+ }
+ 
+ /*
+diff -ruN a/resis/ResMerge.c b/resis/ResMerge.c
+--- a/resis/ResMerge.c
++++ b/resis/ResMerge.c
+@@ -558,7 +558,6 @@
+     {
+ 	HashTable	NodeResTable;
+ 	HashEntry	*he, *he2;
+-	HashSearch	hs;
+ 
+ 	/* Hash the neighboring connections */
+ 	HashInit(&NodeResTable, HT_DEFAULTSIZE, HT_WORDKEYS);
+@@ -576,13 +575,20 @@
+ 		HashSetValue(he, (char *)rcell2);
+ 	}
+ 
+-	HashStartSearch(&hs);
+-	while ((he = HashNext(&NodeResTable, &hs)))
++	/* Visit the neighbors in the order of resptr's list, not of a	*/
++	/* search of the table:  it is keyed by where the nodes are in	*/
++	/* memory, which differs from one run to the next, and the	*/
++	/* triangle that is found first changes the network.		*/
++	for (rcell1 = resptr->rn_re; rcell1 != NULL; rcell1 = rcell1->re_nextEl)
+ 	{
+ 	    /* Get each node that neighbors resptr */
+-	    n1 = (resNode *)he->h_key.h_ptr;
+-	    rcell1 = (resElement *)HashGetValue(he);
+ 	    rr1 = rcell1->re_thisEl;
++	    n1 = rr1->rr_connection1;
++	    if (n1 == resptr) n1 = rr1->rr_connection2;
++
++	    /* Visit each neighbor once, with its first resistor */
++	    he = HashLookOnly(&NodeResTable, (char *)n1);
++	    if ((resElement *)HashGetValue(he) != rcell1) continue;
+ 
+ 	    /* Check the list of resistors of neighbor n1 for any resistor whose
+ 	     * other end is also a neighbor of resptr.
+diff -ruN a/resis/ResRex.c b/resis/ResRex.c
+--- a/resis/ResRex.c
++++ b/resis/ResRex.c
+@@ -1881,14 +1881,53 @@
+ /*
+  *-------------------------------------------------------------------------
+  *
++ * resNodeCompare ---
++ *
++ *	Compares two nodes by name, then by location, so that nodes are
++ *	put in the same order in every run.  (Where they are in memory
++ *	differs from one run to the next.)
++ *
++ * Returns:
++ *	Less than, equal to or greater than zero, as for qsort().
++ *
++ *-------------------------------------------------------------------------
++ */
++
++static int
++resNodeCompare(node1, node2)
++    ResExtNode *node1, *node2;
++{
++    int cmp;
++
++    if (node1 == node2) return 0;
++    if (node1 == NULL) return -1;
++    if (node2 == NULL) return 1;
++    if (node1->name != node2->name)
++    {
++	if (node1->name == NULL) return -1;
++	if (node2->name == NULL) return 1;
++	if ((cmp = strcmp(node1->name, node2->name)) != 0) return cmp;
++    }
++    if (node1->location.p_x != node2->location.p_x)
++	return (node1->location.p_x > node2->location.p_x) ? 1 : -1;
++    if (node1->location.p_y != node2->location.p_y)
++	return (node1->location.p_y > node2->location.p_y) ? 1 : -1;
++    return 0;
++}
++
++/*
++ *-------------------------------------------------------------------------
++ *
+  * devSortFunc ---
+  *
+  *	qsort() sorting function for gates.  See description in
+  *	ResSortByGate() below.
+  *
+  * Returns:
+- *	1 or -1 depending on comparison result.  The devices are sorted
+- *	by gate first, then source or drain.
++ *	Less than, equal to or greater than zero.  The devices are sorted
++ *	by gate first, then by the other of source and drain, then by
++ *	location; gate terminals come last.  Nodes are compared with
++ *	resNodeCompare().
+  *
+  * Side effects:
+  *	qsort() reorders the indexed list of which dev1 and dev2 are
+@@ -1905,47 +1944,26 @@
+     devPtr *dev2 = *rec2;
+     RDev *rd1 = dev1->thisDev;
+     RDev *rd2 = dev2->thisDev;
++    int cmp;
+ 
+-    if (dev1->terminal == GATE)
+-	return 1;
+-    else if (dev2->terminal == GATE)
+-	return -1;
+-    else if (rd1->gate > rd2->gate)
+-    	return 1;
+-    else if (rd1->gate == rd2->gate)
++    if ((dev1->terminal == GATE) != (dev2->terminal == GATE))
++	return (dev1->terminal == GATE) ? 1 : -1;
++    if (dev1->terminal != GATE)
+     {
+-	if ((dev1->terminal == SOURCE &&
+-		dev2->terminal == SOURCE &&
+-		rd1->drain > rd2->drain)    ||
+-		(dev1->terminal == SOURCE &&
+-		dev2->terminal == DRAIN &&
+-		rd1->drain > rd2->source)    ||
+-		(dev1->terminal == DRAIN &&
+-		dev2->terminal == SOURCE &&
+-		rd1->source > rd2->drain)    ||
+-		(dev1->terminal == DRAIN &&
+-		dev2->terminal == DRAIN &&
+-		rd1->source >  rd2->source))
+-	{
+-	    return 1;
+-	}
+-	else if ((dev1->terminal == SOURCE &&
+-		dev2->terminal == SOURCE &&
+-		rd1->drain == rd2->drain)    ||
+-		(dev1->terminal == SOURCE &&
+-		dev2->terminal == DRAIN &&
+-		rd1->drain == rd2->source)    ||
+-		(dev1->terminal == DRAIN &&
+-		dev2->terminal == SOURCE &&
+-		rd1->source == rd2->drain)    ||
+-		(dev1->terminal == DRAIN &&
+-		dev2->terminal == DRAIN &&
+-		rd1->source == rd2->source))
+-	{
+-	    return 0;
+-	}
++	if ((cmp = resNodeCompare(rd1->gate, rd2->gate)) != 0)
++	    return cmp;
++	if ((cmp = resNodeCompare(
++		(dev1->terminal == SOURCE) ? rd1->drain : rd1->source,
++		(dev2->terminal == SOURCE) ? rd2->drain : rd2->source)) != 0)
++	    return cmp;
+     }
+-    return -1;
++    if (rd1->location.p_x != rd2->location.p_x)
++	return (rd1->location.p_x > rd2->location.p_x) ? 1 : -1;
++    if (rd1->location.p_y != rd2->location.p_y)
++	return (rd1->location.p_y > rd2->location.p_y) ? 1 : -1;
++    if (dev1->terminal != dev2->terminal)
++	return (dev1->terminal > dev2->terminal) ? 1 : -1;
++    return 0;
+ }
+ 
+ /*

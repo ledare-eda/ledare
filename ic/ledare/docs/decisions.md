@@ -563,6 +563,31 @@ the networks' nodes in the patch (Magic would have to keep every network
 until the end of a cell); labelling every net (no net would lose its
 capacitance, but coupling would still count twice).
 
+**Extraction gives the same netlist in every run.** Magic 8.3.685 wrote
+different files from the same layout from one run to the next (upstream
+issue #538). Some of its hash tables are keyed by where things are in memory,
+which address space layout randomization changes from run to run. Their
+order decided the order of coupling capacitances in the `.ext` files and
+netlists, and which triangles of resistors `extresist` turned into Ys, which
+changed the networks: the StrongARM's netlist on SKY130 had one node more or
+fewer from one run to the next. A build action that isn't deterministic
+gives different post-layout results on another machine or after a cache
+eviction, with nothing changed. Ledare's Magic is patched
+(`tools/magic/deterministic_extraction.patch`): coupling capacitances are
+written sorted by the names of their nodes, triangles are looked for in the
+order of a node's list of resistors, and devices are sorted by the names of
+their nodes rather than by their addresses. The flattened copy of a
+hierarchical layout is written with a fixed time, which Magic copies into its
+`.ext` file. A test extracts a layout three times and compares the files;
+without the patch, they differed most of the time on SKY130, and sometimes
+on GF180MCU.
+*Rejected:* running Magic without address randomization (`setarch -R`, or
+`personality(ADDR_NO_RANDOMIZE)` in its launcher; the order would still
+depend on addresses, which differ with the environment, the build and the
+machine, and Docker's default seccomp profile refuses the call); sorting
+Magic's files afterwards in Python (it would fix the order but not the
+networks, and it would depend on the files' formats again).
+
 **Extracted netlists are in physical units.** For GF180MCU, Magic writes
 sizes in its internal units with `.option scale=5n`, which ngspice applies to
 the whole netlist and so rescales every other device in a testbench;

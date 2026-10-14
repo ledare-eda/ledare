@@ -629,6 +629,30 @@ ext2spice -o {netlist}
         self.assertGreater(total, 1.0)
         self.assertAlmostEqual(total, sum(without.values()), delta=1e-3 * total)
 
+    def test_extraction_gives_the_same_files_every_time(self) -> None:
+        """Magic writes the same files from the same layout in every run,
+        though where its data is in memory differs from one run to the next.
+        (Unpatched, three runs of this layout differed most of the time on
+        SKY130, and sometimes on GF180MCU.)"""
+        gds = self._chain_gds()
+        runs = []
+        for k in range(3):
+            workdir = self.directory / f"pex{k}"
+            eda.extract_parasitics(self.magic, self.pdk, gds, workdir)
+            runs.append(
+                {
+                    path.name: path.read_bytes()
+                    for path in workdir.iterdir()
+                    # The script names the directory; the log is no result.
+                    if path.name not in ("magic.log", "script.tcl")
+                }
+            )
+        self.assertIn("extracted.spice", runs[0])
+        for run in runs[1:]:
+            self.assertEqual(sorted(run), sorted(runs[0]))
+            for name, contents in run.items():
+                self.assertEqual(contents, runs[0][name], msg=name)
+
     def test_pair_matches_and_is_symmetric(self) -> None:
         """A pair's two transistors get the same parasitics."""
         block = _pair(self.pdk)
