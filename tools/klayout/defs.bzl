@@ -1,0 +1,58 @@
+"""Bazel rules that wrap the KLayout build; see //tools/klayout."""
+
+def _runfile_path(ctx, file):
+    """Returns the path of `file` below a runfiles root."""
+    if file.short_path.startswith("../"):
+        return file.short_path[3:]
+    return ctx.workspace_name + "/" + file.short_path
+
+def _klayout_binary_impl(ctx):
+    # The directory that holds the standard library's top-level files, such as
+    # set.rb.
+    stdlib = [
+        _runfile_path(ctx, f).rpartition("/")[0]
+        for f in ctx.files.ruby_stdlib
+        if f.basename == "set.rb" and f.dirname.endswith("/lib/ruby/3.4.0")
+    ]
+    if len(stdlib) != 1:
+        fail("cannot find set.rb at the top of ruby_stdlib")
+
+    executable = ctx.actions.declare_file(ctx.label.name)
+    ctx.actions.expand_template(
+        template = ctx.file._launcher,
+        output = executable,
+        is_executable = True,
+        substitutions = {
+            "%{stdlib}": stdlib[0],
+            "%{strmrun}": _runfile_path(ctx, ctx.executable.strmrun),
+        },
+    )
+
+    runfiles = ctx.runfiles(
+        files = [ctx.executable.strmrun] + ctx.files.ruby_stdlib,
+    ).merge(ctx.attr.strmrun[DefaultInfo].default_runfiles)
+
+    return [DefaultInfo(executable = executable, runfiles = runfiles)]
+
+klayout_binary = rule(
+    implementation = _klayout_binary_impl,
+    doc = "A KLayout strmrun that finds Ruby's standard library in its runfiles.",
+    executable = True,
+    attrs = {
+        "ruby_stdlib": attr.label(
+            doc = "Ruby's standard library, from lib/ruby/<version>.",
+            allow_files = True,
+            mandatory = True,
+        ),
+        "strmrun": attr.label(
+            doc = "The strmrun executable.",
+            executable = True,
+            cfg = "target",
+            mandatory = True,
+        ),
+        "_launcher": attr.label(
+            allow_single_file = True,
+            default = Label("//tools/klayout:strmrun.sh.tpl"),
+        ),
+    },
+)

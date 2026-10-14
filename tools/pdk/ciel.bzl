@@ -9,6 +9,8 @@ def _ciel_pdk_impl(rctx):
     base = "https://github.com/fossi-foundation/ciel-releases/releases/download/%s-%s" % (rctx.attr.family, rctx.attr.commit)
     for archive, sha256 in rctx.attr.archives.items():
         rctx.download_and_extract(url = "%s/%s.tar.zst" % (base, archive), sha256 = sha256)
+    for patch in rctx.attr.patches:
+        rctx.patch(patch, strip = 1)
 
     # Marker file in the root of the PDK, so that users can find PDK_ROOT from
     # a runfiles path.
@@ -20,8 +22,18 @@ def _ciel_pdk_impl(rctx):
     srcs = ["PDK_ROOT"] + glob(
         ["{variant}/**"],
         # KLayout's technology files are most of the size of some PDKs (170 MB
-        # for gf180mcu), and nothing here uses KLayout.
+        # for gf180mcu); DRC only needs its rule deck, below.
         exclude = ["{variant}/libs.tech/klayout/**"],
+    ),
+    visibility = ["//visibility:public"],
+)
+
+filegroup(
+    name = "{variant}_klayout_drc",
+    srcs = glob(
+        ["{variant}/libs.tech/klayout/tech/drc/**"],
+        allow_empty = True,
+        exclude = ["{variant}/libs.tech/klayout/tech/drc/testing/**"],
     ),
     visibility = ["//visibility:public"],
 )
@@ -34,6 +46,7 @@ ciel_pdk = repository_rule(
         "archives": attr.string_dict(mandatory = True, doc = "Archive name (without .tar.zst) to sha256."),
         "commit": attr.string(mandatory = True, doc = "open_pdks commit of the ciel build."),
         "family": attr.string(mandatory = True, doc = "PDK family, e.g. sky130."),
+        "patches": attr.label_list(doc = "Patches to apply to the PDK, relative to its root, with one leading path component stripped."),
         "variants": attr.string_list(mandatory = True, doc = "PDK variants to expose as filegroups, e.g. sky130A."),
     },
 )

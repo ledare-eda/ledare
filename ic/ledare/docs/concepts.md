@@ -166,8 +166,9 @@ Sizes don't carry over between nodes, so each PDK has its own parameters.
 A layout generator builds the block's layout with glayout's transistor and
 routing generators. It starts from the schematic: devices are made with the
 schematic's sizes, and the layout marks the schematic's ports with pins. The
-build checks every layout with DRC (Magic) and LVS against the schematic
-(Magic extraction and netgen), as tests per PDK. It then extracts the layout
+build checks every layout with DRC (the PDK's signoff deck, in KLayout or
+Magic) and LVS against the schematic (Magic extraction and netgen), as tests
+per PDK. It then extracts the layout
 with its parasitic capacitances and runs the block's spec again with the
 extracted netlist in place of the schematic. A datasheet shows both:
 
@@ -185,7 +186,7 @@ one expensive transient run.
 
 ## Tooling
 
-Bazel builds and tests everything. Tools come from pinned sources: ngspice is
-built from source, Magic and netgen come from pinned conda packages, and PDKs
-come from pinned ciel releases. Python code is type checked with ty and linted
-with Ruff as part of the build.
+Bazel builds and tests everything. Tools come from pinned sources: ngspice and
+KLayout are built from source, Magic and netgen come from pinned conda
+packages, and PDKs come from pinned ciel releases. Python code is type checked
+with ty and linted with Ruff as part of the build.

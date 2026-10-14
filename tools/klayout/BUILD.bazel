@@ -1,0 +1,16 @@
+load(":defs.bzl", "klayout_binary")
+
+package(default_visibility = ["//visibility:public"])
+
+exports_files([
+    "force_link.patch",
+    "klayout.BUILD.bazel",
+    "ruby.BUILD.bazel",
+    "strmrun.sh.tpl",
+])
+
+klayout_binary(
+    name = "strmrun",
+    ruby_stdlib = "@portable_ruby//:stdlib",
+    strmrun = "@klayout//:strmrun",
+)

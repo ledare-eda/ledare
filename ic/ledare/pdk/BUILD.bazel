@@ -43,6 +43,7 @@ py_library(
     data = [
         "@gf180mcu//:PDK_ROOT",
         "@gf180mcu//:gf180mcuD",
+        "@gf180mcu//:gf180mcuD_klayout_drc",
     ],
     deps = [":gf180mcuD_descriptor"],
 )

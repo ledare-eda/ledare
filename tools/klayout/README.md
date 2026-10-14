@@ -1,0 +1,88 @@
+# KLayout under Bazel
+
+Bazel builds [KLayout](https://www.klayout.de/) from its pinned source release,
+for the DRC decks that PDKs ship for it (GF180MCU's signoff DRC is one). There
+is no GUI: the build is KLayout without Qt, with Ruby, and its entry point is
+`strmrun`, which runs a Ruby script or a DRC or LVS deck.
+
+```bash
+bazel run //tools/klayout:strmrun -- path/to/deck.drc -v input=top.gds -v report=top.lyrdb
+```
+
+`-v name=value` sets the global `$name` in the script, as `klayout -b -r
+deck.drc -rd name=value` does. `//tools/klayout:strmrun` is a launcher around
+the build; relative paths on its command line are taken from the directory
+`bazel run` was invoked in.
+
+`//third_party/eda/tests:klayout_gf180_drc_test` runs GF180MCU's deck on a
+clean and a dirty layout. Ledare's layout tests run it on every GF180MCU block
+(`ic/ledare/layout/eda.py`).
+
+## The build
+
+[`klayout.BUILD.bazel`](klayout.BUILD.bazel) builds the release tarball with
+Bazel's own C++ rules. Nothing runs KLayout's `build.sh`, and no qmake or Qt is
+needed. It follows what `build.sh -without-qt -nopython` builds, limited to what
+`strmrun` links:
+
+| Part                                                       | State | Note                                                   |
+| ---------------------------------------------------------- | ----- | ------------------------------------------------------ |
+| Core libraries (`tl`, `gsi`, `db`, `pex`, `rdb`, `lib`)     | in    |                                                        |
+| Ruby, with the DRC and LVS engines                          | in    | Ruby from `@portable_ruby`, see below                  |
+| Stream formats: GDS2, OASIS, CIF, DXF, LEF/DEF, Magic, MALY, PCB | in |                                                     |
+| LStream format                                             | out   | needs its bundled Cap'n Proto                          |
+| Python                                                     | out   | the stub stands in; the pip `klayout` is separate      |
+| Qt: GUI, Qt bindings, `RBA::Application`                    | out   |                                                        |
+| curl, libpng, libgit2                                      | out   | HTTP streams, images, macro packages from git          |
+| expat, zlib                                                | in    | from their Bazel modules                               |
+
+Upstream builds each module as a shared library and loads the stream formats as
+plugins with `dlopen()`. Here everything is linked statically into one
+executable. Modules register their formats and scripting classes from static
+initializers, so every library is `alwayslink`. Three modules define their
+"force link" variable in a header without `static`, unlike the others, which
+only works with one shared library per module;
+[`force_link.patch`](force_link.patch) adds it.
+
+KLayout embeds the Ruby scripts of its DRC and LVS engines through Qt's
+resource system. Without Qt, `scripts/pyqrc.py` turns the `.qrc` files into C++,
+as klayout.pri does; here it runs as a `py_binary` on Bazel's Python.
+
+The compiler is the Clang pinned in `MODULE.bazel`, as for the rest of the
+repository.
+
+## Ruby
+
+Ruby comes from [bazel-contrib/portable-ruby](https://github.com/bazel-contrib/portable-ruby),
+the relocatable builds rules_ruby uses
+([`ruby.BUILD.bazel`](ruby.BUILD.bazel)). The release has no shared libruby,
+so `libruby-static.a` is linked in whole, and `strmrun` exports its symbols:
+Ruby's C extensions (`etc.so`, which GF180MCU's deck loads) resolve Ruby's API
+against the executable that loads them.
+
+The embedded Ruby looks for its standard library under an install prefix, and a
+Bazel build has none. The launcher points `RUBYLIB` at the copy in its runfiles
+and turns RubyGems off, so nothing installed on the host is loaded.
+
+## Differences from `klayout -b`
+
+Decks written for the GUI application can use `RBA::Application`, which only
+exists with Qt. GF180MCU's deck asks it for KLayout's version, to warn about
+parallel workers before 0.30.9;
+[`//tools/pdk:gf180mcu_klayout_drc.patch`](../pdk/gf180mcu_klayout_drc.patch)
+skips that check when there is no application. A stand-in `RBA::Application`
+would not work: the DRC engine takes one to mean it runs in the GUI.
+
+The deck's `workers` option forks Ruby processes, which works the same here.
+
+## Bumping the version
+
+1. Update the `klayout` archive in `MODULE.bazel` (URL, `strip_prefix` and
+   `sha256`) and `VERSION` in [`module.bzl`](module.bzl).
+2. Compare the `.pro` files of the modules built here with the previous
+   release: a new conditional source file belongs in an `exclude` list, a new
+   module in `klayout.BUILD.bazel`.
+3. Check that `force_link.patch` still applies, or that upstream fixed it.
+4. For a new Ruby, update `@portable_ruby` and `RUBY_VERSION_CODE` in
+   `module.bzl` (`MAJOR * 10000 + MINOR * 100 + TEENY` from `RbConfig`), and
+   the `lib/ruby/<version>` paths in `ruby.BUILD.bazel` and `defs.bzl`.

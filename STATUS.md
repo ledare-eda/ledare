@@ -44,7 +44,7 @@ Delete this file once you've read it.
 
 | Layer | Where | Notes |
 |---|---|---|
-| Tooling | `tools/`, `MODULE.bazel` | From finesse: rules_python + uv lock, upb protobuf, ty aspect, Ruff/Buildifier/Clippy/rustfmt, LLVM toolchain, ngspice 47 from source. Conda now only provides Magic and netgen. gf180mcuD added via ciel. |
+| Tooling | `tools/`, `MODULE.bazel` | From finesse: rules_python + uv lock, upb protobuf, ty aspect, Ruff/Buildifier/Clippy/rustfmt, LLVM toolchain, ngspice 47 from source. KLayout 0.30.12 from source (no Qt, with Ruby) runs the GF180 DRC deck in the layout tests. Conda now only provides Magic and netgen. gf180mcuD added via ciel. |
 | Protos | next to their code | `circuit/circuit.proto`, `units.proto`, `parameters.proto`, `pdk/pdk.proto`, `schematic/parser/drawing.proto`, `spec/spec_report.proto` |
 | Circuits | `ic/ledare/circuit/` | Canonical form, content hashes, validation |
 | ASCII parser | `ic/ledare/schematic/parser/` | Rust port of retone's parser with all 118 tests ported plus new ones; run as a subprocess |

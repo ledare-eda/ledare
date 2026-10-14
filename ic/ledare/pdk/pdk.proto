@@ -181,4 +181,25 @@ message Verification {
   // Relative to the PDK root.
   string magicrc = 1;
   string netgen_setup = 2;
+
+  // How layouts are checked against the design rules.
+  oneof drc {
+    MagicDrc magic_drc = 3;
+    KlayoutDrc klayout_drc = 4;
+  }
+}
+
+// DRC in Magic, with its setup from `magicrc`.
+message MagicDrc {
+  // The DRC style (rule deck) of the tech file, e.g. "drc(full)".
+  string style = 1;
+}
+
+// DRC with a KLayout rule deck, run by //tools/klayout. Ledare sets the deck's
+// `input`, `report`, `topcell` and `threads` variables.
+message KlayoutDrc {
+  // Relative to the PDK root.
+  string deck = 1;
+  // The deck's other variables (`-rd name=value` on KLayout's command line).
+  repeated Param variables = 2;
 }

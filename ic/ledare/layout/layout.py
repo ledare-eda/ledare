@@ -59,6 +59,11 @@ __all__ = [
 
 P = TypeVar("P", bound=Message)
 
+# The database unit of the GDS files Ledare writes, in meters, for every PDK.
+# glayout's PDKs write 5 nm, their manufacturing grid, but GF180MCU's KLayout
+# DRC deck requires 1 nm. Shapes stay on the PDK's grid either way.
+GDS_PRECISION = 1e-9
+
 
 class LayoutError(ValueError):
     """A layout generator did something its schematic or PDK doesn't allow."""

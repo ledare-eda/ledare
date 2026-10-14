@@ -11,7 +11,8 @@ message DrcReport {
   // The layout's top cell, which is named after the block's schematic module.
   string cell = 1;
   string pdk = 2;
-  // The DRC tool and rule deck, e.g. "magic drc(full)".
+  // The DRC tool and rule deck, e.g. "magic drc(full)" or
+  // "klayout gf180mcu.drc variant=D decks=all,-density".
   string deck = 3;
   // The number of violations; the layout passes if this is zero.
   int64 violations = 4;
