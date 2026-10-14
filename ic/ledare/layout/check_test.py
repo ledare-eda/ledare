@@ -5,6 +5,7 @@ Usage: check_test.py <pdk> <magic rlocation> <netgen rlocation>
 
 from __future__ import annotations
 
+import re
 import sys
 import tempfile
 import unittest
@@ -53,6 +54,53 @@ def _nfet_layout(block: Block, pdk: pdk_lib.Pdk) -> Component:
     for port, net in (("gate_W", "g"), ("drain_E", "d"), ("tie_S_top_met_S", "s")):
         layout.pin(mosfet.ports[port], net)
     return layout.finish()
+
+
+def _pair(pdk: pdk_lib.Pdk) -> Block:
+    netlist = Netlist()
+    core = pdk.device_class("core")
+    nmos = core.nmos(w=units.um(1), l=2 * core.min_length_nm, fingers=2)
+    for k in (1, 2):
+        netlist.add(f"M{k}", nmos, d=f"d{k}", g=f"g{k}", s="s", b="b")
+    return netlist.build(
+        "pair",
+        [inout("d1"), inout("d2"), inp("g1"), inp("g2"), inout("s"), ground("b")],
+    )
+
+
+def _pair_layout(block: Block, pdk: pdk_lib.Pdk) -> Component:
+    """The pair, with its sources joined by wires on both sides."""
+    layout = Layout(block, pdk)
+    pair = layout.top << layout.pair("M1", "M2")
+    layout.wires(
+        [[pair.ports["A_source_W"], pair.ports["B_source_W"]]],
+        mirror=[[pair.ports["B_source_E"], pair.ports["A_source_E"]]],
+    )
+    for port, net in (
+        ("A_drain_W", "d1"),
+        ("B_drain_E", "d2"),
+        ("A_gate_W", "g1"),
+        ("B_gate_E", "g2"),
+        ("A_source_E", "s"),
+        ("welltie_S_top_met_S", "b"),
+    ):
+        layout.pin(pair.ports[port], net)
+    return layout.finish()
+
+
+def _capacitances(spice: str) -> dict[frozenset[str], float]:
+    """The capacitances between nets in an extracted netlist, in fF."""
+    scale = {"": 1e15, "a": 1e-3, "f": 1.0, "p": 1e3}
+    capacitances: dict[frozenset[str], float] = {}
+    for line in spice.splitlines():
+        words = line.split()
+        if words and words[0].startswith("C"):
+            match = re.fullmatch(r"([0-9.eE+-]+)([afp]?)", words[3])
+            assert match, line
+            femtofarads = float(match[1]) * scale[match[2]]
+            nets = frozenset(words[1:3])
+            capacitances[nets] = capacitances.get(nets, 0.0) + femtofarads
+    return capacitances
 
 
 class CheckTest(unittest.TestCase):
@@ -141,6 +189,40 @@ class CheckTest(unittest.TestCase):
         layout = abs(result.scalar_i("VLAYOUT"))
         self.assertGreater(schematic, 1e-6)
         self.assertAlmostEqual(layout / schematic, 1, delta=0.02)
+
+    def test_pair_matches_and_is_symmetric(self) -> None:
+        """A pair's two transistors get the same parasitics."""
+        block = _pair(self.pdk)
+        gds = self.directory / "pair.gds"
+        _pair_layout(block, self.pdk).write_gds(gds)
+        cell, layout_netlist = eda.extract(
+            self.magic, self.pdk, gds, self.directory / "ext"
+        )
+        reference = self.directory / "pair_reference.spice"
+        reference.write_text(netlister.subcircuits(block.package, self.pdk.descriptor))
+        result = eda.lvs(
+            self.netgen,
+            self.pdk,
+            (layout_netlist, cell),
+            (reference, block.name),
+            self.directory / "lvs",
+        )
+        self.assertTrue(result.netlists_match, result.result)
+        self.assertTrue(result.properties_match)
+
+        spice = eda.extract_parasitics(
+            self.magic, self.pdk, gds, self.directory / "pex"
+        )
+        capacitances = _capacitances(spice.read_text())
+        mirror = {"d1": "d2", "d2": "d1", "g1": "g2", "g2": "g1"}
+        for nets, value in capacitances.items():
+            mirrored = frozenset(mirror.get(net, net) for net in nets)
+            other = capacitances.get(mirrored, 0.0)
+            self.assertAlmostEqual(
+                value, other, delta=0.01 + 0.01 * value, msg=f"{sorted(nets)}"
+            )
+        # The drains are loaded, so the comparison means something.
+        self.assertGreater(capacitances.get(frozenset({"d1", "b"}), 0.0), 0.1)
 
     def test_lvs_matches_the_schematic(self) -> None:
         result = self._lvs(self._reference(self.block))

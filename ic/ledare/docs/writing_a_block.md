@@ -158,6 +158,14 @@ def inverter_layout(p: InverterParams, layout: Layout) -> None:
 * `layout.mosfet(name)` is the schematic's device `name`, with its size; extra
   arguments go to glayout's `nmos`/`pmos` (e.g. `with_dummy=True`), but sizes
   can't. Devices come with a bulk tie ring.
+* `layout.pair(a, b)` is two schematic devices of the same size, matched:
+  interdigitated in one row, with B's columns turned half a turn so that both
+  get the same parasitics. Each device's source, drain and gate are wires
+  across the row, with ports at both ends (`A_drain_W`, `B_gate_E`, ...).
+* `layout.wires(nets, mirror=...)` joins the ports of each net (all facing
+  west, or all east) with a vertical wire beside the rows, placing the wires
+  as close to the rows as they fit. For a symmetric block, give the other
+  side's nets as `mirror`; see `ic/blocks/strongarm/strongarm_layout.py`.
 * `layout.pin(port, net)` marks a schematic port at a glayout port (the edge of
   a metal shape). Every schematic port needs a pin.
 * `layout.glayout` is glayout's PDK, for routing functions and design rules.
@@ -192,7 +200,9 @@ it also creates, per PDK, the layout (`:inverter_sky130A_layout`, which
 builds `inverter_sky130A.gds`) and its DRC and LVS tests
 (`:inverter_sky130A_drc`, `:inverter_sky130A_lvs`), the netlist extracted
 from the layout (`:inverter_sky130A_extraction`) and the spec test with that
-netlist as the block under test (`:inverter_sky130A_postlayout`).
+netlist as the block under test (`:inverter_sky130A_postlayout`). If a block
+is known to fail its spec post-layout on a PDK, `known_postlayout_failures`
+tags that test manual and records why (see `ic/blocks/strongarm`).
 
 ## Running
 

@@ -7,4 +7,8 @@ input { w { um: 8 } l { um: 0.5 } fingers: 4 }
 tail { w { um: 2 } l { um: 0.28 } }
 latch_n { w { um: 1 } l { um: 0.28 } }
 latch_p { w { um: 2 } l { um: 0.28 } }
-reset { w { um: 0.5 } l { um: 0.28 } }
+# 0.5 um wide reset switches did not fully reset the outputs and internal nodes
+# in half a clock period with the layout's wiring capacitance, so a decision
+# depended on the one before (post-layout, at 125 C and a common mode of 0.8
+# vdd).
+reset { w { um: 1 } l { um: 0.28 } }

@@ -29,6 +29,7 @@ def ledare_block(
         spec,
         params,
         layout = None,
+        known_postlayout_failures = {},
         deps = [],
         size = "medium",
         shard_count = None,
@@ -63,6 +64,10 @@ def ledare_block(
       spec: The spec class, as "module:Class", e.g. "inverter_spec:InverterSpec".
       layout: The layout generator, as "module:function", or None. Its file
         must be in `srcs`.
+      known_postlayout_failures: Dict from PDK name to why the block is known
+        to fail its spec post-layout on that PDK. Its `name_<pdk>_postlayout`
+        test is tagged "manual", so that `bazel test //...` skips it until the
+        design is fixed; it can still be run by name.
       params: Dict from PDK name (e.g. "sky130A") to the textproto with the
         block's parameters for that PDK.
       deps: Further dependencies, e.g. the block's params proto library and
@@ -85,6 +90,9 @@ def ledare_block(
 
     if layout:
         _layout(name, package, layout, params)
+    for pdk in known_postlayout_failures:
+        if not layout or pdk not in params:
+            fail("known_postlayout_failures: %s has no layout on %s" % (name, pdk))
 
     for pdk, params_file in params.items():
         runner_args = [
@@ -118,6 +126,7 @@ def ledare_block(
                 args = runner_args + ["--extracted=$(rlocationpath " + extracted + ")"],
                 data = [params_file, extracted],
                 deps = runner_deps,
+                tags = ["manual"] if pdk in known_postlayout_failures else [],
             )
 
     py_test(

@@ -3,10 +3,11 @@
 A layout generator is declared with `@layout(schematic=...)` and lays out the
 block that schematic generator builds. It gets the block's parameters and a
 `Layout`, which holds the schematic the layout must match. `Layout.mosfet`
-builds a glayout transistor with the exact size of a schematic device, so sizes
-are never repeated in layout code; the generator places devices, routes them
-with glayout's routing functions (re-exported here) and marks the block's ports
-with `Layout.pin`. LVS then checks the connections.
+builds a glayout transistor with the exact size of a schematic device, and
+`Layout.pair` two matched ones, so sizes are never repeated in layout code; the
+generator places devices, routes them with `Layout.wires` or glayout's routing
+functions (re-exported here) and marks the block's ports with `Layout.pin`.
+LVS then checks the connections.
 
 This module is the only one that imports glayout and gdsfactory, so the layout
 backend can change without changing block code.
@@ -16,7 +17,8 @@ from __future__ import annotations
 
 import math
 import os
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass
 from typing import Any, Generic, TypeVar
 
 import numpy as np
@@ -37,6 +39,9 @@ from gdsfactory.components import rectangle
 from gdsfactory.port import Port
 from glayout import L_route, c_route, nmos, pmos, straight_route
 from glayout.pdk.mappedpdk import MappedPDK
+from glayout.primitives.fet import multiplier
+from glayout.primitives.guardring import tapring
+from glayout.primitives.via_gen import via_stack
 from glayout.util.comp_utils import evaluate_bbox
 
 __all__ = [
@@ -76,6 +81,127 @@ def _um(nm: int) -> float:
     return nm / 1000
 
 
+def _level(metal: str) -> int:
+    return int(metal.removeprefix("met"))
+
+
+@dataclass(frozen=True)
+class _Rect:
+    """A rectangle on a glayout layer."""
+
+    metal: str
+    left: float
+    bottom: float
+    right: float
+    top: float
+
+
+def _symmetric_pair(
+    g: MappedPDK, polarity: str, width: float, length: float, fingers: int, columns: int
+) -> Component:
+    """Two transistors in a row of 2 * `columns` columns ABAB..., each of
+    `fingers` fingers; B's columns are A's turned half a turn about the row's
+    centre, which is the origin. See `Layout.pair`."""
+    sdlayer = "n+s/d" if polarity == "nfet" else "p+s/d"
+    spacing = g.util_max_metal_seperation()
+
+    def column(gate_extension: float) -> Component:
+        """One column of A: its transistor, with its source and drain wires
+        above it and its gate wire below."""
+        return multiplier(
+            g,
+            sdlayer,
+            width=width,
+            length=length,
+            fingers=fingers,
+            dummy=False,
+            gate_route_extension=gate_extension,
+        )
+
+    def x(port: Port) -> float:
+        return float(np.asarray(port.center, dtype=float)[0])
+
+    def y(port: Port) -> float:
+        return float(np.asarray(port.center, dtype=float)[1])
+
+    # A's gate wire must clear B's source and drain wires below the row, which
+    # are A's turned about the centre of the diffusion.
+    probe = column(0)
+    centre_x = (x(probe.ports["diff_E"]) + x(probe.ports["diff_W"])) / 2
+    centre_y = (y(probe.ports["diff_N"]) + y(probe.ports["diff_S"])) / 2
+    highest = max(y(probe.ports["source_N"]), y(probe.ports["drain_N"]))
+    extension = max(0.0, y(probe.ports["gate_N"]) - (2 * centre_y - highest - spacing))
+    unit = column(g.snap_to_2xgrid(extension))
+    pitch = g.snap_to_2xgrid(
+        evaluate_bbox(unit)[0] + g.get_grule("active_diff")["min_separation"]
+    )
+    pair = Component()
+    count = 2 * columns
+    # Column centres, from the left.
+    centres = [(index - (count - 1) / 2) * pitch for index in range(count)]
+    for index, centre in enumerate(centres):
+        ref = pair << unit
+        if index % 2:
+            ref.rotate(180, center=(centre_x, centre_y))
+        ref.move((centre - centre_x, -centre_y))
+
+    def box(layer: tuple[int, int], x0: float, y0: float, x1: float, y1: float) -> None:
+        pair.add_polygon([(x0, y0), (x1, y0), (x1, y1), (x0, y1)], layer=layer)
+
+    # Each terminal's wire across the row, from the first column's end of it
+    # to the last's: A's as drawn, B's turned.
+    for name, side in (("A", 1), ("B", -1)):
+        for terminal in ("source", "drain", "gate"):
+            east, west = unit.ports[f"{terminal}_E"], unit.ports[f"{terminal}_W"]
+            half_length = (x(east) - x(west)) / 2
+            half_height = float(east.width or 0) / 2
+            wire_y = side * (y(east) - centre_y)
+            x0, x1 = centres[0] - half_length, centres[-1] + half_length
+            box(east.layer, x0, wire_y - half_height, x1, wire_y + half_height)
+            for suffix, port_x, orientation in (("W", x0, 180), ("E", x1, 0)):
+                pair.add_port(
+                    name=f"{name}_{terminal}_{suffix}",
+                    center=(port_x, wire_y),
+                    width=2 * half_height,
+                    orientation=orientation,
+                    layer=east.layer,
+                )
+    # One implant region over all columns.
+    doped_half = (x(unit.ports["plusdoped_E"]) - x(unit.ports["plusdoped_W"])) / 2
+    doped_top = max(
+        y(unit.ports["plusdoped_N"]) - centre_y, centre_y - y(unit.ports["plusdoped_S"])
+    )
+    box(
+        g.get_glayer(sdlayer),
+        centres[0] - doped_half,
+        -doped_top,
+        centres[-1] + doped_half,
+        doped_top,
+    )
+    # The bulk tie ring and well, as glayout's own interdigitated pairs have.
+    separation = (
+        max(spacing, g.get_grule("active_diff", "active_tap")["min_separation"])
+        + g.get_grule(sdlayer, "active_tap")["min_enclosure"]
+    )
+    ring = pair << tapring(
+        g,
+        enclosed_rectangle=(
+            g.snap_to_2xgrid(2 * (separation + pair.xmax)),
+            g.snap_to_2xgrid(2 * (separation + pair.ymax)),
+        ),
+        sdlayer="p+s/d" if polarity == "nfet" else "n+s/d",
+        horizontal_glayer="met2",
+        vertical_glayer="met1",
+    )
+    pair.add_ports(ring.get_ports_list(), prefix="welltie_")
+    well = "pwell" if polarity == "nfet" else "nwell"
+    pair.add_padding(
+        layers=(g.get_glayer(well),),
+        default=g.get_grule(well, "active_tap")["min_enclosure"],
+    )
+    return pair
+
+
 class Layout:
     """A block's layout while its generator builds it.
 
@@ -104,22 +230,12 @@ class Layout:
         `with_dummy`; the size comes from the schematic. By default the device
         has a bulk tie ring and no dummies, deep n-well or substrate tap.
         """
-        device = self.device(name)
-        if device.WhichOneof("kind") != "mosfet":
-            raise LayoutError(f"{name} is not a MOSFET")
-        m = device.mosfet
         sizing = {"width", "length", "fingers", "multipliers", "pdk"} & options.keys()
         if sizing:
             raise LayoutError(
                 f"{name}: {', '.join(sorted(sizing))} come from the schematic"
             )
-        polarity = "nfet" if m.polarity == circuit_pb2.NMOS else "pfet"
-        model = self.glayout.models[polarity]
-        if m.cell != model:
-            raise LayoutError(
-                f"{name} is a {m.cell}, but glayout only makes {model} "
-                f"{polarity}s on {self.pdk.name}"
-            )
+        m, polarity = self._mosfet(name)
         arguments: dict[str, Any] = {
             "with_tie": True,
             "with_dummy": False,
@@ -137,6 +253,271 @@ class Layout:
             multipliers=m.multiplier,
             **arguments,
         )
+
+    def _mosfet(self, name: str) -> tuple[circuit_pb2.Mosfet, str]:
+        """Schematic MOSFET `name` and its glayout polarity, "nfet" or "pfet"."""
+        device = self.device(name)
+        if device.WhichOneof("kind") != "mosfet":
+            raise LayoutError(f"{name} is not a MOSFET")
+        m = device.mosfet
+        polarity = "nfet" if m.polarity == circuit_pb2.NMOS else "pfet"
+        model = self.glayout.models[polarity]
+        if m.cell != model:
+            raise LayoutError(
+                f"{name} is a {m.cell}, but glayout only makes {model} "
+                f"{polarity}s on {self.pdk.name}"
+            )
+        return m, polarity
+
+    def pair(self, a: str, b: str, columns: int | None = None) -> Component:
+        """Schematic MOSFETs `a` and `b`, of the same size, interdigitated in
+        one row for matching: ABAB... with `columns` columns of each.
+
+        `columns` must divide the devices' fingers; by default each column is
+        one finger. The B columns are the A columns turned half a turn, so the
+        pair is symmetric about its centre: A's sources, drains and gates are
+        joined by horizontal wires above the transistors, B's by the same
+        wires below, and the two devices get the same parasitics. The wires'
+        ends are ports named `A_source_W`, `B_gate_E` and so on, A being `a`.
+        The row has a bulk tie ring and well, with ports such as
+        `welltie_N_top_met_N`, and no dummies.
+        """
+        (ma, polarity), (mb, _) = self._mosfet(a), self._mosfet(b)
+        size = (ma.cell, ma.finger_width_nm, ma.length_nm, ma.fingers, ma.multiplier)
+        if size != (
+            mb.cell,
+            mb.finger_width_nm,
+            mb.length_nm,
+            mb.fingers,
+            mb.multiplier,
+        ):
+            raise LayoutError(f"{a} and {b} differ in size, so they can't be a pair")
+        if ma.multiplier != 1:
+            raise LayoutError(f"{a}: a pair can't have multipliers")
+        columns = columns or ma.fingers
+        if ma.fingers % columns:
+            raise LayoutError(
+                f"{a} has {ma.fingers} fingers, which {columns} columns can't divide"
+            )
+        return _symmetric_pair(
+            self.glayout,
+            polarity,
+            width=_um(ma.finger_width_nm),
+            length=_um(ma.length_nm),
+            fingers=ma.fingers // columns,
+            columns=columns,
+        )
+
+    def wires(
+        self,
+        nets: Sequence[Sequence[Port]],
+        mirror: Sequence[Sequence[Port]] | None = None,
+        layer: str = "met3",
+    ) -> None:
+        """Joins the ports of each net with a vertical wire on metal `layer`.
+
+        The ports must all face west, or all east, and be on lower metals.
+        Each net's vertical wire runs beside the references whose ports it
+        joins (such as rows of transistors), over their full height, and as
+        close to them as it can: it keeps `wire_pitch` from the wires of
+        earlier nets beside it, which are nearer. It may pass other
+        references, over which `layer` must be free. A straight wire on the
+        port's metal runs from each port to the vertical wire, where a via
+        joins them. Where a wire to an outer track passes a via, the via moves
+        along its track away from the wire.
+
+        `mirror`, if given, are nets on the other side, each the mirror image
+        of the net in `nets` at the same index: their wires are at the same
+        distance from x = 0.
+        """
+        g = self.glayout
+        pitch = self.wire_pitch(layer)
+        groups = [nets] if mirror is None else [nets, mirror]
+        if mirror is not None and len(mirror) != len(nets):
+            raise LayoutError("each net needs one mirror image")
+        sides = []
+        for group in groups:
+            orientations = {
+                None
+                if port.orientation is None
+                else round(float(port.orientation)) % 360
+                for ports in group
+                for port in ports
+            }
+            if orientations not in ({0}, {180}):
+                raise LayoutError("the ports of wires must all face east or all west")
+            sides.append(1 if orientations == {0} else -1)
+        if len(set(sides)) != len(sides):
+            raise LayoutError("mirrored nets must be on the other side")
+        boxes = [np.asarray(ref.bbox, dtype=float) for ref in self.top.references]
+
+        def holders(port: Port) -> list[np.ndarray]:
+            """The bounding boxes of the references that hold `port`, from
+            the smallest."""
+            x, y = np.asarray(port.center, dtype=float)
+            return sorted(
+                (
+                    box
+                    for box in boxes
+                    if box[0][0] <= x <= box[1][0] and box[0][1] <= y <= box[1][1]
+                ),
+                key=lambda box: float(np.prod(box[1] - box[0])),
+            )
+
+        def bound(ports: Sequence[Port], side: int) -> float:
+            """How far from x = 0, on `side`, `ports` and the references
+            that hold them reach."""
+            return max(
+                side * float(edge)
+                for port in ports
+                for edge in [np.asarray(port.center, dtype=float)[0]]
+                + [box[1][0] if side > 0 else box[0][0] for box in holders(port)]
+            )
+
+        def span(ports: Sequence[Port]) -> tuple[float, float]:
+            """The vertical wire's extent: the full height of the smallest
+            references that hold the ports, such as rows of transistors, so
+            that a net and its mirror image pass the same wires even if the
+            ports are at different heights in them."""
+            ys = [
+                float(y)
+                for port in ports
+                for y in [np.asarray(port.center, dtype=float)[1]]
+                + [edge for box in holders(port)[:1] for edge in (box[0][1], box[1][1])]
+            ]
+            return min(ys), max(ys)
+
+        # Each net's distance from x = 0, and its spans on each side.
+        placed: list[tuple[float, list[tuple[float, float]]]] = []
+        for index in range(len(nets)):
+            members = [group[index] for group in groups]
+            if any(len(member) < 2 for member in members):
+                raise LayoutError("a wire joins two or more ports")
+            spans = [span(member) for member in members]
+            offset = max(bound(m, side) for m, side in zip(members, sides)) + pitch / 2
+            while True:
+                beside = [
+                    distance
+                    for distance, other_spans in placed
+                    if abs(distance - offset) < pitch - 1e-9
+                    and any(
+                        o_bottom - pitch < top and o_top + pitch > bottom
+                        for (bottom, top), (o_bottom, o_top) in zip(spans, other_spans)
+                    )
+                ]
+                if not beside:
+                    break
+                offset = max(beside) + pitch
+            placed.append((g.snap_to_2xgrid(offset), spans))
+        for index, (group, side) in enumerate(zip(groups, sides)):
+            self._wires(
+                group,
+                [(side * distance, spans[index]) for distance, spans in placed],
+                layer,
+            )
+
+    def _wires(
+        self,
+        nets: Sequence[Sequence[Port]],
+        tracks: Sequence[tuple[float, tuple[float, float]]],
+        layer: str,
+    ) -> None:
+        """Joins each net's ports with a vertical wire on its track: an x and
+        a y extent that the wire covers at least."""
+        g = self.glayout
+        width = self.wire_pitch(layer) - g.util_max_metal_seperation()
+        # The straight wires from the ports to the tracks, by net.
+        stubs: list[tuple[int, _Rect]] = []
+        for net, ((x, _), ports) in enumerate(zip(tracks, nets)):
+            for port in ports:
+                metal = g.layer_to_glayer(port.layer)
+                if not metal.startswith("met") or _level(metal) >= _level(layer):
+                    raise LayoutError(
+                        f"port {port.name} is on {metal}, not below {layer}"
+                    )
+                if port.width is None:
+                    raise LayoutError(f"port {port.name} has no width")
+                port_x, port_y = (
+                    float(v) for v in np.asarray(port.center, dtype=float)
+                )
+                half = float(port.width) / 2
+                stub = _Rect(
+                    metal, min(x, port_x), port_y - half, max(x, port_x), port_y + half
+                )
+                stubs.append((net, stub))
+        # A via where each stub meets its track, moved along the track away
+        # from other nets' stubs that pass it.
+        shapes = list(stubs)
+        via_ys: list[list[float]] = [[] for _ in nets]
+        for net, stub in stubs:
+            x, y = tracks[net][0], (stub.bottom + stub.top) / 2
+            pad = max(evaluate_bbox(via_stack(g, stub.metal, layer))) / 2
+            spacing = g.get_grule(stub.metal)["min_separation"]
+            passing = [
+                other
+                for other_net, other in shapes
+                if other_net != net
+                and other.metal == stub.metal
+                and other.left < x + pad + spacing
+                and other.right > x - pad - spacing
+            ]
+
+            def clashes(other: _Rect, at: float) -> bool:
+                return (
+                    other.bottom - spacing < at + pad and other.top + spacing > at - pad
+                )
+
+            moved = y
+            for other in passing:
+                if clashes(other, moved):
+                    moved = (
+                        other.bottom - spacing - pad
+                        if other.bottom >= y
+                        else other.top + spacing + pad
+                    )
+            if any(clashes(other, moved) for other in passing):
+                raise LayoutError(f"no room for a via at x={x:g}, y={y:g}")
+            via = self.top << via_stack(g, stub.metal, layer)
+            via.move((x, moved))
+            # The via's pad, stretched to the stub if the via moved.
+            pad_rect = _Rect(
+                stub.metal,
+                x - pad,
+                min(moved - pad, stub.bottom),
+                x + pad,
+                max(moved + pad, stub.top),
+            )
+            self._add(pad_rect)
+            shapes.append((net, pad_rect))
+            via_ys[net].append(moved)
+        for _, stub in stubs:
+            self._add(stub)
+        for (x, (low, high)), ys in zip(tracks, via_ys):
+            self._add(
+                _Rect(
+                    layer,
+                    x - width / 2,
+                    min(min(ys) - width / 2, low),
+                    x + width / 2,
+                    max(max(ys) + width / 2, high),
+                )
+            )
+
+    def _add(self, rect: _Rect) -> None:
+        self.top.add_polygon(
+            [
+                (rect.left, rect.bottom),
+                (rect.right, rect.bottom),
+                (rect.right, rect.top),
+                (rect.left, rect.top),
+            ],
+            layer=self.glayout.get_glayer(rect.metal),
+        )
+
+    def wire_pitch(self, layer: str = "met3") -> float:
+        """The distance between the vertical wires of `wires` on `layer`."""
+        via = via_stack(self.glayout, "met1", layer)
+        return max(evaluate_bbox(via)) + self.glayout.util_max_metal_seperation()
 
     def pin(self, port: Port, net: str) -> None:
         """Marks schematic port `net` at `port`, the edge of a metal shape.

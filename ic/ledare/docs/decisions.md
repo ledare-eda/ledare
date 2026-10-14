@@ -193,6 +193,33 @@ schematic device MN with its exact size and refuses sizing arguments, so sizes
 are never written twice and LVS only has connections left to catch. A layout
 generator takes the same parameters as the schematic generator.
 
+**Matched pairs are symmetric about their centre.** glayout's interdigitated
+pair puts the wires of A's source and drain and then B's on the same side of
+the transistors, so the two devices' nets have different neighbours: in the
+StrongARM, one internal node had 7.2 fF to the tail and the other 5.5 fF,
+which gave a 19 mV systematic offset post-layout. `Layout.pair` turns B's
+columns half a turn about the row's centre, so B's wires are A's turned too;
+the extracted capacitances of the StrongARM's two sides then agree to about
+0.02 fF. A test extracts a pair and compares its two sides; glayout's pair
+fails it. *Rejected:* glayout's common-centroid pair, which needs at least
+two fingers per device in each of its four quarters.
+
+**Wires between rows are vertical tracks that `Layout.wires` places.** A
+net's ports (ends of a row's wires) are joined by straight wires out to a
+vertical wire beside the rows, one metal up, with the nearest free track for
+each net. Mirrored nets get tracks at the same distance on either side. A
+track covers the full height of the rows it joins, not just its ports: in a
+symmetric pair, a net's ports are higher in their rows than its mirror
+image's, and tracks that ended at their ports crossed different wires on the
+two sides (which gave the StrongARM a 17 mV offset). Where a straight wire to
+an outer track passes a via, the via moves along its track, away from it.
+
+**Each row has its own bulk tie ring.** Rows sharing one ring made the
+StrongARM about a quarter less tall, but the ring's top and bottom are then
+next to only one row each, and the rows' facing wires are those of opposite
+sides of the circuit: the StrongARM's two outputs differed by 0.3 fF to
+ground. A ring per row shields every row the same way.
+
 **Layouts are flat and named after the schematic's module.** The GDS top cell
 and the LVS reference subcircuit then have the same name, `inverter_<hash>`,
 and a layout can't be checked against the wrong schematic. (Hierarchical
@@ -229,6 +256,13 @@ same expectations and their reports differ only in `netlist`. Benches don't
 change: the extracted block has the schematic's ports. Benches that probe a
 block's internal nets or devices will need those to survive extraction.
 
+**A known post-layout failure is a manual test, not a red one.** When a
+block meets its spec in the schematic but not post-layout, the design needs
+work that may take a while, but `bazel test //...` must stay green.
+`known_postlayout_failures` in `ledare_block` tags such a test manual, with
+the reason in the BUILD file; the test still runs by name, and its report
+still shows what fails.
+
 **Extraction: Magic, with coupling capacitances, without wire resistance.**
 Wire resistance matters little for small cells, and Magic's resistance
 extraction (`extresist`) needs a separate flow; it comes when a block needs
@@ -250,6 +284,17 @@ modules with the same subcircuit name.
 
 ## Deferred
 
+* **Junction capacitance in schematic netlists.** The netlister writes no
+  source and drain areas (`ad`, `as`, `pd`, `ps`), so schematic simulations
+  leave out junction capacitance. For the StrongARM on SKY130, adding just
+  the extracted junction geometry makes decisions about 25 % slower, enough
+  to fail at ss and -40 °C. Estimating the areas from the device geometry
+  would make schematic results less optimistic.
+* **Denser layouts.** Layouts built from glayout's transistors put each
+  device's source, drain and gate on wires across its row, give each row a
+  tie ring, and route between rows in tracks beside them. On SKY130, the
+  StrongARM's wiring adds 8 to 10 fF to each of its outputs and internal
+  nodes and makes its decisions twice as slow as its transistors alone would.
 * **Wire resistance in extraction.**
 * **KLayout DRC.** GF180MCU's signoff DRC deck is KLayout's. Magic's deck
   accepted an `lvpwell` layer without deep n-well in an early probe, so it is

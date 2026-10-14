@@ -10,7 +10,7 @@ parameters for (currently sky130A and gf180mcuD for all of them).
 | [current_mirror](current_mirror) | Monte Carlo statistics in a spec |
 | [rc_lowpass](rc_lowpass) | PDK resistors and capacitors; AC analysis |
 | [voltage_divider](voltage_divider) | A generator written as code instead of a drawing |
-| [strongarm](strongarm) | A clocked comparator: transient sequences, offset over Monte Carlo |
+| [strongarm](strongarm) | A clocked comparator: transient sequences, offset over Monte Carlo; a symmetric layout with matched pairs |
 
 [docs/writing_a_block.md](../ledare/docs/writing_a_block.md) walks through a
 block's files.

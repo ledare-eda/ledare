@@ -2,11 +2,20 @@ from __future__ import annotations
 
 import unittest
 
+import numpy as np
+
 from ic.ledare import units
-from ic.ledare.layout.layout import Layout, LayoutError, layout
+from ic.ledare.layout.layout import Layout, LayoutError, Port, layout
 from ic.ledare.parameters_pb2 import NoParameters
 from ic.ledare.pdk import pdk as pdk_lib
-from ic.ledare.schematic.schematic import Block, Generator, Netlist, ground, inout, inp
+from ic.ledare.schematic.schematic import (
+    Block,
+    Generator,
+    Netlist,
+    ground,
+    inout,
+    inp,
+)
 
 
 def _nfet_block(pdk: pdk_lib.Pdk) -> Block:
@@ -32,6 +41,28 @@ def _nfet_block(pdk: pdk_lib.Pdk) -> Block:
 
 def _nfet(params: NoParameters, pdk: pdk_lib.Pdk) -> Block:
     return _nfet_block(pdk)
+
+
+def _pair_block(pdk: pdk_lib.Pdk, width_um: float = 1) -> Block:
+    netlist = Netlist()
+    core = pdk.device_class("core")
+    for name, width in (("M1", 1.0), ("M2", width_um)):
+        netlist.add(
+            name,
+            core.nmos(w=units.um(width), l=units.um(0.5), fingers=2),
+            d=f"d{name[1]}",
+            g=f"g{name[1]}",
+            s="s",
+            b="s",
+        )
+    return netlist.build(
+        "pair", [inout("d1"), inout("d2"), inp("g1"), inp("g2"), ground("s")]
+    )
+
+
+def _center(port: Port) -> tuple[float, float]:
+    x, y = np.asarray(port.center, dtype=float)
+    return round(float(x), 6), round(float(y), 6)
 
 
 nfet = Generator("nfet", NoParameters, _nfet)
@@ -72,6 +103,59 @@ class LayoutTest(unittest.TestCase):
         poly = next(p for name, p in mosfet.ports.items() if "col0_gate_W" in name)
         with self.assertRaisesRegex(LayoutError, "not a metal"):
             self.layout.pin(poly, "g")
+
+    def test_pair_is_symmetric_about_its_centre(self) -> None:
+        pair = Layout(_pair_block(self.pdk), self.pdk).pair("M1", "M2")
+        for terminal in ("source", "drain", "gate"):
+            ax, ay = _center(pair.ports[f"A_{terminal}_W"])
+            bx, by = _center(pair.ports[f"B_{terminal}_E"])
+            self.assertEqual((ax, ay), (-bx, -by), terminal)
+        # Each device's wires are on its own side.
+        self.assertGreater(_center(pair.ports["A_drain_W"])[1], 0)
+
+    def test_pair_must_have_one_size(self) -> None:
+        layout = Layout(_pair_block(self.pdk, width_um=2), self.pdk)
+        with self.assertRaisesRegex(LayoutError, "M1 and M2 differ in size"):
+            layout.pair("M1", "M2")
+
+    def test_pair_columns_must_divide_the_fingers(self) -> None:
+        layout = Layout(_pair_block(self.pdk), self.pdk)
+        with self.assertRaisesRegex(LayoutError, "which 3 columns can't divide"):
+            layout.pair("M1", "M2", columns=3)
+
+    def test_wires_join_ports_facing_one_way(self) -> None:
+        layout = Layout(_pair_block(self.pdk), self.pdk)
+        pair = layout.top << layout.pair("M1", "M2")
+        with self.assertRaisesRegex(LayoutError, "all face east or all west"):
+            layout.wires([[pair.ports["A_drain_W"], pair.ports["A_drain_E"]]])
+        with self.assertRaisesRegex(LayoutError, "two or more ports"):
+            layout.wires([[pair.ports["A_drain_W"]]])
+        with self.assertRaisesRegex(LayoutError, "not below met2"):
+            layout.wires(
+                [[pair.ports["A_drain_W"], pair.ports["B_drain_W"]]], layer="met2"
+            )
+
+    def test_wires_keep_nets_apart(self) -> None:
+        layout = Layout(_pair_block(self.pdk), self.pdk)
+        pair = layout.top << layout.pair("M1", "M2")
+        before = {ref.name for ref in layout.top.references}
+        layout.wires(
+            [
+                [pair.ports["A_source_W"], pair.ports["B_source_W"]],
+                [pair.ports["A_drain_W"], pair.ports["A_gate_W"]],
+            ],
+            mirror=[
+                [pair.ports["B_source_E"], pair.ports["A_source_E"]],
+                [pair.ports["B_drain_E"], pair.ports["B_gate_E"]],
+            ],
+        )
+        # A via where each wire meets its track.
+        vias = [ref for ref in layout.top.references if ref.name not in before]
+        xs = sorted({round(float(np.asarray(ref.center)[0]), 6) for ref in vias})
+        self.assertEqual(len(xs), 4)
+        # Two tracks a side, mirrored, a pitch apart.
+        self.assertEqual(xs[:2], sorted(-x for x in xs[2:]))
+        self.assertAlmostEqual(xs[1] - xs[0], layout.wire_pitch())
 
     def test_every_port_needs_a_pin(self) -> None:
         mosfet = self.layout.top << self.layout.mosfet("M1")
