@@ -19,10 +19,10 @@ from python.runfiles import runfiles
 from ic.ledare import units
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout import eda, extracted
-from ic.ledare.layout.layout import Component, Layout, straight_route
+from ic.ledare.layout.layout import Component, Layout, c_route, straight_route
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.schematic import parts
-from ic.ledare.schematic.schematic import Block, Netlist, ground, inout, inp
+from ic.ledare.schematic.schematic import Block, Netlist, ground, inout, inp, out
 from ic.ledare.sim import netlister
 from ic.ledare.spec.conditions import nominal
 
@@ -129,8 +129,9 @@ def _transistors_layout(block: Block, pdk: pdk_lib.Pdk) -> Component:
 
 def _net(node: str) -> str:
     """The net of a node of an extracted netlist: Magic names the nodes of a
-    net's resistor network after it, e.g. `d1.n3`."""
-    return node.split(".")[0]
+    net's resistor network after it, e.g. `d1.n3`, and the net itself, if it
+    has no label, e.g. `a_15_n84#`."""
+    return node.split(".")[0].rstrip("#")
 
 
 def _junctions(spice: str) -> dict[str, tuple[float, float]]:
@@ -310,11 +311,10 @@ class CheckTest(unittest.TestCase):
         # units would be off by orders of magnitude.
         self.assertAlmostEqual(layout / schematic, 1, delta=0.1)
 
-    def _drain_wire_resistance(self, length: float) -> float:
-        """The resistance from the drain pin to the nearest of the
-        transistor's drain terminals, with `length` um of minimum-width wire
-        between them."""
-        layout = Layout(self.block, self.pdk)
+    def _drain_wire(self, block: Block, length: float) -> Path:
+        """A layout of `block`'s transistor M1, with `length` um of
+        minimum-width wire from its drain to pin `d`. Returns the GDS file."""
+        layout = Layout(block, self.pdk)
         g = layout.glayout
         mosfet = layout.top << layout.mosfet("M1")
         layout.top << straight_route(
@@ -336,8 +336,15 @@ class CheckTest(unittest.TestCase):
             (mosfet.ports["tie_S_top_met_S"], "s"),
         ):
             layout.pin(port, net)
-        gds = self.directory / f"wire_{length}.gds"
+        gds = self.directory / f"{block.name}_{length}.gds"
         layout.finish().write_gds(gds)
+        return gds
+
+    def _drain_wire_resistance(self, length: float) -> float:
+        """The resistance from the drain pin to the nearest of the
+        transistor's drain terminals, with `length` um of minimum-width wire
+        between them."""
+        gds = self._drain_wire(self.block, length)
         spice = eda.extract_parasitics(
             self.magic, self.pdk, gds, self.directory / f"pex_{length}"
         )
@@ -361,6 +368,79 @@ class CheckTest(unittest.TestCase):
         self.assertGreater(wire_ohms, 10)
         added = self._drain_wire_resistance(length) - self._drain_wire_resistance(0)
         self.assertAlmostEqual(added, wire_ohms, delta=0.05 * wire_ohms)
+
+    def _capacitance_only(self, gds: Path, workdir: Path) -> str:
+        """The netlist of `gds` extracted with capacitances but without
+        resistance."""
+        netlist = workdir / "extracted.spice"
+        script = (
+            eda._load_top_cell(gds)
+            + f"""
+extract do capacitance
+extract do coupling
+extract all
+ext2spice format ngspice
+ext2spice scale off
+ext2spice subcircuit top on
+ext2spice cthresh 0
+ext2spice -o {netlist}
+"""
+        )
+        eda.run_magic(self.magic, self.pdk, script, workdir)
+        return netlist.read_text()
+
+    def test_extraction_keeps_every_nets_capacitance(self) -> None:
+        """With resistance, every net has the capacitances it has without:
+        one without a label (x, from M1's drain to M2's gate), whose resistor
+        network replaces it, and those with one."""
+        netlist = Netlist()
+        core = self.pdk.device_class("core")
+        # On GF180MCU, Magic leaves x without a network with 1 um wide
+        # transistors.
+        nmos = core.nmos(w=units.um(4), l=2 * core.min_length_nm)
+        netlist.add("M1", nmos, d="x", g="g", s="s", b="s")
+        netlist.add("M2", nmos, d="y", g="x", s="s", b="s")
+        block = netlist.build("chain", [inp("g"), out("y"), ground("s")])
+        layout = Layout(block, self.pdk)
+        g = layout.glayout
+        m1 = layout.top << layout.mosfet("M1")
+        m2 = layout.top << layout.mosfet("M2")
+        drain_y = float(np.asarray(m1.ports["drain_E"].center, dtype=float)[1])
+        gate_y = float(np.asarray(m2.ports["gate_W"].center, dtype=float)[1])
+        m2.move(
+            (
+                g.snap_to_2xgrid(m1.xmax - m2.xmin + 2.0),
+                g.snap_to_2xgrid(drain_y - gate_y),
+            )
+        )
+        layout.top << straight_route(g, m1.ports["drain_E"], m2.ports["gate_W"])
+        for mosfet in (m1, m2):
+            layout.top << straight_route(
+                g, mosfet.ports["source_W"], mosfet.ports["tie_W_top_met_E"]
+            )
+        layout.top << c_route(
+            g, m1.ports["tie_S_top_met_S"], m2.ports["tie_S_top_met_S"]
+        )
+        layout.pin(m1.ports["gate_W"], "g")
+        layout.pin(m2.ports["drain_E"], "y")
+        layout.pin(m1.ports["tie_S_top_met_S"], "s")
+        gds = self.directory / "chain.gds"
+        layout.finish().write_gds(gds)
+        workdir = self.directory / "pex"
+        spice = eda.extract_parasitics(self.magic, self.pdk, gds, workdir)
+        # x's resistor network replaced it.
+        networks = (workdir / f"{block.name}.res.ext").read_text()
+        self.assertIn("killnode", networks)
+        with_resistance = _capacitances(spice.read_text())
+        without = _capacitances(self._capacitance_only(gds, self.directory / "c"))
+        self.assertEqual(
+            sorted(map(sorted, with_resistance)), sorted(map(sorted, without))
+        )
+        for nets, value in without.items():
+            # Magic's capacitances with resistance differ in the fifth digit.
+            self.assertAlmostEqual(
+                with_resistance[nets], value, delta=1e-3 * value, msg=sorted(nets)
+            )
 
     def test_pair_matches_and_is_symmetric(self) -> None:
         """A pair's two transistors get the same parasitics."""
