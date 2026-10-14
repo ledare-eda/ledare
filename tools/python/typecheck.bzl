@@ -17,7 +17,11 @@ def _ty_impl(target, ctx):
         if OutputGroupInfo in dep and hasattr(dep[OutputGroupInfo], "ty")
     ]
     srcs = []
-    if ctx.rule.kind in _RULE_KINDS and not target.label.workspace_root:
+
+    # Targets tagged "no-typecheck" (throwaway code, see AGENTS.md) skip their
+    # own sources; their dependencies are still checked.
+    if (ctx.rule.kind in _RULE_KINDS and not target.label.workspace_root and
+        "no-typecheck" not in ctx.rule.attr.tags):
         srcs = [
             src
             for src in ctx.rule.files.srcs

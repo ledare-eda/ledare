@@ -48,3 +48,11 @@ py_test(
         ":typed",
     ],
 )
+
+# The type-checking aspect skips targets tagged "no-typecheck": this one has a
+# type error, so building it fails if the tag is ignored.
+py_library(
+    name = "untyped",
+    srcs = ["untyped.py"],
+    tags = ["no-typecheck"],
+)

@@ -13,6 +13,27 @@ decisions in `decisions.md`, with the reason and the rejected alternatives.
 - Trust Bazel's cache; do not force cached tests to rerun.
 - `bazel test //...` builds, type checks (ty) and tests everything.
 
+## Scratch code
+
+Throwaway code for exploring (probing a simulation, rendering a layout,
+one-off sweeps) goes in `scratch/` at the top of the repository, which git
+ignores. Tag its targets so that `bazel test //...` skips them and ty doesn't
+check them:
+
+```starlark
+py_binary(
+    name = "probe",
+    srcs = ["probe.py"],
+    tags = ["manual", "no-typecheck"],
+    deps = ["//ic/blocks/strongarm"],
+)
+```
+
+`no-typecheck` skips the target's own sources (its dependencies are still
+checked); `manual` keeps it out of `//...`, so a broken experiment doesn't
+fail the build. Run it with `bazel run //scratch:probe -- ...`. Before
+committing, move anything worth keeping out of `scratch/` and drop the tags.
+
 ## Linting and formatting
 
 - `bazel build --config=lint //...` runs Ruff, Buildifier, Clippy and rustfmt.
