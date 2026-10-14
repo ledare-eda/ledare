@@ -2,11 +2,28 @@
 
 from __future__ import annotations
 
+import contextlib
+import io
+import os
+import tempfile
 import unittest
+from pathlib import Path
+from unittest import mock
 
+from google.protobuf import text_format
+
+from ic.ledare import units
+from ic.ledare.layout import verification_pb2
 from ic.ledare.parameters_pb2 import NoParameters
 from ic.ledare.pdk import pdk as pdk_lib
-from ic.ledare.schematic.schematic import Block, Netlist
+from ic.ledare.schematic.schematic import (
+    Block,
+    Netlist,
+    generator,
+    ground,
+    inp,
+    out,
+)
 from ic.ledare.spec import runner, spec_report_pb2
 from ic.ledare.spec.conditions import (
     Condition,
@@ -164,6 +181,81 @@ class RunnerTest(unittest.TestCase):
         self.assertEqual(len(failures), 1)
         self.assertIn("simulation failed", failures[0])
         self.assertEqual(len(report.errors), 1)
+
+
+@generator(params=NoParameters, ports=[inp("a"), out("y"), ground("vss")])
+def resistor(p: NoParameters, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
+    device = pdk.resistor_class("poly_high").resistor(l=units.um(10))
+    netlist.add("R1", device, a="a", b="y", body="vss")
+
+
+class PostLayoutRunnerTest(unittest.TestCase):
+    """The runner refuses an extracted netlist whose layout fails LVS."""
+
+    def test_layout_that_fails_lvs_is_not_simulated(self) -> None:
+        directory = Path(tempfile.mkdtemp())
+        outputs = directory / "outputs"
+        outputs.mkdir()
+        name = resistor(NoParameters(), _sky130()).name
+        (directory / "params.textproto").write_text("")
+        (directory / "extracted.spice").write_text(
+            f"* ledare: extracted from the GDS with sha256 5c1e\n"
+            f".subckt {name} a y vss\nR0 a y 1k\n.ends\n"
+        )
+        (directory / "lvs.binarypb").write_bytes(
+            verification_pb2.LvsReport(
+                cell=name,
+                result="Netlists do not match.",
+                gds_sha256="5c1e",
+            ).SerializeToString()
+        )
+        environment = {
+            "TEST_UNDECLARED_OUTPUTS_DIR": str(outputs),
+            "TEST_SHARD_STATUS_FILE": str(directory / "shard_status"),
+            "TEST_TOTAL_SHARDS": "2",
+            "TEST_SHARD_INDEX": "1",
+        }
+        printed = io.StringIO()
+        with (
+            mock.patch.dict(os.environ, environment),
+            contextlib.redirect_stdout(printed),
+        ):
+            code = runner.main(
+                [
+                    f"--generator={__name__}:resistor",
+                    f"--spec={__name__}:_ExampleSpec",
+                    f"--params={directory / 'params.textproto'}",
+                    "--pdk=sky130A",
+                    "--block=//test:resistor",
+                    f"--extracted={directory / 'extracted.spice'}",
+                    f"--lvs={directory / 'lvs.binarypb'}",
+                ]
+            )
+        self.assertEqual(code, 1)
+        self.assertIn("Not simulated: the layout of", printed.getvalue())
+        self.assertIn("See //test:resistor_sky130A_lvs", printed.getvalue())
+        self.assertTrue((directory / "shard_status").exists())
+        report = text_format.Parse(
+            (outputs / "spec_report_1.textproto").read_text(),
+            spec_report_pb2.SpecReport(),
+        )
+        self.assertEqual(report.netlist, spec_report_pb2.SpecReport.EXTRACTED)
+        self.assertEqual(report.lvs.result, "Netlists do not match.")
+        self.assertEqual(len(report.errors), 1)
+        self.assertEqual(len(report.measurements), 0)
+
+    def test_extracted_needs_lvs(self) -> None:
+        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+            runner.main(
+                [
+                    "--generator=m:f",
+                    "--spec=m:S",
+                    "--params=p",
+                    "--pdk=sky130A",
+                    "--block=//b",
+                    "--extracted=e",
+                ]
+            )
 
 
 if __name__ == "__main__":

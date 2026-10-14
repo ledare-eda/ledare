@@ -4,8 +4,8 @@ import unittest
 
 from ic.ledare import units
 from ic.ledare.circuit import circuit_pb2
-from ic.ledare.layout import extracted
-from ic.ledare.layout.extracted import ExtractedError
+from ic.ledare.layout import extracted, verification_pb2
+from ic.ledare.layout.extracted import ExtractedError, UnverifiedError
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.schematic import parts
 from ic.ledare.schematic.schematic import Block, Netlist, ground, inp, out, supply
@@ -26,6 +26,7 @@ class ExtractedTest(unittest.TestCase):
         self.pdk = pdk_lib.load("sky130A")
         self.schematic = _schematic(self.pdk)
         self.spice = f"""\
+* ledare: extracted from the GDS with sha256 5c1e
 * extracted
 .subckt {self.schematic.name} a y
 + vss vdd
@@ -33,9 +34,16 @@ R0 a y 1k
 C0 y vss 1f
 .ends
 """
+        self.lvs = verification_pb2.LvsReport(
+            cell=self.schematic.name,
+            netlists_match=True,
+            properties_match=True,
+            result="Circuits match uniquely.",
+            gds_sha256="5c1e",
+        )
 
     def test_ports_follow_the_extracted_pins(self) -> None:
-        block = extracted.block(self.schematic, self.spice)
+        block = extracted.block(self.schematic, self.spice, self.lvs)
         self.assertEqual(block.pins, ("a", "y", "vss", "vdd"))
         roles = {port.name: port.role for port in block.module.ports}
         self.assertEqual(
@@ -48,7 +56,7 @@ C0 y vss 1f
         bench = Netlist(kind=circuit_pb2.Module.TESTBENCH)
         bench.add(
             "DUT",
-            extracted.block(self.schematic, self.spice),
+            extracted.block(self.schematic, self.spice, self.lvs),
             a="in",
             y="out",
             vdd="vdd",
@@ -65,7 +73,7 @@ C0 y vss 1f
         bench = Netlist(kind=circuit_pb2.Module.TESTBENCH)
         for name, dut in (
             ("S", self.schematic),
-            ("L", extracted.block(self.schematic, self.spice)),
+            ("L", extracted.block(self.schematic, self.spice, self.lvs)),
         ):
             bench.add(name, dut, a=f"a{name}", y=f"y{name}", vdd="vdd", vss="gnd")
         package = bench.build("bench", [ground("gnd")]).package
@@ -81,22 +89,49 @@ C0 y vss 1f
 
     def test_ends_is_renamed(self) -> None:
         spice = self.spice.replace(".ends\n", f".ends {self.schematic.name}\n")
-        block = extracted.block(self.schematic, spice)
+        block = extracted.block(self.schematic, spice, self.lvs)
         self.assertIn(f".ends {block.name}\n", block.module.external_spice.spice)
 
     def test_pins_must_be_the_schematic_ports(self) -> None:
         spice = self.spice.replace("+ vss vdd", "+ vss vdd VSUBS")
         with self.assertRaisesRegex(ExtractedError, "has pins a y vss vdd VSUBS"):
-            extracted.block(self.schematic, spice)
+            extracted.block(self.schematic, spice, self.lvs)
 
     def test_subcircuit_must_be_the_schematic_module(self) -> None:
         spice = self.spice.replace(self.schematic.name, "other")
         with self.assertRaisesRegex(ExtractedError, "is other, not"):
-            extracted.block(self.schematic, spice)
+            extracted.block(self.schematic, spice, self.lvs)
 
     def test_one_subcircuit(self) -> None:
         with self.assertRaisesRegex(ExtractedError, "found 2"):
-            extracted.block(self.schematic, self.spice + self.spice)
+            extracted.block(self.schematic, self.spice + self.spice, self.lvs)
+
+    def test_layout_must_pass_lvs(self) -> None:
+        for field in ("netlists_match", "properties_match"):
+            lvs = verification_pb2.LvsReport()
+            lvs.CopyFrom(self.lvs)
+            setattr(lvs, field, False)
+            lvs.result = "Netlists do not match."
+            with self.assertRaisesRegex(
+                UnverifiedError, "doesn't pass LVS \\(Netlists do not match.\\)"
+            ) as raised:
+                extracted.block(self.schematic, self.spice, lvs)
+            self.assertIs(raised.exception.lvs, lvs)
+
+    def test_lvs_must_be_of_the_schematic(self) -> None:
+        self.lvs.cell = "other"
+        with self.assertRaisesRegex(UnverifiedError, "LVS report is of other"):
+            extracted.block(self.schematic, self.spice, self.lvs)
+
+    def test_lvs_must_be_of_the_same_gds(self) -> None:
+        self.lvs.gds_sha256 = "9a0b"
+        with self.assertRaisesRegex(UnverifiedError, "another GDS"):
+            extracted.block(self.schematic, self.spice, self.lvs)
+
+    def test_netlist_must_say_which_gds(self) -> None:
+        spice = self.spice.split("\n", 1)[1]
+        with self.assertRaisesRegex(UnverifiedError, "doesn't say which GDS"):
+            extracted.block(self.schematic, spice, self.lvs)
 
 
 if __name__ == "__main__":

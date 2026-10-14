@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import datetime
+import hashlib
 import os
 import re
 import subprocess
@@ -24,6 +25,9 @@ _MARK = "LEDARE"
 # differ from one extraction to the next.
 _GDS_TIMESTAMP = datetime.datetime(2000, 1, 1)
 
+# The first line of an extracted netlist, which says which GDS it is of.
+_EXTRACTED_FROM = "* ledare: extracted from the GDS with sha256 "
+
 
 class ToolError(RuntimeError):
     """Magic, netgen or KLayout failed, or didn't print what was expected."""
@@ -42,6 +46,23 @@ def _environment(pdk: Pdk) -> dict[str, str]:
     # the cell's .ext file, which would then differ from machine to machine.
     environment["TZ"] = "UTC"
     return environment
+
+
+def gds_sha256(gds: Path) -> str:
+    """The SHA-256 of the file `gds`, in hex, which ties an LVS report and an
+    extracted netlist to the layout they are of."""
+    return hashlib.sha256(gds.read_bytes()).hexdigest()
+
+
+def extracted_from(spice: str) -> str | None:
+    """The `gds_sha256` of the GDS that the netlist `spice` was extracted from
+    by `extract_parasitics`, or None if it doesn't say."""
+    first = spice.split("\n", 1)[0]
+    return (
+        first.removeprefix(_EXTRACTED_FROM)
+        if first.startswith(_EXTRACTED_FROM)
+        else None
+    )
 
 
 def _tcl_string(value: str) -> str:
@@ -354,7 +375,8 @@ def _flat(gds: Path, workdir: Path) -> Path:
 
 def extract_parasitics(magic: Path, pdk: Pdk, gds: Path, workdir: Path) -> Path:
     """Extracts the top cell of `gds` with its parasitic capacitances, for
-    simulation. Returns the netlist: one subcircuit, named after the cell.
+    simulation. Returns the netlist: one subcircuit, named after the cell,
+    after a comment that records the GDS's hash (see `extracted_from`).
 
     A layout with subcells is extracted flat, so that the capacitance and
     resistance of wires is the same wherever in the hierarchy they are.
@@ -367,6 +389,7 @@ def extract_parasitics(magic: Path, pdk: Pdk, gds: Path, workdir: Path) -> Path:
     this; see tools/magic.) Devices get their source and drain geometry (ad,
     as, pd, ps).
     """
+    gds_hash = gds_sha256(gds)
     netlist = workdir / "extracted.spice"
     script = (
         _load_top_cell(_flat(gds, workdir))
@@ -399,6 +422,7 @@ ext2spice -o {_tcl_string(str(netlist))}
     _cell(run_magic(magic, pdk, script, workdir), gds)
     if not netlist.exists():
         raise ToolError(f"magic did not extract {gds}; see {workdir / 'magic.log'}")
+    netlist.write_text(f"{_EXTRACTED_FROM}{gds_hash}\n" + netlist.read_text())
     unconnected = _unconnected_pins(netlist.read_text())
     if unconnected:
         raise ToolError(

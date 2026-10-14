@@ -2,32 +2,36 @@
 
     check drc --gds=<rlocation> --pdk=gf180mcuD --magic=<rlocation>
               --klayout=<rlocation>
-    check lvs --gds=<rlocation> --spice=<rlocation> --pdk=gf180mcuD
-              --magic=<rlocation> --netgen=<rlocation>
+    check lvs --report=<rlocation> --netgen_report=<rlocation>
 
 `drc` runs the DRC deck the PDK's descriptor names: Magic's or KLayout's
-(`--klayout` is //tools/klayout:strmrun). `lvs` extracts the layout with Magic
-and compares it in netgen with the schematic's netlist, whose subcircuit of the
-same name as the layout's top cell is the reference. Each writes its report
-(a DrcReport or LvsReport textproto) and the tools' logs to Bazel's undeclared
-outputs, and fails if the layout doesn't pass.
+(`--klayout` is //tools/klayout:strmrun). `lvs` reads the report of LVS, which
+runs as a build action (ic/ledare/layout/lvs.py), so that the post-layout spec
+test can read the same report. Each writes its report (a DrcReport or
+LvsReport textproto) to Bazel's undeclared outputs, with Magic's DRC files or
+netgen's LVS report, and fails if the layout doesn't pass.
 """
 
 from __future__ import annotations
 
 import argparse
 import os
+import shutil
 import sys
 import tempfile
 from collections.abc import Sequence
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
 from pathlib import Path
 
 from google.protobuf import text_format
 from google.protobuf.message import Message
 from python.runfiles import runfiles
 
-from ic.ledare.layout import eda, verification_pb2
+from ic.ledare.layout import eda, extracted, verification_pb2
 from ic.ledare.pdk import pdk as pdk_lib
+from ic.ledare.schematic.schematic import Block
+from ic.ledare.sim import netlister
 
 
 def _runfile(path: str) -> Path:
@@ -71,15 +75,55 @@ def lvs_report(
 ) -> verification_pb2.LvsReport:
     """Compares the top cell of `gds` with the subcircuit of the same name in
     `spice`, in `workdir`."""
-    cell, extracted = eda.extract(magic, pdk, gds, workdir)
-    result = eda.lvs(netgen, pdk, (extracted, cell), (spice, cell), workdir)
+    gds_sha256 = eda.gds_sha256(gds)
+    cell, layout_netlist = eda.extract(magic, pdk, gds, workdir)
+    result = eda.lvs(netgen, pdk, (layout_netlist, cell), (spice, cell), workdir)
     return verification_pb2.LvsReport(
         cell=cell,
         pdk=pdk.name,
         netlists_match=result.netlists_match,
         properties_match=result.properties_match,
         result=result.result,
+        gds_sha256=gds_sha256,
     )
+
+
+@dataclass(frozen=True)
+class PostLayout:
+    """A layout that passes LVS, extracted for post-layout simulation."""
+
+    # The extracted netlist, as a block to simulate in place of the schematic.
+    block: Block
+    lvs: verification_pb2.LvsReport
+    # The extracted netlist's file.
+    netlist: Path
+
+
+def extract_verified(
+    magic: Path,
+    netgen: Path,
+    pdk: pdk_lib.Pdk,
+    gds: Path,
+    schematic: Block,
+    workdir: Path,
+) -> PostLayout:
+    """Runs LVS of `gds` against `schematic` and extracts its parasitics, at
+    the same time, in `workdir` (`schematic.spice`, `lvs/` and `pex/`).
+    Raises extracted.UnverifiedError, with the LVS report, if it doesn't
+    pass LVS."""
+    workdir.mkdir(parents=True, exist_ok=True)
+    spice = workdir / "schematic.spice"
+    spice.write_text(netlister.subcircuits(schematic.package, pdk.descriptor))
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        lvs = pool.submit(lvs_report, magic, netgen, pdk, gds, spice, workdir / "lvs")
+        netlist = pool.submit(eda.extract_parasitics, magic, pdk, gds, workdir / "pex")
+        report = lvs.result()
+        # A layout that doesn't pass LVS is reported as that, even if
+        # extracting its parasitics fails too.
+        extracted.require_lvs(report)
+        path = netlist.result()
+    block = extracted.block(schematic, path.read_text(), report)
+    return PostLayout(block=block, lvs=report, netlist=path)
 
 
 def check_drc(args: argparse.Namespace, outputs: Path) -> bool:
@@ -99,20 +143,16 @@ def check_drc(args: argparse.Namespace, outputs: Path) -> bool:
 
 
 def check_lvs(args: argparse.Namespace, outputs: Path) -> bool:
-    pdk = pdk_lib.load(args.pdk)
-    report = lvs_report(
-        _runfile(args.magic),
-        _runfile(args.netgen),
-        pdk,
-        _runfile(args.gds),
-        _runfile(args.spice),
-        outputs / "lvs",
-    )
+    report = verification_pb2.LvsReport.FromString(_runfile(args.report).read_bytes())
     _write(report, outputs / "lvs_report.textproto")
-    print(f"LVS of {report.cell} on {pdk.name}: {report.result}")
+    shutil.copyfile(_runfile(args.netgen_report), outputs / "lvs.report")
+    print(f"LVS of {report.cell} on {report.pdk}: {report.result}")
     if not report.properties_match:
-        print("Device sizes differ; see lvs/lvs.report")
-    return report.netlists_match and report.properties_match
+        print("Device sizes differ")
+    passed = report.netlists_match and report.properties_match
+    if not passed:
+        print("See netgen's report, lvs.report in the test's outputs")
+    return passed
 
 
 def main(argv: Sequence[str]) -> int:
@@ -120,13 +160,12 @@ def main(argv: Sequence[str]) -> int:
     commands = parser.add_subparsers(dest="command", required=True)
     drc = commands.add_parser("drc")
     lvs = commands.add_parser("lvs")
-    for command in (drc, lvs):
-        command.add_argument("--gds", required=True)
-        command.add_argument("--pdk", required=True)
-        command.add_argument("--magic", required=True)
+    drc.add_argument("--gds", required=True)
+    drc.add_argument("--pdk", required=True)
+    drc.add_argument("--magic", required=True)
     drc.add_argument("--klayout", required=True)
-    lvs.add_argument("--spice", required=True)
-    lvs.add_argument("--netgen", required=True)
+    lvs.add_argument("--report", required=True)
+    lvs.add_argument("--netgen_report", required=True)
     args = parser.parse_args(argv)
     outputs = _outputs()
     passed = (check_drc if args.command == "drc" else check_lvs)(args, outputs)

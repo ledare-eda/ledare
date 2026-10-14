@@ -65,13 +65,18 @@ def ledare_block(
 
     * `name_<pdk>_layout`: the layout, `name_<pdk>.gds`, and the schematic's
       netlist that LVS compares it with, `name_<pdk>.spice`.
+    * `name_<pdk>_lvs_report`: LVS of the layout against the schematic, a build
+      action: its LvsReport, `name_<pdk>_lvs_report.binarypb`, and netgen's
+      report, `name_<pdk>_lvs.report`. It succeeds whether or not they match.
     * `name_<pdk>_drc` and `name_<pdk>_lvs`: tests that the layout passes DRC
       and LVS. They write a DrcReport or LvsReport textproto to the test's
       undeclared outputs.
     * `name_<pdk>_extraction`: the netlist extracted from the layout, with
-      parasitic capacitances, `name_<pdk>_extracted.spice`.
+      parasitic capacitances, `name_<pdk>_extracted.spice`. It runs at the
+      same time as LVS.
     * `name_<pdk>_postlayout`: the spec test, with the extracted netlist as the
-      block under test.
+      block under test. It fails without simulating if the layout doesn't
+      pass LVS.
     * `name_<pdk>_render`: the layout rendered as an image, `name_<pdk>.png`,
       to look at. Tagged "manual": `bazel build` it by name. See "Looking at
       a layout" in ic/ledare/docs/writing_a_block.md.
@@ -168,13 +173,17 @@ def ledare_block(
         )
         if layout:
             extracted = name + "_" + pdk + "_extracted.spice"
+            lvs_report = name + "_" + pdk + "_lvs_report.binarypb"
             py_test(
                 name = name + "_" + pdk + "_postlayout",
                 size = size,
                 shard_count = shard_count,
                 main_module = "ic.ledare.spec.runner",
-                args = runner_args + ["--extracted=$(rlocationpath " + extracted + ")"],
-                data = [params_file, extracted],
+                args = runner_args + [
+                    "--extracted=$(rlocationpath " + extracted + ")",
+                    "--lvs=$(rlocationpath " + lvs_report + ")",
+                ],
+                data = [params_file, extracted, lvs_report],
                 deps = runner_deps,
                 tags = ["manual"] if pdk in known_postlayout_failures else [],
             )
@@ -252,6 +261,33 @@ def _layout(name, library, package, layout, params, known_postlayout_failures):
             tools = [":" + generate],
             visibility = private,
         )
+
+        # LVS is a build action rather than a test, so that the post-layout
+        # spec test can depend on its report: it runs at the same time as
+        # extraction, and the LVS test and the spec test read its report.
+        lvs_report = name + "_" + pdk + "_lvs_report.binarypb"
+        netgen_report = name + "_" + pdk + "_lvs.report"
+        native.genrule(
+            name = name + "_" + pdk + "_lvs_report",
+            srcs = [gds, spice],
+            outs = [lvs_report, netgen_report],
+            cmd = " ".join([
+                "$(execpath //ic/ledare/layout:lvs)",
+                "--gds=$(execpath " + gds + ")",
+                "--spice=$(execpath " + spice + ")",
+                "--pdk=" + pdk,
+                "--magic=$(execpath //tools/magic)",
+                "--netgen=$(execpath @eda//:netgen)",
+                "--report=$(execpath " + lvs_report + ")",
+                "--netgen_report=$(execpath " + netgen_report + ")",
+            ]),
+            tools = [
+                "//ic/ledare/layout:lvs",
+                "//tools/magic",
+                "@eda//:netgen",
+            ],
+            visibility = private,
+        )
         native.genrule(
             name = name + "_" + pdk + "_extraction",
             srcs = [gds],
@@ -303,27 +339,36 @@ def _layout(name, library, package, layout, params, known_postlayout_failures):
         tools = {
             "klayout": "//tools/klayout:strmrun",
             "magic": "//tools/magic",
-            "netgen": "@eda//:netgen",
         }
-        for check, files in (("drc", [gds]), ("lvs", [gds, spice])):
-            # DRC runs whichever of Magic and KLayout the PDK's descriptor
-            # names.
-            used = ["magic"] + (["klayout"] if check == "drc" else ["netgen"])
-            py_test(
-                name = name + "_" + pdk + "_" + check,
-                size = "small",
-                main_module = "ic.ledare.layout.check",
-                args = [
-                    check,
-                    "--gds=$(rlocationpath " + gds + ")",
-                    "--pdk=" + pdk,
-                ] + (["--spice=$(rlocationpath " + spice + ")"] if check == "lvs" else []) + [
-                    "--" + tool + "=$(rlocationpath " + tools[tool] + ")"
-                    for tool in used
-                ],
-                data = files + [tools[tool] for tool in used],
-                deps = [
-                    "//ic/ledare/layout:check",
-                    "//ic/ledare/pdk:" + pdk,
-                ],
-            )
+
+        # DRC runs whichever of Magic and KLayout the PDK's descriptor names.
+        py_test(
+            name = name + "_" + pdk + "_drc",
+            size = "small",
+            main_module = "ic.ledare.layout.check",
+            args = [
+                "drc",
+                "--gds=$(rlocationpath " + gds + ")",
+                "--pdk=" + pdk,
+            ] + [
+                "--" + tool + "=$(rlocationpath " + tools[tool] + ")"
+                for tool in ("magic", "klayout")
+            ],
+            data = [gds, tools["magic"], tools["klayout"]],
+            deps = [
+                "//ic/ledare/layout:check",
+                "//ic/ledare/pdk:" + pdk,
+            ],
+        )
+        py_test(
+            name = name + "_" + pdk + "_lvs",
+            size = "small",
+            main_module = "ic.ledare.layout.check",
+            args = [
+                "lvs",
+                "--report=$(rlocationpath " + lvs_report + ")",
+                "--netgen_report=$(rlocationpath " + netgen_report + ")",
+            ],
+            data = [lvs_report, netgen_report],
+            deps = ["//ic/ledare/layout:check"],
+        )

@@ -152,7 +152,11 @@ is for exploring.
   `scratch/`) and sweep again.
 * Post-layout results need a layout that passes LVS. An exploration that
   skips LVS can be badly misleading: an n-well that wasn't connected to the
-  supply once made a StrongARM look 10 % faster than it was.
+  supply once made a StrongARM look 10 % faster than it was. So a variant
+  that fails LVS isn't simulated after layout, and scratch code gets
+  post-layout blocks from `check.extract_verified`, which runs LVS and
+  extraction together; `extracted.block` refuses a netlist without a
+  passing LVS report of the same GDS.
 * The worst condition is often not the one you'd guess (for the StrongARM on
   GF180MCU, a common mode of 0.8 of the supply rather than 0.5). A sweep
   always runs the spec's own conditions; select tests, not conditions, to

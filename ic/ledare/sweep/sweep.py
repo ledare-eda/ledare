@@ -19,6 +19,7 @@ import itertools
 import math
 import multiprocessing
 import os
+import shutil
 import sys
 import time
 import traceback
@@ -33,11 +34,10 @@ from google.protobuf.message import Message
 from python.runfiles import runfiles
 
 from ic.ledare import parameters
-from ic.ledare.layout import check, eda, extracted
+from ic.ledare.layout import check, extracted
 from ic.ledare.layout.layout import GDS_PRECISION, LayoutGenerator
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.schematic.schematic import Generator
-from ic.ledare.sim import netlister
 from ic.ledare.spec import runner, spec_report_pb2
 from ic.ledare.spec import spec as spec_lib
 from ic.ledare.sweep import sweep_pb2
@@ -181,20 +181,20 @@ def _check_variant(
     component.write_gds(gds, precision=GDS_PRECISION)
     width, height = (float(size) for size in component.size)
     report.width_um, report.height_um = width, height
-    spice = directory / "schematic.spice"
-    spice.write_text(netlister.subcircuits(schematic.package, pdk.descriptor))
     report.drc.CopyFrom(
         check.drc_report(pdk, gds, directory / "drc", block.magic, block.klayout)
     )
-    report.lvs.CopyFrom(
-        check.lvs_report(block.magic, block.netgen, pdk, gds, spice, directory / "lvs")
-    )
-    if not (report.lvs.netlists_match and report.lvs.properties_match):
+    try:
+        post_layout = check.extract_verified(
+            block.magic, block.netgen, pdk, gds, schematic, directory
+        )
+    except extracted.UnverifiedError as error:
+        report.lvs.CopyFrom(error.lvs)
         return
-    netlist = eda.extract_parasitics(block.magic, pdk, gds, directory / "pex")
-    text = netlist.read_text()
-    (directory / "extracted.spice").write_text(text)
-    dut = extracted.block(schematic, text)
+    report.lvs.CopyFrom(post_layout.lvs)
+    shutil.copyfile(post_layout.netlist, directory / "extracted.spice")
+    dut = post_layout.block
+    report.extracted.lvs.CopyFrom(post_layout.lvs)
     runner.run_spec(spec_class, dut, pdk, params, report.extracted, sweep.tests)
     report.extracted.block = block.label
     report.extracted.pdk = pdk.name

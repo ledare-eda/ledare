@@ -71,6 +71,7 @@ class SweepInverterTest(unittest.TestCase):
         self.assertEqual(wide.drc.violations, 0)
         self.assertTrue(wide.lvs.netlists_match and wide.lvs.properties_match)
         self.assertEqual(wide.extracted.netlist, spec_report_pb2.SpecReport.EXTRACTED)
+        self.assertEqual(wide.extracted.lvs, wide.lvs)
         # Only the named test ran, before and after layout.
         for spec_report in (wide.schematic, wide.extracted):
             self.assertEqual(

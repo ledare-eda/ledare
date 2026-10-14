@@ -52,8 +52,15 @@ def _limit(limit: spec_report_pb2.Limit, unit: str) -> str:
     )
 
 
+def _verified(report: spec_report_pb2.SpecReport) -> bool:
+    """Whether a post-layout report comes with a passing LVS report."""
+    return report.lvs.netlists_match and report.lvs.properties_match
+
+
 def _column(report: spec_report_pb2.SpecReport) -> str:
     if report.netlist == spec_report_pb2.SpecReport.EXTRACTED:
+        if not _verified(report):
+            return f"{report.pdk} post-layout, **UNVERIFIED**"
         return f"{report.pdk} post-layout"
     return report.pdk
 
@@ -93,6 +100,15 @@ def render(reports: Sequence[spec_report_pb2.SpecReport]) -> str:
         "Each value is the worst case over the test's conditions: the evaluation "
         "with the smallest margin to its limit."
     )
+    if any(
+        report.netlist == spec_report_pb2.SpecReport.EXTRACTED and not _verified(report)
+        for report in reports
+    ):
+        lines.append("")
+        lines.append(
+            "UNVERIFIED post-layout results come without a passing LVS report, "
+            "so they may not describe the block."
+        )
     errors = [error for report in reports for error in report.errors]
     if errors:
         lines.append("")

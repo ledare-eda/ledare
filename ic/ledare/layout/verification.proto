@@ -1,7 +1,8 @@
 // Results of checking a block's layout: DRC and LVS.
 //
 // The layout tests of `ledare_block` write these (as textproto) to Bazel's
-// undeclared outputs.
+// undeclared outputs. LVS runs as a build action, which writes its LvsReport
+// in binary for the LVS test and the post-layout spec test to read.
 
 syntax = "proto3";
 
@@ -36,4 +37,8 @@ message LvsReport {
   bool properties_match = 4;
   // netgen's final result.
   string result = 5;
+  // The SHA-256 of the GDS file checked, in hex. An extracted netlist records
+  // the hash of the GDS it was extracted from, so that it can only be
+  // simulated with the LVS report of the same layout.
+  string gds_sha256 = 6;
 }

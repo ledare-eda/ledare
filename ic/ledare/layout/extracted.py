@@ -5,6 +5,11 @@ with the schematic's ports as pins, possibly in another order. The block it
 becomes has an ExternalSpice module with the schematic's ports, so a bench can
 use it in place of the schematic. Its subcircuit is renamed to the module's
 name, `<schematic module>_extracted`.
+
+Results of a layout that doesn't match its schematic don't describe the
+block, so a block is only made of an extracted netlist together with a
+passing LVS report of the same layout: same cell, same GDS.
+`check.extract_verified` runs both and makes the block.
 """
 
 from __future__ import annotations
@@ -12,11 +17,54 @@ from __future__ import annotations
 import re
 
 from ic.ledare.circuit import circuit_pb2, validate
+from ic.ledare.layout import eda, verification_pb2
 from ic.ledare.schematic.schematic import Block
 
 
 class ExtractedError(ValueError):
     """An extracted netlist doesn't fit its schematic."""
+
+
+class UnverifiedError(ExtractedError):
+    """The layout doesn't pass LVS, or the LVS report is of another layout."""
+
+    def __init__(self, message: str, lvs: verification_pb2.LvsReport) -> None:
+        super().__init__(message)
+        self.lvs = lvs
+
+
+def require_lvs(lvs: verification_pb2.LvsReport) -> None:
+    """Raises UnverifiedError unless `lvs` passes."""
+    if not (lvs.netlists_match and lvs.properties_match):
+        raise UnverifiedError(
+            f"the layout of {lvs.cell} doesn't pass LVS ({lvs.result}), so its "
+            "extracted netlist doesn't describe the block",
+            lvs,
+        )
+
+
+def _verify(schematic: Block, spice: str, lvs: verification_pb2.LvsReport) -> None:
+    """Raises UnverifiedError unless `lvs` passes and is of the layout of
+    `schematic` that `spice` was extracted from."""
+    require_lvs(lvs)
+    if lvs.cell != schematic.name:
+        raise UnverifiedError(
+            f"the LVS report is of {lvs.cell}, not {schematic.name}", lvs
+        )
+    extracted_from = eda.extracted_from(spice)
+    if extracted_from is None:
+        raise UnverifiedError(
+            "the extracted netlist doesn't say which GDS it is of; extract it "
+            "with eda.extract_parasitics",
+            lvs,
+        )
+    if extracted_from != lvs.gds_sha256:
+        raise UnverifiedError(
+            f"the LVS report of {lvs.cell} is of another GDS (sha256 "
+            f"{lvs.gds_sha256 or 'not recorded'}) than the extracted netlist "
+            f"({extracted_from})",
+            lvs,
+        )
 
 
 def _subckt_line(spice: str) -> tuple[int, str, list[str]]:
@@ -61,8 +109,11 @@ def _renamed(spice: str, index: int, old: str, new: str) -> str:
     return "\n".join(lines) + "\n"
 
 
-def block(schematic: Block, spice: str) -> Block:
-    """A block of the extracted netlist `spice` of `schematic`'s layout."""
+def block(schematic: Block, spice: str, lvs: verification_pb2.LvsReport) -> Block:
+    """A block of the extracted netlist `spice` of `schematic`'s layout,
+    whose LVS report is `lvs`; raises UnverifiedError if `lvs` doesn't pass,
+    or isn't of the GDS `spice` was extracted from."""
+    _verify(schematic, spice, lvs)
     index, subckt, pins = _subckt_line(spice)
     if subckt != schematic.name:
         raise ExtractedError(
