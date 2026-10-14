@@ -36,8 +36,8 @@ to bring that workflow to analog design. The goals below are all parts of it:
   framework adds circuit-specific checks in the same style.
 * **The same specification checks the schematic and the layout.** Specs are
   written once and run against both the pre-layout schematic and the
-  post-layout extracted netlist. (Planned: layout, DRC, LVS and extraction
-  are not implemented yet; the circuit representation is ready for them.)
+  post-layout extracted netlist. (Layouts are checked with DRC and LVS;
+  extraction and post-layout specs are planned.)
 * **The system is not tied to one PDK.** Individual blocks may support only one
   PDK, but the framework never assumes one.
 * **It works well for coding agents as well as humans.** Everything is text,
@@ -56,7 +56,7 @@ responsibilities:
 | Parameters | One textproto per supported PDK, typed by a per-block proto message | Data only |
 | Bench | Methods that measure properties of a circuit by simulating it | Computation, and simulation through the framework |
 | Spec | Test cases that state what the block must achieve | Call benches and record expectations |
-| Layout generator (later) | A function from parameters and a PDK to a layout | Pure computation only |
+| Layout generator | A function from parameters and a PDK to a layout that matches the schematic | Pure computation only |
 
 The split matters because each part has different consumers. Generators are
 used by benches, layout, LVS and other blocks. Benches are used by specs,
@@ -160,6 +160,14 @@ data: a textproto descriptor per PDK.
 
 A block declares which PDKs it supports by providing a parameter file for each.
 Sizes don't carry over between nodes, so each PDK has its own parameters.
+
+## Layout
+
+A layout generator builds the block's layout with glayout's transistor and
+routing generators. It starts from the schematic: devices are made with the
+schematic's sizes, and the layout marks the schematic's ports with pins. The
+build checks every layout with DRC (Magic) and LVS against the schematic
+(Magic extraction and netgen), as tests per PDK.
 
 ## Simulation
 

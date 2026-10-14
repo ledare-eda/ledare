@@ -1,6 +1,6 @@
 """Checks that block code has no side effects.
 
-Block code (schematic generators, benches, specs) may compute anything, but may
+Block code (schematic and layout generators, benches, specs) may compute anything, but may
 not read or write files, run programs, read the environment or use unseeded
 randomness. The framework relies on this to cache and parallelize generators
 and simulations. This check runs as a test of every `ledare_block`; it looks at
@@ -33,6 +33,7 @@ ALLOWED_MODULES = (
     "ic.ledare.analysis",
     "ic.ledare.pdk.pdk",
     "ic.ledare.circuit.circuit_pb2",
+    "ic.ledare.layout.layout",
     "ic.ledare.parameters_pb2",
     "ic.ledare.schematic.parts",
     "ic.ledare.schematic.schematic",
@@ -97,6 +98,12 @@ FORBIDDEN_ATTRIBUTES = {
     "subprocess": "running programs",
     "system": "running programs",
     "tofile": "file I/O",
+    # Layouts are gdsfactory Components.
+    "show": "displaying a layout",
+    "write_gds": "file I/O",
+    "write_gds_with_metadata": "file I/O",
+    "write_netlist": "file I/O",
+    "write_oas": "file I/O",
 }
 
 

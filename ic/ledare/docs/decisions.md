@@ -5,7 +5,7 @@ questions are at the end.
 
 ## Language and formats
 
-**Python for block code.** Generators, benches, specs and (later) layout
+**Python for block code.** Generators, benches, specs and layout
 generators are Python. Layout generators need a mature geometry and PDK
 primitive library, and the only ones covering both SKY130 and GF180MCU are
 Python (glayout, on gdsfactory). With layout in Python, writing the other block
@@ -169,10 +169,67 @@ building Magic and netgen from source (large Tcl/Tk dependency tree).
 
 **Linux only (for now).** Magic and netgen have no native macOS arm64 builds.
 
+## Layout
+
+**Layout generators use glayout, through one Ledare module.** glayout
+(on gdsfactory 7.7) has transistor, via, guard ring and routing generators
+with design rules for both SKY130 and GF180MCU. Block code imports only
+`ic.ledare.layout.layout`, which re-exports the glayout functions blocks use,
+so the backend can be replaced (by gdsfactory 9 or KLayout's API) without
+touching blocks.
+
+**glayout runs in the main Python environment.** glayout 0.2.0 pins numpy ≤
+1.24 and klayout ≤ 0.29, which have no Python 3.12 wheels.
+`requirements_overrides.txt` replaces them with numpy 1.26.4 and klayout
+0.29.12, which give byte-identical layouts, and drops requirements that are
+never imported and have no wheels (with matching patches of the wheels'
+metadata, from which rules_python makes dependencies). gdsfactory 7.7 does not
+work with numpy 2, so the repo uses numpy 1.26.
+*Rejected:* a second Python 3.11 environment for layout (two lock files, and
+the framework's protos and PDK code would have to work in both).
+
+**Layout follows the schematic's devices.** `Layout.mosfet("MN")` builds the
+schematic device MN with its exact size and refuses sizing arguments, so sizes
+are never written twice and LVS only has connections left to catch. A layout
+generator takes the same parameters as the schematic generator.
+
+**Layouts are flat and named after the schematic's module.** The GDS top cell
+and the LVS reference subcircuit then have the same name, `inverter_<hash>`,
+and a layout can't be checked against the wrong schematic. (Hierarchical
+layout comes with blocks that instantiate blocks.)
+
+**Pins are pin-layer squares with labels, inside the metal.** Magic only makes
+ports from labels on pin shapes (SKY130's `met1.pin`, GF180MCU's `metal2.label`
+layer). The square is the metal's minimum width and placed behind the edge of
+the shape, so it adds no metal that could violate rules.
+
+**Generating a layout needs no PDK files.** glayout's design rules are its
+own; PDK files are only read by DRC and LVS. The layout action depends only on
+the PDK descriptor, which keeps it small and cacheable. That glayout's rules
+agree with the pinned PDK is what DRC checks.
+
+**DRC is Magic's `drc(full)` deck, counted by error area.** Magic's default
+deck is `drc(fast)`, which skips rules. Its error count is per cell (an error
+in a subcell counts again in every cell using it), so violations are the error
+areas Magic lists for the top cell; a nonzero count with nothing listed is an
+error. The DRC and LVS code checks that the GDS has exactly one top cell:
+Magic silently creates an empty cell when asked to load one that doesn't
+exist, and an empty cell passes DRC.
+
+**LVS is Magic extraction and netgen.** netgen exits successfully when the
+netlists differ, so the report's final result decides, and a property error
+(e.g. a different width) fails LVS too. Tests check that DRC and LVS catch a
+narrow wire, a different device size, a different connection and a different
+pin.
+
 ## Deferred
 
-* **Layout.** Planned on glayout's `MappedPDK`, in a separate Python
-  environment (glayout pins numpy ≤ 1.24 and gdsfactory ≤ 7.7).
+* **Post-layout simulation.** Extraction with parasitics, and running a
+  block's spec with the extracted netlist as the DUT.
+* **KLayout DRC.** GF180MCU's signoff DRC deck is KLayout's. Magic's deck
+  accepted an `lvpwell` layer without deep n-well in an early probe, so it is
+  not a substitute. KLayout is only packaged on litex-hub's conda channel, at
+  0.28.17 (February 2024).
 * **Optimizer and gm/Id characterization.**
 * **Remote execution for Magic and netgen.** See
   [`TODO_RELOCATABLE_ENV.md`](../../../TODO_RELOCATABLE_ENV.md).

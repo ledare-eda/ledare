@@ -1,0 +1,110 @@
+load("@protobuf//bazel:proto_library.bzl", "proto_library")
+load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+load("@rules_python//python:py_library.bzl", "py_library")
+load("@rules_python//python:py_test.bzl", "py_test")
+
+package(default_visibility = ["//visibility:public"])
+
+py_library(
+    name = "layout",
+    srcs = ["layout.py"],
+    deps = [
+        "//ic/ledare/circuit:circuit_py_pb2",
+        "//ic/ledare/pdk",
+        "//ic/ledare/schematic",
+        "//tools/python:protobuf",
+        "@pypi//gdsfactory",
+        "@pypi//glayout",
+        "@pypi//numpy",
+    ],
+)
+
+py_library(
+    name = "generate",
+    srcs = ["generate.py"],
+    deps = [
+        ":layout",
+        "//ic/ledare:parameters",
+        "//ic/ledare/pdk",
+        "//ic/ledare/sim:netlister",
+        "//tools/python:protobuf",
+    ],
+)
+
+py_library(
+    name = "eda",
+    srcs = ["eda.py"],
+    deps = ["//ic/ledare/pdk"],
+)
+
+py_library(
+    name = "check",
+    srcs = ["check.py"],
+    deps = [
+        ":eda",
+        ":verification_py_pb2",
+        "//ic/ledare/pdk",
+        "//tools/python:protobuf",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+proto_library(
+    name = "verification_proto",
+    srcs = ["verification.proto"],
+)
+
+py_proto_library(
+    name = "verification_py_pb2",
+    deps = [":verification_proto"],
+)
+
+py_test(
+    name = "layout_test",
+    size = "small",
+    srcs = ["layout_test.py"],
+    deps = [
+        ":layout",
+        "//ic/ledare:parameters_py_pb2",
+        "//ic/ledare:units",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:gf180mcuD_descriptor",
+        "//ic/ledare/schematic",
+    ],
+)
+
+# Runs Magic and netgen on known good and bad layouts, on each PDK.
+[
+    py_test(
+        name = "check_test_" + pdk,
+        # Runs Magic and netgen 16 times.
+        size = "medium",
+        srcs = ["check_test.py"],
+        args = [
+            pdk,
+            "$(rlocationpath @eda//:magic)",
+            "$(rlocationpath @eda//:netgen)",
+        ],
+        data = [
+            "@eda//:magic",
+            "@eda//:netgen",
+        ],
+        main = "check_test.py",
+        deps = [
+            ":eda",
+            ":layout",
+            "//ic/ledare:units",
+            "//ic/ledare/pdk",
+            "//ic/ledare/pdk:" + pdk,
+            "//ic/ledare/schematic",
+            "//ic/ledare/sim:netlister",
+            "@pypi//gdsfactory",
+            "@pypi//gdstk",
+            "@rules_python//python/runfiles",
+        ],
+    )
+    for pdk in [
+        "gf180mcuD",
+        "sky130A",
+    ]
+]

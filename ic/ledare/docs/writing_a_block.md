@@ -138,13 +138,44 @@ class InverterSpec(Spec):
 * For statistics over Monte Carlo samples, measure them with
   `evaluate(measure, condition.monte_carlo(n))`.
 
+## Layout generator
+
+A function from the block's parameters to its layout, written with glayout's
+generators and routing through `ic.ledare.layout.layout`:
+
+```python
+@layout(schematic=inverter)
+def inverter_layout(p: InverterParams, layout: Layout) -> None:
+    g = layout.glayout
+    mn = layout.top << layout.mosfet("MN")
+    mp = layout.top << layout.mosfet("MP")
+    mp.movey(...)
+    layout.top << c_route(g, mn.ports["gate_W"], mp.ports["gate_W"])
+    ...
+    layout.pin(mn.ports["gate_W"], "a")
+```
+
+* `layout.mosfet(name)` is the schematic's device `name`, with its size; extra
+  arguments go to glayout's `nmos`/`pmos` (e.g. `with_dummy=True`), but sizes
+  can't. Devices come with a bulk tie ring.
+* `layout.pin(port, net)` marks a schematic port at a glayout port (the edge of
+  a metal shape). Every schematic port needs a pin.
+* `layout.glayout` is glayout's PDK, for routing functions and design rules.
+* The layout is flattened and named after the schematic's module.
+
 ## BUILD
 
 ```python
 ledare_block(
     name = "inverter",
-    srcs = ["inverter.py", "inverter_bench.py", "inverter_spec.py"],
+    srcs = [
+        "inverter.py",
+        "inverter_bench.py",
+        "inverter_layout.py",
+        "inverter_spec.py",
+    ],
     generator = "inverter:inverter",
+    layout = "inverter_layout:inverter_layout",
     spec = "inverter_spec:InverterSpec",
     params = {
         "gf180mcuD": "params/gf180mcuD.textproto",
@@ -156,7 +187,10 @@ ledare_block(
 
 This creates the library `:inverter`, a spec test per PDK
 (`:inverter_sky130A`, `:inverter_gf180mcuD`) and `:inverter_purity`, which
-checks that the block's code has no side effects.
+checks that the block's code has no side effects. With a layout generator,
+it also creates, per PDK, the layout (`:inverter_sky130A_layout`, which
+builds `inverter_sky130A.gds`) and its DRC and LVS tests
+(`:inverter_sky130A_drc`, `:inverter_sky130A_lvs`).
 
 ## Running
 

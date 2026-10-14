@@ -103,6 +103,19 @@ pip.parse(
 )
 use_repo(pip, "pypi")
 
+# Requirements that requirements_overrides.txt removes are still in the wheels'
+# metadata, from which rules_python makes their dependencies.
+pip.override(
+    file = "glayout-0.2.0-py3-none-any.whl",
+    patch_strip = 1,
+    patches = ["//third_party/python:glayout_requirements.patch"],
+)
+pip.override(
+    file = "gdsfactory-7.7.0-py3-none-any.whl",
+    patch_strip = 1,
+    patches = ["//third_party/python:gdsfactory_requirements.patch"],
+)
+
 # ---------------------------------------------------------------------------
 # Rust toolchain
 # ---------------------------------------------------------------------------

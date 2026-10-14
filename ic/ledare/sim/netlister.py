@@ -237,3 +237,23 @@ def circuit(package: circuit_pb2.Package, pdk: pdk_pb2.Pdk | None) -> str:
             lines.append("")
     lines.extend(_module_lines(top, pdk, ports, top=True))
     return "\n".join(lines) + "\n"
+
+
+def subcircuits(package: circuit_pb2.Package, pdk: pdk_pb2.Pdk) -> str:
+    """The SPICE text of every module of a package as a subcircuit.
+
+    This is the reference netlist that LVS compares a layout with, so the
+    package must be manufacturable throughout.
+    """
+    ideal = [
+        m.name for m in package.modules if m.kind != circuit_pb2.Module.MANUFACTURABLE
+    ]
+    if ideal:
+        raise NetlistError(f"{', '.join(ideal)} cannot be manufactured")
+    ports = {m.name: [p.name for p in m.ports] for m in package.modules}
+    _check_case_insensitive("package", [m.name for m in package.modules])
+    lines: list[str] = []
+    for module in package.modules:
+        lines.extend(_module_lines(module, pdk, ports, top=False))
+        lines.append("")
+    return "\n".join(lines)

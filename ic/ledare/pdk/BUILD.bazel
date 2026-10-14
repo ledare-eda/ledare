@@ -21,24 +21,35 @@ py_library(
 )
 
 # One target per PDK variant, with its descriptor and files. Blocks and tests
-# depend on the PDKs they use.
+# depend on the PDKs they use. Code that only needs the descriptor, such as
+# layout generation, depends on <variant>_descriptor instead.
 py_library(
     name = "sky130A",
     data = [
-        "sky130A.textproto",
         "@sky130//:PDK_ROOT",
         "@sky130//:sky130A",
     ],
+    deps = [":sky130A_descriptor"],
+)
+
+py_library(
+    name = "sky130A_descriptor",
+    data = ["sky130A.textproto"],
     deps = [":pdk"],
 )
 
 py_library(
     name = "gf180mcuD",
     data = [
-        "gf180mcuD.textproto",
         "@gf180mcu//:PDK_ROOT",
         "@gf180mcu//:gf180mcuD",
     ],
+    deps = [":gf180mcuD_descriptor"],
+)
+
+py_library(
+    name = "gf180mcuD_descriptor",
+    data = ["gf180mcuD.textproto"],
     deps = [":pdk"],
 )
 

@@ -20,9 +20,11 @@ ledare_block(
     srcs = [
         "inverter.py",
         "inverter_bench.py",
+        "inverter_layout.py",
         "inverter_spec.py",
     ],
     generator = "inverter:inverter",
+    layout = "inverter_layout:inverter_layout",
     params = {
         "gf180mcuD": "params/gf180mcuD.textproto",
         "sky130A": "params/sky130A.textproto",

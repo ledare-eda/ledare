@@ -1,5 +1,6 @@
 """Bazel macros for Ledare blocks."""
 
+load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 
@@ -27,6 +28,7 @@ def ledare_block(
         generator,
         spec,
         params,
+        layout = None,
         deps = [],
         size = "medium",
         shard_count = None,
@@ -41,12 +43,22 @@ def ledare_block(
       to the test's undeclared outputs.
     * `name_purity`: a test that the block's code has no side effects.
 
+    With a layout generator, also for each PDK:
+
+    * `name_<pdk>_layout`: the layout, `name_<pdk>.gds`, and the schematic's
+      netlist that LVS compares it with, `name_<pdk>.spice`.
+    * `name_<pdk>_drc` and `name_<pdk>_lvs`: tests that the layout passes DRC
+      and LVS. They write a DrcReport or LvsReport textproto to the test's
+      undeclared outputs.
+
     Args:
       name: Name of the block.
       srcs: The block's Python files: generator, bench and spec.
       generator: The schematic generator, as "module:function", where module
         is a file in this package without ".py", e.g. "inverter:inverter".
       spec: The spec class, as "module:Class", e.g. "inverter_spec:InverterSpec".
+      layout: The layout generator, as "module:function", or None. Its file
+        must be in `srcs`.
       params: Dict from PDK name (e.g. "sky130A") to the textproto with the
         block's parameters for that PDK.
       deps: Further dependencies, e.g. the block's params proto library and
@@ -63,9 +75,12 @@ def ledare_block(
     py_library(
         name = name,
         srcs = srcs,
-        deps = deps + _FRAMEWORK_DEPS,
+        deps = deps + _FRAMEWORK_DEPS + (["//ic/ledare/layout"] if layout else []),
         visibility = visibility,
     )
+
+    if layout:
+        _layout(name, package, layout, params)
 
     for pdk, params_file in params.items():
         py_test(
@@ -96,3 +111,56 @@ def ledare_block(
         data = srcs,
         deps = ["//ic/ledare/lint:purity"],
     )
+
+def _layout(name, package, layout, params):
+    layout_module, _, layout_function = layout.partition(":")
+    generate = name + "_layout_generator"
+    py_binary(
+        name = generate,
+        main_module = "ic.ledare.layout.generate",
+        deps = [
+            ":" + name,
+            "//ic/ledare/layout:generate",
+        ] + ["//ic/ledare/pdk:" + pdk + "_descriptor" for pdk in params],
+    )
+    for pdk, params_file in params.items():
+        gds = name + "_" + pdk + ".gds"
+        spice = name + "_" + pdk + ".spice"
+        native.genrule(
+            name = name + "_" + pdk + "_layout",
+            srcs = [params_file],
+            outs = [gds, spice],
+            cmd = " ".join([
+                "$(execpath :" + generate + ")",
+                "--layout=" + _module(package, layout_module) + ":" + layout_function,
+                "--params=$(execpath " + params_file + ")",
+                "--pdk=" + pdk,
+                "--gds=$(execpath " + gds + ")",
+                "--spice=$(execpath " + spice + ")",
+            ]),
+            tools = [":" + generate],
+        )
+        tools = {
+            "magic": "@eda//:magic",
+            "netgen": "@eda//:netgen",
+        }
+        for check, files in (("drc", [gds]), ("lvs", [gds, spice])):
+            used = ["magic"] + (["netgen"] if check == "lvs" else [])
+            py_test(
+                name = name + "_" + pdk + "_" + check,
+                size = "small",
+                main_module = "ic.ledare.layout.check",
+                args = [
+                    check,
+                    "--gds=$(rlocationpath " + gds + ")",
+                    "--pdk=" + pdk,
+                ] + (["--spice=$(rlocationpath " + spice + ")"] if check == "lvs" else []) + [
+                    "--" + tool + "=$(rlocationpath " + tools[tool] + ")"
+                    for tool in used
+                ],
+                data = files + [tools[tool] for tool in used],
+                deps = [
+                    "//ic/ledare/layout:check",
+                    "//ic/ledare/pdk:" + pdk,
+                ],
+            )

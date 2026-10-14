@@ -1,0 +1,16 @@
+--- a/glayout-0.2.0.dist-info/METADATA
++++ b/glayout-0.2.0.dist-info/METADATA
+@@ -17,13 +17,8 @@
+ Requires-Dist: pandas<=2.3.0,>1.3.0
+ Requires-Dist: matplotlib<=3.10.0,>3.4.0
+ Requires-Dist: klayout<=0.29,>0.28.0
+-Requires-Dist: docopt
+-Requires-Dist: prettyprint
+ Requires-Dist: prettyprinttree
+ Requires-Dist: gdstk
+-Requires-Dist: svgutils
+-Requires-Dist: nltk
+-Requires-Dist: ipywidgets
+ Provides-Extra: dev
+ Requires-Dist: pytest>=7.0.0; extra == "dev"
+ Requires-Dist: pytest-cov>=3.0.0; extra == "dev"
