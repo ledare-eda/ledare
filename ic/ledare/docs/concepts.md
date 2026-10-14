@@ -192,7 +192,10 @@ checks every layout with DRC (the PDK's signoff deck, in KLayout or Magic)
 and LVS against the schematic (Magic extraction and netgen), as tests per
 PDK. It then extracts the layout with its parasitic capacitances and wire
 resistance, and runs the block's spec again with the extracted netlist in
-place of the schematic. A datasheet shows both:
+place of the schematic. To look at a layout, each block has a target per PDK
+that renders it as an image (`:<block>_<pdk>_render`; see
+[writing_a_block.md](writing_a_block.md#looking-at-a-layout)). A datasheet
+shows the spec's results before and after layout:
 
 ```sh
 bazel run //ic/ledare/spec:datasheet -- \

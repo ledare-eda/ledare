@@ -140,3 +140,5 @@ verification {
     }
   }
 }
+
+klayout_layer_properties: "gf180mcuD/libs.tech/klayout/tech/gf180mcu.lyp"

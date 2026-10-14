@@ -72,6 +72,9 @@ def ledare_block(
       parasitic capacitances, `name_<pdk>_extracted.spice`.
     * `name_<pdk>_postlayout`: the spec test, with the extracted netlist as the
       block under test.
+    * `name_<pdk>_render`: the layout rendered as an image, `name_<pdk>.png`,
+      to look at. Tagged "manual": `bazel build` it by name. See "Looking at
+      a layout" in ic/ledare/docs/writing_a_block.md.
     * `name_<pdk>_gds`: the layout, for use outside the package. The targets
       above are private to the package, so this is the only way to use the
       layout elsewhere. If the block is known to fail post-layout on the PDK,
@@ -264,6 +267,23 @@ def _layout(name, library, package, layout, params, known_postlayout_failures):
                 "//ic/ledare/layout:extract",
                 "//tools/magic",
             ],
+            visibility = private,
+        )
+
+        # An image of the layout, for people and agents to look at. Built
+        # only on request, also if the block fails its checks.
+        native.genrule(
+            name = name + "_" + pdk + "_render",
+            srcs = [gds],
+            outs = [name + "_" + pdk + ".png"],
+            cmd = " ".join([
+                "$(execpath //ic/ledare/layout:render)",
+                "--gds=$<",
+                "--pdk=" + pdk,
+                "--out=$@",
+            ]),
+            tools = ["//ic/ledare/layout:render"],
+            tags = ["manual"],
             visibility = private,
         )
         if pdk in known_postlayout_failures:

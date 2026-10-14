@@ -616,6 +616,22 @@ both (e.g. a testbench comparing them, or a block using another block's
 schematic and layout) would define it twice. The netlister also rejects two
 modules with the same subcircuit name.
 
+**Layouts are rendered to PNG by KLayout's view, with the PDK's layer
+properties.** Looking at a layout is how to see why it is large or where a
+wire runs, and coding agents can read images but can't run a GUI. The pip
+`klayout` package's `LayoutView` renders without Qt or a display, and the
+PDKs' `.lyp` files give the colours and patterns designers know from
+KLayout. The descriptor names the file (`klayout_layer_properties`); the
+PDK's KLayout files are otherwise left out of its targets, so of them the
+tool's runfiles get only the `.lyp`. Each block gets a `<block>_<pdk>_render`
+genrule, tagged manual: it is cheap, but nothing checks it, and building
+every block's images in `//...` would be waste.
+*Rejected:* drawing polygons with matplotlib or gdstk's SVG output (own
+colour scheme, and SVG is not an image agents can read); the KLayout we
+build from source (it is limited to `strmrun`, without the layout view,
+libpng or Python); a test that writes the image to its outputs (a render is
+not a check, and tests are for checks).
+
 ## Deferred
 
 * **Denser layouts.** Layouts built from glayout's transistors put each

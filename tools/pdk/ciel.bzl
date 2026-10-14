@@ -37,6 +37,14 @@ filegroup(
     ),
     visibility = ["//visibility:public"],
 )
+
+# KLayout's layer properties: the colours and patterns of the layers, for
+# rendering layouts.
+filegroup(
+    name = "{variant}_klayout_layers",
+    srcs = ["PDK_ROOT"] + glob(["{variant}/libs.tech/klayout/tech/*.lyp"]),
+    visibility = ["//visibility:public"],
+)
 """.format(variant = variant))
     rctx.file("BUILD.bazel", "\n".join(build))
 

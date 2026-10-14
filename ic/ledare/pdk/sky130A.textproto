@@ -117,3 +117,5 @@ verification {
     style: "drc(full)"
   }
 }
+
+klayout_layer_properties: "sky130A/libs.tech/klayout/tech/sky130A.lyp"

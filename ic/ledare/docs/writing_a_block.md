@@ -182,6 +182,36 @@ def inverter_layout(p: InverterParams, layout: Layout) -> None:
   the blocks placed with `layout.instance`, which are references to their
   cells.
 
+### Looking at a layout
+
+DRC and LVS say whether a layout is right, but not why it is big, where a
+wire runs or what a fix would change. Look at it: every block with a layout
+has a target per PDK that renders it as a PNG, with the PDK's layer colours
+and every level of the hierarchy:
+
+```sh
+bazel build //ic/blocks/inverter:inverter_sky130A_render
+# writes bazel-bin/ic/blocks/inverter/inverter_sky130A.png
+```
+
+The targets are tagged `manual`, so `bazel build //...` skips them; build
+them by name. They also work for blocks that fail DRC, LVS or their
+post-layout spec, as long as the layout generator runs.
+
+To zoom in, or to render another layout, run the tool directly. It prints
+the cell's extent in micrometers, the coordinates `--window` takes, and the
+cells it instantiates:
+
+```sh
+bazel run //ic/ledare/layout:render -- \
+    --gds=bazel-bin/ic/blocks/strongarm/strongarm_sky130A.gds --pdk=sky130A \
+    --out=scratch/strongarm.png --window=0,0,8,8 --size=1200
+```
+
+`--cell` renders another cell of the GDS, such as an instantiated block's.
+Relative paths are relative to where `bazel run` was invoked. Labels, such
+as pins' net names, are too small to read unless zoomed far in.
+
 ## BUILD
 
 ```python
@@ -212,7 +242,9 @@ builds `inverter_sky130A.gds`) and its DRC and LVS tests
 (`:inverter_sky130A_drc`, `:inverter_sky130A_lvs`), the netlist extracted
 from the layout with its wiring's capacitance and resistance
 (`:inverter_sky130A_extraction`) and the spec test with that
-netlist as the block under test (`:inverter_sky130A_postlayout`). These
+netlist as the block under test (`:inverter_sky130A_postlayout`), and an
+image of the layout (`:inverter_sky130A_render`, tagged manual; see
+[Looking at a layout](#looking-at-a-layout)). These
 targets are private to the block's package; elsewhere, the layout is
 `:inverter_sky130A_gds`. If a block is known to fail its spec post-layout on a
 PDK, `known_postlayout_failures` records why, tags that test manual, and makes

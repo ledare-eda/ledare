@@ -21,6 +21,16 @@ scratch/<sweep>.textproto` checks many variants at once, through layout,
 DRC, LVS and post-layout simulation, with the spec's own tests and
 conditions. See [ic/ledare/docs/sweeps.md](ic/ledare/docs/sweeps.md).
 
+## Looking at a layout
+
+Look at a block's layout when working on it: `bazel build
+//ic/blocks/<block>:<block>_<pdk>_render` writes
+`bazel-bin/ic/blocks/<block>/<block>_<pdk>.png` (read it as an image). The
+targets are tagged `manual`, so build them by name. To zoom in, run
+`bazel run //ic/ledare/layout:render -- --gds=... --pdk=... --out=scratch/x.png
+--window=x1,y1,x2,y2`. See "Looking at a layout" in
+[ic/ledare/docs/writing_a_block.md](ic/ledare/docs/writing_a_block.md).
+
 ## Scratch code
 
 Throwaway code for exploring (probing a simulation, rendering a layout,

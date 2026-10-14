@@ -3,7 +3,8 @@
 
 # glayout 0.2.0 pins numpy<=1.24 and klayout<=0.29, which have no Python 3.12
 # wheels. Its layouts are byte-identical with these versions. gdsfactory 7.7,
-# which glayout pins, does not work with numpy 2.
+# which glayout pins, does not work with numpy 2. ic/ledare/layout/render.py
+# also uses klayout directly, so this pin also chooses its version.
 numpy==1.26.4
 klayout==0.29.12
 
