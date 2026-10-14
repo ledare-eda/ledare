@@ -162,11 +162,26 @@ http_archive(
 conda = use_extension("//tools/conda:conda.bzl", "conda")
 conda.env(
     name = "eda",
+    # The environment is relocated, so the paths compiled into the tools point
+    # nowhere. Magic and netgen find their Tcl scripts and Magic its tech files
+    # under $CAD_ROOT instead, and Tcl its library under $TCL_LIBRARY.
+    environment = {
+        "CAD_ROOT": "$EDA_PREFIX/lib",
+        "TCL_LIBRARY": "$EDA_PREFIX/lib/tcl8.6",
+    },
     lockfile = "//third_party/eda:eda.lock.json",
-    tools = [
-        "magic",
-        "netgen",
-    ],
+    tools = {
+        "magic": ["$EDA_PREFIX/bin/magic"],
+        # netgen's launcher runs netgenexec, which reads netgen.tcl from a
+        # compiled-in path and has no variable to override it. Given as the
+        # script, netgen.tcl takes the same arguments, but Tcl exits after it
+        # instead of reading commands from stdin: only -batch works.
+        "netgen": [
+            "$EDA_PREFIX/lib/netgen/tcl/netgenexec",
+            "$EDA_PREFIX/lib/netgen/tcl/netgen.tcl",
+            "--",
+        ],
+    },
 )
 use_repo(conda, "eda", "micromamba")
 

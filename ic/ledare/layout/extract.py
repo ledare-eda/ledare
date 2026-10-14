@@ -28,8 +28,12 @@ def main(argv: Sequence[str]) -> int:
     pdk = pdk_lib.load(args.pdk)
     with tempfile.TemporaryDirectory() as workdir:
         try:
+            # Not resolved: the wrapper finds Magic in its runfiles, next to it.
             netlist = eda.extract_parasitics(
-                Path(args.magic).resolve(), pdk, Path(args.gds).resolve(), Path(workdir)
+                Path(args.magic).absolute(),
+                pdk,
+                Path(args.gds).resolve(),
+                Path(workdir),
             )
         except eda.ToolError:
             sys.stderr.write((Path(workdir) / "magic.log").read_text())

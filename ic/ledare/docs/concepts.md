@@ -29,8 +29,9 @@ to bring that workflow to analog design. The goals below are all parts of it:
   give the same results, including Monte Carlo, so results can be cached.
 * **The workflow scales like a software build.** Specs are ordinary Bazel tests
   that run in CI, and the design aims at running simulations on Bazel's remote
-  workers with a shared cache (ngspice already can; Magic and netgen need the
-  work in `TODO_RELOCATABLE_ENV.md`).
+  workers with a shared cache. The tools don't depend on where they are
+  installed, so their actions are cached across machines; remote execution
+  is not set up yet.
 * **Software tooling applies to circuits.** Linters, type checking, determinism
   checks and code review work on blocks the way they work on code, and the
   framework adds circuit-specific checks in the same style.
