@@ -57,13 +57,29 @@ Pins are identified by lower-case labels:
 * **In a pin list** directly after the name: `X1(a y vdd vss)`. Each label
   connects to the wire that touches it from above or below.
 
+A pin list label in brackets is also a net label: `X1(a y [vdd] [vss])` puts
+pin `vdd` on net `vdd` and pin `vss` on net `vss`, with no wires. This only
+works where the pin and the net have the same name, as supplies and ports passed
+down usually do; other connections are drawn. A two-inverter buffer:
+
+```text
+X1([a] y [vdd] [vss])     X2(a [y] [vdd] [vss])
+       |                     |
+       *-------[mid]---------*
+```
+
+Like other net labels, the brackets are junctions, so a wire touching `[vdd]`
+is on net `vdd`, and labels in a pin list must be separated by spaces. A lone
+`x` is a crossing, so a pin named `x` can only be in a pin list as `[x]`.
+
 Pin labels must be names of the element's pins. A label belongs to exactly one
 element. Connections without a label fill the element's pins in order, which is
 only unambiguous for two-terminal elements; label the pins of everything else.
 
 Letters only connect to each other horizontally, as parts of one word. Labels
 touching vertically or diagonally are separate, so a compact symbol like the
-MOSFETs above does not short its pins. To connect two labels, draw a wire.
+MOSFETs above does not short its pins, and neither do pin lists on adjacent
+lines, brackets included. To connect two labels, draw a wire.
 
 ## Errors
 

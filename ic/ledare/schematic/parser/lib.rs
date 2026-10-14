@@ -3,8 +3,9 @@
 //! A drawing is text in which element names (`MP`, `R1`) are connected by
 //! wires (`-`, `|`, `/`, `\`, `*`, `+`, `x`) and labeled nets (`[vdd]`). Pins
 //! are identified by lower-case labels next to an element's name (`gMP`, `MPd`)
-//! or by pin lists (`X1(a y vdd)`). The parser finds which pin of which element
-//! is on which net. It knows nothing about devices or sizes.
+//! or by pin lists (`X1(a y vdd)`, where `[vdd]` would also put the pin on
+//! net `vdd`). The parser finds which pin of which element is on which net. It
+//! knows nothing about devices or sizes.
 //!
 //! The syntax is described in ic/ledare/docs/schematic_syntax.md. This is a
 //! port of retone's C++ `CircuitBuilder` (dsp/circuit/ascii_schematic).
@@ -97,6 +98,7 @@ pub fn parse(drawing: &str, pin_names: &PinNames) -> Result<Connectivity> {
     let mut grid = Grid::new(drawing)?;
     grid.process_wires()?;
     let labels = grid.find_labels()?;
+    grid.join_adjacent_points(&labels);
     grid.process_net_labels(&labels.nets)?;
     grid.process_elements(&labels, pin_names)
 }
@@ -188,6 +190,8 @@ struct Label {
     /// The cell that connects to the label. Equal to `start_x`, except for
     /// labels in a pin list, which connect at the list's opening parenthesis.
     x: usize,
+    /// The label's characters, including the brackets of a bracketed label in
+    /// a pin list.
     start_x: usize,
     /// One past the last character.
     end_x: usize,
@@ -224,15 +228,13 @@ impl Grid {
             cells[y * width..y * width + line.len()].copy_from_slice(line.as_bytes());
         }
         let points = width * height * DIRECTIONS;
-        let mut grid = Grid {
+        Ok(Grid {
             width,
             height,
             cells,
             nets: DisjointSet::new(points),
             has_net: vec![false; points],
-        };
-        grid.join_adjacent_points();
-        Ok(grid)
+        })
     }
 
     fn cell(&self, x: usize, y: usize) -> u8 {
@@ -253,8 +255,18 @@ impl Grid {
     /// Pin labels act as wire junctions, so without this rule a label touching
     /// another vertically or diagonally (as `s` above `b` in a compact MOSFET
     /// symbol) would silently short the two pins. This differs from retone's
-    /// C++ parser.
-    fn join_adjacent_points(&mut self) {
+    /// C++ parser. For the same reason, the brackets of a label in a pin list
+    /// only connect to letters and brackets horizontally: pin lists of
+    /// instances on adjacent lines would otherwise short their pins.
+    fn join_adjacent_points(&mut self, labels: &Labels) {
+        let mut pin_list_brackets = vec![false; self.width * self.height];
+        for label in &labels.pins {
+            if self.cell(label.start_x, label.y) == b'[' {
+                pin_list_brackets[label.start_x + label.y * self.width] = true;
+                pin_list_brackets[label.end_x - 1 + label.y * self.width] = true;
+            }
+        }
+        let is_label = |c: u8| is_alphanumeric(c) || c == b'[' || c == b']';
         let pairs = [
             (Direction::TopLeft, -1, -1, Direction::BottomRight),
             (Direction::Top, 0, -1, Direction::Bottom),
@@ -267,9 +279,11 @@ impl Grid {
                     let (x2, y2) = (x as isize + dx, y as isize + dy);
                     if self.in_bounds(x2, y2) {
                         let (x2u, y2u) = (x2 as usize, y2 as usize);
-                        let letters = is_alphanumeric(self.cell(x, y))
-                            && is_alphanumeric(self.cell(x2u, y2u));
-                        if letters && dy != 0 {
+                        let (c, c2) = (self.cell(x, y), self.cell(x2u, y2u));
+                        let letters = is_alphanumeric(c) && is_alphanumeric(c2);
+                        let bracket = (pin_list_brackets[x + y * self.width] && is_label(c2))
+                            || (pin_list_brackets[x2u + y2u * self.width] && is_label(c));
+                        if (letters || bracket) && dy != 0 {
                             continue;
                         }
                         let a = self.point(x, y, inner);
@@ -338,49 +352,88 @@ impl Grid {
     }
 
     /// Reads a pin list such as the `(a y vdd)` of `X1(a y vdd)`. `x` is the
-    /// column after the opening parenthesis. Returns the number of characters
-    /// up to and including the closing parenthesis.
-    fn process_pin_list(&self, x: usize, y: usize, pins: &mut Vec<Label>) -> Result<usize> {
-        let mut name_start = x;
-        for i in x..self.width {
+    /// column after the opening parenthesis. A pin label in brackets, as in
+    /// `X1(a y [vdd])`, is also a label of the net of the same name. Returns
+    /// the number of characters up to and including the closing parenthesis.
+    fn process_pin_list(&self, x: usize, y: usize, labels: &mut Labels) -> Result<usize> {
+        let mut i = x;
+        while i < self.width {
             let c = self.cell(i, y);
-            let mut save = |end: usize| {
-                if name_start < end {
-                    let name = String::from_utf8_lossy(
-                        &self.cells[name_start + y * self.width..end + y * self.width],
-                    )
-                    .into_owned();
-                    pins.push(Label {
-                        name,
-                        y,
-                        // The labels connect where the list does: at the
-                        // opening parenthesis, next to the element.
-                        x: x - 1,
-                        start_x: name_start,
-                        end_x: end,
-                        in_pin_list: true,
-                    });
+            if c == b')' {
+                return Ok(i + 1 - x);
+            } else if c == b' ' {
+                i += 1;
+                continue;
+            } else if c == b'(' {
+                return Err(error_at("nested parenthesis", i, y));
+            } else if c == b']' {
+                return Err(error_at("unmatched closing bracket", i, y));
+            } else if c != b'[' && !is_lowercase(c) {
+                return Err(error_at(
+                    format!("unexpected character '{}' in pin list", c as char),
+                    i,
+                    y,
+                ));
+            }
+            let bracketed = c == b'[';
+            let name_start = if bracketed { i + 1 } else { i };
+            let mut name_end = name_start;
+            while name_end < self.width && is_lowercase(self.cell(name_end, y)) {
+                name_end += 1;
+            }
+            let mut end = name_end;
+            if bracketed {
+                match (name_end < self.width).then(|| self.cell(name_end, y)) {
+                    Some(b']') if name_start == name_end => {
+                        return Err(error_at("net label with an empty name", i, y));
+                    }
+                    Some(b']') => end += 1,
+                    None | Some(b' ' | b')') => {
+                        return Err(error_at("unmatched opening bracket", i, y));
+                    }
+                    Some(b'(') => return Err(error_at("nested parenthesis", name_end, y)),
+                    Some(c) => {
+                        return Err(error_at(
+                            format!("unexpected character '{}' in pin list", c as char),
+                            name_end,
+                            y,
+                        ));
+                    }
                 }
-            };
-            match c {
-                b')' => {
-                    save(i);
-                    return Ok(i + 1 - x);
-                }
-                b'(' => return Err(error_at("nested parenthesis", i, y)),
-                b' ' => {
-                    save(i);
-                    name_start = i + 1;
-                }
-                c if is_lowercase(c) => {}
-                c => {
+                labels.nets.push(self.label(name_start, name_end, y));
+            }
+            // Brackets are junctions, so a bracketed label touching another
+            // label would connect the two.
+            if end < self.width {
+                let next = self.cell(end, y);
+                if next == b'[' || (bracketed && is_lowercase(next)) {
                     return Err(error_at(
-                        format!("unexpected character '{}' in pin list", c as char),
-                        i,
+                        "labels in a pin list must be separated by spaces",
+                        end,
                         y,
                     ));
                 }
             }
+            let name = self.text(name_start, name_end, y);
+            if name == "x" && !bracketed {
+                return Err(error_at(
+                    "a lone x is a crossing of diagonal wires, not a pin label \
+                     ([x] puts pin x on net x)",
+                    i,
+                    y,
+                ));
+            }
+            labels.pins.push(Label {
+                name,
+                y,
+                // The labels connect where the list does: at the opening
+                // parenthesis, next to the element.
+                x: x - 1,
+                start_x: i,
+                end_x: end,
+                in_pin_list: true,
+            });
+            i = end;
         }
         Err(error_at("unmatched opening parenthesis", x - 1, y))
     }
@@ -418,7 +471,7 @@ impl Grid {
                         if x + 1 == self.width {
                             return Err(error_at("opening parenthesis at the end of a line", x, y));
                         }
-                        x += self.process_pin_list(x + 1, y, &mut labels.pins)? + 1;
+                        x += self.process_pin_list(x + 1, y, &mut labels)? + 1;
                         continue;
                     }
                     b'[' => true,
@@ -481,8 +534,11 @@ impl Grid {
                 x = original_end;
             }
         }
-        // A lone "x" is a crossing of diagonal wires, not a pin label.
-        labels.pins.retain(|label| label.name != "x");
+        // A lone "x" is a crossing of diagonal wires, not a pin label; "[x]"
+        // in a pin list is a label.
+        labels
+            .pins
+            .retain(|label| label.name != "x" || self.cell(label.start_x, label.y) == b'[');
         Ok(labels)
     }
 

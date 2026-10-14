@@ -38,6 +38,14 @@ class ParseTest(unittest.TestCase):
             nets["MN"], [("d", "y"), ("g", "a"), ("s", "vss"), ("b", "vss")]
         )
 
+    def test_net_label_in_pin_list(self) -> None:
+        connectivity = drawing.parse("X1(a [vdd])\n   |\n  [in]", {"X1": ("a", "vdd")})
+        self.assertEqual(list(connectivity.labeled_nets), ["in", "vdd"])
+        (element,) = connectivity.elements
+        self.assertEqual(
+            [(pin.pin, pin.net) for pin in element.pins], [("a", "in"), ("vdd", "vdd")]
+        )
+
     def test_error_shows_position(self) -> None:
         with self.assertRaises(drawing.DrawingError) as raised:
             drawing.parse("\nR1 ~ R2\n", {})
