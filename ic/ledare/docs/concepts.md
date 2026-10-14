@@ -1,32 +1,48 @@
 # Ledare concepts
 
 Ledare (Swedish for "conductor") is a library and workflow for designing analog
-integrated circuit blocks the way software is developed: as reviewed code, with
-automated tests, continuous integration and reusable building blocks. It targets
-open source PDKs (currently SKY130 and GF180MCU) and an entirely open source,
-hermetic toolchain driven by Bazel.
+integrated circuit blocks. It targets open source PDKs (currently SKY130 and
+GF180MCU) and an entirely open source, hermetic toolchain driven by Bazel.
 
 This page explains the ideas behind the design. [decisions.md](decisions.md)
 records the individual choices and why they were made, and
 [writing_a_block.md](writing_a_block.md) walks through a block's files.
 
-## Goals
+## The theme: software engineering for IC design
+
+Software engineering has a mature way of working that analog IC design mostly
+lacks: everything is text under version control, every change is reviewed,
+automated tests say whether it still works, builds are reproducible, CI and
+remote build machines do the heavy lifting, and tools such as linters and type
+checkers catch whole classes of mistakes before anyone looks. Ledare's goal is
+to bring that workflow to analog design. The goals below are all parts of it:
 
 * **Every claim about a circuit is a test.** "The comparator offset is below
   5 mV at 3σ over all corners" is checked by `bazel test`, not by someone
-  looking at a waveform once.
-* **Blocks are reusable and reviewable.** A block is a directory of text files
-  that can be diffed, reviewed and depended on by other blocks.
+  looking at a waveform once. Tests also catch regressions when a block, a
+  block it uses, a PDK or a tool changes.
+* **Blocks are text, under version control, reviewed like code.** A block is a
+  directory of text files (schematic, parameters, benches, specs) that diff
+  well and can be depended on by other blocks.
+* **Builds are hermetic and reproducible.** Bazel fetches pinned versions of
+  every tool and PDK; no host-installed EDA tools are used. The same inputs
+  give the same results, including Monte Carlo, so results can be cached.
+* **The workflow scales like a software build.** Specs are ordinary Bazel tests
+  that run in CI, and the design aims at running simulations on Bazel's remote
+  workers with a shared cache (ngspice already can; Magic and netgen need the
+  work in `TODO_RELOCATABLE_ENV.md`).
+* **Software tooling applies to circuits.** Linters, type checking, determinism
+  checks and code review work on blocks the way they work on code, and the
+  framework adds circuit-specific checks in the same style.
 * **The same specification checks the schematic and the layout.** Specs are
   written once and run against both the pre-layout schematic and the
   post-layout extracted netlist. (Planned: layout, DRC, LVS and extraction
   are not implemented yet; the circuit representation is ready for them.)
 * **The system is not tied to one PDK.** Individual blocks may support only one
   PDK, but the framework never assumes one.
-* **Everything is hermetic and reproducible.** Bazel fetches pinned versions of
-  every tool and PDK. No host-installed EDA tools are used.
 * **It works well for coding agents as well as humans.** Everything is text,
-  every check is automated, and feedback is precise.
+  every check is automated, and feedback is precise, which is what makes the
+  workflow productive for agents.
 
 ## Blocks
 
