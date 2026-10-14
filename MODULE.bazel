@@ -204,6 +204,8 @@ http_archive(
 http_archive(
     name = "magic",
     build_file = "//tools/magic:magic.BUILD.bazel",
+    patch_args = ["-p1"],
+    patches = ["//tools/magic:extresist_capacitance.patch"],
     sha256 = "9c25516265babfee641cea785e79e1c0083aabd57b06d511c0d07e2de76f1112",
     strip_prefix = "magic-8.3.685",
     urls = ["https://github.com/RTimothyEdwards/magic/archive/refs/tags/8.3.685.tar.gz"],

@@ -8,6 +8,9 @@ Bazel builds. The modules are configure's defaults, all linked into
 tclmagic.so as upstream does; net2ir and Magic's example technologies are
 left out.
 
+The release is patched so that resistance extraction keeps each net's
+capacitance; see //tools/magic:extresist_capacitance.patch.
+
 Magic's configure passes its results to the compiler as -D flags rather than
 in a header. Here they are checks against Bazel's toolchain, rendered into
 magic_config.h, which every source file includes first.

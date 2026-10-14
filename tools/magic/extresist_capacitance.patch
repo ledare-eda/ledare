@@ -1,0 +1,436 @@
+Resistance extraction (extresist) keeps each net's capacitance.
+
+extresist turns a net into a network of resistors (a .res.ext file), but
+got the network's capacitance wrong:
+
+* ResReadNode never read a node's capacitance to substrate, and in
+  ResOpt_Signal mode ResReadCapacitor added the node's coupling capacitance
+  in its place. That sum was spread over the network as capacitance to
+  substrate.
+* A net that its network replaces (killnode) lost its capacitance to
+  substrate with its node, and ext2spice drops the coupling capacitances of
+  killed nodes, so it lost those too.
+* A net that keeps its node (a labelled one) kept its lumped capacitance to
+  substrate and its coupling, and got its coupling a second time on the
+  network.
+
+Now ResReadNode reads the node's capacitance to substrate, and the network's
+nodes get their share of it (by area, as before). The network's RC delay
+still counts coupling capacitance as if it were to substrate. A node that
+stays has its lumped capacitance to substrate taken off with an "adjust"
+line, which ext2spice now reads (it ignored them). The coupling capacitances
+of the .ext file that have an end on a killed node are written again as
+"cap" lines, from the network's largest node.
+
+rnode capacitances were also divided by the extraction style's cscale a
+second time; values are now written in the units they were read in. (This
+makes no difference for the open PDKs, whose cscale is 1.)
+
+Every net then has the same capacitances with resistance extraction as
+without.
+
+diff -ruN pa/extflat/EFbuild.c pb/extflat/EFbuild.c
+--- a/extflat/EFbuild.c
++++ b/extflat/EFbuild.c
+@@ -521,6 +521,42 @@
+ /*
+  * ----------------------------------------------------------------------------
+  *
++ * efBuildAdjust --
++ *
++ * Process an "adjust" line from a .res.ext file: add 'cap', which may be
++ * negative, to the capacitance of node 'nodeName' of 'def'.
++ *
++ * Results:
++ *	None.
++ *
++ * Side effects:
++ *	Changes the node's capacitance.
++ *
++ * ----------------------------------------------------------------------------
++ */
++
++void
++efBuildAdjust(def, nodeName, cap)
++    Def *def;		/* Def whose node is adjusted */
++    char *nodeName;	/* Name of the node */
++    double cap;		/* Capacitance to add */
++{
++    HashEntry *he;
++    EFNodeName *nn;
++
++    he = HashLookOnly(&def->def_nodes, nodeName);
++    nn = (he != NULL) ? (EFNodeName *) HashGetValue(he) : NULL;
++    if (nn == NULL || nn->efnn_node == NULL)
++    {
++	efReadError("Adjusting unknown node %s\n", nodeName);
++	return;
++    }
++    nn->efnn_node->efnode_cap += (EFCapValue) cap;
++}
++
++/*
++ * ----------------------------------------------------------------------------
++ *
+  * efBuildEquiv --
+  *
+  * Process an "equiv" line from a .ext file.
+diff -ruN pa/extflat/EFint.h pb/extflat/EFint.h
+--- a/extflat/EFint.h
++++ b/extflat/EFint.h
+@@ -326,6 +326,7 @@
+ extern void efBuildMerge();
+ extern void efBuildResistor();
+ extern void efBuildCap();
++extern void efBuildAdjust();
+ extern HierContext *EFFlatBuildOneLevel();
+ 
+ #endif /* _MAGIC__EXTFLAT__EFINT_H */
+diff -ruN pa/extflat/EFread.c pb/extflat/EFread.c
+--- a/extflat/EFread.c
++++ b/extflat/EFread.c
+@@ -616,8 +616,15 @@
+ 	    case TIMESTAMP:
+ 		break;
+ 
++	    /* adjust nodename R C: changes the node's capacitance by C (from
++	     * extresist, whose network nodes carry it instead).  R is unused.
++	     */
++	    case ADJUST:
++		cap = atoCap(argv[3])*cscale;
++		efBuildAdjust(def, argv[1], (double) cap);
++		break;
++
+ 	    /* Ignore the rest for now */
+-	    case ADJUST:	/* Unused */
+ 	    default:
+ 		break;
+ 	}
+diff -ruN pa/resis/resis.h pb/resis/resis.h
+--- a/resis/resis.h
++++ b/resis/resis.h
+@@ -363,8 +363,23 @@
+      					/* in hash table.		  */
+     char		*oldname;	/* Pointer to previous name of    */
+      					/* node, if it exists		  */
++    char		*resname;	/* If its network replaced the	  */
++					/* node (KILLED), the network	  */
++					/* node that its coupling	  */
++					/* capacitance goes to.		  */
+ } ResExtNode;
+ 
++/* A coupling capacitance of the .ext file, which extresist writes again,  */
++/* between network nodes, for nodes that their networks replace.	    */
++
++typedef struct rescoupling
++{
++    struct rescoupling	*rc_next;
++    ResExtNode		*rc_node1;
++    ResExtNode		*rc_node2;
++    float		rc_value;
++} ResCoupling;
++
+ #define	RES_SUB_GND	0
+ #define RES_SUB_VDD	1
+ 
+@@ -466,6 +481,7 @@
+ #define	PORTNODE	0x0000200
+ #define	REDUNDANT	0x0000400
+ #define	DONTKILL	0x0000800
++#define	KILLED		0x0001000
+ 
+ /* Capacitance table constants */
+ 
+@@ -618,6 +634,7 @@
+ extern void ResExtProcessDrivePoints();
+ extern int  ResWriteExtFile();
+ extern void ResPrintExtNode();
++extern void ResPrintExtCouplings();
+ extern void ResPrintExtRes();
+ extern void ResPrintFHNodes();
+ extern void ResPrintFHRects();
+diff -ruN pa/resis/ResPrint.c pb/resis/ResPrint.c
+--- a/resis/ResPrint.c
++++ b/resis/ResPrint.c
+@@ -222,7 +222,8 @@
+     ResExtNode *newnode;
+     bool	DoKillNode = TRUE;
+     bool	NeedFix = FALSE;
+-    resNode	*snode;
++    resNode	*snode, *largest = NULL;
++    float	nodecap, share;
+ 
+     /* If any of the subnode names match the original node name, then	*/
+     /* we don't want to rip out that node with a "killnode" statement.	*/
+@@ -263,7 +264,19 @@
+     }
+ 
+     if ((ResOptionsFlags & ResOpt_DoExtFile) && DoKillNode)
++    {
+         fprintf(outextfile, "killnode \"%s\"\n", nodename);
++	node->status |= KILLED;
++    }
++
++    /* The network's nodes share its capacitance (to substrate and
++     * coupling, see ResProcessNode) in proportion to their area.  They are
++     * given their share of the capacitance to substrate; the coupling
++     * capacitance stays between nets (see ResPrintExtCouplings).  Values
++     * are in the units of the .ext file, which they were read in.
++     */
++    nodecap = node->capacitance + node->cap_couple;
++    share = (nodecap > 0) ? node->capacitance / nodecap : 0.0;
+ 
+     /* Create "rnode" entries for each subnode */
+ 
+@@ -288,14 +301,28 @@
+ 	    /* rnode name R C x y  type (R is always 0) */
+      	    fprintf(outextfile, "rnode \"%s\" 0 %g %d %d %d\n",
+ 		    snode->rn_name,
+-		    (snode->rn_float.rn_area / ExtCurStyle->exts_capScale),
++		    snode->rn_float.rn_area * share,
+ 		    snode->rn_loc.p_x,
+ 		    snode->rn_loc.p_y,
+ 		    /* the following is TEMPORARILY set to 0 */
+ 		    0);
+ 	}
++	if ((largest == NULL) ||
++		(snode->rn_float.rn_area > largest->rn_float.rn_area))
++	    largest = snode;
+     }
+ 
++    /* A node that its network replaces leaves its coupling capacitance to
++     * the network's largest node.  A node that stays keeps its coupling
++     * capacitance, but its capacitance to substrate is now on its network's
++     * nodes, so it is taken off the node.
++     */
++    if (largest != NULL) node->resname = largest->rn_name;
++    if ((ResOptionsFlags & ResOpt_DoExtFile) && !DoKillNode &&
++		(node->capacitance != 0))
++	fprintf(outextfile, "adjust \"%s\" 0 %g\n", nodename,
++		-node->capacitance);
++
+     if (NeedFix)
+     {
+ 	if (nodelist == NULL)
+@@ -316,6 +343,51 @@
+     }
+ }
+ 
++/*
++ *-------------------------------------------------------------------------
++ *
++ * ResPrintExtCouplings-- Prints the coupling capacitances of the .ext file
++ *	that have an end on a node which its network replaced (killnode),
++ *	between the networks' nodes, so that the coupling is not lost:
++ *	ext2spice drops the capacitances of killed nodes.
++ *
++ * Results: none
++ *
++ * Side Effects: Writes "cap" lines to the .res.ext file.
++ *
++ *-------------------------------------------------------------------------
++ */
++
++void
++ResPrintExtCouplings(outextfile, couplings)
++    FILE	*outextfile;
++    ResCoupling	*couplings;
++{
++    ResCoupling	*coupling;
++    ResExtNode	*node1, *node2;
++
++    for (coupling = couplings; coupling != NULL; coupling = coupling->rc_next)
++    {
++	for (node1 = coupling->rc_node1; node1->status & FORWARD; )
++	    node1 = node1->forward;
++	for (node2 = coupling->rc_node2; node2->status & FORWARD; )
++	    node2 = node2->forward;
++	if (!(node1->status & KILLED) && !(node2->status & KILLED))
++	    continue;
++	if (((node1->status & KILLED) && (node1->resname == NULL)) ||
++		((node2->status & KILLED) && (node2->resname == NULL)))
++	{
++	    TxError("Warning:  Coupling capacitance between \"%s\" and \"%s\" "
++		    "has no network node.\n", node1->name, node2->name);
++	    continue;
++	}
++	fprintf(outextfile, "cap \"%s\" \"%s\" %g\n",
++		(node1->status & KILLED) ? node1->resname : node1->name,
++		(node2->status & KILLED) ? node2->resname : node2->name,
++		coupling->rc_value);
++    }
++}
++
+ /*
+  *-------------------------------------------------------------------------
+  *
+diff -ruN pa/resis/ResReadExt.c pb/resis/ResReadExt.c
+--- a/resis/ResReadExt.c
++++ b/resis/ResReadExt.c
+@@ -62,6 +62,7 @@
+ 
+ #define		NODES_NODENAME		1
+ #define		NODES_NODERES		2
++#define		NODES_NODECAP		3
+ #define		NODES_NODEX		4
+ #define		NODES_NODEY		5
+ #define		NODES_NODETYPE		6
+@@ -104,6 +105,7 @@
+ #define MAXDIGIT		20
+ 
+ ResExtNode	*ResOriginalNodes;	/*Linked List of Nodes 	*/
++ResCoupling	*ResCouplings;		/* Coupling capacitances of the .ext file */
+ char		RDEV_NOATTR[1] = {'0'};
+ ResFixPoint	*ResFixList;
+ 
+@@ -535,6 +537,11 @@
+     /* Make sure node resistance is in units of milliohms */
+     node->resistance = (float)noderesist * (float)ExtCurStyle->exts_resistScale;
+ 
++    /* The node's capacitance to substrate, which its network carries if
++     * it gets one.  (Coupling capacitance is in "cap" lines.)
++     */
++    node->capacitance = MagAtof(argv[NODES_NODECAP]);
++
+     if (node->type == -1)
+     {
+ 	TxError("Bad tile type name in .ext file for node %s\n", node->name);
+@@ -933,14 +940,15 @@
+ /*
+  *-------------------------------------------------------------------------
+  *
+- *  ResReadCapacitor-- Adds the capacitance  from a C line to the appropriate
+- *	node. Coupling capacitors are added twice, moving the capacitance
+- *	to the substrate.
++ *  ResReadCapacitor-- Adds the coupling capacitance from a C line to both
++ *	of its nodes, and remembers it, so that it can be written again
++ *	between network nodes for nodes that their networks replace.
+  *
+  *  Results:
+  *	Always return 0
+  *
+- *  Side Effects: modifies capacitance field  of ResExtNode.
++ *  Side Effects: modifies cap_couple field of ResExtNode, and adds to
++ *	ResCouplings.
+  *
+  *-------------------------------------------------------------------------
+  */
+@@ -951,24 +959,26 @@
+ {
+     HashEntry	*entry1, *entry2;
+     ResExtNode	*node1, *node2;
++    ResCoupling	*coupling;
++    float	value = MagAtof(argv[COUPLEVALUE]);
+ 
+     entry1 = HashFind(&ResNodeTable, argv[COUPLETERMINAL1]);
+     node1 = ResExtInitNode(entry1);
+-
+-    if (ResOptionsFlags & ResOpt_Signal)
+-    {
+-        node1->capacitance += MagAtof(argv[COUPLEVALUE]);
+-        entry2 = HashFind(&ResNodeTable, argv[COUPLETERMINAL2]);
+-        node2 = ResExtInitNode(entry2);
+-        node2->capacitance += MagAtof(argv[COUPLEVALUE]);
+-        return 0;
+-    }
+-
+     entry2 = HashFind(&ResNodeTable, argv[COUPLETERMINAL2]);
+     node2 = ResExtInitNode(entry2);
+ 
+-    node1->cap_couple += MagAtof(argv[COUPLEVALUE]);
+-    node2->cap_couple += MagAtof(argv[COUPLEVALUE]);
++    /* In ResOpt_Signal mode, the coupling capacitance counts towards the
++     * nodes' RC delay as if it were to substrate (see ResProcessNode).
++     */
++    node1->cap_couple += value;
++    node2->cap_couple += value;
++
++    coupling = (ResCoupling *)mallocMagic((unsigned)(sizeof(ResCoupling)));
++    coupling->rc_node1 = node1;
++    coupling->rc_node2 = node2;
++    coupling->rc_value = value;
++    coupling->rc_next = ResCouplings;
++    ResCouplings = coupling;
+     return 0;
+ }
+ 
+@@ -1086,6 +1096,7 @@
+ 	node->devices = NULL;
+ 	node->name = entry->h_key.h_name;
+ 	node->oldname = NULL;
++	node->resname = NULL;
+ 	node->drivepoints = NULL;
+ 	node->sinkpoints = NULL;
+ 	node->location.p_x = INFINITY;
+diff -ruN pa/resis/ResRex.c pb/resis/ResRex.c
+--- a/resis/ResRex.c
++++ b/resis/ResRex.c
+@@ -62,6 +62,7 @@
+ int		resNodeNum;
+ 
+ extern ResExtNode *ResOriginalNodes;	/*Linked List of Nodes */
++extern ResCoupling *ResCouplings;	/* Coupling capacitances */
+ 
+ int	ResOptionsFlags = ResOpt_Simplify | ResOpt_DoExtFile;
+ char	*ResCurrentNode;
+@@ -98,6 +99,7 @@
+ 
+     ResRDevList = NULL;
+     ResOriginalNodes = NULL;
++    ResCouplings = NULL;
+ 
+     /* Get device information from the current extraction style */
+     idx = 0;
+@@ -167,6 +169,12 @@
+ 	freeMagic((char *) node);
+     }
+     HashKill(&ResNodeTable);
++    while (ResCouplings != NULL)
++    {
++	ResCoupling *next = ResCouplings->rc_next;
++	freeMagic((char *)ResCouplings);
++	ResCouplings = next;
++    }
+     while (ResRDevList != NULL)
+     {
+ 	oldRDev = ResRDevList;
+@@ -1103,7 +1111,13 @@
+ 
+     resisdata->rg_devloc = (Point *) NULL;
+     resisdata->rg_status = FALSE;
+-    resisdata->rg_nodecap = node->capacitance;
++
++    /* For the network's RC delay, coupling capacitance counts as if it
++     * were to substrate.  Only the capacitance to substrate is written out
++     * on the network's nodes (see ResPrintExtNode); the coupling stays
++     * between nets.
++     */
++    resisdata->rg_nodecap = node->capacitance + node->cap_couple;
+ 
+     /* The following is only used if there is a drivepoint	*/
+     /* to identify which tile the drivepoint is on.		*/
+@@ -1245,10 +1259,10 @@
+     processThis = FALSE;
+     if (ResOpt_ExtractAll & ResOptionsFlags)
+ 	processThis = TRUE;
+-    else if ((node->capacitance > 0) && (node->resistance > resisdata->rthresh) &&
+-		(node->resistance * node->capacitance > resisdata->mindelay))
++    else if ((resisdata->rg_nodecap > 0) && (node->resistance > resisdata->rthresh) &&
++		(node->resistance * resisdata->rg_nodecap > resisdata->mindelay))
+ 	processThis = TRUE;
+-    else if ((node->capacitance == 0) && (node->resistance > resisdata->rthresh))
++    else if ((resisdata->rg_nodecap == 0) && (node->resistance > resisdata->rthresh))
+ 	processThis = TRUE;
+     else if (HashLookOnly(&ResForceTable, node->name) != NULL)
+ 	processThis = TRUE;
+@@ -1396,7 +1410,10 @@
+      */
+ 
+     if (ResOptionsFlags & ResOpt_DoExtFile)
++    {
+ 	ResPrintExtDev(ResExtFile, ResRDevList);
++	ResPrintExtCouplings(ResExtFile, ResCouplings);
++    }
+ 
+     /*
+      *	Write end statement to the FastHenry geometry file.

@@ -21,15 +21,15 @@ nodes while the clock is low. `outp` ends high when `inp` is above `inn`.
 
 The layout passes DRC and LVS on both PDKs. Its two sides' extracted
 capacitances agree to about 0.02 fF, and their wire resistances closely, so
-its systematic offset stays small post-layout: 1.3 mV on gf180mcuD, measured
+its systematic offset stays small post-layout: 1.5 mV on gf180mcuD, measured
 without mismatch (the mean over 30 Monte Carlo samples below varies by
 about 1 mV, and the bench steps the input in 2 mV steps).
 
 | | gf180mcuD schematic | gf180mcuD post-layout | sky130A schematic | sky130A post-layout |
 |---|---|---|---|---|
 | Worst decision time | 0.59 ns | 0.93 ns (limit 1.5) | 0.49 ns | none within 1 ns (limit 0.5) |
-| 3-sigma offset | 23.6 mV | 19.2 mV | 22.7 mV | 22.6 mV |
-| Mean offset | 1.5 mV | 1.6 mV | 1.3 mV | 0.3 mV |
+| 3-sigma offset | 23.6 mV | 19.3 mV | 22.7 mV | 22.4 mV |
+| Mean offset | 1.5 mV | 1.8 mV | 1.3 mV | 0.5 mV |
 
 The offset is no higher post-layout, and on gf180mcuD lower: the internal
 nodes' larger capacitance lengthens the input pair's integration before the
@@ -42,8 +42,8 @@ sky130A, most of it because of the wiring on the two outputs: 8.3 fF each
 on gf180mcuD and 6.3 fF on sky130A, several times the transistors' own
 capacitance. In simulations of the extracted netlist with a common mode of
 half the supply, removing only the outputs' capacitance took decisions at ss
-and 125 °C on gf180mcuD from 0.92 to 0.69 ns, and at tt and -40 °C on
-sky130A from 726 to 514 ps; removing the internal nodes' saved 10 and 13 %,
+and 125 °C on gf180mcuD from 0.92 to 0.70 ns, and at tt and -40 °C on
+sky130A from 728 to 516 ps; removing the internal nodes' saved 10 and 13 %,
 the clock's 9 %, and the tail's at most 2 %. The outputs' wiring is
 the drain and gate wires across the three rows they join (the NMOS latch,
 the PMOS latch and the output reset switches) and the vertical wires beside
