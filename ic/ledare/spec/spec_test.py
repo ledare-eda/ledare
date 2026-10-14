@@ -18,7 +18,14 @@ from ic.ledare.spec.conditions import (
     sweep,
     temperatures,
 )
-from ic.ledare.spec.spec import Spec, expect, expect_true, record, spec
+from ic.ledare.spec.spec import (
+    Spec,
+    expect,
+    expect_true,
+    params_type,
+    record,
+    spec,
+)
 
 
 def _sky130() -> pdk_lib.Pdk:
@@ -86,7 +93,7 @@ class ExpectTest(unittest.TestCase):
         self.assertEqual(by_label["a"].condition.corner, "tt")
 
 
-class _ExampleSpec(Spec):
+class _ExampleSpec(Spec[NoParameters]):
     @spec(corners("ss", "tt", "ff"))
     def test_threshold(self, condition: Condition) -> None:
         value = {"ss": 0.4, "tt": 0.5, "ff": 0.7}[condition.corner]
@@ -100,6 +107,17 @@ class _ExampleSpec(Spec):
 
     def helper(self) -> None:
         """Not a test: has no @spec."""
+
+
+class ParamsTypeTest(unittest.TestCase):
+    def test_declared_type(self) -> None:
+        self.assertIs(params_type(_ExampleSpec), NoParameters)
+
+    def test_inherited_declaration(self) -> None:
+        class Derived(_ExampleSpec):
+            pass
+
+        self.assertIs(params_type(Derived), NoParameters)
 
 
 class RunnerTest(unittest.TestCase):

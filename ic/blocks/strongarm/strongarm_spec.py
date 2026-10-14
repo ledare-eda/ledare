@@ -5,6 +5,7 @@ from __future__ import annotations
 import numpy as np
 
 from ic.blocks.strongarm.strongarm_bench import StrongArmBench
+from ic.blocks.strongarm.strongarm_pb2 import StrongArmParams
 from ic.ledare.spec.conditions import Condition, corners, sweep, temperatures
 from ic.ledare.spec.spec import Spec, evaluate, expect, expect_true, spec
 
@@ -16,7 +17,7 @@ _MAX_DECISION_TIME_S = {"sky130A": 500e-12, "gf180mcuD": 1.5e-9}
 _INPUT = 5e-3
 
 
-class StrongArmSpec(Spec):
+class StrongArmSpec(Spec[StrongArmParams]):
     def _bench(self, condition: Condition) -> StrongArmBench:
         return StrongArmBench(self.dut, condition, _CLOCK_PERIOD_S[self.pdk.name])
 

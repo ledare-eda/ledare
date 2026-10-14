@@ -206,6 +206,12 @@ def main(argv: Sequence[str]) -> int:
     params = _load_params(generator, args.params)
     dut = generator(params, pdk)
     report = spec_report_pb2.SpecReport(block=args.block, pdk=pdk.name, module=dut.name)
+    declared = spec_lib.params_type(spec_class)
+    if declared is not None and not isinstance(params, declared):
+        raise TypeError(
+            f"{args.spec} checks {declared.__name__} parameters, but the generator "
+            f"takes {type(params).__name__}"
+        )
     run = SpecRun(spec_class(dut, pdk, params), report)
 
     suite = unittest.TestSuite()

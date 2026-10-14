@@ -10,10 +10,9 @@ from ic.ledare.spec.conditions import Condition, corners, sweep, temperatures
 from ic.ledare.spec.spec import Spec, evaluate, expect, spec
 
 
-class CurrentMirrorSpec(Spec):
+class CurrentMirrorSpec(Spec[CurrentMirrorParams]):
     @spec(corners() * temperatures(-40, 27, 125) * sweep("iin", 5e-6, 20e-6))
     def test_ratio(self, condition: Condition) -> None:
-        assert isinstance(self.params, CurrentMirrorParams)
         input_current = condition["iin"]
         output = CurrentMirrorBench(self.dut, condition).output_current(
             input_current, condition.vdd / 2
@@ -25,7 +24,6 @@ class CurrentMirrorSpec(Spec):
     def test_mismatch(self, condition: Condition) -> None:
         """The spread of the current ratio from device mismatch, over Monte
         Carlo samples at the nominal condition."""
-        assert isinstance(self.params, CurrentMirrorParams)
         input_current = 10e-6
         target = self.params.ratio or 1
 

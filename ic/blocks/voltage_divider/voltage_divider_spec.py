@@ -9,10 +9,9 @@ from ic.ledare.spec.conditions import Condition, corners, temperatures
 from ic.ledare.spec.spec import Spec, expect, spec
 
 
-class VoltageDividerSpec(Spec):
+class VoltageDividerSpec(Spec[VoltageDividerParams]):
     @spec(corners() * temperatures(-40, 27, 125))
     def test_ratio(self, condition: Condition) -> None:
-        assert isinstance(self.params, VoltageDividerParams)
         p = self.params
         measured = VoltageDividerBench(self.dut, condition).measure()
         target = p.bottom_units / (p.top_units + p.bottom_units)
@@ -22,7 +21,6 @@ class VoltageDividerSpec(Spec):
     def test_resistance(self, condition: Condition) -> None:
         """The total resistance is close to the estimate from the PDK's sheet
         and end resistance, at the nominal condition."""
-        assert isinstance(self.params, VoltageDividerParams)
         p = self.params
         resistor = self.pdk.resistor_class("poly_high").descriptor
         width = resistor.fixed_width_nm or resistor.min_width_nm

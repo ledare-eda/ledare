@@ -8,10 +8,9 @@ from ic.ledare.spec.conditions import Condition, corners, temperatures
 from ic.ledare.spec.spec import Spec, expect, spec
 
 
-class RcLowpassSpec(Spec):
+class RcLowpassSpec(Spec[RcLowpassParams]):
     @spec(corners() * temperatures(-40, 27, 125))
     def test_cutoff(self, condition: Condition) -> None:
-        assert isinstance(self.params, RcLowpassParams)
         target = self.params.target_cutoff.hertz
         bench = RcLowpassBench(self.dut, condition)
         cutoff = bench.cutoff_frequency(target / 100, target * 100)

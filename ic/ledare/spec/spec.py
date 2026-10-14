@@ -21,7 +21,7 @@ import os
 from collections.abc import Callable, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
-from typing import TypeVar
+from typing import Generic, TypeVar, get_args, get_origin
 
 from google.protobuf.message import Message
 
@@ -30,20 +30,35 @@ from ic.ledare.proto import spec_report_pb2
 from ic.ledare.schematic.schematic import Block
 from ic.ledare.spec.conditions import Condition, Conditions, nominal
 
+P = TypeVar("P", bound=Message)
 
-class Spec:
-    """Base class of block specifications.
+
+class Spec(Generic[P]):
+    """Base class of block specifications, generic in the type of the block's
+    parameters:
+
+        class InverterSpec(Spec[InverterParams]): ...
 
     `dut` is the block under test, built from `params` for `pdk`.
     """
 
-    def __init__(self, dut: Block, pdk: Pdk, params: Message) -> None:
+    def __init__(self, dut: Block, pdk: Pdk, params: P) -> None:
         self.dut = dut
         self.pdk = pdk
         self.params = params
 
 
-TestMethod = Callable[[Spec, Condition], None]
+def params_type(spec_class: type) -> type[Message] | None:
+    """The parameter type a Spec subclass declares, e.g. InverterParams for
+    `class InverterSpec(Spec[InverterParams])`; None if it declares none."""
+    for klass in spec_class.__mro__:
+        for base in getattr(klass, "__orig_bases__", ()):
+            if get_origin(base) is Spec:
+                (argument,) = get_args(base)
+                return argument if isinstance(argument, type) else None
+    return None
+
+
 F = TypeVar("F", bound=Callable[..., None])
 
 _CONDITIONS_ATTRIBUTE = "_ledare_conditions"

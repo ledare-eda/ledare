@@ -51,7 +51,8 @@ py_test(
 
 py_test(
     name = "monte_carlo_test",
-    size = "small",
+    # Simulates on SKY130, whose models take seconds to load.
+    size = "medium",
     srcs = ["monte_carlo_test.py"],
     deps = [
         ":spec",

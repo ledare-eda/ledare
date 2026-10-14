@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from ic.blocks.inverter.inverter_bench import InverterBench
+from ic.blocks.inverter.inverter_pb2 import InverterParams
 from ic.ledare.spec.conditions import Condition, corners, supplies, temperatures
 from ic.ledare.spec.spec import Spec, expect, spec
 
@@ -10,7 +11,7 @@ from ic.ledare.spec.spec import Spec, expect, spec
 _MAX_DELAY_S = {"sky130A": 100e-12, "gf180mcuD": 400e-12}
 
 
-class InverterSpec(Spec):
+class InverterSpec(Spec[InverterParams]):
     @spec(corners() * temperatures(-40, 125) * supplies(0.9, 1.1))
     def test_static_levels(self, condition: Condition) -> None:
         curve = InverterBench(self.dut, condition).transfer_curve()
