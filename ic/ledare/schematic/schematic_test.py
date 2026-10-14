@@ -101,6 +101,38 @@ class SchematicTest(unittest.TestCase):
         instances = block.module.netlist.instances
         self.assertEqual([i.module for i in instances], [stage.name, stage.name])
 
+    def test_drawn_hierarchy_with_nets_in_pin_lists(self) -> None:
+        sky130 = pdk_lib.load("sky130A")
+        stage = inverter(units.nm(150), sky130)
+
+        @schematic(
+            params=units_pb2.Length,
+            ports=[inp("a"), out("y"), supply("vdd"), ground("vss")],
+            drawing="""
+    X1([a] y [vdd] [vss])     X2(a [y] [vdd] [vss])
+           |                     |
+           *-------[mid]---------*
+""",
+        )
+        def buffer(p: units_pb2.Length, pdk: Pdk) -> dict[str, Part]:
+            return {"X1": stage, "X2": stage}
+
+        block = buffer(units.nm(0), sky130)
+        self.assertEqual(block.pins, ("a", "y", "vdd", "vss"))
+        self.assertEqual(
+            sorted(block.module.netlist.nets), ["a", "mid", "vdd", "vss", "y"]
+        )
+        self.assertEqual(
+            [
+                (i.name, [(c.port, c.net) for c in i.connections])
+                for i in block.module.netlist.instances
+            ],
+            [
+                ("X1", [("a", "a"), ("vdd", "vdd"), ("vss", "vss"), ("y", "mid")]),
+                ("X2", [("a", "mid"), ("vdd", "vdd"), ("vss", "vss"), ("y", "y")]),
+            ],
+        )
+
     def test_testbench(self) -> None:
         dut = inverter(units.nm(150), pdk_lib.load("sky130A"))
         bench = testbench(

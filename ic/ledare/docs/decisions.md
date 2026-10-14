@@ -49,6 +49,16 @@ a way connection lists are not; generated structure (arrays, binary weighting)
 is clearer as code.
 *Rejected:* code only (hard for humans to follow even for small cells).
 
+**A bracketed pin in a pin list is on the net of the same name.**
+`X1(a [vdd] [vss])` connects the pins without wires. In hierarchical cells,
+most wires otherwise go to supplies and ports with the pin's own name, and they
+buried the few connections that show the circuit. The bracket is the existing
+net label, so the syntax adds no new idea, and it only works for pins whose name
+is the net's, so a drawing can't become a connection list.
+*Rejected:* naming another net (`a=[mid]`), which would allow writing a whole
+cell as a connection list; connecting pins named like a supply implicitly, as
+global nets do, which hides connections that are easy to get wrong.
+
 **Our own circuit schema, modeled on VLSIR.** VLSIR's structure is right: a
 package of modules referenced by name, ports in order, connections by port
 name. But its devices are untyped key-value parameters with string

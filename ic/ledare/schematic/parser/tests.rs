@@ -1666,3 +1666,451 @@ X1(a y vdd    vss)
         );
     }
 }
+
+mod net_labels_in_pin_lists {
+    use super::*;
+
+    fn names() -> PinNames {
+        pin_names(&[
+            ("X1", &["a", "y", "vdd", "vss"]),
+            ("X2", &["a", "y", "vdd", "vss"]),
+        ])
+    }
+
+    /// Asserts an error containing `expected` at 1-based `line` and `column`.
+    fn assert_error_at(drawing: &str, expected: &str, line: usize, column: usize) {
+        let error = error_with(drawing, &names());
+        assert!(
+            error.message.contains(expected),
+            "expected an error containing {expected:?}, got {error}"
+        );
+        assert_eq!((error.line, error.column), (line, column), "{error}");
+    }
+
+    #[test]
+    fn connects_pin_to_net_of_same_name() {
+        let circuit = build_with("X1([a] [y] [vdd] [vss])", &names());
+        assert_eq!(
+            nets(&circuit, "X1"),
+            vec![net("a"), net("y"), net("vdd"), net("vss")]
+        );
+        assert_eq!(circuit.labeled_nets, ["a", "vdd", "vss", "y"]);
+    }
+
+    #[test]
+    fn buffer() {
+        let circuit = build_with(
+            r"
+X1([a] y [vdd] [vss])     X2(a [y] [vdd] [vss])
+       |                     |
+       *-------[mid]---------*
+",
+            &names(),
+        );
+        assert_eq!(
+            nets(&circuit, "X1"),
+            vec![net("a"), net("mid"), net("vdd"), net("vss")]
+        );
+        assert_eq!(
+            nets(&circuit, "X2"),
+            vec![net("mid"), net("y"), net("vdd"), net("vss")]
+        );
+        assert_eq!(circuit.labeled_nets, ["a", "mid", "vdd", "vss", "y"]);
+    }
+
+    #[test]
+    fn unlabeled_net_between_instances_is_named_after_first_pin() {
+        let circuit = build_with(
+            r"
+X1([a] y [vdd] [vss])     X2(a [y] [vdd] [vss])
+       |                     |
+       *---------------------*
+",
+            &names(),
+        );
+        assert_eq!(nets(&circuit, "X1")[1], net("X1.y"));
+        assert_eq!(nets(&circuit, "X2")[0], net("X1.y"));
+    }
+
+    #[test]
+    fn same_net_as_label_elsewhere() {
+        let circuit = build_with(
+            r"
+X1(a [vdd])
+   |
+  [vdd]
+",
+            &pin_names(&[("X1", &["a", "vdd"])]),
+        );
+        assert_eq!(nets(&circuit, "X1"), vec![net("vdd"), net("vdd")]);
+        assert_eq!(circuit.labeled_nets, ["vdd"]);
+    }
+
+    #[test]
+    fn same_net_as_drawn_label() {
+        let circuit = build_with(
+            r"
+[vdd]-R1-[out]
+
+X1([vdd] [y])
+",
+            &names(),
+        );
+        assert_eq!(nets(&circuit, "R1"), vec![net("vdd"), net("out")]);
+        assert_eq!(nets(&circuit, "X1")[2], net("vdd"));
+    }
+
+    #[test]
+    fn plain_label_with_same_name_is_not_a_net_label() {
+        let circuit = build_with(
+            r"
+X1(a [vdd])
+   |
+  [in]
+",
+            &pin_names(&[("X1", &["a", "vdd"])]),
+        );
+        assert_eq!(nets(&circuit, "X1"), vec![net("in"), net("vdd")]);
+        assert_eq!(circuit.labeled_nets, ["in", "vdd"]);
+    }
+
+    #[test]
+    fn wire_touching_label_joins_its_net() {
+        let circuit = build_with(
+            r"
+X1([vdd] [vss])
+    |      \
+    R1      R2
+",
+            &names(),
+        );
+        assert_eq!(nets(&circuit, "R1")[0], net("vdd"));
+        assert_eq!(nets(&circuit, "R2")[0], net("vss"));
+    }
+
+    #[test]
+    fn wire_touching_bracket_joins_its_net() {
+        let circuit = build_with(
+            r"
+X1([vdd]  [vss])
+   |    |
+   *----*-R1
+",
+            &names(),
+        );
+        assert_eq!(nets(&circuit, "R1")[0], net("vdd"));
+    }
+
+    #[test]
+    fn wire_to_differently_named_net_is_an_error() {
+        assert_error_at(
+            r"
+X1([vdd])
+    |
+  [vss]
+",
+            "net has multiple names: vdd and vss",
+            4,
+            3,
+        );
+    }
+
+    #[test]
+    fn wire_touching_bracket_diagonally_joins_its_net() {
+        let circuit = build_with(
+            r"
+X1([vdd])
+      /
+     R1
+",
+            &names(),
+        );
+        assert_eq!(nets(&circuit, "R1")[0], net("vdd"));
+    }
+
+    #[test]
+    fn bracket_does_not_connect_to_label_below() {
+        let circuit = build_with(
+            r"
+X1(a [vdd])
+X2(a y vss)
+",
+            &names(),
+        );
+        assert_eq!(
+            nets(&circuit, "X2"),
+            vec![net("X2.a"), net("X2.y"), None, net("X2.vss")]
+        );
+    }
+
+    #[test]
+    fn bracket_does_not_connect_to_label_above() {
+        let circuit = build_with(
+            r"
+X1(a y vss)
+X2(a [vdd])
+",
+            &names(),
+        );
+        assert_eq!(
+            nets(&circuit, "X1"),
+            vec![net("X1.a"), net("X1.y"), None, net("X1.vss")]
+        );
+    }
+
+    #[test]
+    fn brackets_on_adjacent_lines_do_not_connect() {
+        let circuit = build_with(
+            r"
+X1(a y [vdd] [vss])
+X2(a  y [vdd] [vss])
+",
+            &names(),
+        );
+        for name in ["X1", "X2"] {
+            let nets = nets(&circuit, name);
+            assert_eq!(nets[2..], [net("vdd"), net("vss")], "{name}");
+            assert_ne!(nets[0], nets[1], "{name}");
+        }
+        assert_ne!(nets(&circuit, "X1")[0], nets(&circuit, "X2")[0]);
+    }
+
+    #[test]
+    fn aligned_pin_lists_on_adjacent_lines() {
+        let circuit = build_with(
+            r"
+X1([a] y [vdd] [vss])
+X2([a] y [vdd] [vss])
+",
+            &names(),
+        );
+        assert_eq!(nets(&circuit, "X1")[1], net("X1.y"));
+        assert_eq!(nets(&circuit, "X2")[1], net("X2.y"));
+        assert_eq!(nets(&circuit, "X1")[0], net("a"));
+        assert_eq!(nets(&circuit, "X2")[0], net("a"));
+    }
+
+    #[test]
+    fn bracket_does_not_connect_to_net_label_bracket() {
+        let circuit = build_with(
+            r"
+X1(a [vdd])
+          [vss]
+",
+            &names(),
+        );
+        assert_eq!(nets(&circuit, "X1")[2], net("vdd"));
+        assert_eq!(circuit.labeled_nets, ["vdd", "vss"]);
+    }
+
+    #[test]
+    fn net_label_touching_letters_is_an_error() {
+        // As with other net labels, which must not touch.
+        assert_error_at(
+            r"
+   [vss]
+X1([vdd])
+",
+            "net has multiple names: vdd and vss",
+            3,
+            4,
+        );
+    }
+
+    #[test]
+    fn same_name_on_several_instances() {
+        let circuit = build_with("X1([vss]) X2([vss])", &names());
+        assert_eq!(nets(&circuit, "X1")[3], net("vss"));
+        assert_eq!(nets(&circuit, "X2")[3], net("vss"));
+    }
+
+    #[test]
+    fn unconnected_pins_stay_unconnected() {
+        let circuit = build_with("X1([vdd])", &names());
+        assert_eq!(nets(&circuit, "X1"), vec![None, None, net("vdd"), None]);
+    }
+
+    #[test]
+    fn undeclared_pin_names() {
+        let circuit = build("R1([a] [b])");
+        assert_eq!(nets(&circuit, "R1"), vec![net("a"), net("b")]);
+    }
+
+    #[test]
+    fn undeclared_pin_names_must_have_one_letter() {
+        let error = error("R1([ab])");
+        assert!(error.message.contains("must have one letter"), "{error}");
+        assert_eq!((error.line, error.column), (1, 4));
+    }
+
+    #[test]
+    fn unlabeled_connection_fills_remaining_pin() {
+        let circuit = build("[n]-R1([b])");
+        assert_eq!(nets(&circuit, "R1"), vec![net("n"), net("b")]);
+    }
+
+    #[test]
+    fn x_in_brackets_is_a_label() {
+        let names = pin_names(&[("X1", &["x", "y"])]);
+        let circuit = build_with("X1([x] [y])", &names);
+        assert_eq!(nets(&circuit, "X1"), vec![net("x"), net("y")]);
+    }
+
+    #[test]
+    fn label_containing_x() {
+        let names = pin_names(&[("X1", &["xin", "y"])]);
+        let circuit = build_with("X1([xin] y)", &names);
+        assert_eq!(nets(&circuit, "X1"), vec![net("xin"), net("X1.y")]);
+    }
+
+    #[test]
+    fn lone_x_is_an_error() {
+        assert_error_at(
+            "X1(a x)",
+            "a lone x is a crossing of diagonal wires, not a pin label ([x] puts pin x on net x)",
+            1,
+            6,
+        );
+    }
+
+    #[test]
+    fn parenthesis_in_brackets() {
+        assert_error_at("X1([(a)])", "nested parenthesis", 1, 5);
+    }
+
+    #[test]
+    fn unknown_pin() {
+        assert_error_at(
+            "\nX1(a [foo])",
+            "element X1 has no pin 'foo' (its pins are: a, y, vdd, vss)",
+            2,
+            6,
+        );
+    }
+
+    #[test]
+    fn pin_labeled_twice() {
+        assert_error_at(
+            "X1(a [a])",
+            "pin 'a' of element X1 is labeled more than once",
+            1,
+            6,
+        );
+    }
+
+    #[test]
+    fn pin_labeled_twice_in_brackets() {
+        assert_error_at(
+            "X1([a] [a])",
+            "pin 'a' of element X1 is labeled more than once",
+            1,
+            8,
+        );
+    }
+
+    #[test]
+    fn empty_name() {
+        assert_error_at("X1(a [])", "net label with an empty name", 1, 6);
+    }
+
+    #[test]
+    fn unmatched_opening_bracket_before_parenthesis() {
+        assert_error_at("X1(a [vdd)", "unmatched opening bracket", 1, 6);
+    }
+
+    #[test]
+    fn unmatched_opening_bracket_before_space() {
+        assert_error_at("X1([vdd vss])", "unmatched opening bracket", 1, 4);
+    }
+
+    #[test]
+    fn unmatched_opening_bracket_at_end_of_line() {
+        assert_error_at("X1([vdd", "unmatched opening bracket", 1, 4);
+    }
+
+    #[test]
+    fn unmatched_opening_bracket_at_end_of_shorter_line() {
+        assert_error_at("X1([vdd\n[vdd]-R1-[vss]", "unmatched opening bracket", 1, 4);
+    }
+
+    #[test]
+    fn unmatched_closing_bracket() {
+        assert_error_at("X1(vdd])", "unmatched closing bracket", 1, 7);
+    }
+
+    #[test]
+    fn nested_brackets() {
+        assert_error_at("X1([[vdd]])", "unexpected character '[' in pin list", 1, 5);
+    }
+
+    #[test]
+    fn upper_case_name() {
+        assert_error_at("X1([VDD])", "unexpected character 'V' in pin list", 1, 5);
+    }
+
+    #[test]
+    fn digit_in_name() {
+        assert_error_at("X1([vdd1])", "unexpected character '1' in pin list", 1, 8);
+    }
+
+    #[test]
+    fn label_before_bracket() {
+        assert_error_at(
+            "X1(y[a])",
+            "labels in a pin list must be separated by spaces",
+            1,
+            5,
+        );
+    }
+
+    #[test]
+    fn label_after_bracket() {
+        assert_error_at(
+            "X1([a]y)",
+            "labels in a pin list must be separated by spaces",
+            1,
+            7,
+        );
+    }
+
+    #[test]
+    fn bracket_after_bracket() {
+        assert_error_at(
+            "X1([a][y])",
+            "labels in a pin list must be separated by spaces",
+            1,
+            7,
+        );
+    }
+
+    #[test]
+    fn free_standing() {
+        assert_error_at("([vdd])", "pin label 'vdd' is not next to an element", 1, 2);
+    }
+
+    #[test]
+    fn element_touching_label() {
+        assert_error_at(
+            r"
+X1(a [vdd])
+       R1
+",
+            "a pin list must directly follow the element's name",
+            2,
+            6,
+        );
+    }
+
+    #[test]
+    fn element_touching_bracket() {
+        assert_error_at(
+            r"
+X1(a [vdd])
+          R1
+",
+            "a pin list must directly follow the element's name",
+            2,
+            6,
+        );
+    }
+}
