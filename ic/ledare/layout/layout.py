@@ -269,12 +269,13 @@ class Layout:
             )
         return m, polarity
 
-    def pair(self, a: str, b: str, columns: int | None = None) -> Component:
+    def pair(self, a: str, b: str) -> Component:
         """Schematic MOSFETs `a` and `b`, of the same size, interdigitated in
-        one row for matching: ABAB... with `columns` columns of each.
+        one row for matching: ABAB..., a column of each per multiplier.
 
-        `columns` must divide the devices' fingers; by default each column is
-        one finger. The B columns are the A columns turned half a turn, so the
+        Each column is a row of the device's fingers, sharing diffusion, as
+        in netlists: for most matching, give the devices multipliers of one
+        finger. The B columns are the A columns turned half a turn, so the
         pair is symmetric about its centre: A's sources, drains and gates are
         joined by horizontal wires above the transistors, B's by the same
         wires below, and the two devices get the same parasitics. The wires'
@@ -292,20 +293,13 @@ class Layout:
             mb.multiplier,
         ):
             raise LayoutError(f"{a} and {b} differ in size, so they can't be a pair")
-        if ma.multiplier != 1:
-            raise LayoutError(f"{a}: a pair can't have multipliers")
-        columns = columns or ma.fingers
-        if ma.fingers % columns:
-            raise LayoutError(
-                f"{a} has {ma.fingers} fingers, which {columns} columns can't divide"
-            )
         return _symmetric_pair(
             self.glayout,
             polarity,
             width=_um(ma.finger_width_nm),
             length=_um(ma.length_nm),
-            fingers=ma.fingers // columns,
-            columns=columns,
+            fingers=ma.fingers,
+            columns=ma.multiplier,
         )
 
     def wires(

@@ -79,7 +79,10 @@ def inverter(p: InverterParams, pdk: Pdk) -> dict[str, Part]:
   are labeled nets.
 * Devices come from a device class (`core`, `thick_oxide`) rather than a PDK
   cell, so the generator works on every PDK. `w` is the total width; `fingers`
-  splits it. The PDK checks minimum sizes and the grid.
+  splits it into fingers that share source and drain diffusion, and
+  `multiplier` puts that many copies in parallel, each with its own. Netlists
+  give the transistors the junction capacitance of that diffusion, as the
+  layout will draw it. The PDK checks minimum sizes and the grid.
 * Other blocks are parts too: place the result of calling another generator,
   and connect its ports by name (in a drawing, with a pin list such as
   `X1(a y vdd vss)`).
@@ -159,8 +162,10 @@ def inverter_layout(p: InverterParams, layout: Layout) -> None:
   arguments go to glayout's `nmos`/`pmos` (e.g. `with_dummy=True`), but sizes
   can't. Devices come with a bulk tie ring.
 * `layout.pair(a, b)` is two schematic devices of the same size, matched:
-  interdigitated in one row, with B's columns turned half a turn so that both
-  get the same parasitics. Each device's source, drain and gate are wires
+  interdigitated in one row, a column of each per multiplier, with B's
+  columns turned half a turn so that both get the same parasitics. Give
+  matched devices multipliers (of one finger each, usually) rather than
+  fingers, so that they interdigitate. Each device's source, drain and gate are wires
   across the row, with ports at both ends (`A_drain_W`, `B_gate_E`, ...).
 * `layout.wires(nets, mirror=...)` joins the ports of each net (all facing
   west, or all east) with a vertical wire beside the rows, placing the wires

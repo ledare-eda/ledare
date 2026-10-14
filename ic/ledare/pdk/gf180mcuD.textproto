@@ -61,6 +61,14 @@ capacitor_classes {
   spice { width: "c_width" length: "c_length" multiplier: "par" }
 }
 
+# Measured in Magic's extraction of glayout's transistors.
+source_drain {
+  shared_nm: 560
+  end_nm: 600
+  short_gate_nm: 300
+  short_gate_spacing_nm: 300
+}
+
 simulation {
   # The "fets_mm" section (loaded by every corner) wraps each MOSFET model in
   # a subcircuit of the same name, which adds mismatch; M devices would bypass

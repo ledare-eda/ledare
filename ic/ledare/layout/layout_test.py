@@ -43,13 +43,20 @@ def _nfet(params: NoParameters, pdk: pdk_lib.Pdk) -> Block:
     return _nfet_block(pdk)
 
 
-def _pair_block(pdk: pdk_lib.Pdk, width_um: float = 1) -> Block:
+def _pair_block(
+    pdk: pdk_lib.Pdk, width_um: float = 0.5, fingers: int = 1, multiplier: int = 2
+) -> Block:
     netlist = Netlist()
     core = pdk.device_class("core")
-    for name, width in (("M1", 1.0), ("M2", width_um)):
+    for name, width in (("M1", 0.5), ("M2", width_um)):
         netlist.add(
             name,
-            core.nmos(w=units.um(width), l=units.um(0.5), fingers=2),
+            core.nmos(
+                w=units.um(width * fingers),
+                l=units.um(0.5),
+                fingers=fingers,
+                multiplier=multiplier,
+            ),
             d=f"d{name[1]}",
             g=f"g{name[1]}",
             s="s",
@@ -114,14 +121,31 @@ class LayoutTest(unittest.TestCase):
         self.assertGreater(_center(pair.ports["A_drain_W"])[1], 0)
 
     def test_pair_must_have_one_size(self) -> None:
-        layout = Layout(_pair_block(self.pdk, width_um=2), self.pdk)
+        layout = Layout(_pair_block(self.pdk, width_um=1), self.pdk)
         with self.assertRaisesRegex(LayoutError, "M1 and M2 differ in size"):
             layout.pair("M1", "M2")
 
-    def test_pair_columns_must_divide_the_fingers(self) -> None:
-        layout = Layout(_pair_block(self.pdk), self.pdk)
-        with self.assertRaisesRegex(LayoutError, "which 3 columns can't divide"):
-            layout.pair("M1", "M2", columns=3)
+    def test_pair_has_a_column_per_multiplier(self) -> None:
+        g = self.layout.glayout
+        for fingers, multiplier in ((1, 2), (2, 1), (2, 3)):
+            block = _pair_block(self.pdk, fingers=fingers, multiplier=multiplier)
+            pair = Layout(block, self.pdk).pair("M1", "M2")
+            layers = pair.flatten().get_polygons(by_spec=True)
+
+            def polygons(layer: str) -> list[np.ndarray]:
+                return [np.asarray(p, dtype=float) for p in layers[g.get_glayer(layer)]]
+
+            gates = np.concatenate(polygons("poly"))
+            low, high = gates.min(axis=0), gates.max(axis=0)
+            # Diffusion across the gates, not the tie ring's.
+            rows = [
+                p
+                for p in polygons("active_diff")
+                if low[1] < p[:, 1].min()
+                and p[:, 1].max() < high[1]
+                and low[0] < p[:, 0].mean() < high[0]
+            ]
+            self.assertEqual(len(rows), 2 * multiplier, (fingers, multiplier))
 
     def test_wires_join_ports_facing_one_way(self) -> None:
         layout = Layout(_pair_block(self.pdk), self.pdk)

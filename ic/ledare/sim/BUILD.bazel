@@ -47,6 +47,7 @@ py_test(
         "//ic/ledare/circuit:circuit_py_pb2",
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:gf180mcuD",
+        "//ic/ledare/pdk:pdk_py_pb2",
         "//ic/ledare/pdk:sky130A",
         "//tools/python:protobuf",
         "@rules_python//python/runfiles",

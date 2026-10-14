@@ -60,6 +60,14 @@ capacitor_classes {
   spice { width: "w" length: "l" multiplier: "mf" }
 }
 
+# Measured in Magic's extraction of glayout's transistors.
+source_drain {
+  shared_nm: 330
+  end_nm: 390
+  short_gate_nm: 170
+  short_gate_spacing_nm: 170
+}
+
 simulation {
   mosfet_form: SUBCIRCUIT
   length_unit_m: 1e-6

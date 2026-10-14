@@ -59,7 +59,7 @@ def _nfet_layout(block: Block, pdk: pdk_lib.Pdk) -> Component:
 def _pair(pdk: pdk_lib.Pdk) -> Block:
     netlist = Netlist()
     core = pdk.device_class("core")
-    nmos = core.nmos(w=units.um(1), l=2 * core.min_length_nm, fingers=2)
+    nmos = core.nmos(w=units.um(0.5), l=2 * core.min_length_nm, multiplier=2)
     for k in (1, 2):
         netlist.add(f"M{k}", nmos, d=f"d{k}", g=f"g{k}", s="s", b="b")
     return netlist.build(
@@ -86,6 +86,71 @@ def _pair_layout(block: Block, pdk: pdk_lib.Pdk) -> Component:
     ):
         layout.pin(pair.ports[port], net)
     return layout.finish()
+
+
+# Fingers and whether the gates are short (see SourceDrain in pdk.proto) of
+# the transistors that `_transistors` lays out. `_pair` has multipliers.
+_SIZES = ((1, True), (2, True), (3, False), (4, False))
+
+
+def _transistors(pdk: pdk_lib.Pdk) -> Block:
+    netlist = Netlist()
+    core = pdk.device_class("core")
+    # The bulk is the substrate, which joins the sources.
+    ports = [ground("s")]
+    for k, (fingers, short) in enumerate(_SIZES, 1):
+        nmos = core.nmos(
+            w=units.um(fingers),
+            l=core.min_length_nm * (1 if short else 2),
+            fingers=fingers,
+        )
+        netlist.add(f"M{k}", nmos, d=f"d{k}", g=f"g{k}", s="s", b="s")
+        ports += [inout(f"d{k}"), inp(f"g{k}")]
+    return netlist.build("transistors", ports)
+
+
+def _transistors_layout(block: Block, pdk: pdk_lib.Pdk) -> Component:
+    """`_transistors`, one above the other."""
+    layout = Layout(block, pdk)
+    y = 0.0
+    for k in range(1, len(_SIZES) + 1):
+        mosfet = layout.top << layout.mosfet(f"M{k}")
+        mosfet.movey(y - mosfet.ymin)
+        y = mosfet.ymax + 2.0
+        layout.top << straight_route(
+            layout.glayout, mosfet.ports["source_W"], mosfet.ports["tie_W_top_met_E"]
+        )
+        layout.pin(mosfet.ports["gate_W"], f"g{k}")
+        layout.pin(mosfet.ports["drain_E"], f"d{k}")
+        layout.pin(mosfet.ports["tie_S_top_met_S"], "s")
+    return layout.finish()
+
+
+def _junctions(spice: str) -> dict[str, tuple[float, float]]:
+    """The MOSFET source and drain area and perimeter (um^2, um) on each net
+    of a netlist."""
+
+    def number(text: str) -> float:
+        # Areas are in pm^2 ("p") or um^2, lengths in um ("u" or none).
+        match = re.fullmatch(r"([0-9.eE+-]+)[pu]?", text)
+        assert match, text
+        return float(match[1])
+
+    junctions: dict[str, tuple[float, float]] = {}
+    for line in spice.splitlines():
+        words = line.split()
+        if not words or not words[0].startswith("X"):
+            continue
+        drain, source = words[1], words[3]
+        values = dict(word.split("=") for word in words if "=" in word)
+        count = int(values.get("m", "1"))
+        for net, terminal in ((drain, "d"), (source, "s")):
+            area, perimeter = junctions.get(net, (0.0, 0.0))
+            junctions[net] = (
+                area + count * number(values[f"a{terminal}"]),
+                perimeter + count * number(values[f"p{terminal}"]),
+            )
+    return junctions
 
 
 def _capacitances(spice: str) -> dict[frozenset[str], float]:
@@ -213,6 +278,7 @@ class CheckTest(unittest.TestCase):
         spice = eda.extract_parasitics(
             self.magic, self.pdk, gds, self.directory / "pex"
         )
+        self._assert_junctions_match(block, spice.read_text())
         capacitances = _capacitances(spice.read_text())
         mirror = {"d1": "d2", "d2": "d1", "g1": "g2", "g2": "g1"}
         for nets, value in capacitances.items():
@@ -223,6 +289,28 @@ class CheckTest(unittest.TestCase):
             )
         # The drains are loaded, so the comparison means something.
         self.assertGreater(capacitances.get(frozenset({"d1", "b"}), 0.0), 0.1)
+
+    def test_netlists_have_the_layouts_junctions(self) -> None:
+        """Schematic netlists give transistors the source and drain geometry
+        that their layouts have."""
+        block = _transistors(self.pdk)
+        gds = self.directory / "transistors.gds"
+        _transistors_layout(block, self.pdk).write_gds(gds)
+        spice = eda.extract_parasitics(
+            self.magic, self.pdk, gds, self.directory / "pex"
+        )
+        self._assert_junctions_match(block, spice.read_text())
+
+    def _assert_junctions_match(self, block: Block, extracted_spice: str) -> None:
+        layout = _junctions(extracted_spice)
+        schematic = _junctions(
+            netlister.subcircuits(block.package, self.pdk.descriptor)
+        )
+        self.assertEqual(sorted(layout), sorted(schematic))
+        for net, (area, perimeter) in schematic.items():
+            self.assertGreater(area, 0)
+            self.assertAlmostEqual(layout[net][0], area, delta=1e-4, msg=net)
+            self.assertAlmostEqual(layout[net][1], perimeter, delta=1e-3, msg=net)
 
     def test_lvs_matches_the_schematic(self) -> None:
         result = self._lvs(self._reference(self.block))

@@ -27,6 +27,8 @@ message Pdk {
 
   Simulation simulation = 7;
   Verification verification = 8;
+
+  SourceDrain source_drain = 9;
 }
 
 // MOSFETs that share an oxide and a voltage rating, e.g. "core" (1.8 V on
@@ -47,6 +49,27 @@ message MosfetCell {
   int64 min_finger_width_nm = 3;
   // 0 means no limit.
   int64 max_finger_width_nm = 4;
+}
+
+// The source and drain diffusion of MOSFETs as Ledare's layouts draw them
+// (glayout's `multiplier`), lengths along the channel. Netlists give devices
+// this geometry (ad, as, pd, ps), so that schematics have the junction
+// capacitance their layouts will have; layout tests check it against
+// extracted layouts.
+//
+// A device's fingers share a row of diffusion regions, alternately source and
+// drain from the source at one end: with an even number of fingers both ends
+// are source. Its multipliers are separate rows.
+message SourceDrain {
+  // A region between two gates.
+  int64 shared_nm = 1;
+  // A region at an end of the row, from the gate to the diffusion's edge.
+  int64 end_nm = 2;
+  // Gates shorter than this are spaced `short_gate_spacing_nm` further apart,
+  // to keep the source and drain metal between them apart: shared regions
+  // are that much longer and end regions half as much.
+  int64 short_gate_nm = 3;
+  int64 short_gate_spacing_nm = 4;
 }
 
 // A kind of PDK resistor, e.g. "poly_high".

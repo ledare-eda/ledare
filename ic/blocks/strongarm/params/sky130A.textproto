@@ -1,8 +1,11 @@
 # proto-file: ic/blocks/strongarm/strongarm.proto
 # proto-message: ic.blocks.strongarm.StrongArmParams
 
-input { w { um: 4 } l { um: 0.3 } fingers: 2 }
-tail { w { um: 2 } l { um: 0.15 } }
+input { w { um: 2 } l { um: 0.3 } multiplier: 2 }
+# With the transistors' junction capacitance, a 2 um tail took 580 ps to
+# decide at ss and -40 C, and 4 and 6 um tails just over 500 ps; wider latch
+# transistors were slower still. Two fingers share one drain.
+tail { w { um: 8 } l { um: 0.15 } fingers: 2 }
 latch_n { w { um: 1 } l { um: 0.15 } }
 latch_p { w { um: 1 } l { um: 0.15 } }
 # 0.5 um wide reset switches did not fully reset the outputs and internal nodes

@@ -10,6 +10,7 @@ from python.runfiles import runfiles
 
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.pdk import pdk as pdk_lib
+from ic.ledare.pdk import pdk_pb2
 from ic.ledare.sim import netlister
 
 
@@ -35,12 +36,14 @@ class NetlisterTest(unittest.TestCase):
     def test_gf180_uses_meters(self) -> None:
         spice = netlister.circuit(_inverter(), pdk_lib.load("gf180mcuD").descriptor)
         self.assertIn(
-            "XMN y a vss vss sky130_fd_pr__nfet_01v8 w=0.42u l=0.15u nf=1 m=1 par=1",
+            "XMN y a vss vss sky130_fd_pr__nfet_01v8 w=0.42u l=0.15u nf=1 m=1 "
+            "ad=0.315p pd=2.34u as=0.315p ps=2.34u par=1",
             spice,
         )
 
     def test_model_form(self) -> None:
-        descriptor = pdk_lib.load("gf180mcuD").descriptor
+        descriptor = pdk_pb2.Pdk()
+        descriptor.CopyFrom(pdk_lib.load("gf180mcuD").descriptor)
         descriptor.simulation.mosfet_form = descriptor.simulation.MODEL
         spice = netlister.circuit(_inverter(), descriptor)
         self.assertIn("MMN y a vss vss", spice)
@@ -53,10 +56,40 @@ class NetlisterTest(unittest.TestCase):
         mn.mosfet.multiplier = 2
         # GF180MCU: total width with nf.
         spice = netlister.circuit(package, pdk_lib.load("gf180mcuD").descriptor)
-        self.assertIn("w=1.68u l=0.15u nf=4 m=2 par=2", spice)
+        self.assertIn("w=1.68u l=0.15u nf=4 m=2 ", spice)
+        self.assertIn(" par=2", spice)
         # SKY130: fingers as parallel devices.
         spice = netlister.circuit(package, pdk_lib.load("sky130A").descriptor)
-        self.assertIn("w=0.42 l=0.15 nf=1 m=8 mult=8", spice)
+        self.assertIn("w=0.42 l=0.15 nf=1 m=8 ", spice)
+        self.assertIn(" mult=8", spice)
+
+    def test_source_and_drain(self) -> None:
+        package = _inverter()
+        module = next(m for m in package.modules if m.name == "inverter")
+        mn = next(d for d in module.netlist.devices if d.name == "MN")
+        mn.mosfet.fingers = 4
+        mn.mosfet.multiplier = 2
+        # The source has both ends of the row of five regions, and the drain
+        # two shared regions. These gates are short, which lengthens shared
+        # regions by 300 nm and ends by 150 nm.
+        spice = netlister.circuit(package, pdk_lib.load("gf180mcuD").descriptor)
+        self.assertIn("nf=4 m=2 ad=0.7224p pd=5.12u as=0.9912p ps=7.24u par=2", spice)
+        # SKY130: per finger.
+        spice = netlister.circuit(package, pdk_lib.load("sky130A").descriptor)
+        self.assertIn("nf=1 m=8 ad=0.105 pd=0.92 as=0.15225 ps=1.355 mult=8", spice)
+        # Longer gates aren't spaced further apart.
+        mn.mosfet.length_nm = 300
+        spice = netlister.circuit(package, pdk_lib.load("gf180mcuD").descriptor)
+        self.assertIn("ad=0.4704p pd=3.92u as=0.7392p ps=6.04u", spice)
+
+    def test_odd_fingers_end_in_a_drain(self) -> None:
+        package = _inverter()
+        module = next(m for m in package.modules if m.name == "inverter")
+        mn = next(d for d in module.netlist.devices if d.name == "MN")
+        mn.mosfet.fingers = 3
+        mn.mosfet.length_nm = 300
+        spice = netlister.circuit(package, pdk_lib.load("gf180mcuD").descriptor)
+        self.assertIn("ad=0.4872p pd=4u as=0.4872p ps=4u", spice)
 
     def test_micrometers_are_exact(self) -> None:
         for nm, text in ((420, "0.42"), (1000, "1"), (5, "0.005"), (1260, "1.26")):

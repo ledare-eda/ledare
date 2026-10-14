@@ -7,6 +7,8 @@ GROUND port becomes SPICE node 0.
 
 from __future__ import annotations
 
+from fractions import Fraction
+
 from ic.ledare.circuit import circuit_pb2, devices
 from ic.ledare.pdk import pdk_pb2
 
@@ -20,11 +22,14 @@ def _number(value: float) -> str:
     return repr(float(value))
 
 
-def _micrometers(nm: int) -> str:
-    """`nm` nanometers as exact decimal micrometers, e.g. 420 -> "0.42"."""
+def _micrometers(nm: int, places: int = 3) -> str:
+    """`nm` nanometers as exact decimal micrometers, e.g. 420 -> "0.42".
+
+    With `places=6`, square nanometers as square micrometers.
+    """
     sign = "-" if nm < 0 else ""
-    whole, fraction = divmod(abs(nm), 1000)
-    text = f"{whole}.{fraction:03d}".rstrip("0").rstrip(".")
+    whole, fraction = divmod(abs(nm), 10**places)
+    text = f"{whole}.{fraction:0{places}d}".rstrip("0").rstrip(".")
     return sign + text
 
 
@@ -35,6 +40,46 @@ def _length(nm: int, simulation: pdk_pb2.Simulation) -> str:
     if simulation.length_unit_m == 1:
         return _micrometers(nm) + "u"
     raise NetlistError(f"unsupported length unit {simulation.length_unit_m} m")
+
+
+def _area(nm2: Fraction, simulation: pdk_pb2.Simulation) -> str:
+    """An area, rounded to whole square nanometers, in the square of the unit
+    the PDK's models expect."""
+    text = _micrometers(round(nm2), places=6)
+    if simulation.length_unit_m == 1e-6:
+        return text
+    if simulation.length_unit_m == 1:
+        return text + "p"
+    raise NetlistError(f"unsupported length unit {simulation.length_unit_m} m")
+
+
+def _source_drain(
+    m: circuit_pb2.Mosfet, geometry: pdk_pb2.SourceDrain
+) -> dict[str, tuple[Fraction, Fraction]]:
+    """The area and perimeter (nm^2, nm) of the drain ("d") and source ("s")
+    diffusion of one of `m`'s multipliers, as Ledare's layouts draw it (see
+    `SourceDrain` in pdk.proto).
+
+    Perimeters include the edges along the gates, as Magic extracts them.
+    """
+    if not geometry.end_nm:
+        raise NetlistError("the PDK has no source and drain geometry")
+    shared, end = geometry.shared_nm, Fraction(geometry.end_nm)
+    if m.length_nm < geometry.short_gate_nm:
+        shared += geometry.short_gate_spacing_nm
+        end += Fraction(geometry.short_gate_spacing_nm, 2)
+    width = m.finger_width_nm
+    regions = {"d": [0, 0], "s": [0, 0]}  # Counts of shared and end regions.
+    for index in range(m.fingers + 1):
+        at_end = index in (0, m.fingers)
+        regions["s" if index % 2 == 0 else "d"][at_end] += 1
+    return {
+        terminal: (
+            width * (shared * inner + end * ends),
+            2 * inner * (width + shared) + 2 * ends * (width + end),
+        )
+        for terminal, (inner, ends) in regions.items()
+    }
 
 
 def _source_value(value: circuit_pb2.SourceValue) -> str:
@@ -127,6 +172,15 @@ def _device_line(
                 f"w={_length(width, simulation)} l={_length(m.length_nm, simulation)} "
                 f"nf={fingers} m={multiplier}"
             )
+            # Per device: a multiplier, or a finger of one.
+            share = Fraction(m.fingers // fingers)
+            for terminal, (area, perimeter) in _source_drain(
+                m, pdk.source_drain
+            ).items():
+                line += (
+                    f" a{terminal}={_area(area / share, simulation)}"
+                    f" p{terminal}={_length(round(perimeter / share), simulation)}"
+                )
             if simulation.mosfet_parallel_param:
                 line += f" {simulation.mosfet_parallel_param}={multiplier}"
             return line

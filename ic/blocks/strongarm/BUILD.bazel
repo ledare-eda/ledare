@@ -26,11 +26,9 @@ ledare_block(
     ],
     generator = "strongarm:strongarm",
     known_postlayout_failures = {
-        # Post-layout, decisions take about 2.5 times as long as in the
-        # schematic, too long for the 500 ps limit; at ss and -40 C, none
-        # completes within the 1 ns evaluation phase. Even without the wiring,
-        # the transistors' junction capacitances (which the schematic netlist
-        # leaves out) take ss and -40 C to 550 ps.
+        # Post-layout, the wiring makes decisions too slow for the 500 ps
+        # limit at most corners; at ss and -40 C, none completes within the
+        # 1 ns evaluation phase.
         "sky130A": "decisions are too slow post-layout",
     },
     layout = "strongarm_layout:strongarm_layout",

@@ -81,6 +81,20 @@ times the current spread of one 8 µm device. The netlister also writes the
 PDK's parallel-count parameter (`mult` on SKY130, `par` on GF180MCU), after
 which the two agree. Found in review.
 
+**Netlists give MOSFETs their layout's source and drain geometry.** Without
+`ad`, `as`, `pd` and `ps`, the models leave out junction capacitance, which
+made schematics optimistic: for the StrongARM on SKY130, about 25 % of the
+gap between schematic and post-layout decision times. The netlister computes
+them from the diffusion lengths that Ledare's layouts draw, which the PDK
+descriptor records (`SourceDrain`): fingers share diffusion regions, with
+the drain inside when there is an even number, and each multiplier is a
+separate row. A layout test extracts transistors and matched pairs of
+several sizes and checks that every net gets the same area and perimeter as
+in the netlist. The lengths are glayout's, including its wider spacing for
+gates shorter than metal 1's spacing; another layout style would need its
+own. *Rejected:* the formulas of xschem's symbols, which assume one
+diffusion length and don't match glayout's layouts.
+
 **Typed device terminals.** A MOSFET has `d`, `g`, `s`, `b` fields rather than
 a generic terminal list.
 
@@ -204,6 +218,14 @@ the extracted capacitances of the StrongARM's two sides then agree to about
 fails it. *Rejected:* glayout's common-centroid pair, which needs at least
 two fingers per device in each of its four quarters.
 
+**Matched pairs take their columns from multipliers.** A schematic can only
+give a layout's junction capacitance if its devices say which fingers share
+diffusion. Fingers do, and multipliers don't, in netlists and in
+`Layout.mosfet` alike, so `Layout.pair` makes a column of each device per
+multiplier, each column a row of its fingers. Interdigitating fingers one by
+one, as the pair did before, gave every finger two diffusion ends that the
+schematic didn't know about.
+
 **Wires between rows are vertical tracks that `Layout.wires` places.** A
 net's ports (ends of a row's wires) are joined by straight wires out to a
 vertical wire beside the rows, one metal up, with the nearest free track for
@@ -288,12 +310,6 @@ modules with the same subcircuit name.
 
 ## Deferred
 
-* **Junction capacitance in schematic netlists.** The netlister writes no
-  source and drain areas (`ad`, `as`, `pd`, `ps`), so schematic simulations
-  leave out junction capacitance. For the StrongARM on SKY130, adding just
-  the extracted junction geometry makes decisions about 25 % slower, enough
-  to fail at ss and -40 °C. Estimating the areas from the device geometry
-  would make schematic results less optimistic.
 * **Denser layouts.** Layouts built from glayout's transistors put each
   device's source, drain and gate on wires across its row, give each row a
   tie ring, and route between rows in tracks beside them. On SKY130, the
