@@ -26,6 +26,7 @@ py_library(
     srcs = ["runner.py"],
     deps = [
         ":spec",
+        "//ic/ledare:parameters",
         "//ic/ledare/circuit",
         "//ic/ledare/pdk",
         "//ic/ledare/schematic",

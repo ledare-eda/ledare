@@ -59,3 +59,20 @@ py_proto_library(
     name = "parameters_py_pb2",
     deps = [":parameters_proto"],
 )
+
+py_library(
+    name = "parameters",
+    srcs = ["parameters.py"],
+    deps = ["//tools/python:protobuf"],
+)
+
+py_test(
+    name = "parameters_test",
+    size = "small",
+    srcs = ["parameters_test.py"],
+    deps = [
+        ":parameters",
+        ":parameters_py_pb2",
+        ":units",
+    ],
+)

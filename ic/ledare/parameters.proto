@@ -1,6 +1,10 @@
 // Messages shared by blocks' parameter definitions.
+//
+// Parameter protos use editions rather than proto3 so that they can declare
+// required fields (LEGACY_REQUIRED, checked when a parameter file is loaded)
+// and defaults ([default = ...]); in proto3 an unset number reads as 0.
 
-syntax = "proto3";
+edition = "2023";
 
 package ledare;
 
@@ -11,10 +15,10 @@ message NoParameters {}
 
 // The size of a MOSFET.
 message MosfetSize {
-  // Total width; split into `fingers` (default 1).
-  Length w = 1;
-  Length l = 2;
-  int32 fingers = 3;
-  // Parallel devices (default 1).
-  int32 multiplier = 4;
+  // Total width; split into `fingers`.
+  Length w = 1 [features.field_presence = LEGACY_REQUIRED];
+  Length l = 2 [features.field_presence = LEGACY_REQUIRED];
+  int32 fingers = 3 [default = 1];
+  // Parallel devices.
+  int32 multiplier = 4 [default = 1];
 }

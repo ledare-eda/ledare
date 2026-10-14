@@ -18,14 +18,14 @@ class CurrentMirrorSpec(Spec[CurrentMirrorParams]):
             input_current, condition.vdd / 2
         )
         ratio = output / input_current
-        expect(ratio, "current_ratio").within_relative(self.params.ratio or 1, 0.1)
+        expect(ratio, "current_ratio").within_relative(self.params.ratio, 0.1)
 
     @spec()
     def test_mismatch(self, condition: Condition) -> None:
         """The spread of the current ratio from device mismatch, over Monte
         Carlo samples at the nominal condition."""
         input_current = 10e-6
-        target = self.params.ratio or 1
+        target = self.params.ratio
 
         def ratio(sample: Condition) -> float:
             bench = CurrentMirrorBench(self.dut, sample)

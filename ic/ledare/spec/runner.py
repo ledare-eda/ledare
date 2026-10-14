@@ -30,6 +30,7 @@ from google.protobuf import text_format
 from google.protobuf.message import Message
 from python.runfiles import runfiles
 
+from ic.ledare import parameters
 from ic.ledare.circuit import canonical
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.schematic.schematic import Generator
@@ -180,9 +181,7 @@ def _load_params(generator: Generator[Message], path: str) -> Message:
     located = files.Rlocation(path) if files is not None else None
     if located is None:
         raise FileNotFoundError(f"parameters {path} are not in the runfiles")
-    params = generator.params_type()
-    text_format.Parse(Path(located).read_text(), params)
-    return params
+    return parameters.parse(Path(located).read_text(), generator.params_type, path)
 
 
 def main(argv: Sequence[str]) -> int:

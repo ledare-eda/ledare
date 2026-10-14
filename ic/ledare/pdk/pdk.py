@@ -126,8 +126,8 @@ class DeviceClass:
         return self.nmos(
             w=size.w,
             l=size.l,
-            fingers=size.fingers or 1,
-            multiplier=size.multiplier or 1,
+            fingers=size.fingers,
+            multiplier=size.multiplier,
         )
 
     def pmos_of(self, size: parameters_pb2.MosfetSize) -> parts.Mosfet:
@@ -135,8 +135,8 @@ class DeviceClass:
         return self.pmos(
             w=size.w,
             l=size.l,
-            fingers=size.fingers or 1,
-            multiplier=size.multiplier or 1,
+            fingers=size.fingers,
+            multiplier=size.multiplier,
         )
 
     def _mosfet(

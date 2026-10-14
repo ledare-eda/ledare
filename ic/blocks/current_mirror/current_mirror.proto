@@ -1,4 +1,4 @@
-syntax = "proto3";
+edition = "2023";
 
 package ic.blocks.current_mirror;
 
@@ -6,10 +6,10 @@ import "ic/ledare/units.proto";
 
 message CurrentMirrorParams {
   // Total width and length of the input transistor.
-  ledare.Length w = 1;
-  ledare.Length l = 2;
-  int32 fingers = 3;
+  ledare.Length w = 1 [features.field_presence = LEGACY_REQUIRED];
+  ledare.Length l = 2 [features.field_presence = LEGACY_REQUIRED];
+  int32 fingers = 3 [default = 1];
   // The output transistor is `ratio` copies of the input transistor, so the
   // output current is `ratio` times the input current.
-  int32 ratio = 4;
+  int32 ratio = 4 [default = 1];
 }

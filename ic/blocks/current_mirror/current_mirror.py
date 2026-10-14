@@ -25,8 +25,7 @@ from ic.ledare.schematic.schematic import ground, inout, schematic
 )
 def current_mirror(p: CurrentMirrorParams, pdk: Pdk) -> dict[str, Part]:
     core = pdk.device_class("core")
-    fingers = p.fingers or 1
     return {
-        "M1": core.nmos(w=p.w, l=p.l, fingers=fingers),
-        "M2": core.nmos(w=p.w, l=p.l, fingers=fingers, multiplier=p.ratio or 1),
+        "M1": core.nmos(w=p.w, l=p.l, fingers=p.fingers),
+        "M2": core.nmos(w=p.w, l=p.l, fingers=p.fingers, multiplier=p.ratio),
     }

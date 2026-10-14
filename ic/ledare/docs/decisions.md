@@ -25,6 +25,14 @@ binary otherwise. Typed schemas catch mistakes at the boundaries between
 components and allow components in different languages.
 *Rejected:* JSON and YAML.
 
+**Block parameters use protobuf editions, not proto3.** Editions let a
+parameter declare that it is required (`LEGACY_REQUIRED`, checked when a
+parameter file is loaded) or has a default (`[default = 1]`). In proto3 an
+unset number reads as 0, which forced `p.fingers or 1` in generators and
+silently turned an explicit 0 into 1. Required fields make evolving a message
+harder, but parameter files are written for one version of a block. The
+framework's internal protos stay proto3.
+
 **Rust for the ASCII schematic parser.** It is a self-contained, compiler-like
 component that will grow, which is where strong typing pays off most. Python
 calls it as a subprocess with protos in and out; the parse result depends only

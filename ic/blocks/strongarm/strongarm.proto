@@ -1,4 +1,4 @@
-syntax = "proto3";
+edition = "2023";
 
 package ic.blocks.strongarm;
 
@@ -6,12 +6,12 @@ import "ic/ledare/parameters.proto";
 
 message StrongArmParams {
   // The input pair, M1 and M2.
-  ledare.MosfetSize input = 1;
+  ledare.MosfetSize input = 1 [features.field_presence = LEGACY_REQUIRED];
   // The clocked tail transistor, M0.
-  ledare.MosfetSize tail = 2;
+  ledare.MosfetSize tail = 2 [features.field_presence = LEGACY_REQUIRED];
   // The cross-coupled latch: NMOS M3 and M4, PMOS M5 and M6.
-  ledare.MosfetSize latch_n = 3;
-  ledare.MosfetSize latch_p = 4;
+  ledare.MosfetSize latch_n = 3 [features.field_presence = LEGACY_REQUIRED];
+  ledare.MosfetSize latch_p = 4 [features.field_presence = LEGACY_REQUIRED];
   // The PMOS switches that reset the outputs and internal nodes, M7 to M10.
-  ledare.MosfetSize reset = 5;
+  ledare.MosfetSize reset = 5 [features.field_presence = LEGACY_REQUIRED];
 }

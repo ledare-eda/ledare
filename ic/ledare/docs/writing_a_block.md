@@ -21,12 +21,18 @@ ic/blocks/inverter/
 The parameters are a proto message, so parameter files are type checked:
 
 ```proto
+edition = "2023";
+
 message InverterParams {
-  ledare.Length wn = 1;
-  ledare.Length wp = 2;
-  ledare.Length l = 3;
+  ledare.Length wn = 1 [features.field_presence = LEGACY_REQUIRED];
+  ledare.Length wp = 2 [features.field_presence = LEGACY_REQUIRED];
+  ledare.Length l = 3 [features.field_presence = LEGACY_REQUIRED];
 }
 ```
+
+Parameter protos use protobuf editions rather than proto3, so that fields can be
+required (a parameter file without them is an error) or have defaults
+(`int32 fingers = 3 [default = 1];`). In proto3 an unset number reads as 0.
 
 Use `ledare.Length` and the other unit messages of
 `ic/ledare/units.proto` for physical values, and `ledare.MosfetSize`

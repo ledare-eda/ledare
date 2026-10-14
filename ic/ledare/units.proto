@@ -3,7 +3,7 @@
 // expected. The circuit representation itself uses plain integer nanometers and
 // SI doubles; see circuit.proto.
 
-syntax = "proto3";
+edition = "2023";
 
 package ledare;
 
