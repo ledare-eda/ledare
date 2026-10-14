@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import datetime
 import os
 import re
 import subprocess
@@ -17,6 +18,11 @@ from ic.ledare.pdk.pdk import Pdk
 
 # Lines the Tcl scripts below print for this module to parse.
 _MARK = "LEDARE"
+
+# The time written into the GDS files made here, rather than the time they
+# are made: Magic writes a cell's time into its .ext file, which would then
+# differ from one extraction to the next.
+_GDS_TIMESTAMP = datetime.datetime(2000, 1, 1)
 
 
 class ToolError(RuntimeError):
@@ -339,7 +345,7 @@ def _flat(gds: Path, workdir: Path) -> Path:
     result.add(flat)
     workdir.mkdir(parents=True, exist_ok=True)
     path = workdir / "flat.gds"
-    result.write_gds(str(path))
+    result.write_gds(str(path), timestamp=_GDS_TIMESTAMP)
     return path
 
 

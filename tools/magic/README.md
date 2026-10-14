@@ -72,6 +72,26 @@ coupling as if it were to substrate. `//ic/ledare/layout:check_test_*` checks
 that every net has the same capacitances with resistance extraction as
 without.
 
+[`deterministic_extraction.patch`](deterministic_extraction.patch) makes
+extraction write the same files from the same layout in every run (upstream
+issue [#538](https://github.com/RTimothyEdwards/magic/issues/538)). Some of
+Magic's hash tables are keyed by where things are in memory, which address
+space layout randomization changes from one run to the next, and their order
+decided the order of the coupling capacitances in `.ext` files and netlists,
+and which triangles of resistors `extresist` turned into Ys, which changed
+the networks. With the patch:
+
+- `extract` and `ext2spice` write coupling capacitances sorted by the names
+  of their nodes;
+- `extresist` looks for triangles in the order of a node's resistors, as it
+  already did for nodes with fewer than 10;
+- `extresist` sorts a node's devices by the names of the nodes they connect,
+  then by location, where it compared pointers (and not as an order).
+
+`//ic/ledare/layout:check_test_*` extracts a layout three times and checks
+that the files are the same. The `timestamp` of a `.ext` file is the GDS
+cell's, which Magic reads in the local time zone.
+
 ## Runtime files
 
 Magic finds its Tcl scripts in `$CAD_ROOT/magic/tcl` and its runtime files in

@@ -129,7 +129,7 @@ py_test(
 [
     py_test(
         name = "check_test_" + pdk,
-        # Runs Magic and netgen 16 times.
+        # Runs Magic and netgen about 30 times.
         size = "medium",
         srcs = ["check_test.py"],
         args = [
