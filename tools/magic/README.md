@@ -88,9 +88,10 @@ the networks. With the patch:
 - `extresist` sorts a node's devices by the names of the nodes they connect,
   then by location, where it compared pointers (and not as an order).
 
-`//ic/ledare/layout:check_test_*` extracts a layout three times and checks
-that the files are the same. The `timestamp` of a `.ext` file is the GDS
-cell's, which Magic reads in the local time zone.
+`//ic/ledare/layout:check_test_*` extracts a layout three times, in three
+time zones, and checks that the files are the same. The `timestamp` of a
+`.ext` file is the GDS cell's date, which Magic reads in the local time zone;
+Ledare runs it with `TZ=UTC`.
 
 ## Runtime files
 
