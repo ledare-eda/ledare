@@ -35,7 +35,22 @@ py_library(
 py_library(
     name = "eda",
     srcs = ["eda.py"],
-    deps = ["//ic/ledare/pdk"],
+    deps = [
+        ":parasitics",
+        "//ic/ledare/pdk",
+    ],
+)
+
+py_library(
+    name = "parasitics",
+    srcs = ["parasitics.py"],
+)
+
+py_test(
+    name = "parasitics_test",
+    size = "small",
+    srcs = ["parasitics_test.py"],
+    deps = [":parasitics"],
 )
 
 py_binary(

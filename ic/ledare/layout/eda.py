@@ -8,6 +8,7 @@ import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 
+from ic.ledare.layout import parasitics
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.pdk.pdk import Pdk
 
@@ -170,8 +171,11 @@ def extract_parasitics(magic: Path, pdk: Pdk, gds: Path, workdir: Path) -> Path:
     Capacitances include coupling between nets. Every net with wire
     resistance becomes a network of resistors, with the net's capacitances
     spread over the network's nodes, which are named after the net (e.g.
-    `outp.n3`). Devices get their source and drain geometry (ad, as, pd, ps).
+    `outp.n3`); see `parasitics.spread`, which corrects the capacitances
+    Magic gives the networks. Devices get their source and drain geometry
+    (ad, as, pd, ps).
     """
+    raw = workdir / "magic.spice"
     netlist = workdir / "extracted.spice"
     script = (
         _load_top_cell(gds)
@@ -198,12 +202,19 @@ ext2spice format ngspice
 ext2spice scale off
 ext2spice subcircuit top on
 ext2spice cthresh 0
-ext2spice -o {_tcl_string(str(netlist))}
+ext2spice -o {_tcl_string(str(raw))}
 """
     )
-    _cell(run_magic(magic, pdk, script, workdir), gds)
-    if not netlist.exists():
+    cell = _cell(run_magic(magic, pdk, script, workdir), gds)
+    if not raw.exists():
         raise ToolError(f"magic did not extract {gds}; see {workdir / 'magic.log'}")
+    netlist.write_text(
+        parasitics.spread(
+            raw.read_text(),
+            (workdir / f"{cell}.ext").read_text(),
+            (workdir / f"{cell}.res.ext").read_text(),
+        )
+    )
     unconnected = _unconnected_pins(netlist.read_text())
     if unconnected:
         raise ToolError(

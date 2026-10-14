@@ -5,13 +5,14 @@
 # twice the width reduces it by about the square root of 2. Multipliers rather
 # than fingers, so that the layout can interdigitate them. Six of them, with a
 # 4 um tail, rather than four with a 3 um tail: the larger pair's capacitance
-# is on the internal nodes, which affect decision times little (the outputs'
-# wiring dominates), and the offset fell from 24.9 to 23.6 mV while decisions
-# post-layout at ss and 125 C went from 1.40 to 1.28 ns.
+# is on the internal nodes, which affect decision times less than the
+# outputs' wiring, and the offset fell from 24.9 to 23.6 mV while decisions
+# post-layout at ss and 125 C went from 1.14 to 1.04 ns.
 input { w { um: 2 } l { um: 0.5 } multiplier: 6 }
-# With the layout's wire resistance, a 2 um tail took 1.56 ns to decide at ss
-# and 125 C, over the 1.5 ns limit. Wider tails are faster but raise the
-# offset, as the input pair's overdrive grows.
+# A 2 um tail takes 1.28 ns to decide post-layout at ss and 125 C, within the
+# 1.5 ns limit; this one was made wider when the extraction overstated the
+# outputs' capacitance, and 2 um seemed to take 1.56 ns. Wider tails are
+# faster but raise the offset, as the input pair's overdrive grows.
 tail { w { um: 4 } l { um: 0.28 } fingers: 2 }
 latch_n { w { um: 1 } l { um: 0.28 } }
 latch_p { w { um: 2 } l { um: 0.28 } }

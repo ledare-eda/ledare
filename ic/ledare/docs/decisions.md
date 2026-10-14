@@ -84,7 +84,9 @@ which the two agree. Found in review.
 **Netlists give MOSFETs their layout's source and drain geometry.** Without
 `ad`, `as`, `pd` and `ps`, the models leave out junction capacitance, which
 made schematics optimistic: for the StrongARM on SKY130, about 25 % of the
-gap between schematic and post-layout decision times. The netlister computes
+gap between schematic and post-layout decision times (measured when the
+extraction overstated the outputs' capacitance, which widened the gap). The
+netlister computes
 them from the diffusion lengths that Ledare's layouts draw, which the PDK
 descriptor records (`SourceDrain`): fingers share diffusion regions, with
 the drain inside when there is an even number, and each multiplier is a
@@ -316,10 +318,11 @@ transistor's drain wiring estimated under 10 ohms had 15. Resistance is not
 small: glayout's lowest routing layer on SKY130 is local interconnect, 12.8
 ohms per square, and its matched pairs reach their gates through poly, so
 the StrongARM has 100 to 800 ohms between an output and the latch's gates.
-With it, the inverter's post-layout delay grew by 9 % (GF180MCU) and 26 %
-(SKY130). Post-layout simulations take about 3.5 times as long. Extraction
-is a build action, so its netlist is cached and can be looked at
-(`bazel-bin/.../name_<pdk>_extracted.spice`).
+With it, the inverter's post-layout delay at the slow corner grew by 17 %
+(SKY130) and 1 % (GF180MCU), and the StrongARM's decision time on GF180MCU
+by 2 %; simulating the StrongARM takes 13 times as long (a transient: 1.3 s
+against 0.1 s). Extraction is a build action, so its netlist is cached and
+can be looked at (`bazel-bin/.../name_<pdk>_extracted.spice`).
 
 **Extraction keeps every resistor.** When Magic prunes resistors under
 `minres` (default 1 ohm), it can merge a port's node into a neighbour, which
@@ -327,6 +330,35 @@ keeps the neighbour's name and leaves the port connected to nothing. With
 `minres` at 1 milliohm it prunes nothing, and extraction fails if a pin of
 the netlist is unused. A test checks that a long wire adds its sheet
 resistance times its squares, within 5 %, between a pin and a transistor.
+
+**Each net keeps the capacitance Magic extracts for it, spread over its
+resistor network.** Magic's resistance extraction (still in 8.3.685) gets the
+networks' capacitance wrong: it spreads only a net's coupling capacitance
+over the network, as capacitance to the substrate, and leaves out the net's
+own capacitance to the substrate. A net that its network replaces, which is
+any net without a label, lost its capacitance to the substrate and its
+coupling to other nets: the node between the stages of a two-inverter buffer
+had 2.4 fF instead of 5.4 on SKY130. A net with a label kept both and got its
+coupling a second time: the StrongARM's outputs had 21.4 fF instead of 12.3
+on GF180MCU. `ic/ledare/layout/parasitics.py` replaces the netlist's
+capacitors with the capacitances in Magic's .ext file, which are those of an
+extraction without resistance, spread over each network's nodes in
+proportion to the shares Magic gave them (which follow their area). Each
+coupling capacitance is spread over the nodes of the net with fewer, each
+part going to the other net's nearest node. A test checks that every net has
+the same capacitances with resistance as without, labelled or not. With the
+correction, the inverter's post-layout delay is 7 % shorter on both PDKs and
+the StrongARM's decision time on GF180MCU 22 % shorter; earlier figures
+attributed to wire resistance were mostly the doubled coupling. A transient
+of the StrongARM takes about twice as long to simulate.
+*Rejected:* lumping each coupling capacitance at one node of each net, as
+Magic does for labelled nets (as fast as before and 0.8 % off the
+StrongARM's decision time, but on a long wire the coupling is then far from
+where it is); spreading each coupling capacitance over the nodes of both
+nets (within 0.3 % of spreading it over one, with two and a half times as
+many capacitors, which took half as long again to simulate); labelling every
+net (no net would lose its capacitance, but coupling would still count
+twice).
 
 **Extracted netlists are in physical units.** For GF180MCU, Magic writes
 sizes in its internal units with `.option scale=5n`, which ngspice applies to
