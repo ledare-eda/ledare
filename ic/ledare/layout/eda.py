@@ -312,9 +312,37 @@ ext2spice -o {_tcl_string(str(netlist))}
     return cell, netlist
 
 
+def _flat(gds: Path, workdir: Path) -> Path:
+    """`gds`, or if it has subcells, a copy of it flattened into its top cell
+    with only the top cell's labels: the labels of subcells' pins name nets
+    of the subcells, which would join nets of the same name."""
+    library = gdstk.read_gds(str(gds))
+    if len(library.cells) == 1:
+        return gds
+    tops = library.top_level()
+    if len(tops) != 1:
+        raise ToolError(f"{gds} must have one top cell, not {len(tops)}")
+    (top,) = tops
+    if not isinstance(top, gdstk.Cell):
+        raise ToolError(f"{gds}: the top cell is not a cell")
+    labels = [label.copy() for label in top.labels]
+    flat = top.copy(top.name).flatten()
+    flat.remove(*flat.labels)
+    flat.add(*labels)
+    result = gdstk.Library(library.name, library.unit, library.precision)
+    result.add(flat)
+    workdir.mkdir(parents=True, exist_ok=True)
+    path = workdir / "flat.gds"
+    result.write_gds(str(path))
+    return path
+
+
 def extract_parasitics(magic: Path, pdk: Pdk, gds: Path, workdir: Path) -> Path:
     """Extracts the top cell of `gds` with its parasitic capacitances, for
     simulation. Returns the netlist: one subcircuit, named after the cell.
+
+    A layout with subcells is extracted flat, so that the capacitance and
+    resistance of wires is the same wherever in the hierarchy they are.
 
     Capacitances include coupling between nets. Every net with wire
     resistance becomes a network of resistors, with the net's capacitances
@@ -326,7 +354,7 @@ def extract_parasitics(magic: Path, pdk: Pdk, gds: Path, workdir: Path) -> Path:
     raw = workdir / "magic.spice"
     netlist = workdir / "extracted.spice"
     script = (
-        _load_top_cell(gds)
+        _load_top_cell(_flat(gds, workdir))
         + f"""
 extract do capacitance
 extract do coupling

@@ -9,10 +9,11 @@ arrays, is written with `@generator` and a `Netlist` instead.
 
 from __future__ import annotations
 
+import dataclasses
 import re
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
-from typing import Generic, TypeVar
+from typing import Any, Generic, TypeVar
 
 from google.protobuf.message import Message
 
@@ -75,6 +76,15 @@ def clock(name: str) -> PortSpec:
 
 
 @dataclass(frozen=True)
+class Origin:
+    """How a generator made a block: the generator, and a copy of the
+    parameters it was given."""
+
+    generator: Generator[Any]
+    params: Message
+
+
+@dataclass(frozen=True)
 class Block(Part):
     """A module, together with every module it instantiates.
 
@@ -82,10 +92,29 @@ class Block(Part):
     """
 
     package: circuit_pb2.Package
+    # How the block was made, if by a generator; layouts use it to lay out
+    # the blocks a block instantiates. Neither this nor `_blocks` is part of
+    # the circuit, so blocks of the same circuit are equal however they were
+    # made.
+    origin: Origin | None = field(default=None, compare=False)
+    # The blocks placed in the module, by instance name.
+    _blocks: Mapping[str, Block] = field(
+        default_factory=dict, compare=False, repr=False
+    )
 
     @property
     def name(self) -> str:
         return self.package.top
+
+    def instance(self, name: str) -> Block:
+        """The block placed in this block's module as instance `name`."""
+        block = self._blocks.get(name)
+        if block is None:
+            known = ", ".join(sorted(self._blocks)) or "none"
+            raise SchematicError(
+                f"{self.name} has no instance {name!r} (its instances: {known})"
+            )
+        return block
 
     @property
     def module(self) -> circuit_pb2.Module:
@@ -111,6 +140,7 @@ class Netlist:
     _modules: dict[str, circuit_pb2.Module] = field(default_factory=dict)
     _constraints: list[circuit_pb2.Constraint] = field(default_factory=list)
     _names: set[str] = field(default_factory=set)
+    _blocks: dict[str, Block] = field(default_factory=dict)
 
     def net(self, name: str) -> str:
         """Declares a net, for example one that is only a port. Returns `name`."""
@@ -162,6 +192,7 @@ class Netlist:
         for pin in block.pins:
             instance.connections.add(port=pin, net=nets[pin])
         self._instances.append(instance)
+        self._blocks[name] = block
 
     def match(self, *members: str) -> None:
         """Declares that parts must be matched, e.g. a differential pair."""
@@ -206,7 +237,7 @@ class Netlist:
         package.top = module_name
         package = canonical.canonicalize(package)
         validate.validate(package)
-        return Block(package)
+        return Block(package, _blocks=dict(self._blocks))
 
 
 def draw(
@@ -285,14 +316,27 @@ class Generator(Generic[P]):
 
     def build_uncached(self, params: P, pdk: Pdk) -> Block:
         """Builds the block without the cache, e.g. to check determinism."""
-        return self._build(params, pdk)
+        self._check(params)
+        copy = type(params)()
+        copy.CopyFrom(params)
+        return dataclasses.replace(self._build(params, pdk), origin=Origin(self, copy))
 
-    def __call__(self, params: P, pdk: Pdk) -> Block:
+    def _check(self, params: P) -> None:
         if not isinstance(params, self.params_type):
             raise TypeError(
                 f"{self.name} takes {self.params_type.__name__} parameters, "
                 f"not {type(params).__name__}"
             )
+        # Parameter files are checked when they are read; parameters that a
+        # generator computes for another, here.
+        missing: list[str] = getattr(params, "FindInitializationErrors")()
+        if missing:
+            raise SchematicError(
+                f"{self.name}: required parameters are not set: {', '.join(missing)}"
+            )
+
+    def __call__(self, params: P, pdk: Pdk) -> Block:
+        self._check(params)
         key = (
             f"{type(params).__module__}.{type(params).__qualname__}",
             params.SerializeToString(deterministic=True),
@@ -300,7 +344,7 @@ class Generator(Generic[P]):
         )
         block = self._cache.get(key)
         if block is None:
-            block = self._build(params, pdk)
+            block = self.build_uncached(params, pdk)
             self._cache[key] = block
         return block
 

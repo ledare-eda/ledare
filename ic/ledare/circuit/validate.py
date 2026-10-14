@@ -9,6 +9,10 @@ from ic.ledare.circuit import circuit_pb2, devices
 
 # Module, instance and device names: identifiers that are also valid in SPICE.
 _NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+# Module names also start with a letter: they name a layout's cells, and
+# Magic's netlists rename cells that start with "_" (to "x_..."), so that LVS
+# and extraction no longer find them.
+_MODULE = re.compile(r"^[A-Za-z][A-Za-z0-9_]*$")
 # Net names may also contain dots and brackets, e.g. generated "M1.d" or "d[3]".
 _NET = re.compile(r"^[A-Za-z_][A-Za-z0-9_.\[\]]*$")
 
@@ -206,8 +210,10 @@ def problems(package: circuit_pb2.Package) -> list[str]:
         found.append(f"top module {package.top!r} is not defined")
 
     for module in package.modules:
-        if not _NAME.match(module.name):
-            found.append(f"invalid module name {module.name!r}")
+        if not _MODULE.match(module.name):
+            found.append(
+                f"invalid module name {module.name!r} (names start with a letter)"
+            )
         if module.kind == circuit_pb2.Module.KIND_UNSPECIFIED:
             found.append(f"{module.name}: kind is unspecified")
         for duplicate in _duplicates(port.name for port in module.ports):

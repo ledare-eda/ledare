@@ -4,10 +4,17 @@ A layout generator is declared with `@layout(schematic=...)` and lays out the
 block that schematic generator builds. It gets the block's parameters and a
 `Layout`, which holds the schematic the layout must match. `Layout.mosfet`
 builds a glayout transistor with the exact size of a schematic device, and
-`Layout.pair` two matched ones, so sizes are never repeated in layout code; the
-generator places devices, routes them with `Layout.wires` or glayout's routing
-functions (re-exported here) and marks the block's ports with `Layout.pin`.
-LVS then checks the connections.
+`Layout.pair` two matched ones, so sizes are never repeated in layout code;
+`Layout.instance` places the layout of a block the schematic instantiates,
+made from that block's parameters. The generator places devices and blocks,
+routes them with `Layout.wires` or glayout's routing functions (re-exported
+here) and marks the block's ports with `Layout.pin`. LVS then checks the
+connections.
+
+A finished layout is one cell, named after the schematic's module, with the
+cells of the blocks it instantiates as references; everything else in it is
+flattened. So the GDS's cells are the schematic's modules, and LVS compares
+them one by one.
 
 This module is the only one that imports glayout and gdsfactory, so the layout
 backend can change without changing block code.
@@ -15,18 +22,20 @@ backend can change without changing block code.
 
 from __future__ import annotations
 
+import hashlib
 import math
 import os
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import Any, Generic, TypeVar
 
+import gdstk
 import numpy as np
 from google.protobuf.message import Message
 
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.pdk.pdk import Pdk
-from ic.ledare.schematic.schematic import Block, Generator
+from ic.ledare.schematic.schematic import Block, Generator, SchematicError
 
 # glayout's mapped PDKs are None unless PDK_ROOT is set when glayout is first
 # imported. They only use it to locate files for glayout's own DRC and LVS
@@ -34,7 +43,7 @@ from ic.ledare.schematic.schematic import Block, Generator
 os.environ.setdefault("PDK_ROOT", "/nonexistent")
 
 # ruff: noqa: E402
-from gdsfactory import Component
+from gdsfactory import Component, ComponentReference
 from gdsfactory.components import rectangle
 from gdsfactory.port import Port
 from glayout import L_route, c_route, nmos, pmos, straight_route
@@ -46,6 +55,7 @@ from glayout.util.comp_utils import evaluate_bbox
 
 __all__ = [
     "Component",
+    "ComponentReference",
     "L_route",
     "Layout",
     "LayoutError",
@@ -220,6 +230,47 @@ class Layout:
         self.glayout = glayout_pdk(pdk)
         self.top = Component(f"{schematic.name}_unflattened")
         self._pins: dict[str, int] = {port.name: 0 for port in schematic.module.ports}
+        # The finished cell's ports: a pin's port, by name.
+        self._ports: dict[str, Port] = {}
+        # The references of the blocks placed with `instance`, by name.
+        self._instances: dict[str, ComponentReference] = {}
+
+    def instance(
+        self, name: str, generator: LayoutGenerator[Any]
+    ) -> ComponentReference:
+        """Places schematic instance `name`, a block, with the layout that
+        `generator` makes from the block's parameters, and returns the
+        reference to its cell. Move the reference to place the block.
+
+        `generator` must lay out the schematic generator that made the block.
+        The block's ports are the cell's ports, named after its nets (see
+        `pin`). Every instance of the schematic is placed exactly once.
+        """
+        if name in self._instances:
+            raise LayoutError(f"{name} is placed more than once")
+        try:
+            block = self.schematic.instance(name)
+        except SchematicError as error:
+            raise LayoutError(str(error)) from error
+        origin = block.origin
+        if origin is None:
+            raise LayoutError(
+                f"{name} ({block.name}) was not made by a schematic generator, so "
+                "it has no layout"
+            )
+        if generator.schematic is not origin.generator:
+            raise LayoutError(
+                f"{name} is made by {origin.generator.name}, but {generator.name} "
+                f"lays out {generator.schematic.name}"
+            )
+        if origin.generator(origin.params, self.pdk).name != block.name:
+            raise LayoutError(
+                f"{name}: {origin.generator.name} doesn't make {block.name} from "
+                "the parameters it was made from"
+            )
+        reference = self.top << _block_cell(generator, origin.params, self.pdk)
+        self._instances[name] = reference
+        return reference
 
     def device(self, name: str) -> circuit_pb2.Device:
         """The schematic's device `name`."""
@@ -523,7 +574,10 @@ class Layout:
 
         The pin is a minimum-width square of the metal's pin layer inside the
         shape, behind the edge, with a label naming the net. A port may have
-        several pins.
+        several pins. Each pin is also a port of the finished cell, for the
+        layouts of blocks that instantiate this one: the first pin of a net is
+        named after it, later ones `net_2` and so on. Put pins where they can
+        be reached from outside the block.
         """
         if net not in self._pins:
             raise LayoutError(f"{self.schematic.name} has no port {net!r}")
@@ -547,26 +601,117 @@ class Layout:
             net, position=(x, y), layer=self.glayout.get_glayer(f"{metal}_label")
         )
         self._pins[net] += 1
+        count = self._pins[net]
+        self._ports[net if count == 1 else f"{net}_{count}"] = port
 
     def finish(self) -> Component:
-        """The finished layout: flat, and named after the schematic's module."""
-        missing = [name for name, count in self._pins.items() if count == 0]
+        """The finished layout: named after the schematic's module, with the
+        blocks placed with `instance` as references to their cells, and
+        everything else flat."""
+        name = self.schematic.name
+        missing = [net for net, count in self._pins.items() if count == 0]
         if missing:
+            raise LayoutError(f"{name}: port {', '.join(missing)} has no pin")
+        unplaced = sorted(
+            {instance.name for instance in self.schematic.module.netlist.instances}
+            - set(self._instances)
+        )
+        if unplaced:
             raise LayoutError(
-                f"{self.schematic.name}: port {', '.join(missing)} has no pin"
+                f"{name}: instance {', '.join(unplaced)} is not placed (with "
+                "Layout.instance)"
             )
-        flat = self.top.flatten()
+        blocks = [reference._reference for reference in self._instances.values()]
+        cell: gdstk.Cell = self.top._cell
+        placed = {id(reference) for reference in cell.references}
+        if any(id(block) not in placed for block in blocks):
+            raise LayoutError(f"{name}: the blocks must be placed in `top` itself")
+        cell.remove(*blocks)
+        flat = cell.copy(name).flatten()
+        cell.add(*blocks)
+        flat.add(*blocks)
+        _check_cell_names(flat)
+        finished = Component()
         # Setting Component.name appends "$n" if any component in the process
         # has had that name before, e.g. an earlier layout of the same block.
-        # A flat component has no subcells whose names it could clash with.
-        flat._cell.name = self.schematic.name
-        if flat.name != self.schematic.name:
-            raise LayoutError(f"could not name the layout {self.schematic.name}")
-        return flat
+        # The cell is named directly instead; the names of its subcells are
+        # checked above.
+        finished._cell = flat
+        if finished.name != name:
+            raise LayoutError(f"could not name the layout {name}")
+        for port_name, port in self._ports.items():
+            finished.add_port(name=port_name, port=port)
+        # Layouts are cached and used by other layouts, so they must not
+        # change.
+        finished.lock()
+        return finished
+
+
+def _check_cell_names(cell: gdstk.Cell) -> None:
+    """Checks that no two of the cells in `cell`'s hierarchy share a name."""
+    seen: dict[str, gdstk.Cell] = {cell.name: cell}
+    for child in cell.dependencies(True):
+        if not isinstance(child, gdstk.Cell):
+            raise LayoutError(f"{cell.name} refers to a cell outside the layout")
+        other = seen.setdefault(child.name, child)
+        if other is not child:
+            raise LayoutError(f"{cell.name} has two different cells {child.name}")
+
+
+def _fingerprint(cell: gdstk.Cell) -> str:
+    """A hash of a cell's shapes, labels and references to other cells."""
+    items: list[str] = []
+    for polygon in cell.polygons:
+        points = np.round(np.asarray(polygon.points, dtype=float), 6).tolist()
+        items.append(f"P {polygon.layer} {polygon.datatype} {points}")
+    for path in cell.paths:
+        for polygon in path.to_polygons():
+            points = np.round(np.asarray(polygon.points, dtype=float), 6).tolist()
+            items.append(f"P {polygon.layer} {polygon.datatype} {points}")
+    for label in cell.labels:
+        origin = np.round(np.asarray(label.origin, dtype=float), 6).tolist()
+        items.append(f"L {label.layer} {label.texttype} {label.text} {origin}")
+    for reference in cell.references:
+        child = reference.cell
+        child_name = child.name if isinstance(child, gdstk.Cell) else str(child)
+        origin = np.round(np.asarray(reference.origin, dtype=float), 6).tolist()
+        items.append(
+            f"R {child_name} {origin} {reference.rotation} "
+            f"{reference.magnification} {reference.x_reflection}"
+        )
+    return hashlib.sha256("\n".join(sorted(items)).encode()).hexdigest()
+
+
+# The cells of blocks that other blocks' layouts instantiate, by PDK and
+# module name, with their fingerprints. A GDS has one cell per name, so a
+# module has one layout.
+_block_cells: dict[tuple[str, str], tuple[Component, str]] = {}
+
+
+def _block_cell(
+    generator: LayoutGenerator[Any], params: Message, pdk: Pdk
+) -> Component:
+    """The cell of the block that `generator` lays out with `params`, for a
+    layout that instantiates it."""
+    cell = generator(params, pdk)
+    key = (pdk.name, cell.name)
+    known = _block_cells.get(key)
+    if known is None:
+        _block_cells[key] = (cell, _fingerprint(cell._cell))
+        return cell
+    if known[0] is not cell and known[1] != _fingerprint(cell._cell):
+        raise LayoutError(
+            f"{cell.name} has two different layouts; a block's layout may only "
+            "depend on its circuit"
+        )
+    return known[0]
 
 
 class LayoutGenerator(Generic[P]):
-    """A layout generator: a function from parameters and a PDK to a layout."""
+    """A layout generator: a function from parameters and a PDK to a layout.
+
+    Generators are pure, so layouts are cached by parameters and PDK.
+    """
 
     def __init__(
         self,
@@ -577,11 +722,17 @@ class LayoutGenerator(Generic[P]):
         self.name = name
         self.schematic = schematic
         self._build = build
+        self._cache: dict[tuple[bytes, str], Component] = {}
 
     def __call__(self, params: P, pdk: Pdk) -> Component:
-        layout = Layout(self.schematic(params, pdk), pdk)
-        self._build(params, layout)
-        return layout.finish()
+        key = (params.SerializeToString(deterministic=True), pdk.name)
+        cell = self._cache.get(key)
+        if cell is None:
+            layout = Layout(self.schematic(params, pdk), pdk)
+            self._build(params, layout)
+            cell = layout.finish()
+            self._cache[key] = cell
+        return cell
 
 
 def layout(

@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
+import dataclasses
 import unittest
 
-from ic.ledare import units, units_pb2
+from ic.ledare import parameters_pb2, units, units_pb2
 from ic.ledare.circuit import circuit_pb2, devices
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.pdk.pdk import Pdk
@@ -100,6 +101,37 @@ class SchematicTest(unittest.TestCase):
         )
         instances = block.module.netlist.instances
         self.assertEqual([i.module for i in instances], [stage.name, stage.name])
+        # The blocks placed are kept, with how they were made.
+        self.assertIs(block.instance("X1"), stage)
+        x2 = block.instance("X2").origin
+        assert x2 is not None
+        self.assertIs(x2.generator, inverter)
+        self.assertEqual(x2.params, units.nm(150))
+        with self.assertRaisesRegex(SchematicError, "no instance 'X3'"):
+            block.instance("X3")
+
+    def test_blocks_know_how_they_were_made(self) -> None:
+        params = units.nm(150)
+        block = inverter(params, pdk_lib.load("sky130A"))
+        assert block.origin is not None
+        self.assertIs(block.origin.generator, inverter)
+        self.assertEqual(block.origin.params, params)
+        # A copy, so that changing the parameters later changes nothing.
+        self.assertIsNot(block.origin.params, params)
+        # How a block was made is not part of its circuit.
+        self.assertEqual(block, dataclasses.replace(block, origin=None))
+
+    def test_required_parameters(self) -> None:
+        # Parameters that a generator computes for another are checked as
+        # parameter files are.
+        @generator(params=parameters_pb2.MosfetSize, ports=[inp("g"), ground("s")])
+        def mosfet(p: parameters_pb2.MosfetSize, pdk: Pdk, netlist: Netlist) -> None:
+            netlist.net("g")
+            netlist.net("s")
+
+        size = parameters_pb2.MosfetSize(w=units.um(1))
+        with self.assertRaisesRegex(SchematicError, "required parameters.*: l"):
+            mosfet(size, pdk_lib.load("sky130A"))
 
     def test_drawn_hierarchy_with_nets_in_pin_lists(self) -> None:
         sky130 = pdk_lib.load("sky130A")

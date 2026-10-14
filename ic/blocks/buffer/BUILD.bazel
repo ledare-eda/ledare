@@ -1,0 +1,37 @@
+load("@protobuf//bazel:proto_library.bzl", "proto_library")
+load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+load("//ic/ledare:ledare.bzl", "ledare_block")
+
+package(default_visibility = ["//visibility:public"])
+
+proto_library(
+    name = "buffer_proto",
+    srcs = ["buffer.proto"],
+    deps = ["//ic/blocks/inverter:inverter_proto"],
+)
+
+py_proto_library(
+    name = "buffer_py_pb2",
+    deps = [":buffer_proto"],
+)
+
+ledare_block(
+    name = "buffer",
+    srcs = [
+        "buffer.py",
+        "buffer_bench.py",
+        "buffer_layout.py",
+        "buffer_spec.py",
+    ],
+    generator = "buffer:buffer",
+    layout = "buffer_layout:buffer_layout",
+    params = {
+        "gf180mcuD": "params/gf180mcuD.textproto",
+        "sky130A": "params/sky130A.textproto",
+    },
+    spec = "buffer_spec:BufferSpec",
+    deps = [
+        ":buffer_py_pb2",
+        "//ic/blocks/inverter",
+    ],
+)

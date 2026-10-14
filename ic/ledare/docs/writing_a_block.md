@@ -172,9 +172,15 @@ def inverter_layout(p: InverterParams, layout: Layout) -> None:
   as close to the rows as they fit. For a symmetric block, give the other
   side's nets as `mirror`; see `ic/blocks/strongarm/strongarm_layout.py`.
 * `layout.pin(port, net)` marks a schematic port at a glayout port (the edge of
-  a metal shape). Every schematic port needs a pin.
+  a metal shape). Every schematic port needs a pin. Pins are also the ports of
+  the finished layout, named after their nets, for the layouts of blocks that
+  use this one; put them where they can be reached from outside.
+* `layout.instance(name, generator)` places the layout of a block the
+  schematic instantiates; see [Blocks of blocks](#blocks-of-blocks).
 * `layout.glayout` is glayout's PDK, for routing functions and design rules.
-* The layout is flattened and named after the schematic's module.
+* The layout is one cell named after the schematic's module: flat, except for
+  the blocks placed with `layout.instance`, which are references to their
+  cells.
 
 ## BUILD
 
@@ -214,6 +220,72 @@ PDK, `known_postlayout_failures` records why, tags that test manual, and makes
 Other blocks can't use such a block either: `:<block>` then fails to build
 with the reason, and the library is `:<block>_library`, which only the
 block's package and scratch code can use.
+
+## Blocks of blocks
+
+A block can be built from other blocks; [ic/blocks/buffer](../../blocks/buffer)
+is two inverters. Its parameters are the inverters' parameters:
+
+```proto
+import "ic/blocks/inverter/inverter.proto";
+
+message BufferParams {
+  ic.blocks.inverter.InverterParams first = 1 [features.field_presence = LEGACY_REQUIRED];
+  ic.blocks.inverter.InverterParams second = 2 [features.field_presence = LEGACY_REQUIRED];
+}
+```
+
+so that one parameter file sizes both:
+
+```text
+first { wn { um: 0.84 } wp { um: 2.1 } l { um: 0.15 } }
+second { wn { um: 2.52 } wp { um: 6.3 } l { um: 0.15 } }
+```
+
+A generator may also compute the parameters of the blocks it uses, e.g. from
+a ratio. The schematic places the blocks its generator returns, connected by
+pin lists, whose bracketed pins are on the nets of their names:
+
+```python
+@schematic(
+    params=BufferParams,
+    ports=[inp("a"), out("y"), supply("vdd"), ground("vss")],
+    drawing="""
+    X1([a] y [vdd] [vss])     X2(a [y] [vdd] [vss])
+           |                     |
+           *--------[mid]--------*
+""",
+)
+def buffer(p: BufferParams, pdk: Pdk) -> dict[str, Part]:
+    return {"X1": inverter(p.first, pdk), "X2": inverter(p.second, pdk)}
+```
+
+The layout places the inverters' layouts with `layout.instance`, which makes
+each with the inverter's layout generator from the parameters the schematic
+gave it, so they aren't written again, and routes between their ports,
+which are their pins:
+
+```python
+@layout(schematic=buffer)
+def buffer_layout(p: BufferParams, layout: Layout) -> None:
+    first = layout.instance("X1", inverter_layout)
+    second = layout.instance("X2", inverter_layout)
+    second.move(...)
+    layout.top << straight_route(layout.glayout, first.ports["y"], second.ports["a"])
+    ...
+    layout.pin(first.ports["a"], "a")
+```
+
+* Every instance of the schematic is placed once, with the layout generator
+  of the generator that made it.
+* The GDS has a cell per module: the buffer's, with references to the
+  inverters' cells (one cell, if both are the same size). LVS compares each
+  cell with its subcircuit, so an error is reported in the block where it is.
+  DRC checks the whole hierarchy, and post-layout simulation extracts it flat.
+* A module has one layout: a layout may depend only on its block's circuit,
+  not on parameters that don't change it.
+* `BUILD` depends on the other block's library (`//ic/blocks/inverter`). A
+  block that is known to fail post-layout can't be used this way.
 
 ## Running
 

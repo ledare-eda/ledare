@@ -16,20 +16,31 @@ import numpy as np
 from gdsfactory.components import rectangle
 from python.runfiles import runfiles
 
-from ic.ledare import units
+from ic.ledare import units, units_pb2
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout import eda, extracted
 from ic.ledare.layout.layout import (
     GDS_PRECISION,
     Component,
     Layout,
+    Port,
     c_route,
+    layout,
     straight_route,
 )
+from ic.ledare.parameters_pb2 import NoParameters
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.pdk import pdk_pb2
 from ic.ledare.schematic import parts
-from ic.ledare.schematic.schematic import Block, Netlist, ground, inout, inp, out
+from ic.ledare.schematic.schematic import (
+    Block,
+    Netlist,
+    generator,
+    ground,
+    inout,
+    inp,
+    out,
+)
 from ic.ledare.sim import netlister
 from ic.ledare.spec.conditions import nominal
 
@@ -95,6 +106,66 @@ def _pair_layout(block: Block, pdk: pdk_lib.Pdk) -> Component:
     ):
         layout.pin(pair.ports[port], net)
     return layout.finish()
+
+
+@generator(params=units_pb2.Length, ports=[inout("d"), inp("g"), ground("s")])
+def transistor(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
+    """A transistor `p` wide, as a block for others to instantiate."""
+    core = pdk.device_class("core")
+    nmos = core.nmos(w=p, l=2 * core.min_length_nm)
+    netlist.add("M1", nmos, d="d", g="g", s="s", b="s")
+
+
+@layout(schematic=transistor)
+def transistor_layout(p: units_pb2.Length, layout: Layout) -> None:
+    mosfet = layout.top << layout.mosfet("M1")
+    layout.top << straight_route(
+        layout.glayout, mosfet.ports["source_W"], mosfet.ports["tie_W_top_met_E"]
+    )
+    layout.pin(mosfet.ports["drain_E"], "d")
+    layout.pin(mosfet.ports["gate_W"], "g")
+    layout.pin(mosfet.ports["tie_S_top_met_S"], "s")
+
+
+_CHAIN_PORTS = [inp("g"), out("y"), ground("s")]
+
+
+def _add_chain(pdk: pdk_lib.Pdk, netlist: Netlist, x2_gate: str = "x") -> None:
+    """Two `transistor`s: X1's drain drives X2's gate, or X2's gate is
+    `x2_gate`."""
+    block = transistor(units.um(4), pdk)
+    netlist.add("X1", block, d="x", g="g", s="s")
+    netlist.add("X2", block, d="y", g=x2_gate, s="s")
+
+
+@generator(params=NoParameters, ports=_CHAIN_PORTS)
+def chain(p: NoParameters, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
+    _add_chain(pdk, netlist)
+
+
+def _y(port: Port) -> float:
+    return float(np.asarray(port.center, dtype=float)[1])
+
+
+@layout(schematic=chain)
+def chain_layout(p: NoParameters, layout: Layout) -> None:
+    """X2 to the right of X1, its gate level with X1's drain."""
+    g = layout.glayout
+    x1 = layout.instance("X1", transistor_layout)
+    x2 = layout.instance("X2", transistor_layout)
+    x2.move(
+        (
+            g.snap_to_2xgrid(x1.xmax - x2.xmin + 2.0),
+            g.snap_to_2xgrid(_y(x1.ports["d"]) - _y(x2.ports["g"])),
+        )
+    )
+    layout.top << straight_route(g, x1.ports["d"], x2.ports["g"])
+    layout.top << c_route(
+        g, x1.ports["s"], x2.ports["s"], width1=1.0, width2=1.0, cwidth=1.0
+    )
+    layout.pin(x1.ports["g"], "g")
+    layout.pin(x2.ports["d"], "y")
+    layout.pin(x1.ports["s"], "s")
 
 
 # Fingers and whether the gates are short (see SourceDrain in pdk.proto) of
@@ -467,6 +538,96 @@ ext2spice -o {netlist}
             self.assertAlmostEqual(
                 with_resistance[nets], value, delta=1e-3 * value, msg=sorted(nets)
             )
+
+    def _chain_gds(self) -> Path:
+        gds = self.directory / "chain_hierarchy.gds"
+        chain_layout(NoParameters(), self.pdk).write_gds(gds, precision=GDS_PRECISION)
+        return gds
+
+    def test_lvs_compares_the_hierarchy(self) -> None:
+        """The layout's cells are the schematic's modules, so LVS compares
+        X1 and X2's cell with its subcircuit, and then the chain with that
+        cell as a black box."""
+        block = chain(NoParameters(), self.pdk)
+        gds = self._chain_gds()
+        self.assertEqual(
+            sorted(cell.name for cell in gdstk.read_gds(str(gds)).cells),
+            sorted([block.name, block.instance("X1").name]),
+        )
+        cell, layout_netlist = eda.extract(
+            self.magic, self.pdk, gds, self.directory / "ext"
+        )
+        self.assertEqual(cell, block.name)
+        reference = self.directory / "chain_reference.spice"
+        reference.write_text(netlister.subcircuits(block.package, self.pdk.descriptor))
+        result = eda.lvs(
+            self.netgen,
+            self.pdk,
+            (layout_netlist, cell),
+            (reference, cell),
+            self.directory / "lvs",
+        )
+        self.assertTrue(result.netlists_match, result.result)
+        self.assertTrue(result.properties_match)
+        report = (self.directory / "lvs" / "lvs.report").read_text()
+        self.assertIn(f"Circuit 2: {block.instance('X1').name}", report)
+
+        # X2's gate on the chain's input instead of X1's drain.
+        netlist = Netlist()
+        _add_chain(self.pdk, netlist, x2_gate="g")
+        wrong = netlist.build("chain", _CHAIN_PORTS)
+        reference.write_text(
+            netlister.subcircuits(wrong.package, self.pdk.descriptor).replace(
+                wrong.name, block.name
+            )
+        )
+        result = eda.lvs(
+            self.netgen,
+            self.pdk,
+            (layout_netlist, cell),
+            (reference, cell),
+            self.directory / "lvs_wrong",
+        )
+        self.assertFalse(result.netlists_match, result.result)
+
+    def test_drc_finds_errors_in_subcells(self) -> None:
+        g = Layout(self.block, self.pdk).glayout
+        dirty = transistor_layout(units.um(4), self.pdk)._cell.copy("dirty")
+        box = dirty.bounding_box()
+        assert box is not None
+        (_, bottom), (right, _) = box
+        layer, datatype = g.get_glayer("met2")
+        dirty.add(
+            gdstk.rectangle(
+                (right + 2, bottom), (right + 2.1, bottom + 2), layer, datatype
+            )
+        )
+        top = gdstk.Cell("top")
+        top.add(gdstk.Reference(dirty, (0, 0)), gdstk.Reference(dirty, (0, 30)))
+        library = gdstk.Library()
+        library.add(top, dirty)
+        gds = self.directory / "dirty_hierarchy.gds"
+        library.write_gds(str(gds))
+        result = eda.drc(self.magic, self.pdk, gds, self.directory / "drc", "drc(full)")
+        self.assertEqual(result.cell, "top")
+        self.assertGreater(result.violations, 0)
+        self.assertTrue(any("width" in rule for rule in result.rules), result.rules)
+
+    def test_hierarchical_layout_is_extracted_flat(self) -> None:
+        """One subcircuit, with the chain's ports and all of its
+        capacitance."""
+        block = chain(NoParameters(), self.pdk)
+        gds = self._chain_gds()
+        spice = eda.extract_parasitics(
+            self.magic, self.pdk, gds, self.directory / "pex"
+        )
+        dut = extracted.block(block, spice.read_text())
+        self.assertEqual(sorted(dut.pins), ["g", "s", "y"])
+        total = sum(_capacitances(spice.read_text()).values())
+        # Without resistance, Magic extracts the hierarchy as it is.
+        without = _capacitances(self._capacitance_only(gds, self.directory / "c"))
+        self.assertGreater(total, 1.0)
+        self.assertAlmostEqual(total, sum(without.values()), delta=1e-3 * total)
 
     def test_pair_matches_and_is_symmetric(self) -> None:
         """A pair's two transistors get the same parasitics."""

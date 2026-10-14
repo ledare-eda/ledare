@@ -66,6 +66,27 @@ optimizer.
 Blocks build on each other: a generator can instantiate other blocks' generators,
 and a bench can reuse another block's bench.
 
+### Blocks of blocks
+
+A block made of other blocks (a buffer of two inverters, an ADC of a
+comparator and a capacitor array) composes all of their parts:
+
+* **Parameters** contain the parameters of the blocks inside, as messages of
+  their types, or the generator computes them. One parameter file sizes the
+  whole tree, and an optimizer sees every size.
+* **Schematic**: the generator places other generators' blocks like devices.
+  Each distinct block is one module of the circuit, named by its content, so
+  identical instances share it.
+* **Layout**: the layout generator places the layouts of the blocks inside,
+  which their own layout generators make from the parameters the schematic
+  gave them, and wires them through their pins. The GDS's cells are the
+  circuit's modules, so LVS compares them one by one, and a cell is drawn
+  once however often it is used.
+* **Specs** check the block as a whole, before and after layout.
+
+A block that is known to fail its spec post-layout can't be used by other
+blocks, so that building on an unfinished block can't hide the failure.
+
 ### What block code may not do
 
 Block code is deliberately restricted. It may compute whatever it needs, but it
@@ -165,12 +186,13 @@ Sizes don't carry over between nodes, so each PDK has its own parameters.
 
 A layout generator builds the block's layout with glayout's transistor and
 routing generators. It starts from the schematic: devices are made with the
-schematic's sizes, and the layout marks the schematic's ports with pins. The
-build checks every layout with DRC (the PDK's signoff deck, in KLayout or
-Magic) and LVS against the schematic (Magic extraction and netgen), as tests
-per PDK. It then extracts the layout
-with its parasitic capacitances and runs the block's spec again with the
-extracted netlist in place of the schematic. A datasheet shows both:
+schematic's sizes, the blocks the schematic instantiates with their own
+layouts, and the layout marks the schematic's ports with pins. The build
+checks every layout with DRC (the PDK's signoff deck, in KLayout or Magic)
+and LVS against the schematic (Magic extraction and netgen), as tests per
+PDK. It then extracts the layout with its parasitic capacitances and runs
+the block's spec again with the extracted netlist in place of the schematic.
+A datasheet shows both:
 
 ```sh
 bazel run //ic/ledare/spec:datasheet -- \
