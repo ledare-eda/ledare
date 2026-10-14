@@ -54,6 +54,20 @@ py_library(
     deps = [":pdk"],
 )
 
+# The PDKs' layer properties, for rendering layouts. The PDK targets above
+# leave out KLayout's technology files, which are large.
+[
+    py_library(
+        name = pdk + "_klayout_layers",
+        data = ["@" + family + "//:" + pdk + "_klayout_layers"],
+        deps = [":" + pdk + "_descriptor"],
+    )
+    for family, pdk in [
+        ("gf180mcu", "gf180mcuD"),
+        ("sky130", "sky130A"),
+    ]
+]
+
 py_test(
     name = "pdk_test",
     size = "small",

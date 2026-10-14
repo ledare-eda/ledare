@@ -29,6 +29,10 @@ message Pdk {
   Verification verification = 8;
 
   SourceDrain source_drain = 9;
+
+  // KLayout's layer properties (.lyp), relative to the PDK root: the colours
+  // and patterns layouts are rendered with.
+  string klayout_layer_properties = 10;
 }
 
 // MOSFETs that share an oxide and a voltage rating, e.g. "core" (1.8 V on
