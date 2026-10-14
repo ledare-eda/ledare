@@ -16,6 +16,7 @@ exports_files([
     "pyproject.toml",
     "requirements.in",
     "requirements_lock.txt",
+    "requirements_overrides.txt",
     "rustfmt.toml",
     "ty.toml",
 ])
@@ -27,9 +28,13 @@ lock(
     srcs = ["requirements.in"],
     out = "requirements_lock.txt",
     args = [
+        "--override=requirements_overrides.txt",
         "--only-binary=:all:",
         "--python-version=3.12",
         "--universal",
     ],
+    # Not constraints, but this makes the file an input of the action; the
+    # overrides in it are consistent with what it would constrain.
+    constraints = ["requirements_overrides.txt"],
     python_version = "3.12",
 )

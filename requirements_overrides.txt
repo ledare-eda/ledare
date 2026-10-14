@@ -1,0 +1,18 @@
+# Overrides of what packages in requirements.in require; see the lock target in
+# BUILD.bazel. Each needs a reason, and should go when the reason does.
+
+# glayout 0.2.0 pins numpy<=1.24 and klayout<=0.29, which have no Python 3.12
+# wheels. Its layouts are byte-identical with these versions. gdsfactory 7.7,
+# which glayout pins, does not work with numpy 2.
+numpy==1.26.4
+klayout==0.29.12
+
+# Required by glayout or gdsfactory 7.7 but never imported when generating
+# layouts, and without wheels (or with heavy dependencies of their own). A
+# marker that is never true removes a requirement.
+docopt ; python_version < '0'
+ipywidgets ; python_version < '0'
+nltk ; python_version < '0'
+prettyprint ; python_version < '0'
+rectpack ; python_version < '0'
+svgutils ; python_version < '0'

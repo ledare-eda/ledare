@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import math
 import unittest
+from typing import cast
 
 import numpy as np
 
@@ -79,9 +80,9 @@ class IdealCircuitTest(unittest.TestCase):
         np.testing.assert_allclose(np.real(dc.v("out")), [0, 0.5, 1, 1.5, 2], atol=1e-9)
 
     def test_numpy_numbers(self) -> None:
-        result = Simulator(None).dc(
-            _rc_bench(), "VIN", np.float64(0), np.float64(1), 0.5
-        )
+        # np.float64 is a float, but numpy 1's type stubs don't say so.
+        start, stop = cast(float, np.float64(0)), cast(float, np.float64(1))
+        result = Simulator(None).dc(_rc_bench(), "VIN", start, stop, 0.5)
         np.testing.assert_allclose(np.real(result.v("out")), [0, 0.5, 1], atol=1e-9)
 
     def test_failed_analysis_is_an_error(self) -> None:

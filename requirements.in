@@ -1,6 +1,10 @@
-numpy==2.3.2
+# numpy 2 breaks gdsfactory 7.7, which glayout pins; see requirements_overrides.txt.
+numpy==1.26.4
 scipy==1.16.1
 ty==0.0.84
 # Must match the protobuf bazel_dep in MODULE.bazel, whose protoc generates the
 # Python protos: 6.33.x for 33.x. Update both together.
 protobuf==6.33.4
+
+# Layout generation. See requirements_overrides.txt for its dependencies.
+glayout==0.2.0
