@@ -10,10 +10,12 @@ Usage (see ic/ledare/ledare.bzl):
 
     runner --generator=module:function --spec=module:Class --params=<rlocation>
            --pdk=sky130A --block=//ic/blocks/inverter:inverter
-           [--extracted=<rlocation>]
+           [--extracted=<rlocation> --lvs=<rlocation>]
 
 With --extracted, the block under test is the netlist extracted from its
-layout instead of its schematic (see ic/ledare/layout/extracted.py).
+layout instead of its schematic (see ic/ledare/layout/extracted.py), and
+--lvs is the binary LvsReport of the layout: if the layout doesn't pass LVS,
+or the report is of another layout, the test fails without simulating.
 """
 
 from __future__ import annotations
@@ -36,7 +38,7 @@ from python.runfiles import runfiles
 
 from ic.ledare import parameters
 from ic.ledare.circuit import canonical
-from ic.ledare.layout import extracted
+from ic.ledare.layout import extracted, verification_pb2
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.schematic.schematic import Block, Generator
 from ic.ledare.spec import spec as spec_lib
@@ -212,6 +214,13 @@ def _write_report(report: spec_report_pb2.SpecReport) -> None:
     Path(directory, name).write_text(text_format.MessageToString(report))
 
 
+def _support_sharding() -> None:
+    """Tells Bazel that the test shards (or fails in every shard)."""
+    status_file = os.environ.get("TEST_SHARD_STATUS_FILE")
+    if status_file:
+        Path(status_file).touch()
+
+
 def _runfile(path: str) -> Path:
     files = runfiles.Create()
     located = files.Rlocation(path) if files is not None else None
@@ -233,7 +242,10 @@ def main(argv: Sequence[str]) -> int:
     parser.add_argument("--pdk", required=True)
     parser.add_argument("--block", required=True)
     parser.add_argument("--extracted")
+    parser.add_argument("--lvs")
     args = parser.parse_args(argv)
+    if bool(args.extracted) != bool(args.lvs):
+        parser.error("--extracted and --lvs go together")
 
     imported = _import(args.generator)
     if not isinstance(imported, Generator):
@@ -246,14 +258,37 @@ def main(argv: Sequence[str]) -> int:
     pdk = pdk_lib.load(args.pdk)
     params = _load_params(generator, args.params)
     schematic = generator(params, pdk)
+    lvs = None
     if args.extracted:
-        dut = extracted.block(schematic, _runfile(args.extracted).read_text())
+        lvs = verification_pb2.LvsReport.FromString(_runfile(args.lvs).read_bytes())
+        try:
+            dut = extracted.block(schematic, _runfile(args.extracted).read_text(), lvs)
+        except extracted.UnverifiedError as error:
+            message = (
+                f"Not simulated: {error}. See {args.block}_{pdk.name}_lvs for "
+                "netgen's report."
+            )
+            print(message)
+            # The report says why there are no results, and datasheets show
+            # its column as unverified.
+            _write_report(
+                spec_report_pb2.SpecReport(
+                    block=args.block,
+                    pdk=pdk.name,
+                    module=schematic.name,
+                    netlist=spec_report_pb2.SpecReport.EXTRACTED,
+                    lvs=lvs,
+                    errors=[spec_report_pb2.TestError(test="lvs", message=message)],
+                )
+            )
+            _support_sharding()
+            return 1
         netlist = spec_report_pb2.SpecReport.EXTRACTED
     else:
         dut = schematic
         netlist = spec_report_pb2.SpecReport.SCHEMATIC
     report = spec_report_pb2.SpecReport(
-        block=args.block, pdk=pdk.name, module=dut.name, netlist=netlist
+        block=args.block, pdk=pdk.name, module=dut.name, netlist=netlist, lvs=lvs
     )
     declared = spec_lib.params_type(spec_class)
     if declared is not None and not isinstance(params, declared):
@@ -295,9 +330,7 @@ def main(argv: Sequence[str]) -> int:
         print(f"{args.spec} has no tests (methods decorated with @spec)")
         return 1
 
-    status_file = os.environ.get("TEST_SHARD_STATUS_FILE")
-    if status_file:
-        Path(status_file).touch()
+    _support_sharding()
     suite = shard_tests(
         suite,
         shard_count=int(os.environ.get("TEST_TOTAL_SHARDS", "1")),

@@ -242,8 +242,9 @@ builds `inverter_sky130A.gds`) and its DRC and LVS tests
 (`:inverter_sky130A_drc`, `:inverter_sky130A_lvs`), the netlist extracted
 from the layout with its wiring's capacitance and resistance
 (`:inverter_sky130A_extraction`) and the spec test with that
-netlist as the block under test (`:inverter_sky130A_postlayout`), and an
-image of the layout (`:inverter_sky130A_render`, tagged manual; see
+netlist as the block under test (`:inverter_sky130A_postlayout`), which
+fails without simulating if the layout doesn't pass LVS, and an image of the
+layout (`:inverter_sky130A_render`, tagged manual; see
 [Looking at a layout](#looking-at-a-layout)). These
 targets are private to the block's package; elsewhere, the layout is
 `:inverter_sky130A_gds`. If a block is known to fail its spec post-layout on a

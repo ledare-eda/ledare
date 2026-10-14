@@ -20,7 +20,7 @@ from python.runfiles import runfiles
 
 from ic.ledare import units, units_pb2
 from ic.ledare.circuit import circuit_pb2
-from ic.ledare.layout import eda, extracted
+from ic.ledare.layout import check, eda, extracted
 from ic.ledare.layout.layout import (
     GDS_PRECISION,
     Component,
@@ -389,10 +389,9 @@ class CheckTest(unittest.TestCase):
         devices, so that settings in the extracted netlist that would change
         how other devices are read (such as `.option scale`) show too.
         """
-        spice = eda.extract_parasitics(
-            self.magic, self.pdk, self.gds, self.directory / "pex"
-        )
-        dut = extracted.block(self.block, spice.read_text())
+        dut = check.extract_verified(
+            self.magic, self.netgen, self.pdk, self.gds, self.block, self.directory
+        ).block
         (condition,) = nominal.resolve(self.pdk)
         bench = Netlist(kind=circuit_pb2.Module.TESTBENCH)
         bench.add("VG", parts.vsource(condition.vdd / 2), p="g", n="gnd")
@@ -620,10 +619,10 @@ ext2spice -o {netlist}
         capacitance."""
         block = chain(NoParameters(), self.pdk)
         gds = self._chain_gds()
-        spice = eda.extract_parasitics(
-            self.magic, self.pdk, gds, self.directory / "pex"
+        post_layout = check.extract_verified(
+            self.magic, self.netgen, self.pdk, gds, block, self.directory
         )
-        dut = extracted.block(block, spice.read_text())
+        spice, dut = post_layout.netlist, post_layout.block
         self.assertEqual(sorted(dut.pins), ["g", "s", "y"])
         total = sum(_capacitances(spice.read_text()).values())
         # Without resistance, Magic extracts the hierarchy as it is.
@@ -738,6 +737,34 @@ ext2spice -o {netlist}
         self.assertNotEqual(reference, self._reference(self.block))
         result = self._lvs(reference)
         self.assertFalse(result.netlists_match, result.result)
+
+    def test_extract_verified_ties_lvs_to_the_gds(self) -> None:
+        post_layout = check.extract_verified(
+            self.magic, self.netgen, self.pdk, self.gds, self.block, self.directory
+        )
+        self.assertEqual(post_layout.lvs.gds_sha256, eda.gds_sha256(self.gds))
+        self.assertEqual(
+            eda.extracted_from(post_layout.netlist.read_text()),
+            post_layout.lvs.gds_sha256,
+        )
+
+    def test_extract_verified_refuses_a_layout_that_fails_lvs(self) -> None:
+        """A schematic of the same name whose transistor has its drain and
+        gate swapped, as if the layout were wired wrongly."""
+        package = circuit_pb2.Package()
+        package.CopyFrom(self.block.package)
+        (module,) = package.modules
+        terminals = module.netlist.devices[0].mosfet
+        terminals.d, terminals.g = terminals.g, terminals.d
+        wrong = Block(package)
+        self.assertEqual(wrong.name, self.block.name)
+        with self.assertRaisesRegex(
+            extracted.UnverifiedError, "doesn't pass LVS"
+        ) as raised:
+            check.extract_verified(
+                self.magic, self.netgen, self.pdk, self.gds, wrong, self.directory
+            )
+        self.assertFalse(raised.exception.lvs.netlists_match)
 
     def test_lvs_finds_a_different_pin(self) -> None:
         reference = self._reference(self.block).replace(" d g s\n", " d g x\n")

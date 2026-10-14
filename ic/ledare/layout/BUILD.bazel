@@ -87,6 +87,8 @@ py_library(
     name = "extracted",
     srcs = ["extracted.py"],
     deps = [
+        ":eda",
+        ":verification_py_pb2",
         "//ic/ledare/circuit",
         "//ic/ledare/circuit:circuit_py_pb2",
         "//ic/ledare/schematic",
@@ -99,6 +101,7 @@ py_test(
     srcs = ["extracted_test.py"],
     deps = [
         ":extracted",
+        ":verification_py_pb2",
         "//ic/ledare:units",
         "//ic/ledare/circuit:circuit_py_pb2",
         "//ic/ledare/pdk",
@@ -114,10 +117,25 @@ py_library(
     srcs = ["check.py"],
     deps = [
         ":eda",
+        ":extracted",
         ":verification_py_pb2",
         "//ic/ledare/pdk",
+        "//ic/ledare/schematic",
+        "//ic/ledare/sim:netlister",
         "//tools/python:protobuf",
         "@rules_python//python/runfiles",
+    ],
+)
+
+py_binary(
+    name = "lvs",
+    srcs = ["lvs.py"],
+    deps = [
+        ":check",
+        ":eda",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:gf180mcuD",
+        "//ic/ledare/pdk:sky130A",
     ],
 )
 
@@ -167,6 +185,7 @@ py_test(
         ],
         main = "check_test.py",
         deps = [
+            ":check",
             ":eda",
             ":extracted",
             ":layout",

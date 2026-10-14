@@ -479,6 +479,33 @@ same expectations and their reports differ only in `netlist`. Benches don't
 change: the extracted block has the schematic's ports. Benches that probe a
 block's internal nets or devices will need those to survive extraction.
 
+**Post-layout results need a layout that passes LVS.** The extracted netlist
+of a layout that doesn't match its schematic simulates without complaint,
+and is wrong: an n-well not connected to the supply made a StrongARM look
+10 % faster than it was. So `extracted.block` takes the layout's LVS report
+along with its extracted netlist, and refuses one that doesn't pass, is of
+another cell, or is of another GDS: the report and the netlist each record
+the SHA-256 of the GDS they were made from (the netlist in a comment on its
+first line), which catches a stale passing report from before a layout
+change, when the cell name, made from the schematic, stays the same.
+`check.extract_verified` runs LVS and extraction at the same time and
+makes the block, for sweeps and scratch code. A post-layout `SpecReport`
+holds the LVS report, and datasheets mark one without a passing report
+**UNVERIFIED**. In Bazel, LVS is a build action, `name_<pdk>_lvs_report`,
+which writes its report whether or not the netlists match; the LVS test
+and the post-layout spec test read it, so LVS runs once and alongside
+extraction, and the spec test fails without simulating when the layout
+doesn't pass. The cost is that simulation also waits for LVS, which is
+quick next to it. *Rejected:* LVS and extraction in one action, one after
+the other (slower builds for large circuits); simulation as build actions
+with a test that only reads their results, so that it needn't wait for LVS
+(loses what Bazel gives tests: timeouts, sharding, retries,
+`--test_filter`, and `bazel build` would simulate); an LVS report as an
+argument without the GDS hash (nothing ties it to the netlist); wrapping
+the extracted netlist in a proto with the hash (it would no longer be a
+SPICE file to read in `bazel-bin`); checking only in sweeps (Bazel's
+post-layout tests and scratch code would still skip LVS).
+
 **A known post-layout failure is a manual test, not a red one.** When a
 block meets its spec in the schematic but not post-layout, the design needs
 work that may take a while, but `bazel test //...` must stay green.

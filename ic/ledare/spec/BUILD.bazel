@@ -29,6 +29,7 @@ py_library(
         "//ic/ledare:parameters",
         "//ic/ledare/circuit",
         "//ic/ledare/layout:extracted",
+        "//ic/ledare/layout:verification_py_pb2",
         "//ic/ledare/pdk",
         "//ic/ledare/schematic",
         "//ic/ledare/spec:spec_report_py_pb2",
@@ -46,10 +47,13 @@ py_test(
         ":runner",
         ":spec",
         "//ic/ledare:parameters_py_pb2",
+        "//ic/ledare:units",
+        "//ic/ledare/layout:verification_py_pb2",
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:sky130A",
         "//ic/ledare/schematic",
         "//ic/ledare/spec:spec_report_py_pb2",
+        "//tools/python:protobuf",
     ],
 )
 
@@ -92,6 +96,7 @@ py_test(
 proto_library(
     name = "spec_report_proto",
     srcs = ["spec_report.proto"],
+    deps = ["//ic/ledare/layout:verification_proto"],
 )
 
 py_proto_library(

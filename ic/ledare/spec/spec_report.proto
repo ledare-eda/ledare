@@ -8,6 +8,8 @@ syntax = "proto3";
 
 package ledare;
 
+import "ic/ledare/layout/verification.proto";
+
 message SpecReport {
   // Bazel label of the block, e.g. "//ic/blocks/inverter:inverter".
   string block = 1;
@@ -24,6 +26,12 @@ message SpecReport {
   }
   // Which netlist of the block was checked.
   Netlist netlist = 7;
+
+  // For an EXTRACTED netlist, the LVS report of the layout it was extracted
+  // from, which passes: results of a layout that doesn't match its schematic
+  // don't describe the block. A post-layout report without one is
+  // unverified.
+  LvsReport lvs = 8;
 
   // Per test and expectation label: the worst evaluation. Sorted by test,
   // then label.

@@ -44,12 +44,24 @@ class DatasheetTest(unittest.TestCase):
         extracted = spec_report_pb2.SpecReport()
         extracted.CopyFrom(schematic)
         extracted.netlist = spec_report_pb2.SpecReport.EXTRACTED
+        extracted.lvs.netlists_match = extracted.lvs.properties_match = True
         extracted.expectations[0].worst.value = 5.8e-11
         text = datasheet.render([schematic, extracted])
         self.assertIn("| Test | Expectation | sky130A | sky130A post-layout |", text)
         self.assertIn(
             "| delay | delay_10ff | 44 ps (≤ 100 ps; pass, 5 conditions) | 58 ps", text
         )
+        self.assertNotIn("UNVERIFIED", text)
+
+    def test_post_layout_without_lvs_is_unverified(self) -> None:
+        extracted = text_format.Parse(_REPORT, spec_report_pb2.SpecReport())
+        extracted.netlist = spec_report_pb2.SpecReport.EXTRACTED
+        for lvs in (None, "netlists_match: false properties_match: true"):
+            if lvs is not None:
+                text_format.Parse(lvs, extracted.lvs)
+            text = datasheet.render([extracted])
+            self.assertIn("| sky130A post-layout, **UNVERIFIED** |", text)
+            self.assertIn("without a passing LVS report", text)
 
     def test_quantities(self) -> None:
         self.assertEqual(datasheet._quantity(8.6e6, "Hz"), "8.6 MHz")
