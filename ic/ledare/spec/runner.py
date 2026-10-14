@@ -32,9 +32,9 @@ from python.runfiles import runfiles
 
 from ic.ledare.circuit import canonical
 from ic.ledare.pdk import pdk as pdk_lib
-from ic.ledare.proto import spec_report_pb2
 from ic.ledare.schematic.schematic import Generator
 from ic.ledare.spec import spec as spec_lib
+from ic.ledare.spec import spec_report_pb2
 from ic.ledare.spec.conditions import Condition
 from tools.python.sharded_unittest import shard_tests
 

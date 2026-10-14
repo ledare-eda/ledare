@@ -1,3 +1,5 @@
+load("@protobuf//bazel:proto_library.bzl", "proto_library")
+load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
@@ -12,9 +14,9 @@ py_library(
     ],
     deps = [
         "//ic/ledare/pdk",
-        "//ic/ledare/proto:spec_report_py_pb2",
         "//ic/ledare/schematic",
         "//ic/ledare/sim:simulator",
+        "//ic/ledare/spec:spec_report_py_pb2",
         "//tools/python:protobuf",
     ],
 )
@@ -26,8 +28,8 @@ py_library(
         ":spec",
         "//ic/ledare/circuit",
         "//ic/ledare/pdk",
-        "//ic/ledare/proto:spec_report_py_pb2",
         "//ic/ledare/schematic",
+        "//ic/ledare/spec:spec_report_py_pb2",
         "//tools/python:protobuf",
         "//tools/python:sharded_unittest",
         "@rules_python//python/runfiles",
@@ -41,11 +43,11 @@ py_test(
     deps = [
         ":runner",
         ":spec",
+        "//ic/ledare:parameters_py_pb2",
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:sky130A",
-        "//ic/ledare/proto:parameters_py_pb2",
-        "//ic/ledare/proto:spec_report_py_pb2",
         "//ic/ledare/schematic",
+        "//ic/ledare/spec:spec_report_py_pb2",
     ],
 )
 
@@ -69,7 +71,7 @@ py_binary(
     name = "datasheet",
     srcs = ["datasheet.py"],
     deps = [
-        "//ic/ledare/proto:spec_report_py_pb2",
+        "//ic/ledare/spec:spec_report_py_pb2",
         "//tools/python:protobuf",
     ],
 )
@@ -80,7 +82,17 @@ py_test(
     srcs = ["datasheet_test.py"],
     deps = [
         ":datasheet",
-        "//ic/ledare/proto:spec_report_py_pb2",
+        "//ic/ledare/spec:spec_report_py_pb2",
         "//tools/python:protobuf",
     ],
+)
+
+proto_library(
+    name = "spec_report_proto",
+    srcs = ["spec_report.proto"],
+)
+
+py_proto_library(
+    name = "spec_report_py_pb2",
+    deps = [":spec_report_proto"],
 )

@@ -16,9 +16,8 @@ from typing import Generic, TypeVar
 
 from google.protobuf.message import Message
 
-from ic.ledare.circuit import canonical, validate
+from ic.ledare.circuit import canonical, circuit_pb2, validate
 from ic.ledare.pdk.pdk import Pdk
-from ic.ledare.proto import circuit_pb2
 from ic.ledare.schematic import drawing as drawing_parser
 from ic.ledare.schematic.parts import DevicePart, Part
 

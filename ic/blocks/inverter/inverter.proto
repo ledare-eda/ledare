@@ -2,7 +2,7 @@ syntax = "proto3";
 
 package ic.blocks.inverter;
 
-import "ic/ledare/proto/units.proto";
+import "ic/ledare/units.proto";
 
 message InverterParams {
   // Total widths of the NMOS and PMOS transistors.

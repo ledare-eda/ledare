@@ -1,4 +1,4 @@
-# proto-file: ic/ledare/proto/pdk.proto
+# proto-file: ic/ledare/pdk/pdk.proto
 # proto-message: ledare.Pdk
 #
 # gf180mcuD: five metal layers, MIM option B.

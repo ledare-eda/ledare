@@ -1,4 +1,4 @@
-"""PDK descriptors (ic/ledare/proto/pdk.proto) and access to PDK files.
+"""PDK descriptors (ic/ledare/pdk/pdk.proto) and access to PDK files.
 
 Block code uses `Pdk` to get devices by class. Only the framework's simulation
 and verification code uses `root`, which locates the PDK's files.
@@ -13,8 +13,9 @@ from pathlib import Path
 from google.protobuf import text_format
 from python.runfiles import runfiles
 
-from ic.ledare import units
-from ic.ledare.proto import circuit_pb2, parameters_pb2, pdk_pb2, units_pb2
+from ic.ledare import parameters_pb2, units, units_pb2
+from ic.ledare.circuit import circuit_pb2
+from ic.ledare.pdk import pdk_pb2
 from ic.ledare.schematic import parts
 
 # A length: a Length message, or an integer number of nanometers.

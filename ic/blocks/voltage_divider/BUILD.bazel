@@ -7,7 +7,7 @@ package(default_visibility = ["//visibility:public"])
 proto_library(
     name = "voltage_divider_proto",
     srcs = ["voltage_divider.proto"],
-    deps = ["//ic/ledare/proto:units_proto"],
+    deps = ["//ic/ledare:units_proto"],
 )
 
 py_proto_library(

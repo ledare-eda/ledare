@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from ic.ledare.proto import units_pb2
+from ic.ledare import units_pb2
 
 _NM_PER_UM = 1000
 

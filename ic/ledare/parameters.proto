@@ -4,7 +4,7 @@ syntax = "proto3";
 
 package ledare;
 
-import "ic/ledare/proto/units.proto";
+import "ic/ledare/units.proto";
 
 // The parameters of a generator that has none.
 message NoParameters {}

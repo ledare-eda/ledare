@@ -1,3 +1,5 @@
+load("@protobuf//bazel:proto_library.bzl", "proto_library")
+load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 
@@ -8,7 +10,7 @@ exports_files(["ledare.bzl"])
 py_library(
     name = "units",
     srcs = ["units.py"],
-    deps = ["//ic/ledare/proto:units_py_pb2"],
+    deps = ["//ic/ledare:units_py_pb2"],
 )
 
 py_test(
@@ -17,7 +19,7 @@ py_test(
     srcs = ["units_test.py"],
     deps = [
         ":units",
-        "//ic/ledare/proto:units_py_pb2",
+        "//ic/ledare:units_py_pb2",
     ],
 )
 
@@ -35,4 +37,25 @@ py_test(
         ":analysis",
         "@pypi//numpy",
     ],
+)
+
+proto_library(
+    name = "units_proto",
+    srcs = ["units.proto"],
+)
+
+py_proto_library(
+    name = "units_py_pb2",
+    deps = [":units_proto"],
+)
+
+proto_library(
+    name = "parameters_proto",
+    srcs = ["parameters.proto"],
+    deps = [":units_proto"],
+)
+
+py_proto_library(
+    name = "parameters_py_pb2",
+    deps = [":parameters_proto"],
 )

@@ -13,7 +13,7 @@ from collections.abc import Mapping, Sequence
 
 from python.runfiles import runfiles
 
-from ic.ledare.proto import drawing_pb2
+from ic.ledare.schematic.parser import drawing_pb2
 
 _PARSER = "_main/ic/ledare/schematic/parser/parse_drawing"
 

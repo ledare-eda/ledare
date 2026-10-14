@@ -83,7 +83,7 @@ to devices sized from the block's parameters.
 
 Everything downstream of a generator (netlisting, simulation, LVS, layout,
 caching, lints) consumes one representation, defined in
-`ic/ledare/proto/circuit.proto`. It is a package of fully elaborated modules:
+`ic/ledare/circuit/circuit.proto`. It is a package of fully elaborated modules:
 generators do all the computation, so the circuit has no parameters or
 expressions, only concrete devices and connections. Devices are typed, geometry
 is in integer nanometers, and the encoding is canonical so that a circuit has a

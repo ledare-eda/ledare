@@ -2,7 +2,7 @@ syntax = "proto3";
 
 package ic.blocks.strongarm;
 
-import "ic/ledare/proto/parameters.proto";
+import "ic/ledare/parameters.proto";
 
 message StrongArmParams {
   // The input pair, M1 and M2.

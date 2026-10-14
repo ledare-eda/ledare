@@ -21,8 +21,8 @@ import numpy as np
 import numpy.typing as npt
 from python.runfiles import runfiles
 
+from ic.ledare.circuit import circuit_pb2
 from ic.ledare.pdk import pdk as pdk_lib
-from ic.ledare.proto import circuit_pb2
 from ic.ledare.schematic.schematic import Block
 from ic.ledare.sim import netlister, rawfile
 

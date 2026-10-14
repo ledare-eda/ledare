@@ -2,7 +2,7 @@ syntax = "proto3";
 
 package ic.blocks.current_mirror;
 
-import "ic/ledare/proto/units.proto";
+import "ic/ledare/units.proto";
 
 message CurrentMirrorParams {
   // Total width and length of the input transistor.

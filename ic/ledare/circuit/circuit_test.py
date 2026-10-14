@@ -9,8 +9,7 @@ from pathlib import Path
 from google.protobuf import text_format
 from python.runfiles import runfiles
 
-from ic.ledare.circuit import canonical, devices, validate
-from ic.ledare.proto import circuit_pb2
+from ic.ledare.circuit import canonical, circuit_pb2, devices, validate
 
 
 def _load_inverter() -> circuit_pb2.Package:

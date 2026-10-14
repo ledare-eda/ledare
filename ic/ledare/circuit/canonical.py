@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import hashlib
 
-from ic.ledare.proto import circuit_pb2
+from ic.ledare.circuit import circuit_pb2
 
 
 def _serialize(message: circuit_pb2.Constraint) -> bytes:

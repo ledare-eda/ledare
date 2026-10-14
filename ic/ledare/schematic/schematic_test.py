@@ -4,11 +4,10 @@ from __future__ import annotations
 
 import unittest
 
-from ic.ledare import units
-from ic.ledare.circuit import devices
+from ic.ledare import units, units_pb2
+from ic.ledare.circuit import circuit_pb2, devices
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.pdk.pdk import Pdk
-from ic.ledare.proto import circuit_pb2, units_pb2
 from ic.ledare.schematic import parts
 from ic.ledare.schematic.parts import Part
 from ic.ledare.schematic.schematic import (

@@ -7,9 +7,9 @@ import unittest
 
 import numpy as np
 
+from ic.ledare.parameters_pb2 import NoParameters
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.pdk.pdk import Pdk
-from ic.ledare.proto.parameters_pb2 import NoParameters
 from ic.ledare.schematic import parts
 from ic.ledare.schematic.parts import Part
 from ic.ledare.schematic.schematic import (

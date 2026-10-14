@@ -6,8 +6,7 @@ import unittest
 
 from google.protobuf import text_format
 
-from ic.ledare.proto import spec_report_pb2
-from ic.ledare.spec import datasheet
+from ic.ledare.spec import datasheet, spec_report_pb2
 
 _REPORT = """
 block: "//ic/blocks/inverter:inverter"

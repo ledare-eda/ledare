@@ -45,7 +45,7 @@ Delete this file once you've read it.
 | Layer | Where | Notes |
 |---|---|---|
 | Tooling | `tools/`, `MODULE.bazel` | From finesse: rules_python + uv lock, upb protobuf, ty aspect, Ruff/Buildifier/Clippy/rustfmt, LLVM toolchain, ngspice 47 from source. Conda now only provides Magic and netgen. gf180mcuD added via ciel. |
-| Protos | `ic/ledare/proto/` | circuit, units, parameters, pdk, drawing (parser I/O), spec_report |
+| Protos | next to their code | `circuit/circuit.proto`, `units.proto`, `parameters.proto`, `pdk/pdk.proto`, `schematic/parser/drawing.proto`, `spec/spec_report.proto` |
 | Circuits | `ic/ledare/circuit/` | Canonical form, content hashes, validation |
 | ASCII parser | `ic/ledare/schematic/parser/` | Rust port of retone's parser with all 118 tests ported plus new ones; run as a subprocess |
 | Schematic API | `ic/ledare/schematic/` | `@schematic` (drawing), `@generator` (code), `Netlist`, `Block`, `testbench()`, ideal parts |

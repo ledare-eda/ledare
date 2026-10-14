@@ -7,8 +7,8 @@ GROUND port becomes SPICE node 0.
 
 from __future__ import annotations
 
-from ic.ledare.circuit import devices
-from ic.ledare.proto import circuit_pb2, pdk_pb2
+from ic.ledare.circuit import circuit_pb2, devices
+from ic.ledare.pdk import pdk_pb2
 
 
 class NetlistError(ValueError):

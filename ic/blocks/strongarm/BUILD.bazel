@@ -7,7 +7,7 @@ package(default_visibility = ["//visibility:public"])
 proto_library(
     name = "strongarm_proto",
     srcs = ["strongarm.proto"],
-    deps = ["//ic/ledare/proto:parameters_proto"],
+    deps = ["//ic/ledare:parameters_proto"],
 )
 
 py_proto_library(

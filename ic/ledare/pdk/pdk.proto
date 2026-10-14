@@ -8,7 +8,7 @@ syntax = "proto3";
 
 package ledare;
 
-import "ic/ledare/proto/units.proto";
+import "ic/ledare/units.proto";
 
 message Pdk {
   // Variant name, e.g. "sky130A".

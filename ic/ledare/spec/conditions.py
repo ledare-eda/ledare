@@ -16,8 +16,8 @@ from collections.abc import Iterator
 from dataclasses import dataclass, field, replace
 
 from ic.ledare.pdk.pdk import Pdk
-from ic.ledare.proto import spec_report_pb2
 from ic.ledare.sim.simulator import Simulator
+from ic.ledare.spec import spec_report_pb2
 
 ALL_CORNERS = ("tt", "ff", "ss", "fs", "sf")
 

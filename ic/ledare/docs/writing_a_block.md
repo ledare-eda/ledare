@@ -29,8 +29,8 @@ message InverterParams {
 ```
 
 Use `ledare.Length` and the other unit messages of
-`ic/ledare/proto/units.proto` for physical values, and `ledare.MosfetSize`
-(`ic/ledare/proto/parameters.proto`) for transistor sizes. There is one
+`ic/ledare/units.proto` for physical values, and `ledare.MosfetSize`
+(`ic/ledare/parameters.proto`) for transistor sizes. There is one
 parameter file per supported PDK:
 
 ```text

@@ -1,4 +1,4 @@
-# proto-file: ic/ledare/proto/pdk.proto
+# proto-file: ic/ledare/pdk/pdk.proto
 # proto-message: ledare.Pdk
 
 name: "sky130A"

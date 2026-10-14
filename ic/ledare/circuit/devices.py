@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from ic.ledare.proto import circuit_pb2
+from ic.ledare.circuit import circuit_pb2
 
 # Terminal field names per device kind, in SPICE pin order.
 _TERMINALS: dict[str, tuple[str, ...]] = {

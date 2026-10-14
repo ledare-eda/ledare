@@ -1,3 +1,5 @@
+load("@protobuf//bazel:proto_library.bzl", "proto_library")
+load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 
@@ -12,7 +14,7 @@ py_library(
         "devices.py",
         "validate.py",
     ],
-    deps = ["//ic/ledare/proto:circuit_py_pb2"],
+    deps = ["//ic/ledare/circuit:circuit_py_pb2"],
 )
 
 py_test(
@@ -22,8 +24,18 @@ py_test(
     data = ["testdata/inverter.textproto"],
     deps = [
         ":circuit",
-        "//ic/ledare/proto:circuit_py_pb2",
+        "//ic/ledare/circuit:circuit_py_pb2",
         "//tools/python:protobuf",
         "@rules_python//python/runfiles",
     ],
+)
+
+proto_library(
+    name = "circuit_proto",
+    srcs = ["circuit.proto"],
+)
+
+py_proto_library(
+    name = "circuit_py_pb2",
+    deps = [":circuit_proto"],
 )

@@ -23,7 +23,8 @@ decisions in `decisions.md`, with the reason and the rejected alternatives.
 
 - Python: every function is annotated; ty runs with warnings as errors.
 - File formats are protobuf: textproto where humans read or write them, binary
-  otherwise. Don't add JSON or YAML formats.
+  otherwise. Don't add JSON or YAML formats. A .proto file lives in the package
+  of the code that owns the format, not in a shared proto directory.
 - Block code (schematic generators, benches, specs) has no side effects: no
   file or network I/O, no subprocesses, no environment variables, no unseeded
   randomness. Simulation goes through the simulator the framework provides.

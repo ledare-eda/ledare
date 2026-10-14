@@ -12,7 +12,7 @@ from abc import ABC, abstractmethod
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
-from ic.ledare.proto import circuit_pb2
+from ic.ledare.circuit import circuit_pb2
 
 
 class Part(ABC):

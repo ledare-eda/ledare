@@ -6,8 +6,7 @@ import re
 import unittest
 
 from ic.ledare import units
-from ic.ledare.pdk import pdk
-from ic.ledare.proto import pdk_pb2
+from ic.ledare.pdk import pdk, pdk_pb2
 
 _PDKS = ("sky130A", "gf180mcuD")
 

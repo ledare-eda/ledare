@@ -8,7 +8,7 @@ py_library(
     srcs = ["drawing.py"],
     data = ["//ic/ledare/schematic/parser:parse_drawing"],
     deps = [
-        "//ic/ledare/proto:drawing_py_pb2",
+        "//ic/ledare/schematic/parser:drawing_py_pb2",
         "@rules_python//python/runfiles",
     ],
 )
@@ -23,7 +23,7 @@ py_test(
 py_library(
     name = "parts",
     srcs = ["parts.py"],
-    deps = ["//ic/ledare/proto:circuit_py_pb2"],
+    deps = ["//ic/ledare/circuit:circuit_py_pb2"],
 )
 
 py_library(
@@ -33,8 +33,8 @@ py_library(
         ":drawing",
         ":parts",
         "//ic/ledare/circuit",
+        "//ic/ledare/circuit:circuit_py_pb2",
         "//ic/ledare/pdk",
-        "//ic/ledare/proto:circuit_py_pb2",
         "//tools/python:protobuf",
     ],
 )
@@ -47,11 +47,11 @@ py_test(
         ":parts",
         ":schematic",
         "//ic/ledare:units",
+        "//ic/ledare:units_py_pb2",
         "//ic/ledare/circuit",
+        "//ic/ledare/circuit:circuit_py_pb2",
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:gf180mcuD",
         "//ic/ledare/pdk:sky130A",
-        "//ic/ledare/proto:circuit_py_pb2",
-        "//ic/ledare/proto:units_py_pb2",
     ],
 )

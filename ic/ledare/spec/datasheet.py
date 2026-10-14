@@ -16,7 +16,7 @@ from pathlib import Path
 
 from google.protobuf import text_format
 
-from ic.ledare.proto import spec_report_pb2
+from ic.ledare.spec import spec_report_pb2
 
 _PREFIXES = (
     (1e-12, "p"),

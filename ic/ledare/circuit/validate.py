@@ -5,8 +5,7 @@ from __future__ import annotations
 import re
 from collections.abc import Iterable
 
-from ic.ledare.circuit import devices
-from ic.ledare.proto import circuit_pb2
+from ic.ledare.circuit import circuit_pb2, devices
 
 # Module, instance and device names: identifiers that are also valid in SPICE.
 _NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")

@@ -4,11 +4,10 @@ from __future__ import annotations
 
 import unittest
 
+from ic.ledare.parameters_pb2 import NoParameters
 from ic.ledare.pdk import pdk as pdk_lib
-from ic.ledare.proto import spec_report_pb2
-from ic.ledare.proto.parameters_pb2 import NoParameters
 from ic.ledare.schematic.schematic import Block, Netlist
-from ic.ledare.spec import runner
+from ic.ledare.spec import runner, spec_report_pb2
 from ic.ledare.spec.conditions import (
     Condition,
     corners,

@@ -4,8 +4,7 @@ from __future__ import annotations
 
 import unittest
 
-from ic.ledare import units
-from ic.ledare.proto import units_pb2
+from ic.ledare import units, units_pb2
 
 
 class LengthTest(unittest.TestCase):

@@ -26,8 +26,8 @@ from typing import Generic, TypeVar, get_args, get_origin
 from google.protobuf.message import Message
 
 from ic.ledare.pdk.pdk import Pdk
-from ic.ledare.proto import spec_report_pb2
 from ic.ledare.schematic.schematic import Block
+from ic.ledare.spec import spec_report_pb2
 from ic.ledare.spec.conditions import Condition, Conditions, nominal
 
 P = TypeVar("P", bound=Message)

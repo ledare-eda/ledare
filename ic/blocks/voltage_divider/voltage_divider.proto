@@ -2,7 +2,7 @@ syntax = "proto3";
 
 package ic.blocks.voltage_divider;
 
-import "ic/ledare/proto/units.proto";
+import "ic/ledare/units.proto";
 
 message VoltageDividerParams {
   // Length of each unit resistor; its width is the PDK's minimum.

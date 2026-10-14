@@ -1,4 +1,4 @@
-# proto-file: ic/ledare/proto/circuit.proto
+# proto-file: ic/ledare/circuit/circuit.proto
 # proto-message: ledare.Package
 #
 # A CMOS inverter and a testbench for it, in canonical form.
