@@ -15,6 +15,16 @@ message SpecReport {
   // Name of the module under test, including its content hash.
   string module = 3;
 
+  enum Netlist {
+    NETLIST_UNSPECIFIED = 0;
+    // The schematic, before layout.
+    SCHEMATIC = 1;
+    // The netlist extracted from the layout, with parasitic capacitances.
+    EXTRACTED = 2;
+  }
+  // Which netlist of the block was checked.
+  Netlist netlist = 7;
+
   // Per test and expectation label: the worst evaluation. Sorted by test,
   // then label.
   repeated ExpectationSummary expectations = 4;

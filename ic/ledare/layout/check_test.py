@@ -15,11 +15,14 @@ from gdsfactory.components import rectangle
 from python.runfiles import runfiles
 
 from ic.ledare import units
-from ic.ledare.layout import eda
+from ic.ledare.circuit import circuit_pb2
+from ic.ledare.layout import eda, extracted
 from ic.ledare.layout.layout import Component, Layout, straight_route
 from ic.ledare.pdk import pdk as pdk_lib
+from ic.ledare.schematic import parts
 from ic.ledare.schematic.schematic import Block, Netlist, ground, inout, inp
 from ic.ledare.sim import netlister
+from ic.ledare.spec.conditions import nominal
 
 PDK = ""
 MAGIC = ""
@@ -112,6 +115,32 @@ class CheckTest(unittest.TestCase):
     def test_drc_style_must_exist(self) -> None:
         with self.assertRaisesRegex(eda.ToolError, "no DRC style"):
             eda.drc(self.magic, self.pdk, self.gds, self.directory / "drc", "drc(nope)")
+
+    def test_extracted_device_simulates_like_the_schematic(self) -> None:
+        """Catches sizes in the extracted netlist that the simulator reads
+        differently, e.g. in other units; capacitances don't change DC.
+
+        Both are in one testbench, as a post-layout block is next to other
+        devices, so that settings in the extracted netlist that would change
+        how other devices are read (such as `.option scale`) show too.
+        """
+        spice = eda.extract_parasitics(
+            self.magic, self.pdk, self.gds, self.directory / "pex"
+        )
+        dut = extracted.block(self.block, spice.read_text())
+        (condition,) = nominal.resolve(self.pdk)
+        bench = Netlist(kind=circuit_pb2.Module.TESTBENCH)
+        bench.add("VG", parts.vsource(condition.vdd / 2), p="g", n="gnd")
+        for name, device in (("SCHEMATIC", self.block), ("LAYOUT", dut)):
+            bench.add(
+                f"V{name}", parts.vsource(condition.vdd / 2), p=f"d_{name}", n="gnd"
+            )
+            bench.add(name, device, d=f"d_{name}", g="g", s="gnd")
+        result = condition.simulator.op(bench.build("bench", [ground("gnd")]))
+        schematic = abs(result.scalar_i("VSCHEMATIC"))
+        layout = abs(result.scalar_i("VLAYOUT"))
+        self.assertGreater(schematic, 1e-6)
+        self.assertAlmostEqual(layout / schematic, 1, delta=0.02)
 
     def test_lvs_matches_the_schematic(self) -> None:
         result = self._lvs(self._reference(self.block))

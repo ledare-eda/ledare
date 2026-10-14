@@ -10,6 +10,10 @@ Usage (see ic/ledare/ledare.bzl):
 
     runner --generator=module:function --spec=module:Class --params=<rlocation>
            --pdk=sky130A --block=//ic/blocks/inverter:inverter
+           [--extracted=<rlocation>]
+
+With --extracted, the block under test is the netlist extracted from its
+layout instead of its schematic (see ic/ledare/layout/extracted.py).
 """
 
 from __future__ import annotations
@@ -32,6 +36,7 @@ from python.runfiles import runfiles
 
 from ic.ledare import parameters
 from ic.ledare.circuit import canonical
+from ic.ledare.layout import extracted
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.schematic.schematic import Generator
 from ic.ledare.spec import spec as spec_lib
@@ -176,12 +181,17 @@ def _write_report(report: spec_report_pb2.SpecReport) -> None:
     Path(directory, name).write_text(text_format.MessageToString(report))
 
 
-def _load_params(generator: Generator[Message], path: str) -> Message:
+def _runfile(path: str) -> Path:
     files = runfiles.Create()
     located = files.Rlocation(path) if files is not None else None
     if located is None:
-        raise FileNotFoundError(f"parameters {path} are not in the runfiles")
-    return parameters.parse(Path(located).read_text(), generator.params_type, path)
+        raise FileNotFoundError(f"{path} is not in the runfiles")
+    return Path(located)
+
+
+def _load_params(generator: Generator[Message], path: str) -> Message:
+    text = _runfile(path).read_text()
+    return parameters.parse(text, generator.params_type, path)
 
 
 def main(argv: Sequence[str]) -> int:
@@ -191,6 +201,7 @@ def main(argv: Sequence[str]) -> int:
     parser.add_argument("--params", required=True)
     parser.add_argument("--pdk", required=True)
     parser.add_argument("--block", required=True)
+    parser.add_argument("--extracted")
     args = parser.parse_args(argv)
 
     imported = _import(args.generator)
@@ -203,8 +214,16 @@ def main(argv: Sequence[str]) -> int:
 
     pdk = pdk_lib.load(args.pdk)
     params = _load_params(generator, args.params)
-    dut = generator(params, pdk)
-    report = spec_report_pb2.SpecReport(block=args.block, pdk=pdk.name, module=dut.name)
+    schematic = generator(params, pdk)
+    if args.extracted:
+        dut = extracted.block(schematic, _runfile(args.extracted).read_text())
+        netlist = spec_report_pb2.SpecReport.EXTRACTED
+    else:
+        dut = schematic
+        netlist = spec_report_pb2.SpecReport.SCHEMATIC
+    report = spec_report_pb2.SpecReport(
+        block=args.block, pdk=pdk.name, module=dut.name, netlist=netlist
+    )
     declared = spec_lib.params_type(spec_class)
     if declared is not None and not isinstance(params, declared):
         raise TypeError(
@@ -220,7 +239,7 @@ def main(argv: Sequence[str]) -> int:
             canonical.content_hash(generator.build_uncached(params, pdk).package)
             for _ in range(2)
         }
-        hashes.add(canonical.content_hash(dut.package))
+        hashes.add(canonical.content_hash(schematic.package))
         if len(hashes) != 1:
             case.fail(
                 f"{args.generator} is not deterministic: building the block "

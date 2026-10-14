@@ -39,6 +39,18 @@ class DatasheetTest(unittest.TestCase):
         )
         self.assertIn("1.1 V (567 mV to 1.053 V; **FAIL**, 20 conditions)", text)
 
+    def test_post_layout_column(self) -> None:
+        schematic = text_format.Parse(_REPORT, spec_report_pb2.SpecReport())
+        extracted = spec_report_pb2.SpecReport()
+        extracted.CopyFrom(schematic)
+        extracted.netlist = spec_report_pb2.SpecReport.EXTRACTED
+        extracted.expectations[0].worst.value = 5.8e-11
+        text = datasheet.render([schematic, extracted])
+        self.assertIn("| Test | Expectation | sky130A | sky130A post-layout |", text)
+        self.assertIn(
+            "| delay | delay_10ff | 44 ps (≤ 100 ps; pass, 5 conditions) | 58 ps", text
+        )
+
     def test_quantities(self) -> None:
         self.assertEqual(datasheet._quantity(8.6e6, "Hz"), "8.6 MHz")
         self.assertEqual(datasheet._quantity(0.0278, "V"), "27.8 mV")

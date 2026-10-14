@@ -28,6 +28,7 @@ py_library(
         ":spec",
         "//ic/ledare:parameters",
         "//ic/ledare/circuit",
+        "//ic/ledare/layout:extracted",
         "//ic/ledare/pdk",
         "//ic/ledare/schematic",
         "//ic/ledare/spec:spec_report_py_pb2",

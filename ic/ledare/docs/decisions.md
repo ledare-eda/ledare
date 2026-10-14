@@ -222,10 +222,35 @@ netlists differ, so the report's final result decides, and a property error
 narrow wire, a different device size, a different connection and a different
 pin.
 
+**Post-layout specs run the same spec on the extracted netlist.**
+`name_<pdk>_postlayout` runs the block's spec with the netlist extracted from
+its layout as the block under test, so pre- and post-layout results are the
+same expectations and their reports differ only in `netlist`. Benches don't
+change: the extracted block has the schematic's ports. Benches that probe a
+block's internal nets or devices will need those to survive extraction.
+
+**Extraction: Magic, with coupling capacitances, without wire resistance.**
+Wire resistance matters little for small cells, and Magic's resistance
+extraction (`extresist`) needs a separate flow; it comes when a block needs
+it. Extraction is a build action, so its netlist is cached and can be looked
+at (`bazel-bin/.../name_<pdk>_extracted.spice`).
+
+**Extracted netlists are in physical units.** For GF180MCU, Magic writes
+sizes in its internal units with `.option scale=5n`, which ngspice applies to
+the whole netlist and so rescales every other device in a testbench;
+`ext2spice scale off` avoids that. A test simulates an extracted transistor
+next to its schematic in one testbench and checks that they conduct the same
+current, which fails with Magic's default.
+
+**The extracted subcircuit is renamed `<module>_extracted`.** Magic names it
+after the top cell, which is the schematic module's name, so a netlist with
+both (e.g. a testbench comparing them, or a block using another block's
+schematic and layout) would define it twice. The netlister also rejects two
+modules with the same subcircuit name.
+
 ## Deferred
 
-* **Post-layout simulation.** Extraction with parasitics, and running a
-  block's spec with the extracted netlist as the DUT.
+* **Wire resistance in extraction.**
 * **KLayout DRC.** GF180MCU's signoff DRC deck is KLayout's. Magic's deck
   accepted an `lvpwell` layer without deep n-well in an early probe, so it is
   not a substitute. KLayout is only packaged on litex-hub's conda channel, at

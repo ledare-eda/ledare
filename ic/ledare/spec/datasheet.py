@@ -52,23 +52,31 @@ def _limit(limit: spec_report_pb2.Limit, unit: str) -> str:
     )
 
 
+def _column(report: spec_report_pb2.SpecReport) -> str:
+    if report.netlist == spec_report_pb2.SpecReport.EXTRACTED:
+        return f"{report.pdk} post-layout"
+    return report.pdk
+
+
 def render(reports: Sequence[spec_report_pb2.SpecReport]) -> str:
     """The Markdown datasheet of `reports`, which are of one block."""
     blocks = sorted({report.block for report in reports})
     lines = [f"# {', '.join(blocks)}", ""]
     header = ["Test", "Expectation"]
     for report in reports:
-        header.append(report.pdk)
+        header.append(_column(report))
     lines.append("| " + " | ".join(header) + " |")
     lines.append("|" + "---|" * len(header))
     rows: dict[tuple[str, str], dict[str, spec_report_pb2.ExpectationSummary]] = {}
     for report in reports:
         for summary in report.expectations:
-            rows.setdefault((summary.test, summary.label), {})[report.pdk] = summary
-    for (test, label), by_pdk in sorted(rows.items()):
+            rows.setdefault((summary.test, summary.label), {})[_column(report)] = (
+                summary
+            )
+    for (test, label), by_column in sorted(rows.items()):
         cells = [test.removeprefix("test_"), label]
         for report in reports:
-            summary = by_pdk.get(report.pdk)
+            summary = by_column.get(_column(report))
             if summary is None:
                 cells.append("")
                 continue

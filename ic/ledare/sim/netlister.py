@@ -171,10 +171,34 @@ def _check_case_insensitive(where: str, names: list[str]) -> None:
             )
 
 
+def _subckt_names(package: circuit_pb2.Package) -> dict[str, str]:
+    """The SPICE subcircuit of each module, by module name.
+
+    A module defined by SPICE text names its subcircuit; other modules are
+    written as subcircuits of their own name.
+    """
+    subckts = {
+        m.name: m.external_spice.subckt
+        if m.WhichOneof("body") == "external_spice"
+        else m.name
+        for m in package.modules
+    }
+    seen: dict[str, str] = {}
+    for module, subckt in subckts.items():
+        other = seen.setdefault(subckt.lower(), module)
+        if other != module:
+            raise NetlistError(
+                f"modules {other} and {module} are both subcircuit {subckt!r}, or "
+                "differ only in case, which SPICE does not distinguish"
+            )
+    return subckts
+
+
 def _module_lines(
     module: circuit_pb2.Module,
     pdk: pdk_pb2.Pdk | None,
     ports: dict[str, list[str]],
+    subckts: dict[str, str],
     top: bool,
 ) -> list[str]:
     if module.WhichOneof("body") == "external_spice":
@@ -209,7 +233,7 @@ def _module_lines(
     for instance in netlist.instances:
         connections = {c.port: c.net for c in instance.connections}
         nets = " ".join(net[connections[port]] for port in ports[instance.module])
-        lines.append(f"X{instance.name} {nets} {instance.module}")
+        lines.append(f"X{instance.name} {nets} {subckts[instance.module]}")
     for device in netlist.devices:
         lines.append(_device_line(device, net, pdk))
     if not top:
@@ -224,7 +248,7 @@ def circuit(package: circuit_pb2.Package, pdk: pdk_pb2.Pdk | None) -> str:
     `ic/ledare/sim/simulator.py`.
     """
     ports = {m.name: [p.name for p in m.ports] for m in package.modules}
-    _check_case_insensitive("package", [m.name for m in package.modules])
+    subckts = _subckt_names(package)
     top = next((m for m in package.modules if m.name == package.top), None)
     if top is None:
         raise NetlistError(f"package has no top module {package.top!r}")
@@ -233,9 +257,9 @@ def circuit(package: circuit_pb2.Package, pdk: pdk_pb2.Pdk | None) -> str:
     lines: list[str] = []
     for module in package.modules:
         if module.name != package.top:
-            lines.extend(_module_lines(module, pdk, ports, top=False))
+            lines.extend(_module_lines(module, pdk, ports, subckts, top=False))
             lines.append("")
-    lines.extend(_module_lines(top, pdk, ports, top=True))
+    lines.extend(_module_lines(top, pdk, ports, subckts, top=True))
     return "\n".join(lines) + "\n"
 
 
@@ -251,9 +275,9 @@ def subcircuits(package: circuit_pb2.Package, pdk: pdk_pb2.Pdk) -> str:
     if ideal:
         raise NetlistError(f"{', '.join(ideal)} cannot be manufactured")
     ports = {m.name: [p.name for p in m.ports] for m in package.modules}
-    _check_case_insensitive("package", [m.name for m in package.modules])
+    subckts = _subckt_names(package)
     lines: list[str] = []
     for module in package.modules:
-        lines.extend(_module_lines(module, pdk, ports, top=False))
+        lines.extend(_module_lines(module, pdk, ports, subckts, top=False))
         lines.append("")
     return "\n".join(lines)

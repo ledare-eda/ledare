@@ -1,5 +1,6 @@
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 
@@ -35,6 +36,43 @@ py_library(
     name = "eda",
     srcs = ["eda.py"],
     deps = ["//ic/ledare/pdk"],
+)
+
+py_binary(
+    name = "extract",
+    srcs = ["extract.py"],
+    deps = [
+        ":eda",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:gf180mcuD",
+        "//ic/ledare/pdk:sky130A",
+    ],
+)
+
+py_library(
+    name = "extracted",
+    srcs = ["extracted.py"],
+    deps = [
+        "//ic/ledare/circuit",
+        "//ic/ledare/circuit:circuit_py_pb2",
+        "//ic/ledare/schematic",
+    ],
+)
+
+py_test(
+    name = "extracted_test",
+    size = "small",
+    srcs = ["extracted_test.py"],
+    deps = [
+        ":extracted",
+        "//ic/ledare:units",
+        "//ic/ledare/circuit:circuit_py_pb2",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:sky130A_descriptor",
+        "//ic/ledare/schematic",
+        "//ic/ledare/schematic:parts",
+        "//ic/ledare/sim:netlister",
+    ],
 )
 
 py_library(
@@ -92,12 +130,16 @@ py_test(
         main = "check_test.py",
         deps = [
             ":eda",
+            ":extracted",
             ":layout",
             "//ic/ledare:units",
+            "//ic/ledare/circuit:circuit_py_pb2",
             "//ic/ledare/pdk",
             "//ic/ledare/pdk:" + pdk,
             "//ic/ledare/schematic",
+            "//ic/ledare/schematic:parts",
             "//ic/ledare/sim:netlister",
+            "//ic/ledare/spec",
             "@pypi//gdsfactory",
             "@pypi//gdstk",
             "@rules_python//python/runfiles",

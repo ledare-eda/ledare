@@ -50,6 +50,10 @@ def ledare_block(
     * `name_<pdk>_drc` and `name_<pdk>_lvs`: tests that the layout passes DRC
       and LVS. They write a DrcReport or LvsReport textproto to the test's
       undeclared outputs.
+    * `name_<pdk>_extraction`: the netlist extracted from the layout, with
+      parasitic capacitances, `name_<pdk>_extracted.spice`.
+    * `name_<pdk>_postlayout`: the spec test, with the extracted netlist as the
+      block under test.
 
     Args:
       name: Name of the block.
@@ -83,25 +87,38 @@ def ledare_block(
         _layout(name, package, layout, params)
 
     for pdk, params_file in params.items():
+        runner_args = [
+            "--generator=" + _module(package, generator_module) + ":" + generator_function,
+            "--spec=" + _module(package, spec_module) + ":" + spec_class,
+            "--params=$(rlocationpath " + params_file + ")",
+            "--pdk=" + pdk,
+            "--block=//" + package + ":" + name,
+        ]
+        runner_deps = [
+            ":" + name,
+            "//ic/ledare/pdk:" + pdk,
+            "//ic/ledare/spec:runner",
+        ]
         py_test(
             name = name + "_" + pdk,
             size = size,
             shard_count = shard_count,
             main_module = "ic.ledare.spec.runner",
-            args = [
-                "--generator=" + _module(package, generator_module) + ":" + generator_function,
-                "--spec=" + _module(package, spec_module) + ":" + spec_class,
-                "--params=$(rlocationpath " + params_file + ")",
-                "--pdk=" + pdk,
-                "--block=//" + package + ":" + name,
-            ],
+            args = runner_args,
             data = [params_file],
-            deps = [
-                ":" + name,
-                "//ic/ledare/pdk:" + pdk,
-                "//ic/ledare/spec:runner",
-            ],
+            deps = runner_deps,
         )
+        if layout:
+            extracted = name + "_" + pdk + "_extracted.spice"
+            py_test(
+                name = name + "_" + pdk + "_postlayout",
+                size = size,
+                shard_count = shard_count,
+                main_module = "ic.ledare.spec.runner",
+                args = runner_args + ["--extracted=$(rlocationpath " + extracted + ")"],
+                data = [params_file, extracted],
+                deps = runner_deps,
+            )
 
     py_test(
         name = name + "_purity",
@@ -139,6 +156,22 @@ def _layout(name, package, layout, params):
                 "--spice=$(execpath " + spice + ")",
             ]),
             tools = [":" + generate],
+        )
+        native.genrule(
+            name = name + "_" + pdk + "_extraction",
+            srcs = [gds],
+            outs = [name + "_" + pdk + "_extracted.spice"],
+            cmd = " ".join([
+                "$(execpath //ic/ledare/layout:extract)",
+                "--gds=$<",
+                "--pdk=" + pdk,
+                "--magic=$(execpath @eda//:magic)",
+                "--out=$@",
+            ]),
+            tools = [
+                "//ic/ledare/layout:extract",
+                "@eda//:magic",
+            ],
         )
         tools = {
             "magic": "@eda//:magic",

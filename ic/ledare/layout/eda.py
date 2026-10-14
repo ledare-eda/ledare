@@ -163,6 +163,35 @@ ext2spice -o {_tcl_string(str(netlist))}
     return cell, netlist
 
 
+def extract_parasitics(magic: Path, pdk: Pdk, gds: Path, workdir: Path) -> Path:
+    """Extracts the top cell of `gds` with its parasitic capacitances, for
+    simulation. Returns the netlist: one subcircuit, named after the cell.
+
+    Capacitances include coupling between nets; wire resistance is not
+    extracted. Devices get their source and drain geometry (ad, as, pd, ps).
+    """
+    netlist = workdir / "extracted.spice"
+    script = (
+        _load_top_cell(gds)
+        + f"""
+extract do capacitance
+extract do coupling
+extract all
+ext2spice format ngspice
+# Physical units: Magic would otherwise write GF180MCU sizes in its internal
+# units with a global ".option scale", which rescales every other device.
+ext2spice scale off
+ext2spice subcircuit top on
+ext2spice cthresh 0
+ext2spice -o {_tcl_string(str(netlist))}
+"""
+    )
+    _cell(run_magic(magic, pdk, script, workdir), gds)
+    if not netlist.exists():
+        raise ToolError(f"magic did not extract {gds}; see {workdir / 'magic.log'}")
+    return netlist
+
+
 @dataclass
 class Lvs:
     netlists_match: bool
