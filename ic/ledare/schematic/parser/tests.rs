@@ -20,7 +20,8 @@ fn build_with(drawing: &str, names: &PinNames) -> Connectivity {
     match parse(drawing, names) {
         Ok(connectivity) => connectivity,
         Err(error) => panic!(
-            r"unexpected parse error: {error}
+            r"
+unexpected parse error: {error}
 {drawing}"
         ),
     }
@@ -33,7 +34,8 @@ fn build(drawing: &str) -> Connectivity {
 fn error_with(drawing: &str, names: &PinNames) -> ParseError {
     match parse(drawing, names) {
         Ok(connectivity) => panic!(
-            r"expected a parse error, got {connectivity:?}
+            r"
+expected a parse error, got {connectivity:?}
 {drawing}"
         ),
         Err(error) => error,
@@ -386,7 +388,8 @@ mod wires {
     fn assert_connected(drawing: &str) {
         assert!(
             connected(&build(drawing), "CP", "VP"),
-            r"not connected:
+            r"
+not connected:
 {drawing}"
         );
     }
@@ -394,7 +397,8 @@ mod wires {
     fn assert_not_connected(drawing: &str) {
         assert!(
             !connected(&build(drawing), "CP", "VP"),
-            r"connected:
+            r"
+connected:
 {drawing}"
         );
     }
@@ -1081,7 +1085,8 @@ mod single_letter_pin_labels {
     fn label_at_start_of_line() {
         assert!(connected(
             &build(
-                r"aVP
+                r"
+aVP
 |
 CP"
             ),
@@ -1275,7 +1280,8 @@ mod multi_letter_pin_labels {
     fn label_at_start_of_line() {
         assert!(connected(
             &build_with(
-                r"posVP
+                r"
+posVP
 |
 CP",
                 &names()
@@ -1618,7 +1624,8 @@ RA
     fn pin_labels_may_contain_x() {
         let names = pin_names(&[("X1", &["xin", "outx"]), ("X2", &["aux", "b"])]);
         let circuit = build_with(
-            r"[a]---xinX1outx---[b]
+            r"
+[a]---xinX1outx---[b]
 
 [c]-auxX2",
             &names,
@@ -1631,7 +1638,8 @@ RA
     fn pin_list_labels_may_contain_x() {
         let names = pin_names(&[("X1", &["xin", "y"])]);
         let circuit = build_with(
-            r"X1(xin y)
+            r"
+X1(xin y)
    |   |
   [a] [b]",
             &names,
