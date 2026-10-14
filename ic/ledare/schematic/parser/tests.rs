@@ -19,7 +19,10 @@ fn pin_names(entries: &[(&str, &[&str])]) -> PinNames {
 fn build_with(drawing: &str, names: &PinNames) -> Connectivity {
     match parse(drawing, names) {
         Ok(connectivity) => connectivity,
-        Err(error) => panic!("unexpected parse error: {error}\n{drawing}"),
+        Err(error) => panic!(
+            r"unexpected parse error: {error}
+{drawing}"
+        ),
     }
 }
 
@@ -29,7 +32,10 @@ fn build(drawing: &str) -> Connectivity {
 
 fn error_with(drawing: &str, names: &PinNames) -> ParseError {
     match parse(drawing, names) {
-        Ok(connectivity) => panic!("expected a parse error, got {connectivity:?}\n{drawing}"),
+        Ok(connectivity) => panic!(
+            r"expected a parse error, got {connectivity:?}
+{drawing}"
+        ),
         Err(error) => error,
     }
 }
@@ -127,21 +133,31 @@ mod element_names {
 
     #[test]
     fn elements_are_found() {
-        let circuit = build("\n        NEWNAME\n      ");
+        let circuit = build(
+            r"
+        NEWNAME
+      ",
+        );
         assert_eq!(element(&circuit, "NEWNAME").pins, vec![]);
     }
 
     #[test]
     fn elements_cannot_appear_twice() {
         assert_error(
-            "\n        CP CP\n      ",
+            r"
+        CP CP
+      ",
             "element CP appears more than once",
         );
     }
 
     #[test]
     fn elements_are_not_connected_without_wires() {
-        let circuit = build("\n        CP VP\n      ");
+        let circuit = build(
+            r"
+        CP VP
+      ",
+        );
         assert!(!connected(&circuit, "CP", "VP"));
     }
 
@@ -171,32 +187,66 @@ mod named_nets {
 
     #[test]
     fn lower_case_letter() {
-        assert_resistor_on("\n        R---[Gnd]\n      ", "Gnd");
+        assert_resistor_on(
+            r"
+        R---[Gnd]
+      ",
+            "Gnd",
+        );
     }
 
     #[test]
     fn number() {
-        assert_resistor_on("\n        R---[G1]\n      ", "G1");
+        assert_resistor_on(
+            r"
+        R---[G1]
+      ",
+            "G1",
+        );
     }
 
     #[test]
     fn wire_to_the_left() {
-        assert_resistor_on("\n        R---[GND]\n      ", "GND");
+        assert_resistor_on(
+            r"
+        R---[GND]
+      ",
+            "GND",
+        );
     }
 
     #[test]
     fn wire_to_the_right() {
-        assert_resistor_on("\n        [GND]---R\n      ", "GND");
+        assert_resistor_on(
+            r"
+        [GND]---R
+      ",
+            "GND",
+        );
     }
 
     #[test]
     fn wire_from_the_top() {
-        assert_resistor_on("\n          R\n          |\n        [GND]\n      ", "GND");
+        assert_resistor_on(
+            r"
+          R
+          |
+        [GND]
+      ",
+            "GND",
+        );
     }
 
     #[test]
     fn wire_from_the_bottom() {
-        assert_resistor_on("\n        [GND]\n          |\n          R\n      ", "GND");
+        assert_resistor_on(
+            r"
+        [GND]
+          |
+          R
+      ",
+            "GND",
+        );
     }
 
     #[test]
@@ -226,14 +276,20 @@ mod named_nets {
     #[test]
     fn nets_with_different_names_cannot_be_connected() {
         assert_error(
-            "\n        [GND]---[VDD]\n      ",
+            r"
+        [GND]---[VDD]
+      ",
             "net has multiple names: GND and VDD",
         );
     }
 
     #[test]
     fn net_can_be_connected_to_itself() {
-        build("\n        [GND]---[GND]\n      ");
+        build(
+            r"
+        [GND]---[GND]
+      ",
+        );
     }
 
     #[test]
@@ -248,7 +304,11 @@ mod named_nets {
 
     #[test]
     fn label_cannot_contain_horizontal_wire() {
-        error("\n        [GND-VDD]\n      ");
+        error(
+            r"
+        [GND-VDD]
+      ",
+        );
     }
 
     #[test]
@@ -266,32 +326,57 @@ mod named_nets {
 
     #[test]
     fn label_cannot_contain_whitespace() {
-        error("\n        [GN D]\n      ");
+        error(
+            r"
+        [GN D]
+      ",
+        );
     }
 
     #[test]
     fn unterminated_label_fails() {
-        error("\n        [GND\n      ");
+        error(
+            r"
+        [GND
+      ",
+        );
     }
 
     #[test]
     fn lone_closing_bracket_fails() {
-        error("\n        ]\n      ");
+        error(
+            r"
+        ]
+      ",
+        );
     }
 
     #[test]
     fn lone_opening_bracket_fails() {
-        error("\n        [\n      ");
+        error(
+            r"
+        [
+      ",
+        );
     }
 
     #[test]
     fn label_without_opening_bracket_fails() {
-        error("\n        GND]\n      ");
+        error(
+            r"
+        GND]
+      ",
+        );
     }
 
     #[test]
     fn label_must_end_on_the_same_line() {
-        error("\n        [GND\n        ]\n      ");
+        error(
+            r"
+        [GND
+        ]
+      ",
+        );
     }
 }
 
@@ -301,14 +386,16 @@ mod wires {
     fn assert_connected(drawing: &str) {
         assert!(
             connected(&build(drawing), "CP", "VP"),
-            "not connected:\n{drawing}"
+            r"not connected:
+{drawing}"
         );
     }
 
     fn assert_not_connected(drawing: &str) {
         assert!(
             !connected(&build(drawing), "CP", "VP"),
-            "connected:\n{drawing}"
+            r"connected:
+{drawing}"
         );
     }
 
@@ -317,17 +404,29 @@ mod wires {
 
         #[test]
         fn interrupted_wire_does_not_connect() {
-            assert_not_connected("\n          CP- -VP\n        ");
+            assert_not_connected(
+                r"
+          CP- -VP
+        ",
+            );
         }
 
         #[test]
         fn short_wire_connects() {
-            assert_connected("\n          CP-VP\n        ");
+            assert_connected(
+                r"
+          CP-VP
+        ",
+            );
         }
 
         #[test]
         fn long_wire_connects() {
-            assert_connected("\n          CP---VP\n        ");
+            assert_connected(
+                r"
+          CP---VP
+        ",
+            );
         }
 
         #[test]
@@ -348,7 +447,12 @@ mod wires {
 
         #[test]
         fn wire_passing_by_does_not_connect() {
-            assert_not_connected("\n          CP------\n              VP\n        ");
+            assert_not_connected(
+                r"
+          CP------
+              VP
+        ",
+            );
         }
     }
 
@@ -357,27 +461,57 @@ mod wires {
 
         #[test]
         fn left() {
-            assert_connected("\n          CP\n          |\n          VP\n        ");
+            assert_connected(
+                r"
+          CP
+          |
+          VP
+        ",
+            );
         }
 
         #[test]
         fn right() {
-            assert_connected("\n          CP\n           |\n          VP\n        ");
+            assert_connected(
+                r"
+          CP
+           |
+          VP
+        ",
+            );
         }
 
         #[test]
         fn beyond_left_does_not_connect() {
-            assert_not_connected("\n          CP\n          |\n           VP\n        ");
+            assert_not_connected(
+                r"
+          CP
+          |
+           VP
+        ",
+            );
         }
 
         #[test]
         fn beyond_right_does_not_connect() {
-            assert_not_connected("\n          CP\n           |\n        VP\n        ");
+            assert_not_connected(
+                r"
+          CP
+           |
+        VP
+        ",
+            );
         }
 
         #[test]
         fn passing_by_does_not_connect() {
-            assert_not_connected("\n          CP\n          |\n          |VP\n        ");
+            assert_not_connected(
+                r"
+          CP
+          |
+          |VP
+        ",
+            );
         }
     }
 
@@ -386,69 +520,137 @@ mod wires {
 
         #[test]
         fn left_corner() {
-            assert_connected("\n          CP\n            \\\n             VP\n        ");
+            assert_connected(
+                r"
+          CP
+            \
+             VP
+        ",
+            );
         }
 
         #[test]
         fn beyond_top_left_corner_does_not_connect() {
-            assert_not_connected("\n          CP\n            \\\n              VP\n        ");
+            assert_not_connected(
+                r"
+          CP
+            \
+              VP
+        ",
+            );
         }
 
         #[test]
         fn beyond_bottom_right_corner_does_not_connect() {
-            assert_not_connected("\n          CP\n             \\\n              VP\n        ");
+            assert_not_connected(
+                r"
+          CP
+             \
+              VP
+        ",
+            );
         }
 
         #[test]
         fn right_corner() {
-            assert_connected("\n             CP\n            /\n          VP\n        ");
+            assert_connected(
+                r"
+             CP
+            /
+          VP
+        ",
+            );
         }
 
         #[test]
         fn beyond_top_right_corner_does_not_connect() {
-            assert_not_connected("\n              CP\n             /\n          VP\n        ");
+            assert_not_connected(
+                r"
+              CP
+             /
+          VP
+        ",
+            );
         }
 
         #[test]
         fn beyond_bottom_left_corner_does_not_connect() {
-            assert_not_connected("\n              CP\n            /\n          VP\n        ");
+            assert_not_connected(
+                r"
+              CP
+            /
+          VP
+        ",
+            );
         }
 
         #[test]
         fn middle_left() {
-            assert_connected("\n          CP\n           \\\n           VP\n        ");
+            assert_connected(
+                r"
+          CP
+           \
+           VP
+        ",
+            );
         }
 
         #[test]
         fn middle_right() {
-            assert_connected("\n           CP\n           / \n          VP\n        ");
+            assert_connected(
+                r"
+           CP
+           / 
+          VP
+        ",
+            );
         }
 
         #[test]
         fn forward_wire_passing_by_on_the_left_does_not_connect() {
             assert_not_connected(
-                "\n                /\n               /CP\n              /\n            VP\n          ",
+                r"
+                /
+               /CP
+              /
+            VP
+          ",
             );
         }
 
         #[test]
         fn forward_wire_passing_by_on_the_right_does_not_connect() {
             assert_not_connected(
-                "\n                /\n             CP/\n              /\n            VP\n          ",
+                r"
+                /
+             CP/
+              /
+            VP
+          ",
             );
         }
 
         #[test]
         fn backward_wire_passing_by_on_the_right_does_not_connect() {
             assert_not_connected(
-                "\n            CP\n              \\\n             VP\\\n                \\\n          ",
+                r"
+            CP
+              \
+             VP\
+                \
+          ",
             );
         }
 
         #[test]
         fn backward_wire_passing_by_on_the_left_does_not_connect() {
             assert_not_connected(
-                "\n            CP\n              \\\n               \\VP\n                \\\n          ",
+                r"
+            CP
+              \
+               \VP
+                \
+          ",
             );
         }
     }
@@ -458,12 +660,21 @@ mod wires {
 
         #[test]
         fn horizontally() {
-            assert_connected("\n          CP-*-VP\n        ");
+            assert_connected(
+                r"
+          CP-*-VP
+        ",
+            );
         }
 
         #[test]
         fn connects_only_once() {
-            let circuit = build("\n          CP-*\n             VP\n        ");
+            let circuit = build(
+                r"
+          CP-*
+             VP
+        ",
+            );
             assert!(connected(&circuit, "CP", "VP"));
             assert_eq!(nets(&circuit, "CP").len(), 1);
             assert_eq!(nets(&circuit, "VP").len(), 1);
@@ -473,32 +684,58 @@ mod wires {
         #[test]
         fn vertically() {
             assert_connected(
-                "\n          CP\n          |\n          *\n          |\n          VP\n        ",
+                r"
+          CP
+          |
+          *
+          |
+          VP
+        ",
             );
         }
 
         #[test]
         fn diagonally_forward() {
             assert_connected(
-                "\n          CP\n            \\\n             *\n              \\\n               VP\n        ",
+                r"
+          CP
+            \
+             *
+              \
+               VP
+        ",
             );
         }
 
         #[test]
         fn diagonally_backward() {
             assert_connected(
-                "\n               CP\n              /\n             *\n            /\n          VP\n        ",
+                r"
+               CP
+              /
+             *
+            /
+          VP
+        ",
             );
         }
 
         #[test]
         fn directly_at_element() {
-            assert_connected("\n          VP-*CP\n        ");
+            assert_connected(
+                r"
+          VP-*CP
+        ",
+            );
         }
 
         #[test]
         fn stars_connect_to_each_other() {
-            assert_connected("\n          VP-**-CP\n        ");
+            assert_connected(
+                r"
+          VP-**-CP
+        ",
+            );
         }
 
         #[test]
@@ -530,41 +767,87 @@ mod wires {
 
         #[test]
         fn horizontal_wire_connects() {
-            assert_connected("\n          CP-+-VP\n        ");
+            assert_connected(
+                r"
+          CP-+-VP
+        ",
+            );
         }
 
         #[test]
         fn vertical_wire_connects() {
             assert_connected(
-                "\n          CP\n          |\n          +\n          |\n          VP\n        ",
+                r"
+          CP
+          |
+          +
+          |
+          VP
+        ",
             );
         }
 
         #[test]
         fn right_angles_do_not_connect() {
-            assert_not_connected("\n            CP\n            |\n            +-VP\n          ");
             assert_not_connected(
-                "\n               CP\n               |\n            VP-+\n          ",
+                r"
+            CP
+            |
+            +-VP
+          ",
             );
-            assert_not_connected("\n            +-VP\n            |\n            CP\n          ");
             assert_not_connected(
-                "\n            VP-+\n               |\n               CP\n          ",
+                r"
+               CP
+               |
+            VP-+
+          ",
+            );
+            assert_not_connected(
+                r"
+            +-VP
+            |
+            CP
+          ",
+            );
+            assert_not_connected(
+                r"
+            VP-+
+               |
+               CP
+          ",
             );
         }
 
         #[test]
         fn diagonal_angles_do_not_connect() {
             assert_not_connected(
-                "\n                  CP\n                 /\n            VP--+\n          ",
+                r"
+                  CP
+                 /
+            VP--+
+          ",
             );
             assert_not_connected(
-                "\n            CP\n              \\\n               +--VP\n          ",
+                r"
+            CP
+              \
+               +--VP
+          ",
             );
             assert_not_connected(
-                "\n            VP--+\n                 \\\n                  CP\n          ",
+                r"
+            VP--+
+                 \
+                  CP
+          ",
             );
             assert_not_connected(
-                "\n               +--VP\n              /\n            CP\n          ",
+                r"
+               +--VP
+              /
+            CP
+          ",
             );
         }
     }
@@ -575,44 +858,98 @@ mod wires {
         #[test]
         fn forward_wire_connects() {
             assert_connected(
-                "\n               CP\n              /\n             x\n            /\n          VP\n        ",
+                r"
+               CP
+              /
+             x
+            /
+          VP
+        ",
             );
         }
 
         #[test]
         fn backward_wire_connects() {
             assert_connected(
-                "\n          CP\n            \\\n             x\n              \\\n               VP\n        ",
+                r"
+          CP
+            \
+             x
+              \
+               VP
+        ",
             );
         }
 
         #[test]
         fn right_angles_between_diagonals_do_not_connect() {
             assert_not_connected(
-                "\n            CP   VP\n              \\ /\n               x\n          ",
+                r"
+            CP   VP
+              \ /
+               x
+          ",
             );
             assert_not_connected(
-                "\n               x\n              / \\\n            CP   VP\n          ",
+                r"
+               x
+              / \
+            CP   VP
+          ",
             );
             assert_not_connected(
-                "\n            VP\n              \\\n               x\n              /\n            CP\n          ",
+                r"
+            VP
+              \
+               x
+              /
+            CP
+          ",
             );
             assert_not_connected(
-                "\n              VP\n             /\n            x\n             \\\n              CP\n          ",
+                r"
+              VP
+             /
+            x
+             \
+              CP
+          ",
             );
         }
 
         #[test]
         fn straight_wires_do_not_connect() {
             assert_not_connected(
-                "\n               CP\n               |\n               x\n              /\n            VP\n          ",
+                r"
+               CP
+               |
+               x
+              /
+            VP
+          ",
             );
-            assert_not_connected("\n            CP-x\n              /\n            VP\n          ");
             assert_not_connected(
-                "\n               x-CP\n              /\n            VP\n          ",
+                r"
+            CP-x
+              /
+            VP
+          ",
             );
             assert_not_connected(
-                "\n            VP\n              \\\n               x\n               |\n               CP\n          ",
+                r"
+               x-CP
+              /
+            VP
+          ",
+            );
+            assert_not_connected(
+                r"
+            VP
+              \
+               x
+               |
+               CP
+          ",
             );
         }
     }
@@ -623,7 +960,11 @@ mod single_letter_pin_labels {
 
     #[test]
     fn label_a_at_start_of_name() {
-        let circuit = build("\n          CP--aVP\n        ");
+        let circuit = build(
+            r"
+          CP--aVP
+        ",
+        );
         assert!(connected(&circuit, "CP", "VP"));
         assert_eq!(nets(&circuit, "CP").len(), 1);
         assert_eq!(nets(&circuit, "VP"), nets(&circuit, "CP"));
@@ -631,7 +972,11 @@ mod single_letter_pin_labels {
 
     #[test]
     fn label_b_at_start_of_name() {
-        let circuit = build("\n          CP--bVP\n        ");
+        let circuit = build(
+            r"
+          CP--bVP
+        ",
+        );
         assert!(connected(&circuit, "CP", "VP"));
         let vp = nets(&circuit, "VP");
         assert_eq!(vp.len(), 2);
@@ -641,13 +986,21 @@ mod single_letter_pin_labels {
 
     #[test]
     fn label_a_at_end_of_name() {
-        let circuit = build("\n          VPa--CP\n        ");
+        let circuit = build(
+            r"
+          VPa--CP
+        ",
+        );
         assert_eq!(nets(&circuit, "VP"), nets(&circuit, "CP"));
     }
 
     #[test]
     fn label_b_at_end_of_name() {
-        let circuit = build("\n          VPb--CP\n        ");
+        let circuit = build(
+            r"
+          VPb--CP
+        ",
+        );
         let vp = nets(&circuit, "VP");
         assert_eq!(vp.len(), 2);
         assert_eq!(vp[0], None);
@@ -665,23 +1018,46 @@ mod single_letter_pin_labels {
 
     #[test]
     fn two_pin_labels() {
-        assert_two_pins("\n              a--CP\n            VP\n              b--CP2\n          ");
+        assert_two_pins(
+            r"
+              a--CP
+            VP
+              b--CP2
+          ",
+        );
     }
 
     #[test]
     fn just_the_first_pin_labeled() {
-        assert_two_pins("\n              a--CP\n            VP\n              *--CP2\n          ");
+        assert_two_pins(
+            r"
+              a--CP
+            VP
+              *--CP2
+          ",
+        );
     }
 
     #[test]
     fn just_the_second_pin_labeled() {
-        assert_two_pins("\n              *--CP\n            VP\n              b--CP2\n          ");
+        assert_two_pins(
+            r"
+              *--CP
+            VP
+              b--CP2
+          ",
+        );
     }
 
     #[test]
     fn label_above_the_name() {
         assert!(connected(
-            &build("\n          CP--a\n              VP\n        "),
+            &build(
+                r"
+          CP--a
+              VP
+        "
+            ),
             "CP",
             "VP"
         ));
@@ -690,7 +1066,12 @@ mod single_letter_pin_labels {
     #[test]
     fn label_below_the_name() {
         assert!(connected(
-            &build("\n              VP\n          CP--a\n        "),
+            &build(
+                r"
+              VP
+          CP--a
+        "
+            ),
             "CP",
             "VP"
         ));
@@ -698,13 +1079,25 @@ mod single_letter_pin_labels {
 
     #[test]
     fn label_at_start_of_line() {
-        assert!(connected(&build("aVP\n|\nCP"), "CP", "VP"));
+        assert!(connected(
+            &build(
+                r"aVP
+|
+CP"
+            ),
+            "CP",
+            "VP"
+        ));
     }
 
     #[test]
     fn label_cannot_be_used_by_two_elements() {
         assert_error(
-            "\n          VP\n          a\n          CP\n        ",
+            r"
+          VP
+          a
+          CP
+        ",
             "is used by multiple elements",
         );
     }
@@ -712,7 +1105,10 @@ mod single_letter_pin_labels {
     #[test]
     fn labels_have_one_letter() {
         assert_error(
-            "\n          VP\n          ab\n        ",
+            r"
+          VP
+          ab
+        ",
             "must have one letter",
         );
     }
@@ -720,14 +1116,21 @@ mod single_letter_pin_labels {
     #[test]
     fn lower_case_name_is_an_unused_pin_label() {
         assert_error(
-            "\n          elm\n        ",
+            r"
+          elm
+        ",
             "pin label 'elm' is not next to an element",
         );
     }
 
     #[test]
     fn element_names_must_not_contain_lower_case() {
-        assert_error("\n          ElM\n        ", "contains lower case letters");
+        assert_error(
+            r"
+          ElM
+        ",
+            "contains lower case letters",
+        );
     }
 }
 
@@ -740,14 +1143,24 @@ mod multi_letter_pin_labels {
 
     #[test]
     fn label_pos_at_start_of_name() {
-        let circuit = build_with("\n          CP--posVP\n        ", &names());
+        let circuit = build_with(
+            r"
+          CP--posVP
+        ",
+            &names(),
+        );
         assert_eq!(nets(&circuit, "VP")[0], nets(&circuit, "CP")[0]);
         assert!(nets(&circuit, "VP")[0].is_some());
     }
 
     #[test]
     fn label_neg_at_start_of_name() {
-        let circuit = build_with("\n          CP--negVP\n        ", &names());
+        let circuit = build_with(
+            r"
+          CP--negVP
+        ",
+            &names(),
+        );
         let vp = nets(&circuit, "VP");
         assert_eq!(vp[0], None);
         assert_eq!(vp[1], nets(&circuit, "CP")[0]);
@@ -755,13 +1168,23 @@ mod multi_letter_pin_labels {
 
     #[test]
     fn label_pos_at_end_of_name() {
-        let circuit = build_with("\n          VPpos--CP\n        ", &names());
+        let circuit = build_with(
+            r"
+          VPpos--CP
+        ",
+            &names(),
+        );
         assert_eq!(nets(&circuit, "VP")[0], nets(&circuit, "CP")[0]);
     }
 
     #[test]
     fn label_neg_at_end_of_name() {
-        let circuit = build_with("\n          VPneg--CP\n        ", &names());
+        let circuit = build_with(
+            r"
+          VPneg--CP
+        ",
+            &names(),
+        );
         let vp = nets(&circuit, "VP");
         assert_eq!(vp[0], None);
         assert_eq!(vp[1], nets(&circuit, "CP")[0]);
@@ -769,7 +1192,12 @@ mod multi_letter_pin_labels {
 
     #[test]
     fn single_letter_labels_from_names() {
-        let circuit = build_with("\n          R1-pCPn--R2\n        ", &names());
+        let circuit = build_with(
+            r"
+          R1-pCPn--R2
+        ",
+            &names(),
+        );
         let cp = nets(&circuit, "CP");
         assert_eq!(cp.len(), 2);
         assert_ne!(nets(&circuit, "R1"), nets(&circuit, "R2"));
@@ -789,45 +1217,82 @@ mod multi_letter_pin_labels {
     #[test]
     fn two_pin_labels() {
         assert_two_pins(
-            "\n              pos--CP\n            VP\n              neg--CP2\n          ",
+            r"
+              pos--CP
+            VP
+              neg--CP2
+          ",
         );
     }
 
     #[test]
     fn just_the_first_pin_labeled() {
         assert_two_pins(
-            "\n              pos--CP\n            VP\n              *--CP2\n          ",
+            r"
+              pos--CP
+            VP
+              *--CP2
+          ",
         );
     }
 
     #[test]
     fn just_the_second_pin_labeled() {
         assert_two_pins(
-            "\n              *--CP\n            VP\n              neg--CP2\n          ",
+            r"
+              *--CP
+            VP
+              neg--CP2
+          ",
         );
     }
 
     #[test]
     fn label_above_the_name() {
-        let circuit = build_with("\n          CP--pos\n              VP\n        ", &names());
+        let circuit = build_with(
+            r"
+          CP--pos
+              VP
+        ",
+            &names(),
+        );
         assert!(connected(&circuit, "CP", "VP"));
     }
 
     #[test]
     fn label_below_the_name() {
-        let circuit = build_with("\n              VP\n          CP--pos\n        ", &names());
+        let circuit = build_with(
+            r"
+              VP
+          CP--pos
+        ",
+            &names(),
+        );
         assert!(connected(&circuit, "CP", "VP"));
     }
 
     #[test]
     fn label_at_start_of_line() {
-        assert!(connected(&build_with("posVP\n|\nCP", &names()), "CP", "VP"));
+        assert!(connected(
+            &build_with(
+                r"posVP
+|
+CP",
+                &names()
+            ),
+            "CP",
+            "VP"
+        ));
     }
 
     #[test]
     fn label_cannot_be_used_by_two_elements() {
         assert_error_with(
-            "\n          VP\n          pos\n          CP\n        ",
+            r"
+          VP
+          pos
+          CP
+        ",
             &names(),
             "is used by multiple elements",
         );
@@ -841,7 +1306,9 @@ mod multi_letter_pin_labels {
     #[test]
     fn undeclared_pin_label_is_an_error() {
         assert_error_with(
-            "\n          VPhej\n        ",
+            r"
+          VPhej
+        ",
             &names(),
             "element VP has no pin 'hej'",
         );
@@ -858,7 +1325,12 @@ mod pin_lists {
     #[test]
     fn empty_pin_list_does_nothing() {
         assert!(connected(
-            &build_with("\n          CP-VP()\n        ", &names()),
+            &build_with(
+                r"
+          CP-VP()
+        ",
+                &names()
+            ),
             "CP",
             "VP"
         ));
@@ -867,7 +1339,12 @@ mod pin_lists {
     #[test]
     fn closing_parenthesis_does_not_connect() {
         assert!(!connected(
-            &build_with("\n          CP()-VP\n        ", &names()),
+            &build_with(
+                r"
+          CP()-VP
+        ",
+                &names()
+            ),
             "CP",
             "VP"
         ));
@@ -881,7 +1358,9 @@ mod pin_lists {
     #[test]
     fn lone_closing_parenthesis() {
         assert_error_with(
-            "\n          R1)\n        ",
+            r"
+          R1)
+        ",
             &names(),
             "unmatched closing parenthesis",
         );
@@ -890,7 +1369,9 @@ mod pin_lists {
     #[test]
     fn unterminated_pin_list() {
         assert_error_with(
-            "\n          VP(pos\n        ",
+            r"
+          VP(pos
+        ",
             &names(),
             "unmatched opening parenthesis",
         );
@@ -899,7 +1380,9 @@ mod pin_lists {
     #[test]
     fn nested_parentheses() {
         assert_error_with(
-            "\n          VP(pos())\n        ",
+            r"
+          VP(pos())
+        ",
             &names(),
             "nested parenthesis",
         );
@@ -908,7 +1391,9 @@ mod pin_lists {
     #[test]
     fn comma_in_pin_list() {
         assert_error_with(
-            "\n          VP(pos, neg)\n        ",
+            r"
+          VP(pos, neg)
+        ",
             &names(),
             "unexpected character",
         );
@@ -932,7 +1417,9 @@ mod pin_lists {
     #[test]
     fn free_standing_pin_list() {
         assert_error_with(
-            "\n          (label)\n        ",
+            r"
+          (label)
+        ",
             &names(),
             "is not next to an element",
         );
@@ -941,7 +1428,9 @@ mod pin_lists {
     #[test]
     fn pin_list_not_directly_after_element() {
         assert_error_with(
-            "\n          VP (label)\n        ",
+            r"
+          VP (label)
+        ",
             &names(),
             "is not next to an element",
         );
@@ -950,7 +1439,10 @@ mod pin_lists {
     #[test]
     fn pin_list_below_element() {
         assert_error_with(
-            "\n          VP\n           (pos)\n        ",
+            r"
+          VP
+           (pos)
+        ",
             &names(),
             "a pin list must directly follow the element's name",
         );
@@ -1053,7 +1545,11 @@ mod additions {
     fn more_connections_than_pins_is_an_error() {
         let names = pin_names(&[("R", &["p", "n"])]);
         assert_error_with(
-            "\n  A\n  |\nB-R-C\n",
+            r"
+  A
+  |
+B-R-C
+",
             &names,
             "element R has 3 connections but only 2 pins",
         );
@@ -1061,7 +1557,11 @@ mod additions {
 
     #[test]
     fn errors_have_positions() {
-        let error = error("\n  R1 ~ R2\n");
+        let error = error(
+            r"
+  R1 ~ R2
+",
+        );
         assert_eq!((error.line, error.column), (2, 6));
         assert!(error.message.contains("unexpected character '~'"));
     }
@@ -1082,17 +1582,16 @@ mod additions {
     fn letters_touching_vertically_or_diagonally_do_not_connect() {
         let names = pin_names(&[("MP1", &["d", "g", "s", "b"])]);
         // s touches b diagonally.
-        let drawing = [
-            "           [n4]",
-            "            |",
-            "            s",
-            "  [n1]---gMP1b---[n3]",
-            "           d",
-            "           |",
-            "          [n2]",
-        ]
-        .join("\n");
-        let circuit = build_with(&drawing, &names);
+        let drawing = r"
+           [n4]
+            |
+            s
+  [n1]---gMP1b---[n3]
+           d
+           |
+          [n2]
+";
+        let circuit = build_with(drawing, &names);
         assert_eq!(
             nets(&circuit, "MP1"),
             vec![net("n2"), net("n1"), net("n4"), net("n3")]
@@ -1104,8 +1603,13 @@ mod additions {
         let names = pin_names(&[("RA", &["p", "n"]), ("RB", &["p", "n"])]);
         // The n of RB is directly above the p of RA. Each label is out of
         // reach of the other element.
-        let drawing = ["RB", " n", " p", "RA"].join("\n");
-        let circuit = build_with(&drawing, &names);
+        let drawing = r"
+RB
+ n
+ p
+RA
+";
+        let circuit = build_with(drawing, &names);
         assert_eq!(nets(&circuit, "RB"), vec![None, net("RB.n")]);
         assert_eq!(nets(&circuit, "RA"), vec![net("RA.p"), None]);
     }
@@ -1113,7 +1617,12 @@ mod additions {
     #[test]
     fn pin_labels_may_contain_x() {
         let names = pin_names(&[("X1", &["xin", "outx"]), ("X2", &["aux", "b"])]);
-        let circuit = build_with("[a]---xinX1outx---[b]\n\n[c]-auxX2", &names);
+        let circuit = build_with(
+            r"[a]---xinX1outx---[b]
+
+[c]-auxX2",
+            &names,
+        );
         assert_eq!(nets(&circuit, "X1"), vec![net("a"), net("b")]);
         assert_eq!(nets(&circuit, "X2"), vec![net("c"), None]);
     }
@@ -1121,7 +1630,12 @@ mod additions {
     #[test]
     fn pin_list_labels_may_contain_x() {
         let names = pin_names(&[("X1", &["xin", "y"])]);
-        let circuit = build_with("X1(xin y)\n   |   |\n  [a] [b]", &names);
+        let circuit = build_with(
+            r"X1(xin y)
+   |   |
+  [a] [b]",
+            &names,
+        );
         assert_eq!(nets(&circuit, "X1"), vec![net("a"), net("b")]);
     }
 
