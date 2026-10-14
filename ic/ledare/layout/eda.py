@@ -38,6 +38,9 @@ def _environment(pdk: Pdk) -> dict[str, str]:
     if files is not None:
         environment.update(files.EnvVars())
     environment["PDK_ROOT"] = str(pdk_lib.root(pdk))
+    # Magic reads a GDS cell's date in the local time zone and writes it into
+    # the cell's .ext file, which would then differ from machine to machine.
+    environment["TZ"] = "UTC"
     return environment
 
 

@@ -588,6 +588,21 @@ machine, and Docker's default seccomp profile refuses the call); sorting
 Magic's files afterwards in Python (it would fix the order but not the
 networks, and it would depend on the files' formats again).
 
+**Tools run in UTC.** Magic reads a GDS cell's date in the local time zone
+(with `mktime`) and writes it into the cell's `.ext` file, and Bazel doesn't
+pass `TZ` to actions and tests, so the date came from the machine's
+`/etc/localtime`. Netlists have no date, but LVS tests keep their `.ext`
+files in their outputs, which would then differ between machines in
+different time zones. `eda.py` sets `TZ=UTC` for Magic, netgen and KLayout,
+as it sets the runfiles variables; the extraction test runs in three time
+zones.
+*Rejected:* `--action_env=TZ=UTC` and `--test_env=TZ=UTC` in `.bazelrc`
+(every action's cache key changes, and `bazel run` binaries such as sweeps
+don't get it); Magic's `gds datestamp` (it replaces the GDS's dates rather
+than reading them the same everywhere, and covers only Magic); patching
+Magic to read dates as UTC (`timegm`; a patch for what an environment
+variable does).
+
 **Extracted netlists are in physical units.** For GF180MCU, Magic writes
 sizes in its internal units with `.option scale=5n`, which ngspice applies to
 the whole netlist and so rescales every other device in a testbench;

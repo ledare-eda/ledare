@@ -5,11 +5,13 @@ Usage: check_test.py <pdk> <magic rlocation> <netgen rlocation> <strmrun rlocati
 
 from __future__ import annotations
 
+import os
 import re
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import gdstk
 import numpy as np
@@ -631,14 +633,16 @@ ext2spice -o {netlist}
 
     def test_extraction_gives_the_same_files_every_time(self) -> None:
         """Magic writes the same files from the same layout in every run,
-        though where its data is in memory differs from one run to the next.
-        (Unpatched, three runs of this layout differed most of the time on
-        SKY130, and sometimes on GF180MCU.)"""
+        though where its data is in memory differs from one run to the next
+        (unpatched, three runs of this layout differed most of the time on
+        SKY130, and sometimes on GF180MCU), and in every time zone."""
         gds = self._chain_gds()
         runs = []
-        for k in range(3):
+        # POSIX time zones, which need no time zone database.
+        for k, zone in enumerate(["UTC0", "JST-9", "EST5"]):
             workdir = self.directory / f"pex{k}"
-            eda.extract_parasitics(self.magic, self.pdk, gds, workdir)
+            with mock.patch.dict(os.environ, {"TZ": zone}):
+                eda.extract_parasitics(self.magic, self.pdk, gds, workdir)
             runs.append(
                 {
                     path.name: path.read_bytes()
