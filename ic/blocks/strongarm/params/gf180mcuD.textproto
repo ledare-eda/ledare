@@ -3,12 +3,16 @@
 
 # A 4 um wide input pair gave a 3-sigma offset of 33.9 mV (spec: 30 mV);
 # twice the width reduces it by about the square root of 2. Multipliers rather
-# than fingers, so that the layout can interdigitate them.
-input { w { um: 2 } l { um: 0.5 } multiplier: 4 }
+# than fingers, so that the layout can interdigitate them. Six of them, with a
+# 4 um tail, rather than four with a 3 um tail: the larger pair's capacitance
+# is on the internal nodes, which affect decision times little (the outputs'
+# wiring dominates), and the offset fell from 24.9 to 23.6 mV while decisions
+# post-layout at ss and 125 C went from 1.40 to 1.28 ns.
+input { w { um: 2 } l { um: 0.5 } multiplier: 6 }
 # With the layout's wire resistance, a 2 um tail took 1.56 ns to decide at ss
-# and 125 C, over the 1.5 ns limit. Wider tails are faster, but a 4 um one
-# raised the 3-sigma offset to 29 mV (the input pair's overdrive grows).
-tail { w { um: 3 } l { um: 0.28 } fingers: 2 }
+# and 125 C, over the 1.5 ns limit. Wider tails are faster but raise the
+# offset, as the input pair's overdrive grows.
+tail { w { um: 4 } l { um: 0.28 } fingers: 2 }
 latch_n { w { um: 1 } l { um: 0.28 } }
 latch_p { w { um: 2 } l { um: 0.28 } }
 # 0.5 um wide reset switches did not fully reset the outputs and internal nodes
