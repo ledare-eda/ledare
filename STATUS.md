@@ -7,7 +7,7 @@ Delete this file once you've read it.
 
 * All nine planned steps are done, including the stretch goal (a StrongARM
   comparator). Everything is on `main` and pushed.
-* `bazel test //...` runs 36 tests, all passing; `--config=lint` and
+* `bazel test //...` runs 38 tests, all passing; `--config=lint` and
   `//:format.check` are clean.
 * Five example blocks pass their specs on **both** sky130A and gf180mcuD:
   inverter, current mirror, RC low-pass, voltage divider and StrongARM
@@ -104,7 +104,11 @@ covered by tests.
    other (`[a] [b]`, not `[a][b]`). Also from review: an `x` inside a word
    (`xin`, `aux`) is now a letter, not a wire crossing; a pin label that
    touches no wire is an error.
-11. **Writing ASCII drawings by hand is error-prone for me.** The parser
+11. **SKY130 names mixed corners PMOS first** (its `fs` has a slow NMOS),
+    the opposite of GF180. Found by the PDK conformance suite
+    (`ic/ledare/pdk/conformance_test.py`), which now checks every PDK for the
+    invariants behind all of these findings.
+12. **Writing ASCII drawings by hand is error-prone for me.** The parser
     caught every mistake with a precise position, and the reliable method was
     generating drawings from coordinates with a small throwaway script. A
     small "drawing builder" tool may be worth adding.
