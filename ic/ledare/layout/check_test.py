@@ -12,6 +12,7 @@ import unittest
 from pathlib import Path
 
 import gdstk
+import numpy as np
 from gdsfactory.components import rectangle
 from python.runfiles import runfiles
 
@@ -126,6 +127,12 @@ def _transistors_layout(block: Block, pdk: pdk_lib.Pdk) -> Component:
     return layout.finish()
 
 
+def _net(node: str) -> str:
+    """The net of a node of an extracted netlist: Magic names the nodes of a
+    net's resistor network after it, e.g. `d1.n3`."""
+    return node.split(".")[0]
+
+
 def _junctions(spice: str) -> dict[str, tuple[float, float]]:
     """The MOSFET source and drain area and perimeter (um^2, um) on each net
     of a netlist."""
@@ -141,7 +148,7 @@ def _junctions(spice: str) -> dict[str, tuple[float, float]]:
         words = line.split()
         if not words or not words[0].startswith("X"):
             continue
-        drain, source = words[1], words[3]
+        drain, source = _net(words[1]), _net(words[3])
         values = dict(word.split("=") for word in words if "=" in word)
         count = int(values.get("m", "1"))
         for net, terminal in ((drain, "d"), (source, "s")):
@@ -163,9 +170,54 @@ def _capacitances(spice: str) -> dict[frozenset[str], float]:
             match = re.fullmatch(r"([0-9.eE+-]+)([afp]?)", words[3])
             assert match, line
             femtofarads = float(match[1]) * scale[match[2]]
-            nets = frozenset(words[1:3])
+            nets = frozenset(_net(node) for node in words[1:3])
             capacitances[nets] = capacitances.get(nets, 0.0) + femtofarads
     return capacitances
+
+
+def _resistors(spice: str) -> list[tuple[str, str, float]]:
+    """The resistors of an extracted netlist: their nodes and ohms."""
+    resistors = []
+    for line in spice.splitlines():
+        words = line.split()
+        if words and words[0].startswith("R"):
+            assert _net(words[1]) == _net(words[2]), line
+            resistors.append((words[1], words[2], float(words[3])))
+    return resistors
+
+
+def _resistances(spice: str) -> dict[str, float]:
+    """The total resistance of each net's resistor network, in ohms."""
+    resistances: dict[str, float] = {}
+    for a, _, ohms in _resistors(spice):
+        resistances[_net(a)] = resistances.get(_net(a), 0.0) + ohms
+    return resistances
+
+
+def _resistance_between(spice: str, a: str, b: str) -> float:
+    """The resistance between nodes `a` and `b` of a resistor network."""
+    if a == b:
+        # E.g. a net without a network.
+        return 0.0
+    resistors = [r for r in _resistors(spice) if _net(r[0]) == _net(a)]
+    nodes = sorted({node for r in resistors for node in r[:2]})
+    index = {node: k for k, node in enumerate(nodes)}
+    conductance = np.zeros((len(nodes), len(nodes)))
+    for p, q, ohms in resistors:
+        i, j = index[p], index[q]
+        conductance[[i, j], [i, j]] += 1 / ohms
+        conductance[[i, j], [j, i]] -= 1 / ohms
+    # Inject 1 A at `a`, take it out at `b`, and ground `b`.
+    current = np.zeros(len(nodes))
+    current[index[a]] = 1.0
+    keep = [k for k in range(len(nodes)) if k != index[b]]
+    voltages = np.linalg.solve(conductance[np.ix_(keep, keep)], current[keep])
+    return float(voltages[keep.index(index[a])])
+
+
+# The sheet resistance of glayout's met2 (Metal2 on GF180MCU, met1 on SKY130)
+# in Magic's tech files, in ohms.
+_MET2_SHEET_OHMS = {"gf180mcuD": 0.090, "sky130A": 0.125}
 
 
 class CheckTest(unittest.TestCase):
@@ -231,7 +283,7 @@ class CheckTest(unittest.TestCase):
 
     def test_extracted_device_simulates_like_the_schematic(self) -> None:
         """Catches sizes in the extracted netlist that the simulator reads
-        differently, e.g. in other units; capacitances don't change DC.
+        differently, e.g. in other units; parasitics change DC little.
 
         Both are in one testbench, as a post-layout block is next to other
         devices, so that settings in the extracted netlist that would change
@@ -253,7 +305,62 @@ class CheckTest(unittest.TestCase):
         schematic = abs(result.scalar_i("VSCHEMATIC"))
         layout = abs(result.scalar_i("VLAYOUT"))
         self.assertGreater(schematic, 1e-6)
-        self.assertAlmostEqual(layout / schematic, 1, delta=0.02)
+        # The layout's wire resistance takes a few percent off (4 % on
+        # SKY130, whose source and drain wires are local interconnect); wrong
+        # units would be off by orders of magnitude.
+        self.assertAlmostEqual(layout / schematic, 1, delta=0.1)
+
+    def _drain_wire_resistance(self, length: float) -> float:
+        """The resistance from the drain pin to the nearest of the
+        transistor's drain terminals, with `length` um of minimum-width wire
+        between them."""
+        layout = Layout(self.block, self.pdk)
+        g = layout.glayout
+        mosfet = layout.top << layout.mosfet("M1")
+        layout.top << straight_route(
+            g, mosfet.ports["source_W"], mosfet.ports["tie_W_top_met_E"]
+        )
+        drain = mosfet.ports["drain_E"]
+        if length:
+            wire = layout.top << rectangle(
+                size=(length, g.get_grule("met2")["min_width"]),
+                layer=g.get_glayer("met2"),
+                centered=True,
+            )
+            x, y = np.asarray(drain.center, dtype=float)
+            wire.move((float(x) + length / 2, float(y)))
+            drain = wire.ports["e3"]
+        for port, net in (
+            (mosfet.ports["gate_W"], "g"),
+            (drain, "d"),
+            (mosfet.ports["tie_S_top_met_S"], "s"),
+        ):
+            layout.pin(port, net)
+        gds = self.directory / f"wire_{length}.gds"
+        layout.finish().write_gds(gds)
+        spice = eda.extract_parasitics(
+            self.magic, self.pdk, gds, self.directory / f"pex_{length}"
+        )
+        text = spice.read_text()
+        terminals = {
+            node
+            for line in text.splitlines()
+            if line.startswith("X")
+            for node in (line.split()[1], line.split()[3])
+            if _net(node) == "d"
+        }
+        return min(_resistance_between(text, "d", t) for t in terminals)
+
+    def test_extraction_has_wire_resistance(self) -> None:
+        """A long, narrow wire between the drain pin and the transistor adds
+        its resistance."""
+        length = 60.0
+        width = Layout(self.block, self.pdk).glayout.get_grule("met2")["min_width"]
+        wire_ohms = _MET2_SHEET_OHMS[PDK] * length / width
+        # Over Magic's threshold for extracting a net's resistance.
+        self.assertGreater(wire_ohms, 10)
+        added = self._drain_wire_resistance(length) - self._drain_wire_resistance(0)
+        self.assertAlmostEqual(added, wire_ohms, delta=0.05 * wire_ohms)
 
     def test_pair_matches_and_is_symmetric(self) -> None:
         """A pair's two transistors get the same parasitics."""
@@ -289,6 +396,10 @@ class CheckTest(unittest.TestCase):
             )
         # The drains are loaded, so the comparison means something.
         self.assertGreater(capacitances.get(frozenset({"d1", "b"}), 0.0), 0.1)
+        resistances = _resistances(spice.read_text())
+        for net, value in resistances.items():
+            other = resistances.get(mirror.get(net, net), 0.0)
+            self.assertAlmostEqual(value, other, delta=0.01 + 0.01 * value, msg=net)
 
     def test_netlists_have_the_layouts_junctions(self) -> None:
         """Schematic netlists give transistors the source and drain geometry

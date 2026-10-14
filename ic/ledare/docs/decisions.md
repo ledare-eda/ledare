@@ -289,11 +289,27 @@ package, the layout is used elsewhere only through `name_<pdk>_gds`, and for
 a known failure that target fails to build, printing the reason. (It is
 tagged manual so that `bazel build //...` passes.)
 
-**Extraction: Magic, with coupling capacitances, without wire resistance.**
-Wire resistance matters little for small cells, and Magic's resistance
-extraction (`extresist`) needs a separate flow; it comes when a block needs
-it. Extraction is a build action, so its netlist is cached and can be looked
-at (`bazel-bin/.../name_<pdk>_extracted.spice`).
+**Extraction: Magic, with coupling capacitances and wire resistance.** Every
+net becomes a network of resistors (`extract do resistance`), with its
+capacitances spread over the network's nodes. Magic's defaults leave out nets
+whose resistance it estimates at under 10 ohms or whose RC delay at under 1
+ps; both are off, as resistance matters at DC too (e.g. in a current
+mirror's sources) and the estimate leaves out contacts and vias: a GF180MCU
+transistor's drain wiring estimated under 10 ohms had 15. Resistance is not
+small: glayout's lowest routing layer on SKY130 is local interconnect, 12.8
+ohms per square, and its matched pairs reach their gates through poly, so
+the StrongARM has 100 to 800 ohms between an output and the latch's gates.
+With it, the inverter's post-layout delay grew by 9 % (GF180MCU) and 26 %
+(SKY130). Post-layout simulations take about 3.5 times as long. Extraction
+is a build action, so its netlist is cached and can be looked at
+(`bazel-bin/.../name_<pdk>_extracted.spice`).
+
+**Extraction keeps every resistor.** When Magic prunes resistors under
+`minres` (default 1 ohm), it can merge a port's node into a neighbour, which
+keeps the neighbour's name and leaves the port connected to nothing. With
+`minres` at 1 milliohm it prunes nothing, and extraction fails if a pin of
+the netlist is unused. A test checks that a long wire adds its sheet
+resistance times its squares, within 5 %, between a pin and a transistor.
 
 **Extracted netlists are in physical units.** For GF180MCU, Magic writes
 sizes in its internal units with `.option scale=5n`, which ngspice applies to
@@ -315,7 +331,6 @@ modules with the same subcircuit name.
   tie ring, and route between rows in tracks beside them. On SKY130, the
   StrongARM's wiring adds 8 to 10 fF to each of its outputs and internal
   nodes and makes its decisions twice as slow as its transistors alone would.
-* **Wire resistance in extraction.**
 * **KLayout DRC.** GF180MCU's signoff DRC deck is KLayout's. Magic's deck
   accepted an `lvpwell` layer without deep n-well in an early probe, so it is
   not a substitute. KLayout is only packaged on litex-hub's conda channel, at

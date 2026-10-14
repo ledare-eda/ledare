@@ -5,7 +5,10 @@
 # twice the width reduces it by about the square root of 2. Multipliers rather
 # than fingers, so that the layout can interdigitate them.
 input { w { um: 2 } l { um: 0.5 } multiplier: 4 }
-tail { w { um: 2 } l { um: 0.28 } }
+# With the layout's wire resistance, a 2 um tail took 1.56 ns to decide at ss
+# and 125 C, over the 1.5 ns limit. Wider tails are faster, but a 4 um one
+# raised the 3-sigma offset to 29 mV (the input pair's overdrive grows).
+tail { w { um: 3 } l { um: 0.28 } fingers: 2 }
 latch_n { w { um: 1 } l { um: 0.28 } }
 latch_p { w { um: 2 } l { um: 0.28 } }
 # 0.5 um wide reset switches did not fully reset the outputs and internal nodes

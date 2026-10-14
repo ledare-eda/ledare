@@ -167,8 +167,10 @@ def extract_parasitics(magic: Path, pdk: Pdk, gds: Path, workdir: Path) -> Path:
     """Extracts the top cell of `gds` with its parasitic capacitances, for
     simulation. Returns the netlist: one subcircuit, named after the cell.
 
-    Capacitances include coupling between nets; wire resistance is not
-    extracted. Devices get their source and drain geometry (ad, as, pd, ps).
+    Capacitances include coupling between nets. Every net with wire
+    resistance becomes a network of resistors, with the net's capacitances
+    spread over the network's nodes, which are named after the net (e.g.
+    `outp.n3`). Devices get their source and drain geometry (ad, as, pd, ps).
     """
     netlist = workdir / "extracted.spice"
     script = (
@@ -176,7 +178,20 @@ def extract_parasitics(magic: Path, pdk: Pdk, gds: Path, workdir: Path) -> Path:
         + f"""
 extract do capacitance
 extract do coupling
+extract do resistance
+# By default, Magic leaves out nets whose resistance it estimates at under
+# 10 ohms, or whose RC delay at under 1 ps. But resistance also matters at DC,
+# e.g. in the sources of a current mirror, and the estimate leaves out
+# contacts and vias: a GF180MCU transistor's drain wiring estimated under 10
+# ohms has 15.
+extresist threshold 0
+extresist mindelay 0
+# Magic drops resistors below `minres` (default 1 ohm) where it can, and in
+# doing so can merge a port's node into another, which then has the other's
+# name, leaving the port unconnected. 1 milliohm keeps them.
+extresist minres 1
 extract all
+ext2spice extresist on
 ext2spice format ngspice
 # Physical units: Magic would otherwise write GF180MCU sizes in its internal
 # units with a global ".option scale", which rescales every other device.
@@ -189,7 +204,39 @@ ext2spice -o {_tcl_string(str(netlist))}
     _cell(run_magic(magic, pdk, script, workdir), gds)
     if not netlist.exists():
         raise ToolError(f"magic did not extract {gds}; see {workdir / 'magic.log'}")
+    unconnected = _unconnected_pins(netlist.read_text())
+    if unconnected:
+        raise ToolError(
+            f"pins {', '.join(unconnected)} of {gds} are connected to nothing in "
+            f"the extracted netlist {netlist}"
+        )
     return netlist
+
+
+def _unconnected_pins(spice: str) -> list[str]:
+    """The pins of the subcircuits in `spice` that no element uses."""
+    unconnected: list[str] = []
+    pins: list[str] = []
+    used: set[str] = set()
+    header = False
+    for line in spice.splitlines():
+        words = line.split()
+        if not words or words[0].startswith("*"):
+            continue
+        keyword = words[0].lower()
+        if keyword == ".subckt":
+            pins, used, header = [w for w in words[2:] if "=" not in w], set(), True
+            continue
+        if keyword.startswith("+") and header:
+            pins += [w for w in words[1:] if "=" not in w]
+            continue
+        header = False
+        if keyword == ".ends":
+            unconnected += [pin for pin in pins if pin not in used]
+            pins = []
+        else:
+            used.update(words[1:])
+    return unconnected
 
 
 @dataclass

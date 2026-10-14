@@ -20,24 +20,31 @@ nodes while the clock is low. `outp` ends high when `inp` is above `inn`.
 ## Post-layout
 
 The layout passes DRC and LVS on both PDKs. Its two sides' extracted
-capacitances agree to about 0.02 fF, so its systematic offset stays near
-zero post-layout:
+capacitances agree to about 0.02 fF, and their wire resistances closely, so
+its systematic offset stays small post-layout: 0.7 mV on gf180mcuD, measured
+without mismatch (the mean over 30 Monte Carlo samples below varies by
+about 1 mV, and the bench steps the input in 2 mV steps).
 
 | | gf180mcuD schematic | gf180mcuD post-layout | sky130A schematic | sky130A post-layout |
 |---|---|---|---|---|
-| Worst decision time | 0.71 ns | 1.26 ns (limit 1.5) | 0.49 ns | none within 1 ns (limit 0.5) |
-| 3-sigma offset | 21.2 mV | 19.9 mV | 22.7 mV | 22.6 mV |
-| Mean offset | 1.6 mV | 0.1 mV | 1.3 mV | 0.6 mV |
+| Worst decision time | 0.63 ns | 1.40 ns (limit 1.5) | 0.49 ns | none within 1 ns (limit 0.5) |
+| 3-sigma offset | 24.9 mV | 19.2 mV | 22.7 mV | 22.5 mV |
+| Mean offset | 1.8 mV | 3.3 mV | 1.3 mV | 0.4 mV |
 
 The offset is no higher post-layout, and on gf180mcuD lower: the internal
 nodes' larger capacitance lengthens the input pair's integration before the
 latch fires, which divides the latch's mismatch by more gain.
 
-Decisions take up to 1.8 times as long post-layout on gf180mcuD, and more
-on sky130A: the wiring adds about 8 to 10 fF to each output and internal
-node there. (The schematic has the transistors' junction capacitance; on
-sky130A that alone made decisions 25 % slower, and the tail was made four
-times as wide to meet the spec again.) On gf180mcuD the spec still passes;
+Decisions take up to 2.2 times as long post-layout on gf180mcuD, and more
+on sky130A. The wiring adds about 8 to 10 fF to each output and internal
+node on sky130A, and resistance: 100 ohms (gf180mcuD) to 800 ohms (sky130A)
+between an output and the latch's gates, much of it the poly by which the
+matched pairs reach their gates. Wire resistance alone made gf180mcuD's
+decisions at ss and 125 °C 24 % slower, over the limit, so its tail is now
+3 µm wide in two fingers. (The schematic has the transistors' junction
+capacitance; on sky130A that alone made decisions 25 % slower, and the tail
+was made four times as wide to meet the spec again.) On gf180mcuD the spec
+still passes;
 on sky130A decisions are too slow at most corners, and at ss and sf, -40 °C
 and a common mode of half the supply none completes within the evaluation
 phase.
