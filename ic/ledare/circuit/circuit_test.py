@@ -216,6 +216,18 @@ class ValidateTest(unittest.TestCase):
 
         self.assert_problem(mutate, "constraint refers to unknown 'MX'")
 
+    def test_module_name_starts_with_a_letter(self) -> None:
+        # As a generator named "_chain" would make; Magic renames such cells.
+        def mutate(package: circuit_pb2.Package) -> None:
+            for module in package.modules:
+                if module.name == "inverter":
+                    module.name = "_inverter"
+                for instance in module.netlist.instances:
+                    if instance.module == "inverter":
+                        instance.module = "_inverter"
+
+        self.assert_problem(mutate, "invalid module name '_inverter'")
+
     def test_invalid_net_name(self) -> None:
         def mutate(package: circuit_pb2.Package) -> None:
             _module(package, "inverter").netlist.nets.append("has space")

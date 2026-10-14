@@ -11,6 +11,7 @@ parameters for (currently sky130A and gf180mcuD for all of them).
 | [rc_lowpass](rc_lowpass) | PDK resistors and capacitors; AC analysis |
 | [voltage_divider](voltage_divider) | A generator written as code instead of a drawing |
 | [strongarm](strongarm) | A clocked comparator: transient sequences, offset over Monte Carlo; a symmetric layout with matched pairs |
+| [buffer](buffer) | A block built from other blocks: two inverters, with the inverter block's parameters, schematic and layout |
 
 [docs/writing_a_block.md](../ledare/docs/writing_a_block.md) walks through a
 block's files.

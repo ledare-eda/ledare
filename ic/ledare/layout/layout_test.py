@@ -4,14 +4,21 @@ import unittest
 
 import numpy as np
 
-from ic.ledare import units
-from ic.ledare.layout.layout import Layout, LayoutError, Port, layout
+from ic.ledare import units, units_pb2
+from ic.ledare.layout.layout import (
+    Layout,
+    LayoutError,
+    LayoutGenerator,
+    Port,
+    layout,
+)
 from ic.ledare.parameters_pb2 import NoParameters
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.schematic.schematic import (
     Block,
     Generator,
     Netlist,
+    generator,
     ground,
     inout,
     inp,
@@ -73,6 +80,58 @@ def _center(port: Port) -> tuple[float, float]:
 
 
 nfet = Generator("nfet", NoParameters, _nfet)
+
+
+@generator(params=units_pb2.Length, ports=[inout("d"), inp("g"), ground("s")])
+def cell(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
+    """A transistor `p` wide, as a block for others to instantiate."""
+    nmos = pdk.device_class("core").nmos(w=p, l=units.um(0.5))
+    netlist.add("M1", nmos, d="d", g="g", s="s", b="s")
+
+
+@layout(schematic=cell)
+def cell_layout(p: units_pb2.Length, layout: Layout) -> None:
+    mosfet = layout.top << layout.mosfet("M1")
+    layout.pin(mosfet.ports["drain_E"], "d")
+    layout.pin(mosfet.ports["gate_W"], "g")
+    layout.pin(mosfet.ports["source_W"], "s")
+    layout.pin(mosfet.ports["source_E"], "s")
+
+
+@layout(schematic=cell)
+def other_cell_layout(p: units_pb2.Length, layout: Layout) -> None:
+    """Another layout of `cell`, with dummies."""
+    mosfet = layout.top << layout.mosfet("M1", with_dummy=True)
+    layout.pin(mosfet.ports["drain_E"], "d")
+    layout.pin(mosfet.ports["gate_W"], "g")
+    layout.pin(mosfet.ports["source_W"], "s")
+
+
+@generator(
+    params=units_pb2.Length,
+    ports=[inp("g"), inout("d1"), inout("d2"), ground("s")],
+)
+def cells(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
+    """Two `cell`s, one 1 um wide and one `p` wide."""
+    for name, width in (("X1", units.um(1)), ("X2", p)):
+        netlist.add(name, cell(width, pdk), d=f"d{name[1]}", g="g", s="s")
+
+
+def _cells_layout(
+    second: LayoutGenerator[units_pb2.Length] = cell_layout,
+) -> LayoutGenerator[units_pb2.Length]:
+    """A layout generator of `cells`, with X2 laid out by `second`."""
+
+    def cells_layout(p: units_pb2.Length, layout: Layout) -> None:
+        x1 = layout.instance("X1", cell_layout)
+        x2 = layout.instance("X2", second)
+        x2.movex(x1.xmax - x2.xmin + 2.0)
+        layout.pin(x1.ports["g"], "g")
+        layout.pin(x1.ports["d"], "d1")
+        layout.pin(x2.ports["d"], "d2")
+        layout.pin(x1.ports["s"], "s")
+
+    return layout(schematic=cells)(cells_layout)
 
 
 class LayoutTest(unittest.TestCase):
@@ -199,6 +258,70 @@ class LayoutTest(unittest.TestCase):
         self.assertEqual(
             sorted(label.text for label in component.labels), ["d", "g", "s"]
         )
+
+
+class HierarchyTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.pdk = pdk_lib.load("gf180mcuD")
+
+    def test_blocks_are_references_to_their_cells(self) -> None:
+        component = _cells_layout()(units.um(2), self.pdk)
+        self.assertEqual(component.name, cells(units.um(2), self.pdk).name)
+        references = component._cell.references
+        self.assertEqual(
+            sorted(reference.cell.name for reference in references),
+            sorted(cell(units.um(w), self.pdk).name for w in (1, 2)),
+        )
+        # The blocks' cells are flat, and their pins are their ports.
+        for reference in references:
+            self.assertEqual(reference.cell.references, [])
+        x1 = cell_layout(units.um(1), self.pdk)
+        self.assertEqual(sorted(x1.ports), ["d", "g", "s", "s_2"])
+        self.assertEqual(sorted(component.ports), ["d1", "d2", "g", "s"])
+
+    def test_a_module_has_one_cell(self) -> None:
+        # Parameters that differ only in how they are written make the same
+        # module, so both instances refer to one cell.
+        component = _cells_layout()(units_pb2.Length(nm=1000), self.pdk)
+        first, second = component._cell.references
+        self.assertIs(first.cell, second.cell)
+
+    def test_a_module_has_one_layout(self) -> None:
+        with self.assertRaisesRegex(LayoutError, "two different layouts"):
+            _cells_layout(other_cell_layout)(units.um(1), self.pdk)
+
+    def test_block_needs_its_layout_generator(self) -> None:
+        @layout(schematic=nfet)
+        def nfet_layout(params: NoParameters, layout: Layout) -> None:
+            raise AssertionError("not called")
+
+        def build(p: units_pb2.Length, layout: Layout) -> None:
+            layout.instance("X1", nfet_layout)
+
+        with self.assertRaisesRegex(
+            LayoutError, "X1 is made by cell, but nfet_layout lays out nfet"
+        ):
+            layout(schematic=cells)(build)(units.um(3), self.pdk)
+
+    def test_every_instance_is_placed_once(self) -> None:
+        schematic = cells(units.um(4), self.pdk)
+        partial = Layout(schematic, self.pdk)
+        partial.instance("X1", cell_layout)
+        with self.assertRaisesRegex(LayoutError, "X1 is placed more than once"):
+            partial.instance("X1", cell_layout)
+        for net in ("g", "d1", "d2", "s"):
+            partial._pins[net] = 1
+        with self.assertRaisesRegex(LayoutError, "instance X2 is not placed"):
+            partial.finish()
+
+    def test_instances_are_blocks_made_by_generators(self) -> None:
+        with self.assertRaisesRegex(LayoutError, "has no instance 'M1'"):
+            Layout(_nfet_block(self.pdk), self.pdk).instance("M1", cell_layout)
+        netlist = Netlist()
+        netlist.add("X1", _nfet_block(self.pdk), d="d", g="g", s="s")
+        handmade = netlist.build("handmade", [inout("d"), inp("g"), ground("s")])
+        with self.assertRaisesRegex(LayoutError, "not made by a schematic generator"):
+            Layout(handmade, self.pdk).instance("X1", cell_layout)
 
 
 if __name__ == "__main__":

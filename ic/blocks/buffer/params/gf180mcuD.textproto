@@ -1,0 +1,6 @@
+# proto-file: ic/blocks/buffer/buffer.proto
+# proto-message: ic.blocks.buffer.BufferParams
+
+# The inverter block's own sizes, then three times as wide.
+first { wn { um: 1.0 } wp { um: 2.5 } l { um: 0.28 } }
+second { wn { um: 3.0 } wp { um: 7.5 } l { um: 0.28 } }

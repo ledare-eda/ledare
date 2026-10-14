@@ -46,6 +46,7 @@ py_test(
     deps = [
         ":parts",
         ":schematic",
+        "//ic/ledare:parameters_py_pb2",
         "//ic/ledare:units",
         "//ic/ledare:units_py_pb2",
         "//ic/ledare/circuit",

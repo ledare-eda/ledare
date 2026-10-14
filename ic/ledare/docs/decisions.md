@@ -64,6 +64,15 @@ package of modules referenced by name, ports in order, connections by port
 name. But its devices are untyped key-value parameters with string
 expressions. We keep the structure and type the devices.
 
+**A block's parameters contain the parameters of the blocks inside it.** A
+parameter message has fields of the inner blocks' parameter types (a buffer's
+`first` and `second` are `InverterParams`), or the generator computes them.
+One parameter file then sizes the whole tree, required fields are checked at
+every depth (also for computed parameters, when a generator is called), and
+an optimizer sees every size. *Rejected:* pointing at the inner block's own
+parameter files (file I/O in block code, and the inner block could only be
+used at its own sizes).
+
 **Fully elaborated circuits.** No parameters or expressions in the circuit;
 generators do the computation. This keeps hashing exact, netlisting trivial and
 LVS straightforward. Sweeps and Monte Carlo belong to simulation requests.
@@ -119,6 +128,13 @@ manufacturable modules, including through instances.
 **Post-layout netlists stay as SPICE files.** A module can refer to an external
 SPICE subcircuit, so pre- and post-layout spec runs differ only in which module
 the testbench instantiates.
+
+**Module names start with a letter.** A module's name is its generator's
+name and a hash, and also the name of its layout's cell. Magic keeps a cell
+named `_chain_<hash>`, but its netlists call it `x_chain_<hash>`, for LVS and
+extraction alike, so LVS fails and the extracted netlist doesn't fit the
+schematic. Validation rejects such modules wherever they are made, layout or
+not. (Other names, such as capitalised ones, Magic keeps.)
 
 **Source locations are excluded from the content hash.** Editing whitespace in
 a drawing shouldn't invalidate cached simulations.
@@ -286,10 +302,68 @@ next to only one row each, and the rows' facing wires are those of opposite
 sides of the circuit: the StrongARM's two outputs differed by 0.3 fF to
 ground. A ring per row shields every row the same way.
 
-**Layouts are flat and named after the schematic's module.** The GDS top cell
-and the LVS reference subcircuit then have the same name, `inverter_<hash>`,
-and a layout can't be checked against the wrong schematic. (Hierarchical
-layout comes with blocks that instantiate blocks.)
+**A layout is a cell per module: flat, except for the blocks it
+instantiates.** A layout is one cell named after its schematic module,
+`inverter_<hash>`, which is also the name of the LVS reference subcircuit, so
+a layout can't be checked against the wrong schematic. Everything a layout
+generator draws, including glayout's own subcells, is flattened into it; the
+blocks it places with `Layout.instance` stay references to their cells. The
+GDS hierarchy is then the circuit's: netgen pairs each cell with the
+subcircuit of the same name and compares it on its own, then the cells above
+it with it as a black box, so an error is reported in the block it is in, and
+a block used many times is drawn once. Magic's DRC (`drc listall`) lists the
+errors inside subcells too. Tests check on both PDKs that LVS of two
+instances of a cell matches, and fails for a wrong connection between them,
+and that DRC finds an error inside a cell that is used twice. *Rejected:* flattening everything (LVS errors would no longer
+say which block they are in, and an array's cell would be repeated); keeping
+glayout's hierarchy (its cells aren't modules, so their names don't pair them
+with subcircuits).
+
+**Blocks' layouts are made from the parameters their schematic was made
+from.** A block remembers the generator and parameters that made it
+(`Block.origin`, not part of the circuit and its hash) and the blocks placed
+in it (`Block.instance`). `Layout.instance("X1", inverter_layout)` makes X1's
+layout with those parameters, after checking that `inverter_layout` lays out
+the generator that made X1, so the sizes of the blocks inside a block are
+written once, in the schematic, as the sizes of devices are. The layout
+generator is passed explicitly, so a block can have more than one, and the
+dependency is in the code. *Rejected:* passing the parameters to
+`Layout.instance` again (written twice, and computed parameters computed
+twice); a registry from schematic to layout generators (filled by importing,
+and one layout per block).
+
+**A block's layout is made in the process that needs it, not read from its
+GDS.** The parent may use a block with other sizes than the block's own
+parameter files, and block code doesn't read files. Layout generators are
+cached like schematic generators, so a cell is made once per process.
+*Rejected:* depending on the child's `name_<pdk>_gds` target (only for its own
+parameters, and file I/O in block code).
+
+**A module has one layout.** A GDS has one cell per name, so two different
+cells of one module can't both be in it; and gdsfactory, by default, writes
+one of them in place of the other with only a warning. When two layouts of
+one module meet, their shapes are compared: equal ones (from parameters that
+are written differently but make the same circuit, such as `um: 0.84` and
+`nm: 840`) are one cell, and different ones are an error. So a layout may
+depend only on its block's circuit. *Rejected:* naming cells after their
+layout as well (they would no longer pair with subcircuits by name).
+
+**Pins are the ports of a block's cell.** `Layout.pin` marks a port for LVS
+and makes it a port of the finished cell, named after the net (`vss`,
+`vss_2`, ...), so a parent routes to `first.ports["y"]` without knowing how
+the block is drawn inside. A port of a block must be reachable from outside
+it; nothing checks that yet, but DRC and LVS fail if it isn't.
+
+**Post-layout netlists of hierarchical layouts are extracted flat.** The
+cells are flattened (`eda._flat`) before extraction with resistance, so that
+`parasitics.spread` sees one cell, and the capacitance and resistance of a
+wire don't depend on which cell it is in. Only the top cell's labels are
+kept: the subcells' pins are labelled with their own nets' names, which
+would join nets of the same name in different blocks (Magic then makes pins
+`a_uq0`, ...). A test checks that a hierarchical layout extracted flat has
+the capacitance that Magic extracts hierarchically without resistance.
+*Rejected:* extracting with resistance hierarchically (`spread` would have to
+combine the cells' files, as ext2spice does).
 
 **Pins are pin-layer squares with labels, inside the metal.** Magic only makes
 ports from labels on pin shapes (SKY130's `met1.pin`, GF180MCU's `metal2.label`
@@ -453,6 +527,13 @@ modules with the same subcircuit name.
   StrongARM's wiring adds 8 to 10 fF to each of its outputs and internal
   nodes and makes its decisions twice as slow as its transistors alone would.
 * **Optimizer and gm/Id characterization.**
+
+* **More for blocks of blocks.** Running an inner block's spec at the sizes a
+  parent gives it (its limits often assume its own load, so a parent would
+  opt in per test); simulating a parent with some blocks' extracted netlists
+  in place of their schematics (`Block.instance` and `ExternalSpice` modules
+  allow it); extracting large hierarchies cell by cell; placement helpers for
+  arrays; options for a block's layout that don't change its circuit.
 
 ## Open questions
 
