@@ -1,4 +1,4 @@
-# numpy 2 breaks gdsfactory 7.7, which glayout pins; see requirements_overrides.txt.
+# Kept at 1.26 until moving the benches to numpy 2 is checked on its own.
 numpy==1.26.4
 scipy==1.16.1
 ty==0.0.84
@@ -6,5 +6,8 @@ ty==0.0.84
 # Python protos: 6.33.x for 33.x. Update both together.
 protobuf==6.33.4
 
-# Layout generation. See requirements_overrides.txt for its dependencies.
-glayout==0.2.0
+# Writing and reading GDS files (ic/ledare/layout/gds.py, eda.py).
+gdstk==0.9.62
+# Rendering layouts (ic/ledare/layout/render.py). The same version as the
+# KLayout that runs DRC decks (MODULE.bazel).
+klayout==0.30.12
