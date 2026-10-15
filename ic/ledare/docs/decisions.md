@@ -829,6 +829,69 @@ tap row needs a PMOS row in its well (a well of taps alone is too narrow).
 Dualgate, SKY130's hvi) and their own rules; they can be added to
 `LayoutRules` when a block needs them.
 
+**The rows engine is a package with a module per stage.**
+`ic/ledare/layout/rows` lays a picture out in stages that pass plain data
+on: `picture` (its lines), `mirroring` (devices' and nets' images, and the
+segments of nets the router routes), `planning` (the rows bottom up, the
+nets without an image, and the ways to turn the rows), `building` (each
+row's shapes in its own coordinates), `routing` (for one way of turning
+the rows, where straps go, the columns' x and each channel's tracks),
+`stacking` (the rows' y, implants and wells) and `wiring` (the routing's
+shapes once the rows are placed); `drawing` runs them. It was one module
+of 1700 lines, grown by special cases whose conventions were only
+implicit; now each module's docstring says what it relies on and
+guarantees (coordinates, channels' numbering, what a segment's part means,
+what the mirror map promises the router, what stacking assumes of a row's
+shapes), so that a change to one stage needs only that module and what it
+names. The boundaries follow the data, and each module imports only those
+of earlier stages: the routing's dimensions are a module of their own
+(`dimensions`, whose `Dimensions` are named as `mos.Dimensions` are), as
+drawing a mirrored row needs how far its straps keep from the axis;
+`wiring` is apart from `routing`, which has no y and is tried for up to
+256 ways of turning the rows, while wiring draws once, after stacking; the
+channels' tracks (`channels`) and the crossings of mirrored nets
+(`crossing`, the most intricate geometry, with its own decision above) are
+modules of their own; the nets without an image are found from the
+planned rows, in `planning`, which leaves `mirroring` needing only the
+picture; whether a row is in a well is `planning`'s, as the plan's well
+check, the tap checks and stacking all need it; the tap checks (`taps`)
+are a module of their own, as they check the rows drawn, before routing
+and again once placed, against the PDK's latch-up distance, which isn't
+planning; and `__init__` holds only the documentation and the public API
+(`draw`, `parse`, `images`, `Line`, `Rows`, `RowsError`). Names used
+across modules have no underscore; tests may use the modules. It is a
+Bazel package of its own, `//ic/ledare/layout/rows`, so that it has its
+own targets and tests, and its dependencies are explicit: it draws with
+the layout package's `cells` (cells, geometry, the PDK's rules,
+primitives and `mos`'s rows of transistors and taps), which don't depend
+on it, and `layout`, and the tests that use the engine itself, depend on
+it. Each module's tests are beside it, in `<module>_test`, with the
+fixtures they share (PDKs, schematics, pictures, and the stages up to
+routing run as `draw` runs them) in the test-only `testing`; `rows_test`
+tests `draw` end to end. It draws exactly what the module did: every
+block's layout, and every picture that the layout tests draw (`rows_test`,
+`rows_check_test`, `layout_test`, `hierarchy_test` and `check_test`),
+drawn on both PDKs before and after, gave the same shapes, pins,
+descriptions and errors, and the blocks the same GDS.
+*Rejected:* one module (to change one stage meant reading the rest to find
+what it relied on); the package's modules in the layout package's `cells`
+library, as `rows.py` was (what the engine needs would be hidden among what
+the cells need, and its tests would be the layout package's); the tests of
+every stage in one `rows_test`, as they were (a stage's tests would be
+apart from its module, among a thousand lines of others'); flat
+`rows_*.py` modules beside `layout.py` and `mos.py` (nothing would set the
+engine's internals apart from the layout package's modules, or say what the
+engine's public API is); a class per stage (the stages are functions of
+plain data, and objects would add state to follow without hiding any);
+running the stages in `__init__` (the functions it imports would be
+attributes of the package, and one named as its module, such as
+`dimensions`, would hide the module); routing and wiring in one module, as
+they were in the old one (the plan that is retried and the drawing that
+isn't would be mixed); the crossing's geometry with the mirror maps (it
+needs the routing's dimensions and the channel's tracks, which the maps
+don't); the tap checks in `planning` (it would need the PDK's rules and the
+drawn rows for them alone).
+
 **A layout is a cell per module: flat, except for the blocks it
 instantiates.** A layout is one cell named after its schematic module,
 `inverter_<hash>`, which is also the name of the LVS reference subcircuit, so

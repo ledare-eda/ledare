@@ -13,6 +13,7 @@ py_library(
         ":cells",
         "//ic/ledare/circuit",
         "//ic/ledare/circuit:circuit_py_pb2",
+        "//ic/ledare/layout/rows",
         "//ic/ledare/pdk",
         "//ic/ledare/schematic",
         "//tools/python:protobuf",
@@ -29,8 +30,11 @@ py_proto_library(
     deps = [":cell_proto"],
 )
 
-# Cells, and the primitives, rows, resistors and capacitors that draw them
-# from a PDK's rules.
+# Cells, and the primitives, rows of transistors and of taps (mos), resistors
+# and capacitors that draw them from a PDK's rules. The rows engine, which
+# lays out a picture of rows with these, is a package of its own,
+# //ic/ledare/layout/rows, which depends on this library and not the other
+# way round.
 py_library(
     name = "cells",
     srcs = [
@@ -40,7 +44,6 @@ py_library(
         "mos.py",
         "passives.py",
         "primitives.py",
-        "rows.py",
         "tech.py",
     ],
     deps = [
@@ -105,20 +108,6 @@ py_test(
         "//ic/ledare/pdk:pdk_py_pb2",
         "//ic/ledare/pdk:sky130A_descriptor",
         "//tools/python:protobuf",
-    ],
-)
-
-py_test(
-    name = "rows_test",
-    size = "small",
-    srcs = ["rows_test.py"],
-    deps = [
-        ":cells",
-        "//ic/ledare/circuit:circuit_py_pb2",
-        "//ic/ledare/pdk",
-        "//ic/ledare/pdk:gf180mcuD_descriptor",
-        "//ic/ledare/pdk:sky130A_descriptor",
-        "//ic/ledare/schematic",
     ],
 )
 
@@ -354,6 +343,7 @@ py_test(
         "//ic/ledare:parameters_py_pb2",
         "//ic/ledare:units",
         "//ic/ledare:units_py_pb2",
+        "//ic/ledare/layout/rows",
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:gf180mcuD_descriptor",
         "//ic/ledare/pdk:sky130A_descriptor",
@@ -393,6 +383,7 @@ py_test(
             "//ic/ledare:units",
             "//ic/ledare:units_py_pb2",
             "//ic/ledare/circuit:circuit_py_pb2",
+            "//ic/ledare/layout/rows",
             "//ic/ledare/pdk",
             "//ic/ledare/pdk:" + pdk,
             "//ic/ledare/pdk:pdk_py_pb2",

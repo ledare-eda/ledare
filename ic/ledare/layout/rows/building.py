@@ -1,0 +1,166 @@
+"""The transistor rows' shapes: each row drawn by `mos` in its own
+coordinates, centred on x = 0 with its sources and drains up
+(`build_mos`), then turned over for sources and drains down (`turned`)
+and moved into place (`shifted`).
+
+A row that isn't mirrored is centred on the middle of its diffusion,
+rounded down to the grid. A symmetric row is drawn half by half, each from
+its own transistors and ending at x = 0, the axis, and the right half is
+mirrored (x to -x): the halves' shapes are mirror images, with each half's
+own nets, where they share diffusion alike, which they may not where nets
+have no image. Where the halves' diffusion doesn't meet at the axis, their
+straps nearest it keep `Dimensions.axis` from it, so that mirror images'
+tracks can share an index.
+
+A row's terminals (`mos.Terminal`) are where its straps end at its edges,
+on the side of its sources and drains ("sd") or of its gates; turned and
+moved with the row, they are where routing goes on from.
+"""
+
+from __future__ import annotations
+
+from collections import defaultdict
+from collections.abc import Sequence
+
+from ic.ledare.layout import mos
+from ic.ledare.layout.cell import Shape
+from ic.ledare.layout.geometry import Rect
+from ic.ledare.layout.rows.dimensions import dimensions
+from ic.ledare.layout.rows.planning import MosRow
+from ic.ledare.layout.tech import Tech
+
+
+def _mirrored(shapes: list[Shape]) -> list[Shape]:
+    out = []
+    for shape in shapes:
+        r = shape.rect
+        out.append(Shape(shape.layer, Rect(-r.x1, r.y0, -r.x0, r.y1), shape.net))
+    return out
+
+
+def _unique(shapes: list[Shape]) -> list[Shape]:
+    seen: set[Shape] = set()
+    out = []
+    for shape in shapes:
+        if shape not in seen:
+            seen.add(shape)
+            out.append(shape)
+    return out
+
+
+def build_mos(tech: Tech, row: MosRow) -> mos.Row:
+    """A transistor row, centred on x = 0, sources and drains up."""
+    if not row.symmetric:
+        built = mos.mos_row(tech, row.groups)
+        shift = -tech.snap_down((built.active.x0 + built.active.x1) // 2)
+        return shifted(built, shift)
+    # Each half from its own devices, the right one mirrored: the halves'
+    # shapes are mirror images, with each half's own nets, where they share
+    # diffusion alike (they may not where nets have no image). Across the
+    # axis, the diffusion is shared if both halves end on one net, and the
+    # heads are joined if both end on one gate net with as many groups on
+    # their last head: a joined head is symmetric about the axis, so one
+    # longer on one side would reach over the other side's other gates.
+    last, image_last = row.groups[-1], row.images[-1]
+    axis = (
+        "shared"
+        if last.regions[-1] == image_last.regions[-1] and last.width == image_last.width
+        else "gap"
+    )
+    join = last.mosfet.g == image_last.mosfet.g and (
+        _head_run(row.groups) == _head_run(row.images)
+    )
+    clearance = dimensions(tech).axis
+    halves = []
+    for groups in (row.groups, row.images):
+        half = mos.mos_row(tech, groups, axis=axis, join=join, clearance=clearance)
+        halves.append(shifted(half, -half.end))
+    left, right = halves
+    shapes = _unique(left.shapes + _mirrored(right.shapes))
+    # Each half's nitride poly cut keeps apart from its own mirror image
+    # (npc.2); where the halves differ, they may be too close to each other.
+    cuts = [s.rect for s in shapes if s.layer == "npc"]
+    if (
+        len(cuts) == 2
+        and not cuts[0].touches(cuts[1])
+        and cuts[0].distance(cuts[1]) < tech.space("npc")
+    ):
+        shapes = [s for s in shapes if s.layer != "npc"]
+        shapes.append(Shape("npc", Rect.bounding(cuts)))
+    terminals = list(left.terminals)
+    for t in right.terminals:
+        r = t.strap
+        mirrored = mos.Terminal(t.net, t.side, Rect(-r.x1, r.y0, -r.x0, r.y1))
+        if mirrored not in terminals:
+            terminals.append(mirrored)
+    fingers: dict[str, int] = defaultdict(int)
+    for half in halves:
+        for device, count in half.fingers.items():
+            fingers[device] += count
+    active = Rect(
+        min(left.active.x0, -right.active.x1),
+        left.active.y0,
+        max(left.active.x1, -right.active.x0),
+        left.active.y1,
+    )
+    return mos.Row(
+        shapes=shapes,
+        terminals=terminals,
+        bottom=min(left.bottom, right.bottom),
+        top=max(left.top, right.top),
+        active=active,
+        kind=left.kind,
+        fingers=dict(fingers),
+    )
+
+
+def _head_run(groups: Sequence[mos.Group]) -> int:
+    """How many groups at the end of a row share the last one's head: as
+    `mos.mos_row` joins them, neighbours that share diffusion and a gate
+    net."""
+    count = 1
+    while count < len(groups):
+        a, b = groups[-count - 1], groups[-count]
+        if not (
+            a.regions[-1] == b.regions[0]
+            and a.width == b.width
+            and a.mosfet.g == b.mosfet.g
+        ):
+            break
+        count += 1
+    return count
+
+
+def shifted(row: mos.Row, dx: int, dy: int = 0) -> mos.Row:
+    return mos.Row(
+        shapes=[Shape(s.layer, s.rect.moved(dx, dy), s.net) for s in row.shapes],
+        terminals=[
+            mos.Terminal(t.net, t.side, t.strap.moved(dx, dy)) for t in row.terminals
+        ],
+        bottom=row.bottom + dy,
+        top=row.top + dy,
+        active=row.active.moved(dx, dy),
+        kind=row.kind,
+        net=row.net,
+        rail=row.rail.moved(dx, dy) if row.rail else None,
+        fingers=row.fingers,
+    )
+
+
+def turned(row: mos.Row) -> mos.Row:
+    """`row` turned over (y to -y): sources and drains down."""
+
+    def flip(r: Rect) -> Rect:
+        return Rect(r.x0, -r.y1, r.x1, -r.y0)
+
+    return mos.Row(
+        shapes=[Shape(s.layer, flip(s.rect), s.net) for s in row.shapes],
+        terminals=[mos.Terminal(t.net, t.side, flip(t.strap)) for t in row.terminals],
+        bottom=-row.top,
+        top=-row.bottom,
+        active=flip(row.active),
+        kind=row.kind,
+        net=row.net,
+        rail=flip(row.rail) if row.rail else None,
+        fingers=row.fingers,
+    )
