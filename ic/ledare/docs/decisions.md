@@ -194,6 +194,33 @@ an axis isn't checked: a common centroid row (`M1 M2 M2 M1`) is symmetric
 another way. *Rejected:* filling in the right half of the picture from the
 pairs (the picture is a drawing of the layout, to be read).
 
+**The picture's pairs are completed into a symmetry.** The picture draws only
+transistors, so a symmetry often needs more pairs than it shows: a
+differential pair's load resistors, capacitors or blocks are drawn elsewhere.
+Tried with only the picture's pairs, and every other part its own mirror
+image, a resistor-loaded pair was no symmetry, so its missing declaration
+went unnoticed. `symmetry.complete` searches for a symmetry that has one of
+the picture's undeclared pairs (each in turn) and the declared ones. The
+picture's other pairs may be pairs or their own mirror images (a current
+mirror's, mirrored only to match it, doesn't hide a symmetric pair beside
+it); every other device it draws, on the axis or in a row without one, is
+its own mirror image; and a part drawn elsewhere may be its own mirror image
+or that of another of its kind and size. Each step gives a mirror image to
+the part with the fewest left, by the nets' mirror images so far, trying
+each in turn, and which way round its ends are; a part with one left gets
+it without a guess. `mirror` checks declared pairs with the same search, so
+a part on the axis that joins the two sides, such as an equalising switch,
+no longer depends on its name for which way round its ends are taken. The
+error names the pairs to declare, also those drawn elsewhere. It adds an
+error only where a complete symmetry exists that has a pair the designer
+drew mirrored; the search gives up after 1000 tries, and then says nothing
+(162 parts take 0.1 s). *Rejected:* finding every symmetry of a schematic
+without a picture (a circuit has many that nobody draws as mirror images:
+interchangeable bias branches, identical buffers); asking only about the
+picture's pairs (above); pairing parts one after another in name order,
+guessing which way round each one's ends are (it missed symmetries that a
+later part decided).
+
 **Source locations are excluded from the content hash.** Editing whitespace in
 a drawing shouldn't invalidate cached simulations.
 

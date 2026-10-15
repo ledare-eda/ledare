@@ -100,7 +100,9 @@ def inverter(p: InverterParams, pdk: Pdk) -> dict[str, Part]:
   the same size), and after layout the mirror images of nets must have the
   same parasitics; see `ic/blocks/strongarm/strongarm.py`. A rows
   picture's axis (`M1 | M2`) must mirror the pairs, and the schematic must
-  declare the pairs of a picture that mirrors a symmetry of the circuit.
+  declare the pairs of a picture that mirrors a symmetry of the circuit,
+  including those of parts drawn elsewhere that the symmetry needs (the
+  error names them).
 * Nets that a drawing doesn't label are named after a device's terminal
   (`M1.d`). Label the ones benches probe or that you will read about in
   reports.
