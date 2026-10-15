@@ -5,6 +5,8 @@ that drawn rows connect as their nets say."""
 from __future__ import annotations
 
 import unittest
+from collections import defaultdict
+from collections.abc import Collection
 
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout import connectivity, mos, rows
@@ -99,6 +101,51 @@ def _mirrored(shape: Shape, image: dict[str, str]) -> Shape:
     return Shape(
         shape.layer, Rect(-r.x1, r.y0, -r.x0, r.y1), image.get(shape.net, shape.net)
     )
+
+
+def _split(shapes: list[Shape], x: int) -> tuple[set[Shape], set[Shape]]:
+    """The parts of `shapes` at least `x` from the axis, and those nearer."""
+    outside: set[Shape] = set()
+    inside: set[Shape] = set()
+    for s in shapes:
+        r = s.rect
+        if r.x0 < -x:
+            outside.add(Shape(s.layer, Rect(r.x0, r.y0, min(r.x1, -x), r.y1), s.net))
+        if r.x1 > x:
+            outside.add(Shape(s.layer, Rect(max(r.x0, x), r.y0, r.x1, r.y1), s.net))
+        if r.x0 < x and r.x1 > -x:
+            inside.add(
+                Shape(s.layer, Rect(max(r.x0, -x), r.y0, min(r.x1, x), r.y1), s.net)
+            )
+    return outside, inside
+
+
+def _along(shapes: Collection[Shape], y: int) -> dict[str, list[tuple[int, int]]]:
+    """The spans of x that each net's `shapes` cover along y, from the
+    left."""
+    spans: dict[str, list[tuple[int, int]]] = defaultdict(list)
+    for s in sorted(shapes, key=lambda s: s.rect.x0):
+        r = s.rect
+        if not r.y0 < y < r.y1:
+            continue
+        net = spans[s.net]
+        if net and r.x0 <= net[-1][1]:
+            net[-1] = (net[-1][0], max(net[-1][1], r.x1))
+        else:
+            net.append((r.x0, r.x1))
+    return dict(spans)
+
+
+# A cross-coupled quad: M1 and M2 a differential pair, each on both sides of
+# the axis, and M3 and M4 their loads.
+_QUAD = """
+    tap vdd
+    M3 | M4
+    M1 M2 | M1 M2
+    M2 M1 | M2 M1
+    M0 | M0
+    tap vss
+"""
 
 
 class ParseTest(unittest.TestCase):
@@ -480,45 +527,75 @@ class DrawTest(unittest.TestCase):
                     transistors,
                 )
 
-    def _symmetric_but_the_crossing(
-        self, drawn: rows.Rows, image: dict[str, str], a: str, b: str
+    def _symmetric_but_the_crossings(
+        self,
+        tech: Tech,
+        drawn: rows.Rows,
+        image: dict[str, str],
+        pairs: list[tuple[str, str]],
     ) -> None:
         """`drawn`'s shapes are mirror images, with nets mapped by `image`,
-        but where `a` and `b`, mirror images on both sides of the axis,
-        cross it above the rows; their sides' columns are mirror images."""
-        columns: dict[str, list[float]] = {}
+        but near the axis, where each of the `pairs` of nets, mirror images
+        on both sides of the axis, cross it above the rows, all on "m2".
+        There, the crossings turned half a turn about their middle, with
+        each pair's nets swapped, are their own image, and their lowest and
+        highest tracks, next to what is below and above them, are mirror
+        images."""
+        routing = rows._routing(tech)
+        # A crossing's nets change tracks `routing.jog` from the axis, and
+        # their tracks end clear of each other's steps; their columns are
+        # at least `routing.twist` from it.
+        near = routing.jog + routing.track // 2 + routing.track_space
         for line in drawn.description.splitlines():
-            if line.startswith("column "):
-                label, xs = line.removeprefix("column ").split(" at x = ")
-                columns[label] = [float(x) for x in xs[:-3].split(", ")]
-        for side, image_side in ((f"{a}(L)", f"{b}(R)"), (f"{a}(R)", f"{b}(L)")):
-            self.assertIn(side, columns)
-            self.assertEqual(columns[side], [-x for x in columns[image_side]])
-        # The rows and the routing between them are mirror images, up to
-        # the top of the top row's rail.
-        top = max(s.rect.y1 for s in drawn.shapes if s.layer == "m1")
-        below = {
-            Shape(s.layer, Rect(r.x0, r.y0, r.x1, min(r.y1, top)), s.net)
-            for s in drawn.shapes
-            for r in [s.rect]
-            if r.y0 < top
-        }
-        self.assertEqual({_mirrored(s, image) for s in below}, below)
-        # Above, the crossing: the two nets' tracks across the axis, their
-        # vias, and their columns reaching them.
-        shapes = set(drawn.shapes)
-        odd = [s for s in drawn.shapes if _mirrored(s, image) not in shapes]
+            label, _, xs = line.removeprefix("column ").partition(" at x = ")
+            if line.startswith("column ") and label.endswith(("(L)", "(R)")):
+                for x in xs.removesuffix(" um").split(", "):
+                    self.assertGreaterEqual(abs(float(x)), routing.twist / 1000)
+        outside, inside = _split(drawn.shapes, near)
+        self.assertEqual({_mirrored(s, image) for s in outside}, outside)
+        odd = inside - {_mirrored(s, image) for s in inside}
         self.assertTrue(odd)
+        nets = {net for pair in pairs for net in pair}
         for s in odd:
-            self.assertIn(s.net, (a, b))
-            self.assertIn(s.layer, ("m2", "via2", "m3"))
-            self.assertGreater(s.rect.y1 if s.layer == "m3" else s.rect.y0, top, s)
+            self.assertIn(s.net, nets)
+            self.assertEqual(s.layer, "m2")
+        low = min(s.rect.y0 for s in odd)
+        high = max(s.rect.y1 for s in odd)
+        crossings = {
+            s for s in inside if s.net in nets and s.rect.y1 > low and s.rect.y0 < high
+        }
+        self.assertEqual({s.layer for s in crossings}, {"m2"})
+        swap = {a: b for pair in pairs for a, b in (pair, pair[::-1])}
+        turned = {
+            Shape(
+                s.layer,
+                Rect(
+                    -s.rect.x1,
+                    low + high - s.rect.y1,
+                    -s.rect.x0,
+                    low + high - s.rect.y0,
+                ),
+                swap[s.net],
+            )
+            for s in crossings
+        }
+        self.assertEqual(turned, crossings)
+        for y in (low + routing.track // 2, high - routing.track // 2):
+            along = _along(crossings, y)
+            self.assertEqual(
+                {
+                    swap[net]: [(-x1, -x0) for x0, x1 in reversed(spans)]
+                    for net, spans in along.items()
+                },
+                along,
+            )
 
     def test_a_latch_is_symmetric_but_where_its_outputs_cross(self) -> None:
         """q and qb are mirror images, each on both sides of the axis: each
         side of each is routed apart, to a column on that side, and the
         columns are joined across the axis in a channel above the rows,
-        the only place where the shapes aren't mirror images."""
+        where q and qb cross on four tracks, the only place where the
+        shapes aren't mirror images."""
         for name in _PDKS:
             with self.subTest(name):
                 tech = Tech(pdk_lib.load(name))
@@ -534,8 +611,12 @@ class DrawTest(unittest.TestCase):
                 picture = "tap vdd\nM3 | M4\nM1 | M2\ntap vss"
                 ports = ["q", "qb", "vdd", "vss"]
                 drawn = self._draw(tech, picture, _devices(netlist), ports)
-                self._symmetric_but_the_crossing(
-                    drawn, {"q": "qb", "qb": "q"}, "q", "qb"
+                self.assertEqual(
+                    drawn.description.splitlines()[0],
+                    "    tracks: " + " | ".join(["q(X) qb(X)"] * 4),
+                )
+                self._symmetric_but_the_crossings(
+                    tech, drawn, {"q": "qb", "qb": "q"}, [("q", "qb")]
                 )
 
     def test_a_strongarm_is_symmetric_but_where_its_outputs_cross(self) -> None:
@@ -570,12 +651,15 @@ class DrawTest(unittest.TestCase):
                 )
                 ports = ["clk", "inp", "inn", "outp", "outn", "vdd", "vss"]
                 drawn = self._draw(tech, picture, _devices(netlist), ports)
-                self._symmetric_but_the_crossing(drawn, image, "outn", "outp")
+                self._symmetric_but_the_crossings(
+                    tech, drawn, image, [("outn", "outp")]
+                )
 
     def test_a_side_of_a_crossing_net_only_in_the_crossing_channel(self) -> None:
         """A cross-coupled pair in one row, with its outputs' transistors:
         q and qb are on both sides of the axis, and on one side only in
-        the channel above the row, where they cross."""
+        the channel above the row, where their straps rise to tracks below
+        those where they cross."""
         for name in _PDKS:
             with self.subTest(name):
                 tech = Tech(pdk_lib.load(name))
@@ -599,6 +683,96 @@ class DrawTest(unittest.TestCase):
                 drawn = self._draw(tech, picture, _devices(netlist), ["o1", "o2"])
                 for column in ("q(L)", "q(R)", "qb(L)", "qb(R)"):
                     self.assertIn(f"column {column} at", drawn.description)
+                tracks = drawn.description.splitlines()[0].split(" | ")
+                self.assertEqual(len(tracks), 6)
+                self.assertNotIn("(X)", tracks[4] + tracks[5])
+                image = {"q": "qb", "qb": "q", "o1": "o2", "o2": "o1"}
+                self._symmetric_but_the_crossings(tech, drawn, image, [("q", "qb")])
+
+    def test_pairs_cross_one_inside_the_other(self) -> None:
+        """A cross-coupled quad, whose gates and drains both cross the axis:
+        the two pairs cross above the rows, the drains' four tracks between
+        the gates', so that turning them all half a turn turns each pair's
+        crossing into itself."""
+        for name in _PDKS:
+            with self.subTest(name):
+                tech = Tech(pdk_lib.load(name))
+                core = tech.pdk.device_class("core")
+                l = core.min_length_nm
+                netlist = Netlist()
+                pair = core.nmos(w=2000, l=2 * l, fingers=2, multiplier=4)
+                for device, d, g in (("M1", "o1", "i1"), ("M2", "o2", "i2")):
+                    netlist.add(device, pair, d=d, g=g, s="t", b="vss")
+                for device, d in (("M3", "o1"), ("M4", "o2")):
+                    netlist.add(
+                        device, core.pmos(w=1000, l=l), d=d, g="b", s="vdd", b="vdd"
+                    )
+                tail = core.nmos(w=2000, l=l, fingers=2)
+                netlist.add("M0", tail, d="t", g="bias", s="vss", b="vss")
+                ports = ["i1", "i2", "o1", "o2", "b", "bias", "vdd", "vss"]
+                drawn = self._draw(tech, _QUAD, _devices(netlist), ports)
+                gates, drains = ["i1(X) i2(X)"] * 2, ["o1(X) o2(X)"] * 4
+                self.assertEqual(
+                    drawn.description.splitlines()[0],
+                    "    tracks: " + " | ".join(gates + drains + gates),
+                )
+                image = {"i1": "i2", "i2": "i1", "o1": "o2", "o2": "o1"}
+                pairs = [("i1", "i2"), ("o1", "o2")]
+                self._symmetric_but_the_crossings(tech, drawn, image, pairs)
+
+    def test_a_latch_below_its_resets(self) -> None:
+        """The latch's resets, a row of transistors, are on top: the clock's
+        track, which crosses the axis, is just below the tracks where q and
+        qb cross. The vias of straps that share one are mirror images too,
+        though their middle is off the grid on SKY130."""
+        for name in _PDKS:
+            with self.subTest(name):
+                tech = Tech(pdk_lib.load(name))
+                core = tech.pdk.device_class("core")
+                l = core.min_length_nm
+                netlist = Netlist()
+                for device, d, g in (("M1", "q", "qb"), ("M2", "qb", "q")):
+                    nmos = core.nmos(w=1000, l=l)
+                    netlist.add(device, nmos, d=d, g=g, s="vss", b="vss")
+                for device, d, g in (("M3", "q", "qb"), ("M4", "qb", "q")):
+                    pmos = core.pmos(w=2000, l=l)
+                    netlist.add(device, pmos, d=d, g=g, s="vdd", b="vdd")
+                for device, d in (("M7", "q"), ("M8", "qb")):
+                    pmos = core.pmos(w=1000, l=l)
+                    netlist.add(device, pmos, d=d, g="clk", s="vdd", b="vdd")
+                picture = "M7 | M8\nM3 | M4\ntap vdd\nM1 | M2\ntap vss"
+                ports = ["q", "qb", "clk", "vdd", "vss"]
+                drawn = self._draw(tech, picture, _devices(netlist), ports)
+                tracks = drawn.description.splitlines()[0].split(" | ")
+                self.assertEqual(tracks[4], "clk")
+                self._symmetric_but_the_crossings(
+                    tech, drawn, {"q": "qb", "qb": "q"}, [("q", "qb")]
+                )
+
+    def test_a_net_on_both_sides_whose_image_is_on_one(self) -> None:
+        """M3, centred but not mirrored, has net a at both ends, so a is on
+        both sides of the axis, but its image (M2's drain to M1's) is on the
+        right only: a's two sides are joined by a track of their own, and
+        its image crosses nothing, whichever name comes first."""
+        for name in _PDKS:
+            for a, b in (("a", "b"), ("b", "a")):
+                with self.subTest(name, a=a):
+                    tech = Tech(pdk_lib.load(name))
+                    core = tech.pdk.device_class("core")
+                    l = core.min_length_nm
+                    one, two = core.nmos(w=1000, l=l), core.nmos(w=2000, l=l, fingers=2)
+                    netlist = Netlist()
+                    netlist.add("M1", one, d=a, g="i1", s="t", b="vss")
+                    netlist.add("M2", one, d=b, g="i2", s="t", b="vss")
+                    netlist.add("M3", two, d="vss", g="r", s=a, b="vss")
+                    netlist.add("M0", two, d="t", g="bias", s="vss", b="vss")
+                    picture = "M3\nM1 | M2\nM0 | M0\ntap vss"
+                    drawn = self._draw(tech, picture, _devices(netlist), [a, b, "vss"])
+                    tracks = drawn.description.splitlines()[0]
+                    self.assertIn(f"{a}(X)", tracks)
+                    self.assertNotIn(f"{b}(X)", drawn.description)
+                    for column in (f"{a}(L)", f"{a}(R)"):
+                        self.assertIn(f"column {column} at", drawn.description)
 
     def test_heads_across_the_axis_when_the_halves_differ(self) -> None:
         """M9's gates are b, as are M8's but not M7's, so only the right

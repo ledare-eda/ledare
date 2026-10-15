@@ -25,21 +25,10 @@ ledare_block(
         "strongarm_spec.py",
     ],
     generator = "strongarm:strongarm",
-    known_asymmetries = {
-        # The latch's outputs cross once, on two tracks above the supply's
-        # tap: outp's is next to the vdd rail, outn's a track further out,
-        # with longer columns. outp has 0.05 fF (6 %, GF180MCU) and 0.15 fF
-        # (16 %, SKY130) more capacitance to vdd than outn, and outn 0.07 fF
-        # (12 %) and 0.14 fF (16 %) more to vss. A crossing that twists
-        # halfway, so that each output spends half of it on each track, would
-        # fix it.
-        "gf180mcuD": "the outputs' crossing is asymmetric",
-        "sky130A": "the outputs' crossing is asymmetric",
-    },
     known_postlayout_failures = {
-        # Post-layout, decisions are too slow for the 500 ps limit at 12 of
-        # the 20 conditions; at ss and -40 C with a common mode of half the
-        # supply, none completes within the 1 ns evaluation phase.
+        # Post-layout, decisions are too slow for the 500 ps limit at 14 of
+        # the 20 conditions; at ss and -40 C, none completes within the 1 ns
+        # evaluation phase.
         "sky130A": "decisions are too slow post-layout",
     },
     layout = "strongarm_layout:strongarm_layout",

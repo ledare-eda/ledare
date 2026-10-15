@@ -35,6 +35,15 @@ channel. A net in more than one place, and every port, gets a vertical
 "m3" column joining its tracks and rails; a port's column runs over the
 whole height of the cell and is its pin, so that a block placing this one
 can reach it from "m4" anywhere along it.
+
+In a symmetric layout, each net is routed as its mirror image is. A net
+with terminals on both sides of the axis whose image is another net (the
+outputs of a cross-coupled latch) is routed on each side apart, to a
+column on that side, and the two nets cross in the channel above the
+rows, on four "m2" tracks: one steps up from the lowest to the next just
+short of the axis and crosses it there, the other does the same turned
+half a turn, down from the highest. Each side's column meets the tracks
+its image's does, and the lowest and highest tracks are mirror images.
 """
 
 from __future__ import annotations
@@ -536,6 +545,14 @@ class _Routing:
     # How far from the axis a strap or column of a mirror pair must be, for
     # its track to keep clear of its image's on the same index.
     axis: int
+    # How far from the axis two nets that cross it change tracks (the
+    # middle of the step from one track to the next): far enough for the
+    # other net's track there to end as far the other side of the axis,
+    # clear of the step.
+    jog: int
+    # How far from the axis the columns of nets that cross it must be, for
+    # a track that ends short of the other net's step to reach them.
+    twist: int
 
 
 def _routing(tech: Tech) -> _Routing:
@@ -551,6 +568,7 @@ def _routing(tech: Tech) -> _Routing:
     column = _even(tech, max(tech.width("m3"), via2_m3.width, via3_m3.width))
     clearance = max(strap, via1_m1.width) + tech.space("m1")
     via1 = tech.cut("via1")
+    jog = track // 2 + tech.snap_up(-(-tech.space("m2") // 2))
     return _Routing(
         strap=strap,
         track=track,
@@ -567,6 +585,10 @@ def _routing(tech: Tech) -> _Routing:
         min_track=_even(tech, -(-tech.area("m2") // track)) if tech.area("m2") else 0,
         axis=tech.snap_up(
             max(via1_m2.width, via2_m2.width) // 2 + -(-tech.space("m2") // 2)
+        ),
+        jog=jog,
+        twist=tech.snap_up(
+            jog + track // 2 + tech.space("m2") + max(via1_m2.width, via2_m2.width) // 2
         ),
     )
 
@@ -596,6 +618,20 @@ class _Track:
 
 
 @dataclass
+class _Twist:
+    """Where two nets that are each other's mirror image cross the axis, on
+    four tracks (see `_twist`): `rising` steps up from track `lower` to
+    `lower + 1` just left of the axis and crosses it on the upper one, and
+    `falling` steps down from track `upper + 1` to `upper` just right of
+    it and crosses it on the lower one."""
+
+    rising: str
+    falling: str
+    lower: int
+    upper: int
+
+
+@dataclass
 class _Channel:
     """The tracks between two rows (or below the first, above the last)."""
 
@@ -603,6 +639,8 @@ class _Channel:
     count: int = 0
     # Set when placed: the y of track 0's centre.
     y0: int = 0
+    # In the channel above the rows: the crossings, above its other tracks.
+    twists: list[_Twist] = field(default_factory=list)
 
 
 def _assign_tracks(
@@ -912,11 +950,15 @@ def _routes(
     # In a symmetric layout, a net with terminals on both sides of the axis
     # whose mirror image is another net (the outputs of a cross-coupled
     # latch) is routed on each side separately, to a column on that side,
-    # and the two columns are joined once, in a channel of their own above
-    # the rows. Its tracks are then mirror images of its image's, except
-    # for that one crossing. A terminal on the axis is on neither side: the
-    # gates of a row that isn't mirrored but centred, such as a current
-    # mirror's whose diode is on one side, are reached from either.
+    # and the two columns are joined in the channel above the rows, where
+    # it crosses its image on four tracks (see `_twist`). Its shapes are
+    # then mirror images of its image's, except where the two cross the
+    # axis. One whose image is on one side only (the net's other terminals
+    # are in a row that isn't mirrored) has nothing to cross: a track of
+    # its own there joins its two columns. A terminal on the axis is on
+    # neither side: the gates of a row that isn't mirrored but centred, such
+    # as a current mirror's whose diode is on one side, are reached from
+    # either.
     symmetric = any(isinstance(r, _MosRow) and r.symmetric for r in rows)
     sides: dict[str, set[bool]] = defaultdict(set)
     for end in ends:
@@ -927,6 +969,7 @@ def _routes(
         for net, found in sides.items()
         if symmetric and len(found) == 2 and image.get(net, net) != net
     }
+    twisted = {net for net in split if image[net] in split}
     crossing = len(rows)
 
     def mate(s: _Seg) -> _Seg:
@@ -961,8 +1004,8 @@ def _routes(
     columns = _columns(
         tech, places, terminal_x, ports, mate, centred, routing, len(rows)
     )
-    # Tracks: each segment's span in each channel, including its column; and
-    # the crossings.
+    # Tracks: each segment's span in each channel, including its column;
+    # and the crossings of nets that have nothing to cross.
     half = max(routing.via1_m2.width, routing.via2_m2.width) // 2
     keep = routing.axis - half
     channels: dict[int, _Channel] = {}
@@ -971,7 +1014,7 @@ def _routes(
         for s, xs in list(lower[c].items()) + list(upper[c].items()):
             spans[s] += xs + columns.get(s, [])
         if c == crossing:
-            for net in split:
+            for net in split - twisted:
                 spans[(net, "X")] = columns[(net, "L")] + columns[(net, "R")]
         intervals: dict[_Seg, tuple[int, int]] = {}
         for s, xs in spans.items():
@@ -992,6 +1035,18 @@ def _routes(
                     x0, x1 = x0 - (x1 - edge), edge
             intervals[s] = (tech.snap_down(x0), tech.snap_up(x1))
         channels[c] = _assign_tracks(c, intervals, lower[c], upper[c], mate, routing)
+    # The crossings of mirror images, above the channel's other tracks, so
+    # that no strap rises past them. A pair's two outer tracks are as far
+    # below and above the middle of them all, as are its two inner ones, so
+    # that turning them all half a turn about it turns each pair's
+    # crossing into itself, and the pairs' couplings to one another are
+    # mirror images too.
+    above = channels[crossing]
+    pairs = [net for net in sorted(twisted) if net < image[net]]
+    for k, net in enumerate(pairs):
+        top = above.count + 4 * len(pairs) - 2 - 2 * k
+        above.twists.append(_Twist(net, image[net], above.count + 2 * k, top))
+    above.count += 4 * len(pairs)
     return _Routes(built, ends, split, columns, channels)
 
 
@@ -1048,16 +1103,18 @@ def _columns(
         preferred = tech.snap_down(median(terminal_x.get(s, [])))
         if other != s and other in wanted:
             # Mirror images: x and -x, on the side of the segment's
-            # terminals.
+            # terminals; a side of a net that crosses the axis clear of
+            # where the crossing's tracks change places.
             side = -1 if (s[1] == "L" or (s[1] != "R" and preferred <= 0)) else 1
+            least = routing.twist if s[1] else routing.axis
             x = _search(
                 lambda x: (
-                    x >= routing.axis
+                    x >= least
                     and 2 * x >= pitch
                     and free(side * x, low, high)
                     and free(-side * x, *extent(other))
                 ),
-                max(abs(preferred), routing.axis, -(-pitch // 2)),
+                max(abs(preferred), least, -(-pitch // 2)),
                 pitch,
             )
             result[s] = [side * x]
@@ -1271,7 +1328,11 @@ def _route(
         y = track_y[(channel, s)]
         net = s[0]
         for cluster in _clusters(sorted(straps, key=lambda r: r.cx), routing.landing):
-            x = tech.snap_down(sum(r.cx for r in cluster) // len(cluster))
+            # Their middle, rounded towards the axis, as its mirror image's
+            # is.
+            total = sum(r.cx for r in cluster)
+            x = tech.snap_down(abs(total) // len(cluster))
+            x = -x if total < 0 else x
             shapes.extend(
                 primitives.via(tech, "m1", "m2", x, y, net, landed=("m1", "m2"))
             )
@@ -1289,12 +1350,27 @@ def _route(
                         net,
                     )
                 )
+    # The crossings, and the y at which each side's column meets them.
+    crossings: dict[_Seg, list[int]] = defaultdict(list)
+    for channel in channels.values():
+        for twist in channel.twists:
+            drawn, meets = _twist(
+                twist,
+                channel.y0 + twist.lower * routing.pitch,
+                channel.y0 + twist.upper * routing.pitch,
+                columns,
+                routing,
+            )
+            shapes.extend(drawn)
+            for s, ys in meets.items():
+                crossings[s] += ys
     # Columns, with vias to their segment's tracks (and crossing) and to
     # their net's rails.
     for s, xs in columns.items():
         net, part = s
         ys = [y for (c, other), y in track_y.items() if other == s]
         ys += [y for (c, other), y in track_y.items() if part and other == (net, "X")]
+        ys += crossings.get(s, [])
         rail_points = [
             rail.cy
             for i, n in rails.items()
@@ -1327,6 +1403,85 @@ def _route(
                     )
                 )
     return shapes
+
+
+def _twist(
+    twist: _Twist,
+    lower_y: int,
+    upper_y: int,
+    columns: Mapping[_Seg, list[int]],
+    routing: _Routing,
+) -> tuple[list[Shape], dict[_Seg, list[int]]]:
+    """The shapes of `twist`, whose lower two tracks are at `lower_y` and a
+    pitch above, and its upper two at `upper_y` and a pitch above; and the
+    y at which each side's column meets them.
+
+    `rising` runs on the lowest track from its left column to just short
+    of the axis, steps up to the next track there, and runs on that one
+    across the axis to its right column. `falling` does the same turned
+    half a turn about the middle of the four tracks: from its right column
+    on the highest track, down to the one below it just right of the axis,
+    and across to its left column. Each also runs on the other's tracks
+    from its columns towards the axis, ending clear of the other's step,
+    so that each side's column meets the tracks its mirror image's does.
+    The two never meet, so it is all on "m2". Two nets that swap sides
+    can't be mirror images where they cross the axis, but here they cross
+    it only on the two middle tracks, and turned half a turn, those are
+    each other's image; the lowest and the highest tracks, next to what is
+    below and above the crossing, are mirror images."""
+    a, b = twist.rising, twist.falling
+    pitch, track = routing.pitch, routing.track
+    half = max(routing.via1_m2.width, routing.via2_m2.width) // 2
+    jog = routing.jog
+
+    def towards(net: str, x: int, end: int, y: int) -> Shape:
+        """A track from a column at x to `end`, nearer the axis, and long
+        enough for the least area of "m2"."""
+        if x < 0:
+            x0, x1 = min(x - half, end - routing.min_track), end
+        else:
+            x0, x1 = end, max(x + half, end + routing.min_track)
+        return Shape("m2", Rect(x0, y - track // 2, x1, y - track // 2 + track), net)
+
+    low, high = lower_y, lower_y + pitch
+    shapes = [
+        # `rising`: from its left column to its step, and up and across.
+        towards(a, columns[(a, "L")][0], -jog + track // 2, low),
+        Shape(
+            "m2",
+            Rect(
+                -jog - track // 2,
+                low - track // 2,
+                -jog + track // 2,
+                high - track // 2 + track,
+            ),
+            a,
+        ),
+        towards(a, columns[(a, "R")][0], -jog - track // 2, high),
+        # `falling`, from its columns: as far from the axis as `rising` on
+        # the lowest track, and clear of its step on the next.
+        towards(b, columns[(b, "R")][0], jog - track // 2, low),
+        towards(b, columns[(b, "L")][0], -jog - track // 2 - routing.track_space, high),
+    ]
+    # The upper two tracks: these shapes turned half a turn about the
+    # middle of the four, at half of `twice`, with the nets swapped.
+    twice = lower_y + upper_y + pitch
+    swap = {a: b, b: a}
+    shapes += [
+        Shape(
+            s.layer,
+            Rect(-s.rect.x1, twice - s.rect.y1, -s.rect.x0, twice - s.rect.y0),
+            swap[s.net],
+        )
+        for s in shapes
+    ]
+    meets = {
+        (a, "L"): [low, upper_y + pitch],
+        (a, "R"): [high, upper_y],
+        (b, "L"): [high, upper_y],
+        (b, "R"): [low, upper_y + pitch],
+    }
+    return shapes, meets
 
 
 def _clusters(straps: list[Rect], clearance: int) -> list[list[Rect]]:
@@ -1526,6 +1681,12 @@ def _describe(
         by_index: dict[int, list[str]] = defaultdict(list)
         for track in channel.tracks:
             by_index[track.index].append(_label(track.seg))
+        # A pair's two nets are on all four tracks of its crossings.
+        for twist in channel.twists:
+            for k in (twist.lower, twist.lower + 1, twist.upper, twist.upper + 1):
+                by_index[k] += [
+                    _label((net, "X")) for net in (twist.rising, twist.falling)
+                ]
         text = " | ".join(
             " ".join(sorted(by_index[k])) for k in reversed(range(channel.count))
         )

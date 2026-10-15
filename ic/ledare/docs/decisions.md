@@ -398,7 +398,9 @@ wires across its row, and its PDK rules disagree with the signoff decks
 (GF180MCU's top metal and MIM option); its routing joined ports named by
 strings, so mistakes only showed in DRC and LVS; and it pinned numpy 1.24
 and KLayout 0.29, with 56 more packages. On the StrongARM on GF180MCU, the
-new layouts decide in 0.75 ns post-layout where glayout's took 0.93 ns.
+first layout drawn with rows decided in 0.75 ns post-layout where glayout's
+took 0.93 ns (0.82 ns now that its outputs cross on four tracks, to have
+the same parasitics).
 *Rejected:* gdsfactory 9 or kfactory (global PDK state, a fast-moving API,
 and layouts that are objects, not data); BAG3 (YAML, per-PDK plugins,
 heavy); Layout21 and Substrate (Rust, without a Python API for block code);
@@ -597,21 +599,89 @@ the metal above); tracks on the bottom plates' metal alone (a unit's wire
 would cross the other nets' tracks).
 
 
-**Symmetric rows mirror nets, and nets that cross the axis cross once.** In
-a row with `|`, each half is drawn from its own transistors and the right
-one is mirrored, and each net is routed as its image is, so mirror images
-get the same parasitics: their tracks share an index, their columns are at
-x and -x. A net with terminals on both sides whose image is another net (a
-latch's cross-coupled outputs) is routed on each side separately, to a
-column on that side, and the two columns are joined in a channel of their
-own above the rows: two such nets must cross somewhere, and apart from nets
-with no image (below), that is the only asymmetric place. Straps and
-columns of mirror images keep far enough from the axis for their tracks to
-share an index, and so do tracks lengthened for the minimum area of `m2`.
-The first version routed each net across both halves; the
-StrongARM on GF180MCU then had a systematic offset of 8 mV at a common mode
-of 0.8 of the supply, and decided wrongly with 5 mV inputs; with this, it
-measures 0 (to within the measurement's ±1 mV) at 0.5 and 2 mV at 0.8.
+**Symmetric rows mirror nets, and nets that cross the axis cross above the
+rows.** In a row with `|`, each half is drawn from its own transistors and
+the right one is mirrored, and each net is routed as its image is, so
+mirror images get the same parasitics: their tracks share an index, their
+columns are at x and -x. A net with terminals on both sides whose image is
+another net (a latch's cross-coupled outputs) is routed on each side
+separately, to a column on that side, and the two columns are joined in
+the channel above the rows, where the two nets cross (see below): apart
+from nets with no image (below), that is the only place whose shapes aren't
+mirror images. (A net on both sides whose image is on one side only, its
+other terminals being in a row that isn't mirrored, has nothing to cross:
+one track joins its two columns.) Straps and columns of mirror images keep
+far enough from the axis for their tracks to share an index, and so do
+tracks lengthened for the minimum area of `m2`, and vias that straps
+share are at their middle rounded towards the axis. The first version
+routed each net across both halves; the StrongARM on GF180MCU then had a
+systematic offset of 8 mV at a common mode of 0.8 of the supply, and
+decided wrongly with 5 mV inputs; with this, it measured 0 (to within the
+measurement's ±1 mV) at 0.5 and 2 mV at 0.8, and with its outputs' crossing
+below, 0 at both.
+
+**Nets that cross the axis cross on four `m2` tracks, between two that are
+mirror images.** Two nets that swap sides can't be mirror images of each
+other where they cross the axis: the axis is its own image, so both would
+have to cross it at the same places on the same layers. Crossing once, on
+two tracks at different distances from the rail of the tap row below, gave
+the StrongARM's outputs up to 16 % different capacitances to vdd and to
+vss. So each pair crosses on four tracks of its own: one net runs on the
+lowest from its left column to just short of the axis, steps up to the
+second track there and runs on it across the axis to its right column; the
+other does the same turned half a turn, from its right column on the
+highest track, down to the third just right of the axis and across it to
+its left column. Each also runs on the other's tracks from its columns
+towards the axis, ending clear of the other's step, so that each side's
+column meets the tracks its mirror image's does. Neither passes the other
+(each crosses the axis on a track of its own), so it is all `m2`. The four
+tracks turned half a turn, with the nets swapped, are their own image, and
+the lowest and highest, next to whatever is below and above the crossing,
+are mirror images, apart by `m2`'s spacing at the axis; only the middle two
+and the steps aren't, and they are a track further from what is below and
+above. Columns of nets that cross keep 0.89 µm (GF180MCU) and 0.675 µm
+(SKY130) from the axis, for the tracks that end short of the other net's
+step to reach them. The outputs' capacitances then differ by at most 0.49
+(GF180MCU, to vss) and 0.36 (SKY130, to vdd) of the symmetry test's
+tolerance, and in `rows_check_test`'s cases (a latch, a latch below its
+resets, so that the clock's track is just below the crossing, a
+cross-coupled quad, and two quads sharing their loads, with three pairs
+crossing) by at most 0.65 (SKY130, between an input and vdd in the two
+quads). Several pairs nest: each pair's outer tracks are as far below and
+above the middle of them all as are its inner ones, so that turning them
+all half a turn turns each pair's crossing into itself, and the pairs'
+couplings to one another are mirror images too. The cost is the four
+tracks per pair: 1.0 fF (GF180MCU) and 0.7 fF (SKY130) more capacitance on
+each of the StrongARM's outputs, almost all of it between them, and
+decisions 7 to 10 % (GF180MCU) and 4 to 7 % (SKY130) slower post-layout,
+than with one crossing.
+*Rejected:* one crossing (above); a crossing on two tracks that twists at
+the axis, each net on the lower track on one side and on the upper one on
+the other, which leaves one net to pass under the other on `m1` between
+vias either side of the axis (`m1`, nearer the substrate, has twice the
+capacitance per area of `m2` on GF180MCU: the outputs differed by 0.11 fF
+to vss, 6.1 times the tolerance, whichever track the `m1` ran along, and
+by 0.09 fF, 4.3 times, on SKY130); two such crossings joined in parallel,
+the second the first turned half a turn with the nets swapped, so that
+each net passes under the other once (how they crossed at first: the
+StrongARM passed, but the lowest and highest tracks each had one net's
+`m2` across the axis, so that a net just below the crossing coupled more to
+one than to the other, 1.2 times the tolerance on SKY130 for the clock in
+the latch below its resets and for the loads' gates in the quads; it cost
+1.2 fF on SKY130's outputs, and decisions up to 14 % slower; and its
+variants were worse: the second crossing the first's mirror image rather
+than turned, 1.1 to 1.9 times the tolerance, or only near the axis, 0.65
+of the resistance's tolerance for as much capacitance); `m3` for one net's
+crossing (ports' columns run through the channel, such as the StrongARM's
+clock on the axis on GF180MCU and its inputs' 0.58 µm from it on SKY130);
+a spare track between the crossing and the tracks below it instead (it
+only weakens the coupling to what is below the crossing, for a track too);
+several pairs' crossings one above the other rather than nested (with the
+crossings that passed under, the pairs' couplings to each other differed
+by up to 0.83 of the tolerance); three tracks (both nets would cross the
+axis on the middle one); eight tracks per pair in a common-centroid order,
+which would cancel what is below and above to first order (what remains
+is already well within the tolerance).
 
 **Nets whose terminals mirror to more than one net are routed as they
 come.** A current-mirror load with the diode on one side, such as a
@@ -648,10 +718,15 @@ gives them).
 **A matrix of rows is checked with each PDK's signoff DRC and with LVS.**
 `rows_check_test_<pdk>` lays out pictures of rows (finger counts, widths
 and lengths from the minimum up, interdigitated and mirrored rows, taps on
-every side, a latch, the blocks' own pictures), via stacks and a chain of
+every side, latches, cross-coupled quads whose gates and drains cross the
+axis, the blocks' own pictures), via stacks and a chain of
 blocks, and runs DRC and LVS on each;
-writing it found eleven rules the first rows broke. On SKY130 it also
-checks the nitride poly cut's spacing, which Magic's deck doesn't. Where
+writing it found eleven rules the first rows broke. Cases with symmetric
+pairs are also extracted and compared with their mirror images, as blocks'
+symmetry tests do: the first crossing of nets over the axis that passed
+the StrongARM's test failed it in other pictures (see "Nets that cross the
+axis"). On SKY130 it also checks the nitride poly cut's spacing, which
+Magic's deck doesn't. Where
 the PDKs' rules can't be expressed in `LayoutRules`, rows are conservative:
 wells keep the spacing of wells on different nets (GF180MCU allows 0.6 µm
 for one net, 1.4 µm otherwise), NMOS rows' substrate taps must not be
@@ -1188,13 +1263,14 @@ plus 2 %. A test extracts a matched pair and finds no difference, and one
 with a 5 µm wire on one drain and finds it. The test runs for every block
 with a layout, also one that is known to fail post-layout, and passes
 trivially without symmetric pairs. Sweeps report it too, in column `sym`.
-The StrongARM drawn with rows fails it: its latch's outputs cross once, on
-two tracks at different distances from the vdd rail, which gives them up to
-16 % different capacitances to vdd and to vss (all else matches within
-0.011 fF and 0.17 %). `known_asymmetries` in `ledare_block` records that and
-tags the test manual, as `known_postlayout_failures` does the spec test,
-until a crossing that twists halfway, so that each output spends half of it
-on each track, fixes it.
+The StrongARM drawn with rows failed it at first: its latch's outputs
+crossed once, on two tracks at different distances from the vdd rail,
+which gave them up to 16 % different capacitances to vdd and to vss (all
+else matched within 0.011 fF and 0.17 %). With the outputs crossing on
+four tracks (see "Nets that cross the axis"), it passes, as do the
+pictures with crossings in `rows_check_test`. `known_asymmetries` in
+`ledare_block` records why a layout is known to fail the test, and tags it
+manual, as `known_postlayout_failures` does the spec test.
 *Rejected:* comparing each net's total resistance (the pair test did; it
 says nothing about where the resistance is); comparing the geometry (only
 parasitics say what the circuit sees, and the routing of nets that cross
@@ -1207,7 +1283,7 @@ the axis isn't symmetric); the resistance from the pin only
   and every channel between rows has a track per net in it. Tracks over the
   transistors, shared columns for supplies, and pins only where a parent
   needs them would make cells smaller; the StrongARM on SKY130 still decides
-  too slowly post-layout (0.61 ns at the typical corner and -40 °C, against
+  too slowly post-layout (0.65 ns at the typical corner and -40 °C, against
   0.5 ns).
 * **Optimizer and gm/Id characterization.**
 * **Names for the StrongARM's internal nodes.** Its drawing doesn't label

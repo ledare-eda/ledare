@@ -2,7 +2,7 @@
 # proto-message: ic.blocks.strongarm.StrongArmParams
 #
 # Post-layout times below are of the earlier, glayout-based layout, whose
-# wiring loaded the outputs more; the current layout decides in 0.75 ns.
+# wiring loaded the outputs more; the current layout decides in 0.82 ns.
 
 # A 4 um wide input pair gave a 3-sigma offset of 33.9 mV (spec: 30 mV);
 # twice the width reduces it by about the square root of 2. Multipliers rather
