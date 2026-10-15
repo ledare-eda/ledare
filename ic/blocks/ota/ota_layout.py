@@ -16,8 +16,10 @@ def ota_layout(p: OtaParams, layout: Layout) -> None:
     centred on the axis, the bias transistor's halves sharing their drain
     on it. The load's gates are x on both sides, so x and the output have
     no single mirror image, and the rows route them as they come: the
-    transistors are mirror images, but those nets' columns go where their
-    terminals are, the output's pin column beside inn's.
+    transistors are mirror images, and so are those nets' columns and
+    tracks, as twins, x's column over the whole height of the cell as the
+    output's pin is, so that the inputs have the same beside them on both
+    sides.
     """
     layout.rows(
         """

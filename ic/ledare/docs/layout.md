@@ -148,11 +148,20 @@ Limits, for now:
   mirror's gates when the diode is on one side (a five-transistor OTA's
   load, `M3 | M4`), has no image, and neither have the nets it would mirror
   to: those nets are routed as they come, and `describe()` lists them as
-  "not mirrored". The transistors are still mirror images where both
-  halves share diffusion alike, as a mirror load's do. Those nets' columns
-  go where their terminals are, so a port's pin column is on one side: the
-  OTA's `out` runs beside `inn`, which gives `inn` 7 % less capacitance to
-  vss than `inp` (see `known_asymmetries` in `ic/blocks/ota/BUILD.bazel`).
+  "not mirrored". The transistors are still mirror images where both halves
+  share diffusion alike, as a mirror load's do. So that the nets with images
+  still have the same around them on both sides, two such nets that the
+  picture mirrors only to each other (and to themselves) are twins, which
+  `describe()` names (the OTA's `x` and `out`): their columns are mirror
+  images, both as tall as either needs, or as the cell if one is a port, and
+  so are their tracks, each reaching as far as the other's image, and in a
+  channel where only one has terminals, the other has a track there from its
+  column. Where twins' tracks in a channel would overlap (each has a
+  terminal on the other's side), they are at different heights, and the nets
+  with images beside them may differ by about the symmetry test's tolerance.
+  The columns and tracks of other such nets (a net that would mirror to two
+  others, and those two) go where their terminals are, so a track of one may
+  run beside a mirrored net's on one side only.
 * `rows` draws one picture per cell, centred on x = 0.
 * A channel whose straps from above and below must cross each other's tracks
   both ways round, however the rows are turned, is an error; reorder the

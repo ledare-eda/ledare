@@ -1,6 +1,7 @@
 """Tests what `draw` does between the stages (`drawing`): the ports' check,
 the ways of turning the rows it tries, the tap rows across the cell, the
-channels between the rows, the pins and the description."""
+channels between the rows, the pins and the columns of ports' twins, and
+the description."""
 
 from __future__ import annotations
 
@@ -8,7 +9,7 @@ import unittest
 
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout import mos, rows
-from ic.ledare.layout.cell import Pin
+from ic.ledare.layout.cell import Shape
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.rows import RowsError, drawing, planning, stacking, testing
 from ic.ledare.layout.rows.building import shifted
@@ -45,6 +46,7 @@ def _first(picture: testing.Picture, ways: list[tuple[bool, ...]]) -> Routes:
         picture.image,
         picture.ports,
         picture.lost,
+        picture.twins,
         dimensions(picture.tech),
     )
 
@@ -375,9 +377,10 @@ class PinsTest(unittest.TestCase):
     def test_a_port_has_a_pin_on_each_of_its_columns_over_the_whole_height(
         self,
     ) -> None:
-        """q is split, with a column each side, and b has two: each is a
-        pin on "m3", as wide as a column, from the bottom of the cell to
-        its top. a has a column but isn't a port."""
+        """q is split, with a column each side, and b has two: each has a
+        shape on "m3", as wide as a column, from the bottom of the cell to
+        its top, which `draw` makes a port's pin. a has a column but isn't
+        a port."""
         for name in testing.PDKS:
             with self.subTest(name):
                 tech = testing.tech(name)
@@ -389,17 +392,43 @@ class PinsTest(unittest.TestCase):
                     ("q", "R"): [2000],
                 }
                 bbox = Rect(-3000, -1000, 3000, 9000)
-                pins = drawing._pins(["q", "b"], columns, bbox, routing)
+                pins = drawing._full_height(["q", "b"], columns, bbox, routing)
 
-                def pin(net: str, x: int) -> Pin:
+                def pin(net: str, x: int) -> Shape:
                     left = x - routing.column // 2
-                    return Pin(
-                        net, "m3", Rect(left, -1000, left + routing.column, 9000)
+                    return Shape(
+                        "m3", Rect(left, -1000, left + routing.column, 9000), net
                     )
 
                 self.assertCountEqual(
                     pins,
                     [pin("q", -2000), pin("q", 2000), pin("b", -500), pin("b", 500)],
+                )
+
+    def test_a_ports_twin_has_a_column_over_the_whole_height_too(self) -> None:
+        """out is a port, and x its twin: x's column is the mirror image of
+        out's pin, over the whole height of the cell too, though x isn't a
+        port and has no pin. If out isn't a port, neither column is."""
+        for name in testing.PDKS:
+            with self.subTest(name):
+                tech = testing.tech(name)
+                devices = testing.mirror_load(tech.pdk)
+                ports = ["inp", "inn", "out", "bias", "vdd", "vss"]
+                drawn = rows.draw(tech, testing.MIRROR_LOAD, devices, ports)
+                self.assertEqual({pin.net for pin in drawn.pins}, set(ports))
+                (out,) = [pin.rect for pin in drawn.pins if pin.net == "out"]
+                self.assertEqual((out.y0, out.y1), (drawn.bbox.y0, drawn.bbox.y1))
+                x = Rect(-out.x1, out.y0, -out.x0, out.y1)
+                self.assertIn(Shape("m3", x, "x"), drawn.shapes)
+                ports.remove("out")
+                drawn = rows.draw(tech, testing.MIRROR_LOAD, devices, ports)
+                self.assertEqual(
+                    [
+                        s
+                        for s in drawn.shapes
+                        if s.net in ("x", "out") and s.rect.height == drawn.bbox.height
+                    ],
+                    [],
                 )
 
 
@@ -409,7 +438,8 @@ class DescriptionTest(unittest.TestCase):
         between them from its top track down, those on one track in
         alphabetical order, and both nets of a crossing on each of its four
         tracks; no line for a channel without tracks. Then the columns, in
-        order, with their x in um, and the nets that aren't mirrored."""
+        order, with their x in um, and the nets that aren't mirrored, with
+        the twins among them."""
         tech = testing.tech("sky130A")
         planned, _ = testing.planned(testing.PAIR, testing.pair(tech.pdk))
         tail = planned[1]
@@ -443,7 +473,9 @@ class DescriptionTest(unittest.TestCase):
             ("bias", ""): [0],
             ("o1", "L"): [-2250],
         }
-        description = drawing._describe(planned, placed, channels, columns, {"y", "x"})
+        description = drawing._describe(
+            planned, placed, channels, columns, {"y", "x"}, {}
+        )
         crossing = " | ".join(["o1(X) o2(X)"] * 4)
         self.assertEqual(
             description.splitlines(),
@@ -461,7 +493,13 @@ class DescriptionTest(unittest.TestCase):
                 "not mirrored: x, y",
             ],
         )
-        description = drawing._describe(planned, placed, channels, columns, set())
+        description = drawing._describe(
+            planned, placed, channels, columns, {"x", "y", "z"}, {"x": "z", "z": "x"}
+        )
+        self.assertEqual(
+            description.splitlines()[-1], "not mirrored: x, y, z; twins: x and z"
+        )
+        description = drawing._describe(planned, placed, channels, columns, set(), {})
         self.assertEqual(description.splitlines()[-1], "column vss at x = -1.5, 1.5 um")
 
     def test_a_row_is_described_by_its_groups_from_the_left(self) -> None:
@@ -470,7 +508,7 @@ class DescriptionTest(unittest.TestCase):
         planned, _ = testing.planned(testing.MIRROR, testing.mirror(tech.pdk))
         placed = [_extent("ptap", 0, 300), _extent("nmos", 1000, 2000)]
         self.assertEqual(
-            drawing._describe(planned, placed, {}, {}, set()).splitlines(),
+            drawing._describe(planned, placed, {}, {}, set(), {}).splitlines(),
             ["nmos M1x1 M2x2 (sources and drains up)", "ptap vss"],
         )
 

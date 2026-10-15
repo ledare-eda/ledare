@@ -133,6 +133,70 @@ QUAD = """
 """
 
 
+def mirror_load(
+    pdk: pdk_lib.Pdk, cascoded: bool = False
+) -> dict[str, circuit_pb2.Mosfet]:
+    """A five-transistor OTA: a differential pair (M1, M2), its tail (M5),
+    and a current-mirror load (M3, M4) whose diode is on one side, so that
+    x, the diode's node, and the output, out, have no image. If
+    `cascoded`, a telescopic OTA: cascodes (M6, M7) on gate c between the
+    pair, whose drains are then a and b, and the load."""
+    core = pdk.device_class("core")
+    l = 2 * core.min_length_nm
+    netlist = Netlist()
+    for name, d, g in (("M3", "x", "x"), ("M4", "out", "x")):
+        netlist.add(name, core.pmos(w=2000, l=l), d=d, g=g, s="vdd", b="vdd")
+    pair = [("M1", "x", "inp", "t"), ("M2", "out", "inn", "t")]
+    if cascoded:
+        pair = [
+            ("M6", "x", "c", "a"),
+            ("M7", "out", "c", "b"),
+            ("M1", "a", "inp", "t"),
+            ("M2", "b", "inn", "t"),
+        ]
+    for name, d, g, s in pair:
+        netlist.add(name, core.nmos(w=2000, l=l), d=d, g=g, s=s, b="vss")
+    tail = core.nmos(w=4000, l=l, fingers=2)
+    netlist.add("M5", tail, d="t", g="bias", s="vss", b="vss")
+    return devices(netlist)
+
+
+MIRROR_LOAD = """
+    tap vdd
+    M3 | M4  # the load
+    M1 | M2  # the pair
+    M5 | M5  # the tail, split across the axis
+    tap vss
+"""
+CASCODED_LOAD = """
+    tap vdd
+    M3 | M4  # the load
+    M6 | M7  # the cascodes
+    M1 | M2  # the pair
+    M5 | M5  # the tail, split across the axis
+    tap vss
+"""
+
+
+def three_lost(pdk: pdk_lib.Pdk) -> dict[str, circuit_pb2.Mosfet]:
+    """Two transistors on x mirrored to one on y and one on z in
+    `THREE_LOST`, so that x would mirror to both, and none of x, y and z
+    has an image."""
+    return nmos(
+        pdk,
+        ("M1", "x", "a", "vss", 1),
+        ("M2", "x", "c", "vss", 1),
+        ("M3", "y", "e", "vss", 1),
+        ("M4", "z", "b", "vss", 1),
+    )
+
+
+THREE_LOST = """
+    M1 M2 | M3 M4
+    tap vss
+"""
+
+
 def mosfet(
     s: str, d: str, width: int = 1000, g: str = "g", b: str = "vss", fingers: int = 1
 ) -> circuit_pb2.Mosfet:
@@ -248,7 +312,10 @@ class Picture:
         self.rows, self.image = planned(picture, devices)
         self.upright = upright(tech, self.rows)
         self.ports = ports
+        # The nets of mirrored rows without an image, and the twins among
+        # them.
         self.lost = planning.lost_nets(self.rows, self.image)
+        self.twins = planning.twin_nets(self.rows, self.lost)
         # The ways to turn the rows, those that join nets in the fewest
         # places first.
         self.ways = planning.orientations(self.rows)
@@ -263,6 +330,7 @@ class Picture:
             self.image,
             self.ports,
             self.lost,
+            self.twins,
             dimensions(self.tech),
         )
 

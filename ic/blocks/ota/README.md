@@ -45,10 +45,13 @@ halves sharing their drain on it. The load's gates are `x` on both sides,
 but its drains are `x` and `out`, so `x` and `out` have no single mirror
 image: the load's transistors are still mirror images, but the rows route
 `x` and `out` as they come, and list them as "not mirrored" in their plan
-(`Layout.describe()`). On gf180mcuD, `x`'s column is at -3.08 µm and
-`out`'s, a pin over the whole height, at 8.12 µm. The layout is 28.0 ×
-11.9 µm on sky130A and 31.5 × 13.7 µm on gf180mcuD, and passes DRC and
-LVS on both.
+(`Layout.describe()`). The picture maps them only to each other (and `x`
+to itself), so they are twins, whose columns and tracks the rows place as
+mirror images: `x`'s column runs over the whole height of the cell, as
+`out`'s pin does, so that the inputs' columns have the same beside them on
+both sides. On gf180mcuD, they are at -8.12 and 8.12 µm, beside the
+inputs' at -7.56 and 7.56 µm. The layout is 28.0 × 11.9 µm on sky130A and
+31.5 × 13.7 µm on gf180mcuD, and passes DRC and LVS on both.
 
 The schematic's matched pairs give the nets mirror images where they can:
 `inp` and `inn` are each other's, and the tail, the bias and the supplies
@@ -57,26 +60,27 @@ neither has `out`. The symmetry test (`:ota_<pdk>_symmetry`) compares 70
 of their parasitics: the inputs' capacitances to the tail, the bias and the
 supplies, and the resistances from the gates to the pins, from the pair's
 sources to the tail transistor's drain, and between the sources of the
-pair's and the load's fingers. The resistances all match, but `out`'s
-column, beside `inn`'s, gives `inn` less capacitance to vss than `inp`
-(3.23 against 3.47 fF on gf180mcuD, 3.54 against 3.81 fF on sky130A) and
-to vdd (0.13 against 0.19 fF, 0.21 against 0.27 fF), so
-`known_asymmetries` in `BUILD.bazel` records it, and the test is manual
-until the rows place `out`'s column where the two inputs' columns have the
-same around them.
+pair's and the load's fingers. They all match, within 0.004 of the
+tolerance (`inn`'s and `inp`'s capacitances to vdd on gf180mcuD, 0.1308 fF
+each, are the closest to it). When the rows placed `out`'s column where its
+terminals are, beside `inn`'s, and `x`'s at -3.08 µm (on gf180mcuD), `inn`
+had less capacitance than `inp` to vss (3.23 against 3.47 fF on gf180mcuD,
+3.54 against 3.81 fF on sky130A) and to vdd (0.13 against 0.19 fF, 0.21
+against 0.27 fF), five times the tolerance.
 
 The layout adds little offset: without mismatch, the follower's offset of
-the extracted netlist differs from the schematic's by 3.1 to 6.2 µV over
-the corners on sky130A and by -9.9 to 0.2 µV on gf180mcuD, at 27 °C.
-Post-layout, at tt and 27 °C, the unity-gain frequency falls by 1.5 %
-(sky130A) and 0.9 % (gf180mcuD), and the phase margin by 0.7° and 0.6°.
+the extracted netlist differs from the schematic's by 3.0 to 6.1 µV over
+the corners on sky130A and by -9.9 to 0.1 µV on gf180mcuD, at 27 °C.
+Post-layout, at tt and 27 °C, the unity-gain frequency falls by 1.59 %
+(sky130A) and 0.98 % (gf180mcuD), and the phase margin by 0.75° and
+0.64°.
 
 Before and after layout, the worst case over each test's conditions:
 
 | | sky130A | post-layout | gf180mcuD | post-layout | Limit |
 |---|---|---|---|---|---|
 | DC gain | 43.35 dB | 43.35 dB | 51.16 dB | 51.16 dB | 40 dB, 45 dB |
-| Unity-gain frequency (1 pF) | 16.70 MHz | 16.47 MHz | 12.83 MHz | 12.72 MHz | 10 MHz |
+| Unity-gain frequency (1 pF) | 16.70 MHz | 16.46 MHz | 12.83 MHz | 12.71 MHz | 10 MHz |
 | Phase margin | 76.9° | 76.2° | 80.3° | 79.7° | 60° |
 | Supply current (target 30 µA) | 27.05 µA | 27.02 µA | 29.59 µA | 29.59 µA | ±20 % |
 | Offset without mismatch | 3.31 mV | 3.32 mV | -1.70 mV | -1.70 mV | ±5 mV |

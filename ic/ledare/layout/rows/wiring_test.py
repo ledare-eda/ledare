@@ -1,6 +1,7 @@
 """Tests drawing the routing once the rows are placed (`wiring`): tracks at
 their y, straps to their tracks or rails, the vias that close straps
-share, and columns with their vias to tracks, crossings and rails."""
+share, and columns with their vias to tracks, crossings and rails, twins'
+as tall as each other."""
 
 from __future__ import annotations
 
@@ -87,9 +88,10 @@ def _wires(
     columns: Mapping[Seg, list[int]] | None = None,
     rails: Mapping[int, str] | None = None,
     split: Collection[str] = (),
+    twins: Mapping[str, str] | None = None,
 ) -> list[Shape]:
     """What `wires` draws, with the nets in `split` routed on each side of
-    the axis apart."""
+    the axis apart, and lost nets' `twins`."""
     return wiring.wires(
         tech,
         placed,
@@ -99,6 +101,7 @@ def _wires(
         columns or {},
         dimensions(tech),
         rails or {},
+        twins or {},
     )
 
 
@@ -394,6 +397,42 @@ class WiresTest(unittest.TestCase):
                         _column(routing, "b", x, b, 9000),
                     ]
                 self.assertCountEqual(shapes, expected)
+
+    def test_a_twins_column_reaches_as_far_as_its_twins(self) -> None:
+        """x and out are twins: x has tracks in channels 1 and 2, and out
+        in channels 1 and 3. Each column has vias to its own tracks only,
+        but reaches as far as the other's vias too, from channel 1 to
+        channel 3, so that the two are alike."""
+        for name in testing.PDKS:
+            with self.subTest(name):
+                tech = testing.tech(name)
+                routing = dimensions(tech)
+                x = Track(("x", ""), -3000, -500, 0)
+                out = Track(("out", ""), 500, 3000, 0)
+                channels = {
+                    1: Channel(tracks=[x, out], count=1, y0=2000),
+                    2: Channel(tracks=[x], count=1, y0=6000),
+                    3: Channel(tracks=[out], count=1, y0=10000),
+                }
+                columns = {("x", ""): [-2000], ("out", ""): [2000]}
+                shapes = _wires(
+                    tech, [], [], channels, columns, twins={"x": "out", "out": "x"}
+                )
+                self.assertCountEqual(
+                    shapes,
+                    [
+                        _track(routing, "x", -3000, -500, 2000),
+                        _track(routing, "out", 500, 3000, 2000),
+                        _track(routing, "x", -3000, -500, 6000),
+                        _track(routing, "out", 500, 3000, 10000),
+                        *_via(tech, "m2", "m3", -2000, 2000, "x"),
+                        *_via(tech, "m2", "m3", -2000, 6000, "x"),
+                        *_via(tech, "m2", "m3", 2000, 2000, "out"),
+                        *_via(tech, "m2", "m3", 2000, 10000, "out"),
+                        _column(routing, "x", -2000, 2000, 10000),
+                        _column(routing, "out", 2000, 2000, 10000),
+                    ],
+                )
 
     def test_a_sides_column_joins_the_track_across_the_axis(self) -> None:
         """a is routed on each side of the axis apart: each side's column

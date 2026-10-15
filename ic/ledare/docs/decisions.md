@@ -774,19 +774,100 @@ is already well within the tolerance).
 
 **Nets whose terminals mirror to more than one net are routed as they
 come.** A current-mirror load with the diode on one side, such as a
-five-transistor OTA's `M3 | M4`, has the same gate net on both sides (`x`) but different
-drain nets (`x` and `out`), so `x` would mirror to both `x` and `out`. Such
-a net has no image, nor have the nets it would mirror to: the transistors
-are still drawn half by half and mirrored, but those nets' straps, tracks
-and columns go where their terminals are, and `describe()` lists them as
-"not mirrored". The rest of the picture keeps its symmetry, and the pair
-is still checked to be of one size. A port among those nets, such as the
-OTA's `out`, has its pin column on one side, beside a mirrored net's,
-which the symmetry test finds (see "The mirror images of nets must have the
-same parasitics"). *Rejected:* refusing such pictures, as
+five-transistor OTA's `M3 | M4`, has the same gate net on both sides (`x`)
+but different drain nets (`x` and `out`), so `x` would mirror to both `x`
+and `out`. Such a net has no image, nor have the nets it would mirror to:
+the transistors are still drawn half by half and mirrored, but those nets'
+straps go where their terminals are, and `describe()` lists them as "not
+mirrored"; their columns and tracks are placed so that the nets with
+images keep the same around them on both sides, where they can (see the
+next entry). The rest of the picture keeps its symmetry, and the pair is
+still checked to be of one size. *Rejected:* refusing such pictures, as
 the first version did (the right half was the left one's shapes with each
 net replaced by its image, which can't map one net to two): an OTA's load
 then had to be a centred row, `M3 M4`, outside the picture's symmetry.
+
+**Two nets without an image that the picture mirrors only to each other are
+twins, whose columns and tracks are mirror images.** In the OTA, the load's
+drains map `x` and `out` to each other, and its gates map `x` to itself:
+nothing else. Such lost nets are twins (`planning.twin_nets`). The router
+places their columns as it does mirror images', at x and -x, on the sides
+of their terminals, both over the places that either joins, or over the
+whole cell if either is a port, as `out` is: `x`'s column runs over the
+whole height, as `out`'s pin does. It makes their tracks in each channel
+mirror images of each other too, on one index: each reaches as far as the
+other's image, short of the other by the space of "m2" where both reach the
+axis, and where only one has terminals in a channel, the other has a track
+there from its column. The lost nets of a larger group (a net that would
+mirror to two others, and those two) have no twin, and their columns and
+tracks go where their terminals are.
+
+Placed where their terminals are, the OTA's twins' columns broke the
+symmetry of what the nets with images have beside them: `out`'s, a
+full-height pin, ran a column pitch outside `inn`'s column, with nothing
+beside `inp`'s, so `inn` had 7 % less capacitance to vss than `inp`, 5.4
+(GF180MCU) and 5.6 (SKY130) times the symmetry test's tolerance, and a
+quarter to a third less to vdd. With twins, the OTA's 70 parasitics match
+within 0.004 (GF180MCU) and 0.001 (SKY130) of the tolerance, and
+`rows_check_test`'s case of its picture (`mirror_load`), which differed by
+11 and 16 times the tolerance, within 0.02. Twins' tracks matter where only
+one twin has terminals in a channel: in a telescopic OTA
+(`rows_check_test`'s `cascode`), the load's gates, on `x`, are alone in
+their channel, and `x`'s track from them to its column ran under `inp`'s
+column, with nothing under `inn`'s, until `out` had a track there too:
+`inn`'s and `inp`'s capacitances to the cascodes' gates differed by 0.64
+(GF180MCU) and 1.02 (SKY130) times the tolerance, and now by 0.02 and
+0.001. The cost, on the OTA: `x` has 1.06 fF (GF180MCU) and 1.34 fF
+(SKY130) more capacitance, 12 % and 10 %, nearly all from its column over
+the whole height, `out` 0.23 and 0.33 fF more, from its track reaching the
+axis, and `inp` 0.32 and 0.37 fF more, as much as `inn` has. Post-layout,
+at tt and 27 °C, its unity-gain frequency is 0.98 % (GF180MCU) and 1.59 %
+(SKY130) below the schematic's, against 0.90 % and 1.49 % before, and its
+phase margin 0.64° and 0.75° lower, against 0.55° and 0.66°; the worst
+cases over the spec's conditions fall by 0.010 and 0.015 MHz and by 0.1°.
+
+It isn't symmetric everywhere. Twins whose tracks in a channel overlap, as
+when each has a terminal on the other's side, are on different indices: in
+a picture where `x` and `out` also drive the gates of a mirrored pair below
+the input pair, crossed, `inn`'s and `inp`'s capacitances to vss differed
+by 1.05 times the tolerance on GF180MCU (0.42 on SKY130). And a port's
+twin's column, over the whole height, moves the columns beside it outwards,
+which changes where the tracks of lost nets without a twin fall: with an
+OTA above a row whose lost nets have no twin, one of their tracks ran
+beside one of a mirrored pair's tracks only, which made the pair differ by
+1.43 times the tolerance on GF180MCU, where without twins it happened to
+pass, at 0.62.
+
+*Rejected:* taking every lost net for its own image, with a column on the
+axis or a pair either side (symmetric by construction, and the OTA passes,
+within 0.64 and 0.78 of the tolerance; but each of `x`'s and `out`'s tracks
+then runs to both sides, so they no longer share one, the cell is 1.2 and
+0.9 µm taller, and the unity-gain frequency at tt is 1.49 % and 2.27 %
+below the schematic's); twins' columns at x and -x over their own places
+(`x`'s only in the load's channels, so that below them `out`'s pin was
+still alone beside `inn`'s: 4.8 and 4.9 times the tolerance); keeping lost
+nets' columns away from those of nets with images (two column pitches away,
+`inn`'s and `inp`'s capacitances to vss still differed by 5.1 times the
+tolerance on both PDKs, and at six pitches, 3.4 and 3.8 µm, by 4.0 and
+3.2 times: a full-height column's field reaches far); pairing the nets of a
+larger group (which two pair is arbitrary); taking the nets of a larger
+group for their own images, with columns either side of the axis (in
+`rows_check_test`'s case of one, where x's two drains mirror to y's and
+z's, the nets with images differed by up to 1.24 times the tolerance on
+GF180MCU and 0.92 on SKY130, against 0.60 and 0.70 with columns where their
+terminals are: each of the three nets then has a track across the axis, and
+mirrored drains' straps reach different ones); mirroring twins' columns but
+not their tracks (the OTA passes, within 0.018 and 0.036 of the tolerance,
+and its output has 0.23 and 0.33 fF less, but the telescopic OTA fails on
+SKY130, and in an OTA with a second stage below it, whose gate only the
+output's track reaches, the inputs differed by up to 0.26 of the tolerance,
+against 0.000 with `x`'s track there); giving a twin a track only in a
+channel where it has none and the other has one (as good as the rule
+chosen, within 0.04 of the tolerance, in every picture measured, and the
+OTA's output has the 0.23 and 0.33 fF less, but twins' tracks in a channel
+where both have one are then mirror images only as far as their terminals
+happen to be, and whether a column of a net with an image passes over the
+difference depends on the picture).
 
 **A device's fingers and multipliers are fingers of one row.** A picture
 splits fingers × multiplier fingers between a device's places, and the
@@ -811,14 +892,19 @@ gives them).
 `rows_check_test_<pdk>` lays out pictures of rows (finger counts, widths
 and lengths from the minimum up, interdigitated and mirrored rows, taps on
 every side, latches, cross-coupled quads whose gates and drains cross the
-axis, the blocks' own pictures), via stacks and a chain of
-blocks, and runs DRC and LVS on each;
+axis, current-mirror loads whose diode is on one side, alone, with
+cascodes and with a second stage, the blocks' own pictures), via stacks
+and a chain of blocks, and runs DRC and LVS on each;
 writing it found eleven rules the first rows broke. Cases with symmetric
-pairs are also extracted and compared with their mirror images, as blocks'
-symmetry tests do: the first crossing of nets over the axis that passed
+or matched pairs are also extracted and compared with their mirror images,
+as blocks' symmetry tests do, unless a case says why its layout gives them
+different parasitics on purpose (`asymmetric`, as for mirrored halves
+drawn unalike): the first crossing of nets over the axis that passed
 the StrongARM's test failed it in other pictures (see "Nets that cross the
-axis"). On SKY130 it also checks the nitride poly cut's spacing, which
-Magic's deck doesn't. Where
+axis"), a current-mirror load's picture failed it as the OTA did, and a
+telescopic OTA's did on SKY130 until twins' tracks were mirror images too
+(see "Two nets without an image"). On SKY130 it also checks the nitride
+poly cut's spacing, which Magic's deck doesn't. Where
 the PDKs' rules can't be expressed in `LayoutRules`, rows are conservative:
 wells keep the spacing of wells on different nets (GF180MCU allows 0.6 µm
 for one net, 1.4 µm otherwise), NMOS rows' substrate taps must not be
@@ -833,12 +919,12 @@ Dualgate, SKY130's hvi) and their own rules; they can be added to
 `ic/ledare/layout/rows` lays a picture out in stages that pass plain data
 on: `picture` (its lines), `mirroring` (devices' and nets' images, and the
 segments of nets the router routes), `planning` (the rows bottom up, the
-nets without an image, and the ways to turn the rows), `building` (each
-row's shapes in its own coordinates), `routing` (for one way of turning
-the rows, where straps go, the columns' x and each channel's tracks),
-`stacking` (the rows' y, implants and wells) and `wiring` (the routing's
-shapes once the rows are placed); `drawing` runs them. It was one module
-of 1700 lines, grown by special cases whose conventions were only
+nets without an image and their twins, and the ways to turn the rows),
+`building` (each row's shapes in its own coordinates), `routing` (for one
+way of turning the rows, where straps go, the columns' x and each channel's
+tracks), `stacking` (the rows' y, implants and wells) and `wiring` (the
+routing's shapes once the rows are placed); `drawing` runs them. It was one
+module of 1700 lines, grown by special cases whose conventions were only
 implicit; now each module's docstring says what it relies on and
 guarantees (coordinates, channels' numbering, what a segment's part means,
 what the mirror map promises the router, what stacking assumes of a row's
@@ -851,15 +937,15 @@ drawing a mirrored row needs how far its straps keep from the axis;
 256 ways of turning the rows, while wiring draws once, after stacking; the
 channels' tracks (`channels`) and the crossings of mirrored nets
 (`crossing`, the most intricate geometry, with its own decision above) are
-modules of their own; the nets without an image are found from the
-planned rows, in `planning`, which leaves `mirroring` needing only the
-picture; whether a row is in a well is `planning`'s, as the plan's well
-check, the tap checks and stacking all need it; the tap checks (`taps`)
-are a module of their own, as they check the rows drawn, before routing
-and again once placed, against the PDK's latch-up distance, which isn't
-planning; and `__init__` holds only the documentation and the public API
-(`draw`, `parse`, `images`, `Line`, `Rows`, `RowsError`). Names used
-across modules have no underscore; tests may use the modules. It is a
+modules of their own; the nets without an image, and the twins among them,
+are found from the planned rows, in `planning`, which leaves `mirroring`
+needing only the picture; whether a row is in a well is `planning`'s, as
+the plan's well check, the tap checks and stacking all need it; the tap
+checks (`taps`) are a module of their own, as they check the rows drawn,
+before routing and again once placed, against the PDK's latch-up distance,
+which isn't planning; and `__init__` holds only the documentation and the
+public API (`draw`, `parse`, `images`, `Line`, `Rows`, `RowsError`). Names
+used across modules have no underscore; tests may use the modules. It is a
 Bazel package of its own, `//ic/ledare/layout/rows`, so that it has its
 own targets and tests, and its dependencies are explicit: it draws with
 the layout package's `cells` (cells, geometry, the PDK's rules,
@@ -1427,15 +1513,18 @@ rail, which gave them up to 16 % different capacitances to vdd and to vss
 (all else matched within 0.011 fF and 0.17 %). With the outputs crossing on
 four tracks (see "Nets that cross the axis"), it passes, as do the
 preamplifier, whose inputs and outputs both cross, and the pictures with
-crossings in `rows_check_test`. The OTA fails it, for another reason:
-`out` has no mirror image, so its pin column goes where its terminals are,
-a column pitch outside `inn`'s, with nothing beside `inp`'s, and takes some
-of `inn`'s field: `inn` has 7 % less capacitance to vss than `inp` (0.24
-fF on GF180MCU, 0.27 fF on SKY130) and 31 % and 24 % less to vdd. The
-other 68 parasitics compared, the tail's and the inputs' resistances among
-them, match. `known_asymmetries` in `ledare_block` records why a layout is
-known to fail the test, and tags it manual, as `known_postlayout_failures`
-does the spec test.
+crossings in `rows_check_test`. The OTA failed it at first, for another
+reason: `out` has no mirror image, so its pin column went where its
+terminals are, a column pitch outside `inn`'s, with nothing beside
+`inp`'s, and took some of `inn`'s field: `inn` had 7 % less capacitance to
+vss than `inp` (0.24 fF on GF180MCU, 0.27 fF on SKY130) and 31 % and 24 %
+less to vdd, while the other 68 parasitics compared, the tail's and the
+inputs' resistances among them, matched. With `x`'s column and tracks
+placed as `out`'s mirror images (see "Two nets without an image that the
+picture mirrors only to each other are twins"), it passes, within 0.004
+of the tolerance. `known_asymmetries` in `ledare_block` records why a
+layout is known to fail the test, and tags it manual, as
+`known_postlayout_failures` does the spec test.
 *Rejected:* comparing each net's total resistance (the pair test did; it
 says nothing about where the resistance is); comparing the geometry (only
 parasitics say what the circuit sees, and the routing of nets that cross

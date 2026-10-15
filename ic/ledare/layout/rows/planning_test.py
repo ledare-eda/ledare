@@ -1,7 +1,7 @@
 """Tests the plan of the rows (`planning`): rows bottom up, finger groups
 turned to share diffusion, fingers split between places, mirrored rows'
-images, taps' kinds and wells, the nets of mirrored rows without an image,
-and the ways to turn the rows."""
+images, taps' kinds and wells, the nets of mirrored rows without an image
+and the twins among them, and the ways to turn the rows."""
 
 from __future__ import annotations
 
@@ -290,6 +290,38 @@ class PlanTest(unittest.TestCase):
         }
         planned, image = testing.planned("M3\nM1 | M2\ntap vss", devices)
         self.assertEqual(planning.lost_nets(planned, image), {"iin", "iout"})
+
+    def _twins(
+        self, picture: str, devices: dict[str, circuit_pb2.Mosfet]
+    ) -> tuple[set[str], dict[str, str]]:
+        """The lost nets of `picture`, and their twins."""
+        planned, image = testing.planned(picture, devices)
+        lost = planning.lost_nets(planned, image)
+        return lost, planning.twin_nets(planned, lost)
+
+    def test_lost_nets_that_mirror_only_to_each_other_are_twins(self) -> None:
+        """A mirrored load's drains map x and out to each other, and its
+        gates x to itself, so they are twins; M7's and M8's nets map a to b
+        and c to d, and M9's b and d to themselves."""
+        lost, twins = self._twins(testing.MIRROR_LOAD, testing.mirror_load(self.pdk))
+        self.assertEqual(lost, {"x", "out"})
+        self.assertEqual(twins, {"x": "out", "out": "x"})
+        devices = testing.nmos(
+            self.pdk,
+            ("M7", "f", "a", "c", 1),
+            ("M8", "e", "b", "d", 1),
+            ("M9", "vss", "b", "d", 2),
+        )
+        lost, twins = self._twins("M7 M9 | M9 M8\ntap vss", devices)
+        self.assertEqual(lost, {"a", "b", "c", "d"})
+        self.assertEqual(twins, {"a": "b", "b": "a", "c": "d", "d": "c"})
+
+    def test_lost_nets_that_mirror_to_more_than_one_have_no_twin(self) -> None:
+        """x would mirror to both y and z, so none of the three has a twin:
+        y and z each mirror only to x, but x to both."""
+        lost, twins = self._twins(testing.THREE_LOST, testing.three_lost(self.pdk))
+        self.assertEqual(lost, {"x", "y", "z"})
+        self.assertEqual(twins, {})
 
     def test_inverter_faces_its_taps(self) -> None:
         """Each transistor's source is on its tap's net, so its sources

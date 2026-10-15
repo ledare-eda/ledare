@@ -1,7 +1,7 @@
 """The plan of the rows: the transistor rows' finger groups and the tap
 rows' kinds (`plan`), the nets of mirrored rows that have no image
-(`lost_nets`; see `mirroring`), and the ways to turn the transistor rows
-(`orientations`).
+(`lost_nets`; see `mirroring`) and the twins among them (`twin_nets`), and
+the ways to turn the transistor rows (`orientations`).
 
 Rows are bottom up: row 0 is the picture's last line. A transistor row
 (`MosRow`) holds its groups left to right, each some fingers of one
@@ -30,7 +30,7 @@ from __future__ import annotations
 
 import itertools
 from collections import defaultdict
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field
 
 from ic.ledare.circuit import circuit_pb2
@@ -213,6 +213,32 @@ def lost_nets(rows: Sequence[Row], image: Mapping[str, str]) -> set[str]:
         if isinstance(row, MosRow) and row.symmetric
         for net in set().union(*sides(row))
         if net not in image
+    }
+
+
+def twin_nets(rows: Sequence[Row], lost: Collection[str]) -> dict[str, str]:
+    """Each lost net's twin, if it has one: the other of two lost nets that
+    the mirrored rows map only to each other, or to themselves, as they do
+    a current-mirror load's diode node and output (its drains map each to
+    the other, its gates the diode node to itself). Lost nets that map to
+    more than one other have no twin."""
+    near: dict[str, set[str]] = defaultdict(set)
+    for row in rows:
+        if not (isinstance(row, MosRow) and row.symmetric):
+            continue
+        for group, image in zip(row.groups, row.images):
+            for terminal in ("d", "g", "s", "b"):
+                a = getattr(group.mosfet, terminal)
+                b = getattr(image.mosfet, terminal)
+                if a != b and a in lost:
+                    near[a].add(b)
+                    near[b].add(a)
+    return {
+        net: other
+        for net, others in near.items()
+        if len(others) == 1
+        for other in others
+        if near[other] == {net}
     }
 
 

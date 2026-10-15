@@ -6,6 +6,7 @@ laid out are errors that say why."""
 from __future__ import annotations
 
 import unittest
+from collections.abc import Collection
 
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout import connectivity, rows
@@ -16,6 +17,14 @@ from ic.ledare.layout.rows.dimensions import dimensions
 from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.schematic.schematic import Netlist
+
+
+def _tallest(shapes: Collection[Shape], net: str) -> Rect:
+    """The tallest "m3" shape of `net`: its column."""
+    return max(
+        (s.rect for s in shapes if s.layer == "m3" and s.net == net),
+        key=lambda r: r.height,
+    )
 
 
 class DrawTest(unittest.TestCase):
@@ -95,34 +104,20 @@ class DrawTest(unittest.TestCase):
 
     def test_a_mirrored_load_mirrors_shapes_not_nets(self) -> None:
         """A current-mirror load as mirror images: its gates are x on both
-        sides, so x and out have no images, but the shapes are mirror
-        images all the same."""
+        sides, so x and out have no images, but the transistors are mirror
+        images all the same. x and out are twins, so their columns are too,
+        x's over the whole height of the cell as out's pin is, and with them
+        every column: the inputs have the same beside them on both
+        sides."""
         for name in testing.PDKS:
             with self.subTest(name):
                 tech = Tech(pdk_lib.load(name))
-                core = tech.pdk.device_class("core")
-                l = 2 * core.min_length_nm
-                netlist = Netlist()
-                for device, d, g in (("M3", "x", "x"), ("M4", "out", "x")):
-                    netlist.add(
-                        device, core.pmos(w=2000, l=l), d=d, g=g, s="vdd", b="vdd"
-                    )
-                for device, d, g in (("M1", "x", "inp"), ("M2", "out", "inn")):
-                    netlist.add(
-                        device, core.nmos(w=2000, l=l), d=d, g=g, s="t", b="vss"
-                    )
-                netlist.add(
-                    "M5",
-                    core.nmos(w=4000, l=l, fingers=2),
-                    d="t",
-                    g="bias",
-                    s="vss",
-                    b="vss",
-                )
-                picture = "tap vdd\nM3 | M4\nM1 | M2\nM5 | M5\ntap vss"
                 ports = ["inp", "inn", "out", "bias", "vdd", "vss"]
-                drawn = self._draw(tech, picture, testing.devices(netlist), ports)
-                self.assertIn("not mirrored: out, x", drawn.description)
+                devices = testing.mirror_load(tech.pdk)
+                drawn = self._draw(tech, testing.MIRROR_LOAD, devices, ports)
+                self.assertIn(
+                    "not mirrored: out, x; twins: out and x", drawn.description
+                )
                 transistors = {
                     s.rect for s in drawn.shapes if s.layer in ("diff", "poly")
                 }
@@ -130,6 +125,14 @@ class DrawTest(unittest.TestCase):
                     {Rect(-r.x1, r.y0, -r.x0, r.y1) for r in transistors},
                     transistors,
                 )
+                columns = {s.rect for s in drawn.shapes if s.layer == "m3"}
+                self.assertEqual(
+                    {Rect(-r.x1, r.y0, -r.x0, r.y1) for r in columns}, columns
+                )
+                x = _tallest(drawn.shapes, "x")
+                out = _tallest(drawn.shapes, "out")
+                self.assertEqual(x, Rect(-out.x1, out.y0, -out.x0, out.y1))
+                self.assertEqual((x.y0, x.y1), (drawn.bbox.y0, drawn.bbox.y1))
 
     def _symmetric_but_the_crossings(
         self,

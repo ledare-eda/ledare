@@ -45,6 +45,17 @@ short of the axis and crosses it there, the other does the same turned
 half a turn, down from the highest. Each side's column meets the tracks
 its image's does, and the lowest and highest tracks are mirror images.
 
+A net whose terminals mirror to more than one net (the gates of a
+current-mirror load whose diode is on one side) has no image, nor have
+the nets it would mirror to. Those lost nets are routed as they come, but
+so that the nets with images keep the same around them on both sides
+where they can: two that the rows map only to each other (the load's
+diode node and output) are twins, whose columns are mirror images of each
+other, both spanning what either joins, and whose tracks are too, each
+reaching as far as the other's image, and in a channel where only one has
+terminals, the other has a track from its column. Other lost nets'
+columns and tracks go where their terminals are.
+
 `draw` lays a picture out in stages, each in a module of this package,
 which pass plain data on to the next:
 
@@ -56,13 +67,14 @@ which pass plain data on to the next:
 3. `planning`: from the lines and the images, `plan` makes the rows
    (`MosRow`, `TapRow`), bottom up, with their finger groups turned to
    share diffusion and their taps' kinds; `lost_nets` finds the nets of
-   mirrored rows without an image; `orientations` lists the ways to turn
-   the transistor rows, those that join nets in the fewest places first.
+   mirrored rows without an image, and `twin_nets` the twins among them;
+   `orientations` lists the ways to turn the transistor rows, those that
+   join nets in the fewest places first.
 4. `building`: `build_mos` draws each transistor row (`mos.Row`, its
    shapes and terminals) in its own coordinates, centred on x = 0 with its
    sources and drains up; `mos.tap_row` draws the tap rows.
 5. `routing`: `routed` turns the drawn rows one way (`building.turned`)
-   and, from the nets' images and the lost nets, decides where each
+   and, from the nets' images and the lost nets' twins, decides where each
    terminal's strap goes, the nets it splits at the axis, the columns' x,
    and each channel's tracks on indices (`channels`), with the crossings
    above the rows (`crossing`): the `Routes`. If a channel's tracks can't
