@@ -157,24 +157,30 @@ the tail's halves share their source on the axis.
 The inputs and outputs then have terminals on both sides of the axis, and
 their mirror images are other nets (`inp`'s is `inn`, `outp`'s is `outn`),
 so the rows route each on each side separately, to a column on that side,
-which is a pin, and join the two columns in the channel above the rows,
-where each net crosses its mirror image, as a latch's outputs do. Each pair
-crosses on four `m2` tracks of its own, the outputs' nested inside the
-inputs': from the top, two of the inputs' tracks, the outputs' four, and
-the inputs' other two, next to the vdd tap row. Both nets of a pair run on
-its outer two tracks, from their columns towards the axis, as mirror
-images, and each crosses the axis on one of the inner two, a track of its
-own (see "Nets that cross the axis" in
-[decisions.md](../../ledare/docs/decisions.md)). The crossing is the only
-place whose shapes aren't mirror images, and it still gives the mirror
-images of nets the same parasitics: the symmetry test
+and join the two columns in the channel above the rows, where each net
+crosses its mirror image, as a latch's outputs do. Only one of each net's
+columns is its pin, over the whole height of the cell: the left one of
+`inn` and `outn`, and the right one of `inp` and `outp`, mirror images of
+each other; the other column reaches only from the channels it joins up
+to the crossing. Each pair crosses on four `m2` tracks of its own, the
+outputs' above the inputs': from the top, the outputs' four, then the
+inputs' four, next to the vdd tap row. Both nets of a pair run on its
+outer two tracks, from their columns towards the axis, as mirror images,
+and each crosses the axis on one of the inner two, a track of its own (see
+"Nets that cross the axis" and "A net that crosses the axis has one pin"
+in [decisions.md](../../ledare/docs/decisions.md)). The crossing is the
+only place whose shapes aren't mirror images, and it still gives the
+mirror images of nets the same parasitics: the symmetry test
 (`:preamp_gf180mcuD_symmetry`) passes, and none of the 249 capacitances
 and resistances it compares differs from its mirror image's by more than
-0.81 of the tolerance (0.01 fF plus 1 %, 1 ohm plus 2 %). The largest
-difference is between the inputs' capacitances to vdd, 0.145 against
-0.136 fF: the inputs cross the axis on their inner tracks, one the second
-above the vdd tap row, the other the second from the top of the cell,
-with nothing above it. Every other parasitic is within 0.26 of the
+0.58 of the tolerance (0.01 fF plus 1 %, 1 ohm plus 2 %). The largest
+difference is between the inputs' capacitances to vdd, 0.317 against
+0.310 fF: the inputs' crossing is the lower one, next to the vdd tap row's
+rail. The resistances differ by at most 0.46 of the tolerance, 34.09
+against 34.87 ohms between M1's drain and `outn`'s pin and their images:
+the path from one side to the pin passes through the crossing, where one
+net joins its columns on the lower two of the pair's tracks and the other
+on the upper two. Every other capacitance is within 0.35 of the
 tolerance. Without mismatch, the offset after layout is under 1 µV.
 
 The layout is 22.5 × 28.4 µm and passes DRC and LVS. The rows first
@@ -191,8 +197,8 @@ pass DRC, LVS and the post-layout spec):
 | Picture | Symmetry test | Post-layout bandwidth |
 |---|---|---|
 | `M1 \| M2` | passes | 413 MHz |
-| `M1 M2 \| M1 M2` | passes | 406 MHz |
-| `M1 M2 \| M1 M2` over `M2 M1 \| M2 M1` | passes | 398 MHz |
+| `M1 M2 \| M1 M2` | passes | 410 MHz |
+| `M1 M2 \| M1 M2` over `M2 M1 \| M2 M1` | passes | 404 MHz |
 | `M1 M2 M2 M1` over `M2 M1 M1 M2` | 18 differ | 420 MHz |
 
 A plain mirrored pair, `M1 | M2`, has no crossing and passes the symmetry
@@ -203,26 +209,26 @@ without an axis has its nets routed as they come: 18 parasitics differ
 from their mirror images', resistances by up to 22 % (53 against 43 ohms
 between the drains and the loads' gates) and capacitances by up to a
 factor of 2.9, and the offset without mismatch is 31 µV after layout. The
-crossings, and the second pin of each net that crosses, cost 3.6 % of the
-plain pair's bandwidth. The simulations don't see gradients across the
-die, so the spec can't show what the quad gains.
+crossings cost 2.2 % of the plain pair's bandwidth (3.6 % while each net
+that crosses had a pin on each side, at 398 MHz). The simulations don't
+see gradients across the die, so the spec can't show what the quad gains.
 
 Before and after layout, the worst case over each test's conditions:
 
 | | gf180mcuD | post-layout | Limit |
 |---|---|---|---|
 | Gain | 10.57 dB | 10.57 dB | 10 dB |
-| Bandwidth | 462 MHz | 398 MHz | 293 MHz |
+| Bandwidth | 462 MHz | 404 MHz | 293 MHz |
 | Outputs' common mode, of the supply | 0.534 to 0.718 | 0.534 to 0.717 | 0.5 to 0.8 |
 | Supply current | 164.5 to 168.9 µA | 164.5 to 168.9 µA | 168 µA ± 10 % |
-| Outputs half a period after a large input | 16.0 mV | 12.2 mV | at least 5 mV |
-| Offset without mismatch | 0 | 0.95 µV | ±1 mV |
+| Outputs half a period after a large input | 16.0 mV | 12.7 mV | at least 5 mV |
+| Offset without mismatch | 0 | 0.18 µV | ±1 mV |
 | 3-sigma offset (50 samples) | 11.7 mV | 11.3 mV | 15 mV |
 | Mean offset | 0.35 mV | 0.63 mV | 3 mV |
 
 At tt, 27 °C and the nominal supply, the gain is 11.46 dB, the bandwidth
-600 MHz (513 MHz after layout) and the outputs' common mode 2.08 V (0.63
-of the supply). The bandwidth falls after layout by 14 %, from the
+600 MHz (522 MHz after layout) and the outputs' common mode 2.08 V (0.63
+of the supply). The bandwidth falls after layout by 13 %, from the
 wiring's capacitance on the outputs. The 3-sigma offsets differ after
 layout because extraction gives every finger a device of its own, which
 draw other random values than the schematic's devices; layout doesn't

@@ -6,9 +6,11 @@ decisions.md for why it crosses so).
 
 A pair's tracks are indices in the channel above the rows, bottom up,
 above the channel's other tracks: `lower` and `lower + 1`, and `upper` and
-`upper + 1`. The shapes rely on `routing` to put the columns of each side
-of the two nets, (net, "L") and (net, "R"), at least `Dimensions.twist`
-from the axis, and give `wiring` the y at which each column meets them.
+`upper + 1`. `twists` makes them four consecutive tracks (`upper` is
+`lower + 2`) and puts the pairs one above the other. The shapes rely on
+`routing` to put the columns of each side of the two nets, (net, "L") and
+(net, "R"), at least `Dimensions.twist` from the axis, and give `wiring`
+the y at which each column meets them.
 """
 
 from __future__ import annotations
@@ -40,16 +42,17 @@ def twists(
     first: int, twisted: Collection[str], image: Mapping[str, str]
 ) -> list[Twist]:
     """The crossings of the `twisted` nets with their images, on four
-    tracks per pair from track `first` up; of each pair, the net whose name
-    comes first rises. A pair's two outer tracks are as far below and above
-    the middle of them all, as are its two inner ones, so that turning them
-    all half a turn about it turns each pair's crossing into itself, and
-    the pairs' couplings to one another are mirror images too."""
+    tracks per pair from track `first` up, the pairs one above the other;
+    of each pair, the net whose name comes first rises. A pair's own four
+    tracks are next to each other, so that the rising net's two tracks are
+    as near the falling net's as can be: each joins its columns at the
+    heights of its own, so the resistance between its sides differs from
+    its image's by the columns between them."""
     pairs = [net for net in sorted(twisted) if net < image[net]]
     crossings = []
     for k, net in enumerate(pairs):
-        top = first + 4 * len(pairs) - 2 - 2 * k
-        crossings.append(Twist(net, image[net], first + 2 * k, top))
+        lower = first + 4 * k
+        crossings.append(Twist(net, image[net], lower, lower + 2))
     return crossings
 
 

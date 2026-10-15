@@ -31,19 +31,25 @@ over 60 cycles), so these are known to about ±1 mV.
 
 | | gf180mcuD schematic | gf180mcuD post-layout | sky130A schematic | sky130A post-layout |
 |---|---|---|---|---|
-| Worst decision time | 0.53 ns | 0.82 ns (limit 1.5) | 0.45 ns | none within 1 ns (limit 0.5) |
-| 3-sigma offset | 25.2 mV | 25.1 mV | 24.1 mV | 26.1 mV |
-| Mean offset | 1.7 mV | 0.1 mV | 1.3 mV | 2.2 mV |
+| Worst decision time | 0.53 ns | 0.76 ns (limit 1.5) | 0.45 ns | 0.89 ns (limit 0.5) |
+| 3-sigma offset | 25.2 mV | 24.1 mV | 24.1 mV | 25.6 mV |
+| Mean offset | 1.7 mV | 0.1 mV | 1.3 mV | 1.9 mV |
 
 Crossing on four tracks rather than on two adds 1.0 fF (gf180mcuD) and
 0.7 fF (sky130A) to each output's wiring, almost all of it between them,
 which makes decisions 7 to 10 % (gf180mcuD) and 4 to 7 % (sky130A) slower;
 on two tracks, the outputs' capacitances to vdd and to vss differed by up
-to 16 %, and the worst decision on gf180mcuD took 0.75 ns.
+to 16 %, and the worst decision on gf180mcuD took 0.75 ns. Each output
+has one pin, on one side of the axis (see "A net that crosses the axis has
+one pin" in [decisions.md](../../ledare/docs/decisions.md)): with a pin
+on each side, each output's wiring had 6.4 fF rather than 5.3 fF
+(gf180mcuD) and 8.0 fF rather than 6.6 fF (sky130A), and the worst
+decision took 0.82 ns on gf180mcuD; on sky130A, 14 of the 20 conditions
+took more than 500 ps, and at ss and -40 °C none decided within 1 ns.
 
-On sky130A, 14 of the spec's 20 conditions decide in more than 500 ps
-post-layout (0.65 ns at tt and -40 °C), and at ss and -40 °C no decision
-completes within the 1 ns evaluation phase. The sky130A post-layout test is
+On sky130A, 9 of the spec's 20 conditions decide in more than 500 ps
+post-layout (0.58 ns at tt and -40 °C, and 0.89 ns at ss and -40 °C), all
+within the 1 ns evaluation phase. The sky130A post-layout test is
 therefore tagged manual (`known_postlayout_failures` in `BUILD.bazel`), and
 `:strongarm_sky130A_gds` fails to build, so the layout can't be used:
 meeting the spec needs other sizes, a denser layout, or a slower spec.

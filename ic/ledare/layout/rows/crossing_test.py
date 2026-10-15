@@ -30,23 +30,17 @@ class TwistsTest(unittest.TestCase):
             crossing.twists(0, ["outp", "outn"], image), [Twist("outn", "outp", 0, 2)]
         )
 
-    def test_pairs_nest_about_the_middle_of_their_tracks(self) -> None:
+    def test_pairs_cross_one_above_the_other(self) -> None:
         """Three pairs from track 5 cross on four tracks each, 5 to 16
-        between them; turned half a turn about their middle, track k goes
-        to 21 - k, and each pair's lowest track to its highest, and its
-        second to its third."""
+        between them, each pair on four tracks next to each other."""
         image: dict[str, str] = {}
         for net in ("a", "c", "e"):
             image[net], image[net + "b"] = net + "b", net
         twists = crossing.twists(5, set(image), image)
         self.assertEqual(
-            sorted((t.rising, t.falling) for t in twists),
-            [("a", "ab"), ("c", "cb"), ("e", "eb")],
+            twists,
+            [Twist("a", "ab", 5, 7), Twist("c", "cb", 9, 11), Twist("e", "eb", 13, 15)],
         )
-        tracks = [k for t in twists for k in _tracks(t)]
-        self.assertEqual(sorted(tracks), list(range(5, 17)))
-        for t in twists:
-            self.assertEqual(t.lower + t.upper + 1, 21)
 
     def test_no_nets_cross_on_no_tracks(self) -> None:
         self.assertEqual(crossing.twists(2, set(), {}), [])
@@ -244,12 +238,12 @@ class TwistShapesTest(unittest.TestCase):
                     if s.rect.height == c.routing.track:
                         self.assertGreaterEqual(s.rect.width, c.routing.min_track, s)
 
-    def test_nested_crossings_turned_together_are_their_own_image(self) -> None:
-        """Two pairs, q and qb outside, r and rb inside, crossing on the
-        eight tracks above three others, with their columns a column pitch
-        apart: turned half a turn about the middle of the eight tracks,
-        with each pair's nets swapped, their shapes are the same, and no
-        two nets come nearer each other than the space of "m2"."""
+    def test_crossings_one_above_the_other_keep_apart(self) -> None:
+        """Two pairs, q and qb below, r and rb above, crossing on the eight
+        tracks above three others, with their columns a column pitch
+        apart: each pair turned half a turn about the middle of its own
+        four tracks, with its nets swapped, is its own image, and no two
+        nets come nearer each other than the space of "m2"."""
         image = _IMAGE | {"r": "rb", "rb": "r"}
         for name in testing.PDKS:
             with self.subTest(name):
@@ -270,17 +264,12 @@ class TwistShapesTest(unittest.TestCase):
                         columns,
                         routing,
                     )
+                    twice = 2 * y0 + (2 * t.lower + 3) * routing.pitch
+                    self.assertEqual(
+                        {_turned(s, twice, image) for s in drawn}, set(drawn)
+                    )
                     shapes += drawn
-                twice = 2 * y0 + (3 + 10) * routing.pitch
-                self.assertEqual(
-                    {_turned(s, twice, image) for s in shapes}, set(shapes)
-                )
                 self.assertEqual(testing.closer(shapes, tech.space("m2")), [])
-
-
-def _tracks(twist: Twist) -> list[int]:
-    """The four tracks of `twist`, bottom up."""
-    return [twist.lower, twist.lower + 1, twist.upper, twist.upper + 1]
 
 
 def _columns(twist: Twist, left: int, right: int) -> dict[Seg, list[int]]:

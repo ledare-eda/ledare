@@ -13,8 +13,10 @@ change what is drawn, so it is left for a change of its own.) The
 channels between rows are centred in the gaps that `stacking` left for
 them, and those below the bottom row and above the top are as tall as
 their tracks need. A port's pin is an "m3" column over the whole height of
-the finished cell, at each of its columns' x, and so is the column of a
-port's twin (see `mirroring`), though it isn't a pin.
+the finished cell, at each of its columns' x (of a net that crosses its
+image, which has a column on each side, at its pin's side's only; see
+`mirroring.pin_side`), and so is the column of a port's twin (see
+`mirroring`), though it isn't a pin.
 """
 
 from __future__ import annotations
@@ -67,8 +69,8 @@ def draw(
     ports: Sequence[str],
 ) -> Rows:
     """Lays out `picture` (see the package's docstring) with `devices`,
-    the schematic's MOSFETs by name. Every net in `ports` gets a column,
-    its pin."""
+    the schematic's MOSFETs by name. Every net in `ports` gets a column
+    over the whole height of the cell, its pin."""
     try:
         return _draw(tech, picture, devices, ports)
     except (TechError, mos.MosError) as error:
@@ -128,14 +130,17 @@ def _draw(
         wires(tech, placed, ends, routes.seg, channels, columns, routing, rails, twins)
     )
     shapes.extend(implants_and_wells(tech, placed))
-    # The cell's extent, port pins on full-height columns, and the columns
-    # of ports' twins over the whole height too, as the pins they mirror.
+    # The cell's extent, port pins on full-height columns (of a net that
+    # crosses its image, one side's), and the columns of ports' twins over
+    # the whole height too, as the pins they mirror.
     bbox = Rect.bounding(s.rect for s in shapes)
+    pinned = [s for net in ports for s in sorted(routes.full) if s[0] == net]
     pins = [
-        Pin(s.net, s.layer, s.rect) for s in _full_height(ports, columns, bbox, routing)
+        Pin(s.net, s.layer, s.rect)
+        for s in _full_height(pinned, columns, bbox, routing)
     ]
     shapes.extend(Shape("m3", pin.rect, pin.net) for pin in pins)
-    port_twins = sorted(n for n in twins if twins[n] in ports and n not in ports)
+    port_twins = sorted((n, "") for n in twins if twins[n] in ports and n not in ports)
     shapes.extend(_full_height(port_twins, columns, bbox, routing))
     check_taps(tech, rows, placed)
     fingers: dict[str, int] = defaultdict(int)
@@ -240,26 +245,19 @@ def _place_channels(
 
 
 def _full_height(
-    nets: Sequence[str],
+    segments: Sequence[Seg],
     columns: Mapping[Seg, list[int]],
     bbox: Rect,
     routing: Dimensions,
 ) -> list[Shape]:
-    """The "m3" shapes of `nets` at each of their columns, over the height
-    of `bbox`."""
+    """The "m3" shapes of `segments` at each of their columns, over the
+    height of `bbox`."""
     shapes: list[Shape] = []
-    for net in nets:
-        for s, x_list in sorted(columns.items()):
-            if s[0] != net:
-                continue
-            for x in x_list:
-                rect = Rect(
-                    x - routing.column // 2,
-                    bbox.y0,
-                    x - routing.column // 2 + routing.column,
-                    bbox.y1,
-                )
-                shapes.append(Shape("m3", rect, net))
+    for net, part in segments:
+        for x in columns.get((net, part), []):
+            left = x - routing.column // 2
+            rect = Rect(left, bbox.y0, left + routing.column, bbox.y1)
+            shapes.append(Shape("m3", rect, net))
     return shapes
 
 

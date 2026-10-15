@@ -43,7 +43,11 @@ column on that side, and the two nets cross in the channel above the
 rows, on four "m2" tracks: one steps up from the lowest to the next just
 short of the axis and crosses it there, the other does the same turned
 half a turn, down from the highest. Each side's column meets the tracks
-its image's does, and the lowest and highest tracks are mirror images.
+its image's does, and the lowest and highest tracks are mirror images. If
+the net is a port, only one of its columns is its pin, over the whole
+height of the cell: the left one of the net whose name comes first, and
+the right one of its image, so that the pins are mirror images too; the
+other spans the places it joins.
 
 A net whose terminals mirror to more than one net (the gates of a
 current-mirror load whose diode is on one side) has no image, nor have

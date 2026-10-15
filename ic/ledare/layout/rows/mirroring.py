@@ -125,6 +125,13 @@ def seg(split: Collection[str], net: str, x: int) -> Seg:
     return (net, "")
 
 
+def pin_side(net: str, image: Mapping[str, str]) -> Seg:
+    """The side of `net`, a net that crosses its image, whose column is its
+    pin: the left for the net whose name comes first, and the right for its
+    image, so that the two pins are mirror images."""
+    return (net, "L" if net < image[net] else "R")
+
+
 def mates(image: Mapping[str, str]) -> Callable[[Seg], Seg]:
     """Each segment's mirror image, for nets mapped by `image` (and any
     other net to itself)."""

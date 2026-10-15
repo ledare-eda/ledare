@@ -374,13 +374,13 @@ class PinsTest(unittest.TestCase):
                 for pin in drawn.pins:
                     self.assertEqual((pin.rect.y0, pin.rect.y1), (bbox.y0, bbox.y1))
 
-    def test_a_port_has_a_pin_on_each_of_its_columns_over_the_whole_height(
+    def test_full_height_shapes_are_on_each_of_a_segments_columns(
         self,
     ) -> None:
-        """q is split, with a column each side, and b has two: each has a
-        shape on "m3", as wide as a column, from the bottom of the cell to
-        its top, which `draw` makes a port's pin. a has a column but isn't
-        a port."""
+        """q is split, with a column each side, and b has two: each of the
+        segments asked for has a shape on "m3", as wide as a column, from
+        the bottom of the cell to its top, which `draw` makes a port's
+        pin. a has a column but isn't asked for."""
         for name in testing.PDKS:
             with self.subTest(name):
                 tech = testing.tech(name)
@@ -392,7 +392,8 @@ class PinsTest(unittest.TestCase):
                     ("q", "R"): [2000],
                 }
                 bbox = Rect(-3000, -1000, 3000, 9000)
-                pins = drawing._full_height(["q", "b"], columns, bbox, routing)
+                segments = [("q", "L"), ("q", "R"), ("b", "")]
+                pins = drawing._full_height(segments, columns, bbox, routing)
 
                 def pin(net: str, x: int) -> Shape:
                     left = x - routing.column // 2
@@ -404,6 +405,44 @@ class PinsTest(unittest.TestCase):
                     pins,
                     [pin("q", -2000), pin("q", 2000), pin("b", -500), pin("b", 500)],
                 )
+
+    def test_a_port_that_crosses_its_image_has_one_pin(self) -> None:
+        """q and qb, a latch's outputs, cross the axis: each has one pin,
+        q's on its left column and qb's on its right, mirror images, over
+        the whole height of the cell. Their other columns reach only from
+        the channel between the rows to the crossing above them."""
+        for name in testing.PDKS:
+            with self.subTest(name):
+                tech = testing.tech(name)
+                core = tech.pdk.device_class("core")
+                n = core.nmos(w=1000, l=core.min_length_nm)
+                p = core.pmos(w=2000, l=core.min_length_nm)
+                netlist = Netlist()
+                netlist.add("M1", n, d="q", g="qb", s="vss", b="vss")
+                netlist.add("M2", n, d="qb", g="q", s="vss", b="vss")
+                netlist.add("M3", p, d="q", g="qb", s="vdd", b="vdd")
+                netlist.add("M4", p, d="qb", g="q", s="vdd", b="vdd")
+                devices = testing.devices(netlist)
+                picture = "tap vdd\nM3 | M4\nM1 | M2\ntap vss"
+                drawn = rows.draw(tech, picture, devices, ["q", "qb", "vdd", "vss"])
+                bbox = drawn.bbox
+                (q,) = [pin.rect for pin in drawn.pins if pin.net == "q"]
+                (qb,) = [pin.rect for pin in drawn.pins if pin.net == "qb"]
+                self.assertLess(q.x1, 0)
+                self.assertEqual((q.y0, q.y1), (bbox.y0, bbox.y1))
+                self.assertEqual(qb, Rect(-q.x1, q.y0, -q.x0, q.y1))
+                for net, sign in (("q", 1), ("qb", -1)):
+                    # The column on the other side: its tallest "m3".
+                    other = max(
+                        (
+                            s.rect
+                            for s in drawn.shapes
+                            if s.net == net and s.layer == "m3" and sign * s.rect.x0 > 0
+                        ),
+                        key=lambda r: r.height,
+                    )
+                    self.assertGreater(other.y0, bbox.y0)
+                    self.assertLess(other.y1, bbox.y1)
 
     def test_a_ports_twin_has_a_column_over_the_whole_height_too(self) -> None:
         """out is a port, and x its twin: x's column is the mirror image of
