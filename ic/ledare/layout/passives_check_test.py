@@ -17,7 +17,7 @@ from pathlib import Path
 from python.runfiles import runfiles
 
 from ic.ledare import units, units_pb2
-from ic.ledare.layout import check, eda, gds
+from ic.ledare.layout import check, eda, gds, names
 from ic.ledare.layout.layout import Cell, Devices, Layout, Rect, layout
 from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import pdk as pdk_lib
@@ -318,9 +318,13 @@ class PassivesCheckTest(unittest.TestCase):
             if line.startswith("X")
             for node in line.split()[1:3]
         ]
-        self.assertEqual(len(ends), 6)
-        # A node of a net's network is named after the net, with a suffix.
-        self.assertTrue(all(".t" in node for node in ends), ends)
+        # Each end is a node of its own: on a net without a network, the two
+        # resistors on it would share the net's node.
+        self.assertEqual(len(set(ends)), 6, ends)
+        self.assertEqual(
+            sorted(names.net(node, chain) for node in ends),
+            ["a", "b", "n1", "n1", "n2", "n2"],
+        )
 
     def test_magic_drc_needs_mask_hints(self) -> None:
         """Magic's DRC checks some layers on shapes it makes up, unless it

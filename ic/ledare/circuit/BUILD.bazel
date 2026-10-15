@@ -12,6 +12,7 @@ py_library(
     srcs = [
         "canonical.py",
         "devices.py",
+        "symmetry.py",
         "validate.py",
     ],
     deps = ["//ic/ledare/circuit:circuit_py_pb2"],

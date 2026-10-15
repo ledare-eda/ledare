@@ -1,4 +1,5 @@
-// Results of checking a block's layout: DRC and LVS.
+// Results of checking a block's layout: DRC, LVS and the symmetry of its
+// parasitics.
 //
 // The layout tests of `ledare_block` write these (as textproto) to Bazel's
 // undeclared outputs. LVS runs as a build action, which writes its LvsReport
@@ -42,4 +43,31 @@ message LvsReport {
   // the hash of the GDS it was extracted from, so that it can only be
   // simulated with the LVS report of the same layout.
   string gds_sha256 = 6;
+}
+
+// Whether the mirror images of nets have the same parasitics after layout
+// (see ic/ledare/layout/mirror.py).
+message SymmetryReport {
+  string cell = 1;
+  string pdk = 2;
+  // Whether the schematic has symmetric pairs; without, nothing is compared.
+  bool symmetric = 3;
+  // How many capacitances and resistances were compared with their mirror
+  // images'.
+  int64 compared = 4;
+  // The layout is symmetric if there are none.
+  repeated SymmetryMismatch mismatches = 5;
+}
+
+// A parasitic that differs from its mirror image's by more than the
+// tolerance.
+message SymmetryMismatch {
+  // What differs, e.g. "capacitance between M1.d and vss", and its mirror
+  // image, e.g. "capacitance between M10.d and vss".
+  string quantity = 1;
+  string mirror = 2;
+  double value = 3;
+  double mirror_value = 4;
+  // "fF" or "ohm".
+  string unit = 5;
 }

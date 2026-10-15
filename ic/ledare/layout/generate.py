@@ -1,9 +1,10 @@
-"""Writes a block's layout and the netlist LVS compares it with.
+"""Writes a block's layout, the netlist LVS compares it with, and its
+circuit (a binary Package), with which extraction names the nets.
 
 Usage (see ic/ledare/ledare.bzl):
 
     generate --layout=module:generator --params=<path> --pdk=gf180mcuD
-             --gds=<out.gds> --spice=<out.spice>
+             --gds=<out.gds> --spice=<out.spice> --circuit=<out.binpb>
 """
 
 from __future__ import annotations
@@ -38,6 +39,7 @@ def main(argv: Sequence[str]) -> int:
     parser.add_argument("--pdk", required=True)
     parser.add_argument("--gds", required=True)
     parser.add_argument("--spice", required=True)
+    parser.add_argument("--circuit", required=True)
     args = parser.parse_args(argv)
 
     imported = _import(args.layout)
@@ -51,6 +53,7 @@ def main(argv: Sequence[str]) -> int:
     block = generator.schematic(params, pdk)
     gds.write(generator(params, pdk), Tech(pdk), args.gds)
     Path(args.spice).write_text(netlister.subcircuits(block.package, pdk.descriptor))
+    Path(args.circuit).write_bytes(block.package.SerializeToString(deterministic=True))
     return 0
 
 

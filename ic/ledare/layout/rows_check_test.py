@@ -97,15 +97,20 @@ _Device = tuple[parts.Mosfet, str, str, str, str]
 
 
 def _block(
-    name: str, devices: Mapping[str, _Device], internal: tuple[str, ...] = ()
+    name: str,
+    devices: Mapping[str, _Device],
+    internal: tuple[str, ...] = (),
+    pairs: tuple[tuple[str, str], ...] = (),
 ) -> Block:
     """A block of `devices`, whose nets are all ports except `internal`:
-    "vdd" a supply, "vss" ground."""
+    "vdd" a supply, "vss" ground; with symmetric `pairs`."""
     netlist = Netlist()
     nets: set[str] = set()
     for device, (mosfet, d, g, s, b) in devices.items():
         netlist.add(device, mosfet, d=d, g=g, s=s, b=b)
         nets |= {d, g, s, b}
+    for a, b in pairs:
+        netlist.symmetric(a, b)
     ports: list[PortSpec] = []
     for net in sorted(nets - set(internal)):
         ports.append(
@@ -201,7 +206,9 @@ def _symmetric(t: _Kind) -> _Rows:
         f"tap {b}\nM1 | M2\nM3 | M4\ntap {b}\nM5 | M6\nM7 | M7\ntap {b}\n"
         f"M8 | M9\ntap {b}"
     )
-    return _Rows(_block(f"symmetric_{t.name}", devices, internal=("t1",)), picture)
+    pairs = (("M1", "M2"), ("M3", "M4"), ("M5", "M6"), ("M8", "M9"))
+    block = _block(f"symmetric_{t.name}", devices, internal=("t1",), pairs=pairs)
+    return _Rows(block, picture)
 
 
 def _unalike(t: _Kind) -> _Rows:
@@ -276,7 +283,7 @@ def _latch(n: _Kind, p: _Kind) -> _Rows:
         "M4": (p(2000), "qb", "q", "vdd", "vdd"),
     }
     picture = "tap vdd\nM3 | M4\nM1 | M2\ntap vss"
-    return _Rows(_block("latch", devices), picture)
+    return _Rows(_block("latch", devices, pairs=(("M1", "M2"), ("M3", "M4"))), picture)
 
 
 def _latch_in_a_row(n: _Kind, p: _Kind) -> _Rows:
@@ -289,7 +296,9 @@ def _latch_in_a_row(n: _Kind, p: _Kind) -> _Rows:
         "M4": (n(1000), "o2", "qb", "vss", "vss"),
     }
     picture = "M3 M1 | M2 M4\ntap vss"
-    return _Rows(_block("latch_in_a_row", devices, internal=("q", "qb")), picture)
+    pairs = (("M1", "M2"), ("M3", "M4"))
+    block = _block("latch_in_a_row", devices, internal=("q", "qb"), pairs=pairs)
+    return _Rows(block, picture)
 
 
 def _diodes(n: _Kind, p: _Kind) -> _Rows:
@@ -336,7 +345,9 @@ def _strongarm(n: _Kind, p: _Kind) -> _Rows:
         "M10": (reset, "y", "clk", "vdd", "vdd"),
     }
     picture = "tap vdd\nM7 M5 | M6 M8\nM9 | M10\nM3 | M4\nM1 | M2\nM0 | M0\ntap vss"
-    return _Rows(_block("strongarm", devices, internal=("x", "y", "tail")), picture)
+    pairs = (("M1", "M2"), ("M3", "M4"), ("M5", "M6"), ("M7", "M8"), ("M9", "M10"))
+    block = _block("strongarm", devices, internal=("x", "y", "tail"), pairs=pairs)
+    return _Rows(block, picture)
 
 
 # --- Via stacks, and wires between blocks ----------------------------------

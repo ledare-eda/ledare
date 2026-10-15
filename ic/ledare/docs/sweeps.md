@@ -33,18 +33,20 @@ It prints progress, then a table with one row per variant (this one took
 about three minutes):
 
 ```
-variant  size µm    DRC  LVS  correct_decisions  decision_time  reset_level  offset_3sigma    offset_mean
-base     34.2x58.2  0    ok   1 / 1              591ps / 927ps  3.3V / 3.3V  23.6mV / 19.2mV  1.49mV / 1.63mV
-tail3    34.2x57.7  0    ok   1 / 1              639ps / 990ps  3.3V / 3.3V  20.3mV / 17.8mV  1.49mV / 1.63mV
-tail6    34.2x59.2  0    ok   1 / 1              550ps / 929ps  3.3V / 3.3V  27.9mV / 21.3mV  2.24mV / 1.69mV
+variant  size µm    DRC  LVS  sym  correct_decisions  decision_time  reset_level  offset_3sigma    offset_mean
+base     34.2x58.2  0    ok   ok   1 / 1              591ps / 928ps  3.3V / 3.3V  23.6mV / 19.3mV  1.49mV / 1.76mV
+tail3    34.2x57.7  0    ok   ok   1 / 1              639ps / 992ps  3.3V / 3.3V  20.3mV / 18.2mV  1.49mV / 1.76mV
+tail6    34.2x59.2  0    ok   ok   1 / 1              550ps / 928ps  3.3V / 3.3V  27.9mV / 21.4mV  2.24mV / 1.83mV
 ```
 
 Each cell is the expectation's worst value over all the spec's conditions,
 before and after layout (schematic / post-layout). `!2` means it fails at two
 conditions. DRC is the number of violations; LVS must say `ok` for a
-post-layout result to appear. Here a 6 µm tail is hardly faster than the
-4 µm one after layout, and costs offset, while a 3 µm one has less offset
-and is still well within the 1.5 ns limit.
+post-layout result to appear. `sym` says whether the mirror images of nets
+have the same parasitics (`ok`, or how many differ; `-` if the schematic has
+no symmetric pairs); `report.textproto` lists what differs. Here a 6 µm tail
+is no faster than the 4 µm one after layout, and costs offset, while a 3 µm
+one has less offset and is still well within the 1.5 ns limit.
 
 ## Sweep files
 
@@ -118,7 +120,7 @@ bazel run //<package>:<block>_sweep -- <sweep file> [--out DIR] [--jobs N] [--wo
 In the output directory:
 
 * `report.textproto`: a `ledare.SweepReport`. For each variant, its complete
-  parameters, layout size, DRC and LVS reports and two `SpecReport`s
+  parameters, layout size, DRC, LVS and symmetry reports and two `SpecReport`s
   (schematic and extracted) with **every measurement at every condition**,
   not only the worst. To see why a variant fails, look for its measurements
   with `passed: false`, or render one report as a datasheet. `error` says

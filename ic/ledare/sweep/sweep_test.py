@@ -130,6 +130,11 @@ class TableTest(unittest.TestCase):
                     drc=sweep_pb2.VariantReport().drc,
                     lvs={"netlists_match": True, "properties_match": True},
                     extracted=spec(2e-9, False),
+                    symmetry={
+                        "symmetric": True,
+                        "compared": 10,
+                        "mismatches": [{"quantity": "capacitance between a and b"}],
+                    },
                 ),
                 sweep_pb2.VariantReport(
                     name="broken", error="Traceback\nValueError: no"
@@ -139,10 +144,11 @@ class TableTest(unittest.TestCase):
         report.variants[0].drc.violations = 2
         lines = sweep.table(report).splitlines()
         self.assertEqual(
-            lines[0].split(), ["variant", "size", "µm", "DRC", "LVS", "delay"]
+            lines[0].split(), ["variant", "size", "µm", "DRC", "LVS", "sym", "delay"]
         )
         self.assertEqual(
-            lines[1].split(), ["fast", "4.0x15.0", "2", "ok", "1ns", "/", "2ns!3"]
+            lines[1].split(),
+            ["fast", "4.0x15.0", "2", "ok", "1", "off", "1ns", "/", "2ns!3"],
         )
         self.assertEqual(lines[2].split()[:2], ["broken", "error:"])
         self.assertIn("ValueError: no", lines[2])

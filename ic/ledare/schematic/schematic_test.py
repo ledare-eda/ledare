@@ -6,7 +6,8 @@ import dataclasses
 import unittest
 
 from ic.ledare import parameters_pb2, units, units_pb2
-from ic.ledare.circuit import circuit_pb2, devices
+from ic.ledare.circuit import circuit_pb2, devices, symmetry
+from ic.ledare.circuit.validate import CircuitError
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.pdk.pdk import Pdk
 from ic.ledare.schematic import parts
@@ -248,6 +249,132 @@ class ErrorTest(unittest.TestCase):
         netlist = Netlist(kind=circuit_pb2.Module.TESTBENCH)
         with self.assertRaisesRegex(SchematicError, "has no pin q"):
             netlist.add("R1", parts.resistor(1), a="x", b="y", q="z")
+
+
+def _diff_pair(pdk: Pdk, *pairs: tuple[str, str], gate2: str = "i2") -> Netlist:
+    """A differential pair with its tail: M1 and M2 on the sides, M0 on the
+    axis."""
+    netlist = Netlist()
+    netlist.net("i2")
+    nmos = pdk.device_class("core").nmos(w=units.um(1), l=units.um(0.5))
+    netlist.add("M0", nmos, d="t", g="bias", s="vss", b="vss")
+    netlist.add("M1", nmos, d="o1", g="i1", s="t", b="vss")
+    netlist.add("M2", nmos, d="o2", g=gate2, s="t", b="vss")
+    for a, b in pairs:
+        netlist.symmetric(a, b)
+    return netlist
+
+
+_PAIR_PORTS = [inp("i1"), inp("i2"), out("o1"), out("o2"), inp("bias"), ground("vss")]
+
+
+class SymmetryTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.pdk = pdk_lib.load("gf180mcuD")
+
+    def _mirror(self, netlist: Netlist, name: str = "pair") -> dict[str, str]:
+        block = netlist.build(name, _PAIR_PORTS)
+        modules = {module.name: module for module in block.package.modules}
+        return symmetry.mirror(modules, block.name)
+
+    def test_pairs_map_nets_to_their_mirror_images(self) -> None:
+        images = self._mirror(_diff_pair(self.pdk, ("M1", "M2")))
+        self.assertEqual(
+            {net: image for net, image in images.items() if net != image},
+            {"i1": "i2", "i2": "i1", "o1": "o2", "o2": "o1"},
+        )
+        self.assertEqual(images["t"], "t")
+
+    def test_pairs_must_be_a_symmetry(self) -> None:
+        # M1's gate is i1, but M2's is o2, which is o1's mirror image.
+        with self.assertRaisesRegex(CircuitError, "not a symmetry"):
+            _diff_pair(self.pdk, ("M1", "M2"), gate2="o2").build("pair", _PAIR_PORTS)
+        # The tail and M1 differ in what they connect.
+        with self.assertRaisesRegex(CircuitError, "not a symmetry"):
+            _diff_pair(self.pdk, ("M0", "M1")).build("pair", _PAIR_PORTS)
+
+    def test_ends_either_way_round(self) -> None:
+        # M2's source and drain are the other way round from M1's.
+        netlist = Netlist()
+        netlist.net("bias")
+        nmos = self.pdk.device_class("core").nmos(w=units.um(1), l=units.um(0.5))
+        netlist.add("M1", nmos, d="o1", g="i1", s="vss", b="vss")
+        netlist.add("M2", nmos, d="vss", g="i2", s="o2", b="vss")
+        netlist.symmetric("M1", "M2")
+        images = self._mirror(netlist)
+        self.assertEqual((images["o1"], images["vss"]), ("o2", "vss"))
+
+    def test_parts_across_the_axis(self) -> None:
+        """A switch or a capacitor between the sides is its own mirror image,
+        with its ends swapped."""
+        netlist = _diff_pair(self.pdk, ("M1", "M2"))
+        nmos = self.pdk.device_class("core").nmos(w=units.um(1), l=units.um(0.5))
+        netlist.add("M3", nmos, d="o1", g="bias", s="o2", b="vss")
+        mim = self.pdk.capacitor_class("mim").capacitor(w=units.um(5), l=units.um(5))
+        netlist.add("C1", mim, a="o2", b="o1")
+        images = self._mirror(netlist)
+        self.assertEqual((images["o1"], images["t"]), ("o2", "t"))
+        # A switch from one side to the axis isn't.
+        netlist = _diff_pair(self.pdk, ("M1", "M2"))
+        netlist.add("M3", nmos, d="o1", g="bias", s="t", b="vss")
+        with self.assertRaisesRegex(CircuitError, "not a symmetry"):
+            netlist.build("pair", _PAIR_PORTS)
+
+    def test_paired_parts_have_one_size(self) -> None:
+        netlist = Netlist()
+        core = self.pdk.device_class("core")
+        for k, width in ((1, 1), (2, 2)):
+            nmos = core.nmos(w=units.um(width), l=units.um(0.5))
+            netlist.add(f"M{k}", nmos, d=f"o{k}", g=f"i{k}", s="vss", b="vss")
+        netlist.net("bias")
+        netlist.symmetric("M1", "M2")
+        with self.assertRaisesRegex(CircuitError, "M1 and M2 differ"):
+            netlist.build("pair", _PAIR_PORTS)
+
+    def test_a_block_on_the_axis_has_its_own_symmetry(self) -> None:
+        pair = _diff_pair(self.pdk, ("M1", "M2")).build("pair", _PAIR_PORTS)
+        netlist = Netlist()
+        netlist.add(
+            "X1", pair, i1="a", i2="b", o1="ya", o2="yb", bias="bias", vss="vss"
+        )
+        # Loads, which make the parent symmetric too: a module without pairs
+        # claims no symmetry.
+        nmos = self.pdk.device_class("core").nmos(w=units.um(1), l=units.um(0.5))
+        netlist.add("M3", nmos, d="ya", g="bias", s="vss", b="vss")
+        netlist.add("M4", nmos, d="yb", g="bias", s="vss", b="vss")
+        netlist.symmetric("M3", "M4")
+        block = netlist.build(
+            "outer",
+            [inp("a"), inp("b"), out("ya"), out("yb"), inp("bias"), ground("vss")],
+        )
+        modules = {module.name: module for module in block.package.modules}
+        images = symmetry.mirror(modules, block.name)
+        self.assertEqual(
+            (images["a"], images["ya"], images["bias"]), ("b", "yb", "bias")
+        )
+
+    def test_drawings_declare_symmetric_pairs(self) -> None:
+        @schematic(
+            params=parameters_pb2.NoParameters,
+            ports=[inp("a"), inp("b"), out("ya"), out("yb"), supply("vdd")],
+            drawing="""
+                  [vdd]                 [vdd]
+                   |                     |
+                   s                     s
+            [a]---gMAb---[vdd]   [b]---gMBb---[vdd]
+                   d                     d
+                   |                     |
+                  [ya]                  [yb]
+            """,
+            symmetric=[("MA", "MB")],
+        )
+        def mirrored(p: parameters_pb2.NoParameters, pdk: Pdk) -> dict[str, Part]:
+            pmos = pdk.device_class("core").pmos(w=units.um(1), l=units.um(0.5))
+            return {"MA": pmos, "MB": pmos}
+
+        block = mirrored(parameters_pb2.NoParameters(), self.pdk)
+        modules = {module.name: module for module in block.package.modules}
+        self.assertEqual(symmetry.mirror(modules, block.name)["ya"], "yb")
 
 
 if __name__ == "__main__":

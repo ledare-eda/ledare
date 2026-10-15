@@ -8,13 +8,15 @@ import os
 import re
 import subprocess
 import xml.etree.ElementTree as ElementTree
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
 import gdstk
 from python.runfiles import runfiles
 
+from ic.ledare.circuit import circuit_pb2
+from ic.ledare.layout import names
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.pdk.pdk import Pdk
 
@@ -28,6 +30,9 @@ _GDS_TIMESTAMP = datetime.datetime(2000, 1, 1)
 
 # The first line of an extracted netlist, which says which GDS it is of.
 _EXTRACTED_FROM = "* ledare: extracted from the GDS with sha256 "
+# The lines of the problem with an extracted netlist's names, after
+# _EXTRACTED_FROM's (see `naming_error`).
+_UNNAMED = "* ledare: not named as the schematic: "
 
 
 class ToolError(RuntimeError):
@@ -64,6 +69,17 @@ def extracted_from(spice: str) -> str | None:
         if first.startswith(_EXTRACTED_FROM)
         else None
     )
+
+
+def naming_error(spice: str) -> str | None:
+    """Why the netlist `spice` from `extract_parasitics` doesn't name its
+    nets as the schematic does, or None if it does."""
+    problem = [
+        line.removeprefix(_UNNAMED)
+        for line in spice.splitlines()[1:]
+        if line.startswith(_UNNAMED)
+    ]
+    return "\n".join(problem) if problem else None
 
 
 def _tcl_string(value: str) -> str:
@@ -370,20 +386,119 @@ ext2spice -o {_tcl_string(str(netlist))}
     return cell, netlist
 
 
-def _flat(gds: Path, workdir: Path) -> Path:
-    """`gds`, or if it has subcells, a copy of it flattened into its top cell
-    with only the top cell's labels: the labels of subcells' pins name nets
-    of the subcells, which would join nets of the same name."""
+def _property(element: gdstk.Label | gdstk.Reference, attribute: int) -> str | None:
+    """A GDS property of `element`, without the NULs that pad GDS strings to
+    an even length."""
+    value = element.get_gds_property(attribute)
+    return None if value is None else str(value).rstrip("\0")
+
+
+def _pins(cell: gdstk.Cell) -> list[gdstk.Label]:
+    """The labels of `cell`'s pins: all but those that `gds.py` marks as
+    naming nets (`names.NET_LABEL_PROPERTY`)."""
+    return [
+        label
+        for label in cell.labels
+        if _property(label, names.NET_LABEL_PROPERTY) != names.NET_LABEL
+    ]
+
+
+def _pin_shapes(
+    cell: gdstk.Cell, pin_layers: Collection[tuple[int, int]]
+) -> list[gdstk.Polygon]:
+    """The shapes of `cell`'s pins: rectangles on the pin layers
+    (`pin_layers`, GDS layer and datatype) with a pin's label on them, as
+    Ledare's GDS writer draws them."""
+    labels = [(label.layer, label.origin) for label in _pins(cell)]
+    shapes = []
+    for polygon in cell.polygons:
+        if (
+            len(polygon.points) != 4
+            or (polygon.layer, polygon.datatype) not in pin_layers
+        ):
+            continue
+        (x0, y0), (x1, y1) = polygon.bounding_box()
+        if any(
+            layer == polygon.layer and x0 <= x <= x1 and y0 <= y <= y1
+            for layer, (x, y) in labels
+        ):
+            shapes.append(polygon)
+    return shapes
+
+
+def _pin_layers(pdk: Pdk) -> set[tuple[int, int]]:
+    """The GDS layers (and datatypes) of the PDK's pins."""
+    return {
+        (layer.pin.layer, layer.pin.datatype)
+        for layer in pdk.descriptor.layout.layers
+        if layer.HasField("pin")
+    }
+
+
+def _labels_inside(cell: gdstk.Cell) -> list[gdstk.Label]:
+    """The labels of the nets inside the blocks that `cell` places, as
+    `cell` sees them: named with the path of their instances (`names.inside`),
+    from the references' names (`names.INSTANCE_NAME_PROPERTY`). The nets of
+    the blocks' pins are `cell`'s, which labels them itself, so the labels of
+    the pins, and of nets with their names, are left out, as are those of
+    unnamed references."""
+    found: list[gdstk.Label] = []
+    for reference in cell.references:
+        child = reference.cell
+        name = _property(reference, names.INSTANCE_NAME_PROPERTY)
+        if not isinstance(child, gdstk.Cell) or name is None:
+            continue
+        pins = {label.text for label in _pins(child)}
+        inner = gdstk.Cell("inner")
+        inner.add(
+            *(label.copy() for label in child.labels if label.text not in pins),
+            *_labels_inside(child),
+        )
+        placed = gdstk.Reference(
+            inner,
+            reference.origin,
+            reference.rotation,
+            reference.magnification,
+            reference.x_reflection,
+        )
+        for label in placed.get_labels(depth=0):
+            label.text = names.inside(name, label.text)
+            found.append(label)
+    return found
+
+
+def _flat(
+    gds: Path,
+    workdir: Path,
+    nets: bool,
+    pin_layers: Collection[tuple[int, int]] = (),
+) -> Path:
+    """A copy of `gds` in `workdir`, flattened into its top cell, with the
+    top cell's pins and, if `nets`, the labels of all nets.
+
+    The labels of nets inside blocks are named with the path of their
+    instances (`_labels_inside`), and the shapes of the blocks' pins (on
+    `pin_layers`) are left out: Magic makes a label on a pin shape a pin, so the labels with
+    which the parent names the nets at its blocks' pins would make them pins
+    of the flat cell. (The metal is under the squares, so the circuit stays
+    the same.) Without `nets`, only the top cell's pins are labelled, and the
+    blocks' labels are left out: they would join nets of the same name in
+    different blocks.
+    """
     library = gdstk.read_gds(str(gds))
-    if len(library.cells) == 1:
-        return gds
     tops = library.top_level()
     if len(tops) != 1:
         raise ToolError(f"{gds} must have one top cell, not {len(tops)}")
     (top,) = tops
     if not isinstance(top, gdstk.Cell):
         raise ToolError(f"{gds}: the top cell is not a cell")
-    labels = [label.copy() for label in top.labels]
+    if nets:
+        labels = [label.copy() for label in top.labels] + _labels_inside(top)
+        for cell in library.cells:
+            if cell is not top and isinstance(cell, gdstk.Cell):
+                cell.remove(*_pin_shapes(cell, pin_layers))
+    else:
+        labels = [label.copy() for label in _pins(top)]
     flat = top.copy(top.name).flatten()
     flat.remove(*flat.labels)
     flat.add(*labels)
@@ -395,7 +510,98 @@ def _flat(gds: Path, workdir: Path) -> Path:
     return path
 
 
-def extract_parasitics(magic: Path, pdk: Pdk, gds: Path, workdir: Path) -> Path:
+def _nodes(ext: str) -> list[tuple[str, tuple[str, str, str]]]:
+    """The nodes of a .ext file (see Magic's ext(5)): their names, without the
+    `#` of generated names, and locations: a point of the node, and its type,
+    which Magic picks from its shapes, whatever their labels."""
+    nodes = []
+    for line in ext.splitlines():
+        words = line.split()
+        if words and words[0] == "node":
+            name = words[1].strip('"').rstrip("#")
+            nodes.append((name, (words[4], words[5], words[6])))
+    return nodes
+
+
+# The suffix of a node of a net's resistor network: "mid.n3", "mid.t2".
+_NETWORK_SUFFIX = re.compile(r"^\.[a-z]\d+$")
+
+
+def _named_nets(spice: str, ext: str, named_ext: str) -> str:
+    """The netlist `spice`, extracted from the cell whose .ext file is `ext`,
+    with each net named as in `named_ext`, the .ext file of the same cell
+    with every net labelled: Magic puts a net at the same location in both.
+
+    A net that a resistor network replaced also gets a node with its name,
+    so that simulations can probe it: Magic names only the network's nodes
+    (`mid.n3`, `mid.t2`). It is the network's node with the most capacitance,
+    where (patched) Magic puts the net's coupling capacitances; elsewhere on
+    the net, the voltage differs by the drop across the network's resistors.
+    """
+    nets = dict(_nodes(ext))
+    by_location: dict[tuple[str, str, str], str] = {}
+    for name, location in _nodes(named_ext):
+        if by_location.setdefault(location, name) != name:
+            raise names.NamesError(
+                f"nets {by_location[location]} and {name} are at one place"
+            )
+    names_of = {}
+    for net, location in nets.items():
+        name = by_location.get(location)
+        if name is None:
+            raise names.NamesError(f"net {net} is not in the extraction with labels")
+        names_of[net] = name
+    renamed: dict[str, str] = {}
+    for net, name in names_of.items():
+        if renamed.setdefault(name, net) != net:
+            raise names.NamesError(
+                f"two nets are labelled {name}: pieces of it that aren't connected"
+            )
+
+    lines = spice.splitlines()
+    used = {word for line in lines if not line.startswith("*") for word in line.split()}
+    capacitance: dict[str, float] = {}
+    for a, b, femtofarads in names.capacitors(spice):
+        for node in (a, b):
+            capacitance[node] = capacitance.get(node, 0.0) + femtofarads
+    networks: dict[str, list[str]] = {}
+    for word in used:
+        net, dot, suffix = word.rpartition(".")
+        if net in nets and _NETWORK_SUFFIX.match(dot + suffix):
+            networks.setdefault(net, []).append(word)
+    probed = {
+        max(nodes, key=lambda node: (capacitance.get(node, 0.0), node)): net
+        for net, nodes in networks.items()
+        if net not in used and net + "#" not in used
+    }
+
+    def rename(word: str) -> str:
+        word = probed.get(word, word)
+        if word.rstrip("#") in names_of:
+            return names_of[word.rstrip("#")]
+        net, dot, suffix = word.rpartition(".")
+        if net in names_of and _NETWORK_SUFFIX.match(dot + suffix):
+            return names_of[net] + dot + suffix
+        return word
+
+    return (
+        "\n".join(
+            line
+            if line.startswith("*")
+            else " ".join(rename(word) for word in line.split())
+            for line in lines
+        )
+        + "\n"
+    )
+
+
+def extract_parasitics(
+    magic: Path,
+    pdk: Pdk,
+    gds: Path,
+    workdir: Path,
+    schematic: circuit_pb2.Package | None = None,
+) -> Path:
     """Extracts the top cell of `gds` with its parasitic capacitances, for
     simulation. Returns the netlist: one subcircuit, named after the cell,
     after a comment that records the GDS's hash (see `extracted_from`).
@@ -410,11 +616,24 @@ def extract_parasitics(magic: Path, pdk: Pdk, gds: Path, workdir: Path) -> Path:
     capacitances are on the network's largest node. (Magic is patched for
     this; see tools/magic.) Devices get their source and drain geometry (ad,
     as, pd, ps).
+
+    Nets have the names of the layout's labels (see `gds.py`), which
+    are the schematic's, with the path of their instances inside blocks
+    (`XX1.mid`; see `names.inside`). They are extracted with only the pins
+    labelled, as Magic builds a net's resistor network around its labels, and
+    then renamed (`_named_nets`): a second extraction, without resistance, of
+    a copy with every label names the nets. With the `schematic` the layout
+    is of, the netlist must name its nets as it does (`names.check`).
+
+    If the nets can't be named, the netlist has Magic's names and says why
+    (`naming_error`), rather than this failing: a layout that doesn't pass
+    LVS rarely has the schematic's nets, and its post-layout test reports
+    LVS first.
     """
     gds_hash = gds_sha256(gds)
     netlist = workdir / "extracted.spice"
     script = (
-        _load_top_cell(_flat(gds, workdir))
+        _load_top_cell(_flat(gds, workdir, nets=False))
         + f"""
 extract do capacitance
 extract do coupling
@@ -441,10 +660,36 @@ ext2spice cthresh 0
 ext2spice -o {_tcl_string(str(netlist))}
 """
     )
-    _cell(run_magic(magic, pdk, script, workdir), gds)
+    cell = _cell(run_magic(magic, pdk, script, workdir), gds)
     if not netlist.exists():
         raise ToolError(f"magic did not extract {gds}; see {workdir / 'magic.log'}")
-    netlist.write_text(f"{_EXTRACTED_FROM}{gds_hash}\n" + netlist.read_text())
+    named = workdir / "names"
+    _cell(
+        run_magic(
+            magic,
+            pdk,
+            _load_top_cell(_flat(gds, named, nets=True, pin_layers=_pin_layers(pdk)))
+            + "extract all\n",
+            named,
+        ),
+        gds,
+    )
+    named_ext = named / f"{cell}.ext"
+    if not named_ext.exists():
+        raise ToolError(f"magic did not extract {gds}; see {named / 'magic.log'}")
+    spice = netlist.read_text()
+    problem = ""
+    try:
+        spice = _named_nets(
+            spice,
+            (workdir / f"{cell}.ext").read_text(),
+            named_ext.read_text(),
+        )
+        if schematic is not None:
+            names.check(spice, schematic, extracted_cells(pdk))
+    except names.NamesError as error:
+        problem = "".join(f"{_UNNAMED}{line}\n" for line in str(error).splitlines())
+    netlist.write_text(f"{_EXTRACTED_FROM}{gds_hash}\n{problem}" + spice)
     unconnected = _unconnected_pins(netlist.read_text())
     if unconnected:
         raise ToolError(
@@ -452,6 +697,16 @@ ext2spice -o {_tcl_string(str(netlist))}
             f"the extracted netlist {netlist}"
         )
     return netlist
+
+
+def extracted_cells(pdk: Pdk) -> dict[str, str]:
+    """The cells that Magic extracts devices of `pdk` as, where they differ
+    from the schematic's, and the schematic's (see `names.check`)."""
+    return {
+        capacitor.extracted_cell: capacitor.cell
+        for capacitor in pdk.descriptor.capacitor_classes
+        if capacitor.extracted_cell
+    }
 
 
 def _unconnected_pins(spice: str) -> list[str]:

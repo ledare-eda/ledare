@@ -19,7 +19,16 @@ from python.runfiles import runfiles
 
 from ic.ledare import units, units_pb2
 from ic.ledare.circuit import circuit_pb2
-from ic.ledare.layout import check, connectivity, eda, extracted, gds, rows
+from ic.ledare.layout import (
+    check,
+    connectivity,
+    eda,
+    extracted,
+    gds,
+    mirror,
+    names,
+    rows,
+)
 from ic.ledare.layout.cell import Cell
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.layout import Layout, layout
@@ -74,10 +83,25 @@ def _pair(pdk: pdk_lib.Pdk) -> Block:
     nmos = core.nmos(w=units.um(0.5), l=2 * core.min_length_nm, multiplier=2)
     for k in (1, 2):
         netlist.add(f"M{k}", nmos, d=f"d{k}", g=f"g{k}", s="s", b="b")
+    netlist.symmetric("M1", "M2")
     return netlist.build(
         "pair",
         [inout("d1"), inout("d2"), inp("g1"), inp("g2"), inout("s"), ground("b")],
     )
+
+
+def _pair_layout(block: Block, pdk: pdk_lib.Pdk, stub_nm: int = 0) -> Cell:
+    """The pair as mirror images, and a wire `stub_nm` long on the end of
+    M1's drain's track, which spoils the symmetry."""
+    layout = Layout(block, pdk)
+    layout.rows("M1 | M2\ntap b")
+    if stub_nm:
+        track = min(
+            (s.rect for s in layout.cell.shapes if s.net == "d1" and s.layer == "m2"),
+            key=lambda r: r.x0,
+        )
+        layout.add("m2", Rect(track.x0 - stub_nm, track.y0, track.x0, track.y1), "d1")
+    return layout.finish()
 
 
 @generator(params=units_pb2.Length, ports=[inout("d"), inp("g"), ground("s")])
@@ -124,6 +148,38 @@ def chain_layout(p: NoParameters, layout: Layout) -> None:
 _SIZES = ((1, 1, True), (2, 1, True), (3, 1, False), (2, 2, False))
 
 
+@generator(params=NoParameters, ports=_CHAIN_PORTS)
+def stage(p: NoParameters, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
+    """`chain` in one cell: M1's drain drives M2's gate, by net x."""
+    core = pdk.device_class("core")
+    nmos = core.nmos(w=units.um(4), l=2 * core.min_length_nm)
+    netlist.add("M1", nmos, d="x", g="g", s="s", b="s")
+    netlist.add("M2", nmos, d="y", g="x", s="s", b="s")
+
+
+@layout(schematic=stage)
+def stage_layout(p: NoParameters, layout: Layout) -> None:
+    layout.rows("M1 M2\ntap s")
+
+
+@generator(params=NoParameters, ports=_CHAIN_PORTS)
+def chains(p: NoParameters, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
+    """Two `stage`s in series, joined by net m; each has its own net x."""
+    block = stage(p, pdk)
+    netlist.add("X1", block, g="g", y="m", s="s")
+    netlist.add("X2", block, g="m", y="y", s="s")
+
+
+@layout(schematic=chains)
+def chains_layout(p: NoParameters, layout: Layout) -> None:
+    """X2 to the right of X1, joined by wires across both."""
+    layout.side_by_side(
+        layout.instance("X1", stage_layout), layout.instance("X2", stage_layout)
+    )
+    for net in ("m", "s", "g", "y"):
+        layout.connect(net)
+
+
 def _transistors(pdk: pdk_lib.Pdk) -> Block:
     netlist = Netlist()
     core = pdk.device_class("core")
@@ -157,7 +213,7 @@ def _net(node: str) -> str:
     """The net of a node of an extracted netlist: Magic names the nodes of a
     net's resistor network after it, e.g. `d1.n3`, and the net itself, if it
     has no label, e.g. `a_15_n84#`."""
-    return node.split(".")[0].rstrip("#")
+    return names.net(node, ()).rstrip("#")
 
 
 def _junctions(spice: str) -> dict[str, tuple[float, float]]:
@@ -211,14 +267,6 @@ def _resistors(spice: str) -> list[tuple[str, str, float]]:
             assert _net(words[1]) == _net(words[2]), line
             resistors.append((words[1], words[2], float(words[3])))
     return resistors
-
-
-def _resistances(spice: str) -> dict[str, float]:
-    """The total resistance of each net's resistor network, in ohms."""
-    resistances: dict[str, float] = {}
-    for a, _, ohms in _resistors(spice):
-        resistances[_net(a)] = resistances.get(_net(a), 0.0) + ohms
-    return resistances
 
 
 def _resistance_between(spice: str, a: str, b: str) -> float:
@@ -502,7 +550,8 @@ ext2spice -o {netlist}
             for words in map(str.split, spice.splitlines())
             if words[:1] and words[0][0] == "X" and "y" in map(_net, words[1:4:2])
         }
-        self.assertIn(_net(gate), _resistances(spice), spice)
+        networks = {_net(a) for a, _, _ in _resistors(spice)}
+        self.assertIn(_net(gate), networks, spice)
 
     def _chain_gds(self) -> Path:
         return self._write(
@@ -604,10 +653,10 @@ ext2spice -o {netlist}
                 eda.extract_parasitics(self.magic, self.pdk, gds, workdir)
             runs.append(
                 {
-                    path.name: path.read_bytes()
-                    for path in workdir.iterdir()
+                    str(path.relative_to(workdir)): path.read_bytes()
+                    for path in workdir.rglob("*")
                     # The script names the directory; the log is no result.
-                    if path.name not in ("magic.log", "script.tcl")
+                    if path.is_file() and path.name not in ("magic.log", "script.tcl")
                 }
             )
         self.assertIn("extracted.spice", runs[0])
@@ -615,6 +664,34 @@ ext2spice -o {netlist}
             self.assertEqual(sorted(run), sorted(runs[0]))
             for name, contents in run.items():
                 self.assertEqual(contents, runs[0][name], msg=name)
+
+    def test_nets_inside_blocks_keep_their_names(self) -> None:
+        """Flat, the nets inside blocks are named with their instances, and
+        the nets at blocks' pins with the parent's names."""
+        block = chains(NoParameters(), self.pdk)
+        gds = self._write(chains_layout(NoParameters(), self.pdk), "chains.gds")
+        cell, layout_netlist = eda.extract(
+            self.magic, self.pdk, gds, self.directory / "ext"
+        )
+        reference = self.directory / "chains_reference.spice"
+        reference.write_text(netlister.subcircuits(block.package, self.pdk.descriptor))
+        result = eda.lvs(
+            self.netgen,
+            self.pdk,
+            (layout_netlist, cell),
+            (reference, block.name),
+            self.directory / "lvs",
+        )
+        self.assertTrue(result.netlists_match, result.result)
+        # names.check: each transistor is on the nets the schematic names.
+        spice = eda.extract_parasitics(
+            self.magic, self.pdk, gds, self.directory / "pex", block.package
+        ).read_text()
+        nets = {_net(word) for line in spice.splitlines() for word in line.split()[1:3]}
+        self.assertLessEqual({"g", "y", "s", "m", "XX1.x", "XX2.x"}, nets)
+        # Each net has a node with its name, where simulations probe it.
+        words = {word for line in spice.splitlines() for word in line.split()}
+        self.assertLessEqual({"m", "XX1.x", "XX2.x"}, words)
 
     def test_pair_matches_and_is_symmetric(self) -> None:
         """A row mirrored about `|` gives a pair's two sides the same
@@ -639,24 +716,61 @@ ext2spice -o {netlist}
         self.assertTrue(result.properties_match)
 
         spice = eda.extract_parasitics(
-            self.magic, self.pdk, gds, self.directory / "pex"
+            self.magic, self.pdk, gds, self.directory / "pex", block.package
         ).read_text()
-        mirror = {"d1": "d2", "d2": "d1", "g1": "g2", "g2": "g1"}
-        capacitances = _capacitances(spice)
-        for nets, value in capacitances.items():
-            mirrored = frozenset(mirror.get(net, net) for net in nets)
-            self.assertAlmostEqual(
-                capacitances.get(mirrored, 0.0),
-                value,
-                delta=1e-3 * value,
-                msg=f"{sorted(nets)} and {sorted(mirrored)}",
-            )
+        comparison = mirror.compare(spice, block.package)
+        self.assertEqual(comparison.mismatches, [])
+        self.assertGreater(comparison.compared, 10)
         # The drains are loaded, so the comparison means something.
-        self.assertGreater(capacitances.get(frozenset({"d1", "b"}), 0.0), 0.1)
-        resistances = _resistances(spice)
-        for net, value in resistances.items():
-            other = resistances.get(mirror.get(net, net), 0.0)
-            self.assertAlmostEqual(other, value, delta=1e-3 * value, msg=net)
+        self.assertGreater(_capacitances(spice).get(frozenset({"d1", "b"}), 0.0), 0.1)
+
+    def test_net_labels_change_no_parasitics(self) -> None:
+        """Magic builds a net's resistor network around its labels, so the
+        labels that name nets are left out of the extraction with resistance:
+        without them, the netlist has the same resistors and capacitors."""
+        path = self._write(_pair_layout(_pair(self.pdk), self.pdk), "pair.gds")
+        library = gdstk.read_gds(str(path))
+        for cell in library.cells:
+            if isinstance(cell, gdstk.Cell):
+                cell.remove(
+                    *(
+                        label
+                        for label in cell.labels
+                        if label.get_gds_property(names.NET_LABEL_PROPERTY) is not None
+                    )
+                )
+        stripped = self.directory / "pair_pins.gds"
+        library.write_gds(str(stripped))
+
+        def values(path: Path, workdir: str) -> list[tuple[str, float]]:
+            spice = eda.extract_parasitics(
+                self.magic, self.pdk, path, self.directory / workdir
+            ).read_text()
+            return sorted(
+                (words[0][0], float(words[3].rstrip("f")))
+                for line in spice.splitlines()
+                for words in [line.split()]
+                if len(words) >= 4 and words[0][0] in "RC"
+            )
+
+        labelled = values(path, "labelled")
+        self.assertGreater(len(labelled), 10)
+        self.assertEqual(labelled, values(stripped, "stripped"))
+
+    def test_asymmetric_pair(self) -> None:
+        """A wire on one drain only gives it more capacitance than its
+        mirror image's."""
+        block = _pair(self.pdk)
+        gds = self._write(
+            _pair_layout(block, self.pdk, stub_nm=5000), "asymmetric_pair.gds"
+        )
+        spice = eda.extract_parasitics(
+            self.magic, self.pdk, gds, self.directory / "pex", block.package
+        ).read_text()
+        quantities = {
+            m.quantity for m in mirror.compare(spice, block.package).mismatches
+        }
+        self.assertIn("capacitance between b and d1", quantities)
 
     def test_netlists_have_the_layouts_junctions(self) -> None:
         """Schematic netlists give transistors the source and drain geometry

@@ -10,6 +10,11 @@ Results hold the voltages of the testbench's nets and the currents of its
 voltage sources; nets inside instances only if they are asked for (`probes`).
 Saving every node would make post-layout simulations, whose extracted
 netlists have a node per piece of wire, take gigabytes.
+
+A probe is the path of instances to a net, `DUT.X1.mid`, the same before and
+after layout: an extracted netlist names the nets inside the blocks of the
+layout as ngspice does when it flattens the schematic (`XX1.mid`; see
+ic/ledare/layout/names.py).
 """
 
 from __future__ import annotations
@@ -208,7 +213,8 @@ class Simulator:
     ) -> str:
         """The full ngspice deck, writing analysis i for seed s to
         directory/<s>_<i>.raw (seed 0 without Monte Carlo). `probes` are
-        nets inside instances to save, as "DUT.mid" or "X1.X2.net"."""
+        nets inside instances to save, as "DUT.mid" or "X1.X2.net" (see
+        `probe_vector`)."""
         lines = [f"* ledare testbench {bench.name}"]
         if self.pdk is not None:
             root = pdk_lib.root(self.pdk)
@@ -381,15 +387,75 @@ def _saved(bench: Block, probes: Sequence[str]) -> list[str]:
         for device in module.netlist.devices
         if device.WhichOneof("kind") == "voltage_source"
     ]
-    for probe in probes:
-        *instances, net = probe.split(".")
-        if not instances:
+    return vectors + [probe_vector(bench, probe) for probe in probes]
+
+
+def _spice_nodes(spice: str) -> set[str]:
+    """The nodes of SPICE text: the subcircuits' pins and the nodes that
+    elements connect (not their names, models or parameters)."""
+    nodes: set[str] = set()
+    for line in spice.splitlines():
+        words = [word for word in line.split() if "=" not in word]
+        if not words or words[0].startswith(("*", "+")):
+            continue
+        kind = words[0][0].upper()
+        if words[0].lower() == ".subckt":
+            nodes.update(words[2:])
+        elif kind in "RCLVIDB":
+            nodes.update(words[1:3])
+        elif kind == "M":
+            nodes.update(words[1:5])
+        elif kind == "X":
+            nodes.update(words[1:-1])
+    return nodes
+
+
+def probe_vector(bench: Block, probe: str) -> str:
+    """The vector of a net inside an instance of `bench`, by its path of
+    instances: "DUT.mid", "DUT.X1.mid", or "DUT.M1.d" for a net named "M1.d".
+
+    In a module of SPICE text, such as an extracted layout, the rest of the
+    path names a net of its netlist, where the nets inside the blocks that
+    the layout placed are named with the SPICE names of their instances
+    (`XX1.mid`), as ngspice names them when it flattens the schematic.
+    """
+    modules = {m.name: m for m in bench.package.modules}
+    parts = probe.split(".")
+    module = bench.module
+    path: list[str] = []
+    for index, part in enumerate(parts):
+        rest = parts[index:]
+        if path and ".".join(rest) in {port.name for port in module.ports}:
+            # ngspice names a port's node as the module's parent does.
             raise SimulationError(
-                f"probe {probe!r} is not inside an instance; the testbench's own "
-                "nets are always saved"
+                f"probe {probe!r}: {'.'.join(rest)!r} is a port of {module.name}; "
+                "probe the net that it is connected to"
             )
-        vectors.append("v(" + ".".join([f"x{i}" for i in instances] + [net]) + ")")
-    return vectors
+        if module.WhichOneof("body") == "external_spice":
+            nodes = _spice_nodes(module.external_spice.spice)
+            for k in range(len(rest)):
+                net = ".".join([f"X{p}" for p in rest[:k]] + [".".join(rest[k:])])
+                if net in nodes:
+                    return f"v({'.'.join([*path, net])})"
+            raise SimulationError(
+                f"probe {probe!r}: {module.name} has no net {'.'.join(rest)!r}"
+            )
+        if ".".join(rest) in module.netlist.nets:
+            if not path:
+                raise SimulationError(
+                    f"probe {probe!r} is not inside an instance; the testbench's "
+                    "own nets are always saved"
+                )
+            return f"v({'.'.join([*path, '.'.join(rest)])})"
+        instance = next((i for i in module.netlist.instances if i.name == part), None)
+        if instance is None:
+            raise SimulationError(
+                f"probe {probe!r}: {module.name} has no instance {part!r} or net "
+                f"{'.'.join(rest)!r}"
+            )
+        path.append(f"x{part}")
+        module = modules[instance.module]
+    raise SimulationError(f"probe {probe!r} is an instance, not a net")
 
 
 def clear_cache() -> None:

@@ -93,6 +93,17 @@ def inverter(p: InverterParams, pdk: Pdk) -> dict[str, Part]:
   [ic/blocks/cdac](../../blocks/cdac) does for its bits.
 * Generators are pure functions: the framework caches them and checks that
   they are deterministic.
+* A symmetric block (a differential pair, a comparator) declares which parts
+  are each other's mirror image: `symmetric=[("M1", "M2"), ...]` in
+  `@schematic`, or `netlist.symmetric("M1", "M2")`. The pairs must be a
+  symmetry of the circuit (each net gets one mirror image, paired parts have
+  the same size), and after layout the mirror images of nets must have the
+  same parasitics; see `ic/blocks/strongarm/strongarm.py`. A rows
+  picture's axis (`M1 | M2`) must mirror the pairs, and the schematic must
+  declare the pairs of a picture that mirrors a symmetry of the circuit.
+* Nets that a drawing doesn't label are named after a device's terminal
+  (`M1.d`). Label the ones benches probe or that you will read about in
+  reports.
 
 ## Bench
 
@@ -116,6 +127,11 @@ class InverterBench:
   session with `run`. Results give voltages by net (`result.v("out")`) and
   currents through voltage sources (`result.i("VDD")`). Identical simulations
   are cached.
+* Nets inside the block are saved only if a simulation probes them, by path:
+  `probes=["DUT.mid"]` (or `"DUT.X1.mid"` inside a block of the block), then
+  `result.v("mid", inside=["DUT"])`. The same probe works after layout: the
+  extracted netlist names nets as the schematic does, and a net that wire
+  resistance splits into a network is probed at one point of it.
 * `ic/ledare/analysis.py` has measurement helpers: crossings, cutoff
   frequency, settling time.
 
@@ -175,7 +191,10 @@ def inverter_layout(p: InverterParams, layout: Layout) -> None:
   [ic/blocks/rc_lowpass](../../blocks/rc_lowpass)); `layout.add`, `via` and
   `pin` draw shapes directly.
 * The layout is one cell named after the schematic's module, with the cells
-  of the blocks it places.
+  of the blocks it places. Its GDS labels every net with its schematic
+  name, so the extracted netlist has the schematic's net names; extraction
+  checks them: each extracted transistor must be on the nets its schematic
+  device is on.
 
 [layout.md](layout.md) describes all of it, with the picture's syntax.
 
@@ -240,9 +259,13 @@ it also creates, per PDK, the layout (`:inverter_sky130A_layout`, which
 builds `inverter_sky130A.gds`) and its DRC and LVS tests
 (`:inverter_sky130A_drc`, `:inverter_sky130A_lvs`), the netlist extracted
 from the layout with its wiring's capacitance and resistance
-(`:inverter_sky130A_extraction`) and the spec test with that
+(`:inverter_sky130A_extraction`), the spec test with that
 netlist as the block under test (`:inverter_sky130A_postlayout`), which
-fails without simulating if the layout doesn't pass LVS, and an image of the
+fails without simulating if the layout doesn't pass LVS, a test that the
+mirror images of nets have the same parasitics (`:inverter_sky130A_symmetry`;
+it passes trivially without symmetric pairs, and lists each capacitance or
+resistance that differs from its mirror image's; `known_asymmetries` records
+why a layout is known to fail it, and tags it manual), and an image of the
 layout (`:inverter_sky130A_render`, tagged manual; see
 [Looking at a layout](#looking-at-a-layout)). These
 targets are private to the block's package; elsewhere, the layout is

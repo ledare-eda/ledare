@@ -160,6 +160,40 @@ extraction alike, so LVS fails and the extracted netlist doesn't fit the
 schematic. Validation rejects such modules wherever they are made, layout or
 not. (Other names, such as capitalised ones, Magic keeps.)
 
+**Symmetry is declared in the schematic, as pairs of mirror images.** A
+module lists the devices or instances that are each other's mirror image
+(`Netlist.symmetric`, `symmetric=` in `@schematic`, a `SymmetryPair`
+constraint); a part in no pair is its own. The pairs map each net to its
+mirror image, and validation checks that the map is a symmetry of the
+circuit: each net has one mirror image, which maps back to it, paired parts
+are the same but for their nets, and a port's mirror image is a port. A
+part's two ends (a MOSFET's source and drain, a resistor's or capacitor's)
+may be either way round in its mirror image, as they are in the circuit, so
+a switch or a capacitor between the two sides is its own mirror image, with
+its ends swapped; which way round is found from the other nets' images. An
+instance that is its own mirror image maps its ports by its module's own
+symmetry, so a symmetric block can sit on the axis of its parent; a module
+without pairs claims no symmetry, so it can use a symmetric block any way. After
+layout, the map says which parasitics must be equal (see the layout
+section). *Rejected:* deriving the map from the rows picture's axis (a
+matched pair is not always a symmetry: a current mirror's two transistors
+are matched, but one is diode-connected; and a symmetry is a property of the
+circuit, which the schematic can check before there is a layout).
+
+**A picture's axis mirrors the schematic's pairs.** The pairs and the `|` of
+a rows picture say the same thing twice, so `Layout.rows` checks that they
+agree, before it draws: a picture with an axis mirrors each pair that it
+draws, and puts no paired device on the axis or mirrors it to another. It
+may mirror transistors that aren't pairs only if that isn't a symmetry of
+the circuit, as for an OTA's current mirror load, which the layout mirrors
+to match it, but whose diode is on one side; otherwise the schematic must
+declare them, so that their parasitics are checked. Without the check, a
+symmetric circuit drawn with an axis but without pairs in its schematic
+passed its symmetry test without comparing anything. A picture without
+an axis isn't checked: a common centroid row (`M1 M2 M2 M1`) is symmetric
+another way. *Rejected:* filling in the right half of the picture from the
+pairs (the picture is a drawing of the layout, to be read).
+
 **Source locations are excluded from the content hash.** Editing whitespace in
 a drawing shouldn't invalidate cached simulations.
 
@@ -703,11 +737,12 @@ the rules already say it from the shapes).
 **Post-layout netlists of hierarchical layouts are extracted flat.** The
 cells are flattened (`eda._flat`) before extraction with resistance, so that
 the capacitance and resistance of a wire don't depend on which cell it is
-in. Only the top cell's labels are
-kept: the subcells' pins are labelled with their own nets' names, which
-would join nets of the same name in different blocks (Magic then makes pins
-`a_uq0`, ...). A test checks that a hierarchical layout extracted flat has
-the capacitance that Magic extracts hierarchically without resistance.
+in. The subcells' pins are labelled with their own nets' names, which would
+join nets of the same name in different blocks (Magic then makes pins
+`a_uq0`, ...), so they are left out; the nets inside the subcells keep their
+names with the path of their instances (see below). A test checks that a
+hierarchical layout extracted flat has the capacitance that Magic extracts
+hierarchically without resistance.
 *Rejected:* extracting with resistance hierarchically, cell by cell (not
 needed at these sizes, and not tested; see Deferred).
 
@@ -794,8 +829,9 @@ pin.
 `name_<pdk>_postlayout` runs the block's spec with the netlist extracted from
 its layout as the block under test, so pre- and post-layout results are the
 same expectations and their reports differ only in `netlist`. Benches don't
-change: the extracted block has the schematic's ports. Benches that probe a
-block's internal nets or devices will need those to survive extraction.
+change: the extracted block has the schematic's ports, and its nets have the
+schematic's names, so a probe of an internal net finds it in both (see
+below). Devices inside the block don't survive extraction by name.
 
 **Post-layout results need a layout that passes LVS.** The extracted netlist
 of a layout that doesn't match its schematic simulates without complaint,
@@ -1007,6 +1043,137 @@ build from source (it is limited to `strmrun`, without the layout view,
 libpng or Python); a test that writes the image to its outputs (a render is
 not a check, and tests are for checks).
 
+**Layouts label every net with its schematic name.** Magic names a net
+without a label after a corner of it (`a_n2645_2430`), which changes when the
+layout does, so benches couldn't probe internal nets after layout, and
+reports and netlists were hard to read. Every shape of a cell has its net,
+so the GDS writer labels each of a cell's nets once, on one of its shapes on
+the lowest metal it is on, and names each reference after its instance (GDS
+property 61, which Magic reads as the instance's name). The nets of pins
+have only their pins' labels: Magic joins the pieces of a net that have one
+name, so a second label, at a device, would hide a break between it and the
+pin from LVS. The labels are on
+the metal's own layer (SKY130 `met1` 68/20, GF180MCU `Metal1` 34/0), which
+Magic reads as a net's name; only labels on pin shapes become pins. Each
+carries GDS property 1, `net`, which Magic ignores, so that extraction tells
+them from pins. A flat copy for naming leaves out the pin shapes of the
+blocks it places, on the PDK's pin layers, so that a parent's label on a
+block's pin doesn't make a pin of it. DRC and LVS pass as before on both
+PDKs.
+*Rejected:* recovering the names from netgen's matching after LVS (a
+translation after the fact, which depends on how netgen reports what it
+matched); a side file of labels next to the GDS (the GDS and LVS's netlists
+would still have Magic's names); telling pins from net labels by their
+geometry, as labels centred on a square (a via can be such a square, and a
+GDS not made by `Layout` would lose its pins).
+
+**Extraction checks the labels against the schematic.** A label is a claim
+that a wire is on a net, and LVS doesn't check it: it compares connections,
+not names. `names.check` compares each extracted device with the schematic's
+by its cell and the names of the nets on its terminals (a MOSFET's source and
+drain, and a resistor's or capacitor's ends, either way round), so a label on
+the wrong wire, a net without a label, or a schematic device missing from the
+netlist fails the extraction. Devices in parallel on the same nets can't be
+told apart, and are one. The layout step writes the block's circuit
+(`name_<pdk>_circuit.binpb`) for it. *Rejected:* trusting the labels (a label
+on the wrong wire would give a net the wrong name, and a bench would probe
+the wrong node, with nothing to say so).
+
+**Nets are extracted with only the pins labelled, then renamed.** Magic
+builds a net's resistor network around its labels: a labelled net keeps its
+node, and its coupling capacitances are on it. With every net labelled, the
+StrongARM's capacitances stayed the same, but its decision time on GF180MCU
+changed by 2.6 % and its mean offset from 1.76 to 0.81 mV (SKY130: 0.54 to
+0.34 mV), and the tail's resistances to the two input transistors differed by
+8 %, as the labels are at the same end of both sides' wires. So results would
+depend on where labels happen to be. `extract_parasitics` extracts with
+resistance from a copy of the layout with only its pins labelled, as before,
+and a second extraction, without resistance, from a copy with every label
+gives the nets' names: Magic puts a net at the same location (a point and a
+layer, in the node records of its .ext file, documented in ext(5)) whatever
+its labels. A net without a match, two nets at one location, or two nets with
+one name (a net in pieces that aren't connected) is an error. So is a net
+that `names.check` finds on the wrong devices, but it doesn't fail the
+extraction: the netlist keeps Magic's names and says why
+(`eda.naming_error`), and the post-layout and symmetry tests fail with it.
+A layout that doesn't pass LVS rarely has the schematic's nets, and its
+post-layout test says that it doesn't pass LVS, as before, rather than the
+build failing with the names. Post-layout
+results stayed the same, to the last digit, for the inverter, the buffer and
+the StrongARM on both PDKs, and a test checks that a layout's net labels
+change none of its resistors and capacitors. *Rejected:* extracting with the
+labels (above); one label per net, at a chosen place (it would still move the
+networks).
+
+**Nets inside blocks are named as ngspice names them in the schematic.** In a
+flat extraction, net `mid` of instance X1 is `XX1.mid`: the netlister writes
+X1 as subcircuit instance XX1, and ngspice names X1's net `xx1.mid` when it
+flattens the schematic. So a probe `DUT.X1.mid` finds it before and after
+layout, and `result.v("mid", inside=["DUT", "X1"])` reads it, without benches
+knowing which they have. The references to blocks carry their instance names
+as GDS property 61, which Magic also reads as the instance's name. Flattening
+for the names removes the squares of the blocks' pins: Magic makes a label on
+a pin shape a pin, so the parent's label at a block's pin would make it a pin
+of the flat cell. *Rejected:* `X1.mid`, which reads better but would need
+`Result.v` to know whether the block is extracted.
+
+**A net that wire resistance splits has a node with its name.** Magic names
+only the nodes of a net's network (`mid.n3`, `mid.t2`), so there was nothing
+to probe. The node that gets the net's name is the network's node with the
+most capacitance, where patched Magic puts the net's coupling capacitances,
+so it is found from the netlist alone. Elsewhere on the net, the voltage
+differs by the drop across the network's resistors. *Rejected:* the node
+nearest the net's location (it needs the undocumented .res.ext file); a
+device's terminal, such as the first schematic device's drain (the copies of
+a device with multipliers make the choice arbitrary).
+
+**Probes walk the circuit.** A probe is the path to a net, `DUT.X1.mid`. It
+used to be split at dots, so a net named after a terminal (`DUT.M1.d`) became
+instance M1's net `d`. `simulator.probe_vector` takes the rest of the path as
+a net if the module has a net of that name, and otherwise follows the next
+instance; in a module of SPICE text, such as an extracted layout, the rest
+names a node of its flat netlist. A probe of a net that doesn't exist is an
+error, not a missing vector later, and so is a probe of a port inside an
+instance (`DUT.y`): ngspice has no node of that name, as the port's node is
+the parent's net. *Rejected:* forbidding dots in net names
+(the drawing parser names unlabelled nets after a terminal, `M1.d`).
+
+**The mirror images of nets must have the same parasitics.**
+`name_<pdk>_symmetry` compares the extracted netlist through the schematic's
+mirror map (see `mirror.py`): each capacitance between two nets (or a net and
+the substrate) with that between their mirror images, and each resistance
+between two terminals of a net's network (a device's, as `M1.d`, or the
+pin's) with that between the terminals' mirror images. The copies of a
+device with multipliers are compared as sorted lists. A part's two ends are
+one terminal there, as either may be on a net's mirror image. The bulk terminals are
+left out, as no current flows through them, and so are pins of nets on the
+axis, which are on one side where the parent connects them. Terminals that
+the network doesn't connect are an error. Only a block whose own module has
+pairs is compared: a parent without pairs needn't use a symmetric block
+symmetrically, and the block's own test checks it. Magic's extraction of a
+symmetric layout is not exactly symmetric: the first StrongARM layout's
+capacitances differed by up to 0.035 fF, 0.6 % (GF180MCU) and 0.012 fF,
+1.1 % (SKY130), and its resistances by up to 2 % (0.65 ohms on the tail,
+GF180MCU) and 1.3 % (19 of 1500 ohms between latch sources on vdd, SKY130). So capacitances may
+differ by 0.01 fF plus 1 %, which still finds the 0.3 fF (2.5 %) by which a
+shared tie ring made the StrongARM's outputs differ, and resistances by 1 ohm
+plus 2 %. A test extracts a matched pair and finds no difference, and one
+with a 5 µm wire on one drain and finds it. The test runs for every block
+with a layout, also one that is known to fail post-layout, and passes
+trivially without symmetric pairs. Sweeps report it too, in column `sym`.
+The StrongARM drawn with rows fails it: its latch's outputs cross once, on
+two tracks at different distances from the vdd rail, which gives them up to
+16 % different capacitances to vdd and to vss (all else matches within
+0.011 fF and 0.17 %). `known_asymmetries` in `ledare_block` records that and
+tags the test manual, as `known_postlayout_failures` does the spec test,
+until a crossing that twists halfway, so that each output spends half of it
+on each track, fixes it.
+*Rejected:* comparing each net's total resistance (the pair test did; it
+says nothing about where the resistance is); comparing the geometry (only
+parasitics say what the circuit sees, and the routing of nets that cross
+the axis isn't symmetric); the resistance from the pin only
+(on a net on the axis, its pin is on one side).
+
 ## Deferred
 
 * **Denser layouts.** Rows put every port on its own full-height column,
@@ -1016,6 +1183,9 @@ not a check, and tests are for checks).
   too slowly post-layout (0.61 ns at the typical corner and -40 °C, against
   0.5 ns).
 * **Optimizer and gm/Id characterization.**
+* **Names for the StrongARM's internal nodes.** Its drawing doesn't label
+  them, so they are `M1.d` and `M10.d`, which is what reports and probes
+  call them.
 
 * **More for blocks of blocks.** Running an inner block's spec at the sizes a
   parent gives it (its limits often assume its own load, so a parent would
