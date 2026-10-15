@@ -46,7 +46,16 @@ from its column. So the twins' columns and tracks, taken together, are
 their own mirror image, but for that space at the axis, and what they put
 beside a net with an image they put beside its image too. Twins whose
 tracks overlap, as when each has a terminal on the other's side, can't
-share an index, and keep theirs.
+share an index: each then reaches across both's reach and its mirror
+image, and so does the track of a lost net without a twin, so that each
+is its own mirror image. Their straps, though, may end at different
+heights where their mirror images' don't, so where the straps allow, their
+tracks keep to one side of those of nets with images (the channel's
+tiers, see `channels`): twins' next to the row both's straps come from,
+so that the step between their straps' ends is clear of the others; and
+a lost net's without a twin beyond them, as far as it can from the row its
+straps come from, so that they pass each of the others' tracks, and run
+beside the others' straps from that row, alike on both sides of the axis.
 """
 
 from __future__ import annotations
@@ -180,8 +189,9 @@ def routed(
         tech, places, terminal_x, ports, full, mate, twins, centred, routing, len(rows)
     )
     # Tracks: each segment's span in each channel, including its column,
-    # twins' made mirror images of each other; and the crossings of nets
-    # that have nothing to cross.
+    # twins' made mirror images of each other, and those of lost nets that
+    # can't be, their own; and the crossings of nets that have nothing to
+    # cross.
     channels: dict[int, Channel] = {}
     for c in range(len(rows) + 1):
         spans: dict[Seg, list[int]] = defaultdict(list)
@@ -191,8 +201,12 @@ def routed(
             for net in split - twisted:
                 spans[(net, "X")] = columns[(net, "L")] + columns[(net, "R")]
         intervals = _intervals(tech, spans, mate, routing)
+        tiers = _tiers(intervals, lower[c], upper[c], lost, twins, routing)
         intervals = _twin_tracks(tech, intervals, twins, columns, routing)
-        channels[c] = assign_tracks(c, intervals, lower[c], upper[c], mate, routing)
+        intervals = _lost_tracks(intervals, lost, twins)
+        channels[c] = assign_tracks(
+            c, intervals, lower[c], upper[c], mate, routing, tiers
+        )
     # The crossings of mirror images, above the channel's other tracks, so
     # that no strap rises past them.
     above = channels[crossing]
@@ -281,7 +295,8 @@ def _twin_tracks(
     other by the space of "m2" where both reach the axis. A twin without a
     track in the channel gets one from its column, the image of its twin's,
     if that doesn't cover it already. Twins whose tracks overlap, and so
-    can't share an index, keep theirs."""
+    can't share an index, each reach across both's reach and its mirror
+    image."""
     result = dict(intervals)
     space = routing.track_space
     half = max(routing.via1_m2.width, routing.via2_m2.width) // 2
@@ -291,10 +306,12 @@ def _twin_tracks(
             continue
         if a in intervals and b in intervals:
             # Each as far as the other's image, clear of the other.
+            if _overlapping(intervals, net, other, space):
+                reach = max(abs(x) for s in (a, b) for x in intervals[s])
+                result[a] = result[b] = (-reach, reach)
+                continue
             left, right = sorted((a, b), key=lambda s: intervals[s])
             (l0, l1), (r0, r1) = intervals[left], intervals[right]
-            if l1 + space > r0:
-                continue
             result[left] = (min(l0, -r1), max(l1, min(-r0, r0 - space)))
             result[right] = (min(r0, max(-l1, l1 + space)), max(r1, -l0))
             continue
@@ -312,6 +329,69 @@ def _twin_tracks(
             if stub[0] <= x - half and x + half <= stub[1]:
                 result[lack] = (tech.snap_down(stub[0]), tech.snap_up(stub[1]))
     return result
+
+
+def _overlapping(
+    intervals: Mapping[Seg, tuple[int, int]], net: str, other: str, space: int
+) -> bool:
+    """Whether twins `net` and `other` both have tracks in a channel's
+    `intervals` that would be nearer each other than `space` on one
+    index."""
+    a, b = (net, ""), (other, "")
+    if a not in intervals or b not in intervals:
+        return False
+    (a0, a1), (b0, b1) = intervals[a], intervals[b]
+    return a0 < b1 + space and b0 < a1 + space
+
+
+def _lost_tracks(
+    intervals: Mapping[Seg, tuple[int, int]],
+    lost: Collection[str],
+    twins: Mapping[str, str],
+) -> dict[Seg, tuple[int, int]]:
+    """A channel's track `intervals`, with each of those of lost nets
+    without a twin across its reach and its mirror image."""
+    result = dict(intervals)
+    for s, (x0, x1) in intervals.items():
+        if s[0] in lost and s[0] not in twins:
+            reach = max(-x0, x1)
+            result[s] = (-reach, reach)
+    return result
+
+
+def _tiers(
+    intervals: Mapping[Seg, tuple[int, int]],
+    lower: Collection[Seg],
+    upper: Collection[Seg],
+    lost: Collection[str],
+    twins: Mapping[str, str],
+    routing: Dimensions,
+) -> dict[Seg, int]:
+    """The tiers (see `channels`) of a channel's tracks that aren't mirror
+    images of others', from where their straps come from: the row below
+    (`lower`) or the row above (`upper`). A lost net's without a twin is
+    above the others if its straps all come from below, so that they pass
+    each of the others' tracks, and below them if they all come from
+    above; twins' whose tracks overlap (in `intervals`, before they are
+    made alike) are below the others if both's straps all come from below,
+    and above them if they all come from above, so that their straps end
+    short of the others' tracks."""
+    tiers: dict[Seg, int] = {}
+    for s in intervals:
+        net = s[0]
+        if net not in lost:
+            continue
+        if net not in twins:
+            group, far = [s], True
+        elif _overlapping(intervals, net, twins[net], routing.track_space):
+            group, far = [s, (twins[net], "")], False
+        else:
+            continue
+        below = any(t in lower for t in group)
+        above = any(t in upper for t in group)
+        if below != above:
+            tiers[s] = 2 if below == far else 0
+    return tiers
 
 
 def _columns(
