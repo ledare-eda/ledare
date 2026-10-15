@@ -1,10 +1,12 @@
 """Tests that rows of transistors, via stacks and wires between blocks pass
-DRC and LVS on a PDK, over the range of devices that blocks use.
+DRC and LVS on a PDK, over the range of devices that blocks use, and that
+mirror images in rows get the same parasitics.
 
 Each case is a block laid out on its own and checked with the PDK's DRC
-deck and with LVS against its schematic, as blocks' layout tests do. The
-cases run in parallel; their GDS files are in the test's outputs, and the
-tools' reports too for a case that fails.
+deck and with LVS against its schematic, and, if it has symmetric pairs,
+extracted and compared with its mirror image, as blocks' layout and
+symmetry tests do. The cases run in parallel; their GDS files are in the
+test's outputs, and the tools' reports too for a case that fails.
 
 Usage: rows_check_test.py <pdk> <magic rlocation> <netgen rlocation>
        <strmrun rlocation>
@@ -26,7 +28,7 @@ from pathlib import Path
 from python.runfiles import runfiles
 
 from ic.ledare import units, units_pb2
-from ic.ledare.layout import check, gds, mos, verification_pb2
+from ic.ledare.layout import check, eda, gds, mirror, mos, verification_pb2
 from ic.ledare.layout.cell import Cell
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.layout import Layout, LayoutError, layout
@@ -301,6 +303,61 @@ def _latch_in_a_row(n: _Kind, p: _Kind) -> _Rows:
     return _Rows(block, picture)
 
 
+def _quad(n: _Kind, p: _Kind) -> _Rows:
+    """A cross-coupled quad: a differential pair whose devices are each on
+    both sides of the axis, with its loads, so that two pairs of nets, its
+    gates and its drains, cross the axis above the rows."""
+    pair = n(1000, fingers=2, multiplier=4)
+    devices = {
+        "M0": (n(1000, fingers=2), "t", "bias", "vss", "vss"),
+        "M1": (pair, "o1", "i1", "t", "vss"),
+        "M2": (pair, "o2", "i2", "t", "vss"),
+        "M3": (p(1000), "o1", "b", "vdd", "vdd"),
+        "M4": (p(1000), "o2", "b", "vdd", "vdd"),
+    }
+    picture = "tap vdd\nM3 | M4\nM1 M2 | M1 M2\nM2 M1 | M2 M1\nM0 | M0\ntap vss"
+    block = _block("quad", devices, internal=("t",), pairs=(("M1", "M2"), ("M3", "M4")))
+    return _Rows(block, picture)
+
+
+def _latch_below_resets(n: _Kind, p: _Kind) -> _Rows:
+    """A latch with its resets on top, a row of transistors: the clock's
+    track, which crosses the axis, is just below where q and qb cross."""
+    devices = {
+        "M1": (n(1000), "q", "qb", "vss", "vss"),
+        "M2": (n(1000), "qb", "q", "vss", "vss"),
+        "M3": (p(2000), "q", "qb", "vdd", "vdd"),
+        "M4": (p(2000), "qb", "q", "vdd", "vdd"),
+        "M7": (p(1000), "q", "clk", "vdd", "vdd"),
+        "M8": (p(1000), "qb", "clk", "vdd", "vdd"),
+    }
+    picture = "M7 | M8\nM3 | M4\ntap vdd\nM1 | M2\ntap vss"
+    pairs = (("M1", "M2"), ("M3", "M4"), ("M7", "M8"))
+    return _Rows(_block("latch_below_resets", devices, pairs=pairs), picture)
+
+
+def _two_quads(n: _Kind, p: _Kind) -> _Rows:
+    """Two cross-coupled differential pairs sharing their loads, so that
+    three pairs of nets, both pairs' gates and their drains, cross the
+    axis above the rows."""
+    pair = n(1000, fingers=2, multiplier=4)
+    devices = {
+        "M0": (n(1000, fingers=2), "t", "bias", "vss", "vss"),
+        "M1": (pair, "o1", "i1", "t", "vss"),
+        "M2": (pair, "o2", "i2", "t", "vss"),
+        "M3": (p(1000), "o1", "b", "vdd", "vdd"),
+        "M4": (p(1000), "o2", "b", "vdd", "vdd"),
+        "M5": (pair, "o1", "j1", "t", "vss"),
+        "M6": (pair, "o2", "j2", "t", "vss"),
+    }
+    picture = (
+        "tap vdd\nM3 | M4\nM1 M2 | M1 M2\nM2 M1 | M2 M1\ntap vss\n"
+        "M5 M6 | M5 M6\nM6 M5 | M6 M5\nM0 | M0\ntap vss"
+    )
+    pairs = (("M1", "M2"), ("M3", "M4"), ("M5", "M6"))
+    return _Rows(_block("two_quads", devices, internal=("t",), pairs=pairs), picture)
+
+
 def _diodes(n: _Kind, p: _Kind) -> _Rows:
     """Diode-connected transistors (gate on drain) mirrored, in one row
     with their mirrors."""
@@ -440,6 +497,9 @@ _BOTH: dict[str, Callable[[_Kind, _Kind], _Rows]] = {
     "taps_between": _taps_between,
     "latch": _latch,
     "latch_in_a_row": _latch_in_a_row,
+    "latch_below_resets": _latch_below_resets,
+    "quad": _quad,
+    "two_quads": _two_quads,
     "diodes": _diodes,
     "current_mirror": _current_mirror,
     "strongarm": _strongarm,
@@ -475,13 +535,17 @@ def _cases(pdk: pdk_lib.Pdk) -> dict[str, Callable[[], tuple[Block, Cell]]]:
 
 @dataclass
 class _Result:
-    """A case's layout and what DRC and LVS said of it, or why it has no
-    layout."""
+    """A case's layout and what DRC, LVS and, if it has symmetric pairs,
+    the comparison of its parasitics with their mirror images' said of it,
+    or why it has no layout."""
 
     error: str = ""
     cell: Cell | None = None
     drc: verification_pb2.DrcReport | None = None
     lvs: verification_pb2.LvsReport | None = None
+    symmetry: verification_pb2.SymmetryReport | None = None
+    # Why the extracted netlist's nets can't be compared, if they can't.
+    unnamed: str = ""
 
 
 def _check(
@@ -491,7 +555,8 @@ def _check(
     workdir: Path,
     outputs: Path,
 ) -> _Result:
-    """Lays out case `name` and runs DRC and LVS on it in `workdir`, with
+    """Lays out case `name`, runs DRC and LVS on it in `workdir` and, if it
+    has symmetric pairs, extracts it and compares its mirror images, with
     its GDS, and the tools' reports if it fails, in `outputs`."""
     try:
         block, cell = make()
@@ -506,9 +571,21 @@ def _check(
     spice = workdir / "schematic.spice"
     spice.write_text(netlister.subcircuits(block.package, pdk.descriptor))
     lvs = check.lvs_report(magic, _runfile(NETGEN), pdk, path, spice, workdir / "lvs")
-    if drc.violations or not (lvs.netlists_match and lvs.properties_match):
+    result = _Result(cell=cell, drc=drc, lvs=lvs)
+    if mirror.symmetric(block.package):
+        pex = eda.extract_parasitics(magic, pdk, path, workdir / "pex", block.package)
+        extracted = pex.read_text()
+        result.unnamed = eda.naming_error(extracted) or ""
+        if not result.unnamed:
+            result.symmetry = check.symmetry_report(pdk, extracted, block.package)
+    if (
+        drc.violations
+        or not (lvs.netlists_match and lvs.properties_match)
+        or result.unnamed
+        or (result.symmetry and result.symmetry.mismatches)
+    ):
         shutil.copytree(workdir, outputs / name, ignore=shutil.ignore_patterns("*.gds"))
-    return _Result(cell=cell, drc=drc, lvs=lvs)
+    return result
 
 
 class RowsCheckTest(unittest.TestCase):
@@ -533,8 +610,9 @@ class RowsCheckTest(unittest.TestCase):
         cls.pool.shutdown(cancel_futures=True)
 
     def _passes(self, *names: str) -> None:
-        """Cases `names` lay out, without DRC violations, and match their
-        schematics."""
+        """Cases `names` lay out, without DRC violations, match their
+        schematics, and their mirror images, if they have symmetric pairs,
+        have the same parasitics."""
         for name in names:
             with self.subTest(name):
                 result = self.results[name].result()
@@ -554,6 +632,18 @@ class RowsCheckTest(unittest.TestCase):
                     lvs.netlists_match and lvs.properties_match,
                     f"{name} fails LVS on {PDK}: {lvs.result}",
                 )
+                if result.unnamed:
+                    self.fail(
+                        f"{name}'s extracted nets aren't named as the schematic's "
+                        f"on {PDK}: {result.unnamed}"
+                    )
+                if result.symmetry is not None and result.symmetry.mismatches:
+                    differ = "; ".join(
+                        f"{m.quantity} {m.value:.4g} {m.unit}, but {m.mirror} "
+                        f"{m.mirror_value:.4g} {m.unit}"
+                        for m in result.symmetry.mismatches
+                    )
+                    self.fail(f"{name}'s mirror images differ on {PDK}: {differ}")
 
     def test_fingers(self) -> None:
         self._passes("fingers_n", "fingers_p")
@@ -578,6 +668,9 @@ class RowsCheckTest(unittest.TestCase):
 
     def test_rows_of_both_polarities(self) -> None:
         self._passes("stack", "taps_between", "latch", "latch_in_a_row", "diodes")
+
+    def test_nets_crossing_the_axis(self) -> None:
+        self._passes("latch_below_resets", "quad", "two_quads")
 
     def test_blocks(self) -> None:
         self._passes("current_mirror", "strongarm")

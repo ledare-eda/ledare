@@ -79,7 +79,7 @@ column over the whole height of the cell, which is its pin.
 with it. For the StrongARM on GF180MCU (some columns left out):
 
 ```text
-    tracks: outn(X) | outp(X)
+    tracks: outn(X) outp(X) | outn(X) outp(X) | outn(X) outp(X) | outn(X) outp(X)
 ntap vdd
     tracks: outn(L) outp(R)
 pmos M7x1 M5x1 | mirrored (sources and drains up)
@@ -93,14 +93,14 @@ nmos M1x6 | mirrored (sources and drains down)
 nmos M0x1 | mirrored (sources and drains up)
     tracks: clk
 ptap vss
-column M1.d at x = -3.93 um
-column M10.d at x = 3.93 um
+column M1.d at x = -2.25 um
+column M10.d at x = 2.25 um
 column clk at x = 0 um
 ...
-column outn(L) at x = -0.8 um
-column outn(R) at x = 1.85 um
+column outn(L) at x = -0.89 um
+column outn(R) at x = 1.45 um
 ...
-column vdd at x = -5.04, 5.04 um
+column vdd at x = -3.92, 3.92 um
 ```
 
 Rows are listed from the top. A transistor row shows its places (`M1x6`:
@@ -115,9 +115,24 @@ Nets without a name in the schematic are named after a terminal on them
 In a symmetric layout, a net with terminals on both sides of the axis whose
 mirror image is another net (the outputs of a cross-coupled latch) is routed
 on each side separately, `outn(L)` and `outn(R)`, and its two columns are
-joined once, by a track `outn(X)` in a channel above the rows. Two such nets
-must cross somewhere; apart from nets with no image (see below), this is
-the only place where the layout isn't symmetric.
+joined in the channel above the rows, where it crosses its image (`outn(X)`
+and `outp(X)`) on four `m2` tracks, above any others there. One net runs on
+the lowest track from its left column, steps up to the second just short
+of the axis and crosses it there to its right column; the other does the
+same turned half a turn, from its right column on the highest track down
+to the third and across. Each also runs on the other's tracks from its
+columns towards the axis, so that each side's column meets the tracks its
+image's does, and the lowest and highest tracks are mirror images. Two nets
+that swap sides can't be mirror images where they cross the axis, but they
+cross it only on the middle two tracks, which are each other's image turned
+half a turn, so the two get the same parasitics (see
+[decisions.md](decisions.md)); apart from nets with no image (see below),
+the crossings are the only place where the layout isn't symmetric. Each
+pair of such nets has its own four tracks, its outer and its inner ones as
+far below and above the middle of all the pairs' tracks. A net on both
+sides whose image is on one side only, because its other terminals are in
+a row that isn't mirrored, has nothing to cross: one track (`net(X)`)
+joins its two columns.
 
 Limits, for now:
 

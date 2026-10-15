@@ -434,8 +434,10 @@ py_test(
         deps = [
             ":cells",
             ":check",
+            ":eda",
             ":gds",
             ":layout",
+            ":mirror",
             ":verification_py_pb2",
             "//ic/ledare:parameters_py_pb2",
             "//ic/ledare:units",
