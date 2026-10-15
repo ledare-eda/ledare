@@ -34,7 +34,7 @@ from google.protobuf.message import Message
 from python.runfiles import runfiles
 
 from ic.ledare import parameters
-from ic.ledare.layout import check, extracted
+from ic.ledare.layout import check, extracted, verification_pb2
 from ic.ledare.layout import gds as gds_lib
 from ic.ledare.layout.layout import LayoutGenerator
 from ic.ledare.layout.tech import Tech
@@ -202,6 +202,9 @@ def _check_variant(
     report.extracted.pdk = pdk.name
     report.extracted.module = dut.name
     report.extracted.netlist = spec_report_pb2.SpecReport.EXTRACTED
+    report.symmetry.CopyFrom(
+        check.symmetry_report(pdk, post_layout.netlist.read_text(), schematic.package)
+    )
 
 
 def _check_serialized(
@@ -366,8 +369,16 @@ def _cell(report: spec_report_pb2.SpecReport, test: str, label: str) -> str:
     return "-"
 
 
+def _symmetry(report: verification_pb2.SymmetryReport) -> str:
+    """Whether the mirror images of nets have the same parasitics: "ok", or
+    how many parasitics differ; "-" without symmetric pairs."""
+    if not report.symmetric:
+        return "-"
+    return f"{len(report.mismatches)} off" if report.mismatches else "ok"
+
+
 def table(report: sweep_pb2.SweepReport) -> str:
-    """A table of the variants: layout size, DRC and LVS, and each
+    """A table of the variants: layout size, DRC, LVS and symmetry, and each
     expectation's worst value in the schematic and post-layout."""
     expectations: list[tuple[str, str]] = []
     for variant in report.variants:
@@ -375,7 +386,8 @@ def table(report: sweep_pb2.SweepReport) -> str:
             for summary in spec_report.expectations:
                 if (summary.test, summary.label) not in expectations:
                     expectations.append((summary.test, summary.label))
-    header = ["variant", "size µm", "DRC", "LVS"] + [label for _, label in expectations]
+    header = ["variant", "size µm", "DRC", "LVS", "sym"]
+    header += [label for _, label in expectations]
     rows = [header]
     for variant in report.variants:
         if variant.error:
@@ -393,6 +405,7 @@ def table(report: sweep_pb2.SweepReport) -> str:
             )
             if has_layout
             else "-",
+            _symmetry(variant.symmetry) if variant.HasField("symmetry") else "-",
         ]
         for test, label in expectations:
             cell = _cell(variant.schematic, test, label)

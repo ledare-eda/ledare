@@ -61,6 +61,7 @@ capacitor_classes {
   # The spelling of the PDK's xschem symbol, which is the only one its netgen
   # setup knows (in a case-sensitive Tcl search); ngspice ignores case.
   cell: "cap_mim_2f0fF"
+  extracted_cell: "cap_mim_2f0_m4m5_noshield"
   # Measured in the models: 815 fF at 20 x 20 um.
   density_ff_per_um2: 2.0
   # The signoff deck needs 25 um^2 (MIMTM.8a); Magic's DRC and the PDK's

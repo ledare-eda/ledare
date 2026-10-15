@@ -201,7 +201,10 @@ class Netlist:
         )
 
     def symmetric(self, a: str, b: str) -> None:
-        """Declares that two parts are to be placed symmetrically."""
+        """Declares that two parts are each other's mirror image, such as the
+        transistors of a differential pair. The pairs must be a symmetry of
+        the circuit (see ic/ledare/circuit/symmetry.py), and post-layout, the
+        mirror images of nets must have the same parasitics."""
         self._constraints.append(
             circuit_pb2.Constraint(symmetry=circuit_pb2.SymmetryPair(a=a, b=b))
         )
@@ -350,20 +353,28 @@ class Generator(Generic[P]):
 
 
 def schematic(
-    *, params: type[P], ports: Sequence[PortSpec], drawing: str
+    *,
+    params: type[P],
+    ports: Sequence[PortSpec],
+    drawing: str,
+    symmetric: Sequence[tuple[str, str]] = (),
 ) -> Callable[[Callable[[P, Pdk], Mapping[str, Part]]], Generator[P]]:
     """Declares a schematic generator drawn as ASCII art.
 
     `params` is the message type of the generator's parameters. The decorated
     function returns the parts placed in the drawing, by element name. The
-    ports are labeled nets in the drawing.
+    ports are labeled nets in the drawing. `symmetric` are pairs of parts
+    that are each other's mirror image (see `Netlist.symmetric`).
     """
 
     def decorator(function: Callable[[P, Pdk], Mapping[str, Part]]) -> Generator[P]:
         name = _function_name(function)
 
         def build(params: P, pdk: Pdk) -> Block:
-            return draw(drawing, function(params, pdk)).build(name, ports)
+            netlist = draw(drawing, function(params, pdk))
+            for a, b in symmetric:
+                netlist.symmetric(a, b)
+            return netlist.build(name, ports)
 
         return Generator(name, params, build)
 

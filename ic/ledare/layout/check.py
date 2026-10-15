@@ -3,13 +3,18 @@
     check drc --gds=<rlocation> --pdk=gf180mcuD --magic=<rlocation>
               --klayout=<rlocation>
     check lvs --report=<rlocation> --netgen_report=<rlocation>
+    check symmetry --extracted=<rlocation> --circuit=<rlocation>
+                   --pdk=gf180mcuD
 
 `drc` runs the DRC decks the PDK's descriptor names: Magic's, KLayout's or
 both (`--klayout` is //tools/klayout:strmrun). `lvs` reads the report of LVS, which
 runs as a build action (ic/ledare/layout/lvs.py), so that the post-layout spec
-test can read the same report. Each writes its report (a DrcReport or
-LvsReport textproto) to Bazel's undeclared outputs, with Magic's DRC files or
-netgen's LVS report, and fails if the layout doesn't pass.
+test can read the same report. `symmetry` compares the parasitics of the
+extracted netlist's nets with those of their mirror images, by the
+schematic's symmetric pairs (`--circuit`, a binary Package; see mirror.py).
+Each writes its report (a DrcReport, LvsReport or SymmetryReport textproto) to
+Bazel's undeclared outputs, with Magic's DRC files or netgen's LVS report,
+and fails if the layout doesn't pass.
 """
 
 from __future__ import annotations
@@ -28,7 +33,8 @@ from google.protobuf import text_format
 from google.protobuf.message import Message
 from python.runfiles import runfiles
 
-from ic.ledare.layout import eda, extracted, verification_pb2
+from ic.ledare.circuit import circuit_pb2
+from ic.ledare.layout import eda, extracted, mirror, verification_pb2
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.schematic.schematic import Block
 from ic.ledare.sim import netlister
@@ -116,7 +122,14 @@ def extract_verified(
     spice.write_text(netlister.subcircuits(schematic.package, pdk.descriptor))
     with ThreadPoolExecutor(max_workers=2) as pool:
         lvs = pool.submit(lvs_report, magic, netgen, pdk, gds, spice, workdir / "lvs")
-        netlist = pool.submit(eda.extract_parasitics, magic, pdk, gds, workdir / "pex")
+        netlist = pool.submit(
+            eda.extract_parasitics,
+            magic,
+            pdk,
+            gds,
+            workdir / "pex",
+            schematic.package,
+        )
         report = lvs.result()
         # A layout that doesn't pass LVS is reported as that, even if
         # extracting its parasitics fails too.
@@ -124,6 +137,28 @@ def extract_verified(
         path = netlist.result()
     block = extracted.block(schematic, path.read_text(), report)
     return PostLayout(block=block, lvs=report, netlist=path)
+
+
+def symmetry_report(
+    pdk: pdk_lib.Pdk, spice: str, schematic: circuit_pb2.Package
+) -> verification_pb2.SymmetryReport:
+    """Compares the parasitics of the nets of the extracted netlist of
+    `schematic`'s top module with those of their mirror images."""
+    report = verification_pb2.SymmetryReport(
+        cell=schematic.top, pdk=pdk.name, symmetric=mirror.symmetric(schematic)
+    )
+    if report.symmetric:
+        comparison = mirror.compare(spice, schematic, eda.extracted_cells(pdk))
+        report.compared = comparison.compared
+        for mismatch in comparison.mismatches:
+            report.mismatches.add(
+                quantity=mismatch.quantity,
+                mirror=mismatch.mirror,
+                value=mismatch.value,
+                mirror_value=mismatch.mirror_value,
+                unit=mismatch.unit,
+            )
+    return report
 
 
 def check_drc(args: argparse.Namespace, outputs: Path) -> bool:
@@ -155,21 +190,56 @@ def check_lvs(args: argparse.Namespace, outputs: Path) -> bool:
     return passed
 
 
+def check_symmetry(args: argparse.Namespace, outputs: Path) -> bool:
+    pdk = pdk_lib.load(args.pdk)
+    spice = _runfile(args.extracted).read_text()
+    problem = eda.naming_error(spice)
+    if problem is not None:
+        # Without the schematic's names, there are no mirror images to find.
+        print(
+            f"The extracted netlist doesn't name its nets as the schematic does: {problem}"
+        )
+        return False
+    report = symmetry_report(
+        pdk,
+        spice,
+        circuit_pb2.Package.FromString(_runfile(args.circuit).read_bytes()),
+    )
+    _write(report, outputs / "symmetry_report.textproto")
+    if not report.symmetric:
+        print(f"{report.cell} has no symmetric pairs, so nothing to compare")
+        return True
+    print(
+        f"Symmetry of {report.cell} on {pdk.name}: {len(report.mismatches)} of "
+        f"{report.compared} parasitics differ from their mirror images'"
+    )
+    for m in report.mismatches:
+        print(
+            f"  {m.quantity}: {m.value:.4g} {m.unit}, but {m.mirror}: "
+            f"{m.mirror_value:.4g} {m.unit}"
+        )
+    return not report.mismatches
+
+
 def main(argv: Sequence[str]) -> int:
     parser = argparse.ArgumentParser()
     commands = parser.add_subparsers(dest="command", required=True)
     drc = commands.add_parser("drc")
     lvs = commands.add_parser("lvs")
+    symmetry = commands.add_parser("symmetry")
     drc.add_argument("--gds", required=True)
     drc.add_argument("--pdk", required=True)
     drc.add_argument("--magic", required=True)
     drc.add_argument("--klayout", required=True)
     lvs.add_argument("--report", required=True)
     lvs.add_argument("--netgen_report", required=True)
+    symmetry.add_argument("--pdk", required=True)
+    symmetry.add_argument("--extracted", required=True)
+    symmetry.add_argument("--circuit", required=True)
     args = parser.parse_args(argv)
     outputs = _outputs()
-    passed = (check_drc if args.command == "drc" else check_lvs)(args, outputs)
-    return 0 if passed else 1
+    check = {"drc": check_drc, "lvs": check_lvs, "symmetry": check_symmetry}
+    return 0 if check[args.command](args, outputs) else 1
 
 
 if __name__ == "__main__":

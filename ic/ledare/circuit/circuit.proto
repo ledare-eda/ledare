@@ -291,7 +291,9 @@ message MatchGroup {
   repeated string members = 1;
 }
 
-// Two devices or instances to be placed symmetrically.
+// Two devices or instances that are each other's mirror image (see
+// ic/ledare/circuit/symmetry.py), whose layout must give their nets the same
+// parasitics.
 message SymmetryPair {
   string a = 1;
   string b = 2;

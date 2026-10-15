@@ -36,7 +36,7 @@ from typing import Any, Generic, TypeVar
 
 from google.protobuf.message import Message
 
-from ic.ledare.circuit import circuit_pb2
+from ic.ledare.circuit import circuit_pb2, symmetry
 from ic.ledare.layout import connectivity, mos, passives, primitives
 from ic.ledare.layout import rows as rows_lib
 from ic.ledare.layout.cell import Cell, CellError, Instance, Pin, Shape
@@ -96,6 +96,10 @@ class Layout:
         them, and routes them by net (see ic/ledare/layout/rows.py for the
         picture's syntax). Every port on the rows' transistors and taps gets
         a pin. Returns the rows' bounding box. A cell has one picture.
+
+        A picture with an axis mirrors the schematic's symmetric pairs, so
+        that the parasitics checked as mirror images are of transistors
+        drawn as mirror images (see `_check_pairs`).
         """
         if self._descriptions:
             raise LayoutError(
@@ -109,6 +113,7 @@ class Layout:
         }
         try:
             lines = rows_lib.parse(picture)
+            self._check_pairs(lines)
             names = {n for line in lines for n in line.left + (line.right or ())}
             nets = {line.tap for line in lines if line.tap}
             for name in names & set(devices):
@@ -126,6 +131,62 @@ class Layout:
             self._drawn[device] = self._drawn.get(device, 0) + fingers
         self._descriptions.append(result.description)
         return result.bbox
+
+    def _check_pairs(self, lines: Sequence[rows_lib.Line]) -> None:
+        """Checks that a picture with an axis mirrors each of the schematic's
+        symmetric pairs that it draws, and puts on the axis no device that
+        is in one. It may mirror other transistors only if that isn't a
+        symmetry of the circuit, as for a current mirror's, whose diode is
+        on one side: the schematic can't declare them, and the layout
+        mirrors them only to match them. Otherwise the schematic must
+        declare them, so that their parasitics are checked."""
+        pictured = rows_lib.images(lines)
+        if not pictured:
+            return
+        module = self.schematic.module
+        declared = symmetry.pairs(module)
+        problems: list[str] = []
+        for device, (image, number) in sorted(pictured.items()):
+            paired = declared.get(device)
+            if paired is None or paired == image:
+                continue
+            where = "on the axis" if image == device else f"mirrored to {image}"
+            problems.append(
+                f"line {number}: {device} is {where}, but the schematic pairs it "
+                f"with {paired}"
+            )
+        drawn: dict[str, int] = {}
+        for line in lines:
+            for name in line.left + (line.right or ()):
+                drawn.setdefault(name, line.number)
+        for device, number in sorted(drawn.items()):
+            if device in declared and device not in pictured:
+                problems.append(
+                    f"line {number}: the schematic pairs {device} with "
+                    f"{declared[device]}, but {device} is in no row with an axis"
+                )
+        undeclared = sorted(
+            (device, image)
+            for device, (image, _) in pictured.items()
+            if device < image and device not in declared
+        )
+        modules = {m.name: m for m in self.schematic.package.modules}
+        both = dict(declared) | {
+            device: image for device, (image, _) in pictured.items() if device != image
+        }
+        if (
+            not problems
+            and undeclared
+            and symmetry.is_symmetry(modules, module.name, both)
+        ):
+            names = ", ".join(f"({a}, {b})" for a, b in undeclared)
+            problems.append(
+                f"the picture mirrors {names}, which is a symmetry of the "
+                "circuit: declare them as symmetric pairs in the schematic, so "
+                "that their parasitics are checked to match"
+            )
+        if problems:
+            raise rows_lib.RowsError("; ".join(problems))
 
     def describe(self) -> str:
         """What has been drawn, for people: the rows, their tracks and

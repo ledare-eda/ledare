@@ -8,7 +8,8 @@ name, `<schematic module>_extracted`.
 
 Results of a layout that doesn't match its schematic don't describe the
 block, so a block is only made of an extracted netlist together with a
-passing LVS report of the same layout: same cell, same GDS.
+passing LVS report of the same layout: same cell, same GDS, and only if its
+nets have the schematic's names (see `eda.naming_error`).
 `check.extract_verified` runs both and makes the block.
 """
 
@@ -65,6 +66,12 @@ def _verify(schematic: Block, spice: str, lvs: verification_pb2.LvsReport) -> No
             f"({extracted_from})",
             lvs,
         )
+    problem = eda.naming_error(spice)
+    if problem is not None:
+        raise ExtractedError(
+            f"the extracted netlist doesn't name its nets as the schematic does: "
+            f"{problem}"
+        )
 
 
 def _subckt_line(spice: str) -> tuple[int, str, list[str]]:
@@ -112,7 +119,8 @@ def _renamed(spice: str, index: int, old: str, new: str) -> str:
 def block(schematic: Block, spice: str, lvs: verification_pb2.LvsReport) -> Block:
     """A block of the extracted netlist `spice` of `schematic`'s layout,
     whose LVS report is `lvs`; raises UnverifiedError if `lvs` doesn't pass,
-    or isn't of the GDS `spice` was extracted from."""
+    or isn't of the GDS `spice` was extracted from, and ExtractedError if
+    `spice` doesn't name its nets as the schematic does."""
     _verify(schematic, spice, lvs)
     index, subckt, pins = _subckt_line(spice)
     if subckt != schematic.name:

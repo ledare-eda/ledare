@@ -40,6 +40,7 @@ def ledare_block(
         params,
         layout = None,
         known_postlayout_failures = {},
+        known_asymmetries = {},
         deps = [],
         size = "medium",
         shard_count = None,
@@ -63,8 +64,9 @@ def ledare_block(
 
     With a layout generator, also for each PDK:
 
-    * `name_<pdk>_layout`: the layout, `name_<pdk>.gds`, and the schematic's
-      netlist that LVS compares it with, `name_<pdk>.spice`.
+    * `name_<pdk>_layout`: the layout, `name_<pdk>.gds`, the schematic's
+      netlist that LVS compares it with, `name_<pdk>.spice`, and its circuit,
+      `name_<pdk>_circuit.binpb` (a binary Package).
     * `name_<pdk>_lvs_report`: LVS of the layout against the schematic, a build
       action: its LvsReport, `name_<pdk>_lvs_report.binarypb`, and netgen's
       report, `name_<pdk>_lvs.report`. It succeeds whether or not they match.
@@ -72,8 +74,12 @@ def ledare_block(
       and LVS. They write a DrcReport or LvsReport textproto to the test's
       undeclared outputs.
     * `name_<pdk>_extraction`: the netlist extracted from the layout, with
-      parasitic capacitances, `name_<pdk>_extracted.spice`. It runs at the
-      same time as LVS.
+      parasitic capacitances and wire resistance, and with the schematic's
+      net names, `name_<pdk>_extracted.spice`. It runs at the same time as
+      LVS.
+    * `name_<pdk>_symmetry`: a test that the mirror images of nets (by the
+      schematic's symmetric pairs) have the same parasitics. It writes a
+      SymmetryReport textproto to the test's undeclared outputs.
     * `name_<pdk>_postlayout`: the spec test, with the extracted netlist as the
       block under test. It fails without simulating if the layout doesn't
       pass LVS.
@@ -99,6 +105,11 @@ def ledare_block(
         design is fixed; it can still be run by name. Its `name_<pdk>_gds`
         fails to build, so that nothing can use the layout, and so does
         `name`, so that no other block can use the block.
+      known_asymmetries: Dict from PDK name to why the block's layout is known
+        to give the mirror images of nets different parasitics on that PDK.
+        Its `name_<pdk>_symmetry` test is tagged "manual", so that
+        `bazel test //...` skips it until the layout is fixed; it can still be
+        run by name.
       params: Dict from PDK name (e.g. "sky130A") to the textproto with the
         block's parameters for that PDK.
       deps: Further dependencies, e.g. the block's params proto library and
@@ -115,6 +126,9 @@ def ledare_block(
     for pdk in known_postlayout_failures:
         if not layout or pdk not in params:
             fail("known_postlayout_failures: %s has no layout on %s" % (name, pdk))
+    for pdk in known_asymmetries:
+        if not layout or pdk not in params:
+            fail("known_asymmetries: %s has no layout on %s" % (name, pdk))
 
     # A block that is known to fail post-layout isn't finished, so no other
     # block may build on it: that would hide the failure, which only its
@@ -147,7 +161,7 @@ def ledare_block(
     native.exports_files(srcs, visibility = ["//visibility:private"])
 
     if layout:
-        _layout(name, library, package, layout, params, known_postlayout_failures)
+        _layout(name, library, package, layout, params, known_postlayout_failures, known_asymmetries)
 
     for pdk, params_file in params.items():
         runner_args = [
@@ -227,7 +241,7 @@ def ledare_block(
         deps = ["//ic/ledare/lint:purity"],
     )
 
-def _layout(name, library, package, layout, params, known_postlayout_failures):
+def _layout(name, library, package, layout, params, known_postlayout_failures, known_asymmetries):
     # The layout's targets are private to the package: elsewhere, a layout is
     # only used through name_<pdk>_gds, which exists only if the block passes
     # its spec post-layout.
@@ -246,10 +260,11 @@ def _layout(name, library, package, layout, params, known_postlayout_failures):
     for pdk, params_file in params.items():
         gds = name + "_" + pdk + ".gds"
         spice = name + "_" + pdk + ".spice"
+        circuit = name + "_" + pdk + "_circuit.binpb"
         native.genrule(
             name = name + "_" + pdk + "_layout",
             srcs = [params_file],
-            outs = [gds, spice],
+            outs = [gds, spice, circuit],
             cmd = " ".join([
                 "$(execpath :" + generate + ")",
                 "--layout=" + _module(package, layout_module) + ":" + layout_function,
@@ -257,6 +272,7 @@ def _layout(name, library, package, layout, params, known_postlayout_failures):
                 "--pdk=" + pdk,
                 "--gds=$(execpath " + gds + ")",
                 "--spice=$(execpath " + spice + ")",
+                "--circuit=$(execpath " + circuit + ")",
             ]),
             tools = [":" + generate],
             visibility = private,
@@ -290,11 +306,12 @@ def _layout(name, library, package, layout, params, known_postlayout_failures):
         )
         native.genrule(
             name = name + "_" + pdk + "_extraction",
-            srcs = [gds],
+            srcs = [gds, circuit],
             outs = [name + "_" + pdk + "_extracted.spice"],
             cmd = " ".join([
                 "$(execpath //ic/ledare/layout:extract)",
-                "--gds=$<",
+                "--gds=$(execpath " + gds + ")",
+                "--circuit=$(execpath " + circuit + ")",
                 "--pdk=" + pdk,
                 "--magic=$(execpath //tools/magic)",
                 "--out=$@",
@@ -371,4 +388,25 @@ def _layout(name, library, package, layout, params, known_postlayout_failures):
             ],
             data = [lvs_report, netgen_report],
             deps = ["//ic/ledare/layout:check"],
+        )
+
+        # The mirror images of nets must have the same parasitics; see
+        # ic/ledare/layout/mirror.py.
+        extracted = name + "_" + pdk + "_extracted.spice"
+        py_test(
+            name = name + "_" + pdk + "_symmetry",
+            size = "small",
+            main_module = "ic.ledare.layout.check",
+            args = [
+                "symmetry",
+                "--extracted=$(rlocationpath " + extracted + ")",
+                "--circuit=$(rlocationpath " + circuit + ")",
+                "--pdk=" + pdk,
+            ],
+            data = [extracted, circuit],
+            deps = [
+                "//ic/ledare/layout:check",
+                "//ic/ledare/pdk:" + pdk,
+            ],
+            tags = ["manual"] if pdk in known_asymmetries else [],
         )

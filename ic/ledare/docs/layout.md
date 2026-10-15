@@ -52,7 +52,11 @@ tap vss
   transistors and the right one mirrored, so names at mirrored places are
   matched pairs, of one size, or the same device (`M0 | M0`). Mirroring
   maps nets too (M1's drain to M2's), and the routing follows it, so that
-  the two sides get the same parasitics.
+  the two sides get the same parasitics. The schematic's symmetric pairs
+  must be mirrored, and nothing else that would be a symmetry of the
+  circuit: declare it as pairs, so that its parasitics are checked.
+  Transistors may be mirrored only to match them if that isn't a symmetry,
+  as a current mirror load is, whose diode is on one side.
 * `tap <net>` is a row of taps for the transistors whose bulk is `<net>`:
   substrate taps for NMOS, well taps for PMOS. Every transistor row needs
   one within the PDK's latch-up distance: in its well for PMOS, and without

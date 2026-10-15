@@ -11,6 +11,7 @@ py_library(
     srcs = ["layout.py"],
     deps = [
         ":cells",
+        "//ic/ledare/circuit",
         "//ic/ledare/circuit:circuit_py_pb2",
         "//ic/ledare/pdk",
         "//ic/ledare/schematic",
@@ -127,6 +128,7 @@ py_library(
     srcs = ["gds.py"],
     deps = [
         ":cells",
+        ":names",
         "@pypi//gdstk",
     ],
 )
@@ -138,6 +140,7 @@ py_test(
     deps = [
         ":cells",
         ":gds",
+        ":names",
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:sky130A_descriptor",
         "@pypi//gdstk",
@@ -161,6 +164,8 @@ py_library(
     name = "eda",
     srcs = ["eda.py"],
     deps = [
+        ":names",
+        "//ic/ledare/circuit:circuit_py_pb2",
         "//ic/ledare/pdk",
         "@pypi//gdstk",
         "@rules_python//python/runfiles",
@@ -171,7 +176,57 @@ py_test(
     name = "eda_test",
     size = "small",
     srcs = ["eda_test.py"],
-    deps = [":eda"],
+    deps = [
+        ":eda",
+        ":names",
+        "@pypi//gdstk",
+    ],
+)
+
+py_library(
+    name = "names",
+    srcs = ["names.py"],
+    deps = [
+        "//ic/ledare/circuit",
+        "//ic/ledare/circuit:circuit_py_pb2",
+    ],
+)
+
+py_test(
+    name = "names_test",
+    size = "small",
+    srcs = ["names_test.py"],
+    deps = [
+        ":names",
+        "//ic/ledare:units",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:gf180mcuD_descriptor",
+        "//ic/ledare/schematic",
+    ],
+)
+
+py_library(
+    name = "mirror",
+    srcs = ["mirror.py"],
+    deps = [
+        ":names",
+        "//ic/ledare/circuit",
+        "//ic/ledare/circuit:circuit_py_pb2",
+        "@pypi//numpy",
+    ],
+)
+
+py_test(
+    name = "mirror_test",
+    size = "small",
+    srcs = ["mirror_test.py"],
+    deps = [
+        ":mirror",
+        "//ic/ledare:units",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:gf180mcuD_descriptor",
+        "//ic/ledare/schematic",
+    ],
 )
 
 py_binary(
@@ -179,6 +234,7 @@ py_binary(
     srcs = ["extract.py"],
     deps = [
         ":eda",
+        "//ic/ledare/circuit:circuit_py_pb2",
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:gf180mcuD",
         "//ic/ledare/pdk:sky130A",
@@ -254,7 +310,9 @@ py_library(
     deps = [
         ":eda",
         ":extracted",
+        ":mirror",
         ":verification_py_pb2",
+        "//ic/ledare/circuit:circuit_py_pb2",
         "//ic/ledare/pdk",
         "//ic/ledare/schematic",
         "//ic/ledare/sim:netlister",
@@ -291,6 +349,7 @@ py_test(
     srcs = ["layout_test.py"],
     deps = [
         ":layout",
+        ":names",
         "//ic/ledare:parameters_py_pb2",
         "//ic/ledare:units",
         "//ic/ledare:units_py_pb2",
@@ -327,6 +386,8 @@ py_test(
             ":extracted",
             ":gds",
             ":layout",
+            ":mirror",
+            ":names",
             "//ic/ledare:parameters_py_pb2",
             "//ic/ledare:units",
             "//ic/ledare:units_py_pb2",
@@ -449,6 +510,7 @@ py_test(
             ":eda",
             ":gds",
             ":layout",
+            ":names",
             "//ic/ledare:units",
             "//ic/ledare:units_py_pb2",
             "//ic/ledare/pdk",

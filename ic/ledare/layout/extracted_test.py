@@ -118,6 +118,24 @@ C0 y vss 1f
                 extracted.block(self.schematic, self.spice, lvs)
             self.assertIs(raised.exception.lvs, lvs)
 
+    def test_nets_must_have_the_schematic_names(self) -> None:
+        """A netlist whose nets couldn't be named says why (see
+        `eda.extract_parasitics`), after LVS: a layout that doesn't pass LVS
+        is reported as that."""
+        spice = self.spice.replace(
+            "* extracted\n",
+            "* ledare: not named as the schematic: two nets are labelled y\n"
+            "* ledare: not named as the schematic: and more\n",
+        )
+        with self.assertRaisesRegex(
+            ExtractedError,
+            "doesn't name its nets .*: two nets are labelled y\nand more",
+        ):
+            extracted.block(self.schematic, spice, self.lvs)
+        self.lvs.netlists_match = False
+        with self.assertRaisesRegex(UnverifiedError, "doesn't pass LVS"):
+            extracted.block(self.schematic, spice, self.lvs)
+
     def test_lvs_must_be_of_the_schematic(self) -> None:
         self.lvs.cell = "other"
         with self.assertRaisesRegex(UnverifiedError, "LVS report is of other"):

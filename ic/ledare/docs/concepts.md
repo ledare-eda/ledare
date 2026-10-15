@@ -197,9 +197,13 @@ and LVS against the schematic (Magic extraction and netgen), as tests per
 PDK. It then extracts the layout with its parasitic capacitances and wire
 resistance, and runs the block's spec again with the extracted netlist in
 place of the schematic, if the layout passes LVS: a layout that doesn't
-match its schematic gives results that look right and aren't. To look at a
-layout, each block has a target per PDK that renders it as an image
-(`:<block>_<pdk>_render`; see
+match its schematic gives results that look right and aren't. The layout
+labels every net with its schematic name, so the extracted netlist names
+nets as the schematic does, and a bench can probe an internal net before and
+after layout alike. A block whose schematic declares symmetric pairs (the two
+sides of a comparator) also gets a test that the layout gives the mirror
+images of nets the same parasitics. To look at a layout, each block has a
+target per PDK that renders it as an image (`:<block>_<pdk>_render`; see
 [writing_a_block.md](writing_a_block.md#looking-at-a-layout)). A datasheet
 shows the spec's results before and after layout:
 

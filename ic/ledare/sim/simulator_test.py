@@ -8,6 +8,7 @@ from typing import cast
 
 import numpy as np
 
+from ic.ledare.circuit import circuit_pb2
 from ic.ledare.parameters_pb2 import NoParameters
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.pdk.pdk import Pdk
@@ -24,7 +25,13 @@ from ic.ledare.schematic.schematic import (
     supply,
     testbench,
 )
-from ic.ledare.sim.simulator import Dc, Op, SimulationError, Simulator
+from ic.ledare.sim.simulator import (
+    Dc,
+    Op,
+    SimulationError,
+    Simulator,
+    probe_vector,
+)
 
 _RC = """
      *-pVINn-*
@@ -141,6 +148,85 @@ def _bench(dut: Block, vdd: float, vin: float) -> Block:
 """,
         {"DUT": dut, "VDD": parts.vsource(vdd), "VIN": parts.vsource(vin)},
     )
+
+
+def _divider(dut: Block) -> Block:
+    """A testbench of `dut`, a two-port divider from a to y, driven with 1 V
+    and loaded with 1 kohm."""
+    netlist = Netlist(kind=circuit_pb2.Module.TESTBENCH)
+    netlist.add("VIN", parts.vsource(1.0), p="in", n="gnd")
+    netlist.add("DUT", dut, a="in", y="out")
+    netlist.add("RL", parts.resistor(1e3), a="out", b="gnd")
+    return netlist.build("bench", [ground("gnd")])
+
+
+def _halves() -> Block:
+    """Two resistors from a to y, with the net between them named "R1.b"."""
+    netlist = Netlist(kind=circuit_pb2.Module.TESTBENCH)
+    netlist.add("R1", parts.resistor(1e3), a="a", b="R1.b")
+    netlist.add("R2", parts.resistor(1e3), a="R1.b", b="y")
+    return netlist.build("halves", [inp("a"), out("y")])
+
+
+def _extracted_halves() -> Block:
+    """`_halves` in an instance X1, as SPICE text like that of an extracted
+    layout, whose nets inside X1 are named `XX1.<net>`."""
+    module = circuit_pb2.Module(
+        name="halves_extracted",
+        kind=circuit_pb2.Module.TESTBENCH,
+        ports=[
+            circuit_pb2.Port(name="a", direction=circuit_pb2.Port.INPUT),
+            circuit_pb2.Port(name="y", direction=circuit_pb2.Port.OUTPUT),
+        ],
+        external_spice=circuit_pb2.ExternalSpice(
+            subckt="halves_extracted",
+            spice=(
+                ".subckt halves_extracted a y\n"
+                "R0 a XX1.mid.n0 999\n"
+                "R1 XX1.mid.n0 XX1.mid 1\n"
+                "R2 XX1.mid y 1000\n"
+                ".ends\n"
+            ),
+        ),
+    )
+    return Block(circuit_pb2.Package(top=module.name, modules=[module]))
+
+
+class ProbeTest(unittest.TestCase):
+    def test_nets_named_with_dots(self) -> None:
+        bench = _divider(_halves())
+        self.assertEqual(probe_vector(bench, "DUT.R1.b"), "v(xDUT.R1.b)")
+        result = Simulator(None).op(bench, probes=["DUT.R1.b"])
+        self.assertAlmostEqual(result.scalar_v("R1.b", inside=["DUT"]), 2 / 3)
+
+    def test_nets_inside_spice_text_are_flat(self) -> None:
+        # A probe finds X1's net mid, whether X1 is an instance or, in an
+        # extracted layout, part of a flat netlist.
+        nested = Netlist(kind=circuit_pb2.Module.TESTBENCH)
+        nested.add("X1", _halves(), a="a", y="y")
+        schematic = _divider(nested.build("nested", [inp("a"), out("y")]))
+        extracted = _divider(_extracted_halves())
+        self.assertEqual(probe_vector(schematic, "DUT.X1.R1.b"), "v(xDUT.xX1.R1.b)")
+        self.assertEqual(probe_vector(extracted, "DUT.X1.mid"), "v(xDUT.XX1.mid)")
+        result = Simulator(None).op(extracted, probes=["DUT.X1.mid"])
+        self.assertAlmostEqual(result.scalar_v("mid", inside=["DUT", "X1"]), 2 / 3)
+
+    def test_probes_must_name_nets(self) -> None:
+        bench = _divider(_halves())
+        with self.assertRaisesRegex(SimulationError, "no instance 'X9' or net"):
+            probe_vector(bench, "DUT.X9.mid")
+        with self.assertRaisesRegex(SimulationError, "not inside an instance"):
+            probe_vector(bench, "out")
+        with self.assertRaisesRegex(SimulationError, "is an instance, not a net"):
+            probe_vector(bench, "DUT")
+        with self.assertRaisesRegex(SimulationError, "has no net 'X1.nope'"):
+            probe_vector(_divider(_extracted_halves()), "DUT.X1.nope")
+        # ngspice names a port's node as the parent does.
+        with self.assertRaisesRegex(SimulationError, "'y' is a port of halves"):
+            probe_vector(bench, "DUT.y")
+        # Names of elements in SPICE text are no nets.
+        with self.assertRaisesRegex(SimulationError, "has no net 'R0'"):
+            probe_vector(_divider(_extracted_halves()), "DUT.R0")
 
 
 class PdkCircuitTest(unittest.TestCase):

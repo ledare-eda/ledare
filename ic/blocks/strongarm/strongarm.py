@@ -27,6 +27,9 @@ from ic.ledare.schematic.schematic import (
 
 @schematic(
     params=StrongArmParams,
+    # The two sides of the comparator are mirror images; the tail and the
+    # clock are on the axis.
+    symmetric=[("M1", "M2"), ("M3", "M4"), ("M5", "M6"), ("M7", "M8"), ("M9", "M10")],
     ports=[
         inp("inp"),
         inp("inn"),

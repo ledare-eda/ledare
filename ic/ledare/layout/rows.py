@@ -17,6 +17,8 @@ A picture lists rows from the top of the layout down:
 * `|` is the axis of a symmetric layout: the right half is the mirror image
   of the left, and names at mirrored places are matched pairs, or the same
   device. Mirroring maps each net to its image (M1's drain to M2's, ...).
+  `Layout.rows` checks them against the schematic's symmetric pairs (see
+  `Layout._check_pairs`).
 * `tap <net>` is a row of taps: substrate taps for the NMOS rows' bulk net,
   or well taps for the PMOS rows' bulk net. Every transistor row needs a
   tap row of its bulk net within the PDK's latch-up distance, with no rows
@@ -137,24 +139,32 @@ class Rows:
     bbox: Rect
 
 
-def _mirror_map(
-    lines: Sequence[Line], devices: Mapping[str, circuit_pb2.Mosfet]
-) -> tuple[dict[str, str], dict[str, str]]:
-    """The device and net images under the axis, from the symmetric rows."""
-    device_image: dict[str, str] = {}
+def images(lines: Sequence[Line]) -> dict[str, tuple[str, int]]:
+    """Each device in a symmetric row, its mirror image under the axis (the
+    device itself if it is on the axis), and the number of the first line
+    that mirrors it."""
+    found: dict[str, tuple[str, int]] = {}
     for line in lines:
         if line.right is None:
             continue
         for a, b in zip(line.left, reversed(line.right)):
-            for name in (a, b):
-                if name not in devices:
-                    raise RowsError(f"{name} is not a MOSFET of the schematic")
             for x, y in ((a, b), (b, a)):
-                known = device_image.setdefault(x, y)
+                known, _ = found.setdefault(x, (y, line.number))
                 if known != y:
                     raise RowsError(
                         f"line {line.number}: {x} is mirrored to both {known} and {y}"
                     )
+    return found
+
+
+def _mirror_map(
+    lines: Sequence[Line], devices: Mapping[str, circuit_pb2.Mosfet]
+) -> tuple[dict[str, str], dict[str, str]]:
+    """The device and net images under the axis, from the symmetric rows."""
+    device_image = {device: image for device, (image, _) in images(lines).items()}
+    for name in device_image:
+        if name not in devices:
+            raise RowsError(f"{name} is not a MOSFET of the schematic")
     candidates: dict[str, set[str]] = defaultdict(set)
     for a, b in sorted(device_image.items()):
         ma, mb = devices[a], devices[b]

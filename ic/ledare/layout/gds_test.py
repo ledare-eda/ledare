@@ -11,7 +11,7 @@ from pathlib import Path
 
 import gdstk
 
-from ic.ledare.layout import gds
+from ic.ledare.layout import gds, names
 from ic.ledare.layout.cell import Cell, Pin, Shape
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.tech import Tech
@@ -41,9 +41,25 @@ def _cells(library: gdstk.Library) -> dict[str, gdstk.Cell]:
     return {c.name: c for c in library.cells if isinstance(c, gdstk.Cell)}
 
 
+def _property(element: gdstk.Label | gdstk.Reference, attribute: int) -> str:
+    """A GDS property of `element`, without the NULs that pad GDS strings to
+    an even length; "" if it has none."""
+    return str(element.get_gds_property(attribute) or "").rstrip("\0")
+
+
+def _is_net_label(label: gdstk.Label) -> bool:
+    return _property(label, names.NET_LABEL_PROPERTY) == names.NET_LABEL
+
+
+def _pin_labels(cell: gdstk.Cell) -> list[gdstk.Label]:
+    return [label for label in cell.labels if not _is_net_label(label)]
+
+
 def _child() -> Cell:
     cell = Cell("child")
     cell.add("m1", Rect(0, 0, 1000, 200), "a")
+    cell.add("m1", Rect(700, 400, 900, 600), "mid")
+    cell.add("m1", Rect(0, 400, 600, 600), "mid")
     cell.add("poly", Rect(100, -300, 250, 500), "g")
     cell.add("nwell", Rect(-505, -500, 1500, 705))
     cell.pin("a", "m1", Rect(0, 0, 145, 200))
@@ -57,6 +73,7 @@ def _top(child: Cell) -> Cell:
     # nanometers.
     top.add("m2", Rect(-123_456_785, 5, 987_654_320, 305), "x")
     top.pin("x", "m2", Rect(0, 5, 300, 305))
+    top.add("m2", Rect(0, 1000, 1000, 1200), "y")
     top.place("X1", child).orient(mirror=True).move(1000, 2000)
     top.place("X2", child).orient(90).move(-500, 300)
     top.place("X3", child).orient(270, mirror=True).move(-7005, -3)
@@ -123,7 +140,7 @@ class WriteTest(unittest.TestCase):
             with self.subTest(cell.name):
                 labels = [
                     (label.text, label.layer, label.texttype, *label.origin)
-                    for label in self.cells[cell.name].labels
+                    for label in _pin_labels(self.cells[cell.name])
                 ]
                 expected = [
                     (
@@ -138,8 +155,42 @@ class WriteTest(unittest.TestCase):
                 self.assertEqual(labels, expected)
         # SKY130's met1 labels are on 68/5; the pin's centre rounds down.
         self.assertEqual(
-            [(lb.layer, lb.texttype, *lb.origin) for lb in self.cells["child"].labels],
+            [
+                (lb.layer, lb.texttype, *lb.origin)
+                for lb in _pin_labels(self.cells["child"])
+            ],
             [(68, 5, 72, 100)],
+        )
+
+    def test_a_label_for_each_net(self) -> None:
+        """On the net's lowest-left shape on its lowest metal, marked as a
+        net's, not a pin's; nets only on other layers (poly) have none, and
+        nor do the nets of pins, which their pins' labels name: two labels
+        on pieces of a net that aren't connected would join them in LVS."""
+        labels = {
+            name: sorted(
+                (label.text, label.layer, label.texttype, *label.origin)
+                for label in cell.labels
+                if _is_net_label(label)
+            )
+            for name, cell in self.cells.items()
+        }
+        self.assertEqual(
+            labels,
+            {
+                # SKY130's met1 is 68/20, met2 69/20.
+                "child": [("mid", 68, 20, 300, 500)],
+                "top": [("y", 69, 20, 500, 1100)],
+            },
+        )
+
+    def test_references_carry_instance_names(self) -> None:
+        self.assertCountEqual(
+            [
+                _property(reference, names.INSTANCE_NAME_PROPERTY)
+                for reference in self.cells["top"].references
+            ],
+            ["X1", "X2", "X3"],
         )
 
     def test_references(self) -> None:

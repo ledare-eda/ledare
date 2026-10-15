@@ -100,6 +100,9 @@ message CapacitorClass {
   int64 min_width_nm = 5;
   int64 min_length_nm = 6;
   SpiceGeometry spice = 7;
+  // The cell Magic extracts the capacitor as, if it isn't `cell`; the PDK's
+  // netgen setup equates the two.
+  string extracted_cell = 8;
 }
 
 // Names of a cell's SPICE parameters for geometry, which differ between PDKs.

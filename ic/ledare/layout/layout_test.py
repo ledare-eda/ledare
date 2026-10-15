@@ -159,6 +159,76 @@ class RowsTest(unittest.TestCase):
             Layout(block, pdk).rows("MN M9\ntap vss")
 
 
+def _differential(pdk: pdk_lib.Pdk, load: bool, pairs: bool) -> Block:
+    """A differential pair M1, M2 on tail M0, declared a symmetric pair if
+    `pairs`; with a current mirror load M3, M4 if `load`, which makes the
+    circuit asymmetric (M3 is its diode)."""
+    core = pdk.device_class("core")
+    nmos = core.nmos(w=1000, l=core.min_length_nm, fingers=2)
+    netlist = Netlist()
+    netlist.add("M0", nmos, d="t", g="bias", s="vss", b="vss")
+    netlist.add("M1", nmos, d="x", g="inp", s="t", b="vss")
+    netlist.add("M2", nmos, d="y", g="inn", s="t", b="vss")
+    if load:
+        netlist.add("M3", nmos, d="x", g="x", s="vss", b="vss")
+        netlist.add("M4", nmos, d="y", g="x", s="vss", b="vss")
+    if pairs:
+        netlist.symmetric("M1", "M2")
+    ports = [inp("inp"), inp("inn"), inp("bias"), out("y"), ground("vss")]
+    return netlist.build("differential", ports + ([] if load else [out("x")]))
+
+
+class PairsTest(unittest.TestCase):
+    """A picture with an axis mirrors the schematic's symmetric pairs."""
+
+    def setUp(self) -> None:
+        self.pdk = pdk_lib.load("sky130A")
+
+    def _rows(self, picture: str, load: bool = False, pairs: bool = True) -> None:
+        Layout(_differential(self.pdk, load, pairs), self.pdk).rows(picture)
+
+    def test_pairs_mirrored(self) -> None:
+        self._rows("M1 | M2\nM0 | M0\ntap vss")
+
+    def test_pictures_without_an_axis_are_not_checked(self) -> None:
+        """Such as a common centroid row."""
+        self._rows("M1 M2 M2 M1\nM0\ntap vss")
+
+    def test_a_pair_must_be_mirrored(self) -> None:
+        with self.assertRaisesRegex(
+            LayoutError,
+            "line 1: the schematic pairs M1 with M2, but M1 is in no row with an axis",
+        ):
+            self._rows("M1 M2\nM0 | M0\ntap vss")
+
+    def test_a_paired_device_is_not_on_the_axis(self) -> None:
+        with self.assertRaisesRegex(
+            LayoutError, "line 1: M1 is on the axis, but the schematic pairs it with M2"
+        ):
+            self._rows("M1 M2 | M2 M1\nM0 | M0\ntap vss")
+
+    def test_a_paired_device_is_mirrored_to_its_pair(self) -> None:
+        with self.assertRaisesRegex(
+            LayoutError,
+            "line 1: M1 is mirrored to M0, but the schematic pairs it with M2",
+        ):
+            self._rows("M1 | M0\nM2\ntap vss")
+
+    def test_a_symmetry_must_be_declared(self) -> None:
+        with self.assertRaisesRegex(
+            LayoutError,
+            r"the picture mirrors \(M1, M2\), which is a symmetry of the "
+            "circuit: declare them as symmetric pairs in the schematic",
+        ):
+            self._rows("M1 | M2\nM0 | M0\ntap vss", pairs=False)
+
+    def test_mirrored_for_matching_only(self) -> None:
+        """A current mirror load makes the circuit asymmetric, so it can't
+        declare its pairs, but its layout still mirrors them, to match
+        them."""
+        self._rows("M3 | M4\nM1 | M2\nM0 | M0\ntap vss", load=True, pairs=False)
+
+
 class FinishTest(unittest.TestCase):
     """What `finish` checks, each on a layout that is wrong in one way."""
 

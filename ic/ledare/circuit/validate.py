@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 from collections.abc import Iterable
 
-from ic.ledare.circuit import circuit_pb2, devices
+from ic.ledare.circuit import circuit_pb2, devices, symmetry
 
 # Module, instance and device names: identifiers that are also valid in SPICE.
 _NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
@@ -230,6 +230,15 @@ def problems(package: circuit_pb2.Package) -> list[str]:
             found.append(f"{module.name}: module has no body")
 
     _check_cycles(modules, found)
+    if not found:
+        for module in package.modules:
+            if any(
+                c.WhichOneof("kind") == "symmetry" for c in module.netlist.constraints
+            ):
+                try:
+                    symmetry.mirror(modules, module.name)
+                except symmetry.SymmetryError as error:
+                    found.append(str(error))
     return found
 
 
