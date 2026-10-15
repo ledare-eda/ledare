@@ -21,6 +21,7 @@ from ic.ledare.layout import check, eda, gds, names
 from ic.ledare.layout.layout import Cell, Devices, Layout, Rect, layout
 from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import pdk as pdk_lib
+from ic.ledare.pdk import pdk_pb2
 from ic.ledare.schematic.schematic import (
     Block,
     Netlist,
@@ -86,6 +87,11 @@ def two_rc_layout(p: units_pb2.Length, layout: Layout) -> None:
     )
     for net in ("vss", "n", "a", "y"):
         layout.connect(net)
+
+
+# Another resistor device that Magic's tech file defines on the layer of
+# "poly_high"'s body, by PDK.
+_OTHER_DEVICES_OF_THE_BODY = {"sky130A": "sky130_fd_pr__res_high_po_0p69"}
 
 
 class PassivesCheckTest(unittest.TestCase):
@@ -325,6 +331,114 @@ class PassivesCheckTest(unittest.TestCase):
             sorted(names.net(node, chain) for node in ends),
             ["a", "b", "n1", "n1", "n2", "n2"],
         )
+
+    def _extract_resistor(self, pdk: pdk_lib.Pdk, name: str, turned: bool) -> str:
+        """Extracts a 5 um resistor from a0 to b0, pinned on its pads, with
+        `pdk`, upright or `turned` by a quarter (its heads then beside the
+        body rather than above and below it). Returns the netlist."""
+        name += "_turned" if turned else ""
+
+        def draw(layout: Layout) -> list[Devices]:
+            r = layout.resistors("R0")
+            return [r.orient(90) if turned else r]
+
+        gds_path = self._check(name, self._resistors(5), draw)
+        return eda.extract_parasitics(
+            self.magic, pdk, gds_path, self.outputs / name / "pex"
+        ).read_text()
+
+    def _end_networks(self, spice: str) -> dict[str, float]:
+        """The total of each end's resistor network in `spice`, from
+        `_extract_resistor`: at least its resistance between the pin and the
+        resistor."""
+        nets = {"a0", "b0", "vss"}
+        networks: dict[str, float] = {}
+        for words in map(str.split, spice.splitlines()):
+            if words and words[0].startswith("R"):
+                net = names.net(words[1], nets)
+                networks[net] = networks.get(net, 0.0) + float(words[3])
+        for end in ("a0", "b0"):
+            self.assertIn(end, networks, spice)
+        return {end: networks[end] for end in ("a0", "b0")}
+
+    def _end_capacitances(self, spice: str) -> list[float]:
+        """The capacitances to vss of the resistor's two terminal nodes in
+        `spice`, from `_extract_resistor`, in fF."""
+        words = [line.split() for line in spice.splitlines()]
+        (device,) = [w for w in words if w and w[0].startswith("X")]
+        to_vss = {
+            w[1]: float(w[3].rstrip("f"))
+            for w in words
+            if w[:1] and w[0][0] == "C" and w[2] == "vss"
+        }
+        return [to_vss[node] for node in device[1:3]]
+
+    def _without_heads_in_models(self) -> pdk_lib.Pdk:
+        descriptor = pdk_pb2.Pdk()
+        descriptor.CopyFrom(self.pdk.descriptor)
+        for c in descriptor.resistor_classes:
+            c.heads_in_model = False
+        return pdk_lib.Pdk(descriptor)
+
+    def _head_ohms(self) -> float:
+        """A head's share of the model's end resistance, which is both
+        ends'."""
+        return self.pdk.resistor_class("poly_high").descriptor.end_resistance.ohms / 2
+
+    def test_extraction_leaves_heads_to_the_model(self) -> None:
+        """Extraction gives a resistor's heads, their contacts and the poly
+        between them and the body, no resistance, as the model has it in its
+        end resistance: each end's network has only the wiring above the
+        contacts, 6.9 ohms on SKY130 and 0.16 on GF180MCU. Magic counts
+        SKY130's contact slot as three contacts, 50.7 ohms (and gives a
+        turned head's poly 39.5 more), and GF180MCU's contacts and head poly
+        have 4.0 and 3.1."""
+        for turned in (False, True):
+            spice = self._extract_resistor(self.pdk, "heads", turned)
+            for end, ohms in self._end_networks(spice).items():
+                self.assertLess(ohms, 0.03 * self._head_ohms(), (end, turned))
+
+    def test_extraction_keeps_heads_of_other_resistors(self) -> None:
+        """Only resistors whose models have their heads (`heads_in_model`)
+        have their heads left out: other resistors' terminals may be wiring
+        (a metal resistor's are metal), which keeps its resistance."""
+        for turned in (False, True):
+            spice = self._extract_resistor(
+                self._without_heads_in_models(), "other_heads", turned
+            )
+            for end, ohms in self._end_networks(spice).items():
+                self.assertGreater(ohms, 0.03 * self._head_ohms(), (end, turned))
+
+    def test_extraction_leaves_heads_of_named_devices_only(self) -> None:
+        """Heads are left out for the resistor devices named as having them
+        in their models, as Magic extracted them, not for every device of
+        the body's layer: here the name of another device on SKY130's
+        xhrpoly, which a 0.35 um resistor is not."""
+        other = _OTHER_DEVICES_OF_THE_BODY.get(self.pdk.name)
+        if other is None:
+            self.skipTest(f"{self.pdk.name}'s resistor body has one device")
+        descriptor = pdk_pb2.Pdk()
+        descriptor.CopyFrom(self.pdk.descriptor)
+        for c in descriptor.resistor_classes:
+            c.cell = other
+        spice = self._extract_resistor(pdk_lib.Pdk(descriptor), "other_device", False)
+        for end, ohms in self._end_networks(spice).items():
+            self.assertGreater(ohms, 0.03 * self._head_ohms(), end)
+
+    def test_resistor_ends_get_their_heads_capacitance(self) -> None:
+        """A head left to the model is one node with the resistor's end, so
+        the end has the head's capacitance to the substrate: at least what
+        it has when the head keeps its resistance and shares it with the
+        nodes of its contacts (on SKY130, 0.31 fF against 0.24; on
+        GF180MCU, 0.24 against 0.14)."""
+        heads = self._extract_resistor(self.pdk, "heads_c", False)
+        without = self._extract_resistor(
+            self._without_heads_in_models(), "other_heads_c", False
+        )
+        for c, c_without in zip(
+            self._end_capacitances(heads), self._end_capacitances(without)
+        ):
+            self.assertGreaterEqual(c, c_without)
 
     def test_magic_drc_needs_mask_hints(self) -> None:
         """Magic's DRC checks some layers on shapes it makes up, unless it

@@ -43,6 +43,8 @@ resistor_classes {
   # Measured in the models: 6.14 kOhm at 5 um long, 22.7 kOhm at 20 um.
   sheet_resistance { ohms: 387 }
   end_resistance { ohms: 610 }
+  # rend, both heads with their contacts (rcon, 590 ohms).
+  heads_in_model: true
   min_width_nm: 350
   # Magic's DRC counts 80 nm at each end of the body as part of the heads,
   # and needs the rest at least 0.35 um long (xhrpoly width).

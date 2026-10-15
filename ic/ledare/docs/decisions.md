@@ -1527,17 +1527,17 @@ networks, and it would depend on the files' formats again).
 net's network from its driver, a transistor's source or drain or a port, so
 a net with neither, such as one between two resistors, got no network, while
 the same kind of net on a port did: in the voltage divider, the ends of
-resistors on ports had the resistance of the contacts in their heads (57
-ohms each on SKY130, 7 on GF180MCU) and the ends between resistors had none,
+resistors on ports had the resistance of their heads and wiring (57 ohms
+each on SKY130, 7 on GF180MCU) and the ends between resistors had none,
 which moved the division ratio by 0.7 % on SKY130 and 0.15 % on GF180MCU.
 Ledare's Magic is patched (`tools/magic/extresist_device_nets.patch`): a net
 with devices' sources or drains (a resistor's ends are those) but no driver
 starts its network from its own location. The ratio is then about 0.05 %
-off on both PDKs. The models' end resistance has the contacts' too, so
-extraction counts them twice, but the same for every resistor (2 % of a
-5 um SKY130 resistor). Nets that have a driver are unchanged: the
-extracted netlists of the inverter and the StrongARM are the same, byte for
-byte. A test checks a net between resistors.
+off on both PDKs. (Extraction counted the heads twice then, as the models
+have them; see "Extraction leaves resistors' heads to their models".) Nets
+that have a driver are unchanged: the extracted netlists of the inverter and
+the StrongARM are the same, byte for byte. A test checks a net between
+resistors.
 *Rejected:* leaving out the networks of ports' nets that only have passive
 devices (their wires would have no resistance either); balancing the ports'
 resistance in the divider's layout (it would depend on the PDK's contacts,
@@ -1567,6 +1567,60 @@ transistors' nets would still start from wherever Magic puts the node's
 location, and close drivers would still tie); reading the true L, from the
 device's `l=` parameter or the perimeter over its number of terminals (the
 same half scales every ordinary transistor, so the largest is the same).
+
+**Extraction leaves resistors' heads to their models.** The models of
+Ledare's resistors have the resistance of their heads, the poly at each end
+of the body with its contacts: SKY130's `res_high_po_0p35` has both in
+`rend` (`rcon`, 590 ohms), GF180MCU's `ppolyf_u_1k` in `rt1` and `rt2`. Magic's
+`extresist` started a resistor's end of its net at the edge of the body, so
+extraction counted the heads twice: on SKY130, 50.7 ohms per end of an
+upright resistor, where Magic counts a head's licon slot as three contacts
+(both ends, 2 % of a 5 µm resistor and 9 % of the shortest), and 90.2 per end
+of a turned one, whose head poly Magic gives another 39.5; on GF180MCU, 7.1
+either way, 4.0 of contacts and 3.1 of the poly between them and the body
+(0.3 % at 5 µm). The error depended on a
+resistor's length and orientation, so ratios of resistors of different
+lengths, or turned differently, were off too. Ledare's Magic is patched
+(`tools/magic/extresist_resistor_heads.patch`): `extresist modelheads` names
+the resistor devices whose models have their heads, and before a net's
+network is made, the tiles of a terminal type beside the body of such a
+device, as Magic extracted it, are marked as heads; contacts on them have no
+resistance and each is one node, with the head's area, so the resistor's
+ends join the network where the contacts meet the layer above. A head drawn
+as a rectangle is one tile, contacts included once Magic has dissolved them.
+A resistor class says whether its model has its heads (`heads_in_model` in
+the descriptor), and `extract_parasitics` names the cells of those that do.
+The extracted netlists of the blocks without resistors are the same, byte for
+byte. The voltage divider's post-layout total resistance is 0.3 % (SKY130)
+and 0.15 % (GF180MCU) over the schematic's, where it was 2 % and 0.4 %, and
+the RC low-pass's cutoff on SKY130 0.5 % higher. Tests check, with the
+resistor upright and turned, that each end of a resistor pinned on its pads
+has under 3 % of a head's model resistance between the pin and the resistor
+(6.9 ohms on SKY130 and 0.16 on GF180MCU, the wiring above the contacts),
+and over it when the class's model has no heads or another device is named;
+3 % is under the contacts alone, and under the head poly alone on GF180MCU and
+on SKY130 turned, so each half of the patch is tested. Another checks that a resistor's end has
+its head's capacitance.
+*Rejected:* every resistor of the tech file (many have wiring as their
+terminals, such as SKY130's `res_generic_m1` with metal1 or GF180MCU's
+`rm1`, and their models have no heads: a metal resistor's net would lose its
+metal's resistance); the devices of the body's tile type (SKY130 defines six
+`res_high_po` devices on `xhrpoly`, and naming one would take the others'
+heads too); a nonzero `end_resistance` as the descriptor's switch (it is an
+estimate, which a class whose model has no heads may well have, and its
+terminal wiring would then lose its resistance); marking the conductor
+connected to a head as well (unbounded, it took wires on the head's plane
+with it, and every head Ledare draws is one tile); no resistance for `xpc`
+in SKY130's tech file, the contact only its high-resistance poly resistors'
+heads have (it shares a line with `pc` in each of three groups of extraction
+variants, and GF180MCU's heads use `pc`, as gates do); a shorter `l` in
+extracted netlists, or a smaller head resistance in the models for
+post-layout simulation (`l` also sets the models' mismatch, capacitance and
+variation, and SKY130's heads have their own mismatch and GF180MCU's their
+own temperature coefficients); correcting the netlist afterwards in Python
+(as for capacitance, it would rely on Magic's undocumented node names);
+keeping the double count (resistors would be off by an amount that depends
+on their size and on the PDK's contacts).
 
 **Tools run in UTC.** Magic reads a GDS cell's date in the local time zone
 (with `mktime`) and writes it into the cell's `.ext` file, and Bazel doesn't
