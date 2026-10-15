@@ -1,0 +1,132 @@
+"""Specification of the preamplifier, as the input stage of the StrongARM
+comparator (ic/blocks/strongarm) in a SAR ADC."""
+
+from __future__ import annotations
+
+import numpy as np
+
+from ic.blocks.preamp.preamp_bench import PreampBench
+from ic.blocks.preamp.preamp_pb2 import PreampParams
+from ic.ledare.spec.conditions import Condition, corners, pvt, temperatures
+from ic.ledare.spec.spec import Spec, evaluate, expect, spec
+
+# The StrongARM's clock period, as its spec has it, in seconds.
+_CLOCK_PERIOD_S = {"sky130A": 2e-9, "gf180mcuD": 5e-9}
+
+# The load on each output, in farads: the StrongARM's input, with room for
+# the wiring between the two. Its input is the gate of an input transistor,
+# whose capacitance is largest while it evaluates, W L Cox and the
+# overlaps: 4 x 0.3 um on sky130A, 11 fF, and 12 x 0.5 um on gf180mcuD,
+# 29 fF (measured by AC analysis of the StrongARM with its clock high; with
+# it low, 4 and 9 fF).
+_LOAD_FARADS = {"sky130A": 15e-15, "gf180mcuD": 40e-15}
+
+# The outputs settle to 1 % of a small step, 4.6 time constants, in half a
+# clock period, while the StrongARM resets: 732 MHz on sky130A, 293 MHz on
+# gf180mcuD.
+_MIN_BANDWIDTH_HZ = {
+    pdk: 4.6 / (np.pi * period) for pdk, period in _CLOCK_PERIOD_S.items()
+}
+
+# The gain divides the StrongARM's offset and noise, referred to the
+# preamplifier's input: with at least 10 dB and the offset limit below, the
+# two together are at most 18 mV, against the StrongARM's 30 mV alone.
+_MIN_GAIN_DB = 10.0
+
+# The outputs' common mode, as fractions of the supply: the StrongARM's
+# input range, which its spec checks from 0.5 to 0.8 of the supply.
+_OUTPUT_COMMON_MODE = (0.5, 0.8)
+
+# The tail mirrors the bias current `tail_ratio` times, so the supply
+# current is the bias current times 1 + tail_ratio, unless the tail has too
+# little voltage across it to be a current source.
+_SUPPLY_CURRENT_TOLERANCE = 0.1
+
+# A large input, as a fraction of the supply, followed by a small one of
+# the other sign, as in a SAR conversion: with a fully differential DAC
+# whose references are the supply, the inputs differ by up to the supply,
+# and a residue near zero follows at most half of it (an input just under
+# half the full scale, from which the MSB's step leaves a residue just past
+# zero); a longer run of large inputs ends in a smaller one. The small
+# input, in volts, is the one the StrongARM's spec resolves, which is also
+# how far the outputs must differ at its next decision, half a period
+# later.
+_LARGE_INPUT = 0.5
+_SMALL_INPUT = 5e-3
+
+# Half the StrongARM's limit, 30 mV, so that with the StrongARM's offset
+# divided by the gain, the two together are well within the StrongARM's
+# alone.
+_MAX_OFFSET_3SIGMA = 15e-3
+# Without mismatch, the layout's asymmetry; the schematic has none.
+_MAX_SYSTEMATIC_OFFSET = 1e-3
+# The mean of the Monte Carlo samples is known to the offset's standard
+# deviation over the square root of their number, about 0.55 mV.
+_MAX_MEAN_OFFSET = 3e-3
+_SAMPLES = 50
+
+
+class PreampSpec(Spec[PreampParams]):
+    def _bench(self, condition: Condition) -> PreampBench:
+        """With the inputs at half the supply, the common mode of the
+        capacitor DAC's top plates in a SAR ADC."""
+        return PreampBench(
+            self.dut,
+            condition,
+            self.params.bias_current.amperes,
+            condition.vdd / 2,
+            _LOAD_FARADS[self.pdk.name],
+        )
+
+    @spec(pvt)
+    def test_frequency_response(self, condition: Condition) -> None:
+        """Differential gain and bandwidth, driving the load."""
+        measured = self._bench(condition).measure()
+        expect(measured.gain_db, "gain", "dB").at_least(_MIN_GAIN_DB)
+        expect(measured.bandwidth_hz, "bandwidth", "Hz").at_least(
+            _MIN_BANDWIDTH_HZ[self.pdk.name]
+        )
+
+    @spec(pvt)
+    def test_operating_point(self, condition: Condition) -> None:
+        """The outputs' common mode, the supply current, and the offset
+        without mismatch."""
+        measured = self._bench(condition).measure()
+        low, high = _OUTPUT_COMMON_MODE
+        expect(measured.output_common_mode, "output_common_mode", "V").between(
+            low * condition.vdd, high * condition.vdd
+        )
+        bias = self.params.bias_current.amperes
+        expect(measured.supply_current, "supply_current", "A").within_relative(
+            bias * (1 + self.params.tail_ratio), _SUPPLY_CURRENT_TOLERANCE
+        )
+        expect(measured.offset, "systematic_offset", "V").within(
+            0, _MAX_SYSTEMATIC_OFFSET
+        )
+
+    @spec(pvt)
+    def test_recovery(self, condition: Condition) -> None:
+        """After a large input for a clock period, a small one of the other
+        sign still reaches the StrongARM at its next decision."""
+        difference = self._bench(condition).recovery(
+            _CLOCK_PERIOD_S[self.pdk.name],
+            _LARGE_INPUT * condition.vdd,
+            _SMALL_INPUT,
+        )
+        expect(difference, "output_after_large_input", "V").at_least(_SMALL_INPUT)
+
+    @spec(corners() * temperatures(-40, 27, 125))
+    def test_offset(self, condition: Condition) -> None:
+        """Input-referred offset from device mismatch, over Monte Carlo
+        samples at each corner and temperature."""
+
+        def offset(sample: Condition) -> float:
+            return self._bench(sample).offset()
+
+        offsets = np.array(evaluate(offset, condition.monte_carlo(_SAMPLES)))
+        expect(3 * float(np.std(offsets, ddof=1)), "offset_3sigma", "V").at_most(
+            _MAX_OFFSET_3SIGMA
+        )
+        expect(abs(float(np.mean(offsets))), "offset_mean", "V").at_most(
+            _MAX_MEAN_OFFSET
+        )

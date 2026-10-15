@@ -193,7 +193,14 @@ allows. Without the check, a symmetric circuit drawn with an axis but
 without pairs in its schematic passed its symmetry test without comparing
 anything, and so did the OTA, whose pairs it couldn't declare. A picture
 without an axis isn't checked: a common centroid row (`M1 M2 M2 M1`) is
-symmetric another way. *Rejected:* filling in the right half of the picture
+symmetric another way. But its nets are routed as they come, so their
+parasitics aren't mirror images: the preamplifier's input pair, drawn as a
+common-centroid quad without an axis (`M1 M2 M2 M1` over `M2 M1 M1 M2`),
+had 18 parasitics that differed from their mirror images' on GF180MCU,
+resistances by up to 22 % and capacitances by up to a factor of 2.9. Drawn
+as a cross-coupled quad with an axis (`M1 M2 | M1 M2` over
+`M2 M1 | M2 M1`), it is common-centroid and mirror symmetric, and passes
+the symmetry test. *Rejected:* filling in the right half of the picture
 from the pairs (the picture is a drawing of the layout, to be read);
 allowing undeclared mirroring where it is no symmetry, as the first version
 did (nothing was compared for such pictures).
@@ -722,14 +729,21 @@ tolerance, and in `rows_check_test`'s cases (a latch, a latch below its
 resets, so that the clock's track is just below the crossing, a
 cross-coupled quad, and two quads sharing their loads, with three pairs
 crossing) by at most 0.65 (SKY130, between an input and vdd in the two
-quads). Several pairs nest: each pair's outer tracks are as far below and
-above the middle of them all as are its inner ones, so that turning them
-all half a turn turns each pair's crossing into itself, and the pairs'
-couplings to one another are mirror images too. The cost is the four
-tracks per pair: 1.0 fF (GF180MCU) and 0.7 fF (SKY130) more capacitance on
-each of the StrongARM's outputs, almost all of it between them, and
-decisions 7 to 10 % (GF180MCU) and 4 to 7 % (SKY130) slower post-layout,
-than with one crossing.
+quads). In the preamplifier (`ic/blocks/preamp`), a cross-coupled quad
+whose inputs and outputs both cross above its top tap row, they differ by
+at most 0.81 (GF180MCU; 0.77 on SKY130, with the sizes it first had
+there), in the inputs' capacitances to vdd: the inputs are the outer pair,
+whose inner tracks are the second above the tap row's rail and the second
+below the top of the cell, with nothing above. Several pairs nest: each
+pair's outer tracks are as far below and above the middle of them all as
+are its inner ones, so that turning them all half a turn turns each pair's
+crossing into itself, and the pairs' couplings to one another are mirror
+images too. The cost is the four tracks per pair: 1.0 fF (GF180MCU) and
+0.7 fF (SKY130) more capacitance on each of the StrongARM's outputs,
+almost all of it between them, and decisions 7 to 10 % (GF180MCU) and 4 to
+7 % (SKY130) slower post-layout, than with one crossing; in the
+preamplifier, with the sizes it first had, 1.5 % (GF180MCU) and 3 %
+(SKY130) of the post-layout bandwidth.
 *Rejected:* one crossing (above); a crossing on two tracks that twists at
 the axis, each net on the lower track on one side and on the upper one on
 the other, which leaves one net to pass under the other on `m1` between
@@ -1348,8 +1362,9 @@ column `sym`. The StrongARM drawn with rows failed it at first: its latch's
 outputs crossed once, on two tracks at different distances from the vdd
 rail, which gave them up to 16 % different capacitances to vdd and to vss
 (all else matched within 0.011 fF and 0.17 %). With the outputs crossing on
-four tracks (see "Nets that cross the axis"), it passes, as do the pictures
-with crossings in `rows_check_test`. The OTA fails it, for another reason:
+four tracks (see "Nets that cross the axis"), it passes, as do the
+preamplifier, whose inputs and outputs both cross, and the pictures with
+crossings in `rows_check_test`. The OTA fails it, for another reason:
 `out` has no mirror image, so its pin column goes where its terminals are,
 a column pitch outside `inn`'s, with nothing beside `inp`'s, and takes some
 of `inn`'s field: `inn` has 7 % less capacitance to vss than `inp` (0.24
@@ -1373,6 +1388,13 @@ the axis isn't symmetric); the resistance from the pin only
   too slowly post-layout (0.65 ns at the typical corner and -40 °C, against
   0.5 ns).
 * **Optimizer and gm/Id characterization.**
+* **Low-threshold devices.** The PDKs' descriptors have core and
+  thick-oxide devices only, and rows draw core ones. SKY130's core PMOS
+  threshold, 1.04 V at fs and -40 °C, keeps the outputs of the
+  preamplifier's diode-connected loads below the StrongARM's input range
+  there, whatever their size, so the preamplifier has no SKY130
+  parameters; its low-threshold PMOS would need a device class, and rows
+  that draw its marker layer (`lvtn`).
 * **Names for the StrongARM's internal nodes.** Its drawing doesn't label
   them, so they are `M1.d` and `M10.d`, which is what reports and probes
   call them.

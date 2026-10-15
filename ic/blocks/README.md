@@ -2,7 +2,8 @@
 
 Circuit blocks built with [Ledare](../ledare/docs/concepts.md). Each has a
 README describing it and its spec, and passes its spec on every PDK it has
-parameters for (currently sky130A and gf180mcuD for all of them).
+parameters for (currently sky130A and gf180mcuD for all of them but the
+preamp, which has gf180mcuD only).
 
 | Block | What it shows |
 |---|---|
@@ -14,6 +15,7 @@ parameters for (currently sky130A and gf180mcuD for all of them).
 | [strongarm](strongarm) | A clocked comparator: transient sequences, offset over Monte Carlo; a symmetric layout with symmetric pairs |
 | [buffer](buffer) | A block built from other blocks: two inverters, with the inverter block's parameters, schematic and layout |
 | [cdac](cdac) | A SAR ADC's binary-weighted capacitor array: ports that follow from parameters; DNL and INL from AC weights, with Monte Carlo; a common-centroid layout of unit capacitors |
+| [preamp](preamp) | A fully differential preamplifier for the StrongARM: differential gain and bandwidth into the comparator's input capacitance, recovery from a large input in a SAR's sequence of inputs, the outputs' common mode, offset over Monte Carlo; a cross-coupled quad input pair in a mirror-symmetric layout, with two pairs of nets crossing its axis |
 
 [docs/writing_a_block.md](../ledare/docs/writing_a_block.md) walks through a
 block's files.
