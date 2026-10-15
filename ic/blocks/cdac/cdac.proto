@@ -1,0 +1,14 @@
+edition = "2023";
+
+package ic.blocks.cdac;
+
+import "ic/ledare/units.proto";
+
+message CdacParams {
+  // Bits of the DAC: bit k is 2^k unit capacitors, so the array has
+  // 2^bits units with the dummy LSB.
+  int32 bits = 1 [features.field_presence = LEGACY_REQUIRED];
+  // The unit capacitor's top plate: its width (along x) and length.
+  ledare.Length unit_width = 2 [features.field_presence = LEGACY_REQUIRED];
+  ledare.Length unit_length = 3 [features.field_presence = LEGACY_REQUIRED];
+}

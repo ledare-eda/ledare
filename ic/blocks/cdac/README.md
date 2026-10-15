@@ -1,0 +1,98 @@
+# Capacitor array of a SAR ADC's DAC
+
+The binary-weighted capacitor array of a charge-redistribution DAC, as in
+a SAR ADC: bit k is 2^k unit MIM capacitors, and a dummy LSB of one unit
+terminates the array, so that it is 2^bits units and bit k's weight is
+2^k / 2^bits. The top plates are all on `top`, the comparator's input; the
+bottom plates are the ports `b0`, `b1`, ... and `bd`, which a SAR's
+switches drive. `vss` is the substrate, which the top plate's parasitic
+capacitance is to.
+
+* `cdac.py`: the schematic, a capacitor of multiplier 2^k per bit. The
+  number of bits sets the ports, so the generator is code.
+* `cdac_bench.py`: each bit's weight, the fraction of a step on its bottom
+  plate that reaches the floating top plate, C_k / (C_total +
+  C_parasitic), and from the weights the DAC's DNL and INL (from the line
+  through the end points) and gain. One AC simulation gives every weight:
+  with the top plate driven and the bottom plates at AC ground, a bit's
+  weight is the ratio of its bottom plate's current to the top plate's,
+  which by reciprocity is the divider's ratio. Measured bit by bit as a
+  divider (one bottom plate driven, the top plate to ground through an
+  inductor), the weights agree within 2e-11, before and after layout.
+* `cdac_spec.py`: without mismatch, |DNL| and |INL| at most 0.05 LSB and a
+  gain of at least 0.97; with mismatch, the 3-sigma spread of DNL and INL,
+  at the code where it is largest over 50 Monte Carlo samples, at most
+  0.25 LSB. Only at the nominal condition: the PDKs' corners vary only
+  transistors, and the capacitors' temperature coefficients scale every
+  unit alike.
+* `cdac_placement.py`: which unit goes where (`cdac_placement_test.py`
+  checks it).
+* `cdac_layout.py`: the layout (see below).
+
+Both PDKs have 5 bits. The units are 3 µm square on sky130A (20 fF, 640 fF
+in all) and 5 µm square on gf180mcuD (54.5 fF, the smallest the PDK
+allows; 1.74 pF in all); the parameter files say why.
+
+## Layout
+
+```text
+--  C4  C2  C4  C3  C4  --
+C3  C3  C4  C2  C4  C3  C1
+C4  C4  C4  C0  C4  C4  C4
+C1  C3  C4  C2  C4  C3  C3
+--  C4  C3  C4  C2  C4  CD
+```
+
+A common-centroid grid: C0 in the centre, every other bit's units in pairs
+mirrored through it, so that each bit's centroid is the centre; the dummy
+LSB and the empty cells in the corners. Pairs are dealt ring by ring, so
+that half of each bit's units from C2 up are at the edges, as half of the
+array's are. Every unit has a bottom plate of its own. Below each row is a
+channel with a track for each bottom plate net in the row, on the metal
+above the bottom plates (m4 on sky130A, m5 on gf180mcuD); each unit's
+bottom plate reaches down to its track on its own metal, under the others.
+The tracks run right to the bottom plates' columns, and each row's top
+plates are joined by a wire over them, on the same metal, that runs left to
+the top plate's column, so the two never cross. Tracks on `vss` at the
+edges of every channel shield the bottom plates' tracks from the top
+plates' wires; without them the post-layout DNL was 0.06 LSB on sky130A. A
+tap in the corner ties the substrate to `vss`: without it, the substrate
+is a node of its own in the extracted netlist. Every port's pin is an `m3`
+column over the cell's height.
+
+The layout is 37.6 × 47.6 µm on sky130A and 57.6 × 69.4 µm on gf180mcuD,
+mostly channels: a row of units is 3.3 µm high on sky130A, its channel
+5.9 µm. On gf180mcuD, NDMY covers the cell, which DCF.1a asks of a cell
+larger than 40 µm without diffusion. There are no dummy units around the
+array: a top plate over a bottom plate is a capacitor to LVS (and on
+gf180mcuD one without CAP_MK fails MIMTM.7), which the schematic would
+need too.
+
+Before and after layout:
+
+| | sky130A | post-layout | gf180mcuD | post-layout | Limit |
+|---|---|---|---|---|---|
+| DNL without mismatch | 0.000 LSB | 0.005 LSB | 0.000 LSB | 0.005 LSB | 0.05 LSB |
+| INL without mismatch | 0.000 LSB | 0.003 LSB | 0.000 LSB | 0.003 LSB | 0.05 LSB |
+| Gain | 1.000 | 0.981 | 1.000 | 0.985 | 0.97 |
+| 3-sigma DNL (50 samples) | 0.155 LSB | 0.149 LSB | 0 | 0 | 0.25 LSB |
+| 3-sigma INL (50 samples) | 0.083 LSB | 0.078 LSB | 0 | 0 | 0.25 LSB |
+| Array capacitance | 639 fF | 669 fF | 1745 fF | 1756 fF | |
+| Top plate to `vss` | 0 | 12.9 fF | 0 | 25.9 fF | |
+
+The worst DNL is where the MSB switches. Post-layout, a unit's share of
+the array differs from bit to bit by at most 0.3 %. The array is 5 %
+larger on sky130A after layout (0.6 % on gf180mcuD), from what Magic
+extracts between the top plate's metal and the bottom plate besides the
+MIM device (about 1 fF a unit), in proportion to the units, so the
+weights don't change. The top plate's parasitic capacitance is to `vss`:
+the substrate, the shields and the tap. gf180mcuD's models have no
+mismatch for MIM capacitors, so its spread is zero. The 3-sigma values
+before and after layout differ because extraction gives every unit a
+device of its own, which draws other random values than the schematic's
+devices of multiplier 2^k; the models scale the mismatch with the
+multiplier, so the spread is the same.
+
+The simulations don't see gradients across the die or edge effects in
+etching, which the common centroid is for; nor the plates' settling, only
+their capacitance at 1 MHz.

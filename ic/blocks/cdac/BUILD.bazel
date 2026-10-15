@@ -1,0 +1,43 @@
+load("@protobuf//bazel:proto_library.bzl", "proto_library")
+load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+load("@rules_python//python:py_test.bzl", "py_test")
+load("//ic/ledare:ledare.bzl", "ledare_block")
+
+package(default_visibility = ["//visibility:public"])
+
+proto_library(
+    name = "cdac_proto",
+    srcs = ["cdac.proto"],
+    deps = ["//ic/ledare:units_proto"],
+)
+
+py_proto_library(
+    name = "cdac_py_pb2",
+    deps = [":cdac_proto"],
+)
+
+ledare_block(
+    name = "cdac",
+    srcs = [
+        "cdac.py",
+        "cdac_bench.py",
+        "cdac_layout.py",
+        "cdac_placement.py",
+        "cdac_spec.py",
+    ],
+    generator = "cdac:cdac",
+    layout = "cdac_layout:cdac_layout",
+    params = {
+        "gf180mcuD": "params/gf180mcuD.textproto",
+        "sky130A": "params/sky130A.textproto",
+    },
+    spec = "cdac_spec:CdacSpec",
+    deps = [":cdac_py_pb2"],
+)
+
+py_test(
+    name = "cdac_placement_test",
+    size = "small",
+    srcs = ["cdac_placement_test.py"],
+    deps = [":cdac"],
+)

@@ -1,0 +1,137 @@
+"""Layout generator for the capacitor array.
+
+The unit capacitors are on a grid, each on a bottom plate of its own, where
+`cdac_placement.common_centroid` puts them. Below each row of units is a
+channel with a horizontal track for each bottom plate net in the row, on
+the metal above the bottom plates. Each unit's bottom plate reaches down
+into the channel on its own metal, under the other tracks, to a via up to
+its track, and the tracks run right, past the array, to their nets'
+columns. The top plates of a row are joined by a wire over them, on the
+tracks' metal, which runs left to the top plate's column. So the top
+plates' wiring and the bottom plates' never cross, and tracks on vss at
+the edges of the channels keep the bottom plates' tracks from coupling to
+the top plates' wiring beside them.
+"""
+
+from __future__ import annotations
+
+from ic.blocks.cdac.cdac import bottom_plates, cdac, devices
+from ic.blocks.cdac.cdac_pb2 import CdacParams
+from ic.blocks.cdac.cdac_placement import common_centroid
+from ic.ledare.layout.layout import Layout, Rect, layout
+
+
+@layout(schematic=cdac)
+def cdac_layout(p: CdacParams, layout: Layout) -> None:
+    """The units of the common-centroid grid, row 0 at the bottom, with a
+    channel of tracks below each row; the top plate's column left of the
+    array, and the bottom plates' and the substrate's right of it, each a
+    pin over the cell's height."""
+    tech = layout.tech
+    grid = common_centroid(p.bits)
+    units = {
+        (r, c): layout.capacitor_unit(name)
+        for r, row in enumerate(grid)
+        for c, name in enumerate(row)
+        if name
+    }
+    nets = dict(zip(devices(p.bits), bottom_plates(p.bits)))
+
+    # The units' metals and sizes, from the one in the centre.
+    centre = units[len(grid) // 2, len(grid[0]) // 2]
+    plate = centre.terminal("C0", "b")
+    bottom, above = plate.layer, centre.terminal("C0", "a").layer
+    space = centre.clearance
+
+    # The pads of a via from a bottom plate's wire, upright, to a track:
+    # tracks are as wide as their pads, and so are the wires.
+    cut = tech.cut_between(bottom, above)
+    enclosure = tech.enclosure(bottom, cut.name)
+    track = max(
+        cut.size_nm + 2 * tech.enclosure(above, cut.name).sides, tech.width(above)
+    )
+    wire = max(cut.size_nm + 2 * enclosure.sides, tech.width(bottom))
+    tall = max(track, cut.size_nm + 2 * enclosure.ends)
+    half = -(-tall // (2 * tech.grid)) * tech.grid
+    pitch = track + tech.space(above)
+
+    def via(x: int, y: int, net: str, low: str, high: str = above) -> None:
+        """Vias from a wire on `low` up to one on `high`, with their pads on
+        the wires: along x on tracks, along y on the bottom plates' wires
+        and on columns."""
+        layout.via(
+            net,
+            x,
+            y,
+            low,
+            high,
+            horizontal={above: True, bottom: False},
+            landed=(low, high),
+        )
+
+    # Each channel has a shield at either edge and the row's nets between;
+    # its edges are a bottom plate's space from the rows' bottom plates.
+    tracks = max(len({name for name in row if name}) for row in grid)
+    channel = 2 * (space + half) + (tracks + 1) * pitch
+    dx = plate.rect.width + space
+    dy = plate.rect.height + channel
+    for (r, c), unit in units.items():
+        unit.place(left=c * dx, bottom=channel + r * dy)
+
+    # The columns right of the array: the bottom plates', then vss.
+    columns: dict[str, int] = {}
+    column_pitch = layout.column_pitch()
+    first = len(grid[0]) * dx + max(wire, column_pitch) // 2
+    for k, net in enumerate([*nets.values(), "vss"]):
+        columns[net] = tech.snap_up(first + k * column_pitch)
+
+    # The bottom plates' tracks, by row and net, and their wires down to
+    # them.
+    for r, row in enumerate(grid):
+        edge = channel + r * dy
+        in_row = [name for name in nets if name in row]
+        for t, name in enumerate(in_row, start=1):
+            net = nets[name]
+            y = edge - space - half - t * pitch
+            xs = []
+            for c, cell in enumerate(row):
+                if cell == name:
+                    b = units[r, c].terminal(name, "b").rect
+                    x = tech.snap_down(b.cx)
+                    layout.wire(net, bottom, (x, b.y0), (x, y), width=wire)
+                    via(x, y, net, bottom)
+                    xs.append(x)
+            layout.wire(net, above, (min(xs), y), (columns[net], y), width=track)
+            via(columns[net], y, net, "m3")
+
+    # The shields, at the edges of the channels and above the top row, from
+    # the array's left edge to the vss column.
+    shields = [
+        y + r * dy
+        for r in range(len(grid))
+        for y in (space + half, channel - space - half)
+    ]
+    shields.append(len(grid) * dy + space + half)
+    for y in shields:
+        layout.wire("vss", above, (0, y), (columns["vss"], y), width=track)
+        via(columns["vss"], y, "vss", "m3")
+    # The substrate's tap, in the corner below the bottom shield.
+    x = columns["vss"]
+    tap = layout.substrate_tap("vss", x - column_pitch, x + column_pitch // 2, 0)
+    via(x, tech.snap_down(tap.rect.cy), "vss", "m1", "m3")
+
+    # The top plates' wires, a row each, to the top plate's column.
+    x_top = -tech.snap_up(space + max(wire, column_pitch) // 2)
+    for r, row in enumerate(grid):
+        last = max(c for c, name in enumerate(row) if name)
+        pad = units[r, last].terminal(row[last], "a").rect
+        y = tech.snap_down(pad.cy)
+        layout.wire("top", above, (x_top, y), (tech.snap_down(pad.cx), y))
+        via(x_top, y, "top", "m3")
+
+    layout.column("top", x_top)
+    for net, x in columns.items():
+        layout.column(net, x)
+    layout.exclude_fill(
+        Rect.bounding([layout.cell.bbox, *(unit.bbox for unit in units.values())])
+    )
