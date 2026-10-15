@@ -9,13 +9,15 @@ from ic.ledare.layout.layout import Layout, layout
 
 @layout(schematic=ota)
 def ota_layout(p: OtaParams, layout: Layout) -> None:
-    """The input pair and the load in mirror image about a vertical axis,
-    so that the two sides' nets have the same parasitics, the load above
-    the pair in the well of the supply's tap, and below the pair the tail
-    and the bias transistor, centred on the axis, the bias transistor's
-    halves sharing their drain on it. The load's gates are x on both sides,
-    so x and the output have no single mirror image, and the rows route them
-    as they come; their shapes are mirror images all the same.
+    """The input pair and the load, the schematic's matched pairs, in
+    mirror image about a vertical axis, so that the two sides' nets have
+    the same parasitics, the load above the pair in the well of the
+    supply's tap, and below the pair the tail and the bias transistor,
+    centred on the axis, the bias transistor's halves sharing their drain
+    on it. The load's gates are x on both sides, so x and the output have
+    no single mirror image, and the rows route them as they come: the
+    transistors are mirror images, but those nets' columns go where their
+    terminals are, the output's pin column beside inn's.
     """
     layout.rows(
         """

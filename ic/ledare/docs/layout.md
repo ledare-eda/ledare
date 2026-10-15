@@ -50,13 +50,15 @@ tap vss
   the same net; each is turned to make that happen as often as possible.
 * `|` is the axis of a symmetric layout: each half is drawn from its own
   transistors and the right one mirrored, so names at mirrored places are
-  matched pairs, of one size, or the same device (`M0 | M0`). Mirroring
+  pairs, of one size, or the same device (`M0 | M0`). Mirroring
   maps nets too (M1's drain to M2's), and the routing follows it, so that
-  the two sides get the same parasitics. The schematic's symmetric pairs
-  must be mirrored, and nothing else that would be a symmetry of the
-  circuit: declare it as pairs, so that its parasitics are checked.
-  Transistors may be mirrored only to match them if that isn't a symmetry,
-  as a current mirror load is, whose diode is on one side.
+  the two sides get the same parasitics. The schematic's symmetric and
+  matched pairs must be mirrored, and every pair of different transistors
+  that the picture mirrors must be one of them, so that its parasitics are
+  checked: symmetric pairs if they are a symmetry of the circuit (with the
+  pairs of other parts that it needs, which the error names), and matched
+  pairs (`matched=` in `@schematic`) if they are mirrored only to match
+  them, as a current mirror load is, whose diode is on one side.
 * `tap <net>` is a row of taps for the transistors whose bulk is `<net>`:
   substrate taps for NMOS, well taps for PMOS. Every transistor row needs
   one within the PDK's latch-up distance: in its well for PMOS, and without
@@ -147,7 +149,10 @@ Limits, for now:
   load, `M3 | M4`), has no image, and neither have the nets it would mirror
   to: those nets are routed as they come, and `describe()` lists them as
   "not mirrored". The transistors are still mirror images where both
-  halves share diffusion alike, as a mirror load's do.
+  halves share diffusion alike, as a mirror load's do. Those nets' columns
+  go where their terminals are, so a port's pin column is on one side: the
+  OTA's `out` runs beside `inn`, which gives `inn` 7 % less capacitance to
+  vss than `inp` (see `known_asymmetries` in `ic/blocks/ota/BUILD.bazel`).
 * `rows` draws one picture per cell, centred on x = 0.
 * A channel whose straps from above and below must cross each other's tracks
   both ways round, however the rows are turned, is an error; reorder the

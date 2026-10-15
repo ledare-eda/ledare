@@ -28,7 +28,8 @@ from pathlib import Path
 from python.runfiles import runfiles
 
 from ic.ledare import units, units_pb2
-from ic.ledare.layout import check, eda, gds, mirror, mos, verification_pb2
+from ic.ledare.circuit import symmetry
+from ic.ledare.layout import check, eda, gds, mos, verification_pb2
 from ic.ledare.layout.cell import Cell
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.layout import Layout, LayoutError, layout
@@ -103,9 +104,11 @@ def _block(
     devices: Mapping[str, _Device],
     internal: tuple[str, ...] = (),
     pairs: tuple[tuple[str, str], ...] = (),
+    matched: tuple[tuple[str, str], ...] = (),
 ) -> Block:
     """A block of `devices`, whose nets are all ports except `internal`:
-    "vdd" a supply, "vss" ground; with symmetric `pairs`."""
+    "vdd" a supply, "vss" ground; with symmetric `pairs` and `matched`
+    pairs."""
     netlist = Netlist()
     nets: set[str] = set()
     for device, (mosfet, d, g, s, b) in devices.items():
@@ -113,6 +116,8 @@ def _block(
         nets |= {d, g, s, b}
     for a, b in pairs:
         netlist.symmetric(a, b)
+    for a, b in matched:
+        netlist.matched(a, b)
     ports: list[PortSpec] = []
     for net in sorted(nets - set(internal)):
         ports.append(
@@ -218,7 +223,8 @@ def _unalike(t: _Kind) -> _Rows:
     are d, but M7's isn't, so only the right half shares diffusion and a
     head (on gate b) between its groups; and MA's and MB's tracks below,
     mirror images too close to share a height, with MC's strap on o2 rising
-    to its track between theirs."""
+    to its track between theirs. The circuit isn't symmetric, so the pairs
+    are matched ones."""
     devices = {
         "M7": (t(1000, fingers=4), "f", "a", "c", t.bulk),
         "M8": (t(1000, fingers=4), "e", "b", "d", t.bulk),
@@ -230,7 +236,9 @@ def _unalike(t: _Kind) -> _Rows:
     b = t.bulk
     picture = f"tap {b}\nM7 M9 | M9 M8\ntap {b}\nMA | MB\nMC\ntap {b}"
     internal = ("o1", "o2", "u")
-    return _Rows(_block(f"unalike_{t.name}", devices, internal=internal), picture)
+    matched = (("M7", "M8"), ("MA", "MB"))
+    block = _block(f"unalike_{t.name}", devices, internal=internal, matched=matched)
+    return _Rows(block, picture)
 
 
 def _mixed(t: _Kind) -> _Rows:
@@ -572,7 +580,9 @@ def _check(
     spice.write_text(netlister.subcircuits(block.package, pdk.descriptor))
     lvs = check.lvs_report(magic, _runfile(NETGEN), pdk, path, spice, workdir / "lvs")
     result = _Result(cell=cell, drc=drc, lvs=lvs)
-    if mirror.symmetric(block.package):
+    # Only cases with symmetric pairs: `_unalike`'s matched pairs are drawn
+    # unalike on purpose.
+    if symmetry.pairs(block.module):
         pex = eda.extract_parasitics(magic, pdk, path, workdir / "pex", block.package)
         extracted = pex.read_text()
         result.unnamed = eda.naming_error(extracted) or ""

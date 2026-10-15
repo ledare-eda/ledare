@@ -44,9 +44,9 @@ before and after layout (schematic / post-layout). `!2` means it fails at two
 conditions. DRC is the number of violations; LVS must say `ok` for a
 post-layout result to appear. `sym` says whether the mirror images of nets
 have the same parasitics (`ok`, or how many differ; `-` if the schematic has
-no symmetric pairs); `report.textproto` lists what differs. Here a 6 µm tail
-is no faster than the 4 µm one after layout, and costs offset, while a 3 µm
-one has less offset and is still well within the 1.5 ns limit.
+no symmetric or matched pairs); `report.textproto` lists what differs. Here
+a 6 µm tail is no faster than the 4 µm one after layout, and costs offset,
+while a 3 µm one has less offset and is still well within the 1.5 ns limit.
 
 ## Sweep files
 

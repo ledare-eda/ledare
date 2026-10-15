@@ -216,6 +216,14 @@ class ValidateTest(unittest.TestCase):
 
         self.assert_problem(mutate, "constraint refers to unknown 'MX'")
 
+    def test_matched_pair_member_must_exist(self) -> None:
+        def mutate(package: circuit_pb2.Package) -> None:
+            _module(package, "inverter").netlist.constraints.add(
+                matched=circuit_pb2.MatchedPair(a="MN", b="MX")
+            )
+
+        self.assert_problem(mutate, "constraint refers to unknown 'MX'")
+
     def test_module_name_starts_with_a_letter(self) -> None:
         # As a generator named "_chain" would make; Magic renames such cells.
         def mutate(package: circuit_pb2.Package) -> None:
