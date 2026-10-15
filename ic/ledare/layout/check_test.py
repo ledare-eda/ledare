@@ -531,10 +531,10 @@ ext2spice -o {netlist}
             )
 
     def test_nets_of_narrow_transistors_get_networks(self) -> None:
-        """A net without a label whose transistors Magic's extresist doesn't
-        count as drivers, being less than twice as wide as long, gets a
-        resistor network as other nets do: here a mirror's diode, as in an
-        OTA's load."""
+        """A net without a label between transistors less than twice as wide
+        as long, whose W/L Magic's extresist truncated to 0, gets a resistor
+        network as other nets do: here a mirror's diode, as in an OTA's
+        load."""
         netlist = Netlist()
         nmos = self.pdk.device_class("core").nmos(w=units.um(1), l=units.um(1))
         netlist.add("M1", nmos, d="x", g="x", s="s", b="s")
