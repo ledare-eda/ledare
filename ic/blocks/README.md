@@ -13,6 +13,7 @@ parameters for (currently sky130A and gf180mcuD for all of them).
 | [ota](ota) | A five-transistor OTA: AC gain, unity-gain frequency and phase margin; offset over Monte Carlo; a mirror-symmetric layout |
 | [strongarm](strongarm) | A clocked comparator: transient sequences, offset over Monte Carlo; a symmetric layout with matched pairs |
 | [buffer](buffer) | A block built from other blocks: two inverters, with the inverter block's parameters, schematic and layout |
+| [cdac](cdac) | A SAR ADC's binary-weighted capacitor array: ports that follow from parameters; DNL and INL from AC weights, with Monte Carlo; a common-centroid layout of unit capacitors |
 
 [docs/writing_a_block.md](../ledare/docs/writing_a_block.md) walks through a
 block's files.

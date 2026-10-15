@@ -89,7 +89,8 @@ def inverter(p: InverterParams, pdk: Pdk) -> dict[str, Part]:
 * For structure that follows from parameters (arrays, chains), write the
   generator as code with `@generator` and a `Netlist`; see
   [ic/blocks/voltage_divider](../../blocks/voltage_divider). If the ports
-  follow from the parameters too, give `ports` a function of them.
+  follow from the parameters too, give `ports` a function of them, as
+  [ic/blocks/cdac](../../blocks/cdac) does for its bits.
 * Generators are pure functions: the framework caches them and checks that
   they are deterministic.
 

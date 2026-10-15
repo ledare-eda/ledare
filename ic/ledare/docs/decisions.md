@@ -491,7 +491,7 @@ schematic would follow the layout, and simulate more devices).
 **Blocks without transistors tie their substrate with a tap.** Magic names
 the substrate of a cell without taps after a point in it (e.g.
 `w_n337_240#`), a node inside the extracted subcircuit, which floats. In
-a capacitor array, the top plate's capacitance to the substrate then
+the capacitor array, the top plate's capacitance to the substrate then
 reached the bottom plates through it: the LSB was 2.4 % heavier than its
 share, the DNL 0.08 to 0.10 LSB instead of 0.005, and the gain looked
 like 1. `Layout.substrate_tap` draws a p-tap, which names the substrate
@@ -502,14 +502,39 @@ node inside the subcircuit).
 
 **Large areas without diffusion keep fill out.** GF180MCU's DCF.1a asks for
 diffusion (the dummy COMP of fill) in every 20 µm square of a cell larger
-than 40 µm, except under NDMY. A block alone has no fill, so a capacitor
-array fails it. `LayoutRules.fill_exclusion` names the layer that keeps
+than 40 µm, except under NDMY. A block alone has no fill, so the capacitor
+array failed it. `LayoutRules.fill_exclusion` names the layer that keeps
 fill out (GF180MCU's NDMY; SKY130 has none), which `Layout.exclude_fill`
 draws, over the whole array: fill under capacitors would change their
 parasitics and their matching anyway. *Rejected:* leaving out the deck's
 dummy rules, as the density rules are (nothing would check them, and the
 array would still need NDMY in a chip); drawing COMP fill in the block
 (the chip's fill does that).
+
+**The capacitor array is a common-centroid grid, with shielded channels.**
+`ic/blocks/cdac` puts its units on an odd-by-odd grid, as square as
+possible: the LSB's unit in the centre and every other bit's in pairs of
+cells mirrored through it, so that each bit's centroid is the centre and a
+linear gradient changes every bit in proportion. The dummy LSB and the
+empty cells take the corners. Pairs are dealt ring by ring from the centre
+out, and round each ring, each to the bit furthest behind its share, so
+that each bit has units at the edges in proportion to its size (half of
+each bit's from two units up, with 5 bits). Every unit has a bottom plate
+of its own, at one pitch. Below each row, a channel has a track for each
+bottom plate net in the row, on the metal above the bottom plates, reached
+by wires on the plates' metal that pass under the other tracks; the rows'
+top plate wires, on the same metal, run left, and the tracks right, so
+they never cross. Tracks on vss at the edges of every channel shield the
+tracks from the top plates' wires beside them: without them, the nets on
+the outer tracks had about 1 % more capacitance per unit to the top plate,
+and the post-layout DNL was 0.06 LSB on SKY130 instead of 0.005.
+*Rejected:* dummy units around the array (a top plate over a bottom plate
+is a capacitor to LVS, and on GF180MCU one without CAP_MK fails MIMTM.7;
+the schematic would need them); routing on the metal below the bottom
+plates (GF180MCU's MIMTM.10 allows bottom plates to be reached only from
+the metal above); tracks on the bottom plates' metal alone (a unit's wire
+would cross the other nets' tracks).
+
 
 **Symmetric rows mirror nets, and nets that cross the axis cross once.** In
 a row with `|`, each half is drawn from its own transistors and the right

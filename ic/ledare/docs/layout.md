@@ -241,8 +241,8 @@ arithmetic. `layout.tech` has the PDK's rules (`tech.width("m2")`,
 `tech.space("m2")`, `tech.enclosure("m2", "via1")`).
 
 For arrays of passives, `layout.capacitor_unit(name)` draws one of a MIM
-capacitor's multipliers on a bottom plate of its own, to place one by one;
-a block without transistors
+capacitor's multipliers on a bottom plate of its own, to place one by one
+(see [ic/blocks/cdac](../../blocks/cdac)); a block without transistors
 ties its substrate to a net with `layout.substrate_tap`, and keeps the
 foundry's fill out of a large area without diffusion with
 `layout.exclude_fill` (GF180MCU's NDMY).
