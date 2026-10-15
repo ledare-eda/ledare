@@ -328,11 +328,12 @@ zooming in.
 2. Add the PDK to the layout tests, which list the PDKs they run on: the
    three `for pdk in [...]` loops in `ic/ledare/layout/BUILD.bazel`
    (`check_test_<pdk>`, `rows_check_test_<pdk>` and
-   `passives_check_test_<pdk>`), and the PDK tuples of `tech_test`,
-   `primitives_test`, `rows_test`, `passives_test`, `hierarchy_test`,
-   `layout_test` and `source_drain_test`, with its descriptor in their
-   `deps`.
-3. Run `//ic/ledare/layout:all`: on the new PDK, the tests draw rows of
+   `passives_check_test_<pdk>`), the PDK tuples of `tech_test`,
+   `primitives_test`, `passives_test`, `hierarchy_test`, `layout_test` and
+   `source_drain_test`, with its descriptor in their `deps`, and the rows
+   engine's tests' `PDKS` in `ic/ledare/layout/rows/testing.py`, with its
+   descriptor in the `deps` of the `testing` target there.
+3. Run `//ic/ledare/layout/...`: on the new PDK, the tests draw rows of
    every kind, via stacks, resistors and capacitors and check them with its
    DRC decks and LVS, and check that DRC, LVS and extraction catch what they
    should.

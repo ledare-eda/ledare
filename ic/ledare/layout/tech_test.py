@@ -34,7 +34,7 @@ _LAYERS = (
     "via4",
 )
 
-# Rules that mos.py, rows.py and layout.py look up by name, besides the
+# Rules that mos.py, rows/ and layout.py look up by name, besides the
 # width and space of every conductor and the enclosure of every cut by the
 # layers it joins, which are checked for all of them: implants and wells
 # around transistors and taps, and the poly of gates.

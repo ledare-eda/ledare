@@ -6,7 +6,7 @@ block that schematic generator builds. It gets the block's parameters and a
 at the level that suits the block:
 
 * `rows`: the schematic's transistors in rows, from a picture, routed by
-  net (see ic/ledare/layout/rows.py). Ports get pins on vertical "m3"
+  net (see ic/ledare/layout/rows). Ports get pins on vertical "m3"
   columns over the whole height of the cell.
 * `instance`, `side_by_side` and `connect`: the layouts of the blocks the
   schematic instantiates, made from their own parameters, placed side by
@@ -93,7 +93,7 @@ class Layout:
 
     def rows(self, picture: str) -> Rect:
         """Draws the schematic's transistors in rows, as `picture` shows
-        them, and routes them by net (see ic/ledare/layout/rows.py for the
+        them, and routes them by net (see ic/ledare/layout/rows for the
         picture's syntax). Every port on the rows' transistors and taps gets
         a pin. Returns the rows' bounding box. A cell has one picture.
 

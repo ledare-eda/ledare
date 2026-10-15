@@ -1,0 +1,468 @@
+"""Tests drawing each transistor row in its own coordinates (`building`)."""
+
+from __future__ import annotations
+
+import itertools
+import unittest
+
+from ic.ledare.layout import mos
+from ic.ledare.layout.cell import Shape
+from ic.ledare.layout.geometry import Rect
+from ic.ledare.layout.rows import building, planning, testing
+from ic.ledare.layout.rows.dimensions import dimensions
+from ic.ledare.layout.rows.picture import Line
+from ic.ledare.layout.tech import Tech
+
+# Along the middle of the fingers, 1 um wide.
+_MIDDLE = 500
+
+
+def _group(
+    tech: Tech,
+    device: str,
+    s: str,
+    d: str,
+    g: str = "g",
+    fingers: int = 1,
+    length: int = 0,
+) -> mos.Group:
+    """`fingers` fingers 1 um wide of an NMOS transistor, of the PDK's least
+    core length unless `length` is given."""
+    mosfet = testing.mosfet(s, d, g=g)
+    mosfet.length_nm = length or tech.pdk.device_class("core").min_length_nm
+    return mos.Group(device, mosfet, fingers)
+
+
+def _row(
+    left: list[mos.Group], right: list[mos.Group] | None = None
+) -> planning.MosRow:
+    """A row of `left`, or a symmetric one of `left` and its images `right`
+    (in the same order, before mirroring), as `planning.plan` makes it."""
+    names = tuple(g.device for g in left)
+    if right is None:
+        return planning.MosRow(Line(1, names), left, symmetric=False)
+    line = Line(1, names, tuple(g.device for g in reversed(right)))
+    return planning.MosRow(line, left, symmetric=True, images=right)
+
+
+def _cases(tech: Tech) -> dict[str, planning.MosRow]:
+    """Rows of each kind that `build_mos` draws: one that isn't mirrored,
+    and symmetric ones whose halves meet at the axis in each way."""
+
+    def pair(
+        left: list[tuple[str, str, str, int]], right: list[tuple[str, str, str, int]]
+    ) -> planning.MosRow:
+        # Each group's source, drain, gate and fingers, unflipped.
+        return _row(
+            [
+                _group(tech, f"L{i}", s, d, g, fingers)
+                for i, (s, d, g, fingers) in enumerate(left)
+            ],
+            [
+                _group(tech, f"R{i}", s, d, g, fingers)
+                for i, (s, d, g, fingers) in enumerate(right)
+            ],
+        )
+
+    return {
+        "plain": _row([_group(tech, "M1", "a", "b", fingers=2)]),
+        # Both halves end on t, with one gate net: one head across the axis.
+        "joined": pair([("o1", "t", "g", 1)], [("o2", "t", "g", 1)]),
+        # Both end on t, with a gate net each.
+        "shared": pair([("o1", "t", "i1", 1)], [("o2", "t", "i2", 1)]),
+        # One ends on o1, the other on o2.
+        "apart": pair([("t", "o1", "g", 1)], [("t", "o2", "g", 1)]),
+        # Halves that share diffusion alike, but with one head on the left
+        # for two groups and on the right for one, as where gate nets have
+        # no image (a current mirror's).
+        "heads": pair(
+            [("x", "n", "g", 1), ("n", "t", "g", 3)],
+            [("x2", "n2", "h", 1), ("n2", "t", "g", 3)],
+        ),
+        # Halves that don't share diffusion alike: the left's groups share
+        # n, the right's don't.
+        "unlike": pair(
+            [("x", "n", "g", 1), ("n", "t", "g", 3)],
+            [("x2", "n2", "g", 1), ("k2", "t", "g", 3)],
+        ),
+    }
+
+
+def _islands(shapes: list[Shape], layer: str, y: int) -> list[tuple[int, int]]:
+    """The spans of x that `shapes` on `layer` cover along y, whatever
+    their nets, from the left."""
+    anonymous = [Shape(layer, s.rect) for s in shapes if s.layer == layer]
+    return testing.along(anonymous, y).get("", [])
+
+
+def _cuts(row: mos.Row) -> list[Rect]:
+    """The row's nitride poly cuts."""
+    return [s.rect for s in row.shapes if s.layer == "npc"]
+
+
+def _across(shapes: list[Shape], layer: str) -> list[Shape]:
+    """The shapes on `layer` that reach across the axis."""
+    return [s for s in shapes if s.layer == layer and s.rect.x0 < 0 < s.rect.x1]
+
+
+class BuildTest(unittest.TestCase):
+    def test_a_row_is_centred_on_the_middle_of_its_diffusion(self) -> None:
+        """A row that isn't mirrored is `mos`'s, moved along x by whole grid
+        steps to put the middle of its diffusion on x = 0, rounded down to
+        the grid. A finger a grid step longer makes the diffusion an odd
+        number of grid steps long, its middle half a step off the grid."""
+        for name in testing.PDKS:
+            tech = testing.tech(name)
+            least = tech.pdk.device_class("core").min_length_nm
+            for length in (least, least + tech.grid):
+                with self.subTest(name, length=length):
+                    groups = [_group(tech, "M1", "s", "d", length=length)]
+                    drawn = mos.mos_row(tech, groups)
+                    built = building.build_mos(tech, _row(groups))
+                    dx = built.active.x0 - drawn.active.x0
+                    self.assertEqual(dx % tech.grid, 0)
+                    self.assertEqual(
+                        built.shapes,
+                        [
+                            Shape(s.layer, s.rect.moved(dx, 0), s.net)
+                            for s in drawn.shapes
+                        ],
+                    )
+                    self.assertEqual(
+                        built.terminals,
+                        [
+                            mos.Terminal(t.net, t.side, t.strap.moved(dx, 0))
+                            for t in drawn.terminals
+                        ],
+                    )
+                    self.assertEqual(
+                        (built.bottom, built.top, built.kind, built.fingers),
+                        (drawn.bottom, drawn.top, "nmos", {"M1": 1}),
+                    )
+                    # Its middle at x = 0, or half a grid step right of it.
+                    self.assertIn(built.active.x0 + built.active.x1, (0, tech.grid))
+
+    def test_the_halves_of_a_symmetric_row_are_mirror_images(self) -> None:
+        """The pair's row is drawn half by half, the right half mirrored:
+        its shapes and terminals are mirror images, each on its net's
+        image."""
+        for name in testing.PDKS:
+            with self.subTest(name):
+                tech = testing.tech(name)
+                rows, _ = testing.planned(testing.PAIR, testing.pair(tech.pdk))
+                # Bottom up: the tap, the tail, then the pair.
+                row = rows[2]
+                assert isinstance(row, planning.MosRow)
+                built = building.build_mos(tech, row)
+                shapes = set(built.shapes)
+                self.assertEqual(
+                    {testing.mirrored(s, testing.PAIR_IMAGE) for s in shapes}, shapes
+                )
+                terminals = {(t.net, t.side, t.strap) for t in built.terminals}
+                self.assertEqual(
+                    {
+                        (
+                            testing.PAIR_IMAGE.get(net, net),
+                            side,
+                            Rect(-r.x1, r.y0, -r.x0, r.y1),
+                        )
+                        for net, side, r in terminals
+                    },
+                    terminals,
+                )
+
+    def test_each_half_is_drawn_from_its_own_groups(self) -> None:
+        """Where the halves don't share diffusion alike, they aren't mirror
+        images: the left half's groups share n, in one diffusion with the
+        right's last group across the axis, and the right half's first
+        group is apart. Each half has its own nets."""
+        for name in testing.PDKS:
+            with self.subTest(name):
+                tech = testing.tech(name)
+                built = building.build_mos(tech, _cases(tech)["unlike"])
+                shared, apart = _islands(built.shapes, "diff", _MIDDLE)
+                self.assertLess(shared[0], 0)
+                self.assertLess(0, shared[1])
+                self.assertGreaterEqual(apart[0] - shared[1], tech.space("diff"))
+                diff = [s for s in built.shapes if s.layer == "diff" and s.net]
+                self.assertEqual(
+                    {s.net for s in diff if s.rect.x1 <= 0}, {"x", "n", "t"}
+                )
+                self.assertEqual(
+                    {s.net for s in diff if s.rect.x0 >= 0}, {"x2", "n2", "k2", "t"}
+                )
+                self.assertEqual(built.fingers, {"L0": 1, "L1": 3, "R0": 1, "R1": 3})
+
+    def test_diffusion_is_shared_across_the_axis_where_both_halves_end_on_one_net(
+        self,
+    ) -> None:
+        """Both halves end on t: its region is one, centred on the axis,
+        with one strap there, and the diffusion is one from end to end."""
+        for name in testing.PDKS:
+            for case in ("joined", "shared"):
+                with self.subTest(name, case=case):
+                    tech = testing.tech(name)
+                    built = building.build_mos(tech, _cases(tech)[case])
+                    (region,) = _across(built.shapes, "diff")
+                    self.assertEqual(
+                        (region.net, region.rect.x0), ("t", -region.rect.x1)
+                    )
+                    (strap,) = [
+                        t
+                        for t in built.terminals
+                        if t.side == "sd" and t.strap.x0 < 0 < t.strap.x1
+                    ]
+                    self.assertEqual(
+                        (strap.net, strap.strap.x0), ("t", -strap.strap.x1)
+                    )
+                    self.assertEqual(
+                        _islands(built.shapes, "diff", _MIDDLE),
+                        [(built.active.x0, built.active.x1)],
+                    )
+
+    def test_halves_that_end_on_different_nets_keep_apart_from_the_axis(
+        self,
+    ) -> None:
+        """The halves end on o1 and o2: their diffusion keeps the space of
+        diffusion apart, and their straps nearest the axis keep
+        `Dimensions.axis` from it, for their tracks to share an index."""
+        for name in testing.PDKS:
+            with self.subTest(name):
+                tech = testing.tech(name)
+                built = building.build_mos(tech, _cases(tech)["apart"])
+                self.assertEqual(_across(built.shapes, "diff"), [])
+                left, right = _islands(built.shapes, "diff", _MIDDLE)
+                self.assertGreaterEqual(right[0] - left[1], tech.space("diff"))
+                nearest = min(abs(t.strap.cx) for t in built.terminals)
+                self.assertGreaterEqual(nearest, dimensions(tech).axis)
+                self.assertEqual(
+                    {t.net for t in built.terminals if abs(t.strap.cx) == nearest},
+                    {"o1", "o2"},
+                )
+
+    def test_heads_are_joined_where_both_halves_end_on_one_gate_net(self) -> None:
+        """Both halves' last gates are on g: one head reaches across the
+        axis, symmetric about it, with one strap on the axis."""
+        for name in testing.PDKS:
+            with self.subTest(name):
+                tech = testing.tech(name)
+                built = building.build_mos(tech, _cases(tech)["joined"])
+                (head,) = _across(built.shapes, "poly")
+                self.assertEqual((head.net, head.rect.x0), ("g", -head.rect.x1))
+                (strap,) = [t for t in built.terminals if t.side == "gate"]
+                self.assertEqual((strap.net, strap.strap.x0), ("g", -strap.strap.x1))
+
+    def test_heads_on_different_gate_nets_keep_the_space_of_poly(self) -> None:
+        """The halves' last gates are on i1 and i2: their heads don't reach
+        the axis, and keep the space of poly from each other across it."""
+        for name in testing.PDKS:
+            with self.subTest(name):
+                tech = testing.tech(name)
+                built = building.build_mos(tech, _cases(tech)["shared"])
+                self.assertEqual(_across(built.shapes, "poly"), [])
+                poly = [s for s in built.shapes if s.layer == "poly"]
+                for a, b in itertools.product(poly, poly):
+                    if (a.net, b.net) == ("i1", "i2"):
+                        self.assertGreaterEqual(
+                            a.rect.distance(b.rect), tech.space("poly")
+                        )
+
+    def test_heads_are_joined_only_with_as_many_groups_on_either_side(
+        self,
+    ) -> None:
+        """Both halves' last gates are on g, but the left's head is for two
+        groups and the right's for one: a joined head, symmetric about the
+        axis, would reach over the right's first gate, on h. The heads
+        stay apart, and no shapes of different nets touch."""
+        for name in testing.PDKS:
+            with self.subTest(name):
+                tech = testing.tech(name)
+                built = building.build_mos(tech, _cases(tech)["heads"])
+                self.assertEqual(_across(built.shapes, "poly"), [])
+                self.assertEqual(testing.closer(built.shapes, 0), [])
+                poly = [s for s in built.shapes if s.layer == "poly"]
+                on_h = [s for s in poly if s.net == "h"]
+                others = [s for s in poly if s.net != "h"]
+                for a, b in itertools.product(on_h, others):
+                    self.assertGreaterEqual(a.rect.distance(b.rect), tech.space("poly"))
+
+    def test_no_shapes_of_different_nets_touch(self) -> None:
+        for name in testing.PDKS:
+            tech = testing.tech(name)
+            for case, row in _cases(tech).items():
+                with self.subTest(name, case=case):
+                    built = building.build_mos(tech, row)
+                    self.assertEqual(testing.closer(built.shapes, 0), [])
+
+    def test_nitride_poly_cuts_are_merged_where_the_halves_would_be_too_close(
+        self,
+    ) -> None:
+        """On sky130A (GF180MCU has no "npc"), each half's cut over its
+        heads' contacts keeps clear of its own mirror image, but not of
+        another half's. The unlike halves' cuts are closer than the space
+        of "npc": they are one, over every head's contacts. The apart
+        halves' cuts are far enough apart to stay two."""
+        tech = testing.tech("sky130A")
+        cases = _cases(tech)
+        for case, count in (("unlike", 1), ("apart", 2), ("shared", 2)):
+            with self.subTest(case):
+                built = building.build_mos(tech, cases[case])
+                cuts = _cuts(built)
+                self.assertEqual(len(cuts), count)
+                for a, b in itertools.combinations(cuts, 2):
+                    if not a.touches(b):
+                        self.assertGreaterEqual(a.distance(b), tech.space("npc"))
+                # The contacts on poly, below the diffusion.
+                for contact in built.shapes:
+                    if contact.layer == "contact" and contact.rect.y1 < 0:
+                        self.assertTrue(any(c.contains(contact.rect) for c in cuts))
+
+    def test_nitride_poly_cuts_the_space_of_npc_apart_stay_two(self) -> None:
+        """The apart halves' cuts on sky130A, with the space of "npc" just
+        as far as they are apart: they keep it, so they stay two."""
+        real = testing.tech("sky130A")
+        cuts = _cuts(building.build_mos(real, _cases(real)["apart"]))
+        space = int(cuts[0].distance(cuts[1]))
+        tech = testing.varied("sky130A", {("npc", "min_space_nm"): space})
+        self.assertEqual(_cuts(building.build_mos(tech, _cases(tech)["apart"])), cuts)
+
+    def test_sources_and_drains_are_up_and_gates_down(self) -> None:
+        """The straps of sources and drains end at the row's top, those of
+        gates at its bottom, below the diffusion, which is from y = 0."""
+        for name in testing.PDKS:
+            tech = testing.tech(name)
+            for case, row in _cases(tech).items():
+                with self.subTest(name, case=case):
+                    built = building.build_mos(tech, row)
+                    self.assertEqual(built.active.y0, 0)
+                    for t in built.terminals:
+                        if t.side == "sd":
+                            self.assertEqual(t.strap.y1, built.top)
+                        else:
+                            self.assertEqual(t.side, "gate")
+                            self.assertEqual(t.strap.y0, built.bottom)
+                            self.assertLess(t.strap.y1, 0)
+
+    def test_active_is_the_extent_of_the_diffusion_of_both_halves(self) -> None:
+        """For implants and wells: in a symmetric row, the right half's
+        diffusion too."""
+        for name in testing.PDKS:
+            tech = testing.tech(name)
+            for case, row in _cases(tech).items():
+                with self.subTest(name, case=case):
+                    built = building.build_mos(tech, row)
+                    diff = [s.rect for s in built.shapes if s.layer == "diff"]
+                    self.assertEqual(built.active, Rect.bounding(diff))
+
+    def test_shapes_and_straps_on_the_axis_are_drawn_once(self) -> None:
+        """The region and the head on the axis are in both halves, but
+        drawn once, as are their straps."""
+        for name in testing.PDKS:
+            with self.subTest(name):
+                tech = testing.tech(name)
+                built = building.build_mos(tech, _cases(tech)["joined"])
+                self.assertEqual(len(set(built.shapes)), len(built.shapes))
+                self.assertEqual(len(set(built.terminals)), len(built.terminals))
+                self.assertEqual(
+                    sorted((t.net, t.side) for t in built.terminals),
+                    [("g", "gate"), ("o1", "sd"), ("o2", "sd"), ("t", "sd")],
+                )
+
+    def test_fingers_are_counted_in_both_halves(self) -> None:
+        """M0 is in both halves of the tail's row, a finger in each."""
+        for name in testing.PDKS:
+            with self.subTest(name):
+                tech = testing.tech(name)
+                rows, _ = testing.planned(testing.PAIR, testing.pair(tech.pdk))
+                built = testing.upright(tech, rows)
+                self.assertEqual(built[1].fingers, {"M0": 2})
+                self.assertEqual(built[2].fingers, {"M1": 2, "M2": 2})
+
+
+class MoveTest(unittest.TestCase):
+    """Rows turned over and moved, with all they hold."""
+
+    def _rows(self, tech: Tech) -> dict[str, mos.Row]:
+        """An unlike symmetric row, and a tap row with a rail."""
+        return {
+            "nmos": building.build_mos(tech, _cases(tech)["unlike"]),
+            "ptap": mos.tap_row(tech, "ptap", "vss", -1000, 1000),
+        }
+
+    def test_turned_turns_a_row_over(self) -> None:
+        """y to -y: its shapes, terminals, diffusion and rail, so that its
+        sources and drains are down and its gates up."""
+
+        def flip(r: Rect) -> Rect:
+            return Rect(r.x0, -r.y1, r.x1, -r.y0)
+
+        for name in testing.PDKS:
+            tech = testing.tech(name)
+            for kind, row in self._rows(tech).items():
+                with self.subTest(name, kind=kind):
+                    turned = building.turned(row)
+                    self.assertEqual(
+                        turned.shapes,
+                        [Shape(s.layer, flip(s.rect), s.net) for s in row.shapes],
+                    )
+                    self.assertEqual(
+                        turned.terminals,
+                        [
+                            mos.Terminal(t.net, t.side, flip(t.strap))
+                            for t in row.terminals
+                        ],
+                    )
+                    self.assertEqual(
+                        (turned.bottom, turned.top, turned.active),
+                        (-row.top, -row.bottom, flip(row.active)),
+                    )
+                    self.assertEqual(turned.rail, flip(row.rail) if row.rail else None)
+                    self.assertEqual(
+                        (turned.kind, turned.net, turned.fingers),
+                        (row.kind, row.net, row.fingers),
+                    )
+                    for t in turned.terminals:
+                        if t.side == "sd":
+                            self.assertEqual(t.strap.y0, turned.bottom)
+                        else:
+                            self.assertEqual(t.strap.y1, turned.top)
+                    self.assertEqual(building.turned(turned), row)
+
+    def test_shifted_moves_a_row(self) -> None:
+        for name in testing.PDKS:
+            tech = testing.tech(name)
+            for kind, row in self._rows(tech).items():
+                with self.subTest(name, kind=kind):
+                    moved = building.shifted(row, 30, -500)
+                    self.assertEqual(
+                        moved.shapes,
+                        [
+                            Shape(s.layer, s.rect.moved(30, -500), s.net)
+                            for s in row.shapes
+                        ],
+                    )
+                    self.assertEqual(
+                        moved.terminals,
+                        [
+                            mos.Terminal(t.net, t.side, t.strap.moved(30, -500))
+                            for t in row.terminals
+                        ],
+                    )
+                    self.assertEqual(
+                        (moved.bottom, moved.top, moved.active),
+                        (row.bottom - 500, row.top - 500, row.active.moved(30, -500)),
+                    )
+                    self.assertEqual(
+                        moved.rail, row.rail.moved(30, -500) if row.rail else None
+                    )
+                    self.assertEqual(
+                        (moved.kind, moved.net, moved.fingers),
+                        (row.kind, row.net, row.fingers),
+                    )
+                    # Along x only, by default.
+                    along = building.shifted(row, 30)
+                    self.assertEqual((along.bottom, along.top), (row.bottom, row.top))
+
+
+if __name__ == "__main__":
+    unittest.main()

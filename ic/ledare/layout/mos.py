@@ -14,7 +14,8 @@ caller turns it over as needed):
 * each source, drain and gate strap ends at the row's edge, as a
   `Terminal`, for routing to extend.
 
-Implants and wells are drawn per row by `rows`.
+Implants and wells are drawn over the rows by `rows` (see
+ic/ledare/layout/rows/stacking.py).
 """
 
 from __future__ import annotations

@@ -1,0 +1,207 @@
+load("@rules_python//python:py_library.bzl", "py_library")
+load("@rules_python//python:py_test.bzl", "py_test")
+
+package(default_visibility = ["//visibility:public"])
+
+# The rows engine: the schematic's transistors drawn from a picture of rows
+# and routed by net, a module per stage (see __init__.py). It draws with the
+# layout package's cells, primitives and transistor rows (mos), and Layout
+# draws with it; nothing in "cells" depends on it.
+py_library(
+    name = "rows",
+    srcs = [
+        "__init__.py",
+        "building.py",
+        "channels.py",
+        "crossing.py",
+        "dimensions.py",
+        "drawing.py",
+        "mirroring.py",
+        "picture.py",
+        "planning.py",
+        "routing.py",
+        "stacking.py",
+        "taps.py",
+        "wiring.py",
+    ],
+    deps = [
+        "//ic/ledare/circuit:circuit_py_pb2",
+        "//ic/ledare/layout:cells",
+    ],
+)
+
+# The tests' PDKs, schematics and pictures, the stages up to routing run as
+# draw runs them, and the geometry they compare drawn shapes with.
+py_library(
+    name = "testing",
+    testonly = True,
+    srcs = ["testing.py"],
+    deps = [
+        ":rows",
+        "//ic/ledare/circuit:circuit_py_pb2",
+        "//ic/ledare/layout:cells",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:gf180mcuD_descriptor",
+        "//ic/ledare/pdk:pdk_py_pb2",
+        "//ic/ledare/pdk:sky130A_descriptor",
+        "//ic/ledare/schematic",
+    ],
+)
+
+# Unit tests of each stage, without EDA tools.
+py_test(
+    name = "picture_test",
+    size = "small",
+    srcs = ["picture_test.py"],
+    deps = [":rows"],
+)
+
+py_test(
+    name = "mirroring_test",
+    size = "small",
+    srcs = ["mirroring_test.py"],
+    deps = [
+        ":rows",
+        ":testing",
+        "//ic/ledare/circuit:circuit_py_pb2",
+        "//ic/ledare/pdk",
+        "//ic/ledare/schematic",
+    ],
+)
+
+py_test(
+    name = "planning_test",
+    size = "small",
+    srcs = ["planning_test.py"],
+    deps = [
+        ":rows",
+        ":testing",
+        "//ic/ledare/circuit:circuit_py_pb2",
+        "//ic/ledare/layout:cells",
+        "//ic/ledare/pdk",
+        "//ic/ledare/schematic",
+    ],
+)
+
+py_test(
+    name = "building_test",
+    size = "small",
+    srcs = ["building_test.py"],
+    deps = [
+        ":rows",
+        ":testing",
+        "//ic/ledare/layout:cells",
+    ],
+)
+
+py_test(
+    name = "dimensions_test",
+    size = "small",
+    srcs = ["dimensions_test.py"],
+    deps = [
+        ":rows",
+        ":testing",
+        "//ic/ledare/layout:cells",
+    ],
+)
+
+py_test(
+    name = "channels_test",
+    size = "small",
+    srcs = ["channels_test.py"],
+    deps = [
+        ":rows",
+        ":testing",
+        "//ic/ledare/layout:cells",
+        "//ic/ledare/pdk",
+    ],
+)
+
+py_test(
+    name = "crossing_test",
+    size = "small",
+    srcs = ["crossing_test.py"],
+    deps = [
+        ":rows",
+        ":testing",
+        "//ic/ledare/layout:cells",
+    ],
+)
+
+py_test(
+    name = "routing_test",
+    size = "small",
+    srcs = ["routing_test.py"],
+    deps = [
+        ":rows",
+        ":testing",
+        "//ic/ledare/layout:cells",
+    ],
+)
+
+py_test(
+    name = "wiring_test",
+    size = "small",
+    srcs = ["wiring_test.py"],
+    deps = [
+        ":rows",
+        ":testing",
+        "//ic/ledare/layout:cells",
+    ],
+)
+
+py_test(
+    name = "stacking_test",
+    size = "small",
+    srcs = ["stacking_test.py"],
+    deps = [
+        ":rows",
+        ":testing",
+        "//ic/ledare/layout:cells",
+    ],
+)
+
+py_test(
+    name = "taps_test",
+    size = "small",
+    srcs = ["taps_test.py"],
+    deps = [
+        ":rows",
+        ":testing",
+        "//ic/ledare/circuit:circuit_py_pb2",
+        "//ic/ledare/layout:cells",
+        "//ic/ledare/pdk:pdk_py_pb2",
+    ],
+)
+
+py_test(
+    name = "drawing_test",
+    size = "small",
+    srcs = ["drawing_test.py"],
+    deps = [
+        ":rows",
+        ":testing",
+        "//ic/ledare/circuit:circuit_py_pb2",
+        "//ic/ledare/layout:cells",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:pdk_py_pb2",
+        "//ic/ledare/schematic",
+    ],
+)
+
+# Tests draw end to end, on the real PDKs, without EDA tools.
+py_test(
+    name = "rows_test",
+    size = "small",
+    srcs = ["rows_test.py"],
+    deps = [
+        ":rows",
+        ":testing",
+        "//ic/ledare/circuit:circuit_py_pb2",
+        "//ic/ledare/layout:cells",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:gf180mcuD_descriptor",
+        "//ic/ledare/pdk:sky130A_descriptor",
+        "//ic/ledare/schematic",
+    ],
+)
