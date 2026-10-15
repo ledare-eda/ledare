@@ -259,8 +259,9 @@ def _unalike(t: _Kind) -> _Rows:
 def _no_twins(t: _Kind) -> _Rows:
     """Mirrored rows whose left transistors' drains are x where the right
     ones' are y and z, so that x would mirror to both: none of the three
-    has a twin, and their columns go where their terminals are. M5 and M6,
-    on x and y, keep x's drains apart, so that the halves share diffusion
+    has a twin, and their columns go where their terminals are, but their
+    tracks are their own mirror images, beyond p's and q's. M5 and M6, on
+    x and y, keep x's drains apart, so that the halves share diffusion
     alike."""
     devices = {
         "M1": (t(1000), "x", "a", t.bulk, t.bulk),
@@ -477,6 +478,62 @@ def _cascode(n: _Kind, p: _Kind) -> _Rows:
     return _Rows(block, picture)
 
 
+def _crossed_gates(n: _Kind, p: _Kind) -> _Rows:
+    """`_mirror_load` with a mirrored pair between the input pair and the
+    tail whose gates are on the output on the left and on x on the right,
+    so that each twin has a terminal on the other's side, and their tracks
+    in that channel overlap. Each twin's track there is then its own mirror
+    image, next to the row its straps come from: where their terminals
+    were, inn's and inp's capacitances to vss differed by 1.42 times the
+    tolerance on SKY130 (0.53 on GF180MCU)."""
+    pair = n(2000, 2 * n.length, fingers=4)
+    load = p(2000, 2 * p.length)
+    crossed = n(2000, 2 * n.length, fingers=2)
+    devices = {
+        "M0": (n(1000, fingers=2), "t", "bias", "vss", "vss"),
+        "M1": (pair, "x", "inp", "t", "vss"),
+        "M2": (pair, "out", "inn", "t", "vss"),
+        "M3": (load, "x", "x", "vdd", "vdd"),
+        "M4": (load, "out", "x", "vdd", "vdd"),
+        "M5": (crossed, "p", "out", "vss", "vss"),
+        "M6": (crossed, "q", "x", "vss", "vss"),
+    }
+    picture = "tap vdd\nM3 | M4\nM1 | M2\nM5 | M6\nM0 | M0\ntap vss"
+    matched = (("M1", "M2"), ("M3", "M4"), ("M5", "M6"))
+    block = _block("crossed_gates", devices, internal=("t", "x"), matched=matched)
+    return _Rows(block, picture)
+
+
+def _above_no_twins(n: _Kind, p: _Kind) -> _Rows:
+    """`_mirror_load` above `_no_twins`'s row of NMOS, sharing the tail's
+    tap: u, y and z have no twin, and x's column over the whole height,
+    the image of the output's pin, moves the columns beside it outwards.
+    The lost nets' tracks are their own mirror images, beyond those of
+    nets with images: where their terminals were, one ran beside a's track
+    and not b's, and a's and b's capacitances to vss differed by 1.04
+    times the tolerance on GF180MCU, and p's and q's by 2.75 times on
+    SKY130."""
+    pair = n(2000, 2 * n.length, fingers=4)
+    load = p(2000, 2 * p.length)
+    devices = {
+        "M0": (n(1000, fingers=2), "t", "bias", "vss", "vss"),
+        "M1": (pair, "x", "inp", "t", "vss"),
+        "M2": (pair, "out", "inn", "t", "vss"),
+        "M3": (load, "x", "x", "vdd", "vdd"),
+        "M4": (load, "out", "x", "vdd", "vdd"),
+        "N1": (n(1000), "u", "a", "vss", "vss"),
+        "N2": (n(1000), "u", "c", "vss", "vss"),
+        "N3": (n(1000), "y", "e", "vss", "vss"),
+        "N4": (n(1000), "z", "b", "vss", "vss"),
+        "N5": (n(1000), "p", "u", "vss", "vss"),
+        "N6": (n(1000), "q", "y", "vss", "vss"),
+    }
+    picture = "tap vdd\nM3 | M4\nM1 | M2\nM0 | M0\nN1 N5 N2 | N3 N6 N4\ntap vss"
+    matched = (("M1", "M2"), ("M3", "M4"), ("N1", "N4"), ("N2", "N3"), ("N5", "N6"))
+    block = _block("above_no_twins", devices, internal=("t", "x"), matched=matched)
+    return _Rows(block, picture)
+
+
 def _diodes(n: _Kind, p: _Kind) -> _Rows:
     """Diode-connected transistors (gate on drain) mirrored, in one row
     with their mirrors."""
@@ -623,6 +680,8 @@ _BOTH: dict[str, Callable[[_Kind, _Kind], _Rows]] = {
     "mirror_load": _mirror_load,
     "two_stages": _two_stages,
     "cascode": _cascode,
+    "crossed_gates": _crossed_gates,
+    "above_no_twins": _above_no_twins,
     "diodes": _diodes,
     "current_mirror": _current_mirror,
     "strongarm": _strongarm,
@@ -799,7 +858,15 @@ class RowsCheckTest(unittest.TestCase):
         self._passes("stack", "taps_between", "latch", "latch_in_a_row", "diodes")
 
     def test_nets_without_an_image(self) -> None:
-        self._passes("mirror_load", "two_stages", "cascode", "no_twins_n", "no_twins_p")
+        self._passes(
+            "mirror_load",
+            "two_stages",
+            "cascode",
+            "crossed_gates",
+            "no_twins_n",
+            "no_twins_p",
+            "above_no_twins",
+        )
 
     def test_nets_crossing_the_axis(self) -> None:
         self._passes("latch_below_resets", "quad", "two_quads")

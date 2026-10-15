@@ -14,7 +14,10 @@ the row above fall to theirs, so where a strap from below and one of
 another segment from above would meet, the track of the one from below
 must be the lower. Mirror images' tracks share an index, so that they are
 mirror images too, unless they would overlap each other: then each is
-ordered as any other track is. If no order works, the error names the
+ordered as any other track is. Where the straps allow, a track of a lower
+tier is below those of a higher one: `routing` puts the tracks of nets
+without an image that aren't mirror images of others' below or above the
+rest, which are of the middle tier. If no order works, the error names the
 tracks whose straps cross each other's (those that would each have to be
 above itself), not those that only have to be above them.
 """
@@ -58,15 +61,22 @@ def assign_tracks(
     upper: Mapping[Seg, list[int]],
     mate: Callable[[Seg], Seg],
     routing: Dimensions,
+    tiers: Mapping[Seg, int] | None = None,
 ) -> Channel:
     """Puts each track of a channel on a track index, bottom up, so that
     the straps from the row below end below those of other nets from the
     row above where they would meet, mirror images share a track, and
-    tracks on one index don't overlap."""
+    tracks on one index don't overlap. Of the tracks that can go on the
+    next index, those of the lowest tier go first: so where the straps
+    allow, tracks of tier 0 are below those of the middle tier, 1, which
+    segments not in `tiers` are of, and tracks of tier 2 above them."""
     spacing = routing.track_space
 
     def overlap(a: tuple[int, int], b: tuple[int, int]) -> bool:
         return a[0] < b[1] + spacing and b[0] < a[1] + spacing
+
+    def tier(unit: tuple[Seg, ...]) -> int:
+        return max((tiers or {}).get(seg, 1) for seg in unit)
 
     # Units: a track with its mirror image, which share a track index,
     # unless the two overlap each other: then each is a unit of its own,
@@ -101,6 +111,9 @@ def assign_tracks(
     remaining = list(units)
     while remaining:
         ready = [u for u in remaining if all(p in assigned for p in must_be_below[u])]
+        if ready:
+            lowest = min(tier(u) for u in ready)
+            ready = [u for u in ready if tier(u) == lowest]
         if not ready:
             names = ", ".join(
                 "/".join(label(seg) for seg in u)

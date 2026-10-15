@@ -1,7 +1,8 @@
 """Tests routing the rows turned one way (`routing`): where each terminal's
 strap goes, the nets routed on each side of the axis apart, the columns'
 x, and the extent of each segment's track in a channel, twins' columns and
-tracks made mirror images of each other."""
+tracks made mirror images of each other, and where the tracks of lost
+nets that can't be go."""
 
 from __future__ import annotations
 
@@ -20,6 +21,8 @@ from ic.ledare.layout.rows.routing import (
     _columns,
     _full,
     _intervals,
+    _lost_tracks,
+    _tiers,
     _twin_tracks,
 )
 from ic.ledare.layout.tech import Tech
@@ -395,6 +398,149 @@ class TwinsTest(unittest.TestCase):
                     gate, [e.channel for e in routes.ends if e.terminal.net == "x"]
                 )
                 self.assertIn(gate, self._tracks(routes, dimensions(tech).track_space))
+
+    def test_twins_whose_tracks_overlap_span_both_sides_by_their_straps(
+        self,
+    ) -> None:
+        """Below the input pair, a mirrored pair has its gates on out on the
+        left and on x on the right, so that each twin has a terminal on the
+        other's side, and their tracks there can't share an index. Turned
+        so that those gates face up and the input pair's down, each twin's
+        track is its own mirror image, on one of the two lowest indices,
+        next to the row its straps come from, and the inputs' above."""
+        for name in testing.PDKS:
+            with self.subTest(name):
+                tech = testing.tech(name)
+                devices = testing.mirror_load(tech.pdk)
+                devices |= testing.nmos(
+                    tech.pdk, ("M6", "p", "out", "vss", 1), ("M7", "q", "x", "vss", 1)
+                )
+                picture = testing.MIRROR_LOAD.replace("M5 | M5", "M6 | M7\n    M5 | M5")
+                ports = ["inp", "inn", "out", "p", "q", "bias", "vdd", "vss"]
+                drawn = testing.Picture(tech, picture, devices, ports)
+                self.assertEqual(drawn.twins, {"x": "out", "out": "x"})
+                # Bottom up: the tail, the crossed pair (sources and drains
+                # down, gates up), the input pair (gates down) and the load.
+                routes = drawn.routed((True, False, True, True))
+                channel = routes.channels[3]
+                tracks = {t.seg[0]: t for t in channel.tracks}
+                for net in ("x", "out"):
+                    self.assertEqual(tracks[net].x0, -tracks[net].x1)
+                    self.assertTrue(
+                        all(
+                            e.facing_up
+                            for e in routes.ends
+                            if e.channel == 3 and e.terminal.net == net
+                        )
+                    )
+                self.assertEqual({tracks["x"].index, tracks["out"].index}, {0, 1})
+                self.assertEqual(tracks["inp"].index, tracks["inn"].index)
+                self.assertEqual(tracks["inp"].index, 2)
+
+
+class LostTracksTest(unittest.TestCase):
+    """The tracks of lost nets without a twin (`_lost_tracks`), and where
+    tracks that aren't mirror images go among a channel's others
+    (`_tiers`)."""
+
+    LOST = frozenset({"x", "out", "y", "z"})
+    TWINS = {"x": "out", "out": "x"}
+
+    def _tiers(
+        self,
+        intervals: Mapping[str, tuple[int, int]],
+        lower: Collection[str],
+        upper: Collection[str],
+    ) -> dict[str, int]:
+        """The tiers of the tracks of `intervals`, by net, with straps from
+        below of the nets in `lower` and from above of those in `upper`:
+        x and out are twins, and y and z lost nets without one."""
+        tiers = _tiers(
+            {(net, ""): span for net, span in intervals.items()},
+            {(net, "") for net in lower},
+            {(net, "") for net in upper},
+            self.LOST,
+            self.TWINS,
+            dimensions(testing.tech("sky130A")),
+        )
+        return {s[0]: tier for s, tier in tiers.items()}
+
+    def test_a_lost_nets_track_without_a_twin_is_its_own_image(self) -> None:
+        """y's track reaches from -500 to 3000 nm: it is lengthened to
+        -3000 nm. x's, a twin's, and a's, a net with an image, are as they
+        were."""
+        intervals: dict[Seg, tuple[int, int]] = {
+            ("y", ""): (-500, 3000),
+            ("x", ""): (-3000, -1000),
+            ("a", ""): (1000, 2000),
+        }
+        self.assertEqual(
+            _lost_tracks(intervals, self.LOST, self.TWINS),
+            {
+                ("y", ""): (-3000, 3000),
+                ("x", ""): (-3000, -1000),
+                ("a", ""): (1000, 2000),
+            },
+        )
+
+    def test_a_lost_nets_track_without_a_twin_is_beyond_the_others(self) -> None:
+        """y's straps come from below: its track is above the others; z's
+        come from above: below them. a's, which has an image, is among
+        them, as is a lost net's whose straps come from both rows."""
+        intervals = {"y": (-1000, 1000), "z": (-1000, 1000), "a": (2000, 3000)}
+        self.assertEqual(self._tiers(intervals, ["y", "a"], ["z"]), {"y": 2, "z": 0})
+        self.assertEqual(self._tiers(intervals, ["y"], ["y", "z"]), {"z": 0})
+
+    def test_twins_whose_tracks_overlap_are_next_to_their_straps(self) -> None:
+        """x's and out's tracks overlap, and their straps come from below:
+        both are below the others, even if only x has straps in the
+        channel; and from above, above them. With straps from both rows,
+        they are among the others, and so are twins' tracks that don't
+        overlap."""
+        overlapping = {"x": (-2000, 500), "out": (0, 1500)}
+        self.assertEqual(self._tiers(overlapping, ["x", "out"], []), {"x": 0, "out": 0})
+        self.assertEqual(self._tiers(overlapping, ["x"], []), {"x": 0, "out": 0})
+        self.assertEqual(self._tiers(overlapping, [], ["out"]), {"x": 2, "out": 2})
+        self.assertEqual(self._tiers(overlapping, ["x"], ["out"]), {})
+        apart = {"x": (-2000, -500), "out": (500, 2000)}
+        self.assertEqual(self._tiers(apart, ["x", "out"], []), {})
+
+    def test_lost_nets_tracks_without_a_twin_are_beyond_mirrored_ones(
+        self,
+    ) -> None:
+        """M1 and M2 are mirror images of M4 and M3, but both drains on
+        the left are x, so that none of x, y and z has an image or a twin;
+        M5 and M6, between them, have their drains on p and q, mirror
+        images. In the drains' channel, each lost net's track is its own
+        mirror image, and beyond p's and q's, away from the row."""
+        for name in testing.PDKS:
+            with self.subTest(name):
+                tech = testing.tech(name)
+                devices = testing.nmos(
+                    tech.pdk,
+                    ("M1", "x", "a", "vss", 1),
+                    ("M2", "x", "c", "vss", 1),
+                    ("M3", "y", "e", "vss", 1),
+                    ("M4", "z", "b", "vss", 1),
+                    ("M5", "p", "x", "vss", 1),
+                    ("M6", "q", "y", "vss", 1),
+                )
+                ports = ["x", "y", "z", "a", "b", "c", "e", "p", "q", "vss"]
+                _, routes = testing.routes(
+                    tech, "M1 M5 M2 | M3 M6 M4\ntap vss", devices, ports
+                )
+                (drains,) = [
+                    e for e in routes.ends if e.terminal.net == "p" and e.rail < 0
+                ]
+                tracks = {t.seg[0]: t for t in routes.channels[drains.channel].tracks}
+                self.assertEqual(tracks["p"].index, tracks["q"].index)
+                for net in ("x", "y", "z"):
+                    track = tracks[net]
+                    self.assertEqual(track.x0, -track.x1)
+                    if drains.facing_up:
+                        self.assertGreater(track.index, tracks["p"].index)
+                    else:
+                        self.assertLess(track.index, tracks["p"].index)
 
 
 class ColumnsTest(unittest.TestCase):
@@ -1104,13 +1250,19 @@ class TwinTracksTest(unittest.TestCase):
                     with self.subTest(columns=columns):
                         self.assertEqual(self._tracks(name, track, columns), track)
 
-    def test_twins_whose_tracks_overlap_keep_them(self) -> None:
+    def test_twins_whose_tracks_overlap_each_reach_both_and_its_image(
+        self,
+    ) -> None:
         """x's track reaches past the start of out's: they can't share an
-        index, and are as they were."""
+        index, so each reaches across both's reach, to 2000 nm from the
+        axis, and its mirror image, so that each is its own image."""
         for name in testing.PDKS:
             with self.subTest(name):
                 tracks = {("x", ""): (-2000, 500), ("out", ""): (0, 1500)}
-                self.assertEqual(self._tracks(name, tracks), tracks)
+                self.assertEqual(
+                    self._tracks(name, tracks),
+                    {("x", ""): (-2000, 2000), ("out", ""): (-2000, 2000)},
+                )
 
 
 class RandomTest(unittest.TestCase):

@@ -25,6 +25,7 @@ class TracksTest(unittest.TestCase):
         lower: dict[str, list[int]],
         upper: dict[str, list[int]],
         image: dict[str, str] | None = None,
+        tiers: dict[str, int] | None = None,
     ) -> dict[str, int]:
         names = image or {}
 
@@ -41,6 +42,7 @@ class TracksTest(unittest.TestCase):
             segs(upper),
             mate,
             self.routing,
+            {(net, ""): tier for net, tier in (tiers or {}).items()},
         )
         indices = {track.seg[0]: track.index for track in channel.tracks}
         self.assertEqual(channel.count, max(indices.values()) + 1)
@@ -100,6 +102,32 @@ class TracksTest(unittest.TestCase):
                 {"b": [1000], "c": [1000, 3000]},
             ),
             {"a": 0, "b": 1, "c": 2},
+        )
+
+    def test_tracks_of_a_lower_tier_are_below_those_of_a_higher_one(self) -> None:
+        """a, b and c could share index 0, but a is of the highest tier and
+        c of the lowest: c's track is the lowest, a's the highest, and b,
+        which has no tier, is of the middle one, as is d, which shares its
+        index."""
+        far = 10 * self.routing.pitch
+        intervals = {
+            "a": (0, 1000),
+            "b": (1000 + far, 2000 + far),
+            "c": (2 * (1000 + far), 3000 + 2 * far),
+            "d": (3 * (1000 + far), 4000 + 3 * far),
+        }
+        self.assertEqual(
+            self._assign(intervals, {}, {}, tiers={"a": 2, "c": 0}),
+            {"a": 2, "b": 1, "c": 0, "d": 1},
+        )
+
+    def test_straps_order_tracks_before_tiers_do(self) -> None:
+        """a is of the lowest tier, but its straps from above meet b's from
+        below: b's track is below it all the same."""
+        both = {"a": (0, 2000), "b": (0, 2000)}
+        self.assertEqual(
+            self._assign(both, {"b": [1000]}, {"a": [1000]}, tiers={"a": 0}),
+            {"a": 1, "b": 0},
         )
 
     def test_a_segments_own_straps_dont_order_it(self) -> None:
