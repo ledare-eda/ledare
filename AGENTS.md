@@ -21,6 +21,16 @@ scratch/<sweep>.textproto` checks many variants at once, through layout,
 DRC, LVS and post-layout simulation, with the spec's own tests and
 conditions. See [ic/ledare/docs/sweeps.md](ic/ledare/docs/sweeps.md).
 
+## Writing a layout
+
+Read [ic/ledare/docs/layout.md](ic/ledare/docs/layout.md) first: transistors
+are drawn from a picture of rows (`Layout.rows`), blocks of blocks with
+`Layout.instance` and `Layout.connect`, resistors and capacitors with
+`Layout.resistors` and `Layout.capacitor`. The `LayoutError` that `finish`
+raises names the nets of a short or an open, where they are in um, and
+shows the rows' plan; fix the picture or the code that drew the shape
+before running DRC and LVS (see "When a layout fails" in layout.md).
+
 ## Looking at a layout
 
 Look at a block's layout when working on it: `bazel build

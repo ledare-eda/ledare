@@ -33,6 +33,8 @@ message Pdk {
   // KLayout's layer properties (.lyp), relative to the PDK root: the colours
   // and patterns layouts are rendered with.
   string klayout_layer_properties = 10;
+
+  LayoutRules layout = 11;
 }
 
 // MOSFETs that share an oxide and a voltage rating, e.g. "core" (1.8 V on
@@ -56,24 +58,19 @@ message MosfetCell {
 }
 
 // The source and drain diffusion of MOSFETs as Ledare's layouts draw them
-// (glayout's `multiplier`), lengths along the channel. Netlists give devices
+// (ic/ledare/layout/mos.py), lengths along the channel. Netlists give devices
 // this geometry (ad, as, pd, ps), so that schematics have the junction
-// capacitance their layouts will have; layout tests check it against
-// extracted layouts.
+// capacitance their layouts will have; layout tests check it against the
+// rows' dimensions and against extracted layouts.
 //
-// A device's fingers share a row of diffusion regions, alternately source and
-// drain from the source at one end: with an even number of fingers both ends
-// are source. Its multipliers are separate rows.
+// All of a device's fingers, of all its multipliers, share a row of diffusion
+// regions, alternately source and drain from the source at one end: with an
+// even number of gates both ends are source.
 message SourceDrain {
   // A region between two gates.
   int64 shared_nm = 1;
   // A region at an end of the row, from the gate to the diffusion's edge.
   int64 end_nm = 2;
-  // Gates shorter than this are spaced `short_gate_spacing_nm` further apart,
-  // to keep the source and drain metal between them apart: shared regions
-  // are that much longer and end regions half as much.
-  int64 short_gate_nm = 3;
-  int64 short_gate_spacing_nm = 4;
 }
 
 // A kind of PDK resistor, e.g. "poly_high".
@@ -106,10 +103,21 @@ message CapacitorClass {
 }
 
 // Names of a cell's SPICE parameters for geometry, which differ between PDKs.
+// Netlists write a passive as the PDK's schematic symbols do, so that netgen
+// compares it with what Magic extracts.
+//
+// Parallel devices (a multiplier) are always written with the instance
+// multiplier `m`: the PDKs' own multiplier parameters ("par", "mult", "mf")
+// put nothing in parallel, in ngspice or in netgen.
 message SpiceGeometry {
+  // Empty if the cell takes no width: SKY130's fixed-width resistors, whose
+  // extracted netlists have none.
   string width = 1;
   string length = 2;
-  string multiplier = 3;
+  // The parameter that tells the model's mismatch how many devices are in
+  // parallel, which the PDK's symbols write alongside `m` (e.g. "mult");
+  // empty if none.
+  string parallel = 3;
 }
 
 message Simulation {
@@ -186,17 +194,20 @@ message Verification {
   string magicrc = 1;
   string netgen_setup = 2;
 
-  // How layouts are checked against the design rules.
-  oneof drc {
-    MagicDrc magic_drc = 3;
-    KlayoutDrc klayout_drc = 4;
-  }
+  // How layouts are checked against the design rules: with Magic's deck,
+  // KLayout's or both. A layout passes if it passes every deck that is set.
+  MagicDrc magic_drc = 3;
+  KlayoutDrc klayout_drc = 4;
 }
 
 // DRC in Magic, with its setup from `magicrc`.
 message MagicDrc {
   // The DRC style (rule deck) of the tech file, e.g. "drc(full)".
   string style = 1;
+  // GDS layers (by the tech file's CIF names) that Magic keeps as drawn when
+  // it reads a GDS file (`gds maskhints`), for the rules that check them on
+  // a layer it would otherwise make up from its own (e.g. SKY130's "RPM").
+  repeated string mask_hints = 2;
 }
 
 // DRC with a KLayout rule deck, run by //tools/klayout. Ledare sets the deck's
@@ -206,4 +217,188 @@ message KlayoutDrc {
   string deck = 1;
   // The deck's other variables (`-rd name=value` on KLayout's command line).
   repeated Param variables = 2;
+}
+
+// How Ledare draws layouts on the PDK: its layers, by Ledare's names, and the
+// design rules that Ledare's layout primitives (ic/ledare/layout) follow.
+// These are the rules the primitives need, not the PDK's whole rule deck:
+// DRC with the PDK's own deck is what checks layouts, and a test checks the
+// primitives with it over a range of sizes.
+message LayoutRules {
+  // Sorted by name.
+  repeated Layer layers = 1;
+  // The contacts and vias, bottom up.
+  repeated Cut cuts = 2;
+  repeated Rule rules = 3;
+  MosRules mos = 4;
+  // The metals that blocks route on, bottom up: "m1", "m2", ...
+  repeated string metals = 5;
+  // How far any point of a transistor's diffusion may be from the contacts
+  // of the nearest tap of its well or of the substrate, so that it can't
+  // latch up.
+  int64 max_tap_distance_nm = 6;
+  // How the cells of the resistor and capacitor classes are drawn.
+  repeated ResistorLayout resistors = 7;
+  repeated CapacitorLayout capacitors = 8;
+  // The layer that keeps the foundry's fill out of an area, if the PDK has
+  // one (GF180MCU's NDMY). Large areas without diffusion, such as arrays of
+  // capacitors, break rules that fill would otherwise meet.
+  string fill_exclusion = 9;
+}
+
+// A layer, under Ledare's name for it. Layouts use the same names on every
+// PDK:
+//
+// * "diff" and "tap": diffusion of transistors and of taps (the same GDS
+//   layer on some PDKs);
+// * "poly"; "li", the local interconnect, if the PDK has one (SKY130);
+// * "m1", "m2", ...: the metals, bottom up;
+// * "contact": from diffusion and poly to the first conductor above them;
+//   "mcon": from "li" to "m1"; "via1": from "m1" to "m2", and so on;
+// * "nplus", "pplus": the implants of n and p diffusion and taps;
+// * "nwell"; "npc": SKY130's nitride poly cut, which encloses contacts on
+//   poly;
+// * "resistor": the body of a poly resistor, on poly's GDS layer; not a
+//   conductor, so that it doesn't join the resistor's ends;
+// * "capm": the top plate of MIM capacitors; "capm_via": from it to the
+//   metal above;
+// * markers that only one PDK has, by the PDK's name for them, e.g. "rpm".
+message Layer {
+  string name = 1;
+  GdsLayer gds = 2;
+  // For conductors that pins can be on: the GDS layers of a pin's shape and
+  // of its label, which may be the same.
+  GdsLayer pin = 3;
+  GdsLayer label = 4;
+  int64 min_width_nm = 5;
+  int64 min_space_nm = 6;
+  int64 min_area_nm2 = 7;
+  // For metals with a wide-metal rule: shapes at least `wide_width_nm` wide
+  // both ways keep `wide_space_nm` from the layer's other shapes.
+  int64 wide_width_nm = 8;
+  int64 wide_space_nm = 9;
+}
+
+message GdsLayer {
+  int32 layer = 1;
+  int32 datatype = 2;
+}
+
+// Contacts or vias, which join conductors where a cut overlaps both. Cuts
+// are squares.
+message Cut {
+  // The cut's layer, e.g. "via1".
+  string name = 1;
+  // The conductors it joins: any of `below` to `above`.
+  repeated string below = 2;
+  string above = 3;
+  int64 size_nm = 4;
+  int64 space_nm = 5;
+}
+
+// Rules between the shapes of two layers. A rule sets only the fields it
+// needs; a field that is set may be 0 (e.g. no enclosure needed).
+message Rule {
+  string layer = 1;
+  string other = 2;
+  // `layer`'s shapes are at least this far from `other`'s, where they don't
+  // overlap.
+  optional int64 space_nm = 3;
+  // `layer` encloses `other`'s shapes inside it by at least this much on
+  // every side ...
+  optional int64 enclosure_nm = 4;
+  // ... and by at least this much on two opposite sides, if that is more
+  // (e.g. a via's metal at the ends of a wire).
+  optional int64 end_enclosure_nm = 5;
+  // `layer` extends at least this far past the edges of `other` that it
+  // crosses, e.g. poly past diffusion.
+  optional int64 extension_nm = 6;
+}
+
+// Rules specific to transistors.
+message MosRules {
+  // From a contact on diffusion to a gate.
+  int64 contact_to_gate_nm = 1;
+  // From a contact on poly to diffusion.
+  int64 poly_contact_to_diff_nm = 2;
+  // How far along a gate's poly, past the diffusion, the transistor's
+  // implant must reach: the other implant may not touch the poly nearer
+  // the gate. 0 if only the implants' enclosure of diffusion matters.
+  int64 implant_gate_poly_nm = 3;
+}
+
+// How a resistor cell (a ResistorClass's) is drawn. A resistor is a strip of
+// its width, along y: the body, its length long, on `body`, between two
+// heads on `head`, which are its ends a and b. Each head has contacts and the
+// conductors over them up to "m1", where its terminal is. Markers around the
+// strip make it a resistor. The body terminal is the substrate under it,
+// which a tap below the heads ties to its net.
+message ResistorLayout {
+  // The ResistorClass's cell.
+  string cell = 1;
+  // The layers of the heads (e.g. "poly") and of the body ("resistor").
+  string head = 2;
+  string body = 3;
+  // Each head's contacts, from `contact_start_nm` to `contact_end_nm` away
+  // from the body. The head reaches past them by the head layer's end
+  // enclosure of contacts.
+  int64 contact_start_nm = 4;
+  int64 contact_end_nm = 5;
+  // If nonzero, each head has one contact, a slot this wide across the
+  // strip; otherwise as many square contacts as fit.
+  int64 contact_slot_nm = 6;
+  repeated Marker markers = 7;
+  // Between the strips of resistors side by side, whose markers then
+  // overlap and merge.
+  int64 space_nm = 8;
+  // From the strip to diffusion and taps.
+  int64 tap_space_nm = 9;
+}
+
+// A layer drawn around part of a resistor or capacitor, e.g. an implant, or
+// a marker that makes the device what it is. It is grown across the strip
+// (along x) to its layer's minimum width and area.
+message Marker {
+  enum Part {
+    PART_UNSPECIFIED = 0;
+    // A resistor's body.
+    BODY = 1;
+    // Each head of a resistor, from the body.
+    HEADS = 2;
+    // The whole strip.
+    STRIP = 3;
+  }
+  string layer = 1;
+  // For a resistor; markers of a capacitor are around its top plate.
+  Part part = 2;
+  // How far it reaches past the part's sides (across the strip) and past
+  // its ends (for heads, past their outer ends only).
+  int64 sides_nm = 3;
+  int64 ends_nm = 4;
+}
+
+// How a MIM capacitor cell (a CapacitorClass's) is drawn: the top plate, on
+// `plate`, over the bottom plate on metal `bottom`, the capacitor's width
+// along x and its length along y, as Magic extracts them. Cuts
+// `plate_cut` join the top plate to the metal above `bottom`, where its
+// terminal a is. The bottom plate reaches past the top plate on one side,
+// where cuts join it to that metal too, its terminal b. The rules between
+// `bottom`, `plate` and `plate_cut` are in LayoutRules.rules. The bottom
+// plate is covered by LayoutRules.fill_exclusion, if the PDK has one.
+message CapacitorLayout {
+  // The CapacitorClass's cell.
+  string cell = 1;
+  string plate = 2;
+  string bottom = 3;
+  string plate_cut = 4;
+  repeated Marker markers = 5;
+  // From the top plate to the bottom plate's cuts beside it.
+  int64 contact_space_nm = 6;
+  // The bottom plate's enclosure of its cuts.
+  int64 contact_enclosure_nm = 7;
+  // Between the top plates of parallel devices (a multiplier), which share
+  // a bottom plate.
+  int64 plate_space_nm = 8;
+  // From the bottom plate to other shapes on its metal.
+  int64 space_nm = 9;
 }

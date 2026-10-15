@@ -184,11 +184,15 @@ Sizes don't carry over between nodes, so each PDK has its own parameters.
 
 ## Layout
 
-A layout generator builds the block's layout with glayout's transistor and
-routing generators. It starts from the schematic: devices are made with the
-schematic's sizes, the blocks the schematic instantiates with their own
-layouts, and the layout marks the schematic's ports with pins. The build
-checks every layout with DRC (the PDK's signoff deck, in KLayout or Magic)
+A layout generator draws the block's layout with Ledare's layout layer,
+starting from the schematic: transistors in rows, from a picture of their
+order and symmetry, with the schematic's sizes and routed by net; the blocks
+the schematic instantiates with their own layouts; PDK resistors and MIM
+capacitors at their sizes; and shapes on named layers for anything else
+(see [layout.md](layout.md)). Every shape carries its net, so a layout's
+connections are checked as it is made, and a layout is data (a cell per
+module) that the framework writes to GDS. The build checks every layout
+with DRC (the PDK's signoff deck, in KLayout or Magic)
 and LVS against the schematic (Magic extraction and netgen), as tests per
 PDK. It then extracts the layout with its parasitic capacitances and wire
 resistance, and runs the block's spec again with the extracted netlist in

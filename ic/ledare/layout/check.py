@@ -4,8 +4,8 @@
               --klayout=<rlocation>
     check lvs --report=<rlocation> --netgen_report=<rlocation>
 
-`drc` runs the DRC deck the PDK's descriptor names: Magic's or KLayout's
-(`--klayout` is //tools/klayout:strmrun). `lvs` reads the report of LVS, which
+`drc` runs the DRC decks the PDK's descriptor names: Magic's, KLayout's or
+both (`--klayout` is //tools/klayout:strmrun). `lvs` reads the report of LVS, which
 runs as a build action (ic/ledare/layout/lvs.py), so that the post-layout spec
 test can read the same report. Each writes its report (a DrcReport or
 LvsReport textproto) to Bazel's undeclared outputs, with Magic's DRC files or
@@ -55,8 +55,8 @@ def _write(report: Message, path: Path) -> None:
 def drc_report(
     pdk: pdk_lib.Pdk, gds: Path, workdir: Path, magic: Path, klayout: Path
 ) -> verification_pb2.DrcReport:
-    """Runs the DRC deck the PDK's descriptor names on the top cell of `gds`,
-    in `workdir`. `klayout` is //tools/klayout:strmrun."""
+    """Runs the DRC decks the PDK's descriptor names on the top cell of
+    `gds`, in `workdir`. `klayout` is //tools/klayout:strmrun."""
     deck, result = eda.pdk_drc(pdk, gds, workdir, magic, klayout)
     return verification_pb2.DrcReport(
         cell=result.cell,

@@ -22,16 +22,20 @@ def _ciel_pdk_impl(rctx):
     srcs = ["PDK_ROOT"] + glob(
         ["{variant}/**"],
         # KLayout's technology files are most of the size of some PDKs (170 MB
-        # for gf180mcu); DRC only needs its rule deck, below.
+        # for gf180mcu); DRC only needs its rule decks, below.
         exclude = ["{variant}/libs.tech/klayout/**"],
     ),
     visibility = ["//visibility:public"],
 )
 
+# KLayout's DRC decks: gf180mcu's in tech/drc, sky130's in drc.
 filegroup(
     name = "{variant}_klayout_drc",
     srcs = glob(
-        ["{variant}/libs.tech/klayout/tech/drc/**"],
+        [
+            "{variant}/libs.tech/klayout/drc/**",
+            "{variant}/libs.tech/klayout/tech/drc/**",
+        ],
         allow_empty = True,
         exclude = ["{variant}/libs.tech/klayout/tech/drc/testing/**"],
     ),

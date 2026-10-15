@@ -28,6 +28,7 @@ py_library(
     data = [
         "@sky130//:PDK_ROOT",
         "@sky130//:sky130A",
+        "@sky130//:sky130A_klayout_drc",
     ],
     deps = [":sky130A_descriptor"],
 )

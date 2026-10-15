@@ -1,9 +1,10 @@
 # KLayout under Bazel
 
 Bazel builds [KLayout](https://www.klayout.de/) from its pinned source release,
-for the DRC decks that PDKs ship for it (GF180MCU's signoff DRC is one). There
-is no GUI: the build is KLayout without Qt, with Ruby, and its entry point is
-`strmrun`, which runs a Ruby script or a DRC or LVS deck.
+for the DRC decks that PDKs ship for it (GF180MCU's signoff DRC, and SKY130's
+manufacturing rules, which Ledare runs besides Magic's deck). There is no GUI:
+the build is KLayout without Qt, with Ruby, and its entry point is `strmrun`,
+which runs a Ruby script or a DRC or LVS deck.
 
 ```bash
 bazel run //tools/klayout:strmrun -- path/to/deck.drc -v input=top.gds -v report=top.lyrdb
@@ -15,8 +16,8 @@ the build; relative paths on its command line are taken from the directory
 `bazel run` was invoked in.
 
 `//third_party/eda/tests:klayout_gf180_drc_test` runs GF180MCU's deck on a
-clean and a dirty layout. Ledare's layout tests run it on every GF180MCU block
-(`ic/ledare/layout/eda.py`).
+clean and a dirty layout. Ledare's layout tests run the decks that PDKs'
+descriptors name on every block (`ic/ledare/layout/eda.py`).
 
 ## The build
 

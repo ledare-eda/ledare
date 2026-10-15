@@ -17,7 +17,9 @@ from pathlib import Path
 from google.protobuf.message import Message
 
 from ic.ledare import parameters
-from ic.ledare.layout.layout import GDS_PRECISION, LayoutGenerator
+from ic.ledare.layout import gds
+from ic.ledare.layout.layout import LayoutGenerator
+from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.sim import netlister
 
@@ -47,7 +49,7 @@ def main(argv: Sequence[str]) -> int:
         Path(args.params).read_text(), generator.schematic.params_type, args.params
     )
     block = generator.schematic(params, pdk)
-    generator(params, pdk).write_gds(args.gds, precision=GDS_PRECISION)
+    gds.write(generator(params, pdk), Tech(pdk), args.gds)
     Path(args.spice).write_text(netlister.subcircuits(block.package, pdk.descriptor))
     return 0
 

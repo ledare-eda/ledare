@@ -69,7 +69,7 @@ the capacitance Magic extracts for it" in
 
 The network's RC delay, which decides whether a net gets one, still counts
 coupling as if it were to substrate. `//ic/ledare/layout:check_test_*` checks
-that every net has the same capacitances with resistance extraction as
+that every net has the same capacitances with its resistor network as
 without.
 
 [`deterministic_extraction.patch`](deterministic_extraction.patch) makes
@@ -92,6 +92,24 @@ the networks. With the patch:
 time zones, and checks that the files are the same. The `timestamp` of a
 `.ext` file is the GDS cell's date, which Magic reads in the local time zone;
 Ledare runs it with `TZ=UTC`.
+
+[`extresist_device_nets.patch`](extresist_device_nets.patch) gives a resistor
+network to every net between devices' terminals. `extresist` starts a net's
+network from its driver, a transistor's source or drain, or a port, so a net
+with neither, such as one between two resistors, got none, while the same
+kind of net on a port did (see "Every net between devices gets a resistor
+network" in [decisions.md](../../ic/ledare/docs/decisions.md)). Nor did a
+net whose transistors are all narrow: `extresist` adds up the W/L of
+parallel transistors in an integer, reading W/L as the width over twice the
+length, so a transistor less than twice as wide as long counts as 0 and
+drives nothing. With the patch, a net that has no driver but the source or
+drain terminals of devices (a resistor's ends are those) starts its network
+from its own location, as a drivepoint's net does. Nets with ports or with
+a transistor that counts are unchanged, and so are nets with only devices'
+bodies or substrate terminals: a resistor's body is a node of its own.
+`//ic/ledare/layout:passives_check_test_*` checks that the ends of resistors
+between resistors are nodes of networks, and `check_test_*` that a net
+between narrow transistors is.
 
 ## Runtime files
 

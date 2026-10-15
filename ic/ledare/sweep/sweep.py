@@ -35,7 +35,9 @@ from python.runfiles import runfiles
 
 from ic.ledare import parameters
 from ic.ledare.layout import check, extracted
-from ic.ledare.layout.layout import GDS_PRECISION, LayoutGenerator
+from ic.ledare.layout import gds as gds_lib
+from ic.ledare.layout.layout import LayoutGenerator
+from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.schematic.schematic import Generator
 from ic.ledare.spec import runner, spec_report_pb2
@@ -102,7 +104,7 @@ class Block:
     params: dict[str, Path]
     magic: Path | None
     netgen: Path | None
-    # //tools/klayout:strmrun, for PDKs whose DRC deck is KLayout's.
+    # //tools/klayout:strmrun, for PDKs with a KLayout DRC deck.
     klayout: Path | None
 
 
@@ -176,11 +178,11 @@ def _check_variant(
     layout = _import(block.layout)
     if not isinstance(layout, LayoutGenerator):
         raise TypeError(f"{block.layout} is not a layout generator")
-    component = layout(params, pdk)
+    cell = layout(params, pdk)
     gds = directory / "layout.gds"
-    component.write_gds(gds, precision=GDS_PRECISION)
-    width, height = (float(size) for size in component.size)
-    report.width_um, report.height_um = width, height
+    gds_lib.write(cell, Tech(pdk), gds)
+    box = cell.bbox
+    report.width_um, report.height_um = box.width / 1000, box.height / 1000
     report.drc.CopyFrom(
         check.drc_report(pdk, gds, directory / "drc", block.magic, block.klayout)
     )

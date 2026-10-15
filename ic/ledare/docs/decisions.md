@@ -6,11 +6,13 @@ questions are at the end.
 ## Language and formats
 
 **Python for block code.** Generators, benches, specs and layout
-generators are Python. Layout generators need a mature geometry and PDK
-primitive library, and the only ones covering both SKY130 and GF180MCU are
-Python (glayout, on gdsfactory). With layout in Python, writing the other block
-parts in a second language would give every block two mental models. Python
-also brings numpy and scipy for benches.
+generators are Python. Layout generators were first written with glayout,
+the only primitive library covering both SKY130 and GF180MCU, which is
+Python; Ledare now draws layouts itself (see Layout), still in Python. Writing
+some block parts in a second language would give every block two mental
+models. Python also brings numpy and scipy for benches. Tools that only work
+on Ledare's data (protos in and out) needn't be Python: the schematic parser
+is Rust.
 *Rejected:* Starlark with a Rust host (purity by construction, but we would have
 to build the numerics and the layout library ourselves); Rust for block code
 (strong typing, but no layout ecosystem and heavy for circuit authoring).
@@ -100,21 +102,43 @@ times the current spread of one 8 µm device. The netlister also writes the
 PDK's parallel-count parameter (`mult` on SKY130, `par` on GF180MCU), after
 which the two agree. Found in review.
 
+**Resistors and capacitors are netlisted as the PDKs' schematic symbols
+write them.** Ledare wrote them with every geometry parameter and the PDKs'
+multiplier parameters, which broke simulation and LVS: `par`, `mult` and
+`mf` put nothing in parallel (two `ppolyf_u_1k` with `par=2` had the
+resistance of one, in ngspice and in netgen), Magic extracts SKY130's
+`res_high_po_0p35` without a `w` (netgen reported a property error), and
+GF180MCU's netgen setup knows its MIM capacitor only as `cap_mim_2f0fF`,
+with a case-sensitive Tcl search (Ledare's `cap_mim_2f0ff` was a device
+mismatch). The PDKs' xschem symbols write what LVS expects: parallel devices
+as `m`, alongside the parameter the mismatch model counts them with (`mult`
+and `mf` on SKY130), and no `w` for SKY130's fixed-width resistor. The
+descriptor's `SpiceGeometry` says which, and spells the MIM capacitor as
+the setup does; ngspice ignores case. A conformance test checks that a
+multiplier of 2 halves a resistance and doubles a capacitance. *Rejected:* a
+Ledare netgen setup that sources the PDK's and adds the missing `equate` and
+property deletions (it works, but changes the PDK's signoff LVS to match a
+spelling, and multipliers would still need `m`).
+
 **Netlists give MOSFETs their layout's source and drain geometry.** Without
 `ad`, `as`, `pd` and `ps`, the models leave out junction capacitance, which
 made schematics optimistic: for the StrongARM on SKY130, about 25 % of the
 gap between schematic and post-layout decision times (measured when the
 extraction overstated the outputs' capacitance, which widened the gap). The
-netlister computes
-them from the diffusion lengths that Ledare's layouts draw, which the PDK
-descriptor records (`SourceDrain`): fingers share diffusion regions, with
-the drain inside when there is an even number, and each multiplier is a
-separate row. A layout test extracts transistors and matched pairs of
-several sizes and checks that every net gets the same area and perimeter as
-in the netlist. The lengths are glayout's, including its wider spacing for
-gates shorter than metal 1's spacing; another layout style would need its
-own. *Rejected:* the formulas of xschem's symbols, which assume one
-diffusion length and don't match glayout's layouts.
+netlister computes them from the diffusion lengths that Ledare's rows draw
+(`mos.dimensions`), which the PDK descriptor records (`SourceDrain`): all of
+a device's gates, of its fingers and multipliers alike, share one row of
+diffusion regions, alternately source and drain, with the source at both
+ends when there is an even number of gates. A
+test checks the descriptors' lengths against the rows', and a layout test
+extracts transistors of several sizes and checks that every net gets the
+same area and perimeter as in the netlist. A device that shares diffusion
+with its neighbours in a row, or that a picture splits, gets the junctions
+of a device alone in a row. *Rejected:* the formulas of xschem's symbols,
+which assume one diffusion length; multipliers as separate rows, each with
+two ends, as glayout drew them (a transistor of one finger and two
+multipliers then had more than twice the drain area in its netlist that it
+has in its layout: 2.40 against 1.04 um^2 on GF180MCU).
 
 **Typed device terminals.** A MOSFET has `d`, `g`, `s`, `b` fields rather than
 a generic terminal list.
@@ -302,69 +326,262 @@ with a deliberate type error checks that the tag works.
 
 ## Layout
 
-**Layout generators use glayout, through one Ledare module.** glayout
-(on gdsfactory 7.7) has transistor, via, guard ring and routing generators
-with design rules for both SKY130 and GF180MCU. Block code imports only
-`ic.ledare.layout.layout`, which re-exports the glayout functions blocks use,
-so the backend can be replaced (by gdsfactory 9 or KLayout's API) without
-touching blocks.
+**Ledare draws layouts itself, and layouts are data.** A layout is a cell
+of rectangles on named layers, each with the net it belongs to, in integer
+nanometers (`ic/ledare/layout/cell.proto`); generators build cells with
+`ic.ledare.layout.layout`, and the framework writes them to GDS with gdstk.
+Primitives (contacts, vias, transistor rows, taps) are drawn from rules in
+the PDK's descriptor. Ledare used glayout (on gdsfactory 7.7) at first. Its
+transistors couldn't share diffusion, every device had its own tie ring and
+wires across its row, and its PDK rules disagree with the signoff decks
+(GF180MCU's top metal and MIM option); its routing joined ports named by
+strings, so mistakes only showed in DRC and LVS; and it pinned numpy 1.24
+and KLayout 0.29, with 56 more packages. On the StrongARM on GF180MCU, the
+new layouts decide in 0.75 ns post-layout where glayout's took 0.93 ns.
+*Rejected:* gdsfactory 9 or kfactory (global PDK state, a fast-moving API,
+and layouts that are objects, not data); BAG3 (YAML, per-PDK plugins,
+heavy); Layout21 and Substrate (Rust, without a Python API for block code);
+staying with glayout and working around it.
 
-**glayout runs in the main Python environment.** glayout 0.2.0 pins numpy ≤
-1.24 and klayout ≤ 0.29, which have no Python 3.12 wheels.
-`requirements_overrides.txt` replaces them with numpy 1.26.4 and klayout
-0.29.12, which give byte-identical layouts, and drops requirements that are
-never imported and have no wheels (with matching patches of the wheels'
-metadata, from which rules_python makes dependencies). gdsfactory 7.7 does not
-work with numpy 2, so the repo uses numpy 1.26.
-*Rejected:* a second Python 3.11 environment for layout (two lock files, and
-the framework's protos and PDK code would have to work in both).
+**Layers have Ledare's names, the same on every PDK.** `m1` is the first
+metal everywhere, `li` SKY130's local interconnect, `contact` the cut from
+diffusion and poly to the first conductor above it. The descriptor maps them
+to GDS layers and gives their rules (`LayoutRules` in `pdk.proto`), with the
+signoff deck's rule names in comments, so one implementation of each
+primitive draws every PDK. A test runs the primitives through each PDK's
+DRC and LVS over a range of sizes.
+*Rejected:* the PDKs' own layer names (block code would differ per PDK);
+glayout's convention of calling SKY130's `li` "met1", which shifts every
+metal by one.
 
-**Layout follows the schematic's devices.** `Layout.mosfet("MN")` builds the
-schematic device MN with its exact size and refuses sizing arguments, so sizes
-are never written twice and LVS only has connections left to catch. A layout
-generator takes the same parameters as the schematic generator.
+**Every shape has a net, and layouts are checked by net as they are made.**
+`Layout.finish` checks that shapes connect as their nets say (shapes on one
+layer that touch, cuts joining the layers they overlap), and reports shorts
+by the two nets' names and where they touch, and opens by the net's pieces.
+It takes milliseconds and points at the code that drew the shape; DRC and
+LVS, which decide, report Magic's and netgen's view a minute later.
+*Rejected:* only LVS; KLayout's LayoutToNetlist (it reports clusters of
+shapes rather than which nets meet, and needs a KLayout layout).
 
-**Matched pairs are symmetric about their centre.** glayout's interdigitated
-pair puts the wires of A's source and drain and then B's on the same side of
-the transistors, so the two devices' nets have different neighbours: in the
-StrongARM, one internal node had 7.2 fF to the tail and the other 5.5 fF,
-which gave a 19 mV systematic offset post-layout. `Layout.pair` turns B's
-columns half a turn about the row's centre, so B's wires are A's turned too;
-the extracted capacitances of the StrongARM's two sides then agree to about
-0.02 fF. A test extracts a pair and compares its two sides; glayout's pair
-fails it. *Rejected:* glayout's common-centroid pair, which needs at least
-two fingers per device in each of its four quarters.
+**Transistors are drawn in rows, from a picture.** A picture lists rows of
+schematic devices and taps from the top down, with `|` for the axis of a
+symmetric layout (see layout.md). From it, Ledare splits fingers between a
+device's places, turns each group to share diffusion with its neighbours,
+turns each row to put its nets' terminals in as few channels as possible
+(trying every combination), and routes by net: `m1` straps to `m2` tracks
+in the channels between rows (ordered so that straps from the rows above
+and below don't meet), `m3` columns joining a net's channels and taps, and
+a full-height column for every port, which is its pin. Where a channel's
+straps would cross each other's tracks however they are ordered, it turns
+the rows the next best way, up to 256 ways. Sizes come from the schematic.
+A picture is short, reviewable and easy to change, and says what designers
+decide (order, matching, symmetry); the rest is mechanical.
+*Rejected:* automatic placement (ALIGN-style: unpredictable, and large);
+placing each device in code (glayout-style: long, and fragile when sizes
+change); tracks over the transistors (denser, but gates can't reach them);
+giving up at the best way of turning the rows (a fifth of random pictures
+of two or three rows did, and all of them routed turned another way);
+turning rows in the picture (one more thing to write, which only the
+routing needs).
 
-**Matched pairs take their columns from multipliers.** A schematic can only
-give a layout's junction capacitance if its devices say which fingers share
-diffusion. Fingers do, and multipliers don't, in netlists and in
-`Layout.mosfet` alike, so `Layout.pair` makes a column of each device per
-multiplier, each column a row of its fingers. Interdigitating fingers one by
-one, as the pair did before, gave every finger two diffusion ends that the
-schematic didn't know about.
+**Resistors and MIM capacitors are drawn from rules in the PDK's
+descriptor.** `ic/ledare/layout/passives.py` draws the schematic's PDK
+resistors and capacitors at their sizes from the descriptor's
+`ResistorLayout` and `CapacitorLayout`. A resistor is a strip: the body
+between two heads with contacts, and markers around parts of it, each a
+layer grown by an amount past a part (SKY130's RPM, PSDM and NPC around the
+whole strip, GF180MCU's RES_MK and SAB around the body and its PPLUS around
+the heads), widened to its layer's minimum width and area; a MIM capacitor
+is a top plate over a bottom plate, both reached from the metal above. The
+rules are those of the PDKs' own generators (Magic's), with DRC and LVS of
+several sizes on both PDKs as the check. The body is a layer of its own,
+`resistor`, on poly's GDS layer but not a conductor, so that the
+connectivity check doesn't join the ends; the cut from a MIM capacitor's
+top plate is `capm_via`, on the via's GDS layer, so that it joins the plate
+and not the bottom plate under it. *Rejected:* glayout's (it has no poly
+resistor, and its GF180MCU MIM capacitor is option A's, which Magic doesn't
+see on gf180mcuD); the PDKs' generators (Tcl in Magic and Python in
+KLayout, not data, and SKY130's draws RPM too narrow for its own DRC);
+recipes in code per PDK (the rules would be in Python rather than the
+descriptor, and every new PDK would need code).
 
-**Wires between rows are vertical tracks that `Layout.wires` places.** A
-net's ports (ends of a row's wires) are joined by straight wires out to a
-vertical wire beside the rows, one metal up, with the nearest free track for
-each net. Mirrored nets get tracks at the same distance on either side. A
-track covers the full height of the rows it joins, not just its ports: in a
-symmetric pair, a net's ports are higher in their rows than its mirror
-image's, and tracks that ended at their ports crossed different wires on the
-two sides (which gave the StrongARM a 17 mV offset). Where a straight wire to
-an outer track passes a via, the via moves along its track, away from it.
+**Resistors are drawn in rows with a substrate tap.** Resistors placed
+together are matched ones, so they are drawn side by side at the space
+where their markers merge (between 0.4 and 1.2 um apart, GF180MCU's would
+fail PP.2, SB.2 or HRES.1), with the markers that reach past the gaps as
+one shape. Each multiplier is a strip, and a device's strips are joined at
+their ends, so it has one shape per terminal. The body terminal is the
+substrate under the resistors, which Magic names `VSUBS` unless a tap ties
+it to a net, so a p-tap below the heads ties it to the resistors' body net,
+with its implant joined to theirs (the gap between them is narrower than
+the implant's space). The body net is then the substrate's, so `finish`
+checks that the substrate, and each n-well, has taps of one net (taps on
+two nets short them, which LVS reports only as netlists that don't match);
+resistors over an n-well, with its net as their body, aren't drawn.
+*Rejected:* a resistor at a time, placed by the block (every block would
+have to know the spaces at which markers merge); a tap ring (more area for
+nothing LVS or extraction needs); taps along the sides (the tap's implant
+would meet GF180MCU's salicide block, which HRES.10 allows to overlap the
+implant by exactly 0.1 um); refusing a body that isn't the block's ground
+port (rows' taps, and those of blocks placed together, short the substrate
+just the same, so the check is the cell's, on its flattened shapes).
 
-**Each row has its own bulk tie ring.** Rows sharing one ring made the
-StrongARM about a quarter less tall, but the ring's top and bottom are then
-next to only one row each, and the rows' facing wires are those of opposite
-sides of the circuit: the StrongARM's two outputs differed by 0.3 fF to
-ground. A ring per row shields every row the same way.
+**MIM capacitors keep their width along x.** Magic extracts a MIM
+capacitor's width as its extent along x, so turning one by a quarter swaps
+its width and length, which netgen reports as a property error unless it is
+square; `Devices.orient` refuses it. The bottom plate's cuts are beside the
+top plate, on the left or right, and both terminals are on the metal above
+the bottom plate (`m4` on SKY130, `m5` on GF180MCU), as in the PDKs'
+generators. GF180MCU's CAP_MK covers the top plate only: Magic drops the
+Via4s inside CAP_MK over Metal4, which would leave the bottom plate
+unconnected (the PDK's KLayout generator draws it over the whole bottom
+plate). A multiplier's top plates share one bottom plate.
+
+**MIM capacitors keep the foundry's fill out from under them.** GF180MCU's
+DCF.1a asks for diffusion (the dummy COMP of fill) in every 20 µm square of
+a cell larger than 40 µm, except under NDMY. A capacitor has no diffusion
+under it, so one of 40 × 40 µm, alone in a cell, failed DRC.
+`LayoutRules.fill_exclusion` names the layer that keeps fill out (NDMY;
+SKY130 has none), and `passives.capacitor` covers the bottom plate with it,
+so that the capacitor's surroundings are the same wherever it is placed.
+NDMY shapes must be 20 µm apart or merged (DE.4), the layer's space, which
+`side_by_side` keeps between blocks; a shape must be under 15000 µm² (DE.3),
+about 120 × 120 µm, which DRC reports for a larger capacitor.
+*Rejected:* leaving out the deck's dummy rules, as the density rules are (a
+chip's fill would then put dummy diffusion under capacitors, depending on
+what is around them); NDMY only over capacitors large enough to fail alone
+(in a block, a smaller one can be part of an empty 20 µm square); splitting
+the NDMY of a capacitor larger than DE.3 allows (more code for capacitors
+of 30 pF and more, which no block has).
+
+**Layout places resistors and capacitors like blocks.** `Layout.resistors`
+and `Layout.capacitor` return the devices drawn at the origin, as `Devices`
+that the generator moves, turns and places by their bounding boxes, as it
+does instances of blocks, and their shapes join the cell when it is
+finished. Each counts as drawn as many times as its multiplier, which
+`finish` checks. *Rejected:* a position as an argument (the generator
+couldn't place a device by its size, which it only knows once drawn).
+
+**Blocks with passives put their pins on columns over the cell's height.**
+`Layout.column` draws a vertical wire of a net over the whole height of the
+finished cell, its pin if the net is a port, as rows do; `Layout.route`
+joins a terminal to it with a wire on the terminal's layer and vias. A
+capacitor's metals are those a parent's wires use (`m3` and `m4` on
+SKY130, `m4` and `m5` on GF180MCU), so a parent that joins the pins across
+a block with a capacitor must pass beside its plates, which `connect` does
+(see below). *Rejected:* pins only beside the capacitor, where those metals
+are free (a parent could reach them only there, and the rule would be the
+block's alone).
+
+**Capacitor arrays place their units one at a time.**
+`Layout.capacitor_unit` draws one of a capacitor's multipliers on a bottom
+plate of its own, where `Layout.capacitor` draws them side by side on one:
+a common-centroid array spreads each capacitor's units over the array,
+among other capacitors' units. Each unit counts as one of the device's
+multipliers, which `finish` checks, and LVS merges the parallel units into
+the schematic's `m`. A wire on a bottom plate must be as wide as the via
+pads on it: a wider pad is a notch in the plate, which GF180MCU's MIMTM.1
+and SKY130's capm.11 measure as other metal near the plate (a check with
+a narrower wire failed both). *Rejected:* neighbouring units of a
+capacitor on a shared bottom plate (they would differ from the others in
+their surroundings, and in a common-centroid array few units of a
+capacitor are neighbours); a device per unit in the schematic (the
+schematic would follow the layout, and simulate more devices).
+
+**Blocks without transistors tie their substrate with a tap.** Magic names
+the substrate of a cell without taps after a point in it (e.g.
+`w_n337_240#`), a node inside the extracted subcircuit, which floats. In
+a capacitor array, the top plate's capacitance to the substrate then
+reached the bottom plates through it: the LSB was 2.4 % heavier than its
+share, the DNL 0.08 to 0.10 LSB instead of 0.005, and the gain looked
+like 1. `Layout.substrate_tap` draws a p-tap, which names the substrate
+after its net, and the array has a ground port for it, `vss`, which no
+device of the schematic uses; LVS matches it as a pin. *Rejected:*
+leaving the substrate floating; tying it to ground in testbenches (it is a
+node inside the subcircuit).
+
+**Large areas without diffusion keep fill out.** GF180MCU's DCF.1a asks for
+diffusion (the dummy COMP of fill) in every 20 µm square of a cell larger
+than 40 µm, except under NDMY. A block alone has no fill, so a capacitor
+array fails it. `LayoutRules.fill_exclusion` names the layer that keeps
+fill out (GF180MCU's NDMY; SKY130 has none), which `Layout.exclude_fill`
+draws, over the whole array: fill under capacitors would change their
+parasitics and their matching anyway. *Rejected:* leaving out the deck's
+dummy rules, as the density rules are (nothing would check them, and the
+array would still need NDMY in a chip); drawing COMP fill in the block
+(the chip's fill does that).
+
+**Symmetric rows mirror nets, and nets that cross the axis cross once.** In
+a row with `|`, each half is drawn from its own transistors and the right
+one is mirrored, and each net is routed as its image is, so mirror images
+get the same parasitics: their tracks share an index, their columns are at
+x and -x. A net with terminals on both sides whose image is another net (a
+latch's cross-coupled outputs) is routed on each side separately, to a
+column on that side, and the two columns are joined in a channel of their
+own above the rows: two such nets must cross somewhere, and apart from nets
+with no image (below), that is the only asymmetric place. Straps and
+columns of mirror images keep far enough from the axis for their tracks to
+share an index, and so do tracks lengthened for the minimum area of `m2`.
+The first version routed each net across both halves; the
+StrongARM on GF180MCU then had a systematic offset of 8 mV at a common mode
+of 0.8 of the supply, and decided wrongly with 5 mV inputs; with this, it
+measures 0 (to within the measurement's ±1 mV) at 0.5 and 2 mV at 0.8.
+
+**Nets whose terminals mirror to more than one net are routed as they
+come.** A current-mirror load with the diode on one side, such as a
+five-transistor OTA's `M3 | M4`, has the same gate net on both sides (`x`) but different
+drain nets (`x` and `out`), so `x` would mirror to both `x` and `out`. Such
+a net has no image, nor have the nets it would mirror to: the transistors
+are still drawn half by half and mirrored, but those nets' straps, tracks
+and columns go where their terminals are, and `describe()` lists them as
+"not mirrored". The rest of the picture keeps its symmetry, and the pair
+is still checked to be of one size. *Rejected:* refusing such pictures, as
+the first version did (the right half was the left one's shapes with each
+net replaced by its image, which can't map one net to two): an OTA's load
+then had to be a centred row, `M3 M4`, outside the picture's symmetry.
+
+**A device's fingers and multipliers are fingers of one row.** A picture
+splits fingers × multiplier fingers between a device's places, and the
+fingers of a place share diffusion, as do neighbouring places on the same
+net: a multiplier is a parallel device to LVS and to simulation alike, so
+nothing requires it to have diffusion of its own.
+
+**Taps are rows of the picture.** `tap vss` is a row of substrate taps for
+the NMOS rows whose bulk is `vss`; `tap vdd` of well taps for the PMOS
+rows. Rows check that every transistor row has a tap of its bulk within the
+PDK's latch-up distance (in its well, for PMOS), and implants and wells
+follow from the rows. Tap rows span the cell, so they also shield rows from
+each other. A well is drawn over each run of rows in one, and joins their
+bulks, so rows check that the rows in a well share a bulk net, as must the
+rows outside wells, which share the substrate. *Rejected:* a tie ring per
+device or row (glayout's; area, and the rings' wires were most of the
+StrongARM's wiring); starting a new well where the bulk net changes (wells
+on different nets need their space between them, as a row outside wells
+gives them).
+
+**A matrix of rows is checked with each PDK's signoff DRC and with LVS.**
+`rows_check_test_<pdk>` lays out pictures of rows (finger counts, widths
+and lengths from the minimum up, interdigitated and mirrored rows, taps on
+every side, a latch, the blocks' own pictures), via stacks and a chain of
+blocks, and runs DRC and LVS on each;
+writing it found eleven rules the first rows broke. On SKY130 it also
+checks the nitride poly cut's spacing, which Magic's deck doesn't. Where
+the PDKs' rules can't be expressed in `LayoutRules`, rows are conservative:
+wells keep the spacing of wells on different nets (GF180MCU allows 0.6 µm
+for one net, 1.4 µm otherwise), NMOS rows' substrate taps must not be
+across a well (SKY130's latch-up rule measures around wells), and a well
+tap row needs a PMOS row in its well (a well of taps alone is too narrow).
+
+**Rows only draw core devices.** Thick-oxide devices need markers (GF180's
+Dualgate, SKY130's hvi) and their own rules; they can be added to
+`LayoutRules` when a block needs them.
 
 **A layout is a cell per module: flat, except for the blocks it
 instantiates.** A layout is one cell named after its schematic module,
 `inverter_<hash>`, which is also the name of the LVS reference subcircuit, so
 a layout can't be checked against the wrong schematic. Everything a layout
-generator draws, including glayout's own subcells, is flattened into it; the
-blocks it places with `Layout.instance` stay references to their cells. The
+generator draws is in it; the blocks it places with `Layout.instance` are
+references to their cells. The
 GDS hierarchy is then the circuit's: netgen pairs each cell with the
 subcircuit of the same name and compares it on its own, then the cells above
 it with it as a black box, so an error is reported in the block it is in, and
@@ -372,9 +589,9 @@ a block used many times is drawn once. Magic's DRC (`drc listall`) lists the
 errors inside subcells too. Tests check on both PDKs that LVS of two
 instances of a cell matches, and fails for a wrong connection between them,
 and that DRC finds an error inside a cell that is used twice. *Rejected:* flattening everything (LVS errors would no longer
-say which block they are in, and an array's cell would be repeated); keeping
-glayout's hierarchy (its cells aren't modules, so their names don't pair them
-with subcircuits).
+say which block they are in, and an array's cell would be repeated); cells
+for primitives (they aren't modules, so their names wouldn't pair them with
+subcircuits).
 
 **Blocks' layouts are made from the parameters their schematic was made
 from.** A block remembers the generator and parameters that made it
@@ -397,19 +614,66 @@ cached like schematic generators, so a cell is made once per process.
 parameters, and file I/O in block code).
 
 **A module has one layout.** A GDS has one cell per name, so two different
-cells of one module can't both be in it; and gdsfactory, by default, writes
-one of them in place of the other with only a warning. When two layouts of
+cells of one module can't both be in it. When two layouts of
 one module meet, their shapes are compared: equal ones (from parameters that
 are written differently but make the same circuit, such as `um: 0.84` and
 `nm: 840`) are one cell, and different ones are an error. So a layout may
 depend only on its block's circuit. *Rejected:* naming cells after their
 layout as well (they would no longer pair with subcircuits by name).
 
-**Pins are the ports of a block's cell.** `Layout.pin` marks a port for LVS
-and makes it a port of the finished cell, named after the net (`vss`,
-`vss_2`, ...), so a parent routes to `first.ports["y"]` without knowing how
-the block is drawn inside. A port of a block must be reachable from outside
-it; nothing checks that yet, but DRC and LVS fail if it isn't.
+**Cells drawn elsewhere are cells too, but no generator places one yet.** A
+cell in `cell.proto` is either geometry or `ExternalGds`: a GDS file's
+contents, the cell in it, named after the module so that LVS pairs it with
+its subcircuit, and its pins, which are all a parent needs to connect to it.
+It is for blocks drawn by hand or by another tool, as `ExternalSpice` is for
+netlists. `gds.py` writes such a cell as it is, with its subcells, and
+refuses names that clash with other cells; `finish` checks a parent's
+connections to its pins. Block code can't read files, so a block can't
+provide its GDS yet (see Deferred). *Rejected:* reading a GDS into
+geometry (its shapes have no nets, which every shape of Ledare's cells
+has); leaving it out of the format until a block needs one (it is small and
+tested, and the format's readers already handle both kinds).
+
+**Pins are the ports of a block's cell, on its edges' reach.** A pin is a
+rectangle of a port's net on a conductor; the cell's pins are what a block
+placing it connects to, by net (`Instance.pins("y")`), without knowing how
+it is drawn inside. Rows put every port's pin on a column over the whole
+height of the cell, on `m3`, and leave `m4` and above free, so a block
+placing cells side by side can join any of their pins with one `m4` wire
+across them (`Layout.connect`), which is in turn a pin of its own cell.
+`finish` checks that every pin is on a shape of its net.
+*Rejected:* pins at points (a parent's wire must then go to that point,
+around whatever is in the way); a general router for blocks of blocks (not
+needed by side-by-side blocks, and hard to keep predictable).
+
+**Blocks side by side are as close as the rules between their shapes allow.**
+`Layout.side_by_side` places blocks from left to right, their bottoms level,
+and moves each until its shapes keep the PDK's spacing rules (on one layer,
+and between layers, such as n-well to diffusion) from those of the blocks
+before it, horizontally wherever two shapes are closer together vertically
+than the rule. The buffer's inverters are then as far apart as their n-wells
+must be (1.27 µm on SKY130, 1.4 µm on GF180MCU), where its glayout layout had
+a fixed 4 µm gap. `Layout.connect` puts a net's wire at the lowest height
+where it and its vias keep the rules' space from the shapes drawn so far (in
+the cell, inside the blocks placed in it, and the resistors and capacitors
+that join the cell when it is finished), and where the vias' pads stay on the
+pins. The space between two shapes on one layer is the layer's, or more next
+to wide metal (`wide_width_nm` and `wide_space_nm` of a `Layer`: SKY130's
+met1.3b, met2.3b, met3.3d and met4.5b, GF180MCU's M1.2b to M4.2b and MT.2b),
+or a capacitor's `space_nm` next to its bottom plate, which both
+`side_by_side` and `connect` recognise as the shape on the plate's metal under
+a top plate, as the DRC decks do. A wire keeps it from shapes of its own net
+too, unless it joins them: DRC measures space between shapes, not nets, and a
+bottom plate can't be joined at all. With only the layer's space from other
+nets, a parent's wires across two blocks with capacitors passed `finish` and
+failed DRC on both PDKs (MIMTM.1 and M4.2b; met4.5b and met4.2).
+*Rejected:* a gap chosen by the block (a guess, wider than the rules
+need on one PDK and maybe too narrow on another); cells that abut and share
+their wells (their rows would have to be drawn to fit together); placing
+`connect`'s wires a pitch from the ones it drew before (it assumed they were
+all as wide as the new one, and missed shapes inside the blocks); keep-outs
+around capacitors carried in the cell's data (a new kind of shape, where
+the rules already say it from the shapes).
 
 **Post-layout netlists of hierarchical layouts are extracted flat.** The
 cells are flattened (`eda._flat`) before extraction with resistance, so that
@@ -422,30 +686,47 @@ the capacitance that Magic extracts hierarchically without resistance.
 *Rejected:* extracting with resistance hierarchically, cell by cell (not
 needed at these sizes, and not tested; see Deferred).
 
-**Pins are pin-layer squares with labels, inside the metal.** Magic only makes
-ports from labels on pin shapes (SKY130's `met1.pin`, GF180MCU's `metal2.label`
-layer). The square is the metal's minimum width and placed behind the edge of
-the shape, so it adds no metal that could violate rules.
+**Pins are pin-layer rectangles with labels, inside the metal.** Magic only
+makes ports from labels on pin shapes (SKY130's `met1.pin`, GF180MCU's
+`metal2.label` layer). A pin is drawn on the pin layer over its rectangle,
+which is on a shape of its net, with the label at its centre, so it adds no
+metal that could violate rules: on GF180MCU, Magic reads the pin layer as
+metal and KLayout's deck doesn't.
 
-**GDS files are written in 1 nm units.** glayout writes both PDKs in 5 nm, their
-manufacturing grid, but GF180MCU's KLayout DRC deck requires 1 nm (rule `DBU`).
-Only the unit changes: shapes stay on the PDK's grid, which the deck's off-grid
-rules check. With 1 nm, the shapes of every layout and Magic's DRC and LVS
-reports stayed the same, and the post-layout specs too, to rounding.
+**GDS files are written in 1 nm units.** GF180MCU's KLayout DRC deck
+requires 1 nm (rule `DBU`), though both PDKs' manufacturing grid is 5 nm.
+Shapes stay on the PDK's grid, which `finish` checks for the cell's
+shapes, pins and placements: the GF180MCU deck's off-grid rules check it too,
+but SKY130's Magic deck doesn't (Magic rounds what it reads to its grid).
 *Rejected:* leaving out the deck's `DBU` rule (it is a requirement of the PDK);
 rescaling the GDS for DRC (DRC would check a different file than the one that
 is used).
 
-**Generating a layout needs no PDK files.** glayout's design rules are its
-own; PDK files are only read by DRC and LVS. The layout action depends only on
-the PDK descriptor, which keeps it small and cacheable. That glayout's rules
-agree with the pinned PDK is what DRC checks.
+**Generating a layout needs no PDK files.** The rules layouts are drawn
+with are in the PDK's descriptor; PDK files are only read by DRC and LVS. The
+layout action depends only on the descriptor, which keeps it small and
+cacheable. That the descriptor's rules agree with the pinned PDK is what DRC
+checks.
 
-**The PDK's descriptor names its DRC deck: KLayout's for GF180MCU, Magic's for
-SKY130.** GF180MCU's signoff deck is KLayout's, and Magic's deck accepted an
-`lvpwell` layer without deep n-well in an early probe, so it is not a
-substitute. SKY130's signoff deck is Magic's. Layout tests get both tools and
-run the one the descriptor names. Magic still extracts and does LVS on both.
+**The PDK's descriptor names its DRC decks: KLayout's for GF180MCU, Magic's
+and KLayout's for SKY130.** GF180MCU's signoff deck is KLayout's, and Magic's
+deck accepted an `lvpwell` layer without deep n-well in an early probe, so it
+is not a substitute. SKY130's signoff deck is Magic's, but Magic ignores the
+drawn implants (NSDM, PSDM) and nitride poly cut (NPC): it types diffusion
+with them and makes its own when it writes GDS, while Ledare's GDS goes to
+the masks as drawn. So SKY130's descriptor also names the PDK's KLayout deck
+of its manufacturing rules (`sky130A_mr.drc`, front end, back end and grid),
+which checks their width and space (npc.1, npc.2, nsdm.1, nsdm.2, psdm.1,
+psdm.2), NSDM and PSDM over the same diffusion, and diffusion contacts'
+space to NPC (licon.13). It takes half a second for a block. A layout passes
+if it passes every deck; a test checks that narrow implants fail on both
+PDKs. NPC's enclosure of poly contacts (licon.15, 0.1 µm) is in neither of
+SKY130's decks (the KLayout deck's licon.6 is for the SRAM core), so only the
+descriptor's rule, with which rows and resistors draw NPC, keeps it. Layout
+tests get both tools and run the decks the descriptor names. Magic still
+extracts and does LVS on both. *Rejected:* checking the implant rules in
+Python over the layout tests' layouts (they would be Ledare's reading of the
+rules, and blocks' layouts would go unchecked).
 
 **KLayout DRC leaves out the density rules, and counts the report's items.**
 GF180MCU's density rules (COMP, Poly2 and metal coverage: `DCF.1b`, `DCF.1d`,
@@ -465,6 +746,18 @@ areas Magic lists for the top cell; a nonzero count with nothing listed is an
 error. The DRC and LVS code checks that the GDS has exactly one top cell:
 Magic silently creates an empty cell when asked to load one that doesn't
 exist, and an empty cell passes DRC.
+
+**Magic's DRC keeps drawn layers its rules need as mask hints.** For some
+layers, Magic's DRC checks a layer it makes up from its own types rather
+than the drawn one: SKY130's RPM is the resistor's poly grown by 0.2 um,
+0.75 um wide around a single 0.35 um resistor, so rpm.1 (1.27 um) failed
+however wide the drawn RPM was, and the PDK's own generated resistor fails
+it too. With `gds maskhints`, Magic keeps the drawn layer and checks the
+union. The descriptor lists the layers (`MagicDrc.mask_hints`: SKY130's
+`RPM`), and a test checks that a resistor fails rpm.1 without them.
+*Rejected:* `gds maskhints yes` (it also keeps the drawn HVI, which could
+change the results of 5 V devices); placing resistors in pairs, whose made
+up RPMs merge (a single resistor would still fail).
 
 **LVS is Magic extraction and netgen.** netgen exits successfully when the
 netlists differ, so the report's final result decides, and a property error
@@ -576,11 +869,15 @@ is patched (`tools/magic/extresist_capacitance.patch`): a network's nodes
 share the net's capacitance to the substrate by area, a net that keeps its
 node has its lumped copy taken off with an `adjust` record, and the coupling
 capacitances of a net that its network replaces go from the network's
-largest node. A test checks that every net has the same capacitances with
-resistance as without, labelled or not. Correcting it made the inverter's
-post-layout delay 7 % shorter on both PDKs and the StrongARM's decision time
-on GF180MCU 22 % shorter; most of what had been attributed to wire
-resistance was the doubled coupling.
+largest node. Correcting it made the inverter's post-layout delay 7 %
+shorter on both PDKs and the StrongARM's decision time on GF180MCU 22 %
+shorter; most of what had been attributed to wire resistance was the
+doubled coupling. A test checks that every net has the same capacitances
+with its network as without, labelled or not, in the same extraction:
+Magic's extraction for resistance fills the substrate with p-well, which on
+SKY130 gives "li" over each diffusion contact 1.3 aF to the substrate that
+extraction without resistance leaves out (1.5 to 2 % of the capacitance of
+the drains of the test's 4 um transistors).
 *Rejected:* correcting Magic's netlist afterwards, from its .ext and .res.ext
 files, which Ledare did at first, in Python (it relied on file formats and
 node names that Magic doesn't document and could change in any release; it
@@ -614,6 +911,32 @@ depend on addresses, which differ with the environment, the build and the
 machine, and Docker's default seccomp profile refuses the call); sorting
 Magic's files afterwards in Python (it would fix the order but not the
 networks, and it would depend on the files' formats again).
+
+**Every net between devices gets a resistor network.** `extresist` starts a
+net's network from its driver, a transistor's source or drain or a port, so
+a net with neither, such as one between two resistors, got no network, while
+the same kind of net on a port did: in the voltage divider, the ends of
+resistors on ports had the resistance of the contacts in their heads (57
+ohms each on SKY130, 7 on GF180MCU) and the ends between resistors had none,
+which moved the division ratio by 0.7 % on SKY130 and 0.15 % on GF180MCU.
+Ledare's Magic is patched (`tools/magic/extresist_device_nets.patch`): a net
+with devices' sources or drains (a resistor's ends are those) but no driver
+starts its network from its own location. The ratio is then about 0.05 %
+off on both PDKs. The models' end resistance has the contacts' too, so
+extraction counts them twice, but the same for every resistor (2 % of a
+5 um SKY130 resistor). Such nets also include those whose transistors
+`extresist` doesn't count as drivers: it adds up their W/L in an integer,
+reading W/L as the width over twice the length, so a transistor less than
+twice as wide as long counts as 0. An OTA's mirror net `x`, between fingers 2 µm
+wide and long, had no network, and so no wiring resistance, before the patch.
+Nets with ports, or with a transistor that counts, are unchanged: the
+extracted netlists of the inverter and the StrongARM are the same, byte for
+byte. Tests check a net between resistors and one between narrow
+transistors.
+*Rejected:* leaving out the networks of ports' nets that only have passive
+devices (their wires would have no resistance either); balancing the ports'
+resistance in the divider's layout (it would depend on the PDK's contacts,
+and every block of resistors would meet the same error).
 
 **Tools run in UTC.** Magic reads a GDS cell's date in the local time zone
 (with `mktime`) and writes it into the cell's `.ext` file, and Bazel doesn't
@@ -661,11 +984,12 @@ not a check, and tests are for checks).
 
 ## Deferred
 
-* **Denser layouts.** Layouts built from glayout's transistors put each
-  device's source, drain and gate on wires across its row, give each row a
-  tie ring, and route between rows in tracks beside them. On SKY130, the
-  StrongARM's wiring adds 8 to 10 fF to each of its outputs and internal
-  nodes and makes its decisions twice as slow as its transistors alone would.
+* **Denser layouts.** Rows put every port on its own full-height column,
+  and every channel between rows has a track per net in it. Tracks over the
+  transistors, shared columns for supplies, and pins only where a parent
+  needs them would make cells smaller; the StrongARM on SKY130 still decides
+  too slowly post-layout (0.61 ns at the typical corner and -40 °C, against
+  0.5 ns).
 * **Optimizer and gm/Id characterization.**
 
 * **More for blocks of blocks.** Running an inner block's spec at the sizes a
@@ -673,7 +997,9 @@ not a check, and tests are for checks).
   opt in per test); simulating a parent with some blocks' extracted netlists
   in place of their schematics (`Block.instance` and `ExternalSpice` modules
   allow it); extracting large hierarchies cell by cell; placement helpers for
-  arrays; options for a block's layout that don't change its circuit.
+  arrays; options for a block's layout that don't change its circuit;
+  placing cells drawn elsewhere (`ExternalGds`), whose GDS the framework
+  would read for the block.
 
 ## Open questions
 

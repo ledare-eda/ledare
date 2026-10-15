@@ -1,0 +1,325 @@
+"""Cells: the shapes of a layout, with their nets, as Python objects.
+
+A `Cell` is built by adding shapes, instances of other cells and pins to it,
+and then frozen; `Cell.proto` and `library` give it as data (cell.proto).
+"""
+
+from __future__ import annotations
+
+import hashlib
+from collections.abc import Iterator
+from dataclasses import dataclass
+
+from google.protobuf.message import Message
+
+from ic.ledare.layout import cell_pb2
+from ic.ledare.layout.geometry import Rect, Transform
+
+
+class CellError(ValueError):
+    """A cell was built or used wrongly."""
+
+
+@dataclass(frozen=True)
+class Shape:
+    """A rectangle on a layer, part of `net` ("" for wells, implants and
+    markers, and for diffusion under a gate)."""
+
+    layer: str
+    rect: Rect
+    net: str = ""
+
+    def transformed(self, transform: Transform) -> Shape:
+        return Shape(self.layer, transform.rect(self.rect), self.net)
+
+
+@dataclass(frozen=True)
+class Pin:
+    """A port of the cell's module on a conductor."""
+
+    net: str
+    layer: str
+    rect: Rect
+
+    def transformed(self, transform: Transform) -> Pin:
+        return Pin(self.net, self.layer, transform.rect(self.rect))
+
+
+class Instance:
+    """A cell placed in another, as instance `name` of the module's netlist.
+
+    Move it with `move` or `place` until the cell it is in is finished.
+    """
+
+    def __init__(self, name: str, cell: Cell, parent: Cell) -> None:
+        self.name = name
+        self.cell = cell
+        self.transform = Transform()
+        self._parent = parent
+
+    def move(self, dx: int, dy: int) -> Instance:
+        """Moves the instance by (dx, dy)."""
+        self._parent._check_open()
+        t = self.transform
+        self.transform = Transform(t.x + dx, t.y + dy, t.rotation, t.mirror)
+        return self
+
+    def orient(self, rotation: int = 0, mirror: bool = False) -> Instance:
+        """Turns the instance about its cell's origin: mirrored about the x
+        axis if `mirror`, then rotated by `rotation` degrees, keeping its
+        position."""
+        self._parent._check_open()
+        t = self.transform
+        self.transform = Transform(t.x, t.y, rotation, mirror)
+        return self
+
+    def place(
+        self,
+        *,
+        left: int | None = None,
+        right: int | None = None,
+        bottom: int | None = None,
+        top: int | None = None,
+    ) -> Instance:
+        """Moves the instance so that its bounding box's edges are where
+        given."""
+        box = self.bbox
+        dx = dy = 0
+        if left is not None:
+            dx = left - box.x0
+        elif right is not None:
+            dx = right - box.x1
+        if bottom is not None:
+            dy = bottom - box.y0
+        elif top is not None:
+            dy = top - box.y1
+        return self.move(dx, dy)
+
+    @property
+    def bbox(self) -> Rect:
+        return self.transform.rect(self.cell.bbox)
+
+    def pins(self, net: str | None = None) -> list[Pin]:
+        """The placed cell's pins, of port `net` or all, where they are in the
+        cell the instance is in."""
+        return [
+            pin.transformed(self.transform)
+            for pin in self.cell.pins
+            if net is None or pin.net == net
+        ]
+
+    def pin(self, net: str) -> Pin:
+        """The placed cell's pin of port `net`; it must have exactly one."""
+        pins = self.pins(net)
+        if len(pins) != 1:
+            raise CellError(
+                f"{self.name} ({self.cell.name}) has {len(pins)} pins of {net!r}"
+            )
+        return pins[0]
+
+
+class Cell:
+    """A cell under construction, or finished (frozen)."""
+
+    def __init__(self, name: str) -> None:
+        self.name = name
+        self.shapes: list[Shape] = []
+        self.instances: list[Instance] = []
+        self.pins: list[Pin] = []
+        # For external cells: their GDS and the name of the cell in it.
+        self.external: tuple[bytes, str] | None = None
+        self._frozen = False
+
+    @staticmethod
+    def from_gds(name: str, gds: bytes, pins: list[Pin]) -> Cell:
+        """A finished cell drawn elsewhere: cell `name` of a GDS file, with
+        its ports' pins as given."""
+        cell = Cell(name)
+        cell.external = (gds, name)
+        cell.pins = list(pins)
+        cell.freeze()
+        return cell
+
+    @property
+    def frozen(self) -> bool:
+        return self._frozen
+
+    def freeze(self) -> None:
+        """Finishes the cell; it can't change afterwards."""
+        self._frozen = True
+
+    def _check_open(self) -> None:
+        if self._frozen:
+            raise CellError(f"{self.name} is finished and can't change")
+
+    def add(self, layer: str, rect: Rect, net: str = "") -> Shape:
+        self._check_open()
+        shape = Shape(layer, rect, net)
+        self.shapes.append(shape)
+        return shape
+
+    def place(self, name: str, cell: Cell) -> Instance:
+        """Places finished cell `cell` as instance `name`, at the origin."""
+        self._check_open()
+        if not cell.frozen:
+            raise CellError(f"{cell.name} must be finished before it is placed")
+        if any(instance.name == name for instance in self.instances):
+            raise CellError(f"{self.name} already has an instance {name}")
+        instance = Instance(name, cell, self)
+        self.instances.append(instance)
+        return instance
+
+    def pin(self, net: str, layer: str, rect: Rect) -> Pin:
+        self._check_open()
+        pin = Pin(net, layer, rect)
+        self.pins.append(pin)
+        return pin
+
+    @property
+    def bbox(self) -> Rect:
+        """The bounding box of the cell's shapes, pins and instances."""
+        rects = [shape.rect for shape in self.shapes]
+        rects += [pin.rect for pin in self.pins]
+        rects += [instance.bbox for instance in self.instances]
+        if not rects:
+            raise CellError(f"{self.name} is empty")
+        return Rect.bounding(rects)
+
+    def flat(self) -> Iterator[tuple[str, Shape]]:
+        """Every shape in the cell and the cells below it, where it is in
+        this cell, with the path of instances it is in ("" for the cell's
+        own shapes, "X1/X3" for a shape two levels down). External cells'
+        shapes aren't known."""
+        for shape in self.shapes:
+            yield "", shape
+        for instance in self.instances:
+            for path, shape in instance.cell.flat():
+                yield (
+                    f"{instance.name}/{path}" if path else instance.name,
+                    shape.transformed(instance.transform),
+                )
+
+    def proto(self) -> cell_pb2.Cell:
+        """The cell as data, without the cells it places."""
+        cell = cell_pb2.Cell(name=self.name)
+        pins = [
+            cell_pb2.Pin(net=pin.net, layer=pin.layer, rect=pin.rect.proto())
+            for pin in self.pins
+        ]
+        if self.external is not None:
+            gds, name = self.external
+            cell.external_gds.CopyFrom(
+                cell_pb2.ExternalGds(gds=gds, cell=name, pins=pins)
+            )
+            return cell
+        geometry = cell.geometry
+        geometry.SetInParent()
+        for shape in self.shapes:
+            geometry.shapes.add(
+                layer=shape.layer, net=shape.net, rect=shape.rect.proto()
+            )
+        for instance in self.instances:
+            t = instance.transform
+            geometry.placements.add(
+                name=instance.name,
+                cell=instance.cell.name,
+                x=t.x,
+                y=t.y,
+                rotation=t.rotation,
+                mirror=t.mirror,
+            )
+        geometry.pins.extend(pins)
+        return cell
+
+    def cells(self) -> dict[str, Cell]:
+        """This cell and every cell below it, by name. Two different cells of
+        one name are an error: a GDS has one cell per name."""
+        found: dict[str, Cell] = {}
+        fingerprints: dict[str, str] = {}
+
+        def visit(cell: Cell) -> None:
+            known = found.get(cell.name)
+            if known is not None:
+                if known is not cell:
+                    if cell.name not in fingerprints:
+                        fingerprints[cell.name] = known.fingerprint()
+                    if cell.fingerprint() != fingerprints[cell.name]:
+                        raise CellError(f"two different cells are named {cell.name}")
+                return
+            found[cell.name] = cell
+            for instance in cell.instances:
+                visit(instance.cell)
+
+        visit(self)
+        return found
+
+    def library(self, pdk: str) -> cell_pb2.Library:
+        """This cell and every cell below it, as data."""
+        cells = self.cells()
+        return cell_pb2.Library(
+            cells=[cells[name].proto() for name in sorted(cells)],
+            top=self.name,
+            pdk=pdk,
+        )
+
+    def fingerprint(self) -> str:
+        """A hash of the cell's contents, independent of the order shapes
+        were added in, and of the contents of the cells it places."""
+        cell = self.proto()
+        if cell.HasField("geometry"):
+            geometry = cell.geometry
+
+            def key(message: Message) -> bytes:
+                return message.SerializeToString(deterministic=True)
+
+            shapes = sorted(geometry.shapes, key=key)
+            placements = sorted(geometry.placements, key=key)
+            pins = sorted(geometry.pins, key=key)
+            geometry.Clear()
+            geometry.shapes.extend(shapes)
+            geometry.placements.extend(placements)
+            geometry.pins.extend(pins)
+        digest = hashlib.sha256(cell.SerializeToString(deterministic=True))
+        for instance in sorted(self.instances, key=lambda i: i.name):
+            digest.update(instance.cell.fingerprint().encode())
+        return digest.hexdigest()
+
+
+def from_library(library: cell_pb2.Library) -> Cell:
+    """The top cell of `library`, with the cells it places, as Python
+    objects."""
+    protos = {cell.name: cell for cell in library.cells}
+    made: dict[str, Cell] = {}
+
+    def make(name: str) -> Cell:
+        if name in made:
+            return made[name]
+        proto = protos.get(name)
+        if proto is None:
+            raise CellError(f"the library has no cell {name}")
+        pins = [
+            Pin(pin.net, pin.layer, Rect.of(pin.rect))
+            for pin in (
+                proto.external_gds.pins
+                if proto.HasField("external_gds")
+                else proto.geometry.pins
+            )
+        ]
+        if proto.HasField("external_gds"):
+            cell = Cell.from_gds(name, proto.external_gds.gds, pins)
+            cell.external = (proto.external_gds.gds, proto.external_gds.cell)
+        else:
+            cell = Cell(name)
+            for shape in proto.geometry.shapes:
+                cell.add(shape.layer, Rect.of(shape.rect), shape.net)
+            for placement in proto.geometry.placements:
+                instance = cell.place(placement.name, make(placement.cell))
+                instance.transform = Transform(
+                    placement.x, placement.y, placement.rotation, placement.mirror
+                )
+            cell.pins = pins
+            cell.freeze()
+        made[name] = cell
+        return cell
+
+    return make(library.top)

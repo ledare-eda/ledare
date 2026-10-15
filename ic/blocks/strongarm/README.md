@@ -9,75 +9,37 @@ nodes while the clock is low. `outp` ends high when `inp` is above `inn`.
 * `strongarm_bench.py`: runs sequences of clock cycles with given input
   differences in one transient simulation, and finds the input-referred
   offset by stepping the input difference.
-* `strongarm_layout.py`: the layout. Each matched pair is interdigitated in a
-  row of its own (`Layout.pair`); the left side's nets run in vertical wires
-  to the left of the rows and the right side's in mirror image to the right
-  (`Layout.wires`).
+* `strongarm_layout.py`: the layout, a picture of rows whose two halves are
+  mirror images (`M1 | M2`, ...), so that the two sides' nets get the same
+  parasitics.
 * `strongarm_spec.py`: correct decisions for ±5 mV inputs, decision time and
   reset level over corners, temperatures and common-mode levels; the 3-sigma
   offset from mismatch over 30 Monte Carlo samples.
 
 ## Post-layout
 
-The layout passes DRC and LVS on both PDKs. Its two sides' extracted
-capacitances agree to about 0.02 fF, and their wire resistances closely, so
-its systematic offset stays small post-layout: 1.5 mV on gf180mcuD, measured
-without mismatch (the mean over 30 Monte Carlo samples below varies by
-about 1 mV, and the bench steps the input in 2 mV steps).
+The layout passes DRC and LVS on both PDKs. Its two halves are mirror
+images, except where the outputs cross over to the other side's latch
+gates (once, above the rows), so its systematic offset stays small: on
+gf180mcuD, measured without mismatch, 0 at a common mode of half the
+supply and 2 mV at 0.8 of it. The bench steps the input by about 2 mV (120
+mV over 60 cycles), so these are known to about ±1 mV.
 
 | | gf180mcuD schematic | gf180mcuD post-layout | sky130A schematic | sky130A post-layout |
 |---|---|---|---|---|
-| Worst decision time | 0.59 ns | 0.93 ns (limit 1.5) | 0.49 ns | none within 1 ns (limit 0.5) |
-| 3-sigma offset | 23.6 mV | 19.3 mV | 22.7 mV | 22.4 mV |
-| Mean offset | 1.5 mV | 1.8 mV | 1.3 mV | 0.5 mV |
+| Worst decision time | 0.53 ns | 0.75 ns (limit 1.5) | 0.45 ns | none within 1 ns (limit 0.5) |
+| 3-sigma offset | 25.2 mV | 23.6 mV | 24.1 mV | 26.1 mV |
+| Mean offset | 1.7 mV | 0.9 mV | 1.3 mV | 2.3 mV |
 
-The offset is no higher post-layout, and on gf180mcuD lower: the internal
-nodes' larger capacitance lengthens the input pair's integration before the
-latch fires, which divides the latch's mismatch by more gain.
-
-### What limits the speed
-
-Decisions take 1.6 times as long post-layout on gf180mcuD, and more on
-sky130A, most of it because of the wiring on the two outputs: 8.3 fF each
-on gf180mcuD and 6.3 fF on sky130A, several times the transistors' own
-capacitance. In simulations of the extracted netlist with a common mode of
-half the supply, removing only the outputs' capacitance took decisions at ss
-and 125 °C on gf180mcuD from 0.92 to 0.70 ns, and at tt and -40 °C on
-sky130A from 728 to 516 ps; removing the internal nodes' saved 10 and 13 %,
-the clock's 9 %, and the tail's at most 2 %. The outputs' wiring is
-the drain and gate wires across the three rows they join (the NMOS latch,
-the PMOS latch and the output reset switches) and the vertical wires beside
-those rows. Each output also has 100 ohms (gf180mcuD) to 800 ohms (sky130A)
-to the latch's gates, much of it the poly by which the matched pairs reach
-their gates; on gf180mcuD the wiring's resistance adds only 2 % to the
-decision time.
-
-So sizes that are larger than the schematic needs pay off: the outputs'
-wiring is fixed, and the input pair's capacitance is on the internal nodes.
-On gf180mcuD the input pair has six multipliers and the tail is 4 µm wide,
-up from four and 3 µm, which took post-layout decisions at ss and 125 °C from
-0.99 to 0.93 ns and the offset from 24.9 to 23.6 mV. The tail was made 4 µm
-wide when the extraction overstated the outputs' capacitance (see "Each net
-keeps the capacitance Magic extracts for it" and "Magic built from source"
-in [decisions.md](../../ledare/docs/decisions.md)), and a 2 µm tail seemed to
-take 1.56 ns; it takes 1.13 ns, within the limit, so a narrower tail, with a
-lower offset, is an option.
-
-On sky130A the current sizes don't pass post-layout: at ss and sf with a
-common mode of half the supply, no decision completes within the 1 ns
-evaluation phase. The sizes were explored with the earlier extraction: of 54
-combinations of input pair, tail and reset switch sizes and two row orders,
-the best decided in about 650 ps at ss and -40 °C, against 500 ps, and
-larger tails need wider reset switches, which load the outputs, or
-decisions depend on the one before. That extraction gave the outputs about
-twice the capacitance they have, so the search may be worth repeating. The sky130A post-layout test is therefore tagged manual
+On sky130A, 12 of the spec's 20 conditions decide in more than 500 ps
+post-layout (0.61 ns at tt and -40 °C), and at ss and -40 °C with a common
+mode of half the supply no decision completes within the 1 ns evaluation
+phase. The sky130A post-layout test is therefore tagged manual
 (`known_postlayout_failures` in `BUILD.bazel`), and `:strongarm_sky130A_gds`
 fails to build, so the layout can't be used: meeting the spec needs other
-sizes, a denser layout (e.g. with the output reset switches in the PMOS
-latch's row), or a slower spec. (The schematic has the transistors'
-junction capacitance; on sky130A that alone made decisions 25 % slower, and
-the tail was made four times as wide to meet the spec again.)
+sizes, a denser layout, or a slower spec.
 
-Post-layout simulation also showed that 0.5 µm wide reset switches did not
-fully reset the nodes in half a clock period, so that a decision depended on
-the one before; the switches are now 1 µm wide on both PDKs.
+The sizes were chosen with the earlier, glayout-based layout, whose wiring
+loaded the outputs much more (decisions on gf180mcuD took 0.93 ns
+post-layout); with this layout they are worth sweeping again, for a lower
+offset on gf180mcuD and to look for sizes that pass on sky130A.

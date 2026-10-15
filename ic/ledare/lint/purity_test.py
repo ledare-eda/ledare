@@ -60,6 +60,16 @@ class PurityTest(unittest.TestCase):
         problems = check_source(source, "b.py")
         self.assertEqual(len(problems), 3, problems)
 
+    def test_layouts_are_written_by_the_framework(self) -> None:
+        source = "from ic.ledare.layout import gds\nlibrary.write_gds('x.gds')\n"
+        self.assertEqual(
+            check_source(source, "b.py"),
+            [
+                "b.py:1: block code may not import ic.ledare.layout.gds",
+                "b.py:2: block code may not use .write_gds (file I/O)",
+            ],
+        )
+
     def test_attributes_of_other_objects_are_fine(self) -> None:
         source = "x = self.load + bench.root + np.mean(y)\nimport numpy as np\n"
         self.assertEqual(check_source(source, "b.py"), [])

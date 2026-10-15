@@ -82,7 +82,11 @@ class DescriptorTest(unittest.TestCase):
             verification = loaded.descriptor.verification
             self.assertTrue((root / verification.magicrc).is_file())
             self.assertTrue((root / verification.netgen_setup).is_file())
-            self.assertIsNotNone(verification.WhichOneof("drc"), name)
+            self.assertTrue(
+                verification.HasField("magic_drc")
+                or verification.HasField("klayout_drc"),
+                name,
+            )
             if verification.HasField("klayout_drc"):
                 self.assertTrue((root / verification.klayout_drc.deck).is_file())
 

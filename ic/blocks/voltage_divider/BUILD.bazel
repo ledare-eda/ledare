@@ -20,9 +20,11 @@ ledare_block(
     srcs = [
         "voltage_divider.py",
         "voltage_divider_bench.py",
+        "voltage_divider_layout.py",
         "voltage_divider_spec.py",
     ],
     generator = "voltage_divider:voltage_divider",
+    layout = "voltage_divider_layout:voltage_divider_layout",
     params = {
         "gf180mcuD": "params/gf180mcuD.textproto",
         "sky130A": "params/sky130A.textproto",

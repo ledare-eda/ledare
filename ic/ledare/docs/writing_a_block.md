@@ -79,16 +79,17 @@ def inverter(p: InverterParams, pdk: Pdk) -> dict[str, Part]:
   are labeled nets.
 * Devices come from a device class (`core`, `thick_oxide`) rather than a PDK
   cell, so the generator works on every PDK. `w` is the total width; `fingers`
-  splits it into fingers that share source and drain diffusion, and
-  `multiplier` puts that many copies in parallel, each with its own. Netlists
-  give the transistors the junction capacitance of that diffusion, as the
-  layout will draw it. The PDK checks minimum sizes and the grid.
+  splits it into fingers, and `multiplier` puts that many copies in
+  parallel. Layouts draw all the fingers of all the copies in a row, sharing
+  source and drain diffusion, and netlists give the transistors the junction
+  capacitance of that diffusion. The PDK checks minimum sizes and the grid.
 * Other blocks are parts too: place the result of calling another generator,
   and connect its ports by name (in a drawing, with a pin list such as
   `X1(a y vdd vss)`).
 * For structure that follows from parameters (arrays, chains), write the
   generator as code with `@generator` and a `Netlist`; see
-  [ic/blocks/voltage_divider](../../blocks/voltage_divider).
+  [ic/blocks/voltage_divider](../../blocks/voltage_divider). If the ports
+  follow from the parameters too, give `ports` a function of them.
 * Generators are pure functions: the framework caches them and checks that
   they are deterministic.
 
@@ -143,44 +144,39 @@ class InverterSpec(Spec):
 
 ## Layout generator
 
-A function from the block's parameters to its layout, written with glayout's
-generators and routing through `ic.ledare.layout.layout`:
+A function from the block's parameters to its layout, drawn with
+`ic.ledare.layout.layout`. For transistors, a picture of rows:
 
 ```python
 @layout(schematic=inverter)
 def inverter_layout(p: InverterParams, layout: Layout) -> None:
-    g = layout.glayout
-    mn = layout.top << layout.mosfet("MN")
-    mp = layout.top << layout.mosfet("MP")
-    mp.movey(...)
-    layout.top << c_route(g, mn.ports["gate_W"], mp.ports["gate_W"])
-    ...
-    layout.pin(mn.ports["gate_W"], "a")
+    """The PMOS above the NMOS, each next to the tap of its bulk."""
+    layout.rows(
+        """
+        tap vdd
+        MP
+        MN
+        tap vss
+        """
+    )
 ```
 
-* `layout.mosfet(name)` is the schematic's device `name`, with its size; extra
-  arguments go to glayout's `nmos`/`pmos` (e.g. `with_dummy=True`), but sizes
-  can't. Devices come with a bulk tie ring.
-* `layout.pair(a, b)` is two schematic devices of the same size, matched:
-  interdigitated in one row, a column of each per multiplier, with B's
-  columns turned half a turn so that both get the same parasitics. Give
-  matched devices multipliers (of one finger each, usually) rather than
-  fingers, so that they interdigitate. Each device's source, drain and gate are wires
-  across the row, with ports at both ends (`A_drain_W`, `B_gate_E`, ...).
-* `layout.wires(nets, mirror=...)` joins the ports of each net (all facing
-  west, or all east) with a vertical wire beside the rows, placing the wires
-  as close to the rows as they fit. For a symmetric block, give the other
-  side's nets as `mirror`; see `ic/blocks/strongarm/strongarm_layout.py`.
-* `layout.pin(port, net)` marks a schematic port at a glayout port (the edge of
-  a metal shape). Every schematic port needs a pin. Pins are also the ports of
-  the finished layout, named after their nets, for the layouts of blocks that
-  use this one; put them where they can be reached from outside.
-* `layout.instance(name, generator)` places the layout of a block the
-  schematic instantiates; see [Blocks of blocks](#blocks-of-blocks).
-* `layout.glayout` is glayout's PDK, for routing functions and design rules.
-* The layout is one cell named after the schematic's module: flat, except for
-  the blocks placed with `layout.instance`, which are references to their
-  cells.
+* The picture names the schematic's devices, row by row from the top; sizes
+  come from the schematic. `tap <net>` rows tie the transistors' bulks. `|`
+  makes a symmetric layout whose two halves are mirror images, as in
+  `ic/blocks/strongarm/strongarm_layout.py`.
+* Rows place and route everything by net and give every port a pin. A
+  layout error names the nets of a short or an open, and shows the plan;
+  see [When a layout fails](layout.md#when-a-layout-fails).
+* `layout.instance` and `layout.connect` place and join other blocks' layouts
+  (see [Blocks of blocks](#blocks-of-blocks)); `layout.resistors` and
+  `layout.capacitor` draw PDK resistors and MIM capacitors (see
+  [ic/blocks/rc_lowpass](../../blocks/rc_lowpass)); `layout.add`, `via` and
+  `pin` draw shapes directly.
+* The layout is one cell named after the schematic's module, with the cells
+  of the blocks it places.
+
+[layout.md](layout.md) describes all of it, with the picture's syntax.
 
 ### Looking at a layout
 
@@ -196,7 +192,9 @@ bazel build //ic/blocks/inverter:inverter_sky130A_render
 
 The targets are tagged `manual`, so `bazel build //...` skips them; build
 them by name. They also work for blocks that fail DRC, LVS or their
-post-layout spec, as long as the layout generator runs.
+post-layout spec, but not for one that fails the checks of `finish` (a
+short, an open, a missing pin), which has no GDS; its error gives the
+places in um, in the cell's frame, and the rows' plan.
 
 To zoom in, or to render another layout, run the tool directly. It prints
 the cell's extent in micrometers, the coordinates `--window` takes, and the
@@ -297,22 +295,33 @@ def buffer(p: BufferParams, pdk: Pdk) -> dict[str, Part]:
 
 The layout places the inverters' layouts with `layout.instance`, which makes
 each with the inverter's layout generator from the parameters the schematic
-gave it, so they aren't written again, and routes between their ports,
-which are their pins:
+gave it, so they aren't written again, puts them side by side, and joins
+their pins by net:
 
 ```python
 @layout(schematic=buffer)
 def buffer_layout(p: BufferParams, layout: Layout) -> None:
-    first = layout.instance("X1", inverter_layout)
-    second = layout.instance("X2", inverter_layout)
-    second.move(...)
-    layout.top << straight_route(layout.glayout, first.ports["y"], second.ports["a"])
-    ...
-    layout.pin(first.ports["a"], "a")
+    layout.side_by_side(
+        layout.instance("X1", inverter_layout),
+        layout.instance("X2", inverter_layout),
+    )
+    for net in ("vss", "a", "mid", "y", "vdd"):
+        layout.connect(net)
 ```
 
 * Every instance of the schematic is placed once, with the layout generator
   of the generator that made it.
+* `layout.side_by_side(...)` places instances from left to right, their
+  bottoms level, each as close to the ones before it as the design rules
+  between their shapes allow. To place an instance yourself, use its `move`
+  and `place` (by the edges of its `bbox`), in nanometers.
+* `layout.connect(net)` joins the pins of `net` on the placed blocks with a
+  horizontal "m4" wire and vias down to the pins, at the lowest height where
+  it keeps clear of other nets (or at `y`; `width` widens it). A block's pins
+  are the "m3" columns of its rows, which span its cell's height, so blocks
+  side by side can be joined anywhere along them. The wire of a port of the
+  block spans the whole cell and is its pin, so connect ports after placing
+  every block.
 * The GDS has a cell per module: the buffer's, with references to the
   inverters' cells (one cell, if both are the same size). LVS compares each
   cell with its subcircuit, so an error is reported in the block where it is.

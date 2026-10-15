@@ -44,9 +44,13 @@ resistor_classes {
   sheet_resistance { ohms: 387 }
   end_resistance { ohms: 610 }
   min_width_nm: 350
-  min_length_nm: 500
+  # Magic's DRC counts 80 nm at each end of the body as part of the heads,
+  # and needs the rest at least 0.35 um long (xhrpoly width).
+  min_length_nm: 510
   fixed_width_nm: 350
-  spice { width: "w" length: "l" multiplier: "mult" }
+  # As the PDK's xschem symbol writes it: no w, which the model fixes and
+  # Magic's extraction leaves out (netgen would report a property error).
+  spice { length: "l" parallel: "mult" }
 }
 
 capacitor_classes {
@@ -55,17 +59,20 @@ capacitor_classes {
   cell: "sky130_fd_pr__cap_mim_m3_1"
   # Measured in the models: 813 fF at 20 x 20 um.
   density_ff_per_um2: 2.0
+  # The PDK's generator's minimum; Magic's DRC allows 1 um (capm.1).
   min_width_nm: 2000
   min_length_nm: 2000
-  spice { width: "w" length: "l" multiplier: "mf" }
+  # As the PDK's xschem symbol writes it.
+  spice { width: "w" length: "l" parallel: "mf" }
 }
 
-# Measured in Magic's extraction of glayout's transistors.
+# The lengths of Ledare's rows of transistors (mos.dimensions in
+# ic/ledare/layout): between two gates, a contact and licon.11 to each; at an
+# end, licon.11, a contact and licon.5a. Layout tests check them against the
+# rows and against Magic's extraction.
 source_drain {
-  shared_nm: 330
-  end_nm: 390
-  short_gate_nm: 170
-  short_gate_spacing_nm: 170
+  shared_nm: 280
+  end_nm: 265
 }
 
 simulation {
@@ -115,7 +122,384 @@ verification {
   # Magic's default style, drc(fast), skips rules.
   magic_drc {
     style: "drc(full)"
+    # rpm.1 checks RPM 1.27 um wide on a layer that Magic makes up from a
+    # resistor's poly (0.75 um wide for one resistor), unless it keeps the
+    # drawn RPM as a mask hint.
+    mask_hints: "RPM"
+  }
+  # Magic ignores the drawn implants and nitride poly cut, which go to the
+  # masks as drawn; the PDK's KLayout deck of the manufacturing rules checks
+  # them (npc.1, npc.2, licon.13, nsdm.1, nsdm.2, psdm.1, psdm.2), with the
+  # back end and the grid.
+  klayout_drc {
+    deck: "sky130A/libs.tech/klayout/drc/sky130A_mr.drc"
+    variables {
+      name: "feol"
+      value: "true"
+    }
+    variables {
+      name: "beol"
+      value: "true"
+    }
+    variables {
+      name: "offgrid"
+      value: "true"
+    }
+    # A block isn't a die's seal ring, whose cuts may be rings; the deck
+    # takes a layout for one unless told otherwise.
+    variables {
+      name: "seal"
+      value: "false"
+    }
+    # The deck's name for Ledare's `threads`.
+    variables {
+      name: "thr"
+      value: "1"
+    }
   }
 }
 
 klayout_layer_properties: "sky130A/libs.tech/klayout/tech/sky130A.lyp"
+
+# The rules of Magic's drc(full) style (the PDK's signoff deck) that Ledare's
+# layout primitives need, for 1.8 V devices ("core"), with the rule names of
+# the tech file. Magic ignores NPC, which the KLayout deck above checks;
+# its values are from that deck. Vias' enclosures are of the cut, not of
+# Magic's via tiles.
+layout {
+  # The top plate of MIM capacitors, over met3: capm.1, capm.2a.
+  layers {
+    name: "capm"
+    gds { layer: 89 datatype: 44 }
+    min_width_nm: 1000
+    min_space_nm: 840
+  }
+  # via3 on the top plate.
+  layers {
+    name: "capm_via"
+    gds { layer: 70 datatype: 44 }
+  }
+  layers {
+    name: "contact"
+    gds { layer: 66 datatype: 44 }
+  }
+  # diff/tap.1, diff/tap.3.
+  layers {
+    name: "diff"
+    gds { layer: 65 datatype: 20 }
+    min_width_nm: 150
+    min_space_nm: 270
+  }
+  # li.1, li.3, li.6.
+  layers {
+    name: "li"
+    gds { layer: 67 datatype: 20 }
+    pin { layer: 67 datatype: 16 }
+    label { layer: 67 datatype: 5 }
+    min_width_nm: 170
+    min_space_nm: 170
+    min_area_nm2: 56100
+  }
+  # met1.1, met1.2, met1.3b (wide metal: wider than 3 um), met1.6.
+  layers {
+    name: "m1"
+    gds { layer: 68 datatype: 20 }
+    pin { layer: 68 datatype: 16 }
+    label { layer: 68 datatype: 5 }
+    min_width_nm: 140
+    min_space_nm: 140
+    min_area_nm2: 83000
+    wide_width_nm: 3005
+    wide_space_nm: 280
+  }
+  # met2.1, met2.2, met2.3b, met2.6.
+  layers {
+    name: "m2"
+    gds { layer: 69 datatype: 20 }
+    pin { layer: 69 datatype: 16 }
+    label { layer: 69 datatype: 5 }
+    min_width_nm: 140
+    min_space_nm: 140
+    min_area_nm2: 67600
+    wide_width_nm: 3005
+    wide_space_nm: 280
+  }
+  # met3.1, met3.2, met3.3d, met3.6.
+  layers {
+    name: "m3"
+    gds { layer: 70 datatype: 20 }
+    pin { layer: 70 datatype: 16 }
+    label { layer: 70 datatype: 5 }
+    min_width_nm: 300
+    min_space_nm: 300
+    min_area_nm2: 240000
+    wide_width_nm: 3005
+    wide_space_nm: 400
+  }
+  # met4.1, met4.2, met4.4a, met4.5b.
+  layers {
+    name: "m4"
+    gds { layer: 71 datatype: 20 }
+    pin { layer: 71 datatype: 16 }
+    label { layer: 71 datatype: 5 }
+    min_width_nm: 300
+    min_space_nm: 300
+    min_area_nm2: 240000
+    wide_width_nm: 3005
+    wide_space_nm: 400
+  }
+  layers {
+    name: "m5"
+    gds { layer: 72 datatype: 20 }
+    pin { layer: 72 datatype: 16 }
+    label { layer: 72 datatype: 5 }
+    min_width_nm: 1600
+    min_space_nm: 1600
+    min_area_nm2: 4000000
+  }
+  layers {
+    name: "mcon"
+    gds { layer: 67 datatype: 44 }
+  }
+  # The foundry's npc.1, npc.2.
+  layers {
+    name: "npc"
+    gds { layer: 95 datatype: 20 }
+    min_width_nm: 270
+    min_space_nm: 270
+  }
+  # nsdm.1, nsdm.2, nsdm.10a.
+  layers {
+    name: "nplus"
+    gds { layer: 93 datatype: 44 }
+    min_width_nm: 380
+    min_space_nm: 380
+    min_area_nm2: 265000
+  }
+  # nwell.1, nwell.2a.
+  layers {
+    name: "nwell"
+    gds { layer: 64 datatype: 20 }
+    min_width_nm: 840
+    min_space_nm: 1270
+  }
+  # poly.1a, poly.2.
+  layers {
+    name: "poly"
+    gds { layer: 66 datatype: 20 }
+    min_width_nm: 150
+    min_space_nm: 210
+  }
+  # poly.res, over a resistor's body, whose length Magic extracts.
+  layers {
+    name: "polyres"
+    gds { layer: 66 datatype: 13 }
+  }
+  layers {
+    name: "pplus"
+    gds { layer: 94 datatype: 20 }
+    min_width_nm: 380
+    min_space_nm: 380
+    min_area_nm2: 265000
+  }
+  # The bodies of poly resistors, on poly.
+  layers {
+    name: "resistor"
+    gds { layer: 66 datatype: 20 }
+  }
+  # RPM, around precision poly resistors: rpm.1, rpm.2.
+  layers {
+    name: "rpm"
+    gds { layer: 86 datatype: 20 }
+    min_width_nm: 1270
+    min_space_nm: 840
+  }
+  # diff/tap.1, diff/tap.3, nsd.10b and psd.10b.
+  layers {
+    name: "tap"
+    gds { layer: 65 datatype: 44 }
+    min_width_nm: 150
+    min_space_nm: 270
+    min_area_nm2: 70110
+  }
+  layers {
+    name: "via1"
+    gds { layer: 68 datatype: 44 }
+  }
+  layers {
+    name: "via2"
+    gds { layer: 69 datatype: 44 }
+  }
+  layers {
+    name: "via3"
+    gds { layer: 70 datatype: 44 }
+  }
+  layers {
+    name: "via4"
+    gds { layer: 71 datatype: 44 }
+  }
+
+  # licon.1, licon.2.
+  cuts {
+    name: "contact"
+    below: ["diff", "tap", "poly"]
+    above: "li"
+    size_nm: 170
+    space_nm: 170
+  }
+  # mcon.1, mcon.2.
+  cuts {
+    name: "mcon"
+    below: "li"
+    above: "m1"
+    size_nm: 170
+    space_nm: 190
+  }
+  # via.1a, via.2.
+  cuts {
+    name: "via1"
+    below: "m1"
+    above: "m2"
+    size_nm: 150
+    space_nm: 170
+  }
+  # via2.1a, via2.2.
+  cuts {
+    name: "via2"
+    below: "m2"
+    above: "m3"
+    size_nm: 200
+    space_nm: 200
+  }
+  # via3.1, via3.2.
+  cuts {
+    name: "via3"
+    below: "m3"
+    above: "m4"
+    size_nm: 200
+    space_nm: 200
+  }
+  # via4.1, via4.2.
+  cuts {
+    name: "via4"
+    below: "m4"
+    above: "m5"
+    size_nm: 800
+    space_nm: 800
+  }
+  # via3 on a MIM capacitor's top plate: Magic's mimcc is the via grown by
+  # 60 nm, at least 0.32 um wide and 0.08 apart.
+  cuts {
+    name: "capm_via"
+    below: "capm"
+    above: "m4"
+    size_nm: 200
+    space_nm: 200
+  }
+
+  # licon.5a, licon.5c.
+  rules { layer: "diff" other: "contact" enclosure_nm: 40 end_enclosure_nm: 60 }
+  # licon.7.
+  rules { layer: "tap" other: "contact" enclosure_nm: 0 end_enclosure_nm: 120 }
+  # licon.8, licon.8a.
+  rules { layer: "poly" other: "contact" enclosure_nm: 50 end_enclosure_nm: 80 }
+  # li.5.
+  rules { layer: "li" other: "contact" enclosure_nm: 0 end_enclosure_nm: 80 }
+  # ct.4.
+  rules { layer: "li" other: "mcon" enclosure_nm: 0 }
+  # met1.4, met1.5.
+  rules { layer: "m1" other: "mcon" enclosure_nm: 30 end_enclosure_nm: 60 }
+  # via.4a, via.5a.
+  rules { layer: "m1" other: "via1" enclosure_nm: 55 end_enclosure_nm: 85 }
+  # met2.4, met2.5.
+  rules { layer: "m2" other: "via1" enclosure_nm: 55 end_enclosure_nm: 85 }
+  # via2.4, via2.5.
+  rules { layer: "m2" other: "via2" enclosure_nm: 40 end_enclosure_nm: 85 }
+  # met3.4.
+  rules { layer: "m3" other: "via2" enclosure_nm: 65 }
+  # via3.4, via3.5.
+  rules { layer: "m3" other: "via3" enclosure_nm: 60 end_enclosure_nm: 90 }
+  # met4.3.
+  rules { layer: "m4" other: "via3" enclosure_nm: 65 }
+  # via4.4.
+  rules { layer: "m4" other: "via4" enclosure_nm: 190 }
+  # met5.3.
+  rules { layer: "m5" other: "via4" enclosure_nm: 310 }
+  # licon.15.
+  rules { layer: "npc" other: "contact" enclosure_nm: 100 space_nm: 90 }
+  # poly.4 (field poly to diffusion); poly.8 (end cap).
+  rules { layer: "poly" other: "diff" space_nm: 75 extension_nm: 130 }
+  # poly.5.
+  rules { layer: "poly" other: "tap" space_nm: 55 }
+  # licon.14 and licon.9 with psdm.5a: a contact on poly to p-taps.
+  rules { layer: "contact" other: "tap" space_nm: 235 }
+  # diff/tap.3.
+  rules { layer: "tap" other: "diff" space_nm: 270 }
+  rules { layer: "diff" other: "tap" space_nm: 270 }
+  # nsd/psd enclosures (the foundry's nsdm.5a, psdm.5a).
+  rules { layer: "nplus" other: "diff" enclosure_nm: 125 }
+  rules { layer: "pplus" other: "diff" enclosure_nm: 125 }
+  rules { layer: "nplus" other: "tap" enclosure_nm: 125 }
+  rules { layer: "pplus" other: "tap" enclosure_nm: 125 }
+  # diff/tap.8 (p-diffusion inside), diff/tap.9 (n-diffusion outside).
+  rules { layer: "nwell" other: "diff" enclosure_nm: 180 space_nm: 340 }
+  # diff/tap.10 (n-taps inside), diff/tap.11 (p-taps outside).
+  rules { layer: "nwell" other: "tap" enclosure_nm: 180 space_nm: 130 }
+  # capm.3 (met3 around the top plate), capm.4 (the top plate around its
+  # vias), met4.3 (met4 around them).
+  rules { layer: "m3" other: "capm" enclosure_nm: 140 }
+  rules { layer: "capm" other: "capm_via" enclosure_nm: 140 }
+  rules { layer: "m4" other: "capm_via" enclosure_nm: 65 }
+
+  mos {
+    # licon.11.
+    contact_to_gate_nm: 55
+    # licon.14 is 0.19, but licon.9 with psdm.5a keeps contacts on poly
+    # 0.235 from p-diffusion.
+    poly_contact_to_diff_nm: 235
+  }
+  metals: ["m1", "m2", "m3", "m4", "m5"]
+  # LU.2 and LU.3: within 15 um of a tap's contacts, in x and in y.
+  max_tap_distance_nm: 15000
+
+  # As the PDK's Magic generator (sky130_fd_pr__res_high_po_0p35_draw) draws
+  # it, with RPM 1.27 um wide. Magic makes the body of poly under poly.res,
+  # RPM, PSDM and NPC; the rest of the poly in RPM is the heads, which it
+  # takes as contacts.
+  resistors {
+    cell: "sky130_fd_pr__res_high_po_0p35"
+    head: "poly"
+    body: "resistor"
+    # A licon slot 0.19 x 2.0 um (licon.1b, licon.1c) from the body. Magic
+    # wants the heads 2.08 um long (its xpc rule), which is also poly's end
+    # enclosure of the slot.
+    contact_start_nm: 0
+    contact_end_nm: 2000
+    contact_slot_nm: 190
+    markers { layer: "polyres" part: BODY }
+    markers { layer: "rpm" part: STRIP sides_nm: 200 ends_nm: 200 }
+    markers { layer: "pplus" part: STRIP sides_nm: 110 ends_nm: 110 }
+    markers { layer: "npc" part: STRIP sides_nm: 95 ends_nm: 95 }
+    # poly.2, with the markers merged.
+    space_nm: 210
+    # poly.9.
+    tap_space_nm: 480
+  }
+  # The capm rules.
+  capacitors {
+    cell: "sky130_fd_pr__cap_mim_m3_1"
+    plate: "capm"
+    bottom: "m3"
+    plate_cut: "capm_via"
+    # capm.5 is 0.14 um; this keeps the met4 over the bottom plate's vias
+    # 0.4 um from the top plate's, as next to wide metal.
+    contact_space_nm: 400
+    # via3.4, via3.5.
+    contact_enclosure_nm: 90
+    # capm.2a.
+    plate_space_nm: 840
+    # capm.11: unrelated met3 1.34 um from the top plate, which met3
+    # encloses by 0.14.
+    space_nm: 1200
+  }
+}

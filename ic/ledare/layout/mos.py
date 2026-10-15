@@ -1,0 +1,573 @@
+"""Rows of transistors and taps, drawn from a PDK's rules.
+
+A MOS row is a sequence of finger groups: some fingers of one schematic
+device side by side, alternately source and drain between the gates.
+Neighbouring groups share diffusion where their facing ends are on the same
+net. A row is drawn with its sources and drains up and its gates down (the
+caller turns it over as needed):
+
+* the diffusion, from y = 0 to the fingers' width, with a column of contacts
+  in every source and drain region and a strap over them, from the first
+  conductor up to "m1";
+* the gates, joined below the diffusion by a poly head per group (or per run
+  of neighbouring groups on one gate net), with contacts and an "m1" pad;
+* each source, drain and gate strap ends at the row's edge, as a
+  `Terminal`, for routing to extend.
+
+Implants and wells are drawn per row by `rows`.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+
+from ic.ledare.circuit import circuit_pb2
+from ic.ledare.layout import primitives
+from ic.ledare.layout.cell import Shape
+from ic.ledare.layout.geometry import Rect
+from ic.ledare.layout.tech import Tech, TechError
+
+
+class MosError(ValueError):
+    """A row can't be drawn as asked."""
+
+
+@dataclass(frozen=True)
+class Group:
+    """`fingers` fingers of schematic device `device`, side by side. If
+    `flipped`, the drain is at the left end, else the source."""
+
+    device: str
+    mosfet: circuit_pb2.Mosfet
+    fingers: int
+    flipped: bool = False
+
+    @property
+    def regions(self) -> list[str]:
+        """The nets of the source and drain regions, left to right."""
+        m = self.mosfet
+        first, second = (m.d, m.s) if self.flipped else (m.s, m.d)
+        return [first if i % 2 == 0 else second for i in range(self.fingers + 1)]
+
+    @property
+    def width(self) -> int:
+        return self.mosfet.finger_width_nm
+
+    @property
+    def length(self) -> int:
+        return self.mosfet.length_nm
+
+    def flip(self) -> Group:
+        return Group(self.device, self.mosfet, self.fingers, not self.flipped)
+
+
+@dataclass(frozen=True)
+class Terminal:
+    """The end of a strap on "m1" at a row's edge, for routing to extend:
+    `strap` reaches the row's edge on the source and drain side ("sd") or
+    the gate side ("gate")."""
+
+    net: str
+    side: str
+    strap: Rect
+
+
+@dataclass
+class Row:
+    """A row's shapes, in its own coordinates (sources and drains up)."""
+
+    shapes: list[Shape]
+    terminals: list[Terminal]
+    # The row's extent: routing starts beyond these.
+    bottom: int
+    top: int
+    # The diffusion (or tap) extent, for implants and wells.
+    active: Rect
+    # "nmos", "pmos", "ptap" or "ntap".
+    kind: str
+    # For tap rows: the net, and the rail on "m1" that straps can reach.
+    net: str = ""
+    rail: Rect | None = None
+    # Fingers drawn per device.
+    fingers: dict[str, int] = field(default_factory=dict)
+    # Where the row ends on the right: for the left half of a symmetric
+    # row, the axis.
+    end: int = 0
+
+
+@dataclass(frozen=True)
+class Dimensions:
+    """The pitches of a PDK's transistor rows."""
+
+    contact: int
+    contact_to_gate: int
+    # Diffusion's enclosure of contacts, on the sides and the ends.
+    diff_sides: int
+    diff_ends: int
+    # The conductors from the first above contacts up to "m1".
+    straps: tuple[str, ...]
+    # The width of the straps on each.
+    strap_widths: dict[str, int]
+    # Lengths along the row of a source or drain region between two gates
+    # and at an end of the diffusion (from the gate).
+    shared: int
+    end: int
+    # The space between diffusion that isn't shared.
+    gap: int
+
+
+def _strap_width(tech: Tech, layer: str) -> int:
+    """The width of a strap on `layer` that can take the cuts below and
+    above it along its length."""
+    width = tech.width(layer)
+    for cut in tech.rules.cuts:
+        if cut.above == layer or layer in cut.below:
+            width = max(width, cut.size_nm + 2 * tech.enclosure(layer, cut.name).sides)
+    return tech.snap_up(width)
+
+
+def dimensions(tech: Tech, length: int) -> Dimensions:
+    """The pitches of rows of gates `length` long."""
+    contact = tech.cut("contact").size_nm
+    try:
+        contact_to_gate = tech.rules.mos.contact_to_gate_nm
+        if not contact_to_gate:
+            raise TechError(f"{tech.name} has no contact_to_gate_nm")
+        enclosure = tech.enclosure("diff", "contact")
+        straps_: list[str] = []
+        for layer in tech.conductors:
+            straps_.append(layer)
+            if layer == "m1":
+                break
+        widths = {layer: _strap_width(tech, layer) for layer in straps_}
+        shared = contact + 2 * contact_to_gate
+        for layer in straps_:
+            shared = max(shared, widths[layer] + tech.space(layer) - length)
+        shared = max(shared, tech.space("poly"))
+        # Even, so that contacts centred in shared regions are on the grid.
+        shared = -(-shared // (2 * tech.grid)) * 2 * tech.grid
+        end = tech.snap_up(contact_to_gate + contact + enclosure.sides)
+        return Dimensions(
+            contact=contact,
+            contact_to_gate=contact_to_gate,
+            diff_sides=enclosure.sides,
+            diff_ends=enclosure.ends,
+            straps=tuple(straps_),
+            strap_widths=widths,
+            shared=shared,
+            end=end,
+            gap=-(-tech.space("diff") // (2 * tech.grid)) * 2 * tech.grid,
+        )
+    except TechError as error:
+        raise MosError(str(error)) from error
+
+
+def _contact_column(
+    tech: Tech, x: int, width: int, d: Dimensions, net: str
+) -> list[Shape]:
+    """Contacts in a column centred on x, over diffusion `width` tall."""
+    if width < d.contact + 2 * d.diff_ends:
+        raise MosError(
+            f"fingers {width} nm wide are too narrow for contacts on {tech.name} "
+            f"(at least {d.contact + 2 * d.diff_ends} nm)"
+        )
+    region = Rect(
+        x - d.contact // 2,
+        d.diff_ends,
+        x - d.contact // 2 + d.contact,
+        width - d.diff_ends,
+    )
+    return primitives.cuts(tech, "contact", region, net)
+
+
+def _strap_stack(
+    tech: Tech, contacts: list[Shape], d: Dimensions, net: str, vertical: bool
+) -> tuple[list[Shape], Rect]:
+    """The conductors over a run of contacts, from the first one up to
+    "m1", with the cuts between them. Returns the shapes and the "m1" pad.
+    The strap layers are as wide as `d.strap_widths`."""
+    shapes: list[Shape] = []
+    below = contacts
+    pad = Rect.bounding(c.rect for c in contacts)
+    for index, layer in enumerate(d.straps):
+        # "m1" is extended into a strap or rail, so its pad needn't have the
+        # minimum area itself.
+        last = index == len(d.straps) - 1
+        pad = primitives.enclose(
+            tech, layer, below, horizontal=not vertical, area=not last
+        )
+        width = d.strap_widths[layer]
+        if vertical and pad.width < width:
+            pad = pad.grown((width - pad.width + 1) // 2, 0)
+        if not vertical and pad.height < width:
+            pad = pad.grown(0, (width - pad.height + 1) // 2)
+        shapes.append(Shape(layer, pad, net))
+        if index + 1 < len(d.straps):
+            cut = tech.cut_between(layer, d.straps[index + 1]).name
+            inner = (
+                pad.grown(
+                    -tech.enclosure(layer, cut).sides, -tech.enclosure(layer, cut).ends
+                )
+                if vertical
+                else pad.grown(
+                    -tech.enclosure(layer, cut).ends, -tech.enclosure(layer, cut).sides
+                )
+            )
+            below = primitives.cuts(tech, cut, _at_least_cut(tech, cut, inner), net)
+            shapes.extend(below)
+    return shapes, pad
+
+
+def _at_least_cut(tech: Tech, cut: str, rect: Rect) -> Rect:
+    """`rect`, grown about its centre to hold at least one `cut`."""
+    size = tech.cut(cut).size_nm
+    grow_x = max(0, (size - rect.width + 1) // 2)
+    grow_y = max(0, (size - rect.height + 1) // 2)
+    return rect.grown(grow_x, grow_y)
+
+
+def mos_row(
+    tech: Tech,
+    groups: list[Group],
+    axis: str | None = None,
+    join: bool = False,
+    clearance: int = 0,
+) -> Row:
+    """A row of `groups`, left to right, starting at x = 0.
+
+    If `axis` is given, the row is the left half of a symmetric row whose
+    right half the caller mirrors: `axis` is "shared" if the last region
+    continues across the axis (it is drawn whole, centred on the row's
+    right end), or "gap" if the diffusion ends before it (half the space
+    between diffusion is left after it). With "shared", `join` says that
+    the last group's gate net is its own mirror image, so its head reaches
+    the axis and joins its image's; otherwise the region is long enough to
+    keep the heads apart. With "gap", the straps nearest the axis are at
+    least `clearance` from it, so that their mirror images' tracks can
+    share an index.
+    """
+    if not groups:
+        raise MosError("a row needs transistors")
+    polarity = groups[0].mosfet.polarity
+    if any(g.mosfet.polarity != polarity for g in groups):
+        raise MosError(
+            "a row's transistors must all be NMOS or all PMOS: "
+            + ", ".join(g.device for g in groups)
+        )
+    lengths = {g.length for g in groups}
+    d = dimensions(tech, min(lengths))
+    shapes: list[Shape] = []
+    terminals: list[Terminal] = []
+    fingers: dict[str, int] = {}
+    endcap = tech.extension("poly", "diff")
+    poly_contact = tech.enclosure("poly", "contact")
+    head_contact_top = _head_contact_top(tech, d, {g.width for g in groups})
+    head_bottom = head_contact_top - d.contact - poly_contact.sides
+    # Per group: its gate net, the x of its outer gates' edges, and whether
+    # it shares diffusion with the group before it.
+    heads: list[tuple[str, int, int, bool]] = []
+    x = 0
+    diff_start = 0
+    active: list[Rect] = []
+    for index, group in enumerate(groups):
+        regions = group.regions
+        previous = groups[index - 1] if index else None
+        shares = (
+            previous is not None
+            and previous.regions[-1] == regions[0]
+            and previous.width == group.width
+        )
+        if not shares:
+            if previous is not None:
+                active.append(Rect(diff_start, 0, x, previous.width))
+                x += d.gap
+            diff_start = x
+            # The left end region.
+            column = x + d.diff_sides + d.contact // 2
+            _sd(tech, shapes, terminals, d, column, group.width, regions[0])
+            x += d.end
+        group_x0 = x
+        for finger in range(group.fingers):
+            gx = x
+            shapes.append(
+                Shape(
+                    "poly",
+                    Rect(gx, head_bottom, gx + group.length, group.width + endcap),
+                    group.mosfet.g,
+                )
+            )
+            shapes.append(Shape("diff", Rect(gx, 0, gx + group.length, group.width)))
+            x += group.length
+            net = regions[finger + 1]
+            last = finger == group.fingers - 1
+            following = groups[index + 1] if index + 1 < len(groups) else None
+            shared_next = (
+                last
+                and following is not None
+                and following.regions[0] == net
+                and following.width == group.width
+            )
+            if not last or shared_next:
+                spacing = d.shared
+                if shared_next and following is not None:
+                    spacing = _head_spacing(tech, d, group, following, spacing)
+                column = x + spacing // 2
+                _sd(tech, shapes, terminals, d, column, group.width, net)
+                x += spacing
+            elif axis == "shared" and following is None:
+                # Continues across the axis: the region is centred on the
+                # row's right end, and drawn whole.
+                axis_region = d.shared
+                if not join:
+                    axis_region = _head_spacing(tech, d, group, None, d.shared)
+                column = x + axis_region // 2
+                _sd(tech, shapes, terminals, d, column, group.width, net)
+                x += axis_region // 2
+            else:
+                column = x + d.end - d.diff_sides - d.contact // 2
+                _sd(tech, shapes, terminals, d, column, group.width, net)
+                x += d.end
+        heads.append((group.mosfet.g, group_x0, group_x0 + _span(group, d), shares))
+        fingers[group.device] = fingers.get(group.device, 0) + group.fingers
+    width_last = groups[-1].width
+    if axis == "shared":
+        active.append(Rect(diff_start, 0, 2 * x - (heads[-1][2]), width_last))
+    else:
+        active.append(Rect(diff_start, 0, x, width_last))
+        if axis == "gap":
+            strap = d.diff_sides + d.contact // 2
+            x += max(d.gap // 2, tech.snap_up(clearance - strap))
+    # Shared regions' diffusion between gates.
+    for rect in _regions_diff(active, shapes):
+        shapes.append(rect)
+    # The heads: one per run of neighbouring groups on the same gate net.
+    merged: list[tuple[str, int, int]] = []
+    for net, x0, x1, shares in heads:
+        if merged and shares and merged[-1][0] == net:
+            merged[-1] = (net, merged[-1][1], x1)
+        else:
+            merged.append((net, x0, x1))
+    if axis == "shared" and join:
+        # One head across the axis, joining the mirror image's: drawn whole
+        # and symmetric about the axis, so that the mirror image draws the
+        # same shapes.
+        net, x0, _ = merged[-1]
+        merged[-1] = (net, x0, 2 * x - x0)
+    bottom = head_bottom
+    head_contacts: list[Rect] = []
+    for net, x0, x1 in merged:
+        head_shapes, pad = _head(tech, d, net, x0, x1, head_contact_top)
+        shapes.extend(head_shapes)
+        head_contacts += [s.rect for s in head_shapes if s.layer == "contact"]
+        bottom = min(bottom, min(s.rect.y0 for s in head_shapes))
+        centre = tech.snap_down((x0 + x1) // 2)
+        width = d.strap_widths["m1"]
+        strap = Rect(centre - width // 2, bottom, centre - width // 2 + width, pad.y1)
+        terminals.append(Terminal(net, "gate", strap))
+    if tech.has("npc"):
+        # One cut over all the contacts on poly, which would otherwise be
+        # too close together; in half a symmetric row, reaching the axis
+        # if it would be too close to its mirror image (npc.2).
+        enclosure = tech.enclosure("npc", "contact").sides
+        npc = Rect.bounding(head_contacts).grown(enclosure)
+        if axis is not None and 2 * (x - npc.x1) < tech.space("npc"):
+            npc = Rect(npc.x0, npc.y0, max(npc.x1, x), npc.y1)
+        shapes.append(Shape("npc", npc))
+    # S/D straps start at their contacts; they reach the top later.
+    top = max(g.width for g in groups) + endcap
+    terminals = [
+        Terminal(t.net, t.side, Rect(t.strap.x0, t.strap.y0, t.strap.x1, top))
+        if t.side == "sd"
+        else Terminal(t.net, t.side, Rect(t.strap.x0, bottom, t.strap.x1, t.strap.y1))
+        for t in terminals
+    ]
+    return Row(
+        shapes=shapes,
+        terminals=terminals,
+        bottom=bottom,
+        top=top,
+        active=Rect.bounding(active),
+        kind="nmos" if polarity == circuit_pb2.NMOS else "pmos",
+        fingers=fingers,
+        end=x,
+    )
+
+
+def _head_contact_top(tech: Tech, d: Dimensions, widths: set[int]) -> int:
+    """The top of the heads' contacts, below the diffusion: far enough from
+    it for the rules between poly contacts and diffusion, and from the
+    lowest contacts and straps of source and drain regions `widths` tall,
+    which a head reaches under where it spans several gates. Narrow fingers
+    have them close to the diffusion's edge (on GF180MCU, fingers 0.36 um
+    wide put a head's contacts 0.24 um from theirs; CO.2a needs 0.25)."""
+    poly_contact = tech.enclosure("poly", "contact")
+    below = max(
+        tech.rules.mos.poly_contact_to_diff_nm,
+        tech.space("poly", "diff") + poly_contact.sides,
+    )
+    # The head's shapes with its contacts' top at y = 0, and the lowest
+    # source or drain shapes, by layer.
+    head, _ = _head(tech, d, "", 0, 1, 0)
+    tops: dict[str, int] = {}
+    for shape in head:
+        tops[shape.layer] = max(tops.get(shape.layer, shape.rect.y1), shape.rect.y1)
+    spaces = {layer: tech.space(layer) for layer in d.straps}
+    spaces["contact"] = tech.cut("contact").space_nm
+    for width in widths:
+        contacts = _contact_column(tech, 0, width, d, "")
+        straps, _ = _strap_stack(tech, contacts, d, "", vertical=True)
+        bottoms: dict[str, int] = {}
+        for shape in contacts + straps:
+            y = shape.rect.y0
+            bottoms[shape.layer] = min(bottoms.get(shape.layer, y), y)
+        for layer, space in spaces.items():
+            below = max(below, tops[layer] + space - bottoms[layer])
+    return -tech.snap_up(below)
+
+
+def _span(group: Group, d: Dimensions) -> int:
+    """The length of a group's gates and the regions between them."""
+    return group.fingers * group.length + (group.fingers - 1) * d.shared
+
+
+def _head_spacing(
+    tech: Tech, d: Dimensions, a: Group, b: Group | None, spacing: int
+) -> int:
+    """The length of the region shared by groups `a` and `b`: enough for
+    their heads to be apart, if they are on different gate nets. Without
+    `b`, `a` and its own mirror image."""
+    if b is not None and a.mosfet.g == b.mosfet.g:
+        return spacing
+    other = _overhang(tech, d, a if b is None else b)
+    need = tech.space("poly") + _overhang(tech, d, a) + other
+    need = -(-need // (2 * tech.grid)) * 2 * tech.grid
+    return max(spacing, need)
+
+
+def _overhang(tech: Tech, d: Dimensions, group: Group) -> int:
+    """How far a group's head reaches past its outer gates."""
+    enclosure = tech.enclosure("poly", "contact")
+    head = d.contact + 2 * enclosure.ends
+    return max(0, tech.snap_up((head - _span(group, d) + 1) // 2))
+
+
+def _sd(
+    tech: Tech,
+    shapes: list[Shape],
+    terminals: list[Terminal],
+    d: Dimensions,
+    column: int,
+    width: int,
+    net: str,
+) -> None:
+    """A source or drain region's contacts and strap, centred on `column`."""
+    contacts = _contact_column(tech, column, width, d, net)
+    shapes.extend(contacts)
+    stack, pad = _strap_stack(tech, contacts, d, net, vertical=True)
+    shapes.extend(stack)
+    terminals.append(Terminal(net, "sd", pad))
+
+
+def _regions_diff(active: list[Rect], shapes: list[Shape]) -> list[Shape]:
+    """The diffusion of source and drain regions: each diffusion rectangle
+    minus the gates' channels, with the net of the contacts in it."""
+    channels = [s.rect for s in shapes if s.layer == "diff"]
+    contacts = [s for s in shapes if s.layer == "contact"]
+    out: list[Shape] = []
+    for rect in active:
+        cuts = sorted(c for c in channels if c.x0 >= rect.x0 and c.x1 <= rect.x1)
+        x = rect.x0
+        for channel in cuts + [Rect(rect.x1, rect.y0, rect.x1 + 1, rect.y1)]:
+            if channel.x0 > x:
+                region = Rect(x, rect.y0, channel.x0, rect.y1)
+                nets = {c.net for c in contacts if region.overlaps(c.rect)}
+                if len(nets) != 1:
+                    raise MosError(f"diffusion region {region} has nets {nets}")
+                out.append(Shape("diff", region, nets.pop()))
+            x = channel.x1
+    return out
+
+
+def _head(
+    tech: Tech, d: Dimensions, net: str, x0: int, x1: int, contact_top: int
+) -> tuple[list[Shape], Rect]:
+    """A poly head joining gates from x0 to x1 below the diffusion, with
+    contacts and the conductors up to an "m1" pad. Returns the shapes and
+    the pad."""
+    enclosure = tech.enclosure("poly", "contact")
+    contact = d.contact
+    centre = tech.snap_down((x0 + x1) // 2)
+    length = max(x1 - x0 - 2 * enclosure.ends, contact)
+    region = Rect(
+        centre - length // 2,
+        contact_top - contact,
+        centre - length // 2 + length,
+        contact_top,
+    )
+    contacts = primitives.cuts(tech, "contact", region, net)
+    box = Rect.bounding(c.rect for c in contacts)
+    head = Rect(
+        min(x0, box.x0 - enclosure.ends),
+        box.y0 - enclosure.sides,
+        max(x1, box.x1 + enclosure.ends),
+        box.y1 + enclosure.sides,
+    )
+    shapes = [Shape("poly", head, net), *contacts]
+    stack, pad = _strap_stack(tech, contacts, d, net, vertical=False)
+    shapes.extend(stack)
+    return shapes, pad
+
+
+def tap_row(tech: Tech, kind: str, net: str, x0: int, x1: int) -> Row:
+    """A tap from x0 to x1, from y = 0, with contacts along it and a rail
+    on the conductors up to "m1"."""
+    contact = tech.cut("contact").size_nm
+    enclosure = tech.enclosure("tap", "contact")
+    height = tech.snap_up(max(tech.width("tap"), contact + 2 * enclosure.sides))
+    tap = Rect(x0, 0, x1, height)
+    inner = Rect(x0 + enclosure.ends, 0, x1 - enclosure.ends, height)
+    region = Rect(
+        inner.x0, (height - contact) // 2, inner.x1, (height - contact) // 2 + contact
+    )
+    region = Rect(
+        tech.snap_down(region.x0),
+        tech.snap_down(region.y0),
+        tech.snap_down(region.x1),
+        tech.snap_down(region.y0) + contact,
+    )
+    contacts = primitives.cuts(tech, "contact", region, net)
+    d = dimensions(tech, tech.width("poly"))
+    stack, rail = _strap_stack(tech, contacts, d, net, vertical=False)
+    shapes = [Shape("tap", tap, net), *contacts, *stack]
+    # Rails on every strap layer from end to end of the tap. The "m1" rail
+    # is tall enough to hold a via's pad either way round, so that columns
+    # can join it anywhere.
+    via1 = tech.cut_between("m1", tech.conductors[tech.conductors.index("m1") + 1])
+    pad = via1.size_nm + 2 * tech.enclosure("m1", via1.name).ends
+    shapes = [
+        Shape(
+            s.layer,
+            Rect(min(s.rect.x0, x0), s.rect.y0, max(s.rect.x1, x1), s.rect.y1),
+            net,
+        )
+        if s.layer in d.straps
+        else s
+        for s in shapes
+    ]
+    rail = Rect(min(rail.x0, x0), rail.y0, max(rail.x1, x1), rail.y1)
+    if rail.height < pad:
+        grow = tech.snap_up((pad - rail.height + 1) // 2)
+        rail = rail.grown(0, grow)
+        shapes = [s for s in shapes if s.layer != "m1"] + [Shape("m1", rail, net)]
+    bottom = min(s.rect.y0 for s in shapes)
+    top = max(s.rect.y1 for s in shapes)
+    return Row(
+        shapes=shapes,
+        terminals=[],
+        bottom=bottom,
+        top=top,
+        active=tap,
+        kind=kind,
+        net=net,
+        rail=rail,
+    )
