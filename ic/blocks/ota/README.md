@@ -7,7 +7,9 @@ NMOS tail (M5) that mirrors the bias current fed into `ibias` through the
 diode-connected M6, `tail_ratio` times. `out` rises when `inp` rises above
 `inn`.
 
-* `ota.py`: the schematic.
+* `ota.py`: the schematic. The load's diode is on one side, so the OTA
+  isn't symmetric, but the input pair and the load are matched pairs,
+  which the layout mirrors to match them.
 * `ota_bench.py`: the OTA as a unity-gain follower, closed at DC through a
   large inductor and open for AC through a large capacitor: its offset and
   supply current (operating point) and its open-loop gain, unity-gain
@@ -47,6 +49,21 @@ image: the load's transistors are still mirror images, but the rows route
 `out`'s, a pin over the whole height, at 8.12 µm. The layout is 28.0 ×
 11.9 µm on sky130A and 31.5 × 13.7 µm on gf180mcuD, and passes DRC and
 LVS on both.
+
+The schematic's matched pairs give the nets mirror images where they can:
+`inp` and `inn` are each other's, and the tail, the bias and the supplies
+their own; but `x`, which they map to both `x` and `out`, has none, and
+neither has `out`. The symmetry test (`:ota_<pdk>_symmetry`) compares 70
+of their parasitics: the inputs' capacitances to the tail, the bias and the
+supplies, and the resistances from the gates to the pins, from the pair's
+sources to the tail transistor's drain, and between the sources of the
+pair's and the load's fingers. The resistances all match, but `out`'s
+column, beside `inn`'s, gives `inn` less capacitance to vss than `inp`
+(3.23 against 3.47 fF on gf180mcuD, 3.54 against 3.81 fF on sky130A) and
+to vdd (0.13 against 0.19 fF, 0.21 against 0.27 fF), so
+`known_asymmetries` in `BUILD.bazel` records it, and the test is manual
+until the rows place `out`'s column where the two inputs' columns have the
+same around them.
 
 The layout adds little offset: without mismatch, the follower's offset of
 the extracted netlist differs from the schematic's by 3.1 to 6.2 µV over

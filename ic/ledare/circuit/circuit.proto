@@ -282,6 +282,7 @@ message Constraint {
   oneof kind {
     MatchGroup match = 1;
     SymmetryPair symmetry = 2;
+    MatchedPair matched = 3;
   }
 }
 
@@ -295,6 +296,16 @@ message MatchGroup {
 // ic/ledare/circuit/symmetry.py), whose layout must give their nets the same
 // parasitics.
 message SymmetryPair {
+  string a = 1;
+  string b = 2;
+}
+
+// Two devices or instances that a layout draws as each other's mirror image
+// to match them, in a circuit that isn't symmetric about them, such as the
+// current-mirror load of a five-transistor OTA, whose diode is on one side
+// (see ic/ledare/circuit/symmetry.py). Their layout must give the nets that
+// they give a mirror image the same parasitics as it.
+message MatchedPair {
   string a = 1;
   string b = 2;
 }

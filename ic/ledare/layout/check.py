@@ -11,7 +11,8 @@ both (`--klayout` is //tools/klayout:strmrun). `lvs` reads the report of LVS, wh
 runs as a build action (ic/ledare/layout/lvs.py), so that the post-layout spec
 test can read the same report. `symmetry` compares the parasitics of the
 extracted netlist's nets with those of their mirror images, by the
-schematic's symmetric pairs (`--circuit`, a binary Package; see mirror.py).
+schematic's symmetric and matched pairs (`--circuit`, a binary Package; see
+mirror.py).
 Each writes its report (a DrcReport, LvsReport or SymmetryReport textproto) to
 Bazel's undeclared outputs, with Magic's DRC files or netgen's LVS report,
 and fails if the layout doesn't pass.
@@ -150,6 +151,7 @@ def symmetry_report(
     if report.symmetric:
         comparison = mirror.compare(spice, schematic, eda.extracted_cells(pdk))
         report.compared = comparison.compared
+        report.unmirrored.extend(comparison.unmirrored)
         for mismatch in comparison.mismatches:
             report.mismatches.add(
                 quantity=mismatch.quantity,
@@ -159,6 +161,28 @@ def symmetry_report(
                 unit=mismatch.unit,
             )
     return report
+
+
+def symmetry_summary(report: verification_pb2.SymmetryReport) -> str:
+    """What `report` says, for people: how many parasitics differ from
+    their mirror images', which, and the nets that weren't compared."""
+    if not report.symmetric:
+        return f"{report.cell} has no symmetric or matched pairs, so nothing to compare"
+    lines = [
+        f"Symmetry of {report.cell} on {report.pdk}: {len(report.mismatches)} of "
+        f"{report.compared} parasitics differ from their mirror images'"
+    ]
+    if report.unmirrored:
+        lines.append(
+            "Not compared as mirror images by the matched pairs, which give them "
+            "none: " + ", ".join(report.unmirrored)
+        )
+    lines += [
+        f"  {m.quantity}: {m.value:.4g} {m.unit}, but {m.mirror}: "
+        f"{m.mirror_value:.4g} {m.unit}"
+        for m in report.mismatches
+    ]
+    return "\n".join(lines)
 
 
 def check_drc(args: argparse.Namespace, outputs: Path) -> bool:
@@ -206,18 +230,7 @@ def check_symmetry(args: argparse.Namespace, outputs: Path) -> bool:
         circuit_pb2.Package.FromString(_runfile(args.circuit).read_bytes()),
     )
     _write(report, outputs / "symmetry_report.textproto")
-    if not report.symmetric:
-        print(f"{report.cell} has no symmetric pairs, so nothing to compare")
-        return True
-    print(
-        f"Symmetry of {report.cell} on {pdk.name}: {len(report.mismatches)} of "
-        f"{report.compared} parasitics differ from their mirror images'"
-    )
-    for m in report.mismatches:
-        print(
-            f"  {m.quantity}: {m.value:.4g} {m.unit}, but {m.mirror}: "
-            f"{m.mirror_value:.4g} {m.unit}"
-        )
+    print(symmetry_summary(report))
     return not report.mismatches
 
 

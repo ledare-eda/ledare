@@ -4,8 +4,12 @@ A schematic declares which of its parts are each other's mirror image
 (`Netlist.symmetric`), which maps each net to its mirror image (see
 ic/ledare/circuit/symmetry.py). A symmetric circuit only behaves
 symmetrically if its layout is symmetric too: in the StrongARM, 1.7 fF more
-on one internal node than on the other gave a 19 mV offset. `compare` checks
-the extracted netlist through that map:
+on one internal node than on the other gave a 19 mV offset. A circuit that
+isn't symmetric may declare matched pairs instead (`Netlist.matched`), which
+its layout mirrors to match them, as a five-transistor OTA's input pair and
+load; they map the nets that have a mirror image when they are pairs
+(`symmetry.partial`): the OTA's inputs, but not its load's drains. `compare`
+checks the extracted netlist through that map:
 
 * each net's capacitance to every other net (and to the substrate) must be
   that of its mirror image to the other's mirror image;
@@ -20,7 +24,13 @@ the extracted netlist through that map:
 A pin is compared only on nets whose mirror image is another net: a pin of a
 net on the axis, such as the clock, is on one side, where a parent block
 connects it. The bulk terminals of MOSFETs are left out of resistances: no
-current flows through them.
+current flows through them. Nets that the matched pairs give no mirror image
+are listed, and left out, both their resistances and their capacitances;
+but where a module has symmetric pairs too, those pairs are a symmetry by
+themselves, with the matched parts their own mirror images, and such nets
+are compared through it: the tail of a symmetric differential pair, fed by
+a current mirror that the layout mirrors to match it, whose diode is on one
+side.
 
 Magic's extraction of a symmetric layout is not exactly symmetric, so values
 may differ by the tolerances below. In the StrongARM's first layout,
@@ -34,7 +44,7 @@ tie ring made the StrongARM's outputs differ.
 from __future__ import annotations
 
 from collections import defaultdict
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass
 
 import numpy as np
@@ -61,23 +71,41 @@ class Mismatch:
 
 @dataclass(frozen=True)
 class Comparison:
-    """How many parasitics were compared with their mirror images', and
-    those that differ."""
+    """How many parasitics were compared with their mirror images', those
+    that differ, and the nets that the matched pairs give no mirror image,
+    which weren't compared through them."""
 
     compared: int
     mismatches: list[Mismatch]
+    unmirrored: list[str]
 
 
-def flat_mirror(package: circuit_pb2.Package) -> tuple[dict[str, str], dict[str, str]]:
+@dataclass(frozen=True)
+class FlatMirror:
+    """The mirror images of the nets and devices of a flat netlist, by
+    their flat names (see `names.inside`), and the nets that have none."""
+
+    nets: dict[str, str]
+    devices: dict[str, str]
+    unmirrored: frozenset[str]
+
+
+def flat_mirror(package: circuit_pb2.Package, matched: bool = True) -> FlatMirror:
     """The mirror image of each net and each device of the flat netlist of
-    `package`'s top module, by their flat names (see `names.inside`).
+    `package`'s top module. If `matched`, its matched pairs are pairs too,
+    so some of its nets may have none (see `symmetry.partial`); otherwise
+    the matched parts are their own mirror images, as in the symmetry of its
+    symmetric pairs.
 
     Inside an instance that is its own mirror image, nets and devices map by
-    its module's symmetry; inside one of a pair, to the same in the other.
+    its module's symmetry, of its symmetric pairs: the parent maps the
+    instance's ports by it, and the block's own test checks its matched
+    pairs. Inside one of a pair, they map to the same in the other.
     """
     modules = {module.name: module for module in package.modules}
     nets: dict[str, str] = {}
     devices: dict[str, str] = {}
+    unmirrored: set[str] = set()
 
     def walk(
         name: str,
@@ -86,11 +114,20 @@ def flat_mirror(package: circuit_pb2.Package) -> tuple[dict[str, str], dict[str,
         own: bool,
     ) -> None:
         module = modules[name]
-        local_nets = symmetry.mirror(modules, name) if own else {}
-        local_parts = symmetry.pairs(module) if own else {}
-        ports = {port.name for port in module.ports} if name != package.top else set()
+        top = name == package.top
+        local_nets: Mapping[str, str] = {}
+        local_parts: Mapping[str, str] = {}
+        if top and matched:
+            local_nets = symmetry.partial(modules, name)
+            local_parts = symmetry.pairs(module) | symmetry.matched(module)
+        elif own:
+            local_nets = symmetry.mirror(modules, name)
+            local_parts = symmetry.pairs(module)
+        ports = {port.name for port in module.ports} if not top else set()
         for net in module.netlist.nets:
-            if net not in ports:
+            if top and net not in local_nets:
+                unmirrored.add(net)
+            elif net not in ports:
                 nets[path(net)] = mirror_path(local_nets.get(net, net))
         for device in module.netlist.devices:
             devices[path(device.name)] = mirror_path(
@@ -106,7 +143,7 @@ def flat_mirror(package: circuit_pb2.Package) -> tuple[dict[str, str], dict[str,
             )
 
     walk(package.top, lambda n: n, lambda n: n, True)
-    return nets, devices
+    return FlatMirror(nets, devices, frozenset(unmirrored))
 
 
 class MirrorError(ValueError):
@@ -208,10 +245,23 @@ def compare(
     spice: str, package: circuit_pb2.Package, cells: Mapping[str, str] | None = None
 ) -> Comparison:
     """Compares the parasitics of the extracted netlist `spice` of
-    `package`'s top module with those of their mirror images. `cells` maps
-    the cells Magic extracts devices as to the schematic's, as for
-    `names.check`."""
-    nets, devices = flat_mirror(package)
+    `package`'s top module with those of their mirror images, where they
+    have one. `cells` maps the cells Magic extracts devices as to the
+    schematic's, as for `names.check`."""
+    flat = flat_mirror(package)
+    symmetric = (
+        flat_mirror(package, matched=False)
+        if flat.unmirrored and symmetry.pairs(_top(package))
+        else None
+    )
+
+    def through(nets: Collection[str]) -> FlatMirror | None:
+        """The mirror images through which a parasitic of `nets` is
+        compared: those of the symmetric and the matched pairs, unless they
+        give one of the nets none, and then the symmetric pairs' symmetry,
+        if there are symmetric pairs; None if there is none."""
+        return symmetric if any(net in flat.unmirrored for net in nets) else flat
+
     known = names.flat_nets(package)
     mismatches: list[Mismatch] = []
     compared = 0
@@ -230,16 +280,16 @@ def compare(
         if abs(value - other) > absolute + relative * max(value, other):
             mismatches.append(Mismatch(quantity, mirror, value, other, unit))
 
-    def mirror_net(net: str) -> str:
-        return nets.get(net, net)
-
     def capacitance(pair: frozenset[str]) -> str:
         return "capacitance between " + " and ".join(sorted(pair))
 
     capacitances = _capacitances(spice, known)
     done: set[frozenset[str]] = set()
     for pair in sorted(capacitances, key=sorted):
-        image = frozenset(mirror_net(net) for net in pair)
+        mirrored = through(pair)
+        if mirrored is None:
+            continue
+        image = frozenset(mirrored.nets.get(net, net) for net in pair)
         if image == pair or pair in done:
             continue
         done.add(image)
@@ -261,8 +311,11 @@ def compare(
     groups: dict[tuple[str, tuple[str, str], tuple[str, str]], list[float]] = {}
     described: dict[tuple[str, tuple[str, str], tuple[str, str]], str] = {}
     for net, on_net in terminals.items():
+        mirrored = through([net])
+        if mirrored is None:
+            continue
         points = list(on_net)
-        if net in ports and mirror_net(net) != net:
+        if net in ports and mirrored.nets.get(net, net) != net:
             points.append((("pin", ""), net))
         if len(points) < 2:
             continue
@@ -278,9 +331,13 @@ def compare(
                     f"resistance on {net} between {_terminal(a)} and {_terminal(b)}",
                 )
 
-    def mirror_terminal(terminal: tuple[str, str]) -> tuple[str, str]:
+    def mirror_terminal(
+        terminal: tuple[str, str], mirrored: FlatMirror
+    ) -> tuple[str, str]:
         group, label = terminal
-        images = sorted(devices.get(device, device) for device in group.split("+"))
+        images = sorted(
+            mirrored.devices.get(device, device) for device in group.split("+")
+        )
         return ("+".join(images), label)
 
     def describe_terminals(key: tuple[str, tuple[str, str], tuple[str, str]]) -> str:
@@ -292,8 +349,10 @@ def compare(
     compared_groups: set[tuple[str, tuple[str, str], tuple[str, str]]] = set()
     for key in sorted(groups):
         net, a, b = key
-        ma, mb = sorted((mirror_terminal(a), mirror_terminal(b)))
-        image = (mirror_net(net), ma, mb)
+        mirrored = through([net])
+        assert mirrored is not None, "only such nets have groups"
+        ma, mb = sorted((mirror_terminal(a, mirrored), mirror_terminal(b, mirrored)))
+        image = (mirrored.nets.get(net, net), ma, mb)
         if image == key or key in compared_groups:
             continue
         compared_groups.add(image)
@@ -319,7 +378,7 @@ def compare(
                 "ohm",
                 RESISTANCE_TOLERANCE,
             )
-    return Comparison(compared, mismatches)
+    return Comparison(compared, mismatches, sorted(flat.unmirrored))
 
 
 def _end(terminal: tuple[str, str]) -> tuple[str, str]:
@@ -337,7 +396,9 @@ def _top(package: circuit_pb2.Package) -> circuit_pb2.Module:
 
 
 def symmetric(package: circuit_pb2.Package) -> bool:
-    """Whether `package`'s top module has symmetric pairs. (A block inside it
-    with pairs of its own is checked by its own test: a module without pairs
-    needn't use it symmetrically.)"""
-    return bool(symmetry.pairs(_top(package)))
+    """Whether `package`'s top module has symmetric or matched pairs, whose
+    mirror images to compare. (A block inside it with pairs of its own is
+    checked by its own test: a module without pairs needn't use it
+    symmetrically.)"""
+    top = _top(package)
+    return bool(symmetry.pairs(top) or symmetry.matched(top))

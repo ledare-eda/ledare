@@ -202,8 +202,11 @@ labels every net with its schematic name, so the extracted netlist names
 nets as the schematic does, and a bench can probe an internal net before and
 after layout alike. A block whose schematic declares symmetric pairs (the two
 sides of a comparator) also gets a test that the layout gives the mirror
-images of nets the same parasitics. To look at a layout, each block has a
-target per PDK that renders it as an image (`:<block>_<pdk>_render`; see
+images of nets the same parasitics, and so does one whose schematic isn't
+symmetric, but declares matched pairs that its layout mirrors (an OTA's
+input pair and current-mirror load), for the nets that they give a mirror
+image. To look at a layout, each block has a target per PDK that renders it
+as an image (`:<block>_<pdk>_render`; see
 [writing_a_block.md](writing_a_block.md#looking-at-a-layout)). A datasheet
 shows the spec's results before and after layout:
 

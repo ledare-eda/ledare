@@ -97,9 +97,9 @@ class Layout:
         picture's syntax). Every port on the rows' transistors and taps gets
         a pin. Returns the rows' bounding box. A cell has one picture.
 
-        A picture with an axis mirrors the schematic's symmetric pairs, so
-        that the parasitics checked as mirror images are of transistors
-        drawn as mirror images (see `_check_pairs`).
+        A picture with an axis mirrors the schematic's symmetric and matched
+        pairs, so that the parasitics checked as mirror images are of
+        transistors drawn as mirror images (see `_check_pairs`).
         """
         if self._descriptions:
             raise LayoutError(
@@ -134,99 +134,129 @@ class Layout:
 
     def _check_pairs(self, lines: Sequence[rows_lib.Line]) -> None:
         """Checks that a picture with an axis mirrors each of the schematic's
-        symmetric pairs that it draws, and puts on the axis no device that
-        is in one. It may mirror other transistors only if that isn't a
-        symmetry of the circuit, as for a current mirror's, whose diode is
-        on one side: the schematic can't declare them, and the layout
-        mirrors them only to match them. Otherwise the schematic must
-        declare them, and the pairs of other parts that the symmetry needs,
-        so that their parasitics are checked."""
+        symmetric and matched pairs that it draws, and puts on the axis no
+        device that is in one; and that the schematic declares each pair of
+        transistors that it mirrors, so that their parasitics are checked as
+        far as the circuit allows. Pairs that are a symmetry of the circuit,
+        with the pairs of other parts that it needs, must be symmetric pairs;
+        others, such as a current mirror's, whose diode is on one side, and
+        which the layout mirrors only to match them, matched pairs."""
         pictured = rows_lib.images(lines)
         if not pictured:
             return
         module = self.schematic.module
         declared = symmetry.pairs(module)
+        matched = symmetry.matched(module)
+        kinds = ((declared, "pairs"), (matched, "matches"))
         problems: list[str] = []
         for device, (image, number) in sorted(pictured.items()):
-            paired = declared.get(device)
-            if paired is None or paired == image:
-                continue
-            where = "on the axis" if image == device else f"mirrored to {image}"
-            problems.append(
-                f"line {number}: {device} is {where}, but the schematic pairs it "
-                f"with {paired}"
-            )
+            for pairs, verb in kinds:
+                paired = pairs.get(device)
+                if paired is None or paired == image:
+                    continue
+                where = "on the axis" if image == device else f"mirrored to {image}"
+                problems.append(
+                    f"line {number}: {device} is {where}, but the schematic {verb} "
+                    f"it with {paired}"
+                )
         drawn: dict[str, int] = {}
         for line in lines:
             for name in line.left + (line.right or ()):
                 drawn.setdefault(name, line.number)
         for device, number in sorted(drawn.items()):
-            if device in declared and device not in pictured:
-                problems.append(
-                    f"line {number}: the schematic pairs {device} with "
-                    f"{declared[device]}, but {device} is in no row with an axis"
-                )
-        undeclared = sorted(
+            for pairs, verb in kinds:
+                if device in pairs and device not in pictured:
+                    problems.append(
+                        f"line {number}: the schematic {verb} {device} with "
+                        f"{pairs[device]}, but {device} is in no row with an axis"
+                    )
+        if problems:
+            raise rows_lib.RowsError("; ".join(problems))
+        # Each pair that the picture mirrors but the schematic doesn't
+        # declare symmetric, matched or not, is tried in turn: the first
+        # symmetry found is to be declared, and the pairs in none matched.
+        symmetric: tuple[list[tuple[str, str]], list[tuple[str, str]]] | None = None
+        unmatched: list[tuple[str, str]] = []
+        for pair in sorted(
             (device, image)
             for device, (image, _) in pictured.items()
             if device < image and device not in declared
-        )
-        if not problems and undeclared:
-            found = self._undeclared_symmetry(declared, pictured, drawn, undeclared)
-            if found is not None:
-                mirrored, others = found
-                names = ", ".join(f"({a}, {b})" for a, b in mirrored)
-                rest = ", ".join(f"({a}, {b})" for a, b in others)
-                problems.append(
-                    f"the picture mirrors {names}, which "
-                    + (f"with {rest} " if others else "")
-                    + "is a symmetry of the circuit: declare them as symmetric "
-                    "pairs in the schematic, so that their parasitics are "
-                    "checked to match"
-                )
+        ):
+            if symmetric is not None and pair in symmetric[0]:
+                continue
+            found = self._undeclared_symmetry(pair, declared, matched, pictured, drawn)
+            if found is None:
+                if pair[0] not in matched:
+                    unmatched.append(pair)
+            elif symmetric is None:
+                symmetric = found
+        if symmetric is not None:
+            mirrored, others = symmetric
+            names = ", ".join(f"({a}, {b})" for a, b in mirrored)
+            rest = ", ".join(f"({a}, {b})" for a, b in others)
+            instead = any(a in matched for a, _ in mirrored + others)
+            problems.append(
+                f"the picture mirrors {names}, which "
+                + (f"with {rest} " if others else "")
+                + "is a symmetry of the circuit: declare them as symmetric "
+                + "pairs in the schematic"
+                + (", not as matched ones" if instead else "")
+                + ", so that their parasitics are checked to match"
+            )
+        if unmatched:
+            names = ", ".join(f"({a}, {b})" for a, b in unmatched)
+            problems.append(
+                f"the picture mirrors {names}, which the schematic neither pairs "
+                "nor matches, and which are no symmetry of the circuit: declare "
+                "them as matched pairs (`matched=` in `@schematic`), so that the "
+                "parasitics of the nets that they give a mirror image are "
+                "checked to match"
+            )
         if problems:
             raise rows_lib.RowsError("; ".join(problems))
 
     def _undeclared_symmetry(
         self,
+        pair: tuple[str, str],
         declared: Mapping[str, str],
+        matched: Mapping[str, str],
         pictured: Mapping[str, tuple[str, int]],
         drawn: Collection[str],
-        undeclared: Sequence[tuple[str, str]],
     ) -> tuple[list[tuple[str, str]], list[tuple[str, str]]] | None:
-        """The undeclared pairs that a picture mirrors which, with the
-        declared pairs and those of the parts drawn elsewhere that they need
-        (resistors or blocks, say), are a symmetry of the circuit, and those
-        other pairs; None if there is no such symmetry.
+        """The pairs that a picture mirrors, `pair` among them, which with
+        the declared symmetric pairs and those of the parts drawn elsewhere
+        that they need (resistors or blocks, say) are a symmetry of the
+        circuit, but which the schematic doesn't declare symmetric, and
+        those other pairs; None if there is no such symmetry.
 
-        Each undeclared pair is tried in turn; the picture's other pairs may
-        be pairs or their own mirror images, as a current mirror's, which
-        the picture mirrors only to match it. Every other device that the
-        picture draws is its own mirror image: those on the axis, and those
-        in rows without one."""
+        The picture's other pairs may be pairs or their own mirror images,
+        as a current mirror's, which the picture mirrors only to match it,
+        and so may matched pairs drawn elsewhere. Every other device that
+        the picture draws is its own mirror image: those on the axis, and
+        those in rows without one."""
         modules = {m.name: m for m in self.schematic.package.modules}
         name = self.schematic.module.name
-        for a, b in undeclared:
-            choices: dict[str, list[str]] = {d: [d] for d in drawn}
-            for device, (image, _) in pictured.items():
-                choices[device] = [image, device] if image != device else [device]
-            choices |= {d: [image] for d, image in declared.items()}
-            choices |= {a: [b], b: [a]}
-            found = symmetry.complete(modules, name, choices)
-            if found is None:
-                continue
-            mirrored = sorted(
-                (d, image)
-                for d, image in found.items()
-                if d < image and d in pictured and d not in declared
-            )
-            others = sorted(
-                (d, image)
-                for d, image in found.items()
-                if d < image and d not in drawn and d not in declared
-            )
-            return mirrored, others
-        return None
+        choices: dict[str, list[str]] = {d: [d] for d in drawn}
+        choices |= {d: [other, d] for d, other in matched.items()}
+        for device, (image, _) in pictured.items():
+            choices[device] = [image, device] if image != device else [device]
+        choices |= {d: [image] for d, image in declared.items()}
+        a, b = pair
+        choices |= {a: [b], b: [a]}
+        found = symmetry.complete(modules, name, choices)
+        if found is None:
+            return None
+        mirrored = sorted(
+            (d, image)
+            for d, image in found.items()
+            if d < image and d in pictured and d not in declared
+        )
+        others = sorted(
+            (d, image)
+            for d, image in found.items()
+            if d < image and d not in drawn and d not in declared
+        )
+        return mirrored, others
 
     def describe(self) -> str:
         """What has been drawn, for people: the rows, their tracks and

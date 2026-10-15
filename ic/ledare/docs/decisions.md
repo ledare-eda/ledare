@@ -182,17 +182,21 @@ circuit, which the schematic can check before there is a layout).
 
 **A picture's axis mirrors the schematic's pairs.** The pairs and the `|` of
 a rows picture say the same thing twice, so `Layout.rows` checks that they
-agree, before it draws: a picture with an axis mirrors each pair that it
-draws, and puts no paired device on the axis or mirrors it to another. It
-may mirror transistors that aren't pairs only if that isn't a symmetry of
-the circuit, as for an OTA's current mirror load, which the layout mirrors
-to match it, but whose diode is on one side; otherwise the schematic must
-declare them, so that their parasitics are checked. Without the check, a
-symmetric circuit drawn with an axis but without pairs in its schematic
-passed its symmetry test without comparing anything. A picture without
-an axis isn't checked: a common centroid row (`M1 M2 M2 M1`) is symmetric
-another way. *Rejected:* filling in the right half of the picture from the
-pairs (the picture is a drawing of the layout, to be read).
+agree, before it draws: a picture with an axis mirrors each symmetric or
+matched pair that it draws, and puts no paired device on the axis or
+mirrors it to another. Every pair of different transistors that it mirrors
+must be declared: as symmetric pairs if they are a symmetry of the circuit
+(below), and otherwise as matched pairs, as for an OTA's current mirror
+load, which the layout mirrors to match it, but whose diode is on one side;
+either way, their parasitics are then checked, as far as the circuit
+allows. Without the check, a symmetric circuit drawn with an axis but
+without pairs in its schematic passed its symmetry test without comparing
+anything, and so did the OTA, whose pairs it couldn't declare. A picture
+without an axis isn't checked: a common centroid row (`M1 M2 M2 M1`) is
+symmetric another way. *Rejected:* filling in the right half of the picture
+from the pairs (the picture is a drawing of the layout, to be read);
+allowing undeclared mirroring where it is no symmetry, as the first version
+did (nothing was compared for such pictures).
 
 **The picture's pairs are completed into a symmetry.** The picture draws only
 transistors, so a symmetry often needs more pairs than it shows: a
@@ -200,26 +204,97 @@ differential pair's load resistors, capacitors or blocks are drawn elsewhere.
 Tried with only the picture's pairs, and every other part its own mirror
 image, a resistor-loaded pair was no symmetry, so its missing declaration
 went unnoticed. `symmetry.complete` searches for a symmetry that has one of
-the picture's undeclared pairs (each in turn) and the declared ones. The
-picture's other pairs may be pairs or their own mirror images (a current
-mirror's, mirrored only to match it, doesn't hide a symmetric pair beside
-it); every other device it draws, on the axis or in a row without one, is
-its own mirror image; and a part drawn elsewhere may be its own mirror image
-or that of another of its kind and size. Each step gives a mirror image to
-the part with the fewest left, by the nets' mirror images so far, trying
-each in turn, and which way round its ends are; a part with one left gets
-it without a guess. `mirror` checks declared pairs with the same search, so
-a part on the axis that joins the two sides, such as an equalising switch,
-no longer depends on its name for which way round its ends are taken. The
-error names the pairs to declare, also those drawn elsewhere. It adds an
-error only where a complete symmetry exists that has a pair the designer
-drew mirrored; the search gives up after 1000 tries, and then says nothing
-(162 parts take 0.1 s). *Rejected:* finding every symmetry of a schematic
-without a picture (a circuit has many that nobody draws as mirror images:
+the picture's pairs that aren't declared symmetric (each in turn, matched
+ones too) and the declared ones. The picture's other pairs may be pairs or
+their own mirror images (a current mirror's, mirrored only to match it,
+doesn't hide a symmetric pair beside it), and so may matched pairs drawn
+elsewhere; every other device it draws, on the axis or in a row without
+one, is its own mirror image; and a part drawn elsewhere may be its own
+mirror image or that of another of its kind and size. Each step gives a
+mirror image to the part with the fewest left, by the nets' mirror images
+so far, trying each in turn, and which way round its ends are; a part with
+one left gets it without a guess. `mirror` checks declared pairs with the
+same search, so a part on the axis that joins the two sides, such as an
+equalising switch, no longer depends on its name for which way round its
+ends are taken. The error names the first symmetry's pairs to declare, also
+those drawn elsewhere, and a matched pair among them is to be declared
+symmetric instead: validation finds a matched pair's symmetry with
+resistors, capacitors and blocks (below), but takes other transistors for
+their own mirror images, so a differential pair declared matched, whose
+cascodes the picture mirrors, is left to the picture. The pairs that are
+in no symmetry, and not matched, are to be declared matched. The search
+gives up after 1000 tries (162 parts take 0.1 s), and then takes the pair
+for no symmetry. *Rejected:* finding every symmetry of a schematic without a
+picture (a circuit has many that nobody draws as mirror images:
 interchangeable bias branches, identical buffers); asking only about the
 picture's pairs (above); pairing parts one after another in name order,
 guessing which way round each one's ends are (it missed symmetries that a
 later part decided).
+
+**A circuit that isn't symmetric declares matched pairs, and the nets that
+they give mirror images are checked.** A five-transistor OTA's current
+mirror load has its diode on one side, so no pairs are a symmetry of it,
+but its layout mirrors the input pair and the load to match them, and the
+input pair's parasitics matter: the tail's resistances from the two
+sources, the inputs' capacitances. Its schematic declares them as matched
+pairs, a constraint of their own (`MatchedPair`, from `matched=` in
+`@schematic` or `Netlist.matched`); a `MatchGroup`, of two parts or more,
+still says only that parts must be matched, arranged however the layout
+likes. `symmetry.partial` maps each net that has a mirror image when the
+symmetric and the matched pairs are pairs and every other part is its own
+mirror image: a net whose terminals map it to more than one net has none,
+and neither have the nets it would map to, as in the rows (see "Nets whose
+terminals mirror to more than one net are routed as they come"). In the
+OTA, `inp` and `inn` are each other's, the tail, the bias and the supplies
+their own, and `x` (the diode's gate and drain) and `out` have none. A
+part's ends go the way round that leaves the most nets a mirror image
+(`_most_mirrored`): a search in which a part whose ends go only one way
+round without giving a net a second mirror image goes that way, and the
+others try both ways, as written first; it keeps the first map that leaves
+the most nets one, and gives up after 1000 tries with the best so far.
+Validation checks that matched parts are alike, as symmetric pairs' are,
+that a part is in one pair at most, that a port's mirror image is a port,
+and that no matched pair is in a symmetry of the circuit (`complete`) with
+the symmetric pairs, the other matched pairs as pairs or their own mirror
+images, and the pairs of resistors, capacitors or blocks that it needs:
+such a pair must be declared symmetric, with those, so that `matched=`
+can't weaken the checks of a symmetric circuit, as a differential pair
+declared matched without its loads would (the loads, their own mirror
+images, would take its outputs' images). Every other transistor is its own
+mirror image there, as a rows picture says which transistors it mirrors,
+and the schematic must declare those (above): a differential pair whose
+cascodes are drawn as a common centroid row is a matched pair, though with
+the cascodes it would be a symmetry. The symmetry test compares the nets
+that have a mirror image, and lists those without one (`unmirrored` in its
+report), so that a reader sees what wasn't compared. An instance on its
+parent's axis still maps by its block's symmetric pairs only, as its
+parent maps its ports by them; the block's own test checks its matched
+pairs. With symmetric and matched pairs, the symmetric ones are a symmetry
+by themselves, with the matched parts their own mirror images, and the
+test compares the parasitics of a net that the matched pairs give no
+mirror image through it: the tail of a differential pair, fed by a current
+mirror that the layout mirrors to match it, whose diode is on one side,
+has none by the matched pairs, but its resistances from the pair's sources
+matter as much as without them. *Rejected:* making symmetric pairs partial
+instead, so that they needn't be a symmetry (validation would no longer
+catch a wrong pair, such as one whose sides' gates are swapped); a
+`MatchGroup` of two (a group of two meant something other than a group of
+three, so a one-bit capacitor array and a divider of one unit on each side
+of its output, whose layouts don't mirror the two parts that they match,
+had to leave their groups out, and any block that matches exactly two
+parts would trip over it); comparing nothing for a circuit that isn't
+symmetric, as before (the OTA's tail and inputs went unchecked, though its
+offset depends on them); taking a part's ends as written where the nets'
+mirror images so far don't say which way round they are, as the first
+version did (whether a net was compared depended on the name of an
+equalising resistor, or on which way round a resistor's ends were
+written); comparing only through the map with both kinds of pairs
+(declaring a mirrored bias mirror matched, as a picture's check asks, cost
+the tail the checks that the symmetry gave it); a validation that searches
+for a symmetry of the declared pairs alone (a differential pair matched
+without its resistor loads passed, and its outputs went uncompared) or
+that lets every other part be paired (a pair whose cascodes are a common
+centroid row could be declared neither way).
 
 **Source locations are excluded from the content hash.** Editing whitespace in
 a drawing shouldn't invalidate cached simulations.
@@ -691,7 +766,10 @@ a net has no image, nor have the nets it would mirror to: the transistors
 are still drawn half by half and mirrored, but those nets' straps, tracks
 and columns go where their terminals are, and `describe()` lists them as
 "not mirrored". The rest of the picture keeps its symmetry, and the pair
-is still checked to be of one size. *Rejected:* refusing such pictures, as
+is still checked to be of one size. A port among those nets, such as the
+OTA's `out`, has its pin column on one side, beside a mirrored net's,
+which the symmetry test finds (see "The mirror images of nets must have the
+same parasitics"). *Rejected:* refusing such pictures, as
 the first version did (the right half was the left one's shapes with each
 net replaced by its image, which can't map one net to two): an OTA's load
 then had to be a centred row, `M3 M4`, outside the picture's symmetry.
@@ -1250,10 +1328,13 @@ device with multipliers are compared as sorted lists. A part's two ends are
 one terminal there, as either may be on a net's mirror image. The bulk terminals are
 left out, as no current flows through them, and so are pins of nets on the
 axis, which are on one side where the parent connects them. Terminals that
-the network doesn't connect are an error. Only a block whose own module has
-pairs is compared: a parent without pairs needn't use a symmetric block
-symmetrically, and the block's own test checks it. Magic's extraction of a
-symmetric layout is not exactly symmetric: the first StrongARM layout's
+the network doesn't connect are an error. With matched pairs, the map is
+partial (see above), and a net without a mirror image is left out, its
+capacitances and its resistances, unless the module has symmetric pairs too,
+whose symmetry compares it. Only a block whose own module has symmetric or
+matched pairs is compared: a parent without pairs needn't use a symmetric
+block symmetrically, and the block's own test checks it. Magic's extraction
+of a symmetric layout is not exactly symmetric: the first StrongARM layout's
 capacitances differed by up to 0.035 fF, 0.6 % (GF180MCU) and 0.012 fF,
 1.1 % (SKY130), and its resistances by up to 2 % (0.65 ohms on the tail,
 GF180MCU) and 1.3 % (19 of 1500 ohms between latch sources on vdd, SKY130). So capacitances may
@@ -1262,15 +1343,21 @@ shared tie ring made the StrongARM's outputs differ, and resistances by 1 ohm
 plus 2 %. A test extracts a matched pair and finds no difference, and one
 with a 5 µm wire on one drain and finds it. The test runs for every block
 with a layout, also one that is known to fail post-layout, and passes
-trivially without symmetric pairs. Sweeps report it too, in column `sym`.
-The StrongARM drawn with rows failed it at first: its latch's outputs
-crossed once, on two tracks at different distances from the vdd rail,
-which gave them up to 16 % different capacitances to vdd and to vss (all
-else matched within 0.011 fF and 0.17 %). With the outputs crossing on
-four tracks (see "Nets that cross the axis"), it passes, as do the
-pictures with crossings in `rows_check_test`. `known_asymmetries` in
-`ledare_block` records why a layout is known to fail the test, and tags it
-manual, as `known_postlayout_failures` does the spec test.
+trivially without symmetric or matched pairs. Sweeps report it too, in
+column `sym`. The StrongARM drawn with rows failed it at first: its latch's
+outputs crossed once, on two tracks at different distances from the vdd
+rail, which gave them up to 16 % different capacitances to vdd and to vss
+(all else matched within 0.011 fF and 0.17 %). With the outputs crossing on
+four tracks (see "Nets that cross the axis"), it passes, as do the pictures
+with crossings in `rows_check_test`. The OTA fails it, for another reason:
+`out` has no mirror image, so its pin column goes where its terminals are,
+a column pitch outside `inn`'s, with nothing beside `inp`'s, and takes some
+of `inn`'s field: `inn` has 7 % less capacitance to vss than `inp` (0.24
+fF on GF180MCU, 0.27 fF on SKY130) and 31 % and 24 % less to vdd. The
+other 68 parasitics compared, the tail's and the inputs' resistances among
+them, match. `known_asymmetries` in `ledare_block` records why a layout is
+known to fail the test, and tags it manual, as `known_postlayout_failures`
+does the spec test.
 *Rejected:* comparing each net's total resistance (the pair test did; it
 says nothing about where the resistance is); comparing the geometry (only
 parasitics say what the circuit sees, and the routing of nets that cross

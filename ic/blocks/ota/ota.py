@@ -5,6 +5,12 @@ turns the pair's differential current into a single-ended output. The tail
 M5 mirrors the bias current, which flows into `ibias` through the
 diode-connected M6, `tail_ratio` times. `out` rises when `inp` rises above
 `inn`.
+
+The load's diode is on one side, so the circuit isn't symmetric, but the
+pair and the load are matched pairs, which the layout mirrors: the inputs
+are each other's mirror image, and the tail and the supplies their own, so
+their parasitics are checked to match; `x` and `out` have no mirror image,
+as the load's gates map `x` to itself and its drains to `out`.
 """
 
 from __future__ import annotations
@@ -50,6 +56,7 @@ from ic.ledare.schematic.schematic import bias, ground, inp, out, schematic, sup
            |
          [vss]
 """,
+    matched=[("M1", "M2"), ("M3", "M4")],
 )
 def ota(p: OtaParams, pdk: Pdk) -> dict[str, Part]:
     core = pdk.device_class("core")

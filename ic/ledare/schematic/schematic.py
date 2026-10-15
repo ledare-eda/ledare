@@ -204,9 +204,24 @@ class Netlist:
         """Declares that two parts are each other's mirror image, such as the
         transistors of a differential pair. The pairs must be a symmetry of
         the circuit (see ic/ledare/circuit/symmetry.py), and post-layout, the
-        mirror images of nets must have the same parasitics."""
+        mirror images of nets must have the same parasitics. Pairs that a
+        layout mirrors, but that are no symmetry of the circuit, are matched
+        pairs (see `matched`)."""
         self._constraints.append(
             circuit_pb2.Constraint(symmetry=circuit_pb2.SymmetryPair(a=a, b=b))
+        )
+
+    def matched(self, a: str, b: str) -> None:
+        """Declares that a layout draws two parts as each other's mirror
+        image to match them, in a circuit that isn't symmetric about them,
+        such as the current-mirror load of a five-transistor OTA, whose
+        diode is on one side. The parts must be alike, and in no symmetry of
+        the circuit, as a differential pair is with its loads (they would be
+        symmetric pairs), and post-layout, the nets that they give a mirror
+        image must have the same parasitics as it (see `partial` in
+        ic/ledare/circuit/symmetry.py)."""
+        self._constraints.append(
+            circuit_pb2.Constraint(matched=circuit_pb2.MatchedPair(a=a, b=b))
         )
 
     def build(self, base_name: str, ports: Sequence[PortSpec]) -> Block:
@@ -358,13 +373,16 @@ def schematic(
     ports: Sequence[PortSpec],
     drawing: str,
     symmetric: Sequence[tuple[str, str]] = (),
+    matched: Sequence[tuple[str, str]] = (),
 ) -> Callable[[Callable[[P, Pdk], Mapping[str, Part]]], Generator[P]]:
     """Declares a schematic generator drawn as ASCII art.
 
     `params` is the message type of the generator's parameters. The decorated
     function returns the parts placed in the drawing, by element name. The
     ports are labeled nets in the drawing. `symmetric` are pairs of parts
-    that are each other's mirror image (see `Netlist.symmetric`).
+    that are each other's mirror image (see `Netlist.symmetric`), and
+    `matched` pairs that a layout mirrors to match them, though they are no
+    symmetry of the circuit (see `Netlist.matched`).
     """
 
     def decorator(function: Callable[[P, Pdk], Mapping[str, Part]]) -> Generator[P]:
@@ -374,6 +392,8 @@ def schematic(
             netlist = draw(drawing, function(params, pdk))
             for a, b in symmetric:
                 netlist.symmetric(a, b)
+            for a, b in matched:
+                netlist.matched(a, b)
             return netlist.build(name, ports)
 
         return Generator(name, params, build)

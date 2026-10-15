@@ -371,7 +371,7 @@ def _cell(report: spec_report_pb2.SpecReport, test: str, label: str) -> str:
 
 def _symmetry(report: verification_pb2.SymmetryReport) -> str:
     """Whether the mirror images of nets have the same parasitics: "ok", or
-    how many parasitics differ; "-" without symmetric pairs."""
+    how many parasitics differ; "-" without symmetric or matched pairs."""
     if not report.symmetric:
         return "-"
     return f"{len(report.mismatches)} off" if report.mismatches else "ok"

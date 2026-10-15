@@ -15,10 +15,10 @@ A picture lists rows from the top of the layout down:
   the picture. Neighbouring groups share diffusion where they can: each is
   turned to put the same net at the ends that meet.
 * `|` is the axis of a symmetric layout: the right half is the mirror image
-  of the left, and names at mirrored places are matched pairs, or the same
-  device. Mirroring maps each net to its image (M1's drain to M2's, ...).
-  `Layout.rows` checks them against the schematic's symmetric pairs (see
-  `Layout._check_pairs`).
+  of the left, and names at mirrored places are pairs of one size, or the
+  same device. Mirroring maps each net to its image (M1's drain to M2's, ...).
+  `Layout.rows` checks them against the schematic's symmetric and matched
+  pairs (see `Layout._check_pairs`).
 * `tap <net>` is a row of taps: substrate taps for the NMOS rows' bulk net,
   or well taps for the PMOS rows' bulk net. Every transistor row needs a
   tap row of its bulk net within the PDK's latch-up distance, with no rows

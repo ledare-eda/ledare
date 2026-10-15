@@ -78,8 +78,8 @@ def ledare_block(
       net names, `name_<pdk>_extracted.spice`. It runs at the same time as
       LVS.
     * `name_<pdk>_symmetry`: a test that the mirror images of nets (by the
-      schematic's symmetric pairs) have the same parasitics. It writes a
-      SymmetryReport textproto to the test's undeclared outputs.
+      schematic's symmetric and matched pairs) have the same parasitics. It
+      writes a SymmetryReport textproto to the test's undeclared outputs.
     * `name_<pdk>_postlayout`: the spec test, with the extracted netlist as the
       block under test. It fails without simulating if the layout doesn't
       pass LVS.

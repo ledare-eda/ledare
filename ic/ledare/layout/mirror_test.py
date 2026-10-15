@@ -3,9 +3,9 @@ from __future__ import annotations
 import unittest
 
 from ic.ledare import units
-from ic.ledare.layout import mirror
+from ic.ledare.layout import check, mirror
 from ic.ledare.pdk import pdk as pdk_lib
-from ic.ledare.schematic.schematic import Block, Netlist, ground, inp, out
+from ic.ledare.schematic.schematic import Block, Netlist, ground, inp, out, supply
 
 
 def _pair(pdk: pdk_lib.Pdk) -> Block:
@@ -39,9 +39,11 @@ class FlatMirrorTest(unittest.TestCase):
         block = netlist.build(
             "outer", [inp("a"), inp("b"), out("ya"), out("yb"), inp("c"), ground("vss")]
         )
-        nets, devices = mirror.flat_mirror(block.package)
+        flat = mirror.flat_mirror(block.package)
+        nets, devices = flat.nets, flat.devices
         self.assertEqual((nets["a"], nets["ya"], nets["XX1.t"]), ("b", "yb", "XX1.t"))
         self.assertEqual((devices["XX1.M1"], devices["XX1.M0"]), ("XX1.M2", "XX1.M0"))
+        self.assertEqual(flat.unmirrored, frozenset())
 
     def test_paired_blocks_mirror_each_other(self) -> None:
         netlist = Netlist()
@@ -67,7 +69,8 @@ class FlatMirrorTest(unittest.TestCase):
                 ground("vss"),
             ],
         )
-        nets, devices = mirror.flat_mirror(block.package)
+        flat = mirror.flat_mirror(block.package)
+        nets, devices = flat.nets, flat.devices
         # Inside X1, each net and device is the same one of X2.
         self.assertEqual((nets["XX1.t"], nets["a1"]), ("XX2.t", "a2"))
         self.assertEqual(devices["XX1.M1"], "XX2.M1")
@@ -90,8 +93,69 @@ class FlatMirrorTest(unittest.TestCase):
             "outer", [inp("a"), inp("ref"), out("y"), inp("c"), ground("vss")]
         )
         self.assertFalse(mirror.symmetric(block.package))
-        nets, _ = mirror.flat_mirror(block.package)
-        self.assertEqual(nets["a"], "a")
+        self.assertEqual(mirror.flat_mirror(block.package).nets["a"], "a")
+
+    def test_matched_pairs(self) -> None:
+        """Nets without a mirror image are listed, not mapped."""
+        ota = _ota(self.pdk)
+        self.assertTrue(mirror.symmetric(ota.package))
+        flat = mirror.flat_mirror(ota.package)
+        self.assertEqual((flat.nets["inp"], flat.nets["tail"]), ("inn", "tail"))
+        self.assertEqual(flat.unmirrored, frozenset({"x", "out"}))
+        self.assertEqual((flat.devices["M1"], flat.devices["M3"]), ("M2", "M4"))
+
+    def test_a_block_with_matched_pairs_on_the_axis(self) -> None:
+        """Inside an instance on the axis, nets and devices map by the
+        block's symmetric pairs, of which the OTA has none: its parent maps
+        its ports so, and its own test compares its matched pairs."""
+        netlist = Netlist()
+        netlist.add(
+            "X1",
+            _ota(self.pdk),
+            inp="a",
+            inn="b",
+            out="y",
+            bias="c",
+            vdd="vdd",
+            vss="vss",
+        )
+        nmos = self.pdk.device_class("core").nmos(w=units.um(1), l=units.um(0.5))
+        netlist.add("M6", nmos, d="p", g="c", s="vss", b="vss")
+        netlist.add("M7", nmos, d="q", g="c", s="vss", b="vss")
+        netlist.symmetric("M6", "M7")
+        block = netlist.build(
+            "outer",
+            [inp("a"), inp("b"), out("y"), inp("c"), out("p"), out("q")]
+            + [supply("vdd"), ground("vss")],
+        )
+        flat = mirror.flat_mirror(block.package)
+        self.assertEqual((flat.nets["p"], flat.nets["a"]), ("q", "a"))
+        self.assertEqual(
+            (flat.nets["XX1.x"], flat.devices["XX1.M1"]), ("XX1.x", "XX1.M1")
+        )
+        self.assertEqual(flat.unmirrored, frozenset())
+
+
+def _ota(pdk: pdk_lib.Pdk) -> Block:
+    """A five-transistor OTA: input pair M1, M2 and current-mirror load
+    M3, M4 (M3 its diode) matched pairs, on tail M5. x and out have no
+    mirror image: the pair maps one to the other, the load's gates x to
+    itself."""
+    netlist = Netlist()
+    core = pdk.device_class("core")
+    nmos = core.nmos(w=units.um(1), l=units.um(0.5))
+    pmos = core.pmos(w=units.um(1), l=units.um(0.5))
+    netlist.add("M1", nmos, d="x", g="inp", s="tail", b="vss")
+    netlist.add("M2", nmos, d="out", g="inn", s="tail", b="vss")
+    netlist.add("M3", pmos, d="x", g="x", s="vdd", b="vdd")
+    netlist.add("M4", pmos, d="out", g="x", s="vdd", b="vdd")
+    netlist.add("M5", nmos, d="tail", g="bias", s="vss", b="vss")
+    netlist.matched("M1", "M2")
+    netlist.matched("M3", "M4")
+    return netlist.build(
+        "ota",
+        [inp("inp"), inp("inn"), out("out"), inp("bias"), supply("vdd"), ground("vss")],
+    )
 
 
 def _netlist(pair: Block, drain_ohms: tuple[float, float]) -> str:
@@ -111,6 +175,77 @@ R2 t.t0 t.t1 10
 R3 t.t0 t.t2 10
 C0 o1 vss 1f
 C1 o2 vss 1f
+.ends
+"""
+
+
+def _ota_netlist(ota: Block, tail_ohms: float = 10) -> str:
+    """An extracted netlist of `_ota`: the load's drains, which have no
+    mirror image, have different capacitances and resistances; M2's
+    source reaches the tail through `tail_ohms`, M1's through 10."""
+    devices = {d.name: d.mosfet.cell for d in ota.module.netlist.devices}
+    n, p = devices["M1"], devices["M3"]
+    return f"""\
+.subckt {ota.name} inp inn out bias vdd vss
+X0 x.t0 inp tail.t1 vss {n}
+X1 out.t0 inn tail.t2 vss {n}
+X2 x.t1 x.t2 vdd.t0 vdd {p}
+X3 out.t1 x.t3 vdd.t1 vdd {p}
+X4 tail.t0 bias vss vss {n}
+R0 tail.t0 tail.t1 10
+R1 tail.t0 tail.t2 {tail_ohms}
+R2 x.t0 x.t1 30
+R3 x.t1 x.t2 5
+R4 x.t2 x.t3 80
+R5 out out.t0 50
+R6 out.t0 out.t1 20
+R7 vdd vdd.t0 3
+R8 vdd vdd.t1 3
+C0 inp vss 0.5f
+C1 inn vss 0.5f
+C2 x vss 2f
+C3 out vss 1f
+C4 inp x 0.2f
+.ends
+"""
+
+
+def _biased(pdk: pdk_lib.Pdk) -> Block:
+    """A differential pair M1, M2, a symmetric pair, on tail M6 of a current
+    mirror whose diode is M5, a matched pair."""
+    netlist = Netlist()
+    nmos = pdk.device_class("core").nmos(w=units.um(1), l=units.um(0.5))
+    netlist.add("M5", nmos, d="bias", g="bias", s="vss", b="vss")
+    netlist.add("M6", nmos, d="t", g="bias", s="vss", b="vss")
+    netlist.add("M1", nmos, d="o1", g="i1", s="t", b="vss")
+    netlist.add("M2", nmos, d="o2", g="i2", s="t", b="vss")
+    netlist.symmetric("M1", "M2")
+    netlist.matched("M5", "M6")
+    return netlist.build(
+        "biased",
+        [inp("i1"), inp("i2"), out("o1"), out("o2"), inp("bias"), ground("vss")],
+    )
+
+
+def _biased_netlist(block: Block, tail_ohms: float = 10) -> str:
+    """An extracted netlist of `_biased`: M2's source reaches M6's drain
+    through `tail_ohms`, M1's through 10, and the bias couples to both
+    drains alike."""
+    cell = block.module.netlist.devices[0].mosfet.cell
+    return f"""\
+.subckt {block.name} i1 i2 o1 o2 bias vss
+X0 bias.t0 bias.t1 vss vss {cell}
+X1 t.t0 bias.t2 vss vss {cell}
+X2 o1 i1 t.t1 vss {cell}
+X3 o2 i2 t.t2 vss {cell}
+R0 t.t0 t.t1 10
+R1 t.t0 t.t2 {tail_ohms}
+R2 bias.t0 bias.t1 5
+R3 bias.t1 bias.t2 30
+C0 o1 vss 1f
+C1 o2 vss 1f
+C2 bias o1 0.3f
+C3 bias o2 0.3f
 .ends
 """
 
@@ -182,12 +317,64 @@ R7 vdd vdd.t1 3
             {m.quantity for m in unbalanced.mismatches},
         )
 
+    def test_matched_pairs(self) -> None:
+        """Only nets with a mirror image are compared: the capacitances of
+        the inputs to vss, and the resistances from the input pair's
+        sources to the tail's and from the gates to the inputs' pins."""
+        ota = _ota(pdk_lib.load("gf180mcuD"))
+        comparison = mirror.compare(_ota_netlist(ota), ota.package)
+        self.assertEqual(comparison.mismatches, [])
+        self.assertEqual(comparison.compared, 3)
+        self.assertEqual(comparison.unmirrored, ["out", "x"])
+        unbalanced = mirror.compare(_ota_netlist(ota, tail_ohms=20), ota.package)
+        (mismatch,) = unbalanced.mismatches
+        self.assertEqual(mismatch.quantity, "resistance on tail between M1.s and M5.d")
+
+    def test_symmetric_and_matched_pairs(self) -> None:
+        """The matched pairs give the tail no mirror image, as the current
+        mirror's diode is on one side; but the symmetric pairs are a
+        symmetry with the mirror's transistors their own mirror images,
+        through which the tail's resistances from the pair's sources are
+        compared, and the bias's capacitances to the drains."""
+        block = _biased(pdk_lib.load("gf180mcuD"))
+        comparison = mirror.compare(_biased_netlist(block), block.package)
+        self.assertEqual(comparison.mismatches, [])
+        self.assertEqual(comparison.unmirrored, ["bias", "t"])
+        self.assertEqual(comparison.compared, 5)
+        unbalanced = mirror.compare(_biased_netlist(block, tail_ohms=20), block.package)
+        (mismatch,) = unbalanced.mismatches
+        self.assertEqual(mismatch.quantity, "resistance on t between M1.s and M6.d")
+
     def test_terminals_must_be_connected(self) -> None:
         spice = _netlist(self.pair, (50, 50)).replace("R3 t.t0 t.t2 10\n", "")
         with self.assertRaisesRegex(
             mirror.MirrorError, "t.t2 and t.t0 aren't connected"
         ):
             mirror.compare(spice, self.pair.package)
+
+
+class SymmetryReportTest(unittest.TestCase):
+    def test_nets_without_a_mirror_image(self) -> None:
+        """The report and its summary list the nets that the matched pairs
+        give no mirror image."""
+        pdk = pdk_lib.load("gf180mcuD")
+        ota = _ota(pdk)
+        report = check.symmetry_report(
+            pdk, _ota_netlist(ota, tail_ohms=20), ota.package
+        )
+        self.assertEqual(list(report.unmirrored), ["out", "x"])
+        self.assertEqual((report.compared, len(report.mismatches)), (3, 1))
+        self.assertEqual(
+            check.symmetry_summary(report).splitlines(),
+            [
+                f"Symmetry of {ota.name} on gf180mcuD: 1 of 3 parasitics differ "
+                "from their mirror images'",
+                "Not compared as mirror images by the matched pairs, which give "
+                "them none: out, x",
+                "  resistance on tail between M1.s and M5.d: 10 ohm, but resistance "
+                "on tail between M2.s and M5.d: 20 ohm",
+            ],
+        )
 
 
 if __name__ == "__main__":
