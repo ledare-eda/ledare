@@ -7,6 +7,7 @@ import unittest
 
 from ic.ledare import units, units_pb2
 from ic.ledare.layout import connectivity
+from ic.ledare.layout import rows as rows_lib
 from ic.ledare.layout.layout import (
     Layout,
     LayoutError,
@@ -159,6 +160,27 @@ class RowsTest(unittest.TestCase):
             Layout(block, pdk).rows("MN M9\ntap vss")
 
 
+def _resistor_loaded(pdk: pdk_lib.Pdk, mirrored_bias: bool) -> Block:
+    """A differential pair M1, M2 with resistor loads R1, R2, which a rows
+    picture doesn't draw, and no pairs declared; its tail is M0, or, if
+    `mirrored_bias`, M6 of a current mirror with its diode M5."""
+    core = pdk.device_class("core")
+    nmos = core.nmos(w=1000, l=core.min_length_nm, fingers=2)
+    resistor = pdk.resistor_class("poly_high").resistor(l=units.um(5))
+    netlist = Netlist()
+    if mirrored_bias:
+        netlist.add("M5", nmos, d="bias", g="bias", s="vss", b="vss")
+        netlist.add("M6", nmos, d="t", g="bias", s="vss", b="vss")
+    else:
+        netlist.add("M0", nmos, d="t", g="bias", s="vss", b="vss")
+    netlist.add("M1", nmos, d="x", g="inp", s="t", b="vss")
+    netlist.add("M2", nmos, d="y", g="inn", s="t", b="vss")
+    netlist.add("R1", resistor, a="vdd", b="x", body="vss")
+    netlist.add("R2", resistor, a="vdd", b="y", body="vss")
+    ports = [inp("inp"), inp("inn"), inp("bias"), out("x"), out("y")]
+    return netlist.build("loaded", [*ports, supply("vdd"), ground("vss")])
+
+
 def _differential(pdk: pdk_lib.Pdk, load: bool, pairs: bool) -> Block:
     """A differential pair M1, M2 on tail M0, declared a symmetric pair if
     `pairs`; with a current mirror load M3, M4 if `load`, which makes the
@@ -221,6 +243,46 @@ class PairsTest(unittest.TestCase):
             "circuit: declare them as symmetric pairs in the schematic",
         ):
             self._rows("M1 | M2\nM0 | M0\ntap vss", pairs=False)
+
+    def test_a_symmetry_with_parts_drawn_elsewhere(self) -> None:
+        """The loads aren't in the picture, but the pair's mirror image needs
+        them paired too."""
+        block = _resistor_loaded(self.pdk, mirrored_bias=False)
+        with self.assertRaisesRegex(
+            LayoutError,
+            r"the picture mirrors \(M1, M2\), which with \(R1, R2\) is a "
+            "symmetry of the circuit: declare them",
+        ):
+            Layout(block, self.pdk).rows("M1 | M2\nM0 | M0\ntap vss")
+
+    def test_a_symmetry_beside_a_pair_mirrored_for_matching(self) -> None:
+        """The bias's current mirror is mirrored only to match it, which
+        doesn't make the differential pair any less a symmetry."""
+        block = _resistor_loaded(self.pdk, mirrored_bias=True)
+        with self.assertRaisesRegex(
+            LayoutError, r"the picture mirrors \(M1, M2\), which with \(R1, R2\)"
+        ):
+            Layout(block, self.pdk).rows("M1 | M2\nM5 | M6\ntap vss")
+
+    def test_rows_without_an_axis_are_their_own_mirror_images(self) -> None:
+        """The cascodes' common centroid row isn't mirrored, so they are no
+        pairs, and neither, then, are M1 and M2: the picture says nothing
+        to declare."""
+        core = self.pdk.device_class("core")
+        nmos = core.nmos(w=1000, l=core.min_length_nm, fingers=2)
+        resistor = self.pdk.resistor_class("poly_high").resistor(l=units.um(5))
+        netlist = Netlist()
+        netlist.add("M0", nmos, d="t", g="bias", s="vss", b="vss")
+        netlist.add("M1", nmos, d="a", g="inp", s="t", b="vss")
+        netlist.add("M2", nmos, d="b", g="inn", s="t", b="vss")
+        netlist.add("M3", nmos, d="x", g="bias", s="a", b="vss")
+        netlist.add("M4", nmos, d="y", g="bias", s="b", b="vss")
+        netlist.add("R1", resistor, a="vdd", b="x", body="vss")
+        netlist.add("R2", resistor, a="vdd", b="y", body="vss")
+        ports = [inp("inp"), inp("inn"), inp("bias"), out("x"), out("y")]
+        block = netlist.build("cascoded", [*ports, supply("vdd"), ground("vss")])
+        layout = Layout(block, self.pdk)
+        layout._check_pairs(rows_lib.parse("M3 M4 M4 M3\nM1 | M2\nM0 | M0\ntap vss"))
 
     def test_mirrored_for_matching_only(self) -> None:
         """A current mirror load makes the circuit asymmetric, so it can't

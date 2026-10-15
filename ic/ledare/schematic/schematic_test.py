@@ -13,6 +13,7 @@ from ic.ledare.pdk.pdk import Pdk
 from ic.ledare.schematic import parts
 from ic.ledare.schematic.parts import Part
 from ic.ledare.schematic.schematic import (
+    Block,
     Netlist,
     PortSpec,
     SchematicError,
@@ -319,6 +320,107 @@ class SymmetryTest(unittest.TestCase):
         netlist.add("M3", nmos, d="o1", g="bias", s="t", b="vss")
         with self.assertRaisesRegex(CircuitError, "not a symmetry"):
             netlist.build("pair", _PAIR_PORTS)
+
+    def _loaded(self, loads: int = 1, mirror: bool = False) -> Block:
+        """`_diff_pair` without pairs, with `loads` resistors from each
+        output to vdd, or a current mirror load (M3 its diode) if
+        `mirror`."""
+        netlist = _diff_pair(self.pdk)
+        if mirror:
+            pmos = self.pdk.device_class("core").pmos(w=units.um(1), l=units.um(0.5))
+            netlist.add("M3", pmos, d="o1", g="o1", s="vdd", b="vdd")
+            netlist.add("M4", pmos, d="o2", g="o1", s="vdd", b="vdd")
+        resistor = self.pdk.resistor_class("poly_high").resistor(l=units.um(5))
+        for k in range(loads):
+            netlist.add(f"R{k}a", resistor, a="vdd", b="o1", body="vss")
+            netlist.add(f"R{k}b", resistor, a="o2", b="vdd", body="vss")
+        return netlist.build("loaded", [*_PAIR_PORTS, inp("vdd")])
+
+    def _complete(
+        self, block: Block, seed: dict[str, str], fixed: tuple[str, ...] = ()
+    ) -> dict[str, str] | None:
+        modules = {module.name: module for module in block.package.modules}
+        choices = {a: [b] for a, b in seed.items()} | {f: [f] for f in fixed}
+        return symmetry.complete(modules, block.name, choices)
+
+    def _sampled(self, equaliser: str | None = None) -> Netlist:
+        """Sampling switches M1 and M2 from i1 to o1 and from o2 to i2, the
+        second written the other way round, with loads on o1 and o2, and
+        an equalising switch between o1 and o2 named `equaliser`."""
+        netlist = Netlist()
+        nmos = self.pdk.device_class("core").nmos(w=units.um(1), l=units.um(0.5))
+        resistor = self.pdk.resistor_class("poly_high").resistor(l=units.um(5))
+        netlist.add("M1", nmos, d="o1", g="bias", s="i1", b="vss")
+        netlist.add("M2", nmos, d="i2", g="bias", s="o2", b="vss")
+        netlist.add("R1", resistor, a="o1", b="vss", body="vss")
+        netlist.add("R2", resistor, a="o2", b="vss", body="vss")
+        if equaliser:
+            netlist.add(equaliser, nmos, d="o1", g="bias", s="o2", b="vss")
+        return netlist
+
+    def test_completing_with_ends_either_way_round(self) -> None:
+        """Which way round M1's ends are is found, not guessed."""
+        block = self._sampled().build("sampled", _PAIR_PORTS)
+        self.assertEqual(
+            self._complete(block, {"M1": "M2", "M2": "M1"}),
+            {"M1": "M2", "M2": "M1", "R1": "R2", "R2": "R1"},
+        )
+
+    def test_a_switch_across_the_axis_whatever_its_name(self) -> None:
+        """Nothing says which way round either switch's ends are until one
+        is chosen; choosing the equaliser's as written first must not make
+        the pairs no symmetry."""
+        for name in ("M0", "M9"):
+            netlist = self._sampled(equaliser=name)
+            netlist.symmetric("M1", "M2")
+            netlist.symmetric("R1", "R2")
+            images = self._mirror(netlist)
+            self.assertEqual((images["o1"], images["i1"]), ("o2", "i2"))
+
+    def test_completing_through_a_block_on_the_axis(self) -> None:
+        """A symmetric block on the axis maps its ports by its own pairs,
+        so the loads on its outputs are pairs too."""
+        pair = _diff_pair(self.pdk, ("M1", "M2")).build("pair", _PAIR_PORTS)
+        netlist = Netlist()
+        nmos = self.pdk.device_class("core").nmos(w=units.um(1), l=units.um(0.5))
+        resistor = self.pdk.resistor_class("poly_high").resistor(l=units.um(5))
+        netlist.add("M0", nmos, d="t", g="bias", s="vss", b="vss")
+        netlist.add("M1", nmos, d="x", g="a", s="t", b="vss")
+        netlist.add("M2", nmos, d="y", g="b", s="t", b="vss")
+        netlist.add("X1", pair, i1="x", i2="y", o1="p", o2="q", bias="bias", vss="vss")
+        for load, net in (("R1", "x"), ("R2", "y"), ("R3", "p"), ("R4", "q")):
+            netlist.add(load, resistor, a="vdd", b=net, body="vss")
+        block = netlist.build(
+            "outer",
+            [inp("a"), inp("b"), out("p"), out("q"), inp("bias")]
+            + [supply("vdd"), ground("vss")],
+        )
+        found = self._complete(block, {"M1": "M2", "M2": "M1"})
+        assert found is not None
+        self.assertEqual((found["R1"], found["R3"]), ("R2", "R4"))
+        self.assertNotIn("X1", found)
+
+    def test_completing_a_symmetry(self) -> None:
+        """The pair's mirror image needs its loads paired too, the other way
+        round."""
+        found = self._complete(self._loaded(), {"M1": "M2", "M2": "M1"})
+        self.assertEqual(found, {"M1": "M2", "M2": "M1", "R0a": "R0b", "R0b": "R0a"})
+
+    def test_completing_with_several_candidates(self) -> None:
+        """Two loads on each side: either pairing of them is a symmetry."""
+        found = self._complete(self._loaded(loads=2), {"M1": "M2", "M2": "M1"})
+        assert found is not None
+        self.assertEqual({found["R0a"], found["R1a"]}, {"R0b", "R1b"})
+
+    def test_no_symmetry_to_complete(self) -> None:
+        # A current mirror's diode is on one side.
+        block = self._loaded(loads=0, mirror=True)
+        self.assertIsNone(self._complete(block, {"M1": "M2", "M2": "M1"}))
+        self.assertIsNone(self._complete(block, {"M3": "M4", "M4": "M3"}))
+        # A load that must stay where it is can't be paired.
+        self.assertIsNone(
+            self._complete(self._loaded(), {"M1": "M2", "M2": "M1"}, ("R0a",))
+        )
 
     def test_paired_parts_have_one_size(self) -> None:
         netlist = Netlist()

@@ -139,7 +139,8 @@ class Layout:
         symmetry of the circuit, as for a current mirror's, whose diode is
         on one side: the schematic can't declare them, and the layout
         mirrors them only to match them. Otherwise the schematic must
-        declare them, so that their parasitics are checked."""
+        declare them, and the pairs of other parts that the symmetry needs,
+        so that their parasitics are checked."""
         pictured = rows_lib.images(lines)
         if not pictured:
             return
@@ -170,23 +171,62 @@ class Layout:
             for device, (image, _) in pictured.items()
             if device < image and device not in declared
         )
-        modules = {m.name: m for m in self.schematic.package.modules}
-        both = dict(declared) | {
-            device: image for device, (image, _) in pictured.items() if device != image
-        }
-        if (
-            not problems
-            and undeclared
-            and symmetry.is_symmetry(modules, module.name, both)
-        ):
-            names = ", ".join(f"({a}, {b})" for a, b in undeclared)
-            problems.append(
-                f"the picture mirrors {names}, which is a symmetry of the "
-                "circuit: declare them as symmetric pairs in the schematic, so "
-                "that their parasitics are checked to match"
-            )
+        if not problems and undeclared:
+            found = self._undeclared_symmetry(declared, pictured, drawn, undeclared)
+            if found is not None:
+                mirrored, others = found
+                names = ", ".join(f"({a}, {b})" for a, b in mirrored)
+                rest = ", ".join(f"({a}, {b})" for a, b in others)
+                problems.append(
+                    f"the picture mirrors {names}, which "
+                    + (f"with {rest} " if others else "")
+                    + "is a symmetry of the circuit: declare them as symmetric "
+                    "pairs in the schematic, so that their parasitics are "
+                    "checked to match"
+                )
         if problems:
             raise rows_lib.RowsError("; ".join(problems))
+
+    def _undeclared_symmetry(
+        self,
+        declared: Mapping[str, str],
+        pictured: Mapping[str, tuple[str, int]],
+        drawn: Collection[str],
+        undeclared: Sequence[tuple[str, str]],
+    ) -> tuple[list[tuple[str, str]], list[tuple[str, str]]] | None:
+        """The undeclared pairs that a picture mirrors which, with the
+        declared pairs and those of the parts drawn elsewhere that they need
+        (resistors or blocks, say), are a symmetry of the circuit, and those
+        other pairs; None if there is no such symmetry.
+
+        Each undeclared pair is tried in turn; the picture's other pairs may
+        be pairs or their own mirror images, as a current mirror's, which
+        the picture mirrors only to match it. Every other device that the
+        picture draws is its own mirror image: those on the axis, and those
+        in rows without one."""
+        modules = {m.name: m for m in self.schematic.package.modules}
+        name = self.schematic.module.name
+        for a, b in undeclared:
+            choices: dict[str, list[str]] = {d: [d] for d in drawn}
+            for device, (image, _) in pictured.items():
+                choices[device] = [image, device] if image != device else [device]
+            choices |= {d: [image] for d, image in declared.items()}
+            choices |= {a: [b], b: [a]}
+            found = symmetry.complete(modules, name, choices)
+            if found is None:
+                continue
+            mirrored = sorted(
+                (d, image)
+                for d, image in found.items()
+                if d < image and d in pictured and d not in declared
+            )
+            others = sorted(
+                (d, image)
+                for d, image in found.items()
+                if d < image and d not in drawn and d not in declared
+            )
+            return mirrored, others
+        return None
 
     def describe(self) -> str:
         """What has been drawn, for people: the rows, their tracks and
