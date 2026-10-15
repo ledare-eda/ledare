@@ -1,6 +1,7 @@
 """Tests routing the rows turned one way (`routing`): where each terminal's
 strap goes, the nets routed on each side of the axis apart, the columns'
-x, and the extent of each segment's track in a channel."""
+x, and the extent of each segment's track in a channel, twins' columns and
+tracks made mirror images of each other."""
 
 from __future__ import annotations
 
@@ -13,7 +14,7 @@ from ic.ledare.layout.rows.building import turned
 from ic.ledare.layout.rows.crossing import Twist
 from ic.ledare.layout.rows.dimensions import dimensions
 from ic.ledare.layout.rows.mirroring import Seg, mates
-from ic.ledare.layout.rows.routing import _columns, _intervals
+from ic.ledare.layout.rows.routing import Routes, _columns, _intervals, _twin_tracks
 from ic.ledare.layout.tech import Tech
 
 
@@ -217,6 +218,77 @@ class SplitTest(unittest.TestCase):
                 self.assertEqual((across.x0, across.x1), (left - half, right + half))
 
 
+class TwinsTest(unittest.TestCase):
+    """Lost nets that the mirrored rows map only to each other: their
+    tracks are made mirror images of each other, on one index."""
+
+    def _tracks(self, routes: Routes, space: int) -> list[int]:
+        """The channels where x or out has a track: in each, both have one,
+        on one index, mirror images of each other with x's on the left, but
+        where that would bring them nearer each other than the space of
+        "m2", at the axis: there they are that space apart."""
+        found = []
+        for c, channel in sorted(routes.channels.items()):
+            tracks = {t.seg: t for t in channel.tracks if t.seg[0] in ("x", "out")}
+            if not tracks:
+                continue
+            with self.subTest(channel=c):
+                self.assertEqual(set(tracks), {("x", ""), ("out", "")})
+                x, out = tracks[("x", "")], tracks[("out", "")]
+                self.assertEqual((x.index, x.x0), (out.index, -out.x1))
+                self.assertIn(x.x1, (-out.x0, out.x0 - space))
+                self.assertGreaterEqual(out.x0 - x.x1, space)
+            found.append(c)
+        return found
+
+    def test_twins_tracks_are_mirror_images_on_one_index(self) -> None:
+        """In a telescopic OTA, the load's gates, on x, are alone in their
+        channel, but out has a track there too, from its column, the mirror
+        image of x's but for the space it keeps from x's at the axis; in
+        the channels of the load's and the cascodes' drains, where both
+        have terminals, their tracks are mirror images in the same way."""
+        for name in testing.PDKS:
+            with self.subTest(name):
+                tech = testing.tech(name)
+                ports = ["inp", "inn", "out", "c", "bias", "vdd", "vss"]
+                devices = testing.mirror_load(tech.pdk, cascoded=True)
+                _, routes = testing.routes(tech, testing.CASCODED_LOAD, devices, ports)
+                ends = {
+                    (e.channel, e.terminal.net, e.terminal.side) for e in routes.ends
+                }
+                (gates,) = [c for c, net, side in ends if (net, side) == ("x", "gate")]
+                self.assertNotIn(gates, [c for c, net, _ in ends if net == "out"])
+                channels = self._tracks(routes, dimensions(tech).track_space)
+                self.assertEqual(len(channels), 3)
+                self.assertIn(gates, channels)
+
+    def test_a_twin_has_a_track_where_only_the_other_has_terminals(self) -> None:
+        """The OTA's output, which isn't a port, also drives the gate of a
+        second stage, in a row below it that isn't mirrored. x has no
+        terminal in that gate's channel, but a track there all the same,
+        from its column, the mirror image of out's, as far as the image of
+        out's track."""
+        for name in testing.PDKS:
+            with self.subTest(name):
+                tech = testing.tech(name)
+                devices = testing.mirror_load(tech.pdk)
+                devices |= testing.nmos(tech.pdk, ("M6", "y", "out", "vss", 1))
+                picture = testing.MIRROR_LOAD + "M6\ntap vss"
+                ports = ["inp", "inn", "y", "bias", "vdd", "vss"]
+                _, routes = testing.routes(tech, picture, devices, ports)
+                (out,) = routes.columns[("out", "")]
+                self.assertEqual(routes.columns[("x", "")], [-out])
+                (gate,) = [
+                    e.channel
+                    for e in routes.ends
+                    if (e.terminal.net, e.terminal.side) == ("out", "gate")
+                ]
+                self.assertNotIn(
+                    gate, [e.channel for e in routes.ends if e.terminal.net == "x"]
+                )
+                self.assertIn(gate, self._tracks(routes, dimensions(tech).track_space))
+
+
 class ColumnsTest(unittest.TestCase):
     def test_columns_are_mirror_images_in_a_symmetric_layout(self) -> None:
         """The pair's inputs and outputs, mirror images, have columns at x
@@ -238,25 +310,50 @@ class ColumnsTest(unittest.TestCase):
                     xs = routes.columns[(net, "")]
                     self.assertEqual(sorted(-x for x in xs), sorted(xs))
 
-    def test_lost_nets_have_columns_where_their_terminals_are(self) -> None:
-        """M3 and M4 are mirror images, but x is M3's drain and both gates,
-        so x and out have no image: out's column is at its drain, right of
-        the axis. z, only in a row that isn't mirrored, is its own image:
-        its column is on the axis or a pair either side."""
+    def test_lost_nets_without_a_twin_have_columns_where_their_terminals_are(
+        self,
+    ) -> None:
+        """M1 and M2 are mirror images of M4 and M3, but both drains on
+        the left are x, so x would mirror to both y and z, and none of the
+        three has an image or a twin: x's column is left of the axis, where
+        its drains are, and y's and z's right of it, where theirs are. w,
+        only in a row that isn't mirrored, is its own image: its column is
+        on the axis or a pair either side."""
         for name in testing.PDKS:
             with self.subTest(name):
                 tech = testing.tech(name)
-                devices = testing.nmos(
-                    tech.pdk,
-                    ("M3", "x", "x", "vss", 1),
-                    ("M4", "out", "x", "vss", 1),
-                    ("M5", "z", "r", "vss", 1),
+                devices = testing.three_lost(tech.pdk)
+                devices |= testing.nmos(tech.pdk, ("M5", "w", "r", "vss", 1))
+                ports = ["x", "y", "z", "w"]
+                _, routes = testing.routes(
+                    tech, "M5\n" + testing.THREE_LOST, devices, ports
                 )
-                _, routes = testing.routes(tech, "M5\nM3 | M4", devices, ["out", "z"])
-                (drain,) = [e for e in routes.ends if e.terminal.net == "out"]
-                self.assertGreater(drain.terminal.strap.cx, 0)
-                self.assertEqual(routes.columns[("out", "")], [drain.terminal.strap.cx])
-                xs = routes.columns[("z", "")]
+                for net, side in (("x", -1), ("y", 1), ("z", 1)):
+                    drains = [
+                        e.terminal.strap.cx
+                        for e in routes.ends
+                        if e.terminal.net == net
+                    ]
+                    for x in [*drains, *routes.columns[(net, "")]]:
+                        self.assertGreater(side * x, 0)
+                xs = routes.columns[("w", "")]
+                self.assertEqual(sorted(-x for x in xs), sorted(xs))
+
+    def test_twins_have_columns_at_x_and_minus_x(self) -> None:
+        """A mirrored load's x and out have no images, but they are twins:
+        their columns are at x and -x, out's right of the axis, where its
+        drains are, and with them every column is a mirror image."""
+        for name in testing.PDKS:
+            with self.subTest(name):
+                tech = testing.tech(name)
+                ports = ["inp", "inn", "out", "bias", "vdd", "vss"]
+                _, routes = testing.routes(
+                    tech, testing.MIRROR_LOAD, testing.mirror_load(tech.pdk), ports
+                )
+                (out,) = routes.columns[("out", "")]
+                self.assertGreater(out, 0)
+                self.assertEqual(routes.columns[("x", "")], [-out])
+                xs = [x for xs in routes.columns.values() for x in xs]
                 self.assertEqual(sorted(-x for x in xs), sorted(xs))
 
     # Fails: a pair's side is that of the median of the first one's
@@ -295,17 +392,19 @@ def _placed_columns(
     image: Mapping[str, str] | None = None,
     centred: Collection[str] = (),
     count: int = 3,
+    twins: Mapping[str, str] | None = None,
 ) -> dict[Seg, list[int]]:
     """The columns that `_columns` gives the segments in `places`, with
     their terminals at `terminal_x`, between `count` rows; nets are mapped
-    to their images by `image`, and those in `centred` are their own
-    images in a symmetric layout."""
+    to their images by `image`, lost nets to their twins by `twins`, and
+    those in `centred` are their own images in a symmetric layout."""
     return _columns(
         tech,
         {s: set(p) for s, p in places.items()},
         terminal_x,
         ports,
-        mates(image or {}),
+        mates({**(image or {}), **(twins or {})}),
+        twins or {},
         lambda s: s[0] in centred,
         dimensions(tech),
         count,
@@ -585,6 +684,97 @@ class PlacedColumnsTest(unittest.TestCase):
                     (q,) = columns[("q", "L")]
                     self.assertEqual(abs(p - q), pitch)
 
+    def test_twins_are_at_x_and_minus_x_in_the_middle_of_both_terminals(
+        self,
+    ) -> None:
+        """a and b are twins, whose terminals aren't mirror images: the
+        middle of a's and of b's mirrored, -2000 nm, is a's column, on the
+        left, and b's is its mirror image, though a's terminals alone would
+        put it at -1000 nm, and b's at 3000 nm."""
+        both = [("channel", 0), ("channel", 1)]
+        for name in testing.PDKS:
+            with self.subTest(name):
+                columns = _placed_columns(
+                    testing.tech(name),
+                    {("a", ""): both, ("b", ""): both},
+                    {("a", ""): [-1000, -2000], ("b", ""): [3000]},
+                    twins={"a": "b", "b": "a"},
+                )
+                self.assertEqual(columns, {("a", ""): [-2000], ("b", ""): [2000]})
+
+    def test_the_twin_of_a_lost_net_with_a_column_has_one(self) -> None:
+        """a is in two places, so it has a column, and so has its twin b,
+        though b is in one place only. c and d, twins in one place each,
+        have none."""
+        for name in testing.PDKS:
+            with self.subTest(name):
+                columns = _placed_columns(
+                    testing.tech(name),
+                    {
+                        ("a", ""): [("channel", 0), ("channel", 1)],
+                        ("b", ""): [("channel", 1)],
+                        ("c", ""): [("channel", 2)],
+                        ("d", ""): [("channel", 2)],
+                    },
+                    {
+                        ("a", ""): [-2000],
+                        ("b", ""): [2000],
+                        ("c", ""): [-1000],
+                        ("d", ""): [1000],
+                    },
+                    twins={"a": "b", "b": "a", "c": "d", "d": "c"},
+                )
+                self.assertEqual(columns, {("a", ""): [-2000], ("b", ""): [2000]})
+
+    def test_twins_columns_span_what_either_joins(self) -> None:
+        """a joins channels 0 and 1, and its twin b channels 2 and 3, so
+        both columns span channels 0 to 3: c, in channels 0 and 1 at b's
+        x, keeps a column pitch from b's column, though it meets none of
+        b's places."""
+        for name in testing.PDKS:
+            with self.subTest(name):
+                tech = testing.tech(name)
+                pitch = dimensions(tech).column_pitch
+                below = [("channel", 0), ("channel", 1)]
+                columns = _placed_columns(
+                    tech,
+                    {
+                        ("a", ""): below,
+                        ("b", ""): [("channel", 2), ("channel", 3)],
+                        ("c", ""): below,
+                    },
+                    {("a", ""): [-2000], ("b", ""): [2000], ("c", ""): [2000]},
+                    twins={"a": "b", "b": "a"},
+                )
+                self.assertEqual(columns[("a", "")], [-2000])
+                self.assertEqual(columns[("b", "")], [2000])
+                (c,) = columns[("c", "")]
+                self.assertEqual(abs(c - 2000), pitch)
+
+    def test_a_ports_twin_spans_every_row(self) -> None:
+        """p is a port, and t its twin, both in channel 1 only: t has a
+        column, which spans every row as p's does, so a column in channel 3
+        at t's x keeps a column pitch from it."""
+        for name in testing.PDKS:
+            with self.subTest(name):
+                tech = testing.tech(name)
+                pitch = dimensions(tech).column_pitch
+                columns = _placed_columns(
+                    tech,
+                    {
+                        ("p", ""): [("channel", 1)],
+                        ("t", ""): [("channel", 1)],
+                        ("q", "L"): [("channel", 3)],
+                    },
+                    {("p", ""): [1000], ("t", ""): [-1000], ("q", "L"): [-1000]},
+                    ports=["p"],
+                    twins={"p": "t", "t": "p"},
+                )
+                self.assertEqual(columns[("p", "")], [1000])
+                self.assertEqual(columns[("t", "")], [-1000])
+                (q,) = columns[("q", "L")]
+                self.assertEqual(abs(q + 1000), pitch)
+
     # Fails: the search takes the nearest free x, a column pitch to the
     # right, across the axis, so a's left column is right of it, though
     # `mirroring` says that each side of a split net is routed to a column
@@ -669,6 +859,121 @@ class IntervalsTest(unittest.TestCase):
                 self.assertGreaterEqual(a1 - a0, routing.min_track)
                 c0, c1 = intervals[("c", "")]
                 self.assertEqual(c0 + c1, 2 * x)
+
+
+class TwinTracksTest(unittest.TestCase):
+    """Twins' tracks in a channel, made mirror images of each other
+    (`_twin_tracks`)."""
+
+    def _tracks(
+        self,
+        name: str,
+        intervals: Mapping[Seg, tuple[int, int]],
+        columns: Mapping[Seg, list[int]] | None = None,
+    ) -> dict[Seg, tuple[int, int]]:
+        """`intervals` with x's and out's, twins, made mirror images, x's
+        and out's columns at `columns`."""
+        tech = testing.tech(name)
+        twins = {"x": "out", "out": "x"}
+        return _twin_tracks(tech, intervals, twins, columns or {}, dimensions(tech))
+
+    def test_each_reaches_as_far_as_the_others_image(self) -> None:
+        """x's track ends further from the axis than out's image, and
+        out's nearer it than x's image: each is lengthened to the other's
+        image. a's track, which isn't a twin's, is as it was."""
+        for name in testing.PDKS:
+            with self.subTest(name):
+                tracks = self._tracks(
+                    name,
+                    {
+                        ("x", ""): (-3000, -1000),
+                        ("out", ""): (500, 2000),
+                        ("a", ""): (-400, 400),
+                    },
+                )
+                self.assertEqual(
+                    tracks,
+                    {
+                        ("x", ""): (-3000, -500),
+                        ("out", ""): (500, 3000),
+                        ("a", ""): (-400, 400),
+                    },
+                )
+
+    def test_where_both_reach_the_axis_they_keep_the_space_of_m2(self) -> None:
+        """x's track crosses the axis to 100 nm: out's reaches towards x's
+        image, at -100 nm, but ends the space of "m2" from x's, and x's
+        reaches as far out as out's image."""
+        for name in testing.PDKS:
+            with self.subTest(name):
+                space = dimensions(testing.tech(name)).track_space
+                tracks = self._tracks(
+                    name, {("x", ""): (-2000, 100), ("out", ""): (300 + space, 1500)}
+                )
+                self.assertEqual(
+                    tracks,
+                    {("x", ""): (-2000, 100), ("out", ""): (100 + space, 2000)},
+                )
+
+    def test_a_twin_without_a_track_gets_one_from_its_column(self) -> None:
+        """Only x has a track in the channel, which crosses the axis to
+        100 nm: out gets one from its column, at 1500 nm, the image of x's
+        but for the space of "m2" it keeps from it. And the other way
+        round."""
+        for name in testing.PDKS:
+            with self.subTest(name):
+                space = dimensions(testing.tech(name)).track_space
+                tracks = self._tracks(
+                    name, {("x", ""): (-2000, 100)}, {("out", ""): [1500]}
+                )
+                self.assertEqual(tracks[("out", "")], (100 + space, 2000))
+                tracks = self._tracks(
+                    name, {("out", ""): (-100, 2000)}, {("x", ""): [-1500]}
+                )
+                self.assertEqual(tracks[("x", "")], (-2000, -100 - space))
+
+    def test_a_twins_track_from_its_column_is_at_least_the_least_long(
+        self,
+    ) -> None:
+        """x's track reaches half a via's pad past its column, at -1500 nm,
+        both ways: out's, from its column, is the image of it on sky130A,
+        but on gf180mcuD, where that is shorter than the least area of "m2"
+        allows, it is lengthened away from the axis."""
+        for name in testing.PDKS:
+            with self.subTest(name):
+                routing = dimensions(testing.tech(name))
+                half = max(routing.via1_m2.width, routing.via2_m2.width) // 2
+                tracks = self._tracks(
+                    name,
+                    {("x", ""): (-1500 - half, -1500 + half)},
+                    {("out", ""): [1500]},
+                )
+                low = 1500 - half
+                self.assertEqual(
+                    tracks[("out", "")],
+                    (low, low + max(2 * half, routing.min_track)),
+                )
+
+    def test_a_twin_gets_no_track_where_the_others_covers_its_column(
+        self,
+    ) -> None:
+        """x's track crosses the axis and passes over out's column, at
+        1500 nm: out gets no track from its column, which x's image, clear
+        of x's track, wouldn't reach; nor does a twin without a column."""
+        for name in testing.PDKS:
+            with self.subTest(name):
+                track = {("x", ""): (-2000, 2000)}
+                for columns in ({("out", ""): [1500]}, {}):
+                    with self.subTest(columns=columns):
+                        self.assertEqual(self._tracks(name, track, columns), track)
+
+    def test_twins_whose_tracks_overlap_keep_them(self) -> None:
+        """x's track reaches past the start of out's: they can't share an
+        index, and are as they were."""
+        for name in testing.PDKS:
+            with self.subTest(name):
+                tracks = {("x", ""): (-2000, 500), ("out", ""): (0, 1500)}
+                self.assertEqual(self._tracks(name, tracks), tracks)
 
 
 if __name__ == "__main__":

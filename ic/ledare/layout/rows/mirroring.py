@@ -13,9 +13,15 @@ whose diode is on one side) has no image, and neither have the nets it
 would mirror to. So a net with an image has one, and is its image's image;
 a net on the axis, such as a tail's or the supply, is its own image. The
 nets of mirrored rows without an image are the lost nets
-(`planning.lost_nets`, from the planned rows): the router routes them as
-they come, with columns where their terminals are rather than at mirrored
-places, and the description lists them as not mirrored.
+(`planning.lost_nets`, from the planned rows), which the description lists
+as not mirrored. Their straps go where their terminals are, but where it
+can, the router places their columns and tracks so that the nets with
+images keep surroundings that are mirror images: two lost nets that the
+rows map only to each other (a current-mirror load's diode node and
+output) are twins (`planning.twin_nets`), whose columns it places as it
+does mirror images', at x and -x, both spanning what either joins, and
+whose tracks it makes mirror images of each other where they can share an
+index. Other lost nets' columns and tracks go where their terminals are.
 Nets only in rows that aren't mirrored aren't in the map; in a symmetric
 layout, the router takes them for their own images, with columns on the
 axis or in pairs either side of it.

@@ -13,7 +13,8 @@ change what is drawn, so it is left for a change of its own.) The
 channels between rows are centred in the gaps that `stacking` left for
 them, and those below the bottom row and above the top are as tall as
 their tracks need. A port's pin is an "m3" column over the whole height of
-the finished cell, at each of its columns' x.
+the finished cell, at each of its columns' x, and so is the column of a
+port's twin (see `mirroring`), though it isn't a pin.
 """
 
 from __future__ import annotations
@@ -39,6 +40,7 @@ from ic.ledare.layout.rows.planning import (
     orientations,
     plan,
     sides,
+    twin_nets,
 )
 from ic.ledare.layout.rows.routing import Routes, routed
 from ic.ledare.layout.rows.stacking import implants_and_wells, stack
@@ -101,10 +103,15 @@ def _draw(
     check_taps(tech, rows, upright, distances=False)
     _check_ports(rows, ports)
     # Nets of mirrored rows whose terminals mirror to more than one net have
-    # no image: their columns go where their terminals are. Other nets of a
-    # symmetric layout are their own images.
+    # no image. Two of them that mirror only to each other are twins, whose
+    # columns and tracks are placed as mirror images are; the others' go
+    # where their terminals are. Other nets of a symmetric layout are their
+    # own images.
     lost = lost_nets(rows, image)
-    routes = _first_routed(tech, rows, upright, ways, image, ports, lost, routing)
+    twins = twin_nets(rows, lost)
+    routes = _first_routed(
+        tech, rows, upright, ways, image, ports, lost, twins, routing
+    )
     built, ends = routes.built, routes.ends
     columns, channels = routes.columns, routes.channels
     # Place the rows bottom up, the taps across the whole width, and the
@@ -118,12 +125,18 @@ def _draw(
     _place_channels(tech, channels, placed, routing)
     rails = {i: row.net for i, row in enumerate(rows) if isinstance(row, TapRow)}
     shapes.extend(
-        wires(tech, placed, ends, routes.seg, channels, columns, routing, rails)
+        wires(tech, placed, ends, routes.seg, channels, columns, routing, rails, twins)
     )
     shapes.extend(implants_and_wells(tech, placed))
-    # The cell's extent, and port pins on full-height columns.
-    pins = _pins(ports, columns, Rect.bounding(s.rect for s in shapes), routing)
+    # The cell's extent, port pins on full-height columns, and the columns
+    # of ports' twins over the whole height too, as the pins they mirror.
+    bbox = Rect.bounding(s.rect for s in shapes)
+    pins = [
+        Pin(s.net, s.layer, s.rect) for s in _full_height(ports, columns, bbox, routing)
+    ]
     shapes.extend(Shape("m3", pin.rect, pin.net) for pin in pins)
+    port_twins = sorted(n for n in twins if twins[n] in ports and n not in ports)
+    shapes.extend(_full_height(port_twins, columns, bbox, routing))
     check_taps(tech, rows, placed)
     fingers: dict[str, int] = defaultdict(int)
     for r in placed:
@@ -133,7 +146,7 @@ def _draw(
         shapes=shapes,
         pins=pins,
         fingers=dict(fingers),
-        description=_describe(rows, placed, channels, columns, lost),
+        description=_describe(rows, placed, channels, columns, lost, twins),
         bbox=Rect.bounding(s.rect for s in shapes),
     )
 
@@ -157,6 +170,7 @@ def _first_routed(
     image: Mapping[str, str],
     ports: Sequence[str],
     lost: Collection[str],
+    twins: Mapping[str, str],
     routing: Dimensions,
 ) -> Routes:
     """The rows turned to join nets in as few places as possible, or if a
@@ -164,7 +178,7 @@ def _first_routed(
     errors: list[RowsError] = []
     for ups in ways[:_TRIES]:
         try:
-            return routed(tech, rows, upright, ups, image, ports, lost, routing)
+            return routed(tech, rows, upright, ups, image, ports, lost, twins, routing)
         except RowsError as error:
             errors.append(error)
     tried = (
@@ -225,16 +239,16 @@ def _place_channels(
         channel.y0 = tech.snap_down((low + high - span) // 2)
 
 
-def _pins(
-    ports: Sequence[str],
+def _full_height(
+    nets: Sequence[str],
     columns: Mapping[Seg, list[int]],
     bbox: Rect,
     routing: Dimensions,
-) -> list[Pin]:
-    """The pins of `ports`: at each of their columns, over the height of
-    `bbox`."""
-    pins: list[Pin] = []
-    for net in ports:
+) -> list[Shape]:
+    """The "m3" shapes of `nets` at each of their columns, over the height
+    of `bbox`."""
+    shapes: list[Shape] = []
+    for net in nets:
         for s, x_list in sorted(columns.items()):
             if s[0] != net:
                 continue
@@ -245,8 +259,8 @@ def _pins(
                     x - routing.column // 2 + routing.column,
                     bbox.y1,
                 )
-                pins.append(Pin(net, "m3", rect))
-    return pins
+                shapes.append(Shape("m3", rect, net))
+    return shapes
 
 
 def _describe(
@@ -255,9 +269,11 @@ def _describe(
     channels: Mapping[int, Channel],
     columns: Mapping[Seg, list[int]],
     lost: Collection[str],
+    twins: Mapping[str, str],
 ) -> str:
     """The plan, for people: rows from the top, with the nets of the tracks
-    between them from the top, and the columns."""
+    between them from the top, the columns, and the nets without an image,
+    with the twins among them."""
     lines: list[str] = []
 
     def tracks(c: int) -> None:
@@ -293,5 +309,7 @@ def _describe(
         xs = ", ".join(f"{x / 1000:g}" for x in columns[s])
         lines.append(f"column {label(s)} at x = {xs} um")
     if lost:
-        lines.append(f"not mirrored: {', '.join(sorted(lost))}")
+        pairs = sorted(f"{a} and {b}" for a, b in twins.items() if a < b)
+        named = f"; twins: {', '.join(pairs)}" if pairs else ""
+        lines.append(f"not mirrored: {', '.join(sorted(lost))}{named}")
     return "\n".join(lines)

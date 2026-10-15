@@ -3,9 +3,10 @@ DRC and LVS on a PDK, over the range of devices that blocks use, and that
 mirror images in rows get the same parasitics.
 
 Each case is a block laid out on its own and checked with the PDK's DRC
-deck and with LVS against its schematic, and, if it has symmetric pairs,
-extracted and compared with its mirror image, as blocks' layout and
-symmetry tests do. The cases run in parallel; their GDS files are in the
+deck and with LVS against its schematic, and, if it has symmetric or
+matched pairs, extracted and compared with its mirror image, as blocks'
+layout and symmetry tests do, unless its mirrored halves are drawn unalike
+on purpose. The cases run in parallel; their GDS files are in the
 test's outputs, and the tools' reports too for a case that fails.
 
 Usage: rows_check_test.py <pdk> <magic rlocation> <netgen rlocation>
@@ -128,10 +129,24 @@ def _block(
 
 @dataclass(frozen=True)
 class _Rows:
-    """A block to lay out as a picture of rows."""
+    """A block to lay out as a picture of rows. If it has symmetric or
+    matched pairs, its parasitics are compared with their mirror images',
+    as a block's symmetry test compares them, unless `asymmetric` says why
+    its layout gives them different ones on purpose."""
 
     block: Block
     picture: str
+    asymmetric: str = ""
+
+
+@dataclass(frozen=True)
+class _Case:
+    """A case's block and layout, and whether its parasitics are compared
+    with their mirror images'."""
+
+    block: Block
+    cell: Cell
+    compared: bool = False
 
 
 # --- Cases of one polarity -------------------------------------------------
@@ -238,7 +253,26 @@ def _unalike(t: _Kind) -> _Rows:
     internal = ("o1", "o2", "u")
     matched = (("M7", "M8"), ("MA", "MB"))
     block = _block(f"unalike_{t.name}", devices, internal=internal, matched=matched)
-    return _Rows(block, picture)
+    return _Rows(block, picture, asymmetric="its halves are drawn unalike")
+
+
+def _no_twins(t: _Kind) -> _Rows:
+    """Mirrored rows whose left transistors' drains are x where the right
+    ones' are y and z, so that x would mirror to both: none of the three
+    has a twin, and their columns go where their terminals are. M5 and M6,
+    on x and y, keep x's drains apart, so that the halves share diffusion
+    alike."""
+    devices = {
+        "M1": (t(1000), "x", "a", t.bulk, t.bulk),
+        "M2": (t(1000), "x", "c", t.bulk, t.bulk),
+        "M3": (t(1000), "y", "e", t.bulk, t.bulk),
+        "M4": (t(1000), "z", "b", t.bulk, t.bulk),
+        "M5": (t(1000), "p", "x", t.bulk, t.bulk),
+        "M6": (t(1000), "q", "y", t.bulk, t.bulk),
+    }
+    picture = f"tap {t.bulk}\nM1 M5 M2 | M3 M6 M4\ntap {t.bulk}"
+    matched = (("M1", "M4"), ("M2", "M3"), ("M5", "M6"))
+    return _Rows(_block(f"no_twins_{t.name}", devices, matched=matched), picture)
 
 
 def _mixed(t: _Kind) -> _Rows:
@@ -366,6 +400,83 @@ def _two_quads(n: _Kind, p: _Kind) -> _Rows:
     return _Rows(_block("two_quads", devices, internal=("t",), pairs=pairs), picture)
 
 
+def _mirror_load(n: _Kind, p: _Kind) -> _Rows:
+    """A five-transistor OTA: a differential pair with a current-mirror
+    load, whose diode is on one side, so that the pairs are matched ones,
+    and x, the diode's node, and the output have no mirror image. They are
+    twins, so their columns are each other's mirror images, x's over the
+    whole height of the cell, as the output's pin is. With their columns
+    where their terminals are, the output's pin ran beside inn's column
+    only, and inn's and inp's capacitances differed by up to 11
+    (GF180MCU) and 16 (SKY130) times the tolerance."""
+    pair = n(2000, 2 * n.length, fingers=4)
+    load = p(2000, 2 * p.length)
+    devices = {
+        "M0": (n(1000, fingers=2), "t", "bias", "vss", "vss"),
+        "M1": (pair, "x", "inp", "t", "vss"),
+        "M2": (pair, "out", "inn", "t", "vss"),
+        "M3": (load, "x", "x", "vdd", "vdd"),
+        "M4": (load, "out", "x", "vdd", "vdd"),
+    }
+    picture = "tap vdd\nM3 | M4\nM1 | M2\nM0 | M0\ntap vss"
+    matched = (("M1", "M2"), ("M3", "M4"))
+    block = _block("mirror_load", devices, internal=("t", "x"), matched=matched)
+    return _Rows(block, picture)
+
+
+def _two_stages(n: _Kind, p: _Kind) -> _Rows:
+    """`_mirror_load` with a second stage below it, in a row that isn't
+    mirrored: a common source on the first stage's output, o, whose
+    column reaches further down than its twin x needs, so that x's
+    reaches as far, and whose track to the second stage's gates is alone
+    in its channel, so that x has a track there that is its mirror image.
+    Its two fingers put its drain on the axis, so that the row is its own
+    mirror image: with one, the drain's strap is on one side, and inn's
+    and inp's capacitances to the second stage's output differ by 0.95
+    times the tolerance on SKY130, whatever the twins do."""
+    pair = n(2000, 2 * n.length, fingers=4)
+    load = p(2000, 2 * p.length)
+    devices = {
+        "M0": (n(1000, fingers=2), "t", "bias", "vss", "vss"),
+        "M1": (pair, "x", "inp", "t", "vss"),
+        "M2": (pair, "o", "inn", "t", "vss"),
+        "M3": (load, "x", "x", "vdd", "vdd"),
+        "M4": (load, "o", "x", "vdd", "vdd"),
+        "M5": (n(1000, fingers=2), "out", "o", "vss", "vss"),
+    }
+    picture = "tap vdd\nM3 | M4\nM1 | M2\nM0 | M0\ntap vss\nM5\ntap vss"
+    matched = (("M1", "M2"), ("M3", "M4"))
+    internal = ("t", "x", "o")
+    block = _block("two_stages", devices, internal=internal, matched=matched)
+    return _Rows(block, picture)
+
+
+def _cascode(n: _Kind, p: _Kind) -> _Rows:
+    """A telescopic OTA: a differential pair, cascodes, and a current-mirror
+    load whose diode is on one side, so that x and the output are twins.
+    The load's gates, on x, are alone in their channel, so x's track there,
+    from the axis to its column, runs under inp's column, and the output
+    has a track from its column that is its mirror image, under inn's.
+    Without it, inn's and inp's capacitances to the cascodes' gates
+    differed by 1.02 times the tolerance on SKY130 (0.64 on GF180MCU)."""
+    pair = n(2000, 2 * n.length, fingers=2)
+    load = p(2000, 2 * p.length)
+    devices = {
+        "M0": (n(1000, fingers=2), "t", "bias", "vss", "vss"),
+        "M1": (pair, "a", "inp", "t", "vss"),
+        "M2": (pair, "b", "inn", "t", "vss"),
+        "M5": (pair, "x", "c", "a", "vss"),
+        "M6": (pair, "out", "c", "b", "vss"),
+        "M3": (load, "x", "x", "vdd", "vdd"),
+        "M4": (load, "out", "x", "vdd", "vdd"),
+    }
+    picture = "tap vdd\nM3 | M4\nM5 | M6\nM1 | M2\nM0 | M0\ntap vss"
+    matched = (("M1", "M2"), ("M3", "M4"), ("M5", "M6"))
+    internal = ("t", "x", "a", "b")
+    block = _block("cascode", devices, internal=internal, matched=matched)
+    return _Rows(block, picture)
+
+
 def _diodes(n: _Kind, p: _Kind) -> _Rows:
     """Diode-connected transistors (gate on drain) mirrored, in one row
     with their mirrors."""
@@ -418,7 +529,7 @@ def _strongarm(n: _Kind, p: _Kind) -> _Rows:
 # --- Via stacks, and wires between blocks ----------------------------------
 
 
-def _vias(pdk: pdk_lib.Pdk) -> tuple[Block, Cell]:
+def _vias(pdk: pdk_lib.Pdk) -> _Case:
     """An inverter with via stacks from the ground rail's "m1" and from the
     output's "m3" column up to "m5", where they have their pins."""
     n, p = _Kind(pdk, nmos=True), _Kind(pdk, nmos=False)
@@ -448,7 +559,7 @@ def _vias(pdk: pdk_lib.Pdk) -> tuple[Block, Cell]:
             key=lambda r: r.area,
         )
         layout.pin(net, "m5", Rect.centered(pad.cx, pad.cy, width, width))
-    return block, layout.finish()
+    return _Case(block, layout.finish())
 
 
 _STAGE_PORTS = [inp("a"), out("y"), supply("vdd"), ground("vss")]
@@ -498,6 +609,7 @@ _ONE: dict[str, Callable[[_Kind], _Rows]] = {
     "interdigitated": _interdigitated,
     "symmetric": _symmetric,
     "unalike": _unalike,
+    "no_twins": _no_twins,
     "mixed": _mixed,
 }
 _BOTH: dict[str, Callable[[_Kind, _Kind], _Rows]] = {
@@ -508,29 +620,36 @@ _BOTH: dict[str, Callable[[_Kind, _Kind], _Rows]] = {
     "latch_below_resets": _latch_below_resets,
     "quad": _quad,
     "two_quads": _two_quads,
+    "mirror_load": _mirror_load,
+    "two_stages": _two_stages,
+    "cascode": _cascode,
     "diodes": _diodes,
     "current_mirror": _current_mirror,
     "strongarm": _strongarm,
 }
 
 
-def _cases(pdk: pdk_lib.Pdk) -> dict[str, Callable[[], tuple[Block, Cell]]]:
+def _cases(pdk: pdk_lib.Pdk) -> dict[str, Callable[[], _Case]]:
     """Every case, by name: a function that makes its block and layout."""
     n, p = _Kind(pdk, nmos=True), _Kind(pdk, nmos=False)
 
-    def rows(make: Callable[[], _Rows]) -> Callable[[], tuple[Block, Cell]]:
-        def lay_out() -> tuple[Block, Cell]:
+    def rows(make: Callable[[], _Rows]) -> Callable[[], _Case]:
+        def lay_out() -> _Case:
             case = make()
             layout = Layout(case.block, pdk)
             layout.rows(case.picture)
-            return case.block, layout.finish()
+            module = case.block.module
+            pairs = symmetry.pairs(module) or symmetry.matched(module)
+            return _Case(
+                case.block, layout.finish(), bool(pairs) and not case.asymmetric
+            )
 
         return lay_out
 
-    def chained() -> tuple[Block, Cell]:
-        return chain(NoParameters(), pdk), chain_layout(NoParameters(), pdk)
+    def chained() -> _Case:
+        return _Case(chain(NoParameters(), pdk), chain_layout(NoParameters(), pdk))
 
-    cases: dict[str, Callable[[], tuple[Block, Cell]]] = {}
+    cases: dict[str, Callable[[], _Case]] = {}
     for name, one in _ONE.items():
         for t in (n, p):
             cases[f"{name}_{t.name}"] = rows(functools.partial(one, t))
@@ -543,9 +662,9 @@ def _cases(pdk: pdk_lib.Pdk) -> dict[str, Callable[[], tuple[Block, Cell]]]:
 
 @dataclass
 class _Result:
-    """A case's layout and what DRC, LVS and, if it has symmetric pairs,
-    the comparison of its parasitics with their mirror images' said of it,
-    or why it has no layout."""
+    """A case's layout and what DRC, LVS and, if they are compared, the
+    comparison of its parasitics with their mirror images' said of it, or
+    why it has no layout."""
 
     error: str = ""
     cell: Cell | None = None
@@ -559,17 +678,19 @@ class _Result:
 def _check(
     pdk: pdk_lib.Pdk,
     name: str,
-    make: Callable[[], tuple[Block, Cell]],
+    make: Callable[[], _Case],
     workdir: Path,
     outputs: Path,
 ) -> _Result:
-    """Lays out case `name`, runs DRC and LVS on it in `workdir` and, if it
-    has symmetric pairs, extracts it and compares its mirror images, with
-    its GDS, and the tools' reports if it fails, in `outputs`."""
+    """Lays out case `name`, runs DRC and LVS on it in `workdir` and, if
+    its parasitics are compared, extracts it and compares its mirror
+    images, with its GDS, and the tools' reports if it fails, in
+    `outputs`."""
     try:
-        block, cell = make()
+        case = make()
     except LayoutError as error:
         return _Result(error=str(error))
+    block, cell = case.block, case.cell
     workdir.mkdir(parents=True)
     path = workdir / f"{name}.gds"
     gds.write(cell, Tech(pdk), path)
@@ -580,9 +701,7 @@ def _check(
     spice.write_text(netlister.subcircuits(block.package, pdk.descriptor))
     lvs = check.lvs_report(magic, _runfile(NETGEN), pdk, path, spice, workdir / "lvs")
     result = _Result(cell=cell, drc=drc, lvs=lvs)
-    # Only cases with symmetric pairs: `_unalike`'s matched pairs are drawn
-    # unalike on purpose.
-    if symmetry.pairs(block.module):
+    if case.compared:
         pex = eda.extract_parasitics(magic, pdk, path, workdir / "pex", block.package)
         extracted = pex.read_text()
         result.unnamed = eda.naming_error(extracted) or ""
@@ -621,8 +740,8 @@ class RowsCheckTest(unittest.TestCase):
 
     def _passes(self, *names: str) -> None:
         """Cases `names` lay out, without DRC violations, match their
-        schematics, and their mirror images, if they have symmetric pairs,
-        have the same parasitics."""
+        schematics, and their mirror images, if they are compared, have the
+        same parasitics."""
         for name in names:
             with self.subTest(name):
                 result = self.results[name].result()
@@ -678,6 +797,9 @@ class RowsCheckTest(unittest.TestCase):
 
     def test_rows_of_both_polarities(self) -> None:
         self._passes("stack", "taps_between", "latch", "latch_in_a_row", "diodes")
+
+    def test_nets_without_an_image(self) -> None:
+        self._passes("mirror_load", "two_stages", "cascode", "no_twins_n", "no_twins_p")
 
     def test_nets_crossing_the_axis(self) -> None:
         self._passes("latch_below_resets", "quad", "two_quads")

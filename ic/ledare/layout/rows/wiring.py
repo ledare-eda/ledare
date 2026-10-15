@@ -9,8 +9,10 @@ each channel's track 0 (`Channel.y0`), so that track k is at y0 + k *
 track or rail. Straps of a segment in a channel that are closer together
 than `Dimensions.landing` land on one via at their middle, rounded towards
 the axis so that it is its mirror image's image, with an "m1" bridge
-between them. A column reaches from its lowest via to its highest; the
-pins of ports, over the whole height of the cell, are `drawing`'s.
+between them. A column reaches from its lowest via to its highest, and a
+twin's (see `mirroring`) as far as its twin's vias too, so that the two
+are alike; the pins of ports, over the whole height of the cell, are
+`drawing`'s.
 """
 
 from __future__ import annotations
@@ -38,6 +40,7 @@ def wires(
     columns: Mapping[Seg, list[int]],
     routing: Dimensions,
     rails: Mapping[int, str],
+    twins: Mapping[str, str],
 ) -> list[Shape]:
     """Straps from the terminals to their tracks or rails, the tracks, and
     the columns with their vias."""
@@ -120,43 +123,52 @@ def wires(
             for s, ys in meets.items():
                 crossings[s] += ys
     # Columns, with vias to their segment's tracks (and crossing) and to
-    # their net's rails.
-    for s, xs in columns.items():
+    # their net's rails. A twin's column reaches as far as its twin's does,
+    # so that the two are alike.
+    track_points: dict[Seg, list[int]] = {}
+    rail_points: dict[Seg, list[int]] = {}
+    for s in columns:
         net, part = s
         ys = [y for (c, other), y in track_y.items() if other == s]
         ys += [y for (c, other), y in track_y.items() if part and other == (net, "X")]
-        ys += crossings.get(s, [])
-        rail_points = [
+        track_points[s] = ys + crossings.get(s, [])
+        rail_points[s] = [
             rail.cy
             for i, n in rails.items()
             if n == net and not part
             for rail in [placed[i].rail]
             if rail is not None
         ]
+    for s, xs in columns.items():
+        net, _ = s
+        points = track_points[s] + rail_points[s]
+        if not points:
+            continue
+        if net in twins:
+            twin = (twins[net], "")
+            points += track_points.get(twin, []) + rail_points.get(twin, [])
+        low, high = min(points), max(points)
         for x in xs:
-            for y in ys:
+            for y in track_points[s]:
                 shapes.extend(
                     primitives.via(tech, "m2", "m3", x, y, net, landed=("m2", "m3"))
                 )
-            for y in rail_points:
+            for y in rail_points[s]:
                 shapes.extend(
                     primitives.via(tech, "m1", "m3", x, y, net, landed=("m1", "m3"))
                 )
-            points = ys + rail_points
-            if points:
-                low, high = min(points), max(points)
-                shapes.append(
-                    Shape(
-                        "m3",
-                        Rect(
-                            x - routing.column // 2,
-                            low - routing.column // 2,
-                            x - routing.column // 2 + routing.column,
-                            high + routing.column // 2,
-                        ),
-                        net,
-                    )
+            shapes.append(
+                Shape(
+                    "m3",
+                    Rect(
+                        x - routing.column // 2,
+                        low - routing.column // 2,
+                        x - routing.column // 2 + routing.column,
+                        high + routing.column // 2,
+                    ),
+                    net,
                 )
+            )
     return shapes
 
 
