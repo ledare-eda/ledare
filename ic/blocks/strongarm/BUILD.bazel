@@ -26,9 +26,9 @@ ledare_block(
     ],
     generator = "strongarm:strongarm",
     known_postlayout_failures = {
-        # Post-layout, the wiring makes decisions too slow for the 500 ps
-        # limit at most corners; at ss and -40 C, none completes within the
-        # 1 ns evaluation phase.
+        # Post-layout, decisions are too slow for the 500 ps limit at 12 of
+        # the 20 conditions; at ss and -40 C with a common mode of half the
+        # supply, none completes within the 1 ns evaluation phase.
         "sky130A": "decisions are too slow post-layout",
     },
     layout = "strongarm_layout:strongarm_layout",

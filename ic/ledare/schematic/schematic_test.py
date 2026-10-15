@@ -13,6 +13,7 @@ from ic.ledare.schematic import parts
 from ic.ledare.schematic.parts import Part
 from ic.ledare.schematic.schematic import (
     Netlist,
+    PortSpec,
     SchematicError,
     draw,
     generator,
@@ -132,6 +133,22 @@ class SchematicTest(unittest.TestCase):
         size = parameters_pb2.MosfetSize(w=units.um(1))
         with self.assertRaisesRegex(SchematicError, "required parameters.*: l"):
             mosfet(size, pdk_lib.load("sky130A"))
+
+    def test_ports_from_parameters(self) -> None:
+        # An array's ports can follow from its parameters.
+        def ports(p: units_pb2.Length) -> list[PortSpec]:
+            return [inp(f"a{k}") for k in range(p.nm)] + [ground("vss")]
+
+        @generator(params=units_pb2.Length, ports=ports)
+        def bank(p: units_pb2.Length, pdk: Pdk, netlist: Netlist) -> None:
+            resistor = pdk.resistor_class("poly_high").resistor(l=units.um(5))
+            for k in range(p.nm):
+                netlist.add(f"R{k}", resistor, a=f"a{k}", b="vss", body="vss")
+
+        block = bank(units.nm(3), pdk_lib.load("sky130A"))
+        self.assertEqual(
+            [port.name for port in block.module.ports], ["a0", "a1", "a2", "vss"]
+        )
 
     def test_drawn_hierarchy_with_nets_in_pin_lists(self) -> None:
         sky130 = pdk_lib.load("sky130A")

@@ -1,0 +1,171 @@
+"""Tests rectangles and transformations."""
+
+from __future__ import annotations
+
+import itertools
+import unittest
+
+from ic.ledare.layout.geometry import Rect, Transform
+
+_ORIENTATIONS = [
+    (rotation, mirror) for mirror in (False, True) for rotation in (0, 90, 180, 270)
+]
+
+
+def _expected(transform: Transform, x: int, y: int) -> tuple[int, int]:
+    """Where `transform` takes (x, y), worked out with complex numbers:
+    mirroring about the x axis is conjugation, and rotating by 90 degrees
+    multiplies by i."""
+    z = complex(x, y)
+    if transform.mirror:
+        z = z.conjugate()
+    z *= 1j ** (transform.rotation // 90)
+    return round(z.real) + transform.x, round(z.imag) + transform.y
+
+
+class RectTest(unittest.TestCase):
+    def test_must_not_be_empty(self) -> None:
+        for coordinates in ((0, 0, 0, 5), (0, 0, 5, 0), (5, 0, 0, 5), (0, 5, 5, 0)):
+            with self.subTest(coordinates=coordinates):
+                with self.assertRaisesRegex(ValueError, "empty rectangle"):
+                    Rect(*coordinates)
+
+    def test_size_and_centre(self) -> None:
+        rect = Rect(-30, 10, 70, 41)
+        self.assertEqual((rect.width, rect.height, rect.area), (100, 31, 3100))
+        self.assertEqual((rect.cx, rect.cy), (20, 25))
+        # Rounded down, also below zero.
+        self.assertEqual(Rect(-3, -3, 0, 0).cx, -2)
+
+    def test_centered_puts_the_odd_nanometer_on_the_high_side(self) -> None:
+        self.assertEqual(Rect.centered(0, 0, 4, 6), Rect(-2, -3, 2, 3))
+        self.assertEqual(Rect.centered(0, 0, 3, 5), Rect(-1, -2, 2, 3))
+        self.assertEqual(Rect.centered(-10, 7, 3, 1), Rect(-11, 7, -8, 8))
+
+    def test_bounding(self) -> None:
+        rects = [Rect(0, 0, 10, 10), Rect(-5, 20, 0, 30), Rect(3, -7, 4, 1)]
+        self.assertEqual(Rect.bounding(rects), Rect(-5, -7, 10, 30))
+        self.assertEqual(Rect.bounding(iter(rects)), Rect(-5, -7, 10, 30))
+        with self.assertRaisesRegex(ValueError, "no rectangles"):
+            Rect.bounding([])
+
+    def test_moved_and_grown(self) -> None:
+        rect = Rect(0, 0, 100, 50)
+        self.assertEqual(rect.moved(-10, 5), Rect(-10, 5, 90, 55))
+        self.assertEqual(rect.grown(10), Rect(-10, -10, 110, 60))
+        self.assertEqual(rect.grown(10, 0), Rect(-10, 0, 110, 50))
+        self.assertEqual(rect.grown(-20, -5), Rect(20, 5, 80, 45))
+        with self.assertRaisesRegex(ValueError, "empty rectangle"):
+            rect.grown(0, -25)
+
+    def test_union(self) -> None:
+        self.assertEqual(
+            Rect(0, 0, 10, 10).union(Rect(20, -5, 30, 5)), Rect(0, -5, 30, 10)
+        )
+
+    def test_overlaps_and_touches(self) -> None:
+        a = Rect(0, 0, 10, 10)
+        cases = {
+            "overlapping": (Rect(5, 5, 15, 15), True, True),
+            "inside": (Rect(2, 2, 3, 3), True, True),
+            "sharing an edge": (Rect(10, 2, 20, 8), False, True),
+            "sharing part of an edge": (Rect(-5, 10, 1, 20), False, True),
+            "sharing a corner": (Rect(10, 10, 20, 20), False, False),
+            "apart": (Rect(11, 0, 20, 10), False, False),
+        }
+        for name, (b, overlaps, touches) in cases.items():
+            with self.subTest(name):
+                self.assertEqual(a.overlaps(b), overlaps)
+                self.assertEqual(b.overlaps(a), overlaps)
+                self.assertEqual(a.touches(b), touches)
+                self.assertEqual(b.touches(a), touches)
+
+    def test_contains(self) -> None:
+        a = Rect(0, 0, 10, 10)
+        self.assertTrue(a.contains(a))
+        self.assertTrue(a.contains(Rect(0, 3, 10, 4)))
+        self.assertFalse(a.contains(Rect(0, 3, 11, 4)))
+        self.assertFalse(Rect(0, 3, 10, 4).contains(a))
+
+    def test_distance(self) -> None:
+        a = Rect(0, 0, 10, 10)
+        self.assertEqual(a.distance(Rect(15, 0, 20, 10)), 5.0)
+        self.assertEqual(a.distance(Rect(0, -20, 10, -7)), 7.0)
+        # Diagonally apart: from corner to corner.
+        self.assertEqual(a.distance(Rect(13, 14, 20, 20)), 5.0)
+        self.assertEqual(Rect(13, 14, 20, 20).distance(a), 5.0)
+        self.assertEqual(a.distance(Rect(10, 10, 20, 20)), 0.0)
+        self.assertEqual(a.distance(Rect(5, 5, 20, 20)), 0.0)
+
+    def test_proto_round_trip(self) -> None:
+        rect = Rect(-1_000_000_000_000, -7, 3, 1_000_000_000_000)
+        proto = rect.proto()
+        self.assertEqual(
+            (proto.x0, proto.y0, proto.x1, proto.y1), (-(10**12), -7, 3, 10**12)
+        )
+        self.assertEqual(Rect.of(proto), rect)
+
+    def test_str_is_in_micrometers(self) -> None:
+        self.assertEqual(str(Rect(-150, 0, 1000, 2345)), "(-0.15, 0)-(1, 2.345) um")
+
+
+class TransformTest(unittest.TestCase):
+    def test_points_in_every_orientation(self) -> None:
+        for rotation, mirror in _ORIENTATIONS:
+            transform = Transform(100, -200, rotation, mirror)
+            for point in ((0, 0), (3, 1), (-7, 5)):
+                with self.subTest(rotation=rotation, mirror=mirror, point=point):
+                    self.assertEqual(
+                        transform.point(*point), _expected(transform, *point)
+                    )
+
+    def test_some_orientations_by_hand(self) -> None:
+        # Mirroring comes first, then rotating, then moving.
+        self.assertEqual(Transform(rotation=90).point(1, 2), (-2, 1))
+        self.assertEqual(Transform(mirror=True).point(1, 2), (1, -2))
+        self.assertEqual(Transform(rotation=90, mirror=True).point(1, 2), (2, 1))
+        self.assertEqual(Transform(10, 20, 270).point(1, 2), (12, 19))
+
+    def test_rects_in_every_orientation(self) -> None:
+        rect = Rect(10, 20, 40, 30)
+        corners = [(x, y) for x in (rect.x0, rect.x1) for y in (rect.y0, rect.y1)]
+        for rotation, mirror in _ORIENTATIONS:
+            transform = Transform(-5, 7, rotation, mirror)
+            with self.subTest(rotation=rotation, mirror=mirror):
+                moved = [_expected(transform, x, y) for x, y in corners]
+                self.assertEqual(
+                    transform.rect(rect),
+                    Rect(
+                        min(x for x, _ in moved),
+                        min(y for _, y in moved),
+                        max(x for x, _ in moved),
+                        max(y for _, y in moved),
+                    ),
+                )
+
+    def test_then_is_applying_both(self) -> None:
+        for (r1, m1), (r2, m2) in itertools.product(_ORIENTATIONS, repeat=2):
+            inner = Transform(3, -11, r1, m1)
+            outer = Transform(-20, 50, r2, m2)
+            both = inner.then(outer)
+            with self.subTest(inner=inner, outer=outer):
+                for point in ((0, 0), (1, 0), (0, 1), (13, -4)):
+                    self.assertEqual(
+                        both.point(*point), outer.point(*inner.point(*point))
+                    )
+
+    def test_identity(self) -> None:
+        self.assertEqual(Transform().point(3, -4), (3, -4))
+        self.assertEqual(
+            Transform().then(Transform(1, 2, 90, True)), Transform(1, 2, 90, True)
+        )
+
+    def test_rotation_must_be_a_right_angle(self) -> None:
+        for rotation in (45, -90, 360):
+            with self.subTest(rotation=rotation):
+                with self.assertRaisesRegex(ValueError, "multiple of 90, not"):
+                    Transform(rotation=rotation)
+
+
+if __name__ == "__main__":
+    unittest.main()

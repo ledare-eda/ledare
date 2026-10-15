@@ -1,6 +1,6 @@
 .subckt inverter a y vdd vss
-XMN y a vss vss sky130_fd_pr__nfet_01v8 w=0.42 l=0.15 nf=1 m=1 ad=0.1995 pd=1.79 as=0.1995 ps=1.79 mult=1
-XMP y a vdd vdd sky130_fd_pr__pfet_01v8 w=1.26 l=0.15 nf=1 m=1 ad=0.5985 pd=3.47 as=0.5985 ps=3.47 mult=1
+XMN y a vss vss sky130_fd_pr__nfet_01v8 w=0.42 l=0.15 nf=1 m=1 ad=0.1113 pd=1.37 as=0.1113 ps=1.37 mult=1
+XMP y a vdd vdd sky130_fd_pr__pfet_01v8 w=1.26 l=0.15 nf=1 m=1 ad=0.3339 pd=3.05 as=0.3339 ps=3.05 mult=1
 .ends inverter
 
 * testbench inverter_tb

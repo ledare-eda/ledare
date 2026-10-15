@@ -2,251 +2,248 @@
 
 A layout generator is declared with `@layout(schematic=...)` and lays out the
 block that schematic generator builds. It gets the block's parameters and a
-`Layout`, which holds the schematic the layout must match. `Layout.mosfet`
-builds a glayout transistor with the exact size of a schematic device, and
-`Layout.pair` two matched ones, so sizes are never repeated in layout code;
-`Layout.instance` places the layout of a block the schematic instantiates,
-made from that block's parameters. The generator places devices and blocks,
-routes them with `Layout.wires` or glayout's routing functions (re-exported
-here) and marks the block's ports with `Layout.pin`. LVS then checks the
-connections.
+`Layout`, which holds the schematic the layout must match, and draws with it
+at the level that suits the block:
 
-A finished layout is one cell, named after the schematic's module, with the
-cells of the blocks it instantiates as references; everything else in it is
-flattened. So the GDS's cells are the schematic's modules, and LVS compares
-them one by one.
+* `rows`: the schematic's transistors in rows, from a picture, routed by
+  net (see ic/ledare/layout/rows.py). Ports get pins on vertical "m3"
+  columns over the whole height of the cell.
+* `instance`, `side_by_side` and `connect`: the layouts of the blocks the
+  schematic instantiates, made from their own parameters, placed side by
+  side, and wires joining their pins by net on "m4".
+* `resistors` and `capacitor`: the schematic's PDK resistors and MIM
+  capacitors (see ic/ledare/layout/passives.py), placed with the result's
+  `move`, `orient` or `place`, or a capacitor a unit at a time with
+  `capacitor_unit`; `column` for a port's pin over the height of the cell,
+  and `route` and `wire` to join terminals to it.
+* `add`, `via` and `pin`: shapes on the PDK's layers, by Ledare's layer
+  names, for anything else; `substrate_tap` and `exclude_fill` for blocks
+  without transistors.
 
-This module is the only one that imports glayout and gdsfactory, so the layout
-backend can change without changing block code.
+Sizes come from the schematic, and every shape has the net it belongs to,
+so `finish` checks the connections (shorts and opens, by net name) before
+DRC and LVS run. A finished layout is a `Cell` named after the schematic's
+module, with the cells of the blocks it instantiates placed in it.
+
+See ic/ledare/docs/layout.md.
 """
 
 from __future__ import annotations
 
-import hashlib
-import math
-import os
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, Generic, TypeVar
 
-import gdstk
-import numpy as np
 from google.protobuf.message import Message
 
 from ic.ledare.circuit import circuit_pb2
+from ic.ledare.layout import connectivity, mos, passives, primitives
+from ic.ledare.layout import rows as rows_lib
+from ic.ledare.layout.cell import Cell, CellError, Instance, Pin, Shape
+from ic.ledare.layout.geometry import Rect, Transform
+from ic.ledare.layout.tech import Tech, TechError
 from ic.ledare.pdk.pdk import Pdk
 from ic.ledare.schematic.schematic import Block, Generator, SchematicError
 
-# glayout's mapped PDKs are None unless PDK_ROOT is set when glayout is first
-# imported. They only use it to locate files for glayout's own DRC and LVS
-# flows, which Ledare doesn't use: layouts are identical without the PDK.
-os.environ.setdefault("PDK_ROOT", "/nonexistent")
-
-# ruff: noqa: E402
-from gdsfactory import Component, ComponentReference
-from gdsfactory.components import rectangle
-from gdsfactory.port import Port
-from glayout import L_route, c_route, nmos, pmos, straight_route
-from glayout.pdk.mappedpdk import MappedPDK
-from glayout.primitives.fet import multiplier
-from glayout.primitives.guardring import tapring
-from glayout.primitives.via_gen import via_stack
-from glayout.util.comp_utils import evaluate_bbox
-
 __all__ = [
-    "Component",
-    "ComponentReference",
-    "L_route",
+    "Cell",
+    "Devices",
+    "Instance",
     "Layout",
     "LayoutError",
     "LayoutGenerator",
-    "Port",
-    "c_route",
-    "evaluate_bbox",
+    "Pin",
+    "Rect",
+    "Shape",
+    "Transform",
     "layout",
-    "straight_route",
 ]
 
 P = TypeVar("P", bound=Message)
 
-# The database unit of the GDS files Ledare writes, in meters, for every PDK.
-# glayout's PDKs write 5 nm, their manufacturing grid, but GF180MCU's KLayout
-# DRC deck requires 1 nm. Shapes stay on the PDK's grid either way.
-GDS_PRECISION = 1e-9
-
 
 class LayoutError(ValueError):
-    """A layout generator did something its schematic or PDK doesn't allow."""
-
-
-def glayout_pdk(pdk: Pdk) -> MappedPDK:
-    """glayout's description of `pdk`: its layers and design rules."""
-    if pdk.name == "sky130A":
-        from glayout.pdk.sky130_mapped import sky130_mapped_pdk as mapped
-    elif pdk.name == "gf180mcuD":
-        from glayout.pdk.gf180_mapped import gf180_mapped_pdk as mapped
-    else:
-        raise LayoutError(f"glayout has no mapping of {pdk.name}")
-    if mapped is None:
-        raise LayoutError(f"glayout could not load its mapping of {pdk.name}")
-    return mapped
-
-
-def _um(nm: int) -> float:
-    return nm / 1000
-
-
-def _level(metal: str) -> int:
-    return int(metal.removeprefix("met"))
-
-
-@dataclass(frozen=True)
-class _Rect:
-    """A rectangle on a glayout layer."""
-
-    metal: str
-    left: float
-    bottom: float
-    right: float
-    top: float
-
-
-def _symmetric_pair(
-    g: MappedPDK, polarity: str, width: float, length: float, fingers: int, columns: int
-) -> Component:
-    """Two transistors in a row of 2 * `columns` columns ABAB..., each of
-    `fingers` fingers; B's columns are A's turned half a turn about the row's
-    centre, which is the origin. See `Layout.pair`."""
-    sdlayer = "n+s/d" if polarity == "nfet" else "p+s/d"
-    spacing = g.util_max_metal_seperation()
-
-    def column(gate_extension: float) -> Component:
-        """One column of A: its transistor, with its source and drain wires
-        above it and its gate wire below."""
-        return multiplier(
-            g,
-            sdlayer,
-            width=width,
-            length=length,
-            fingers=fingers,
-            dummy=False,
-            gate_route_extension=gate_extension,
-        )
-
-    def x(port: Port) -> float:
-        return float(np.asarray(port.center, dtype=float)[0])
-
-    def y(port: Port) -> float:
-        return float(np.asarray(port.center, dtype=float)[1])
-
-    # A's gate wire must clear B's source and drain wires below the row, which
-    # are A's turned about the centre of the diffusion.
-    probe = column(0)
-    centre_x = (x(probe.ports["diff_E"]) + x(probe.ports["diff_W"])) / 2
-    centre_y = (y(probe.ports["diff_N"]) + y(probe.ports["diff_S"])) / 2
-    highest = max(y(probe.ports["source_N"]), y(probe.ports["drain_N"]))
-    extension = max(0.0, y(probe.ports["gate_N"]) - (2 * centre_y - highest - spacing))
-    unit = column(g.snap_to_2xgrid(extension))
-    pitch = g.snap_to_2xgrid(
-        evaluate_bbox(unit)[0] + g.get_grule("active_diff")["min_separation"]
-    )
-    pair = Component()
-    count = 2 * columns
-    # Column centres, from the left.
-    centres = [(index - (count - 1) / 2) * pitch for index in range(count)]
-    for index, centre in enumerate(centres):
-        ref = pair << unit
-        if index % 2:
-            ref.rotate(180, center=(centre_x, centre_y))
-        ref.move((centre - centre_x, -centre_y))
-
-    def box(layer: tuple[int, int], x0: float, y0: float, x1: float, y1: float) -> None:
-        pair.add_polygon([(x0, y0), (x1, y0), (x1, y1), (x0, y1)], layer=layer)
-
-    # Each terminal's wire across the row, from the first column's end of it
-    # to the last's: A's as drawn, B's turned.
-    for name, side in (("A", 1), ("B", -1)):
-        for terminal in ("source", "drain", "gate"):
-            east, west = unit.ports[f"{terminal}_E"], unit.ports[f"{terminal}_W"]
-            half_length = (x(east) - x(west)) / 2
-            half_height = float(east.width or 0) / 2
-            wire_y = side * (y(east) - centre_y)
-            x0, x1 = centres[0] - half_length, centres[-1] + half_length
-            box(east.layer, x0, wire_y - half_height, x1, wire_y + half_height)
-            for suffix, port_x, orientation in (("W", x0, 180), ("E", x1, 0)):
-                pair.add_port(
-                    name=f"{name}_{terminal}_{suffix}",
-                    center=(port_x, wire_y),
-                    width=2 * half_height,
-                    orientation=orientation,
-                    layer=east.layer,
-                )
-    # One implant region over all columns.
-    doped_half = (x(unit.ports["plusdoped_E"]) - x(unit.ports["plusdoped_W"])) / 2
-    doped_top = max(
-        y(unit.ports["plusdoped_N"]) - centre_y, centre_y - y(unit.ports["plusdoped_S"])
-    )
-    box(
-        g.get_glayer(sdlayer),
-        centres[0] - doped_half,
-        -doped_top,
-        centres[-1] + doped_half,
-        doped_top,
-    )
-    # The bulk tie ring and well, as glayout's own interdigitated pairs have.
-    separation = (
-        max(spacing, g.get_grule("active_diff", "active_tap")["min_separation"])
-        + g.get_grule(sdlayer, "active_tap")["min_enclosure"]
-    )
-    ring = pair << tapring(
-        g,
-        enclosed_rectangle=(
-            g.snap_to_2xgrid(2 * (separation + pair.xmax)),
-            g.snap_to_2xgrid(2 * (separation + pair.ymax)),
-        ),
-        sdlayer="p+s/d" if polarity == "nfet" else "n+s/d",
-        horizontal_glayer="met2",
-        vertical_glayer="met1",
-    )
-    pair.add_ports(ring.get_ports_list(), prefix="welltie_")
-    well = "pwell" if polarity == "nfet" else "nwell"
-    pair.add_padding(
-        layers=(g.get_glayer(well),),
-        default=g.get_grule(well, "active_tap")["min_enclosure"],
-    )
-    return pair
+    """A layout generator did something its schematic or PDK doesn't allow,
+    or its layout doesn't connect as the schematic says."""
 
 
 class Layout:
-    """A block's layout while its generator builds it.
-
-    Generators add references to `top`, e.g. `layout.top << layout.mosfet("MN")`.
-    """
+    """A block's layout while its generator draws it."""
 
     def __init__(self, schematic: Block, pdk: Pdk) -> None:
         self.schematic = schematic
         self.pdk = pdk
-        # For glayout's routing functions and design rules.
-        self.glayout = glayout_pdk(pdk)
-        self.top = Component(f"{schematic.name}_unflattened")
-        self._pins: dict[str, int] = {port.name: 0 for port in schematic.module.ports}
-        # The finished cell's ports: a pin's port, by name.
-        self._ports: dict[str, Port] = {}
-        # The references of the blocks placed with `instance`, by name.
-        self._instances: dict[str, ComponentReference] = {}
+        try:
+            self.tech = Tech(pdk)
+        except TechError as error:
+            raise LayoutError(str(error)) from error
+        self.cell = Cell(schematic.name)
+        self._ports = [port.name for port in schematic.module.ports]
+        # Fingers drawn of each device; 1 for a drawn passive device.
+        self._drawn: dict[str, int] = {}
+        self._descriptions: list[str] = []
+        # Resistors and capacitors, added to the cell where they are when
+        # it is finished, and columns: (net, layer, x, width).
+        self._devices: list[Devices] = []
+        self._columns: list[tuple[str, str, int, int]] = []
+        # Capacitors drawn a unit at a time (capacitor_unit).
+        self._unit_capacitors: set[str] = set()
 
-    def instance(
-        self, name: str, generator: LayoutGenerator[Any]
-    ) -> ComponentReference:
-        """Places schematic instance `name`, a block, with the layout that
-        `generator` makes from the block's parameters, and returns the
-        reference to its cell. Move the reference to place the block.
+    # --- Transistors -------------------------------------------------------
 
-        `generator` must lay out the schematic generator that made the block.
-        The block's ports are the cell's ports, named after its nets (see
-        `pin`). Every instance of the schematic is placed exactly once.
+    def rows(self, picture: str) -> Rect:
+        """Draws the schematic's transistors in rows, as `picture` shows
+        them, and routes them by net (see ic/ledare/layout/rows.py for the
+        picture's syntax). Every port on the rows' transistors and taps gets
+        a pin. Returns the rows' bounding box. A cell has one picture.
         """
-        if name in self._instances:
+        if self._descriptions:
+            raise LayoutError(
+                f"{self.schematic.name}: rows draws one picture per cell, at the "
+                "origin; put every row in one picture"
+            )
+        devices = {
+            device.name: device.mosfet
+            for device in self.schematic.module.netlist.devices
+            if device.WhichOneof("kind") == "mosfet"
+        }
+        try:
+            lines = rows_lib.parse(picture)
+            names = {n for line in lines for n in line.left + (line.right or ())}
+            nets = {line.tap for line in lines if line.tap}
+            for name in names & set(devices):
+                m = devices[name]
+                nets.update((m.d, m.g, m.s, m.b))
+            ports = [port for port in self._ports if port in nets]
+            result = rows_lib.draw(self.tech, picture, devices, ports)
+        except rows_lib.RowsError as error:
+            raise LayoutError(f"{self.schematic.name}: {error}") from error
+        for shape in result.shapes:
+            self.cell.add(shape.layer, shape.rect, shape.net)
+        for pin in result.pins:
+            self.cell.pin(pin.net, pin.layer, pin.rect)
+        for device, fingers in result.fingers.items():
+            self._drawn[device] = self._drawn.get(device, 0) + fingers
+        self._descriptions.append(result.description)
+        return result.bbox
+
+    def describe(self) -> str:
+        """What has been drawn, for people: the rows, their tracks and
+        columns."""
+        return "\n\n".join(self._descriptions)
+
+    # --- Resistors and capacitors -----------------------------------------
+
+    def resistors(self, *names: str, flipped: Collection[str] = ()) -> Devices:
+        """Draws schematic resistors `names` side by side, left to right,
+        upright, each multiplier a strip of its own, with their terminals a
+        at the top and b at the bottom (the other way round for those in
+        `flipped`), on "m1", and a substrate tap below them, whose "m1" rail
+        is their body terminal. They must be of one size, as matched
+        resistors are, and share their body net, which the tap makes the
+        substrate's. Returns them at the origin; move them with the
+        result's `move`, `orient` or `place`.
+        """
+        repeated = sorted({name for name in names if names.count(name) > 1})
+        if repeated:
+            raise LayoutError(
+                f"{', '.join(repeated)} named more than once; resistors draws each "
+                "multiplier as a strip of its own already"
+            )
+        found = [(name, self._device(name, "pdk_resistor")) for name in names]
+        try:
+            drawing = passives.resistors(
+                self.tech,
+                [(name, device.pdk_resistor) for name, device in found],
+                flipped,
+            )
+        except passives.PassivesError as error:
+            raise LayoutError(f"{self.schematic.name}: {error}") from error
+        return self._add_devices(drawing, [device for _, device in found])
+
+    def capacitor(self, name: str, contacts: str = "right") -> Devices:
+        """Draws schematic MIM capacitor `name`: each multiplier a top plate,
+        side by side, on one bottom plate, which reaches past them on the
+        `contacts` side ("left" or "right"). Terminal a is over the top
+        plates and b over the bottom plate's cuts, on the metal above the
+        bottom plate. Its width is along x, as Magic extracts it, so unless
+        it is square it can't be turned by a quarter. Returns it at the
+        origin; move it with the result's `move`, `orient` or `place`.
+        """
+        device = self._device(name, "pdk_capacitor")
+        try:
+            drawing = passives.capacitor(
+                self.tech, name, device.pdk_capacitor, contacts
+            )
+        except passives.PassivesError as error:
+            raise LayoutError(f"{self.schematic.name}: {error}") from error
+        return self._add_devices(drawing, [device])
+
+    def capacitor_unit(self, name: str) -> Devices:
+        """Draws one of MIM capacitor `name`'s multipliers on a bottom plate
+        of its own (see `passives.capacitor_unit`), for arrays that place
+        their units one by one, such as common-centroid ones. Each call
+        draws one more unit, and counts as one of the device's multipliers.
+        Terminal a is over the top plate, on the metal above the bottom
+        plate, and terminal b is the bottom plate, on its metal. Returns it
+        at the origin (the top plate's lower left corner); move it with the
+        result's `move` or `place`.
+        """
+        if name in self._drawn and name not in self._unit_capacitors:
+            raise LayoutError(f"{name} is drawn more than once")
+        device = next(
+            (d for d in self.schematic.module.netlist.devices if d.name == name),
+            None,
+        )
+        if device is None:
+            raise LayoutError(f"{self.schematic.name} has no device {name}")
+        if device.WhichOneof("kind") != "pdk_capacitor":
+            raise LayoutError(f"{name} is not a pdk capacitor")
+        drawn = self._drawn.get(name, 0)
+        if drawn == device.pdk_capacitor.multiplier:
+            raise LayoutError(f"{name} has only {drawn} units")
+        try:
+            drawing = passives.capacitor_unit(self.tech, name, device.pdk_capacitor)
+        except passives.PassivesError as error:
+            raise LayoutError(f"{self.schematic.name}: {error}") from error
+        self._unit_capacitors.add(name)
+        self._drawn[name] = drawn + 1
+        placed = Devices(drawing, self.cell)
+        self._devices.append(placed)
+        return placed
+
+    def _device(self, name: str, kind: str) -> circuit_pb2.Device:
+        for device in self.schematic.module.netlist.devices:
+            if device.name == name:
+                if device.WhichOneof("kind") != kind:
+                    raise LayoutError(f"{name} is not a {kind.replace('_', ' ')}")
+                if name in self._drawn:
+                    raise LayoutError(f"{name} is drawn more than once")
+                return device
+        raise LayoutError(f"{self.schematic.name} has no device {name}")
+
+    def _add_devices(
+        self, drawing: passives.Drawing, devices: list[circuit_pb2.Device]
+    ) -> Devices:
+        for device in devices:
+            self._drawn[device.name] = self._drawn.get(device.name, 0) + _fingers(
+                device
+            )
+        placed = Devices(drawing, self.cell)
+        self._devices.append(placed)
+        return placed
+
+    # --- Blocks ------------------------------------------------------------
+
+    def instance(self, name: str, generator: LayoutGenerator[Any]) -> Instance:
+        """Places schematic instance `name`, a block, with the layout that
+        `generator` makes from the block's parameters, at the origin. Move
+        it with the instance's `move` or `place`.
+
+        `generator` must lay out the schematic generator that made the
+        block. Every instance of the schematic is placed exactly once.
+        """
+        if any(i.name == name for i in self.cell.instances):
             raise LayoutError(f"{name} is placed more than once")
         try:
             block = self.schematic.instance(name)
@@ -268,438 +265,691 @@ class Layout:
                 f"{name}: {origin.generator.name} doesn't make {block.name} from "
                 "the parameters it was made from"
             )
-        reference = self.top << _block_cell(generator, origin.params, self.pdk)
-        self._instances[name] = reference
-        return reference
+        cell = _block_cell(generator, origin.params, self.pdk)
+        return self.cell.place(name, cell)
 
-    def device(self, name: str) -> circuit_pb2.Device:
-        """The schematic's device `name`."""
-        for device in self.schematic.module.netlist.devices:
-            if device.name == name:
-                return device
-        raise LayoutError(f"{self.schematic.name} has no device {name!r}")
+    def side_by_side(self, *instances: Instance) -> Rect:
+        """Places `instances` from left to right, their bottoms level with
+        the first's, each as close to the ones before it as the design rules
+        between their shapes allow. Returns their bounding box."""
+        if not instances:
+            raise LayoutError("side_by_side needs instances")
+        first = instances[0]
+        placed = _placed_shapes(first)
+        box = first.bbox
+        for instance in instances[1:]:
+            instance.place(left=box.x1, bottom=first.bbox.y0)
+            shapes = _placed_shapes(instance)
+            dx = self.tech.snap_up(_clearance(self.tech, placed, shapes))
+            instance.move(dx, 0)
+            placed += [Shape(s.layer, s.rect.moved(dx, 0), s.net) for s in shapes]
+            box = box.union(instance.bbox)
+        return box
 
-    def mosfet(self, name: str, **options: Any) -> Component:
-        """A glayout transistor for schematic device `name`, with its size.
+    def connect(self, net: str, y: int | None = None, width: int | None = None) -> int:
+        """Joins the pins of `net` on the placed blocks with a horizontal
+        wire on "m4" at `y` (by default, the lowest place where it and its
+        vias keep clear of other nets), with vias down to each pin. If `net`
+        is a port of this block, the wire spans the whole cell and is its
+        pin. Returns the wire's y.
 
-        `options` are further arguments of glayout's `nmos` and `pmos`, e.g.
-        `with_dummy`; the size comes from the schematic. By default the device
-        has a bulk tie ring and no dummies, deep n-well or substrate tap.
+        The blocks' pins are vertical: rows' columns on "m3" span their
+        cell's height, so blocks side by side can be joined anywhere along
+        them. `width` defaults to the minimum. Connect a port's pins after
+        placing every block, so that its wire spans them all.
         """
-        sizing = {"width", "length", "fingers", "multipliers", "pdk"} & options.keys()
-        if sizing:
-            raise LayoutError(
-                f"{name}: {', '.join(sorted(sizing))} come from the schematic"
-            )
-        m, polarity = self._mosfet(name)
-        arguments: dict[str, Any] = {
-            "with_tie": True,
-            "with_dummy": False,
-            "with_substrate_tap": False,
-        }
-        if polarity == "nfet":
-            arguments["with_dnwell"] = False
-        arguments.update(options)
-        build = nmos if polarity == "nfet" else pmos
-        return build(
-            self.glayout,
-            width=_um(m.finger_width_nm),
-            length=_um(m.length_nm),
-            fingers=m.fingers,
-            multipliers=m.multiplier,
-            **arguments,
+        pins = [
+            pin
+            for instance in self.cell.instances
+            for port in self._ports_on(instance, net)
+            for pin in instance.pins(port)
+        ]
+        if not pins:
+            raise LayoutError(f"no placed block has a pin on {net}")
+        tech = self.tech
+        below = tech.conductors[: tech.conductors.index("m4")]
+        for pin in pins:
+            if pin.layer not in below:
+                raise LayoutError(
+                    f"a pin of {net} is on {pin.layer}; connect joins pins below m4"
+                )
+        cut = tech.cut_between(below[-1], "m4")
+        pad = primitives.via_pad(tech, "m4", cut.name, horizontal=True)
+        wide = max(width or 0, tech.width("m4"), pad.height)
+        wide = -(-wide // (2 * tech.grid)) * 2 * tech.grid
+        box = self._extent()
+
+        def shapes(y: int) -> list[Shape]:
+            """The wire at `y` and its vias."""
+            vias = [
+                shape
+                for pin in pins
+                for shape in primitives.via(
+                    tech,
+                    pin.layer,
+                    "m4",
+                    tech.snap_down(pin.rect.cx),
+                    y,
+                    net,
+                    landed=(pin.layer, "m4"),
+                )
+            ]
+            pads = [shape.rect for shape in vias if shape.layer == "m4"]
+            x0, x1 = min(r.x0 for r in pads), max(r.x1 for r in pads)
+            if net in self._ports:
+                x0, x1 = min(x0, box.x0), max(x1, box.x1)
+            trunk = Rect(x0, y - wide // 2, x1, y - wide // 2 + wide)
+            return [Shape("m4", trunk, net), *vias]
+
+        # The vias' pads on the pins must stay on them.
+        at_zero = shapes(0)
+        low = max(
+            pin.rect.y0 - min(s.rect.y0 for s in at_zero if s.layer == pin.layer)
+            for pin in pins
         )
-
-    def _mosfet(self, name: str) -> tuple[circuit_pb2.Mosfet, str]:
-        """Schematic MOSFET `name` and its glayout polarity, "nfet" or "pfet"."""
-        device = self.device(name)
-        if device.WhichOneof("kind") != "mosfet":
-            raise LayoutError(f"{name} is not a MOSFET")
-        m = device.mosfet
-        polarity = "nfet" if m.polarity == circuit_pb2.NMOS else "pfet"
-        model = self.glayout.models[polarity]
-        if m.cell != model:
-            raise LayoutError(
-                f"{name} is a {m.cell}, but glayout only makes {model} "
-                f"{polarity}s on {self.pdk.name}"
-            )
-        return m, polarity
-
-    def pair(self, a: str, b: str) -> Component:
-        """Schematic MOSFETs `a` and `b`, of the same size, interdigitated in
-        one row for matching: ABAB..., a column of each per multiplier.
-
-        Each column is a row of the device's fingers, sharing diffusion, as
-        in netlists: for most matching, give the devices multipliers of one
-        finger. The B columns are the A columns turned half a turn, so the
-        pair is symmetric about its centre: A's sources, drains and gates are
-        joined by horizontal wires above the transistors, B's by the same
-        wires below, and the two devices get the same parasitics. The wires'
-        ends are ports named `A_source_W`, `B_gate_E` and so on, A being `a`.
-        The row has a bulk tie ring and well, with ports such as
-        `welltie_N_top_met_N`, and no dummies.
-        """
-        (ma, polarity), (mb, _) = self._mosfet(a), self._mosfet(b)
-        size = (ma.cell, ma.finger_width_nm, ma.length_nm, ma.fingers, ma.multiplier)
-        if size != (
-            mb.cell,
-            mb.finger_width_nm,
-            mb.length_nm,
-            mb.fingers,
-            mb.multiplier,
-        ):
-            raise LayoutError(f"{a} and {b} differ in size, so they can't be a pair")
-        return _symmetric_pair(
-            self.glayout,
-            polarity,
-            width=_um(ma.finger_width_nm),
-            length=_um(ma.length_nm),
-            fingers=ma.fingers,
-            columns=ma.multiplier,
+        high = min(
+            pin.rect.y1 - max(s.rect.y1 for s in at_zero if s.layer == pin.layer)
+            for pin in pins
         )
+        if low > high:
+            raise LayoutError(
+                f"the pins of {net} don't overlap vertically, so one wire across "
+                "can't join them; place the blocks side by side"
+            )
+        if y is None:
+            y = self._free_y(net, at_zero, low, high)
+        elif not low <= y <= high:
+            raise LayoutError(
+                f"a wire of {net} at y = {y / 1000:g} um would leave its pins, "
+                f"which it can join from {low / 1000:g} to {high / 1000:g} um"
+            )
+        trunk, *vias = shapes(y)
+        for shape in (trunk, *vias):
+            self.cell.add(shape.layer, shape.rect, shape.net)
+        if net in self._ports:
+            self.cell.pin(net, "m4", trunk.rect)
+        return y
 
-    def wires(
-        self,
-        nets: Sequence[Sequence[Port]],
-        mirror: Sequence[Sequence[Port]] | None = None,
-        layer: str = "met3",
-    ) -> None:
-        """Joins the ports of each net with a vertical wire on metal `layer`.
+    def _ports_on(self, instance: Instance, net: str) -> list[str]:
+        """The ports of `instance` connected to `net`."""
+        for proto in self.schematic.module.netlist.instances:
+            if proto.name == instance.name:
+                return [c.port for c in proto.connections if c.net == net]
+        raise LayoutError(f"{instance.name} is not an instance of the schematic")
 
-        The ports must all face west, or all east, and be on lower metals.
-        Each net's vertical wire runs beside the references whose ports it
-        joins (such as rows of transistors), over their full height, and as
-        close to them as it can: it keeps `wire_pitch` from the wires of
-        earlier nets beside it, which are nearer. It may pass other
-        references, over which `layer` must be free. A straight wire on the
-        port's metal runs from each port to the vertical wire, where a via
-        joins them. Where a wire to an outer track passes a via, the via moves
-        along its track away from the wire.
+    def _free_y(self, net: str, at_zero: list[Shape], low: int, high: int) -> int:
+        """The lowest y from `low` to `high` at which `at_zero`, shapes of
+        `net` drawn at y = 0, keep the rules' space (see `_obstacles`) from
+        the shapes drawn so far on their layers (see `_drawn_shapes`). They
+        may join shapes of `net` instead, and then come as close as they
+        like to the shapes those touch, which are one polygon with them."""
+        tech = self.tech
+        layers = {s.layer for s in at_zero if tech.is_conductor(s.layer)}
+        mine = [o for o in _obstacles(tech, at_zero) if o.shape.layer in layers]
+        others: dict[str, list[_Obstacle]] = {layer: [] for layer in layers}
+        for o in _obstacles(tech, self._drawn_shapes()):
+            if o.shape.layer in others:
+                others[o.shape.layer].append(o)
+        # The polygons that the shapes of `net` make, by shape: those a
+        # shape at y joins, and their other shapes, aren't in its way.
+        polygon: dict[int, int] = {}
+        for obstacles in others.values():
+            joinable = [o for o in obstacles if o.joins and o.shape.net == net]
+            for o, root in zip(joinable, _polygons([o.shape.rect for o in joinable])):
+                polygon[id(o)] = id(joinable[root])
 
-        `mirror`, if given, are nets on the other side, each the mirror image
-        of the net in `nets` at the same index: their wires are at the same
-        distance from x = 0.
-        """
-        g = self.glayout
-        pitch = self.wire_pitch(layer)
-        groups = [nets] if mirror is None else [nets, mirror]
-        if mirror is not None and len(mirror) != len(nets):
-            raise LayoutError("each net needs one mirror image")
-        sides = []
-        for group in groups:
-            orientations = {
-                None
-                if port.orientation is None
-                else round(float(port.orientation)) % 360
-                for ports in group
-                for port in ports
+        def clear(a: _Obstacle, y: int) -> bool:
+            rect = a.shape.rect.moved(0, y)
+            obstacles = others[a.shape.layer]
+            joined = {
+                polygon[id(b)]
+                for b in obstacles
+                if id(b) in polygon and rect.touches(b.shape.rect)
             }
-            if orientations not in ({0}, {180}):
-                raise LayoutError("the ports of wires must all face east or all west")
-            sides.append(1 if orientations == {0} else -1)
-        if len(set(sides)) != len(sides):
-            raise LayoutError("mirrored nets must be on the other side")
-        boxes = [np.asarray(ref.bbox, dtype=float) for ref in self.top.references]
-
-        def holders(port: Port) -> list[np.ndarray]:
-            """The bounding boxes of the references that hold `port`, from
-            the smallest."""
-            x, y = np.asarray(port.center, dtype=float)
-            return sorted(
-                (
-                    box
-                    for box in boxes
-                    if box[0][0] <= x <= box[1][0] and box[0][1] <= y <= box[1][1]
-                ),
-                key=lambda box: float(np.prod(box[1] - box[0])),
+            return all(
+                rect.distance(b.shape.rect) >= max(a.space, b.space)
+                for b in obstacles
+                if polygon.get(id(b)) not in joined
             )
 
-        def bound(ports: Sequence[Port], side: int) -> float:
-            """How far from x = 0, on `side`, `ports` and the references
-            that hold them reach."""
-            return max(
-                side * float(edge)
-                for port in ports
-                for edge in [np.asarray(port.center, dtype=float)[0]]
-                + [box[1][0] if side > 0 else box[0][0] for box in holders(port)]
-            )
+        # The lowest y is `low`, or where one of the shapes is just above
+        # another.
+        candidates = {low}
+        for a in mine:
+            for b in others[a.shape.layer]:
+                candidates.add(
+                    b.shape.rect.y1 + max(a.space, b.space) - a.shape.rect.y0
+                )
+        for y in sorted(tech.snap_up(c) for c in candidates):
+            if y > high:
+                break
+            if y >= low and all(clear(a, y) for a in mine):
+                return y
+        raise LayoutError(f"no room for a wire of {net} across the blocks")
 
-        def span(ports: Sequence[Port]) -> tuple[float, float]:
-            """The vertical wire's extent: the full height of the smallest
-            references that hold the ports, such as rows of transistors, so
-            that a net and its mirror image pass the same wires even if the
-            ports are at different heights in them."""
-            ys = [
-                float(y)
-                for port in ports
-                for y in [np.asarray(port.center, dtype=float)[1]]
-                + [edge for box in holders(port)[:1] for edge in (box[0][1], box[1][1])]
-            ]
-            return min(ys), max(ys)
+    def _drawn_shapes(self) -> list[Shape]:
+        """Every shape drawn so far, where it is, with nets named as in this
+        cell: the cell's, the placed blocks', the resistors' and capacitors'
+        (which join the cell when it is finished), and the columns', over
+        the height drawn so far."""
+        shapes = list(_flat(self.cell, self.schematic, "", {}))
+        for devices in self._devices:
+            shapes += devices.shapes
+        if self._columns:
+            box = self._extent()
+            for net, layer, x, wide in self._columns:
+                rect = Rect(x - wide // 2, box.y0, x - wide // 2 + wide, box.y1)
+                shapes.append(Shape(layer, rect, net))
+        return shapes
 
-        # Each net's distance from x = 0, and its spans on each side.
-        placed: list[tuple[float, list[tuple[float, float]]]] = []
-        for index in range(len(nets)):
-            members = [group[index] for group in groups]
-            if any(len(member) < 2 for member in members):
-                raise LayoutError("a wire joins two or more ports")
-            spans = [span(member) for member in members]
-            offset = max(bound(m, side) for m, side in zip(members, sides)) + pitch / 2
-            while True:
-                beside = [
-                    distance
-                    for distance, other_spans in placed
-                    if abs(distance - offset) < pitch - 1e-9
-                    and any(
-                        o_bottom - pitch < top and o_top + pitch > bottom
-                        for (bottom, top), (o_bottom, o_top) in zip(spans, other_spans)
-                    )
-                ]
-                if not beside:
-                    break
-                offset = max(beside) + pitch
-            placed.append((g.snap_to_2xgrid(offset), spans))
-        for index, (group, side) in enumerate(zip(groups, sides)):
-            self._wires(
-                group,
-                [(side * distance, spans[index]) for distance, spans in placed],
-                layer,
-            )
+    def _extent(self) -> Rect:
+        """The bounding box of everything drawn so far, columns included."""
+        cell = self.cell
+        rects = [cell.bbox] if cell.shapes or cell.instances or cell.pins else []
+        rects += [devices.bbox for devices in self._devices]
+        if not rects:
+            raise LayoutError(f"{self.schematic.name} has nothing drawn yet")
+        box = Rect.bounding(rects)
+        for _, _, x, wide in self._columns:
+            box = box.union(Rect(x - wide // 2, box.y0, x - wide // 2 + wide, box.y1))
+        return box
 
-    def _wires(
-        self,
-        nets: Sequence[Sequence[Port]],
-        tracks: Sequence[tuple[float, tuple[float, float]]],
-        layer: str,
+    # --- Shapes ------------------------------------------------------------
+
+    def add(self, layer: str, rect: Rect, net: str = "") -> None:
+        """Adds a rectangle on `layer`, part of `net` (empty for wells,
+        implants and markers, and for diffusion under a gate, a transistor's
+        channel, which joins nothing)."""
+        if not self.tech.has(layer):
+            raise LayoutError(f"{self.pdk.name} has no layer {layer!r}")
+        if net and net not in self.schematic.module.netlist.nets:
+            raise LayoutError(f"{self.schematic.name} has no net {net!r}")
+        self.cell.add(layer, rect, net)
+
+    def wire(
+        self, net: str, layer: str, *points: tuple[int, int], width: int | None = None
     ) -> None:
-        """Joins each net's ports with a vertical wire on its track: an x and
-        a y extent that the wire covers at least."""
-        g = self.glayout
-        width = self.wire_pitch(layer) - g.util_max_metal_seperation()
-        # The straight wires from the ports to the tracks, by net.
-        stubs: list[tuple[int, _Rect]] = []
-        for net, ((x, _), ports) in enumerate(zip(tracks, nets)):
-            for port in ports:
-                metal = g.layer_to_glayer(port.layer)
-                if not metal.startswith("met") or _level(metal) >= _level(layer):
-                    raise LayoutError(
-                        f"port {port.name} is on {metal}, not below {layer}"
-                    )
-                if port.width is None:
-                    raise LayoutError(f"port {port.name} has no width")
-                port_x, port_y = (
-                    float(v) for v in np.asarray(port.center, dtype=float)
+        """A wire of `net` on `layer` through `points`, each step from one to
+        the next horizontal or vertical, `width` wide (by default the
+        layer's minimum). It reaches half its width past its ends, so that
+        its corners are square and its ends cover the points."""
+        if len(points) < 2:
+            raise LayoutError("a wire needs at least two points")
+        wide = self.tech.width(layer) if width is None else width
+        # An even number of grid steps, so that it is centred on the points.
+        wide = -(-wide // (2 * self.tech.grid)) * 2 * self.tech.grid
+        for (x0, y0), (x1, y1) in zip(points, points[1:]):
+            if x0 != x1 and y0 != y1:
+                raise LayoutError(
+                    f"wire of {net} from ({x0}, {y0}) to ({x1}, {y1}) is not "
+                    "horizontal or vertical"
                 )
-                half = float(port.width) / 2
-                stub = _Rect(
-                    metal, min(x, port_x), port_y - half, max(x, port_x), port_y + half
-                )
-                stubs.append((net, stub))
-        # A via where each stub meets its track, moved along the track away
-        # from other nets' stubs that pass it.
-        shapes = list(stubs)
-        via_ys: list[list[float]] = [[] for _ in nets]
-        for net, stub in stubs:
-            x, y = tracks[net][0], (stub.bottom + stub.top) / 2
-            pad = max(evaluate_bbox(via_stack(g, stub.metal, layer))) / 2
-            spacing = g.get_grule(stub.metal)["min_separation"]
-            passing = [
-                other
-                for other_net, other in shapes
-                if other_net != net
-                and other.metal == stub.metal
-                and other.left < x + pad + spacing
-                and other.right > x - pad - spacing
-            ]
-
-            def clashes(other: _Rect, at: float) -> bool:
-                return (
-                    other.bottom - spacing < at + pad and other.top + spacing > at - pad
-                )
-
-            moved = y
-            for other in passing:
-                if clashes(other, moved):
-                    moved = (
-                        other.bottom - spacing - pad
-                        if other.bottom >= y
-                        else other.top + spacing + pad
-                    )
-            if any(clashes(other, moved) for other in passing):
-                raise LayoutError(f"no room for a via at x={x:g}, y={y:g}")
-            via = self.top << via_stack(g, stub.metal, layer)
-            via.move((x, moved))
-            # The via's pad, stretched to the stub if the via moved.
-            pad_rect = _Rect(
-                stub.metal,
-                x - pad,
-                min(moved - pad, stub.bottom),
-                x + pad,
-                max(moved + pad, stub.top),
-            )
-            self._add(pad_rect)
-            shapes.append((net, pad_rect))
-            via_ys[net].append(moved)
-        for _, stub in stubs:
-            self._add(stub)
-        for (x, (low, high)), ys in zip(tracks, via_ys):
-            self._add(
-                _Rect(
-                    layer,
-                    x - width / 2,
-                    min(min(ys) - width / 2, low),
-                    x + width / 2,
-                    max(max(ys) + width / 2, high),
-                )
+            half = wide // 2
+            self.add(
+                layer,
+                Rect(
+                    min(x0, x1) - half,
+                    min(y0, y1) - half,
+                    max(x0, x1) + half,
+                    max(y0, y1) + half,
+                ),
+                net,
             )
 
-    def _add(self, rect: _Rect) -> None:
-        self.top.add_polygon(
-            [
-                (rect.left, rect.bottom),
-                (rect.right, rect.bottom),
-                (rect.right, rect.top),
-                (rect.left, rect.top),
-            ],
-            layer=self.glayout.get_glayer(rect.metal),
-        )
-
-    def wire_pitch(self, layer: str = "met3") -> float:
-        """The distance between the vertical wires of `wires` on `layer`."""
-        via = via_stack(self.glayout, "met1", layer)
-        return max(evaluate_bbox(via)) + self.glayout.util_max_metal_seperation()
-
-    def pin(self, port: Port, net: str) -> None:
-        """Marks schematic port `net` at `port`, the edge of a metal shape.
-
-        The pin is a minimum-width square of the metal's pin layer inside the
-        shape, behind the edge, with a label naming the net. A port may have
-        several pins. Each pin is also a port of the finished cell, for the
-        layouts of blocks that instantiate this one: the first pin of a net is
-        named after it, later ones `net_2` and so on. Put pins where they can
-        be reached from outside the block.
+    def column(
+        self, net: str, x: int, layer: str = "m3", width: int | None = None
+    ) -> None:
+        """A vertical wire of `net` on `layer` centred on x, over the whole
+        height of the finished cell, and the pin of `net` if it is a port:
+        what rows draw for their ports, so that a block placing this one can
+        reach it anywhere along it. `width` defaults to the layer's minimum,
+        or the width of vias' pads on it if they are wider.
         """
-        if net not in self._pins:
-            raise LayoutError(f"{self.schematic.name} has no port {net!r}")
-        metal = self.glayout.layer_to_glayer(port.layer)
-        if not metal.startswith("met"):
-            raise LayoutError(f"pin {net} is on {metal}, not a metal")
-        size = self.glayout.get_grule(metal)["min_width"]
-        if port.orientation is None:
-            raise LayoutError(f"pin {net}: port {port.name} has no direction")
-        angle = math.radians(float(port.orientation))
-        center_x, center_y = np.asarray(port.center, dtype=float)
-        x = float(center_x) - math.cos(angle) * size / 2
-        y = float(center_y) - math.sin(angle) * size / 2
-        square = self.top << rectangle(
-            size=(size, size),
-            layer=self.glayout.get_glayer(f"{metal}_pin"),
-            centered=True,
-        )
-        square.move((x, y))
-        self.top.add_label(
-            net, position=(x, y), layer=self.glayout.get_glayer(f"{metal}_label")
-        )
-        self._pins[net] += 1
-        count = self._pins[net]
-        self._ports[net if count == 1 else f"{net}_{count}"] = port
+        if net not in self.schematic.module.netlist.nets:
+            raise LayoutError(f"{self.schematic.name} has no net {net!r}")
+        wide = self._column_width(layer) if width is None else width
+        wide = -(-wide // (2 * self.tech.grid)) * 2 * self.tech.grid
+        self._columns.append((net, layer, x, wide))
 
-    def finish(self) -> Component:
-        """The finished layout: named after the schematic's module, with the
-        blocks placed with `instance` as references to their cells, and
-        everything else flat."""
-        name = self.schematic.name
-        missing = [net for net, count in self._pins.items() if count == 0]
-        if missing:
-            raise LayoutError(f"{name}: port {', '.join(missing)} has no pin")
-        unplaced = sorted(
-            {instance.name for instance in self.schematic.module.netlist.instances}
-            - set(self._instances)
-        )
-        if unplaced:
-            raise LayoutError(
-                f"{name}: instance {', '.join(unplaced)} is not placed (with "
-                "Layout.instance)"
+    def column_pitch(self, layer: str = "m3") -> int:
+        """The least distance between the centres of columns on `layer` of
+        the default width."""
+        pitch = self._column_width(layer) + self.tech.space(layer)
+        return -(-pitch // (2 * self.tech.grid)) * 2 * self.tech.grid
+
+    def _column_width(self, layer: str) -> int:
+        """The minimum width of `layer`, or of the pads of vias to it along a
+        column, if wider."""
+        width = self.tech.width(layer)
+        for cut in self.tech.rules.cuts:
+            if cut.above == layer or layer in cut.below:
+                pad = primitives.via_pad(self.tech, layer, cut.name, horizontal=False)
+                width = max(width, pad.width)
+        return -(-width // (2 * self.tech.grid)) * 2 * self.tech.grid
+
+    def route(self, net: str, start: Shape, x: int, layer: str = "m3") -> None:
+        """Joins `start`, a shape of `net` (e.g. a device's terminal), to a
+        column of `net` at x on `layer`: a wire on the shape's layer from its
+        centre straight across to x, and vias there to `layer`."""
+        if start.net != net:
+            raise LayoutError(f"{start.layer} {start.rect} is {start.net}, not {net}")
+        y = self.tech.snap_down(start.rect.cy)
+        if not start.rect.x0 <= x <= start.rect.x1:
+            self.wire(net, start.layer, (self.tech.snap_down(start.rect.cx), y), (x, y))
+        conductors = self.tech.conductors
+        low, high = sorted((start.layer, layer), key=conductors.index)
+        if low != high:
+            self.via(net, x, y, low, high)
+
+    def via(
+        self,
+        net: str,
+        x: int,
+        y: int,
+        bottom: str,
+        top: str,
+        horizontal: Mapping[str, bool] | None = None,
+        landed: Collection[str] = (),
+    ) -> None:
+        """A stack of vias at (x, y) from conductor `bottom` up to `top`, with
+        their pads. `horizontal` says, by conductor, whether a pad's long
+        side runs along x (by default along y on "m1", "m3", ...); pads on
+        the conductors in `landed` are on wires of the net, so they needn't
+        have the metal's minimum area themselves."""
+        try:
+            shapes = primitives.via(
+                self.tech,
+                bottom,
+                top,
+                x,
+                y,
+                net,
+                None if horizontal is None else dict(horizontal),
+                landed,
             )
-        blocks = [reference._reference for reference in self._instances.values()]
-        cell: gdstk.Cell = self.top._cell
-        placed = {id(reference) for reference in cell.references}
-        if any(id(block) not in placed for block in blocks):
-            raise LayoutError(f"{name}: the blocks must be placed in `top` itself")
-        cell.remove(*blocks)
-        flat = cell.copy(name).flatten()
-        cell.add(*blocks)
-        flat.add(*blocks)
-        _check_cell_names(flat)
-        finished = Component()
-        # Setting Component.name appends "$n" if any component in the process
-        # has had that name before, e.g. an earlier layout of the same block.
-        # The cell is named directly instead; the names of its subcells are
-        # checked above.
-        finished._cell = flat
-        if finished.name != name:
-            raise LayoutError(f"could not name the layout {name}")
-        for port_name, port in self._ports.items():
-            finished.add_port(name=port_name, port=port)
-        # Layouts are cached and used by other layouts, so they must not
-        # change.
-        finished.lock()
-        return finished
+        except TechError as error:
+            raise LayoutError(str(error)) from error
+        for shape in shapes:
+            self.add(shape.layer, shape.rect, shape.net)
+
+    def substrate_tap(self, net: str, x0: int, x1: int, y: int) -> Shape:
+        """Draws a substrate tap from x0 to x1, its bottom at y, which ties
+        the substrate to `net`. A block without transistors, such as a
+        capacitor array, needs one: otherwise its substrate is a net of its
+        own, and extraction leaves its capacitance to the substrate
+        floating. Returns its rail on "m1", to route to."""
+        if net not in self.schematic.module.netlist.nets:
+            raise LayoutError(f"{self.schematic.name} has no net {net!r}")
+        try:
+            row = mos.tap_row(self.tech, "ptap", net, x0, x1)
+            implant = row.active.grown(self.tech.enclosure("pplus", "tap").sides)
+            implant = primitives.at_least(self.tech, "pplus", implant)
+        except TechError as error:
+            raise LayoutError(str(error)) from error
+        dy = y - min(row.bottom, implant.y0)
+        for shape in [*row.shapes, Shape("pplus", implant)]:
+            self.add(shape.layer, shape.rect.moved(0, dy), shape.net)
+        assert row.rail is not None
+        return Shape("m1", row.rail.moved(0, dy), net)
+
+    def exclude_fill(self, rect: Rect) -> None:
+        """Marks `rect` as an area that the foundry's fill leaves out, on the
+        PDK's fill exclusion layer, if it has one (GF180MCU's NDMY): large
+        areas without diffusion, such as capacitor arrays, otherwise break
+        rules that fill would meet (DCF.1a)."""
+        if self.tech.rules.fill_exclusion:
+            self.add(self.tech.rules.fill_exclusion, rect)
+
+    def pin(self, net: str, layer: str, rect: Rect) -> None:
+        """Marks port `net` on `rect`, which must be on a shape of the net on
+        conductor `layer`, one that has pin layers (a metal)."""
+        if net not in self._ports:
+            raise LayoutError(f"{self.schematic.name} has no port {net!r}")
+        if not self.tech.has(layer) or not self.tech.layer(layer).HasField("pin"):
+            raise LayoutError(f"{self.pdk.name} has no pin layer for {layer!r}")
+        self.cell.pin(net, layer, rect)
+
+    # --- Finishing ---------------------------------------------------------
+
+    def finish(self) -> Cell:
+        """The finished layout, after checking that it has every device,
+        block and port of the schematic, and that its shapes connect as
+        their nets say."""
+        name = self.schematic.name
+        for devices in self._devices:
+            for shape in devices.shapes:
+                self.cell.add(shape.layer, shape.rect, shape.net)
+        if self._columns:
+            box = self.cell.bbox
+            for net, layer, x, wide in self._columns:
+                rect = Rect(x - wide // 2, box.y0, x - wide // 2 + wide, box.y1)
+                self.cell.add(layer, rect, net)
+                if net in self._ports:
+                    self.cell.pin(net, layer, rect)
+        problems: list[str] = []
+        pinned = {pin.net for pin in self.cell.pins}
+        missing = [port for port in self._ports if port not in pinned]
+        if missing:
+            problems.append(f"port {', '.join(missing)} has no pin")
+        netlist = self.schematic.module.netlist
+        placed = {i.name for i in self.cell.instances}
+        unplaced = sorted({i.name for i in netlist.instances} - placed)
+        if unplaced:
+            problems.append(
+                f"instance {', '.join(unplaced)} is not placed (with Layout.instance)"
+            )
+        for device in netlist.devices:
+            expected = _fingers(device)
+            drawn = self._drawn.get(device.name, 0)
+            if drawn != expected:
+                what = "fingers" if device.WhichOneof("kind") == "mosfet" else "devices"
+                problems.append(
+                    f"{device.name} has {expected} {what} in the schematic but "
+                    f"{drawn} in the layout"
+                )
+        for pin in self.cell.pins:
+            if not any(
+                s.layer == pin.layer and s.net == pin.net and s.rect.contains(pin.rect)
+                for s in self.cell.shapes
+            ):
+                problems.append(
+                    f"pin {pin.net} at {pin.layer} {pin.rect} is not on a shape of "
+                    "its net"
+                )
+        problems += self._off_grid()
+        if not problems:
+            shapes = list(_flat(self.cell, self.schematic, "", {}))
+            problems += [p.message for p in connectivity.check(shapes, self.tech)]
+        if problems:
+            description = self.describe()
+            raise LayoutError(
+                f"{name}:\n  "
+                + "\n  ".join(problems)
+                + (f"\n\nRows:\n{description}" if description else "")
+            )
+        self.cell.freeze()
+        return self.cell
+
+    def _off_grid(self) -> list[str]:
+        """The cell's shapes, pins and placements that are off the PDK's
+        manufacturing grid, which not every PDK's DRC deck checks. The cells
+        placed in it are checked when they are finished; turning them by
+        quarters and mirroring them keeps them on the grid."""
+        grid = self.tech.grid
+
+        def off(*values: int) -> bool:
+            return any(value % grid for value in values)
+
+        found = [
+            f"{shape.layer} {shape.rect} ({shape.net})"
+            for shape in self.cell.shapes
+            if off(shape.rect.x0, shape.rect.y0, shape.rect.x1, shape.rect.y1)
+        ]
+        found += [
+            f"pin {pin.net} at {pin.layer} {pin.rect}"
+            for pin in self.cell.pins
+            if off(pin.rect.x0, pin.rect.y0, pin.rect.x1, pin.rect.y1)
+        ]
+        found += [
+            f"{i.name} at ({i.transform.x / 1000:g}, {i.transform.y / 1000:g}) um"
+            for i in self.cell.instances
+            if off(i.transform.x, i.transform.y)
+        ]
+        if not found:
+            return []
+        more = f"; and {len(found) - 4} more" if len(found) > 4 else ""
+        return [f"off the {grid} nm grid: {'; '.join(found[:4])}{more}"]
 
 
-def _check_cell_names(cell: gdstk.Cell) -> None:
-    """Checks that no two of the cells in `cell`'s hierarchy share a name."""
-    seen: dict[str, gdstk.Cell] = {cell.name: cell}
-    for child in cell.dependencies(True):
-        if not isinstance(child, gdstk.Cell):
-            raise LayoutError(f"{cell.name} refers to a cell outside the layout")
-        other = seen.setdefault(child.name, child)
-        if other is not child:
-            raise LayoutError(f"{cell.name} has two different cells {child.name}")
+def _fingers(device: circuit_pb2.Device) -> int:
+    """How many fingers of `device` a layout draws; for a resistor or
+    capacitor, its multiplier (a strip or plate each)."""
+    kind = device.WhichOneof("kind")
+    if kind == "mosfet":
+        return device.mosfet.fingers * device.mosfet.multiplier
+    if kind == "pdk_resistor":
+        return device.pdk_resistor.multiplier
+    if kind == "pdk_capacitor":
+        return device.pdk_capacitor.multiplier
+    return 1
 
 
-def _fingerprint(cell: gdstk.Cell) -> str:
-    """A hash of a cell's shapes, labels and references to other cells."""
-    items: list[str] = []
-    for polygon in cell.polygons:
-        points = np.round(np.asarray(polygon.points, dtype=float), 6).tolist()
-        items.append(f"P {polygon.layer} {polygon.datatype} {points}")
-    for path in cell.paths:
-        for polygon in path.to_polygons():
-            points = np.round(np.asarray(polygon.points, dtype=float), 6).tolist()
-            items.append(f"P {polygon.layer} {polygon.datatype} {points}")
-    for label in cell.labels:
-        origin = np.round(np.asarray(label.origin, dtype=float), 6).tolist()
-        items.append(f"L {label.layer} {label.texttype} {label.text} {origin}")
-    for reference in cell.references:
-        child = reference.cell
-        child_name = child.name if isinstance(child, gdstk.Cell) else str(child)
-        origin = np.round(np.asarray(reference.origin, dtype=float), 6).tolist()
-        items.append(
-            f"R {child_name} {origin} {reference.rotation} "
-            f"{reference.magnification} {reference.x_reflection}"
-        )
-    return hashlib.sha256("\n".join(sorted(items)).encode()).hexdigest()
+class Devices:
+    """Resistors or capacitors of the schematic as drawn, where they are.
+
+    Move them with `move`, `orient` or `place` until the layout is finished,
+    which adds their shapes to the cell; `terminal` gives the shape of a
+    terminal where it is, to route to.
+    """
+
+    def __init__(self, drawing: passives.Drawing, cell: Cell) -> None:
+        self.drawing = drawing
+        self.transform = Transform()
+        self._cell = cell
+
+    def _check_open(self) -> None:
+        if self._cell.frozen:
+            raise LayoutError(f"{self._cell.name} is finished and can't change")
+
+    def move(self, dx: int, dy: int) -> Devices:
+        """Moves the devices by (dx, dy)."""
+        self._check_open()
+        t = self.transform
+        self.transform = Transform(t.x + dx, t.y + dy, t.rotation, t.mirror)
+        return self
+
+    def orient(self, rotation: int = 0, mirror: bool = False) -> Devices:
+        """Turns the devices about their drawing's origin: mirrored about the
+        x axis if `mirror`, then rotated by `rotation` degrees, keeping their
+        position."""
+        self._check_open()
+        if rotation % 180 and not self.drawing.turnable:
+            raise LayoutError(
+                "turning a capacitor that isn't square by a quarter would swap "
+                "its width and length, as Magic extracts them"
+            )
+        t = self.transform
+        self.transform = Transform(t.x, t.y, rotation, mirror)
+        return self
+
+    def place(
+        self,
+        *,
+        left: int | None = None,
+        right: int | None = None,
+        bottom: int | None = None,
+        top: int | None = None,
+    ) -> Devices:
+        """Moves the devices so that their bounding box's edges are where
+        given."""
+        box = self.bbox
+        dx = dy = 0
+        if left is not None:
+            dx = left - box.x0
+        elif right is not None:
+            dx = right - box.x1
+        if bottom is not None:
+            dy = bottom - box.y0
+        elif top is not None:
+            dy = top - box.y1
+        return self.move(dx, dy)
+
+    @property
+    def bbox(self) -> Rect:
+        return self.transform.rect(self.drawing.bbox)
+
+    @property
+    def clearance(self) -> int:
+        """How far other devices' shapes must stay from the bounding box."""
+        return self.drawing.clearance
+
+    @property
+    def shapes(self) -> list[Shape]:
+        return [s.transformed(self.transform) for s in self.drawing.shapes]
+
+    def terminal(self, device: str, terminal: str) -> Shape:
+        """The shape of `terminal` ("a", "b" or "body") of `device`, where it
+        is. A device's strips or plates share it."""
+        found = {
+            t.shape.transformed(self.transform)
+            for t in self.drawing.terminals
+            if t.device == device and t.name == terminal
+        }
+        if len(found) != 1:
+            raise LayoutError(
+                f"{device} has {len(found)} shapes of terminal {terminal!r} here"
+            )
+        return found.pop()
 
 
-# The cells of blocks that other blocks' layouts instantiate, by PDK and
-# module name, with their fingerprints. A GDS has one cell per name, so a
-# module has one layout.
-_block_cells: dict[tuple[str, str], tuple[Component, str]] = {}
+def _flat(
+    cell: Cell, block: Block, prefix: str, outer: Mapping[str, str]
+) -> Iterator[Shape]:
+    """The shapes of `cell` and of the cells placed in it, where they are in
+    `cell`, with nets named as in the top cell: a block's ports by the nets
+    they are connected to, its other nets by their path ("X1/n3")."""
+
+    def name(net: str) -> str:
+        return outer.get(net, prefix + net) if net else ""
+
+    for shape in cell.shapes:
+        yield Shape(shape.layer, shape.rect, name(shape.net))
+    if cell.external is not None:
+        for pin in cell.pins:
+            yield Shape(pin.layer, pin.rect, name(pin.net))
+    connections = {
+        i.name: {c.port: name(c.net) for c in i.connections}
+        for i in block.module.netlist.instances
+    }
+    for instance in cell.instances:
+        child = block.instance(instance.name)
+        for shape in _flat(
+            instance.cell,
+            child,
+            f"{prefix}{instance.name}/",
+            connections[instance.name],
+        ):
+            yield shape.transformed(instance.transform)
 
 
-def _block_cell(
-    generator: LayoutGenerator[Any], params: Message, pdk: Pdk
-) -> Component:
+def _placed_shapes(instance: Instance) -> list[Shape]:
+    """The shapes of `instance`'s cell and of the cells in it, where they
+    are in the cell `instance` is in."""
+    return [s.transformed(instance.transform) for _, s in instance.cell.flat()]
+
+
+def _space(tech: Tech, a: str, b: str) -> int:
+    """The least space between shapes on layers `a` and `b` of different
+    cells; 0 if the rules give none."""
+    if a == b:
+        return tech.cut(a).space_nm if tech.is_cut(a) else tech.layer(a).min_space_nm
+    spaces = [0]
+    for layer, other in ((a, b), (b, a)):
+        try:
+            spaces.append(tech.space(layer, other))
+        except TechError:
+            pass
+    return max(spaces)
+
+
+@dataclass(frozen=True)
+class _Obstacle:
+    """A shape, and the space other shapes on its layer must keep from it.
+    Shapes of its net may join it instead, if it `joins` them."""
+
+    shape: Shape
+    space: int
+    joins: bool
+
+
+def _obstacles(tech: Tech, shapes: Sequence[Shape]) -> list[_Obstacle]:
+    """`shapes`, with the space other shapes on their layers keep from them,
+    of whatever net: the layer's; more from wide metal, on PDKs with a rule
+    for it; and the capacitor rules' from a MIM capacitor's bottom plate (a
+    shape on its metal under a top plate), which nothing else may join, as
+    it would then be part of the plate."""
+    plates = {
+        rules.plate: [s.rect for s in shapes if s.layer == rules.plate]
+        for rules in tech.rules.capacitors
+    }
+    obstacles = []
+    for shape in shapes:
+        space = _space(tech, shape.layer, shape.layer)
+        if not tech.is_cut(shape.layer):
+            width = min(shape.rect.width, shape.rect.height)
+            space = max(space, tech.wide_space(shape.layer, width))
+        joins = True
+        for rules in tech.rules.capacitors:
+            if shape.layer == rules.bottom and any(
+                shape.rect.overlaps(plate) for plate in plates[rules.plate]
+            ):
+                space, joins = max(space, rules.space_nm), False
+        obstacles.append(_Obstacle(shape, space, joins))
+    return obstacles
+
+
+def _polygons(rects: list[Rect]) -> list[int]:
+    """For each of `rects`, the index of the first of those that it is
+    joined to by touching ones: which polygon of their union it is in."""
+    parent = list(range(len(rects)))
+
+    def find(i: int) -> int:
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+
+    for i, a in enumerate(rects):
+        for j in range(i):
+            if a.touches(rects[j]):
+                parent[max(find(i), find(j))] = min(find(i), find(j))
+    return [find(i) for i in range(len(rects))]
+
+
+def _clearance(tech: Tech, left: list[Shape], right: list[Shape]) -> int:
+    """How far `right` must move right for its shapes to keep the rules'
+    space from those of `left` (on one layer, see `_obstacles`). Shapes
+    closer together vertically than a rule's space keep it horizontally."""
+    by_layer: dict[str, list[_Obstacle]] = {}
+    for o in _obstacles(tech, right):
+        by_layer.setdefault(o.shape.layer, []).append(o)
+    spaces: dict[tuple[str, str], int] = {}
+    need = 0
+    for o in _obstacles(tech, left):
+        a = o.shape.rect
+        for layer, obstacles in by_layer.items():
+            key = (o.shape.layer, layer)
+            if key not in spaces:
+                spaces[key] = _space(tech, o.shape.layer, layer)
+            same = layer == o.shape.layer
+            if not spaces[key] and not same:
+                continue
+            for other in obstacles:
+                space = max(spaces[key], o.space, other.space) if same else spaces[key]
+                if not space:
+                    continue
+                b = other.shape.rect
+                if b.y0 < a.y1 + space and a.y0 < b.y1 + space:
+                    need = max(need, a.x1 + space - b.x0)
+    return need
+
+
+# The cells of blocks that other blocks' layouts place, by PDK and module
+# name, with their fingerprints. A GDS has one cell per name, so a module
+# has one layout.
+_block_cells: dict[tuple[str, str], tuple[Cell, str]] = {}
+
+
+def _block_cell(generator: LayoutGenerator[Any], params: Message, pdk: Pdk) -> Cell:
     """The cell of the block that `generator` lays out with `params`, for a
-    layout that instantiates it."""
+    layout that places it."""
     cell = generator(params, pdk)
     key = (pdk.name, cell.name)
     known = _block_cells.get(key)
     if known is None:
-        _block_cells[key] = (cell, _fingerprint(cell._cell))
+        _block_cells[key] = (cell, cell.fingerprint())
         return cell
-    if known[0] is not cell and known[1] != _fingerprint(cell._cell):
+    if known[0] is not cell and known[1] != cell.fingerprint():
         raise LayoutError(
             f"{cell.name} has two different layouts; a block's layout may only "
             "depend on its circuit"
@@ -722,14 +972,17 @@ class LayoutGenerator(Generic[P]):
         self.name = name
         self.schematic = schematic
         self._build = build
-        self._cache: dict[tuple[bytes, str], Component] = {}
+        self._cache: dict[tuple[bytes, str], Cell] = {}
 
-    def __call__(self, params: P, pdk: Pdk) -> Component:
+    def __call__(self, params: P, pdk: Pdk) -> Cell:
         key = (params.SerializeToString(deterministic=True), pdk.name)
         cell = self._cache.get(key)
         if cell is None:
             layout = Layout(self.schematic(params, pdk), pdk)
-            self._build(params, layout)
+            try:
+                self._build(params, layout)
+            except (CellError, TechError) as error:
+                raise LayoutError(f"{self.name}: {error}") from error
             cell = layout.finish()
             self._cache[key] = cell
         return cell

@@ -3,7 +3,7 @@ one transistor, with its source tied to the bulk."""
 
 from __future__ import annotations
 
-from ic.ledare.layout.layout import Layout, layout, straight_route
+from ic.ledare.layout.layout import Layout, layout
 from ic.ledare.parameters_pb2 import NoParameters
 from ic.ledare.pdk.pdk import Pdk
 from ic.ledare.schematic.schematic import Netlist, generator, ground, inout, inp
@@ -18,10 +18,10 @@ def unfinished(p: NoParameters, pdk: Pdk, netlist: Netlist) -> None:
 
 @layout(schematic=unfinished)
 def unfinished_layout(p: NoParameters, layout: Layout) -> None:
-    mosfet = layout.top << layout.mosfet("M1")
-    layout.top << straight_route(
-        layout.glayout, mosfet.ports["source_W"], mosfet.ports["tie_W_top_met_E"]
+    """The transistor above the tap of its source, which is its bulk."""
+    layout.rows(
+        """
+        M1
+        tap s
+        """
     )
-    layout.pin(mosfet.ports["drain_E"], "d")
-    layout.pin(mosfet.ports["gate_W"], "g")
-    layout.pin(mosfet.ports["tie_S_top_met_S"], "s")

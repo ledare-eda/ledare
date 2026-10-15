@@ -10,14 +10,137 @@ py_library(
     name = "layout",
     srcs = ["layout.py"],
     deps = [
+        ":cells",
         "//ic/ledare/circuit:circuit_py_pb2",
         "//ic/ledare/pdk",
         "//ic/ledare/schematic",
         "//tools/python:protobuf",
-        "@pypi//gdsfactory",
+    ],
+)
+
+proto_library(
+    name = "cell_proto",
+    srcs = ["cell.proto"],
+)
+
+py_proto_library(
+    name = "cell_py_pb2",
+    deps = [":cell_proto"],
+)
+
+# Cells, and the primitives, rows, resistors and capacitors that draw them
+# from a PDK's rules.
+py_library(
+    name = "cells",
+    srcs = [
+        "cell.py",
+        "connectivity.py",
+        "geometry.py",
+        "mos.py",
+        "passives.py",
+        "primitives.py",
+        "rows.py",
+        "tech.py",
+    ],
+    deps = [
+        ":cell_py_pb2",
+        "//ic/ledare/circuit:circuit_py_pb2",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:pdk_py_pb2",
+    ],
+)
+
+# Unit tests of the cells and of what draws them, without EDA tools.
+py_test(
+    name = "geometry_test",
+    size = "small",
+    srcs = ["geometry_test.py"],
+    deps = [":cells"],
+)
+
+py_test(
+    name = "cell_test",
+    size = "small",
+    srcs = ["cell_test.py"],
+    deps = [
+        ":cell_py_pb2",
+        ":cells",
+    ],
+)
+
+py_test(
+    name = "tech_test",
+    size = "small",
+    srcs = ["tech_test.py"],
+    deps = [
+        ":cells",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:gf180mcuD_descriptor",
+        "//ic/ledare/pdk:pdk_py_pb2",
+        "//ic/ledare/pdk:sky130A_descriptor",
+        "//tools/python:protobuf",
+    ],
+)
+
+py_test(
+    name = "connectivity_test",
+    size = "small",
+    srcs = ["connectivity_test.py"],
+    deps = [
+        ":cells",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:sky130A_descriptor",
+    ],
+)
+
+py_test(
+    name = "primitives_test",
+    size = "small",
+    srcs = ["primitives_test.py"],
+    deps = [
+        ":cells",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:gf180mcuD_descriptor",
+        "//ic/ledare/pdk:pdk_py_pb2",
+        "//ic/ledare/pdk:sky130A_descriptor",
+        "//tools/python:protobuf",
+    ],
+)
+
+py_test(
+    name = "rows_test",
+    size = "small",
+    srcs = ["rows_test.py"],
+    deps = [
+        ":cells",
+        "//ic/ledare/circuit:circuit_py_pb2",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:gf180mcuD_descriptor",
+        "//ic/ledare/pdk:sky130A_descriptor",
+        "//ic/ledare/schematic",
+    ],
+)
+
+# Writes cells to GDS.
+py_library(
+    name = "gds",
+    srcs = ["gds.py"],
+    deps = [
+        ":cells",
         "@pypi//gdstk",
-        "@pypi//glayout",
-        "@pypi//numpy",
+    ],
+)
+
+py_test(
+    name = "gds_test",
+    size = "small",
+    srcs = ["gds_test.py"],
+    deps = [
+        ":cells",
+        ":gds",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:sky130A_descriptor",
+        "@pypi//gdstk",
     ],
 )
 
@@ -25,6 +148,7 @@ py_library(
     name = "generate",
     srcs = ["generate.py"],
     deps = [
+        ":gds",
         ":layout",
         "//ic/ledare:parameters",
         "//ic/ledare/pdk",
@@ -112,6 +236,18 @@ py_test(
     ],
 )
 
+py_test(
+    name = "source_drain_test",
+    size = "small",
+    srcs = ["source_drain_test.py"],
+    deps = [
+        ":cells",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:gf180mcuD_descriptor",
+        "//ic/ledare/pdk:sky130A_descriptor",
+    ],
+)
+
 py_library(
     name = "check",
     srcs = ["check.py"],
@@ -160,8 +296,8 @@ py_test(
         "//ic/ledare:units_py_pb2",
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:gf180mcuD_descriptor",
+        "//ic/ledare/pdk:sky130A_descriptor",
         "//ic/ledare/schematic",
-        "@pypi//numpy",
     ],
 )
 
@@ -185,11 +321,15 @@ py_test(
         ],
         main = "check_test.py",
         deps = [
+            ":cells",
             ":check",
             ":eda",
             ":extracted",
+            ":gds",
             ":layout",
+            "//ic/ledare:parameters_py_pb2",
             "//ic/ledare:units",
+            "//ic/ledare:units_py_pb2",
             "//ic/ledare/circuit:circuit_py_pb2",
             "//ic/ledare/pdk",
             "//ic/ledare/pdk:" + pdk,
@@ -198,9 +338,123 @@ py_test(
             "//ic/ledare/schematic:parts",
             "//ic/ledare/sim:netlister",
             "//ic/ledare/spec",
-            "@pypi//gdsfactory",
             "@pypi//gdstk",
             "@pypi//numpy",
+            "@rules_python//python/runfiles",
+        ],
+    )
+    for pdk in [
+        "gf180mcuD",
+        "sky130A",
+    ]
+]
+
+# Lays out rows of transistors of many kinds and sizes, via stacks and wires
+# between blocks, and checks each with DRC and LVS, on each PDK.
+[
+    py_test(
+        name = "rows_check_test_" + pdk,
+        # Runs Magic, netgen and KLayout on each of its layouts, four at a time.
+        size = "medium",
+        srcs = ["rows_check_test.py"],
+        args = [
+            pdk,
+            "$(rlocationpath //tools/magic)",
+            "$(rlocationpath @eda//:netgen)",
+            "$(rlocationpath //tools/klayout:strmrun)",
+        ],
+        data = [
+            "//tools/klayout:strmrun",
+            "//tools/magic",
+            "@eda//:netgen",
+        ],
+        main = "rows_check_test.py",
+        tags = ["cpu:4"],
+        deps = [
+            ":cells",
+            ":check",
+            ":gds",
+            ":layout",
+            ":verification_py_pb2",
+            "//ic/ledare:parameters_py_pb2",
+            "//ic/ledare:units",
+            "//ic/ledare:units_py_pb2",
+            "//ic/ledare/pdk",
+            "//ic/ledare/pdk:" + pdk,
+            "//ic/ledare/schematic",
+            "//ic/ledare/schematic:parts",
+            "//ic/ledare/sim:netlister",
+            "@rules_python//python/runfiles",
+        ],
+    )
+    for pdk in [
+        "gf180mcuD",
+        "sky130A",
+    ]
+]
+
+py_test(
+    name = "hierarchy_test",
+    size = "small",
+    srcs = ["hierarchy_test.py"],
+    deps = [
+        ":cells",
+        ":layout",
+        "//ic/ledare:units",
+        "//ic/ledare:units_py_pb2",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:gf180mcuD_descriptor",
+        "//ic/ledare/pdk:sky130A_descriptor",
+        "//ic/ledare/schematic",
+    ],
+)
+
+py_test(
+    name = "passives_test",
+    size = "small",
+    srcs = ["passives_test.py"],
+    deps = [
+        ":cells",
+        ":layout",
+        "//ic/ledare:units",
+        "//ic/ledare/circuit:circuit_py_pb2",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:gf180mcuD_descriptor",
+        "//ic/ledare/pdk:sky130A_descriptor",
+        "//ic/ledare/schematic",
+    ],
+)
+
+# Resistors and capacitors of several sizes through each PDK's DRC and LVS.
+[
+    py_test(
+        name = "passives_check_test_" + pdk,
+        size = "medium",
+        srcs = ["passives_check_test.py"],
+        args = [
+            pdk,
+            "$(rlocationpath //tools/magic)",
+            "$(rlocationpath @eda//:netgen)",
+            "$(rlocationpath //tools/klayout:strmrun)",
+        ],
+        data = [
+            "//tools/klayout:strmrun",
+            "//tools/magic",
+            "@eda//:netgen",
+        ],
+        main = "passives_check_test.py",
+        deps = [
+            ":cells",
+            ":check",
+            ":eda",
+            ":gds",
+            ":layout",
+            "//ic/ledare:units",
+            "//ic/ledare:units_py_pb2",
+            "//ic/ledare/pdk",
+            "//ic/ledare/pdk:" + pdk,
+            "//ic/ledare/schematic",
+            "//ic/ledare/sim:netlister",
             "@rules_python//python/runfiles",
         ],
     )

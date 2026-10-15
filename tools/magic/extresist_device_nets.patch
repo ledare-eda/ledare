@@ -1,0 +1,54 @@
+Resistance extraction gives every net between devices a network.
+
+extresist starts a net's network from its driver: the terminal of its
+largest transistor, or a port. A net with neither, such as one between two
+resistors, got no network at all, so its wires and contacts had no
+resistance, while a net of the same kind that is a port got them: in a
+divider of three resistors, the ends on ports had the contact resistance of
+the resistor's heads (57 ohms on SKY130) and the ends between resistors had
+none, which moved the division ratio by 0.7 %.
+
+Nor did a net whose transistors are all narrow: extresist adds up the
+W/L of parallel transistors in an int, reading W/L as the width over
+twice the length, so a transistor less than twice as wide as long counts
+as 0 and drives nothing. A current mirror's diode node between fingers
+2 um wide and long had no network, and so no wiring resistance.
+
+Now a net that has no driver but the sources or drains of devices starts
+its network from its own location, as the net of a drivepoint does. Nets
+with ports, or with a transistor that counts as a driver, are unchanged,
+and so are nets that only have the bodies or substrate terminals of
+devices: a resistor's body is a node of its own, which must not get a
+network.
+
+diff -ruN a/resis/ResRex.c b/resis/ResRex.c
+--- a/resis/ResRex.c
++++ b/resis/ResRex.c
+@@ -1231,6 +1231,27 @@
+ 	}
+     }
+ 
++    /* A net with sources or drains but no driver, such as one between two
++     * resistors or one whose transistors all count as 0 above (their W/L,
++     * summed in an int, is under 1), has none unless it is a port.  Start
++     * its network from its own location, as for a drivepoint, so that it
++     * gets one as other nets do.  (Nets that only have the bodies or
++     * substrate terminals of devices still get none.)
++     */
++
++    if (resisdata->rg_devloc == NULL)
++    {
++	for (ptr = node->devices; ptr != NULL; ptr = ptr->nextDev)
++	    if ((ptr->terminal == SOURCE) || (ptr->terminal == DRAIN))
++		break;
++	if (ptr != NULL)
++	{
++	    resisdata->rg_devloc = &node->location;
++	    resisdata->rg_ttype = node->type;
++	    resisdata->rg_status |= DRIVEONLY;
++	}
++    }
++
+     if ((resisdata->rg_devloc == NULL) && (node->status & FORCE))
+     {
+     	TxError("Node %s has force label but no drive point or "

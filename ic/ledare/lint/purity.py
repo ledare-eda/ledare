@@ -98,11 +98,9 @@ FORBIDDEN_ATTRIBUTES = {
     "subprocess": "running programs",
     "system": "running programs",
     "tofile": "file I/O",
-    # Layouts are gdsfactory Components.
-    "show": "displaying a layout",
+    # Only the framework writes layouts to files, with gdstk's writers, in
+    # ic.ledare.layout.gds, which block code may not import.
     "write_gds": "file I/O",
-    "write_gds_with_metadata": "file I/O",
-    "write_netlist": "file I/O",
     "write_oas": "file I/O",
 }
 

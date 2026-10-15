@@ -27,6 +27,42 @@ def _inverter() -> circuit_pb2.Package:
     return text_format.Parse(text, circuit_pb2.Package())
 
 
+def _passives(pdk: pdk_pb2.Pdk, multiplier: int) -> str:
+    """The subcircuit lines of a resistor R and a capacitor C of `pdk`'s
+    first classes, 1 um wide and 5 um long, each `multiplier` times."""
+    resistor = circuit_pb2.PdkResistor(
+        a="a",
+        b="b",
+        body="vss",
+        cell=pdk.resistor_classes[0].cell,
+        width_nm=pdk.resistor_classes[0].fixed_width_nm or 1000,
+        length_nm=5000,
+        multiplier=multiplier,
+    )
+    capacitor = circuit_pb2.PdkCapacitor(
+        a="b",
+        b="vss",
+        cell=pdk.capacitor_classes[0].cell,
+        width_nm=5000,
+        length_nm=5000,
+        multiplier=multiplier,
+    )
+    module = circuit_pb2.Module(
+        name="passives",
+        kind=circuit_pb2.Module.MANUFACTURABLE,
+        ports=[circuit_pb2.Port(name=net) for net in ("a", "b", "vss")],
+        netlist=circuit_pb2.Netlist(
+            nets=["a", "b", "vss"],
+            devices=[
+                circuit_pb2.Device(name="R", pdk_resistor=resistor),
+                circuit_pb2.Device(name="C", pdk_capacitor=capacitor),
+            ],
+        ),
+    )
+    package = circuit_pb2.Package(top="passives", modules=[module])
+    return netlister.subcircuits(package, pdk)
+
+
 class NetlisterTest(unittest.TestCase):
     def test_golden_sky130(self) -> None:
         expected = _runfile("_main/ic/ledare/sim/testdata/inverter_sky130.spice")
@@ -37,7 +73,7 @@ class NetlisterTest(unittest.TestCase):
         spice = netlister.circuit(_inverter(), pdk_lib.load("gf180mcuD").descriptor)
         self.assertIn(
             "XMN y a vss vss sky130_fd_pr__nfet_01v8 w=0.42u l=0.15u nf=1 m=1 "
-            "ad=0.315p pd=2.34u as=0.315p ps=2.34u par=1",
+            "ad=0.1848p pd=1.72u as=0.1848p ps=1.72u par=1",
             spice,
         )
 
@@ -69,18 +105,24 @@ class NetlisterTest(unittest.TestCase):
         mn = next(d for d in module.netlist.devices if d.name == "MN")
         mn.mosfet.fingers = 4
         mn.mosfet.multiplier = 2
-        # The source has both ends of the row of five regions, and the drain
-        # two shared regions. These gates are short, which lengthens shared
-        # regions by 300 nm and ends by 150 nm.
+        # The eight gates share one row of nine regions, which the two
+        # devices share: the source has both ends and three shared regions,
+        # the drain four shared regions.
         spice = netlister.circuit(package, pdk_lib.load("gf180mcuD").descriptor)
-        self.assertIn("nf=4 m=2 ad=0.7224p pd=5.12u as=0.9912p ps=7.24u par=2", spice)
+        self.assertIn("nf=4 m=2 ad=0.4368p pd=3.76u as=0.5124p ps=4.54u par=2", spice)
         # SKY130: per finger.
         spice = netlister.circuit(package, pdk_lib.load("sky130A").descriptor)
-        self.assertIn("nf=1 m=8 ad=0.105 pd=0.92 as=0.15225 ps=1.355 mult=8", spice)
-        # Longer gates aren't spaced further apart.
-        mn.mosfet.length_nm = 300
+        self.assertIn("nf=1 m=8 ad=0.0588 pd=0.7 as=0.071925 ps=0.868 mult=8", spice)
+
+    def test_multipliers_share_diffusion(self) -> None:
+        """Layouts draw a device's multipliers in one row, like its fingers,
+        so the junctions of four fingers twice are those of eight."""
+        package = _inverter()
+        module = next(m for m in package.modules if m.name == "inverter")
+        mn = next(d for d in module.netlist.devices if d.name == "MN")
+        mn.mosfet.fingers = 8
         spice = netlister.circuit(package, pdk_lib.load("gf180mcuD").descriptor)
-        self.assertIn("ad=0.4704p pd=3.92u as=0.7392p ps=6.04u", spice)
+        self.assertIn("nf=8 m=1 ad=0.8736p pd=7.52u as=1.0248p ps=9.08u par=1", spice)
 
     def test_odd_fingers_end_in_a_drain(self) -> None:
         package = _inverter()
@@ -89,7 +131,19 @@ class NetlisterTest(unittest.TestCase):
         mn.mosfet.fingers = 3
         mn.mosfet.length_nm = 300
         spice = netlister.circuit(package, pdk_lib.load("gf180mcuD").descriptor)
-        self.assertIn("ad=0.4872p pd=4u as=0.4872p ps=4u", spice)
+        self.assertIn("ad=0.4032p pd=3.6u as=0.4032p ps=3.6u", spice)
+
+    def test_passives_are_written_as_the_pdk_symbols_write_them(self) -> None:
+        # Parallel devices are m; SKY130's resistor has no w, and GF180MCU's
+        # MIM capacitor is spelt as its LVS setup expects.
+        spice = _passives(pdk_lib.load("gf180mcuD").descriptor, 2)
+        self.assertIn("XR a b vss ppolyf_u_1k r_width=1u r_length=5u m=2\n", spice)
+        self.assertIn("XC b vss cap_mim_2f0fF c_width=5u c_length=5u m=2\n", spice)
+        spice = _passives(pdk_lib.load("sky130A").descriptor, 2)
+        self.assertIn(
+            "XR a b vss sky130_fd_pr__res_high_po_0p35 l=5 m=2 mult=2\n", spice
+        )
+        self.assertIn("XC b vss sky130_fd_pr__cap_mim_m3_1 w=5 l=5 m=2 mf=2\n", spice)
 
     def test_micrometers_are_exact(self) -> None:
         for nm, text in ((420, "0.42"), (1000, "1"), (5, "0.005"), (1260, "1.26")):

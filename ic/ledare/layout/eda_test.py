@@ -1,4 +1,5 @@
-"""Tests reading KLayout DRC reports, on reports as KLayout writes them."""
+"""Tests reading KLayout DRC reports, on reports as KLayout writes them, and
+of the Tcl that Magic is given."""
 
 from __future__ import annotations
 
@@ -84,6 +85,14 @@ class ReadKlayoutReportTest(unittest.TestCase):
 """
         with self.assertRaisesRegex(eda.ToolError, "checked nothing"):
             eda.read_klayout_report(self._write(empty), "TOP")
+
+
+class MagicScriptTest(unittest.TestCase):
+    def test_mask_hints_are_set_before_reading_the_gds(self) -> None:
+        script = eda._load_top_cell(Path("a.gds"), ["RPM", "URPM"])
+        hints = script.index("gds maskhints {RPM,URPM}\n")
+        self.assertLess(hints, script.index("gds read"))
+        self.assertNotIn("maskhints", eda._load_top_cell(Path("a.gds")))
 
 
 if __name__ == "__main__":

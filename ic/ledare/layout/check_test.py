@@ -15,21 +15,15 @@ from unittest import mock
 
 import gdstk
 import numpy as np
-from gdsfactory.components import rectangle
 from python.runfiles import runfiles
 
 from ic.ledare import units, units_pb2
 from ic.ledare.circuit import circuit_pb2
-from ic.ledare.layout import check, eda, extracted
-from ic.ledare.layout.layout import (
-    GDS_PRECISION,
-    Component,
-    Layout,
-    Port,
-    c_route,
-    layout,
-    straight_route,
-)
+from ic.ledare.layout import check, connectivity, eda, extracted, gds, rows
+from ic.ledare.layout.cell import Cell
+from ic.ledare.layout.geometry import Rect
+from ic.ledare.layout.layout import Layout, layout
+from ic.ledare.layout.tech import Tech
 from ic.ledare.parameters_pb2 import NoParameters
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.pdk import pdk_pb2
@@ -67,14 +61,10 @@ def _nfet(pdk: pdk_lib.Pdk, width_um: float) -> Block:
     return netlist.build("nfet", [inout("d"), inp("g"), ground("s")])
 
 
-def _nfet_layout(block: Block, pdk: pdk_lib.Pdk) -> Component:
+def _rows(block: Block, pdk: pdk_lib.Pdk, picture: str) -> Cell:
+    """`block`'s transistors laid out as `picture` shows them."""
     layout = Layout(block, pdk)
-    mosfet = layout.top << layout.mosfet("M1")
-    layout.top << straight_route(
-        layout.glayout, mosfet.ports["source_W"], mosfet.ports["tie_W_top_met_E"]
-    )
-    for port, net in (("gate_W", "g"), ("drain_E", "d"), ("tie_S_top_met_S", "s")):
-        layout.pin(mosfet.ports[port], net)
+    layout.rows(picture)
     return layout.finish()
 
 
@@ -90,26 +80,6 @@ def _pair(pdk: pdk_lib.Pdk) -> Block:
     )
 
 
-def _pair_layout(block: Block, pdk: pdk_lib.Pdk) -> Component:
-    """The pair, with its sources joined by wires on both sides."""
-    layout = Layout(block, pdk)
-    pair = layout.top << layout.pair("M1", "M2")
-    layout.wires(
-        [[pair.ports["A_source_W"], pair.ports["B_source_W"]]],
-        mirror=[[pair.ports["B_source_E"], pair.ports["A_source_E"]]],
-    )
-    for port, net in (
-        ("A_drain_W", "d1"),
-        ("B_drain_E", "d2"),
-        ("A_gate_W", "g1"),
-        ("B_gate_E", "g2"),
-        ("A_source_E", "s"),
-        ("welltie_S_top_met_S", "b"),
-    ):
-        layout.pin(pair.ports[port], net)
-    return layout.finish()
-
-
 @generator(params=units_pb2.Length, ports=[inout("d"), inp("g"), ground("s")])
 def transistor(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
     """A transistor `p` wide, as a block for others to instantiate."""
@@ -120,13 +90,7 @@ def transistor(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
 
 @layout(schematic=transistor)
 def transistor_layout(p: units_pb2.Length, layout: Layout) -> None:
-    mosfet = layout.top << layout.mosfet("M1")
-    layout.top << straight_route(
-        layout.glayout, mosfet.ports["source_W"], mosfet.ports["tie_W_top_met_E"]
-    )
-    layout.pin(mosfet.ports["drain_E"], "d")
-    layout.pin(mosfet.ports["gate_W"], "g")
-    layout.pin(mosfet.ports["tie_S_top_met_S"], "s")
+    layout.rows("M1\ntap s")
 
 
 _CHAIN_PORTS = [inp("g"), out("y"), ground("s")]
@@ -145,34 +109,19 @@ def chain(p: NoParameters, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
     _add_chain(pdk, netlist)
 
 
-def _y(port: Port) -> float:
-    return float(np.asarray(port.center, dtype=float)[1])
-
-
 @layout(schematic=chain)
 def chain_layout(p: NoParameters, layout: Layout) -> None:
-    """X2 to the right of X1, its gate level with X1's drain."""
-    g = layout.glayout
+    """X2 to the right of X1, joined by wires across both."""
     x1 = layout.instance("X1", transistor_layout)
     x2 = layout.instance("X2", transistor_layout)
-    x2.move(
-        (
-            g.snap_to_2xgrid(x1.xmax - x2.xmin + 2.0),
-            g.snap_to_2xgrid(_y(x1.ports["d"]) - _y(x2.ports["g"])),
-        )
-    )
-    layout.top << straight_route(g, x1.ports["d"], x2.ports["g"])
-    layout.top << c_route(
-        g, x1.ports["s"], x2.ports["s"], width1=1.0, width2=1.0, cwidth=1.0
-    )
-    layout.pin(x1.ports["g"], "g")
-    layout.pin(x2.ports["d"], "y")
-    layout.pin(x1.ports["s"], "s")
+    x2.place(left=x1.bbox.x1 + 2000)
+    for net in ("x", "s", "g", "y"):
+        layout.connect(net)
 
 
-# Fingers and whether the gates are short (see SourceDrain in pdk.proto) of
-# the transistors that `_transistors` lays out. `_pair` has multipliers.
-_SIZES = ((1, True), (2, True), (3, False), (4, False))
+# Fingers, multipliers and whether the gates are as short as they can be, of
+# the transistors that `_transistors` lays out.
+_SIZES = ((1, 1, True), (2, 1, True), (3, 1, False), (2, 2, False))
 
 
 def _transistors(pdk: pdk_lib.Pdk) -> Block:
@@ -180,32 +129,28 @@ def _transistors(pdk: pdk_lib.Pdk) -> Block:
     core = pdk.device_class("core")
     # The bulk is the substrate, which joins the sources.
     ports = [ground("s")]
-    for k, (fingers, short) in enumerate(_SIZES, 1):
+    for k, (fingers, multiplier, short) in enumerate(_SIZES, 1):
         nmos = core.nmos(
             w=units.um(fingers),
             l=core.min_length_nm * (1 if short else 2),
             fingers=fingers,
+            multiplier=multiplier,
         )
         netlist.add(f"M{k}", nmos, d=f"d{k}", g=f"g{k}", s="s", b="s")
         ports += [inout(f"d{k}"), inp(f"g{k}")]
     return netlist.build("transistors", ports)
 
 
-def _transistors_layout(block: Block, pdk: pdk_lib.Pdk) -> Component:
-    """`_transistors`, one above the other."""
-    layout = Layout(block, pdk)
-    y = 0.0
-    for k in range(1, len(_SIZES) + 1):
-        mosfet = layout.top << layout.mosfet(f"M{k}")
-        mosfet.movey(y - mosfet.ymin)
-        y = mosfet.ymax + 2.0
-        layout.top << straight_route(
-            layout.glayout, mosfet.ports["source_W"], mosfet.ports["tie_W_top_met_E"]
-        )
-        layout.pin(mosfet.ports["gate_W"], f"g{k}")
-        layout.pin(mosfet.ports["drain_E"], f"d{k}")
-        layout.pin(mosfet.ports["tie_S_top_met_S"], "s")
-    return layout.finish()
+# `_transistors`, each in a row of its own, next to a tap.
+_TRANSISTORS = """
+    tap s
+    M1
+    M2
+    tap s
+    M3
+    M4
+    tap s
+"""
 
 
 def _net(node: str) -> str:
@@ -297,21 +242,27 @@ def _resistance_between(spice: str, a: str, b: str) -> float:
     return float(voltages[keep.index(index[a])])
 
 
-# The sheet resistance of glayout's met2 (Metal2 on GF180MCU, met1 on SKY130)
-# in Magic's tech files, in ohms.
-_MET2_SHEET_OHMS = {"gf180mcuD": 0.090, "sky130A": 0.125}
+# The sheet resistance of "m2" (Metal2 on GF180MCU, met2 on SKY130) in Magic's
+# tech files, in ohms.
+_M2_SHEET_OHMS = {"gf180mcuD": 0.090, "sky130A": 0.125}
 
 
 class CheckTest(unittest.TestCase):
     def setUp(self) -> None:
         self.pdk = pdk_lib.load(PDK)
+        self.tech = Tech(self.pdk)
         self.magic = _runfile(MAGIC)
         self.netgen = _runfile(NETGEN)
         self.strmrun = _runfile(STRMRUN)
         self.directory = Path(tempfile.mkdtemp())
         self.block = _nfet(self.pdk, 1)
-        self.gds = self.directory / "nfet.gds"
-        _nfet_layout(self.block, self.pdk).write_gds(self.gds, precision=GDS_PRECISION)
+        self.gds = self._write(_rows(self.block, self.pdk, "M1\ntap s"), "nfet.gds")
+
+    def _write(self, cell: Cell, name: str) -> Path:
+        """Writes `cell` and the cells it places to GDS file `name`."""
+        path = self.directory / name
+        gds.write(cell, self.tech, path)
+        return path
 
     def _lvs(self, reference: str) -> eda.Lvs:
         cell, extracted = eda.extract(
@@ -346,12 +297,10 @@ class CheckTest(unittest.TestCase):
         )
 
     def test_drc_finds_a_narrow_wire(self) -> None:
-        layout = Layout(self.block, self.pdk)
-        dirty = Component("dirty")
-        dirty << rectangle(size=(0.1, 2), layer=layout.glayout.get_glayer("met2"))
-        gds = self.directory / "dirty.gds"
-        dirty.write_gds(gds, precision=GDS_PRECISION)
-        result = self._drc(gds)
+        dirty = Cell("dirty")
+        dirty.add("m2", Rect(0, 0, 100, 2000))
+        dirty.freeze()
+        result = self._drc(self._write(dirty, "dirty.gds"))
         self.assertGreater(result.violations, 0)
         self.assertEqual(sum(result.rules.values()), result.violations)
         self.assertTrue(any("width" in rule for rule in result.rules), result.rules)
@@ -365,14 +314,31 @@ class CheckTest(unittest.TestCase):
         with self.assertRaisesRegex(eda.ToolError, "one top cell"):
             self._drc(gds)
 
+    def test_drc_checks_the_drawn_implants(self) -> None:
+        """The implants, and SKY130's nitride poly cut, go to the masks as
+        drawn, so DRC checks them too, though Magic's deck ignores them."""
+        for layer in ("nplus", "pplus", "npc"):
+            if not self.tech.has(layer):
+                continue
+            with self.subTest(layer):
+                dirty = Cell("dirty")
+                narrow = self.tech.snap_down(self.tech.width(layer) // 2)
+                dirty.add(layer, Rect(0, 0, narrow, 4000))
+                dirty.freeze()
+                result = self._drc(self._write(dirty, f"narrow_{layer}.gds"))
+                self.assertGreater(result.violations, 0)
+
     def test_klayout_drc_fails_when_the_deck_fails(self) -> None:
         """The deck exits successfully whether or not it finds violations;
         a deck that stops with an error must not pass."""
         if not self.pdk.descriptor.verification.HasField("klayout_drc"):
             self.skipTest(f"{PDK} has no KLayout DRC deck")
+        deck = self.directory / "broken.drc"
+        deck.write_text('raise "broken"\n')
         descriptor = pdk_pb2.Pdk()
         descriptor.CopyFrom(self.pdk.descriptor)
-        descriptor.verification.klayout_drc.variables.add(name="variant", value="Z")
+        # An absolute path, which replaces the PDK's root.
+        descriptor.verification.klayout_drc.deck = str(deck)
         broken = pdk_lib.Pdk(descriptor)
         with self.assertRaisesRegex(eda.ToolError, "klayout failed"):
             eda.klayout_drc(self.strmrun, broken, self.gds, self.directory / "drc")
@@ -404,45 +370,40 @@ class CheckTest(unittest.TestCase):
         schematic = abs(result.scalar_i("VSCHEMATIC"))
         layout = abs(result.scalar_i("VLAYOUT"))
         self.assertGreater(schematic, 1e-6)
-        # The layout's wire resistance takes a few percent off (4 % on
-        # SKY130, whose source and drain wires are local interconnect); wrong
-        # units would be off by orders of magnitude.
+        # The layout's wire resistance takes a little off; wrong units would
+        # be off by orders of magnitude.
         self.assertAlmostEqual(layout / schematic, 1, delta=0.1)
 
-    def _drain_wire(self, block: Block, length: float) -> Path:
-        """A layout of `block`'s transistor M1, with `length` um of
-        minimum-width wire from its drain to pin `d`. Returns the GDS file."""
-        layout = Layout(block, self.pdk)
-        g = layout.glayout
-        mosfet = layout.top << layout.mosfet("M1")
-        layout.top << straight_route(
-            g, mosfet.ports["source_W"], mosfet.ports["tie_W_top_met_E"]
+    def _drain_wire(self, length: int) -> Path:
+        """A layout of `self.block`'s transistor, with `length` nm of
+        minimum-width "m2" wire from the end of its drain's track to pin `d`.
+        Returns the GDS file."""
+        devices = {d.name: d.mosfet for d in self.block.module.netlist.devices}
+        # Only g and s get columns and pins: the drain is a track.
+        drawn = rows.draw(self.tech, "M1\ntap s", devices, ["g", "s"])
+        cell = Cell(self.block.name)
+        for shape in drawn.shapes:
+            cell.add(shape.layer, shape.rect, shape.net)
+        for pin in drawn.pins:
+            cell.pin(pin.net, pin.layer, pin.rect)
+        track = max(
+            (s.rect for s in drawn.shapes if s.layer == "m2" and s.net == "d"),
+            key=lambda rect: rect.width,
         )
-        drain = mosfet.ports["drain_E"]
-        if length:
-            wire = layout.top << rectangle(
-                size=(length, g.get_grule("met2")["min_width"]),
-                layer=g.get_glayer("met2"),
-                centered=True,
-            )
-            x, y = np.asarray(drain.center, dtype=float)
-            wire.move((float(x) + length / 2, float(y)))
-            drain = wire.ports["e3"]
-        for port, net in (
-            (mosfet.ports["gate_W"], "g"),
-            (drain, "d"),
-            (mosfet.ports["tie_S_top_met_S"], "s"),
-        ):
-            layout.pin(port, net)
-        gds = self.directory / f"{block.name}_{length}.gds"
-        layout.finish().write_gds(gds, precision=GDS_PRECISION)
-        return gds
+        width = self.tech.width("m2")
+        y0 = track.cy - width // 2
+        wire = Rect(track.x1 - width, y0, track.x1 + length, y0 + width)
+        cell.add("m2", wire, "d")
+        cell.pin("d", "m2", Rect(wire.x1 - width, wire.y0, wire.x1, wire.y1))
+        cell.freeze()
+        self.assertEqual(connectivity.check(cell.shapes, self.tech), [])
+        return self._write(cell, f"drain_wire_{length}.gds")
 
-    def _drain_wire_resistance(self, length: float) -> float:
+    def _drain_wire_resistance(self, length: int) -> float:
         """The resistance from the drain pin to the nearest of the
-        transistor's drain terminals, with `length` um of minimum-width wire
+        transistor's drain terminals, with `length` nm of minimum-width wire
         between them."""
-        gds = self._drain_wire(self.block, length)
+        gds = self._drain_wire(length)
         spice = eda.extract_parasitics(
             self.magic, self.pdk, gds, self.directory / f"pex_{length}"
         )
@@ -459,24 +420,31 @@ class CheckTest(unittest.TestCase):
     def test_extraction_has_wire_resistance(self) -> None:
         """A long, narrow wire between the drain pin and the transistor adds
         its resistance."""
-        length = 60.0
-        width = Layout(self.block, self.pdk).glayout.get_grule("met2")["min_width"]
-        wire_ohms = _MET2_SHEET_OHMS[PDK] * length / width
-        # Over Magic's threshold for extracting a net's resistance.
+        length = 60_000
+        wire_ohms = _M2_SHEET_OHMS[PDK] * length / self.tech.width("m2")
+        # Over Magic's default threshold for extracting a net's resistance.
         self.assertGreater(wire_ohms, 10)
         added = self._drain_wire_resistance(length) - self._drain_wire_resistance(0)
         self.assertAlmostEqual(added, wire_ohms, delta=0.05 * wire_ohms)
 
-    def _capacitance_only(self, gds: Path, workdir: Path) -> str:
-        """The netlist of `gds` extracted with capacitances but without
-        resistance."""
+    def _lumped(self, gds: Path, workdir: Path) -> str:
+        """The netlist of `gds` extracted as for simulation, but with each
+        net's capacitances on one node instead of its resistor network.
+
+        Magic's extraction for resistance fills the substrate with p-well,
+        which on SKY130 gives "li" over a diffusion contact 1.3 aF to the
+        substrate that extraction without resistance leaves out; this
+        extraction does the same, so that only the networks differ.
+        """
         netlist = workdir / "extracted.spice"
         script = (
             eda._load_top_cell(gds)
             + f"""
 extract do capacitance
 extract do coupling
+extract do resistance
 extract all
+ext2spice extresist off
 ext2spice format ngspice
 ext2spice scale off
 ext2spice subcircuit top on
@@ -488,49 +456,23 @@ ext2spice -o {netlist}
         return netlist.read_text()
 
     def test_extraction_keeps_every_nets_capacitance(self) -> None:
-        """With resistance, every net has the capacitances it has without:
-        one without a label (x, from M1's drain to M2's gate), whose resistor
-        network replaces it, and those with one."""
+        """Every net has the capacitances with its resistor network that it
+        has without: one without a label (x, from M1's drain to M2's gate),
+        whose network replaces it, and those with one."""
         netlist = Netlist()
         core = self.pdk.device_class("core")
-        # On GF180MCU, Magic leaves x without a network with 1 um wide
-        # transistors.
         nmos = core.nmos(w=units.um(4), l=2 * core.min_length_nm)
         netlist.add("M1", nmos, d="x", g="g", s="s", b="s")
         netlist.add("M2", nmos, d="y", g="x", s="s", b="s")
         block = netlist.build("chain", [inp("g"), out("y"), ground("s")])
-        layout = Layout(block, self.pdk)
-        g = layout.glayout
-        m1 = layout.top << layout.mosfet("M1")
-        m2 = layout.top << layout.mosfet("M2")
-        drain_y = float(np.asarray(m1.ports["drain_E"].center, dtype=float)[1])
-        gate_y = float(np.asarray(m2.ports["gate_W"].center, dtype=float)[1])
-        m2.move(
-            (
-                g.snap_to_2xgrid(m1.xmax - m2.xmin + 2.0),
-                g.snap_to_2xgrid(drain_y - gate_y),
-            )
-        )
-        layout.top << straight_route(g, m1.ports["drain_E"], m2.ports["gate_W"])
-        for mosfet in (m1, m2):
-            layout.top << straight_route(
-                g, mosfet.ports["source_W"], mosfet.ports["tie_W_top_met_E"]
-            )
-        layout.top << c_route(
-            g, m1.ports["tie_S_top_met_S"], m2.ports["tie_S_top_met_S"]
-        )
-        layout.pin(m1.ports["gate_W"], "g")
-        layout.pin(m2.ports["drain_E"], "y")
-        layout.pin(m1.ports["tie_S_top_met_S"], "s")
-        gds = self.directory / "chain.gds"
-        layout.finish().write_gds(gds, precision=GDS_PRECISION)
+        gds = self._write(_rows(block, self.pdk, "M1 M2\ntap s"), "chain.gds")
         workdir = self.directory / "pex"
         spice = eda.extract_parasitics(self.magic, self.pdk, gds, workdir)
         # x's resistor network replaced it.
         networks = (workdir / f"{block.name}.res.ext").read_text()
         self.assertIn("killnode", networks)
         with_resistance = _capacitances(spice.read_text())
-        without = _capacitances(self._capacitance_only(gds, self.directory / "c"))
+        without = _capacitances(self._lumped(gds, self.directory / "c"))
         self.assertEqual(
             sorted(map(sorted, with_resistance)), sorted(map(sorted, without))
         )
@@ -540,10 +482,32 @@ ext2spice -o {netlist}
                 with_resistance[nets], value, delta=1e-3 * value, msg=sorted(nets)
             )
 
+    def test_nets_of_narrow_transistors_get_networks(self) -> None:
+        """A net without a label whose transistors Magic's extresist doesn't
+        count as drivers, being less than twice as wide as long, gets a
+        resistor network as other nets do: here a mirror's diode, as in an
+        OTA's load."""
+        netlist = Netlist()
+        nmos = self.pdk.device_class("core").nmos(w=units.um(1), l=units.um(1))
+        netlist.add("M1", nmos, d="x", g="x", s="s", b="s")
+        netlist.add("M2", nmos, d="y", g="x", s="s", b="s")
+        block = netlist.build("mirror", [out("y"), ground("s")])
+        gds = self._write(_rows(block, self.pdk, "M1 M2\ntap s"), "mirror.gds")
+        spice = eda.extract_parasitics(
+            self.magic, self.pdk, gds, self.directory / "mirror"
+        ).read_text()
+        # M2's gate, at its drain y.
+        (gate,) = {
+            words[2]
+            for words in map(str.split, spice.splitlines())
+            if words[:1] and words[0][0] == "X" and "y" in map(_net, words[1:4:2])
+        }
+        self.assertIn(_net(gate), _resistances(spice), spice)
+
     def _chain_gds(self) -> Path:
-        gds = self.directory / "chain_hierarchy.gds"
-        chain_layout(NoParameters(), self.pdk).write_gds(gds, precision=GDS_PRECISION)
-        return gds
+        return self._write(
+            chain_layout(NoParameters(), self.pdk), "chain_hierarchy.gds"
+        )
 
     def test_lvs_compares_the_hierarchy(self) -> None:
         """The layout's cells are the schematic's modules, so LVS compares
@@ -592,23 +556,19 @@ ext2spice -o {netlist}
         self.assertFalse(result.netlists_match, result.result)
 
     def test_drc_finds_errors_in_subcells(self) -> None:
-        g = Layout(self.block, self.pdk).glayout
-        dirty = transistor_layout(units.um(4), self.pdk)._cell.copy("dirty")
-        box = dirty.bounding_box()
-        assert box is not None
-        (_, bottom), (right, _) = box
-        layer, datatype = g.get_glayer("met2")
-        dirty.add(
-            gdstk.rectangle(
-                (right + 2, bottom), (right + 2.1, bottom + 2), layer, datatype
-            )
-        )
-        top = gdstk.Cell("top")
-        top.add(gdstk.Reference(dirty, (0, 0)), gdstk.Reference(dirty, (0, 30)))
-        library = gdstk.Library()
-        library.add(top, dirty)
-        gds = self.directory / "dirty_hierarchy.gds"
-        library.write_gds(str(gds))
+        """A narrow wire in a cell used twice."""
+        clean = transistor_layout(units.um(4), self.pdk)
+        dirty = Cell("dirty")
+        for shape in clean.shapes:
+            dirty.add(shape.layer, shape.rect, shape.net)
+        box = clean.bbox
+        dirty.add("m2", Rect(box.x1 + 2000, box.y0, box.x1 + 2100, box.y0 + 2000))
+        dirty.freeze()
+        top = Cell("top")
+        top.place("X1", dirty)
+        top.place("X2", dirty).move(0, box.height + 2000)
+        top.freeze()
+        gds = self._write(top, "dirty_hierarchy.gds")
         result = eda.drc(self.magic, self.pdk, gds, self.directory / "drc", "drc(full)")
         self.assertEqual(result.cell, "top")
         self.assertGreater(result.violations, 0)
@@ -625,8 +585,8 @@ ext2spice -o {netlist}
         spice, dut = post_layout.netlist, post_layout.block
         self.assertEqual(sorted(dut.pins), ["g", "s", "y"])
         total = sum(_capacitances(spice.read_text()).values())
-        # Without resistance, Magic extracts the hierarchy as it is.
-        without = _capacitances(self._capacitance_only(gds, self.directory / "c"))
+        # Without resistor networks, Magic extracts the hierarchy as it is.
+        without = _capacitances(self._lumped(gds, self.directory / "c"))
         self.assertGreater(total, 1.0)
         self.assertAlmostEqual(total, sum(without.values()), delta=1e-3 * total)
 
@@ -657,10 +617,12 @@ ext2spice -o {netlist}
                 self.assertEqual(contents, runs[0][name], msg=name)
 
     def test_pair_matches_and_is_symmetric(self) -> None:
-        """A pair's two transistors get the same parasitics."""
+        """A row mirrored about `|` gives a pair's two sides the same
+        parasitics, which differential circuits such as the StrongARM rely
+        on: a fraction of a femtofarad more on one side is millivolts of
+        offset."""
         block = _pair(self.pdk)
-        gds = self.directory / "pair.gds"
-        _pair_layout(block, self.pdk).write_gds(gds, precision=GDS_PRECISION)
+        gds = self._write(_rows(block, self.pdk, "M1 | M2\ntap b"), "pair.gds")
         cell, layout_netlist = eda.extract(
             self.magic, self.pdk, gds, self.directory / "ext"
         )
@@ -678,44 +640,43 @@ ext2spice -o {netlist}
 
         spice = eda.extract_parasitics(
             self.magic, self.pdk, gds, self.directory / "pex"
-        )
-        self._assert_junctions_match(block, spice.read_text())
-        capacitances = _capacitances(spice.read_text())
+        ).read_text()
         mirror = {"d1": "d2", "d2": "d1", "g1": "g2", "g2": "g1"}
+        capacitances = _capacitances(spice)
         for nets, value in capacitances.items():
             mirrored = frozenset(mirror.get(net, net) for net in nets)
-            other = capacitances.get(mirrored, 0.0)
             self.assertAlmostEqual(
-                value, other, delta=0.01 + 0.01 * value, msg=f"{sorted(nets)}"
+                capacitances.get(mirrored, 0.0),
+                value,
+                delta=1e-3 * value,
+                msg=f"{sorted(nets)} and {sorted(mirrored)}",
             )
         # The drains are loaded, so the comparison means something.
         self.assertGreater(capacitances.get(frozenset({"d1", "b"}), 0.0), 0.1)
-        resistances = _resistances(spice.read_text())
+        resistances = _resistances(spice)
         for net, value in resistances.items():
             other = resistances.get(mirror.get(net, net), 0.0)
-            self.assertAlmostEqual(value, other, delta=0.01 + 0.01 * value, msg=net)
+            self.assertAlmostEqual(other, value, delta=1e-3 * value, msg=net)
 
     def test_netlists_have_the_layouts_junctions(self) -> None:
         """Schematic netlists give transistors the source and drain geometry
         that their layouts have."""
         block = _transistors(self.pdk)
-        gds = self.directory / "transistors.gds"
-        _transistors_layout(block, self.pdk).write_gds(gds, precision=GDS_PRECISION)
+        gds = self._write(_rows(block, self.pdk, _TRANSISTORS), "transistors.gds")
         spice = eda.extract_parasitics(
             self.magic, self.pdk, gds, self.directory / "pex"
         )
-        self._assert_junctions_match(block, spice.read_text())
-
-    def _assert_junctions_match(self, block: Block, extracted_spice: str) -> None:
-        layout = _junctions(extracted_spice)
+        layout = _junctions(spice.read_text())
         schematic = _junctions(
             netlister.subcircuits(block.package, self.pdk.descriptor)
         )
         self.assertEqual(sorted(layout), sorted(schematic))
         for net, (area, perimeter) in schematic.items():
             self.assertGreater(area, 0)
+            # The netlister rounds each device's area to a square nanometer
+            # and its perimeter to a nanometer.
             self.assertAlmostEqual(layout[net][0], area, delta=1e-4, msg=net)
-            self.assertAlmostEqual(layout[net][1], perimeter, delta=1e-3, msg=net)
+            self.assertAlmostEqual(layout[net][1], perimeter, delta=5e-3, msg=net)
 
     def test_lvs_matches_the_schematic(self) -> None:
         result = self._lvs(self._reference(self.block))

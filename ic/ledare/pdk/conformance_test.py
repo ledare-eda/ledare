@@ -10,6 +10,8 @@ a descriptor, the netlister or the PDK's models broke once:
 * Corners: library sections mapped to the wrong corner.
 * Passives: resistor and capacitor corners tied to MOSFET corners, and
   descriptor estimates far from the models.
+* Passive multipliers: the PDKs' own multiplier parameters ("par", "mult",
+  "mf") put nothing in parallel.
 
 Run for each PDK: conformance_test.py <pdk name>.
 """
@@ -62,6 +64,24 @@ def _currents(
     bench = _mosfet_bench(devices, polarity, condition.vdd)
     result = condition.simulator.op(bench)
     return {name: abs(result.scalar_i(f"V{name}")) for name, _ in devices}
+
+
+def _passives(
+    condition: Condition, resistor: Part, capacitor: Part
+) -> tuple[float, float]:
+    """The resistance of `resistor` (at DC) and capacitance of `capacitor`
+    (at 1 MHz), each on its own source."""
+    frequency = 1e6
+    bench = Netlist(kind=circuit_pb2.Module.TESTBENCH)
+    bench.add("VR", parts.vsource(1.0), p="r", n="gnd")
+    bench.add("R", resistor, a="r", b="gnd", body="gnd")
+    bench.add("VC", parts.vsource(0, ac=1.0), p="c", n="gnd")
+    bench.add("C", capacitor, a="c", b="gnd")
+    block = bench.build("conformance", [ground("gnd")])
+    op, ac = condition.simulator.run(block, [Op(), Ac(frequency, frequency, 1)])
+    resistance = 1 / abs(op.scalar_i("VR"))
+    capacitance = abs(complex(ac.i("VC")[0])) / (2 * math.pi * frequency)
+    return resistance, capacitance
 
 
 class ConformanceTest(unittest.TestCase):
@@ -153,21 +173,10 @@ class ConformanceTest(unittest.TestCase):
         capacitor_class = self.pdk.capacitor_class("mim")
         side = 4 * capacitor_class.descriptor.min_width_nm
         capacitor = capacitor_class.capacitor(w=side, l=side)
-        frequency = 1e6
-
-        def measure(condition: Condition) -> tuple[float, float]:
-            bench = Netlist(kind=circuit_pb2.Module.TESTBENCH)
-            bench.add("VR", parts.vsource(1.0), p="r", n="gnd")
-            bench.add("R", resistor, a="r", b="gnd", body="gnd")
-            bench.add("VC", parts.vsource(0, ac=1.0), p="c", n="gnd")
-            bench.add("C", capacitor, a="c", b="gnd")
-            block = bench.build("conformance", [ground("gnd")])
-            op, ac = condition.simulator.run(block, [Op(), Ac(frequency, frequency, 1)])
-            resistance = 1 / abs(op.scalar_i("VR"))
-            capacitance = abs(complex(ac.i("VC")[0])) / (2 * math.pi * frequency)
-            return resistance, capacitance
-
-        values = {c.corner: measure(c) for c in corners().resolve(self.pdk)}
+        values = {
+            c.corner: _passives(c, resistor, capacitor)
+            for c in corners().resolve(self.pdk)
+        }
         typical_r, typical_c = values["tt"]
         for corner, (resistance, capacitance) in values.items():
             with self.subTest(corner=corner):
@@ -181,6 +190,22 @@ class ConformanceTest(unittest.TestCase):
         )
         self.assertAlmostEqual(typical_r / estimate_r, 1, delta=0.1)
         self.assertAlmostEqual(typical_c / estimate_c, 1, delta=0.1)
+
+    def test_passive_multipliers_are_parallel_devices(self) -> None:
+        resistor_class = self.pdk.resistor_class("poly_high")
+        capacitor_class = self.pdk.capacitor_class("mim")
+        side = capacitor_class.descriptor.min_width_nm
+
+        def values(multiplier: int) -> tuple[float, float]:
+            return _passives(
+                _nominal(self.pdk),
+                resistor_class.resistor(l=units.um(10), multiplier=multiplier),
+                capacitor_class.capacitor(w=side, l=side, multiplier=multiplier),
+            )
+
+        (r1, c1), (r2, c2) = values(1), values(2)
+        self.assertAlmostEqual(r1 / r2, 2, delta=1e-3)
+        self.assertAlmostEqual(c2 / c1, 2, delta=1e-3)
 
 
 if __name__ == "__main__":

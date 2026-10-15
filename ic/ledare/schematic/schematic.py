@@ -371,12 +371,14 @@ def schematic(
 
 
 def generator(
-    *, params: type[P], ports: Sequence[PortSpec]
+    *, params: type[P], ports: Sequence[PortSpec] | Callable[[P], Sequence[PortSpec]]
 ) -> Callable[[Callable[[P, Pdk, Netlist], None]], Generator[P]]:
     """Declares a schematic generator written as code.
 
     `params` is the message type of the generator's parameters. The decorated
-    function adds parts to the Netlist it is given.
+    function adds parts to the Netlist it is given. `ports` are the block's
+    ports, or a function from its parameters to them, for blocks whose ports
+    follow from their parameters (e.g. an array's inputs).
     """
 
     def decorator(function: Callable[[P, Pdk, Netlist], None]) -> Generator[P]:
@@ -385,7 +387,9 @@ def generator(
         def build(params: P, pdk: Pdk) -> Block:
             netlist = Netlist()
             function(params, pdk, netlist)
-            return netlist.build(name, ports)
+            if isinstance(ports, Sequence):
+                return netlist.build(name, ports)
+            return netlist.build(name, ports(params))
 
         return Generator(name, params, build)
 

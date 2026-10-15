@@ -1,0 +1,347 @@
+"""Tests that resistors and capacitors drawn from a PDK's layout rules pass
+its DRC deck and LVS, over a few sizes.
+
+Usage: passives_check_test.py <pdk> <magic rlocation> <netgen rlocation>
+       <strmrun rlocation>
+"""
+
+from __future__ import annotations
+
+import os
+import sys
+import tempfile
+import unittest
+from collections.abc import Callable
+from pathlib import Path
+
+from python.runfiles import runfiles
+
+from ic.ledare import units, units_pb2
+from ic.ledare.layout import check, eda, gds
+from ic.ledare.layout.layout import Cell, Devices, Layout, Rect, layout
+from ic.ledare.layout.tech import Tech
+from ic.ledare.pdk import pdk as pdk_lib
+from ic.ledare.schematic.schematic import (
+    Block,
+    Netlist,
+    generator,
+    ground,
+    inout,
+)
+from ic.ledare.sim import netlister
+
+PDK = ""
+MAGIC = ""
+NETGEN = ""
+STRMRUN = ""
+
+
+def _runfile(path: str) -> Path:
+    files = runfiles.Create()
+    located = files.Rlocation(path) if files is not None else None
+    assert located is not None, path
+    return Path(located)
+
+
+@generator(params=units_pb2.Length, ports=[inout("a"), inout("b"), ground("vss")])
+def rc(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
+    """A resistor 40 um long from a to b, and a MIM capacitor `p` wide and
+    long from b to vss."""
+    resistor = pdk.resistor_class("poly_high").resistor(l=units.um(40))
+    netlist.add("R", resistor, a="a", b="b", body="vss")
+    netlist.add("C", pdk.capacitor_class("mim").capacitor(w=p, l=p), a="b", b="vss")
+
+
+@layout(schematic=rc)
+def rc_layout(p: units_pb2.Length, layout: Layout) -> None:
+    """The resistor, the columns of a and b, the capacitor and the column of
+    vss, left to right, as ic/blocks/rc_lowpass has them."""
+    r = layout.resistors("R")
+    pitch = layout.column_pitch()
+    x_a = layout.tech.snap_up(r.bbox.x1 + r.clearance + pitch // 2)
+    x_b = x_a + pitch
+    c = layout.capacitor("C")
+    c.place(left=x_b + pitch // 2 + c.clearance, bottom=r.bbox.y0)
+    x_vss = layout.tech.snap_up(c.bbox.x1 + c.clearance + pitch // 2)
+    layout.route("a", r.terminal("R", "a"), x_a)
+    layout.route("b", r.terminal("R", "b"), x_b)
+    layout.route("b", c.terminal("C", "a"), x_b)
+    layout.route("vss", c.terminal("C", "b"), x_vss)
+    layout.route("vss", r.terminal("R", "body"), x_vss)
+    for net, x in (("a", x_a), ("b", x_b), ("vss", x_vss)):
+        layout.column(net, x)
+
+
+@generator(params=units_pb2.Length, ports=[inout("a"), inout("y"), ground("vss")])
+def two_rc(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
+    """Two `rc` in a chain."""
+    netlist.add("X1", rc(p, pdk), a="a", b="n", vss="vss")
+    netlist.add("X2", rc(p, pdk), a="n", b="y", vss="vss")
+
+
+@layout(schematic=two_rc)
+def two_rc_layout(p: units_pb2.Length, layout: Layout) -> None:
+    layout.side_by_side(
+        layout.instance("X1", rc_layout), layout.instance("X2", rc_layout)
+    )
+    for net in ("vss", "n", "a", "y"):
+        layout.connect(net)
+
+
+class PassivesCheckTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.pdk = pdk_lib.load(PDK)
+        self.magic = _runfile(MAGIC)
+        self.netgen = _runfile(NETGEN)
+        self.strmrun = _runfile(STRMRUN)
+        outputs = os.environ.get("TEST_UNDECLARED_OUTPUTS_DIR")
+        self.outputs = Path(outputs) if outputs else Path(tempfile.mkdtemp())
+
+    def _check(
+        self, name: str, block: Block, draw: Callable[[Layout], list[Devices]]
+    ) -> Path:
+        """Lays out `block` with `draw`, pins a terminal of each port, and
+        checks that the layout passes DRC and LVS. Returns the GDS."""
+        layout = Layout(block, self.pdk)
+        ports = {port.name for port in block.module.ports}
+        for devices in draw(layout):
+            for terminal in devices.drawing.terminals:
+                shape = devices.terminal(terminal.device, terminal.name)
+                pinned = {pin.net for pin in layout.cell.pins}
+                if shape.net in ports - pinned:
+                    layout.pin(shape.net, shape.layer, shape.rect)
+        return self._verify(name, block, layout.finish())
+
+    def _verify(self, name: str, block: Block, cell: Cell) -> Path:
+        """Checks that `cell`, the layout of `block`, passes DRC and LVS.
+        Returns the GDS."""
+        directory = self.outputs / name
+        directory.mkdir(parents=True)
+        path = directory / f"{name}.gds"
+        gds.write(cell, Tech(self.pdk), path)
+        spice = directory / f"{name}.spice"
+        spice.write_text(netlister.subcircuits(block.package, self.pdk.descriptor))
+        drc = check.drc_report(
+            self.pdk, path, directory / "drc", self.magic, self.strmrun
+        )
+        self.assertEqual(drc.violations, 0, f"{name}: {drc}")
+        lvs = check.lvs_report(
+            self.magic, self.netgen, self.pdk, path, spice, directory / "lvs"
+        )
+        self.assertTrue(lvs.netlists_match and lvs.properties_match, f"{name}: {lvs}")
+        return path
+
+    def _resistors(
+        self, length_um: float, count: int = 1, multiplier: int = 1, width_um: float = 0
+    ) -> Block:
+        resistor = self.pdk.resistor_class("poly_high").resistor(
+            l=units.um(length_um),
+            w=units.um(width_um) if width_um else None,
+            multiplier=multiplier,
+        )
+        netlist = Netlist()
+        ports = [ground("vss")]
+        for k in range(count):
+            netlist.add(f"R{k}", resistor, a=f"a{k}", b=f"b{k}", body="vss")
+            ports += [inout(f"a{k}"), inout(f"b{k}")]
+        return netlist.build("resistors", ports)
+
+    def _capacitor(
+        self,
+        width_um: float,
+        length_um: float,
+        multiplier: int = 1,
+        substrate: bool = False,
+    ) -> Block:
+        """A capacitor, and with `substrate` a port vss for the substrate,
+        which no device in the schematic has."""
+        capacitor = self.pdk.capacitor_class("mim").capacitor(
+            w=units.um(width_um), l=units.um(length_um), multiplier=multiplier
+        )
+        netlist = Netlist()
+        netlist.add("C", capacitor, a="top", b="bottom")
+        ports = [inout("top"), inout("bottom")]
+        if substrate:
+            netlist.net("vss")
+            ports.append(ground("vss"))
+        return netlist.build("capacitor", ports)
+
+    def test_resistors(self) -> None:
+        d = self.pdk.resistor_class("poly_high").descriptor
+        shortest = d.min_length_nm / 1000
+        variants: list[tuple[str, Block, Callable[[Layout], list[Devices]]]] = [
+            (
+                "shortest_two_parallel",
+                self._resistors(shortest, multiplier=2),
+                lambda layout: [layout.resistors("R0")],
+            ),
+            (
+                "row_of_three",
+                self._resistors(5, count=3),
+                lambda layout: [layout.resistors("R0", "R1", "R2", flipped=["R1"])],
+            ),
+            (
+                "long_turned",
+                self._resistors(20),
+                lambda layout: [layout.resistors("R0").orient(90)],
+            ),
+        ]
+        if not d.fixed_width_nm:
+            variants.append(
+                (
+                    "wide",
+                    self._resistors(3, width_um=2 * d.min_width_nm / 1000),
+                    lambda layout: [layout.resistors("R0")],
+                )
+            )
+        for name, block, draw in variants:
+            with self.subTest(name):
+                self._check(f"resistors_{name}", block, draw)
+
+    def test_capacitors(self) -> None:
+        d = self.pdk.capacitor_class("mim").descriptor
+        smallest = max(d.min_width_nm, d.min_length_nm) / 1000
+        variants: list[tuple[str, Block, Callable[[Layout], list[Devices]]]] = [
+            (
+                "smallest_two_parallel",
+                self._capacitor(smallest, smallest, multiplier=2),
+                lambda layout: [layout.capacitor("C")],
+            ),
+            (
+                "oblong_contacts_left",
+                self._capacitor(2 * smallest, 1.5 * smallest),
+                lambda layout: [layout.capacitor("C", "left").orient(180)],
+            ),
+            (
+                "large",
+                self._capacitor(30, 25),
+                lambda layout: [layout.capacitor("C")],
+            ),
+            # Large enough for GF180MCU's dummy diffusion rule (DCF.1a),
+            # which asks for diffusion in every 20 um square of a cell
+            # larger than 40 um.
+            (
+                "larger",
+                self._capacitor(40, 40),
+                lambda layout: [layout.capacitor("C")],
+            ),
+        ]
+        for name, block, draw in variants:
+            with self.subTest(name):
+                self._check(f"capacitor_{name}", block, draw)
+
+    def test_capacitor_units(self) -> None:
+        """Two units of a capacitor on bottom plates of their own, at their
+        clearance, joined as an array joins them: the top plates by a wire
+        over them, the bottom plates by wires on their metal down to vias up
+        to a wire. A substrate tap ties the substrate to vss."""
+        d = self.pdk.capacitor_class("mim").descriptor
+        smallest = max(d.min_width_nm, d.min_length_nm) / 1000
+        block = self._capacitor(smallest, smallest, multiplier=2, substrate=True)
+
+        def draw(layout: Layout) -> list[Devices]:
+            units = [layout.capacitor_unit("C") for _ in range(2)]
+            plate = units[0].terminal("C", "b")
+            units[1].place(left=plate.rect.x1 + units[0].clearance)
+            a = [unit.terminal("C", "a") for unit in units]
+            layout.add(a[0].layer, a[0].rect.union(a[1].rect), "top")
+            # The wires are as wide as the vias' pads: a pad wider than its
+            # wire would be a notch in the bottom plate, which MIMTM.1 and
+            # capm.11 measure as metal near the plate.
+            tech = layout.tech
+            cut = tech.cut_between(plate.layer, a[0].layer)
+            width = max(
+                cut.size_nm + 2 * tech.enclosure(plate.layer, cut.name).sides,
+                tech.width(plate.layer),
+            )
+            y = plate.rect.y0 - 2 * units[0].clearance
+            xs = []
+            for unit in units:
+                b = unit.terminal("C", "b")
+                x = tech.snap_down(b.rect.cx)
+                layout.wire("bottom", b.layer, (x, b.rect.y0), (x, y), width=width)
+                layout.via(
+                    "bottom",
+                    x,
+                    y,
+                    b.layer,
+                    a[0].layer,
+                    horizontal={b.layer: False, a[0].layer: True},
+                    landed=(b.layer, a[0].layer),
+                )
+                xs.append(x)
+            layout.wire("bottom", a[0].layer, (xs[0], y), (xs[1], y))
+            # The pin on the wire: a label at the bottom plate's centre would
+            # be under the top plate, where Magic doesn't see the plate.
+            half = tech.width(a[0].layer) // 2
+            layout.pin("bottom", a[0].layer, Rect(xs[0], y - half, xs[1], y + half))
+            tap = layout.substrate_tap("vss", 0, 2000, y - 5000)
+            layout.pin("vss", tap.layer, tap.rect)
+            return units
+
+        self._check("capacitor_units", block, draw)
+
+    def test_wires_across_a_capacitor(self) -> None:
+        """A parent's wires across blocks with capacitors keep the space
+        that the capacitors' bottom plates and wide metal need, from shapes
+        of every net (GF180MCU's MIMTM.1 and M4.2b, SKY130's met4.5b)."""
+        size = units.um(20)
+        self._verify(
+            "wires_across", two_rc(size, self.pdk), two_rc_layout(size, self.pdk)
+        )
+
+    def test_nets_between_resistors_get_networks(self) -> None:
+        """Extraction gives the nets between resistors resistor networks,
+        as it does nets on ports: otherwise only the ends of resistors on
+        ports would have the resistance of their contacts."""
+        resistor = self.pdk.resistor_class("poly_high").resistor(l=units.um(5))
+        netlist = Netlist()
+        chain = ["a", "n1", "n2", "b"]
+        for k, (a, b) in enumerate(zip(chain, chain[1:])):
+            netlist.add(f"R{k}", resistor, a=a, b=b, body="vss")
+        block = netlist.build("chain", [inout("a"), inout("b"), ground("vss")])
+
+        def draw(layout: Layout) -> list[Devices]:
+            r = layout.resistors("R0", "R1", "R2", flipped=["R1"])
+            for left, right in (("R0", "R1"), ("R1", "R2")):
+                joint = r.terminal(left, "b").rect.union(r.terminal(right, "a").rect)
+                layout.add("m1", joint, r.terminal(left, "b").net)
+            return [r]
+
+        gds_path = self._check("chain", block, draw)
+        netlist_path = eda.extract_parasitics(
+            self.magic, self.pdk, gds_path, self.outputs / "chain" / "pex"
+        )
+        ends = [
+            node
+            for line in netlist_path.read_text().splitlines()
+            if line.startswith("X")
+            for node in line.split()[1:3]
+        ]
+        self.assertEqual(len(ends), 6)
+        # A node of a net's network is named after the net, with a suffix.
+        self.assertTrue(all(".t" in node for node in ends), ends)
+
+    def test_magic_drc_needs_mask_hints(self) -> None:
+        """Magic's DRC checks some layers on shapes it makes up, unless it
+        keeps the drawn ones as mask hints: on SKY130, RPM, which is
+        narrower than rpm.1 allows around a single resistor."""
+        hints = self.pdk.descriptor.verification.magic_drc.mask_hints
+        if not hints:
+            self.skipTest(f"{self.pdk.name} has no mask hints")
+        gds_path = self._check(
+            "mask_hints",
+            self._resistors(5),
+            lambda layout: [layout.resistors("R0")],
+        )
+        style = self.pdk.descriptor.verification.magic_drc.style
+        workdir = self.outputs / "mask_hints" / "drc_without_hints"
+        result = eda.drc(self.magic, self.pdk, gds_path, workdir, style)
+        self.assertGreater(result.violations, 0)
+        self.assertTrue(any("rpm.1" in rule for rule in result.rules), result.rules)
+
+
+if __name__ == "__main__":
+    PDK, MAGIC, NETGEN, STRMRUN = sys.argv[1:5]
+    del sys.argv[1:5]
+    unittest.main()

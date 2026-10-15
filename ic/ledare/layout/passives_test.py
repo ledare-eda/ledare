@@ -1,0 +1,344 @@
+"""Tests for resistors and capacitors drawn from the PDKs' layout rules.
+
+DRC and LVS of them are in passives_check_test.py.
+"""
+
+from __future__ import annotations
+
+import unittest
+
+from ic.ledare import units
+from ic.ledare.circuit import circuit_pb2
+from ic.ledare.layout import connectivity, passives
+from ic.ledare.layout.cell import Shape
+from ic.ledare.layout.geometry import Rect
+from ic.ledare.layout.layout import Layout, LayoutError
+from ic.ledare.layout.tech import Tech
+from ic.ledare.pdk import pdk as pdk_lib
+from ic.ledare.schematic.schematic import Block, Netlist, ground, inout
+
+_PDKS = ("gf180mcuD", "sky130A")
+
+
+def _resistor(
+    pdk: pdk_lib.Pdk, length_um: float, a: str = "a", b: str = "b", multiplier: int = 1
+) -> circuit_pb2.PdkResistor:
+    part = pdk.resistor_class("poly_high").resistor(
+        l=units.um(length_um), multiplier=multiplier
+    )
+    return part.device("R", {"a": a, "b": b, "body": "vss"}).pdk_resistor
+
+
+def _capacitor(
+    pdk: pdk_lib.Pdk, width_um: float, length_um: float, multiplier: int = 1
+) -> circuit_pb2.PdkCapacitor:
+    part = pdk.capacitor_class("mim").capacitor(
+        w=units.um(width_um), l=units.um(length_um), multiplier=multiplier
+    )
+    return part.device("C", {"a": "top", "b": "bottom"}).pdk_capacitor
+
+
+def _layers(drawing: passives.Drawing, layer: str) -> list[Rect]:
+    return [s.rect for s in drawing.shapes if s.layer == layer]
+
+
+def _terminal(drawing: passives.Drawing, device: str, name: str) -> Shape:
+    (shape,) = {
+        t.shape for t in drawing.terminals if (t.device, t.name) == (device, name)
+    }
+    return shape
+
+
+class ResistorsTest(unittest.TestCase):
+    def test_strip_heads_terminals_and_tap(self) -> None:
+        for name in _PDKS:
+            with self.subTest(pdk=name):
+                pdk = pdk_lib.load(name)
+                tech = Tech(pdk)
+                rules = tech.rules.resistors[0]
+                device = _resistor(pdk, 5)
+                drawing = passives.resistors(tech, [("R", device)])
+                (body,) = _layers(drawing, rules.body)
+                self.assertEqual(body, Rect(0, 0, device.width_nm, 5000))
+                a, b = _terminal(drawing, "R", "a"), _terminal(drawing, "R", "b")
+                self.assertEqual(
+                    (a.layer, a.net, b.layer, b.net), ("m1", "a", "m1", "b")
+                )
+                self.assertGreater(a.rect.cy, body.y1)
+                self.assertLess(b.rect.cy, body.y0)
+                # The tap is below the heads, by the rules' space.
+                tap = _terminal(drawing, "R", "body")
+                self.assertEqual((tap.layer, tap.net), ("m1", "vss"))
+                (diffusion,) = _layers(drawing, "tap")
+                heads = [r for r in _layers(drawing, rules.head)]
+                self.assertEqual(
+                    min(r.y0 for r in heads) - diffusion.y1, rules.tap_space_nm
+                )
+                self.assertEqual(connectivity.check(drawing.shapes, tech), [])
+
+    def test_markers_meet_their_layers_minimums(self) -> None:
+        for name in _PDKS:
+            with self.subTest(pdk=name):
+                pdk = pdk_lib.load(name)
+                tech = Tech(pdk)
+                rules = tech.rules.resistors[0]
+                shortest = pdk.resistor_class("poly_high").descriptor.min_length_nm
+                drawing = passives.resistors(
+                    tech, [("R", _resistor(pdk, shortest / 1000))]
+                )
+                (body,) = _layers(drawing, rules.body)
+                for marker in rules.markers:
+                    layer = tech.layer(marker.layer)
+                    rects = _layers(drawing, marker.layer)
+                    self.assertTrue(rects, marker.layer)
+                    # Shapes that touch others merge with them.
+                    for rect in rects:
+                        if not any(o != rect and o.touches(rect) for o in rects):
+                            self.assertGreaterEqual(rect.width, layer.min_width_nm)
+                            self.assertGreaterEqual(rect.area, layer.min_area_nm2)
+                    if marker.part != marker.HEADS:
+                        self.assertTrue(any(r.contains(body) for r in rects))
+
+    def test_row_merges_markers_and_flips(self) -> None:
+        for name in _PDKS:
+            with self.subTest(pdk=name):
+                pdk = pdk_lib.load(name)
+                tech = Tech(pdk)
+                rules = tech.rules.resistors[0]
+                devices = [
+                    (f"R{k}", _resistor(pdk, 5, f"a{k}", f"b{k}")) for k in range(3)
+                ]
+                drawing = passives.resistors(tech, devices, flipped=["R1"])
+                bodies = sorted(_layers(drawing, rules.body))
+                width = devices[0][1].width_nm
+                self.assertEqual(
+                    [r.x0 for r in bodies],
+                    [k * (width + rules.space_nm) for k in range(3)],
+                )
+                # R1 is turned over: its a is at the bottom, next to R0's b.
+                self.assertLess(_terminal(drawing, "R1", "a").rect.cy, 0)
+                self.assertGreater(_terminal(drawing, "R1", "b").rect.cy, 5000)
+                # Markers that reach past the gaps between the strips are one
+                # shape across the row.
+                for marker in rules.markers:
+                    if 2 * marker.sides_nm >= rules.space_nm:
+                        expected = 2 if marker.part == marker.HEADS else 1
+                        rects = _layers(drawing, marker.layer)
+                        heights = {(r.y0, r.y1) for r in rects}
+                        self.assertEqual(len(heights), len(rects), marker.layer)
+                        self.assertGreaterEqual(len(rects), expected)
+                self.assertEqual(connectivity.check(drawing.shapes, tech), [])
+
+    def test_multiplier_strips_are_joined(self) -> None:
+        for name in _PDKS:
+            with self.subTest(pdk=name):
+                pdk = pdk_lib.load(name)
+                tech = Tech(pdk)
+                drawing = passives.resistors(
+                    tech, [("R", _resistor(pdk, 5, multiplier=2))]
+                )
+                rules = tech.rules.resistors[0]
+                bodies = _layers(drawing, rules.body)
+                self.assertEqual(len(bodies), 2)
+                a = _terminal(drawing, "R", "a")
+                self.assertLess(a.rect.x0, min(r.x1 for r in bodies))
+                self.assertGreater(a.rect.x1, max(r.x0 for r in bodies))
+                self.assertEqual(connectivity.check(drawing.shapes, tech), [])
+
+    def test_a_row_is_of_one_size_and_body(self) -> None:
+        pdk = pdk_lib.load("gf180mcuD")
+        tech = Tech(pdk)
+        other = _resistor(pdk, 6)
+        with self.assertRaisesRegex(passives.PassivesError, "differ in size"):
+            passives.resistors(tech, [("R0", _resistor(pdk, 5)), ("R1", other)])
+        other = _resistor(pdk, 5)
+        other.body = "sub"
+        with self.assertRaisesRegex(passives.PassivesError, "body nets"):
+            passives.resistors(tech, [("R0", _resistor(pdk, 5)), ("R1", other)])
+
+
+class CapacitorTest(unittest.TestCase):
+    def test_plate_and_terminals(self) -> None:
+        for name in _PDKS:
+            with self.subTest(pdk=name):
+                pdk = pdk_lib.load(name)
+                tech = Tech(pdk)
+                rules = tech.rules.capacitors[0]
+                top = tech.cut(rules.plate_cut).above
+                drawing = passives.capacitor(tech, "C", _capacitor(pdk, 10, 8))
+                # The width is along x, as Magic extracts it.
+                self.assertEqual(
+                    _layers(drawing, rules.plate), [Rect(0, 0, 10000, 8000)]
+                )
+                (bottom,) = _layers(drawing, rules.bottom)
+                around = tech.enclosure(rules.bottom, rules.plate).sides
+                self.assertEqual((bottom.x0, bottom.y0), (-around, -around))
+                a, b = _terminal(drawing, "C", "a"), _terminal(drawing, "C", "b")
+                self.assertEqual(
+                    (a.layer, a.net, b.layer, b.net), (top, "top", top, "bottom")
+                )
+                self.assertTrue(Rect(0, 0, 10000, 8000).contains(a.rect))
+                self.assertGreater(b.rect.x0, 10000)
+                self.assertFalse(drawing.turnable)
+                self.assertEqual(drawing.clearance, rules.space_nm)
+                self.assertEqual(connectivity.check(drawing.shapes, tech), [])
+
+    def test_multiplier_shares_the_bottom_plate(self) -> None:
+        for name in _PDKS:
+            with self.subTest(pdk=name):
+                pdk = pdk_lib.load(name)
+                tech = Tech(pdk)
+                rules = tech.rules.capacitors[0]
+                drawing = passives.capacitor(tech, "C", _capacitor(pdk, 5, 5, 2))
+                plates = sorted(_layers(drawing, rules.plate))
+                self.assertEqual(plates[1].x0 - plates[0].x1, rules.plate_space_nm)
+                self.assertEqual(len(_layers(drawing, rules.bottom)), 1)
+                self.assertTrue(drawing.turnable)
+                self.assertEqual(connectivity.check(drawing.shapes, tech), [])
+
+    def test_fill_is_kept_out_of_the_bottom_plate(self) -> None:
+        """GF180MCU's fill exclusion, NDMY, covers the bottom plate."""
+        pdk = pdk_lib.load("gf180mcuD")
+        tech = Tech(pdk)
+        drawing = passives.capacitor(tech, "C", _capacitor(pdk, 5, 5, 2), "left")
+        (bottom,) = _layers(drawing, "m4")
+        self.assertEqual(_layers(drawing, "ndmy"), [bottom])
+
+    def test_contacts_on_the_left(self) -> None:
+        pdk = pdk_lib.load("sky130A")
+        tech = Tech(pdk)
+        drawing = passives.capacitor(tech, "C", _capacitor(pdk, 5, 4), "left")
+        (plate,) = _layers(drawing, "capm")
+        self.assertLess(_terminal(drawing, "C", "b").rect.x1, plate.x0)
+        with self.assertRaisesRegex(passives.PassivesError, "left or right"):
+            passives.capacitor(tech, "C", _capacitor(pdk, 5, 4), "top")
+
+    def test_unit_on_a_bottom_plate_of_its_own(self) -> None:
+        for name in _PDKS:
+            with self.subTest(pdk=name):
+                pdk = pdk_lib.load(name)
+                tech = Tech(pdk)
+                rules = tech.rules.capacitors[0]
+                top = tech.cut(rules.plate_cut).above
+                drawing = passives.capacitor_unit(
+                    tech, "C", _capacitor(pdk, 6, 5, multiplier=4)
+                )
+                plate = Rect(0, 0, 6000, 5000)
+                self.assertEqual(_layers(drawing, rules.plate), [plate])
+                around = tech.enclosure(rules.bottom, rules.plate).sides
+                self.assertEqual(_layers(drawing, rules.bottom), [plate.grown(around)])
+                a, b = _terminal(drawing, "C", "a"), _terminal(drawing, "C", "b")
+                self.assertEqual((a.layer, a.net), (top, "top"))
+                self.assertTrue(plate.contains(a.rect))
+                self.assertEqual(
+                    (b.layer, b.net, b.rect),
+                    (rules.bottom, "bottom", plate.grown(around)),
+                )
+                self.assertFalse(drawing.turnable)
+                self.assertEqual(drawing.clearance, rules.space_nm)
+                self.assertEqual(connectivity.check(drawing.shapes, tech), [])
+
+
+def _rc(pdk: pdk_lib.Pdk) -> Block:
+    netlist = Netlist()
+    resistor = pdk.resistor_class("poly_high").resistor(l=units.um(5), multiplier=2)
+    capacitor = pdk.capacitor_class("mim").capacitor(w=units.um(10), l=units.um(8))
+    netlist.add("R", resistor, a="a", b="b", body="vss")
+    netlist.add("C", capacitor, a="b", b="vss")
+    return netlist.build("rc", [inout("a"), inout("b"), ground("vss")])
+
+
+class LayoutTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.pdk = pdk_lib.load("gf180mcuD")
+        self.layout = Layout(_rc(self.pdk), self.pdk)
+
+    def test_devices_are_drawn_where_they_are_placed(self) -> None:
+        """The resistor, the columns of a and b, the capacitor and the
+        column of vss, left to right, as rc_lowpass has them."""
+        layout = self.layout
+        r = layout.resistors("R")
+        pitch = layout.column_pitch()
+        x_a = layout.tech.snap_up(r.bbox.x1 + r.clearance + pitch)
+        x_b = x_a + pitch
+        c = layout.capacitor("C")
+        c.place(left=x_b + pitch + c.clearance, bottom=r.bbox.y0)
+        x_vss = layout.tech.snap_up(c.bbox.x1 + c.clearance + pitch)
+        layout.route("a", r.terminal("R", "a"), x_a)
+        layout.route("b", r.terminal("R", "b"), x_b)
+        layout.route("b", c.terminal("C", "a"), x_b)
+        layout.route("vss", c.terminal("C", "b"), x_vss)
+        layout.route("vss", r.terminal("R", "body"), x_vss)
+        for net, x in (("a", x_a), ("b", x_b), ("vss", x_vss)):
+            layout.column(net, x)
+        cell = layout.finish()
+        layers = {shape.layer for shape in cell.shapes}
+        self.assertTrue({"resistor", "capm", "cap_mk", "res_mk"} <= layers)
+        (plate,) = [s.rect for s in cell.shapes if s.layer == "capm"]
+        self.assertTrue(c.bbox.contains(plate))
+        self.assertGreater(plate.x0, x_b)
+        # Columns span the cell, and are the ports' pins.
+        box = cell.bbox
+        pins = {pin.net: pin for pin in cell.pins}
+        self.assertEqual(set(pins), {"a", "b", "vss"})
+        for pin in pins.values():
+            self.assertEqual(
+                (pin.layer, pin.rect.y0, pin.rect.y1), ("m3", box.y0, box.y1)
+            )
+
+    def test_a_multiplier_counts_as_devices(self) -> None:
+        self.layout.resistors("R")
+        with self.assertRaisesRegex(LayoutError, "C has 1 devices in the schematic"):
+            self.layout.finish()
+
+    def test_devices_are_drawn_once_and_by_kind(self) -> None:
+        self.layout.resistors("R")
+        with self.assertRaisesRegex(LayoutError, "more than once"):
+            self.layout.resistors("R")
+        with self.assertRaisesRegex(LayoutError, "not a pdk resistor"):
+            self.layout.resistors("C")
+
+    def test_a_capacitor_that_isnt_square_isnt_turned(self) -> None:
+        c = self.layout.capacitor("C")
+        c.orient(180, mirror=True)
+        with self.assertRaisesRegex(LayoutError, "swap its width and length"):
+            c.orient(90)
+
+    def test_units_count_as_multipliers(self) -> None:
+        netlist = Netlist()
+        capacitor = self.pdk.capacitor_class("mim").capacitor(
+            w=units.um(5), l=units.um(5), multiplier=2
+        )
+        netlist.add("C", capacitor, a="top", b="bottom")
+        block = netlist.build("units", [inout("top"), inout("bottom")])
+        layout = Layout(block, self.pdk)
+        first = layout.capacitor_unit("C")
+        self.assertTrue(first.drawing.turnable)
+        with self.assertRaisesRegex(
+            LayoutError, "C has 2 devices in the schematic but 1"
+        ):
+            layout.finish()
+        layout.capacitor_unit("C")
+        with self.assertRaisesRegex(LayoutError, "C has only 2 units"):
+            layout.capacitor_unit("C")
+        with self.assertRaisesRegex(LayoutError, "more than once"):
+            layout.capacitor("C")
+        with self.assertRaisesRegex(LayoutError, "not a pdk capacitor"):
+            self.layout.capacitor_unit("R")
+        self.layout.capacitor("C")
+        with self.assertRaisesRegex(LayoutError, "more than once"):
+            self.layout.capacitor_unit("C")
+
+    def test_wires_are_horizontal_or_vertical(self) -> None:
+        self.layout.wire("a", "m1", (0, 0), (1000, 0), (1000, 2000))
+        shapes = self.layout.cell.shapes
+        self.assertEqual(
+            [s.rect for s in shapes],
+            [Rect(-115, -115, 1115, 115), Rect(885, -115, 1115, 2115)],
+        )
+        with self.assertRaisesRegex(LayoutError, "not horizontal or vertical"):
+            self.layout.wire("a", "m1", (0, 0), (1000, 1000))
+
+
+if __name__ == "__main__":
+    unittest.main()

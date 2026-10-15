@@ -55,23 +55,21 @@ def _area(nm2: Fraction, simulation: pdk_pb2.Simulation) -> str:
 
 def _source_drain(
     m: circuit_pb2.Mosfet, geometry: pdk_pb2.SourceDrain
-) -> dict[str, tuple[Fraction, Fraction]]:
+) -> dict[str, tuple[int, int]]:
     """The area and perimeter (nm^2, nm) of the drain ("d") and source ("s")
-    diffusion of one of `m`'s multipliers, as Ledare's layouts draw it (see
-    `SourceDrain` in pdk.proto).
+    diffusion of all of `m`'s fingers, of all its multipliers, as Ledare's
+    layouts draw them: in one row (see `SourceDrain` in pdk.proto).
 
     Perimeters include the edges along the gates, as Magic extracts them.
     """
     if not geometry.end_nm:
         raise NetlistError("the PDK has no source and drain geometry")
-    shared, end = geometry.shared_nm, Fraction(geometry.end_nm)
-    if m.length_nm < geometry.short_gate_nm:
-        shared += geometry.short_gate_spacing_nm
-        end += Fraction(geometry.short_gate_spacing_nm, 2)
+    shared, end = geometry.shared_nm, geometry.end_nm
     width = m.finger_width_nm
+    gates = m.fingers * m.multiplier
     regions = {"d": [0, 0], "s": [0, 0]}  # Counts of shared and end regions.
-    for index in range(m.fingers + 1):
-        at_end = index in (0, m.fingers)
+    for index in range(gates + 1):
+        at_end = index in (0, gates)
         regions["s" if index % 2 == 0 else "d"][at_end] += 1
     return {
         terminal: (
@@ -172,14 +170,15 @@ def _device_line(
                 f"w={_length(width, simulation)} l={_length(m.length_nm, simulation)} "
                 f"nf={fingers} m={multiplier}"
             )
-            # Per device: a multiplier, or a finger of one.
-            share = Fraction(m.fingers // fingers)
+            # Per device: the row's diffusion is shared by the `multiplier`
+            # devices (a finger each, with fingers_as_devices).
             for terminal, (area, perimeter) in _source_drain(
                 m, pdk.source_drain
             ).items():
                 line += (
-                    f" a{terminal}={_area(area / share, simulation)}"
-                    f" p{terminal}={_length(round(perimeter / share), simulation)}"
+                    f" a{terminal}={_area(Fraction(area, multiplier), simulation)}"
+                    f" p{terminal}="
+                    f"{_length(round(Fraction(perimeter, multiplier)), simulation)}"
                 )
             if simulation.mosfet_parallel_param:
                 line += f" {simulation.mosfet_parallel_param}={multiplier}"
@@ -191,12 +190,15 @@ def _device_line(
         spice = next((c.spice for c in classes if c.cell == message.cell), None)
         if spice is None:
             raise NetlistError(f"{pdk.name} has no {kind} cell {message.cell}")
-        return (
-            f"{name} {nets} {message.cell} "
-            f"{spice.width}={_length(message.width_nm, simulation)} "
-            f"{spice.length}={_length(message.length_nm, simulation)} "
-            f"{spice.multiplier}={message.multiplier}"
-        )
+        line = f"{name} {nets} {message.cell}"
+        if spice.width:
+            line += f" {spice.width}={_length(message.width_nm, simulation)}"
+        line += f" {spice.length}={_length(message.length_nm, simulation)}"
+        # Only m puts devices in parallel (see SpiceGeometry in pdk.proto).
+        line += f" m={message.multiplier}"
+        if spice.parallel:
+            line += f" {spice.parallel}={message.multiplier}"
+        return line
     if kind == "ideal_resistor":
         return f"{name} {nets} {_number(device.ideal_resistor.ohms)}"
     if kind == "ideal_capacitor":

@@ -8,6 +8,7 @@ import os
 import re
 import subprocess
 import xml.etree.ElementTree as ElementTree
+from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -102,10 +103,12 @@ def run_magic(magic: Path, pdk: Pdk, script: str, workdir: Path) -> list[str]:
     ]
 
 
-def _load_top_cell(gds: Path) -> str:
-    """Tcl that reads `gds` and loads its single top cell as `cell`."""
+def _load_top_cell(gds: Path, mask_hints: Sequence[str] = ()) -> str:
+    """Tcl that reads `gds` and loads its single top cell as `cell`, keeping
+    the GDS layers `mask_hints` as drawn (see MagicDrc in pdk.proto)."""
+    hints = f"gds maskhints {_tcl_string(','.join(mask_hints))}\n" if mask_hints else ""
     return f"""
-gds read {_tcl_string(str(gds))}
+{hints}gds read {_tcl_string(str(gds))}
 set tops {{}}
 foreach name [cellname list top] {{
     if {{$name != "(UNNAMED)"}} {{ lappend tops $name }}
@@ -137,10 +140,18 @@ class Drc:
     rules: dict[str, int]
 
 
-def drc(magic: Path, pdk: Pdk, gds: Path, workdir: Path, style: str) -> Drc:
-    """Runs Magic's DRC with rule deck `style` on the top cell of `gds`."""
+def drc(
+    magic: Path,
+    pdk: Pdk,
+    gds: Path,
+    workdir: Path,
+    style: str,
+    mask_hints: Sequence[str] = (),
+) -> Drc:
+    """Runs Magic's DRC with rule deck `style` on the top cell of `gds`,
+    keeping the GDS layers `mask_hints` as drawn."""
     script = (
-        _load_top_cell(gds)
+        _load_top_cell(gds, mask_hints)
         + f"""
 drc style {style}
 if {{[drc list style] != {_tcl_string(style)}}} {{
@@ -309,23 +320,34 @@ def klayout_drc(strmrun: Path, pdk: Pdk, gds: Path, workdir: Path) -> Drc:
 def pdk_drc(
     pdk: Pdk, gds: Path, workdir: Path, magic: Path, strmrun: Path
 ) -> tuple[str, Drc]:
-    """Runs the DRC deck the PDK's descriptor names, in Magic or in KLayout
+    """Runs the DRC decks the PDK's descriptor names, in Magic and in KLayout
     (`strmrun`, from //tools/klayout), on the top cell of `gds`.
 
-    Returns the tool and deck, e.g. "magic drc(full)", and the result.
+    Returns the tools and decks, e.g. "magic drc(full)", and the result, with
+    the violations of every deck.
     """
     verification = pdk.descriptor.verification
-    match verification.WhichOneof("drc"):
-        case "magic_drc":
-            style = verification.magic_drc.style
-            return f"magic {style}", drc(magic, pdk, gds, workdir, style)
-        case "klayout_drc":
-            config = verification.klayout_drc
-            variables = " ".join(f"{v.name}={v.value}" for v in config.variables)
-            deck = f"klayout {Path(config.deck).name} {variables}".strip()
-            return deck, klayout_drc(strmrun, pdk, gds, workdir)
-        case _:
-            raise ToolError(f"{pdk.name} has no DRC deck")
+    decks: list[str] = []
+    results: list[Drc] = []
+    if verification.HasField("magic_drc"):
+        config = verification.magic_drc
+        decks.append(f"magic {config.style}")
+        results.append(drc(magic, pdk, gds, workdir, config.style, config.mask_hints))
+    if verification.HasField("klayout_drc"):
+        variables = " ".join(
+            f"{v.name}={v.value}" for v in verification.klayout_drc.variables
+        )
+        deck = Path(verification.klayout_drc.deck).name
+        decks.append(f"klayout {deck} {variables}".strip())
+        results.append(klayout_drc(strmrun, pdk, gds, workdir))
+    if not results:
+        raise ToolError(f"{pdk.name} has no DRC deck")
+    rules: dict[str, int] = {}
+    for result in results:
+        for rule, count in result.rules.items():
+            rules[rule] = rules.get(rule, 0) + count
+    violations = sum(result.violations for result in results)
+    return "; ".join(decks), Drc(results[0].cell, violations, rules)
 
 
 def extract(magic: Path, pdk: Pdk, gds: Path, workdir: Path) -> tuple[str, Path]:

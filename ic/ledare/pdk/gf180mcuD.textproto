@@ -33,7 +33,9 @@ device_classes {
   }
   pmos {
     cell: "pfet_06v0"
-    min_length_nm: 500
+    # PL.2_MV of the DRC deck; the model's default is 0.55 too. (0.5 is
+    # pfet_05v0, which needs the V5_XTOR marker.)
+    min_length_nm: 550
     min_finger_width_nm: 300
   }
 }
@@ -45,28 +47,38 @@ resistor_classes {
   # Measured in the models: 5.32 kOhm at 5 um long, 20.7 kOhm at 20 um.
   sheet_resistance { ohms: 1029 }
   end_resistance { ohms: 170 }
+  # HRES.2. A layout widens the salicide block of resistors shorter than
+  # about 1.1 um, for its minimum area (SB.13).
   min_width_nm: 1000
   min_length_nm: 1000
-  spice { width: "r_width" length: "r_length" multiplier: "par" }
+  # As the PDK's xschem symbol writes it. The model's `par` does nothing.
+  spice { width: "r_width" length: "r_length" }
 }
 
 capacitor_classes {
   name: "mim"
   description: "2 fF/um^2 MIM capacitor (option B)"
-  cell: "cap_mim_2f0ff"
+  # The spelling of the PDK's xschem symbol, which is the only one its netgen
+  # setup knows (in a case-sensitive Tcl search); ngspice ignores case.
+  cell: "cap_mim_2f0fF"
   # Measured in the models: 815 fF at 20 x 20 um.
   density_ff_per_um2: 2.0
+  # The signoff deck needs 25 um^2 (MIMTM.8a); Magic's DRC and the PDK's
+  # generator want both sides at least 5 um.
   min_width_nm: 5000
   min_length_nm: 5000
-  spice { width: "c_width" length: "c_length" multiplier: "par" }
+  # As the PDK's xschem symbol writes it. The model's `par` does nothing, and
+  # netgen reports it as a property error.
+  spice { width: "c_width" length: "c_length" }
 }
 
-# Measured in Magic's extraction of glayout's transistors.
+# The lengths of Ledare's rows of transistors (mos.dimensions in
+# ic/ledare/layout): between two gates, a contact and CO.7 to each; at an end,
+# CO.7, a contact and CO.4. Layout tests check them against the rows and
+# against Magic's extraction.
 source_drain {
-  shared_nm: 560
-  end_nm: 600
-  short_gate_nm: 300
-  short_gate_spacing_nm: 300
+  shared_nm: 520
+  end_nm: 440
 }
 
 simulation {
@@ -142,3 +154,334 @@ verification {
 }
 
 klayout_layer_properties: "gf180mcuD/libs.tech/klayout/tech/gf180mcu.lyp"
+
+# The rules of the PDK's KLayout signoff deck (gf180mcu.drc, variant D) that
+# Ledare's layout primitives need, for 3.3 V devices ("core"). Rule names are
+# the deck's. On D, Metal5 is the 11 kA top metal (MT rules); MetalTop (53/0)
+# and Via5 are for six metals and aren't read.
+layout {
+  # CAP_MK, which must cover the top plate of MIM capacitors (MIMTM.7).
+  layers {
+    name: "cap_mk"
+    gds { layer: 117 datatype: 5 }
+  }
+  # FuseTop, the top plate of MIM capacitors (option B) over Metal4.
+  # MIMTM.6.
+  layers {
+    name: "capm"
+    gds { layer: 75 datatype: 0 }
+    min_space_nm: 600
+  }
+  # Via4 on the top plate.
+  layers {
+    name: "capm_via"
+    gds { layer: 41 datatype: 0 }
+  }
+  layers {
+    name: "contact"
+    gds { layer: 33 datatype: 0 }
+  }
+  # COMP. Area DF.9; width DF.1a; space DF.3a.
+  layers {
+    name: "diff"
+    gds { layer: 22 datatype: 0 }
+    min_width_nm: 220
+    min_space_nm: 280
+    min_area_nm2: 202500
+  }
+  # RESISTOR, around high-resistance poly resistors. HRES.1.
+  layers {
+    name: "hres"
+    gds { layer: 62 datatype: 0 }
+    min_space_nm: 400
+  }
+  # Metal1: M1.1, M1.2a, M1.2b (next to metal wider than 10 um both ways),
+  # M1.3. Pins and labels share one layer.
+  layers {
+    name: "m1"
+    gds { layer: 34 datatype: 0 }
+    pin { layer: 34 datatype: 10 }
+    label { layer: 34 datatype: 10 }
+    min_width_nm: 230
+    min_space_nm: 230
+    min_area_nm2: 144400
+    wide_width_nm: 10005
+    wide_space_nm: 300
+  }
+  # M2.1, M2.2a, M2.2b, M2.3, and the same for Metal3 and Metal4.
+  layers {
+    name: "m2"
+    gds { layer: 36 datatype: 0 }
+    pin { layer: 36 datatype: 10 }
+    label { layer: 36 datatype: 10 }
+    min_width_nm: 280
+    min_space_nm: 280
+    min_area_nm2: 144400
+    wide_width_nm: 10005
+    wide_space_nm: 300
+  }
+  layers {
+    name: "m3"
+    gds { layer: 42 datatype: 0 }
+    pin { layer: 42 datatype: 10 }
+    label { layer: 42 datatype: 10 }
+    min_width_nm: 280
+    min_space_nm: 280
+    min_area_nm2: 144400
+    wide_width_nm: 10005
+    wide_space_nm: 300
+  }
+  layers {
+    name: "m4"
+    gds { layer: 46 datatype: 0 }
+    pin { layer: 46 datatype: 10 }
+    label { layer: 46 datatype: 10 }
+    min_width_nm: 280
+    min_space_nm: 280
+    min_area_nm2: 144400
+    wide_width_nm: 10005
+    wide_space_nm: 300
+  }
+  # The top metal: MT.1, MT.2a, MT.2b, MT.4.
+  layers {
+    name: "m5"
+    gds { layer: 81 datatype: 0 }
+    pin { layer: 81 datatype: 10 }
+    label { layer: 81 datatype: 10 }
+    min_width_nm: 440
+    min_space_nm: 460
+    min_area_nm2: 562500
+    wide_width_nm: 10005
+    wide_space_nm: 600
+  }
+  # NDMY, which keeps dummy fill out (DE.2). DCF.1a asks for diffusion in
+  # every 20 um square of a cell larger than 40 um, unless NDMY covers it.
+  # DE.4: shapes closer than 20 um must merge. DE.3 (as the deck checks
+  # it): a shape is less than 15000 um^2.
+  layers {
+    name: "ndmy"
+    gds { layer: 111 datatype: 5 }
+    min_width_nm: 800
+    min_space_nm: 20000
+  }
+  # NP.1, NP.2, NP.8a.
+  layers {
+    name: "nplus"
+    gds { layer: 32 datatype: 0 }
+    min_width_nm: 400
+    min_space_nm: 400
+    min_area_nm2: 350000
+  }
+  # NW.1a; NW.2b (between wells on different nets).
+  layers {
+    name: "nwell"
+    gds { layer: 21 datatype: 0 }
+    min_width_nm: 860
+    min_space_nm: 1400
+  }
+  # Poly2: PL.1 (interconnect), PL.3a.
+  layers {
+    name: "poly"
+    gds { layer: 30 datatype: 0 }
+    min_width_nm: 180
+    min_space_nm: 240
+  }
+  # PP.1, PP.2, PP.8a.
+  layers {
+    name: "pplus"
+    gds { layer: 31 datatype: 0 }
+    min_width_nm: 400
+    min_space_nm: 400
+    min_area_nm2: 350000
+  }
+  # RES_MK, over a resistor's body.
+  layers {
+    name: "res_mk"
+    gds { layer: 110 datatype: 5 }
+  }
+  # The bodies of poly resistors, on Poly2.
+  layers {
+    name: "resistor"
+    gds { layer: 30 datatype: 0 }
+  }
+  # SAB, the salicide block: SB.1, SB.2, SB.13.
+  layers {
+    name: "sab"
+    gds { layer: 49 datatype: 0 }
+    min_width_nm: 420
+    min_space_nm: 420
+    min_area_nm2: 2000000
+  }
+  # Taps are COMP too.
+  layers {
+    name: "tap"
+    gds { layer: 22 datatype: 0 }
+    min_width_nm: 220
+    min_space_nm: 280
+    min_area_nm2: 202500
+  }
+  layers {
+    name: "via1"
+    gds { layer: 35 datatype: 0 }
+  }
+  layers {
+    name: "via2"
+    gds { layer: 38 datatype: 0 }
+  }
+  layers {
+    name: "via3"
+    gds { layer: 40 datatype: 0 }
+  }
+  layers {
+    name: "via4"
+    gds { layer: 41 datatype: 0 }
+  }
+
+  # CO.1 (exactly 0.22), CO.2a.
+  cuts {
+    name: "contact"
+    below: ["diff", "tap", "poly"]
+    above: "m1"
+    size_nm: 220
+    space_nm: 250
+  }
+  # V*.1 (exactly 0.26), V*.2a.
+  cuts {
+    name: "via1"
+    below: "m1"
+    above: "m2"
+    size_nm: 260
+    space_nm: 260
+  }
+  cuts {
+    name: "via2"
+    below: "m2"
+    above: "m3"
+    size_nm: 260
+    space_nm: 260
+  }
+  cuts {
+    name: "via3"
+    below: "m3"
+    above: "m4"
+    size_nm: 260
+    space_nm: 260
+  }
+  cuts {
+    name: "via4"
+    below: "m4"
+    above: "m5"
+    size_nm: 260
+    space_nm: 260
+  }
+  # Via4 on a MIM capacitor's top plate: V4.1 (exactly 0.26), MIMTM.9.
+  cuts {
+    name: "capm_via"
+    below: "capm"
+    above: "m5"
+    size_nm: 260
+    space_nm: 500
+  }
+
+  # CO.4, CO.3.
+  rules { layer: "diff" other: "contact" enclosure_nm: 70 }
+  rules { layer: "tap" other: "contact" enclosure_nm: 70 }
+  rules { layer: "poly" other: "contact" enclosure_nm: 70 }
+  # CO.6; CO.6a and CO.6b at the ends.
+  rules { layer: "m1" other: "contact" enclosure_nm: 5 end_enclosure_nm: 60 }
+  # V1.3a; V1.3c and V1.3d at the ends.
+  rules { layer: "m1" other: "via1" enclosure_nm: 0 end_enclosure_nm: 60 }
+  # V*.3b/V*.4a; V*.3c/3d and V*.4b/4c at the ends.
+  rules { layer: "m2" other: "via1" enclosure_nm: 10 end_enclosure_nm: 60 }
+  rules { layer: "m2" other: "via2" enclosure_nm: 10 end_enclosure_nm: 60 }
+  rules { layer: "m3" other: "via2" enclosure_nm: 10 end_enclosure_nm: 60 }
+  rules { layer: "m3" other: "via3" enclosure_nm: 10 end_enclosure_nm: 60 }
+  rules { layer: "m4" other: "via3" enclosure_nm: 10 end_enclosure_nm: 60 }
+  rules { layer: "m4" other: "via4" enclosure_nm: 10 end_enclosure_nm: 60 }
+  rules { layer: "m5" other: "via4" enclosure_nm: 10 end_enclosure_nm: 60 }
+  # PL.5a (field poly to COMP); PL.4 (end cap).
+  rules { layer: "poly" other: "diff" space_nm: 100 extension_nm: 220 }
+  # PL.5a: field poly to taps, which are COMP too.
+  rules { layer: "poly" other: "tap" space_nm: 100 }
+  # CO.8: a contact on poly to taps.
+  rules { layer: "contact" other: "tap" space_nm: 170 }
+  # DF.3a: taps and diffusion are both COMP.
+  rules { layer: "tap" other: "diff" space_nm: 280 }
+  rules { layer: "diff" other: "tap" space_nm: 280 }
+  # NP.5a/PP.5a enclose gates by 0.23, which reach the COMP's edges; 0.16
+  # (NP.5b/PP.5b) would do elsewhere.
+  rules { layer: "nplus" other: "diff" enclosure_nm: 230 }
+  rules { layer: "pplus" other: "diff" enclosure_nm: 230 }
+  # NP.5b/PP.5b, NP.5di/PP.5dii near well edges.
+  rules { layer: "nplus" other: "tap" enclosure_nm: 160 }
+  rules { layer: "pplus" other: "tap" enclosure_nm: 160 }
+  # DF.4c (PCOMP inside), DF.16 (NCOMP outside).
+  rules { layer: "nwell" other: "diff" enclosure_nm: 430 space_nm: 430 }
+  # DF.4d (n-taps inside), DF.17 (p-taps outside).
+  rules { layer: "nwell" other: "tap" enclosure_nm: 120 space_nm: 120 }
+  # MIMTM.3 (Metal4 around the top plate), MIMTM.4 (the top plate around
+  # its vias), V4.4a-c (Metal5 around them).
+  rules { layer: "m4" other: "capm" enclosure_nm: 600 }
+  rules { layer: "capm" other: "capm_via" enclosure_nm: 400 }
+  rules { layer: "m5" other: "capm_via" enclosure_nm: 10 end_enclosure_nm: 60 }
+
+  mos {
+    # CO.7; fingers are at least 0.36 wide (a contact and CO.4 on each
+    # side), so their COMP is no narrower at the contacts.
+    contact_to_gate_nm: 150
+    # CO.8.
+    poly_contact_to_diff_nm: 170
+    # NP.12, PP.12.
+    implant_gate_poly_nm: 320
+  }
+  metals: ["m1", "m2", "m3", "m4", "m5"]
+  # DF.13 and DF.14 for 3.3 V devices.
+  max_tap_distance_nm: 20000
+  fill_exclusion: "ndmy"
+
+  # The HRES rules, as the PDK's Magic generator (ppolyf_u_1k_draw) draws
+  # them. Magic makes the body of POLY, SAB, RESISTOR and RES_MK together;
+  # the heads are plain poly.
+  resistors {
+    cell: "ppolyf_u_1k"
+    head: "poly"
+    body: "resistor"
+    # A row of contacts 0.43 um from the body (the generator's
+    # res_to_endcont), 0.22 from the salicide block (HRES.8).
+    contact_start_nm: 320
+    contact_end_nm: 540
+    # HRES.12a: RES_MK is as long as the body, and covers it.
+    markers { layer: "res_mk" part: BODY sides_nm: 280 }
+    # HRES.9; HRES.10: 0.1 um into the heads' implant.
+    markers { layer: "sab" part: BODY sides_nm: 280 ends_nm: 100 }
+    # HRES.7: 0.2 um around the heads' contacts.
+    markers { layer: "pplus" part: HEADS sides_nm: 200 ends_nm: 200 }
+    # HRES.4.
+    markers { layer: "hres" part: STRIP sides_nm: 400 ends_nm: 400 }
+    # HRES.3. Resistors between 0.4 and 1.2 um apart fail PP.2, SB.2 or
+    # HRES.1 unless their markers merge.
+    space_nm: 400
+    # HRES.4 and HRES.6 (RESISTOR to COMP).
+    tap_space_nm: 700
+  }
+  # The MIMTM rules (option B on five metals: Metal4 and FuseTop, from
+  # Metal5).
+  capacitors {
+    cell: "cap_mim_2f0fF"
+    plate: "capm"
+    bottom: "m4"
+    plate_cut: "capm_via"
+    # MIMTM.7. Magic drops Via4s inside CAP_MK over Metal4, so it covers the
+    # top plate only, not the bottom plate's vias.
+    markers { layer: "cap_mk" }
+    # MIMTM.5; the Metal5 over the bottom plate's vias is then 0.6 um from
+    # the top plate's, as next to wide metal (MT.2b).
+    contact_space_nm: 400
+    # MIMTM.2.
+    contact_enclosure_nm: 400
+    # MIMTM.6.
+    plate_space_nm: 600
+    # MIMTM.1.
+    space_nm: 1200
+  }
+}
