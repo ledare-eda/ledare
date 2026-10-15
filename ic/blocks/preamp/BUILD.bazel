@@ -1,0 +1,36 @@
+load("@protobuf//bazel:proto_library.bzl", "proto_library")
+load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+load("//ic/ledare:ledare.bzl", "ledare_block")
+
+package(default_visibility = ["//visibility:public"])
+
+proto_library(
+    name = "preamp_proto",
+    srcs = ["preamp.proto"],
+    deps = [
+        "//ic/ledare:parameters_proto",
+        "//ic/ledare:units_proto",
+    ],
+)
+
+py_proto_library(
+    name = "preamp_py_pb2",
+    deps = [":preamp_proto"],
+)
+
+ledare_block(
+    name = "preamp",
+    srcs = [
+        "preamp.py",
+        "preamp_bench.py",
+        "preamp_layout.py",
+        "preamp_spec.py",
+    ],
+    generator = "preamp:preamp",
+    layout = "preamp_layout:preamp_layout",
+    params = {
+        "gf180mcuD": "params/gf180mcuD.textproto",
+    },
+    spec = "preamp_spec:PreampSpec",
+    deps = [":preamp_py_pb2"],
+)

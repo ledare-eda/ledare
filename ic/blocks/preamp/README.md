@@ -1,0 +1,229 @@
+# Preamplifier
+
+A fully differential preamplifier for the inputs of the StrongARM
+comparator ([strongarm](../strongarm)) in a SAR ADC: an NMOS differential
+pair (M1, M2) with diode-connected PMOS loads (M3, M4), and an NMOS tail
+(M0) that mirrors the bias current fed into `ibias` through the
+diode-connected M5, `tail_ratio` times. `outn` is M1's drain and `outp`
+M2's, so `outp` rises and `outn` falls when `inp` rises above `inn`. In
+front of the comparator, it divides the comparator's offset and noise by
+its gain, and is meant to keep the comparator's kickback off the capacitor
+DAC, which the spec doesn't measure (see below).
+
+* `preamp.py`: the schematic, with (M1, M2) and (M3, M4) as symmetric
+  pairs.
+* `preamp_bench.py`: in one simulation, with the inputs at a common mode
+  and a capacitor on each output: the operating point (the outputs' common
+  mode and the supply current), the differential AC response (the gain at
+  low frequency and the -3 dB bandwidth), and a DC sweep of the input
+  difference, whose point of equal outputs is the input-referred offset.
+  Monte Carlo samples run only the sweep. In a transient simulation, the
+  input difference changes once per clock period, as a SAR's DAC steps it,
+  and the outputs are read half a period after each change.
+* `preamp_layout.py`: the layout (see below).
+* `preamp_spec.py`: with the bias current of the parameters, the inputs at
+  half the supply (the common mode of a capacitor DAC's top plates) and the
+  StrongARM's input capacitance on each output, over corners, temperatures
+  (-40, 27 and 125 °C) and supplies (0.9, 1 and 1.1 of the nominal one):
+  gain, bandwidth, the outputs' common mode, the supply current, the offset
+  without mismatch, and how the outputs recover from a large input; and the
+  3-sigma offset from mismatch over 50 Monte Carlo samples at each corner
+  and temperature.
+
+The block has parameters for gf180mcuD only: on sky130A, its loads can't
+meet the spec (see below). The parameter file says why the sizes are what
+they are: a wide input pair towards weak inversion, for a high
+transconductance per current, loads as short as the PDK allows, and a
+tail current that weighs gain and recovery against the outputs' common
+mode.
+
+## Spec
+
+The limits follow from the StrongARM, but for the supply current's:
+
+* The load, 40 fF on gf180mcuD, is the gate capacitance of the
+  StrongARM's input transistor while it evaluates, W L Cox and the
+  overlaps (12 × 0.5 µm: 29 fF, measured by AC analysis of the StrongARM
+  with its clock high; 9 fF with it low), with room for the wiring between
+  the two blocks. (The spec has sky130A's limits too: 15 fF, and 732 MHz
+  from the StrongARM's 2 ns clock there.)
+* The bandwidth lets the outputs settle to 1 % of a small step, 4.6 time
+  constants, in half the StrongARM's clock period, while it resets:
+  293 MHz with its 5 ns clock.
+* A large step takes longer. While the large input lasts, the input
+  transistor on one side is off, and its output rises towards the supply,
+  its load carrying no current; when the input changes, that output falls
+  only as fast as the input transistor's current discharges it. The spec
+  steps the inputs as a SAR conversion does, once per clock period: with a
+  fully differential DAC whose references are the supply, the inputs
+  differ by up to the supply, and the largest input that a residue near
+  zero of the other sign follows is half of that (an input just under half
+  the full scale, which the MSB's step leaves just past zero; a longer run
+  of large inputs ends in a smaller one, from which the outputs recover
+  sooner). After the inputs have been equal, then half the supply apart
+  for a period, a 5 mV input of the other sign, the input the StrongARM's
+  spec resolves, must make the outputs differ by at least those 5 mV, in
+  its direction, half a period later, when the StrongARM decides.
+* The outputs' common mode must be in the StrongARM's input range, which
+  its spec checks from 0.5 to 0.8 of the supply. A diode-connected load
+  puts it a PMOS source-gate voltage below the supply, so that it follows
+  the supply, which the spec varies by 10 % either way.
+* The 3-sigma offset is at most 15 mV, half the StrongARM's limit, so that
+  with the StrongARM's offset divided by the gain of at least 10 dB, the
+  two together are at most 18 mV. With the StrongARM's 25.2 mV and the
+  gain at its worst corner, they are 13.9 mV, against 25.2 mV for the
+  StrongARM alone; the StrongARM's offset was measured at a common mode of
+  0.6 of the supply, and the preamplifier's outputs are at 0.53 to 0.72
+  of it.
+* The supply current is the bias current times 1 + `tail_ratio`, within
+  10 %: the tail is a current source only while it has enough voltage
+  across it, which the inputs' common mode sets.
+
+The spec doesn't measure the kickback: a bench would need the StrongARM,
+which no other block can use while it is known to fail post-layout on
+sky130A (see its `BUILD.bazel`). Nor does it limit the inputs'
+capacitance. The input pair is wide, for gain and a low offset, so each
+input is 59 fF at tt and 27 °C with the inputs driven in opposite
+directions (38 fF with one driven), twice the StrongARM's 29 fF. That
+capacitance is on the DAC's top plate: with the gf180mcuD capacitor array
+([cdac](../cdac), 1.74 pF), the DAC's steps lose another 3.3 % of their
+size, beyond the 3 % that the array's spec allows for its own parasitic
+capacitance. The loss scales the sampled input and the DAC's steps alike,
+so it shrinks the residues the comparator sees rather than shifting them.
+A narrower pair would load the DAC less, but a 24 µm one gained less than
+10 dB.
+
+## sky130A
+
+Sized for sky130A (loads as short as the PDK allows, 4 × 0.15 µm, a
+32 µm pair and an 80 µA tail from 10 µA of bias), the preamplifier failed
+this spec before layout, in three ways:
+
+* SKY130's PMOS threshold is high and varies widely: 1.04 V at fs and
+  -40 °C, 0.37 V at sf and 125 °C (of a 2 × 0.15 µm transistor, at 100 nA
+  times W/L). So the outputs' common mode was 0.65 V (0.36 of the supply)
+  at fs and -40 °C, below half the supply at five of the fifteen corners
+  and temperatures, and 0.49 V (0.30 of the supply) at fs, -40 °C and 0.9
+  of the supply. At -40 °C at tt, ss and fs, the loads' threshold alone is
+  more than half the supply, so no size helps there: wider loads raise the
+  common mode only towards the threshold, and gain less. Simulated at
+  those levels and the nominal supply, the StrongARM's schematic didn't
+  decide within its evaluation phase at ss and fs at -40 °C, and took
+  longer than its 500 ps limit at tt and -40 °C (662 ps) and at ss and
+  27 °C (683 ps).
+* After half the supply for a period of the StrongARM's 2 ns clock, a
+  5 mV input of the other sign left the outputs on the wrong side half a
+  period later at 12 of the 15 corners and temperatures, by up to 58 mV
+  (at sf and 125 °C). More tail current recovers sooner, but puts the
+  common mode lower still.
+* With the inputs at half the supply, the tail had 0.14 to 0.28 V across
+  it and carried 63 to 74 µA rather than 80, and 45 µA at sf, -40 °C and
+  0.9 of the supply.
+
+Its gain was about 2 (6.1 dB at the worst corner), so it hardly divided
+the StrongARM's offset: its own was 20.5 mV at 3 sigma, mostly the loads'
+mismatch, and with the StrongARM's 24.1 mV divided by the gain, the two
+together had 23.7 mV, against 24.1 mV for the StrongARM alone. The
+common mode needs PMOS loads with a lower threshold (SKY130 has them, but
+Ledare's descriptor of it has only core and thick-oxide devices, and rows
+draw only core ones), loads whose common mode doesn't follow a threshold,
+such as resistors, or a comparator with a PMOS input pair; the recovery
+needs more current than these loads leave room for, or switches that
+reset the outputs before each decision.
+
+## Layout
+
+```text
+tap vdd
+M3 | M4
+M1 M2 | M1 M2
+M2 M1 | M2 M1
+M5 M0 | M0 M5
+tap vss
+```
+
+The input pair is a cross-coupled quad: M1 and M2 each have a quarter of
+their fingers in each of four places, two in each row and one on each side
+of the axis, whose centroid is the middle of the quad, so that a gradient
+across the die, in either direction, changes both alike. (M1 and M2 need
+a multiple of four fingers; they have eight, two in each place.) The
+picture is mirror symmetric as well: names at mirrored places are mirror
+images (M1 at the left end of the upper row is mirrored by M2 at its right
+end), so the rows draw each half from its own transistors, mirror the
+right one, and route each net as its image. The loads are above the quad,
+in the supply tap's well, and the tail and the bias transistor below it;
+the tail's halves share their source on the axis.
+
+The inputs and outputs then have terminals on both sides of the axis, and
+their mirror images are other nets (`inp`'s is `inn`, `outp`'s is `outn`),
+so the rows route each on each side separately, to a column on that side,
+which is a pin, and join the two columns in the channel above the rows,
+where each net crosses its mirror image, as a latch's outputs do. Each pair
+crosses on four `m2` tracks of its own, the outputs' nested inside the
+inputs': from the top, two of the inputs' tracks, the outputs' four, and
+the inputs' other two, next to the vdd tap row. Both nets of a pair run on
+its outer two tracks, from their columns towards the axis, as mirror
+images, and each crosses the axis on one of the inner two, a track of its
+own (see "Nets that cross the axis" in
+[decisions.md](../../ledare/docs/decisions.md)). The crossing is the only
+place whose shapes aren't mirror images, and it still gives the mirror
+images of nets the same parasitics: the symmetry test
+(`:preamp_gf180mcuD_symmetry`) passes, and none of the 249 capacitances
+and resistances it compares differs from its mirror image's by more than
+0.81 of the tolerance (0.01 fF plus 1 %, 1 ohm plus 2 %). The largest
+difference is between the inputs' capacitances to vdd, 0.145 against
+0.136 fF: the inputs cross the axis on their inner tracks, one the second
+above the vdd tap row, the other the second from the top of the cell,
+with nothing above it. Every other parasitic is within 0.26 of the
+tolerance. Without mismatch, the offset after layout is under 1 µV.
+
+The layout is 22.5 × 28.4 µm and passes DRC and LVS. The rows first
+crossed the four nets on four tracks, one each, at different heights (from
+the top `inn`, `outn`, `inp` and `outp`, next to the vdd rail), which left
+four capacitances 5 to 9 % from their mirror images' (`outp` had 0.11 fF
+more to vdd than `outn`). With the sizes the block had then (0.35 µm
+loads and a 120 µA tail), crossing on eight tracks made the layout 2.4 µm
+taller and cost 1.5 % of the post-layout bandwidth (322 against 327 MHz).
+
+The same sizes with other pictures, to tell which feature does what (all
+pass DRC, LVS and the post-layout spec):
+
+| Picture | Symmetry test | Post-layout bandwidth |
+|---|---|---|
+| `M1 \| M2` | passes | 413 MHz |
+| `M1 M2 \| M1 M2` | passes | 406 MHz |
+| `M1 M2 \| M1 M2` over `M2 M1 \| M2 M1` | passes | 398 MHz |
+| `M1 M2 M2 M1` over `M2 M1 M1 M2` | 18 differ | 420 MHz |
+
+A plain mirrored pair, `M1 | M2`, has no crossing and passes the symmetry
+test, but a gradient across the axis changes M1 and M2 in opposite
+directions; one row of the quad halves the distance between their
+centroids, with the same crossing as two rows. A common-centroid quad
+without an axis has its nets routed as they come: 18 parasitics differ
+from their mirror images', resistances by up to 22 % (53 against 43 ohms
+between the drains and the loads' gates) and capacitances by up to a
+factor of 2.9, and the offset without mismatch is 31 µV after layout. The
+crossings, and the second pin of each net that crosses, cost 3.6 % of the
+plain pair's bandwidth. The simulations don't see gradients across the
+die, so the spec can't show what the quad gains.
+
+Before and after layout, the worst case over each test's conditions:
+
+| | gf180mcuD | post-layout | Limit |
+|---|---|---|---|
+| Gain | 10.57 dB | 10.57 dB | 10 dB |
+| Bandwidth | 462 MHz | 398 MHz | 293 MHz |
+| Outputs' common mode, of the supply | 0.534 to 0.718 | 0.534 to 0.717 | 0.5 to 0.8 |
+| Supply current | 164.5 to 168.9 µA | 164.5 to 168.9 µA | 168 µA ± 10 % |
+| Outputs half a period after a large input | 16.0 mV | 12.2 mV | at least 5 mV |
+| Offset without mismatch | 0 | 0.95 µV | ±1 mV |
+| 3-sigma offset (50 samples) | 11.7 mV | 11.3 mV | 15 mV |
+| Mean offset | 0.35 mV | 0.63 mV | 3 mV |
+
+At tt, 27 °C and the nominal supply, the gain is 11.46 dB, the bandwidth
+600 MHz (513 MHz after layout) and the outputs' common mode 2.08 V (0.63
+of the supply). The bandwidth falls after layout by 14 %, from the
+wiring's capacitance on the outputs. The 3-sigma offsets differ after
+layout because extraction gives every finger a device of its own, which
+draw other random values than the schematic's devices; layout doesn't
+change the spread.
