@@ -13,13 +13,16 @@ Straps from the row below a channel rise to their tracks, and straps from
 the row above fall to theirs, so where a strap from below and one of
 another segment from above would meet, the track of the one from below
 must be the lower. Mirror images' tracks share an index, so that they are
-mirror images too, unless they would overlap each other.
+mirror images too, unless they would overlap each other: then each is
+ordered as any other track is. If no order works, the error names the
+tracks whose straps cross each other's (those that would each have to be
+above itself), not those that only have to be above them.
 """
 
 from __future__ import annotations
 
 from collections import defaultdict
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 
 from ic.ledare.layout.rows.crossing import Twist
@@ -60,7 +63,14 @@ def assign_tracks(
     the straps from the row below end below those of other nets from the
     row above where they would meet, mirror images share a track, and
     tracks on one index don't overlap."""
-    # Units: a track with its mirror image, which share a track index.
+    spacing = routing.track_space
+
+    def overlap(a: tuple[int, int], b: tuple[int, int]) -> bool:
+        return a[0] < b[1] + spacing and b[0] < a[1] + spacing
+
+    # Units: a track with its mirror image, which share a track index,
+    # unless the two overlap each other: then each is a unit of its own,
+    # ordered like any other track.
     units: list[tuple[Seg, ...]] = []
     done: set[Seg] = set()
     for seg in sorted(intervals):
@@ -69,71 +79,49 @@ def assign_tracks(
         other = mate(seg)
         unit = (
             (seg,)
-            if other == seg or other not in intervals
+            if other == seg
+            or other not in intervals
+            or overlap(intervals[seg], intervals[other])
             else tuple(sorted((seg, other)))
         )
         units.append(unit)
         done.update(unit)
     unit_of = {seg: unit for unit in units for seg in unit}
-
-    def below() -> dict[tuple[Seg, ...], set[tuple[Seg, ...]]]:
-        """The units each unit's track must be above: those whose straps
-        from below would meet its straps from above."""
-        out: dict[tuple[Seg, ...], set[tuple[Seg, ...]]] = defaultdict(set)
-        for a, xs in lower.items():
-            for b, ys in upper.items():
-                if unit_of[a] == unit_of[b]:
-                    continue
-                if any(abs(x - y) < routing.clearance for x in xs for y in ys):
-                    out[unit_of[b]].add(unit_of[a])
-        return out
-
-    must_be_below = below()
-    spacing = routing.track_space
+    # The units each unit's track must be above: those whose straps from
+    # below would meet its straps from above.
+    must_be_below: dict[tuple[Seg, ...], set[tuple[Seg, ...]]] = defaultdict(set)
+    for a, xs in lower.items():
+        for b, ys in upper.items():
+            if unit_of[a] != unit_of[b] and any(
+                abs(x - y) < routing.clearance for x in xs for y in ys
+            ):
+                must_be_below[unit_of[b]].add(unit_of[a])
     assigned: dict[tuple[Seg, ...], int] = {}
     index = 0
     remaining = list(units)
     while remaining:
         ready = [u for u in remaining if all(p in assigned for p in must_be_below[u])]
         if not ready:
-            names = ", ".join("/".join(label(seg) for seg in u) for u in remaining)
+            names = ", ".join(
+                "/".join(label(seg) for seg in u)
+                for u in _on_cycles(remaining, must_be_below)
+            )
             raise RowsError(
                 f"channel {channel}: the straps of {names} cross each other's "
                 "tracks whichever way they are ordered"
             )
+        # Each index takes the ready units that fit, from the left; the
+        # first always does, as a unit's tracks don't overlap each other.
         ready.sort(key=lambda u: min(intervals[seg][0] for seg in u))
         taken: list[tuple[int, int]] = []
         for unit in ready:
             spans = [intervals[seg] for seg in unit]
-            if any(
-                s[0] < t[1] + spacing and t[0] < s[1] + spacing
-                for s in spans
-                for t in taken
-            ):
+            if any(overlap(s, t) for s in spans for t in taken):
                 continue
-            # The two halves of a unit must not overlap each other either.
-            if (
-                len(spans) == 2
-                and spans[0][0] < spans[1][1] + spacing
-                and (spans[1][0] < spans[0][1] + spacing)
-            ):
-                if taken:
-                    continue
-                # Alone on its index: mirror images that overlap each other
-                # can't share one; split the unit, whose tracks may now
-                # have to be in an order.
-                remaining.remove(unit)
-                for seg in unit:
-                    remaining.append((seg,))
-                    unit_of[seg] = (seg,)
-                must_be_below = below()
-                break
             taken.extend(spans)
             assigned[unit] = index
             remaining.remove(unit)
-        else:
-            index += 1
-            continue
+        index += 1
     result = Channel()
     for unit, i in assigned.items():
         for seg in unit:
@@ -141,3 +129,25 @@ def assign_tracks(
             result.tracks.append(Track(seg, x0, x1, i))
     result.count = max(assigned.values(), default=-1) + 1
     return result
+
+
+def _on_cycles(
+    units: Sequence[tuple[Seg, ...]],
+    below: Mapping[tuple[Seg, ...], set[tuple[Seg, ...]]],
+) -> list[tuple[Seg, ...]]:
+    """The `units` that must be above themselves, through those that `below`
+    says each must be above: those whose straps cross each other's tracks
+    however they are ordered, not those only above them."""
+    found: list[tuple[Seg, ...]] = []
+    for unit in units:
+        seen: set[tuple[Seg, ...]] = set()
+        stack = list(below.get(unit, ()))
+        while stack:
+            other = stack.pop()
+            if other == unit:
+                found.append(unit)
+                break
+            if other not in seen:
+                seen.add(other)
+                stack.extend(below.get(other, ()))
+    return found

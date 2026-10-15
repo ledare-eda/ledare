@@ -5,6 +5,7 @@ tracks made mirror images of each other."""
 
 from __future__ import annotations
 
+import random
 import unittest
 from collections import defaultdict
 from collections.abc import Collection, Mapping, Sequence
@@ -135,8 +136,9 @@ class RoutedTest(unittest.TestCase):
 
     def test_a_channel_that_cant_be_ordered_is_an_error(self) -> None:
         """Turned so that both rows' sources and drains face channel 1, the
-        straps of a, d and f there cross each other's tracks whichever way
-        they are ordered. Turned another way, the rows are routed."""
+        straps of d and f there cross each other's tracks whichever way
+        they are ordered (a's only have to be on one side of theirs).
+        Turned another way, the rows are routed."""
         for name in testing.PDKS:
             with self.subTest(name):
                 tech = testing.tech(name)
@@ -150,7 +152,7 @@ class RoutedTest(unittest.TestCase):
                 drawn = testing.Picture(tech, "M1 M2\nM3 M4", devices)
                 with self.assertRaisesRegex(
                     RowsError,
-                    "channel 1: the straps of a, d, f cross each other's tracks "
+                    "channel 1: the straps of d, f cross each other's tracks "
                     "whichever way they are ordered",
                 ):
                     drawn.routed((True, False))
@@ -356,12 +358,6 @@ class ColumnsTest(unittest.TestCase):
                 xs = [x for xs in routes.columns.values() for x in xs]
                 self.assertEqual(sorted(-x for x in xs), sorted(xs))
 
-    # Fails: a pair's side is that of the median of the first one's
-    # terminals, here the x of a's two gates, 0, which counts as the left.
-    # So a's column is on the left and b's on the right, and their tracks in
-    # the channel above the pair overlap each other, so they can't share one
-    # (on gf180mcuD, that costs the channel a track).
-    @unittest.expectedFailure
     def test_mirror_images_are_on_the_side_of_their_terminals_off_the_axis(
         self,
     ) -> None:
@@ -678,7 +674,7 @@ class PlacedColumnsTest(unittest.TestCase):
                         ("q", "L"): [("channel", channel)],
                     }
                     columns = _placed_columns(
-                        tech, places, dict.fromkeys(places, [1000]), ports=["p"]
+                        tech, places, dict.fromkeys(places, [-1000]), ports=["p"]
                     )
                     (p,) = columns[("p", "")]
                     (q,) = columns[("q", "L")]
@@ -775,11 +771,6 @@ class PlacedColumnsTest(unittest.TestCase):
                 (q,) = columns[("q", "L")]
                 self.assertEqual(abs(q + 1000), pitch)
 
-    # Fails: the search takes the nearest free x, a column pitch to the
-    # right, across the axis, so a's left column is right of it, though
-    # `mirroring` says that each side of a split net is routed to a column
-    # on its side.
-    @unittest.expectedFailure
     def test_a_side_of_a_split_net_has_its_column_on_its_side(self) -> None:
         """a is split, but its image b is on one side only, so a's sides
         have no mirror images. A mirror pair of ports, p and pp at -900
@@ -803,6 +794,43 @@ class PlacedColumnsTest(unittest.TestCase):
                 self.assertEqual(columns[("p", "")], [-900])
                 (x,) = columns[("a", "L")]
                 self.assertLess(x, 0)
+
+    def test_a_mirror_image_whose_image_has_no_column_keeps_its_side(
+        self,
+    ) -> None:
+        """a is in two channels, but its image b, right of the axis, in
+        only one, so a has a column and b none. A mirror pair of ports, p
+        and pp at -900 and 900 nm, is in the way of a column at a's
+        terminal, left of the axis and nearer it than a column pitch: a's
+        column is further left, as far from the axis as mirror images'
+        are, not right of it, where its track would reach past b's."""
+        for name in testing.PDKS:
+            with self.subTest(name):
+                tech = testing.tech(name)
+                routing = dimensions(tech)
+                near = routing.column_pitch - 100
+                wide = [("channel", 0), ("channel", 2)]
+                columns = _placed_columns(
+                    tech,
+                    {
+                        ("p", ""): wide,
+                        ("pp", ""): wide,
+                        ("a", ""): [("channel", 1), ("channel", 2)],
+                        ("b", ""): [("channel", 1)],
+                    },
+                    {
+                        ("p", ""): [-900],
+                        ("pp", ""): [900],
+                        ("a", ""): [-near],
+                        ("b", ""): [near],
+                    },
+                    ports=["p", "pp"],
+                    image={"p": "pp", "pp": "p", "a": "b", "b": "a"},
+                    count=2,
+                )
+                self.assertNotIn(("b", ""), columns)
+                (x,) = columns[("a", "")]
+                self.assertLessEqual(x, -routing.axis)
 
 
 class IntervalsTest(unittest.TestCase):
@@ -974,6 +1002,112 @@ class TwinTracksTest(unittest.TestCase):
             with self.subTest(name):
                 tracks = {("x", ""): (-2000, 500), ("out", ""): (0, 1500)}
                 self.assertEqual(self._tracks(name, tracks), tracks)
+
+
+class RandomTest(unittest.TestCase):
+    def test_random_pictures_keep_the_columns_rules(self) -> None:
+        """Of many random symmetric pictures on each PDK, each routed the
+        first way that routes: mirror images' columns, and twins', are at
+        x and -x; the column of a net with an image or a twin is on the
+        side of its terminals off the axis where those (its own, and its
+        image's mirrored) are all on one side, whether or not its image
+        has a column; and each side of a net routed on each side apart has
+        its column on its side."""
+        for name in testing.PDKS:
+            tech = testing.tech(name)
+            rng = random.Random(name)
+            for trial in range(100):
+                picture, devices, ports = _random_picture(rng)
+                with self.subTest(name, trial=trial, picture=picture):
+                    drawn = testing.Picture(
+                        tech, picture, testing.nmos(tech.pdk, *devices), ports
+                    )
+                    routes = _first(drawn)
+                    if routes is None:
+                        continue
+                    mate = mates({**drawn.image, **drawn.twins})
+                    xs: dict[Seg, list[int]] = defaultdict(list)
+                    for end in routes.ends:
+                        x = end.terminal.strap.cx
+                        xs[routes.seg(end.terminal.net, x)].append(x)
+                    for s, columns in routes.columns.items():
+                        if s[1] in ("L", "R"):
+                            side = -1 if s[1] == "L" else 1
+                            for x in columns:
+                                self.assertGreater(side * x, 0, s)
+                        other = mate(s)
+                        if other == s:
+                            continue
+                        if other in routes.columns:
+                            self.assertEqual(
+                                routes.columns[other], [-x for x in columns], s
+                            )
+                        off = [x for x in xs[s] + [-x for x in xs[other]] if x]
+                        if off and len({x > 0 for x in off}) == 1:
+                            self.assertGreater(columns[0] * off[0], 0, s)
+
+
+def _first(drawn: testing.Picture) -> Routes | None:
+    """The rows of `drawn` routed the first way that routes, if one of the
+    first 16 does."""
+    for ups in drawn.ways[:16]:
+        try:
+            return drawn.routed(ups)
+        except RowsError:
+            continue
+    return None
+
+
+# Nets of random pictures: pairs that mirror to each other, and nets that
+# are their own images.
+_PAIRS = {"p": "q", "q": "p", "r": "s", "s": "r", "u": "w", "w": "u"}
+_OWN = ("t", "vss")
+
+
+def _random_picture(
+    rng: random.Random,
+) -> tuple[str, list[tuple[str, str, str, str, int]], list[str]]:
+    """A picture of two to four rows of NMOS transistors above a tap row,
+    each row mirrored (a transistor across the axis, or pairs whose nets
+    are mostly mirror images) or a centred row that isn't, of one finger
+    or two, on random nets; its transistors as `testing.nmos` takes them,
+    and some of its nets as ports."""
+    nets = [*_PAIRS, *_OWN]
+
+    def image(net: str) -> str:
+        """The net of a terminal's image: mostly `net`'s mirror image."""
+        return rng.choice(nets) if rng.random() < 0.1 else _PAIRS.get(net, net)
+
+    devices: list[tuple[str, str, str, str, int]] = []
+    lines: list[str] = []
+    for _ in range(rng.randint(2, 4)):
+        if rng.random() < 0.6:
+            left: list[str] = []
+            right: list[str] = []
+            for k in range(rng.randint(1, 2)):
+                d, g, s = (rng.choice(nets) for _ in range(3))
+                fingers = rng.randint(1, 2)
+                name = f"M{len(devices)}"
+                if k == 0 and rng.random() < 0.15:
+                    devices.append((name, d, g, s, 2 * fingers))
+                    left.append(name)
+                    right.append(name)
+                    continue
+                devices.append((name, d, g, s, fingers))
+                devices.append(
+                    (f"M{len(devices)}", image(d), image(g), image(s), fingers)
+                )
+                left.append(name)
+                right.append(devices[-1][0])
+            lines.append(" ".join(left) + " | " + " ".join(reversed(right)))
+        else:
+            name = f"M{len(devices)}"
+            d, g, s = (rng.choice(nets) for _ in range(3))
+            devices.append((name, d, g, s, rng.randint(1, 2)))
+            lines.append(name)
+    lines.append("tap vss")
+    used = sorted({net for device in devices for net in device[1:4]})
+    return "\n".join(lines), devices, [n for n in used if rng.random() < 0.3]
 
 
 if __name__ == "__main__":

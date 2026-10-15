@@ -869,6 +869,72 @@ where both have one are then mirror images only as far as their terminals
 happen to be, and whether a column of a net with an image passes over the
 difference depends on the picture).
 
+**Mirror images' columns are on the side of both's terminals off the
+axis, and each side of a split net has its column on its side.** The
+router puts a pair of mirror images' columns at x and -x, the one whose
+terminals off the axis (its own and its image's mirrored, as twins' are)
+are mostly right of it on the right. Terminals in rows that aren't
+mirrored have no image, and a centred row's gates on the axis are on
+neither side, as for `split_nets`. At first the median of the first one's
+own terminals decided: a net with a drain right of the axis and the gates
+of two centred rows went left, and its image right, so that both their
+tracks above the pair crossed the axis to their columns, overlapped, and
+couldn't share an index. And a side of a net routed on each side apart
+whose image is on one side only, so that it has no column to be the
+mirror image of, took the nearest free x to its terminals, across the
+axis if a column was in the way. The rows engine's unit tests found both
+when it was split into modules. Neither changed any block's layout or any
+picture that the layout tests draw. Of 600 random pictures per PDK, two
+to four rows of NMOS transistors mirrored or centred on random nets, each
+routed its first 16 ways, 165 (GF180MCU) and 156 (SKY130) of about 5000
+ways put a side's column across the axis; routed the first way that
+routes, as `draw` does, the sides changed in 7 pictures on each PDK, and
+the split nets' columns in 13 and 12.
+*Rejected:* the middle of both's terminals for the column's distance from
+the axis too, as twins have it (it moved columns in 50 and 55 of the 600
+pictures, and outwards: the outermost columns 6.4 and 5.8 µm further out,
+added over them); each one's own terminals off the axis (as good on random
+pictures, but which of the two decides then depends on their names
+wherever their terminals disagree; with both's, only where those off the
+axis are as many on each side).
+
+**A column whose image has none keeps to the side of both's terminals.** A
+net whose image has no column (the image is in one place, and the net in
+more, or a port) is placed by its own terminals, but kept on the side of
+both's terminals off the axis where those are all on one side, and at
+least `routing.axis` from it, as mirror images' columns are. Placed by its own terminals alone, it
+went across the axis where a column was in the way or a centred row's gate
+pulled it there, and its track then reached past its image's, so the two
+couldn't share an index. Random pictures found it. It changes no block's
+layout or picture of the layout tests; of the 600 random pictures above,
+routed the first way that routes, it changes 35 (GF180MCU) and 17
+(SKY130), with 14 and 9 fewer tracks, and the outermost columns 4.6 and
+3.8 µm further out, added over them; in their first 16 ways, 46 and 29
+fewer of the 199 and 271 pairs of mirror images' tracks are on two
+indices.
+*Rejected:* keeping it on its side, but not as far from the axis as mirror
+images' columns (5 and 2 more tracks, and on GF180MCU 3 more pairs of
+mirror images' tracks on two indices).
+
+**Mirror images whose tracks would overlap are ordered as two tracks.** A
+channel's mirror images share a track index unless their tracks overlap
+(as when an unmirrored terminal on the axis is one's), and then each is
+ordered as any other track is. `assign_tracks` used to keep such a pair
+as one until it was next to be put on an index of its own, so a pair
+whose two tracks had to be one below and one above a third was never
+next, and the channel was an error though the three had an order: in 14
+(GF180MCU) and 19 (SKY130) of the random pictures' 5000 ways, so that 2
+and 4 of them were turned a costlier way. Splitting the pair before
+ordering removes those errors and the special case; it changes the
+indices in 34 and 32 pictures, with 17 and 15 fewer tracks in all than
+splitting a pair only when the channel can't be ordered otherwise. An
+error names only the tracks whose straps cross each other's (that would
+have to be above themselves), not those that only have to be above them,
+which it named too.
+*Rejected:* splitting a pair only when no track is ready to be put on an
+index (it changes only the pictures that were errors, but keeps the
+special case, and gives the channels more tracks).
+
 **A device's fingers and multipliers are fingers of one row.** A picture
 splits fingers × multiplier fingers between a device's places, and the
 fingers of a place share diffusion, as do neighbouring places on the same
