@@ -7,9 +7,10 @@ parameters for (currently sky130A and gf180mcuD for all of them).
 | Block | What it shows |
 |---|---|
 | [inverter](inverter) | The basic structure of a block; DC and transient benches |
-| [current_mirror](current_mirror) | Monte Carlo statistics in a spec |
+| [current_mirror](current_mirror) | Monte Carlo statistics in a spec; an interdigitated layout |
 | [rc_lowpass](rc_lowpass) | PDK resistors and capacitors, and their layout; AC analysis |
 | [voltage_divider](voltage_divider) | A generator written as code instead of a drawing; matched resistors in a row |
+| [ota](ota) | A five-transistor OTA: AC gain, unity-gain frequency and phase margin; offset over Monte Carlo; a mirror-symmetric layout |
 | [strongarm](strongarm) | A clocked comparator: transient sequences, offset over Monte Carlo; a symmetric layout with matched pairs |
 | [buffer](buffer) | A block built from other blocks: two inverters, with the inverter block's parameters, schematic and layout |
 

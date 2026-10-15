@@ -25,13 +25,13 @@ _BENCH = """
     |       |        |        |        |        |        |        |
    [vdd]   [gnd]    [clk]    [gnd]    [inp]    [gnd]    [inn]    [gnd]
 
-    *-aCLPb-*         *-aCLNb-*
-    |       |         |       |
-   [outp]  [gnd]     [outn]  [gnd]
+    *-CLP-*          *-CLN-*
+    |     |          |     |
+   [outp] [gnd]     [outn] [gnd]
 
-    DUT(inp    inn    clk    outp    outn    vdd    vss)
-        |      |      |      |       |       |      |
-       [inp]  [inn]  [clk]  [outp]  [outn]  [vdd]  [gnd]
+    DUT([inp] [inn] [clk] [outp] [outn] [vdd] vss)
+                                               |
+                                             [gnd]
 """
 
 _EDGE_FRACTION = 0.02

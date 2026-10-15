@@ -14,9 +14,9 @@ _BENCH = """
      |       |
    [in]    [gnd]
 
-   DUT(in   out   vss)
-       |     |     |
-     [in]  [out] [gnd]
+   DUT([in] [out] vss)
+                   |
+                 [gnd]
 """
 
 

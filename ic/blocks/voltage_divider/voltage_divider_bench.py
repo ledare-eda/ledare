@@ -13,9 +13,9 @@ _BENCH = """
      |       |
    [vin]   [gnd]
 
-   DUT(vin   out   vss)
-       |      |     |
-     [vin]  [out] [gnd]
+   DUT([vin] [out] vss)
+                    |
+                  [gnd]
 """
 
 

@@ -1,0 +1,84 @@
+"""Specification of the five-transistor OTA."""
+
+from __future__ import annotations
+
+import numpy as np
+
+from ic.blocks.ota.ota_bench import OtaBench
+from ic.blocks.ota.ota_pb2 import OtaParams
+from ic.ledare.spec.conditions import Condition, corners, temperatures
+from ic.ledare.spec.spec import Spec, evaluate, expect, spec
+
+# The load the OTA drives, in farads.
+_LOAD_FARADS = 1e-12
+
+# Limits per PDK.
+_MIN_DC_GAIN_DB = {"sky130A": 40.0, "gf180mcuD": 45.0}
+_MIN_UNITY_GAIN_HZ = {"sky130A": 10e6, "gf180mcuD": 10e6}
+_MIN_PHASE_MARGIN_DEG = 60.0
+_MAX_OFFSET_3SIGMA = {"sky130A": 10e-3, "gf180mcuD": 10e-3}
+# Without mismatch: the follower's offset from the OTA's finite gain.
+_MAX_SYSTEMATIC_OFFSET = 5e-3
+
+
+class OtaSpec(Spec[OtaParams]):
+    def _bench(self, condition: Condition) -> OtaBench:
+        return OtaBench(
+            self.dut,
+            condition,
+            self.params.bias_current.amperes,
+            condition.vdd / 2,
+            _LOAD_FARADS,
+        )
+
+    @spec(corners() * temperatures(-40, 27, 125))
+    def test_frequency_response(self, condition: Condition) -> None:
+        """Open-loop gain, unity-gain frequency and phase margin, driving
+        the load, as a follower of half the supply."""
+        follower = self._bench(condition).follower()
+        pdk = self.pdk.name
+        expect(follower.dc_gain_db, "dc_gain", "dB").at_least(_MIN_DC_GAIN_DB[pdk])
+        expect(follower.unity_gain_hz, "unity_gain_frequency", "Hz").at_least(
+            _MIN_UNITY_GAIN_HZ[pdk]
+        )
+        expect(follower.phase_margin_deg, "phase_margin", "deg").at_least(
+            _MIN_PHASE_MARGIN_DEG
+        )
+
+    @spec(corners() * temperatures(-40, 27, 125))
+    def test_operating_point(self, condition: Condition) -> None:
+        """The supply current, and the offset without mismatch."""
+        follower = self._bench(condition).follower()
+        bias = self.params.bias_current.amperes
+        expected = bias * (1 + self.params.tail_ratio)
+        expect(follower.supply_current, "supply_current", "A").within_relative(
+            expected, 0.2
+        )
+        expect(follower.offset, "systematic_offset", "V").within(
+            0, _MAX_SYSTEMATIC_OFFSET
+        )
+
+    @spec(corners() * temperatures(-40, 27, 125))
+    def test_output_swing(self, condition: Condition) -> None:
+        """The output range over which the open-loop gain is at least half
+        its peak."""
+        curve = self._bench(condition).transfer_curve(span=50e-3, step=0.1e-3)
+        vdd = condition.vdd
+        expect(curve.high, "output_high", "V").at_least(0.7 * vdd)
+        expect(curve.low, "output_low", "V").at_most(0.4 * vdd)
+
+    @spec()
+    def test_offset(self, condition: Condition) -> None:
+        """Input-referred offset from device mismatch, over Monte Carlo
+        samples at the nominal condition."""
+
+        def offset(sample: Condition) -> float:
+            return self._bench(sample).follower().offset
+
+        offsets = np.array(evaluate(offset, condition.monte_carlo(50)))
+        expect(3 * float(np.std(offsets, ddof=1)), "offset_3sigma", "V").at_most(
+            _MAX_OFFSET_3SIGMA[self.pdk.name]
+        )
+        expect(abs(float(np.mean(offsets))), "offset_mean", "V").at_most(
+            _MAX_SYSTEMATIC_OFFSET
+        )
