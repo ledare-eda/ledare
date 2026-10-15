@@ -16,9 +16,9 @@ _BENCH = """
      |       |       |       |
    [vdd]   [gnd]   [in]    [gnd]
 
-   DUT(a   y   vdd   vss)       *-aCLb-*
-       |   |    |     |         |      |
-     [in] [out] [vdd] [gnd]   [out]  [gnd]
+   DUT(a   y   [vdd] vss)       *-CL-*
+       |   |         |          |    |
+     [in] [out]    [gnd]      [out] [gnd]
 """
 
 

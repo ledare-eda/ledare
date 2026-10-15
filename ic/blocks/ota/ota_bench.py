@@ -1,0 +1,169 @@
+"""Measurements of a five-transistor OTA.
+
+The OTA is biased by an ideal current source into `ibias` from the supply.
+Most measurements are of the OTA as a unity-gain follower at DC: a large
+inductor feeds the output back to `inn`, and a large capacitor holds `inn`
+at its DC level for AC analysis, so that the loop is closed at DC (which
+sets the operating point whatever the offset) and open at every frequency
+the AC analysis looks at.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+import numpy as np
+
+from ic.ledare import analysis
+from ic.ledare.schematic import parts
+from ic.ledare.schematic.schematic import Block, testbench
+from ic.ledare.sim.simulator import Ac, Op
+from ic.ledare.spec.conditions import Condition
+
+_FOLLOWER = """
+    *-pVDDn-*     *-pIBIASn-*     *-pVINn-*     *-CL-*
+    |       |     |         |     |       |     |    |
+  [vdd]   [gnd] [vdd]    [ibias] [inp]  [gnd] [out] [gnd]
+
+    *-LF-*      *-CF-*
+    |    |      |    |
+  [out] [inn] [inn] [gnd]
+
+    DUT([inp] [inn] [out] [ibias] [vdd] vss)
+                                         |
+                                       [gnd]
+"""
+
+_OPEN_LOOP = """
+    *-pVDDn-*     *-pIBIASn-*     *-pVINn-*     *-pVCMn-*
+    |       |     |         |     |       |     |       |
+  [vdd]   [gnd] [vdd]    [ibias] [inp]  [gnd] [inn]   [gnd]
+
+    DUT([inp] [inn] [out] [ibias] [vdd] vss)
+                                         |
+                                       [gnd]
+"""
+
+# The follower's feedback: it resonates, at 1 / (2 pi sqrt(LF CF)), far
+# below the lowest frequency analysed. An inductor rather than a resistor,
+# which would have to be large not to load the output (1 Mohm halved the
+# gain): with 1 Gohm, the extracted OTA's offset was 28 uV larger, from
+# about 28 fA into `inn`.
+_FEEDBACK_HENRIES = 1e9
+_FEEDBACK_FARADS = 1.0
+
+# The AC analysis: from well below the OTA's dominant pole to well above
+# its unity-gain frequency.
+_AC_START_HZ = 1.0
+_AC_STOP_HZ = 10e9
+
+
+@dataclass(frozen=True)
+class Follower:
+    """The OTA as a unity-gain follower."""
+
+    # The input-referred offset: v(inp) - v(out), the differential input the
+    # OTA needs to hold its output at the input's level, in volts.
+    offset: float
+    # From the supply, including the bias current, in amperes.
+    supply_current: float
+    # The open-loop gain from inp to out at the lowest frequency, in dB.
+    dc_gain_db: float
+    # Where the open-loop gain falls to 1, in hertz.
+    unity_gain_hz: float
+    # 180 degrees plus the open-loop phase at the unity-gain frequency.
+    phase_margin_deg: float
+
+
+@dataclass(frozen=True)
+class TransferCurve:
+    """The open-loop DC transfer curve, with `inn` at the common mode."""
+
+    # The input differences (inp - inn) and output voltages, in volts.
+    difference: np.ndarray
+    output: np.ndarray
+    # The highest and lowest output at which the gain is at least half its
+    # peak: the output range over which the OTA still amplifies.
+    high: float
+    low: float
+
+
+class OtaBench:
+    def __init__(
+        self,
+        dut: Block,
+        condition: Condition,
+        bias_current: float,
+        common_mode: float,
+        load_farads: float,
+    ) -> None:
+        self.dut = dut
+        self.condition = condition
+        self.bias_current = bias_current
+        self.common_mode = common_mode
+        self.load_farads = load_farads
+
+    def follower(self) -> Follower:
+        """The operating point and open-loop frequency response of the OTA
+        as a follower of the common-mode level, in one simulation."""
+        bench = testbench(
+            _FOLLOWER,
+            {
+                "DUT": self.dut,
+                "VDD": parts.vsource(self.condition.vdd),
+                "IBIAS": parts.isource(self.bias_current),
+                "VIN": parts.vsource(self.common_mode, ac=1),
+                "CL": parts.capacitor(self.load_farads),
+                "LF": parts.inductor(_FEEDBACK_HENRIES),
+                "CF": parts.capacitor(_FEEDBACK_FARADS),
+            },
+        )
+        op, ac = self.condition.simulator.run(
+            bench, [Op(), Ac(_AC_START_HZ, _AC_STOP_HZ, 20)]
+        )
+        response = np.asarray(ac.v("out"))
+        frequency = ac.x
+        magnitude_db = analysis.db(response)
+        unity_gain_hz = 10 ** analysis.crossing(
+            np.log10(frequency), magnitude_db, 0.0, "falling"
+        )
+        phase_deg = np.degrees(np.unwrap(np.angle(response)))
+        phase_at_unity = float(
+            np.interp(np.log10(unity_gain_hz), np.log10(frequency), phase_deg)
+        )
+        return Follower(
+            offset=op.scalar_v("inp") - op.scalar_v("out"),
+            # The source's current flows from p through it to n; the OTA
+            # draws current out of p.
+            supply_current=-op.scalar_i("VDD"),
+            dc_gain_db=float(magnitude_db[0]),
+            unity_gain_hz=unity_gain_hz,
+            phase_margin_deg=180.0 + phase_at_unity,
+        )
+
+    def transfer_curve(self, span: float, step: float) -> TransferCurve:
+        """The output as inp sweeps from `span` below to `span` above inn,
+        open loop."""
+        bench = testbench(
+            _OPEN_LOOP,
+            {
+                "DUT": self.dut,
+                "VDD": parts.vsource(self.condition.vdd),
+                "IBIAS": parts.isource(self.bias_current),
+                "VIN": parts.vsource(self.common_mode),
+                "VCM": parts.vsource(self.common_mode),
+            },
+        )
+        result = self.condition.simulator.dc(
+            bench, "VIN", self.common_mode - span, self.common_mode + span, step
+        )
+        difference = result.x - self.common_mode
+        output = np.real(result.v("out"))
+        gain = np.gradient(output, difference)
+        amplifying = output[gain >= gain.max() / 2]
+        return TransferCurve(
+            difference=difference,
+            output=output,
+            high=float(amplifying.max()),
+            low=float(amplifying.min()),
+        )

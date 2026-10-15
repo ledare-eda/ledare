@@ -20,9 +20,11 @@ ledare_block(
     srcs = [
         "current_mirror.py",
         "current_mirror_bench.py",
+        "current_mirror_layout.py",
         "current_mirror_spec.py",
     ],
     generator = "current_mirror:current_mirror",
+    layout = "current_mirror_layout:current_mirror_layout",
     params = {
         "gf180mcuD": "params/gf180mcuD.textproto",
         "sky130A": "params/sky130A.textproto",
