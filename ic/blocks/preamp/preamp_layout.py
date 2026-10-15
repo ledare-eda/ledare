@@ -20,7 +20,7 @@ def preamp_layout(p: PreampParams, layout: Layout) -> None:
     The inputs and outputs have terminals on both sides of the axis, so the
     rows route each on each side and join the two sides above the rows,
     where each pair crosses the axis on four tracks of its own, the
-    outputs' nested inside the inputs'; see README.md.
+    outputs' above the inputs'; see README.md.
     """
     layout.rows(
         """

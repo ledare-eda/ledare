@@ -723,27 +723,29 @@ are mirror images, apart by `m2`'s spacing at the axis; only the middle two
 and the steps aren't, and they are a track further from what is below and
 above. Columns of nets that cross keep 0.89 µm (GF180MCU) and 0.675 µm
 (SKY130) from the axis, for the tracks that end short of the other net's
-step to reach them. The outputs' capacitances then differ by at most 0.49
+step to reach them. The outputs' capacitances then differ by at most 0.50
 (GF180MCU, to vss) and 0.36 (SKY130, to vdd) of the symmetry test's
 tolerance, and in `rows_check_test`'s cases (a latch, a latch below its
 resets, so that the clock's track is just below the crossing, a
 cross-coupled quad, and two quads sharing their loads, with three pairs
-crossing) by at most 0.65 (SKY130, between an input and vdd in the two
-quads). In the preamplifier (`ic/blocks/preamp`), a cross-coupled quad
-whose inputs and outputs both cross above its top tap row, they differ by
-at most 0.81 (GF180MCU; 0.77 on SKY130, with the sizes it first had
-there), in the inputs' capacitances to vdd: the inputs are the outer pair,
-whose inner tracks are the second above the tap row's rail and the second
-below the top of the cell, with nothing above. Several pairs nest: each
-pair's outer tracks are as far below and above the middle of them all as
-are its inner ones, so that turning them all half a turn turns each pair's
-crossing into itself, and the pairs' couplings to one another are mirror
-images too. The cost is the four tracks per pair: 1.0 fF (GF180MCU) and
-0.7 fF (SKY130) more capacitance on each of the StrongARM's outputs,
-almost all of it between them, and decisions 7 to 10 % (GF180MCU) and 4 to
-7 % (SKY130) slower post-layout, than with one crossing; in the
-preamplifier, with the sizes it first had, 1.5 % (GF180MCU) and 3 %
-(SKY130) of the post-layout bandwidth.
+crossing) by at most 0.51 (GF180MCU, between the clock and an output in
+the latch below its resets). In the preamplifier (`ic/blocks/preamp`), a
+cross-coupled quad whose inputs and outputs both cross above its top tap
+row, they differ by at most 0.58 (GF180MCU), in the inputs' capacitances
+to vdd: the inputs' crossing is the lower one, next to the tap row's
+rail. Several pairs cross one above the other, each on four tracks of its
+own, so that each net's two tracks are as near its image's as can be (see
+"A net that crosses the axis has one pin", next). That was rejected while
+the crossings passed under each other on `m1`, when the pairs' couplings
+to each other differed by up to 0.83 of the tolerance; on four `m2`
+tracks, each pair's lowest and highest tracks are mirror images, so pairs
+next to each other couple as mirror images (in the two quads, with three
+pairs, within the 0.51 above). The cost is the four
+tracks per pair: 1.0 fF (GF180MCU) and 0.7 fF (SKY130) more capacitance on
+each of the StrongARM's outputs, almost all of it between them, and
+decisions 7 to 10 % (GF180MCU) and 4 to 7 % (SKY130) slower post-layout,
+than with one crossing; in the preamplifier, with the sizes it first had,
+1.5 % (GF180MCU) and 3 % (SKY130) of the post-layout bandwidth.
 *Rejected:* one crossing (above); a crossing on two tracks that twists at
 the axis, each net on the lower track on one side and on the upper one on
 the other, which leaves one net to pass under the other on `m1` between
@@ -765,12 +767,72 @@ crossing (ports' columns run through the channel, such as the StrongARM's
 clock on the axis on GF180MCU and its inputs' 0.58 µm from it on SKY130);
 a spare track between the crossing and the tracks below it instead (it
 only weakens the coupling to what is below the crossing, for a track too);
-several pairs' crossings one above the other rather than nested (with the
-crossings that passed under, the pairs' couplings to each other differed
-by up to 0.83 of the tolerance); three tracks (both nets would cross the
-axis on the middle one); eight tracks per pair in a common-centroid order,
-which would cancel what is below and above to first order (what remains
-is already well within the tolerance).
+several pairs' crossings nested, each pair's outer tracks as far below and
+above the middle of them all as its inner ones, so that turning them all
+half a turn turns each pair's crossing into itself (how they crossed while
+both columns of a port that crosses were pins; with one pin, an outer
+pair's nets join their columns six tracks apart, and in
+`rows_check_test`'s quads their resistances differed by 2.35 ohms on
+GF180MCU, more than the tolerance); three tracks (both nets would cross
+the axis on the middle one); eight tracks per pair in a common-centroid
+order, which would cancel what is below and above to first order (what
+remains is already well within the tolerance).
+
+**A net that crosses the axis has one pin.** A port whose net crosses its
+image has a column on each side of the axis, joined by the crossing above
+the rows. Both columns were pins over the whole height of the cell, but a
+parent needs only one: `connect`'s `m4` wire reaches a full-height column
+at any height, and the second only added capacitance, an `m3` column over
+the whole cell beside those of the other nets that cross, near the axis.
+So only one column is the pin, over the whole height: the left one of the
+net whose name comes first, and the right one of its image, so that the
+pins are mirror images. The other spans the channels it joins and the
+crossing. It is still placed among the ports' columns, as if it spanned
+the cell: placed after them, by its shorter extent, it moved the
+preamplifier's columns on SKY130 so that a channel needed another track,
+which put its upper quad row 15.35 µm from its tap, past the 15 µm
+latch-up distance.
+
+Each output of the preamplifier on GF180MCU had 10.5 fF of wiring
+(extracted with each kind of wiring cut off at its vias, as a node of its
+own), against 4.8 fF in a plain pair (`M1 | M2`): 5.2 fF on its two
+columns, 1.0 fF on the crossing's tracks (0.42 fF of it to the other
+output), 1.0 fF on its other tracks and 3.3 fF on its straps and in the
+rows. The second pin was 1.45 fF of it: with one pin, 9.1 fF, and the
+worst post-layout bandwidth is 404 MHz rather than 398 (a plain pair's:
+413). On SKY130, with the sizes the preamplifier first had there, 12.3 fF
+rather than 13.4 fF, and 700 MHz rather than 677 (a plain pair's: 821):
+there the quad's own wiring costs most, as each side of each channel has
+tracks of both outputs, 2.4 fF between them. The StrongARM's outputs have
+5.3 fF rather than 6.4 fF (GF180MCU) and 6.6 fF rather than 8.0 fF
+(SKY130), 2.0 and 2.1 fF of it between them rather than 2.9 and 3.3.
+
+With one pin, the path from a side's terminals to the pin, or to the other
+side's terminals, passes through the crossing, which isn't a mirror image:
+one net joins its columns on the lower two of the pair's four tracks and
+the other on the upper two, so their resistances differ by the `m3`
+between, at least four track pitches: on GF180MCU 0.78 to 0.79 ohms, 0.46
+of the tolerance in the preamplifier and 0.36 in the StrongARM, and on
+SKY130 0.26 to 0.30 ohms, 0.13 of the tolerance in the preamplifier (with
+the sizes it first had there) and 0.03 in the StrongARM. With two pins,
+Magic's extraction made a net's pins one node, which hid the difference.
+That is why pairs no longer nest (see the previous entry).
+
+*Rejected:* both pins (above); pins only over the columns' own extent,
+not the cell's (each output of the preamplifier 8.0 fF on GF180MCU, and
+410 MHz, and 716 MHz on SKY130; but `connect` needs a height where all the
+pins it joins are, which only full-height pins guarantee, and only the
+block's author or its parent knows where it will be joined); the crossing
+in the channel nearest the rows that use its nets, rather than above the
+rows (between the quad's rows, it pushed the upper row past the latch-up
+distance from its tap, 21.85 µm on GF180MCU, and 18.6 µm on SKY130 with
+only the inputs' crossing there; between the quad and the loads, the
+outputs' crossing next to their own tracks coupled them more, 1.6 fF
+rather than 0.9 fF between the outputs, for the same bandwidth; just
+below the top tap row, 9.1 fF as above it: with one full-height pin per
+net, the crossing's channel changes only how far the other column
+reaches); the other side's column as the pin (9.4 fF rather than 9.1 on
+GF180MCU, 12.2 rather than 12.3 on SKY130: neither is better on both).
 
 **Nets whose terminals mirror to more than one net are routed as they
 come.** A current-mirror load with the diode on one side, such as a
@@ -1108,7 +1170,9 @@ placing it connects to, by net (`Instance.pins("y")`), without knowing how
 it is drawn inside. Rows put every port's pin on a column over the whole
 height of the cell, on `m3`, and leave `m4` and above free, so a block
 placing cells side by side can join any of their pins with one `m4` wire
-across them (`Layout.connect`), which is in turn a pin of its own cell.
+across them (`Layout.connect`), which is in turn a pin of its own cell. A
+net that crosses the axis has a column on each side, and one pin (see
+"A net that crosses the axis has one pin").
 `finish` checks that every pin is on a shape of its net.
 *Rejected:* pins at points (a parent's wire must then go to that point,
 around whatever is in the way); a general router for blocks of blocks (not

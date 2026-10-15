@@ -15,7 +15,13 @@ from ic.ledare.layout.rows.building import turned
 from ic.ledare.layout.rows.crossing import Twist
 from ic.ledare.layout.rows.dimensions import dimensions
 from ic.ledare.layout.rows.mirroring import Seg, mates
-from ic.ledare.layout.rows.routing import Routes, _columns, _intervals, _twin_tracks
+from ic.ledare.layout.rows.routing import (
+    Routes,
+    _columns,
+    _full,
+    _intervals,
+    _twin_tracks,
+)
 from ic.ledare.layout.tech import Tech
 
 
@@ -189,6 +195,106 @@ class SplitTest(unittest.TestCase):
                 # Their crossing joins each net's sides: neither has a track
                 # of its own across the axis.
                 self.assertEqual([t.seg for t in above.tracks if t.seg[1] == "X"], [])
+
+    def test_a_port_that_crosses_its_image_spans_the_cell_on_one_side(
+        self,
+    ) -> None:
+        """q and qb, a latch's outputs, are ports that cross each other:
+        only q's left side and qb's right side, mirror images, span the
+        cell, as their pins; the others span the places they join. b, a
+        port that crosses nothing, spans the cell too."""
+        for name in testing.PDKS:
+            with self.subTest(name):
+                tech = testing.tech(name)
+                devices = testing.nmos(
+                    tech.pdk,
+                    ("M1", "q", "qb", "vss", 1),
+                    ("M2", "qb", "q", "vss", 1),
+                    ("M3", "vss", "b", "vss", 1),
+                )
+                ports = ["q", "qb", "b"]
+                picture = testing.Picture(tech, "M1 | M2\nM3", devices, ports)
+                routes = picture.routed((True, True))
+                self.assertEqual(routes.full, {("q", "L"), ("qb", "R"), ("b", "")})
+
+    def test_a_side_that_isnt_a_pin_leaves_room_below_and_above(self) -> None:
+        """q and qb cross each other in channel 3. Their sides that aren't
+        pins, q's right and qb's left, span channels 1 to 3, so c, from row
+        0's rail to channel 0, takes the x of q's right side, its median,
+        below it; with both sides spanning the cell, it keeps a column
+        pitch from it."""
+        sides = [(net, part) for net in ("q", "qb") for part in ("L", "R")]
+        for name in testing.PDKS:
+            for twisted in ((), ("q", "qb")):
+                with self.subTest(name, twisted=twisted):
+                    tech = testing.tech(name)
+                    pitch = dimensions(tech).column_pitch
+                    places: dict[Seg, list[tuple[str, int]]] = {
+                        s: [("channel", 1), ("channel", 3)] for s in sides
+                    }
+                    places[("c", "")] = [("rail", 0), ("channel", 0)]
+                    terminal_x = {s: [-50 if s[1] == "L" else 50] for s in sides}
+                    columns = _placed_columns(
+                        tech,
+                        places,
+                        terminal_x,
+                        ports=["q", "qb"],
+                        image={"q": "qb", "qb": "q"},
+                        twisted=twisted,
+                    )
+                    (q,) = columns[("q", "R")]
+                    terminal_x[("c", "")] = [q]
+                    columns = _placed_columns(
+                        tech,
+                        places,
+                        terminal_x,
+                        ports=["q", "qb"],
+                        image={"q": "qb", "qb": "q"},
+                        twisted=twisted,
+                    )
+                    (c,) = columns[("c", "")]
+                    self.assertEqual(columns[("q", "R")], [q])
+                    self.assertEqual(abs(c - q), 0 if twisted else pitch)
+
+    def test_a_side_that_isnt_a_pin_is_placed_among_the_ports(self) -> None:
+        """q's right side, not a pin, spans channels 1 to 3, less than a
+        and its image b, from row 0's rail to channel 3; but it is placed
+        as if it spanned the cell, among the ports' columns, so it keeps
+        its x when a wants the same one, and a keeps a column pitch away."""
+        sides = [(net, part) for net in ("q", "qb") for part in ("L", "R")]
+        for name in testing.PDKS:
+            with self.subTest(name):
+                tech = testing.tech(name)
+                pitch = dimensions(tech).column_pitch
+                places: dict[Seg, list[tuple[str, int]]] = {
+                    s: [("channel", 1), ("channel", 3)] for s in sides
+                }
+                terminal_x = {s: [-50 if s[1] == "L" else 50] for s in sides}
+                image = {"q": "qb", "qb": "q", "a": "b", "b": "a"}
+                columns = _placed_columns(
+                    tech,
+                    places,
+                    terminal_x,
+                    ports=["q", "qb"],
+                    image=image,
+                    twisted=("q", "qb"),
+                )
+                (q,) = columns[("q", "R")]
+                places[("a", "")] = [("rail", 0), ("channel", 3)]
+                places[("b", "")] = [("rail", 0), ("channel", 3)]
+                terminal_x[("a", "")] = [q]
+                terminal_x[("b", "")] = [-q]
+                columns = _placed_columns(
+                    tech,
+                    places,
+                    terminal_x,
+                    ports=["q", "qb"],
+                    image=image,
+                    twisted=("q", "qb"),
+                )
+                (a,) = columns[("a", "")]
+                self.assertEqual(columns[("q", "R")], [q])
+                self.assertGreaterEqual(abs(a - q), pitch)
 
     def test_a_net_on_both_sides_whose_image_is_on_one_is_joined_across(
         self,
@@ -389,16 +495,19 @@ def _placed_columns(
     centred: Collection[str] = (),
     count: int = 3,
     twins: Mapping[str, str] | None = None,
+    twisted: Collection[str] = (),
 ) -> dict[Seg, list[int]]:
     """The columns that `_columns` gives the segments in `places`, with
     their terminals at `terminal_x`, between `count` rows; nets are mapped
-    to their images by `image`, lost nets to their twins by `twins`, and
-    those in `centred` are their own images in a symmetric layout."""
+    to their images by `image`, lost nets to their twins by `twins`, those
+    in `centred` are their own images in a symmetric layout, and those in
+    `twisted` cross their images."""
     return _columns(
         tech,
         {s: set(p) for s, p in places.items()},
         terminal_x,
         ports,
+        _full(places, ports, twisted, image or {}),
         mates({**(image or {}), **(twins or {})}),
         twins or {},
         lambda s: s[0] in centred,

@@ -17,8 +17,11 @@ rails of its own tap rows; a column joins them, and spans them in row
 units: channel i at 2i, row i at 2i + 1. Segments in more than one place
 get columns, as do each side of a split net, which its column joins to
 the channel above the rows (even if that is its only place), and ports,
-whose columns span every row; and so does the twin of a lost net that
-gets one (see `mirroring`).
+whose columns span every row, as their pins; and so does the twin of a
+lost net that gets one (see `mirroring`). Of a port that crosses its
+image, only one side's column is its pin and spans every row
+(`mirroring.pin_side`, so that the pins are mirror images): the other
+side is joined to it across the axis, and spans only its places.
 
 Columns keep `Dimensions.column_pitch` apart where their extents overlap.
 Mirror images' columns are at x and -x, on the side of their terminals
@@ -61,6 +64,7 @@ from ic.ledare.layout.rows.mirroring import (
     Seg,
     crossing_nets,
     mates,
+    pin_side,
     seg,
     split_nets,
 )
@@ -94,6 +98,9 @@ class Routes:
     split: set[str]
     columns: dict[Seg, list[int]]
     channels: dict[int, Channel]
+    # The segments whose columns span the whole cell, as pins: ports', but
+    # of a net that crosses its image only its pin's side.
+    full: set[Seg]
 
     def seg(self, net: str, x: int) -> Seg:
         return seg(self.split, net, x)
@@ -165,8 +172,12 @@ def routed(
     def centred(s: Seg) -> bool:
         return symmetric and s[0] not in lost and mate(s) == s
 
+    # Ports' columns span the cell, as their pins, but of a net that
+    # crosses its image only one side's: the other is joined to it across
+    # the axis, so a pin there would only add capacitance.
+    full = _full(places, ports, twisted, image)
     columns = _columns(
-        tech, places, terminal_x, ports, mate, twins, centred, routing, len(rows)
+        tech, places, terminal_x, ports, full, mate, twins, centred, routing, len(rows)
     )
     # Tracks: each segment's span in each channel, including its column,
     # twins' made mirror images of each other; and the crossings of nets
@@ -188,7 +199,23 @@ def routed(
     crossings = twists(above.count, twisted, image)
     above.twists.extend(crossings)
     above.count += 4 * len(crossings)
-    return Routes(built, ends, split, columns, channels)
+    return Routes(built, ends, split, columns, channels, full)
+
+
+def _full(
+    segments: Collection[Seg],
+    ports: Collection[str],
+    twisted: Collection[str],
+    image: Mapping[str, str],
+) -> set[Seg]:
+    """The `segments` whose columns span the whole cell, as pins: those of
+    ports, but of a net in `twisted`, which crosses its image, only the
+    side of its pin (`mirroring.pin_side`)."""
+    return {
+        s
+        for s in segments
+        if s[0] in ports and (s[0] not in twisted or s == pin_side(s[0], image))
+    }
 
 
 def _ends(
@@ -292,6 +319,7 @@ def _columns(
     places: Mapping[Seg, set[tuple[str, int]]],
     terminal_x: Mapping[Seg, list[int]],
     ports: Sequence[str],
+    full: Collection[Seg],
     mate: Callable[[Seg], Seg],
     twins: Mapping[str, str],
     centred: Callable[[Seg], bool],
@@ -301,10 +329,10 @@ def _columns(
     """The x of each segment's columns: segments in more than one place,
     each side of a net routed on both, which its column joins to the
     crossing (even if that is its only place), ports, and the twins of
-    lost nets that have columns. A port's column spans every row; other
-    columns the places they join (in row units: channel i is at 2i, row i
-    at 2i + 1), and twins' the places that either joins, or every row if
-    either is a port."""
+    lost nets that have columns. The columns of segments in `full` span
+    every row; other columns the places they join (in row units: channel
+    i is at 2i, row i at 2i + 1), and twins' the places that either joins,
+    or every row if either is in `full`."""
     wanted = {
         s
         for s, p in places.items()
@@ -314,7 +342,7 @@ def _columns(
 
     def extent(s: Seg) -> tuple[int, int]:
         both = [s, mate(s)] if s[0] in twins else [s]
-        if any(t[0] in ports for t in both):
+        if any(t in full for t in both):
             return 0, 2 * count
         spots = [
             2 * i if kind == "channel" else 2 * i + 1
@@ -335,12 +363,18 @@ def _columns(
         ordered = sorted(values)
         return ordered[len(ordered) // 2] if ordered else 0
 
+    def reach(s: Seg) -> int:
+        """How far a column spans, for the order in which they are placed:
+        a port's every row, so that a side of a net that crosses its image
+        is placed among the ports' columns, near its terminals, whether
+        its column is its pin or not."""
+        low, high = (0, 2 * count) if s[0] in ports else extent(s)
+        return high - low
+
     result: dict[Seg, list[int]] = {}
+
     # Segments with mirror images or twins first, then by how far they span.
-    order = sorted(
-        wanted,
-        key=lambda s: (mate(s) == s, -(extent(s)[1] - extent(s)[0]), s),
-    )
+    order = sorted(wanted, key=lambda s: (mate(s) == s, -reach(s), s))
     for s in order:
         if s in result:
             continue

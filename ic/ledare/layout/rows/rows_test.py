@@ -144,10 +144,9 @@ class DrawTest(unittest.TestCase):
         """`drawn`'s shapes are mirror images, with nets mapped by `image`,
         but near the axis, where each of the `pairs` of nets, mirror images
         on both sides of the axis, cross it above the rows, all on "m2".
-        There, the crossings turned half a turn about their middle, with
-        each pair's nets swapped, are their own image, and their lowest and
-        highest tracks, next to what is below and above them, are mirror
-        images."""
+        There, each pair's crossing turned half a turn about its middle,
+        with its nets swapped, is its own image, and its lowest and highest
+        tracks, next to what is below and above them, are mirror images."""
         routing = dimensions(tech)
         # A crossing's nets change tracks `routing.jog` from the axis, and
         # their tracks end clear of each other's steps; their columns are
@@ -166,36 +165,40 @@ class DrawTest(unittest.TestCase):
         for s in odd:
             self.assertIn(s.net, nets)
             self.assertEqual(s.layer, "m2")
-        low = min(s.rect.y0 for s in odd)
-        high = max(s.rect.y1 for s in odd)
-        crossings = {
-            s for s in inside if s.net in nets and s.rect.y1 > low and s.rect.y0 < high
-        }
-        self.assertEqual({s.layer for s in crossings}, {"m2"})
-        swap = {a: b for pair in pairs for a, b in (pair, pair[::-1])}
-        turned = {
-            Shape(
-                s.layer,
-                Rect(
-                    -s.rect.x1,
-                    low + high - s.rect.y1,
-                    -s.rect.x0,
-                    low + high - s.rect.y0,
-                ),
-                swap[s.net],
-            )
-            for s in crossings
-        }
-        self.assertEqual(turned, crossings)
-        for y in (low + routing.track // 2, high - routing.track // 2):
-            along = testing.along(crossings, y)
-            self.assertEqual(
-                {
-                    swap[net]: [(-x1, -x0) for x0, x1 in reversed(spans)]
-                    for net, spans in along.items()
-                },
-                along,
-            )
+        for pair in pairs:
+            mine = {s for s in odd if s.net in pair}
+            low = min(s.rect.y0 for s in mine)
+            high = max(s.rect.y1 for s in mine)
+            crossings = {
+                s
+                for s in inside
+                if s.net in pair and s.rect.y1 > low and s.rect.y0 < high
+            }
+            self.assertEqual({s.layer for s in crossings}, {"m2"})
+            swap = {pair[0]: pair[1], pair[1]: pair[0]}
+            turned = {
+                Shape(
+                    s.layer,
+                    Rect(
+                        -s.rect.x1,
+                        low + high - s.rect.y1,
+                        -s.rect.x0,
+                        low + high - s.rect.y0,
+                    ),
+                    swap[s.net],
+                )
+                for s in crossings
+            }
+            self.assertEqual(turned, crossings)
+            for y in (low + routing.track // 2, high - routing.track // 2):
+                along = testing.along(crossings, y)
+                self.assertEqual(
+                    {
+                        swap[net]: [(-x1, -x0) for x0, x1 in reversed(spans)]
+                        for net, spans in along.items()
+                    },
+                    along,
+                )
 
     def test_a_latch_is_symmetric_but_where_its_outputs_cross(self) -> None:
         """q and qb are mirror images, each on both sides of the axis: each
@@ -298,11 +301,10 @@ class DrawTest(unittest.TestCase):
                 image = {"q": "qb", "qb": "q", "o1": "o2", "o2": "o1"}
                 self._symmetric_but_the_crossings(tech, drawn, image, [("q", "qb")])
 
-    def test_pairs_cross_one_inside_the_other(self) -> None:
+    def test_pairs_cross_one_above_the_other(self) -> None:
         """A cross-coupled quad, whose gates and drains both cross the axis:
-        the two pairs cross above the rows, the drains' four tracks between
-        the gates', so that turning them all half a turn turns each pair's
-        crossing into itself."""
+        the two pairs cross above the rows, on four tracks each, the
+        drains' above the gates'."""
         for name in testing.PDKS:
             with self.subTest(name):
                 tech = Tech(pdk_lib.load(name))
@@ -320,10 +322,10 @@ class DrawTest(unittest.TestCase):
                 netlist.add("M0", tail, d="t", g="bias", s="vss", b="vss")
                 ports = ["i1", "i2", "o1", "o2", "b", "bias", "vdd", "vss"]
                 drawn = self._draw(tech, testing.QUAD, testing.devices(netlist), ports)
-                gates, drains = ["i1(X) i2(X)"] * 2, ["o1(X) o2(X)"] * 4
+                gates, drains = ["i1(X) i2(X)"] * 4, ["o1(X) o2(X)"] * 4
                 self.assertEqual(
                     drawn.description.splitlines()[0],
-                    "    tracks: " + " | ".join(gates + drains + gates),
+                    "    tracks: " + " | ".join(drains + gates),
                 )
                 image = {"i1": "i2", "i2": "i1", "o1": "o2", "o2": "o1"}
                 pairs = [("i1", "i2"), ("o1", "o2")]

@@ -75,7 +75,8 @@ cross each other's tracks). Between rows are channels of horizontal `m2`
 tracks; straps on `m1` join each terminal to its net's track, or straight
 to the rail of a neighbouring tap row. A net that is in more than one place
 gets a vertical `m3` column joining its tracks and rails. Every port gets a
-column over the whole height of the cell, which is its pin.
+column over the whole height of the cell, which is its pin (one, if the
+net crosses the axis; see below).
 
 `layout.describe()` shows the plan, and the errors `finish` raises end
 with it. For the StrongARM on GF180MCU (some columns left out):
@@ -130,11 +131,15 @@ cross it only on the middle two tracks, which are each other's image turned
 half a turn, so the two get the same parasitics (see
 [decisions.md](decisions.md)); apart from nets with no image (see below),
 the crossings are the only place where the layout isn't symmetric. Each
-pair of such nets has its own four tracks, its outer and its inner ones as
-far below and above the middle of all the pairs' tracks. A net on both
-sides whose image is on one side only, because its other terminals are in
-a row that isn't mirrored, has nothing to cross: one track (`net(X)`)
-joins its two columns.
+pair of such nets has four tracks of its own, the pairs one above the
+other. If the net is a port, only one of its two columns is its pin, over
+the whole height of the cell: the left one of the net whose name comes
+first (`outn(L)`), and the right one of its image (`outp(R)`), so that the
+pins are mirror images; the other column reaches only from the channels
+it joins to the crossing. A net on both sides whose image is on one side
+only, because its other terminals are in a row that isn't mirrored, has
+nothing to cross: one track (`net(X)`) joins its two columns, both pins if
+it is a port.
 
 Limits, for now:
 
