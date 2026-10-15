@@ -1458,19 +1458,38 @@ with devices' sources or drains (a resistor's ends are those) but no driver
 starts its network from its own location. The ratio is then about 0.05 %
 off on both PDKs. The models' end resistance has the contacts' too, so
 extraction counts them twice, but the same for every resistor (2 % of a
-5 um SKY130 resistor). Such nets also include those whose transistors
-`extresist` doesn't count as drivers: it adds up their W/L in an integer,
-reading W/L as the width over twice the length, so a transistor less than
-twice as wide as long counts as 0. An OTA's mirror net `x`, between fingers 2 µm
-wide and long, had no network, and so no wiring resistance, before the patch.
-Nets with ports, or with a transistor that counts, are unchanged: the
+5 um SKY130 resistor). Nets that have a driver are unchanged: the
 extracted netlists of the inverter and the StrongARM are the same, byte for
-byte. Tests check a net between resistors and one between narrow
-transistors.
+byte. A test checks a net between resistors.
 *Rejected:* leaving out the networks of ports' nets that only have passive
 devices (their wires would have no resistance either); balancing the ports'
 resistance in the divider's layout (it would depend on the PDK's contacts,
 and every block of resistors would meet the same error).
+
+**A net's driver is its strongest transistor.** `extresist` starts a net's
+network from its driver, the transistor, or transistors in parallel, with
+the largest W/L. Magic 8.3.685 adds their W/L up in an integer, and reads L
+from the gate's perimeter, twice the length, so a transistor less than twice
+as wide as long counted as 0 and drove nothing, and transistors whose W/L
+truncated to the same integer counted the same, the first in sort order
+taken. An OTA's mirror net `x`, between fingers 2 µm wide and long, had no
+network, and so no wiring resistance, until the patch for nets between
+devices started it from the net's own location. Ledare's Magic is patched
+(`tools/magic/extresist_driver_wl.patch`): the sum is a float. `x`'s network
+now starts from a transistor; it has the same resistors between the same
+terminals, and only its inner nodes are numbered differently. The other
+blocks' extracted netlists are the same, byte for byte. A test checks a net
+between narrow transistors, which fails with neither patch; none can tell
+this patch from the other, since the networks are the same but for their
+nodes' numbers. Magic still counts a transistor whose gate is on the net as
+well, such as a mirror's diode, twice, and a transistor with its source and
+drain on one net at its full W/L rather than half; neither is a truncation,
+and both only move where a network starts.
+*Rejected:* leaving it to the patch for nets between devices (narrow
+transistors' nets would still start from wherever Magic puts the node's
+location, and close drivers would still tie); reading the true L, from the
+device's `l=` parameter or the perimeter over its number of terminals (the
+same half scales every ordinary transistor, so the largest is the same).
 
 **Tools run in UTC.** Magic reads a GDS cell's date in the local time zone
 (with `mktime`) and writes it into the cell's `.ext` file, and Bazel doesn't

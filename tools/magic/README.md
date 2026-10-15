@@ -98,18 +98,29 @@ network to every net between devices' terminals. `extresist` starts a net's
 network from its driver, a transistor's source or drain, or a port, so a net
 with neither, such as one between two resistors, got none, while the same
 kind of net on a port did (see "Every net between devices gets a resistor
-network" in [decisions.md](../../ic/ledare/docs/decisions.md)). Nor did a
-net whose transistors are all narrow: `extresist` adds up the W/L of
-parallel transistors in an integer, reading W/L as the width over twice the
-length, so a transistor less than twice as wide as long counts as 0 and
-drives nothing. With the patch, a net that has no driver but the source or
-drain terminals of devices (a resistor's ends are those) starts its network
-from its own location, as a drivepoint's net does. Nets with ports or with
-a transistor that counts are unchanged, and so are nets with only devices'
-bodies or substrate terminals: a resistor's body is a node of its own.
-`//ic/ledare/layout:passives_check_test_*` checks that the ends of resistors
-between resistors are nodes of networks, and `check_test_*` that a net
-between narrow transistors is.
+network" in [decisions.md](../../ic/ledare/docs/decisions.md)). With the
+patch, a net that has no driver but the source or drain terminals of devices
+(a resistor's ends are those) starts its network from its own location, as a
+drivepoint's net does. Nets that have a driver are unchanged, and so are
+nets with only devices' bodies or substrate terminals: a resistor's body is
+a node of its own. `//ic/ledare/layout:passives_check_test_*` checks that
+the ends of resistors between resistors are nodes of networks.
+
+[`extresist_driver_wl.patch`](extresist_driver_wl.patch) makes `extresist`
+add up the W/L of parallel transistors in a float, where it truncated it to
+an integer, when it looks for a net's driver, the transistor its network
+starts from. It reads L from the gate's perimeter, twice the length, so a
+transistor less than twice as wide as long counted as 0 and drove nothing,
+and transistors whose W/L truncated to the same integer counted the same.
+Without this patch or the one above, a net between narrow transistors,
+without a port, got no network (see "A net's driver is its strongest
+transistor" in [decisions.md](../../ic/ledare/docs/decisions.md)). L stays
+twice the length, which halves every ordinary transistor's W/L and so
+doesn't change which is largest. With the patch above, the fix only moves
+where such a net's network starts, which renumbers its inner nodes but gives
+the same resistors between its terminals, so no test can tell the two
+apart; `//ic/ledare/layout:check_test_*` checks that a net between narrow
+transistors is a node of a network.
 
 ## Runtime files
 
