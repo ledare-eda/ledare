@@ -10,7 +10,7 @@ from collections.abc import Mapping
 from ic.ledare.layout.rows import RowsError, testing
 from ic.ledare.layout.rows.channels import Track, assign_tracks
 from ic.ledare.layout.rows.dimensions import Dimensions, dimensions
-from ic.ledare.layout.rows.mirroring import Seg, mates
+from ic.ledare.layout.rows.mirroring import Seg, label, mates
 from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import pdk as pdk_lib
 
@@ -243,12 +243,6 @@ class TracksTest(unittest.TestCase):
             self._assign(intervals, {"q": [0]}, {"p": [100]}, image), {"q": 0, "p": 1}
         )
 
-    # Fails: assign_tracks splits mirror images that overlap only once
-    # their track is next to be put on an index, and as one track p and q
-    # would have to be both below and above r, so it never is: it raises
-    # that the straps of p/q and r cross each other's tracks whichever way
-    # they are ordered.
-    @unittest.expectedFailure
     def test_mirror_images_that_overlap_are_ordered_as_two_tracks(self) -> None:
         """p's straps from below meet r's from above, and r's from below
         meet q's from above: p and q overlap, so are on two tracks, and p,
@@ -267,9 +261,9 @@ class TracksTest(unittest.TestCase):
         self,
     ) -> None:
         """a takes index 0, and b, which overlaps it, index 1. p and q,
-        mirror images that overlap each other, are split once they have an
-        index to themselves: however they are put on indices then, every
-        track keeps clear of those on its index."""
+        mirror images that overlap each other, are split before ordering:
+        however they are put on indices then, every track keeps clear of
+        those on its index."""
         intervals: dict[Seg, tuple[int, int]] = {
             ("a", ""): (0, 1000),
             ("b", ""): (500, 1500),
@@ -337,9 +331,6 @@ class TracksTest(unittest.TestCase):
             "way they are ordered",
         )
 
-    # Fails: the error names every track not yet on an index when no order
-    # works, c too, though c's track can be put above the others.
-    @unittest.expectedFailure
     def test_the_error_names_only_the_tracks_whose_straps_cross(self) -> None:
         """a's and b's straps cross each other's tracks; c's straps from
         above meet a's from below, which only puts c above a."""
@@ -376,11 +367,13 @@ def _random_channel(
     dict[str, str],
 ]:
     """A channel of up to two pairs of mirror images, left of the axis and
-    right of it, and up to four nets that are their own images, anywhere;
-    sometimes also a net whose image is in another channel. Each segment
-    has up to two straps from below and two from above, as far inside its
-    track as `routing` puts them, so that the straps of mirror images,
-    whose tracks keep the space of "m2" apart, never meet."""
+    right of it, or sometimes reaching across it, so that the two overlap,
+    and up to four nets that are their own images, anywhere; sometimes
+    also a net whose image is in another channel, the sides of two nets
+    that cross the axis, and twins, whose tracks aren't mirror images.
+    Each segment has up to two straps from below and two from above, as
+    far inside its track as `routing` puts them, so that the straps of
+    mirror images whose tracks keep the space of "m2" apart never meet."""
     half = max(routing.via1_m2.width, routing.via2_m2.width) // 2
     keep = -(-routing.track_space // 2)
 
@@ -391,7 +384,7 @@ def _random_channel(
     intervals: dict[Seg, tuple[int, int]] = {}
     image: dict[str, str] = {}
     for k in range(rng.randint(0, 2)):
-        x0, x1 = span(-4000, -keep)
+        x0, x1 = span(-4000, 2000 if rng.random() < 0.3 else -keep)
         intervals[(f"p{k}", "")], intervals[(f"q{k}", "")] = (x0, x1), (-x1, -x0)
         image[f"p{k}"], image[f"q{k}"] = f"q{k}", f"p{k}"
     for k in range(rng.randint(1, 4)):
@@ -399,6 +392,17 @@ def _random_channel(
     if rng.random() < 0.3:
         intervals[("m", "")] = span(-4000, -keep)
         image["m"], image["mb"] = "mb", "m"
+    if rng.random() < 0.3:
+        for side, other in (("L", "R"), ("R", "L")):
+            x0, x1 = span(-4000, -keep)
+            if side == "R":
+                x0, x1 = -x1, -x0
+            intervals[("s", side)], intervals[("sb", other)] = (x0, x1), (-x1, -x0)
+        image["s"], image["sb"] = "sb", "s"
+    if rng.random() < 0.3:
+        intervals[("t", "")] = span(-4000, 4000)
+        intervals[("tb", "")] = span(-4000, 4000)
+        image["t"], image["tb"] = "tb", "t"
     lower: dict[Seg, list[int]] = {}
     upper: dict[Seg, list[int]] = {}
     for seg, (x0, x1) in intervals.items():
@@ -426,7 +430,9 @@ def _check(
     index; where a strap from below and one of another segment from above
     are closer than the clearance, the track of the one from below is the
     lower; tracks on one index keep the space of "m2" apart; and no index
-    is empty. If there is no such order, it must raise."""
+    is empty. If there is no such order, it must raise, and name the
+    segments whose straps cross each other's tracks (those of units that
+    would have to be above themselves), not those only above them."""
     mate = mates(image)
     space = routing.track_space
 
@@ -458,8 +464,27 @@ def _check(
             break
         left -= free
     if left:
-        with test.assertRaisesRegex(RowsError, "cross each other's tracks"):
+        with test.assertRaisesRegex(RowsError, "cross each other's tracks") as caught:
             assign_tracks(1, intervals, lower, upper, mate, routing)
+        named = str(caught.exception).split("straps of ")[1].split(" cross ")[0]
+
+        def reaches(u: Seg, target: Seg) -> bool:
+            seen: set[Seg] = set()
+            stack = list(above[u])
+            while stack:
+                v = stack.pop()
+                if v == target:
+                    return True
+                if v not in seen:
+                    seen.add(v)
+                    stack.extend(above[v])
+            return False
+
+        crossing = {seg for seg in intervals if reaches(unit[seg], unit[seg])}
+        test.assertEqual(
+            set(named.replace("/", ", ").split(", ")),
+            {label(seg) for seg in crossing},
+        )
         return
     channel = assign_tracks(1, intervals, lower, upper, mate, routing)
     tracks = {track.seg: track for track in channel.tracks}

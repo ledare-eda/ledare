@@ -21,13 +21,18 @@ whose columns span every row; and so does the twin of a lost net that
 gets one (see `mirroring`).
 
 Columns keep `Dimensions.column_pitch` apart where their extents overlap.
-Mirror images' columns are at x and -x, on the side of their terminals,
-and so are twins', which both span what either joins (every row, if
-either is a port). In a symmetric layout, a segment that is its own image
-has a column on the axis or a pair either side of it. Others, lost nets
-without a twin and segments whose image has no column, and all in a
-layout without an axis, are as near the middle of their terminals as they
-can be.
+Mirror images' columns are at x and -x, on the side of their terminals
+off the axis (the segment's own and its image's mirrored, as those in rows
+that aren't mirrored have no image), and so are twins', which both span
+what either joins (every row, if either is a port). In a symmetric layout,
+a segment that is its own image has a column on the axis or a pair either
+side of it. Others, lost nets without a twin and segments whose image has
+no column, and all in a layout without an axis, are as near the middle of
+their terminals as they can be; but each side of a split net has its
+column on its side, whether or not its image has one, and a segment whose
+image has no column keeps to the side of its and its image's terminals
+off the axis if those are all on one side, and at least `routing.axis`
+from it, as mirror images' columns are.
 
 A segment's track in a channel spans its straps and columns there, and
 mirror images' tracks share an index. So do twins', which are made mirror
@@ -342,16 +347,22 @@ def _columns(
         low, high = extent(s)
         other = mate(s)
         xs = terminal_x.get(s, [])
+        # Its terminals and its image's (or twin's), mirrored.
+        both = xs + [-x for x in terminal_x.get(other, [])]
         if s[0] in twins:
-            # Twins' terminals aren't mirror images: the middle of both's,
-            # with the twin's mirrored.
-            xs = xs + [-x for x in terminal_x.get(other, [])]
+            # Twins' terminals aren't mirror images: the middle of both's.
+            xs = both
         preferred = tech.snap_down(median(xs))
         if other != s and other in wanted:
-            # Mirror images, and twins: x and -x, on the side of the
-            # segment's terminals; a side of a net that crosses the axis
-            # clear of where the crossing's tracks change places.
-            side = -1 if (s[1] == "L" or (s[1] != "R" and preferred <= 0)) else 1
+            # Mirror images, and twins: x and -x, on the side of both's
+            # terminals off the axis. Terminals in rows that aren't mirrored
+            # have no image, and a centred row's gates on the axis are on
+            # neither side (as in `split_nets`), so one's own terminals
+            # could put it on the side away from those its image mirrors. A
+            # side of a net that crosses the axis is on its side, clear of
+            # where the crossing's tracks change places.
+            off = median([x for x in both if x != 0])
+            side = -1 if (s[1] == "L" or (s[1] != "R" and off <= 0)) else 1
             least = routing.twist if s[1] else routing.axis
             x = _search(
                 lambda x: (
@@ -384,7 +395,22 @@ def _columns(
                 taken.append((-x, low, high))
                 taken.append((x, low, high))
         else:
-            x = _search(lambda x: free(x, low, high), preferred, pitch)
+            # A side of a net routed on each side apart stays on its side,
+            # even where its image, on one side only, has no column. So
+            # does a segment whose image has no column, if both's terminals
+            # off the axis are on one side, and at least `routing.axis` from
+            # it, as mirror images' columns are, so that its track there can
+            # still share an index with its image's.
+            side = {"L": -1, "R": 1}.get(s[1], 0)
+            least = 1
+            sides = {x > 0 for x in both if x != 0}
+            if not side and other != s and len(sides) == 1:
+                side, least = (1 if sides.pop() else -1), routing.axis
+            x = _search(
+                lambda x: (not side or side * x >= least) and free(x, low, high),
+                preferred,
+                pitch,
+            )
             result[s] = [x]
             taken.append((x, low, high))
     return result
