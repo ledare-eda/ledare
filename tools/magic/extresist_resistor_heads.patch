@@ -1,0 +1,414 @@
+Resistance extraction leaves a resistor's heads to the resistor's model.
+
+Some resistors' models have the resistance of their heads, the conductor at
+each end of the body with its contacts: SKY130's res_high_po_0p35 has both
+heads in rend (rcon, 590 ohms), GF180MCU's ppolyf_u_1k in rt1 and rt2.
+extresist started a resistor's end of its net at the edge of the body, so
+the net's network had the head's resistance too: on SKY130, 50.7 ohms per
+end, a head's licon slot, which Magic counts as three xpc contacts (both
+ends, 2 % of a 5 um res_high_po_0p35), and 90.2 per end of a resistor turned
+by a quarter, whose head poly has another 39.5; on GF180MCU, 7.1 ohms per
+end, its pc contacts and the poly between them and the body, 4.0 and 3.1
+ohms.
+
+"extresist modelheads <device> ..." names the resistors whose models have
+their heads (and "extresist modelheads none" clears the list). Other
+resistors are unchanged: their terminal types are often wiring, such as
+metal for a metal resistor, which must keep its resistance.
+
+Before a net's network is made, ResMarkResistorHeads marks the heads of the
+named resistors among its devices: the tiles of a terminal type beside the
+body of a device that was extracted as a named one (several devices can
+share a tile type: SKY130 has six on xhrpoly), on the body's plane. The
+device as extracted is now kept in its resDevice record (rd_devptr). A head
+drawn as a rectangle, as in the PDKs' resistor cells, is one such tile once
+its contacts are dissolved. A contact on a head gets no resistance, as a
+contact without one in the tech file does: one node on all its planes. A
+head's tile gets none either: its breakpoints are merged into one node,
+which gets the tile's area. So the resistor's ends join the network where
+the head's contacts meet the layer above. On SKY130, the contacts are the
+whole difference for an upright resistor, and a turned one's head poly has
+39.5 ohms too; on GF180MCU, the head poly is part of it either way.
+
+The rest of a net should reach a head through its contacts: a wire on the
+head's plane that shares a tile with the head, as a wire leaving it sideways
+can once ResFracture has cut the plane into strips, counts as head. Split
+tiles are left out. Nets without named resistors are unchanged.
+
+diff -ruN a/resis/resis.h b/resis/resis.h
+--- a/resis/resis.h
++++ b/resis/resis.h
+@@ -96,6 +96,7 @@
+      int		rd_devtype;	/* tiletype of device.		*/
+      Rect		rd_inside;	/* 1x1 rectangle inside device  */
+      Tile	       *rd_tile;	/* pointer to a tile in device	*/
++     ExtDevice	       *rd_devptr;	/* the device as extracted	*/
+ } resDevice;
+ 
+ /*
+@@ -462,6 +463,7 @@
+ #define RES_TILE_DONE	0x08 /* Indicates whether tile has been processed	*/
+ #define RES_TILE_MARK	0x10 /* A temporary marking flag 			*/
+ #define RES_TILE_PUSHED	0x20 /* Another temporary marking flag			*/
++#define RES_TILE_HEAD	0x40 /* A tile of a resistor's head (see ResMarkResistorHeads) */
+ 
+ /* Tree walking flags */
+ 
+@@ -549,6 +551,7 @@
+ extern resNode			*ResNodeAtOrigin;
+ extern resNode			*resCurrentNode;
+ extern HashTable 		ResNodeTable;
++extern HashTable 		ResHeadsTable;
+ extern HashTable 		ResExtDevTable;
+ extern ResFixPoint		*ResFixList;
+ extern int			ResTileCount;
+@@ -620,6 +623,7 @@
+ extern void ResNewTermDevice();
+ extern void ResNewSubDevice();
+ extern void ResPreProcessDevices();
++extern void ResMarkResistorHeads();
+ extern void ResFreeDevTiles();
+ extern void ResPrintDeviceList();
+ extern void ResPrintExtDev();
+diff -ruN a/resis/ResMain.c b/resis/ResMain.c
+--- a/resis/ResMain.c
++++ b/resis/ResMain.c
+@@ -1530,6 +1530,9 @@
+ 
+     ResFindNewContactTiles(ResContactList);
+ 
++    /* Resistors' models have the resistance of their heads. */
++    ResMarkResistorHeads();
++
+     HashInit(&DevNodeTable, HT_DEFAULTSIZE, HT_WORDKEYS);
+     ResPreProcessDevices(DevTiles, ResDevList, ResUse->cu_def, &DevNodeTable);
+ 
+diff -ruN a/resis/ResMakeRes.c b/resis/ResMakeRes.c
+--- a/resis/ResMakeRes.c
++++ b/resis/ResMakeRes.c
+@@ -51,6 +51,59 @@
+  *--------------------------------------------------------------------------
+  */
+ 
++/*
++ *-------------------------------------------------------------------------
++ *
++ * resMergeHead -- Makes the breakpoints of a tile of a resistor's head
++ *	one node, without resistors: the resistor's model has the
++ *	resistance of its heads (see ResMarkResistorHeads()).
++ *
++ * Results: Returns TRUE if resCurrentNode was involved in a merge.
++ *
++ * Side Effects: Merges nodes. Frees breakpoints.
++ *
++ *-------------------------------------------------------------------------
++ */
++
++static bool
++resMergeHead(tile, info, pendingList, doneList)
++    Tile 	*tile;
++    resInfo 	*info;
++    resNode	**pendingList, **doneList;
++{
++    Breakpoint	*p1, *p2;
++    resNode	*keep, *gone;
++    bool	merged = FALSE;
++
++    /* Keep the node being processed, if it is here. */
++    keep = info->breakList->br_this;
++    for (p1 = info->breakList; p1; p1 = p1->br_next)
++	if (p1->br_this == resCurrentNode)
++	    keep = resCurrentNode;
++
++    for (p1 = info->breakList; p1; p1 = p2)
++    {
++	p2 = p1->br_next;
++	gone = p1->br_this;
++	if (gone != keep)
++	{
++	    if (keep == resCurrentNode) merged = TRUE;
++	    ResMergeNodes(keep, gone, pendingList, doneList);
++
++	    /* This tile is done, so ResMergeNodes() leaves its breakpoints
++	     * alone.
++	     */
++	    for (; p2; p2 = p2->br_next)
++		if (p2->br_this == gone) p2->br_this = keep;
++	    p2 = p1->br_next;
++	}
++	freeMagic((char *)p1);
++    }
++    info->breakList = NULL;
++    keep->rn_float.rn_area += (TOP(tile) - BOTTOM(tile)) * (RIGHT(tile) - LEFT(tile));
++    return merged;
++}
++
+ bool
+ ResCalcTileResistance(tile, info, pendingList, doneList)
+     Tile 	*tile;
+@@ -68,6 +121,10 @@
+     device = FALSE;
+ 
+     if ((p1 = info->breakList) == NULL) return FALSE;
++
++    /* A resistor's model has the resistance of its heads. */
++    if (info->ri_status & RES_TILE_HEAD)
++	return resMergeHead(tile, info, pendingList, doneList);
+     for (; p1; p1 = p1->br_next)
+     {
+ 	int	x = p1->br_loc.p_x;
+@@ -866,11 +923,26 @@
+     resResistor	 *resistor;
+     resElement	 *element;
+     static int	 too_small = 1;
++    bool	 onHead;
+ 
+     minside = CIFGetContactSize(contact->cp_type, &viawidth, &spacing, &border);
+     cscale = CIFCurStyle->cs_scaleFactor;
+ 
+-    if ((ExtCurStyle->exts_viaResist[contact->cp_type] == 0) || (viawidth == 0))
++    /* A contact on a resistor's head has no resistance of its own: the
++     * resistor's model has it (see ResMarkResistorHeads()).
++     */
++    onHead = FALSE;
++    for (tilenum = 0; tilenum < contact->cp_currentcontact; tilenum++)
++    {
++	Tile *tile = contact->cp_tile[tilenum];
++
++	if ((tile != NULL) && (TiGetClient(tile) != CLIENTDEFAULT) &&
++		(((resInfo *)TiGetClientPTR(tile))->ri_status & RES_TILE_HEAD))
++	    onHead = TRUE;
++    }
++
++    if ((ExtCurStyle->exts_viaResist[contact->cp_type] == 0) || (viawidth == 0)
++		|| onHead)
+     {
+ 	int x = contact->cp_center.p_x;
+ 	int y = contact->cp_center.p_y;
+diff -ruN a/resis/ResRex.c b/resis/ResRex.c
+--- a/resis/ResRex.c
++++ b/resis/ResRex.c
+@@ -49,6 +49,11 @@
+ /* Table of nodes to include (manually specified) */
+ HashTable 	ResIncludeTable;    /* Hash table of nodes to include  */
+ 
++/* Table of resistor devices whose models have their heads' resistance
++ * (manually specified; see ResMarkResistorHeads())
++ */
++HashTable 	ResHeadsTable;
++
+ /* Table of nodes to force extraction of (manually specified) */
+ HashTable 	ResForceTable;    /* Hash table of nodes to include  */
+ 
+@@ -236,6 +241,7 @@
+ 	HashInit(&ResIgnoreTable, INITFLATSIZE, HT_STRINGKEYS);
+ 	HashInit(&ResForceTable, INITFLATSIZE, HT_STRINGKEYS);
+ 	HashInit(&ResIncludeTable, INITFLATSIZE, HT_STRINGKEYS);
++	HashInit(&ResHeadsTable, INITFLATSIZE, HT_STRINGKEYS);
+ 	init = 0;
+     }
+ 
+@@ -309,6 +315,7 @@
+ 	"force	  names	      force these nets to be extracted",
+ 	"ignore	  names	      don't extract these nets",
+ 	"include  names	      extract only these nets",
++	"modelheads devices   these resistors' models have their heads",
+ 	"box      type        extract the signal under the box on layer type",
+ 	"cell	  cellname    extract the network for the cell named cellname",
+ 	"blackbox [on/off]    treat subcircuits with ports as black boxes",
+@@ -323,7 +330,7 @@
+ 	RES_BAD=-2, RES_AMBIG, RES_ALL,
+ 	RES_THRESH, RES_MINRES, RES_MINDELAY, RES_TOL,
+ 	RES_SIMP, RES_EXTOUT, RES_LUMPED, RES_SILENT, RES_DEBUG,
+-	RES_SKIP, RES_FORCE, RES_IGNORE, RES_INCLUDE, RES_BOX,
++	RES_SKIP, RES_FORCE, RES_IGNORE, RES_INCLUDE, RES_MODELHEADS, RES_BOX,
+ 	RES_CELL, RES_BLACKBOX, RES_FASTHENRY, RES_GEOMETRY,
+ 	RES_STATS, RES_HELP, RES_RUN
+ } ResOptions;
+@@ -669,6 +676,34 @@
+ 		    TxPrintf("%s ", (char *)entry->h_key.h_name);
+ 		TxPrintf("\n");
+ 	    }
++	    return;
++
++	case RES_MODELHEADS:
++	    if (cmd->tx_argc > 2)
++	    {
++		for (i = 2; i < cmd->tx_argc; i++)
++		{
++		    if (!strcasecmp(cmd->tx_argv[i], "none"))
++		    {
++			/* Kill and reinitialize the table of devices */
++			HashKill(&ResHeadsTable);
++			HashInit(&ResHeadsTable, INITFLATSIZE, HT_STRINGKEYS);
++		    }
++		    else
++			HashFind(&ResHeadsTable, cmd->tx_argv[i]);
++		}
++	    }
++	    else
++	    {
++		HashSearch hs;
++		HashEntry *entry;
++
++		/* List all devices whose heads are left to their models */
++		HashStartSearch(&hs);
++		while((entry = HashNext(&ResHeadsTable, &hs)) != NULL)
++		    TxPrintf("%s ", (char *)entry->h_key.h_name);
++		TxPrintf("\n");
++	    }
+ 	    return;
+ 
+ 	case RES_HELP:
+diff -ruN a/resis/ResUtils.c b/resis/ResUtils.c
+--- a/resis/ResUtils.c
++++ b/resis/ResUtils.c
+@@ -502,6 +502,7 @@
+     resDev->rd_perim = 0;
+     resDev->rd_area = 0;
+     resDev->rd_status = 0;
++    resDev->rd_devptr = devptr;
+     resDev->rd_nextDev = (resDevice *)*resDevListPtr;
+     *resDevListPtr = (ClientData)resDev;
+ 
+@@ -806,6 +807,140 @@
+ }
+ 
+ /*
++ *-------------------------------------------------------------------------
++ *
++ * resHeadTile --
++ *
++ *	The type of a tile that ResMarkResistorHeads() may mark, or TT_SPACE
++ *	if it may not: split tiles, tiles without a resInfo record and
++ *	devices are left alone.
++ *
++ *-------------------------------------------------------------------------
++ */
++
++static TileType
++resHeadTile(tile)
++    Tile *tile;
++{
++    resInfo *info;
++    TileType type;
++
++    if (IsSplit(tile) || (TiGetClient(tile) == CLIENTDEFAULT))
++	return TT_SPACE;
++    info = (resInfo *)TiGetClientPTR(tile);
++    type = TiGetTypeExact(tile);
++    if ((info->ri_status & RES_TILE_DEV) ||
++	    TTMaskHasType(&ExtCurStyle->exts_deviceMask, type))
++	return TT_SPACE;
++    return type;
++}
++
++/*
++ *-------------------------------------------------------------------------
++ *
++ * resMarkHeadsFunc --
++ *
++ *	Callback for each device tile of ResMarkResistorHeads(): if "tile"
++ *	is the body of a resistor named with "extresist modelheads", mark
++ *	the tiles of its terminal types beside it as heads.
++ *
++ * Results: returns 0 to keep the search going.
++ *
++ *-------------------------------------------------------------------------
++ */
++
++static int
++resMarkHeadsFunc(tile, dinfo, clientdata)
++    Tile	*tile;
++    TileType	dinfo;		/* (unused) */
++    ClientData	clientdata;	/* (unused) */
++{
++    resInfo *info;
++    ExtDevice *devptr;
++    TileTypeBitMask sdMask;
++    Tile *tp;
++    TileType type;
++    int i;
++
++    if (IsSplit(tile) || (TiGetClient(tile) == CLIENTDEFAULT))
++	return 0;
++    info = (resInfo *)TiGetClientPTR(tile);
++    if (!(info->ri_status & RES_TILE_DEV) || (info->deviceList == NULL))
++	return 0;
++
++    /* The device as extracted, not any device of the tile's type */
++    devptr = info->deviceList->rd_devptr;
++    if ((devptr == NULL) ||
++	    ((devptr->exts_deviceClass != DEV_RES) &&
++	    (devptr->exts_deviceClass != DEV_RSUBCKT)) ||
++	    (HashLookOnly(&ResHeadsTable, devptr->exts_deviceName) == NULL))
++	return 0;
++
++    TTMaskZero(&sdMask);
++    for (i = 0; i < devptr->exts_deviceSDCount; i++)
++	TTMaskSetMask(&sdMask, &devptr->exts_deviceSDTypes[i]);
++    TTMaskClearType(&sdMask, TT_SPACE);
++
++#define RES_HEAD_START(tp) \
++    { \
++	type = resHeadTile(tp); \
++	if ((type != TT_SPACE) && TTMaskHasType(&sdMask, type)) \
++	    ((resInfo *)TiGetClientPTR(tp))->ri_status |= RES_TILE_HEAD; \
++    }
++
++    for (tp = RT(tile); RIGHT(tp) > LEFT(tile); tp = BL(tp))
++	RES_HEAD_START(tp)
++    for (tp = LB(tile); LEFT(tp) < RIGHT(tile); tp = TR(tp))
++	RES_HEAD_START(tp)
++    for (tp = TR(tile); TOP(tp) > BOTTOM(tile); tp = LB(tp))
++	RES_HEAD_START(tp)
++    for (tp = BL(tile); BOTTOM(tp) < TOP(tile); tp = RT(tp))
++	RES_HEAD_START(tp)
++
++#undef RES_HEAD_START
++    return 0;
++}
++
++/*
++ *-------------------------------------------------------------------------
++ *
++ * ResMarkResistorHeads --
++ *
++ *	Mark the heads of the resistors in ResDef, which has a net and its
++ *	devices: the tiles of a terminal type beside a resistor's body, on
++ *	the body's plane.  A head drawn as a rectangle, as in the PDKs'
++ *	resistor cells, is one such tile, contacts included once they are
++ *	dissolved.  Only resistors named with "extresist modelheads" are
++ *	marked (as extracted: several devices can share a tile type), those
++ *	whose models have the resistance of their heads, contacts and all;
++ *	ResDoContacts() then gives the contacts on a head no resistance and
++ *	ResCalcTileResistance() makes a head's tile one node.  (Other
++ *	resistors' terminal types are often wiring, such as metal for a metal
++ *	resistor, which must keep its resistance.)  The rest of the net
++ *	should reach a head through its contacts: a wire on the head's plane
++ *	that shares a tile with the head, as a wire leaving it sideways can
++ *	once ResFracture() has cut the plane into strips, counts as head.
++ *	Split tiles are left out.
++ *
++ * Results: None.
++ *
++ * Side Effects: Sets RES_TILE_HEAD in the resInfo records of head tiles.
++ *
++ *-------------------------------------------------------------------------
++ */
++
++void
++ResMarkResistorHeads()
++{
++    int pNum;
++
++    for (pNum = PL_TECHDEPBASE; pNum < DBNumPlanes; pNum++)
++	DBSrPaintArea((Tile *)NULL, ResDef->cd_planes[pNum], &TiPlaneRect,
++		&ExtCurStyle->exts_deviceMask, resMarkHeadsFunc,
++		(ClientData)NULL);
++}
++
++/*
+  *-------------------------------------------------------------------------
+  *
+  * ResRemovePlumbing-- Removes and deallocates all the resInfo fields.

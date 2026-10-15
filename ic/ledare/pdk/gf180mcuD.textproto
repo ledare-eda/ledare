@@ -47,6 +47,8 @@ resistor_classes {
   # Measured in the models: 5.32 kOhm at 5 um long, 20.7 kOhm at 20 um.
   sheet_resistance { ohms: 1029 }
   end_resistance { ohms: 170 }
+  # rt1 and rt2, the heads with their contacts.
+  heads_in_model: true
   # HRES.2. A layout widens the salicide block of resistors shorter than
   # about 1.1 um, for its minimum area (SB.13).
   min_width_nm: 1000

@@ -11,9 +11,9 @@ written as code: the chains follow from the parameters.
   meets the next at the end they share, with the output's column over the
   gap where the two legs meet and the input's and ground's on either side of
   the row. Post-layout, the ratio is 0.05 % higher than in the schematic on
-  both PDKs, and the total resistance 2 % (SKY130) and 0.4 % (GF180MCU)
-  higher, from the contacts in the resistors' heads, which extraction adds
-  to the models' end resistance.
+  both PDKs, and the total resistance 0.3 % (SKY130) and 0.15 % (GF180MCU)
+  higher, from the wiring between the pins and the resistors' heads (the
+  heads themselves are in the models' end resistance).
 * `voltage_divider_spec.py`: the ratio is within 0.1 % over corners and
   temperatures; the total resistance is within 10 % of the estimate from the
   PDK's sheet and end resistance.

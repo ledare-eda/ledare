@@ -613,9 +613,10 @@ def extract_parasitics(
     resistance becomes a network of resistors, whose nodes are named after
     the net (e.g. `outp.n3`), with the net's capacitance to substrate spread
     over them; if the network replaces the net's node, its coupling
-    capacitances are on the network's largest node. (Magic is patched for
-    this; see tools/magic.) Devices get their source and drain geometry (ad,
-    as, pd, ps).
+    capacitances are on the network's largest node. The heads of resistors
+    whose models have their resistance (`heads_in_model`) are one node with
+    no resistance. (Magic is patched for these; see tools/magic.)
+    Devices get their source and drain geometry (ad, as, pd, ps).
 
     Nets have the names of the layout's labels (see `gds.py`), which
     are the schematic's, with the path of their instances inside blocks
@@ -632,6 +633,11 @@ def extract_parasitics(
     """
     gds_hash = gds_sha256(gds)
     netlist = workdir / "extracted.spice"
+    heads = "".join(
+        f"extresist modelheads {_tcl_string(c.cell)}\n"
+        for c in pdk.descriptor.resistor_classes
+        if c.heads_in_model
+    )
     script = (
         _load_top_cell(_flat(gds, workdir, nets=False))
         + f"""
@@ -649,7 +655,9 @@ extresist mindelay 0
 # doing so can merge a port's node into another, which then has the other's
 # name, leaving the port unconnected. 1 milliohm keeps them.
 extresist minres 1
-extract all
+# The resistors whose models have their heads' resistance, contacts and all,
+# which their nets' networks then leave out (Magic is patched for this).
+{heads}extract all
 ext2spice extresist on
 ext2spice format ngspice
 # Physical units: Magic would otherwise write GF180MCU sizes in its internal

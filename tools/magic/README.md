@@ -122,6 +122,26 @@ the same resistors between its terminals, so no test can tell the two
 apart; `//ic/ledare/layout:check_test_*` checks that a net between narrow
 transistors is a node of a network.
 
+[`extresist_resistor_heads.patch`](extresist_resistor_heads.patch) leaves a
+resistor's heads to its model, when the model has their resistance, contacts
+and all. `extresist` started a resistor's end of its net at the edge of the
+body, so the net's network had the head too: 50.7 ohms per end of contacts
+on SKY130 (90.2 of contacts and poly for a turned resistor), and 7.1 of
+contacts and poly on GF180MCU (see "Extraction leaves
+resistors' heads to their models" in
+[decisions.md](../../ic/ledare/docs/decisions.md)). With the patch,
+`extresist modelheads <device> ...` names such resistors (Ledare names the
+cells of the descriptor's classes with `heads_in_model`), and the tiles of a
+terminal type beside the body of a device extracted as one of them are
+marked as heads before a net's network is made: contacts on a head get no
+resistance, as contacts without one in the tech file do, and a head's tile
+is one node, which gets its area. Other resistors, such as metal resistors,
+whose terminals are wiring, are unchanged, and so are nets without the named
+ones. `//ic/ledare/layout:passives_check_test_*` checks that a resistor's
+ends have only the wiring above the contacts between the pins and the
+resistor, upright and turned, and the heads' resistance when the class's
+model has no heads or another device is named.
+
 ## Runtime files
 
 Magic finds its Tcl scripts in `$CAD_ROOT/magic/tcl` and its runtime files in

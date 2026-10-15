@@ -509,6 +509,7 @@ py_test(
             "//ic/ledare:units_py_pb2",
             "//ic/ledare/pdk",
             "//ic/ledare/pdk:" + pdk,
+            "//ic/ledare/pdk:pdk_py_pb2",
             "//ic/ledare/schematic",
             "//ic/ledare/sim:netlister",
             "@rules_python//python/runfiles",

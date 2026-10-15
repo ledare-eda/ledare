@@ -83,6 +83,11 @@ message ResistorClass {
   // models are the reference.
   Resistance sheet_resistance = 4;
   Resistance end_resistance = 9;
+  // Whether the model has the resistance of the resistor's heads, the
+  // conductor at each end of the body with its contacts, which extraction
+  // then leaves out of the nets' resistor networks (see
+  // ic/ledare/layout/eda.py).
+  bool heads_in_model = 10;
   int64 min_width_nm = 5;
   int64 min_length_nm = 6;
   // If nonzero, the only allowed width.
