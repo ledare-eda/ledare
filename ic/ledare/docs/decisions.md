@@ -43,6 +43,50 @@ on the drawing, so it is cached per drawing.
 retone's C++ (depends on retone's `common/` and Abseil); a PyO3 extension (more
 build complexity, and ty would need hand-written stubs).
 
+**The layout engine stays in Python until its model holds; then its
+geometric core moves to Rust, whole.** The rows engine's concepts still
+change: twins, lost nets' tracks and their tiers, the four-track crossing
+and one pin per crossing net all came in the last weeks (!21, !25, !27,
+!29, !32), and a split into a generator, a plan format and a library that
+draws any plan is proposed (see [rows_scaffolding.md](rows_scaffolding.md)).
+Ported now, it would be ported twice; in Python, a block's author can read
+and step through the code that draws the block; and speed is no reason
+yet, as a block's layout generator takes 2 to 21 ms and a random picture
+of two to four rows 4 to 6 ms. The geometric core (`tech`, `geometry`,
+`primitives`, `mos`, the rows engine, `connectivity`, and `cell`'s `Shape`
+and `Pin`, which they return) moves to Rust behind PyO3 when one of these
+holds: the plan model has held through three or four new blocks without
+its concepts changing; enumerating and scoring plans starts, where
+thousands of plans per picture at 5 to 20 ms each take minutes; or the
+engine's bugs keep being of the kind types catch. The port is mechanical,
+module by module, gated by the golden hashes of every block, test picture
+and random picture, with the Python engine as the reference until the two
+agree everywhere. From then, Rust owns everything that computes geometry,
+and Python everything that runs block code or external tools. So the rest
+of the geometry follows the core, by the same rule, calling it through the
+extension until it does: `passives` (resistors and capacitors) and
+`Layout`'s wiring and spacing (`connect`'s via stacks, `side_by_side`, the
+clearances). `Layout` itself, which block code calls, and the code that
+writes GDS and runs the checks' tools stay in Python. So that the port
+stays mechanical, the engine's stages stay functions of plain data, the
+plan's proto holds nothing that only Python has, and the rows' validator
+returns plain data (a path into the plan, what is wrong and what would be
+valid), which Python renders with the statement and where it was written.
+Unlike the schematic parser, which runs once per drawing and is cached by
+it, the core is called in-process from block code, so it must be an
+extension, and its stubs for ty are part of the port's cost: they cover
+the types that Python code and block code use (`Rect`, `Transform`,
+`Tech`, `Shape` and `Pin`, about 40 methods today) and the entry points
+that `Layout` calls. *Rejected:* Rust for the rows engine alone (it draws
+every row with `tech`, `geometry`, `primitives` and `mos`, which would
+then exist in both languages, kept in step); a subprocess per call, as the
+parser is (layout generators call the core many times per block, each
+time with the PDK's rules and the shapes drawn so far); staying in Python
+for good (enumeration and a solver need the speed, and Rust's types show
+what Python's don't: a stage that changes data that other stages read
+must take it as `&mut`, where `routing.routed` sets `MosRow.up` on the
+rows it is given without its signature saying so).
+
 ## Schematics and circuits
 
 **ASCII drawings for hand-designed cells, code for generated structure.** Both
