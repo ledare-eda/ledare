@@ -12,6 +12,8 @@ preamp, which has gf180mcuD only).
 | [rc_lowpass](rc_lowpass) | PDK resistors and capacitors, and their layout; AC analysis |
 | [voltage_divider](voltage_divider) | A generator written as code instead of a drawing; matched resistors in a row |
 | [ota](ota) | A five-transistor OTA: AC gain, unity-gain frequency and phase margin; offset over Monte Carlo; a mirror-symmetric layout of a circuit that isn't symmetric, with matched pairs |
+| [ota_fast](ota#ota_fast) | The OTA sized for bandwidth into 100 fF from the same current: a variant declared in the base block's package, with its own spec and parameters, and the base's schematic, bench and layout |
+| [ota_low_offset](ota#ota_low_offset) | The OTA sized for a low offset from mismatch, as a reference buffer: 100 Monte Carlo samples, a limit on the systematic offset's drift over the supply, corners and temperatures; the input pair and the load as cross-coupled quads |
 | [strongarm](strongarm) | A clocked comparator: transient sequences, offset over Monte Carlo; a symmetric layout with symmetric pairs; sizes found by sweeps through layout, and what the layout's wiring costs |
 | [buffer](buffer) | A block built from other blocks: two inverters, with the inverter block's parameters, schematic and layout |
 | [cdac](cdac) | A SAR ADC's binary-weighted capacitor array: ports that follow from parameters; DNL and INL from AC weights, with Monte Carlo; a common-centroid layout of unit capacitors |

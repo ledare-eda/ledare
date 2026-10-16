@@ -75,6 +75,35 @@ an optimizer sees every size. *Rejected:* pointing at the inner block's own
 parameter files (file I/O in block code, and the inner block could only be
 used at its own sizes).
 
+**A block sized for another target is another block, declared in the
+first one's package.** A spec has one set of limits per PDK and a block
+one parameter file per PDK, so the same circuit sized for another target
+(the OTA for bandwidth, `ota_fast`, or for a low offset, `ota_low_offset`)
+is a `ledare_block` of its own: its own spec, parameter files and, if its
+picture differs, layout generator in its `srcs`, and the first block's
+library in its `deps` for the schematic and the bench. Declarations in
+one package can use each other's targets. Each file is in one block's
+`srcs`, so that it has one owner and one purity test; Bazel would accept
+a file in two (the macro's `exports_files` of it twice), so that is a
+convention, not a check. `ledare_block` needs no change: the generator
+and the layout generator are named by module, which the library provides.
+Only its docstring changed, which said that `srcs` held the generator,
+the bench and the spec, and that the layout generator's file must be in
+it: they may be in another block's library in `deps`, as `ota_fast` uses
+the base OTA's schematic, bench and layout generator, whose purity test
+checks them. `ledare_block` names a block's golden test and file after
+the block (`ota_fast_layout_golden.textproto`), so each variant pins what
+its layout generator draws from its own sizes, also a generator that
+another block's library provides.
+The schematic's matched pairs come with it, so every variant's picture
+must mirror them, whether its target needs matching or not.
+*Rejected:* a package per variant (it would work alike, through the
+library, but the variants' specs, parameters and READMEs would be apart
+from the circuit they size, and their results apart from the base's they
+are compared with); variants as parameter files under one block (one
+spec, one set of limits); a copy of the schematic per variant (two
+drawings to keep alike).
+
 **Fully elaborated circuits.** No parameters or expressions in the circuit;
 generators do the computation. This keeps hashing exact, netlisting trivial and
 LVS straightforward. Sweeps and Monte Carlo belong to simulation requests.
