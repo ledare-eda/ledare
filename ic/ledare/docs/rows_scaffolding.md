@@ -1,17 +1,15 @@
 # Proposal: a plan format for the rows engine, with three producers and one compiler
 
-Status: steps 1a, the plan format (!37), and 1b, the split (!41), are
-merged; step 1c, which makes plans usable by blocks, is in review (!44,
-branch `t3code/rows-plans`), with what it changed of this design in
-[Step 1c as built](#step-1c-as-built). It follows decisions agreed on
-2026-10-15, and the answers to four of its open questions agreed for step
-1 (see
-[Open questions](#open-questions)). When a step below is merged, its
-decision goes into [decisions.md](decisions.md) and this file is updated.
-The code it describes as today's is `main` before step 1a, with MR !32
-(`t3code/rows-tier-rank`, which changes how `channels.assign_tracks`
-ranks tiered tracks) and the golden hashes (!35, `t3code/layout-golden`)
-merged, on which the work is based.
+Status: step 1 is merged: 1a, the plan format (!37); 1b, the split (!41);
+and 1c, which makes plans usable by blocks (!44), with what it changed of
+this design in [Step 1c as built](#step-1c-as-built). It follows decisions
+agreed on 2026-10-15, and the answers to four of its open questions agreed
+for step 1 (see [Open questions](#open-questions)). When a step below is
+merged, its decision goes into [decisions.md](decisions.md) and this file
+is updated. The code it describes as today's is `main` before step 1a,
+with MR !32 (`t3code/rows-tier-rank`, which changes how
+`channels.assign_tracks` ranks tiered tracks) and the golden hashes (!35,
+`t3code/layout-golden`) merged, on which the work is based.
 
 ## Summary
 
@@ -1551,7 +1549,7 @@ Each MR records its decision in decisions.md.
 | (merged, !35) | `t3code/layout-golden`: golden hashes | no |
 | 1a (merged, !37) | `plan.proto`, `plan.py`: types, conversion (with `style_from_proto` and `pins_from_proto`), `describe` (the emitter), edits; `RowsError` moved there, `Problem`, `PlanError`; `plan_test`. Nothing uses them | no |
 | 1b (merged, !41) | the split: `generating.py`; `planning`, `routing`, `channels`, `crossing`, `wiring` and `drawing` on the plan, their stages on plain data; `channels.Channel` renamed `PackedChannel`; `validating.py` with the checks that the generator raises on a picture (bulks and taps, ports, the cycles message), with today's text; `draw(plan) -> DrawnRows`; `Layout.rows(picture)` returns `DrawnRows`, which `layout.py` re-exports, and `_vias` and `layout_test`'s bbox test read `.bbox`; `testing.py` on the stages; `assign_tracks` replaced by `order_tracks` and `pack_tracks` | no (the golden gate) |
-| 1c (in review, !44) | `validate`, every rule as `Problem`s; `Layout.plan_rows`, `Layout.rows(plan)`, with the plan's pair check; `layout.py` re-exports the plan's types and helpers for block code; layout.md's section on plans, with the library's rules as the contract; `validating_test`, `plans_test` (see [Step 1c as built](#step-1c-as-built)) | no (the golden gate) |
+| 1c (merged, !44) | `validate`, every rule as `Problem`s; `Layout.plan_rows`, `Layout.rows(plan)`, with the plan's pair check; `layout.py` re-exports the plan's types and helpers for block code; layout.md's section on plans, with the library's rules as the contract; `validating_test`, `plans_test` (see [Step 1c as built](#step-1c-as-built)) | no (the golden gate) |
 | 2 | `Style.TWO_TRACKS`, unused; `rows_check_test` cases | no |
 | 3 | `Pins.BOTH`, unused; `rows_check_test` cases | no |
 | 4 | the StrongARM chooses its outputs' crossing style in its parameters (`outputs_crossing`), and a sweep compares `FOUR_TRACKS` with `TWO_TRACKS`; one layout per module checked per hierarchy, not per process; decisions.md records what it measured, the layout-only parameter, and how a block adopts an asymmetry on purpose | the StrongARM, if it adopts `TWO_TRACKS` |
