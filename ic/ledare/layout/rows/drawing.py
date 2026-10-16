@@ -1,5 +1,5 @@
 """Lays a picture out (`draw`): the stages in order (see the package's
-docstring), the checks between them, the ports' pins, and the plan
+docstring), the checks between them, the ports' pins, and the rows
 described for people (`Rows.description`).
 
 Each row is drawn in its own coordinates first, and tap rows 1 um wide,
@@ -33,7 +33,8 @@ from ic.ledare.layout.rows.building import build_mos, shifted
 from ic.ledare.layout.rows.channels import Channel
 from ic.ledare.layout.rows.dimensions import Dimensions, dimensions
 from ic.ledare.layout.rows.mirroring import Seg, label, mirror_map
-from ic.ledare.layout.rows.picture import RowsError, parse
+from ic.ledare.layout.rows.picture import parse
+from ic.ledare.layout.rows.plan import RowsError
 from ic.ledare.layout.rows.planning import (
     MosRow,
     Row,
@@ -271,9 +272,9 @@ def _describe(
     lost: Collection[str],
     twins: Mapping[str, str],
 ) -> str:
-    """The plan, for people: rows from the top, with the nets of the tracks
-    between them from the top, the columns, and the nets without an image,
-    with the twins among them."""
+    """The rows' description, for people: rows from the top, with the nets
+    of the tracks between them from the top, the columns, and the nets
+    without an image, with the twins among them."""
     lines: list[str] = []
 
     def tracks(c: int) -> None:

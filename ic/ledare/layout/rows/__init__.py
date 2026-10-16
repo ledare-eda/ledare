@@ -95,22 +95,36 @@ which pass plain data on to the next:
 
 `drawing` runs the stages, checks the taps (`taps`) before routing and
 once the rows are placed, puts the ports' pins on their columns, describes
-the plan, and gives it all as `Rows`. `dimensions` has the routing's
+the rows as drawn, and gives it all as `Rows`. `dimensions` has the routing's
 dimensions (`Dimensions`), from the PDK's rules, which most stages use.
 No module imports one of a later stage (`channels` and `crossing` are
 `routing`'s; `dimensions` and `taps` belong to no stage).
+
+The module `plan` is the format of a plan (`RowsPlan`: plan.proto, and
+its Python types): the decisions that the stages make beyond their rules
+(how each row is turned, the twins, the crossings, the order in which
+columns are placed, each channel's track order) as data, which the stages
+don't take yet. It has the package's errors, `RowsError` among them (once
+`picture`'s), so that the format imports no other module of the package,
+not even `picture`, the input of the generator that is to make plans;
+every module may import it. The description that `drawing` makes for
+people (`Rows.description`, which `Layout.describe()` shows, and which
+the docs outside this package call the rows' plan) isn't a plan: it lists
+the rows as drawn, each channel's tracks index by index from the top.
 
 Throughout, lengths are integer nm, on the PDK's grid, and the axis of a
 symmetric layout is x = 0. Rows are numbered from the bottom up, the
 reverse of the picture's order; channel i is below row i, so that channel
 0 is below the bottom row, and channel len(rows) is above the top row,
-where nets cross the axis. Each module's docstring says what it relies on
-and what it guarantees.
+where nets cross the axis. (A plan lists rows and channels from the top,
+as a picture does.) Each module's docstring says what it relies on and
+what it guarantees.
 """
 
 from __future__ import annotations
 
 from ic.ledare.layout.rows.drawing import Rows, draw
-from ic.ledare.layout.rows.picture import Line, RowsError, images, parse
+from ic.ledare.layout.rows.picture import Line, images, parse
+from ic.ledare.layout.rows.plan import RowsError
 
 __all__ = ["Line", "Rows", "RowsError", "draw", "images", "parse"]

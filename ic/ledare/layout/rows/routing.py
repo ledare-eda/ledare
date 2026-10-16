@@ -80,7 +80,7 @@ from ic.ledare.layout.rows.mirroring import (
     seg,
     split_nets,
 )
-from ic.ledare.layout.rows.picture import RowsError
+from ic.ledare.layout.rows.plan import RowsError
 from ic.ledare.layout.rows.planning import MosRow, Row, TapRow
 from ic.ledare.layout.tech import Tech
 

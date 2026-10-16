@@ -21,7 +21,8 @@ from ic.ledare.layout.cell import Shape
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.rows import building, mirroring, planning
 from ic.ledare.layout.rows.dimensions import dimensions
-from ic.ledare.layout.rows.picture import RowsError, parse
+from ic.ledare.layout.rows.picture import parse
+from ic.ledare.layout.rows.plan import RowsError
 from ic.ledare.layout.rows.routing import Routes, routed
 from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import pdk as pdk_lib

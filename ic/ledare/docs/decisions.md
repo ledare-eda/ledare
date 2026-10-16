@@ -1452,6 +1452,248 @@ test can't write into the source tree); a merge driver for golden files
 (each clone would have to set it up, and what it merged would still have
 to be checked against what the merged code draws).
 
+**The rows' decisions are a plan, stored as a proto.** The rows engine
+makes every decision beyond its rules in private: which way each row is
+turned, which nets without an image are twins, which pair of crossing nets
+crosses lower and which net of a pair rises, the order in which columns
+are placed, and each channel's track order. Each time a block needed one
+of them otherwise (twins for the OTA, the four-track crossing for the
+StrongARM, one pin per crossing net for the preamplifier), it took a
+change to the engine that every other block then had to keep passing. So
+the decisions become data, a plan (`RowsPlan`, in `rows/plan.py`, stored
+as `rows/plan.proto`), which the engine is to be split around: a
+generator, today's heuristics, that makes a plan from a picture; a block's
+layout generator, which may edit a generated plan or write its own; and a
+library that draws any plan that validates, by rules that change only for
+DRC, a new PDK or a bug. The format comes first, and nothing uses it yet.
+A plan states relations, not positions: each row of transistors, its
+devices from left to right and which way it is turned (`sd`); the twins,
+any two nets without an image; the crossings from the lowest up, each
+with its rising net, its style and its pins; the segments whose columns
+are placed, in placing order; and each channel's tracks from the bottom
+up, cut into bands whose tracks don't share indices with other bands'.
+Probes ran the engine over six layout generators (the OTA's, the
+StrongARM's as it was before its PMOS shared one row, the
+preamplifier's, the current mirror's and the inverter's, and a scratch
+prototype of a SKY130 resistor-load preamplifier, which isn't in the
+repository) at their parameters and at sweep-style changes of sizes, on
+both PDKs where they lay out. The turning, the twins, the
+crossings and the columns' placing order were the same at every size in
+75 of the 76 size variants (the 76th, the prototype with a replica, has
+`M6` and `M7` in its bottom row and is turned another way), and on both
+PDKs in 38 of 38 comparisons, where the columns' order from left to right
+changed with sizes in 29 of the 76, their x in column pitches in 38 and
+the flips in 27; so fingers per place, flips, the columns' x and track
+indices are the library's. Track orders hold less well, as they follow
+the straps, which move with sizes: each channel's order, in bands, was the
+same at every size in 66 of the 76 and on both PDKs in 36 of the 38, and
+the base's orders, applied at the other sizes, were valid in 451 of 459
+channels and drew what the engine draws in 449. An order that holds at
+every size often exists where the engine's, chosen at one size, doesn't
+(in the StrongARM's channel below `M9 | M10`, the engine puts `vdd`'s
+track below `M1.d`'s, which two of the sizes forbid, and the other order
+is valid at all 12 sizes on both PDKs), so a plan written by hand has to
+choose its orders to hold. An order in bands, each track packed on the
+lowest index above the bands below and above the earlier tracks it
+overlaps or whose straps meet its own, gave the engine's tracks in all
+10,562 channels probed; without bands, 65 of the 9,734 channels of
+pictures broke the rule that tracks of different tiers never share an
+index.
+*Rejected:* a plan without a proto (a solver's plans are to be stored,
+and a sweep's report should say what was drawn); a checked-in textproto
+per block as the way blocks write plans (what varies with parameters
+needs code, and block code can't read files); overrides that the engine
+re-solves around, engine versions per block, and hints on `rows()` (each
+means something only relative to the engine's other choices, which then
+can't change); track orders without bands (they miss tiers), with literal
+indices (they change with the extents at every size), or with a tier on
+each track (numbers that suggest an order the straps can overrule);
+columns by their order from left to right or their x in pitches, and
+flips (they change with sizes).
+
+**A plan numbers its rows and channels from the top.** A plan lists rows
+and channels from the top, as a picture lists rows, and its messages name
+a channel by that index and its rows (`channels[3] (below "M1 | M2")`).
+The engine numbers them from the bottom, and its numbering and messages
+stay as they are while the golden hashes pin them, so until a later MR
+turns them, an author who writes `channels[N]` from the engine's message
+`channel N: ...` edits another channel.
+*Rejected:* rows and channels numbered from the bottom, as the engine
+numbers them (the plan's indices would match the engine's messages, but
+not the order in which a picture and the plan's listing give the rows).
+
+**A plan's Python types are frozen dataclasses beside its proto, kept in
+step by tests.** The statements are frozen dataclasses (`Taps`,
+`Transistors`, `Twins`, `Crossing`, `Channel` and `RowsPlan`) and a
+`NamedTuple`, `Seg`, with `Literal` choices, as `cell.py`'s `Shape` and
+`Pin` are beside cell.proto, rather than the generated messages: the
+engine keys dicts and sets by segment, and a plan is shared by the
+generator's result, an edited copy and what was drawn, which needs values
+that hash and don't change, where messages are mutable and unhashable;
+`Taps | Transistors` narrows with `isinstance`, where both fields of a
+`oneof` read, with defaults; a mirrored row is `right` set, not a repeated
+field that happens not to be empty; `Transistors(("M1",), ("M2",),
+sd="up")` is less than half as long as its message; and where a statement
+was written, its `source`, stays out of equality and out of the proto. The
+cost is two definitions to keep in step: `to_proto` and `from_proto`
+convert all but sources without loss, and `plan_test` checks that its
+plans set every field and enum value of the proto and every field and
+`Literal` value of the Python types, and survive the round trip, so that a
+field or value added to only one of them fails. The round trip passes a
+change of meaning that `to_proto` and `from_proto` make alike, such as a
+row's halves swapped in both, so `plan_test` also pins each test plan's
+message as text, checked by hand against plan.proto. Text names fields and
+enum values, and the binary form names them by number, so `plan_test`
+pins every field's and value's number too: swapping `SD_UP`'s and
+`SD_DOWN`'s would turn every row of every binary plan the other way, and
+pass the rest. It pins what plan.proto reserves too, none yet: a removed
+field's or value's name and number, reserved so that protoc refuses a
+later field or value that takes them, which would read old plans' values
+as its own. Removing one fails the pinned numbers, with a message that
+says to reserve it. Choices that a producer might make otherwise (`sd`,
+`style`, `pins`) are required keywords, and the proto's enums have invalid
+zero values, so that a plan states each choice, and draws the same if a
+default changes. For the same reason, `from_proto` refuses what it can't
+read whole: an enum value that plan.py doesn't know, which a proto3
+message keeps as a number, as proto3 enums are open, and a field that
+plan.proto doesn't have, which a binary message keeps as an unknown field
+(text refuses it when parsed). A plan read without either would draw
+something its writer didn't plan. `to_proto` refuses a mirrored row with
+an empty right side, which the message can't hold, and a choice outside
+its `Literal`, which only code that ty doesn't check can make.
+*Rejected:* the generated messages as the working types (above); defaults
+for `sd`, `style` and `pins` (a plan written in code would leave the
+choice to the default, which a later change could move); the round trip
+as the only check of the stored form (above); a hex dump of one plan's
+binary form as the check of the numbers (it covers only the fields that
+plan sets, and a failure names no field); reading an unknown enum value
+as unspecified, or dropping unknown fields, as proto3 readers do (the
+plan would draw without a choice that it states).
+
+**Plans are written in code with strings of labels, and blocks choose
+with the plan's own enums.** Wherever an edit or a helper takes several
+segments, a string is labels separated by spaces (`segs("inn out(L)")`),
+a label being a net's name with its part in parentheses unless it is the
+whole net, and a sequence is of `Seg`s: `with_columns` takes `str |
+Sequence[Seg]`. A `Seg` is a tuple of two strings, so a `Sequence[Seg |
+str]` would accept a bare `Seg("outn", "L")` and read it as the labels
+`outn` and `L`; `Sequence[Seg]` doesn't. A channel's bands are in one
+string, separated by "/": `tracks("tail out x / vdd")`, `with_tracks(2,
+"tail out x / vdd")`. The schematics' net names have no "/" (letters and
+digits, and `MP.d` for an unlabelled net), as labels rely on their having
+no spaces or parentheses. With a band per argument, `tracks("tail", "out",
+"x")` would type-check as three bands of one track each, which validates
+wherever the split keeps images and twins together, and draws a taller
+channel without a message. A label that names no segment is a
+`PlanError`, from `segs`, `tracks`, `Seg.parse` and the edits that read
+labels, and so is an empty band in a string of bands (`"a /"`), which is
+surely a slip; a `Channel` with an empty band can still be made directly,
+and validation decides about it. A block that offers one of the plan's
+choices as a parameter, such as how its outputs cross, declares it with
+the plan's enum (`ledare.RowsPlan.Crossing.Style`, from plan.proto), so
+that a sweep names the choice as a stored plan does; `style_from_proto`
+and `pins_from_proto` give the plan's choice for the parameter's value,
+an int at run time, and refuse the unspecified value and one that plan.py
+doesn't know. So a block neither hard-codes enum numbers nor keeps a
+table of them.
+*Rejected:* a band per argument of `tracks` (above); `Sequence[Seg | str]`
+for several segments (above); a block's own enum of the plan's choices,
+or ints read through a table in its code (another list of the choices to
+keep in step with plan.proto, under other names in its sweeps).
+
+**A statement's source is the line of code that made it, found on the
+stack.** Each statement (a row, a pair of twins, a crossing, a channel,
+and the plan itself) has a `source`: the file and line of the call that
+made it ("ota_layout.py:31"), from the first frame whose module isn't in
+the rows package, so that a helper such as `tracks` names its caller's
+line. Finding it costs about 0.9 µs of the 1.3 µs that making a row takes
+(Python 3.12). The generator is to give rows their picture lines, and
+`from_proto` gives no statement one. A source stays out of equality and
+out of the proto. An edit puts its line on the statements it changes and
+on the plan it returns, so that a problem of the plan as a whole (a
+channel too few, a crossing missing) names where the plan was last
+edited. `source` is keyword-only, declared once on a private base class
+(`_Statement`) whose `__post_init__` sets it, so that an argument too many
+isn't taken for a source: `Twins("a", "b", "c")` is a `TypeError`, not
+twins written at "c". A `Seg` is a tuple, with no room for a field outside
+equality, so messages name a column by its index and segment (`columns[4]
+t`).
+*Rejected:* statements named only by their content, without a source
+line (the line is cheap and says where to change the plan); `source` as
+each statement's last positional field (an argument too many would be
+taken for it); sources in the proto (a stored plan would change whenever
+the code that made it moved, and the generator's rows have their
+picture's lines whichever language made the plan).
+
+**Edits check at once what they can without the schematic.** The edits
+(`with_row`, `with_twins`, `crossing`, `crossings_from_bottom`,
+`with_columns`, `with_tracks`) return a new plan with their line on what
+they change and on the plan, and re-solve nothing. They fail at once,
+naming their line and call, for what is wrong whatever the schematic:
+what the plan doesn't have (a row or channel past the last, a tap row to
+turn, a net that crosses nothing), a net in two crossings, which names no
+one pair, a crossing named twice or left out of a new order, a segment
+listed twice, and a pair of twins that isn't two names, pairs a net with
+itself or shares a net with another pair; and they fail, as `segs` and
+`tracks` do, for a label that names no segment and for an empty band in a
+string of bands. Such a slip is found where it is made, and the error
+names the call that made it; validation, when the plan is drawn, would
+name the statement instead, and a column, which has no source, only by
+its index. The rest needs the schematic, which the plan doesn't hold, and
+is validation's, as is anything about a plan made directly: `segs`,
+`tracks` and `Seg.parse` check only that their labels read, and the
+statements' constructors check nothing, so `tracks("a a")` and
+`Seg("a b")` are left to validation, as they are in a stored plan. A
+statement changed with `dataclasses.replace` rather than an edit is
+checked only by validation, and keeps the source of the one it was made
+from.
+*Rejected:* leaving to validation what an edit can check without the
+schematic (above); checking duplicates in `segs` and `tracks` too (`segs`
+doesn't know what its segments are for, and a plan made directly is
+validated whole, as a stored one is).
+
+**`describe` lists a plan as the code that makes it.** `describe` gives
+the plan as code, a statement per line, and `plan_test` evaluates each
+test plan's listing back to the plan, so that a plan written by hand can
+start from a generated one's. Where a label can't name a segment
+(`Seg("a b")`) or a band is empty, the listing has the `Seg(...)` or
+`Channel(...)` that makes it, and the rows' names in its comments are
+string literals, so that this holds whatever the names. It isn't the
+description that `Layout.describe()` shows: that lists the rows as drawn,
+each channel's tracks index by index, and stays as it is while the golden
+hashes pin it. Here and in the rows package, a plan is a `RowsPlan`, what
+`Layout.describe()` shows is the rows' description, and the rows that the
+stage `planning` gives (`planning.plan`) are planned rows, not a plan.
+layout.md, writing_a_block.md and CLAUDE.md still call the description
+the rows' plan, as it was the only plan there was; they are to be brought
+in line when step 1c makes plans usable by blocks, whose authors then meet
+both.
+*Rejected:* `describe` as a listing for messages only (an emitter costs
+one test, and a plan written by hand can start from it); another name for
+the format, so that the description could keep "plan" (the proto's
+message is `RowsPlan`, and the design's three producers each make a
+plan); renaming the description in those docs now (until 1c, their
+readers meet only the description).
+
+**Validation's problems are plain data, which `PlanError` renders.** The
+validator will return `Problem`s, a statement's path, what is wrong and
+what would be valid, plain data that a validator in another language could
+return too. `PlanError.invalid` renders each on a line, as "{source}:
+{statement}: {wrong}; {valid}", without the source if the statement has
+none and without "; {valid}" if `valid` is empty, then an empty line, a
+line `Plan:` and the plan's listing. A path names a statement (`rows[2]`,
+or "" for the plan); one that names none, such as a path into a statement
+(`rows[2].sd`), is printed as it is, without a source, so a problem of part
+of a statement has the statement's path and says in `wrong` which part is
+wrong. `RowsError` moved from `picture` to `plan`, so that the format,
+whose `PlanError` is a `RowsError`, imports no other module of the
+package: `picture` is to be the generator's input, which a stored plan
+doesn't depend on.
+*Rejected:* validators that format their own messages (each, in whatever
+language, would need the statements' sources and the plan's listing);
+keeping `RowsError` in `picture`, with `plan` importing it (the format
+would import the generator's input).
+
 **A layout is a cell per module: flat, except for the blocks it
 instantiates.** A layout is one cell named after its schematic module,
 `inverter_<hash>`, which is also the name of the LVS reference subcircuit, so

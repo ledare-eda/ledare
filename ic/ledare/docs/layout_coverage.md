@@ -53,9 +53,9 @@ already does it doesn't matter.
 (`ic/ledare/docs/rows_scaffolding.md` on branch
 `t3code/rows-scaffolding-proposal`): the rows engine's decisions as data,
 `RowsPlan`, which a block's layout generator can edit before the rows are
-drawn. Its types are in review in !37, and blocks can use plans from the
-proposal's step 1c. A plan field named below is what will be possible, not
-what is.
+drawn. Its types are in `ic/ledare/layout/rows/plan.py` (!37), and blocks
+can use plans from the proposal's step 1c. A plan field named below is
+what will be possible, not what is.
 
 **Checks:**
 

@@ -1,0 +1,974 @@
+"""Plans of transistors in rows (plan.proto): every decision that the rows'
+layout depends on beyond the rows library's rules, as data; and the rows'
+errors.
+
+A plan (`RowsPlan`) states relations, not positions: which way each row is
+turned (`Transistors.sd`), which nets without an image are twins
+(`Twins`), which pair of nets that cross the axis crosses lower and which
+net of a pair rises (`Crossing`), the order in which the columns are
+placed (`columns`), and each channel's tracks from the bottom up, in bands
+(`Channel`). The library computes the rest from the schematic and the
+PDK's rules: the fingers of each place, the flips, the columns' x, the
+tracks' indices and every shape. Rows and channels are listed from the top
+down, as a picture lists rows: channel k is above row k, and the last is
+below the bottom row.
+
+The statements are frozen dataclasses, and their choices `Literal`s. A
+choice that a producer might make otherwise is a required keyword (`sd`,
+`style`, `pins`), so that a plan written in code states it, as a stored
+plan does. `to_proto` and `from_proto` convert a plan to the message and
+back without loss, but for where its statements were written; and
+`from_proto` refuses a message that states what this module doesn't know
+(an unknown enum value or field), rather than drop it.
+
+Each statement (a row, a pair of twins, a crossing, a channel, and the plan
+itself) has a `source`, which doesn't take part in equality and isn't
+stored: where it was written, for messages. A statement made outside this
+package gets the file and line of the call that made it
+(`"ota_layout.py:31"`), from the stack: the first caller whose module isn't
+in the package, so that a helper such as `tracks` names its own caller's
+line. Code in the package, such as the generator that is to come, states
+each statement's source (a picture's line, or None), and `from_proto`
+gives none. A segment (`Seg`) is a tuple and has none, so messages name a
+column by its index.
+
+The edits (`with_row`, `with_twins`, `crossing`, `crossings_from_bottom`,
+`with_columns`, `with_tracks`) return a new plan, with the edit's line on
+what they change and on the plan. An edit raises a `PlanError` at once
+for what is wrong whatever the schematic, which the plan doesn't hold:
+something the plan doesn't have (a row or channel past the last, a tap
+row to turn, a net that crosses nothing), a net in two crossings, which
+names no one pair, a crossing named twice or left out of a new order, a
+segment listed twice, and a pair of twins that isn't two names, pairs a
+net with itself or shares a name with another pair. Whether the result
+is a valid plan, validation decides. Wherever an edit or a helper takes
+several segments, a string is labels separated by spaces
+(`segs("inn out(L)")`), and a channel's bands are separated by "/"
+(`tracks("tail out x / vdd")`); a label that names no segment is a
+`PlanError`, and so is an empty band in such a string. `segs`, `tracks`
+and `Seg.parse` check nothing else, and the statements' constructors
+nothing at all: a plan made directly, even with `tracks("a a")` or
+`Seg("a b")` in it, is validation's, as a stored one is.
+
+`describe` lists a plan as code, a statement per line, each as its
+`__repr__` prints it: evaluated with this module's names in scope, the
+listing gives the plan back.
+
+`RowsError` is the error of rows that can't be laid out, from every stage
+of the package; `PlanError` that of a plan that can't be made, converted
+or drawn. Validation, which is to come, finds `Problem`s (a path into the
+plan, what is wrong and what would be valid), plain data that
+`PlanError.invalid` renders with the statements they name and where those
+were written.
+"""
+
+from __future__ import annotations
+
+import inspect
+import os
+import re
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field, replace
+from typing import Literal, NamedTuple, TypeVar, cast
+
+from google.protobuf.descriptor import Descriptor, EnumDescriptor
+from google.protobuf.message import Message
+from google.protobuf.unknown_fields import UnknownFieldSet
+
+from ic.ledare.layout.rows import plan_pb2
+
+__all__ = [
+    "Channel",
+    "Crossing",
+    "Part",
+    "Pins",
+    "PlanError",
+    "Problem",
+    "Row",
+    "RowsError",
+    "RowsPlan",
+    "Sd",
+    "Seg",
+    "Source",
+    "Style",
+    "Taps",
+    "Transistors",
+    "Twins",
+    "from_proto",
+    "pins_from_proto",
+    "segs",
+    "style_from_proto",
+    "to_proto",
+    "tracks",
+]
+
+
+class RowsError(ValueError):
+    """The rows can't be laid out as drawn or planned."""
+
+
+@dataclass(frozen=True)
+class Problem:
+    """What is wrong with one statement of a plan: plain data, which
+    `PlanError.invalid` renders."""
+
+    # The statement: "rows[2]", "twins[0]", "crossings[1]", "columns[5]",
+    # "channels[3]"; "" for the plan as a whole. Any other path, such as
+    # one past the last statement or one into a statement ("rows[2].sd"),
+    # names no statement, and is printed as it is, without a source; so
+    # a problem of part of a statement has the statement's path, and says
+    # in `wrong` which part is wrong.
+    path: str
+    wrong: str  # what is wrong
+    valid: str  # what would be valid; "" if there is nothing to add
+
+
+class PlanError(RowsError):
+    """A plan that can't be made, converted or drawn. From validation
+    (`invalid`): each problem on a line, as "{source}: {statement}: {wrong};
+    {valid}", without "{source}: " if the statement has none and without
+    "; {valid}" if `valid` is ""; then an empty line, a line "Plan:", and
+    the plan as `describe` lists it. From an edit, a helper or a
+    conversion: the call's line, the call, what is wrong, and what the plan
+    has or what would be valid."""
+
+    def __init__(self, message: str, problems: Sequence[Problem] = ()) -> None:
+        super().__init__(message)
+        # Validation's; () for an edit's, a helper's or a conversion's.
+        self.problems: tuple[Problem, ...] = tuple(problems)
+
+    @classmethod
+    def invalid(cls, plan: RowsPlan, problems: Sequence[Problem]) -> PlanError:
+        """The error of `plan`, which has `problems`."""
+        lines = [_rendered(plan, problem) for problem in problems]
+        return cls("\n".join(lines) + "\n\nPlan:\n" + plan.describe(), problems)
+
+
+Part = Literal["", "L", "R", "X"]  # whole, left, right, across
+Sd = Literal["up", "down"]  # sources and drains up or down
+Style = Literal["four_tracks"]
+Pins = Literal["one"]
+
+# Where a statement was written: "" until `__post_init__` sets it from the
+# caller, None for nowhere that a message can name.
+Source = str | None
+
+# A segment's label: a net's name, and its part in parentheses unless it is
+# the whole net. Net names have no spaces, parentheses or "/", which
+# separate labels, parts and bands.
+_LABEL = re.compile(r"([^\s()/]+)(?:\(([LRX])\))?")
+_PART_OF: Mapping[str, Part] = {"": "", "L": "L", "R": "R", "X": "X"}
+
+
+class Seg(NamedTuple):
+    """A net, or the part of one that the library routes on its own: ""
+    the whole net, "L" and "R" the sides of a net split at the axis, "X"
+    the track that joins the sides of a split net whose image isn't.
+
+    `str` gives its label, "outn(L)", which `parse` reads; `repr` the call
+    that makes it, `Seg("outn", "L")`."""
+
+    net: str
+    part: Part = ""
+
+    @staticmethod
+    def parse(label: str) -> Seg:
+        """The segment that `label` names: "outn(L)" is Seg("outn", "L"),
+        and "outn" Seg("outn")."""
+        try:
+            return _parsed(label)
+        except _Wrong as wrong:
+            raise _failed(_caller(), _call("Seg.parse", label), wrong) from None
+
+    def __str__(self) -> str:
+        return f"{self.net}({self.part})" if self.part else self.net
+
+    def __repr__(self) -> str:
+        if self.part:
+            return f"Seg({_quote(self.net)}, {_quote(self.part)})"
+        return f"Seg({_quote(self.net)})"
+
+
+@dataclass(frozen=True, repr=False)
+class _Statement:
+    """A statement of a plan, and where it was written (see the module's
+    docstring)."""
+
+    source: Source = field(default="", compare=False, kw_only=True)
+
+    def __post_init__(self) -> None:
+        if self.source == "":
+            object.__setattr__(self, "source", _caller())
+
+
+@dataclass(frozen=True, repr=False)
+class Taps(_Statement):
+    """A row of taps on `net`: substrate taps if it is the bulk of NMOS
+    rows, well taps if it is the bulk of PMOS rows."""
+
+    net: str
+
+    def __repr__(self) -> str:
+        return f"Taps({_quote(self.net)})"
+
+
+@dataclass(frozen=True, repr=False)
+class Transistors(_Statement):
+    """A row of the schematic's MOSFETs, from left to right: `left`, the
+    whole row or the left half of a mirrored one, and `right`, a mirrored
+    row's right half, as many as `left` (None if the row isn't mirrored).
+    Devices at mirrored places are mirror images, of one size, or one device
+    on the axis. A device's fingers (fingers x multiplier) are split evenly
+    between all its places in the plan. `sd` is which way the row is
+    turned: its sources and drains up and its gates down, or the other
+    way."""
+
+    left: tuple[str, ...]
+    right: tuple[str, ...] | None = None
+    sd: Sd = field(kw_only=True)
+
+    def __repr__(self) -> str:
+        right = "" if self.right is None else f", {_code(self.right)}"
+        return f"Transistors({_code(self.left)}{right}, sd={_quote(self.sd)})"
+
+
+Row = Taps | Transistors
+
+
+@dataclass(frozen=True, repr=False)
+class Twins(_Statement):
+    """Two nets without an image whose columns and tracks the library
+    places as each other's mirror images."""
+
+    first: str
+    second: str
+
+    def __repr__(self) -> str:
+        return f"Twins({_quote(self.first)}, {_quote(self.second)})"
+
+
+@dataclass(frozen=True, repr=False)
+class Crossing(_Statement):
+    """Two split nets that are each other's image, crossing the axis in
+    channel 0, above its other tracks: `rising` crosses lower (on four
+    tracks, it steps up from the lowest track just left of the axis), and
+    `falling` is its image. `style` is how they cross, "four_tracks" on
+    four tracks of their own; `pins`, if they are ports, which of their
+    columns are pins: "one", the rising net's left column and the falling
+    net's right one, so that the pins follow `rising`."""
+
+    rising: str
+    falling: str
+    style: Style = field(kw_only=True)
+    pins: Pins = field(kw_only=True)
+
+    def __repr__(self) -> str:
+        return (
+            f"Crossing({_quote(self.rising)}, {_quote(self.falling)}, "
+            f"style={_quote(self.style)}, pins={_quote(self.pins)})"
+        )
+
+
+@dataclass(frozen=True, repr=False)
+class Channel(_Statement):
+    """A channel's tracks, in bands from the bottom up (see plan.proto for
+    how the library packs them). `tracks` makes one from a string."""
+
+    bands: tuple[tuple[Seg, ...], ...] = ()
+
+    def __repr__(self) -> str:
+        if all(self.bands) and all(_writable(s) for b in self.bands for s in b):
+            text = " / ".join(" ".join(map(str, band)) for band in self.bands)
+            return f"tracks({_quote(text)})" if text else "tracks()"
+        return f"Channel({_tuple([_segs_code(band) for band in self.bands])})"
+
+
+@dataclass(frozen=True, kw_only=True, repr=False)
+class RowsPlan(_Statement):
+    """A plan of transistors in rows (see the module's docstring and
+    plan.proto)."""
+
+    rows: tuple[Row, ...]  # from the top down
+    twins: tuple[Twins, ...]
+    crossings: tuple[Crossing, ...]  # from the lowest up
+    columns: tuple[Seg, ...]  # in placing order
+    channels: tuple[Channel, ...]  # from the top down, len(rows) + 1
+
+    def with_row(self, row: int, *, sd: Sd) -> RowsPlan:
+        """Row `row` (from the top, from 0) turned as `sd` says."""
+        source = _caller()
+        call = _call("with_row", row, sd=sd)
+        turnable = [
+            f"rows[{k}]" for k, r in enumerate(self.rows) if isinstance(r, Transistors)
+        ]
+        has = (
+            f"the plan's rows of transistors are {_and(turnable)}"
+            if turnable
+            else "the plan has no rows of transistors"
+        )
+        if not 0 <= row < len(self.rows):
+            raise _failed(source, call, f"the plan has no rows[{row}]; {has}")
+        old = self.rows[row]
+        if not isinstance(old, Transistors):
+            raise _failed(
+                source,
+                call,
+                f"rows[{row}] is {old!r}, which has no sources and drains to "
+                f"turn; {has}",
+            )
+        new = replace(old, sd=sd, source=source)
+        rows = self.rows[:row] + (new,) + self.rows[row + 1 :]
+        return replace(self, rows=rows, source=source)
+
+    def with_twins(self, *pairs: str) -> RowsPlan:
+        """Every pair of twins, each as two names: with_twins("out x"). The
+        plan doesn't hold the schematic's nets, so this checks only that
+        each pair is two names, that it doesn't pair a net with itself, and
+        that no name is in two pairs."""
+        source = _caller()
+        call = _call("with_twins", *pairs)
+        twins: list[Twins] = []
+        paired: dict[str, str] = {}
+        for pair in pairs:
+            names = pair.split()
+            if len(names) != 2:
+                count = {0: "no net", 1: "one net"}.get(
+                    len(names), f"{len(names)} nets"
+                )
+                raise _failed(
+                    source,
+                    call,
+                    f"{_quote(pair)} names {count}; a pair of twins is two names, "
+                    'as "out x"',
+                )
+            first, second = names
+            if first == second:
+                raise _failed(
+                    source,
+                    call,
+                    f"{_quote(pair)} pairs {first} with itself; a net's twin is "
+                    "another net",
+                )
+            for name in names:
+                if name in paired:
+                    raise _failed(
+                        source,
+                        call,
+                        f"{name} is in {_quote(paired[name])} and {_quote(pair)}; "
+                        "a net is in one pair of twins at most",
+                    )
+                paired[name] = pair
+            twins.append(Twins(first, second, source=source))
+        return replace(self, twins=tuple(twins), source=source)
+
+    def crossing(
+        self,
+        net: str,
+        *,
+        rising: str | None = None,
+        style: Style | None = None,
+        pins: Pins | None = None,
+    ) -> RowsPlan:
+        """The crossing that `net` is in, with `rising` the net that crosses
+        lower, and `style` and `pins`, as far as they are given. Under
+        pins="one" the pins follow `rising`, so another rising net moves
+        them to the other columns."""
+        source = _caller()
+        call = _call("crossing", net, rising=rising, style=style, pins=pins)
+        k = self._crossing_of(net, source, call)
+        new = self.crossings[k]
+        if rising is not None:
+            pair = (new.rising, new.falling)
+            if rising not in pair:
+                raise _failed(
+                    source,
+                    call,
+                    f"{rising} isn't in {net}'s crossing, {_pair(new)}; the net "
+                    f"that rises is {pair[0]} or {pair[1]}",
+                )
+            if rising != new.rising:
+                new = replace(new, rising=new.falling, falling=new.rising)
+        if style is not None:
+            new = replace(new, style=style)
+        if pins is not None:
+            new = replace(new, pins=pins)
+        new = replace(new, source=source)
+        crossings = self.crossings[:k] + (new,) + self.crossings[k + 1 :]
+        return replace(self, crossings=crossings, source=source)
+
+    def crossings_from_bottom(self, *nets: str) -> RowsPlan:
+        """The crossings in a new order, from the lowest up, each named by
+        one of its nets: every crossing once, as an order of some would
+        leave the others' places undefined."""
+        source = _caller()
+        call = _call("crossings_from_bottom", *nets)
+        order: list[int] = []
+        for net in nets:
+            k = self._crossing_of(net, source, call)
+            if k in order:
+                other = nets[order.index(k)]
+                raise _failed(
+                    source,
+                    call,
+                    f"{other} and {net} both name {_pair(self.crossings[k])}; name "
+                    "every crossing once, by one of its nets",
+                )
+            order.append(k)
+        left_out = [c for k, c in enumerate(self.crossings) if k not in order]
+        if left_out:
+            raise _failed(
+                source,
+                call,
+                f"{_and([_pair(c) for c in left_out])} "
+                f"{'is' if len(left_out) == 1 else 'are'} left out; name every "
+                "crossing once, by one of its nets",
+            )
+        crossings = tuple(self.crossings[k] for k in order)
+        return replace(self, crossings=crossings, source=source)
+
+    def with_columns(self, columns: str | Sequence[Seg]) -> RowsPlan:
+        """A new placing order for the columns: labels separated by spaces,
+        as `segs` reads them, or segments. Which segment of a pair is listed
+        is part of the plan (see plan.proto), so the new order may list
+        segments that the old one didn't. A segment listed twice is refused;
+        whether the segments are the rows', validation decides."""
+        source = _caller()
+        call = _call("with_columns", columns)
+        try:
+            order = _segs(columns) if isinstance(columns, str) else tuple(columns)
+            _once(order, "column")
+        except _Wrong as wrong:
+            raise _failed(source, call, wrong) from None
+        return replace(self, columns=order, source=source)
+
+    def with_tracks(self, channel: int, tracks: str | Channel) -> RowsPlan:
+        """A new order for channel `channel` (from the top, from 0): bands
+        separated by "/", as `tracks` reads them, or a Channel. A segment
+        listed twice is refused, and so, in a string, is an empty band;
+        whether the segments are the channel's, validation decides."""
+        source = _caller()
+        call = _call("with_tracks", channel, tracks)
+        if not 0 <= channel < len(self.channels):
+            has = (
+                f"its channels are channels[0] to channels[{len(self.channels) - 1}]"
+                if self.channels
+                else "it has none"
+            )
+            raise _failed(source, call, f"the plan has no channels[{channel}]; {has}")
+        try:
+            bands = _bands(tracks) if isinstance(tracks, str) else tracks.bands
+            _once([s for band in bands for s in band], "track")
+        except _Wrong as wrong:
+            raise _failed(source, call, wrong) from None
+        new = Channel(bands, source=source)
+        channels = self.channels[:channel] + (new,) + self.channels[channel + 1 :]
+        return replace(self, channels=channels, source=source)
+
+    def describe(self) -> str:
+        """The plan as code, a statement per line, each as its `__repr__`
+        prints it. The columns are `segs(...)` and each channel
+        `tracks(...)` where every label reads back and no band is empty;
+        otherwise the columns are a tuple of `Seg(...)` (`()` if there are
+        none), and the channel is `Channel(...)`. Each row has a comment
+        `# rows[k]`, and each channel one with its index and the rows it is
+        above, between or below ("beyond the rows" past the last), whose
+        names are quoted as string literals. Evaluated with this module's
+        names in scope, the listing gives the plan back, whatever names it
+        holds."""
+        rows = [f"{row!r},  # rows[{k}]" for k, row in enumerate(self.rows)]
+        channels = [
+            f"{channel!r},  # channels[{k}], {_between(self.rows, k)}"
+            for k, channel in enumerate(self.channels)
+        ]
+        lines = ["RowsPlan("]
+        lines += _listed("rows", rows)
+        lines += _listed("twins", [f"{twins!r}," for twins in self.twins])
+        lines += _listed("crossings", [f"{c!r}," for c in self.crossings])
+        lines.append(f"    columns={_segs_code(self.columns)},")
+        lines += _listed("channels", channels)
+        lines.append(")")
+        return "\n".join(lines)
+
+    def __repr__(self) -> str:
+        return self.describe()
+
+    def _crossing_of(self, net: str, source: Source, call: str) -> int:
+        """The index of the crossing that `net` is in."""
+        found = [
+            k for k, c in enumerate(self.crossings) if net in (c.rising, c.falling)
+        ]
+        if not found:
+            has = (
+                f"the plan's crossings are {_and([_pair(c) for c in self.crossings])}"
+                if self.crossings
+                else "the plan has no crossings"
+            )
+            raise _failed(source, call, f"{net} crosses nothing; {has}")
+        if len(found) > 1:
+            named = _and([f"crossings[{k}], {_pair(self.crossings[k])}" for k in found])
+            raise _failed(
+                source, call, f"{net} is in {named}; a net is in one crossing at most"
+            )
+        return found[0]
+
+
+def segs(labels: str) -> tuple[Seg, ...]:
+    """The segments that `labels`, separated by spaces, name:
+    segs("inn out(L)")."""
+    try:
+        return _segs(labels)
+    except _Wrong as wrong:
+        raise _failed(_caller(), _call("segs", labels), wrong) from None
+
+
+def tracks(bands: str = "") -> Channel:
+    """A channel's bands from the bottom up, separated by "/", each of
+    labels separated by spaces: tracks("tail out x / vdd") is two bands, and
+    tracks() a channel without tracks."""
+    try:
+        parsed = _bands(bands)
+    except _Wrong as wrong:
+        raise _failed(_caller(), _call("tracks", bands), wrong) from None
+    return Channel(parsed)
+
+
+# --- The proto ------------------------------------------------------------
+
+_P = plan_pb2.RowsPlan
+_SDS: Mapping[Sd, plan_pb2.RowsPlan.Sd] = {"up": _P.SD_UP, "down": _P.SD_DOWN}
+_PARTS: Mapping[Part, plan_pb2.RowsPlan.Part] = {
+    "": _P.WHOLE,
+    "L": _P.LEFT,
+    "R": _P.RIGHT,
+    "X": _P.ACROSS,
+}
+_STYLES: Mapping[Style, plan_pb2.RowsPlan.Crossing.Style] = {
+    "four_tracks": _P.Crossing.FOUR_TRACKS
+}
+_PINS: Mapping[Pins, plan_pb2.RowsPlan.Crossing.Pins] = {"one": _P.Crossing.ONE}
+
+# A choice of the plan's, and the enum value that stores it.
+_Choice = TypeVar("_Choice", bound=str)
+_Value = TypeVar("_Value", bound=int)
+
+
+def to_proto(plan: RowsPlan) -> plan_pb2.RowsPlan:
+    """`plan` as a message, without its statements' sources. A PlanError
+    for a mirrored row with an empty right side, which the message can't
+    hold, as an empty `right` reads as a row that isn't mirrored, and for a
+    choice that isn't its type's."""
+    try:
+        return _message(plan)
+    except _Wrong as wrong:
+        raise _failed(_caller(), "to_proto(plan)", wrong) from None
+
+
+def from_proto(message: plan_pb2.RowsPlan) -> RowsPlan:
+    """The plan that `message` holds, with no sources. A PlanError for an
+    unspecified or unknown choice and for a row without a kind, which have
+    no Python form, and for a field that plan.proto doesn't have, such as
+    one of a later plan.proto's in a binary message, which the plan would
+    lose."""
+    try:
+        return _plan(message)
+    except _Wrong as wrong:
+        raise _failed(_caller(), "from_proto(message)", wrong) from None
+
+
+def style_from_proto(value: int) -> Style:
+    """A block parameter's `RowsPlan.Crossing.Style` (an int at run time) as
+    the plan's choice."""
+    try:
+        return _from_enum(_P.Crossing.Style.DESCRIPTOR, _STYLES, value, "style")
+    except _Wrong as wrong:
+        raise _failed(_caller(), _call("style_from_proto", value), wrong) from None
+
+
+def pins_from_proto(value: int) -> Pins:
+    """A block parameter's `RowsPlan.Crossing.Pins` (an int at run time) as
+    the plan's choice."""
+    try:
+        return _from_enum(_P.Crossing.Pins.DESCRIPTOR, _PINS, value, "choice of pins")
+    except _Wrong as wrong:
+        raise _failed(_caller(), _call("pins_from_proto", value), wrong) from None
+
+
+def _message(plan: RowsPlan) -> plan_pb2.RowsPlan:
+    message = _P()
+    for k, row in enumerate(plan.rows):
+        if isinstance(row, Taps):
+            message.rows.add(tap=row.net)
+            continue
+        if row.right == ():
+            raise _Wrong(
+                f"rows[{k}], {row!r}, is mirrored with an empty right side, which "
+                "the proto can't hold, as an empty right side reads as a row that "
+                "isn't mirrored; give the row right=None, or as many devices on "
+                "the right as on the left"
+            )
+        transistors = _P.Transistors(
+            left=row.left,
+            right=row.right or (),
+            sd=_to_enum(_SDS, row.sd, f"rows[{k}].sd"),
+        )
+        message.rows.add(transistors=transistors)
+    for twins in plan.twins:
+        message.twins.add(first=twins.first, second=twins.second)
+    for k, c in enumerate(plan.crossings):
+        message.crossings.add(
+            rising=c.rising,
+            falling=c.falling,
+            style=_to_enum(_STYLES, c.style, f"crossings[{k}].style"),
+            pins=_to_enum(_PINS, c.pins, f"crossings[{k}].pins"),
+        )
+    for k, s in enumerate(plan.columns):
+        message.columns.append(_segment(s, f"columns[{k}]"))
+    for c, channel in enumerate(plan.channels):
+        bands = message.channels.add().bands
+        for b, band in enumerate(channel.bands):
+            tracks = bands.add().tracks
+            for t, s in enumerate(band):
+                tracks.append(_segment(s, f"channels[{c}].bands[{b}][{t}]"))
+    return message
+
+
+def _segment(s: Seg, where: str) -> plan_pb2.RowsPlan.Segment:
+    return _P.Segment(net=s.net, part=_to_enum(_PARTS, s.part, f"{where}.part"))
+
+
+def _to_enum(values: Mapping[_Choice, _Value], choice: _Choice, where: str) -> _Value:
+    if choice not in values:
+        raise _Wrong(
+            f"{where} is {_quote(choice)}; {_choices([_quote(v) for v in values])}"
+        )
+    return values[choice]
+
+
+def _plan(message: plan_pb2.RowsPlan) -> RowsPlan:
+    _known(message, "the plan")
+    rows: list[Row] = []
+    for k, row in enumerate(message.rows):
+        _known(row, f"rows[{k}]")
+        kind = row.WhichOneof("kind")
+        if kind == "tap":
+            rows.append(Taps(row.tap, source=None))
+        elif kind == "transistors":
+            t = row.transistors
+            _known(t, f"rows[{k}].transistors")
+            sd = _choice(_P.Sd.DESCRIPTOR, _SDS, t.sd, f"rows[{k}].transistors.sd")
+            right = tuple(t.right) if t.right else None
+            rows.append(Transistors(tuple(t.left), right, sd=sd, source=None))
+        else:
+            raise _Wrong(f"rows[{k}] has no kind; a row is a tap or transistors")
+    twins: list[Twins] = []
+    for k, t in enumerate(message.twins):
+        _known(t, f"twins[{k}]")
+        twins.append(Twins(t.first, t.second, source=None))
+    crossings: list[Crossing] = []
+    for k, c in enumerate(message.crossings):
+        _known(c, f"crossings[{k}]")
+        style = _choice(
+            _P.Crossing.Style.DESCRIPTOR, _STYLES, c.style, f"crossings[{k}].style"
+        )
+        pins = _choice(
+            _P.Crossing.Pins.DESCRIPTOR, _PINS, c.pins, f"crossings[{k}].pins"
+        )
+        crossings.append(
+            Crossing(c.rising, c.falling, style=style, pins=pins, source=None)
+        )
+    columns = tuple(_seg(s, f"columns[{k}]") for k, s in enumerate(message.columns))
+    channels: list[Channel] = []
+    for c, channel in enumerate(message.channels):
+        _known(channel, f"channels[{c}]")
+        bands: list[tuple[Seg, ...]] = []
+        for b, band in enumerate(channel.bands):
+            where = f"channels[{c}].bands[{b}]"
+            _known(band, where)
+            bands.append(
+                tuple(
+                    _seg(s, f"{where}.tracks[{t}]") for t, s in enumerate(band.tracks)
+                )
+            )
+        channels.append(Channel(tuple(bands), source=None))
+    return RowsPlan(
+        rows=tuple(rows),
+        twins=tuple(twins),
+        crossings=tuple(crossings),
+        columns=columns,
+        channels=tuple(channels),
+        source=None,
+    )
+
+
+def _seg(segment: plan_pb2.RowsPlan.Segment, where: str) -> Seg:
+    _known(segment, where)
+    part = _choice(_P.Part.DESCRIPTOR, _PARTS, segment.part, f"{where}.part")
+    return Seg(segment.net, part)
+
+
+def _known(message: Message, where: str) -> None:
+    """Checks that `message`, at `where`, has only fields that plan.proto
+    has. A binary message keeps those it doesn't as unknown fields, which
+    the plan would lose, and so it keeps a field of a known number with
+    another wire type (from a corrupt message, or a field whose type was
+    changed, which plan.proto's rules forbid)."""
+    unknown = sorted({f.field_number for f in UnknownFieldSet(message)})
+    if unknown:
+        # Message declares DESCRIPTOR None; the generated types set it.
+        descriptor = cast(Descriptor, message.DESCRIPTOR)
+        known = descriptor.fields_by_number.get(unknown[0])
+        if known is not None:
+            raise _Wrong(
+                f"{where} has field {unknown[0]} with a wire type that plan.proto's "
+                f"{known.name} = {known.number} doesn't have, so plan.py can't read it"
+            )
+        fields = [f"{f.name} = {f.number}" for f in descriptor.fields]
+        has = (
+            f"its only field is {fields[0]}"
+            if len(fields) == 1
+            else f"its fields are {_and(fields)}"
+        )
+        raise _Wrong(
+            f"{where} has field {unknown[0]}, which plan.py doesn't know; {has}"
+        )
+
+
+def _choice(
+    enum: EnumDescriptor, values: Mapping[_Choice, int], value: int, where: str
+) -> _Choice:
+    """The choice that enum `value` of field `where` stands for."""
+    for choice, number in values.items():
+        if number == value:
+            return choice
+    known = enum.values_by_number.get(value)
+    named = known.name if known is not None else f"{value}"
+    why = "which plan.py doesn't know" if value else "which chooses nothing"
+    names = [enum.values_by_number[number].name for number in values.values()]
+    raise _Wrong(f"{where} is {named}, {why}; {_choices(names)}")
+
+
+def _from_enum(
+    enum: EnumDescriptor, values: Mapping[_Choice, int], value: int, what: str
+) -> _Choice:
+    """The choice that a block parameter's enum `value` stands for."""
+    for choice, number in values.items():
+        if number == value:
+            return choice
+    known = enum.values_by_number.get(value)
+    named = known.name if known is not None else f"{value}"
+    wrong = f"a {what} that plan.py doesn't know" if value else f"no {what}"
+    names = _or([enum.values_by_number[number].name for number in values.values()])
+    raise _Wrong(f"{named} is {wrong}; give {names}")
+
+
+def _choices(names: Sequence[str]) -> str:
+    """What the choices of a field are, `names`."""
+    if len(names) == 1:
+        return f"the only choice is {names[0]}"
+    return f"the choices are {_and(names)}"
+
+
+# --- Labels and messages --------------------------------------------------
+
+
+class _Wrong(Exception):
+    """What is wrong with what was asked, and what would be valid: the end
+    of a PlanError's message, which the public function that was called
+    begins with its call."""
+
+
+def _failed(source: Source, call: str, wrong: str | _Wrong) -> PlanError:
+    """The PlanError of `call`, made at `source`."""
+    text = f"{call}: {wrong}"
+    return PlanError(f"{source}: {text}" if source else text)
+
+
+# The rows package: statements made in it state their sources rather than
+# take them from the stack.
+_PACKAGE = "ic.ledare.layout.rows"
+
+
+def _caller() -> Source:
+    """The file and line of the innermost call from outside the rows
+    package, e.g. "ota_layout.py:31"; None if there is none. Skips this
+    module's helpers and the `__init__` that `dataclasses` generates, whose
+    file is "<string>" but whose globals are this module's."""
+    frame = inspect.currentframe()
+    while frame is not None:
+        module = str(frame.f_globals.get("__name__", ""))
+        if module != _PACKAGE and not module.startswith(_PACKAGE + "."):
+            name = os.path.basename(frame.f_code.co_filename)
+            return f"{name}:{frame.f_lineno}"
+        frame = frame.f_back
+    return None
+
+
+def _parsed(label: str) -> Seg:
+    match = _LABEL.fullmatch(label)
+    if match is None:
+        raise _Wrong(
+            f"{_quote(label)} is no segment; a segment is a net's name, or the "
+            "name and a part: net(L), net(R) or net(X)"
+        )
+    return Seg(match[1], _PART_OF[match[2] or ""])
+
+
+def _segs(labels: str) -> tuple[Seg, ...]:
+    return tuple(_parsed(label) for label in labels.split())
+
+
+def _bands(text: str) -> tuple[tuple[Seg, ...], ...]:
+    if not text.strip():
+        return ()
+    bands = tuple(_segs(band) for band in text.split("/"))
+    for b, band in enumerate(bands):
+        if not band:
+            raise _Wrong(
+                f'bands[{b}] is empty; "/" separates bands, each of one track or more'
+            )
+    return bands
+
+
+def _once(listed: Sequence[Seg], what: str) -> None:
+    """Checks that no segment is listed twice."""
+    seen: set[Seg] = set()
+    for s in listed:
+        if s in seen:
+            raise _Wrong(f"{s} is listed twice; list each {what} once")
+        seen.add(s)
+
+
+def _writable(s: Seg) -> bool:
+    """Whether `s`'s label reads back as `s`."""
+    match = _LABEL.fullmatch(str(s))
+    return match is not None and Seg(match[1], _PART_OF[match[2] or ""]) == s
+
+
+def _segs_code(listed: Sequence[Seg]) -> str:
+    """`listed` as code: `segs("inn out(L)")` where the labels read back."""
+    if listed and all(_writable(s) for s in listed):
+        return f"segs({_quote(' '.join(map(str, listed)))})"
+    return _tuple([repr(s) for s in listed])
+
+
+def _quote(text: str) -> str:
+    """`text` as a string literal, in double quotes unless it has some."""
+    literal = repr(text)
+    if literal.startswith("'") and '"' not in text:
+        return f'"{literal[1:-1]}"'
+    return literal
+
+
+def _tuple(items: Sequence[str]) -> str:
+    """The code of a tuple of `items`, themselves code."""
+    if len(items) == 1:
+        return f"({items[0]},)"
+    return f"({', '.join(items)})"
+
+
+def _code(value: object) -> str:
+    """`value`, an argument of a call, as code."""
+    if isinstance(value, str):
+        return _quote(value)
+    if isinstance(value, Seg):
+        return repr(value)
+    if isinstance(value, tuple):
+        return _tuple([_code(v) for v in value])
+    if isinstance(value, list):
+        return f"[{', '.join(_code(v) for v in value)}]"
+    return repr(value)
+
+
+def _call(name: str, *args: object, **keywords: object) -> str:
+    """The call of `name` with these arguments, as code; keywords that are
+    None are left out, as not given."""
+    given = [_code(a) for a in args]
+    given += [f"{k}={_code(v)}" for k, v in keywords.items() if v is not None]
+    return f"{name}({', '.join(given)})"
+
+
+def _and(items: Sequence[str]) -> str:
+    return items[0] if len(items) == 1 else f"{', '.join(items[:-1])} and {items[-1]}"
+
+
+def _or(items: Sequence[str]) -> str:
+    return items[0] if len(items) == 1 else f"{', '.join(items[:-1])} or {items[-1]}"
+
+
+def _pair(c: Crossing) -> str:
+    return f"{c.rising}/{c.falling}"
+
+
+def _listed(name: str, items: Sequence[str]) -> list[str]:
+    """Field `name` of a plan listed as a tuple of `items`, each code with
+    its comma, a line each."""
+    if not items:
+        return [f"    {name}=(),"]
+    return [f"    {name}=(", *(f"        {item}" for item in items), "    ),"]
+
+
+def _picture(row: Row) -> str:
+    """`row` as a picture draws it, as a string literal ("tap vdd",
+    "M5 M6 | M6 M5"), so that a name with a line break or a NUL can't end
+    the comment that `describe` puts it in, or a message's line."""
+    if isinstance(row, Taps):
+        return _quote(f"tap {row.net}")
+    words = list(row.left)
+    if row.right is not None:
+        words += ["|", *row.right]
+    return _quote(" ".join(words))
+
+
+def _between(rows: Sequence[Row], k: int) -> str:
+    """Where channel k is: the rows it is between."""
+    if not rows or k > len(rows):
+        return "beyond the rows"
+    if k == 0:
+        return f"above {_picture(rows[0])}"
+    if k == len(rows):
+        return f"below {_picture(rows[-1])}"
+    return f"between {_picture(rows[k - 1])} and {_picture(rows[k])}"
+
+
+def _channel_name(rows: Sequence[Row], k: int) -> str:
+    """Channel k, as a message names it: "channels[3] (below "M1 | M2")"."""
+    if not rows or k > len(rows):
+        where = "beyond the rows"
+    elif k == 0:
+        where = f"above {_picture(rows[0])}"
+    else:
+        where = f"below {_picture(rows[k - 1])}"
+    return f"channels[{k}] ({where})"
+
+
+_PATH = re.compile(r"(rows|twins|crossings|columns|channels)\[(\d+)\]")
+
+
+def _rendered(plan: RowsPlan, problem: Problem) -> str:
+    """`problem` as a line of a PlanError's message."""
+    source, statement = _statement(plan, problem.path)
+    text = f"{statement}: {problem.wrong}"
+    if problem.valid:
+        text += f"; {problem.valid}"
+    return f"{source}: {text}" if source else text
+
+
+def _statement(plan: RowsPlan, path: str) -> tuple[Source, str]:
+    """The statement at `path` as a message names it, and its source."""
+    if not path:
+        return plan.source, "RowsPlan(...)"
+    match = _PATH.fullmatch(path)
+    if match is None:
+        return None, path
+    name, k = match[1], int(match[2])
+    if name == "rows" and k < len(plan.rows):
+        return plan.rows[k].source, repr(plan.rows[k])
+    if name == "twins" and k < len(plan.twins):
+        return plan.twins[k].source, repr(plan.twins[k])
+    if name == "crossings" and k < len(plan.crossings):
+        return plan.crossings[k].source, repr(plan.crossings[k])
+    if name == "columns" and k < len(plan.columns):
+        return None, f"{path} {plan.columns[k]}"
+    if name == "channels" and k < len(plan.channels):
+        return plan.channels[k].source, _channel_name(plan.rows, k)
+    return None, path

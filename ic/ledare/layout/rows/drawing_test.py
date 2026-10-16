@@ -25,7 +25,7 @@ from ic.ledare.schematic.schematic import Netlist
 
 def _extent(kind: str, bottom: int, top: int) -> mos.Row:
     """A row of `kind` from `bottom` to `top`, with nothing in it: as much
-    of a row as placing the channels and describing the plan look at."""
+    of a row as placing the channels and describing the rows look at."""
     return mos.Row(
         shapes=[],
         terminals=[],
@@ -472,7 +472,7 @@ class PinsTest(unittest.TestCase):
 
 
 class DescriptionTest(unittest.TestCase):
-    def test_the_plan_is_described_from_the_top(self) -> None:
+    def test_the_rows_are_described_from_the_top(self) -> None:
         """The rows from the top, with the nets of each channel's tracks
         between them from its top track down, those on one track in
         alphabetical order, and both nets of a crossing on each of its four

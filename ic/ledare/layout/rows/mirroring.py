@@ -40,9 +40,9 @@ channel above the rows (see `crossing`); if not, because its image's
 terminals are on one side only, a track of its own there, "X", joins its
 two columns. A segment's mirror image (`mates`) is its net's image's
 segment on the other side: "L" and "R" swap, and "" and "X" stay. The
-description of the plan (`drawing`) also labels the four tracks on which
-two split nets cross each other with both nets' "X": there too, it is
-where a net crosses the axis, though the router has no such segment.
+rows' description (`drawing`) also labels the four tracks on which two
+split nets cross each other with both nets' "X": there too, it is where a
+net crosses the axis, though the router has no such segment.
 """
 
 from __future__ import annotations
@@ -51,7 +51,8 @@ from collections import defaultdict
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 
 from ic.ledare.circuit import circuit_pb2
-from ic.ledare.layout.rows.picture import Line, RowsError, images
+from ic.ledare.layout.rows.picture import Line, images
+from ic.ledare.layout.rows.plan import RowsError
 
 
 def mirror_map(

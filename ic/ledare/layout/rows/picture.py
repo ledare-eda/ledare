@@ -1,6 +1,6 @@
 """The picture: its lines, as `parse` reads them, and the devices that its
-symmetric lines mirror (`images`); and `RowsError`, which every stage
-raises for a picture that can't be laid out.
+symmetric lines mirror (`images`). Its errors are `RowsError`s (from
+`plan`), as every stage's are.
 
 A picture is read from the top down, as it is written, and a `Line` keeps
 its line number for errors. Everything after `parse` (from `planning` on)
@@ -13,9 +13,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from dataclasses import dataclass
 
-
-class RowsError(ValueError):
-    """The picture can't be laid out as drawn."""
+from ic.ledare.layout.rows.plan import RowsError
 
 
 @dataclass(frozen=True)
