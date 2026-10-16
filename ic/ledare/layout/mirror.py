@@ -48,6 +48,8 @@ from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass
 
 import numpy as np
+from scipy import sparse
+from scipy.sparse import linalg as sparse_linalg
 
 from ic.ledare.circuit import circuit_pb2, symmetry
 from ic.ledare.layout import names
@@ -178,7 +180,14 @@ def _resistances(
 ) -> np.ndarray:
     """The resistance between each two of `nodes` in the resistor network of
     `net`: the effective resistance, from the network's Laplacian. Raises
-    MirrorError if they aren't all connected by it."""
+    MirrorError if they aren't all connected by it.
+
+    With one node of the network grounded, its Laplacian is invertible, and
+    the effective resistance between a and b is G[a, a] + G[b, b] - 2 G[a,
+    b], where G is the inverse, with the grounded node's row and column
+    zero. Only G's columns of `nodes` are needed, which a sparse
+    factorization gives in about linear time: an extracted net can have
+    thousands of resistors, one per contact."""
     neighbours: dict[str, set[str]] = defaultdict(set)
     for a, b, _ in resistors:
         neighbours[a].add(b)
@@ -193,21 +202,45 @@ def _resistances(
         raise MirrorError(
             f"{', '.join(apart)} and {nodes[0]} aren't connected in the network of {net}"
         )
+    # The part of the network that `nodes` are in, nodes[0] grounded.
     index: dict[str, int] = {}
     for a, b, _ in resistors:
-        index.setdefault(a, len(index))
-        index.setdefault(b, len(index))
-    for node in nodes:
-        index.setdefault(node, len(index))
-    laplacian = np.zeros((len(index), len(index)))
-    for a, b, ohms in resistors:
-        i, j = index[a], index[b]
-        laplacian[[i, j], [i, j]] += 1 / ohms
-        laplacian[[i, j], [j, i]] -= 1 / ohms
-    inverse = np.linalg.pinv(laplacian)
-    at = [index[node] for node in nodes]
-    diagonal = inverse[at, at]
-    return diagonal[:, None] + diagonal[None, :] - 2 * inverse[np.ix_(at, at)]
+        for node in (a, b):
+            if node in reached and node != nodes[0]:
+                index.setdefault(node, len(index))
+    inverse = np.zeros((len(nodes), len(nodes)))
+    if index:
+        # Entries of the Laplacian, summed where they repeat.
+        rows: list[int] = []
+        columns: list[int] = []
+        values: list[float] = []
+        for a, b, ohms in resistors:
+            if a not in reached:
+                continue
+            i, j = index.get(a), index.get(b)
+            for k in (i, j):
+                if k is not None:
+                    rows.append(k)
+                    columns.append(k)
+                    values.append(1 / ohms)
+            if i is not None and j is not None:
+                rows += [i, j]
+                columns += [j, i]
+                values += [-1 / ohms, -1 / ohms]
+        size = len(index)
+        laplacian = sparse.csc_matrix((values, (rows, columns)), shape=(size, size))
+        wanted = sorted({index[node] for node in nodes if node in index})
+        unit = np.zeros((size, len(wanted)))
+        unit[wanted, np.arange(len(wanted))] = 1
+        solved = sparse_linalg.splu(laplacian).solve(unit)
+        column = {k: c for c, k in enumerate(wanted)}
+        at = [index.get(node) for node in nodes]
+        for p, k in enumerate(at):
+            for q, m in enumerate(at):
+                if k is not None and m is not None:
+                    inverse[p, q] = solved[k, column[m]]
+    diagonal = np.diag(inverse)
+    return diagonal[:, None] + diagonal[None, :] - 2 * inverse
 
 
 def _terminals(

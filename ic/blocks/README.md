@@ -16,6 +16,7 @@ preamp, which has gf180mcuD only).
 | [buffer](buffer) | A block built from other blocks: two inverters, with the inverter block's parameters, schematic and layout |
 | [cdac](cdac) | A SAR ADC's binary-weighted capacitor array: ports that follow from parameters; DNL and INL from AC weights, with Monte Carlo; a common-centroid layout of unit capacitors |
 | [preamp](preamp) | A fully differential preamplifier for the StrongARM: differential gain and bandwidth into the comparator's input capacitance, recovery from a large input in a SAR's sequence of inputs, the outputs' common mode, offset over Monte Carlo; a cross-coupled quad input pair in a mirror-symmetric layout, with two pairs of nets crossing its axis |
+| [mirror_bank](mirror_bank) | Binary-weighted NMOS current sinks from one reference: ratios, compliance and output impedance as an output range, matching over Monte Carlo; a two-dimensional common-centroid array of unit transistors with dummies, drawn with rows, and what the rows engine decides for it |
 
 [docs/writing_a_block.md](../ledare/docs/writing_a_block.md) walks through a
 block's files.

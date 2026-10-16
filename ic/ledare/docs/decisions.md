@@ -2080,6 +2080,32 @@ parasitics say what the circuit sees, and the routing of nets that cross
 the axis isn't symmetric); the resistance from the pin only
 (on a net on the axis, its pin is on one side).
 
+**Resistances between terminals come from a sparse factorization of the
+net's network.** The symmetry test compares the effective resistance
+between two terminals of a net's resistor network with that between their
+mirror images. It took the pseudo-inverse of the network's whole Laplacian
+(`numpy.linalg.pinv`, a singular value decomposition), whose time grows
+with the cube of the network's nodes. Magic's extraction gives a resistor
+per contact, and the mirror bank's (`ic/blocks/mirror_bank`) on SKY130,
+with gates 8 µm long contacted along their length and four rows of taps,
+has 10,172 resistors, 4,279 of them on its gate net and 5,823 on vss: its
+symmetry test, a small one (60 s), took 689 s on a loaded machine. Now one
+node of the part of the network that the terminals are in is grounded,
+which makes its Laplacian invertible, and a sparse LU factorization
+(scipy's `splu`) gives the columns of its inverse G at the terminals; the
+effective resistance between a and b is G[a, a] + G[b, b] - 2 G[a, b]
+(the grounded node's row and column of G are zero). It takes 1.0 s for
+the same netlist, with the same verdict on its 410 parasitics. Every
+other block's symmetry test, and `check_test` and `rows_check_test`, pass
+as before. A test checks it against the pseudo-inverse on random
+networks, and against the known resistances of a ladder of 20,000 rungs.
+*Rejected:* a larger size for the test (it would still grow with the
+cube of the contacts: twice as many, eight times as long); a dense solve
+of the grounded Laplacian (still cubic, and 128 MB for a net of 4,000
+nodes); merging resistors in parallel, as a contact array's, before
+comparing (fewer nodes, but a pass over the netlist that the comparison
+doesn't need, and long wires would still be many nodes).
+
 ## Deferred
 
 * **Denser layouts.** Rows put every port on its own full-height column,
