@@ -23,8 +23,8 @@ groups are flipped to share diffusion; lengths change the gates' pitch;
 both move columns and change the channels' tracks. Widths change the rows'
 heights, and some give fingers an odd number of steps of the PDKs' 5 nm
 grid, which no block's own sizes do. (Sizes seldom change which way the
-rows are turned, which follows the picture; the rows engine's random
-pictures cover that.) A variant that can't be drawn (say, fingers that
+rows are turned, which follows the rows that the block writes; the rows
+engine's random pictures cover that.) A variant that can't be drawn (say, fingers that
 can't be split evenly between a device's places) is pinned by its error.
 Blocks without MosfetSize fields have no variants: a `ledare.Length` or a
 number may be a width, a spacing or a ratio, which a change made without

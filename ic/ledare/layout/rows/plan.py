@@ -10,8 +10,8 @@ placed (`columns`), and each channel's tracks from the bottom up, in bands
 (`Channel`). The library computes the rest from the schematic and the
 PDK's rules: the fingers of each place, the flips, the columns' x, the
 tracks' indices and every shape. Rows and channels are listed from the top
-down, as a picture lists rows: channel k is above row k, and the last is
-below the bottom row.
+down, as a block's items list rows: channel k is above row k, and the last
+is below the bottom row.
 
 The statements are frozen dataclasses, and their choices `Literal`s. A
 choice that a producer might make otherwise is a required keyword (`sd`,
@@ -27,11 +27,12 @@ stored: where it was written, for messages. A statement made outside this
 package gets the file and line of the call that made it
 (`"ota_layout.py:31"`), from the stack: the first caller whose module isn't
 in the package, so that a helper such as `tracks` names its own caller's
-line. Code in the package, such as the generator (`generating`), states
-each statement's source (a picture's line, or None), and `from_proto`
-gives none. A segment (`Seg`) is a tuple and has none, so messages name a
-column by its index. The rows' messages put a statement's source before
-what they say of it (`located`).
+line. Code in the package states each statement's source: `rows_of` a
+row string's line in the block's file (below), the tests' pictures their
+lines ("line 4"), and the generator (`generating`) none for what it
+decides; `from_proto` gives none. A segment (`Seg`) is a tuple and has
+none, so messages name a column by its index. The rows' messages put a
+statement's source before what they say of it (`located`).
 
 The edits (`with_row`, `with_twins`, `crossing`, `crossings_from_bottom`,
 `with_columns`, `with_tracks`) return a new plan, with the edit's line on
@@ -55,6 +56,19 @@ nothing at all: a plan made directly, even with `tracks("a a")` or
 `__repr__` prints it: evaluated with this module's names in scope, the
 listing gives the plan back.
 
+A block writes its rows as items (`Item`), from the top down, which
+`rows_of` reads into a partial plan's rows: a row string, "M5 M6 | M6 M5",
+is a row of transistors (device names from left to right, and "|" the
+axis) whose turning is open (`sd` None); `tap("vdd")` is a row of taps; and
+`row("M5 M6 | M6 M5", sd="down")` a row of transistors with options, here
+its turning stated. The generator (`generating.complete`) completes a
+partial plan: it keeps what the rows state and decides the rest, the open
+turnings among it. A plan with an open turning is partial: validation
+refuses to draw it, and `to_proto` to store it. A row string's source is
+its line in the call that holds it (`rows_of`), found from the call's
+position, which Python keeps for each instruction, and the syntax tree of
+its file.
+
 `RowsError` is the error of rows that can't be laid out, from every stage
 of the package; `PlanError` that of a plan that can't be made, converted
 or drawn. Validation (`validating.validate`) finds `Problem`s (a path into
@@ -65,12 +79,17 @@ were written.
 
 from __future__ import annotations
 
+import ast
+import functools
 import inspect
+import itertools
+import linecache
 import os
 import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
-from typing import Literal, NamedTuple, TypeVar, cast
+from types import FrameType
+from typing import Literal, NamedTuple, TypeVar, cast, get_args
 
 from google.protobuf.descriptor import Descriptor, EnumDescriptor
 from google.protobuf.message import Message
@@ -81,6 +100,7 @@ from ic.ledare.layout.rows import plan_pb2
 __all__ = [
     "Channel",
     "Crossing",
+    "Item",
     "Part",
     "Pins",
     "PlanError",
@@ -97,8 +117,11 @@ __all__ = [
     "Twins",
     "from_proto",
     "pins_from_proto",
+    "row",
+    "rows_of",
     "segs",
     "style_from_proto",
+    "tap",
     "to_proto",
     "tracks",
 ]
@@ -222,18 +245,25 @@ class Transistors(_Statement):
     on the axis. A device's fingers (fingers x multiplier) are split evenly
     between all its places in the plan. `sd` is which way the row is
     turned: its sources and drains up and its gates down, or the other
-    way."""
+    way; or None, open, in a partial plan, which the generator completes
+    (see the module's docstring)."""
 
     left: tuple[str, ...]
     right: tuple[str, ...] | None = None
-    sd: Sd = field(kw_only=True)
+    sd: Sd | None = field(kw_only=True)
 
     def __repr__(self) -> str:
         right = "" if self.right is None else f", {_code(self.right)}"
-        return f"Transistors({_code(self.left)}{right}, sd={_quote(self.sd)})"
+        sd = "None" if self.sd is None else _quote(self.sd)
+        return f"Transistors({_code(self.left)}{right}, sd={sd})"
 
 
 Row = Taps | Transistors
+
+# What a block writes its rows as, from the top down (see the module's
+# docstring and `rows_of`): a row string, or a row that `tap` or `row`
+# made.
+Item = str | Taps | Transistors
 
 
 @dataclass(frozen=True, repr=False)
@@ -533,6 +563,247 @@ def tracks(bands: str = "") -> Channel:
     return Channel(parsed)
 
 
+# --- Items ----------------------------------------------------------------
+
+
+def tap(net: str) -> Taps:
+    """A row of taps on `net`, as an item: tap("vdd")."""
+    return Taps(net)
+
+
+def row(names: str, *, sd: Sd | None = None) -> Transistors:
+    """A row of transistors as an item with options: `names` a row string
+    (see `rows_of`), and `sd` its turning, or None to leave it open for the
+    generator, as a row string alone does: row("M5 M6 | M6 M5", sd="down").
+    A string that isn't a row, and an `sd` that is none of these, is a
+    PlanError, after this call's line."""
+    source = _caller()
+    try:
+        left, right = _row(names)
+    except _Wrong as wrong:
+        raise _failed(source, _call("row", names, sd=sd), wrong) from None
+    if sd is not None and sd not in get_args(Sd):
+        raise _failed(
+            source,
+            _call("row", names, sd=sd),
+            f'sd is {_code(sd)}; a row\'s sources and drains are "up" or "down", '
+            "or None leaves its turning open",
+        )
+    return Transistors(left, right, sd=sd, source=source)
+
+
+def rows_of(items: Sequence[Item], call: FrameType | None = None) -> tuple[Row, ...]:
+    """The rows that `items` state, from the top down, as a partial plan's:
+    each row string a row of transistors whose turning is open, and each
+    row that `tap` or `row` made as it was made.
+
+    A row string names devices, separated by spaces, from left to right,
+    with at most one "|", the axis, between as many names on each side; and
+    nothing else: a tap row is tap("vdd"), a comment Python's, and each row
+    an item of its own.
+
+    `call` is the frame of the code that holds the items in a call, such as
+    `layout.rows(...)`, as it makes that call. A row string's source is its
+    line in that call, which the call's position (Python keeps one for each
+    instruction) and its file's syntax tree give; where they don't (a string
+    from a helper, or from a `*` of anything but a tuple or a list written
+    out, or in code without a file), its source is the call's line and the
+    item's index from 0, "ota_layout.py:24, item 3". Without `call`, a row
+    string has none. A string that isn't a row, an item that is neither a
+    string nor a row, and no items at all, are a PlanError, after the
+    string's source or the call's line."""
+    where: Source = None
+    lines: dict[int, int] = {}
+    file = ""
+    if call is not None:
+        where, lines = _call_line(call), _lines(call, items)
+        file = os.path.basename(call.f_code.co_filename)
+    if not items:
+        raise PlanError(
+            located(where, "there are no rows; give them from the top down")
+        )
+    rows: list[Row] = []
+    for k, item in enumerate(items):
+        if isinstance(item, (Taps, Transistors)):
+            rows.append(item)
+            continue
+        if not isinstance(item, str):
+            if isinstance(item, RowsPlan):
+                hint = "; a plan is complete, so draw it alone, as layout.rows(plan)"
+            elif isinstance(item, (tuple, list)):
+                hint = "; write * before it to put its rows among the items"
+            else:
+                hint = ""
+            raise PlanError(
+                located(
+                    where,
+                    f"item {k} is {_a(type(item).__name__)}{hint}; an item is a row "
+                    'string, such as "M1 | M2", or a row that tap(...) or row(...) '
+                    "makes",
+                )
+            )
+        if k in lines:
+            source: Source = f"{file}:{lines[k]}"
+        else:
+            source = None if where is None else f"{where}, item {k}"
+        try:
+            left, right = _row(item)
+        except _Wrong as wrong:
+            raise PlanError(located(source, f"{_quote(item)}: {wrong}")) from None
+        rows.append(Transistors(left, right, sd=None, source=source))
+    return tuple(rows)
+
+
+def _row(text: str) -> tuple[tuple[str, ...], tuple[str, ...] | None]:
+    """The left and the right side of row string `text` (see `rows_of`),
+    the right None for a row without an axis."""
+    if "\n" in text or "\r" in text:
+        raise _Wrong(
+            "a row string is one row; give each row as an item of its own, from "
+            'the top down, as tap("vdd"), "M3 | M4", "M1 | M2", tap("vss")'
+        )
+    if "#" in text:
+        raise _Wrong(
+            "a row string names devices; write a comment after it, as Python's"
+        )
+    words = text.split()
+    if words and words[0] == "tap":
+        taps = f"tap({_quote(words[1])})" if len(words) == 2 else "tap(net)"
+        raise _Wrong(f"a row string names devices; write a tap row as {taps}")
+    joined = [word for word in words if "|" in word and word != "|"]
+    if joined:
+        raise _Wrong(
+            f"{_quote(joined[0])} isn't a device's name; \"|\", the axis, stands "
+            'apart from the names, as in "M1 | M2"'
+        )
+    axes = words.count("|")
+    if axes > 1:
+        raise _Wrong(f'it has {axes} axes; a row has at most one "|"')
+    if not axes:
+        if not words:
+            raise _Wrong("it names no devices; a row names one or more")
+        return tuple(words), None
+    k = words.index("|")
+    left, right = tuple(words[:k]), tuple(words[k + 1 :])
+    if not left and not right:
+        raise _Wrong("it names no devices; a row names one or more")
+    if len(left) != len(right):
+        raise _Wrong(
+            f"it names {len(left)} {'device' if len(left) == 1 else 'devices'} "
+            f"left of the axis and {len(right)} right of it; a mirrored row names "
+            "as many on each side, each the mirror image of the one at the "
+            "mirrored place"
+        )
+    return left, right
+
+
+def _position(call: FrameType) -> tuple[int, int, int] | None:
+    """The first line of the call that `call` is making, and the line and
+    column (in UTF-8 bytes) where it ends, as Python keeps them for its
+    instruction (PEP 657); None where it keeps none."""
+    positions = call.f_code.co_positions()
+    found = next(itertools.islice(positions, call.f_lasti // 2, None), None)
+    if found is None:
+        return None
+    line, end, _, end_column = found
+    if line is None or end is None or end_column is None:
+        return None
+    return line, end, end_column
+
+
+def _call_line(call: FrameType) -> str:
+    """The file and first line of the call that `call` is making:
+    "ota_layout.py:24"."""
+    position = _position(call)
+    line = call.f_lineno if position is None else position[0]
+    return f"{os.path.basename(call.f_code.co_filename)}:{line}"
+
+
+def _lines(call: FrameType, items: Sequence[Item]) -> dict[int, int]:
+    """The line of each of `items` that is a string written as an argument
+    of the call that `call` is making, by index: directly, or in a tuple or
+    a list written out after `*`. Of the items after a `*` of anything
+    else, only those after the last such are counted, from the end; and
+    none if the call's file can't be read, or doesn't hold the call as it
+    ran."""
+    position = _position(call)
+    if position is None:
+        return {}
+    code = call.f_code
+    text = "".join(linecache.getlines(code.co_filename, call.f_globals))
+    arguments = _calls(text).get(position[1:])
+    if arguments is None:
+        return {}
+    parts = [_written(argument) for argument in arguments]
+    front: list[ast.expr] = []
+    for part in parts:
+        if part is None:
+            break
+        front += part
+    back: list[ast.expr] = []
+    if None in parts:
+        for part in reversed(parts):
+            if part is None:
+                break
+            back = part + back
+        if len(front) + len(back) > len(items):
+            return {}
+    elif len(front) != len(items):
+        return {}
+    placed = [
+        *enumerate(front),
+        *((len(items) - len(back) + m, node) for m, node in enumerate(back)),
+    ]
+    lines: dict[int, int] = {}
+    for k, node in placed:
+        item = items[k]
+        if isinstance(node, ast.Constant) and node.value != item:
+            return {}
+        if isinstance(item, str):
+            lines[k] = node.lineno
+    return lines
+
+
+def _written(argument: ast.expr) -> list[ast.expr] | None:
+    """The expressions that `argument` of a call gives it as arguments:
+    itself, or those of a tuple or a list written out after `*`; None for
+    a `*` of anything else, whose arguments the syntax doesn't show."""
+    if not isinstance(argument, ast.Starred):
+        return [argument]
+    value = argument.value
+    if not isinstance(value, (ast.Tuple, ast.List)):
+        return None
+    found: list[ast.expr] = []
+    for element in value.elts:
+        written = _written(element)
+        if written is None:
+            return None
+        found += written
+    return found
+
+
+@functools.lru_cache(maxsize=16)
+def _calls(text: str) -> Mapping[tuple[int, int], tuple[ast.expr, ...]]:
+    """The arguments of each call in module `text`, by the line and column
+    where the call ends, which no two calls share; none if `text` isn't
+    Python. (Python moves the start of a method call's instruction to the
+    method's name where that is on a later line than the call's start, so
+    the end is what finds it.)"""
+    try:
+        tree = ast.parse(text)
+    except (SyntaxError, ValueError):
+        return {}
+    calls: dict[tuple[int, int], tuple[ast.expr, ...]] = {}
+    for node in ast.walk(tree):
+        if (
+            isinstance(node, ast.Call)
+            and node.end_lineno is not None
+            and node.end_col_offset is not None
+        ):
+            calls[(node.end_lineno, node.end_col_offset)] = tuple(node.args)
+    return calls
+
+
 # --- The proto ------------------------------------------------------------
 
 _P = plan_pb2.RowsPlan
@@ -556,8 +827,9 @@ _Value = TypeVar("_Value", bound=int)
 def to_proto(plan: RowsPlan) -> plan_pb2.RowsPlan:
     """`plan` as a message, without its statements' sources. A PlanError
     for a mirrored row with an empty right side, which the message can't
-    hold, as an empty `right` reads as a row that isn't mirrored, and for a
-    choice that isn't its type's."""
+    hold, as an empty `right` reads as a row that isn't mirrored, for an
+    open turning, as a stored plan is complete, and for a choice that isn't
+    its type's."""
     try:
         return _message(plan)
     except _Wrong as wrong:
@@ -606,6 +878,12 @@ def _message(plan: RowsPlan) -> plan_pb2.RowsPlan:
                 "the proto can't hold, as an empty right side reads as a row that "
                 "isn't mirrored; give the row right=None, or as many devices on "
                 "the right as on the left"
+            )
+        if row.sd is None:
+            raise _Wrong(
+                f"rows[{k}], {row!r}, has its turning open, which the proto can't "
+                "hold, as a stored plan is complete; complete the plan first, as "
+                "layout.plan_rows does"
             )
         transistors = _P.Transistors(
             left=row.left,
@@ -894,6 +1172,11 @@ def _call(name: str, *args: object, **keywords: object) -> str:
     return f"{name}({', '.join(given)})"
 
 
+def _a(name: str) -> str:
+    """`name` after its indefinite article: "a tuple", "an int"."""
+    return f"{'an' if name[:1].lower() in tuple('aeiou') else 'a'} {name}"
+
+
 def _and(items: Sequence[str]) -> str:
     return items[0] if len(items) == 1 else f"{', '.join(items[:-1])} and {items[-1]}"
 
@@ -914,13 +1197,20 @@ def _listed(name: str, items: Sequence[str]) -> list[str]:
     return [f"    {name}=(", *(f"        {item}" for item in items), "    ),"]
 
 
+def tap_item(net: str) -> str:
+    """A row of taps on `net` as items write it, tap("vss"): how the rows'
+    messages name a tap row."""
+    return _call("tap", net)
+
+
 def pictured(row: Row) -> str:
-    """`row` as a picture draws it, as a string literal ("tap vdd",
-    "M5 M6 | M6 M5"), so that a name with a line break or a NUL can't end
-    the comment that `describe` puts it in, or a message's line: how the
-    rows' messages name a row where they name more than its statement."""
+    """`row` as items write it, without its options: tap("vdd"), or a row
+    string, "M5 M6 | M6 M5"; its names in string literals, so that a name
+    with a line break or a NUL can't end the comment that `describe` puts
+    it in, or a message's line. How the rows' messages name a row where
+    they name more than its statement."""
     if isinstance(row, Taps):
-        return _quote(f"tap {row.net}")
+        return tap_item(row.net)
     words = list(row.left)
     if row.right is not None:
         words += ["|", *row.right]

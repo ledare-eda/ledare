@@ -32,7 +32,7 @@ py_proto_library(
 
 # Cells, and the primitives, rows of transistors and of taps (mos), resistors
 # and capacitors that draw them from a PDK's rules. The rows engine, which
-# lays out a picture of rows with these, is a package of its own,
+# lays out rows of transistors with these, is a package of its own,
 # //ic/ledare/layout/rows, which depends on this library and not the other
 # way round.
 py_library(
@@ -537,6 +537,7 @@ py_test(
             "//ic/ledare:units",
             "//ic/ledare:units_py_pb2",
             "//ic/ledare/circuit",
+            "//ic/ledare/layout/rows",
             "//ic/ledare/pdk",
             "//ic/ledare/pdk:" + pdk,
             "//ic/ledare/schematic",

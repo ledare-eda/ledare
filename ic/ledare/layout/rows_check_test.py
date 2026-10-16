@@ -31,9 +31,10 @@ from python.runfiles import runfiles
 from ic.ledare import units, units_pb2
 from ic.ledare.circuit import symmetry
 from ic.ledare.layout import check, eda, gds, mos, verification_pb2
+from ic.ledare.layout import rows as rows_lib
 from ic.ledare.layout.cell import Cell
 from ic.ledare.layout.geometry import Rect
-from ic.ledare.layout.layout import Layout, LayoutError, layout
+from ic.ledare.layout.layout import Layout, LayoutError, layout, tap
 from ic.ledare.layout.tech import Tech
 from ic.ledare.parameters_pb2 import NoParameters
 from ic.ledare.pdk import pdk as pdk_lib
@@ -630,7 +631,7 @@ def _vias(pdk: pdk_lib.Pdk) -> _Case:
     }
     block = _block("vias", devices)
     layout = Layout(block, pdk)
-    box = layout.rows("tap vdd\nMP\nMN\ntap vss").bbox
+    box = layout.rows(tap("vdd"), "MP", "MN", tap("vss")).bbox
     rail = max(
         (s.rect for s in layout.cell.shapes if s.layer == "m1" and s.net == "vss"),
         key=lambda r: r.width,
@@ -667,7 +668,7 @@ def stage(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
 
 @layout(schematic=stage)
 def stage_layout(p: units_pb2.Length, layout: Layout) -> None:
-    layout.rows("tap vdd\nMP\nMN\ntap vss")
+    layout.rows(tap("vdd"), "MP", "MN", tap("vss"))
 
 
 @generator(params=NoParameters, ports=_STAGE_PORTS)
@@ -731,7 +732,7 @@ def _cases(pdk: pdk_lib.Pdk) -> dict[str, Callable[[], _Case]]:
         def lay_out() -> _Case:
             case = make()
             layout = Layout(case.block, pdk)
-            layout.rows(case.picture)
+            layout.rows(*rows_lib.picture_rows(rows_lib.parse(case.picture)))
             module = case.block.module
             pairs = symmetry.pairs(module) or symmetry.matched(module)
             return _Case(

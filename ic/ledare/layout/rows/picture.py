@@ -1,9 +1,11 @@
-"""The picture, the generator's input: its lines, as `parse` reads them.
-Its errors are `RowsError`s (from `plan`), as every stage's are.
+"""The picture, the tests' notation for rows: its lines, as `parse` reads
+them. Its errors are `RowsError`s (from `plan`), as every stage's are.
 
-A picture is read from the top down, as it is written, and a `Line` keeps
-its line number for errors. The generator (`generating`) makes each line a
-row of a plan, with the line as its source ("line 4"), and every stage
+A picture is a line per row, from the top down, `tap <net>` for a row of
+taps and "#" before a comment; blocks write items instead (`plan.rows_of`).
+It is read from the top down, as it is written, and a `Line` keeps its
+line number for errors. `generating.picture_rows` makes each line a row of
+a partial plan, with the line as its source ("line 4"), and every stage
 after it names a row by its source in its errors.
 """
 

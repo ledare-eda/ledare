@@ -14,15 +14,17 @@ and well taps are in an n-well (`in_well`), and a run of neighbouring
 rows in one shares it.
 
 A transistor row's `up` is which way the plan turns it (`Transistors.sd`):
-sources and drains up (True) or down. Channel i is below row i, so a row's
-terminals that face up are in channel i + 1, and those that face down in
-channel i.
+sources and drains up (True) or down; and up, until the generator turns
+it, where a partial plan leaves its turning open. Channel i is below row
+i, so a row's terminals that face up are in channel i + 1, and those that
+face down in channel i.
 
-Errors about a row start with its source, a picture's "line 4". After
-`plan`, every name in the rows is a core MOSFET of the schematic, each
-device's fingers are split evenly between its places, mirrored places
-have as many fingers, each tap row is the bulk of transistors of one
-polarity, and each well tap row has a PMOS row in its well.
+Errors about a row start with its source: the line of code that wrote
+it, or, in the tests, a picture's "line 4". After `plan`, every name in the rows is a
+core MOSFET of the schematic, each device's fingers are split evenly
+between its places, mirrored places have as many fingers, each tap row
+is the bulk of transistors of one polarity, and each well tap row has a
+PMOS row in its well.
 """
 
 from __future__ import annotations
@@ -33,12 +35,20 @@ from dataclasses import dataclass, field
 
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout import mos
-from ic.ledare.layout.rows.plan import RowsError, Source, Taps, Transistors, located
+from ic.ledare.layout.rows.plan import (
+    RowsError,
+    Source,
+    Taps,
+    Transistors,
+    located,
+    tap_item,
+)
 
 
 @dataclass
 class MosRow:
-    # Where the plan's row was written, for errors: a picture's "line 4".
+    # Where the plan's row was written, for errors: "ota_layout.py:27", or a
+    # test's picture's "line 4".
     source: Source
     # The groups of the row, or of its left half if it is symmetric.
     groups: list[mos.Group]
@@ -120,7 +130,7 @@ def plan(
         if total % count:
             raise RowsError(
                 f"{name} has {total} fingers, which can't be split evenly between "
-                f"its {count} places in the picture"
+                f"its {count} places in the rows"
             )
         fingers[name] = total // count
         if m.device_class != "core":
@@ -157,7 +167,8 @@ def plan(
                         )
                     )
                 images.append(mos.Group(image, devices[image], g.fingers, g.flipped))
-        planned.append(MosRow(row.source, groups, symmetric, images, up=row.sd == "up"))
+        up = row.sd != "down"
+        planned.append(MosRow(row.source, groups, symmetric, images, up=up))
     # Tap kinds from the bulk nets of the transistor rows.
     for row in planned:
         if isinstance(row, TapRow):
@@ -172,7 +183,7 @@ def plan(
                 raise RowsError(
                     located(
                         row.source,
-                        f"tap {row.net} must be the bulk of NMOS or of PMOS "
+                        f"{tap_item(row.net)} must be the bulk of NMOS or of PMOS "
                         "transistors in the rows",
                     )
                 )
@@ -190,8 +201,8 @@ def plan(
                 raise RowsError(
                     located(
                         row.source,
-                        f"tap {row.net} is a well's tap, but no PMOS row is in its "
-                        "well: put it next to one",
+                        f"{tap_item(row.net)} is a well's tap, but no PMOS row is in "
+                        "its well: put it next to one",
                     )
                 )
     return planned

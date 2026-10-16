@@ -17,8 +17,9 @@ py_proto_library(
     deps = [":plan_proto"],
 )
 
-# The rows engine: the schematic's transistors drawn from a picture of rows
-# and routed by net, a module per stage (see __init__.py). It draws with the
+# The rows engine: the schematic's transistors drawn in the rows that a
+# block's items state, or that a plan does, and routed by net, a module per
+# stage (see __init__.py). It draws with the
 # layout package's cells, primitives and transistor rows (mos), and Layout
 # draws with it; nothing in "cells" depends on it.
 py_library(

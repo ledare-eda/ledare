@@ -593,7 +593,9 @@ a full-height column for every port, which is its pin. Where a channel's
 straps would cross each other's tracks however they are ordered, it turns
 the rows the next best way, up to 256 ways. Sizes come from the schematic.
 A picture is short, reviewable and easy to change, and says what designers
-decide (order, matching, symmetry); the rest is mechanical.
+decide (order, matching, symmetry); the rest is mechanical. (Blocks now
+write the same rows as Python items; see "Blocks write their rows in
+Python" below.)
 *Rejected:* automatic placement (ALIGN-style: unpredictable, and large);
 placing each device in code (glayout-style: long, and fragile when sizes
 change); tracks over the transistors (denser, but gates can't reach them);
@@ -1908,7 +1910,153 @@ have to refuse what validation refuses, with other words, in another
 order); blocks importing `ic.ledare.layout.rows` (they would reach the
 generator's and the library's stages, which aren't theirs to call); only
 the names that the design listed for blocks (a helper that returns a row
-or a choice couldn't name its type).
+or a choice couldn't name its type). (A block's items have taken the
+picture's place since; see the next entry.)
+
+**Blocks write their rows in Python, as items that state a partial plan,
+which the generator completes.** A block gives `Layout.rows` its rows
+from the top down as items: a row string, `"M5 M6 | M6 M5"`, is a row of
+transistors, device names from left to right and `|` the axis;
+`tap("vdd")` is a row of taps; and `row("M5 M6 | M6 M5", sd="down")` is a
+row of transistors with options, here its turning. The user's reason:
+nesting, names and options are plain Python, so that anyone who knows
+Python, every engineer and every agent, reads them without docs; only the
+row string has a syntax of its own, the device names and the axis.
+Groups, rows side by side and what attaches to them (the groups
+proposal, !46, whose first step this is) become Python calls and
+keywords, `group("pair", ring="vss", rows=(...))`, rather than more
+syntax; a technique's name is a Python function that returns rows. The
+items are a partial plan: the plan's own statements, `Taps` and
+`Transistors`, with a row's turning open (`Transistors.sd` None) where a
+row string leaves it, and the twins, the crossings, the columns' order
+and the channels' tracks open. `generating.complete` completes it,
+keeping what it states: the search tries only the ways of turning the
+open rows, which are the ways of turning every row, in their order, less
+those that turn a stated row otherwise, so that stating the generator's
+own turning changes nothing (`generating_test` checks it on the tests'
+pictures and 100 random ones on each PDK), and the 12 rows that it can
+turn count the open ones; the rest is decided for those turnings as
+before. `Layout.plan_rows(*items)` returns the completed plan,
+`Layout.rows(*items)` draws it, and `Layout.rows(plan)` draws a complete
+plan alone (its overloads say so to the type checker, and at run time a
+plan among items is an error after the call's line); validation refuses
+a plan with a turning open, naming the row and its line, and `to_proto`
+refuses to store one, as a stored plan is complete. So a block that
+wants a row turned otherwise states it and gets the columns and the
+tracks decided for it, which `with_row` on a completed plan leaves stale
+(rows_scaffolding.md's "Completing a partial plan"; the preamplifier's
+tail row turned up, as layout.md writes it, completes and draws on
+GF180MCU, which `preamp_layout_test` checks). A turning stays optional,
+as the reason that the picture had for leaving it out holds for most
+rows: it is one more thing to write, which only the routing needs.
+CLAUDE.md (a link to AGENTS.md) still says that transistors are drawn
+"from a picture of rows (`Layout.rows`)" and to "fix the picture": it is
+the coding agents' instructions, which are the user's to change, as the
+1c entry left its note on the description; "from rows written in Python
+(`Layout.rows`)" and "fix the rows or the code that drew the shape"
+would say it.
+
+A picture is a partial plan whose turnings are all open: `generate`
+completes a picture's rows, for the tests, whose corpora (the rows golden
+test's pictures, the stages' inline ones, the layout package's tests')
+stay pictures, read by `rows/testing.py`, which blocks can't import. Each
+block's picture moved to items row for row, and so did the known-failure
+test's block. Every golden hash is unchanged. A scratch probe recorded
+every drawing and error that `drawing.draw` made in the layout package's
+tests and the golden tests on `main` and on this change, sources taken
+out: each of the 4,039 that `main` made (3,099 drawings and 940 errors,
+in 24 tests) came out the same with the change, before its messages were
+reworded (below), and only the new tests made more.
+
+Messages name rows as blocks write them, as no block can write a picture
+any more: a tap row as `tap("vss")` (``the nearest `tap("vss")` row``,
+``no `tap("vdd")` row reaches``, `tap("vdd") is a well's tap`, and in a
+channel's name in validation's messages and `describe`'s comments,
+`channels[1] (below tap("vdd"))`), and a device's places as "in the
+rows" where they were "in the picture"; a pair check says "the rows
+mirror" where it said "the picture mirrors". That moves 38 golden error
+entries and no drawn one: 28 blocks' entries that a device's fingers
+can't be split evenly between its places; nine of the rows golden
+test's, whose pictures still write `tap vss`; and the preamplifier's
+`input width*3/2`, which also named the picture's line (`line 4: the
+nearest tap vss row is 21.11 um away`) and names `preamp_layout.py:28`
+now, so lines added above a row string in a block's file can move that
+block's golden errors. Statements still print as their constructors in
+`describe` and in messages (`Taps("vdd")`, `Transistors(("M3",),
+("M4",), sd="up")`): printing them as items write them (`tap("vdd")`,
+`row("M3 | M4", sd="up")`), the rest of the groups proposal's step 1, is
+left to a change of its own, as it moves plan_test's listings and about
+40 of validating_test's expected messages, and the pins change (!49)
+changes plan.py too.
+
+A row string has no call of its own to take a line from. Its source is
+its line in the call that holds it: the call's position, which Python
+3.12 keeps for every instruction (PEP 657) unless it runs with `-X
+no_debug_ranges` or `PYTHONNODEBUGRANGES`, finds the call in its file's
+syntax tree, read through `linecache` as a traceback reads lines and
+parsed once per file's text, and the string's argument there gives the
+line. The file is read, and the call found, at every call of
+`Layout.rows` and `plan_rows` with items, not only when a message names
+a row, as a statement's source is a plain string, which every stage
+formats into its messages and which the plan's statements carry. It is
+the framework that reads the file, as a traceback would, not block
+code, which still does no I/O (its purity test checks the block's own
+code); and what it reads is the block's own source, which the block's
+targets carry. The call is found by where it ends, as Python moves a
+method call's start to the method's name when that is on a later line
+(`plan_test` checks a call written so). A string in a tuple or list
+written out after `*` has its own line too; of the others, those before
+the first `*` of anything else are counted from the front and those
+after the last from the end. A string that a helper returns behind such
+a `*`, one written between two of them, one in code without a file, and
+any where the file can't be read, no longer holds the call as it ran (a
+string that differs, or more items than the call's arguments show, as
+from a `functools.partial`) or Python keeps no positions, is named by
+the call's line and its place among the items, counted from 0
+(`ota_layout.py:24, item 3`, the fourth). So a golden error that names
+a row string's line depends on the block's file being readable and on
+the positions: without them, the preamplifier's would name
+`preamp_layout.py:25, item 2`. Bazel runs the tests with both. The
+bytecode alone wouldn't give the line, as Python folds a tuple of
+strings into one constant at one line. A string that isn't a row fails
+at once, after its line: a second `|`, sides of different lengths, no
+names, several lines (a picture given whole), `tap ...` or `#`. So does
+a turning given to `row(..., sd=...)` that is none of "up", "down" and
+None, which the generator would otherwise take for down. `row(...)`
+raises a `PlanError`; within `Layout.rows` and `plan_rows`, it is a
+`LayoutError` that names the block, as is every error of the rows
+there.
+*Rejected:* the picture text (a string with a syntax of its own: in a
+line, nothing shows which words are keywords and which are names, or
+which belong together, as the groups proposal's first version's
+`group pair_well: ring tail, cross_coupled_quad M1 M2` showed; every
+technique would add a keyword and a rule, a language for every engineer
+and agent to learn, with a parser to keep and to port, and no editor or
+type checker that knows it); S-expressions (`(group pair (ring vss)
+(rows (tap tail) "M1 M2 | M1 M2"))`: nesting without Python's keywords,
+so names and options are told apart by position; still a language to
+learn and a parser to keep and port, and its errors are the parser's,
+not Python's with their lines); a builder object (`b.tap("vdd")`,
+`b.row("M3 | M4")`, `with b.group("pair", ring="vss"):`: rows as calls
+on an object that keeps state, rather than values, so a helper can't
+return rows for a block to put among its own, nesting is a `with`
+block's indentation rather than data that a function can take and
+return, and a mistake in the order of calls shows only when the builder
+is finished); the picture beside the items for blocks (two ways to write
+the same rows, to learn and to keep, and two kinds of message for one
+mistake); a call for every row, never a bare string (the commonest item
+would cost a call each, and a bare string's line is found anyway); a
+row's options in its string (`"M1 M2 | M1 M2 sd=up"`: the picture's
+keywords again); partial rows as types of their own (two sets of row
+types to keep in step; an open `sd` costs one `None`, which validation
+refuses in a plan to draw); a bare string's line from the bytecode
+(above); reading the block's file only when a message names a row
+string, as the groups proposal had it (a statement's source would have
+to become a value that is formatted late, in every statement and every
+message of the rows); keeping the picture's words in messages where
+golden files pin them (`tap vss`, "in the picture": a block's author
+would meet two forms of one row, one of which `rows_of` refuses, and the
+golden files pin errors to show such changes, not to prevent them).
 
 **A plan is validated before anything is drawn, in four stages, the first
 with problems reported.** `draw` validates every plan

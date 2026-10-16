@@ -783,12 +783,12 @@ RowsPlan(
     crossings=(),
     columns=segs("inn out ibias vdd vss tail"),
     channels=(
-        tracks(),  # channels[0], above "tap vdd"
-        tracks("x out"),  # channels[1], between "tap vdd" and "M3 | M4"
+        tracks(),  # channels[0], above tap("vdd")
+        tracks("x out"),  # channels[1], between tap("vdd") and "M3 | M4"
         tracks("tail x out"),  # channels[2], between "M3 | M4" and "M1 | M2"
         tracks("inp ibias inn"),  # channels[3], between "M1 | M2" and "M5 M6 | M6 M5"
-        tracks("tail ibias"),  # channels[4], between "M5 M6 | M6 M5" and "tap vss"
-        tracks(),  # channels[5], below "tap vss"
+        tracks("tail ibias"),  # channels[4], between "M5 M6 | M6 M5" and tap("vss")
+        tracks(),  # channels[5], below tap("vss")
     ),
 )
 ```
@@ -1586,6 +1586,10 @@ columns and the track orders, which the turning makes stale (validation
 says which). A
 generator that takes the rows as given and decides the rest is the
 search's loop body without the search. It comes when a block needs it.
+(Built with the groups proposal's first step: a block's rows are Python
+items, a partial plan whose turnings may be stated, which
+`generating.complete` completes; see decisions.md, "Blocks write their
+rows in Python".)
 
 **Rust.** Decided and deferred; see decisions.md, "The layout engine stays
 in Python until its model holds". The engine is designed in Python now. Its

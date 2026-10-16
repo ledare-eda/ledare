@@ -1,5 +1,6 @@
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+load("@rules_python//python:py_test.bzl", "py_test")
 load("//ic/ledare:ledare.bzl", "ledare_block")
 
 package(default_visibility = ["//visibility:public"])
@@ -33,4 +34,20 @@ ledare_block(
     },
     spec = "preamp_spec:PreampSpec",
     deps = [":preamp_py_pb2"],
+)
+
+py_test(
+    name = "preamp_layout_test",
+    size = "small",
+    srcs = ["preamp_layout_test.py"],
+    data = ["params/gf180mcuD.textproto"],
+    deps = [
+        ":preamp",
+        ":preamp_py_pb2",
+        "//ic/ledare:parameters",
+        "//ic/ledare/layout",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:gf180mcuD",
+        "@rules_python//python/runfiles",
+    ],
 )

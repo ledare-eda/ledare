@@ -6,7 +6,15 @@ from __future__ import annotations
 import unittest
 
 from ic.ledare import units, units_pb2
-from ic.ledare.layout.layout import Cell, Instance, Layout, LayoutError, Rect, layout
+from ic.ledare.layout.layout import (
+    Cell,
+    Instance,
+    Layout,
+    LayoutError,
+    Rect,
+    layout,
+    tap,
+)
 from ic.ledare.layout.tech import Tech, TechError
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.schematic.schematic import (
@@ -34,7 +42,7 @@ def inverter(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
 
 @layout(schematic=inverter)
 def inverter_layout(p: units_pb2.Length, layout: Layout) -> None:
-    layout.rows("tap vdd\nMP\nMN\ntap vss")
+    layout.rows(tap("vdd"), "MP", "MN", tap("vss"))
 
 
 @generator(params=units_pb2.Length, ports=_PORTS)

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from ic.blocks.double_tail.double_tail import double_tail
 from ic.blocks.double_tail.double_tail_pb2 import DoubleTailParams
-from ic.ledare.layout.layout import Layout, layout
+from ic.ledare.layout.layout import Layout, layout, tap
 
 
 @layout(schematic=double_tail)
@@ -30,13 +30,11 @@ def double_tail_layout(p: DoubleTailParams, layout: Layout) -> None:
     difference between the two couplings. See README.md.
     """
     layout.rows(
-        """
-        tap vdd
-        M11 M9 | M10 M11
-        M7 M5 | M6 M8
-        tap vss
-        M1 M0 | M0 M2
-        M3 | M4
-        tap vdd
-        """
+        tap("vdd"),
+        "M11 M9 | M10 M11",
+        "M7 M5 | M6 M8",
+        tap("vss"),
+        "M1 M0 | M0 M2",
+        "M3 | M4",
+        tap("vdd"),
     )

@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from ic.blocks.ota.ota import ota
 from ic.blocks.ota.ota_pb2 import OtaParams
-from ic.ledare.layout.layout import Layout, layout
+from ic.ledare.layout.layout import Layout, layout, tap
 
 
 @layout(schematic=ota)
@@ -20,19 +20,17 @@ def ota_low_offset_layout(p: OtaParams, layout: Layout) -> None:
     alike in what is beside them; then a substrate tap row, which keeps
     the pair within that distance of a tap too, and away from the well's
     edge. The tail and the bias transistor below, as in the base OTA. See
-    README.md for the picture this one stands for, and what the rows can't
-    draw of it.
+    README.md for the layout that these rows stand for, and what the rows
+    can't draw of it.
     """
     layout.rows(
-        """
-        tap vdd
-        M3 M4 | M3 M4
-        M4 M3 | M4 M3
-        tap vdd
-        tap vss
-        M1 M2 | M1 M2
-        M2 M1 | M2 M1
-        M5 M6 | M6 M5
-        tap vss
-        """
+        tap("vdd"),
+        "M3 M4 | M3 M4",
+        "M4 M3 | M4 M3",
+        tap("vdd"),
+        tap("vss"),
+        "M1 M2 | M1 M2",
+        "M2 M1 | M2 M1",
+        "M5 M6 | M6 M5",
+        tap("vss"),
     )

@@ -32,10 +32,10 @@ def _apart(drawn: Sequence[mos.Row], far: int) -> list[mos.Row]:
 
 def _too_far(tech: Tech, line: int, far: int) -> str:
     """The error for line `line`'s transistors, `far` from their nearest
-    `tap vss` row."""
+    `tap("vss")` row."""
     limit = tech.rules.max_tap_distance_nm
     return re.escape(
-        f"line {line}: the nearest `tap vss` row is {far / 1000:g} um away; "
+        f'line {line}: the nearest `tap("vss")` row is {far / 1000:g} um away; '
         f"{tech.name} allows {limit / 1000:g} um. Add a tap row nearer."
     )
 

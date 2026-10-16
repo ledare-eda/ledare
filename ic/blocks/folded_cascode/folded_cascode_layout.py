@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from ic.blocks.folded_cascode.folded_cascode import folded_cascode
 from ic.blocks.folded_cascode.folded_cascode_pb2 import FoldedCascodeParams
-from ic.ledare.layout.layout import Layout, layout
+from ic.ledare.layout.layout import Layout, layout, tap
 
 
 @layout(schematic=folded_cascode)
@@ -37,25 +37,23 @@ def folded_cascode_layout(p: FoldedCascodeParams, layout: Layout) -> None:
     row 19.3 um from it on sky130A, which allows 15 um).
 
     The mirror's gates are x on both sides, so x and the output have no
-    mirror image; the rows route them as twins. See README.md for what this
-    picture costs and what it can't say.
+    mirror image; the rows route them as twins. See README.md for what
+    these rows cost and what they can't say.
     """
     layout.rows(
-        """
-        tap vdd
-        M9 M10 M10 M9 | M10 M9 M9 M10
-        MB9 MB7 M7 | M8 MB7 MB9
-        tap vdd
-        tap vss
-        MB6 MB2 MB8 MB5 M5 | M6 MB5 MB8 MB2 MB6
-        M3 M4 | M3 M4
-        tap vss
-        MB1 M4 M3 | M4 M3 MB1
-        M1 M2 | M1 M2
-        M2 M1 | M2 M1
-        tap tail
-        tap vss
-        MB4 MB3 M0 | M0 MB3 MB4
-        tap vdd
-        """
+        tap("vdd"),
+        "M9 M10 M10 M9 | M10 M9 M9 M10",
+        "MB9 MB7 M7 | M8 MB7 MB9",
+        tap("vdd"),
+        tap("vss"),
+        "MB6 MB2 MB8 MB5 M5 | M6 MB5 MB8 MB2 MB6",
+        "M3 M4 | M3 M4",
+        tap("vss"),
+        "MB1 M4 M3 | M4 M3 MB1",
+        "M1 M2 | M1 M2",
+        "M2 M1 | M2 M1",
+        tap("tail"),
+        tap("vss"),
+        "MB4 MB3 M0 | M0 MB3 MB4",
+        tap("vdd"),
     )

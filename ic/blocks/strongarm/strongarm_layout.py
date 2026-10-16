@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from ic.blocks.strongarm.strongarm import strongarm
 from ic.blocks.strongarm.strongarm_pb2 import StrongArmParams
-from ic.ledare.layout.layout import Layout, layout
+from ic.ledare.layout.layout import Layout, layout, tap
 
 
 @layout(schematic=strongarm)
@@ -19,12 +19,10 @@ def strongarm_layout(p: StrongArmParams, layout: Layout) -> None:
     to each other (see README.md).
     """
     layout.rows(
-        """
-        tap vdd
-        M9 M7 M5 | M6 M8 M10
-        M3       | M4
-        M1       | M2
-        M0       | M0
-        tap vss
-        """
+        tap("vdd"),
+        "M9 M7 M5 | M6 M8 M10",
+        "M3       | M4",
+        "M1       | M2",
+        "M0       | M0",
+        tap("vss"),
     )
