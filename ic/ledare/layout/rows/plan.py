@@ -27,10 +27,11 @@ stored: where it was written, for messages. A statement made outside this
 package gets the file and line of the call that made it
 (`"ota_layout.py:31"`), from the stack: the first caller whose module isn't
 in the package, so that a helper such as `tracks` names its own caller's
-line. Code in the package, such as the generator that is to come, states
+line. Code in the package, such as the generator (`generating`), states
 each statement's source (a picture's line, or None), and `from_proto`
 gives none. A segment (`Seg`) is a tuple and has none, so messages name a
-column by its index.
+column by its index. The rows' messages put a statement's source before
+what they say of it (`located`).
 
 The edits (`with_row`, `with_twins`, `crossing`, `crossings_from_bottom`,
 `with_columns`, `with_tracks`) return a new plan, with the edit's line on
@@ -779,8 +780,14 @@ class _Wrong(Exception):
 
 def _failed(source: Source, call: str, wrong: str | _Wrong) -> PlanError:
     """The PlanError of `call`, made at `source`."""
-    text = f"{call}: {wrong}"
-    return PlanError(f"{source}: {text}" if source else text)
+    return PlanError(located(source, f"{call}: {wrong}"))
+
+
+def located(source: Source, text: str) -> str:
+    """`text` after where its statement was written, as the rows' messages
+    name it: "line 4: ..." for a picture's row; `text` alone for a
+    statement without a source."""
+    return f"{source}: {text}" if source else text
 
 
 # The rows package: statements made in it state their sources rather than
@@ -950,7 +957,7 @@ def _rendered(plan: RowsPlan, problem: Problem) -> str:
     text = f"{statement}: {problem.wrong}"
     if problem.valid:
         text += f"; {problem.valid}"
-    return f"{source}: {text}" if source else text
+    return located(source, text)
 
 
 def _statement(plan: RowsPlan, path: str) -> tuple[Source, str]:

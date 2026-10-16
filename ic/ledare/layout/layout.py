@@ -7,7 +7,8 @@ at the level that suits the block:
 
 * `rows`: the schematic's transistors in rows, from a picture, routed by
   net (see ic/ledare/layout/rows). Ports get pins on vertical "m3"
-  columns over the whole height of the cell.
+  columns over the whole height of the cell. It returns what it drew, and
+  where (`DrawnRows`), so that a block can draw beside the rows.
 * `instance`, `side_by_side` and `connect`: the layouts of the blocks the
   schematic instantiates, made from their own parameters, placed side by
   side, and wires joining their pins by net on "m4".
@@ -41,6 +42,8 @@ from ic.ledare.layout import connectivity, mos, passives, primitives
 from ic.ledare.layout import rows as rows_lib
 from ic.ledare.layout.cell import Cell, CellError, Instance, Pin, Shape
 from ic.ledare.layout.geometry import Rect, Transform
+from ic.ledare.layout.rows import DrawnRows
+from ic.ledare.layout.rows.plan import Taps, Transistors, located
 from ic.ledare.layout.tech import Tech, TechError
 from ic.ledare.pdk.pdk import Pdk
 from ic.ledare.schematic.schematic import Block, Generator, SchematicError
@@ -48,6 +51,7 @@ from ic.ledare.schematic.schematic import Block, Generator, SchematicError
 __all__ = [
     "Cell",
     "Devices",
+    "DrawnRows",
     "Instance",
     "Layout",
     "LayoutError",
@@ -91,11 +95,14 @@ class Layout:
 
     # --- Transistors -------------------------------------------------------
 
-    def rows(self, picture: str) -> Rect:
+    def rows(self, picture: str) -> DrawnRows:
         """Draws the schematic's transistors in rows, as `picture` shows
         them, and routes them by net (see ic/ledare/layout/rows for the
-        picture's syntax). Every port on the rows' transistors and taps gets
-        a pin. Returns the rows' bounding box. A cell has one picture.
+        picture's syntax). Every port on the rows' transistors and taps
+        gets a pin. Returns what it drew, and where (`DrawnRows`, in the
+        cell's coordinates): the rows' bounding box (`bbox`), the x of
+        their columns, the y of their tracks, the description, and what the
+        rows engine drew them from (`plan`). A cell has one picture.
 
         A picture with an axis mirrors the schematic's symmetric and matched
         pairs, so that the parasitics checked as mirror images are of
@@ -112,27 +119,33 @@ class Layout:
             if device.WhichOneof("kind") == "mosfet"
         }
         try:
-            lines = rows_lib.parse(picture)
-            self._check_pairs(lines)
-            names = {n for line in lines for n in line.left + (line.right or ())}
-            nets = {line.tap for line in lines if line.tap}
+            rows = rows_lib.picture_rows(rows_lib.parse(picture))
+            self._check_pairs(rows)
+            names = {
+                n
+                for row in rows
+                if isinstance(row, Transistors)
+                for n in row.left + (row.right or ())
+            }
+            nets = {row.net for row in rows if isinstance(row, Taps)}
             for name in names & set(devices):
                 m = devices[name]
                 nets.update((m.d, m.g, m.s, m.b))
             ports = [port for port in self._ports if port in nets]
-            result = rows_lib.draw(self.tech, picture, devices, ports)
+            plan = rows_lib.generate(self.tech, picture, devices, ports)
+            drawn = rows_lib.draw(self.tech, plan, devices, ports)
         except rows_lib.RowsError as error:
             raise LayoutError(f"{self.schematic.name}: {error}") from error
-        for shape in result.shapes:
+        for shape in drawn.shapes:
             self.cell.add(shape.layer, shape.rect, shape.net)
-        for pin in result.pins:
+        for pin in drawn.pins:
             self.cell.pin(pin.net, pin.layer, pin.rect)
-        for device, fingers in result.fingers.items():
+        for device, fingers in drawn.fingers.items():
             self._drawn[device] = self._drawn.get(device, 0) + fingers
-        self._descriptions.append(result.description)
-        return result.bbox
+        self._descriptions.append(drawn.description)
+        return drawn
 
-    def _check_pairs(self, lines: Sequence[rows_lib.Line]) -> None:
+    def _check_pairs(self, rows: Sequence[rows_lib.Row]) -> None:
         """Checks that a picture with an axis mirrors each of the schematic's
         symmetric and matched pairs that it draws, and puts on the axis no
         device that is in one; and that the schematic declares each pair of
@@ -140,8 +153,10 @@ class Layout:
         far as the circuit allows. Pairs that are a symmetry of the circuit,
         with the pairs of other parts that it needs, must be symmetric pairs;
         others, such as a current mirror's, whose diode is on one side, and
-        which the layout mirrors only to match them, matched pairs."""
-        pictured = rows_lib.images(lines)
+        which the layout mirrors only to match them, matched pairs. `rows`
+        are the picture's (`rows_lib.picture_rows`), each with its line as
+        its source."""
+        pictured = rows_lib.images(rows)
         if not pictured:
             return
         module = self.schematic.module
@@ -149,26 +164,34 @@ class Layout:
         matched = symmetry.matched(module)
         kinds = ((declared, "pairs"), (matched, "matches"))
         problems: list[str] = []
-        for device, (image, number) in sorted(pictured.items()):
+        for device, (image, k) in sorted(pictured.items()):
             for pairs, verb in kinds:
                 paired = pairs.get(device)
                 if paired is None or paired == image:
                     continue
                 where = "on the axis" if image == device else f"mirrored to {image}"
                 problems.append(
-                    f"line {number}: {device} is {where}, but the schematic {verb} "
-                    f"it with {paired}"
+                    located(
+                        rows[k].source,
+                        f"{device} is {where}, but the schematic {verb} it with "
+                        f"{paired}",
+                    )
                 )
+        # Each device drawn, and the first row it is in.
         drawn: dict[str, int] = {}
-        for line in lines:
-            for name in line.left + (line.right or ()):
-                drawn.setdefault(name, line.number)
-        for device, number in sorted(drawn.items()):
+        for k, row in enumerate(rows):
+            if isinstance(row, Transistors):
+                for name in row.left + (row.right or ()):
+                    drawn.setdefault(name, k)
+        for device, k in sorted(drawn.items()):
             for pairs, verb in kinds:
                 if device in pairs and device not in pictured:
                     problems.append(
-                        f"line {number}: the schematic {verb} {device} with "
-                        f"{pairs[device]}, but {device} is in no row with an axis"
+                        located(
+                            rows[k].source,
+                            f"the schematic {verb} {device} with {pairs[device]}, "
+                            f"but {device} is in no row with an axis",
+                        )
                     )
         if problems:
             raise rows_lib.RowsError("; ".join(problems))

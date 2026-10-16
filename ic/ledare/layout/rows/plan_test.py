@@ -65,7 +65,8 @@ INVERTER = RowsPlan(
     ),
 )
 
-# The OTA's plan, as the rows engine makes it from its picture.
+# The OTA's plan (`ic/blocks/ota`), as the generator makes it from its
+# picture on both PDKs.
 OTA = RowsPlan(
     rows=(
         Taps("vdd"),
@@ -79,9 +80,9 @@ OTA = RowsPlan(
     columns=segs("inn out ibias vdd vss tail"),
     channels=(
         tracks(),
-        tracks("out x"),
-        tracks("tail out x"),
-        tracks("inn inp ibias"),
+        tracks("x out"),
+        tracks("tail x out"),
+        tracks("inp ibias inn"),
         tracks("tail ibias"),
         tracks(),
     ),
@@ -182,20 +183,20 @@ STORED = {
         columns { net: "tail" part: WHOLE }
         channels { }
         channels {
-          bands { tracks { net: "out" part: WHOLE } tracks { net: "x" part: WHOLE } }
+          bands { tracks { net: "x" part: WHOLE } tracks { net: "out" part: WHOLE } }
         }
         channels {
           bands {
             tracks { net: "tail" part: WHOLE }
-            tracks { net: "out" part: WHOLE }
             tracks { net: "x" part: WHOLE }
+            tracks { net: "out" part: WHOLE }
           }
         }
         channels {
           bands {
-            tracks { net: "inn" part: WHOLE }
             tracks { net: "inp" part: WHOLE }
             tracks { net: "ibias" part: WHOLE }
+            tracks { net: "inn" part: WHOLE }
           }
         }
         channels {
@@ -953,9 +954,9 @@ RowsPlan(
     columns=segs("inn out ibias vdd vss tail"),
     channels=(
         tracks(),  # channels[0], above "tap vdd"
-        tracks("out x"),  # channels[1], between "tap vdd" and "M3 | M4"
-        tracks("tail out x"),  # channels[2], between "M3 | M4" and "M1 | M2"
-        tracks("inn inp ibias"),  # channels[3], between "M1 | M2" and "M5 M6 | M6 M5"
+        tracks("x out"),  # channels[1], between "tap vdd" and "M3 | M4"
+        tracks("tail x out"),  # channels[2], between "M3 | M4" and "M1 | M2"
+        tracks("inp ibias inn"),  # channels[3], between "M1 | M2" and "M5 M6 | M6 M5"
         tracks("tail ibias"),  # channels[4], between "M5 M6 | M6 M5" and "tap vss"
         tracks(),  # channels[5], below "tap vss"
     ),

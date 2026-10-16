@@ -1,5 +1,6 @@
 """Tests the crossings of nets that are each other's mirror image
-(`crossing`): the tracks each pair crosses on, and its shapes there."""
+(`crossing`): the tracks each pair of a plan's crossings crosses on, and
+its shapes there."""
 
 from __future__ import annotations
 
@@ -12,38 +13,41 @@ from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.rows import crossing, testing
 from ic.ledare.layout.rows.crossing import Twist
 from ic.ledare.layout.rows.dimensions import Dimensions, dimensions
-from ic.ledare.layout.rows.mirroring import Seg, mates
+from ic.ledare.layout.rows.mirroring import mates
+from ic.ledare.layout.rows.plan import Crossing, Seg
 from ic.ledare.layout.tech import Tech
 
 _IMAGE = {"q": "qb", "qb": "q"}
 
 
+def _crossing(rising: str, falling: str) -> Crossing:
+    return Crossing(rising, falling, style="four_tracks", pins="one")
+
+
 class TwistsTest(unittest.TestCase):
     def test_a_pair_crosses_on_four_tracks_from_the_first(self) -> None:
         self.assertEqual(
-            crossing.twists(3, {"q", "qb"}, _IMAGE), [Twist("q", "qb", 3, 5)]
+            crossing.twists(3, [_crossing("q", "qb")]), [Twist("q", "qb", 3, 5)]
         )
 
-    def test_the_net_whose_name_comes_first_rises(self) -> None:
-        image = {"outp": "outn", "outn": "outp"}
+    def test_the_net_that_the_plan_says_rises(self) -> None:
         self.assertEqual(
-            crossing.twists(0, ["outp", "outn"], image), [Twist("outn", "outp", 0, 2)]
+            crossing.twists(0, [_crossing("outp", "outn")]),
+            [Twist("outp", "outn", 0, 2)],
         )
 
     def test_pairs_cross_one_above_the_other(self) -> None:
         """Three pairs from track 5 cross on four tracks each, 5 to 16
-        between them, each pair on four tracks next to each other."""
-        image: dict[str, str] = {}
-        for net in ("a", "c", "e"):
-            image[net], image[net + "b"] = net + "b", net
-        twists = crossing.twists(5, set(image), image)
+        between them, each pair on four tracks next to each other, in the
+        plan's order from the lowest up."""
+        pairs = [_crossing("c", "cb"), _crossing("a", "ab"), _crossing("eb", "e")]
         self.assertEqual(
-            twists,
-            [Twist("a", "ab", 5, 7), Twist("c", "cb", 9, 11), Twist("e", "eb", 13, 15)],
+            crossing.twists(5, pairs),
+            [Twist("c", "cb", 5, 7), Twist("a", "ab", 9, 11), Twist("eb", "e", 13, 15)],
         )
 
     def test_no_nets_cross_on_no_tracks(self) -> None:
-        self.assertEqual(crossing.twists(2, set(), {}), [])
+        self.assertEqual(crossing.twists(2, []), [])
 
 
 @dataclass
@@ -120,12 +124,12 @@ class TwistShapesTest(unittest.TestCase):
         """Each side's column meets the tracks that its mirror image's
         meets, at their centres, where its via lands on one of its net's
         shapes."""
-        mate = mates(_IMAGE)
         for c in self._crossings():
             with self.subTest(c.label):
                 self.assertEqual(set(c.meets), set(c.columns))
+                mated = mates(c.meets, _IMAGE)
                 for s, ys in c.meets.items():
-                    self.assertEqual(sorted(ys), sorted(c.meets[mate(s)]))
+                    self.assertEqual(sorted(ys), sorted(c.meets[mated[s]]))
                     self.assertLessEqual(set(ys), set(c.tracks()))
                 for pad in _pads(c.routing, c.columns, c.meets):
                     self.assertTrue(
@@ -148,7 +152,7 @@ class TwistShapesTest(unittest.TestCase):
                             p.rect
                             for p in _pads(
                                 c.routing,
-                                {(net, side): c.columns[(net, side)]},
+                                {Seg(net, side): c.columns[Seg(net, side)]},
                                 c.meets,
                             )
                         ]
@@ -250,7 +254,9 @@ class TwistShapesTest(unittest.TestCase):
                 tech = testing.tech(name)
                 routing = dimensions(tech)
                 near, apart = routing.twist, routing.column_pitch
-                twists = crossing.twists(3, set(image), image)
+                twists = crossing.twists(
+                    3, [_crossing("q", "qb"), _crossing("r", "rb")]
+                )
                 columns: dict[Seg, list[int]] = {}
                 for t, k in zip(twists, (2, 0), strict=True):
                     columns |= _columns(t, near + k * apart, near + (k + 1) * apart)
@@ -279,10 +285,10 @@ def _columns(twist: Twist, left: int, right: int) -> dict[Seg, list[int]]:
     one's left, `right` from it."""
     a, b = twist.rising, twist.falling
     return {
-        (a, "L"): [-left],
-        (b, "R"): [left],
-        (a, "R"): [right],
-        (b, "L"): [-right],
+        Seg(a, "L"): [-left],
+        Seg(b, "R"): [left],
+        Seg(a, "R"): [right],
+        Seg(b, "L"): [-right],
     }
 
 
@@ -294,7 +300,7 @@ def _pads(
     """The "m2" pads of the vias from `columns` up to "m3" where they meet
     the tracks, as `wiring` draws them."""
     return [
-        Shape("m2", routing.via2_m2.moved(x, y), s[0])
+        Shape("m2", routing.via2_m2.moved(x, y), s.net)
         for s, xs in columns.items()
         for x in xs
         for y in meets[s]

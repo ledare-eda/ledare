@@ -1,7 +1,8 @@
-"""Tests `draw` end to end, without DRC or LVS: rows drawn from pictures on
-the real PDKs connect as their nets say, symmetric pictures are drawn as
-mirror images except where nets cross the axis, and pictures that can't be
-laid out are errors that say why."""
+"""Tests the rows engine end to end, without DRC or LVS: pictures planned by
+the generator and drawn by the library, as `Layout.rows` draws them
+(`testing.draw`), on the real PDKs connect as their nets say, symmetric
+pictures are drawn as mirror images except where nets cross the axis, and
+pictures that can't be laid out are errors that say why."""
 
 from __future__ import annotations
 
@@ -9,10 +10,10 @@ import unittest
 from collections.abc import Collection
 
 from ic.ledare.circuit import circuit_pb2
-from ic.ledare.layout import connectivity, rows
+from ic.ledare.layout import connectivity
 from ic.ledare.layout.cell import Shape
 from ic.ledare.layout.geometry import Rect
-from ic.ledare.layout.rows import RowsError, testing
+from ic.ledare.layout.rows import DrawnRows, RowsError, testing
 from ic.ledare.layout.rows.dimensions import dimensions
 from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import pdk as pdk_lib
@@ -36,8 +37,8 @@ class DrawTest(unittest.TestCase):
         picture: str,
         devices: dict[str, circuit_pb2.Mosfet],
         ports: list[str],
-    ) -> rows.Rows:
-        drawn = rows.draw(tech, picture, devices, ports)
+    ) -> DrawnRows:
+        drawn = testing.draw(tech, picture, devices, ports)
         self.assertEqual(connectivity.check(drawn.shapes, tech), [])
         self.assertEqual(
             drawn.fingers, {n: m.fingers * m.multiplier for n, m in devices.items()}
@@ -137,7 +138,7 @@ class DrawTest(unittest.TestCase):
     def _symmetric_but_the_crossings(
         self,
         tech: Tech,
-        drawn: rows.Rows,
+        drawn: DrawnRows,
         image: dict[str, str],
         pairs: list[tuple[str, str]],
     ) -> None:
@@ -437,7 +438,7 @@ class DrawTest(unittest.TestCase):
             "way they are ordered, however the rows are turned; try another order "
             "of rows or of the transistors in them",
         ):
-            rows.draw(tech, testing.STUCK, testing.stuck(tech.pdk), [])
+            testing.draw(tech, testing.STUCK, testing.stuck(tech.pdk), [])
 
     def test_current_mirror_shares_its_gate(self) -> None:
         for name in testing.PDKS:
@@ -487,7 +488,7 @@ class DrawTest(unittest.TestCase):
         for name, (picture, devices, ports) in faulty.items():
             with self.subTest(name):
                 with self.assertRaisesRegex(RowsError, messages[name]):
-                    rows.draw(tech, picture, devices, ports)
+                    testing.draw(tech, picture, devices, ports)
 
     def test_a_row_shares_a_bulk(self) -> None:
         tech = Tech(pdk_lib.load("sky130A"))
@@ -497,7 +498,7 @@ class DrawTest(unittest.TestCase):
             RowsError,
             "line 2: the transistors of a row must share a bulk net, not vss, x",
         ):
-            rows.draw(tech, testing.MIRROR, devices, [])
+            testing.draw(tech, testing.MIRROR, devices, [])
 
     def test_a_well_and_the_substrate_have_one_bulk(self) -> None:
         """The rows in a well are joined by it, and those outside wells by
@@ -524,7 +525,7 @@ class DrawTest(unittest.TestCase):
         for picture, message in cases.items():
             with self.subTest(message):
                 with self.assertRaisesRegex(RowsError, message):
-                    rows.draw(tech, picture, devices, [])
+                    testing.draw(tech, picture, devices, [])
         # Wells apart can be on different nets.
         del devices["MN2"]
         picture = "tap vdd\nMP1\ntap vss\nMP2\ntap s2\nMN1\ntap vss"
@@ -551,7 +552,7 @@ class DrawTest(unittest.TestCase):
                     rf"the nearest `tap vss` row is [\d.]+ um away; {name} allows "
                     r"\d+ um. Add a tap row nearer.",
                 ):
-                    rows.draw(tech, picture, testing.devices(netlist), [])
+                    testing.draw(tech, picture, testing.devices(netlist), [])
 
     def test_fingers_must_hold_contacts(self) -> None:
         tech = Tech(pdk_lib.load("gf180mcuD"))
@@ -563,7 +564,7 @@ class DrawTest(unittest.TestCase):
             r"fingers 300 nm wide are too narrow for contacts on gf180mcuD \(at least "
             r"360 nm\)",
         ):
-            rows.draw(tech, "MN\ntap vss", testing.devices(netlist), [])
+            testing.draw(tech, "MN\ntap vss", testing.devices(netlist), [])
 
 
 if __name__ == "__main__":

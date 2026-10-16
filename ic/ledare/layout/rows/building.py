@@ -1,7 +1,8 @@
-"""The transistor rows' shapes: each row drawn by `mos` in its own
+"""The rows' shapes: each transistor row drawn by `mos` in its own
 coordinates, centred on x = 0 with its sources and drains up
-(`build_mos`), then turned over for sources and drains down (`turned`)
-and moved into place (`shifted`).
+(`build_mos`), and each tap row 1 um wide from x = 0 (`upright`, both);
+then turned over for sources and drains down (`turned`, and `facing` for
+every row as its plan turns it) and moved into place (`shifted`).
 
 A row that isn't mirrored is centred on the middle of its diffusion,
 rounded down to the grid. A symmetric row is drawn half by half, each from
@@ -14,7 +15,10 @@ tracks can share an index.
 
 A row's terminals (`mos.Terminal`) are where its straps end at its edges,
 on the side of its sources and drains ("sd") or of its gates; turned and
-moved with the row, they are where routing goes on from.
+moved with the row, they are where routing goes on from. The tap checks,
+routing and stacking need only a tap row's height, which doesn't depend
+on its width, so tap rows are drawn across the cell only once the rows
+are placed (see `drawing`).
 """
 
 from __future__ import annotations
@@ -26,7 +30,7 @@ from ic.ledare.layout import mos
 from ic.ledare.layout.cell import Shape
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.rows.dimensions import dimensions
-from ic.ledare.layout.rows.planning import MosRow
+from ic.ledare.layout.rows.planning import MosRow, Row
 from ic.ledare.layout.tech import Tech
 
 
@@ -46,6 +50,18 @@ def _unique(shapes: list[Shape]) -> list[Shape]:
             seen.add(shape)
             out.append(shape)
     return out
+
+
+def upright(tech: Tech, rows: Sequence[Row]) -> list[mos.Row]:
+    """Each of `rows` drawn in its own coordinates: transistor rows
+    centred on x = 0 with their sources and drains up (`build_mos`), and
+    tap rows 1 um wide from x = 0."""
+    return [
+        build_mos(tech, row)
+        if isinstance(row, MosRow)
+        else mos.tap_row(tech, row.kind, row.net, 0, 1000)
+        for row in rows
+    ]
 
 
 def build_mos(tech: Tech, row: MosRow) -> mos.Row:
@@ -164,3 +180,12 @@ def turned(row: mos.Row) -> mos.Row:
         rail=flip(row.rail) if row.rail else None,
         fingers=row.fingers,
     )
+
+
+def facing(rows: Sequence[Row], drawn: Sequence[mos.Row]) -> list[mos.Row]:
+    """`rows` as `drawn` upright, each transistor row whose sources and
+    drains face down turned over (`turned`)."""
+    return [
+        turned(r) if isinstance(row, MosRow) and not row.up else r
+        for row, r in zip(rows, drawn, strict=True)
+    ]

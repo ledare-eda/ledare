@@ -1,0 +1,467 @@
+"""Tests the rows engine's generator (`generating`): the plans it makes of
+the tests' pictures, their sources, the ways of turning the rows it lists
+and tries, the twins it pairs, the order of a channel's tracks in bands,
+and that a plan it makes draws the same once stored and read back."""
+
+from __future__ import annotations
+
+import random
+import unittest
+
+from ic.ledare.circuit import circuit_pb2
+from ic.ledare.layout.rows import RowsError, drawing, generating, planning, testing
+from ic.ledare.layout.rows.dimensions import dimensions
+from ic.ledare.layout.rows.plan import (
+    Crossing,
+    RowsPlan,
+    Seg,
+    Taps,
+    Transistors,
+    Twins,
+    from_proto,
+    segs,
+    to_proto,
+    tracks,
+)
+from ic.ledare.schematic.schematic import Netlist
+
+# The inverter's plan (`testing.INVERTER`), on both PDKs: its rows turned
+# to put each source on its tap's rail.
+INVERTER = RowsPlan(
+    rows=(
+        Taps("vdd"),
+        Transistors(("MP",), sd="up"),
+        Transistors(("MN",), sd="down"),
+        Taps("vss"),
+    ),
+    twins=(),
+    crossings=(),
+    columns=segs("a vdd vss y"),
+    channels=(
+        tracks(),
+        tracks("y"),
+        tracks("a"),
+        tracks("y"),
+        tracks(),
+    ),
+)
+
+# A five-transistor OTA's (`testing.MIRROR_LOAD`), on both PDKs: x and out,
+# which have no image, are twins; the inputs' columns are placed first, with
+# inp's, then the twins', then those that span the most.
+MIRROR_LOAD = RowsPlan(
+    rows=(
+        Taps("vdd"),
+        Transistors(("M3",), ("M4",), sd="up"),
+        Transistors(("M1",), ("M2",), sd="up"),
+        Transistors(("M5",), ("M5",), sd="down"),
+        Taps("vss"),
+    ),
+    twins=(Twins("out", "x"),),
+    crossings=(),
+    columns=segs("inn out bias vdd vss t"),
+    channels=(
+        tracks(),
+        tracks("x out"),
+        tracks("t x out"),
+        tracks("bias inp inn"),
+        tracks("t"),
+        tracks(),
+    ),
+)
+
+# A cross-coupled quad's (`testing.QUAD`) on gf180mcuD: its inputs and its
+# outputs cross, in the order of their names, i1 and o1 rising.
+QUAD = RowsPlan(
+    rows=(
+        Taps("vdd"),
+        Transistors(("M3",), ("M4",), sd="down"),
+        Transistors(("M1", "M2"), ("M1", "M2"), sd="up"),
+        Transistors(("M2", "M1"), ("M2", "M1"), sd="up"),
+        Transistors(("M0",), ("M0",), sd="down"),
+        Taps("vss"),
+    ),
+    twins=(),
+    crossings=(
+        Crossing("i1", "i2", style="four_tracks", pins="one"),
+        Crossing("o1", "o2", style="four_tracks", pins="one"),
+    ),
+    columns=segs("i1(L) i1(R) o1(L) o1(R) b bias vdd vss t"),
+    channels=(
+        tracks(),
+        tracks("b"),
+        tracks("t vdd o2(L) o1(R) o1(L) o2(R)"),
+        tracks("t o2(L) o1(L) o2(R) o1(R) i1(L) i2(R) i2(L) i1(R)"),
+        tracks("i2(L) bias i1(R) i1(L) i2(R)"),
+        tracks("t"),
+        tracks(),
+    ),
+)
+
+
+def _plan(name: str, picture: str) -> RowsPlan:
+    """The generator's plan of `testing`'s picture `picture` on PDK `name`,
+    with its ports."""
+    tech = testing.tech(name)
+    text, devices, ports = testing.pictures(tech.pdk)[picture]
+    return generating.generate(tech, text, devices, ports)
+
+
+class PlansTest(unittest.TestCase):
+    maxDiff = None
+
+    def test_the_plans_of_the_tests_pictures(self) -> None:
+        """The quad's columns are placed alike on both PDKs, but the
+        tracks of two of its channels are in another order on sky130A,
+        where the straps from its middle rows are elsewhere."""
+        sky130 = QUAD.with_tracks(
+            3, "t o2(L) o1(R) o1(L) o2(R) i1(L) i2(R) i2(L) i1(R)"
+        ).with_tracks(4, "bias i2(L) i1(L) i2(R) i1(R)")
+        cases = {
+            "inverter": {"gf180mcuD": INVERTER, "sky130A": INVERTER},
+            "mirror_load": {"gf180mcuD": MIRROR_LOAD, "sky130A": MIRROR_LOAD},
+            "quad": {"gf180mcuD": QUAD, "sky130A": sky130},
+        }
+        for picture, plans in cases.items():
+            for name, expected in plans.items():
+                with self.subTest(name, picture=picture):
+                    self.assertEqual(_plan(name, picture), expected)
+
+    def test_rows_whose_cheapest_turning_cant_be_routed_are_turned_another_way(
+        self,
+    ) -> None:
+        """`TURNED`'s straps cross in the channel between its transistor
+        rows if they are turned the cheapest way: both rows' sources and
+        drains are up in its plan, which isn't that way."""
+        for name in testing.PDKS:
+            with self.subTest(name):
+                tech = testing.tech(name)
+                ports = ["a", "b", "d", "f", "vdd", "vss"]
+                picture = testing.Picture(
+                    tech, testing.TURNED, testing.turned(tech.pdk), ports
+                )
+                plan = _plan(name, "turned")
+                sds = [r.sd for r in plan.rows if isinstance(r, Transistors)]
+                self.assertEqual(sds, ["up", "up"])
+                self.assertNotEqual(picture.ways[0], (True, True))
+                self.assertEqual(plan, picture.plan((True, True)))
+
+    def test_rows_that_cant_be_routed_however_turned_have_no_plan(self) -> None:
+        with self.assertRaisesRegex(
+            RowsError,
+            r"^channel 2: the straps of a, b, d cross each other's tracks "
+            "whichever way they are ordered, however the rows are turned; try "
+            "another order of rows or of the transistors in them$",
+        ):
+            _plan("sky130A", "stuck")
+
+    def test_a_plans_rows_have_their_lines_and_nothing_else_a_source(
+        self,
+    ) -> None:
+        """The rows' sources are their lines in the picture; the plan and
+        its other statements have none, so that a message about them names
+        no line of the generator's."""
+        for name in testing.PDKS:
+            for picture in ("inverter", "quad", "mirror_load"):
+                with self.subTest(name, picture=picture):
+                    plan = _plan(name, picture)
+                    text = testing.pictures(testing.tech(name).pdk)[picture][0]
+                    lines = [
+                        f"line {k}"
+                        for k, line in enumerate(text.splitlines(), start=1)
+                        if line.split("#")[0].strip()
+                    ]
+                    self.assertEqual([r.source for r in plan.rows], lines)
+                    others = [plan, *plan.twins, *plan.crossings, *plan.channels]
+                    self.assertEqual({s.source for s in others}, {None})
+
+
+class StoredTest(unittest.TestCase):
+    def test_a_stored_plan_draws_what_its_picture_draws(self) -> None:
+        """A plan converted to its proto and back draws the same shapes,
+        pins and description, on each PDK, for the tests' pictures and
+        random ones; and a row too far from its tap, as the upper ones of
+        five rows of 5 um wide NMOS transistors above their tap are, is the
+        same error, without the picture's line, which a stored plan doesn't
+        have."""
+        far = 0
+        for name in testing.PDKS:
+            tech = testing.tech(name)
+            drawables = list(testing.pictures(tech.pdk).values())
+            rng = random.Random(name)
+            for _ in range(30):
+                picture, transistors, ports = testing.random_picture(rng, 6, True)
+                drawables.append((picture, testing.nmos(tech.pdk, *transistors), ports))
+            core = tech.pdk.device_class("core")
+            netlist = Netlist()
+            for i in range(5):
+                mosfet = core.nmos(w=5000, l=core.min_length_nm)
+                netlist.add(f"M{i}", mosfet, d=f"d{i}", g="g", s="vss", b="vss")
+            tall = "M0\nM1\nM2\nM3\nM4\ntap vss"
+            drawables.append((tall, testing.devices(netlist), []))
+            for k, (picture, devices, ports) in enumerate(drawables):
+                with self.subTest(name, picture=k):
+                    try:
+                        plan = generating.generate(tech, picture, devices, ports)
+                    except RowsError:
+                        continue
+                    stored = from_proto(to_proto(plan))
+                    self.assertEqual(stored, plan)
+                    try:
+                        drawn = drawing.draw(tech, plan, devices, ports)
+                    except RowsError as error:
+                        with self.assertRaises(RowsError) as raised:
+                            drawing.draw(tech, stored, devices, ports)
+                        line, message = str(error).split(": ", 1)
+                        self.assertRegex(line, r"^line \d+$")
+                        self.assertEqual(str(raised.exception), message)
+                        far += 1
+                        continue
+                    again = drawing.draw(tech, stored, devices, ports)
+                    self.assertEqual(again.shapes, drawn.shapes)
+                    self.assertEqual(again.pins, drawn.pins)
+                    self.assertEqual(again.description, drawn.description)
+        self.assertGreaterEqual(far, len(testing.PDKS))
+
+
+class WaysTest(unittest.TestCase):
+    def test_the_rows_are_turned_the_first_way_that_routes(self) -> None:
+        """Of the ways it is given, in their order: not the first, whose
+        straps cross, and not the cheapest of the others."""
+        for name in testing.PDKS:
+            with self.subTest(name):
+                tech = testing.tech(name)
+                ports = ["a", "b", "d", "f", "vdd", "vss"]
+                picture = testing.Picture(
+                    tech, testing.TURNED, testing.turned(tech.pdk), ports
+                )
+                cheapest = picture.ways[0]
+                self.assertIn("cross each other's tracks", picture.error(cheapest))
+                plan = generating.first_way(
+                    tech, picture.draft, [cheapest, (False, False), (True, True)], ports
+                )
+                sds = [r.sd for r in plan.rows if isinstance(r, Transistors)]
+                self.assertEqual(sds, ["down", "down"])
+                # The transistor rows' sources and drains down, turned over.
+                rows, routes = picture.resolved(plan)
+                for i, row in enumerate(rows):
+                    if isinstance(row, planning.MosRow):
+                        self.assertFalse(row.up)
+                        self.assertEqual(
+                            routes.built[i].top, -picture.upright[i].bottom
+                        )
+
+    def test_rows_that_route_no_way_are_an_error_naming_the_first_ways(
+        self,
+    ) -> None:
+        """Every way of turning the rows is tried: the error is the first
+        way's, whichever that is."""
+        tech = testing.tech("sky130A")
+        picture = testing.Picture(tech, testing.STUCK, testing.stuck(tech.pdk))
+        for order in (picture.ways, picture.ways[::-1]):
+            with self.subTest(first=order[0]):
+                with self.assertRaises(RowsError) as raised:
+                    generating.first_way(tech, picture.draft, order, [])
+                self.assertEqual(
+                    str(raised.exception),
+                    f"{picture.error(order[0])}, however the rows are turned; try "
+                    "another order of rows or of the transistors in them",
+                )
+
+    def test_only_the_cheapest_ways_are_tried(self) -> None:
+        """Of more than 256 ways, cheapest first, only the first 256 are
+        tried: one past them that would route isn't, and the error says
+        how many were. Of 256, all are."""
+        tech = testing.tech("sky130A")
+        ports = ["a", "b", "d", "f", "vdd", "vss"]
+        picture = testing.Picture(tech, testing.TURNED, testing.turned(tech.pdk), ports)
+        cheapest = picture.ways[0]
+        tries = generating._TRIES
+        with self.assertRaises(RowsError) as raised:
+            generating.first_way(
+                tech, picture.draft, [cheapest] * tries + [(True, True)], ports
+            )
+        self.assertEqual(
+            str(raised.exception),
+            f"{picture.error(cheapest)}, in the {tries} ways of turning the rows "
+            "that join nets in the fewest places; try another order of rows or of "
+            "the transistors in them",
+        )
+        with self.assertRaises(RowsError) as raised:
+            generating.first_way(tech, picture.draft, [cheapest] * tries, ports)
+        self.assertIn(", however the rows are turned;", str(raised.exception))
+
+    def test_every_way_of_turning_eight_rows_is_tried(self) -> None:
+        """Enough ways are tried for any picture of up to eight rows of
+        transistors: of 2 ** 8, the last routes if all the others fail."""
+        tech = testing.tech("sky130A")
+        picture = testing.Picture(tech, testing.TURNED, testing.turned(tech.pdk))
+        cheapest = picture.ways[0]
+        plan = generating.first_way(
+            tech, picture.draft, [cheapest] * (2**8 - 1) + [(False, False)], []
+        )
+        sds = [r.sd for r in plan.rows if isinstance(r, Transistors)]
+        self.assertEqual(sds, ["down", "down"])
+
+
+class TwinsTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.pdk = testing.tech("sky130A").pdk
+
+    def _twins(
+        self, picture: str, devices: dict[str, circuit_pb2.Mosfet]
+    ) -> tuple[set[str], dict[str, str]]:
+        """The lost nets of `picture`, and their twins."""
+        planned, image = testing.planned(picture, devices)
+        lost = planning.lost_nets(planned, image)
+        return lost, generating.twin_nets(planned, lost)
+
+    def test_lost_nets_that_mirror_only_to_each_other_are_twins(self) -> None:
+        """A mirrored load's drains map x and out to each other, and its
+        gates x to itself, so they are twins; M7's and M8's nets map a to b
+        and c to d, and M9's b and d to themselves."""
+        lost, twins = self._twins(testing.MIRROR_LOAD, testing.mirror_load(self.pdk))
+        self.assertEqual(lost, {"x", "out"})
+        self.assertEqual(twins, {"x": "out", "out": "x"})
+        devices = testing.nmos(
+            self.pdk,
+            ("M7", "f", "a", "c", 1),
+            ("M8", "e", "b", "d", 1),
+            ("M9", "vss", "b", "d", 2),
+        )
+        lost, twins = self._twins("M7 M9 | M9 M8\ntap vss", devices)
+        self.assertEqual(lost, {"a", "b", "c", "d"})
+        self.assertEqual(twins, {"a": "b", "b": "a", "c": "d", "d": "c"})
+
+    def test_lost_nets_that_mirror_to_more_than_one_have_no_twin(self) -> None:
+        """x would mirror to both y and z, so none of the three has a twin:
+        y and z each mirror only to x, but x to both."""
+        lost, twins = self._twins(testing.THREE_LOST, testing.three_lost(self.pdk))
+        self.assertEqual(lost, {"x", "y", "z"})
+        self.assertEqual(twins, {})
+
+
+class OrientationsTest(unittest.TestCase):
+    def _ways(
+        self, picture: str, devices: dict[str, circuit_pb2.Mosfet]
+    ) -> list[tuple[bool, ...]]:
+        planned, _ = testing.planned(picture, devices)
+        return generating.orientations(planned)
+
+    def test_inverter_faces_its_taps(self) -> None:
+        """Each transistor's source is on its tap's net, so its sources
+        and drains face the tap, and the source reaches the rail directly."""
+        pdk = testing.tech("sky130A").pdk
+        planned, _ = testing.planned(testing.INVERTER, testing.inverter(pdk))
+        names = [
+            row.groups[0].device for row in planned if isinstance(row, planning.MosRow)
+        ]
+        ups = dict(zip(names, generating.orientations(planned)[0]))
+        self.assertEqual(ups, {"MP": True, "MN": False})
+
+    def test_rows_face_each_other_on_the_nets_they_share(self) -> None:
+        """Two rows on the same sources and drains turn those to the
+        channel between them, and two on the same gate turn their gates to
+        it: then each net is in one channel. Bottom up, the lower row's
+        sources and drains face up, into the channel above it."""
+        same_sides = {
+            "MA": testing.mosfet("vss", "y", g="a"),
+            "MB": testing.mosfet("vss", "y", g="b"),
+        }
+        self.assertEqual(self._ways("MB\nMA", same_sides)[0], (True, False))
+        same_gate = {
+            "MA": testing.mosfet("p", "q", g="a"),
+            "MB": testing.mosfet("r", "u", g="a"),
+        }
+        self.assertEqual(self._ways("MB\nMA", same_gate)[0], (False, True))
+
+    def test_rows_turn_to_join_a_net_at_its_tap(self) -> None:
+        """A row's sources in the channel next to a tap of their net join
+        its rail there: MN1, above a tap, turns its sources down to it; and
+        below one, up to it, while MN2 turns its gate up to MN1's."""
+        devices = {
+            "MN1": testing.mosfet("vss", "y1", g="a"),
+            "MN2": testing.mosfet("vss", "y2", g="a"),
+        }
+        self.assertEqual(self._ways("MN1\ntap vss", devices)[0], (False,))
+        self.assertEqual(self._ways("tap vss\nMN1\nMN2", devices)[0], (False, True))
+
+    def test_ways_that_join_nets_alike_turn_the_lowest_rows_up_first(
+        self,
+    ) -> None:
+        """Rows that share no nets join them in one place each however they
+        are turned: the ways are in order, those that turn the bottom row's
+        sources and drains up first, then the next row's, and so on, which
+        decides how such rows are drawn."""
+        devices = {
+            "MA": testing.mosfet("p", "q", g="a"),
+            "MB": testing.mosfet("r", "u", g="b"),
+        }
+        self.assertEqual(
+            self._ways("MB\nMA", devices),
+            [(True, True), (True, False), (False, True), (False, False)],
+        )
+
+    def test_at_most_twelve_rows_of_transistors(self) -> None:
+        """Every way of turning twelve rows is listed once; tap rows aren't
+        turned, so they don't count."""
+        devices = {f"M{i}": testing.mosfet("vss", f"d{i}") for i in range(13)}
+        twelve = "\n".join(f"M{i}" for i in range(12)) + "\ntap vss"
+        ways = self._ways(twelve, devices)
+        self.assertEqual(len(ways), 2**12)
+        self.assertEqual(len(set(ways)), 2**12)
+        self.assertEqual({len(ups) for ups in ways}, {12})
+        with self.assertRaisesRegex(RowsError, "at most 12 rows of transistors"):
+            self._ways("M12\n" + twelve, devices)
+
+
+class OrderTracksTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.routing = dimensions(testing.tech("sky130A"))
+
+    def test_bands_are_cut_where_the_tiers_change(self) -> None:
+        """c is of the lowest tier and a of the highest, so though none of
+        the tracks overlaps, c's is the lowest, a's the highest, and b's and
+        d's, of the middle tier, between them on one index: three bands,
+        each from the left."""
+        far = 10 * self.routing.pitch
+        spans = {
+            Seg("a"): (0, 1000),
+            Seg("b"): (1000 + far, 2000 + far),
+            Seg("c"): (2 * (1000 + far), 3000 + 2 * far),
+            Seg("d"): (3 * (1000 + far), 4000 + 3 * far),
+        }
+        tiers = {Seg("a"): 2, Seg("c"): 0}
+        bands = generating.order_tracks(3, spans, {}, {}, {}, self.routing, tiers)
+        self.assertEqual(bands, tracks("c / b d / a").bands)
+
+    def test_a_track_above_another_of_its_rank_is_in_its_band(self) -> None:
+        """b overlaps a, so it is on the next index, but of a's rank: one
+        band, which the library packs onto the same two indices."""
+        spans = {Seg("a"): (0, 1000), Seg("b"): (500, 1500)}
+        bands = generating.order_tracks(3, spans, {}, {}, {}, self.routing, {})
+        self.assertEqual(bands, tracks("a b").bands)
+
+    def test_straps_that_cant_be_ordered_are_an_error(self) -> None:
+        """Named by the channel's number, from the bottom, and the tracks
+        whose straps cross each other's."""
+        span = (0, 10 * self.routing.clearance)
+        x = span[1]
+        with self.assertRaisesRegex(
+            RowsError,
+            "^channel 3: the straps of a, b cross each other's tracks whichever "
+            "way they are ordered$",
+        ):
+            generating.order_tracks(
+                3,
+                {Seg("a"): span, Seg("b"): span},
+                {Seg("a"): [0], Seg("b"): [x]},
+                {Seg("a"): [x], Seg("b"): [0]},
+                {},
+                self.routing,
+                {},
+            )
+
+
+if __name__ == "__main__":
+    unittest.main()

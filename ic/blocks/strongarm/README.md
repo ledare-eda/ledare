@@ -628,7 +628,8 @@ Distances between columns and pins are from centre to centre.
     (0.48 rather than 0.15 fF from the tail to each output), and the inputs
     and the internal nodes have 0.2 fF more wiring each. On gf180mcuD the
     pair's row sets the width either way. *Decision:* where each column
-    goes (`routing._columns`: mirror images first, each at the median of
-    its terminals or a whole number of pitches from it). *Classification:*
+    goes (`routing.place_columns`: each at the median of its terminals or
+    a whole number of pitches from it, in the order that
+    `generating._columns` gives, mirror images first). *Classification:*
     trade-off: width against the columns' neighbours; the 1.26 µm of
     finding 5 is part of it.

@@ -10,7 +10,6 @@ from ic.ledare.layout.cell import Shape
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.rows import building, planning, testing
 from ic.ledare.layout.rows.dimensions import dimensions
-from ic.ledare.layout.rows.picture import Line
 from ic.ledare.layout.tech import Tech
 
 # Along the middle of the fingers, 1 um wide.
@@ -38,11 +37,9 @@ def _row(
 ) -> planning.MosRow:
     """A row of `left`, or a symmetric one of `left` and its images `right`
     (in the same order, before mirroring), as `planning.plan` makes it."""
-    names = tuple(g.device for g in left)
     if right is None:
-        return planning.MosRow(Line(1, names), left, symmetric=False)
-    line = Line(1, names, tuple(g.device for g in reversed(right)))
-    return planning.MosRow(line, left, symmetric=True, images=right)
+        return planning.MosRow("line 1", left, symmetric=False)
+    return planning.MosRow("line 1", left, symmetric=True, images=right)
 
 
 def _cases(tech: Tech) -> dict[str, planning.MosRow]:
@@ -374,7 +371,7 @@ class BuildTest(unittest.TestCase):
             with self.subTest(name):
                 tech = testing.tech(name)
                 rows, _ = testing.planned(testing.PAIR, testing.pair(tech.pdk))
-                built = testing.upright(tech, rows)
+                built = building.upright(tech, rows)
                 self.assertEqual(built[1].fingers, {"M0": 2})
                 self.assertEqual(built[2].fingers, {"M1": 2, "M2": 2})
 

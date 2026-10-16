@@ -1,6 +1,6 @@
-"""The checks that every transistor row has a tap row of its bulk net
-that reaches it, and that rows share bulk nets as the substrate and the
-wells join them (`check_taps`).
+"""The tap rows that reach a transistor row (`reaching`), and the check,
+once the rows are placed, that the nearest of them is within the PDK's
+latch-up distance (`check_distances`).
 
 The rows are bottom up, planned (`planning`) and drawn: a drawn row's kind
 (`mos.Row.kind`) says whether it is in an n-well (`planning.in_well`), a
@@ -8,16 +8,16 @@ run of neighbouring rows in one shares it, as `stacking` draws it, and the
 rows outside wells are all on the substrate. A tap row reaches a
 transistor row if it is on the row's bulk net and no row between them is
 in a well if the row isn't, or outside one if it is (SKY130's LU.2
-measures the distance around wells). Errors name a row's line; of rows
-that must share a bulk net, the highest whose net differs from the top
-one's.
+measures the distance around wells).
 
-`drawing` checks twice: before routing, with the rows in their own
-coordinates, only that the taps and bulk nets are as they must be; and
-once the rows are placed, also that the nearest tap row that reaches each
-transistor row is within the PDK's `max_tap_distance_nm`, if it has one,
-from the middle of the tap's diffusion, where its contacts are, to the
-furthest edge of the row's.
+Before the rows are routed, once they are planned and drawn in their own
+coordinates, the generator and `draw` check that the rows share bulk nets
+as the substrate and the wells join them, and that a tap row reaches
+every transistor row (`validating.check_taps`). Once the rows are placed, `draw` checks that
+the nearest tap row that reaches each transistor row is within the PDK's
+`max_tap_distance_nm`, if it has one, from the middle of the tap's
+diffusion, where its contacts are, to the furthest edge of the row's.
+Errors start with the row's source, a picture's "line 4".
 """
 
 from __future__ import annotations
@@ -25,96 +25,51 @@ from __future__ import annotations
 from collections.abc import Sequence
 
 from ic.ledare.layout import mos
-from ic.ledare.layout.rows.plan import RowsError
+from ic.ledare.layout.rows.plan import RowsError, located
 from ic.ledare.layout.rows.planning import MosRow, Row, TapRow, in_well
 from ic.ledare.layout.tech import Tech
 
 
-def check_taps(
-    tech: Tech,
-    rows: Sequence[Row],
-    placed: Sequence[mos.Row],
-    distances: bool = True,
-) -> None:
-    """Every transistor row needs a tap of its bulk net nearby: in its well
-    for PMOS rows, and for NMOS rows outside wells, with no well between
-    them (SKY130's LU.2 measures the distance around wells). Without
-    `distances`, only that there is one, for rows not yet placed."""
-    bulks = _bulks(rows, placed)
+def reaching(
+    rows: Sequence[Row], placed: Sequence[mos.Row], i: int, bulk: str
+) -> list[int]:
+    """How far each tap row of `bulk` that reaches transistor row `i` is
+    from it, in the rows as `placed`: from the middle of the tap, where its
+    contacts are, to the furthest edge of row `i`'s diffusion. Taps in the
+    same well, or outside wells as the row is, with no row of the other
+    kind between them."""
+    r = placed[i]
+    well = in_well(r.kind)
+    found: list[int] = []
+    for j, other in enumerate(rows):
+        if not isinstance(other, TapRow) or other.net != bulk:
+            continue
+        between = placed[min(i, j) + 1 : max(i, j)]
+        if any(in_well(p.kind) != well for p in between):
+            continue
+        middle = placed[j].active.cy
+        found.append(max(abs(r.active.y1 - middle), abs(r.active.y0 - middle)))
+    return found
+
+
+def check_distances(tech: Tech, rows: Sequence[Row], placed: Sequence[mos.Row]) -> None:
+    """Checks that the nearest tap row that reaches each transistor row of
+    the `placed` rows is within the PDK's latch-up distance, if it has one.
+    The rows must have passed `validating.check_taps`."""
     limit = tech.rules.max_tap_distance_nm
+    if not limit:
+        return
     for i, row in enumerate(rows):
         if not isinstance(row, MosRow):
             continue
-        r = placed[i]
-        bulk = bulks[i]
-        well = in_well(r.kind)
-        reachable = []
-        for j, other in enumerate(rows):
-            if not isinstance(other, TapRow) or other.net != bulk:
-                continue
-            # Taps in the same well, or outside wells as the row is: no
-            # row of the other kind between them.
-            between = placed[min(i, j) + 1 : max(i, j)]
-            if any(in_well(p.kind) != well for p in between):
-                continue
-            # From the middle of the tap, where its contacts are, to the
-            # furthest edge of the diffusion.
-            middle = placed[j].active.cy
-            reachable.append(max(abs(r.active.y1 - middle), abs(r.active.y0 - middle)))
-        if not reachable:
+        bulk = row.groups[0].mosfet.b
+        reachable = reaching(rows, placed, i, bulk)
+        if reachable and min(reachable) > limit:
             raise RowsError(
-                f"line {row.line.number}: no `tap {bulk}` row reaches these "
-                f"{'PMOS' if well else 'NMOS'} transistors' bulk"
-                + (" in their well" if well else " without crossing a well")
-            )
-        if distances and limit and min(reachable) > limit:
-            raise RowsError(
-                f"line {row.line.number}: the nearest `tap {bulk}` row is "
-                f"{min(reachable) / 1000:g} um away; {tech.name} allows "
-                f"{limit / 1000:g} um. Add a tap row nearer."
-            )
-
-
-def _bulks(rows: Sequence[Row], placed: Sequence[mos.Row]) -> list[str]:
-    """The bulk net of each row, which must be one net for the transistors
-    of a row, for the rows in a well (which joins them), and for the rows
-    outside wells, which are all on the substrate (no PDK here isolates
-    NMOS transistors from it)."""
-    bulks: list[str] = []
-    for row in rows:
-        if isinstance(row, TapRow):
-            bulks.append(row.net)
-            continue
-        nets = {g.mosfet.b for g in row.groups + row.images}
-        if len(nets) != 1:
-            raise RowsError(
-                f"line {row.line.number}: the transistors of a row must share a "
-                f"bulk net, not {', '.join(sorted(nets))}"
-            )
-        bulks.append(nets.pop())
-    # Runs of rows in a well, each its own; and the rows outside wells.
-    bodies: list[list[int]] = [[]]
-    for i, r in enumerate(placed):
-        if not in_well(r.kind):
-            bodies[0].append(i)
-        elif i and in_well(placed[i - 1].kind):
-            bodies[-1].append(i)
-        else:
-            bodies.append([i])
-    for body in bodies:
-        # From the top, as the picture lists them.
-        ordered = body[::-1]
-        for i in ordered[1:]:
-            if bulks[i] != bulks[ordered[0]]:
-                nets = ", ".join(sorted({bulks[j] for j in body}))
-                if in_well(placed[i].kind):
-                    raise RowsError(
-                        f"line {rows[i].line.number}: the rows in a well must "
-                        f"share a bulk net, not {nets}; put a row that isn't in a "
-                        "well between them"
-                    )
-                raise RowsError(
-                    f"line {rows[i].line.number}: the rows outside wells are all "
-                    f"on the substrate, so they must share a bulk net, not {nets}"
+                located(
+                    row.source,
+                    f"the nearest `tap {bulk}` row is {min(reachable) / 1000:g} um "
+                    f"away; {tech.name} allows {limit / 1000:g} um. Add a tap row "
+                    "nearer.",
                 )
-    return bulks
+            )

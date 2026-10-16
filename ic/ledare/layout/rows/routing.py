@@ -1,11 +1,10 @@
-"""The routing of the rows turned one way (`routed`): where each
-terminal's strap goes (`End`), the segments each net is routed as (see
-`mirroring`), the x of each segment's "m3" columns, and each channel's
-tracks (`channels`), with the crossings above the rows (`crossing`). If a
-channel's tracks can't be ordered, it raises a RowsError, and `drawing`
-tries the next way of turning the rows. It sets each transistor row's `up`
-to the way it tries, and turns over the shapes of the rows whose sources
-and drains face down.
+"""The routing of the rows turned as a plan turns them (`resolve`): where
+each terminal's strap goes (`End`), the segments each net is routed as
+(see `mirroring`), the x of each segment's "m3" columns, placed in the
+plan's order, and each channel's tracks, packed in the plan's order
+(`channels`), with the plan's crossings above the rows (`crossing`): the
+`Routes`. The generator runs the same steps (`segments`, `place_columns`,
+`channel_extents`) to make its choices from the geometry that is drawn.
 
 Nothing here has a y yet: tracks are indices in their channels, which
 `drawing` places between the rows once `stacking` has placed those. A
@@ -15,50 +14,52 @@ channel if the tap is on its net. A segment's places are the channels it
 has tracks in and the rails it reaches, and a whole net's include the
 rails of its own tap rows; a column joins them, and spans them in row
 units: channel i at 2i, row i at 2i + 1. Segments in more than one place
-get columns, as do each side of a split net, which its column joins to
-the channel above the rows (even if that is its only place), and ports,
-whose columns span every row, as their pins; and so does the twin of a
-lost net that gets one (see `mirroring`). Of a port that crosses its
-image, only one side's column is its pin and spans every row
-(`mirroring.pin_side`, so that the pins are mirror images): the other
-side is joined to it across the axis, and spans only its places.
+get columns (`wanted_columns`), as do each side of a split net, which its
+column joins to the channel above the rows (even if that is its only
+place), and ports, whose columns span every row, as their pins; and so
+does the twin of a lost net that gets one (see `mirroring`). Of a port
+that crosses its image, only the side of each net that its crossing pins
+spans every row (`pins`: under pins="one", the rising net's left side and
+the falling net's right, mirror images): the other side is joined to it
+across the axis, and spans only its places.
 
-Columns keep `Dimensions.column_pitch` apart where their extents overlap.
-Mirror images' columns are at x and -x, on the side of their terminals
-off the axis (the segment's own and its image's mirrored, as those in rows
-that aren't mirrored have no image), and so are twins', which both span
-what either joins (every row, if either is a port). In a symmetric layout,
-a segment that is its own image has a column on the axis or a pair either
-side of it. Others, lost nets without a twin and segments whose image has
-no column, and all in a layout without an axis, are as near the middle of
-their terminals as they can be; but each side of a split net has its
-column on its side, whether or not its image has one, and a segment whose
-image has no column keeps to the side of its and its image's terminals
-off the axis if those are all on one side, and at least `routing.axis`
-from it, as mirror images' columns are.
+Columns are placed one at a time, in the plan's order (`place_columns`),
+each at the nearest free x to where it should be, and keep
+`Dimensions.column_pitch` apart where their extents overlap. A segment
+placed with a mirror image or a twin that needs a column places that one
+too: mirror images' columns are at x and -x, on the side of their
+terminals off the axis (the segment's own and its image's mirrored, as
+those in rows that aren't mirrored have no image), and so are twins',
+which both span what either joins (every row, if either is a port). In a
+symmetric layout, a segment that is its own image has a column on the
+axis or a pair either side of it. Others, lost nets without a twin and
+segments whose image has no column, and all in a layout without an axis,
+are as near the middle of their terminals as they can be; but each side
+of a split net has its column on its side, whether or not its image has
+one, and a segment whose image has no column keeps to the side of its and
+its image's terminals off the axis if those are all on one side, and at
+least `routing.axis` from it, as mirror images' columns are.
 
-A segment's track in a channel spans its straps and columns there, and
-mirror images' tracks share an index. So do twins', which are made mirror
-images of each other: each reaches as far as the other's image, short of
-the other by the space of "m2" where both reach the axis, and a twin
-without a track in a channel where the other has one gets one there,
-from its column. So the twins' columns and tracks, taken together, are
-their own mirror image, but for that space at the axis, and what they put
-beside a net with an image they put beside its image too. Twins whose
-tracks overlap, as when each has a terminal on the other's side, can't
-share an index: each then reaches across both's reach and its mirror
-image, and so does the track of a lost net without a twin, so that each
-is its own mirror image. Their straps, though, may end at different
-heights where their mirror images' don't, so where their straps in a
-channel (both twins' together) all come from one row, such tracks get a
-tier (see `channels`) that keeps them to one side of those of nets with
-images: twins' next to that row, so that the step between their straps'
-ends is clear of the others; and a lost net's without a twin beyond them,
-away from that row, so that its straps pass the others' tracks, and run
-beside the others' straps from that row, alike on both sides of the axis.
-The straps still come first: a track is below one of a lower tier only
-where they put it below a track of that tier or lower, so a strap from the
-other row can hold such a track among the others.
+A segment's track in a channel spans its straps and columns there
+(`channel_extents`), and mirror images' tracks share an index. So do
+twins', which are made mirror images of each other: each reaches as far
+as the other's image, short of the other by the space of "m2" where both
+reach the axis, and a twin without a track in a channel where the other
+has one gets one there, from its column. So the twins' columns and
+tracks, taken together, are their own mirror image, but for that space at
+the axis, and what they put beside a net with an image they put beside
+its image too. Twins whose tracks overlap, as when each has a terminal on
+the other's side, can't share an index: each then reaches across both's
+reach and its mirror image, and so does the track of a lost net without a
+twin, so that each is its own mirror image. Where such tracks go among a
+channel's others is the plan's order (see `generating` for the
+generator's).
+
+The stages take plain data: a segment's mirror image is a mapping
+(`mates`, which pairs twins too), the segments that are their own images
+in a symmetric layout a set (`centred`), and the nets split at the axis a
+set (`Segments.split`), with which `mirroring.seg` finds a terminal's
+segment.
 """
 
 from __future__ import annotations
@@ -68,19 +69,12 @@ from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass
 
 from ic.ledare.layout import mos
-from ic.ledare.layout.rows.building import turned
-from ic.ledare.layout.rows.channels import Channel, assign_tracks
+from ic.ledare.layout.rows import mirroring
+from ic.ledare.layout.rows.channels import PackedChannel, pack_tracks
 from ic.ledare.layout.rows.crossing import twists
 from ic.ledare.layout.rows.dimensions import Dimensions
-from ic.ledare.layout.rows.mirroring import (
-    Seg,
-    crossing_nets,
-    mates,
-    pin_side,
-    seg,
-    split_nets,
-)
-from ic.ledare.layout.rows.plan import RowsError
+from ic.ledare.layout.rows.mirroring import crossing_nets, seg, split_nets
+from ic.ledare.layout.rows.plan import Crossing, RowsError, RowsPlan, Seg, Twins
 from ic.ledare.layout.rows.planning import MosRow, Row, TapRow
 from ic.ledare.layout.tech import Tech
 
@@ -99,45 +93,140 @@ class End:
     rail: int
 
 
+# Where a segment must be joined: ("channel", i) or ("rail", i).
+Place = tuple[str, int]
+
+
+@dataclass(frozen=True)
+class Segments:
+    """The rows turned one way, as the routing finds them before a plan's
+    other choices: where each terminal's strap goes, the nets routed on
+    each side of the axis apart and those of them that cross their images,
+    each segment's places and terminals' x, and each channel's straps."""
+
+    ends: list[End]
+    # Whether a row is mirrored, so that the layout has an axis.
+    symmetric: bool
+    split: frozenset[str]
+    # The split nets whose images are split too, which cross them.
+    twisted: frozenset[str]
+    places: dict[Seg, set[Place]]
+    terminal_x: dict[Seg, list[int]]
+    # By channel (channel i is below row i), the x of each segment's
+    # straps there from the row below (`lower`) and from the row above.
+    lower: dict[int, dict[Seg, list[int]]]
+    upper: dict[int, dict[Seg, list[int]]]
+    # The number of rows.
+    count: int
+
+    def every(self) -> set[Seg]:
+        """Every segment: those with places, and the tracks ("X") that join
+        the sides of a split net whose image isn't split."""
+        across = {Seg(net, "X") for net in self.split - self.twisted}
+        return set(self.places) | across
+
+
 @dataclass
 class Routes:
-    """The rows turned one way, and their routing: where each terminal's
-    strap goes, the nets routed on each side of the axis apart, the
-    columns, and the channels' tracks."""
+    """The rows turned as a plan turns them, and their routing: where each
+    terminal's strap goes, the nets routed on each side of the axis apart,
+    the columns, and the channels' tracks."""
 
     built: list[mos.Row]
     ends: list[End]
-    split: set[str]
+    split: frozenset[str]
     columns: dict[Seg, list[int]]
-    channels: dict[int, Channel]
+    channels: dict[int, PackedChannel]
     # The segments whose columns span the whole cell, as pins: ports', but
-    # of a net that crosses its image only its pin's side.
-    full: set[Seg]
-
-    def seg(self, net: str, x: int) -> Seg:
-        return seg(self.split, net, x)
+    # of a net that crosses its image only the side its crossing pins.
+    full: frozenset[Seg]
 
 
-def routed(
+@dataclass(frozen=True)
+class Extents:
+    """A channel's tracks' extents, by segment: each one's own, from its
+    straps and columns there (`own`, which the generator's tiers need),
+    and the tracks drawn, twins' made mirror images of each other and lost
+    nets' without a twin their own (`tracks`)."""
+
+    own: dict[Seg, tuple[int, int]]
+    tracks: dict[Seg, tuple[int, int]]
+
+
+def resolve(
     tech: Tech,
     rows: Sequence[Row],
-    upright: Sequence[mos.Row],
-    ups: Sequence[bool],
+    built: Sequence[mos.Row],
+    plan: RowsPlan,
     image: Mapping[str, str],
     ports: Sequence[str],
     lost: Collection[str],
-    twins: Mapping[str, str],
     routing: Dimensions,
 ) -> Routes:
-    """The rows, drawn `upright`, turned as `ups` says and routed. Raises a
-    RowsError if a channel's tracks can't be ordered."""
-    for row, up in zip([r for r in rows if isinstance(r, MosRow)], ups):
-        row.up = up
-    built = [
-        turned(r) if isinstance(row, MosRow) and not row.up else r
-        for row, r in zip(rows, upright)
-    ]
+    """The routing of `rows` (bottom up, turned as `plan` turns them and
+    drawn so, `built`) as `plan` orders it: its twins, crossings, columns
+    and channels' tracks. Raises a RowsError if there is no room for a
+    column."""
     rails = {i: row.net for i, row in enumerate(rows) if isinstance(row, TapRow)}
+    segmented = segments(rows, built, image, rails)
+    twins = twin_map(plan.twins)
+    mates = mirroring.mates(segmented.every(), {**image, **twins})
+    centred = centred_segments(segmented, mates, lost)
+    full = pins(segmented.places, ports, segmented.twisted, plan.crossings)
+    columns = place_columns(
+        tech,
+        segmented,
+        plan.columns,
+        ports,
+        full,
+        mates,
+        twins,
+        centred,
+        routing,
+    )
+    channels: dict[int, PackedChannel] = {}
+    count = len(rows)
+    for c in range(count + 1):
+        extents = channel_extents(
+            tech, c, segmented, columns, mates, lost, twins, routing
+        )
+        # The plan lists channels from the top.
+        channels[c] = pack_tracks(
+            plan.channels[count - c].bands,
+            extents.tracks,
+            segmented.lower[c],
+            segmented.upper[c],
+            mates,
+            routing,
+        )
+    # The crossings of mirror images, above the channel's other tracks, so
+    # that no strap rises past them.
+    above = channels[count]
+    crossings = twists(above.count, plan.crossings)
+    above.twists.extend(crossings)
+    above.count += 4 * len(crossings)
+    return Routes(list(built), segmented.ends, segmented.split, columns, channels, full)
+
+
+def twin_map(twins: Sequence[Twins]) -> dict[str, str]:
+    """Each twin's twin, both ways."""
+    found: dict[str, str] = {}
+    for pair in twins:
+        found[pair.first] = pair.second
+        found[pair.second] = pair.first
+    return found
+
+
+def segments(
+    rows: Sequence[Row],
+    built: Sequence[mos.Row],
+    image: Mapping[str, str],
+    rails: Mapping[int, str],
+) -> Segments:
+    """The segments of `rows`, bottom up, drawn turned as `built`, with the
+    tap rows' nets by row (`rails`): where each terminal's strap goes, the
+    nets split at the axis, and each segment's places, terminals and
+    straps by channel."""
     ends = _ends(rows, built, rails)
     # In a symmetric layout, a net with terminals on both sides of the axis
     # whose mirror image is another net (the outputs of a cross-coupled
@@ -156,15 +245,15 @@ def routed(
     )
     twisted = crossing_nets(split, image)
     crossing = len(rows)
-    # Lost nets that are twins are placed as mirror images are: their
-    # columns at x and -x, and their tracks, made mirror images of each
-    # other, on one index (see `planning.twin_nets`).
-    mate = mates({**image, **twins})
     # Terminals by channel (channel i is below row i), and where each
     # segment must be joined.
-    lower: dict[int, dict[Seg, list[int]]] = defaultdict(lambda: defaultdict(list))
-    upper: dict[int, dict[Seg, list[int]]] = defaultdict(lambda: defaultdict(list))
-    places: dict[Seg, set[tuple[str, int]]] = defaultdict(set)
+    lower: dict[int, dict[Seg, list[int]]] = {
+        c: defaultdict(list) for c in range(len(rows) + 1)
+    }
+    upper: dict[int, dict[Seg, list[int]]] = {
+        c: defaultdict(list) for c in range(len(rows) + 1)
+    }
+    places: dict[Seg, set[Place]] = defaultdict(set)
     terminal_x: dict[Seg, list[int]] = defaultdict(list)
     for end in ends:
         t = end.terminal
@@ -176,63 +265,54 @@ def routed(
         places[s].add(("channel", end.channel))
         (lower if end.facing_up else upper)[end.channel][s].append(t.strap.cx)
     for i, net in rails.items():
-        places[(net, "")].add(("rail", i))
+        places[Seg(net)].add(("rail", i))
     for net in split:
         for part in ("L", "R"):
-            places[(net, part)].add(("channel", crossing))
-
-    def centred(s: Seg) -> bool:
-        return symmetric and s[0] not in lost and mate(s) == s
-
-    # Ports' columns span the cell, as their pins, but of a net that
-    # crosses its image only one side's: the other is joined to it across
-    # the axis, so a pin there would only add capacitance.
-    full = _full(places, ports, twisted, image)
-    columns = _columns(
-        tech, places, terminal_x, ports, full, mate, twins, centred, routing, len(rows)
+            places[Seg(net, part)].add(("channel", crossing))
+    return Segments(
+        ends=ends,
+        symmetric=symmetric,
+        split=frozenset(split),
+        twisted=frozenset(twisted),
+        places=dict(places),
+        terminal_x=dict(terminal_x),
+        lower={c: dict(straps) for c, straps in lower.items()},
+        upper={c: dict(straps) for c, straps in upper.items()},
+        count=len(rows),
     )
-    # Tracks: each segment's span in each channel, including its column,
-    # twins' made mirror images of each other, and those of lost nets that
-    # can't be, their own; and the crossings of nets that have nothing to
-    # cross.
-    channels: dict[int, Channel] = {}
-    for c in range(len(rows) + 1):
-        spans: dict[Seg, list[int]] = defaultdict(list)
-        for s, xs in list(lower[c].items()) + list(upper[c].items()):
-            spans[s] += xs + columns.get(s, [])
-        if c == crossing:
-            for net in split - twisted:
-                spans[(net, "X")] = columns[(net, "L")] + columns[(net, "R")]
-        intervals = _intervals(tech, spans, mate, routing)
-        tiers = _tiers(intervals, lower[c], upper[c], lost, twins, routing)
-        intervals = _twin_tracks(tech, intervals, twins, columns, routing)
-        intervals = _lost_tracks(intervals, lost, twins)
-        channels[c] = assign_tracks(
-            c, intervals, lower[c], upper[c], mate, routing, tiers
-        )
-    # The crossings of mirror images, above the channel's other tracks, so
-    # that no strap rises past them.
-    above = channels[crossing]
-    crossings = twists(above.count, twisted, image)
-    above.twists.extend(crossings)
-    above.count += 4 * len(crossings)
-    return Routes(built, ends, split, columns, channels, full)
 
 
-def _full(
-    segments: Collection[Seg],
+def centred_segments(
+    segmented: Segments, mates: Mapping[Seg, Seg], lost: Collection[str]
+) -> frozenset[Seg]:
+    """The segments that are their own images in a symmetric layout, but
+    for lost nets', whose columns go where their terminals are."""
+    if not segmented.symmetric:
+        return frozenset()
+    return frozenset(
+        s for s in segmented.every() if s.net not in lost and mates.get(s, s) == s
+    )
+
+
+def pins(
+    places: Collection[Seg],
     ports: Collection[str],
     twisted: Collection[str],
-    image: Mapping[str, str],
-) -> set[Seg]:
-    """The `segments` whose columns span the whole cell, as pins: those of
-    ports, but of a net in `twisted`, which crosses its image, only the
-    side of its pin (`mirroring.pin_side`)."""
-    return {
-        s
-        for s in segments
-        if s[0] in ports and (s[0] not in twisted or s == pin_side(s[0], image))
-    }
+    crossings: Sequence[Crossing],
+) -> frozenset[Seg]:
+    """The segments of `places` whose columns span the whole cell, as pins:
+    those of ports, but of a net in `twisted`, which crosses its image,
+    only the sides that its crossing pins: under pins="one", the rising
+    net's left and the falling net's right, which are mirror images. The
+    other side is joined to it across the axis, so a pin there would only
+    add capacitance."""
+    pinned: set[Seg] = set()
+    for c in crossings:
+        if c.pins == "one":
+            pinned |= {Seg(c.rising, "L"), Seg(c.falling, "R")}
+    return frozenset(
+        s for s in places if s.net in ports and (s.net not in twisted or s in pinned)
+    )
 
 
 def _ends(
@@ -254,10 +334,38 @@ def _ends(
     return ends
 
 
+def channel_extents(
+    tech: Tech,
+    channel: int,
+    segmented: Segments,
+    columns: Mapping[Seg, list[int]],
+    mates: Mapping[Seg, Seg],
+    lost: Collection[str],
+    twins: Mapping[str, str],
+    routing: Dimensions,
+) -> Extents:
+    """The extents of the tracks in `channel`: each segment's span there,
+    including its columns, and in the channel above the rows the tracks
+    that join the sides of split nets that have nothing to cross; then
+    twins' made mirror images of each other, and those of lost nets that
+    can't be, their own."""
+    spans: dict[Seg, list[int]] = defaultdict(list)
+    straps = list(segmented.lower[channel].items())
+    straps += list(segmented.upper[channel].items())
+    for s, xs in straps:
+        spans[s] += xs + columns.get(s, [])
+    if channel == segmented.count:
+        for net in segmented.split - segmented.twisted:
+            spans[Seg(net, "X")] = columns[Seg(net, "L")] + columns[Seg(net, "R")]
+    own = _intervals(tech, spans, mates, routing)
+    tracks = _twin_tracks(tech, own, twins, columns, routing)
+    return Extents(own, _lost_tracks(tracks, lost, twins))
+
+
 def _intervals(
     tech: Tech,
     spans: Mapping[Seg, list[int]],
-    mate: Callable[[Seg], Seg],
+    mates: Mapping[Seg, Seg],
     routing: Dimensions,
 ) -> dict[Seg, tuple[int, int]]:
     """The extent of each segment's track in a channel, from the x of its
@@ -276,10 +384,11 @@ def _intervals(
             # A mirror image's track on one side of the axis keeps as
             # far from it as its columns and straps do, clear of its
             # image's on the same index.
-            if mate(s) != s and low > 0 and x0 < min(low, keep):
+            mirrored = s in mates
+            if mirrored and low > 0 and x0 < min(low, keep):
                 edge = min(low, keep)
                 x0, x1 = edge, x1 + edge - x0
-            elif mate(s) != s and high < 0 and x1 > max(high, -keep):
+            elif mirrored and high < 0 and x1 > max(high, -keep):
                 edge = max(high, -keep)
                 x0, x1 = x0 - (x1 - edge), edge
         intervals[s] = (tech.snap_down(x0), tech.snap_up(x1))
@@ -304,12 +413,12 @@ def _twin_tracks(
     space = routing.track_space
     half = max(routing.via1_m2.width, routing.via2_m2.width) // 2
     for net, other in sorted(twins.items()):
-        a, b = (net, ""), (other, "")
+        a, b = Seg(net), Seg(other)
         if net > other or (a not in intervals and b not in intervals):
             continue
         if a in intervals and b in intervals:
             # Each as far as the other's image, clear of the other.
-            if _overlapping(intervals, net, other, space):
+            if overlapping(intervals, net, other, space):
                 reach = max(abs(x) for s in (a, b) for x in intervals[s])
                 result[a] = result[b] = (-reach, reach)
                 continue
@@ -334,13 +443,13 @@ def _twin_tracks(
     return result
 
 
-def _overlapping(
+def overlapping(
     intervals: Mapping[Seg, tuple[int, int]], net: str, other: str, space: int
 ) -> bool:
     """Whether twins `net` and `other` both have tracks in a channel's
     `intervals` that would be nearer each other than `space` on one
     index."""
-    a, b = (net, ""), (other, "")
+    a, b = Seg(net), Seg(other)
     if a not in intervals or b not in intervals:
         return False
     (a0, a1), (b0, b1) = intervals[a], intervals[b]
@@ -356,83 +465,77 @@ def _lost_tracks(
     without a twin across its reach and its mirror image."""
     result = dict(intervals)
     for s, (x0, x1) in intervals.items():
-        if s[0] in lost and s[0] not in twins:
+        if s.net in lost and s.net not in twins:
             reach = max(-x0, x1)
             result[s] = (-reach, reach)
     return result
 
 
-def _tiers(
-    intervals: Mapping[Seg, tuple[int, int]],
-    lower: Collection[Seg],
-    upper: Collection[Seg],
-    lost: Collection[str],
+def wanted_columns(
+    places: Mapping[Seg, Collection[Place]],
+    ports: Collection[str],
+    mates: Mapping[Seg, Seg],
     twins: Mapping[str, str],
-    routing: Dimensions,
-) -> dict[Seg, int]:
-    """The tiers (see `channels`) of a channel's tracks that aren't mirror
-    images of others', from where their straps come from: the row below
-    (`lower`) or the row above (`upper`). A lost net's without a twin is of
-    tier 2, above the others, if its straps all come from below, so that
-    they pass the others' tracks, and of tier 0, below them, if they all
-    come from above; twins' whose tracks overlap (in `intervals`, before
-    they are made alike) are of tier 0 if both's straps all come from
-    below, and of tier 2 if they all come from above, so that their straps
-    end short of the others' tracks."""
-    tiers: dict[Seg, int] = {}
-    for s in intervals:
-        net = s[0]
-        if net not in lost:
-            continue
-        if net not in twins:
-            group, far = [s], True
-        elif _overlapping(intervals, net, twins[net], routing.track_space):
-            group, far = [s, (twins[net], "")], False
-        else:
-            continue
-        below = any(t in lower for t in group)
-        above = any(t in upper for t in group)
-        if below != above:
-            tiers[s] = 2 if below == far else 0
-    return tiers
-
-
-def _columns(
-    tech: Tech,
-    places: Mapping[Seg, set[tuple[str, int]]],
-    terminal_x: Mapping[Seg, list[int]],
-    ports: Sequence[str],
-    full: Collection[Seg],
-    mate: Callable[[Seg], Seg],
-    twins: Mapping[str, str],
-    centred: Callable[[Seg], bool],
-    routing: Dimensions,
-    count: int,
-) -> dict[Seg, list[int]]:
-    """The x of each segment's columns: segments in more than one place,
-    each side of a net routed on both, which its column joins to the
-    crossing (even if that is its only place), ports, and the twins of
-    lost nets that have columns. The columns of segments in `full` span
-    every row; other columns the places they join (in row units: channel
-    i is at 2i, row i at 2i + 1), and twins' the places that either joins,
-    or every row if either is in `full`."""
+) -> set[Seg]:
+    """The segments that get columns: those in more than one place, each
+    side of a net routed on both, which its column joins to the crossing
+    (even if that is its only place), ports, and the twins of lost nets
+    that have columns."""
     wanted = {
         s
         for s, p in places.items()
-        if len(p) > 1 or s[1] in ("L", "R") or s[0] in ports
+        if len(p) > 1 or s.part in ("L", "R") or s.net in ports
     }
-    wanted |= {mate(s) for s in wanted if s[0] in twins}
+    wanted |= {mates.get(s, s) for s in wanted if s.net in twins}
+    return wanted
+
+
+def column_extent(
+    s: Seg,
+    places: Mapping[Seg, Collection[Place]],
+    full: Collection[Seg],
+    mates: Mapping[Seg, Seg],
+    twins: Mapping[str, str],
+    count: int,
+) -> tuple[int, int]:
+    """The rows that `s`'s column spans, in row units (channel i is at 2i,
+    row i at 2i + 1), between `count` rows: every row if `s` is in `full`,
+    the places it joins otherwise, and a twin's the places that either
+    twin joins, or every row if either is in `full`."""
+    both = [s, mates.get(s, s)] if s.net in twins else [s]
+    if any(t in full for t in both):
+        return 0, 2 * count
+    spots = [
+        2 * i if kind == "channel" else 2 * i + 1
+        for t in both
+        for kind, i in places.get(t, ())
+    ]
+    return min(spots), max(spots)
+
+
+def place_columns(
+    tech: Tech,
+    segmented: Segments,
+    order: Sequence[Seg],
+    ports: Collection[str],
+    full: Collection[Seg],
+    mates: Mapping[Seg, Seg],
+    twins: Mapping[str, str],
+    centred: Collection[Seg],
+    routing: Dimensions,
+) -> dict[Seg, list[int]]:
+    """The x of each column, placed in `order`, each at the nearest free x
+    to where it should be: a segment whose mirror image or twin needs a
+    column (`wanted_columns`) with that one, at x and -x. The columns of
+    segments in `full` span every row; other columns the places they join,
+    and twins' the places that either joins, or every row if either is in
+    `full` (`column_extent`)."""
+    places, terminal_x = segmented.places, segmented.terminal_x
+    count = segmented.count
+    wanted = wanted_columns(places, ports, mates, twins)
 
     def extent(s: Seg) -> tuple[int, int]:
-        both = [s, mate(s)] if s[0] in twins else [s]
-        if any(t in full for t in both):
-            return 0, 2 * count
-        spots = [
-            2 * i if kind == "channel" else 2 * i + 1
-            for t in both
-            for kind, i in places.get(t, ())
-        ]
-        return min(spots), max(spots)
+        return column_extent(s, places, full, mates, twins, count)
 
     taken: list[tuple[int, int, int]] = []  # (x, low, high)
     pitch = routing.column_pitch
@@ -446,27 +549,16 @@ def _columns(
         ordered = sorted(values)
         return ordered[len(ordered) // 2] if ordered else 0
 
-    def reach(s: Seg) -> int:
-        """How far a column spans, for the order in which they are placed:
-        a port's every row, so that a side of a net that crosses its image
-        is placed among the ports' columns, near its terminals, whether
-        its column is its pin or not."""
-        low, high = (0, 2 * count) if s[0] in ports else extent(s)
-        return high - low
-
     result: dict[Seg, list[int]] = {}
-
-    # Segments with mirror images or twins first, then by how far they span.
-    order = sorted(wanted, key=lambda s: (mate(s) == s, -reach(s), s))
     for s in order:
         if s in result:
             continue
         low, high = extent(s)
-        other = mate(s)
+        other = mates.get(s, s)
         xs = terminal_x.get(s, [])
         # Its terminals and its image's (or twin's), mirrored.
         both = xs + [-x for x in terminal_x.get(other, [])]
-        if s[0] in twins:
+        if s.net in twins:
             # Twins' terminals aren't mirror images: the middle of both's.
             xs = both
         preferred = tech.snap_down(median(xs))
@@ -479,8 +571,8 @@ def _columns(
             # side of a net that crosses the axis is on its side, clear of
             # where the crossing's tracks change places.
             off = median([x for x in both if x != 0])
-            side = -1 if (s[1] == "L" or (s[1] != "R" and off <= 0)) else 1
-            least = routing.twist if s[1] else routing.axis
+            side = -1 if (s.part == "L" or (s.part != "R" and off <= 0)) else 1
+            least = routing.twist if s.part else routing.axis
             x = _search(
                 lambda x: (
                     x >= least
@@ -495,7 +587,7 @@ def _columns(
             result[other] = [-side * x]
             taken.append((side * x, low, high))
             taken.append((-side * x, *extent(other)))
-        elif centred(s):
+        elif s in centred:
             # Its own image: on the axis, or a pair of columns either side.
             if free(0, low, high):
                 result[s] = [0]
@@ -518,7 +610,7 @@ def _columns(
             # off the axis are on one side, and at least `routing.axis` from
             # it, as mirror images' columns are, so that its track there can
             # still share an index with its image's.
-            side = {"L": -1, "R": 1}.get(s[1], 0)
+            side = {"L": -1, "R": 1}.get(s.part, 0)
             least = 1
             sides = {x > 0 for x in both if x != 0}
             if not side and other != s and len(sides) == 1:

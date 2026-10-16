@@ -1,24 +1,30 @@
-"""Tests what `draw` does between the stages (`drawing`): the ports' check,
-the ways of turning the rows it tries, the tap rows across the cell, the
-channels between the rows, the pins and the columns of ports' twins, and
-the description."""
+"""Tests what `draw` does between the stages (`drawing`): the tap rows
+across the cell, the channels between the rows, the pins and the columns
+of ports' twins, the description, and what it says it drew
+(`DrawnRows`)."""
 
 from __future__ import annotations
 
 import unittest
 
-from ic.ledare.circuit import circuit_pb2
-from ic.ledare.layout import mos, rows
+from ic.ledare.layout import mos
 from ic.ledare.layout.cell import Shape
 from ic.ledare.layout.geometry import Rect
-from ic.ledare.layout.rows import RowsError, drawing, planning, stacking, testing
+from ic.ledare.layout.rows import (
+    RowsError,
+    building,
+    drawing,
+    generating,
+    planning,
+    stacking,
+    testing,
+)
 from ic.ledare.layout.rows.building import shifted
-from ic.ledare.layout.rows.channels import Channel, Track
+from ic.ledare.layout.rows.channels import PackedChannel, Track
 from ic.ledare.layout.rows.crossing import Twist
 from ic.ledare.layout.rows.dimensions import dimensions
-from ic.ledare.layout.rows.routing import Routes
+from ic.ledare.layout.rows.plan import Seg
 from ic.ledare.layout.tech import Tech, TechError
-from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.pdk import pdk_pb2
 from ic.ledare.schematic.schematic import Netlist
 
@@ -34,135 +40,6 @@ def _extent(kind: str, bottom: int, top: int) -> mos.Row:
         active=Rect(-500, bottom, 500, top),
         kind=kind,
     )
-
-
-def _first(picture: testing.Picture, ways: list[tuple[bool, ...]]) -> Routes:
-    """`picture`'s rows routed by `_first_routed`, trying `ways`."""
-    return drawing._first_routed(
-        picture.tech,
-        picture.rows,
-        picture.upright,
-        ways,
-        picture.image,
-        picture.ports,
-        picture.lost,
-        picture.twins,
-        dimensions(picture.tech),
-    )
-
-
-def _on_sub(pdk: pdk_lib.Pdk) -> dict[str, circuit_pb2.Mosfet]:
-    """An NMOS transistor whose bulk, sub, is none of its other nets."""
-    core = pdk.device_class("core")
-    netlist = Netlist()
-    mosfet = core.nmos(w=1000, l=core.min_length_nm)
-    netlist.add("MN", mosfet, d="y", g="a", s="vss", b="sub")
-    return testing.devices(netlist)
-
-
-class PortsTest(unittest.TestCase):
-    def test_ports_on_any_transistor_or_tap_are_in_the_rows(self) -> None:
-        """The pair's sources, drains and gates, on either side of the
-        axis (M2's only on the right), and its tap's net; and a bulk net
-        that is on no transistor's other terminals, with its tap row."""
-        tech = testing.tech("sky130A")
-        planned, _ = testing.planned(testing.PAIR, testing.pair(tech.pdk))
-        drawing._check_ports(planned, ["i1", "i2", "o1", "o2", "t", "bias", "vss"])
-        planned, _ = testing.planned("MN\ntap sub", _on_sub(tech.pdk))
-        drawing._check_ports(planned, ["sub"])
-
-    def test_a_port_on_no_transistor_or_tap_is_an_error(self) -> None:
-        """Nor is a net that is only a bulk without its tap row."""
-        tech = testing.tech("sky130A")
-        planned, _ = testing.planned("MN", _on_sub(tech.pdk))
-        for port in ("q", "sub"):
-            with self.subTest(port):
-                with self.assertRaisesRegex(
-                    RowsError,
-                    f"^port {port} is not on any transistor or tap in the rows$",
-                ):
-                    drawing._check_ports(planned, ["a", port])
-
-    def test_a_missing_tap_is_named_before_a_port_on_its_bulk(self) -> None:
-        """A port that is only the bulk of transistors without their tap
-        row is in no row either: the error names the tap that is missing.
-        (`draw` decides which check comes first, so this draws.)"""
-        tech = testing.tech("sky130A")
-        with self.assertRaisesRegex(
-            RowsError, "line 1: no `tap sub` row reaches these NMOS transistors' bulk"
-        ):
-            rows.draw(tech, "MN", _on_sub(tech.pdk), ["sub"])
-
-
-class WaysTest(unittest.TestCase):
-    def test_the_rows_are_turned_the_first_way_that_routes(self) -> None:
-        """Of the ways it is given, in their order: not the first, whose
-        straps cross, and not the cheapest of the others."""
-        for name in testing.PDKS:
-            with self.subTest(name):
-                tech = testing.tech(name)
-                ports = ["a", "b", "d", "f", "vdd", "vss"]
-                picture = testing.Picture(
-                    tech, testing.TURNED, testing.turned(tech.pdk), ports
-                )
-                cheapest = picture.ways[0]
-                self.assertIn("cross each other's tracks", picture.error(cheapest))
-                routes = _first(picture, [cheapest, (False, False), (True, True)])
-                mos_rows = [r for r in picture.rows if isinstance(r, planning.MosRow)]
-                self.assertEqual([r.up for r in mos_rows], [False, False])
-                # The transistor rows' sources and drains down, turned over.
-                for i, row in enumerate(picture.rows):
-                    if isinstance(row, planning.MosRow):
-                        self.assertEqual(
-                            routes.built[i].top, -picture.upright[i].bottom
-                        )
-
-    def test_rows_that_route_no_way_are_an_error_naming_the_first_ways(
-        self,
-    ) -> None:
-        """Every way of turning the rows is tried: the error is the first
-        way's, whichever that is."""
-        tech = testing.tech("sky130A")
-        picture = testing.Picture(tech, testing.STUCK, testing.stuck(tech.pdk))
-        for order in (picture.ways, picture.ways[::-1]):
-            with self.subTest(first=order[0]):
-                with self.assertRaises(RowsError) as raised:
-                    _first(picture, order)
-                self.assertEqual(
-                    str(raised.exception),
-                    f"{picture.error(order[0])}, however the rows are turned; try "
-                    "another order of rows or of the transistors in them",
-                )
-
-    def test_only_the_cheapest_ways_are_tried(self) -> None:
-        """Of more than 256 ways, cheapest first, only the first 256 are
-        tried: one past them that would route isn't, and the error says
-        how many were. Of 256, all are."""
-        tech = testing.tech("sky130A")
-        ports = ["a", "b", "d", "f", "vdd", "vss"]
-        picture = testing.Picture(tech, testing.TURNED, testing.turned(tech.pdk), ports)
-        cheapest = picture.ways[0]
-        with self.assertRaises(RowsError) as raised:
-            _first(picture, [cheapest] * drawing._TRIES + [(True, True)])
-        self.assertEqual(
-            str(raised.exception),
-            f"{picture.error(cheapest)}, in the {drawing._TRIES} ways of turning the "
-            "rows that join nets in the fewest places; try another order of rows or "
-            "of the transistors in them",
-        )
-        with self.assertRaises(RowsError) as raised:
-            _first(picture, [cheapest] * drawing._TRIES)
-        self.assertIn(", however the rows are turned;", str(raised.exception))
-
-    def test_every_way_of_turning_eight_rows_is_tried(self) -> None:
-        """Enough ways are tried for any picture of up to eight rows of
-        transistors: of 2 ** 8, the last routes if all the others fail."""
-        tech = testing.tech("sky130A")
-        picture = testing.Picture(tech, testing.TURNED, testing.turned(tech.pdk))
-        cheapest = picture.ways[0]
-        _first(picture, [cheapest] * (2**8 - 1) + [(False, False)])
-        mos_rows = [r for r in picture.rows if isinstance(r, planning.MosRow)]
-        self.assertEqual([r.up for r in mos_rows], [False, False])
 
 
 class DrawTest(unittest.TestCase):
@@ -181,12 +58,15 @@ class DrawTest(unittest.TestCase):
         with self.assertRaisesRegex(
             RowsError, "^sky130A's layout rules don't give the enclosure of diff by "
         ) as raised:
-            rows.draw(lacking, testing.INVERTER, testing.inverter(lacking.pdk), ["a"])
+            testing.draw(
+                lacking, testing.INVERTER, testing.inverter(lacking.pdk), ["a"]
+            )
         self.assertIsInstance(raised.exception.__cause__, TechError)
 
     def test_a_transistor_that_cant_be_drawn_is_a_rows_error(self) -> None:
         """Fingers too narrow for contacts on gf180mcuD: `mos` raises a
-        MosError, which `draw` turns into a RowsError."""
+        MosError, which the generator, which draws the rows first, turns
+        into a RowsError, as `draw` does."""
         tech = testing.tech("gf180mcuD")
         core = tech.pdk.device_class("core")
         netlist = Netlist()
@@ -194,7 +74,7 @@ class DrawTest(unittest.TestCase):
         with self.assertRaisesRegex(
             RowsError, "^fingers 300 nm wide are too narrow for contacts on gf180mcuD"
         ) as raised:
-            rows.draw(tech, "MN\ntap vss", testing.devices(netlist), [])
+            testing.draw(tech, "MN\ntap vss", testing.devices(netlist), [])
         self.assertIsInstance(raised.exception.__cause__, mos.MosError)
 
     def test_taps_are_checked_again_once_the_rows_are_placed(self) -> None:
@@ -214,7 +94,7 @@ class DrawTest(unittest.TestCase):
                     rf"^line \d: the nearest `tap vss` row is [\d.]+ um away; {name} "
                     r"allows [\d.]+ um\. Add a tap row nearer\.$",
                 ):
-                    rows.draw(
+                    testing.draw(
                         tech,
                         "M0\nM1\nM2\nM3\nM4\ntap vss",
                         testing.devices(netlist),
@@ -224,7 +104,7 @@ class DrawTest(unittest.TestCase):
     def test_a_devices_fingers_are_counted_in_every_row(self) -> None:
         tech = testing.tech("sky130A")
         devices = testing.nmos(tech.pdk, ("M1", "d", "g", "vss", 2))
-        drawn = rows.draw(tech, "M1\nM1\ntap vss", devices, [])
+        drawn = testing.draw(tech, "M1\nM1\ntap vss", devices, [])
         self.assertEqual(drawn.fingers, {"M1": 2})
 
 
@@ -236,7 +116,7 @@ class TapRowsTest(unittest.TestCase):
             with self.subTest(name):
                 tech = testing.tech(name)
                 ports = ["i1", "i2", "o1", "o2", "bias", "vss"]
-                drawn = rows.draw(tech, testing.PAIR, testing.pair(tech.pdk), ports)
+                drawn = testing.draw(tech, testing.PAIR, testing.pair(tech.pdk), ports)
                 reach = [s.rect for s in drawn.shapes if s.layer in ("diff", "m3")]
                 left, right = min(r.x0 for r in reach), max(r.x1 for r in reach)
                 (tap,) = [s.rect for s in drawn.shapes if s.layer == "tap"]
@@ -270,12 +150,12 @@ class TapRowsTest(unittest.TestCase):
                 )
 
     def _widened(
-        self, tech: Tech, columns: dict[tuple[str, str], list[int]]
+        self, tech: Tech, columns: dict[Seg, list[int]]
     ) -> tuple[list[mos.Row], list[mos.Row], list[int]]:
         """The inverter's rows placed, as drawn upright and with their tap
         rows drawn again for `columns`, and their offsets."""
         planned, _ = testing.planned(testing.INVERTER, testing.inverter(tech.pdk))
-        upright = testing.upright(tech, planned)
+        upright = building.upright(tech, planned)
         # Any offsets do: the taps are drawn again across, not up.
         offsets = [0, 2000, 5000, 8000]
         placed = [shifted(r, 0, dy) for r, dy in zip(upright, offsets)]
@@ -291,7 +171,7 @@ class TapRowsTest(unittest.TestCase):
             with self.subTest(name):
                 tech = testing.tech(name)
                 half = dimensions(tech).column // 2
-                columns = {("a", ""): [-3000], ("y", ""): [2500, 0]}
+                columns = {Seg("a"): [-3000], Seg("y"): [2500, 0]}
                 before, placed, offsets = self._widened(tech, columns)
                 for i in (0, 3):
                     tap = placed[i]
@@ -320,7 +200,7 @@ class TapRowsTest(unittest.TestCase):
         for name in testing.PDKS:
             with self.subTest(name):
                 tech = testing.tech(name)
-                before, placed, _ = self._widened(tech, {("a", ""): [0]})
+                before, placed, _ = self._widened(tech, {Seg("a"): [0]})
                 left = min(before[i].active.x0 for i in (1, 2))
                 for i in (0, 3):
                     self.assertEqual(
@@ -337,7 +217,7 @@ class ChannelsTest(unittest.TestCase):
                 tech = testing.tech(name)
                 routing = dimensions(tech)
                 placed = [_extent("nmos", -500, 1000), _extent("nmos", 4005, 5000)]
-                channel = Channel(count=2)
+                channel = PackedChannel(count=2)
                 drawing._place_channels(tech, {1: channel}, placed, routing)
                 lowest, highest = channel.y0, channel.y0 + routing.pitch
                 self.assertEqual(channel.y0 % tech.grid, 0)
@@ -353,7 +233,7 @@ class ChannelsTest(unittest.TestCase):
                 tech = testing.tech(name)
                 routing = dimensions(tech)
                 placed = [_extent("nmos", -500, 1000), _extent("nmos", 4000, 5000)]
-                below, above = Channel(count=3), Channel(count=2)
+                below, above = PackedChannel(count=3), PackedChannel(count=2)
                 drawing._place_channels(tech, {0: below, 2: above}, placed, routing)
                 self.assertEqual(below.y0 + 2 * routing.pitch, -500 - routing.margin)
                 self.assertEqual(above.y0, 5000 + routing.margin)
@@ -366,7 +246,7 @@ class PinsTest(unittest.TestCase):
             with self.subTest(name):
                 tech = testing.tech(name)
                 ports = ["a", "y", "vdd", "vss"]
-                drawn = rows.draw(
+                drawn = testing.draw(
                     tech, testing.INVERTER, testing.inverter(tech.pdk), ports
                 )
                 bbox = Rect.bounding(s.rect for s in drawn.shapes)
@@ -386,13 +266,13 @@ class PinsTest(unittest.TestCase):
                 tech = testing.tech(name)
                 routing = dimensions(tech)
                 columns = {
-                    ("a", ""): [100],
-                    ("b", ""): [-500, 500],
-                    ("q", "L"): [-2000],
-                    ("q", "R"): [2000],
+                    Seg("a"): [100],
+                    Seg("b"): [-500, 500],
+                    Seg("q", "L"): [-2000],
+                    Seg("q", "R"): [2000],
                 }
                 bbox = Rect(-3000, -1000, 3000, 9000)
-                segments = [("q", "L"), ("q", "R"), ("b", "")]
+                segments = [Seg("q", "L"), Seg("q", "R"), Seg("b")]
                 pins = drawing._full_height(segments, columns, bbox, routing)
 
                 def pin(net: str, x: int) -> Shape:
@@ -424,7 +304,7 @@ class PinsTest(unittest.TestCase):
                 netlist.add("M4", p, d="qb", g="q", s="vdd", b="vdd")
                 devices = testing.devices(netlist)
                 picture = "tap vdd\nM3 | M4\nM1 | M2\ntap vss"
-                drawn = rows.draw(tech, picture, devices, ["q", "qb", "vdd", "vss"])
+                drawn = testing.draw(tech, picture, devices, ["q", "qb", "vdd", "vss"])
                 bbox = drawn.bbox
                 (q,) = [pin.rect for pin in drawn.pins if pin.net == "q"]
                 (qb,) = [pin.rect for pin in drawn.pins if pin.net == "qb"]
@@ -453,14 +333,14 @@ class PinsTest(unittest.TestCase):
                 tech = testing.tech(name)
                 devices = testing.mirror_load(tech.pdk)
                 ports = ["inp", "inn", "out", "bias", "vdd", "vss"]
-                drawn = rows.draw(tech, testing.MIRROR_LOAD, devices, ports)
+                drawn = testing.draw(tech, testing.MIRROR_LOAD, devices, ports)
                 self.assertEqual({pin.net for pin in drawn.pins}, set(ports))
                 (out,) = [pin.rect for pin in drawn.pins if pin.net == "out"]
                 self.assertEqual((out.y0, out.y1), (drawn.bbox.y0, drawn.bbox.y1))
                 x = Rect(-out.x1, out.y0, -out.x0, out.y1)
                 self.assertIn(Shape("m3", x, "x"), drawn.shapes)
                 ports.remove("out")
-                drawn = rows.draw(tech, testing.MIRROR_LOAD, devices, ports)
+                drawn = testing.draw(tech, testing.MIRROR_LOAD, devices, ports)
                 self.assertEqual(
                     [
                         s
@@ -469,6 +349,99 @@ class PinsTest(unittest.TestCase):
                     ],
                     [],
                 )
+
+
+class DrawnRowsTest(unittest.TestCase):
+    """What `draw` says it drew, where."""
+
+    def test_the_plan_and_the_bbox_are_what_was_drawn(self) -> None:
+        for name in testing.PDKS:
+            with self.subTest(name):
+                tech = testing.tech(name)
+                picture, devices, ports = testing.pictures(tech.pdk)["quad"]
+                plan = generating.generate(tech, picture, devices, ports)
+                drawn = drawing.draw(tech, plan, devices, ports)
+                self.assertIs(drawn.plan, plan)
+                self.assertEqual(
+                    drawn.bbox, Rect.bounding(s.rect for s in drawn.shapes)
+                )
+
+    def test_full_columns_of_ports_are_their_pins(self) -> None:
+        """The segments in `full` that are ports' have pins at their
+        columns' x, of a port that crosses its image the pinned side's
+        only; the others in `full` are ports' twins, over the whole height
+        too."""
+        for name in testing.PDKS:
+            for picture in ("quad", "mirror_load", "pair"):
+                with self.subTest(name, picture=picture):
+                    tech = testing.tech(name)
+                    text, devices, ports = testing.pictures(tech.pdk)[picture]
+                    drawn = testing.draw(tech, text, devices, ports)
+                    pins = sorted((pin.net, pin.rect.cx) for pin in drawn.pins)
+                    full = sorted(
+                        (s.net, x)
+                        for s in drawn.full
+                        if s.net in ports
+                        for x in drawn.columns[s]
+                    )
+                    self.assertEqual(pins, full)
+                    for s in drawn.full:
+                        for x in drawn.columns[s]:
+                            half = dimensions(tech).column // 2
+                            rect = Rect(
+                                x - half, drawn.bbox.y0, x + half, drawn.bbox.y1
+                            )
+                            self.assertIn(Shape("m3", rect, s.net), drawn.shapes)
+                    if picture == "quad":
+                        self.assertNotIn(Seg("o1", "R"), drawn.full)
+                        self.assertIn(Seg("o1", "L"), drawn.full)
+                    if picture == "mirror_load":
+                        self.assertIn(Seg("x"), drawn.full)
+
+    def test_tracks_are_the_centres_of_the_plans_segments_tracks(self) -> None:
+        """Each track's y, by channel from the top and segment, is the
+        centre of an "m2" shape of its net, on one of its channel's
+        indices; the crossings' tracks are in their channel's indices, but
+        not in `tracks`."""
+        for name in testing.PDKS:
+            with self.subTest(name):
+                tech = testing.tech(name)
+                routing = dimensions(tech)
+                picture, devices, ports = testing.pictures(tech.pdk)["quad"]
+                drawn = testing.draw(tech, picture, devices, ports)
+                m2 = {(s.net, s.rect.cy) for s in drawn.shapes if s.layer == "m2"}
+                listed = {
+                    (k, s)
+                    for k, channel in enumerate(drawn.plan.channels)
+                    for band in channel.bands
+                    for s in band
+                }
+                self.assertEqual(set(drawn.tracks), listed)
+                for (k, s), y in drawn.tracks.items():
+                    self.assertIn((s.net, y), m2)
+                    self.assertIn(y, drawn.channels[k])
+                self.assertEqual(len(drawn.channels), len(drawn.plan.channels))
+                # Two crossings of four tracks each above channel 0's other
+                # tracks, a pitch apart.
+                ys = drawn.channels[0]
+                self.assertEqual(len(ys), 8)
+                self.assertEqual(
+                    [b - a for a, b in zip(ys, ys[1:])], [routing.pitch] * 7
+                )
+                self.assertEqual(
+                    [y for (k, _), y in drawn.tracks.items() if k == 0], []
+                )
+
+    def test_a_segments_columns_are_named_by_its_net_and_part(self) -> None:
+        tech = testing.tech("sky130A")
+        picture, devices, ports = testing.pictures(tech.pdk)["quad"]
+        drawn = testing.draw(tech, picture, devices, ports)
+        self.assertEqual(drawn.column("o1", "L"), drawn.columns[Seg("o1", "L")])
+        self.assertEqual(drawn.column("vdd"), drawn.columns[Seg("vdd")])
+        with self.assertRaisesRegex(KeyError, r"name o1\(L\) or o1\(R\)"):
+            drawn.column("o1")
+        with self.assertRaisesRegex(KeyError, "nothing has no column"):
+            drawn.column("nothing")
 
 
 class DescriptionTest(unittest.TestCase):
@@ -490,27 +463,27 @@ class DescriptionTest(unittest.TestCase):
             _extent("nmos", 3000, 4000),
         ]
         channels = {
-            0: Channel([Track(("bias", ""), 0, 100, 0)], count=1),
-            1: Channel(),
-            2: Channel(
+            0: PackedChannel([Track(Seg("bias"), 0, 100, 0)], count=1),
+            1: PackedChannel(),
+            2: PackedChannel(
                 [
-                    Track(("t", ""), 0, 100, 0),
-                    Track(("i2", "R"), 500, 600, 1),
-                    Track(("i1", "L"), -600, -500, 1),
+                    Track(Seg("t"), 0, 100, 0),
+                    Track(Seg("i2", "R"), 500, 600, 1),
+                    Track(Seg("i1", "L"), -600, -500, 1),
                 ],
                 count=2,
             ),
-            3: Channel(
-                [Track(("bias", ""), 0, 100, 0)],
+            3: PackedChannel(
+                [Track(Seg("bias"), 0, 100, 0)],
                 count=5,
                 twists=[Twist("o1", "o2", 1, 3)],
             ),
         }
         columns = {
-            ("vss", ""): [-1500, 1500],
-            ("o1", "R"): [2250],
-            ("bias", ""): [0],
-            ("o1", "L"): [-2250],
+            Seg("vss"): [-1500, 1500],
+            Seg("o1", "R"): [2250],
+            Seg("bias"): [0],
+            Seg("o1", "L"): [-2250],
         }
         description = drawing._describe(
             planned, placed, channels, columns, {"y", "x"}, {}

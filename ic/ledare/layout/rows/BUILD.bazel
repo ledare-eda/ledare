@@ -30,6 +30,7 @@ py_library(
         "crossing.py",
         "dimensions.py",
         "drawing.py",
+        "generating.py",
         "mirroring.py",
         "picture.py",
         "plan.py",
@@ -37,6 +38,7 @@ py_library(
         "routing.py",
         "stacking.py",
         "taps.py",
+        "validating.py",
         "wiring.py",
     ],
     deps = [
@@ -74,6 +76,31 @@ py_test(
         ":plan_py_pb2",
         ":rows",
         "//tools/python:protobuf",
+    ],
+)
+
+py_test(
+    name = "generating_test",
+    size = "small",
+    srcs = ["generating_test.py"],
+    deps = [
+        ":rows",
+        ":testing",
+        "//ic/ledare/circuit:circuit_py_pb2",
+        "//ic/ledare/schematic",
+    ],
+)
+
+py_test(
+    name = "validating_test",
+    size = "small",
+    srcs = ["validating_test.py"],
+    deps = [
+        ":rows",
+        ":testing",
+        "//ic/ledare/circuit:circuit_py_pb2",
+        "//ic/ledare/pdk",
+        "//ic/ledare/schematic",
     ],
 )
 
