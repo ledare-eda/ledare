@@ -1,6 +1,9 @@
 from __future__ import annotations
 
+import math
 import unittest
+
+import numpy as np
 
 from ic.ledare import units
 from ic.ledare.layout import check, mirror
@@ -351,6 +354,63 @@ R7 vdd vdd.t1 3
             mirror.MirrorError, "t.t2 and t.t0 aren't connected"
         ):
             mirror.compare(spice, self.pair.package)
+
+
+class ResistancesTest(unittest.TestCase):
+    def test_as_the_pseudo_inverse_gives_them(self) -> None:
+        """Random networks, with a piece that the terminals aren't in, and
+        resistors in parallel: the effective resistances are those of the
+        Laplacian's pseudo-inverse."""
+        rng = np.random.default_rng(1)
+        for _ in range(20):
+            count = int(rng.integers(2, 40))
+            names = [f"n.t{i}" for i in range(count)]
+            # A random tree joins every node, and more resistors make loops.
+            resistors = [
+                (names[i], names[int(rng.integers(0, i))], float(rng.uniform(0.1, 100)))
+                for i in range(1, count)
+            ]
+            for _ in range(int(rng.integers(0, count))):
+                a, b = rng.choice(count, 2, replace=False)
+                resistors.append((names[a], names[b], float(rng.uniform(0.1, 100))))
+            resistors += [("n.x0", "n.x1", 5.0)]
+            nodes = [names[int(i)] for i in rng.choice(count, 3)]
+            index = {n: i for i, n in enumerate(names)}
+            laplacian = np.zeros((count, count))
+            for a, b, ohms in resistors[:-1]:
+                i, j = index[a], index[b]
+                laplacian[[i, j], [i, j]] += 1 / ohms
+                laplacian[[i, j], [j, i]] -= 1 / ohms
+            inverse = np.linalg.pinv(laplacian)
+            at = [index[n] for n in nodes]
+            diagonal = inverse[at, at]
+            expected = (
+                diagonal[:, None] + diagonal[None, :] - 2 * inverse[np.ix_(at, at)]
+            )
+            np.testing.assert_allclose(
+                mirror._resistances("n", resistors, nodes), expected, atol=1e-9
+            )
+
+    def test_a_large_network(self) -> None:
+        """A ladder of 20000 rungs, as large as the networks of an extracted
+        net with a resistor per contact: each side's rails are 1 ohm per
+        step, and the rungs between them 2 ohms, so from the rails' ends
+        the ladder's resistance is known."""
+        steps = 20000
+        resistors = [(f"n.a{i}", f"n.a{i + 1}", 1.0) for i in range(steps)]
+        resistors += [(f"n.b{i}", f"n.b{i + 1}", 1.0) for i in range(steps)]
+        resistors += [(f"n.a{i}", f"n.b{i}", 2.0) for i in range(steps + 1)]
+        nodes = ["n.a0", f"n.a{steps}", "n.b0"]
+        resistances = mirror._resistances("n", resistors, nodes)
+        # Between a0 and b0, a rung in parallel with the rest of the
+        # ladder through two rail steps: r = 2 || (1 + r + 1), whose root
+        # is sqrt(5) - 1 (the far end is too far to matter).
+        r = math.sqrt(5) - 1
+        self.assertAlmostEqual(resistances[0, 2], r, places=9)
+        # Between the ends of one rail: half the current along each rail
+        # (N / 2 ohms), and the other half's difference between the rails,
+        # which enters and leaves the ladder's ends (r / 2 at each).
+        self.assertAlmostEqual(resistances[0, 1], steps / 2 + r / 2, places=6)
 
 
 class SymmetryReportTest(unittest.TestCase):

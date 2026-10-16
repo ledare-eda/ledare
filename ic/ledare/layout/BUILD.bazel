@@ -202,6 +202,7 @@ py_library(
         "//ic/ledare/circuit",
         "//ic/ledare/circuit:circuit_py_pb2",
         "@pypi//numpy",
+        "@pypi//scipy",
     ],
 )
 
@@ -216,6 +217,7 @@ py_test(
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:gf180mcuD_descriptor",
         "//ic/ledare/schematic",
+        "@pypi//numpy",
     ],
 )
 

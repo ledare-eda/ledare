@@ -1,0 +1,679 @@
+# Mirror bank
+
+A bank of binary-weighted NMOS current sinks fed by one reference current:
+the reference current flows into `ibias` through the diode-connected M0,
+and M1 to M4 mirror it, `outa` and `outb` once, `outc` twice and `outd`
+four times. Every transistor is a whole number of copies of one unit
+transistor, so that the ratios don't depend on the unit's size or edges:
+the reference is two units, and the outputs two, two, four and eight.
+MD is a dummy, all its terminals on `vss`, which the layout puts at the
+ends of its rows.
+
+* `mirror_bank.py`: the schematic, with (M1, M2) as symmetric pairs:
+  swapping the two unit outputs, with their ports, maps the circuit to
+  itself.
+* `mirror_bank_bench.py`: an ideal current source into `ibias`, and every
+  output held at one voltage through a 0 V source of its own that measures
+  its current: the operating point, and a DC sweep of the outputs from 0
+  to the supply.
+* `mirror_bank_layout.py`: the layout (see below).
+* `mirror_bank_spec.py`: with the reference current of the parameters
+  (5 µA): each output's ratio to the reference with the outputs at half
+  the supply, and the input's voltage, over corners, temperatures (-40,
+  27 and 125 °C) and supplies (0.9, 1 and 1.1 of the nominal one); over
+  the same conditions, the range of output voltages over which each output
+  stays within 3 % of its nominal current; and the 3-sigma spread of each
+  ratio from mismatch over 100 Monte Carlo samples at tt and each
+  temperature, and at ff and fs at -40 °C.
+
+The output ports are named by letters, not by their weights (`out1a`):
+a parent's drawing connects a block's pins by pin lists, whose labels are
+lower-case letters only.
+
+## Context and spec
+
+The bank biases several blocks from one reference current (the
+comparator's preamplifier, an OTA), or gives a small current-steering DAC
+its unit sources: `outa`, `outc` and `outd` as three binary bits, and
+`outb` a unit for a bias, or for the DAC's dummy LSB, so that the bank's
+outputs add up to eight units. The spec's limits follow from the first
+use. The layout considers both (see "The picture wanted"), but a DAC would
+need limits that the spec doesn't have: its matching measures each output
+against the reference, whose own error a DAC sees as a gain error, and not
+the outputs against each other (a DAC's DNL and INL); nothing limits how a
+step on one output disturbs the others (finding 3); and a DAC's switches,
+not a PMOS diode, would set the output range it needs.
+
+* **Ratio.** With the outputs at half the supply, each output's current is
+  its weight times the reference current within 2 %. The outputs' drains
+  are then at another voltage than the reference's (its gate-source
+  voltage, 0.68 to 1.07 V), which the units' finite output resistance
+  turns into current.
+* **Output range.** Each output sinks within 3 % of its nominal current
+  (its weight times the reference current) from 0.2 to 0.8 of the
+  supply. The blocks it biases take their bias current into an NMOS diode
+  to `vss` (the preamplifier's M5, the OTA's M6), which a sink can't feed:
+  a parent turns each sink into a source with a PMOS mirror, whose
+  diode-connected input is the output's load and puts it a source-gate
+  voltage below the supply. That voltage depends on the diode's length and
+  current density, and is highest at a slow PMOS corner. On sky130A, at
+  fs and -40 °C, an 8 µm long diode (as long as the units, for matching
+  like theirs) at 2.5 µA, a unit's current, drawn as two fingers, needs
+  1.50 V if it is 4 µm wide, as the units are, 1.41 V if 8 µm, 1.34 V if
+  16 µm, 1.29 V if 32 µm and 1.25 V if 64 µm. sky130A's models depend on
+  the width of a finger, and narrower fingers need less: in fingers of
+  2 µm, as the units' are, 16 µm needs 1.31 V and 20 µm 1.29 V. The low
+  limit, 0.2 of the supply, leaves the diode 1.30 V at 0.9 of sky130A's
+  1.8 V supply, so a parent's diode there needs a W/L of about 4 per
+  2.5 µA in two fingers (32 × 8 µm puts the output at 0.33 V), or 2.5 in
+  fingers of 2 µm (20 × 8 µm, 0.33 V); one of the units' own size would
+  leave the output 0.12 V, below the bank's compliance at any condition
+  (at least 0.20 V). On gf180mcuD, even 4 × 8 µm at 2.5 µA needs at most
+  1.56 V (at ss and 125 °C), which leaves the output at 0.47 of 0.9 of
+  its 3.3 V supply. The high limit is above where these long diodes put
+  the output (at most 0.56 of the supply: 64 × 8 µm in fingers of 2 µm
+  on sky130A, 0.88 V at sf and 125 °C, at 1.1 of the supply) and near
+  where a short one does at its lowest threshold (2 × 0.15 µm at 100 nA
+  times W/L: 0.32 V at sf and 125 °C, 0.84 of 1.98 V). The lowest
+  voltage of the range is each output's compliance, and the highest is
+  the output-impedance requirement: from half the supply to 0.8 of it, an
+  output may sink at most 3 % more than its nominal current, less the up
+  to 0.7 % more that it sinks at half the supply (0.8 % on gf180mcuD), so
+  its output resistance must be at least about 13 times the supply over
+  its current (4.7 Mohm for `outa` on sky130A). gf180mcuD is held to the
+  same fractions of its supply.
+* **Input.** The reference's gate voltage, `ibias`, is at least 0.4 V
+  below the supply, the room a PMOS current source feeding it needs.
+* **Matching.** Each ratio's 3-sigma spread from mismatch is at most 3 %
+  of its weight, as much as the band leaves the ratio systematically (the
+  ratio's 2 % at half the supply and a percent more for the rest of the
+  outputs' range), so that the bank's error is at most 6 %. Neither block
+  that the bank biases says how far its bias current may be off: the
+  preamplifier's spec holds its supply current to 10 % of the bias
+  current times 1 + `tail_ratio`, and the OTA's to 20 %, both with an
+  ideal bias, and they use some of that themselves: the preamplifier up
+  to 2.1 % (164.5 µA against 168 µA), the OTA on sky130A 9.8 % (27.05 µA
+  against 30 µA). Taken as what the bias current's error may add, the
+  preamplifier's limit leaves it 7.9 %. The bank's ratio may take 3 % of
+  that, and the bank's spread adds to that of the parent's PMOS mirror:
+  1.2 % at 3 sigma for a 1:1 mirror of 4 × 8 µm at 2.5 µA on gf180mcuD,
+  2.3 % for one of 32 × 8 µm on sky130A (at -40 °C, over 100 samples),
+  3.3 % with the bank's 3 % in RSS. That leaves the preamplifier 1.6 % for
+  the reference current, the PMOS mirror's own ratio error and the
+  preamplifier's own mismatch, which its spec doesn't measure in the
+  supply current, and 0.7 % if the spreads add as worst cases. So the
+  budget is tight there: a system that biases the preamplifier from the
+  bank would have to hold the reference current to about a percent, or
+  revisit the preamplifier's limit. The OTA on sky130A is left 3.4 %. The
+  spread grows as the units' overdrive falls, at low temperature and at
+  the fast NMOS corners: at -40 °C it is 3 % larger at ff than at tt on
+  gf180mcuD, and 5 % larger at fs on sky130A (in the schematics, over the
+  same 100 samples at each corner), so the samples are at tt at the three
+  temperatures, and at ff and fs at -40 °C. A standard deviation from 100
+  samples is known to about 7 %.
+
+The outputs aren't cascoded. A long simple mirror meets the output
+range on both PDKs, and a cascode would need a gate-source voltage and a
+saturation voltage below each output, about 0.9 to 1.1 V on sky130A, more
+than the 0.32 V that the range's low end leaves there (0.2 of 0.9 of
+1.8 V); a wide-swing cascode, with a bias of its own, would need two
+saturation voltages, about 0.45 V, still more.
+
+## Sizes
+
+Both PDKs use the same sizes; the parameter files say why. At a given
+current, the spread of a unit's current from threshold mismatch depends on
+its length alone: the threshold's spread falls with the square root of
+the area, and the overdrive grows with the square root of L / W. So the
+units are long: 4 × 8 µm. With 2 × 4 µm units, `outa`'s 3-sigma spread
+at the worst corner and temperature was 4.2 % on gf180mcuD (and 4 × 4
+and 1 × 4 µm units gave the same), with 4 × 8 µm units 2.2 % (over 50
+samples at each corner and temperature; over the spec's 100, 2.15 % at
+ff and -40 °C, and 2.83 % on sky130A, at fs). The width keeps the
+overdrive, and so the compliance: on sky130A, 2 × 8 µm units left the
+band at 0.37 V at sf, 125 °C and 0.9 of the supply, above the limit of
+0.32 V there, and 4 × 8 µm units at 0.27 V. The reference is two units,
+so that each output has an even number of units, which a common-centroid
+array places in pairs about its middle.
+
+## Layout
+
+### The picture wanted
+
+From the principles of matching (Hastings, *The Art of Analog Layout*,
+on matched MOSFETs and current mirrors):
+
+1. Units: every transistor whole units of one size, each unit two
+   fingers sharing their drain, so that neighbouring units share their
+   sources, every finger has a gate beside it on either side at the same
+   spacing (with item 3), and half of each unit's current flows each way
+   along the row.
+2. A two-dimensional common-centroid array, as square as the units allow:
+   each transistor's units in pairs placed symmetrically about the
+   array's centre point, so that a gradient in either direction changes
+   every transistor alike. The reference in the middle, as its error is
+   in every ratio; the unit outputs beside it, crossed, so that their
+   centroids are the middle too; `outc` and `outd` dispersed around them.
+   Long units make a row long (a unit's diffusion is 17 µm wide and 2 µm
+   tall), so six rows of three units, not two rows of nine.
+3. A dummy finger at each end of every row, so that the units at the ends
+   have a gate beside them at the same spacing as the others. Dummies are
+   off: gate, source and drain on `vss`.
+4. Sources straight to the `vss` taps, short and alike for every unit,
+   since the source's resistance is what moves a mirror's ratio; the
+   drains on tracks of their own on the other side of the row from the
+   gates, so that the outputs (which in a DAC switch) stay away from the
+   gate net `ibias` that every output shares.
+5. A tap row between every two rows, so that every row has a tap on one
+   side and a row on the other.
+
+```text
+tap vss
+MD M4 M4 M4 | M4 M4 M4 MD
+MD M3 M3 M4 | M4 M3 M3 MD
+tap vss
+MD M1 M1 M0 | M0 M2 M2 MD
+MD M2 M2 M0 | M0 M1 M1 MD
+tap vss
+MD M3 M3 M4 | M4 M3 M3 MD
+MD M4 M4 M4 | M4 M4 M4 MD
+tap vss
+```
+
+Each name is one finger. A unit in the middle of a row is split by the
+axis, a finger on each side, and the rows split a device's fingers
+evenly between its places, so every place of a device with a unit on the
+axis is one finger, and a unit elsewhere is two names (`M4 M4`). The
+lower three rows are the upper three turned half a turn: M1's two units
+are left in the upper middle row and right in the lower, M2's the other
+way round, so the picture mirrors M1 to M2 and every other device to
+itself. The rows drew this picture without a change to it, but not as
+the list above has it: they turned every row's sources away from its tap
+row, against item 4 (finding 1, which also shows that item 4 alone
+wouldn't make the sources alike here), and a dummy's gate can't be tied
+to its own source as item 3 would by hand (finding 2). The other findings
+are about what they decided around it.
+
+### The layout drawn
+
+The plan on gf180mcuD (`Layout.describe()`), rows from the top:
+
+```text
+    tracks: outa(X) outb(X) | outa(X) outb(X) | outa(X) outb(X) | outa(X) outb(X)
+ptap vss
+    tracks: ibias
+nmos MDx1 M4x1 M4x1 M4x1 | mirrored (sources and drains down)
+    tracks: outd | outc | vss
+nmos MDx1 M3x1 M3x1 M4x1 | mirrored (sources and drains up)
+    tracks: ibias
+ptap vss
+    tracks: ibias
+nmos MDx1 M1x1 M1x1 M0x1 | mirrored (sources and drains down)
+    tracks: outa(L) outb(R) | ibias outa(R) outb(L) | vss
+nmos MDx1 M2x1 M2x1 M0x1 | mirrored (sources and drains up)
+    tracks: ibias
+ptap vss
+    tracks: ibias
+nmos MDx1 M3x1 M3x1 M4x1 | mirrored (sources and drains down)
+    tracks: outc | outd | vss
+nmos MDx1 M4x1 M4x1 M4x1 | mirrored (sources and drains up)
+    tracks: ibias
+ptap vss
+column ibias at x = 0 um
+column outa(L) at x = -17.04 um
+column outa(R) at x = 17.6 um
+column outb(L) at x = -17.6 um
+column outb(R) at x = 17.04 um
+column outc at x = -16.48, 16.48 um
+column outd at x = -0.56, 0.56 um
+column vss at x = -8.52, 8.52 um
+```
+
+The rows turned each pair of rows to face each other: their drains, and
+a `vss` track for their sources, share the channel between them, and the
+gates' `ibias` tracks run beside the tap rows, which the dummies' gates
+reach directly. `outa` and `outb` have terminals on both sides of the
+axis and are each other's mirror image, so they are routed on each side
+apart and cross above the top tap row, on four tracks. The layout is
+69.0 × 31.4 µm on gf180mcuD and 66.7 × 26.8 µm on sky130A, and passes DRC
+and LVS on both. Every device's drains have their centroid at the middle
+of the transistors' diffusion, to the nanometre, in both directions
+(measured on the drawn diffusion of each drain net). The symmetry test
+compares 410 parasitics with their mirror images' (by the symmetric pair,
+`outa`'s with `outb`'s), and none differ, on gf180mcuD or sky130A.
+
+Before and after layout, the range over each test's conditions:
+
+| | gf180mcuD | post-layout | sky130A | post-layout | Limit |
+|---|---|---|---|---|---|
+| `outa`, `outb` ratio | 1.0025 to 1.0079 | 1.0025 to 1.0079 | 1.0003 to 1.0069 | 1.0005 to 1.0071 | 1 ± 2 % |
+| `outc` ratio | 2.0050 to 2.0157 | 2.0052 to 2.0160 | 2.0006 to 2.0137 | 2.0012 to 2.0144 | 2 ± 2 % |
+| `outd` ratio | 4.0101 to 4.0314 | 4.0105 to 4.0321 | 4.0013 to 4.0275 | 4.0020 to 4.0283 | 4 ± 2 % |
+| Compliance (within 3 %) | 0.171 to 0.274 V | 0.171 to 0.274 V | 0.197 to 0.272 V | 0.196 to 0.272 V | 0.2 of the supply |
+| Highest output (within 3 %) | 2.97 to 3.50 V | 2.97 to 3.49 V | 1.62 to 1.98 V | 1.62 to 1.98 V | 0.8 of the supply |
+| Input voltage | 0.772 to 1.070 V | 0.772 to 1.070 V | 0.680 to 0.797 V | 0.680 to 0.797 V | at most the supply - 0.4 V |
+| 3-sigma ratio spread, `outa` | 2.15 % | 2.08 % | 2.83 % | 2.22 % | 3 % |
+| `outb` | 2.24 % | 2.01 % | 2.37 % | 2.54 % | 3 % |
+| `outc` | 1.87 % | 1.97 % | 2.33 % | 2.12 % | 3 % |
+| `outd` | 1.83 % | 1.73 % | 2.03 % | 1.85 % | 3 % |
+
+The bank has no supply pin, so its currents don't depend on the supply,
+and at a given corner and temperature the band ends above half the supply
+at one voltage, whatever the supply. On gf180mcuD that is 3.21 to
+3.50 V, lowest at -40 °C: the highest output is the supply at all fifteen
+corners and temperatures at 0.9 of the supply, and at ten of them at the
+nominal supply (not at -40 °C), and below the supply at all fifteen at
+1.1 of it. On sky130A it is 1.88 to 1.94 V at -40 °C at tt, ff and fs (up
+to 11 mV lower after layout), below the 1.98 V of 1.1 of the supply, and
+above the supply everywhere else. The smallest margins are at 1.1 of the
+supply and -40 °C: 3.20 V post-layout against 2.90 V on gf180mcuD (ff),
+and 1.87 V against 1.58 V on sky130A (fs). The spreads differ after
+layout because extraction gives every finger a device of its own, which
+draw other random values than the schematic's devices with multipliers;
+layout doesn't change the spread. Every worst spread is at fs or ff and
+-40 °C. sky130A's post-layout `outa` is the one exception to the spread
+growing towards -40 °C at tt: 2.11 % at 125 °C against 2.10 % at -40 °C,
+which 100 samples can't tell apart.
+
+Condition by condition, layout moves the ratios by +1 to +165 ppm of their
+weights on gf180mcuD (`outa` and `outb` by at most 2 ppm) and by +132 to
++304 ppm on sky130A, the compliance by less than 0.7 mV (0.25 mV on
+gf180mcuD), the highest output by up to 18 mV down (11 mV on sky130A) and
+the input by 0.2 mV. (A ratio's move in ppm of its weight is the change
+of the ratio over its weight, the measure of the 2 % tolerance; as a
+fraction of the ratio itself, the moves are up to 0.8 % smaller, +1 to
++164 ppm on gf180mcuD.) At DC two nets move the ratios, as measured by
+shorting each one's wiring in the extracted netlist in turn. `vss`
+carries the units' source current, and its drops alone move the ratios by
++0.5 to +117 ppm on gf180mcuD and +113 to +297 ppm on sky130A (finding
+1, which also says how the moves depend on where `vss` is grounded).
+`ibias` carries the 5 µA reference current, since M0 is diode-connected,
+from its pin to M0's drains along the column that every unit's gate is
+tapped from, and its drops alone move `outd` by up to +50 ppm on
+gf180mcuD and +26 ppm on sky130A (finding 12). With both nets' wiring
+shorted, the ratios are within 5 ppm of the schematic's. The outputs'
+wiring carries their currents too, but in series with a high output
+resistance. In a DAC, `ibias` is the sensitive net, the gate of every
+unit, and the outputs are aggressors (finding 3); their wiring has 10.6,
+10.6, 13.2 and 14.6 fF (`outa` to `outd`) on gf180mcuD and 13.8, 13.8,
+17.7 and 20.3 fF on sky130A, which a DAC's settling would see. The
+currents are small, 45 µA in all through `vss`, on tracks and columns as
+narrow as the rules and vias allow: the rows don't widen a net for its
+current.
+
+## Layout findings
+
+Measured on gf180mcuD unless an entry says otherwise. A "scratch copy" is
+the same picture laid out by the same engine with one decision changed
+from outside it (for the turning of rows, by putting the way wanted first
+in the list of ways to turn the rows that `planning.orientations` gives
+and the rows try in order; for the others, by replacing the rule in the
+function that applies it, in the scratch code only), which is how the
+costs of the engine's decisions were measured. Source drops and ratio
+moves are with `vss` grounded where the spec's post-layout benches ground
+it, at the extraction's port node, which the extraction joins to the
+bottom ends of `vss`'s two pins (through 0.11 Ω each), although the pins'
+labels are at their middle, and with the reference current fed into
+`ibias` at its port node, which the extraction joins to the bottom end of
+`ibias`'s pin (through 0.31 Ω); finding 1 says how they change with the
+ground elsewhere, and without the extraction's tie of the tap rails
+through the substrate, and finding 12 with `ibias` fed elsewhere. A net's
+part in a move is measured by shorting the other net's wiring in the
+extracted netlist (all of its nodes made one; scaling its resistors down
+to 1 % or 0.1 % instead leaves ngspice errors of 9 and 130 ppm in
+sky130A's netlist at tt). Each entry says what is wrong, what it costs,
+which decision of the rows engine causes it, and whether a different
+decision would be better for every block as far as this one shows
+(engine-bug), depends on the block's target (trade-off), depends on
+something the engine isn't told (intent), or can't be said in a picture
+(picture-vocabulary).
+
+1. **Every unit's source current goes through a `vss` track and two narrow
+   columns, not straight to the tap rail beside its row, and turning the
+   rows the other way doesn't make the sources alike.** Wanted: each
+   row's sources facing its tap row and strapped to the rail, short and
+   alike for every unit. Drawn: every pair of rows turned to face each
+   other, their sources on a `vss` track in the channel between them,
+   joined to the rails by `vss`'s two columns at ±8.52 µm, so that the
+   45 µA flow through those tracks and columns, but for what the substrate
+   tie below carries. The columns are `m3` of the minimum width, 0.28 µm
+   (1.3 to 1.7 Ω from one track or rail to the next), and join each
+   channel's track through one via (4.5 Ω) and each tap rail through one
+   via of each level (9 Ω). Cost, computed from the extracted `vss`
+   network with each finger's current: the sources of `outc`'s and
+   `outd`'s units are 46.6 and 48.2 µV apart, in two groups, the upper two
+   rows' about 47 µV above the lower two's, the drop along the columns
+   between the upper and the lower channel; and the reference's sources,
+   in the middle pair, are 10.4 µV above the mean of `outc`'s and
+   `outd`'s. Post-layout, the ratios move by +1, +1, +99 and +130 ppm of
+   their weights (`outa` to `outd`) at tt and 27 °C, and by up to +165 ppm
+   (`outd` at ff, -40 °C and 1.1 of the supply). Not all of that is the
+   sources': with `ibias`'s wiring shorted in the extracted netlist, which
+   leaves `vss`'s drops alone, they move by +1, +1, +93 and +91 ppm at tt,
+   up to +117 ppm (`outc`); the rest, +7 ppm on `outc` and +39 ppm on
+   `outd` at tt, is the reference current's drop along `ibias`
+   (finding 12), which depends on where a parent feeds `ibias` as these
+   depend on where it grounds `vss`. Where a parent grounds `vss` matters
+   as much: grounded at the columns' middle, where they meet the middle
+   channel's track, `outd`'s sources are within 1.3 µV of each other, but
+   the reference's are 22.0 µV below the outputs', and `outc` and `outd`
+   move by -193 and -162 ppm at tt, up to -245 ppm; with `vss`'s drops
+   alone, by -200 and -201 ppm, alike as their sources' mean drops are
+   (85.1 and 85.2 µV), up to -256 ppm. The extraction also ties the
+   middles of the four tap rails to one substrate node, through 0.072 Ω
+   each, which carries 7.9 of the 45 µA from the upper rails to the bottom
+   one. The substrate between two rails is hundreds of ohms (the same
+   netlist has 881 Ω between neighbouring transistors' bodies), and
+   sky130A's extraction has no such tie. With those four resistors at
+   1 kΩ, a value of that order, `outd`'s sources are 69.7 µV apart and the
+   ratios move by +110 and +141 ppm at tt, up to +178 ppm (+103 and
+   +102 ppm, up to +130 ppm, with `vss`'s drops alone). A scratch copy
+   turned with every row's sources on the rails, as wanted, looks better
+   as extracted: its sources are 10.9 and 18.9 µV apart, and the ratios
+   move by -34, -34, -8 and +88 ppm at tt, up to +112 ppm (with `vss`'s
+   drops alone -34, -34, -37 and +58 ppm, `outd` up to +74 ppm: its
+   `ibias` moves `outc` and `outd` by +30 ppm alike). But its sources'
+   current reaches the pins from the rails through their 9 Ω vias, or
+   through the substrate tie: with the tie's resistors at 1 kΩ, `outd`'s
+   sources are 123 µV apart, and `outd` moves by +404 ppm at tt, up to
+   +513 ppm (+374 and +475 ppm with `vss`'s drops alone). Grounded at the
+   columns' middle, it moves by +48 ppm, up to +62 ppm (+173 and +220 ppm
+   with the tie at 1 kΩ; with `vss`'s drops alone +19 and +24 ppm, and
+   +143 and +182 ppm). So neither way of turning the rows makes the
+   sources alike: that takes `vss` columns and vias sized for the current
+   they carry. On sky130A, whose contacts and `li` are more resistive and
+   whose extraction has no substrate tie, the reference's sources are 13
+   to 22 µV above every output's, and the ratios move by +132 to +304 ppm
+   over the spec's conditions, `outa` and `outb` too (+113 to +297 ppm
+   with `vss`'s drops alone). The drawn layout's moves are at least 65
+   times inside the 2 % tolerance at 2.5 µA per unit (sky130A's +304 ppm;
+   120 times on gf180mcuD), but a drop is the current times the
+   resistance: the same layout at 100 µA per unit would drop 40 times as
+   much. Decision: the turning of rows, to join nets in as few places as
+   possible: facing each other, each pair's drains share one channel and
+   the dummies' gates, on `vss`, reach the rails, 14 places; with the
+   sources on the rails, 16. And every net's columns are of the minimum
+   width, with a single via of each level to each track and rail; `vss`,
+   its own image, has a pair, one either side of the axis (`ibias` has
+   one, on it). Classification: intent: the engine isn't told that the
+   sources carry the current that sets the ratios, and a track of the
+   tap's own net costs it as much as any other net's.
+
+2. **Dummies are schematic devices, and their gates can't be tied where
+   they are.** A picture has no dummy, so MD is in the schematic, with a
+   parameter that only the layout needs (`dummy_fingers`, a multiple of
+   the picture's 12 places), and its gate on `vss` is a net that the rows
+   route as any other: to a rail where the gate faces a tap row, or else
+   to a `vss` track and the columns. That is what steers the turning of
+   finding 1. With the dummies' gates on `ibias` instead (their source and
+   drain on `vss`, so they carry no current), the cheapest way turned the
+   outer pairs' sources to the rails but the middle pair, the reference's,
+   towards each other, for a cell 1.2 µm (4 %) lower. The reference's
+   sources were then 33 to 37 µV above `outc`'s and `outd`'s, which moved
+   by +326 and +358 ppm at tt and by up to +454 ppm; with the substrate
+   tie at 1 kΩ, by up to +509 ppm, and grounded at the columns' middle,
+   by +81 and +75 ppm, up to +102 ppm (+145 ppm with the tie at 1 kΩ).
+   Of each of these, `ibias`'s drops (finding 12) are +28 ppm on `outc`
+   and `outd` alike: with `vss`'s alone, +298 and +330 ppm at tt, up to
+   +417 ppm. The dummies' gates would also load `ibias`: their twelve
+   fingers of 2 × 8 µm are on with no voltage across them, so all of
+   their gate capacitance counts, about half as much again as the units'
+   in saturation. In that copy the step of finding 3 kicks `ibias` by
+   5.40 mV (7.05 mV as drawn), but `ibias` recovers with a time constant
+   of 78 ns (54 ns), and `outa` comes within a tenth of its error at 3 ns
+   only 175 ns after the step (125 ns). By hand, a dummy's gate is tied to
+   its own source at the row's end, which needs no track and leaves the
+   turning to the transistors. Cost: the dummies' gates take part in
+   choosing the turning of finding 1, whose costs these are against, and
+   the schematic has a parameter for the layout. Decision: a picture names
+   only the schematic's devices, so a dummy is one, and its gate is a net
+   that the rows route, and count in choosing the turning, as any other.
+   Classification: picture-vocabulary.
+
+3. **`outd`'s two columns run beside `ibias`'s over the whole height of
+   the cell.** `ibias` is the gate of every unit, and in a DAC `outd`
+   switches the most current. Their columns are 0.56 µm apart for 31 µm,
+   so `ibias` has 6.26 fF to `outd`, against 2.54 fF to `outc` and
+   1.13 fF to `outa`, whose columns are 16 and 17 µm away (on sky130A,
+   9.56 fF against 4.96 and 2.39 fF). A 1 V step on `outd` in 1 ns (from
+   0.5 V below half the supply to 0.5 V above it, the other outputs at
+   half the supply, at tt and 27 °C) kicks `ibias` by 7.05 mV
+   post-layout, against 2.77 mV in the schematic (the transistors' own
+   overlap); a step on `outc` kicks it by 3.30 mV, against 1.38 mV. After
+   the step on `outd` (times from the end of its 1 ns ramp), `outa`'s
+   current is 8.5 % high 0.5 ns after it and 4.1 % high 3 ns after it,
+   against 1.8 % at both times in the schematic: post-layout, a faster
+   part is mostly gone by 3 ns. Then `ibias` recovers through M0, with a
+   time constant of 54 ns (52 ns in the schematic): that of `ibias`'s gate
+   capacitance, about 1.7 pF, over M0's transconductance, which the wiring
+   hardly changes. So `outa` is still 2.8 % high 20 ns after the step
+   (1.3 % in the schematic), and comes within a tenth of its error at 3 ns
+   only about 120 ns after the step, before and after layout. What layout
+   costs is the larger kick: 2.2 to 2.5 times the schematic's error from
+   20 to 120 ns after the step, which takes 43 to 50 ns longer (54 ns
+   times ln 2.2 to 2.5) to settle to a given error. The spec has no DAC
+   limit to hold this against (see "Context and spec").
+   Decision: the place of columns. The nets that are their own images and
+   span the cell are placed in the order of their names: `ibias` first,
+   on the axis; then `outc` and `outd`, as pairs either side of it as near
+   their terminals' middle as is free, which for `outd`, all over the
+   array, is a column pitch from `ibias`; `vss` last, at ±8.52 µm.
+   Classification: engine-bug. The schematic says which net is sensitive
+   and which is quiet: it declares `ibias` a bias port (`bias` in
+   `mirror_bank.py`), the outputs output ports and `vss` a ground, and
+   these roles reach the `Layout` with the schematic's ports, but nothing
+   in the layout reads them. A rule on the roles alone, a ground's column
+   rather than a signal's beside a bias's where both are as short, costs
+   nothing here: a scratch copy with `vss`'s and `outd`'s columns swapped
+   (`vss` at ±0.56 µm, `outd` at ±8.52 µm), which lengthens no track and
+   leaves the cell's size as it is, has 3.87 fF between `ibias` and
+   `outd`; the step kicks `ibias` by 5.65 mV, `outa` is 2.2 % high 20 ns
+   after it, and at DC the ratios move by +1, +1, +97 and +128 ppm at tt
+   (+1, +1, +99 and +130 ppm as drawn).
+
+4. **`outa` and `outb` cross the axis above the top tap row, far from
+   the middle rows that they are in.** Their columns run from the channel
+   between the middle rows up to four tracks above the top tap row,
+   16.3 µm (14.0 µm on sky130A). Each has 10.6 fF, 4.53 fF of it to the
+   other. A scratch copy that crosses them in the channel between the
+   middle rows instead, on four tracks above that channel's others, with
+   every column where it is here, gives each 9.28 fF, 3.39 fF of it to the
+   other: the crossing's channel costs 1.3 fF (14 %) on each. That copy is
+   0.15 µm taller, and its ratios move as this layout's do (+3.5, +3.5,
+   +97 and +128 ppm at tt). The crossing itself costs little more: an
+   uncrossed copy, which puts both of M1's units in one middle row and
+   both of M2's in the other, gives them 9.3 and 9.2 fF, 2.99 fF between
+   them (their centroids are then a row apart, and post-layout their
+   ratios move by -17 and +14 ppm, no longer alike). The two still match
+   each other, as the symmetry test checks. Decision: the channel of the
+   crossing, always the one above the rows. Classification: trade-off:
+   decisions.md rejected the channel nearest the rows that use the nets
+   for the preamplifier, whose upper row it moved past the latch-up
+   distance from its tap; here that channel already holds both nets'
+   tracks, and each middle row has its tap row on its other side.
+
+5. **Every port that is its own image gets two full-height columns, both
+   pins.** `outc`, `outd` and `vss` have a column either side of the
+   axis over the whole cell, where a parent needs one. The second costs
+   about 2.7 fF: in the scratch copy without an axis of finding 6, where
+   every net has one column, `outc` has 10.2 fF and `outd` 11.8 fF,
+   against 12.9 and 14.5 fF with two (the uncrossed copy of finding 4,
+   whose `outc` and `outd` have the same terminals). Decision: a net that
+   is its own image has a column on the axis or a pair either side, and
+   every port's columns are pins over the cell's height (a net that
+   crosses its image has had one pin since "A net that crosses the axis
+   has one pin" in decisions.md). Classification: trade-off: one of
+   the pair could span only the channels it joins, as the other side of a
+   crossing net does, for less capacitance, at the cost of different
+   surroundings for the columns beside the two.
+
+6. **Without an axis, every column goes right of the middle.** The
+   picture without `|` (the same rows, `MD M1 M1 M0 M0 M2 M2 MD` and so
+   on, with the symmetric pair dropped from the schematic, as the picture
+   would otherwise have to mirror it) puts every column between x = 0 and
+   17.6 µm: each net's terminals are symmetric about the middle, and a
+   column goes to their median, the upper of the two middle ones. The
+   left half of the array has no column. The ratios move far more than
+   with the axis, `outc` and `outd` by -540 and -509 ppm at tt and by up
+   to -684 ppm (+165 ppm with the axis), but not because of where the
+   columns are: a scratch copy whose median is the middle of the two
+   middle values puts the columns in the middle (`ibias` at 0, `outa` at
+   0.56, `outb` at -0.56, `outc` at 1.12, `outd` at -1.12 and `vss` at
+   1.68 µm), turns the rows as the first copy does, and moves `outc` and
+   `outd` by -556 and -525 ppm, up to -704 ppm. What moves them is that
+   without the axis the rows are turned otherwise, the third row from the
+   top with its sources and drains up, so that its sources, among them
+   half of M0's, are strapped to the tap rail above it, and that `vss` has
+   one column: M0's sources are 150 µV above ground in the mean, `outc`'s
+   and `outd`'s 217 µV (113 µV with the axis's two columns), and 139 µV
+   apart within `outd` (48 µV). (Of the moves, `ibias`'s drops, finding
+   12, are +68 and +100 ppm.) The columns' place costs something else:
+   `outa` and `outb`, no longer a symmetric pair, move by +50 and -54 ppm
+   at tt with every column right of the middle, and by +10 and -13 ppm
+   with the columns in the middle. Each has a unit in the third row,
+   strapped to the rail, and one in the fourth, on the middle channel's
+   `vss` track, M1's right of the middle, near `vss`'s column at 8.52 µm,
+   and M2's left of it. The middle costs a track, though: `outb`'s tracks
+   there reach across the axis, past `ibias`'s, and the channel above the
+   third row needs three indices instead of two, which makes the cell
+   0.6 µm (2 %) taller, 30.3 µm. Decision: the place of columns (`median`
+   in `routing._columns`). Classification: trade-off: with an even number
+   of terminals, any x between the two middle ones makes the tracks as
+   long; always the upper one sends every net of a common-centroid row
+   the same way, and the middle keeps a net's two sides alike but crowds
+   the tracks at the axis.
+
+7. **Nothing checks the matching.** The engine has no notion of a common
+   centroid. The drains' centroids are at the middle here because the
+   picture is point-symmetric and the channels above and below the middle
+   happen to have the same tracks, so that the rows' heights are symmetric
+   too; a picture whose channels differ would move them, and no test
+   would say. The tracks' order isn't symmetric: from the bottom, the
+   upper channel has `vss`, `outc` and `outd`, the lower one `vss`, `outd`
+   and `outc`, so `vss`'s track is beside the sources of rows 2 and 6
+   (from the top), not of row 5, row 2's image, and row 1's sources cross
+   two tracks to reach it while row 6's, their image, cross none. At DC
+   that costs nothing measurable here: with `vss` grounded at the
+   columns' middle, each device's sources are within 1.4 µV of each other.
+   Nor are the units' places alike. An end unit's outer finger has 9.0 µm
+   of diffusion beyond its gate, to the row's end past the dummy, its
+   inner finger 17.5 µm, and a centre unit's fingers 26.0 µm (8.5, 16.8
+   and 25.1 µm on sky130A). The reference M0 is centre units only, `outa`,
+   `outb` and `outc` are end units only, and `outd` is half of each; the
+   picture leaves little choice, as M1 and M2, each other's images, can't
+   be on the axis, and M0, its own image with two units, is either the
+   centre units of the two middle rows or the end units of one row, which
+   would move its centroid off the middle. The stress that the diffusion's
+   edge puts on a channel then moves `outa`'s, `outb`'s and `outc`'s
+   ratios by the whole difference between the two kinds of place, and
+   `outd`'s by half of it. Neither PDK's extracted transistors carry the
+   distances from their gates to the diffusion's edges (`sa`, `sb`) that
+   the models' stress terms would need, so no simulation here shows it.
+   The symmetry test compares `outa` with `outb` (410 parasitics), both
+   end units, but `outc` and `outd` are their own images, so nothing
+   compares their units with each other (the 48 µV of finding 1), or the
+   reference's surroundings with an output's. Simulation has no
+   gradients, so the spec can't show what the common centroid gains
+   either. Cost: none that can be measured here, as nothing measures it.
+   Decision: the rows know which devices are mirror images (the picture's
+   axis, the schematic's symmetric pairs) and nothing else about which
+   must match. Classification: intent (which devices must match, and how
+   well) and picture-vocabulary (a picture can say pairs, not groups).
+
+8. **Pins are where the routing puts them.** Every port's pin is an
+   `m3` column over the whole height, at the x the routing chose (on
+   gf180mcuD): `outa` at -17.04 µm, `outb` at +17.04 µm, `outc` at
+   ±16.48 µm, `outd` at ±0.56 µm, `ibias` at 0 and `vss` at ±8.52 µm,
+   interleaved in the middle half of the cell. A DAC would want the
+   outputs together at one edge, towards its switches, and the bias
+   apart; a parent's `m4` wires to these pins cross the array. The cost
+   is in the parent's wiring, which the block alone can't measure: a wire
+   on `m4` from the cell's right edge to `outd`'s pin at +0.56 µm runs
+   34 µm over the array, across four other nets' columns. Decision: a
+   port's pin is its column, wherever the place of columns (finding 3)
+   puts it. Classification: picture-vocabulary: a picture can't say where
+   a pin goes.
+
+9. **Long rows are contacted along their whole length, and Magic makes a
+   resistor of every contact.** The poly head that joins a row's units'
+   gates, 49.4 µm long on sky130A (50.6 µm on gf180mcuD), has contacts
+   all along it, and so have the four tap rows (66.5 µm). On sky130A the
+   extracted netlist has 10,172 resistors (4,279 on `ibias` and 5,823 on
+   `vss`, mostly contacts of 152 and 585 ohms in parallel), against 322
+   on gf180mcuD. The symmetry test's dense pseudo-inverse of each net's
+   network took 689 s, eleven times its limit; it now solves the network
+   sparsely, in 1.0 s ("Resistances between terminals come from a sparse
+   factorization of the net's network" in decisions.md). Simulating it is
+   slow: one at a time, a sweep of the outputs takes 16 s against 7 s
+   before layout, an operating point 10 s against 7 s, and 100 Monte Carlo
+   samples 156 s against 99 s, so that the sky130A post-layout spec
+   simulates 1.6 times as long as the schematic's (its test took 420 s
+   with 4 workers, on a machine with a load average of 20 to 40).
+   Decision: the contacts of poly heads and taps, along all their length.
+   Classification: trade-off: fewer contacts would make gates slower to
+   charge, which costs a fast block and not this one.
+
+10. **A device's fingers are split evenly between its places**, so every
+    place of a device with a unit on the axis is one finger, and the
+    picture writes each other unit as two names (`M4 M4`). It draws what
+    two-finger places would, so it costs only reading. Decision: the rows
+    split a device's fingers evenly between its places in the picture
+    (`planning.plan`). Classification: picture-vocabulary.
+
+11. **Area.** The cell is 69.0 × 31.4 µm (2.2 : 1) on gf180mcuD,
+    2170 µm², of which the units' gates are 576 µm² (27 %), and
+    66.7 × 26.8 µm (2.5 : 1) on sky130A, 1790 µm². The crossing's four
+    tracks rise about 2.5 µm above the top tap row over the middle 35 µm
+    only, so the cell's top corners, 2 × 17 µm wide, are empty. The
+    two-row picture of the same array would be 171 × 13.7 µm (12.5 : 1):
+    long units need a picture of several rows, and so a tap row every two
+    rows (four in all). The dummies, as long as the units, take two of
+    each row's eight places, 2 × 8.6 µm of its 68.5 µm of diffusion
+    (25 %). They needn't be as long: the rows also draw dummies 1 µm long
+    beside the units, sharing their diffusion, which would make the array
+    14 µm (20 %) narrower, 54.5 µm (MD's length is the units' in the
+    schematic). The units' length is kept for the stress that the
+    diffusion's edge puts on a channel: with it, an end unit's outer
+    finger has 9.0 µm of diffusion beyond its gate, against 2.0 µm with
+    1 µm dummies, though still less than its inner finger's 17.5 µm and a
+    centre unit's 26.0 µm (finding 7). Decision: none of the rows
+    engine's but the crossing's channel (finding 4): the rest of the
+    cell's size follows from the picture (six rows, a tap row every two)
+    and the schematic (the dummies' length). Classification: trade-off:
+    the dummies' area against the stress at the end units.
+
+12. **The reference current flows to M0's drains along the column that
+    every unit's gate is tapped from.** M0 is diode-connected, so `ibias`
+    carries the 5 µA reference current, from its pin to M0's drains on the
+    middle channel's `ibias` track. Its pin is its column on the axis,
+    which also joins every row's gate track, and the extraction joins its
+    port to the column's bottom end (through 0.31 Ω), so the current runs
+    up the column past the gate tracks of the three lower rows: their
+    gates are 21.9, 8.6 and 6.6 µV above the upper rows', from the bottom
+    up (the lowest holds three of `outd`'s eight units, the next two of
+    `outc`'s four and one of `outd`'s, the third half of M0's, `outa`'s
+    and `outb`'s). `outd`'s gates are then 6.0 µV above M0's in the mean,
+    and 21.9 µV apart; `outc`'s 1.0 µV above M0's (on sky130A, 2.3 and
+    0.3 µV, `outd`'s 8.5 µV apart). Cost: with `vss`'s wiring shorted in
+    the extracted netlist, which leaves `ibias`'s drops alone, `outc` and
+    `outd` move by +7 and +39 ppm at tt and 27 °C (`outa` and `outb` by
+    0.1 ppm), and `outd` by up to +50 ppm (at ff and -40 °C): 30 % of
+    `outd`'s whole move (finding 1). On sky130A, +4 and +21 ppm at tt, up
+    to +26 ppm, 13 % of `outd`'s. It depends on where a parent feeds
+    `ibias`, as finding 1's cost does on where it grounds `vss`: fed where
+    the column meets the middle channel's track, no current passes a
+    gate's tap, and `outc` and `outd` move by +93 and +92 ppm at tt, as
+    with `vss`'s drops alone. The scratch copies of findings 1 and 2, whose
+    gate tracks are elsewhere, have `outc`'s and `outd`'s gates 4.6 and
+    4.3 µV above M0's, and there `ibias` moves both by +30 and +28 ppm
+    alike; in the copy without an axis of finding 6 it moves them by +68
+    and +100 ppm. Decision: a net is routed as one, whether its terminals
+    carry its current (a diode's drain) or only sense its voltage
+    (gates), and its pin is a column that joins them all: nothing brings
+    the current to the diode's drain apart from the branch that the gates
+    take their voltage off, as a Kelvin connection drawn by hand would.
+    Classification: intent: which of a net's terminals carry its current
+    depends on the circuit's operating point, which the engine isn't told;
+    here the schematic shows that M0 is diode-connected, but not where a
+    parent feeds the net, which the pin over the cell's height leaves to
+    the parent.
