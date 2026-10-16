@@ -1,40 +1,49 @@
-"""Transistors in rows, from a picture, routed by net.
+"""Transistors in rows, routed by net, from the rows that a block writes.
 
-A picture lists rows from the top of the layout down:
+A block lists its rows from the top of the layout down, as items
+(`plan.rows_of`):
 
-    tap vdd
-    M7 M5 | M6 M8
-    M9    | M10
-    M3    | M4
-    M1    | M2
-    M0    | M0
-    tap vss
+    layout.rows(
+        tap("vdd"),
+        "M7 M5 | M6 M8",
+        "M9    | M10",
+        "M3    | M4",
+        row("M1 | M2", sd="up"),
+        "M0    | M0",
+        tap("vss"),
+    )
 
-* A row of transistors names schematic devices, left to right. A device's
-  fingers (fingers x multiplier) are split evenly between all its names in
-  the picture. Neighbouring groups share diffusion where they can: each is
-  turned to put the same net at the ends that meet.
+* A row of transistors is a row string: schematic devices, left to right.
+  A device's fingers (fingers x multiplier) are split evenly between all
+  its places in the rows. Neighbouring groups share diffusion where they
+  can: each is turned to put the same net at the ends that meet.
 * `|` is the axis of a symmetric layout: the right half is the mirror image
   of the left, and names at mirrored places are pairs of one size, or the
   same device. Mirroring maps each net to its image (M1's drain to M2's, ...).
   `Layout.rows` checks them against the schematic's symmetric and matched
   pairs (see `Layout._check_pairs`).
-* `tap <net>` is a row of taps: substrate taps for the NMOS rows' bulk net,
-  or well taps for the PMOS rows' bulk net. Every transistor row needs a
-  tap row of its bulk net within the PDK's latch-up distance, with no rows
-  between them that are in a well if it isn't, or not in its well if it
-  is; and a well tap row needs a PMOS row in its well. The rows in a well
-  share a bulk net, as do those outside wells, on the substrate.
+* `tap("vss")` is a row of taps: substrate taps for the NMOS rows' bulk
+  net, or well taps for the PMOS rows' bulk net. Every transistor row
+  needs a tap row of its bulk net within the PDK's latch-up distance, with
+  no rows between them that are in a well if it isn't, or not in its well
+  if it is; and a well tap row needs a PMOS row in its well. The rows in a
+  well share a bulk net, as do those outside wells, on the substrate.
+* `row("M1 | M2", sd="up")` is a row of transistors with its turning
+  stated, which a row string leaves open.
+
+The tests write rows as pictures, a line per row, with `tap <net>` for a
+row of taps and "#" before a comment (`picture`), which
+`testing.rows_of` reads into the same rows.
 
 Each transistor row has its sources and drains on one side and its gates
-on the other; the rows are turned so that nets meet in as few places as
-possible while the straps in each channel can be ordered. Between rows are
-channels of horizontal "m2" tracks; each net's straps run on "m1" from its
-terminals to its track, or straight to the rail of a tap row next to the
-channel. A net in more than one place, and every port, gets a vertical
-"m3" column joining its tracks and rails; a port's column runs over the
-whole height of the cell and is its pin, so that a block placing this one
-can reach it from "m4" anywhere along it.
+on the other; the rows whose turning is open are turned so that nets meet
+in as few places as possible while the straps in each channel can be
+ordered. Between rows are channels of horizontal "m2" tracks; each net's
+straps run on "m1" from its terminals to its track, or straight to the
+rail of a tap row next to the channel. A net in more than one place, and
+every port, gets a vertical "m3" column joining its tracks and rails; a
+port's column runs over the whole height of the cell and is its pin, so
+that a block placing this one can reach it from "m4" anywhere along it.
 
 In a symmetric layout, each net is routed as its mirror image is. A net
 with terminals on both sides of the axis whose image is another net (the
@@ -68,24 +77,28 @@ The engine is in two parts, which meet at a plan (`plan.RowsPlan`): the
 decisions that the layout depends on beyond the library's rules (which way
 each row is turned, the twins, the crossings, the order in which columns
 are placed, and each channel's track order), as data. The generator
-(`generating.generate`) makes a plan from a picture, by the heuristics
-above; the library (`drawing.draw`) draws any plan that validates
+(`generating.complete`) completes a partial plan, the rows that a block's
+items state, each turning stated or open, by the heuristics above; the
+library (`drawing.draw`) draws any plan that validates
 (`validating.validate`), by its rules, the same whoever made it: the
-generator, a block that edits a generated plan or writes its own, or
-later a solver. `Layout.rows` draws a picture as `draw(generate(...))`,
-and a plan as `draw(plan)`; `Layout.plan_rows` gives a picture's plan.
+generator, a block that edits a completed plan or writes its own, or
+later a solver. `Layout.rows` draws items as
+`draw(complete(rows_of(items)))`, and a plan as `draw(plan)`;
+`Layout.plan_rows` gives the items' completed plan.
 
-The generator runs the library's steps on the picture's rows, so that it
-raises a picture's errors itself and decides from the geometry that will
-be drawn:
+The generator runs the library's steps on the rows, so that it raises
+their errors itself and decides from the geometry that will be drawn:
 
-1. `picture`: `parse` reads the picture's lines (`Line`), from the top
-   down, and `generating.picture_rows` makes each a plan's row, with its
-   line as its source.
+1. The rows: `plan.rows_of` reads a block's items, each row string with
+   its line in the call that holds it as its source; for the tests,
+   `picture.parse` reads a picture's lines (`Line`), from the top down,
+   and `generating.picture_rows` makes each a row, with its line as its
+   source and its turning open (`generating.generate`).
 2. The library's steps up to the routing, below, and the checks of the
    taps and ports (`validating`); `generating.orientations` lists the ways
-   to turn the transistor rows, those that join nets in the fewest places
-   first, and `generating.twin_nets` pairs lost nets as twins.
+   to turn the transistor rows whose turnings are open, those that join
+   nets in the fewest places first, and `generating.twin_nets` pairs lost
+   nets as twins.
 3. For each way, until one routes: the library's routing steps
    (`routing.segments`, `place_columns`, `channel_extents`), with the
    generator's choices of crossings, the columns' order and each
@@ -133,43 +146,55 @@ and none imports the generator's (`picture`, `generating`); `validating`
 uses the library's stages up to routing, and `drawing` uses it.
 
 The module `plan` is the format of a plan (plan.proto, and its Python
-types). It has the package's errors, `RowsError` among them, so that the
-format imports no other module of the package, not even `picture`, the
-generator's input; every module may import it. The description that
+types), and the items that blocks write. It has the package's errors,
+`RowsError` among them, so that the format imports no other module of the
+package, not even `picture`, the tests' input; every module may import
+it. The description that
 `drawing` makes for people (`DrawnRows.description`, which
 `Layout.describe()` shows) isn't a plan: it lists the rows as drawn, each
 channel's tracks index by index from the top.
 
 Throughout, lengths are integer nm, on the PDK's grid, and the axis of a
 symmetric layout is x = 0. The stages number rows from the bottom up, the
-reverse of the picture's order; channel i is below row i, so that channel
-0 is below the bottom row, and channel len(rows) is above the top row,
+reverse of the items' order; channel i is below row i, so that channel 0
+is below the bottom row, and channel len(rows) is above the top row,
 where nets cross the axis. A plan lists rows and channels from the top,
-as a picture does: its channel k is the stages' channel len(rows) - k.
+as items do: its channel k is the stages' channel len(rows) - k.
 Each module's docstring says what it relies on and what it guarantees.
 """
 
 from __future__ import annotations
 
 from ic.ledare.layout.rows.drawing import DrawnRows, draw
-from ic.ledare.layout.rows.generating import generate, picture_rows
+from ic.ledare.layout.rows.generating import complete, generate, picture_rows
 from ic.ledare.layout.rows.mirroring import images
 from ic.ledare.layout.rows.picture import Line, parse
-from ic.ledare.layout.rows.plan import PlanError, Problem, Row, RowsError, RowsPlan
+from ic.ledare.layout.rows.plan import (
+    Item,
+    PlanError,
+    Problem,
+    Row,
+    RowsError,
+    RowsPlan,
+    rows_of,
+)
 from ic.ledare.layout.rows.validating import validate
 
 __all__ = [
     "DrawnRows",
+    "Item",
     "Line",
     "PlanError",
     "Problem",
     "Row",
     "RowsError",
     "RowsPlan",
+    "complete",
     "draw",
     "generate",
     "images",
     "parse",
     "picture_rows",
+    "rows_of",
     "validate",
 ]

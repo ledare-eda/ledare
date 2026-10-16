@@ -9,9 +9,9 @@ nodes while the clock is low. `outp` ends high when `inp` is above `inn`.
 * `strongarm_bench.py`: runs sequences of clock cycles with given input
   differences in one transient simulation, and finds the input-referred
   offset by stepping the input difference.
-* `strongarm_layout.py`: the layout, a picture of rows whose two halves are
-  mirror images (`M1 | M2`, ...), so that the two sides' nets get the same
-  parasitics; the symmetry tests (`:strongarm_<pdk>_symmetry`) check that
+* `strongarm_layout.py`: the layout, rows of transistors whose two halves
+  are mirror images (`"M1 | M2"`, ...), so that the two sides' nets get the
+  same parasitics; the symmetry tests (`:strongarm_<pdk>_symmetry`) check that
   they do. See below.
 * `strongarm_spec.py`: correct decisions for ±5 mV inputs, decision time and
   reset level over corners, temperatures and common-mode levels; the 3-sigma

@@ -1,16 +1,20 @@
 """Tests the plan's types: segments and their labels, conversion to and from
-the proto, the edits and their errors, sources, `describe`, and how a
-PlanError renders validation's problems."""
+the proto, the edits and their errors, sources, `describe`, how a
+PlanError renders validation's problems, and the items that blocks write
+their rows as, with their sources."""
 
 from __future__ import annotations
 
 import dataclasses
+import functools
 import inspect
+import linecache
 import pickle
 import re
 import typing
 import unittest
 from collections.abc import Iterator
+from types import FrameType
 from typing import Any, cast
 
 from google.protobuf import descriptor_pb2, text_format
@@ -21,8 +25,10 @@ from ic.ledare.layout.rows import RowsError, plan, plan_pb2
 from ic.ledare.layout.rows.plan import (
     Channel,
     Crossing,
+    Item,
     PlanError,
     Problem,
+    Row,
     RowsPlan,
     Seg,
     Taps,
@@ -30,8 +36,11 @@ from ic.ledare.layout.rows.plan import (
     Twins,
     from_proto,
     pins_from_proto,
+    row,
+    rows_of,
     segs,
     style_from_proto,
+    tap,
     to_proto,
     tracks,
 )
@@ -374,6 +383,15 @@ def _fields(t: type) -> list[tuple[str, object]]:
     ]
 
 
+def _stated(hint: object) -> object:
+    """`hint`, or for a Literal or None, the Literal."""
+    arguments = typing.get_args(hint)
+    if type(None) in arguments and len(arguments) == 2:
+        (stated,) = [a for a in arguments if a is not type(None)]
+        return stated
+    return hint
+
+
 def _set(message: Message) -> Iterator[tuple[str, str]]:
     """The fields set in `message` and in the messages in it, by message
     type's and field's names, and enum values used, by enum type's and
@@ -581,6 +599,19 @@ class ProtoTest(unittest.TestCase):
             "with an empty right side, which the proto can't hold, as an empty right "
             "side reads as a row that isn't mirrored; give the row right=None, or as "
             "many devices on the right as on the left",
+        )
+
+    def test_to_proto_refuses_an_open_turning(self) -> None:
+        """A stored plan is complete, as the library draws only complete
+        plans."""
+        p = dataclasses.replace(OTA, rows=(OTA.rows[0], Transistors(("M3",), sd=None)))
+        with self.assertRaises(PlanError) as raised:
+            to_proto(p)
+        self.assertEqual(
+            str(raised.exception).split(": ", 1)[1],
+            'to_proto(plan): rows[1], Transistors(("M3",), sd=None), has its turning '
+            "open, which the proto can't hold, as a stored plan is complete; "
+            "complete the plan first, as layout.plan_rows does",
         )
 
     def test_to_proto_refuses_choices_that_their_types_dont_have(self) -> None:
@@ -867,9 +898,11 @@ class ProtoTest(unittest.TestCase):
                         self.assertTrue(any(values))
                     else:
                         self.assertTrue(any(v != default for v in values))
-                    choices = typing.get_args(hints[name])
-                    if typing.get_origin(hints[name]) is typing.Literal:
-                        self.assertEqual(set(values), set(choices))
+                    # A choice that a partial plan may leave open (None) is a
+                    # Literal or None, and a plan to store states it.
+                    hint = _stated(hints[name])
+                    if typing.get_origin(hint) is typing.Literal:
+                        self.assertEqual(set(values), set(typing.get_args(hint)))
 
     def test_choices_of_block_parameters(self) -> None:
         style = plan_pb2.RowsPlan.Crossing.Style
@@ -953,12 +986,12 @@ RowsPlan(
     crossings=(),
     columns=segs("inn out ibias vdd vss tail"),
     channels=(
-        tracks(),  # channels[0], above "tap vdd"
-        tracks("x out"),  # channels[1], between "tap vdd" and "M3 | M4"
+        tracks(),  # channels[0], above tap("vdd")
+        tracks("x out"),  # channels[1], between tap("vdd") and "M3 | M4"
         tracks("tail x out"),  # channels[2], between "M3 | M4" and "M1 | M2"
         tracks("inp ibias inn"),  # channels[3], between "M1 | M2" and "M5 M6 | M6 M5"
-        tracks("tail ibias"),  # channels[4], between "M5 M6 | M6 M5" and "tap vss"
-        tracks(),  # channels[5], below "tap vss"
+        tracks("tail ibias"),  # channels[4], between "M5 M6 | M6 M5" and tap("vss")
+        tracks(),  # channels[5], below tap("vss")
     ),
 )""",
         )
@@ -980,8 +1013,8 @@ RowsPlan(
     ),
     columns=(Seg("a b"), Seg("", "X"), Seg("q", "X")),
     channels=(
-        Channel(((), segs("q(X)"))),  # channels[0], above "tap "
-        Channel(((Seg("a(L)"),),)),  # channels[1], between "tap " and ""
+        Channel(((), segs("q(X)"))),  # channels[0], above tap("")
+        Channel(((Seg("a(L)"),),)),  # channels[1], between tap("") and ""
         tracks("q(X)"),  # channels[2], between "" and "| M1\\n M2\\r\\x00"
         tracks(),  # channels[3], below "| M1\\n M2\\r\\x00"
         tracks(),  # channels[4], beyond the rows
@@ -1075,12 +1108,12 @@ class EditTest(unittest.TestCase):
             f"drains to turn; {has}"
         ):
             OTA.with_row(0, sd="up")
-        for row in (5, -1):
-            with self.subTest(row):
+        for k in (5, -1):
+            with self.subTest(k):
                 with self.assertFails(
-                    f'with_row({row}, sd="up"): the plan has no rows[{row}]; {has}'
+                    f'with_row({k}, sd="up"): the plan has no rows[{k}]; {has}'
                 ):
-                    OTA.with_row(row, sd="up")
+                    OTA.with_row(k, sd="up")
         taps = dataclasses.replace(OTA, rows=(Taps("vdd"),))
         with self.assertFails(
             'with_row(0, sd="up"): rows[0] is Taps("vdd"), which has no sources and '
@@ -1310,7 +1343,7 @@ class ErrorTest(unittest.TestCase):
                     "isn't outn's image; outn's image is outp",
                     "columns[1] t: t is in one place and isn't a port, so it has no "
                     "column; leave it out",
-                    'ota_layout.py:50: channels[0] (above "tap vdd"): wrong; valid',
+                    'ota_layout.py:50: channels[0] (above tap("vdd")): wrong; valid',
                     'ota_layout.py:52: channels[2] (below "M3 | M4"): inp has straps '
                     "here but isn't listed; this channel's tracks are tail, inp",
                     "channels[3]: wrong",
@@ -1358,6 +1391,280 @@ class ErrorTest(unittest.TestCase):
         self.assertEqual(str(copied), str(error))
         self.assertEqual(copied.problems, error.problems)
         self.assertEqual(PlanError("edit").problems, ())
+
+
+def _held(*items: Item) -> tuple[Row, ...]:
+    """The rows that `items` state, read as `Layout.rows` reads them: the
+    row strings' sources from the call that holds them."""
+    frame = inspect.currentframe()
+    assert frame is not None
+    caller: FrameType | None = frame.f_back
+    return rows_of(items, caller)
+
+
+def _row_strings() -> tuple[str, ...]:
+    """Row strings, as a block's helper might return them."""
+    return ("MB1 | MB1", "MB2 | MB2")
+
+
+def _cached(name: str, text: str) -> None:
+    """Puts `text` in `linecache` as the text of file `name`, as if it had
+    been read when its code was loaded."""
+    linecache.cache[name] = (len(text), None, text.splitlines(True), name)
+
+
+class _Holder:
+    """Holds items in a method's call, as `Layout` does."""
+
+    def held(self, *items: Item) -> tuple[Row, ...]:
+        """The rows that `items` state, as `_held` reads them."""
+        frame = inspect.currentframe()
+        assert frame is not None
+        return rows_of(items, frame.f_back)
+
+
+class ItemsTest(unittest.TestCase):
+    """The items that blocks write their rows as: `tap`, `row` and row
+    strings, which `rows_of` reads into a partial plan's rows."""
+
+    maxDiff = None
+
+    def test_tap_and_row_make_statements(self) -> None:
+        self.assertEqual(tap("vdd"), Taps("vdd"))
+        self.assertEqual(
+            row("M1 M2 | M1 M2", sd="up"),
+            Transistors(("M1", "M2"), ("M1", "M2"), sd="up"),
+        )
+        self.assertEqual(row("M5"), Transistors(("M5",), sd=None))
+        self.assertEqual(
+            row("M3       | M4", sd="down"), Transistors(("M3",), ("M4",), sd="down")
+        )
+        made, here = row("M1 | M2"), _here()
+        self.assertEqual(made.source, here)
+        made, here = tap("vss"), _here()
+        self.assertEqual(made.source, here)
+
+    def test_a_row_string_is_a_row_whose_turning_is_open(self) -> None:
+        """And statements are kept as they were made, sources and all."""
+        stated = row("M5 M6 | M6 M5", sd="down")
+        rows = rows_of([tap("vdd"), "M3 | M4", stated, "M7", tap("vss")])
+        self.assertEqual(
+            rows,
+            (
+                Taps("vdd"),
+                Transistors(("M3",), ("M4",), sd=None),
+                Transistors(("M5", "M6"), ("M6", "M5"), sd="down"),
+                Transistors(("M7",), sd=None),
+                Taps("vss"),
+            ),
+        )
+        self.assertIs(rows[2], stated)
+        self.assertIsNone(rows[1].source)
+
+    def test_a_row_strings_source_is_its_line_in_the_call(self) -> None:
+        """A row string among the call's arguments, or in a tuple written
+        out after `*`, has its own line; one from a helper has the call's
+        line and its index, as the syntax doesn't show where it was
+        written; those after it are counted from the end."""
+        line = int(_here(1).split(":")[1])
+        rows = _held(
+            tap("vdd"),
+            "M3 | M4",
+            *("M1 | M2", "M0 | M0"),
+            *_row_strings(),
+            "M5",  # a comment
+            tap("vss"),
+        )
+        self.assertEqual(
+            [r.source for r in rows],
+            [
+                f"plan_test.py:{line + 1}",
+                f"plan_test.py:{line + 2}",
+                f"plan_test.py:{line + 3}",
+                f"plan_test.py:{line + 3}",
+                f"plan_test.py:{line}, item 4",
+                f"plan_test.py:{line}, item 5",
+                f"plan_test.py:{line + 5}",
+                f"plan_test.py:{line + 6}",
+            ],
+        )
+        rows, here = _held("M1", "M2"), _here()
+        self.assertEqual([r.source for r in rows], [here, here])
+
+    def test_without_its_file_a_row_strings_source_is_the_calls_line(self) -> None:
+        """In code that has no file, such as code given to `eval`, a row
+        string has the call's line and its index; without a call, none."""
+        names = {"_held": _held, "tap": tap}
+        code = '_held(\n    tap("vdd"),\n    "M1",\n)'
+        rows = eval(compile(code, "<generated>", "eval"), names)
+        self.assertEqual(rows[1].source, "<generated>:1, item 1")
+        self.assertIsNone(rows_of(["M1"])[0].source)
+
+    def test_a_file_that_no_longer_holds_the_call_gives_the_calls_line(
+        self,
+    ) -> None:
+        """A file whose call at the call's position has other strings, as
+        when it changed after it was loaded: the row strings have the
+        call's line and their indices, not the lines of strings that
+        aren't theirs."""
+        name = "/nowhere/stale_layout.py"
+        stale = '_held(\n    "M3",\n    "M4",\n)\n'
+        _cached(name, stale)
+        self.addCleanup(linecache.cache.pop, name, None)
+        code = compile('_held(\n    "M1",\n    "M2",\n)\n', name, "eval")
+        rows = eval(code, {"_held": _held})
+        self.assertEqual(
+            [r.source for r in rows],
+            ["stale_layout.py:1, item 0", "stale_layout.py:1, item 1"],
+        )
+        # The same file, holding the call as it ran.
+        ran = '_held(\n    "M1",\n    "M2",\n)\n'
+        _cached(name, ran)
+        rows = eval(code, {"_held": _held})
+        self.assertEqual(
+            [r.source for r in rows], ["stale_layout.py:2", "stale_layout.py:3"]
+        )
+
+    def test_items_that_the_call_doesnt_show_give_the_calls_line(self) -> None:
+        """A call that holds more items than its arguments show, as a
+        `functools.partial` gives its own first: the row strings have the
+        call's line and their indices, as their places among the written
+        arguments aren't theirs among the items."""
+        held = functools.partial(_held, "M0")
+        first, second = "M1", "M2"
+        line = int(_here(1).split(":")[1])
+        rows = held(
+            first,
+            second,
+        )
+        self.assertEqual(
+            [r.source for r in rows],
+            [f"plan_test.py:{line}, item {k}" for k in range(3)],
+        )
+
+    def test_a_method_call_after_its_receiver_is_found_by_its_end(self) -> None:
+        """Python moves the start of a method call's instruction to the
+        method's name where that is on a later line than the receiver, so
+        the call is found by where it ends; its line, for an error, is the
+        method's name's."""
+        holder = _Holder()
+        # fmt: off
+        line = int(_here(1).split(":")[1])
+        rows = (
+            holder
+            .held(
+                "M1",
+                "M2",
+            )
+        )
+        # fmt: on
+        self.assertEqual(
+            [r.source for r in rows],
+            [f"plan_test.py:{line + 3}", f"plan_test.py:{line + 4}"],
+        )
+        # fmt: off
+        line = int(_here(2).split(":")[1])
+        with self.assertRaises(PlanError) as raised:
+            (
+                holder
+                .held(
+                    "M1",
+                    cast(Any, 7),
+                )
+            )
+        # fmt: on
+        self.assertTrue(
+            str(raised.exception).startswith(
+                f"plan_test.py:{line + 2}: item 1 is an int"
+            ),
+            str(raised.exception),
+        )
+
+    def test_strings_that_arent_rows_are_errors(self) -> None:
+        """At once, after the string's source, or the line of the call of
+        `row`."""
+        cases = {
+            "M1 | M2 | M3": 'it has 2 axes; a row has at most one "|"',
+            "M1|M2": '"M1|M2" isn\'t a device\'s name; "|", the axis, stands '
+            'apart from the names, as in "M1 | M2"',
+            "M1 M2 | M3": "it names 2 devices left of the axis and 1 right of it; a "
+            "mirrored row names as many on each side, each the mirror image of the "
+            "one at the mirrored place",
+            "M1 | M2 M3": "it names 1 device left of the axis and 2 right of it; a "
+            "mirrored row names as many on each side, each the mirror image of the "
+            "one at the mirrored place",
+            "": "it names no devices; a row names one or more",
+            " | ": "it names no devices; a row names one or more",
+            "tap vss": 'a row string names devices; write a tap row as tap("vss")',
+            "tap": "a row string names devices; write a tap row as tap(net)",
+            "M1 | M2  # the pair": "a row string names devices; write a comment "
+            "after it, as Python's",
+            "tap vdd\nMP\nMN\ntap vss": "a row string is one row; give each row "
+            'as an item of its own, from the top down, as tap("vdd"), "M3 | M4", '
+            '"M1 | M2", tap("vss")',
+        }
+        for text, message in cases.items():
+            with self.subTest(text):
+                with self.assertRaises(PlanError) as raised:
+                    row(text, sd="up")
+                self.assertEqual(
+                    str(raised.exception),
+                    f'{_here(-3)}: row({plan._quote(text)}, sd="up"): {message}',
+                )
+                with self.assertRaises(PlanError) as raised:
+                    _held(tap("vdd"), text)
+                self.assertEqual(
+                    str(raised.exception),
+                    f"{_here(-3)}: {plan._quote(text)}: {message}",
+                )
+
+    def test_a_turning_that_isnt_one_is_an_error(self) -> None:
+        """At once, after the line of the call of `row`, as validation
+        would refuse it in a plan to draw."""
+        with self.assertRaises(PlanError) as raised:
+            row("M1 | M2", sd=cast(Any, "Up"))
+        self.assertEqual(
+            str(raised.exception),
+            f'{_here(-3)}: row("M1 | M2", sd="Up"): sd is "Up"; a row\'s sources '
+            'and drains are "up" or "down", or None leaves its turning open',
+        )
+
+    def test_items_that_arent_rows_are_errors(self) -> None:
+        """After the call's line: a plan, which is complete, and anything
+        else that isn't an item."""
+        cases: list[tuple[object, str]] = [
+            (
+                OTA,
+                "item 1 is a RowsPlan; a plan is complete, so draw it alone, as "
+                "layout.rows(plan)",
+            ),
+            (Twins("a", "b"), "item 1 is a Twins"),
+            (7, "item 1 is an int"),
+            (
+                (tap("vdd"),),
+                "item 1 is a tuple; write * before it to put its rows among the items",
+            ),
+        ]
+        for item, message in cases:
+            with self.subTest(message):
+                with self.assertRaises(PlanError) as raised:
+                    _held("M1", cast(Any, item))
+                self.assertEqual(
+                    str(raised.exception),
+                    f"{_here(-3)}: {message}; an item is a row string, such as "
+                    '"M1 | M2", or a row that tap(...) or row(...) makes',
+                )
+
+    def test_a_row_whose_turning_is_open_lists_as_code(self) -> None:
+        """Such a plan isn't one to draw or to store, but messages list it,
+        and the listing reads back."""
+        rows = (*OTA.rows[:2], row("M1 | M2"), *OTA.rows[3:])
+        p = dataclasses.replace(OTA, rows=rows)
+        self.assertIn(
+            'Transistors(("M1",), ("M2",), sd=None),  # rows[2]', p.describe()
+        )
+        names = {name: getattr(plan, name) for name in plan.__all__}
+        self.assertEqual(eval(p.describe(), dict(names)), p)
 
 
 if __name__ == "__main__":

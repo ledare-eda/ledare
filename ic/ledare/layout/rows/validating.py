@@ -2,8 +2,9 @@
 the library to draw it, checked against the schematic's MOSFETs and the
 ports on a PDK, each broken rule a `Problem` that names the plan's
 statement, what is wrong and what would be valid. And the checks of some
-of those rules that the generator runs on a picture, before it has a plan,
-raising a picture's errors (`check_taps`, `check_ports`, `check_straps`).
+of those rules that the generator runs on a partial plan's rows, before
+it has a plan, raising the errors that pictures have always had
+(`check_taps`, `check_ports`, `check_straps`).
 
 Validation runs in stages, as each stage's checks assume the rules of
 those before it, and reports the problems of the first stage that has
@@ -11,16 +12,17 @@ any, all of them but those of checks that wait within the stage (below):
 
 1. The rows: one channel more than there are rows, at least one row of
    transistors, each naming at least one and a mirrored row as many on
-   each side, turned up or down; every name a core MOSFET of the
-   schematic, a row's all NMOS or all PMOS; each device's fingers split
-   evenly between its places, mirrored devices of one size and as many
-   fingers per place, each mirrored to one device; each tap row the bulk
-   of NMOS or of PMOS transistors, and a well's taps in a well with a
-   PMOS row; a row's transistors on one bulk net, a well's rows on one
-   (with its taps), and the rows outside wells on one, the substrate's; a
-   tap row of each transistor row's bulk that reaches it, outside wells
-   for NMOS and in its well for PMOS; and, once the taps are as they must
-   be, every port on a transistor or tap of the rows.
+   each side, turned up or down (a plan to draw is complete: no turning
+   is open); every name a core MOSFET of the schematic, a row's all NMOS
+   or all PMOS; each device's fingers split evenly between its places,
+   mirrored devices of one size and as many fingers per place, each
+   mirrored to one device; each tap row the bulk of NMOS or of PMOS
+   transistors, and a well's taps in a well with a PMOS row; a row's
+   transistors on one bulk net, a well's rows on one (with its taps), and
+   the rows outside wells on one, the substrate's; a tap row of each
+   transistor row's bulk that reaches it, outside wells for NMOS and in
+   its well for PMOS; and, once the taps are as they must be, every port
+   on a transistor or tap of the rows.
 2. The twins and the crossings: twins are two nets without an image, each
    in one pair; a crossing is two nets that cross the axis and are each
    other's image, each net in one crossing, with a style and pins of the
@@ -58,11 +60,11 @@ plan that validates draws (`draw` raises nothing for it but a row too far
 from its tap, which shows only once the rows are stacked), and so does a
 plan that the generator makes (`generating_test` checks it).
 
-The picture's checks raise a `RowsError` with the text that a picture's
-error has always had, which names a row by its source (a picture's "line
-4") and a channel by the engine's own numbering, from the bottom (see
-`channels`); a plan's problems name a channel by the plan's numbering,
-from the top.
+The generator's checks raise a `RowsError` with the text that a
+picture's error has always had, which names a row by its source (the line
+of code that wrote it, or a test's picture's "line 4") and a channel by
+the engine's own numbering, from the bottom (see `channels`); a plan's
+problems name a channel by the plan's numbering, from the top.
 """
 
 from __future__ import annotations
@@ -98,6 +100,7 @@ from ic.ledare.layout.rows.plan import (
     Transistors,
     located,
     pictured,
+    tap_item,
 )
 from ic.ledare.layout.rows.planning import MosRow, TapRow, in_well, sides
 from ic.ledare.layout.rows.routing import (
@@ -248,7 +251,17 @@ def _rows(
                 )
             )
             drawable = False
-        if row.sd not in get_args(Sd):
+        if row.sd is None:
+            problems.append(
+                Problem(
+                    path,
+                    "its turning is open",
+                    "a plan to draw states every turning: layout.plan_rows "
+                    "completes a partial plan, and layout.rows(plan) draws a "
+                    "complete one",
+                )
+            )
+        elif row.sd not in get_args(Sd):
             problems.append(
                 Problem(
                     path,
@@ -1270,7 +1283,7 @@ def check_taps(rows: Sequence[planning.Row], built: Sequence[mos.Row]) -> None:
         raise RowsError(
             located(
                 row.source,
-                f"no `tap {bulks[i]}` row reaches these "
+                f"no `{tap_item(bulks[i])}` row reaches these "
                 f"{'PMOS' if well else 'NMOS'} transistors' bulk"
                 + (" in their well" if well else " without crossing a well"),
             )

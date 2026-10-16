@@ -1,12 +1,15 @@
 """Tests the rows engine's generator (`generating`): the plans it makes of
 the tests' pictures, their sources, that they validate, the ways of
 turning the rows it lists and tries, the twins it pairs, the order of a
-channel's tracks in bands, and that a plan it makes draws the same once
-stored and read back."""
+channel's tracks in bands, that a plan it makes draws the same once
+stored and read back, and how it completes a partial plan: the rows that
+a block's items state, with their turnings stated or open."""
 
 from __future__ import annotations
 
+import dataclasses
 import random
+import re
 import unittest
 
 from ic.ledare.circuit import circuit_pb2
@@ -21,13 +24,17 @@ from ic.ledare.layout.rows import (
 from ic.ledare.layout.rows.dimensions import dimensions
 from ic.ledare.layout.rows.plan import (
     Crossing,
+    Item,
+    Row,
     RowsPlan,
     Seg,
     Taps,
     Transistors,
     Twins,
     from_proto,
+    rows_of,
     segs,
+    tap,
     to_proto,
     tracks,
 )
@@ -184,6 +191,186 @@ class PlansTest(unittest.TestCase):
                     self.assertEqual({s.source for s in others}, {None})
 
 
+def _items(picture: str) -> list[Item]:
+    """`picture`'s rows as a block writes them: each tap row `tap(...)`, and
+    each other row its row string."""
+    items: list[Item] = []
+    for line in picture.splitlines():
+        text = line.split("#", 1)[0].strip()
+        if text:
+            words = text.split()
+            items.append(tap(words[1]) if words[0] == "tap" else text)
+    return items
+
+
+def _unsourced(message: str) -> str:
+    """`message` without the source of the statement it starts with, a
+    picture's line or this file's."""
+    return re.sub(r"^(line \d+|generating_test\.py:\d+): ", "", message)
+
+
+def _drawables(name: str, trials: int) -> list[testing.Drawable]:
+    """The tests' pictures on PDK `name`, those that can't be laid out, and
+    `trials` random ones, with a tap row above them or not."""
+    tech = testing.tech(name)
+    drawables = [
+        *testing.pictures(tech.pdk).values(),
+        *testing.faulty(tech.pdk).values(),
+    ]
+    rng = random.Random(f"complete {name}")
+    for trial in range(trials):
+        picture, transistors, ports = testing.random_picture(
+            rng, 6, tap_above=trial % 2 == 1
+        )
+        drawables.append((picture, testing.nmos(tech.pdk, *transistors), ports))
+    return drawables
+
+
+class CompleteTest(unittest.TestCase):
+    """Completing a partial plan: the rows that items state, each turning
+    stated kept, the open ones searched, and the rest decided for them."""
+
+    maxDiff = None
+
+    def test_items_that_state_a_pictures_rows_complete_to_its_plan(self) -> None:
+        """Each line of a picture written as an item, a row string or
+        `tap(...)`, and read as `Layout.rows` reads items: their completion
+        is the picture's plan, or the picture's error but for its line, for
+        the tests' pictures, those that can't be laid out, and 150 random
+        ones on each PDK."""
+        planned = 0
+        for name in testing.PDKS:
+            tech = testing.tech(name)
+            for k, (picture, devices, ports) in enumerate(_drawables(name, 150)):
+                with self.subTest(name, picture=k):
+                    rows = rows_of(_items(picture))
+                    try:
+                        expected = generating.generate(tech, picture, devices, ports)
+                    except RowsError as error:
+                        with self.assertRaises(RowsError) as raised:
+                            generating.complete(tech, rows, devices, ports)
+                        self.assertEqual(
+                            _unsourced(str(raised.exception)), _unsourced(str(error))
+                        )
+                        continue
+                    plan = generating.complete(tech, rows, devices, ports)
+                    self.assertEqual(plan, expected)
+                    self.assertEqual(plan.describe(), expected.describe())
+                    planned += 1
+        self.assertGreater(planned, 200)
+
+    def test_stating_the_generators_own_turnings_changes_nothing(self) -> None:
+        """Of the rows of the tests' pictures and random ones, any of them
+        turned as the generator turns them, and all of them: the first way
+        that routes among those that agree with the stated turnings is the
+        generator's, so the completion is the generator's plan."""
+        rng = random.Random("stated")
+        stated = 0
+        for name in testing.PDKS:
+            tech = testing.tech(name)
+            for k, (picture, devices, ports) in enumerate(_drawables(name, 100)):
+                try:
+                    plan = generating.generate(tech, picture, devices, ports)
+                except RowsError:
+                    continue
+                rows = testing.rows_of(picture)
+                some = [
+                    dataclasses.replace(r, sd=p.sd)
+                    if isinstance(r, Transistors)
+                    and isinstance(p, Transistors)
+                    and rng.random() < 0.5
+                    else r
+                    for r, p in zip(rows, plan.rows, strict=True)
+                ]
+                for kind, partial in (("some", some), ("all", plan.rows)):
+                    with self.subTest(name, picture=k, stated=kind):
+                        completed = generating.complete(tech, partial, devices, ports)
+                        self.assertEqual(completed, plan)
+                stated += 1
+        self.assertGreater(stated, 150)
+
+    def test_a_turning_stated_otherwise_is_kept_and_the_rest_decided_for_it(
+        self,
+    ) -> None:
+        """The inverter's PMOS with its sources and drains down, where the
+        generator turns them up: the plan keeps it so, turns the NMOS as
+        the search does among the ways that turn the PMOS so, and decides
+        the columns and the tracks for those turnings; it validates and
+        draws. So does the quad with its pair's upper row turned down, the
+        other rows searched."""
+        cases: list[tuple[str, int, bool]] = [
+            ("inverter", 1, False),
+            ("quad", 2, False),
+        ]
+        for name in testing.PDKS:
+            tech = testing.tech(name)
+            for picture, k, up in cases:
+                with self.subTest(name, picture=picture):
+                    text, devices, ports = testing.pictures(tech.pdk)[picture]
+                    rows = list(testing.rows_of(text))
+                    rows[k] = dataclasses.replace(rows[k], sd="up" if up else "down")
+                    plan = generating.complete(tech, rows, devices, ports)
+                    generated = generating.generate(tech, text, devices, ports)
+                    self.assertNotEqual(plan.rows[k], generated.rows[k])
+                    self.assertEqual(plan.rows[k], rows[k])
+                    # The row's turning, bottom up, among the transistor rows.
+                    transistors = [
+                        j for j, r in enumerate(rows) if isinstance(r, Transistors)
+                    ]
+                    i = len(transistors) - 1 - transistors.index(k)
+                    drawn = testing.Picture(tech, text, devices, ports)
+                    ways = [ups for ups in drawn.ways if ups[i] == up]
+                    self.assertEqual(
+                        plan, generating.first_way(tech, drawn.draft, ways, ports)
+                    )
+                    self.assertEqual(validate(tech, plan, devices, ports), [])
+                    drawing.draw(tech, plan, devices, ports)
+
+    def test_the_rows_sources_are_kept(self) -> None:
+        """A partial plan's rows are the completed plan's, sources and all;
+        its other statements have none."""
+        tech = testing.tech("sky130A")
+        text, devices, ports = testing.pictures(tech.pdk)["mirror_load"]
+        rows: tuple[Row, ...] = tuple(
+            dataclasses.replace(r, source=f"ota_layout.py:{25 + k}")
+            for k, r in enumerate(testing.rows_of(text))
+        )
+        plan = generating.complete(tech, rows, devices, ports)
+        self.assertEqual([r.source for r in plan.rows], [r.source for r in rows])
+        others = [plan, *plan.twins, *plan.crossings, *plan.channels]
+        self.assertEqual({s.source for s in others}, {None})
+
+    def test_no_rows_is_an_error(self) -> None:
+        tech = testing.tech("sky130A")
+        with self.assertRaisesRegex(
+            RowsError, "^there are no rows; give them from the top down$"
+        ):
+            generating.complete(tech, (), {}, [])
+
+    def test_rows_that_route_no_way_say_which_were_turned(self) -> None:
+        """`STUCK`'s straps cross however its rows are turned: with one
+        turning stated, the others were searched, and with every turning
+        stated, none."""
+        tech = testing.tech("sky130A")
+        text, devices, _ = testing.pictures(tech.pdk)["stuck"]
+        rows = list(testing.rows_of(text))
+        one = [dataclasses.replace(rows[0], sd="up"), *rows[1:]]
+        both = [*one[:1], dataclasses.replace(rows[1], sd="down"), *rows[2:]]
+        advice = (
+            "; leave more turnings open, or try another order of rows or of the "
+            "transistors in them$"
+        )
+        for partial, tried in (
+            (one, ", however the rows whose turning is open are turned"),
+            (both, ", with every row turned as stated"),
+        ):
+            with self.subTest(tried):
+                with self.assertRaisesRegex(
+                    RowsError, f"^channel \\d: .*{re.escape(tried)}{advice}"
+                ):
+                    generating.complete(tech, partial, devices, [])
+
+
 class ValidTest(unittest.TestCase):
     def test_the_generators_plans_validate(self) -> None:
         """Of the tests' pictures and random ones, with a tap row below them
@@ -325,6 +512,22 @@ class WaysTest(unittest.TestCase):
         with self.assertRaises(RowsError) as raised:
             generating.first_way(tech, picture.draft, [cheapest] * tries, ports)
         self.assertIn(", however the rows are turned;", str(raised.exception))
+        # With a turning stated, the ways are those of turning the others.
+        rows = list(picture.draft.rows)
+        k = next(j for j, r in enumerate(rows) if isinstance(r, Transistors))
+        rows[k] = dataclasses.replace(rows[k], sd="up")
+        stated = dataclasses.replace(picture.draft, rows=tuple(rows))
+        with self.assertRaises(RowsError) as raised:
+            generating.first_way(
+                tech, stated, [cheapest] * tries + [(True, True)], ports
+            )
+        self.assertEqual(
+            str(raised.exception),
+            f"{picture.error(cheapest)}, in the {tries} ways of turning the rows "
+            "whose turning is open that join nets in the fewest places; leave "
+            "more turnings open, or try another order of rows or of the "
+            "transistors in them",
+        )
 
     def test_every_way_of_turning_eight_rows_is_tried(self) -> None:
         """Enough ways are tried for any picture of up to eight rows of
@@ -446,8 +649,44 @@ class OrientationsTest(unittest.TestCase):
         self.assertEqual(len(ways), 2**12)
         self.assertEqual(len(set(ways)), 2**12)
         self.assertEqual({len(ups) for ups in ways}, {12})
-        with self.assertRaisesRegex(RowsError, "at most 12 rows of transistors"):
+        with self.assertRaisesRegex(RowsError, "^at most 12 rows of transistors$"):
             self._ways("M12\n" + twelve, devices)
+
+    def test_only_the_rows_whose_turning_is_open_are_turned(self) -> None:
+        """The quad's ways with its pair's rows stated, bottom up: those of
+        every row open that turn them so, in the same order."""
+        pdk = testing.tech("sky130A").pdk
+        planned, _ = testing.planned(testing.QUAD, testing.quad(pdk))
+        every = generating.orientations(planned)
+        ways = generating.orientations(planned, (None, False, True, None))
+        self.assertEqual(ways, [ups for ups in every if ups[1:3] == (False, True)])
+        self.assertEqual(len(ways), 4)
+
+    def test_at_most_twelve_rows_whose_turning_is_open(self) -> None:
+        """Rows whose turning is stated don't count: thirteen rows, one of
+        them stated, are turned the 2 ** 12 ways of the others."""
+        devices = {f"M{i}": testing.mosfet("vss", f"d{i}") for i in range(14)}
+        thirteen = "\n".join(f"M{i}" for i in range(13)) + "\ntap vss"
+        planned, _ = testing.planned(thirteen, devices)
+        ways = generating.orientations(planned, (None,) * 12 + (False,))
+        self.assertEqual(len(ways), 2**12)
+        self.assertEqual({ups[12] for ups in ways}, {False})
+        planned, _ = testing.planned("M13\n" + thirteen, devices)
+        with self.assertRaisesRegex(
+            RowsError, "^at most 12 rows of transistors whose turning is open$"
+        ):
+            generating.orientations(planned, (None,) * 13 + (True,))
+
+    def test_stated_turnings_are_read_bottom_up(self) -> None:
+        """As the ways are: True for sources and drains up, None for open."""
+        rows = [
+            Taps("vdd"),
+            Transistors(("M1",), sd="up"),
+            Transistors(("M2",), sd=None),
+            Transistors(("M3",), sd="down"),
+            Taps("vss"),
+        ]
+        self.assertEqual(generating.stated(rows), (False, None, True))
 
 
 class OrderTracksTest(unittest.TestCase):

@@ -187,14 +187,14 @@ Sizes don't carry over between nodes, so each PDK has its own parameters.
 ## Layout
 
 A layout generator draws the block's layout with Ledare's layout layer,
-starting from the schematic: transistors in rows, from a picture of their
-order and symmetry, with the schematic's sizes and routed by net; the blocks
-the schematic instantiates with their own layouts; PDK resistors and MIM
-capacitors at their sizes; and shapes on named layers for anything else
-(see [layout.md](layout.md)). Every shape carries its net, so a layout's
-connections are checked as it is made, and a layout is data (a cell per
-module) that the framework writes to GDS. The build checks every layout
-with DRC (the PDK's signoff deck, in KLayout or Magic)
+starting from the schematic: transistors in rows, written in Python with
+their order and symmetry, with the schematic's sizes and routed by net;
+the blocks the schematic instantiates with their own layouts; PDK
+resistors and MIM capacitors at their sizes; and shapes on named layers
+for anything else (see [layout.md](layout.md)). Every shape carries its
+net, so a layout's connections are checked as it is made, and a layout is
+data (a cell per module) that the framework writes to GDS. The build
+checks every layout with DRC (the PDK's signoff deck, in KLayout or Magic)
 and LVS against the schematic (Magic extraction and netgen), as tests per
 PDK. It then extracts the layout with its parasitic capacitances and wire
 resistance, and runs the block's spec again with the extracted netlist in
@@ -235,13 +235,13 @@ combination is a variant, as changes to the block's parameter file. See
 Designers lay out a block by known techniques: mirror symmetry about an
 axis, common centroid, interdigitation, dummies, the way two nets cross,
 where the pins go, guard rings. Today a block states some of them (a
-picture's axis and its order of places, and in a plan which way each row
-is turned and how a pair of nets crosses), draws others with shapes, and
-can't do others at all ([layout_coverage.md](layout_coverage.md) lists
-them). A plan is the rows engine's decisions as data: the engine's
-generator makes one from a picture, a block may edit it or write its own,
-and the library draws it by fixed rules (see
-[layout.md](layout.md#plans)).
+row's axis and its order of places, which way a row is turned, in its
+items or in a plan, and in a plan how a pair of nets crosses), draws
+others with shapes, and can't do others at all
+([layout_coverage.md](layout_coverage.md) lists them). A plan is the rows
+engine's decisions as data: the engine's generator completes one from the
+rows that a block writes, a block may edit it or write its own, and the
+library draws it by fixed rules (see [layout.md](layout.md#plans)).
 
 The direction is a layout vocabulary, above all in the rows' plans, in
 which a block states which techniques it uses instead of drawing shapes
@@ -334,14 +334,14 @@ proposed on its own, as the plan was
   each across the cell"). So a plan needs a group of rows, placed beside
   other groups in one cell, for such techniques to attach to. Dummies at
   the ends of a row's diffusion stay the row's.
-* **Techniques by name.** A picture states a common centroid as an order
-  of places, which a search would vary place by place, mostly among
+* **Techniques by name.** A block's rows state a common centroid as an
+  order of places, which a search would vary place by place, mostly among
   orders that are no common centroid, and nothing says which order is
   which technique: a matched pair in one mirrored row is a common
   centroid only as ABBA BAAB (matching_proposal.md, finding !40/2). A
   choice that names the technique and its parameters (a cross-coupled
   quad of M1 and M2, a dummy at each end) is what a designer chooses
-  among, and what a search should; the picture stays the form that people
+  among, and what a search should; the rows stay the form that people
   read.
 * **Checks from cheap to expensive, and a scorecard.** The spec after
   layout takes minutes per variant (about three for the StrongARM), too

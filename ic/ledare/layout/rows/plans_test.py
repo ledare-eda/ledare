@@ -510,7 +510,7 @@ class PlansTest(unittest.TestCase):
                             # from their tap, as when a row is drawn twice.
                             self.assertEqual(problems, [])
                             self.assertRegex(
-                                str(error), r"^line \d+: the nearest `tap "
+                                str(error), r"^line \d+: the nearest `tap\("
                             )
                             continue
                         self.assertEqual(problems, [])

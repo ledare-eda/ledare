@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from ic.blocks.preamp.preamp import preamp
 from ic.blocks.preamp.preamp_pb2 import PreampParams
-from ic.ledare.layout.layout import Layout, layout
+from ic.ledare.layout.layout import Layout, layout, tap
 
 
 @layout(schematic=preamp)
@@ -23,12 +23,10 @@ def preamp_layout(p: PreampParams, layout: Layout) -> None:
     outputs' above the inputs'; see README.md.
     """
     layout.rows(
-        """
-        tap vdd
-        M3 | M4
-        M1 M2 | M1 M2
-        M2 M1 | M2 M1
-        M5 M0 | M0 M5
-        tap vss
-        """
+        tap("vdd"),
+        "M3 | M4",
+        "M1 M2 | M1 M2",
+        "M2 M1 | M2 M1",
+        "M5 M0 | M0 M5",
+        tap("vss"),
     )

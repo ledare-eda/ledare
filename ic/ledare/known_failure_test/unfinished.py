@@ -3,7 +3,7 @@ one transistor, with its source tied to the bulk."""
 
 from __future__ import annotations
 
-from ic.ledare.layout.layout import Layout, layout
+from ic.ledare.layout.layout import Layout, layout, tap
 from ic.ledare.parameters_pb2 import NoParameters
 from ic.ledare.pdk.pdk import Pdk
 from ic.ledare.schematic.schematic import Netlist, generator, ground, inout, inp
@@ -20,8 +20,6 @@ def unfinished(p: NoParameters, pdk: Pdk, netlist: Netlist) -> None:
 def unfinished_layout(p: NoParameters, layout: Layout) -> None:
     """The transistor above the tap of its source, which is its bulk."""
     layout.rows(
-        """
-        M1
-        tap s
-        """
+        "M1",
+        tap("s"),
     )

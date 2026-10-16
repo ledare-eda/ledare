@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from ic.blocks.ota.ota import ota
 from ic.blocks.ota.ota_pb2 import OtaParams
-from ic.ledare.layout.layout import Layout, layout
+from ic.ledare.layout.layout import Layout, layout, tap
 
 
 @layout(schematic=ota)
@@ -22,11 +22,9 @@ def ota_layout(p: OtaParams, layout: Layout) -> None:
     sides.
     """
     layout.rows(
-        """
-        tap vdd
-        M3 | M4
-        M1 | M2
-        M5 M6 | M6 M5
-        tap vss
-        """
+        tap("vdd"),
+        "M3 | M4",
+        "M1 | M2",
+        "M5 M6 | M6 M5",
+        tap("vss"),
     )

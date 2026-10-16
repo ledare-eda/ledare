@@ -12,15 +12,16 @@ measures the distance around wells).
 
 Before the rows are routed, the rows' bulk nets are checked: that they
 share them as the substrate and the wells join them, and that a tap row
-reaches every transistor row. The generator checks a picture's rows once
-they are planned and drawn in their own coordinates, with a picture's
-errors (`validating.check_taps`, which uses `reaching`); `draw` checks a
-plan's rows before they are built, as validation does, with a plan's
-problems (`validating.validate`). Once the rows are placed, `draw` checks
+reaches every transistor row. The generator checks a partial plan's rows
+once they are planned and drawn in their own coordinates, with the errors
+that pictures have always had (`validating.check_taps`, which uses
+`reaching`); `draw` checks a plan's rows before they are built, as
+validation does, with a plan's problems (`validating.validate`). Once the rows are placed, `draw` checks
 that the nearest tap row that reaches each transistor row is within the
 PDK's `max_tap_distance_nm`, if it has one, from the middle of the tap's
 diffusion, where its contacts are, to the furthest edge of the row's.
-Errors start with the row's source, a picture's "line 4".
+Errors start with the row's source: the line of code that wrote it, or,
+in the tests, a picture's "line 4".
 """
 
 from __future__ import annotations
@@ -28,7 +29,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 
 from ic.ledare.layout import mos
-from ic.ledare.layout.rows.plan import RowsError, located
+from ic.ledare.layout.rows.plan import RowsError, located, tap_item
 from ic.ledare.layout.rows.planning import MosRow, Row, TapRow, in_well
 from ic.ledare.layout.tech import Tech
 
@@ -59,7 +60,7 @@ def check_distances(tech: Tech, rows: Sequence[Row], placed: Sequence[mos.Row]) 
     """Checks that the nearest tap row that reaches each transistor row of
     the `placed` rows is within the PDK's latch-up distance, if it has one.
     The rows must have passed validation's checks of their taps and bulks
-    (`validating.validate`, or a picture's `validating.check_taps`)."""
+    (`validating.validate`, or the generator's `validating.check_taps`)."""
     limit = tech.rules.max_tap_distance_nm
     if not limit:
         return
@@ -72,8 +73,8 @@ def check_distances(tech: Tech, rows: Sequence[Row], placed: Sequence[mos.Row]) 
             raise RowsError(
                 located(
                     row.source,
-                    f"the nearest `tap {bulk}` row is {min(reachable) / 1000:g} um "
-                    f"away; {tech.name} allows {limit / 1000:g} um. Add a tap row "
-                    "nearer.",
+                    f"the nearest `{tap_item(bulk)}` row is "
+                    f"{min(reachable) / 1000:g} um away; {tech.name} allows "
+                    f"{limit / 1000:g} um. Add a tap row nearer.",
                 )
             )

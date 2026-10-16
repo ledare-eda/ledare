@@ -91,7 +91,7 @@ class DrawTest(unittest.TestCase):
                     netlist.add(f"M{i}", mosfet, d=f"d{i}", g="g", s="vss", b="vss")
                 with self.assertRaisesRegex(
                     RowsError,
-                    rf"^line \d: the nearest `tap vss` row is [\d.]+ um away; {name} "
+                    rf'^line \d: the nearest `tap\("vss"\)` row is [\d.]+ um away; {name} '
                     r"allows [\d.]+ um\. Add a tap row nearer\.$",
                 ):
                     testing.draw(

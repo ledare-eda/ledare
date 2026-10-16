@@ -10,8 +10,8 @@ have and Ledare's descriptors don't (bipolar transistors, diodes, MOM and
 MOS capacitors). What belongs to the chip rather than to a block (ESD,
 pads, seal rings, the chip's fill) is left out.
 
-[layout.md](layout.md) describes the four ways a block draws: pictures of
-rows, blocks of blocks, passives and shapes.
+[layout.md](layout.md) describes the four ways a block draws: rows of
+transistors, blocks of blocks, passives and shapes.
 
 ## Reading the table
 
@@ -21,19 +21,19 @@ stress-test findings that point at it.
 
 **Status:**
 
-* **yes**: Ledare expresses it today, in a picture, a schematic
+* **yes**: Ledare expresses it today, in a block's rows, a schematic
   declaration or the layout API, for the cases a block meets.
 * **partly**: Ledare expresses some of it; the gap kinds after it are for
   the rest.
-* **plan**: only a rows plan (below) expresses it, not a picture.
+* **plan**: only a rows plan (below) expresses it, not a block's items.
 * **no**: Ledare can't express it; the gap kinds say what it would take.
 
 Raw shapes (`add`) can draw any rectangle, so they would make every
 technique a yes. A technique counts as expressed by the layout API where
 its calls (`wire`, `route`, `via`, `column`, `pin`, `substrate_tap`, the
 passives) draw it, on what a generator can reach: passives' terminals,
-instances' pins, and the cell outside a picture's rows, whose terminals
-the rows don't give out. It doesn't count where a block would have to draw
+instances' pins, and the cell outside the rows, whose terminals the
+rows don't give out. It doesn't count where a block would have to draw
 diffusion, implants and wells rectangle by rectangle. Whether a block
 already does it doesn't matter.
 
@@ -45,9 +45,16 @@ already does it doesn't matter.
   sensitive or carry current, which devices must match and how well), as
   `symmetric=` and `matched=` declare mirror images.
 * *library*: something the rows library, or the passives, can't draw yet.
-* *picture*: something a picture can't say.
+* *picture*: something a block's rows can't say.
 * *out of scope*: something that a block's layout doesn't do; the row says
   what does (the hierarchy, the passives, raw shapes, the chip).
+
+**Picture**, in the table and the stress tests' findings, is what a
+block's rows say: the order of the devices' places in each row, the axis
+and the tap rows, from the top down. Blocks wrote them as a picture's
+lines until !50, and write them as items now (`"M1 M2 | M1 M2"`,
+`tap("vss")`; see [layout.md](layout.md#rows)), which can also state a
+row's turning (`row(..., sd="up")`).
 
 **The plan** is the format designed in !28
 ([rows_scaffolding.md](rows_scaffolding.md)): the rows engine's decisions
@@ -112,7 +119,7 @@ Files are under `ic/ledare/layout/` unless the path says otherwise.
 
 | Technique | For | Ledare today | Status | Checked by | Findings |
 |---|---|---|---|---|---|
-| Mirror symmetry about an axis | The two halves of a differential circuit drawn as mirror images, so that their devices and wiring match | Picture: `\|` (`M1 \| M2`). Schematic: `symmetric=` or `netlist.symmetric` for pairs that are a symmetry of the circuit, `matched=` or `netlist.matched` for pairs mirrored only to match them. `Layout._check_pairs` (`layout.py`) checks that picture and schematic agree; `rows/mirroring.py` maps devices and nets to their images. A vertical axis only | yes | sym; DRC, LVS; MC; none for a gradient across the axis (not modelled) | !36/4, !38/1, !38/10 |
+| Mirror symmetry about an axis | The two halves of a differential circuit drawn as mirror images, so that their devices and wiring match | Picture: `\|` (`M1 \| M2`). Schematic: `symmetric=` or `netlist.symmetric` for pairs that are a symmetry of the circuit, `matched=` or `netlist.matched` for pairs mirrored only to match them. `Layout._check_pairs` (`layout.py`) checks that the rows and the schematic agree; `rows/mirroring.py` maps devices and nets to their images. A vertical axis only | yes | sym; DRC, LVS; MC; none for a gradient across the axis (not modelled) | !36/4, !38/1, !38/10 |
 | Common centroid in one dimension | Each device's fingers placed about one centre along a row (ABBA), so that a linear gradient along it changes both alike | Picture: the order of places, `M2 M1 M2` without an axis (`ic/blocks/current_mirror`) or `M1 M2 \| M2 M1` with one; a device's fingers are split evenly between its places (`rows/planning.py`). Without an axis, nets are routed as they come, and a column goes to its terminals' upper median (`rows/routing.py`), so where every net's terminals are symmetric about the row's middle, every column goes right of it | yes | DRC, LVS; sym compares nothing between the two devices (each is its own image, or there is no axis); none for the centroid (no check) or for gradients (not modelled) | !34/6 |
 | Common centroid in two dimensions | A ratioed group's units (a mirror bank, a DAC's sources) in pairs about the array's centre, so that linear gradients in both directions cancel, and spread over the array, near its centre and its edges in proportion (dispersion), so that higher-order gradients (from stress or heat) are reduced | Picture: several rows, the lower ones written as the upper ones turned half a turn, with an axis (the mirror bank's six rows of three units, !34); the spread of the units is the picture's too. Nothing knows the centre: the rows are turned together, to join nets in the fewest places (`orientations` in `rows/generating.py`), and nothing turns a row as its point image's row is turned; the rows' heights and the channels' track orders are point-symmetric only where the picture happens to make them so | partly: picture, intent | DRC, LVS; sym compares devices that are each other's images, not a device's units among themselves; none for the centroids or the spread (no check) or for gradients (not modelled) | !34/4, !34/7, !34/10 |
 | Cross-coupled quad | A pair in four places on the diagonals (AB over BA on each side), so that both devices have one centroid and a linear gradient along x or along y changes both alike: the usual layout of a low-offset input pair | Picture: `M1 M2 \| M1 M2` over `M2 M1 \| M2 M1` (`ic/blocks/preamp/preamp_layout.py`; the low-offset OTA's pair and load, !38). The nets that then cross the axis cross above the top row (`rows/crossing.py`), and the quad's two rows can't face each other, as a net has one track per channel | partly: plan option, library | sym; post (the crossings' cost); MC; none for the centroids (no check) or for what the quad gains (not modelled) | !33/3, !36/1, !36/2, !38/3, !38/4, !38/10 |
@@ -134,7 +141,7 @@ Files are under `ic/ledare/layout/` unless the path says otherwise.
 
 | Technique | For | Ledare today | Status | Checked by | Findings |
 |---|---|---|---|---|---|
-| Row orientation (which side the sources face) | Sources towards the supply's rail, the drains of facing rows into one channel, gates away from aggressors | The engine turns the rows so that nets are joined in the fewest places, every net's places counted alike, ties broken by the order it lists the ways (`orientations` in `rows/generating.py`). Plan (!28): `Transistors(..., sd="up")` or `"down"`, edited with `with_row` | plan | post; sym | !33/5, !34/1, !36/5, !38/9 |
+| Row orientation (which side the sources face) | Sources towards the supply's rail, the drains of facing rows into one channel, gates away from aggressors | The engine turns the rows so that nets are joined in the fewest places, every net's places counted alike, ties broken by the order it lists the ways (`orientations` in `rows/generating.py`). A block states a row's turning in its item, `row("M5 M0 \| M0 M5", sd="up")` or `"down"`, and the engine searches the turnings left open and decides the columns and the tracks for them (`generating.complete`, !50). A plan states it too (`Transistors(..., sd=...)`, !28), but `with_row` on a completed plan leaves its columns and tracks as they were | yes | post; sym | !33/5, !34/1, !36/5, !38/9 |
 | Shared diffusion and stacked devices | Neighbours on one net share a source or drain (series stacks, a latch beside its reset switch), for less junction and area | By rule: neighbouring finger groups share their facing ends where these are on one net and their fingers are of one width (`_flips` in `rows/planning.py`); between widths, a gap and two junctions, not a step in the diffusion | partly: library | post (the junctions as drawn; the schematic gives a device that shares diffusion the junctions of a device alone, decisions.md); LVS checks the connections only | !33/4, !36/7 |
 | Fingers with the drains inside | A wide device split into fingers with its fast or sensitive terminal (usually the drain) in the inner regions, for less junction on it | Schematic: `fingers`. Which terminal is at a group's ends follows from sharing with its neighbours (with an even number of fingers both ends are one terminal), not from a choice. Plan (!28): flips are left out; the open question `joins=` would state it | partly: plan option | post (junctions); not LVS, to which source and drain are interchangeable | |
 | Gate contacts | Gates contacted often enough, and at both ends of wide fingers, that their resistance costs neither speed nor noise | By rule: a poly head per finger group (or per run of neighbouring groups on one gate net), on the gates' side of the row, contacted along its length (`mos.py`); neither side nor density is a choice | partly: library | post sees the heads' and contacts' resistance; the resistance along a finger, and its noise, are in neither the extraction (the gate over the channel is the device) nor the models (`rgatemod` = 0 on both PDKs), so nothing checks it (not modelled) | !34/9 |
@@ -161,9 +168,9 @@ Files are under `ic/ledare/layout/` unless the path says otherwise.
 
 | Technique | For | Ledare today | Status | Checked by | Findings |
 |---|---|---|---|---|---|
-| Substrate and well taps | Every body tied to its net within the latch-up distance, through little resistance | Picture: `tap <net>` rows across the cell, substrate taps for NMOS and well taps for PMOS; the rows check each transistor row's distance to a tap of its bulk (`rows/taps.py`, against the descriptor's `max_tap_distance_nm`: 15 µm on SKY130, 20 µm on GF180MCU). `resistors` draws a tap below its strips, and `substrate_tap` ties the substrate of a block without transistors (`layout.py`) | yes | the rows' tap check; `finish` (taps of two nets in one well or in the substrate short them); DRC, LVS | !34/1, !34/11, !38/6 |
+| Substrate and well taps | Every body tied to its net within the latch-up distance, through little resistance | Picture: tap rows (`tap("vss")`) across the cell, substrate taps for NMOS and well taps for PMOS; the rows check each transistor row's distance to a tap of its bulk (`rows/taps.py`, against the descriptor's `max_tap_distance_nm`: 15 µm on SKY130, 20 µm on GF180MCU). `resistors` draws a tap below its strips, and `substrate_tap` ties the substrate of a block without transistors (`layout.py`) | yes | the rows' tap check; `finish` (taps of two nets in one well or in the substrate short them); DRC, LVS | !34/1, !34/11, !38/6 |
 | Guard rings | A ring of substrate or well taps around a sensitive or noisy group, which collects carriers and holds the body's potential around it | None: taps are rows across the cell, and a ring, or taps at a row's ends, can't be said. `substrate_tap` draws a horizontal strip only, so a ring's sides, and any well tap ring, would be drawn rectangle by rectangle (diffusion, implant, contacts, metal, well) | no: picture, library | DRC, LVS if drawn; none for the isolation: Magic's substrate is no model of it (on GF180MCU it ties the tap rails to one node through 0.072 Ω each, on SKY130 not at all, !34/1) | !38/6 |
-| Separate wells | A PMOS group in a well of its own, with its own body net (a source-tied pair), or apart from a noisy well | Picture: PMOS rows on different bulk nets, each with a `tap <net>` row in its well, and a row outside wells (an NMOS row or a substrate tap row) between them (`rows/validating.py`). A well spans its rows across the cell, and a row's transistors share one bulk, so two wells can't be side by side | partly: library | LVS (bulks); `finish` (taps of two nets in one well) | |
+| Separate wells | A PMOS group in a well of its own, with its own body net (a source-tied pair), or apart from a noisy well | Picture: PMOS rows on different bulk nets, each with a tap row of its bulk in its well, and a row outside wells (an NMOS row or a substrate tap row) between them (`rows/validating.py`). A well spans its rows across the cell, and a row's transistors share one bulk, so two wells can't be side by side | partly: library | LVS (bulks); `finish` (taps of two nets in one well) | |
 | Deep n-well and isolated NMOS | NMOS in a p-well isolated from the substrate, for a body of their own or less substrate noise | None: rows put every NMOS on the substrate (`rows/validating.py`), and the descriptors have no deep n-well layer | no: library | none | |
 | Separating noisy and quiet circuits | Distance, tap rows, or grounds and substrate ties of their own between switching parts and sensitive ones | Picture: a tap row between groups (the double-tail has one between its stages, !36). A parent places blocks apart with `move` and `place`. A cell's substrate is one net, which `finish` checks, so a quiet and a noisy ground can't each have taps of their own | partly: library, out of scope (the chip's floorplan) | none (no substrate model to measure coupling by) | |
 
@@ -173,7 +180,7 @@ Files are under `ic/ledare/layout/` unless the path says otherwise.
 |---|---|---|---|---|---|
 | Pin placement for a parent | Pins where the parent joins them, on the edge facing it and in a consistent order, so that the parent's wiring is short and doesn't cross the block | Rows: every port's pin is an `m3` column over the whole height of the cell, at the x the routing chose; a port that crosses its image has one, on the side its name decides. A parent's `connect` joins a pin at any height. Raw shapes put pins anywhere (`pin`, `column` in `layout.py`). Plan (!28): `Crossing.rising` picks the side of a crossing port's pin, and `Pins.BOTH` (its MR 3) gives it two | partly: intent, plan option | post (a pin's capacitance is the block's); the parent's own post for its wiring | !33/2, !34/5, !34/8, !36/3, !36/11, !38/2, !38/5 |
 | Aspect ratio | A cell of the shape its parent's floorplan needs, without empty area | Picture: the number of rows, and a device's places spread over rows; finger counts in the schematic set the rows' widths. Each row spans the cell, the widest sets its width, and every port and every net in more than one place adds an `m3` column (`rows/stacking.py`, `rows/routing.py`) | partly: picture | none (no spec limits area; a sweep reports each variant's size) | !33/9, !34/11, !36/11, !38/6, !38/8 |
-| Floorplan of several groups | Groups beside each other as well as above (a bias beside a pair, two stages each with its own axis), each where its nets want it | One picture or plan per cell, a single stack of rows about one axis (`Layout.rows`). Groups side by side need a block each (hierarchy, below). `Layout.rows` returns `DrawnRows` (!41), with the rows' columns' x and tracks' y, so that a block can draw resistors or capacitors around its rows | partly: picture, out of scope (the hierarchy) | post | !33/9, !36/1, !36/3, !38/8 |
+| Floorplan of several groups | Groups beside each other as well as above (a bias beside a pair, two stages each with its own axis), each where its nets want it | One set of rows per cell, items or a plan, a single stack of rows about one axis (`Layout.rows`). Groups side by side need a block each (hierarchy, below). `Layout.rows` returns `DrawnRows` (!41), with the rows' columns' x and tracks' y, so that a block can draw resistors or capacitors around its rows | partly: picture, out of scope (the hierarchy) | post | !33/9, !36/1, !36/3, !38/8 |
 | Decoupling of supplies and bias nets | Capacitance from a block's supply to its ground, or from a bias net to the rail it is referred to, beside the circuits that draw current from them, often in area that the layout leaves empty | Schematic devices only, which no block has: a MIM capacitor, drawn with `capacitor` and placed by the generator outside the rows, or a transistor with its gate on one net and its source, drain and body on the other, which a picture places as any other (the PDKs' own MOS capacitors aren't in the descriptors, below). A MIM capacitor can't go in a picture, so not into the area beside a short row (about half of the fast OTA is empty, !38/8) | partly: picture | post for a bias net, where the spec measures it; none for the supplies (the benches' supplies are ideal sources, `parts.vsource`) | |
 | Hierarchy | A block built of blocks, each drawn once however often it is used, checked cell by cell | `instance`, `side_by_side`, `move`, `place`, `orient` and `connect` (`layout.py`): a cell per module, LVS per cell, flat extraction. `connect` joins pins with a horizontal `m4` wire only, so a block whose pins are `connect`'s wires can't be joined by `connect` one level up; a cell drawn elsewhere (`ExternalGds`) can't be placed yet | yes | DRC, LVS (per cell); post (flat) | |
 | Arrays of cells and abutment | Many copies of a cell in a grid on one pitch, sharing rails and wells where they abut | `move` and `place` put instances anywhere, `side_by_side` in a line at the rules' space. Cells that abut and share their wells were rejected (decisions.md: their rows would have to be drawn to fit), and placement helpers for arrays are deferred | partly: library | DRC, LVS | |
@@ -219,18 +226,18 @@ besides, which analog blocks use.
 | | Techniques | yes | partly | plan | no |
 |---|---|---|---|---|---|
 | MOSFETs: matching | 17 | 5 | 9 | 0 | 3 |
-| MOSFETs: building the devices | 4 | 0 | 3 | 1 | 0 |
+| MOSFETs: building the devices | 4 | 1 | 3 | 0 | 0 |
 | Routing | 13 | 1 | 10 | 0 | 2 |
 | Isolation | 5 | 1 | 2 | 0 | 2 |
 | The cell as a whole | 8 | 1 | 6 | 0 | 1 |
 | Resistors | 5 | 2 | 3 | 0 | 0 |
 | MIM capacitors | 6 | 5 | 1 | 0 | 0 |
 | Other devices | 4 | 0 | 1 | 0 | 3 |
-| All | 62 | 15 | 35 | 1 | 11 |
+| All | 62 | 16 | 35 | 0 | 11 |
 
-Of the 47 techniques that aren't a plain yes, one waits for the plan and
-46 have gaps: library in 30 of them, intent in 13, picture in 10, out of
-scope in 6 and plan option in 5 (a technique can have more than one).
+The 46 techniques that aren't a plain yes have gaps: library in 30 of
+them, intent in 13, picture in 10, out of scope in 6 and plan option in 5
+(a technique can have more than one).
 Five of the library gaps are devices that the descriptors have no class
 for: the four other devices, and the diodes that antenna protection needs.
 
@@ -298,9 +305,10 @@ The gaps that the 41 findings hit most often, and what each cost there:
   current, went round through columns near the cell's edges, 13.0 Ω from
   the tail to the latch (0.8 Ω in the picture used, where they share
   diffusion); the StrongARM's tail, split over two channels, cost 4 ps and
-  1.26 µm, 10 % of the cell's width. A plan's `Transistors.sd` lets a
-  block state it, which is why the table has it as plan; for the engine
-  to choose it alone, it would have to be told which net's path matters
+  1.26 µm, 10 % of the cell's width. A block states it in its items,
+  `row(..., sd="up")`, and the engine decides the columns and the tracks
+  for it (!50), which is why the table has it as yes; for the engine to
+  choose it alone, it would have to be told which net's path matters
   (intent, as !33/5 and !38/9 class it).
 * **Dummies only as schematic devices** (5: !33/8, !34/2, !34/11, !36/8,
   !38/7). What they are for can't be simulated, as no model sees the
@@ -326,8 +334,8 @@ The gaps that the 41 findings hit most often, and what each cost there:
   the low-offset OTA's plain pair passes its spec, its Monte Carlo and sym
   as well as its quads do, in 918 against 1033 µm² (intent).
 
-Of these, a plan states the rows' orientation, and of the pins only
-which side a crossing port's is on and (from the design's step 3) a
-second one. The crossing's channel, the pins' extent, aggressors, dummies,
-rows side by side, widths and matching need plan options beyond it,
-intent or library work.
+Of these, a block's items state the rows' orientation, and a plan, of
+the pins, only which side a crossing port's is on and (from the design's
+step 3) a second one. The crossing's channel, the pins' extent,
+aggressors, dummies, rows side by side, widths and matching need plan
+options beyond it, intent or library work.

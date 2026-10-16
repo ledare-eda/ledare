@@ -110,9 +110,9 @@ def inverter(p: InverterParams, pdk: Pdk) -> dict[str, Part]:
   instead); after layout, the nets that they give a mirror image must have
   the same parasitics as it; see `ic/blocks/ota/ota.py`, whose
   current-mirror load has its diode on one side, so that its output has no
-  mirror image, but its inputs do. A rows picture's axis (`M1 | M2`) must
-  mirror both kinds of pairs, and the schematic must declare every pair that
-  a picture mirrors: as symmetric pairs if they are a symmetry of the
+  mirror image, but its inputs do. A row's axis (`"M1 | M2"`) must
+  mirror both kinds of pairs, and the schematic must declare every pair
+  that the rows mirror: as symmetric pairs if they are a symmetry of the
   circuit, with those of parts drawn elsewhere that the symmetry needs, and
   otherwise as matched pairs (the error says which, and names them).
 * Nets that a drawing doesn't label are named after a device's terminal
@@ -176,35 +176,37 @@ class InverterSpec(Spec):
 ## Layout generator
 
 A function from the block's parameters to its layout, drawn with
-`ic.ledare.layout.layout`. For transistors, a picture of rows:
+`ic.ledare.layout.layout`. For transistors, rows written in Python, from
+the top down:
 
 ```python
 @layout(schematic=inverter)
 def inverter_layout(p: InverterParams, layout: Layout) -> None:
     """The PMOS above the NMOS, each next to the tap of its bulk."""
     layout.rows(
-        """
-        tap vdd
-        MP
-        MN
-        tap vss
-        """
+        tap("vdd"),
+        "MP",
+        "MN",
+        tap("vss"),
     )
 ```
 
-* The picture names the schematic's devices, row by row from the top; sizes
-  come from the schematic. `tap <net>` rows tie the transistors' bulks. `|`
-  makes a symmetric layout whose two halves are mirror images, as in
-  `ic/blocks/strongarm/strongarm_layout.py`.
+* Each row string names the schematic's devices in a row, left to right;
+  sizes come from the schematic. `tap("vdd")` rows tie the transistors'
+  bulks. `|` makes a symmetric layout whose two halves are mirror images,
+  as in `ic/blocks/strongarm/strongarm_layout.py`. `tap` and `row` come
+  from `ic.ledare.layout.layout`, and the rest is Python: comments, and
+  helpers that return rows.
 * Rows place and route everything by net and give every port a pin. A
   layout error names the nets of a short or an open, and shows the rows'
   description; see [When a layout fails](layout.md#when-a-layout-fails).
-* Where the rows engine decides something otherwise than the block needs
-  (which way a row is turned, the order of a channel's tracks, which net
-  of a pair that crosses the axis has its pin on which side), the layout
-  generator edits the engine's plan of the picture (`layout.plan_rows`) or
-  writes its own, and draws it with `layout.rows(plan)`; see
-  [Plans](layout.md#plans).
+* Where the rows engine decides something otherwise than the block needs,
+  the layout generator states it: which way a row is turned in its item
+  (`row("M1 | M2", sd="up")`), the rest (the order of a channel's tracks,
+  which net of a pair that crosses the axis has its pin on which side) by
+  editing the plan that the engine completes from the items
+  (`layout.plan_rows`), or in a plan of its own, drawn with
+  `layout.rows(plan)`; see [Plans](layout.md#plans).
 * `layout.instance` and `layout.connect` place and join other blocks' layouts
   (see [Blocks of blocks](#blocks-of-blocks)); `layout.resistors` and
   `layout.capacitor` draw PDK resistors and MIM capacitors (see
@@ -216,7 +218,7 @@ def inverter_layout(p: InverterParams, layout: Layout) -> None:
   checks them: each extracted transistor must be on the nets its schematic
   device is on.
 
-[layout.md](layout.md) describes all of it, with the picture's syntax.
+[layout.md](layout.md) describes all of it, with the row string's syntax.
 
 ### Looking at a layout
 

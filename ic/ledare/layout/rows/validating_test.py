@@ -940,10 +940,10 @@ class ColumnsTest(_ValidationTest):
             quad,
             _devices("quad"),
             _ports("quad"),
-            f'{source}: RowsPlan(...): o1(L) is in the channels above "tap vdd", '
+            f'{source}: RowsPlan(...): o1(L) is in the channels above tap("vdd"), '
             'below "M3 | M4" and below "M1 M2 | M1 M2" but has no column, nor has '
             "its image o2(R); add one of them to the columns",
-            f'{source}: RowsPlan(...): o1(R) is in the channels above "tap vdd", '
+            f'{source}: RowsPlan(...): o1(R) is in the channels above tap("vdd"), '
             'below "M3 | M4" and below "M1 M2 | M1 M2" but has no column, nor has '
             "its image o2(L); add one of them to the columns",
         )
@@ -952,7 +952,7 @@ class ColumnsTest(_ValidationTest):
             load,
             _devices("mirror_load"),
             _ports("mirror_load"),
-            f'{load.source}: RowsPlan(...): out is in the channels below "tap vdd" '
+            f'{load.source}: RowsPlan(...): out is in the channels below tap("vdd") '
             'and below "M3 | M4" but has no column, nor has its twin x; add one of '
             "them to the columns",
         )
@@ -1078,7 +1078,7 @@ class ChannelsTest(_ValidationTest):
             plan,
             self.load_devices,
             self.load_ports,
-            f'{plan.channels[1].source}: channels[1] (below "tap vdd"): out and x '
+            f'{plan.channels[1].source}: channels[1] (below tap("vdd")): out and x '
             "are twins whose tracks don't overlap here, so they must share an "
             "index, but out is in bands[1] and x in bands[0]; list them in one band",
         )
@@ -1214,8 +1214,8 @@ class ReachTest(unittest.TestCase):
                 _check_taps(tech, picture + "\ntap vss", devices)
                 with self.assertRaisesRegex(
                     RowsError,
-                    "line 4: no `tap vss` row reaches these NMOS transistors' "
-                    "bulk without crossing a well",
+                    r'line 4: no `tap\("vss"\)` row reaches these NMOS '
+                    "transistors' bulk without crossing a well",
                 ):
                     _check_taps(tech, picture, devices)
 
@@ -1238,7 +1238,7 @@ class ReachTest(unittest.TestCase):
                 with self.subTest(name, picture=picture):
                     with self.assertRaisesRegex(
                         RowsError,
-                        f"line {line}: no `tap vdd` row reaches these PMOS "
+                        rf'line {line}: no `tap\("vdd"\)` row reaches these PMOS '
                         "transistors' bulk in their well",
                     ):
                         _check_taps(tech, picture, devices)
@@ -1247,12 +1247,12 @@ class ReachTest(unittest.TestCase):
         devices = testing.inverter(PDK)
         cases = {
             "MN\nMP\ntap vdd": (
-                "line 1: no `tap vss` row reaches these NMOS transistors' bulk "
-                "without crossing a well"
+                r'line 1: no `tap\("vss"\)` row reaches these NMOS '
+                "transistors' bulk without crossing a well"
             ),
             "MP\nMN\ntap vss": (
-                "line 1: no `tap vdd` row reaches these PMOS transistors' bulk in "
-                "their well"
+                r'line 1: no `tap\("vdd"\)` row reaches these PMOS '
+                "transistors' bulk in their well"
             ),
         }
         for picture, message in cases.items():
@@ -1332,7 +1332,9 @@ class PortsTest(unittest.TestCase):
         row is in no row either: the error names the tap that is missing.
         (The generator decides which check comes first, so this draws.)"""
         with self.assertRaisesRegex(
-            RowsError, "line 1: no `tap sub` row reaches these NMOS transistors' bulk"
+            RowsError,
+            r'line 1: no `tap\("sub"\)` row reaches these NMOS '
+            "transistors' bulk",
         ):
             testing.draw(TECH, "MN", _on_sub(PDK), ["sub"])
 

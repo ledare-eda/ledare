@@ -29,10 +29,10 @@ entries { name: "gf180mcuD turned" drawn { sha256: "b4270b426c8f4e51d5a89ac84c6d
 entries { name: "gf180mcuD turned without ports" drawn { sha256: "a457614d0e3d897f40b93c74750f3d59ce740386937ce87dc447b7aa2466be24" shapes: 135 pins: 0 cells: 1 bbox { x0: -1.81 y0: -0.16 x1: 1.81 y1: 8.61 } description_sha256: "cf116218f8f927d1e96ed79db7c9261ec432675c1cc19acba6602ebabd5489fd" } }
 entries { name: "gf180mcuD stuck" drawn { sha256: "6397b52c5a6d6b44f2b1e9fc4afdeecc1fb323fff75560d1cca2cd2cd5535e11" shapes: 229 pins: 4 cells: 1 bbox { x0: -2.41 y0: -0.16 x1: 2.41 y1: 9.68 } description_sha256: "5f4abc2afce22d3755fc1a64482b50be722810e05d80b24ee1164236bf682671" } }
 entries { name: "gf180mcuD stuck without ports" drawn { sha256: "85e906a824ed76907722ef46bfbe26117e38bec2e362ca885680a8b39fcfbf07" shapes: 225 pins: 0 cells: 1 bbox { x0: -2.41 y0: -0.16 x1: 2.41 y1: 9.68 } description_sha256: "5f4abc2afce22d3755fc1a64482b50be722810e05d80b24ee1164236bf682671" } }
-entries { name: "gf180mcuD well_tap_alone" error: "RowsError: line 1: tap vdd is a well\'s tap, but no PMOS row is in its well: put it next to one" }
-entries { name: "gf180mcuD no_substrate_tap" error: "RowsError: line 1: no `tap vss` row reaches these NMOS transistors\' bulk without crossing a well" }
-entries { name: "gf180mcuD substrate_tap_across_a_well" error: "RowsError: line 4: no `tap vss` row reaches these NMOS transistors\' bulk without crossing a well" }
-entries { name: "gf180mcuD well_without_tap" error: "RowsError: line 5: no `tap vdd` row reaches these PMOS transistors\' bulk in their well" }
+entries { name: "gf180mcuD well_tap_alone" error: "RowsError: line 1: tap(\"vdd\") is a well\'s tap, but no PMOS row is in its well: put it next to one" }
+entries { name: "gf180mcuD no_substrate_tap" error: "RowsError: line 1: no `tap(\"vss\")` row reaches these NMOS transistors\' bulk without crossing a well" }
+entries { name: "gf180mcuD substrate_tap_across_a_well" error: "RowsError: line 4: no `tap(\"vss\")` row reaches these NMOS transistors\' bulk without crossing a well" }
+entries { name: "gf180mcuD well_without_tap" error: "RowsError: line 5: no `tap(\"vdd\")` row reaches these PMOS transistors\' bulk in their well" }
 entries { name: "gf180mcuD both_polarities" error: "RowsError: a row\'s transistors must all be NMOS or all PMOS: MN, MP" }
 entries { name: "gf180mcuD port_off_the_rows" error: "RowsError: port q is not on any transistor or tap in the rows" }
 entries { name: "gf180mcuD unknown_device" error: "RowsError: M22 is not a MOSFET of the schematic" }
@@ -455,10 +455,10 @@ entries { name: "sky130A turned" drawn { sha256: "b20b78096065c99c13723a508656f0
 entries { name: "sky130A turned without ports" drawn { sha256: "927e667b06efe626d5f5a900e32f2e0233af2070a804b4dd4593f9cf15c8ae81" shapes: 190 pins: 0 cells: 1 bbox { x0: -0.96 y0: -0.125 x1: 1.605 y1: 7.02 } description_sha256: "d1998837ffcbcda840ad504605a9674b4aad9a5fcddf392cb42726b1b48b2b37" } }
 entries { name: "sky130A stuck" error: "RowsError: channel 2: the straps of a, b, d cross each other\'s tracks whichever way they are ordered, however the rows are turned; try another order of rows or of the transistors in them" }
 entries { name: "sky130A stuck without ports" error: "RowsError: channel 2: the straps of a, b, d cross each other\'s tracks whichever way they are ordered, however the rows are turned; try another order of rows or of the transistors in them" }
-entries { name: "sky130A well_tap_alone" error: "RowsError: line 1: tap vdd is a well\'s tap, but no PMOS row is in its well: put it next to one" }
-entries { name: "sky130A no_substrate_tap" error: "RowsError: line 1: no `tap vss` row reaches these NMOS transistors\' bulk without crossing a well" }
-entries { name: "sky130A substrate_tap_across_a_well" error: "RowsError: line 4: no `tap vss` row reaches these NMOS transistors\' bulk without crossing a well" }
-entries { name: "sky130A well_without_tap" error: "RowsError: line 5: no `tap vdd` row reaches these PMOS transistors\' bulk in their well" }
+entries { name: "sky130A well_tap_alone" error: "RowsError: line 1: tap(\"vdd\") is a well\'s tap, but no PMOS row is in its well: put it next to one" }
+entries { name: "sky130A no_substrate_tap" error: "RowsError: line 1: no `tap(\"vss\")` row reaches these NMOS transistors\' bulk without crossing a well" }
+entries { name: "sky130A substrate_tap_across_a_well" error: "RowsError: line 4: no `tap(\"vss\")` row reaches these NMOS transistors\' bulk without crossing a well" }
+entries { name: "sky130A well_without_tap" error: "RowsError: line 5: no `tap(\"vdd\")` row reaches these PMOS transistors\' bulk in their well" }
 entries { name: "sky130A both_polarities" error: "RowsError: a row\'s transistors must all be NMOS or all PMOS: MN, MP" }
 entries { name: "sky130A port_off_the_rows" error: "RowsError: port q is not on any transistor or tap in the rows" }
 entries { name: "sky130A unknown_device" error: "RowsError: M22 is not a MOSFET of the schematic" }
@@ -541,7 +541,7 @@ entries { name: "sky130A random 74" drawn { sha256: "d679e8ce4b89dfcab63d5842512
 entries { name: "sky130A random 75" drawn { sha256: "a8e9458649993b3cae2d5c2485f14e9dafa82e904d66a9b5fadaffabd0147658" shapes: 532 pins: 3 cells: 1 bbox { x0: -4.58 y0: -0.125 x1: 4.58 y1: 12.325 } description_sha256: "08068befccd48936474e35274ada1b9b4cffa076615b1d6dde150e05c1c8f765" } }
 entries { name: "sky130A random 76" drawn { sha256: "955152875be57af5c9241f3288d69f2917f2c05df83cd9172e29662cb6b0a7a5" shapes: 461 pins: 6 cells: 1 bbox { x0: -4.7 y0: -0.125 x1: 4.7 y1: 12.325 } description_sha256: "4f48a123b08fc9b323126e731623cc9ba707a4da23314d3c41f6dbf2c40d843c" } }
 entries { name: "sky130A random 77" drawn { sha256: "e70f74f98cd0091b205373c747e536dc5d0dea40960b9e0b8c5eee390edd9279" shapes: 277 pins: 2 cells: 1 bbox { x0: -3.72 y0: -0.125 x1: 3.825 y1: 8.76 } description_sha256: "3727618d1be7613f945686b235cd8d3eff80c7da63faba787a91bb7e217b1582" } }
-entries { name: "sky130A random 78" error: "RowsError: line 1: the nearest `tap vss` row is 16.13 um away; sky130A allows 15 um. Add a tap row nearer." }
+entries { name: "sky130A random 78" error: "RowsError: line 1: the nearest `tap(\"vss\")` row is 16.13 um away; sky130A allows 15 um. Add a tap row nearer." }
 entries { name: "sky130A random 79" drawn { sha256: "d29946856ba7c76c99f560bd85892531039f37577f146e513901bc53c4cd4857" shapes: 299 pins: 2 cells: 1 bbox { x0: -2.335 y0: -0.125 x1: 2.44 y1: 10.94 } description_sha256: "37331bac669089cef26da9017658ef379dd412d02e4a9859eba74e132f9a9fdd" } }
 entries { name: "sky130A random 80" drawn { sha256: "8ea1e1a972444bbc70833ddf3b4df9ad5df661ad05a0d6107c3b61f64ae7e7c2" shapes: 279 pins: 0 cells: 1 bbox { x0: -2.855 y0: -0.125 x1: 2.855 y1: 10.945 } description_sha256: "e04c4d7c63310801e45a24080a9ec25f7c1cdd780e29e526058a9df7cc177670" } }
 entries { name: "sky130A random 81" drawn { sha256: "e47eb640309dd29c107db8cec1c999352bfe6b3f3c49d6cd260976c78c15c015" shapes: 295 pins: 4 cells: 1 bbox { x0: -2.975 y0: -0.125 x1: 3.08 y1: 10.485 } description_sha256: "1543a035cf20197c4f8ede04da7a8b1bc6532b10d7b81b944c4bf5d224e6a5b1" } }

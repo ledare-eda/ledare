@@ -165,7 +165,8 @@ class PlanTest(unittest.TestCase):
     def test_fingers_must_split_evenly(self) -> None:
         with self.assertRaisesRegex(
             RowsError,
-            "M1 has 4 fingers, which can't be split evenly between its 3 places",
+            "M1 has 4 fingers, which can't be split evenly between its 3 places in "
+            "the rows$",
         ):
             self._plan("M1 M1 M1\ntap vss", self._four_fingers())
 
@@ -252,11 +253,14 @@ class PlanTest(unittest.TestCase):
     def test_a_tap_is_the_bulk_of_one_polarity(self) -> None:
         devices = testing.inverter(self.pdk)
         with self.assertRaisesRegex(
-            RowsError, "line 4: tap y must be the bulk of NMOS or of PMOS transistors"
+            RowsError,
+            r'line 4: tap\("y"\) must be the bulk of NMOS or of PMOS transistors',
         ):
             self._plan("tap vdd\nMP\nMN\ntap y", devices)
         devices["MP"].b = "vss"
-        with self.assertRaisesRegex(RowsError, "line 1: tap vss must be the bulk of"):
+        with self.assertRaisesRegex(
+            RowsError, r'line 1: tap\("vss"\) must be the bulk of'
+        ):
             self._plan("tap vss\nMP\nMN", devices)
 
     def test_a_well_tap_needs_a_pmos_row_in_its_well(self) -> None:
@@ -280,8 +284,8 @@ class PlanTest(unittest.TestCase):
             with self.subTest(picture):
                 with self.assertRaisesRegex(
                     RowsError,
-                    f"line {line}: tap vdd is a well's tap, but no PMOS row is in "
-                    "its well: put it next to one",
+                    rf'line {line}: tap\("vdd"\) is a '
+                    "well's tap, but no PMOS row is in its well: put it next to one",
                 ):
                     self._plan(picture, devices)
 

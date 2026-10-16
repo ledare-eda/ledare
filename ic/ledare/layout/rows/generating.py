@@ -1,18 +1,29 @@
-"""The rows engine's generator (`generate`): a plan of a picture, made by
-the engine's heuristics, which the library (`drawing.draw`) draws.
+"""The rows engine's generator (`complete`): the plan that completes a
+partial plan, made by the engine's heuristics, which the library
+(`drawing.draw`) draws.
 
-The generator reads the picture (`picture.parse`) and makes each line a
-row of the plan (`picture_rows`), with the line as its source ("line 4").
-It runs the library's steps on those rows, so it raises a picture's
-errors itself, in their order and with their text, before there is a plan
-to draw (`draft`); and it decides from the geometry that the library will
-draw, so that the library, drawing the plan, draws what the engine drew
-before it was split:
+A partial plan is a plan's rows, from the top down, as a block's items
+state them (`plan.rows_of`): each row's devices or tap, and each row's
+turning, stated or open (`Transistors.sd` None); everything else is open.
+The generator keeps what the rows state and decides the rest. A picture,
+which the tests draw, is a partial plan whose turnings are all open:
+`generate` reads it (`picture.parse`), makes each line a row
+(`picture_rows`) with the line as its source ("line 4"), and completes
+those rows.
 
-* Which way each row is turned: of the ways to turn the transistor rows
-  (`orientations`), those that join nets in the fewest places first, the
-  first of up to 256 (`first_way`) whose channels' straps can all be
-  ordered, and in which there is room for every column.
+The generator runs the library's steps on the rows, so it raises their
+errors itself, in the order and with the text that a picture's have
+always had, before there is a plan to draw (`draft`); and it decides from
+the geometry that the library will draw, so that the library, drawing the
+plan, draws what the engine drew before it was split:
+
+* Which way each row is turned: a row whose turning is stated, as stated;
+  the others, of the ways to turn them (`orientations`), those that join
+  nets in the fewest places first, the first of up to 256 (`first_way`)
+  whose channels' straps can all be ordered, and in which there is room
+  for every column. Stating a turning only narrows the search: the ways
+  are those of every turning open, in their order, less those that turn
+  a stated row otherwise.
 * The twins: lost nets (see `mirroring`) that the mirrored rows map only
   to each other, or to themselves, as they do a current-mirror load's
   diode node and output (`twin_nets`). Lost nets that map to more than one
@@ -96,8 +107,34 @@ from ic.ledare.layout.rows.routing import (
 from ic.ledare.layout.tech import Tech, TechError
 
 # Ways of turning the rows that `first_way` tries, cheapest first, before it
-# gives up: enough for any picture of up to 8 rows of transistors.
+# gives up: enough for any rows with up to 8 rows of transistors whose
+# turning is open.
 _TRIES = 256
+
+
+def complete(
+    tech: Tech,
+    rows: Sequence[Row],
+    devices: Mapping[str, circuit_pb2.Mosfet],
+    ports: Sequence[str],
+) -> RowsPlan:
+    """The plan that completes the partial plan `rows` (see the module's
+    docstring) with `devices`, the schematic's MOSFETs by name, and
+    `ports`, the nets whose columns are pins: the rows as they are, each
+    turned as it states or, if its turning is open, the first way of up
+    to 256 whose channels' tracks can be ordered; as twins, lost nets that
+    the rows map only to each other; the crossings in name order, the
+    first name rising, one pin each, on four tracks; the columns in the
+    engine's placing order; and each channel's tracks in its order, cut
+    into bands where the ranks change. Its rows' sources are those of
+    `rows`, and its other statements have none."""
+    if not rows:
+        raise RowsError("there are no rows; give them from the top down")
+    try:
+        drafted = draft(tech, rows, devices, ports)
+        return first_way(tech, drafted, drafted.ways, ports)
+    except (TechError, mos.MosError) as error:
+        raise RowsError(str(error)) from error
 
 
 def generate(
@@ -106,42 +143,33 @@ def generate(
     devices: Mapping[str, circuit_pb2.Mosfet],
     ports: Sequence[str],
 ) -> RowsPlan:
-    """The rows engine's plan of `picture` (see the package's docstring)
-    with `devices`, the schematic's MOSFETs by name, and `ports`, the nets
-    whose columns are pins: its rows, turned the first way of up to 256
-    whose channels' tracks can be ordered; as twins, lost nets that the
-    rows map only to each other; the crossings in name order, the first
-    name rising, one pin each, on four tracks; the columns in the engine's
-    placing order; and each channel's tracks in its order, cut into bands
-    where the ranks change. Its rows' sources are the picture's lines, and
-    its other statements have none."""
-    try:
-        drafted = draft(tech, picture, devices, ports)
-        return first_way(tech, drafted, drafted.ways, ports)
-    except (TechError, mos.MosError) as error:
-        raise RowsError(str(error)) from error
+    """The plan that completes `picture`'s rows, every turning open (see
+    `complete`), as the tests draw pictures; its rows' sources are the
+    picture's lines."""
+    return complete(tech, picture_rows(parse(picture)), devices, ports)
 
 
 def picture_rows(lines: Sequence[Line]) -> tuple[Row, ...]:
-    """The rows of a picture's `lines`, from the top down, as a plan's,
-    each with its line as its source ("line 4"): transistor rows with
-    their sources and drains up, until the generator turns them."""
+    """The rows of a picture's `lines`, from the top down, as a partial
+    plan's, each with its line as its source ("line 4"), and with its
+    turning open, as a picture states none."""
     rows: list[Row] = []
     for line in lines:
         source = f"line {line.number}"
         if line.tap:
             rows.append(Taps(line.tap, source=source))
         else:
-            rows.append(Transistors(line.left, line.right, sd="up", source=source))
+            rows.append(Transistors(line.left, line.right, sd=None, source=source))
     return tuple(rows)
 
 
 @dataclass(frozen=True)
 class Draft:
-    """A picture's rows before the generator turns them: what its search
-    over the ways of turning them needs."""
+    """A partial plan's rows before the generator turns them: what its
+    search over the ways of turning them needs."""
 
-    # The plan's rows, from the top down, sources and drains up.
+    # The partial plan's rows, from the top down, their turnings stated or
+    # open.
     rows: tuple[Row, ...]
     # The rows planned (bottom up) and drawn in their own coordinates.
     planned: tuple[planning.Row, ...]
@@ -150,25 +178,25 @@ class Draft:
     lost: frozenset[str]
     # Each twin's twin, both ways.
     twins: dict[str, str]
-    # The ways to turn the transistor rows, bottom up, cheapest first.
+    # The ways to turn the transistor rows, bottom up, cheapest first, each
+    # turning the rows whose turnings are stated as stated.
     ways: tuple[tuple[bool, ...], ...]
     routing: Dimensions
 
 
 def draft(
     tech: Tech,
-    picture: str,
+    rows: Sequence[Row],
     devices: Mapping[str, circuit_pb2.Mosfet],
     ports: Sequence[str],
 ) -> Draft:
-    """`picture`'s rows, planned and drawn upright, with the nets' images,
-    the lost nets and their twins, and the ways to turn the rows. Raises a
-    picture's errors, in the order the engine has always raised them."""
-    lines = parse(picture)
-    rows = picture_rows(lines)
+    """The partial plan `rows`, planned and drawn upright, with the nets'
+    images, the lost nets and their twins, and the ways to turn the rows.
+    Raises the rows' errors, in the order the engine has always raised a
+    picture's."""
     device_image, image = mirroring.mirror_map(rows, devices)
     planned = planning.plan(rows, devices, image, device_image)
-    ways = orientations(planned)
+    ways = orientations(planned, stated(rows))
     routing = dimensions(tech)
     drawn = upright(tech, planned)
     # Taps first: a port that is a bulk net without its tap row isn't in
@@ -184,7 +212,7 @@ def draft(
     # own images.
     lost = lost_nets(planned, image)
     return Draft(
-        rows=rows,
+        rows=tuple(rows),
         planned=tuple(planned),
         upright=tuple(drawn),
         image=image,
@@ -203,22 +231,33 @@ def first_way(
 ) -> RowsPlan:
     """The plan of the rows turned the first of `ways`, up to 256, whose
     channels' tracks can be ordered. The error, if none can, is the first
-    way's."""
+    way's, and says which rows were turned: all of them, those whose
+    turning is open, or none, as every turning is stated."""
     errors: list[RowsError] = []
     for ups in ways[:_TRIES]:
         try:
             return plan_way(tech, drafted, ups, ports)
         except RowsError as error:
             errors.append(error)
-    tried = (
-        "however the rows are turned"
-        if len(ways) <= _TRIES
-        else f"in the {_TRIES} ways of turning the rows that join nets in the "
-        "fewest places"
-    )
-    raise RowsError(
-        f"{errors[0]}, {tried}; try another order of rows or of the transistors in them"
-    )
+    turnings = stated(drafted.rows)
+    if None not in turnings:
+        tried = "with every row turned as stated"
+    else:
+        rows = (
+            "the rows"
+            if all(up is None for up in turnings)
+            else "the rows whose turning is open"
+        )
+        tried = (
+            f"however {rows} are turned"
+            if len(ways) <= _TRIES
+            else f"in the {_TRIES} ways of turning {rows} that join nets in the "
+            "fewest places"
+        )
+    advice = "try another order of rows or of the transistors in them"
+    if any(up is not None for up in turnings):
+        advice = f"leave more turnings open, or {advice}"
+    raise RowsError(f"{errors[0]}, {tried}; {advice}")
 
 
 def plan_way(
@@ -516,13 +555,38 @@ def _places(
     return places
 
 
-def orientations(rows: Sequence[planning.Row]) -> list[tuple[bool, ...]]:
+def stated(rows: Sequence[Row]) -> tuple[bool | None, ...]:
+    """The turnings that a partial plan's `rows` (from the top down) state
+    for their transistor rows, bottom up: True for sources and drains up,
+    False for down, and None where the turning is open."""
+    return tuple(
+        None if row.sd is None else row.sd == "up"
+        for row in reversed(rows)
+        if isinstance(row, Transistors)
+    )
+
+
+def orientations(
+    rows: Sequence[planning.Row], turnings: Sequence[bool | None] | None = None
+) -> list[tuple[bool, ...]]:
     """The ways to turn the transistor rows (sources and drains up or
-    down, bottom up), those that join nets in the fewest places first."""
+    down, bottom up), those that join nets in the fewest places first: each
+    row whose turning `turnings` states (bottom up, as `stated` gives them;
+    every turning open if None) turned as stated, and every way of turning
+    the others. So the ways are those of every turning open, in their
+    order, less those that turn a stated row otherwise."""
     count = sum(isinstance(row, MosRow) for row in rows)
-    if count > 12:
-        raise RowsError("at most 12 rows of transistors")
-    ways = list(itertools.product((True, False), repeat=count))
+    given: list[bool | None] = [None] * count if turnings is None else [*turnings]
+    free = given.count(None)
+    if free > 12:
+        raise RowsError(
+            "at most 12 rows of transistors"
+            + ("" if free == count else " whose turning is open")
+        )
+    ways: list[tuple[bool, ...]] = []
+    for turns in itertools.product((True, False), repeat=free):
+        chosen = iter(turns)
+        ways.append(tuple(next(chosen) if up is None else up for up in given))
     return sorted(
         ways, key=lambda ups: sum(len(p) - 1 for p in _places(rows, ups).values())
     )

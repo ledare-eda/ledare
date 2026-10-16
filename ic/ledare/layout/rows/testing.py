@@ -2,10 +2,17 @@
 rules (`tech`, and `varied` for rules of one's own); schematics' MOSFETs as
 layouts get them (`devices`), with pictures of them, gathered with their
 ports in `pictures`, and pictures that can't be laid out (`faulty`); random
-pictures (`random_picture`); pictures drawn as `Layout.rows` draws them
-(`draw`); a picture's rows planned by the generator one way of turning
-them or another, and routed as `draw` routes the plan (`Picture`); and
-the geometry that tests compare drawn shapes with."""
+pictures (`random_picture`); a picture's rows, as items for `Layout.rows`
+(`rows_of`); pictures drawn as `Layout.rows` draws their rows (`draw`); a
+picture's rows planned by the generator one way of turning them or
+another, and routed as `draw` routes the plan (`Picture`); and the
+geometry that tests compare drawn shapes with.
+
+A picture lists rows from the top down, a line each: device names from
+left to right, with "|" for the axis of a mirrored row, or `tap <net>`,
+and "#" before a comment. The tests keep their corpora of rows as
+pictures, which `rows_of` reads into the rows that blocks write as items;
+blocks can't import this module."""
 
 from __future__ import annotations
 
@@ -411,9 +418,10 @@ def random_picture(
 
 
 def rows_of(picture: str) -> tuple[Row, ...]:
-    """The rows of `picture` as a plan's, from the top down, as the
-    generator first makes them: each with its line as its source, and
-    sources and drains up."""
+    """The rows of `picture` as a partial plan's, from the top down, as the
+    generator first makes them: each with its line as its source, and with
+    its turning open. They are items too: `Layout.rows(*rows_of(picture))`
+    draws what a block's items for the same rows draw."""
     return generating.picture_rows(parse(picture))
 
 
@@ -472,7 +480,8 @@ class Picture:
             ways=tuple(generating.orientations(planned)),
             routing=dimensions(tech),
         )
-        # Bottom up, sources and drains up, and drawn so.
+        # Bottom up, sources and drains up (their turnings are open), and
+        # drawn so.
         self.rows = list(self.draft.planned)
         self.upright = list(self.draft.upright)
         self.image = self.draft.image

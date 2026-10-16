@@ -460,19 +460,21 @@ class DrawTest(unittest.TestCase):
         tech = Tech(pdk_lib.load("sky130A"))
         messages = {
             "well_tap_alone": (
-                "line 1: tap vdd is a well's tap, but no PMOS row is in its well"
+                r'line 1: tap\("vdd"\) is a '
+                "well's tap, but no PMOS row is in its well"
             ),
             "no_substrate_tap": (
-                "line 1: no `tap vss` row reaches these NMOS transistors' bulk"
+                r'line 1: no `tap\("vss"\)` row reaches these NMOS '
+                "transistors' bulk"
             ),
             # SKY130's latch-up rule measures around the well.
             "substrate_tap_across_a_well": (
-                "line 4: no `tap vss` row reaches these NMOS transistors' bulk "
-                "without crossing a well"
+                r'line 4: no `tap\("vss"\)` row reaches these NMOS '
+                "transistors' bulk without crossing a well"
             ),
             "well_without_tap": (
-                "line 5: no `tap vdd` row reaches these PMOS transistors' bulk in "
-                "their well"
+                r'line 5: no `tap\("vdd"\)` row reaches these PMOS '
+                "transistors' bulk in their well"
             ),
             "both_polarities": (
                 "a row's transistors must all be NMOS or all PMOS: MN, MP"
@@ -549,7 +551,7 @@ class DrawTest(unittest.TestCase):
                 picture = "M0\nM1\nM2\nM3\nM4\ntap vss"
                 with self.assertRaisesRegex(
                     RowsError,
-                    rf"the nearest `tap vss` row is [\d.]+ um away; {name} allows "
+                    rf'the nearest `tap\("vss"\)` row is [\d.]+ um away; {name} allows '
                     r"\d+ um. Add a tap row nearer.",
                 ):
                     testing.draw(tech, picture, testing.devices(netlist), [])
