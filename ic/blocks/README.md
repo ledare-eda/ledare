@@ -12,7 +12,7 @@ preamp, which has gf180mcuD only).
 | [rc_lowpass](rc_lowpass) | PDK resistors and capacitors, and their layout; AC analysis |
 | [voltage_divider](voltage_divider) | A generator written as code instead of a drawing; matched resistors in a row |
 | [ota](ota) | A five-transistor OTA: AC gain, unity-gain frequency and phase margin; offset over Monte Carlo; a mirror-symmetric layout of a circuit that isn't symmetric, with matched pairs |
-| [strongarm](strongarm) | A clocked comparator: transient sequences, offset over Monte Carlo; a symmetric layout with symmetric pairs |
+| [strongarm](strongarm) | A clocked comparator: transient sequences, offset over Monte Carlo; a symmetric layout with symmetric pairs; sizes found by sweeps through layout, and what the layout's wiring costs |
 | [buffer](buffer) | A block built from other blocks: two inverters, with the inverter block's parameters, schematic and layout |
 | [cdac](cdac) | A SAR ADC's binary-weighted capacitor array: ports that follow from parameters; DNL and INL from AC weights, with Monte Carlo; a common-centroid layout of unit capacitors |
 | [preamp](preamp) | A fully differential preamplifier for the StrongARM: differential gain and bandwidth into the comparator's input capacitance, recovery from a large input in a SAR's sequence of inputs, the outputs' common mode, offset over Monte Carlo; a cross-coupled quad input pair in a mirror-symmetric layout, with two pairs of nets crossing its axis |

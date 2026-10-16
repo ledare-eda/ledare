@@ -47,7 +47,10 @@ tap vss
   fingers (fingers × multiplier) are split evenly between all its names in
   the picture: `M1 M2 M2 M1` interdigitates two devices.
 * Neighbouring transistors share diffusion where their facing ends are on
-  the same net; each is turned to make that happen as often as possible.
+  the same net and their fingers are of one width; each is turned to make
+  that happen as often as possible. Neighbours of different widths each
+  get a diffusion region of their own, with a gap between them, even where
+  their facing ends are on one net.
 * `|` is the axis of a symmetric layout: each half is drawn from its own
   transistors and the right one mirrored, so names at mirrored places are
   pairs, of one size, or the same device (`M0 | M0`). Mirroring
@@ -84,20 +87,18 @@ with it. For the StrongARM on GF180MCU (some columns left out):
 ```text
     tracks: outn(X) outp(X) | outn(X) outp(X) | outn(X) outp(X) | outn(X) outp(X)
 ntap vdd
-    tracks: outn(L) outp(R)
-pmos M7x1 M5x1 | mirrored (sources and drains up)
+    tracks: M1.d M10.d outn(L) outp(R)
+pmos M9x1 M7x1 M5x1 | mirrored (sources and drains up)
     tracks: outn(R) outp(L) | clk
-pmos M9x1 | mirrored (sources and drains down)
-    tracks: M1.d M10.d | vdd | outn(L) outp(R)
-nmos M3x1 | mirrored (sources and drains up)
-    tracks: inn inp outn(R) outp(L)
-nmos M1x6 | mirrored (sources and drains down)
-    tracks: M1.d M10.d | tail | vss
-nmos M0x1 | mirrored (sources and drains up)
-    tracks: clk
+nmos M3x1 | mirrored (sources and drains down)
+    tracks: outn(L) outp(R) | M1.d M10.d | tail
+nmos M1x6 | mirrored (sources and drains up)
+    tracks: clk inn inp
+nmos M0x1 | mirrored (sources and drains down)
+    tracks: tail
 ptap vss
-column M1.d at x = -2.25 um
-column M10.d at x = 2.25 um
+column M1.d at x = -2.48 um
+column M10.d at x = 2.48 um
 column clk at x = 0 um
 ...
 column outn(L) at x = -0.89 um

@@ -53,13 +53,14 @@ py_binary(
     name = "probe",
     srcs = ["probe.py"],
     tags = ["manual", "no-typecheck"],
-    deps = ["//ic/blocks/strongarm:strongarm_library"],
+    deps = ["//ic/blocks/ota"],
 )
 ```
 
-A block that is known to fail post-layout, like the StrongARM, can't be used
-by other targets, but scratch code can use its library, `:<block>_library`;
-other blocks are used as `//ic/blocks/inverter`.
+A block is used as `//ic/blocks/<block>`. A block that is known to fail
+post-layout (`known_postlayout_failures` in its `BUILD.bazel`) can't be used
+by other targets, but scratch code can use its library,
+`//ic/blocks/<block>:<block>_library`.
 
 `no-typecheck` skips the target's own sources (its dependencies are still
 checked); `manual` keeps it out of `//...`, so a broken experiment doesn't

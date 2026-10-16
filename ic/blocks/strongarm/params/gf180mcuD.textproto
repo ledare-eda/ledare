@@ -2,7 +2,17 @@
 # proto-message: ic.blocks.strongarm.StrongArmParams
 #
 # Post-layout times below are of the earlier, glayout-based layout, whose
-# wiring loaded the outputs more; the current layout decides in 0.82 ns.
+# wiring loaded the outputs more, and the offsets are at a common mode of
+# 0.6 of the supply, where the spec measured them then. The current layout
+# decides in 715 ps at worst (ss, 125 C, a common mode of 0.8 of the
+# supply), against the 1.5 ns limit. At half the supply, where the spec
+# measures it now, the 3-sigma offset is 18.5 mV (16.5 mV after layout),
+# against 30 mV: a standard deviation from 30 samples is within 0.80 to
+# 1.34 times the estimate at 95 % confidence, so at most 24.8 mV, and these
+# sizes stay. At 0.8 of the supply it is 45 mV (50 samples); with a 2 um
+# NMOS latch rather than 1 um, 26 mV, and the worst decision at ss and
+# 125 C takes 480 rather than 526 ps before layout (not tried through
+# layout).
 
 # A 4 um wide input pair gave a 3-sigma offset of 33.9 mV (spec: 30 mV);
 # twice the width reduces it by about the square root of 2. Multipliers rather

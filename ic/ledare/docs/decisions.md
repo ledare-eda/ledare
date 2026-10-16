@@ -1179,7 +1179,8 @@ and lengths from the minimum up, interdigitated and mirrored rows, taps on
 every side, latches, cross-coupled quads whose gates and drains cross the
 axis, current-mirror loads whose diode is on one side, alone, with
 cascodes, with a second stage, driving a mirrored pair's gates crossed and
-above a row of lost nets without a twin, the blocks' own pictures), via
+above a row of lost nets without a twin, the blocks' own pictures, the
+StrongARM's as it was before its PMOS shared one row), via
 stacks and a chain of blocks, and runs DRC and LVS on each;
 writing it found eleven rules the first rows broke. Cases with symmetric
 or matched pairs are also extracted and compared with their mirror images,
@@ -1897,9 +1898,11 @@ the axis isn't symmetric); the resistance from the pin only
 * **Denser layouts.** Rows put every port on its own full-height column,
   and every channel between rows has a track per net in it. Tracks over the
   transistors, shared columns for supplies, and pins only where a parent
-  needs them would make cells smaller; the StrongARM on SKY130 still decides
-  too slowly post-layout (0.65 ns at the typical corner and -40 °C, against
-  0.5 ns).
+  needs them would make cells smaller and their nets lighter: the
+  StrongARM's outputs on SKY130 have about 4.8 fF of wiring each, as much
+  as their 5 fF load, a fifth of it on the pins' columns below the rows
+  that use them, so it meets its 0.5 ns limit post-layout only with a
+  larger input pair and latch than its schematic needs (see its README).
 * **Optimizer and gm/Id characterization.**
 * **Low-threshold devices.** The PDKs' descriptors have core and
   thick-oxide devices only, and rows draw core ones. SKY130's core PMOS

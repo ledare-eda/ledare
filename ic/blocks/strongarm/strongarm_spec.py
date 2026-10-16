@@ -21,6 +21,10 @@ class StrongArmSpec(Spec[StrongArmParams]):
     def _bench(self, condition: Condition) -> StrongArmBench:
         return StrongArmBench(self.dut, condition, _CLOCK_PERIOD_S[self.pdk.name])
 
+    # The input range is half the supply, where a capacitor DAC's top plates
+    # hold the inputs, to 0.8 of it, which a preamplifier's outputs may reach.
+    # The supply is held at its nominal value: at 0.9 of it, sky130A decides
+    # too slowly, before and after layout (see README.md).
     @spec(corners() * temperatures(-40, 125) * sweep("common_mode", 0.5, 0.8))
     def test_decisions(self, condition: Condition) -> None:
         """Small inputs of either sign are resolved within the time limit, and
@@ -43,8 +47,12 @@ class StrongArmSpec(Spec[StrongArmParams]):
     @spec()
     def test_offset(self, condition: Condition) -> None:
         """Input-referred offset from device mismatch, over Monte Carlo
-        samples at the nominal condition and mid-supply common mode."""
-        common_mode = 0.6 * condition.vdd
+        samples at the nominal condition and a common mode of half the
+        supply, where the comparator decides on a capacitor DAC's top plates.
+        The offset grows with the common mode, beyond the limit at 0.8 of
+        the supply; a preamplifier, which alone drives the inputs that high,
+        divides it by its gain (see README.md)."""
+        common_mode = 0.5 * condition.vdd
 
         def offset(sample: Condition) -> float:
             return self._bench(sample).offset(common_mode, span=60e-3, steps=60)

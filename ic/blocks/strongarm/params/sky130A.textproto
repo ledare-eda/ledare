@@ -1,15 +1,49 @@
 # proto-file: ic/blocks/strongarm/strongarm.proto
 # proto-message: ic.blocks.strongarm.StrongArmParams
+#
+# Decision times below are the worst over the spec's 20 conditions, before
+# and after layout (with the layout's picture of README.md, unless said
+# otherwise). Post-layout, each output has about 4.8 fF of wiring, as much
+# as its 5 fF load, so sizes that look fast enough before layout aren't:
+# these were chosen by post-layout sweeps.
 
-input { w { um: 2 } l { um: 0.3 } multiplier: 2 }
-# With the transistors' junction capacitance, a 2 um tail took 580 ps to
-# decide at ss and -40 C, and 4 and 6 um tails just over 500 ps; wider latch
-# transistors were slower still. Two fingers share one drain.
-tail { w { um: 8 } l { um: 0.15 } fingers: 2 }
-latch_n { w { um: 1 } l { um: 0.15 } }
+# Eight multipliers of 2 um rather than two: the pair's current, which
+# discharges the internal nodes and then the outputs, sets the decision
+# time, and at ss with the inputs at half the supply it has little
+# overdrive. With a 1 um NMOS latch and a tail of two 4 um fingers, two
+# took 452 ps before layout (888 ps after, with the earlier picture), four
+# 312 ps, six 278 ps (458 ps after) and eight 265 ps. 0.3 um long: at
+# 0.15 um, two were slower (501 ps), as SKY130's shortest NMOS has a higher
+# threshold. The larger pair also halves the offset (3-sigma 10.6 mV
+# against 20.2 mV with two, at half the supply), but has four times the
+# input capacitance, 41 fF with the clock high against 11 fF (see
+# README.md).
+input { w { um: 2 } l { um: 0.3 } multiplier: 8 }
+# With the inputs at half the supply, at ss and tt, the tail drops 20 to
+# 80 mV while the internal nodes discharge (5 to 17 mV with two input
+# multipliers), so it limits the current too: a 4 um tail decided in
+# 307 ps before layout and 480 ps after, and a 12 um one in six fingers in
+# 243 and 414 ps, against 255 and 398 ps (with two input multipliers, a
+# 4 um tail took 475 against 452 ps before layout). Four fingers of 2 um
+# rather than two of 4 um make its row, and the cell, 2 um shorter, which
+# shortens every pin's column: 421 against 430 ps after layout (with six
+# input multipliers).
+tail { w { um: 8 } l { um: 0.15 } fingers: 4 }
+# The NMOS latch regenerates the outputs until they have fallen far enough
+# for the PMOS latch to turn on, which takes long at ss: 1.4 um decided in
+# 400 ps after layout, against 445 ps at 1 um and 409 ps at 2 um, whose
+# drains and gates load the outputs more (with a tail of two 4 um
+# fingers). 0.7 um was much slower before layout (406 against 312 ps, with
+# four input multipliers, a tail of two 4 um fingers and 1 um elsewhere;
+# 395 ps with a 0.7 um PMOS latch too).
+latch_n { w { um: 1.4 } l { um: 0.15 } }
+# 0.7 um: 412 against 400 ps after layout; 1.4 um: 448 against 430 ps, with
+# six input multipliers (both with a tail of two 4 um fingers).
 latch_p { w { um: 1 } l { um: 0.15 } }
-# 0.5 um wide reset switches did not fully reset the outputs and internal nodes
-# in half a clock period with the layout's wiring capacitance, so a decision
-# depended on the one before (post-layout, at 125 C and a common mode of 0.8
-# vdd).
+# 0.7 um wide reset switches don't reset the outputs and internal nodes
+# fully in the 1 ns reset phase with the layout's wiring capacitance, so
+# that a decision depends on the one before: post-layout, at the other
+# sizes here, 4 of the 20 conditions decided wrongly (ss and fs, at -40 and
+# 125 C, with a common mode of 0.8 of the supply), as 0.5 um did with the
+# earlier sizes.
 reset { w { um: 1 } l { um: 0.15 } }

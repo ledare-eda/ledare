@@ -16,10 +16,10 @@ _CLOCK_PERIOD_S = {"sky130A": 2e-9, "gf180mcuD": 5e-9}
 # The load on each output, in farads: the StrongARM's input, with room for
 # the wiring between the two. Its input is the gate of an input transistor,
 # whose capacitance is largest while it evaluates, W L Cox and the
-# overlaps: 4 x 0.3 um on sky130A, 11 fF, and 12 x 0.5 um on gf180mcuD,
-# 29 fF (measured by AC analysis of the StrongARM with its clock high; with
-# it low, 4 and 9 fF).
-_LOAD_FARADS = {"sky130A": 15e-15, "gf180mcuD": 40e-15}
+# overlaps: 16 x 0.3 um on sky130A, 41 fF, and 12 x 0.5 um on gf180mcuD,
+# 29 fF (measured by AC analysis of the StrongARM's schematic with its clock
+# high, at tt and 27 C; with it low, 15 and 9 fF).
+_LOAD_FARADS = {"sky130A": 50e-15, "gf180mcuD": 40e-15}
 
 # The outputs settle to 1 % of a small step, 4.6 time constants, in half a
 # clock period, while the StrongARM resets: 732 MHz on sky130A, 293 MHz on
@@ -29,8 +29,11 @@ _MIN_BANDWIDTH_HZ = {
 }
 
 # The gain divides the StrongARM's offset and noise, referred to the
-# preamplifier's input: with at least 10 dB and the offset limit below, the
-# two together are at most 18 mV, against the StrongARM's 30 mV alone.
+# preamplifier's input. The StrongARM's offset grows with its inputs' common
+# mode: its spec limits it to 30 mV at half the supply, and on gf180mcuD it
+# is 36 mV at 0.72 of the supply, the top of these outputs' common mode.
+# With at least 10 dB and the offset limit below, the two together are then
+# at most 19 mV, against the StrongARM's 36 mV alone.
 _MIN_GAIN_DB = 10.0
 
 # The outputs' common mode, as fractions of the supply: the StrongARM's
