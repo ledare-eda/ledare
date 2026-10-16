@@ -1,8 +1,9 @@
 """Fixtures for the rows engine's tests: the PDKs they draw on and their
 rules (`tech`, and `varied` for rules of one's own); schematics' MOSFETs as
-layouts get them (`devices`), with pictures of them; the stages up to
-routing, run as `draw` runs them; and the geometry that tests compare drawn
-shapes with."""
+layouts get them (`devices`), with pictures of them, gathered with their
+ports in `pictures`, and pictures that can't be laid out (`faulty`); random
+pictures (`random_picture`); the stages up to routing, run as `draw` runs
+them; and the geometry that tests compare drawn shapes with."""
 
 from __future__ import annotations
 
@@ -10,6 +11,7 @@ import copy
 import dataclasses
 import functools
 import itertools
+import random
 from collections import defaultdict
 from collections.abc import Callable, Collection, Mapping, Sequence
 
@@ -131,6 +133,22 @@ QUAD = """
     M0 | M0
     tap vss
 """
+
+
+def quad(pdk: pdk_lib.Pdk) -> dict[str, circuit_pb2.Mosfet]:
+    """The transistors of `QUAD`: the pair's drains (o1, o2) and gates
+    (i1, i2) both cross the axis."""
+    core = pdk.device_class("core")
+    l = core.min_length_nm
+    netlist = Netlist()
+    pair = core.nmos(w=2000, l=2 * l, fingers=2, multiplier=4)
+    for device, d, g in (("M1", "o1", "i1"), ("M2", "o2", "i2")):
+        netlist.add(device, pair, d=d, g=g, s="t", b="vss")
+    for device, d in (("M3", "o1"), ("M4", "o2")):
+        netlist.add(device, core.pmos(w=1000, l=l), d=d, g="b", s="vdd", b="vdd")
+    tail = core.nmos(w=2000, l=l, fingers=2)
+    netlist.add("M0", tail, d="t", g="bias", s="vss", b="vss")
+    return devices(netlist)
 
 
 def mirror_load(
@@ -273,6 +291,113 @@ def stuck(pdk: pdk_lib.Pdk) -> dict[str, circuit_pb2.Mosfet]:
         ("M6", "c", "a", "b", 1),
         ("M7", "a", "c", "b", 2),
     )
+
+
+# A picture to draw: its text, its transistors by name, and the nets that
+# are ports.
+Drawable = tuple[str, dict[str, circuit_pb2.Mosfet], list[str]]
+
+
+def pictures(pdk: pdk_lib.Pdk) -> dict[str, Drawable]:
+    """The pictures above with their transistors, by name, each with ports:
+    those that the tests draw it with; for `three_lost`, which routing_test
+    draws below another row, the ports of its nets there; and for `stuck`,
+    which the tests draw without ports, its nets a to d. `golden_test` pins
+    each on every PDK with these ports and with none."""
+    return {
+        "inverter": (INVERTER, inverter(pdk), ["a", "y", "vdd", "vss"]),
+        "pair": (PAIR, pair(pdk), ["i1", "i2", "o1", "o2", "bias", "vss"]),
+        "mirror": (MIRROR, mirror(pdk), ["iin", "iout", "vss"]),
+        "quad": (
+            QUAD,
+            quad(pdk),
+            ["i1", "i2", "o1", "o2", "b", "bias", "vdd", "vss"],
+        ),
+        "mirror_load": (
+            MIRROR_LOAD,
+            mirror_load(pdk),
+            ["inp", "inn", "out", "bias", "vdd", "vss"],
+        ),
+        "cascoded_load": (
+            CASCODED_LOAD,
+            mirror_load(pdk, cascoded=True),
+            ["inp", "inn", "out", "c", "bias", "vdd", "vss"],
+        ),
+        "three_lost": (THREE_LOST, three_lost(pdk), ["x", "y", "z"]),
+        "turned": (TURNED, turned(pdk), ["a", "b", "d", "f", "vdd", "vss"]),
+        "stuck": (STUCK, stuck(pdk), ["a", "b", "c", "d"]),
+    }
+
+
+def faulty(pdk: pdk_lib.Pdk) -> dict[str, Drawable]:
+    """Pictures that can't be laid out, by what is wrong with them, with
+    their transistors (the inverter's and the pair's, and MP2, as MP) and a
+    port: what rows_test checks the errors of, and `golden_test` pins on
+    every PDK."""
+    devices = {**inverter(pdk), **pair(pdk)}
+    devices["MP2"] = devices["MP"]
+    return {
+        "well_tap_alone": ("tap vdd\nMN\nMP\ntap vss", devices, ["a"]),
+        "no_substrate_tap": ("MN\nMP\ntap vdd", devices, ["a"]),
+        "substrate_tap_across_a_well": ("tap vss\nMP\ntap vdd\nMN", devices, ["a"]),
+        "well_without_tap": ("tap vdd\nMP\nMN\ntap vss\nMP2", devices, ["a"]),
+        "both_polarities": ("MN MP\ntap vss", devices, ["a"]),
+        "port_off_the_rows": (INVERTER, devices, ["q"]),
+        "unknown_device": ("M1 | M22\ntap vss", devices, ["o1"]),
+        "unequal_images": ("M1 | M2\nM1\ntap vss", devices, ["o1"]),
+    }
+
+
+# Nets of random pictures: pairs that mirror to each other, and nets that
+# are their own images.
+_PAIRS = {"p": "q", "q": "p", "r": "s", "s": "r", "u": "w", "w": "u"}
+_OWN = ("t", "vss")
+
+
+def random_picture(
+    rng: random.Random, most: int = 4, tap_above: bool = False
+) -> tuple[str, list[tuple[str, str, str, str, int]], list[str]]:
+    """A picture of two to `most` rows of NMOS transistors above a tap row
+    (and below another, if `tap_above`), each row mirrored (a transistor
+    across the axis, or pairs whose nets are mostly mirror images) or a
+    centred row that isn't, of one finger or two, on random nets; its
+    transistors as `nmos` takes them, and some of its nets as ports."""
+    nets = [*_PAIRS, *_OWN]
+
+    def image(net: str) -> str:
+        """The net of a terminal's image: mostly `net`'s mirror image."""
+        return rng.choice(nets) if rng.random() < 0.1 else _PAIRS.get(net, net)
+
+    devices: list[tuple[str, str, str, str, int]] = []
+    lines: list[str] = ["tap vss"] if tap_above else []
+    for _ in range(rng.randint(2, most)):
+        if rng.random() < 0.6:
+            left: list[str] = []
+            right: list[str] = []
+            for k in range(rng.randint(1, 2)):
+                d, g, s = (rng.choice(nets) for _ in range(3))
+                fingers = rng.randint(1, 2)
+                name = f"M{len(devices)}"
+                if k == 0 and rng.random() < 0.15:
+                    devices.append((name, d, g, s, 2 * fingers))
+                    left.append(name)
+                    right.append(name)
+                    continue
+                devices.append((name, d, g, s, fingers))
+                devices.append(
+                    (f"M{len(devices)}", image(d), image(g), image(s), fingers)
+                )
+                left.append(name)
+                right.append(devices[-1][0])
+            lines.append(" ".join(left) + " | " + " ".join(reversed(right)))
+        else:
+            name = f"M{len(devices)}"
+            d, g, s = (rng.choice(nets) for _ in range(3))
+            devices.append((name, d, g, s, rng.randint(1, 2)))
+            lines.append(name)
+    lines.append("tap vss")
+    used = sorted({net for device in devices for net in device[1:4]})
+    return "\n".join(lines), devices, [n for n in used if rng.random() < 0.3]
 
 
 def planned(

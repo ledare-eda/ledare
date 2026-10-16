@@ -1,0 +1,199 @@
+"""Tests block_golden.py: which sizes of a block's parameters are varied,
+by what path, how each change varies a size, and that a variant changes
+that size and nothing else."""
+
+from __future__ import annotations
+
+import copy
+import unittest
+from typing import cast
+
+from google.protobuf.message import Message
+
+from ic.ledare.layout import block_golden
+from ic.ledare.layout.block_golden_test_pb2 import Params, Stage
+from ic.ledare.layout.cell import Cell
+from ic.ledare.layout.geometry import Rect
+from ic.ledare.layout.layout import LayoutError, LayoutGenerator
+from ic.ledare.parameters_pb2 import MosfetSize
+from ic.ledare.pdk import pdk as pdk_lib
+from ic.ledare.units_pb2 import Length
+
+# Both PDKs' grid.
+GRID = 5
+
+
+def _size(w: int, l: int = 150, fingers: int = 1, multiplier: int = 1) -> MosfetSize:
+    return MosfetSize(
+        w=Length(nm=w), l=Length(nm=l), fingers=fingers, multiplier=multiplier
+    )
+
+
+def _params() -> Params:
+    """Parameters with sizes at the top, in a nested message, repeated, in
+    repeated messages (one without a size), and in a map."""
+    params = Params(
+        input=_size(1000),
+        stage=Stage(load=_size(2000, fingers=2), spacing=Length(nm=5)),
+        pairs=[_size(3000, fingers=3), _size(4000, fingers=4)],
+        stages=[
+            Stage(load=_size(500)),
+            Stage(spacing=Length(nm=10)),
+            Stage(load=_size(600, multiplier=2)),
+        ],
+        spacing=Length(nm=7),
+        fingers=3,
+    )
+    params.by_name["a"].CopyFrom(_size(700))
+    return params
+
+
+PATHS = [
+    "input",
+    "stage.load",
+    "pairs[0]",
+    "pairs[1]",
+    "stages[0].load",
+    "stages[2].load",
+]
+
+
+def _changed(size: MosfetSize, change: str) -> MosfetSize:
+    changed = copy.deepcopy(size)
+    block_golden.CHANGES[change](changed, GRID)
+    return changed
+
+
+class SizesTest(unittest.TestCase):
+    def test_paths(self) -> None:
+        params = _params()
+        found = list(block_golden.sizes(params))
+        self.assertEqual([path for path, _ in found], PATHS)
+        self.assertIs(found[1][1], params.stage.load)
+        self.assertIs(found[3][1], params.pairs[1])
+        self.assertIs(found[5][1], params.stages[2].load)
+
+    def test_parameters_without_sizes_have_none(self) -> None:
+        self.assertEqual(list(block_golden.sizes(Params(fingers=2))), [])
+        self.assertEqual(list(block_golden.sizes(Params(stage=Stage()))), [])
+
+
+class ChangesTest(unittest.TestCase):
+    def test_each_change(self) -> None:
+        size = _size(3000, fingers=2)
+        want = {
+            "fingers+1": _size(4500, fingers=3),
+            "fingers*2": _size(3000, fingers=4),
+            "width*3/2": _size(4500, fingers=2),
+            "width*2/3": _size(2000, fingers=2),
+            "length*2": _size(3000, l=300, fingers=2),
+            "multiplier*2": _size(3000, fingers=2, multiplier=2),
+        }
+        self.assertEqual(list(want), list(block_golden.CHANGES))
+        for change, changed in want.items():
+            with self.subTest(change):
+                self.assertEqual(_changed(size, change), changed)
+
+    def test_widths_are_rounded_down_to_the_grid(self) -> None:
+        # Fingers of 1005 nm, 201 grid steps: half is 502.5 nm, 3/2 is
+        # 1507.5 nm; and 2/3 of 1000 nm is 666.7 nm.
+        size = _size(2010, fingers=2)
+        self.assertEqual(_changed(size, "fingers*2"), _size(2000, fingers=4))
+        self.assertEqual(_changed(size, "width*3/2"), _size(3010, fingers=2))
+        self.assertEqual(_changed(_size(1000), "width*2/3"), _size(665))
+        # A finger of an odd number of grid steps stays as wide.
+        self.assertEqual(_changed(_size(1005), "fingers+1"), _size(2010, fingers=2))
+
+    def test_sizes_in_um(self) -> None:
+        size = MosfetSize(w=Length(um=2), l=Length(um=0.15), fingers=2)
+        self.assertEqual(_changed(size, "fingers+1").w.nm, 3000)
+        self.assertEqual(_changed(size, "length*2").l.nm, 300)
+
+
+class VariantsTest(unittest.TestCase):
+    def test_names(self) -> None:
+        names = [name for name, _ in block_golden.variants(_params(), GRID)]
+        self.assertEqual(
+            names,
+            [f"{path} {change}" for path in PATHS for change in block_golden.CHANGES],
+        )
+
+    def test_each_variant_changes_its_size_and_nothing_else(self) -> None:
+        params = _params()
+        before = params.SerializeToString(deterministic=True)
+        sizes = dict(block_golden.sizes(params))
+        for name, make in block_golden.variants(params, GRID):
+            path, change = name.split(" ")
+            with self.subTest(name):
+                varied = make()
+                assert isinstance(varied, Params)
+                varied_sizes = dict(block_golden.sizes(varied))
+                self.assertEqual(varied_sizes[path], _changed(sizes[path], change))
+                self.assertNotEqual(varied_sizes[path], sizes[path])
+                # Put the size back: the rest is as it was.
+                varied_sizes[path].CopyFrom(sizes[path])
+                self.assertEqual(varied, params)
+        # The parameters themselves aren't changed.
+        self.assertEqual(params.SerializeToString(deterministic=True), before)
+
+
+class _Drawn:
+    """What `_Generator` draws: a cell as wide as the input's width."""
+
+    def __init__(self, params: Params) -> None:
+        self.cell = Cell("x")
+        self.cell.add("m1", Rect(0, 0, params.input.w.nm, 100), "a")
+        self.cell.freeze()
+        self.drawn = {"M1": params.input.fingers}
+
+    def describe(self) -> str:
+        return f"M1 {self.drawn['M1']}"
+
+
+class _Generator:
+    """Stands in for a layout generator; can't draw more than 2 fingers."""
+
+    def draw(self, params: Params, pdk: pdk_lib.Pdk) -> _Drawn:
+        if params.input.fingers > 2:
+            raise LayoutError("M1 has too many fingers")
+        return _Drawn(params)
+
+
+class EntriesTest(unittest.TestCase):
+    def test_entries(self) -> None:
+        generator = cast(LayoutGenerator[Message], _Generator())
+        params: dict[str, Message] = {"sky130A": Params(input=_size(1000, fingers=2))}
+        entries = {e.name: e for e in block_golden.entries(generator, params)}
+        self.assertEqual(
+            list(entries),
+            ["sky130A"] + [f"sky130A input {c}" for c in block_golden.CHANGES],
+        )
+        self.assertEqual(
+            entries["sky130A input fingers+1"].error,
+            "LayoutError: M1 has too many fingers",
+        )
+        drawing = entries["sky130A input width*3/2"].drawing
+        assert drawing is not None
+        self.assertEqual(drawing.bbox.x1, 1500)
+        self.assertEqual(drawing.description, "M1 2")
+
+    def test_a_variant_that_cant_be_made_is_pinned_by_its_error(self) -> None:
+        # 0.1500005 um isn't a whole number of nm, so twice it can't be made
+        # (the stand-in generator doesn't look at the length).
+        size = MosfetSize(w=Length(nm=1000), l=Length(um=0.1500005))
+        params: dict[str, Message] = {"sky130A": Params(input=size)}
+        generator = cast(LayoutGenerator[Message], _Generator())
+        failed = {
+            e.name: e.error
+            for e in block_golden.entries(generator, params)
+            if e.drawing is None
+        }
+        self.assertEqual(list(failed), ["sky130A input length*2"])
+        self.assertRegex(
+            failed["sky130A input length*2"],
+            "^ValueError: .* is not a whole number of nanometers$",
+        )
+
+
+if __name__ == "__main__":
+    unittest.main()

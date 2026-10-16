@@ -263,6 +263,12 @@ class Layout:
         columns."""
         return "\n\n".join(self._descriptions)
 
+    @property
+    def drawn(self) -> dict[str, int]:
+        """What has been drawn of each device, by name: fingers of a
+        transistor, strips or plates of a resistor or capacitor."""
+        return dict(self._drawn)
+
     # --- Resistors and capacitors -----------------------------------------
 
     def resistors(self, *names: str, flipped: Collection[str] = ()) -> Devices:
@@ -1109,14 +1115,22 @@ class LayoutGenerator(Generic[P]):
         key = (params.SerializeToString(deterministic=True), pdk.name)
         cell = self._cache.get(key)
         if cell is None:
-            layout = Layout(self.schematic(params, pdk), pdk)
-            try:
-                self._build(params, layout)
-            except (CellError, TechError) as error:
-                raise LayoutError(f"{self.name}: {error}") from error
-            cell = layout.finish()
+            cell = self.draw(params, pdk).cell
             self._cache[key] = cell
         return cell
+
+    def draw(self, params: P, pdk: Pdk) -> Layout:
+        """The layout drawn afresh, without the cache, and finished: its
+        cell, what it drew of each device (`drawn`) and its rows' plan
+        (`describe`), for tests of what was drawn (see golden.py). The
+        blocks it places come from their generators' caches."""
+        layout = Layout(self.schematic(params, pdk), pdk)
+        try:
+            self._build(params, layout)
+        except (CellError, TechError) as error:
+            raise LayoutError(f"{self.name}: {error}") from error
+        layout.finish()
+        return layout
 
 
 def layout(

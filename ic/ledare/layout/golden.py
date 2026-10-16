@@ -1,0 +1,477 @@
+"""Golden hashes of what layout code draws (golden.proto).
+
+A golden test draws its entries, puts each in its canonical form (a
+`Drawing`: the cells with their shapes, placements and pins sorted, what
+was drawn of each device, the bounding box and the rows' description),
+hashes what it draws and its description apart, and compares the hashes
+and a few facts with its golden file. An entry that can't be drawn records
+its error instead, word for word, so that errors are pinned too. `main`
+runs a test: it reports each entry that changed and how, and writes the
+golden file it would have written into the test's outputs; or, run with
+`--update` through `bazel run`, it writes the golden file into the source
+tree. See "Changing what layout code draws" in ic/ledare/docs/layout.md.
+
+    <test> --golden=<rlocation> --source=<path in the workspace>
+           --target=<label> [--update] [--dump=<dir>]
+
+`--golden` is missing if the file doesn't exist yet; `--dump` writes each
+drawn entry's Drawing as a textproto into a directory, with a shape per
+line, to diff two of them.
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import os
+import re
+import sys
+from collections.abc import Iterable, Mapping, Sequence
+from dataclasses import dataclass
+from pathlib import Path
+
+from google.protobuf import text_format
+from google.protobuf.message import Message
+from python.runfiles import runfiles
+
+from ic.ledare.layout import cell_pb2, golden_pb2
+from ic.ledare.layout.cell import Cell, Pin, Shape
+from ic.ledare.layout.geometry import Rect
+
+# Updates every golden file at once.
+UPDATE_ALL = "bazel run //ic/ledare/layout:golden_update"
+
+
+@dataclass(frozen=True)
+class Entry:
+    """What a test drew for one entry, by name: a Drawing, or the error
+    that kept it from being drawn."""
+
+    name: str
+    drawing: golden_pb2.Drawing | None = None
+    error: str = ""
+
+
+def drawn(name: str, drawing: golden_pb2.Drawing) -> Entry:
+    return Entry(name, drawing=drawing)
+
+
+def failed(name: str, error: Exception) -> Entry:
+    """An entry that can't be drawn, with the error's type and text."""
+    return Entry(name, error=f"{type(error).__name__}: {error}")
+
+
+def cell_drawing(
+    cell: Cell, devices: Mapping[str, int], description: str
+) -> golden_pb2.Drawing:
+    """The canonical form of a finished layout: `cell` and the cells below
+    it, what was drawn of each device of `cell`, and its rows'
+    description."""
+    cells = cell.cells()
+    return golden_pb2.Drawing(
+        cells=[_canonical(cells[name].proto()) for name in sorted(cells)],
+        devices=_devices(devices),
+        bbox=cell.bbox.proto(),
+        description=description,
+    )
+
+
+def shapes_drawing(
+    shapes: Iterable[Shape],
+    pins: Iterable[Pin],
+    devices: Mapping[str, int],
+    bbox: Rect,
+    description: str,
+) -> golden_pb2.Drawing:
+    """The canonical form of rows drawn on their own, as one cell without a
+    name."""
+    geometry = cell_pb2.Geometry(
+        shapes=[
+            cell_pb2.Shape(layer=s.layer, net=s.net, rect=s.rect.proto())
+            for s in shapes
+        ],
+        pins=[
+            cell_pb2.Pin(net=p.net, layer=p.layer, rect=p.rect.proto()) for p in pins
+        ],
+    )
+    return golden_pb2.Drawing(
+        cells=[_canonical(cell_pb2.Cell(geometry=geometry))],
+        devices=_devices(devices),
+        bbox=bbox.proto(),
+        description=description,
+    )
+
+
+def _rect(rect: cell_pb2.Rect) -> tuple[int, int, int, int]:
+    return (rect.x0, rect.y0, rect.x1, rect.y1)
+
+
+def _pins(pins: Iterable[cell_pb2.Pin]) -> list[cell_pb2.Pin]:
+    return sorted(pins, key=lambda p: (p.net, p.layer, *_rect(p.rect)))
+
+
+def _canonical(cell: cell_pb2.Cell) -> cell_pb2.Cell:
+    """`cell` with its shapes, placements and pins sorted."""
+    body = cell.WhichOneof("body")
+    if body == "external_gds":
+        external = cell.external_gds
+        return cell_pb2.Cell(
+            name=cell.name,
+            external_gds=cell_pb2.ExternalGds(
+                gds=external.gds, cell=external.cell, pins=_pins(external.pins)
+            ),
+        )
+    if body != "geometry":
+        return cell
+    geometry = cell.geometry
+    shapes = sorted(geometry.shapes, key=lambda s: (s.layer, s.net, *_rect(s.rect)))
+    placements = sorted(geometry.placements, key=lambda p: p.name)
+    return cell_pb2.Cell(
+        name=cell.name,
+        geometry=cell_pb2.Geometry(
+            shapes=shapes, placements=placements, pins=_pins(geometry.pins)
+        ),
+    )
+
+
+def _devices(devices: Mapping[str, int]) -> list[golden_pb2.DeviceDrawn]:
+    return [
+        golden_pb2.DeviceDrawn(device=device, count=devices[device])
+        for device in sorted(devices)
+    ]
+
+
+def _sha256(content: bytes) -> str:
+    return hashlib.sha256(content).hexdigest()
+
+
+def golden(entry: Entry) -> golden_pb2.Golden:
+    """`entry` as its golden file has it: the hashes of what its Drawing
+    draws and of its description, and facts about what it draws; or its
+    error."""
+    if entry.drawing is None:
+        return golden_pb2.Golden(name=entry.name, error=entry.error)
+    drawing = entry.drawing
+    drawn = golden_pb2.Drawing()
+    drawn.CopyFrom(drawing)
+    drawn.ClearField("description")
+    description = drawing.description
+    geometries = [c.geometry for c in drawing.cells if c.HasField("geometry")]
+    pins = sum(len(c.external_gds.pins) for c in drawing.cells)
+    box = drawing.bbox
+    return golden_pb2.Golden(
+        name=entry.name,
+        drawn=golden_pb2.Drawn(
+            sha256=_sha256(drawn.SerializeToString(deterministic=True)),
+            shapes=sum(len(g.shapes) for g in geometries),
+            pins=pins + sum(len(g.pins) for g in geometries),
+            cells=len(drawing.cells),
+            bbox=golden_pb2.BoxUm(
+                x0=box.x0 / 1000, y0=box.y0 / 1000, x1=box.x1 / 1000, y1=box.y1 / 1000
+            ),
+            description_sha256=_sha256(description.encode()) if description else "",
+        ),
+    )
+
+
+def text(entries: Sequence[golden_pb2.Golden], target: str) -> str:
+    """A golden file of `entries`, one per line, from test `target`."""
+    header = [
+        "# proto-file: ic/ledare/layout/golden.proto",
+        "# proto-message: ledare.GoldenFile",
+        "#",
+        "# Golden hashes of what layout code draws, an entry per line: the",
+        "# SHA-256 of what a layout's canonical form draws, facts about it,",
+        "# and the SHA-256 of its rows' description; or why it can't be",
+        "# drawn. Written by",
+        f"#   {target}",
+        "# After a change to what layout code draws, update every golden",
+        "# file with",
+        f"#   {UPDATE_ALL}",
+        '# See "Changing what layout code draws" in ic/ledare/docs/layout.md.',
+        "",
+    ]
+    lines = [
+        f"entries {{ {text_format.MessageToString(e, as_one_line=True)} }}"
+        for e in entries
+    ]
+    return "\n".join(header + lines) + "\n"
+
+
+def parse(content: str) -> list[golden_pb2.Golden]:
+    file = golden_pb2.GoldenFile()
+    text_format.Parse(content, file)
+    return list(file.entries)
+
+
+# The most characters of an error that a line about it shows.
+_LIMIT = 160
+
+
+def _shortened(text: str) -> str:
+    return text if len(text) <= _LIMIT else text[: _LIMIT - 3] + "..."
+
+
+def _shown(error: str) -> str:
+    """`error` on one line, its line breaks as "\\n", shortened. Its first
+    line alone wouldn't do: `Layout.finish` gives only the cell's name there,
+    and what is wrong (a short, an open) on the lines below."""
+    return _shortened(error.replace("\n", "\\n"))
+
+
+def _errors(old: str, new: str) -> str:
+    """How error `new` differs from `old`: both as `_shown` shows them; or,
+    if those are alike (the errors differ further on), both from a little
+    before where they first differ."""
+    a, b = _shown(old), _shown(new)
+    if a != b:
+        return f"another error: {b} (was: {a})"
+    alike = len(os.path.commonprefix([old, new]))
+    start = max(alike - 40, 0)
+
+    def rest(error: str) -> str:
+        cut = "..." if start else ""
+        return cut + _shown(error[start:])
+
+    return (
+        f"another error, alike in its first {alike} characters: "
+        f"{rest(new)} (was: {rest(old)})"
+    )
+
+
+def _box(box: golden_pb2.BoxUm) -> str:
+    return f"({box.x0:g}, {box.y0:g}) to ({box.x1:g}, {box.y1:g}) um"
+
+
+def _summary(entry: golden_pb2.Golden) -> str:
+    if entry.HasField("drawn"):
+        return f"{entry.drawn.shapes} shapes, {_box(entry.drawn.bbox)}"
+    return f"fails: {_shown(entry.error)}"
+
+
+def _change(old: golden_pb2.Golden, new: golden_pb2.Golden) -> str:
+    """How `new` differs from `old`, for people: which facts about what it
+    draws changed, or that it draws something else with the same facts, and
+    whether its description changed."""
+    if old.HasField("drawn") and new.HasField("drawn"):
+        a, b = old.drawn, new.drawn
+        changes = [
+            f"{fact} {getattr(a, fact)} -> {getattr(b, fact)}"
+            for fact in ("shapes", "pins", "cells")
+            if getattr(a, fact) != getattr(b, fact)
+        ]
+        if a.bbox != b.bbox:
+            changes.append(f"bbox {_box(a.bbox)} -> {_box(b.bbox)}")
+        drawing = a.sha256 != b.sha256
+        if drawing and not changes:
+            changes.append("the drawing differs, its facts don't")
+        if a.description_sha256 != b.description_sha256:
+            changes.append(
+                "the description differs too"
+                if drawing
+                else "only the description differs, not the drawing"
+            )
+        return "; ".join(changes)
+    if old.HasField("drawn"):
+        return f"drawn before ({_summary(old)}), now {_summary(new)}"
+    if new.HasField("drawn"):
+        return f"failed before ({_shown(old.error)}), now drawn: {_summary(new)}"
+    return _errors(old.error, new.error)
+
+
+def differences(
+    old: Sequence[golden_pb2.Golden], new: Sequence[golden_pb2.Golden]
+) -> list[str]:
+    """Each entry that differs between `old` and `new`, and how."""
+    names = [e.name for e in old]
+    found = [
+        f"{name}: more than once in the golden file"
+        for name in sorted({n for n in names if names.count(n) > 1})
+    ]
+    before = {e.name: e for e in old}
+    after = {e.name for e in new}
+    for entry in new:
+        known = before.get(entry.name)
+        if known is None:
+            found.append(f"{entry.name}: new, {_summary(entry)}")
+        elif known != entry:
+            found.append(f"{entry.name}: {_change(known, entry)}")
+    found += [f"{e.name}: no longer drawn" for e in old if e.name not in after]
+    if not found and list(old) != list(new):
+        found.append("the entries are in another order")
+    return found
+
+
+def changed(old: Sequence[golden_pb2.Golden], new: Sequence[golden_pb2.Golden]) -> int:
+    """How many of the entries `new` are new or differ from `old`'s; not
+    counting those that `old` has and `new` doesn't, or their order."""
+    before = {e.name: e for e in old}
+    return sum(before.get(e.name) != e for e in new)
+
+
+def tally(old: Sequence[golden_pb2.Golden], new: Sequence[golden_pb2.Golden]) -> str:
+    """How many of the entries `new` are new or differ from `old`'s, of how
+    many, and how many of `old`'s are no longer drawn, if any."""
+    gone = len({e.name for e in old} - {e.name for e in new})
+    counted = f"{changed(old, new)} of {_entries(len(new))} new or changed"
+    return counted + (f", {gone} no longer drawn" if gone else "")
+
+
+def parser() -> argparse.ArgumentParser:
+    """The arguments every golden test takes; a test adds its own."""
+    p = argparse.ArgumentParser()
+    p.add_argument("--golden", default="", help="the golden file's rlocation")
+    p.add_argument("--source", required=True, help="its path in the workspace")
+    p.add_argument("--target", required=True, help="the test's label")
+    p.add_argument(
+        "--update",
+        action="store_true",
+        help="write the golden file into the source tree (with bazel run)",
+    )
+    p.add_argument("--dump", default="", help="a directory for the Drawings")
+    return p
+
+
+def _read(rlocation: str) -> list[golden_pb2.Golden] | None:
+    if not rlocation:
+        return None
+    files = runfiles.Create()
+    located = files.Rlocation(rlocation) if files is not None else None
+    if located is None or not Path(located).exists():
+        raise FileNotFoundError(f"{rlocation} is not in the runfiles")
+    return parse(Path(located).read_text())
+
+
+def _user_path(path: str) -> Path:
+    """`path`, relative to where `bazel run` was invoked."""
+    return Path(os.environ.get("BUILD_WORKING_DIRECTORY", ".")) / path
+
+
+def _dump(entries: Sequence[Entry], directory: Path) -> None:
+    """Writes each drawn entry's Drawing to `directory`, as a textproto
+    named after the entry. Two entries whose names give one file name are
+    an error."""
+    files: dict[str, Entry] = {}
+    for entry in entries:
+        if entry.drawing is None:
+            continue
+        file = re.sub(r"[^\w.+-]", "_", entry.name) + ".textproto"
+        known = files.setdefault(file, entry)
+        if known is not entry:
+            raise ValueError(f"{known.name!r} and {entry.name!r} would both be {file}")
+    directory.mkdir(parents=True, exist_ok=True)
+    for file, entry in files.items():
+        drawing = entry.drawing
+        assert drawing is not None
+        (directory / file).write_text(dumped(drawing))
+    print(f"Wrote the Drawings of {_entries(len(files))} to {directory}")
+
+
+def _flat(message: Message) -> bool:
+    """Whether `message` has no repeated messages in it, at any depth."""
+    return not any(
+        field.message_type is not None and (field.is_repeated or not _flat(value))
+        for field, value in message.ListFields()
+    )
+
+
+def _one_line(message: Message, indent: int, as_one_line: bool) -> str | None:
+    """A message without repeated messages in it on one line, for
+    `text_format`'s `message_formatter`; None, for it to print the others as
+    it would."""
+    if not _flat(message):
+        return None
+    return text_format.MessageToString(message, as_one_line=True)
+
+
+def dumped(drawing: golden_pb2.Drawing) -> str:
+    """`drawing` as a textproto with each shape, pin, placement, device and
+    rectangle on a line of its own, so that a diff of two shows each one that
+    changed whole: its layer and net, or its name, with its numbers."""
+    return text_format.MessageToString(drawing, message_formatter=_one_line)
+
+
+def _entries(count: int) -> str:
+    return f"{count} entr{'y' if count == 1 else 'ies'}"
+
+
+def _test_outputs(target: str) -> str:
+    """Where Bazel keeps the outputs of test `target`, in the workspace."""
+    package, _, name = target.removeprefix("//").partition(":")
+    return f"bazel-testlogs/{package}/{name}/test.outputs"
+
+
+def run(args: argparse.Namespace, made: Iterable[Entry]) -> int:
+    """Compares the entries `made` with the golden file, or writes it with
+    `--update`; returns the exit status. If they differ, the golden file
+    that `--update` would write goes into the test's outputs. A golden file
+    that can't be parsed fails the test, and `--update` writes it anew."""
+    entries = list(made)
+    names = [e.name for e in entries]
+    repeated = sorted({n for n in names if names.count(n) > 1})
+    if repeated:
+        raise ValueError(f"entries named more than once: {', '.join(repeated)}")
+    if args.dump:
+        _dump(entries, _user_path(args.dump))
+    new = [golden(e) for e in entries]
+    try:
+        old = _read(args.golden)
+        unreadable = ""
+    except text_format.ParseError as error:
+        # A golden file that can't be parsed, such as one with the conflict
+        # markers that a merge of two changes to what is drawn leaves, fails
+        # the test, and --update writes it anew.
+        old, unreadable = None, f"{args.source} can't be parsed: {error}"
+    found = differences(old or [], new)
+    count = tally(old or [], new)
+    content = text(new, args.target)
+    if args.update:
+        workspace = os.environ.get("BUILD_WORKSPACE_DIRECTORY")
+        if not workspace:
+            print("--update writes into the source tree: run it with bazel run")
+            return 2
+        Path(workspace, args.source).write_text(content)
+        if unreadable:
+            print(unreadable)
+            print(f"Wrote {args.source} anew: {_entries(len(new))}")
+            return 0
+        if old is None:
+            print(f"Wrote {args.source}: {_entries(len(new))}")
+            return 0
+        print(f"Wrote {args.source}: {count}")
+        for line in found:
+            print(f"  {line}")
+        return 0
+    if old is not None and not found:
+        print(f"{_entries(len(new))}, as in {args.source}")
+        return 0
+    file = Path(args.source).name
+    outputs = os.environ.get("TEST_UNDECLARED_OUTPUTS_DIR")
+    if outputs:
+        Path(outputs, file).write_text(content)
+    if unreadable:
+        print(unreadable)
+        print("If a merge left conflicts in it, write it anew with")
+    elif old is None:
+        print(f"{args.source} doesn't exist yet: create it with")
+    else:
+        print(f"{args.source} differs from what was drawn ({count}):")
+        for line in found:
+            print(f"  {line}")
+        print("To see which shapes changed, write each entry's Drawing to a")
+        print("directory before and after the change, and diff them:")
+        print(f"  bazel run {args.target} -- --dump=<directory>")
+        if outputs:
+            print("The golden file this test would write, with every error in")
+            print(f"full, is {_test_outputs(args.target)}/{file}")
+        print("If the change is intended, update every golden file with")
+    print(f"  {UPDATE_ALL}")
+    print(f"or this one with\n  bazel run {args.target} -- --update")
+    return 1
+
+
+def main(made: Iterable[Entry], argv: Sequence[str] | None = None) -> None:
+    """Runs a golden test of the entries `made` with the arguments in
+    `argv` (by default, the command line's)."""
+    args = parser().parse_args(sys.argv[1:] if argv is None else argv)
+    sys.exit(run(args, made))

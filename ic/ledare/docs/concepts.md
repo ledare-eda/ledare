@@ -207,7 +207,12 @@ symmetric, but declares matched pairs that its layout mirrors (an OTA's
 input pair and current-mirror load), for the nets that they give a mirror
 image. To look at a layout, each block has a target per PDK that renders it
 as an image (`:<block>_<pdk>_render`; see
-[writing_a_block.md](writing_a_block.md#looking-at-a-layout)). A datasheet
+[writing_a_block.md](writing_a_block.md#looking-at-a-layout)). A golden test
+(`:<block>_layout_golden`) pins what the layout generator draws on every PDK,
+and from variants of the block's transistor sizes, by hashes in a file
+checked in beside it, so that a change to the layout code shows which
+layouts it changes (see
+[layout.md](layout.md#changing-what-layout-code-draws)). A datasheet
 shows the spec's results before and after layout:
 
 ```sh

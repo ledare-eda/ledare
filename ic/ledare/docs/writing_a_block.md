@@ -10,6 +10,9 @@ ic/blocks/inverter/
   README.md               what it is
   inverter.proto          the type of its parameters
   inverter.py             schematic generator
+  inverter_layout.py      layout generator
+  inverter_layout_golden.textproto
+                          hashes of what the layout generator draws
   inverter_bench.py       measurements
   inverter_spec.py        requirements
   params/sky130A.textproto
@@ -279,8 +282,16 @@ capacitance or resistance that differs from its mirror image's, and the nets
 that the matched pairs give no mirror image; `known_asymmetries` records why
 a layout is known to fail it, and tags it manual), and an image of the
 layout (`:inverter_sky130A_render`, tagged manual; see
-[Looking at a layout](#looking-at-a-layout)). These
-targets are private to the block's package; elsewhere, the layout is
+[Looking at a layout](#looking-at-a-layout)). Once for all PDKs,
+`:inverter_layout_golden` checks that what the layout generator draws from
+the parameters has the hashes in `inverter_layout_golden.textproto`; for a
+block whose parameters have `ledare.MosfetSize` fields, such as the OTA, it
+checks variants of those sizes too (the inverter's sizes are
+`ledare.Length`s, so it has none). A new block writes that file with
+`bazel run //ic/blocks/inverter:inverter_layout_golden -- --update`, and a
+change that draws something else updates it (see
+[Changing what layout code draws](layout.md#changing-what-layout-code-draws)).
+These targets are private to the block's package; elsewhere, the layout is
 `:inverter_sky130A_gds`. If a block is known to fail its spec post-layout on a
 PDK, `known_postlayout_failures` records why, tags that test manual, and makes
 `:<block>_<pdk>_gds` fail to build with the reason (see `ic/blocks/strongarm`).

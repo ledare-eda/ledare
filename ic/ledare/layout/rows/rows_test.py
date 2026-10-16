@@ -308,20 +308,8 @@ class DrawTest(unittest.TestCase):
         for name in testing.PDKS:
             with self.subTest(name):
                 tech = Tech(pdk_lib.load(name))
-                core = tech.pdk.device_class("core")
-                l = core.min_length_nm
-                netlist = Netlist()
-                pair = core.nmos(w=2000, l=2 * l, fingers=2, multiplier=4)
-                for device, d, g in (("M1", "o1", "i1"), ("M2", "o2", "i2")):
-                    netlist.add(device, pair, d=d, g=g, s="t", b="vss")
-                for device, d in (("M3", "o1"), ("M4", "o2")):
-                    netlist.add(
-                        device, core.pmos(w=1000, l=l), d=d, g="b", s="vdd", b="vdd"
-                    )
-                tail = core.nmos(w=2000, l=l, fingers=2)
-                netlist.add("M0", tail, d="t", g="bias", s="vss", b="vss")
                 ports = ["i1", "i2", "o1", "o2", "b", "bias", "vdd", "vss"]
-                drawn = self._draw(tech, testing.QUAD, testing.devices(netlist), ports)
+                drawn = self._draw(tech, testing.QUAD, testing.quad(tech.pdk), ports)
                 gates, drains = ["i1(X) i2(X)"] * 4, ["o1(X) o2(X)"] * 4
                 self.assertEqual(
                     drawn.description.splitlines()[0],
@@ -469,40 +457,37 @@ class DrawTest(unittest.TestCase):
 
     def test_errors(self) -> None:
         tech = Tech(pdk_lib.load("sky130A"))
-        devices = {**testing.inverter(tech.pdk), **testing.pair(tech.pdk)}
-        devices["MP2"] = devices["MP"]
-        cases = {
-            ("tap vdd\nMN\nMP\ntap vss", "a"): (
+        messages = {
+            "well_tap_alone": (
                 "line 1: tap vdd is a well's tap, but no PMOS row is in its well"
             ),
-            ("MN\nMP\ntap vdd", "a"): (
+            "no_substrate_tap": (
                 "line 1: no `tap vss` row reaches these NMOS transistors' bulk"
             ),
-            # Taps across a well: SKY130's latch-up rule measures around it.
-            ("tap vss\nMP\ntap vdd\nMN", "a"): (
+            # SKY130's latch-up rule measures around the well.
+            "substrate_tap_across_a_well": (
                 "line 4: no `tap vss` row reaches these NMOS transistors' bulk "
                 "without crossing a well"
             ),
-            ("tap vdd\nMP\nMN\ntap vss\nMP2", "a"): (
+            "well_without_tap": (
                 "line 5: no `tap vdd` row reaches these PMOS transistors' bulk in "
                 "their well"
             ),
-            ("MN MP\ntap vss", "a"): (
+            "both_polarities": (
                 "a row's transistors must all be NMOS or all PMOS: MN, MP"
             ),
-            (
-                testing.INVERTER,
-                "q",
-            ): "port q is not on any transistor or tap in the rows",
-            ("M1 | M22\ntap vss", "o1"): "M22 is not a MOSFET of the schematic",
-            ("M1 | M2\nM1\ntap vss", "o1"): (
+            "port_off_the_rows": "port q is not on any transistor or tap in the rows",
+            "unknown_device": "M22 is not a MOSFET of the schematic",
+            "unequal_images": (
                 "line 1: M1 and M2 are mirror images but have 1 and 2 fingers per place"
             ),
         }
-        for (picture, port), message in cases.items():
-            with self.subTest(message):
-                with self.assertRaisesRegex(RowsError, message):
-                    rows.draw(tech, picture, devices, [port])
+        faulty = testing.faulty(tech.pdk)
+        self.assertEqual(set(faulty), set(messages))
+        for name, (picture, devices, ports) in faulty.items():
+            with self.subTest(name):
+                with self.assertRaisesRegex(RowsError, messages[name]):
+                    rows.draw(tech, picture, devices, ports)
 
     def test_a_row_shares_a_bulk(self) -> None:
         tech = Tech(pdk_lib.load("sky130A"))

@@ -136,6 +136,107 @@ py_test(
     ],
 )
 
+# Golden hashes of what layout code draws: their format, the canonical form
+# of a layout that is hashed, and the tests' driver (golden.py); the main
+# module of blocks' `<block>_layout_golden` tests (block_golden.py); and a
+# tool that updates every golden file at once. See "Changing what layout
+# code draws" in ic/ledare/docs/layout.md.
+proto_library(
+    name = "golden_proto",
+    srcs = ["golden.proto"],
+    deps = [":cell_proto"],
+)
+
+py_proto_library(
+    name = "golden_py_pb2",
+    deps = [":golden_proto"],
+)
+
+py_library(
+    name = "golden",
+    srcs = ["golden.py"],
+    deps = [
+        ":cell_py_pb2",
+        ":cells",
+        ":golden_py_pb2",
+        "//tools/python:protobuf",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+py_library(
+    name = "block_golden",
+    srcs = ["block_golden.py"],
+    deps = [
+        ":golden",
+        ":layout",
+        "//ic/ledare:parameters",
+        "//ic/ledare:parameters_py_pb2",
+        "//ic/ledare:units",
+        "//ic/ledare/pdk",
+        "//tools/python:protobuf",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+py_binary(
+    name = "golden_update",
+    srcs = ["golden_update.py"],
+)
+
+py_test(
+    name = "golden_test",
+    size = "small",
+    srcs = ["golden_test.py"],
+    deps = [
+        ":cell_py_pb2",
+        ":cells",
+        ":golden",
+        ":golden_py_pb2",
+        "//tools/python:protobuf",
+    ],
+)
+
+# Parameters with sizes where no block's have them yet, for
+# block_golden_test.
+proto_library(
+    name = "block_golden_test_proto",
+    srcs = ["block_golden_test.proto"],
+    deps = [
+        "//ic/ledare:parameters_proto",
+        "//ic/ledare:units_proto",
+    ],
+)
+
+py_proto_library(
+    name = "block_golden_test_py_pb2",
+    deps = [":block_golden_test_proto"],
+)
+
+py_test(
+    name = "block_golden_test",
+    size = "small",
+    srcs = ["block_golden_test.py"],
+    deps = [
+        ":block_golden",
+        ":block_golden_test_py_pb2",
+        ":cells",
+        ":layout",
+        "//ic/ledare:parameters_py_pb2",
+        "//ic/ledare:units_py_pb2",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:sky130A_descriptor",
+        "//tools/python:protobuf",
+    ],
+)
+
+py_test(
+    name = "golden_update_test",
+    size = "small",
+    srcs = ["golden_update_test.py"],
+    deps = [":golden_update"],
+)
+
 py_library(
     name = "generate",
     srcs = ["generate.py"],

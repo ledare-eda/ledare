@@ -1329,7 +1329,7 @@ class RandomTest(unittest.TestCase):
             tech = testing.tech(name)
             rng = random.Random(name)
             for trial in range(100):
-                picture, devices, ports = _random_picture(rng)
+                picture, devices, ports = testing.random_picture(rng)
                 with self.subTest(name, trial=trial, picture=picture):
                     drawn = testing.Picture(
                         tech, picture, testing.nmos(tech.pdk, *devices), ports
@@ -1368,58 +1368,6 @@ def _first(drawn: testing.Picture) -> Routes | None:
         except RowsError:
             continue
     return None
-
-
-# Nets of random pictures: pairs that mirror to each other, and nets that
-# are their own images.
-_PAIRS = {"p": "q", "q": "p", "r": "s", "s": "r", "u": "w", "w": "u"}
-_OWN = ("t", "vss")
-
-
-def _random_picture(
-    rng: random.Random,
-) -> tuple[str, list[tuple[str, str, str, str, int]], list[str]]:
-    """A picture of two to four rows of NMOS transistors above a tap row,
-    each row mirrored (a transistor across the axis, or pairs whose nets
-    are mostly mirror images) or a centred row that isn't, of one finger
-    or two, on random nets; its transistors as `testing.nmos` takes them,
-    and some of its nets as ports."""
-    nets = [*_PAIRS, *_OWN]
-
-    def image(net: str) -> str:
-        """The net of a terminal's image: mostly `net`'s mirror image."""
-        return rng.choice(nets) if rng.random() < 0.1 else _PAIRS.get(net, net)
-
-    devices: list[tuple[str, str, str, str, int]] = []
-    lines: list[str] = []
-    for _ in range(rng.randint(2, 4)):
-        if rng.random() < 0.6:
-            left: list[str] = []
-            right: list[str] = []
-            for k in range(rng.randint(1, 2)):
-                d, g, s = (rng.choice(nets) for _ in range(3))
-                fingers = rng.randint(1, 2)
-                name = f"M{len(devices)}"
-                if k == 0 and rng.random() < 0.15:
-                    devices.append((name, d, g, s, 2 * fingers))
-                    left.append(name)
-                    right.append(name)
-                    continue
-                devices.append((name, d, g, s, fingers))
-                devices.append(
-                    (f"M{len(devices)}", image(d), image(g), image(s), fingers)
-                )
-                left.append(name)
-                right.append(devices[-1][0])
-            lines.append(" ".join(left) + " | " + " ".join(reversed(right)))
-        else:
-            name = f"M{len(devices)}"
-            d, g, s = (rng.choice(nets) for _ in range(3))
-            devices.append((name, d, g, s, rng.randint(1, 2)))
-            lines.append(name)
-    lines.append("tap vss")
-    used = sorted({net for device in devices for net in device[1:4]})
-    return "\n".join(lines), devices, [n for n in used if rng.random() < 0.3]
 
 
 if __name__ == "__main__":
