@@ -29,6 +29,10 @@ block can mix them.
 | `layout.resistors`, `layout.capacitor` | PDK resistors and MIM capacitors | Drawn at their sizes; placed and wired by the generator |
 | `layout.add`, `via`, `wire`, `column`, `route`, `pin` | Anything else: arrays, special wiring | Rectangles on named layers, in nm |
 
+[layout_coverage.md](layout_coverage.md) sets the analog layout techniques
+that designers use (common centroid, dummies, guard rings, ...) against
+what these four ways can express, and how each can be checked.
+
 ## Rows
 
 A picture lists rows from the top of the layout down:
