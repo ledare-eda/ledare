@@ -42,7 +42,9 @@ to bring that workflow to analog design. The goals below are all parts of it:
   PDK, but the framework never assumes one.
 * **It works well for coding agents as well as humans.** Everything is text,
   every check is automated, and feedback is precise, which is what makes the
-  workflow productive for agents.
+  workflow productive for agents. Agents are also to explore a block's
+  design space themselves, layout included (see
+  [Where layout is going](#where-layout-is-going-techniques-stated-not-drawn)).
 
 ## Blocks
 
@@ -227,6 +229,134 @@ each through the spec before layout and, with layout, DRC, LVS, extraction and
 the spec after layout. A sweep file lists the variants, or axes whose every
 combination is a variant, as changes to the block's parameter file. See
 [sweeps.md](sweeps.md).
+
+## Where layout is going: techniques stated, not drawn
+
+Designers lay out a block by known techniques: mirror symmetry about an
+axis, common centroid, interdigitation, dummies, the way two nets cross,
+where the pins go, guard rings. Today a block states some of them (a
+picture's axis and its order of places, and in a plan which way each row
+is turned and how a pair of nets crosses), draws others with shapes, and
+can't do others at all ([layout_coverage.md](layout_coverage.md) lists
+them). A plan is the rows engine's decisions as data: the engine's
+generator makes one from a picture, a block may edit it or write its own,
+and the library draws it by fixed rules (see
+[layout.md](layout.md#plans)).
+
+The direction is a layout vocabulary, above all in the rows' plans, in
+which a block states which techniques it uses instead of drawing shapes
+that follow them. It is to cover most of the variations of a circuit
+that are useful in practice, though not everything that shapes can draw;
+shapes stay available for the rest.
+
+The aim is design led by agents. A block offers its alternatives as
+choices in its parameters, as layout.md shows for a plan's crossing
+style, and a sweep compares them after layout. An agent can then explore
+a block's design space by making those choices, sizes and techniques
+together, perhaps with a solver that writes plans. This is how Ledare
+means to reach automated analog design. ALIGN and MAGICAL instead infer
+constraints from a netlist and leave placement and routing to an
+algorithm, so that a designer's constraints mean something only relative
+to the algorithm's other choices. In BAG, each generator places and
+routes by its own code, a technique that other blocks can't choose and
+that nothing but the spec checks.
+
+So every technique that the vocabulary gains comes with four things:
+
+1. **A way to state it**: a statement or choice of the plan, or a call of
+   the layout API, in the terms designers use, which a block sets through
+   its parameters.
+2. **A rule** in the library that draws it, part of the contract that
+   every plan relies on, which changes only for DRC, a new PDK or a bug.
+3. **A check that the layout does it**, made from the drawn cell rather
+   than from the code that drew it, as LVS is, so that it holds whoever
+   chose the technique: the rows' generator, a block's author, an agent
+   or a solver.
+4. **Something that rewards it**: a model that simulation includes, so
+   that the spec sees what the technique gains, or until there is one,
+   intent in the schematic that asks for it, which a layout without the
+   technique fails.
+
+The third asks whether the layout drew what the block stated; the fourth,
+why a search should keep it. A search drops a technique that nothing
+rewards. Dummies cost area, and nothing here models what they even out at
+a row's ends: the etch around the end gates, and the stress that depends
+on the diffusion's length (SKY130's models have it, but no netlist gives
+them the SA and SB it depends on; GF180MCU's don't have it). A
+cross-coupled quad costs wiring, and no model has the gradients that it
+cancels: on GF180MCU the low-offset OTA's spec and Monte Carlo pass a
+plain pair as well as its quads, and so does the symmetry test, which
+compares mirror images' parasitics, alike in both
+(`ic/blocks/ota/README.md`, finding 10). A designer adds such techniques
+from experience; an agent adds what the checks reward.
+
+A technique may come in with fewer of the four, for blocks to choose by
+hand, as the plan's options do: unused at first, then chosen by a block
+and compared by a sweep. A search should choose it only once it has all
+four.
+
+Intent and technique are to stay apart: the schematic says what must
+hold, and the layout's techniques say how. Symmetric pairs are intent: a
+symmetry of the circuit, which validation checks. Matched pairs still mix
+the two, as they say that the layout mirrors two parts, so a search that
+draws those parts another way must change the schematic too. The
+matching levels that [matching_proposal.md](matching_proposal.md)
+proposes are intent: each asks for properties of the layout, such as
+dummies at a row's ends from moderate up, or a common centroid at
+precise, which more than one arrangement meets (a quad, or ABBA BAAB in
+one row). A search varies the techniques, and the intent bounds it, so
+that it can't settle on layouts that are good only by what the spec
+happens to measure, as the plain pair above is. Within those bounds, the
+spec is all that ranks the variants, so it must state everything else
+that a search has to respect, area and power among them: without a
+limit, the biggest variants tend to win ([sweeps.md](sweeps.md)). A spec
+can't limit area yet, as it has the block's circuit but not its layout.
+
+[layout_coverage.md](layout_coverage.md) measures how far the vocabulary
+has come: each technique, whether a block can state it, and what checks
+it. A proposal that adds a technique says which of the four things it
+brings and which it leaves for later.
+
+Some of what the direction needs is in no design yet. Each is to be
+proposed on its own, as the plan was
+([rows_scaffolding.md](rows_scaffolding.md)) and matching is
+([matching_proposal.md](matching_proposal.md)):
+
+* **A unit above the row.** Several techniques belong to a group of
+  devices rather than to a row or to the cell: a guard ring around a
+  matched pair, a common centroid in two dimensions with dummies around
+  the array, a well only as wide as its rows, a bias group beside the
+  core rather than at the ends of the core's rows. A cell has one stack
+  of rows across it today, so each of these needs a block of its own,
+  which splits the schematic to suit the layout, or can't be drawn: the
+  low-offset OTA has four tap rows across the cell on SKY130 where rings
+  around its quads were wanted (layout_coverage.md, "One stack of rows,
+  each across the cell"). So a plan needs a group of rows, placed beside
+  other groups in one cell, for such techniques to attach to. Dummies at
+  the ends of a row's diffusion stay the row's.
+* **Techniques by name.** A picture states a common centroid as an order
+  of places, which a search would vary place by place, mostly among
+  orders that are no common centroid, and nothing says which order is
+  which technique: a matched pair in one mirrored row is a common
+  centroid only as ABBA BAAB (matching_proposal.md, finding !40/2). A
+  choice that names the technique and its parameters (a cross-coupled
+  quad of M1 and M2, a dummy at each end) is what a designer chooses
+  among, and what a search should; the picture stays the form that people
+  read.
+* **Checks from cheap to expensive, and a scorecard.** The spec after
+  layout takes minutes per variant (about three for the StrongARM), too
+  long for most of a search's variants. A plan validates in milliseconds,
+  `finish` checks connections in milliseconds, and a check of the cell's
+  geometry, as matching_proposal.md proposes, would take seconds. So a
+  search can drop most variants before DRC, LVS, extraction and
+  simulation, by a scorecard of each layout's measures (size, each net's
+  wiring capacitance, the symmetry test's worst ratio) weighted by the
+  spec's sensitivities to each net's parasitics, which rows_scaffolding.md
+  lists among its later directions.
+* **Models of what techniques buy.** SA and SB for each finger in
+  SKY130's netlists, and gradients across a block as conditions of its
+  spec (matching_proposal.md, "Not yet at all"), so that a search sees
+  what dummies and common centroids gain, not only what they cost.
 
 ## Simulation
 

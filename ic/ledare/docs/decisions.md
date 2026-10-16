@@ -2034,6 +2034,44 @@ indices; each fails the test.
 search for plans that break the library (a second engine, and slower
 tests, for what random changes already find).
 
+**Layout techniques are to be stated, not drawn, each with a rule, a check
+and something that rewards it.** The layout vocabulary, above all the
+rows' plans, grows so that a block can state most of the techniques that
+designers use: mirror symmetry, common centroid, interdigitation, dummies,
+crossing styles, pin placement, guard rings. A block offers its
+alternatives as choices in its parameters, and a sweep compares them
+after layout. An agent, perhaps with a solver, can then explore a block's
+sizes and techniques together (see
+[concepts.md](concepts.md#where-layout-is-going-techniques-stated-not-drawn)).
+Each technique comes with a way to state it; the library's rule that
+draws it; a check, made from the drawn cell, that the layout does it; and
+something that rewards it: a model in simulation, or until there is one,
+intent in the schematic that asks for it, as the matching levels that
+matching_proposal.md proposes ask for dummies. A search keeps only what
+something rewards: on GF180MCU, the low-offset OTA's spec and Monte Carlo
+pass a plain pair as well as its quads, since no model has the gradients
+that the quads cancel (`ic/blocks/ota/README.md`, finding 10). A technique
+may come in with fewer of the four, for blocks to choose by hand; a search
+chooses it only once it has all four. Intent stays in the schematic and
+techniques in the layout; matched pairs, which say that the layout mirrors
+two parts, still mix the two. Shapes stay available for what the
+vocabulary can't say. What the direction still needs (a group of rows
+above the row, techniques chosen by name, checks from cheap to expensive
+with a scorecard, and models of what techniques buy) is listed in
+concepts.md, each to be proposed on its own.
+*Rejected:* inferring constraints from the netlist and leaving placement
+and routing to an algorithm (ALIGN's and MAGICAL's way, and the automatic
+placement that "Transistors are drawn in rows, from a picture" rejects:
+the technique is then the algorithm's, and a designer's constraints mean
+something only relative to its other choices, as "The rows' decisions are
+a plan" says of overrides that an engine re-solves around); a designer's
+procedure as code (BAG's way, rejected for sizing in "Optimizers live
+outside generators": each generator's placing and routing code is a
+technique of its own, which another block can't choose and which nothing
+but the spec checks); shapes as the space that agents explore (too large
+to search, and nothing checks what a shape is for); techniques that
+nothing rewards (a search drops them).
+
 **A layout is a cell per module: flat, except for the blocks it
 instantiates.** A layout is one cell named after its schematic module,
 `inverter_<hash>`, which is also the name of the LVS reference subcircuit, so
