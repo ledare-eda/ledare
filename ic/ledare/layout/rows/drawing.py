@@ -106,8 +106,10 @@ def _draw(
     _check_ports(rows, ports)
     # Nets of mirrored rows whose terminals mirror to more than one net have
     # no image. Two of them that mirror only to each other are twins, whose
-    # columns and tracks are placed as mirror images are; the others' go
-    # where their terminals are. Other nets of a symmetric layout are their
+    # columns and tracks are placed as mirror images are, but for tracks
+    # that would overlap, which are each their own mirror image; the
+    # others' columns go where their terminals are, and their tracks are
+    # their own mirror images. Other nets of a symmetric layout are their
     # own images.
     lost = lost_nets(rows, image)
     twins = twin_nets(rows, lost)

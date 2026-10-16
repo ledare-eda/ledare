@@ -121,6 +121,100 @@ class TracksTest(unittest.TestCase):
             {"a": 2, "b": 1, "c": 0, "d": 1},
         )
 
+    def test_tracks_that_a_lower_tier_waits_for_go_before_others(self) -> None:
+        """z is of the lowest tier, but its straps from above meet a's from
+        below, so a's track must be below z's. b's, which has no tier,
+        could share a's index, but would then be below z's: a's track is
+        the lowest, then z's, and b's above them."""
+        intervals = {"z": (-3000, 3000), "a": (-200, 200), "b": (1000, 2500)}
+        self.assertEqual(
+            self._assign(
+                intervals, {"a": [0], "b": [1500]}, {"z": [0]}, tiers={"z": 0}
+            ),
+            {"a": 0, "z": 1, "b": 2},
+        )
+
+    def test_tracks_of_a_tier_go_first_if_others_wait_for_them(self) -> None:
+        """As between an OTA's tail and a row of lost nets below it: the
+        lost nets' u, y and z are of the highest tier, with straps from
+        below; the tail's t, with straps from above that meet u's and y's,
+        must be above u's and y's tracks, but not z's. So u's and y's go
+        first, though z's is the longest and would come first from the
+        left, then t's, and z's is above it. p's and q's, mirror images,
+        are below them all."""
+        intervals = {
+            "u": (-2000, 2000),
+            "y": (-500, 500),
+            "z": (-7000, 7000),
+            "t": (-450, 450),
+            "p": (-1100, -900),
+            "q": (900, 1100),
+        }
+        lower = {"u": [-2000, -500], "y": [500], "z": [2000], "p": [-1000], "q": [1000]}
+        self.assertEqual(
+            self._assign(
+                intervals,
+                lower,
+                {"t": [-450, 450]},
+                image={"p": "q", "q": "p"},
+                tiers={"u": 2, "y": 2, "z": 2},
+            ),
+            {"p": 0, "q": 0, "u": 1, "y": 2, "t": 3, "z": 4},
+        )
+
+    def test_tracks_that_a_lower_tier_waits_for_go_first_whatever_their_own(
+        self,
+    ) -> None:
+        """x is of the highest tier, but its straps from below meet z's from
+        above, and z is of the lowest: x's track must be below z's. y, which
+        has no tier and no straps, could go first, but would then be below
+        z's, a track of the middle tier below one of the lowest that the
+        straps don't put there. A track ranks by the lowest tier that waits
+        for it before its own: x's track is the lowest, then z's, and y's
+        above them."""
+        intervals = {"x": (-3000, 3000), "z": (-3000, 3000), "y": (-1000, 1000)}
+        self.assertEqual(
+            self._assign(intervals, {"x": [0]}, {"z": [0]}, tiers={"x": 2, "z": 0}),
+            {"x": 0, "z": 1, "y": 2},
+        )
+
+    def test_a_tracks_own_tier_ranks_it_too(self) -> None:
+        """z is of the lowest tier and x of the highest, and z's straps
+        from below meet x's from above: z's track must be below x's. If
+        only x, which waits for z, ranked z's track, y's, which has no tier
+        and no straps, would go first, a track of the middle tier below
+        one of the lowest that the straps don't put there. A track's own
+        tier ranks it too: z's track is the lowest, then y's, and x's
+        above them."""
+        intervals = {"x": (-3000, 3000), "z": (-3000, 3000), "y": (-1000, 1000)}
+        self.assertEqual(
+            self._assign(intervals, {"z": [0]}, {"x": [0]}, tiers={"x": 2, "z": 0}),
+            {"z": 0, "y": 1, "x": 2},
+        )
+
+    def test_tracks_wait_for_lower_tiers_through_others(self) -> None:
+        """x's straps from below meet y's from above, and y's from below
+        meet z's from above: x's track must be below y's, and y's below
+        z's. z, of the lowest tier, so waits for x, of the highest, through
+        y, which has none: x's, y's and z's tracks go first, and w's, which
+        has no tier and no straps, above them, though it could have gone
+        first."""
+        intervals = {
+            "x": (-3000, 3000),
+            "y": (-2000, 2000),
+            "z": (-3000, 3000),
+            "w": (-1000, 1000),
+        }
+        self.assertEqual(
+            self._assign(
+                intervals,
+                {"x": [-1500], "y": [1500]},
+                {"y": [-1500], "z": [1500]},
+                tiers={"x": 2, "z": 0},
+            ),
+            {"x": 0, "y": 1, "z": 2, "w": 3},
+        )
+
     def test_straps_order_tracks_before_tiers_do(self) -> None:
         """a is of the lowest tier, but its straps from above meet b's from
         below: b's track is below it all the same."""
@@ -301,7 +395,7 @@ class TracksTest(unittest.TestCase):
         for name in testing.PDKS:
             with self.subTest(name):
                 routing = dimensions(testing.tech(name))
-                _check(self, intervals, {}, {}, {"p": "q", "q": "p"}, routing)
+                _check(self, intervals, {}, {}, {"p": "q", "q": "p"}, routing, {})
 
     def test_crossing_straps_are_an_error(self) -> None:
         clear = 10 * self.routing.clearance
@@ -381,9 +475,9 @@ class TracksTest(unittest.TestCase):
             routing = dimensions(testing.tech(name))
             rng = random.Random(name)
             for trial in range(300):
-                intervals, lower, upper, image = _random_channel(rng, routing)
+                intervals, lower, upper, image, tiers = _random_channel(rng, routing)
                 with self.subTest(name, trial=trial):
-                    _check(self, intervals, lower, upper, image, routing)
+                    _check(self, intervals, lower, upper, image, routing, tiers)
 
 
 def _random_channel(
@@ -393,6 +487,7 @@ def _random_channel(
     dict[Seg, list[int]],
     dict[Seg, list[int]],
     dict[str, str],
+    dict[Seg, int],
 ]:
     """A channel of up to two pairs of mirror images, left of the axis and
     right of it, or sometimes reaching across it, so that the two overlap,
@@ -401,7 +496,9 @@ def _random_channel(
     that cross the axis, and twins, whose tracks aren't mirror images.
     Each segment has up to two straps from below and two from above, as
     far inside its track as `routing` puts them, so that the straps of
-    mirror images whose tracks keep the space of "m2" apart never meet."""
+    mirror images whose tracks keep the space of "m2" apart never meet.
+    Most of the nets that are their own images, and sometimes the twins
+    (both of one), are of tier 0 or 2, as `routing` puts lost nets'."""
     half = max(routing.via1_m2.width, routing.via2_m2.width) // 2
     keep = -(-routing.track_space // 2)
 
@@ -441,7 +538,13 @@ def _random_channel(
             ]
             if xs:
                 straps[seg] = xs
-    return intervals, lower, upper, image
+    tiers: dict[Seg, int] = {}
+    for seg in intervals:
+        if seg[0].startswith("n") and rng.random() < 0.7:
+            tiers[seg] = rng.choice((0, 2))
+    if ("t", "") in intervals and rng.random() < 0.5:
+        tiers[("t", "")] = tiers[("tb", "")] = rng.choice((0, 2))
+    return intervals, lower, upper, image, tiers
 
 
 def _check(
@@ -451,14 +554,18 @@ def _check(
     upper: Mapping[Seg, list[int]],
     image: Mapping[str, str],
     routing: Dimensions,
+    tiers: Mapping[Seg, int],
 ) -> None:
     """Checks the tracks that `assign_tracks` puts the channel's segments
     on against what it promises: each segment has one track, over its
     interval; mirror images that keep the space of "m2" apart share an
     index; where a strap from below and one of another segment from above
     are closer than the clearance, the track of the one from below is the
-    lower; tracks on one index keep the space of "m2" apart; and no index
-    is empty. If there is no such order, it must raise, and name the
+    lower; tracks on one index keep the space of "m2" apart, and are of
+    one tier (`tiers`, the middle one, 1, for segments not in it); a track
+    is below one of a lower tier only if the straps put it below a track
+    of that tier or lower, directly or through others; and no index is
+    empty. If there is no such order, it must raise, and name the
     segments whose straps cross each other's tracks (those of units that
     would have to be above themselves), not those only above them."""
     mate = mates(image)
@@ -483,6 +590,19 @@ def _check(
                 abs(x - y) < routing.clearance for x in xs for y in ys
             ):
                 above[unit[a]].add(unit[b])
+
+    def reach(u: Seg) -> set[Seg]:
+        """The units whose tracks u's must be below, directly or through
+        others."""
+        seen: set[Seg] = set()
+        stack = list(above[u])
+        while stack:
+            v = stack.pop()
+            if v not in seen:
+                seen.add(v)
+                stack.extend(above[v])
+        return seen
+
     # Whether the units can be ordered: take away those with nothing that
     # must be below them until none are left, or none can be taken.
     left = set(unit.values())
@@ -493,28 +613,15 @@ def _check(
         left -= free
     if left:
         with test.assertRaisesRegex(RowsError, "cross each other's tracks") as caught:
-            assign_tracks(1, intervals, lower, upper, mate, routing)
+            assign_tracks(1, intervals, lower, upper, mate, routing, tiers)
         named = str(caught.exception).split("straps of ")[1].split(" cross ")[0]
-
-        def reaches(u: Seg, target: Seg) -> bool:
-            seen: set[Seg] = set()
-            stack = list(above[u])
-            while stack:
-                v = stack.pop()
-                if v == target:
-                    return True
-                if v not in seen:
-                    seen.add(v)
-                    stack.extend(above[v])
-            return False
-
-        crossing = {seg for seg in intervals if reaches(unit[seg], unit[seg])}
+        crossing = {seg for seg in intervals if unit[seg] in reach(unit[seg])}
         test.assertEqual(
             set(named.replace("/", ", ").split(", ")),
             {label(seg) for seg in crossing},
         )
         return
-    channel = assign_tracks(1, intervals, lower, upper, mate, routing)
+    channel = assign_tracks(1, intervals, lower, upper, mate, routing, tiers)
     tracks = {track.seg: track for track in channel.tracks}
     test.assertEqual(len(channel.tracks), len(intervals))
     test.assertEqual({seg: (t.x0, t.x1) for seg, t in tracks.items()}, intervals)
@@ -528,6 +635,17 @@ def _check(
         for t in channel.tracks:
             if s.seg < t.seg and s.index == t.index:
                 test.assertTrue(apart(s.seg, t.seg), (s, t))
+    # A unit's tier, as `assign_tracks` takes it: its segments' highest.
+    tier = {
+        u: max(tiers.get(seg, 1) for seg in intervals if unit[seg] == u)
+        for u in set(unit.values())
+    }
+    for a in tier:
+        for b in tier:
+            if index[a] == index[b]:
+                test.assertEqual(tier[a], tier[b], (a, b))
+            elif index[a] < index[b] and tier[a] > tier[b]:
+                test.assertTrue(any(tier[c] <= tier[b] for c in reach(a)), (a, b))
     test.assertEqual(set(index.values()), set(range(channel.count)))
 
 

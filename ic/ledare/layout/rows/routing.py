@@ -49,13 +49,16 @@ tracks overlap, as when each has a terminal on the other's side, can't
 share an index: each then reaches across both's reach and its mirror
 image, and so does the track of a lost net without a twin, so that each
 is its own mirror image. Their straps, though, may end at different
-heights where their mirror images' don't, so where the straps allow, their
-tracks keep to one side of those of nets with images (the channel's
-tiers, see `channels`): twins' next to the row both's straps come from,
-so that the step between their straps' ends is clear of the others; and
-a lost net's without a twin beyond them, as far as it can from the row its
-straps come from, so that they pass each of the others' tracks, and run
+heights where their mirror images' don't, so where their straps in a
+channel (both twins' together) all come from one row, such tracks get a
+tier (see `channels`) that keeps them to one side of those of nets with
+images: twins' next to that row, so that the step between their straps'
+ends is clear of the others; and a lost net's without a twin beyond them,
+away from that row, so that its straps pass the others' tracks, and run
 beside the others' straps from that row, alike on both sides of the axis.
+The straps still come first: a track is below one of a lower tier only
+where they put it below a track of that tier or lower, so a strap from the
+other row can hold such a track among the others.
 """
 
 from __future__ import annotations
@@ -369,13 +372,13 @@ def _tiers(
 ) -> dict[Seg, int]:
     """The tiers (see `channels`) of a channel's tracks that aren't mirror
     images of others', from where their straps come from: the row below
-    (`lower`) or the row above (`upper`). A lost net's without a twin is
-    above the others if its straps all come from below, so that they pass
-    each of the others' tracks, and below them if they all come from
-    above; twins' whose tracks overlap (in `intervals`, before they are
-    made alike) are below the others if both's straps all come from below,
-    and above them if they all come from above, so that their straps end
-    short of the others' tracks."""
+    (`lower`) or the row above (`upper`). A lost net's without a twin is of
+    tier 2, above the others, if its straps all come from below, so that
+    they pass the others' tracks, and of tier 0, below them, if they all
+    come from above; twins' whose tracks overlap (in `intervals`, before
+    they are made alike) are of tier 0 if both's straps all come from
+    below, and of tier 2 if they all come from above, so that their straps
+    end short of the others' tracks."""
     tiers: dict[Seg, int] = {}
     for s in intervals:
         net = s[0]

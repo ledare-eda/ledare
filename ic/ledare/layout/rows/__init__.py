@@ -59,9 +59,9 @@ other, both spanning what either joins, and whose tracks are too, each
 reaching as far as the other's image, and in a channel where only one has
 terminals, the other has a track from its column. Where twins' tracks
 would overlap, and for other lost nets, whose columns go where their
-terminals are, each track is its own mirror image instead, kept to one
-side of the tracks of nets with images where its straps all come from
-one row.
+terminals are, each track is its own mirror image instead, and where its
+straps (both twins') all come from one row, kept to one side of the
+tracks of nets with images, as far as the straps allow (see `channels`).
 
 `draw` lays a picture out in stages, each in a module of this package,
 which pass plain data on to the next:
