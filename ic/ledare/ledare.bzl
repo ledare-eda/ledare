@@ -102,12 +102,15 @@ def ledare_block(
 
     Args:
       name: Name of the block.
-      srcs: The block's Python files: generator, bench and spec.
+      srcs: The block's own Python files: its spec, and its generator, bench
+        and layout generator unless another block's library in `deps`
+        provides them. Each file is in one block's `srcs`.
       generator: The schematic generator, as "module:function", where module
         is a file in this package without ".py", e.g. "inverter:inverter".
       spec: The spec class, as "module:Class", e.g. "inverter_spec:InverterSpec".
       layout: The layout generator, as "module:function", or None. Its file
-        must be in `srcs`.
+        is in this package, in `srcs` or in another block's library in
+        `deps`.
       known_postlayout_failures: Dict from PDK name to why the block is known
         to fail its spec post-layout on that PDK. Its `name_<pdk>_postlayout`
         test is tagged "manual", so that `bazel test //...` skips it until the
