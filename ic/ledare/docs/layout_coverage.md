@@ -25,7 +25,7 @@ stress-test findings that point at it.
   declaration or the layout API, for the cases a block meets.
 * **partly**: Ledare expresses some of it; the gap kinds after it are for
   the rest.
-* **plan**: only the rows plan (below) will express it.
+* **plan**: only a rows plan (below) expresses it, not a picture.
 * **no**: Ledare can't express it; the gap kinds say what it would take.
 
 Raw shapes (`add`) can draw any rectangle, so they would make every
@@ -40,7 +40,7 @@ already does it doesn't matter.
 **Gap kinds:**
 
 * *plan option*: a choice that the plan format could offer, as
-  `Crossing.style` will.
+  `Crossing.style` is to offer two tracks (rows_scaffolding.md's step 2).
 * *intent*: a declaration of what matters (which nets are critical,
   sensitive or carry current, which devices must match and how well), as
   `symmetric=` and `matched=` declare mirror images.
@@ -49,13 +49,14 @@ already does it doesn't matter.
 * *out of scope*: something that a block's layout doesn't do; the row says
   what does (the hierarchy, the passives, raw shapes, the chip).
 
-**The plan** is the format proposed in !28
-(`ic/ledare/docs/rows_scaffolding.md` on branch
-`t3code/rows-scaffolding-proposal`): the rows engine's decisions as data,
-`RowsPlan`, which a block's layout generator can edit before the rows are
-drawn. Its types are in `ic/ledare/layout/rows/plan.py` (!37), and blocks
-can use plans from the proposal's step 1c. A plan field named below is
-what will be possible, not what is.
+**The plan** is the format designed in !28
+([rows_scaffolding.md](rows_scaffolding.md)): the rows engine's decisions
+as data, `RowsPlan`, which a block's layout generator can edit before the
+rows are drawn, or write in full. Its types are in
+`ic/ledare/layout/rows/plan.py` (!37), and blocks draw plans from step 1c
+(!44; see "Plans" in [layout.md](layout.md#plans)). A plan field named
+below is one that a block can state, but for `Style.TWO_TRACKS` and
+`Pins.BOTH`, which the design's steps 2 and 3 are to add.
 
 **Checks:**
 
@@ -172,7 +173,7 @@ Files are under `ic/ledare/layout/` unless the path says otherwise.
 |---|---|---|---|---|---|
 | Pin placement for a parent | Pins where the parent joins them, on the edge facing it and in a consistent order, so that the parent's wiring is short and doesn't cross the block | Rows: every port's pin is an `m3` column over the whole height of the cell, at the x the routing chose; a port that crosses its image has one, on the side its name decides. A parent's `connect` joins a pin at any height. Raw shapes put pins anywhere (`pin`, `column` in `layout.py`). Plan (!28): `Crossing.rising` picks the side of a crossing port's pin, and `Pins.BOTH` (its MR 3) gives it two | partly: intent, plan option | post (a pin's capacitance is the block's); the parent's own post for its wiring | !33/2, !34/5, !34/8, !36/3, !36/11, !38/2, !38/5 |
 | Aspect ratio | A cell of the shape its parent's floorplan needs, without empty area | Picture: the number of rows, and a device's places spread over rows; finger counts in the schematic set the rows' widths. Each row spans the cell, the widest sets its width, and every port and every net in more than one place adds an `m3` column (`rows/stacking.py`, `rows/routing.py`) | partly: picture | none (no spec limits area; a sweep reports each variant's size) | !33/9, !34/11, !36/11, !38/6, !38/8 |
-| Floorplan of several groups | Groups beside each other as well as above (a bias beside a pair, two stages each with its own axis), each where its nets want it | One picture per cell, a single stack of rows about one axis (`Layout.rows`). Groups side by side need a block each (hierarchy, below). `Layout.rows` returns `DrawnRows` (!41), with the rows' columns' x and tracks' y, so that a block can draw resistors or capacitors around its rows | partly: picture, out of scope (the hierarchy) | post | !33/9, !36/1, !36/3, !38/8 |
+| Floorplan of several groups | Groups beside each other as well as above (a bias beside a pair, two stages each with its own axis), each where its nets want it | One picture or plan per cell, a single stack of rows about one axis (`Layout.rows`). Groups side by side need a block each (hierarchy, below). `Layout.rows` returns `DrawnRows` (!41), with the rows' columns' x and tracks' y, so that a block can draw resistors or capacitors around its rows | partly: picture, out of scope (the hierarchy) | post | !33/9, !36/1, !36/3, !38/8 |
 | Decoupling of supplies and bias nets | Capacitance from a block's supply to its ground, or from a bias net to the rail it is referred to, beside the circuits that draw current from them, often in area that the layout leaves empty | Schematic devices only, which no block has: a MIM capacitor, drawn with `capacitor` and placed by the generator outside the rows, or a transistor with its gate on one net and its source, drain and body on the other, which a picture places as any other (the PDKs' own MOS capacitors aren't in the descriptors, below). A MIM capacitor can't go in a picture, so not into the area beside a short row (about half of the fast OTA is empty, !38/8) | partly: picture | post for a bias net, where the spec measures it; none for the supplies (the benches' supplies are ideal sources, `parts.vsource`) | |
 | Hierarchy | A block built of blocks, each drawn once however often it is used, checked cell by cell | `instance`, `side_by_side`, `move`, `place`, `orient` and `connect` (`layout.py`): a cell per module, LVS per cell, flat extraction. `connect` joins pins with a horizontal `m4` wire only, so a block whose pins are `connect`'s wires can't be joined by `connect` one level up; a cell drawn elsewhere (`ExternalGds`) can't be placed yet | yes | DRC, LVS (per cell); post (flat) | |
 | Arrays of cells and abutment | Many copies of a cell in a grid on one pitch, sharing rails and wells where they abut | `move` and `place` put instances anywhere, `side_by_side` in a line at the rules' space. Cells that abut and share their wells were rejected (decisions.md: their rows would have to be drawn to fit), and placement helpers for arrays are deferred | partly: library | DRC, LVS | |
@@ -297,8 +298,8 @@ The gaps that the 41 findings hit most often, and what each cost there:
   current, went round through columns near the cell's edges, 13.0 Ω from
   the tail to the latch (0.8 Ω in the picture used, where they share
   diffusion); the StrongARM's tail, split over two channels, cost 4 ps and
-  1.26 µm, 10 % of the cell's width. The plan's `Transistors.sd` will let
-  a block state it, which is why the table has it as plan; for the engine
+  1.26 µm, 10 % of the cell's width. A plan's `Transistors.sd` lets a
+  block state it, which is why the table has it as plan; for the engine
   to choose it alone, it would have to be told which net's path matters
   (intent, as !33/5 and !38/9 class it).
 * **Dummies only as schematic devices** (5: !33/8, !34/2, !34/11, !36/8,
@@ -325,8 +326,8 @@ The gaps that the 41 findings hit most often, and what each cost there:
   the low-offset OTA's plain pair passes its spec, its Monte Carlo and sym
   as well as its quads do, in 918 against 1033 µm² (intent).
 
-Of these, the plan as proposed states the rows' orientation, and of the
-pins only which side a crossing port's is on and (in its MR 3) a second
-one. The crossing's channel, the pins' extent, aggressors, dummies, rows
-side by side, widths and matching need plan options beyond it, intent or
-library work.
+Of these, a plan states the rows' orientation, and of the pins only
+which side a crossing port's is on and (from the design's step 3) a
+second one. The crossing's channel, the pins' extent, aggressors, dummies,
+rows side by side, widths and matching need plan options beyond it,
+intent or library work.

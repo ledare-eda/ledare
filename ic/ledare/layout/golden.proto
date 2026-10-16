@@ -93,8 +93,8 @@ message Drawing {
   repeated DeviceDrawn devices = 2;
   // The top cell's bounding box, or the rows', in nm.
   Rect bbox = 3;
-  // The rows' plan, as `describe()` gives it; empty without rows. It is
-  // hashed apart from the rest (Drawn.description_sha256). It prints
+  // The rows' description, as `describe()` gives it; empty without rows.
+  // It is hashed apart from the rest (Drawn.description_sha256). It prints
   // columns' positions in um with Python's "%g".
   string description = 4;
 }

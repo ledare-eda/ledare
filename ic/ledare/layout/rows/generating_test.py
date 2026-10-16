@@ -1,7 +1,8 @@
 """Tests the rows engine's generator (`generating`): the plans it makes of
-the tests' pictures, their sources, the ways of turning the rows it lists
-and tries, the twins it pairs, the order of a channel's tracks in bands,
-and that a plan it makes draws the same once stored and read back."""
+the tests' pictures, their sources, that they validate, the ways of
+turning the rows it lists and tries, the twins it pairs, the order of a
+channel's tracks in bands, and that a plan it makes draws the same once
+stored and read back."""
 
 from __future__ import annotations
 
@@ -9,7 +10,14 @@ import random
 import unittest
 
 from ic.ledare.circuit import circuit_pb2
-from ic.ledare.layout.rows import RowsError, drawing, generating, planning, testing
+from ic.ledare.layout.rows import (
+    RowsError,
+    drawing,
+    generating,
+    planning,
+    testing,
+    validate,
+)
 from ic.ledare.layout.rows.dimensions import dimensions
 from ic.ledare.layout.rows.plan import (
     Crossing,
@@ -174,6 +182,33 @@ class PlansTest(unittest.TestCase):
                     self.assertEqual([r.source for r in plan.rows], lines)
                     others = [plan, *plan.twins, *plan.crossings, *plan.channels]
                     self.assertEqual({s.source for s in others}, {None})
+
+
+class ValidTest(unittest.TestCase):
+    def test_the_generators_plans_validate(self) -> None:
+        """Of the tests' pictures and random ones, with a tap row below them
+        and above them or not, on each PDK: a plan that the generator makes
+        is valid, so that a picture's errors are its own, and a generated
+        plan, edited, fails validation only for its edits."""
+        planned = 0
+        for name in testing.PDKS:
+            tech = testing.tech(name)
+            drawables = list(testing.pictures(tech.pdk).values())
+            rng = random.Random(f"valid {name}")
+            for trial in range(200):
+                picture, transistors, ports = testing.random_picture(
+                    rng, 6, tap_above=trial % 2 == 1
+                )
+                drawables.append((picture, testing.nmos(tech.pdk, *transistors), ports))
+            for k, (picture, devices, ports) in enumerate(drawables):
+                with self.subTest(name, picture=k):
+                    try:
+                        plan = generating.generate(tech, picture, devices, ports)
+                    except RowsError:
+                        continue
+                    self.assertEqual(validate(tech, plan, devices, ports), [])
+                    planned += 1
+        self.assertGreater(planned, 300)
 
 
 class StoredTest(unittest.TestCase):

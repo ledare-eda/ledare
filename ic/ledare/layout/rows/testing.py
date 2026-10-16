@@ -31,7 +31,7 @@ from ic.ledare.layout.rows import (
 from ic.ledare.layout.rows.dimensions import dimensions
 from ic.ledare.layout.rows.drawing import DrawnRows
 from ic.ledare.layout.rows.picture import parse
-from ic.ledare.layout.rows.plan import Row, RowsError, RowsPlan
+from ic.ledare.layout.rows.plan import Crossing, Row, RowsError, RowsPlan
 from ic.ledare.layout.rows.routing import Routes
 from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import pdk as pdk_lib
@@ -443,7 +443,8 @@ class Picture:
     """A picture's rows, planned and drawn upright as the generator plans
     and draws them, but without its checks of the taps and the ports, to
     plan one way of turning them or another, with the generator's other
-    choices, and route as `draw` routes the plan."""
+    choices, and route the plan by the library's steps (`routing.resolve`),
+    without validating it."""
 
     def __init__(
         self,
@@ -483,13 +484,26 @@ class Picture:
         # places first.
         self.ways = list(self.draft.ways)
 
-    def plan(self, ups: Sequence[bool]) -> RowsPlan:
-        """The generator's plan of the rows turned as `ups` says."""
-        return generating.plan_way(self.tech, self.draft, ups, self.ports)
+    def plan(
+        self,
+        ups: Sequence[bool],
+        *,
+        twins: Mapping[str, str] | None = None,
+        crossings: Sequence[Crossing] | None = None,
+    ) -> RowsPlan:
+        """The generator's plan of the rows turned as `ups` says; with
+        `twins` (each twin's twin, both ways) and `crossings` as given, if
+        they are, and the generator's columns and tracks for them."""
+        return generating.plan_way(
+            self.tech, self.draft, ups, self.ports, twins=twins, crossings=crossings
+        )
 
     def resolved(self, plan: RowsPlan) -> tuple[list[planning.Row], Routes]:
         """`plan`'s rows, planned (bottom up, turned as it turns them), and
-        their routing, as `draw` plans and routes them."""
+        their routing (`routing.resolve`), without validating the plan.
+        `draw` runs the same steps with validation's checks between them
+        (`validating.checked`, then `routing.routed`), which plans_test
+        checks give what `routing.place` gives."""
         rows = planning.plan(plan.rows, self.devices, self.image, self.device_image)
         built = building.facing(rows, self.upright)
         routes = routing.resolve(
@@ -503,6 +517,23 @@ class Picture:
             dimensions(self.tech),
         )
         return rows, routes
+
+    def placed(self, plan: RowsPlan) -> routing.Placed:
+        """`plan`'s routing as far as placing its columns and taking its
+        tracks' extents (`routing.place`), which validation gives `draw`
+        too: what a plan's channels must list, whatever they list."""
+        rows = planning.plan(plan.rows, self.devices, self.image, self.device_image)
+        built = building.facing(rows, self.upright)
+        return routing.place(
+            self.tech,
+            rows,
+            built,
+            plan,
+            self.image,
+            self.ports,
+            self.lost,
+            dimensions(self.tech),
+        )
 
     def routed(self, ups: Sequence[bool]) -> Routes:
         """The rows turned as `ups` says, planned by the generator and

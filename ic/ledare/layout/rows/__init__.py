@@ -69,8 +69,11 @@ decisions that the layout depends on beyond the library's rules (which way
 each row is turned, the twins, the crossings, the order in which columns
 are placed, and each channel's track order), as data. The generator
 (`generating.generate`) makes a plan from a picture, by the heuristics
-above; the library (`drawing.draw`) draws a plan, by its rules, the same
-whoever made it. `Layout.rows` draws a picture as `draw(generate(...))`.
+above; the library (`drawing.draw`) draws any plan that validates
+(`validating.validate`), by its rules, the same whoever made it: the
+generator, a block that edits a generated plan or writes its own, or
+later a solver. `Layout.rows` draws a picture as `draw(generate(...))`,
+and a plan as `draw(plan)`; `Layout.plan_rows` gives a picture's plan.
 
 The generator runs the library's steps on the picture's rows, so that it
 raises a picture's errors itself and decides from the geometry that will
@@ -89,8 +92,11 @@ be drawn:
    channel's track order (`generating.order_tracks`), which fails if a
    channel's straps can't be ordered (`validating.check_straps`).
 
-`draw` lays a plan out in stages, each in a module of this package, which
-pass plain data on to the next:
+`draw` validates a plan (`validating`: the rows, then the twins and
+crossings, then the columns, then the channels, each stage checked before
+the next runs) and lays it out in stages, each in a module of this
+package, which pass plain data on to the next; validation runs the first
+four as far as placing the columns, and `draw` continues from there:
 
 1. `mirroring`: from the plan's rows and the schematic's devices,
    `mirror_map` maps each mirrored device and each net to its image, if it
@@ -107,7 +113,8 @@ pass plain data on to the next:
    each terminal's strap goes, the nets it splits at the axis, the
    columns' x, placed in the plan's order, and each channel's tracks on
    indices, packed in the plan's order (`channels`), with the plan's
-   crossings above the rows (`crossing`): the `Routes`.
+   crossings above the rows (`crossing`): the `Routes`. It is `place`,
+   whose steps validation runs, then `routed`, which `draw` runs.
 5. `stacking`: `stack` gives each turned row its y, as near the row below
    as the channel between them and the rules between their shapes allow;
    once the rows are placed, `implants_and_wells` draws their implants
@@ -115,24 +122,23 @@ pass plain data on to the next:
 6. `wiring`: once the rows and the channels' tracks have their y, `wires`
    draws the routes: straps, tracks, crossings and columns.
 
-`drawing` runs the stages, checks the taps and ports (`validating`)
-before routing and the taps' distances (`taps`) once the rows are placed,
-puts the ports' pins on their columns, describes the rows as drawn, and
-gives it all as `DrawnRows`. `dimensions` has the routing's dimensions
-(`Dimensions`), from the PDK's rules, which most stages use. No module of
-the library imports one of a later stage (`channels` and `crossing` are
-`routing`'s; `dimensions` and `taps` belong to no stage), and none
-imports the generator's (`picture`, `generating`); `validating` uses the
-library's.
+`drawing` runs the stages, validates the plan (`validating`) before
+anything is drawn and checks the taps' distances (`taps`) once the rows
+are placed, puts the ports' pins on their columns, describes the rows as
+drawn, and gives it all as `DrawnRows`. `dimensions` has the routing's
+dimensions (`Dimensions`), from the PDK's rules, which most stages use.
+No module of the library imports one of a later stage (`channels` and
+`crossing` are `routing`'s; `dimensions` and `taps` belong to no stage),
+and none imports the generator's (`picture`, `generating`); `validating`
+uses the library's stages up to routing, and `drawing` uses it.
 
 The module `plan` is the format of a plan (plan.proto, and its Python
 types). It has the package's errors, `RowsError` among them, so that the
 format imports no other module of the package, not even `picture`, the
 generator's input; every module may import it. The description that
 `drawing` makes for people (`DrawnRows.description`, which
-`Layout.describe()` shows, and which the docs outside this package call
-the rows' plan) isn't a plan: it lists the rows as drawn, each channel's
-tracks index by index from the top.
+`Layout.describe()` shows) isn't a plan: it lists the rows as drawn, each
+channel's tracks index by index from the top.
 
 Throughout, lengths are integer nm, on the PDK's grid, and the axis of a
 symmetric layout is x = 0. The stages number rows from the bottom up, the
@@ -149,11 +155,14 @@ from ic.ledare.layout.rows.drawing import DrawnRows, draw
 from ic.ledare.layout.rows.generating import generate, picture_rows
 from ic.ledare.layout.rows.mirroring import images
 from ic.ledare.layout.rows.picture import Line, parse
-from ic.ledare.layout.rows.plan import Row, RowsError, RowsPlan
+from ic.ledare.layout.rows.plan import PlanError, Problem, Row, RowsError, RowsPlan
+from ic.ledare.layout.rows.validating import validate
 
 __all__ = [
     "DrawnRows",
     "Line",
+    "PlanError",
+    "Problem",
     "Row",
     "RowsError",
     "RowsPlan",
@@ -162,4 +171,5 @@ __all__ = [
     "images",
     "parse",
     "picture_rows",
+    "validate",
 ]

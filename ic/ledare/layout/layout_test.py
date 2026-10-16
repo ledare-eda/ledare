@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 import re
 import unittest
 
@@ -13,9 +14,15 @@ from ic.ledare.layout.layout import (
     LayoutError,
     LayoutGenerator,
     Pin,
+    PlanError,
     Rect,
+    RowsPlan,
     Shape,
+    Taps,
+    Transistors,
     layout,
+    segs,
+    tracks,
 )
 from ic.ledare.parameters_pb2 import NoParameters
 from ic.ledare.pdk import pdk as pdk_lib
@@ -165,6 +172,180 @@ class RowsTest(unittest.TestCase):
             LayoutError, f"{block.name}: M9 is not a MOSFET of the schematic"
         ):
             Layout(block, pdk).rows("MN M9\ntap vss")
+
+
+def _generated(layout: Layout, picture: str) -> RowsPlan:
+    """The rows engine's plan of `picture` for `layout`'s schematic, made
+    without the check of the picture's pairs that `plan_rows` makes."""
+    devices = layout._mosfets()
+    rows = rows_lib.picture_rows(rows_lib.parse(picture))
+    ports = layout._rows_ports(rows, devices)
+    return rows_lib.generate(layout.tech, picture, devices, ports)
+
+
+class PlansTest(unittest.TestCase):
+    """Rows drawn from a plan: one that `plan_rows` makes of a picture, which
+    a block may edit, or one that a block writes."""
+
+    def test_a_pictures_plan_draws_what_the_picture_draws(self) -> None:
+        """The inverter's, and a differential pair's, on each PDK: the same
+        finished cell, and the plan is what was drawn."""
+        for name in ("gf180mcuD", "sky130A"):
+            pdk = pdk_lib.load(name)
+            for block, picture in (
+                (inverter(units.um(1), pdk), _INVERTER),
+                (
+                    _differential(pdk, load=False, pairs=True),
+                    "M1 | M2\nM0 | M0\ntap vss",
+                ),
+            ):
+                with self.subTest(name, picture=picture):
+                    by_picture = Layout(block, pdk)
+                    by_picture.rows(picture)
+                    by_plan = Layout(block, pdk)
+                    plan = by_plan.plan_rows(picture)
+                    self.assertEqual(by_plan.describe(), "")
+                    drawn = by_plan.rows(plan)
+                    self.assertIs(drawn.plan, plan)
+                    self.assertEqual(by_plan.describe(), by_picture.describe())
+                    self.assertEqual(
+                        by_plan.finish().proto(), by_picture.finish().proto()
+                    )
+
+    def test_a_plan_written_by_hand_draws_what_its_picture_draws(self) -> None:
+        """The inverter's, as layout.md writes it, with the names that
+        block code imports from the layout module."""
+        plan = RowsPlan(
+            rows=(
+                Taps("vdd"),
+                Transistors(("MP",), sd="up"),
+                Transistors(("MN",), sd="down"),
+                Taps("vss"),
+            ),
+            twins=(),
+            crossings=(),
+            columns=segs("a vdd vss y"),
+            channels=(
+                tracks(),  # above vdd's taps
+                tracks("y"),  # MP's drain
+                tracks("a"),  # the gates
+                tracks("y"),  # MN's drain
+                tracks(),  # below vss's taps
+            ),
+        )
+        for name in ("gf180mcuD", "sky130A"):
+            with self.subTest(name):
+                pdk = pdk_lib.load(name)
+                block = inverter(units.um(1), pdk)
+                by_picture = Layout(block, pdk)
+                by_picture.rows(_INVERTER)
+                by_plan = Layout(block, pdk)
+                by_plan.rows(plan)
+                self.assertEqual(by_plan.finish().proto(), by_picture.finish().proto())
+
+    def test_plan_rows_checks_the_pictures_pairs_first(self) -> None:
+        pdk = pdk_lib.load("sky130A")
+        layout = Layout(_differential(pdk, load=False, pairs=True), pdk)
+        with self.assertRaisesRegex(
+            LayoutError,
+            "line 1: M1 is mirrored to M0, but the schematic pairs it with M2",
+        ):
+            layout.plan_rows("M1 | M0\nM2\ntap vss")
+
+    def test_a_plans_pairs_are_checked_in_a_plans_words(self) -> None:
+        """After its row's source, its statement; and "the plan mirrors".
+        The plan is drawn, and so validated, first, but nothing is added to
+        the cell."""
+        pdk = pdk_lib.load("sky130A")
+        block = _differential(pdk, load=False, pairs=True)
+        layout = Layout(block, pdk)
+        plan = _generated(layout, "M1 | M0\nM2\ntap vss")
+        row = dataclasses.replace(plan.rows[0], source="differential_layout.py:12")
+        plan = dataclasses.replace(plan, rows=(row, *plan.rows[1:]))
+        message = (
+            f"{block.name}: differential_layout.py:12: {row!r}: M1 is mirrored to "
+            f"M0, but the schematic pairs it with M2; line 2: {plan.rows[1]!r}: the "
+            "schematic pairs M2 with M1, but M2 is in no row with an axis"
+        )
+        with self.assertRaises(LayoutError) as raised:
+            layout.rows(plan)
+        self.assertEqual(str(raised.exception), message)
+        self.assertEqual(layout.describe(), "")
+        self.assertEqual(list(layout.cell.flat()), [])
+        layout.rows(layout.plan_rows("M1 | M2\nM0 | M0\ntap vss"))
+        undeclared = Layout(_differential(pdk, load=False, pairs=False), pdk)
+        picture = "M1 | M2\nM0 | M0\ntap vss"
+        with self.assertRaisesRegex(
+            LayoutError,
+            r": the plan mirrors \(M1, M2\), which is a symmetry of the circuit: "
+            "declare them as symmetric pairs in the schematic, so that their "
+            "parasitics are checked to match$",
+        ):
+            undeclared.rows(_generated(undeclared, picture))
+
+    def test_a_plans_halves_of_different_lengths_fail_validation(self) -> None:
+        """A mirrored row of one transistor on the left and two on the right
+        is validation's problem, which names the row's statement, rather
+        than the pair check's, which would name the picture's `|`."""
+        pdk = pdk_lib.load("sky130A")
+        layout = Layout(_differential(pdk, load=False, pairs=True), pdk)
+        plan = layout.plan_rows("M1 | M2\nM0 | M0\ntap vss")
+        row = Transistors(("M1",), ("M2", "M0"), sd="up", source=None)
+        plan = dataclasses.replace(plan, rows=(row, *plan.rows[1:]))
+        with self.assertRaises(LayoutError) as raised:
+            layout.rows(plan)
+        self.assertIsInstance(raised.exception.__cause__, PlanError)
+        self.assertTrue(
+            str(raised.exception).startswith(
+                f"{layout.schematic.name}: {row!r}: the row names 1 transistor left "
+                "of the axis and 2 right of it; a mirrored row names as many on "
+                "each side"
+            ),
+            str(raised.exception),
+        )
+
+    def test_an_edit_that_names_what_the_plan_lacks_fails_at_once(self) -> None:
+        """With a PlanError from the edit, naming its line here."""
+        pdk = pdk_lib.load("sky130A")
+        plan = Layout(inverter(units.um(1), pdk), pdk).plan_rows(_INVERTER)
+        with self.assertRaisesRegex(
+            PlanError,
+            r'^layout_test\.py:\d+: crossings_from_bottom\("out"\): out crosses '
+            "nothing; the plan has no crossings$",
+        ):
+            plan.crossings_from_bottom("out")
+
+    def test_block_code_names_the_plans_vocabulary_from_the_layout_module(
+        self,
+    ) -> None:
+        """Block code may import only the layout module of the layout
+        packages, which re-exports what a block writes or reads of a plan."""
+        from ic.ledare.layout import layout as layout_module
+        from ic.ledare.layout.rows import plan as plan_module
+
+        for name in (
+            "Channel",
+            "Crossing",
+            "Part",
+            "Pins",
+            "PlanError",
+            "Row",
+            "RowsPlan",
+            "Sd",
+            "Seg",
+            "Style",
+            "Taps",
+            "Transistors",
+            "Twins",
+            "pins_from_proto",
+            "segs",
+            "style_from_proto",
+            "tracks",
+        ):
+            with self.subTest(name):
+                self.assertIn(name, layout_module.__all__)
+                self.assertIs(getattr(layout_module, name), getattr(plan_module, name))
+        self.assertIs(layout_module.DrawnRows, rows_lib.DrawnRows)
 
 
 def _resistor_loaded(pdk: pdk_lib.Pdk, mirrored_bias: bool) -> Block:
@@ -449,13 +630,19 @@ class FinishTest(unittest.TestCase):
         self.assertTrue(text.startswith(f"{self.layout.schematic.name}:\n  "), text)
         self.assertTrue(text.endswith(f"\n\nRows:\n{self.layout.describe()}"), text)
 
-    def test_one_picture(self) -> None:
+    def test_one_set_of_rows(self) -> None:
+        """From a picture or a plan, once: a plan that `plan_rows` makes
+        draws nothing."""
+        plan = self.layout.plan_rows("tap vdd\nMP")
         self.layout.rows("MN\ntap vss")
-        with self.assertRaisesRegex(
-            LayoutError,
-            f"^{self.layout.schematic.name}: rows draws one picture per cell",
-        ):
-            self.layout.rows("tap vdd\nMP")
+        for again in ("tap vdd\nMP", plan):
+            with self.subTest(again=again):
+                with self.assertRaisesRegex(
+                    LayoutError,
+                    f"^{self.layout.schematic.name}: rows draws one set of rows per "
+                    "cell, at the origin; put every row in one picture or plan$",
+                ):
+                    self.layout.rows(again)
 
     def test_short(self) -> None:
         self.layout.rows(_INVERTER)
