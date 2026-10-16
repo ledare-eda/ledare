@@ -222,21 +222,34 @@ def first_way(
 
 
 def plan_way(
-    tech: Tech, drafted: Draft, ups: Sequence[bool], ports: Sequence[str]
+    tech: Tech,
+    drafted: Draft,
+    ups: Sequence[bool],
+    ports: Sequence[str],
+    *,
+    twins: Mapping[str, str] | None = None,
+    crossings: Sequence[Crossing] | None = None,
 ) -> RowsPlan:
     """The plan of the rows turned as `ups` says (sources and drains up or
-    down, bottom up), with the generator's other choices. Raises a
-    RowsError if a channel's tracks can't be ordered, or a column has no
-    room."""
+    down, bottom up), with the generator's other choices: its twins and
+    crossings, unless `twins` (each twin's twin, both ways) or `crossings`
+    are given, and the columns' order and each channel's tracks for them.
+    Raises a RowsError if a channel's tracks can't be ordered, or a column
+    has no room. (The tests give other twins and crossings, to draw plans
+    that the generator doesn't make.)"""
     routing = drafted.routing
-    image, lost, twins = drafted.image, drafted.lost, drafted.twins
+    image, lost = drafted.image, drafted.lost
+    twins = drafted.twins if twins is None else dict(twins)
     planned = _turned(drafted.planned, ups)
     built = facing(planned, drafted.upright)
     rails = {i: row.net for i, row in enumerate(planned) if isinstance(row, TapRow)}
     segmented = segments(planned, built, image, rails)
     mates = mirroring.mates(segmented.every(), {**image, **twins})
     centred = centred_segments(segmented, mates, lost)
-    crossings = _crossings(segmented.twisted, image)
+    if crossings is None:
+        crossings = _crossings(segmented.twisted, image)
+    else:
+        crossings = tuple(crossings)
     full = pins(segmented.places, ports, segmented.twisted, crossings)
     order = _columns(segmented, ports, full, mates, twins)
     columns = place_columns(

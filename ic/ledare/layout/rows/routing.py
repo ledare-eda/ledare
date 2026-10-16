@@ -5,6 +5,14 @@ plan's order, and each channel's tracks, packed in the plan's order
 (`channels`), with the plan's crossings above the rows (`crossing`): the
 `Routes`. The generator runs the same steps (`segments`, `place_columns`,
 `channel_extents`) to make its choices from the geometry that is drawn.
+`resolve` is `place`, as far as the columns and the tracks' extents
+(`Placed`), then `routed`, which packs the tracks and places the
+crossings. `draw` doesn't call `resolve`: validation runs `place`'s steps
+itself, checking the plan between them (`validating.checked`), the last
+of them `place_segments`, which `place` ends with too, and `draw`
+continues with `routed`. The tests' routing (`testing.Picture`) calls
+`resolve`, and plans_test checks that validation's steps give what
+`place` gives.
 
 Nothing here has a y yet: tracks are indices in their channels, which
 `drawing` places between the rows once `stacking` has placed those. A
@@ -153,6 +161,22 @@ class Extents:
     tracks: dict[Seg, tuple[int, int]]
 
 
+@dataclass(frozen=True)
+class Placed:
+    """The routing of rows turned as a plan turns them, as far as placing
+    their columns: their segments, each twin's twin (both ways), each
+    segment's mirror image or twin (`mates`), the segments whose columns
+    are pins (`full`), the columns' x, and each channel's tracks' extents
+    (by channel, numbered from the bottom), which `routed` packs."""
+
+    segmented: Segments
+    twins: dict[str, str]
+    mates: dict[Seg, Seg]
+    full: frozenset[Seg]
+    columns: dict[Seg, list[int]]
+    extents: dict[int, Extents]
+
+
 def resolve(
     tech: Tech,
     rows: Sequence[Row],
@@ -166,13 +190,51 @@ def resolve(
     """The routing of `rows` (bottom up, turned as `plan` turns them and
     drawn so, `built`) as `plan` orders it: its twins, crossings, columns
     and channels' tracks. Raises a RowsError if there is no room for a
-    column."""
+    column. The plan must be valid (see `validating`)."""
+    found = place(tech, rows, built, plan, image, ports, lost, routing)
+    return routed(plan, built, found, routing)
+
+
+def place(
+    tech: Tech,
+    rows: Sequence[Row],
+    built: Sequence[mos.Row],
+    plan: RowsPlan,
+    image: Mapping[str, str],
+    ports: Sequence[str],
+    lost: Collection[str],
+    routing: Dimensions,
+) -> Placed:
+    """The routing of `rows` as far as placing their columns in `plan`'s
+    order and taking their channels' tracks' extents (see `Placed`): their
+    segments, each segment's mirror image or twin, then `place_segments`.
+    The plan must be valid as far as its columns; validation runs these
+    steps itself, checking the plan between them (`validating`)."""
     rails = {i: row.net for i, row in enumerate(rows) if isinstance(row, TapRow)}
     segmented = segments(rows, built, image, rails)
     twins = twin_map(plan.twins)
     mates = mirroring.mates(segmented.every(), {**image, **twins})
-    centred = centred_segments(segmented, mates, lost)
+    return place_segments(tech, segmented, plan, ports, lost, twins, mates, routing)
+
+
+def place_segments(
+    tech: Tech,
+    segmented: Segments,
+    plan: RowsPlan,
+    ports: Sequence[str],
+    lost: Collection[str],
+    twins: dict[str, str],
+    mates: dict[Seg, Seg],
+    routing: Dimensions,
+) -> Placed:
+    """The routing of the rows' segments (`segmented`), with each twin's
+    twin (`twins`) and each segment's mirror image or twin (`mates`), as
+    far as `Placed`: the segments whose columns are pins, the columns
+    placed in `plan`'s order, and each channel's tracks' extents. The last
+    of `place`'s steps, which validation runs once it has checked the
+    plan's columns, so that `draw` places them as `place` does."""
     full = pins(segmented.places, ports, segmented.twisted, plan.crossings)
+    centred = centred_segments(segmented, mates, lost)
     columns = place_columns(
         tech,
         segmented,
@@ -184,19 +246,30 @@ def resolve(
         centred,
         routing,
     )
+    extents = {
+        c: channel_extents(tech, c, segmented, columns, mates, lost, twins, routing)
+        for c in range(segmented.count + 1)
+    }
+    return Placed(segmented, twins, mates, full, columns, extents)
+
+
+def routed(
+    plan: RowsPlan, built: Sequence[mos.Row], placed: Placed, routing: Dimensions
+) -> Routes:
+    """The routing of rows as far as `placed`, finished: each channel's
+    tracks packed in the plan's order, and the plan's crossings above the
+    rows."""
+    segmented = placed.segmented
     channels: dict[int, PackedChannel] = {}
-    count = len(rows)
+    count = segmented.count
     for c in range(count + 1):
-        extents = channel_extents(
-            tech, c, segmented, columns, mates, lost, twins, routing
-        )
         # The plan lists channels from the top.
         channels[c] = pack_tracks(
             plan.channels[count - c].bands,
-            extents.tracks,
+            placed.extents[c].tracks,
             segmented.lower[c],
             segmented.upper[c],
-            mates,
+            placed.mates,
             routing,
         )
     # The crossings of mirror images, above the channel's other tracks, so
@@ -205,7 +278,14 @@ def resolve(
     crossings = twists(above.count, plan.crossings)
     above.twists.extend(crossings)
     above.count += 4 * len(crossings)
-    return Routes(list(built), segmented.ends, segmented.split, columns, channels, full)
+    return Routes(
+        list(built),
+        segmented.ends,
+        segmented.split,
+        placed.columns,
+        channels,
+        placed.full,
+    )
 
 
 def twin_map(twins: Sequence[Twins]) -> dict[str, str]:

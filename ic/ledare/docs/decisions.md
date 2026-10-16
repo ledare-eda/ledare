@@ -1749,20 +1749,24 @@ each channel's tracks index by index, and stays as it is while the golden
 hashes pin it. Here and in the rows package, a plan is a `RowsPlan`, what
 `Layout.describe()` shows is the rows' description, and the rows that the
 stage `planning` gives (`planning.plan`) are planned rows, not a plan.
-layout.md, writing_a_block.md and CLAUDE.md still call the description
-the rows' plan, as it was the only plan there was; they are to be brought
-in line when step 1c makes plans usable by blocks, whose authors then meet
-both.
+layout.md, writing_a_block.md, layout.py and golden.proto called the
+description the rows' plan while it was the only plan there was, and call
+it the rows' description since step 1c made plans usable by blocks, whose
+authors meet both. The note on writing a layout in CLAUDE.md (a link to
+AGENTS.md) still calls it the plan: it is the coding agents' instructions,
+which are the user's to change, not those of the agents that wrote 1c,
+and the change, "plan" to "description", is left to the user.
 *Rejected:* `describe` as a listing for messages only (an emitter costs
 one test, and a plan written by hand can start from it); another name for
 the format, so that the description could keep "plan" (the proto's
 message is `RowsPlan`, and the design's three producers each make a
-plan); renaming the description in those docs now (until 1c, their
-readers meet only the description: `Layout.rows` returns `DrawnRows` from
-1b, and its `plan` is left out of those docs until 1c).
+plan); renaming the description in those docs before 1c (until then,
+their readers met only the description: `Layout.rows` returned
+`DrawnRows` from 1b, and its `plan` was left out of those docs).
 
 **Validation's problems are plain data, which `PlanError` renders.** The
-validator will return `Problem`s, a statement's path, what is wrong and
+validator (`validating.validate`, from step 1c) returns `Problem`s, a
+statement's path, what is wrong and
 what would be valid, plain data that a validator in another language could
 return too. `PlanError.invalid` renders each on a line, as "{source}:
 {statement}: {wrong}; {valid}", without the source if the statement has
@@ -1800,23 +1804,20 @@ and returns what it drew (`DrawnRows`, which layout.py re-exports): the
 bounding box it returned before, the columns' x, the tracks' y by the
 plan's channels, the plan and the description, so that a block can draw
 beside the rows from where they are rather than by reading pins back out of
-the cell. layout.md lists what a block reads of it to draw beside its rows,
-but not its `plan`, which layout.py's docstrings call what the rows were
-drawn from: until step 1c, a block can read a plan but neither name its
-type nor draw one, and layout.md, writing_a_block.md and CLAUDE.md call the
-description the rows' plan until 1c renames it there (see "`describe` lists
-a plan as the code that makes it" above). `DrawnRows` has its `plan` from
-1b all the same, so that the type that `Layout.rows` returns doesn't change
-in 1c, and so that the tests check what was drawn against the plan it was
-drawn from. The generator runs the library's steps on the picture's rows
+the cell. Until step 1c a block could read a plan but neither name its
+type nor draw one, and layout.md left out `DrawnRows.plan`; `DrawnRows`
+had its `plan` from 1b all the same, so that the type that `Layout.rows`
+returns didn't change in 1c, and so that the tests check what was drawn
+against the plan it was drawn from. The generator runs the library's steps on the picture's rows
 (`routing.segments`, `place_columns`, `channel_extents`), which carry their
 lines as sources (`picture_rows`), so it decides from the geometry that is
 drawn and raises a picture's errors itself, in their order and with their
-text: the checks that a plan's validation will make too are in
-`validating.py` (the bulks and taps, the ports, and whether a channel's
-straps can be ordered at all, which still names the channel by the engine's
-numbering from the bottom), and `draw` runs the first two before it routes,
-with a picture's text, until step 1c validates plans. Only the taps'
+text: those checks of a plan's rules are in `validating.py` (the bulks
+and taps, the ports, and whether a channel's straps can be ordered at all,
+which still names the channel by the engine's numbering from the bottom),
+and `draw` ran the first two before it routed, with a picture's text,
+until step 1c validated every plan there instead (see "A plan is
+validated before anything is drawn" below). Only the taps'
 distances, which need the rows stacked, are `draw`'s alone
 (`taps.check_distances`), and its error starts with the row's source, a
 picture's `line 4`, as before. The stages take plain data, so that one
@@ -1869,13 +1870,169 @@ would check draws what `draw` draws); the plan's own numbering, from the
 top, in the engine's channel messages (the golden tests pin them; a later
 change may turn them, with its golden files); `pack_tracks` refusing an
 order that the straps cross (the generator never makes one, and validation
-is to refuse it, naming the plan's statement); keeping `images` on the
+refuses it, naming the plan's statement); keeping `images` on the
 picture's lines for `Layout._check_pairs` beside one on a plan's rows (two
-maps of one thing: the check now takes the picture's rows, with their lines
-as sources, as a plan's check will take its rows); `draw` without the
+maps of one thing: the check takes the picture's rows, with their lines as
+sources, as a plan's check takes its rows from step 1c); `draw` without the
 checks of the taps and the ports until plans are validated (it would draw a
 plan without a tap or with a port off the rows, where the routing assumes
 neither).
+
+**Blocks draw plans: a picture's, edited, or their own.** From step 1c,
+`Layout.plan_rows(picture)` gives the generator's plan of a picture for
+the block's schematic and PDK, once it has checked the picture's mirrored
+pairs as `rows` does, and draws nothing; `Layout.rows` takes a picture or
+a plan, and draws one set of rows per cell. A plan's ports are those on
+its rows' transistors and taps, as a picture's are. Block code may import
+only `ic.ledare.layout.layout` of the layout packages, so it re-exports
+what a block needs to write or read a plan: `RowsPlan`, `Taps`,
+`Transistors`, `Twins`, `Crossing`, `Channel`, `Seg`, `segs`, `tracks`,
+`PlanError` (which an edit raises at once), `style_from_proto` and
+`pins_from_proto`, and also the choices' types (`Sd`, `Style`, `Pins`), a
+segment's side (`Part`) and `Row`, so that a block's helpers can name what
+they take and return. A plan's mirrored pairs are checked as a picture's
+are (`_check_pairs`, on its rows), but once it is drawn, as drawing
+validates it first, so that the check reads the images only of rows that
+validation has passed (as many devices on each side of the axis, each
+mirrored to one), and before anything is added to the cell, so that a plan
+refused leaves the cell as it was. Each of its problems starts with the
+row's source and statement where a picture's starts with its line, and
+says "the plan mirrors" where a picture's says "the picture mirrors". A
+plan whose pairs are wrong costs a drawing before that is found, and a row
+of it too far from its tap is reported before its pairs. layout.md's
+section on plans states the library's rules as the contract that every
+plan relies on, with an edited plan (the preamplifier's crossings the
+other way up) and one written in full (the inverter's).
+*Rejected:* checking a plan's pairs before validating it (`images` would
+have to refuse what validation refuses, with other words, in another
+order); blocks importing `ic.ledare.layout.rows` (they would reach the
+generator's and the library's stages, which aren't theirs to call); only
+the names that the design listed for blocks (a helper that returns a row
+or a choice couldn't name its type).
+
+**A plan is validated before anything is drawn, in four stages, the first
+with problems reported.** `draw` validates every plan
+(`validating.validate`) and draws it only if it is valid, so that a plan
+that a block edits or writes is drawn by the library's rules or refused
+with messages that name its statements. Validation has four stages: the
+rows (their number against the channels', each row's devices and turning,
+the fingers and mirror images, the taps and bulks, then the ports); the
+twins and crossings; the columns; and the channels (what each lists, its
+bands, and its order against the straps). Each stage's checks assume the
+rules of those before it: the twins and crossings need the nets' images
+and which nets are split, which need rows that can be planned and built;
+whether a segment needs a column needs its mirror image and twin; a
+channel's tracks need the columns placed. So a stage runs only if those
+before it found nothing, and the problems of the first stage that has any
+are reported, a line each. Within a stage, a few checks wait in the same
+way for others whose rules they assume, and the stage's other checks are
+reported together. In the rows, the taps and bulks are checked only once
+every row names devices, a mirrored row as many on each side, all core
+MOSFETs of the schematic, a row's of one polarity. Then the tap rows' nets
+are checked first; once those are right, the well taps' wells and each
+row's bulk net; once those are, the bodies' nets (a well's rows on one,
+the rows outside wells on the substrate's); once those agree, the taps'
+reach, which looks for a tap row of each body's net; and once the taps are
+as they must be, the ports, as a port that is only a bulk net without its
+tap row is the missing tap. In the channels, a channel's bands are checked
+only once it lists exactly its tracks, as a track that isn't listed is in
+no band, and its order against the straps only once its bands are right,
+as the order is of the units that the bands make; each channel is checked
+whatever the others' problems. Each message says what is wrong and what
+would be valid, in the plan's words (a statement as code, a channel by its
+index from the top and the rows beside it, the x of straps that meet), so
+that a block's author can fix it without the engine's code. The rules are
+the design's (rows_scaffolding.md), and three it didn't list: mirror
+images have as many fingers per place (`planning` refuses a picture
+otherwise); a row's `sd` and a crossing's `style` and `pins` are within
+their `Literal`s, which only code that ty doesn't check can break, and
+which `draw` would read as "down" and as no pins; and a channel lists no
+segment twice and no empty band. A twin that would have a track only from
+its column, where its twin has terminals, may be listed whether it gets
+one or not, as that depends on the sizes, and is skipped where it gets
+none. A valid plan draws: `draw` raises nothing for it but a row too far
+from its tap, which shows only once the rows are stacked. To check the
+later stages, validation runs the library's steps on the plan (planning
+and building the rows, finding the segments, placing the columns and
+taking the tracks' extents, as `routing.place` does), checking the plan
+between them, and `draw` continues from what it found
+(`validating.checked`, then `routing.routed`): it no longer calls
+`routing.resolve`, which only the tests' routing (`testing.Picture`)
+calls. Validation runs `place`'s first steps itself (the segments, then
+the twins and the mates), checking the twins and crossings after the
+segments and the columns after the mates, then `place`'s last step,
+`routing.place_segments` (the pins, the columns and the tracks' extents),
+which `place` ends with too; and `plans_test` checks that validation's
+steps give what `place` gives, for every plan that it draws. So validating
+costs `draw` only the checks: over the 784 pictures of the rows golden
+test's kinds that draw, the best of five runs each, `draw` takes 2.97 ms
+per picture rather than 2.80 ms, and `generate` and `draw` together 5.29
+ms rather than 5.11 ms (`validate` alone, which builds and routes the rows
+as far as the columns, 1.62 ms). A picture's errors are still the
+generator's, with their text, and every golden hash is unchanged; `draw`
+no longer checks a plan's taps and ports with a picture's text, which says
+neither which statement is wrong nor what would be valid. The plans that
+the generator makes validate: `generating_test` checks it on the tests'
+pictures and 200 random ones per PDK, and the golden test draws 400 more
+per PDK, which `draw` would otherwise refuse.
+*Rejected:* checking only what `draw` would fail on (mirror images in two
+bands, or a track listed after one whose straps it must be below, draw
+without an error, asymmetric or with straps that short); every stage's
+problems at once (a later stage's checks would have to allow for every
+earlier problem, and their messages would mostly follow from it); stopping
+at the first problem (one fix per run); every check of a stage at once
+(the bands of a channel that doesn't list its tracks, the order of one
+whose pair is split between bands, and the taps' reach of a row whose
+body's rows differ in bulk net would mostly report what the earlier
+problem causes); validating in a pass of its own before `draw` (the rows
+would be built and routed once more per plan); `routing.place` taking
+validation's checks as callbacks, so that its steps had one copy (the
+library's steps would no longer be plain functions of data, and `place`
+would carry the validator's state): validation repeats `place`'s first
+four lines instead, and shares its last step; a picture's text for a
+plan's taps and ports (above).
+
+**Plans that the generator doesn't make are drawn at random in the
+tests.** The golden test and `generating_test` draw only generated plans,
+so the library's rules had run only on the generator's choices: its
+columns' order, its twins and crossings and its track orders. `plans_test`
+plans each of the tests' pictures that can be laid out and 40 random
+pictures of `routing_test`'s kind per PDK, in each of the first four ways
+of turning their rows, those of them that route (the design asked for
+every way that routes, but a picture of n rows of transistors has 2^n
+ways, and four keep the test to about 12 s), through `testing.Picture`
+(whose `plan`, as `generating.plan_way` now does, takes twins and
+crossings other than the generator's, and gives the generator's columns
+and tracks for them), and changes each plan at random within the rules:
+the columns permuted and the other of a pair listed; the crossings
+reordered and the other net of a pair rising; the lost nets paired as
+twins otherwise; and each channel's tracks in an order at random that
+keeps the straps apart, cut into bands at random that keep a pair that
+shares an index together, the pair's second track anywhere after its
+first, and twins that may be listed where they get no track listed or not.
+Each of the 988 plans validates and draws by the library's rules: mirror
+images' and twins' columns at x and -x, on the side of their terminals off
+the axis, a segment that is its own image on the axis or as a pair either
+side of it, each side of a split net on its side, mirror images' and
+twins' tracks on one index where they don't overlap, every net connected
+and only to itself, the pins over the cell's height, and `DrawnRows`
+agreeing with the shapes; and validation's copy of `routing.place`'s
+steps, which `draw` routes from, gives what `place` gives. 948 of them
+draw otherwise than the generator's plan of their way. Then the
+generator's plan of each picture's first way that routes (91 pictures'
+plans) is changed 12 times at random, once each time, in a way that may
+break a rule (a statement dropped, added, moved, turned or doubled, a port
+added): of those 1,092 plans, 868 are PlanErrors with validation's
+problems, 221 validate and draw by the rules, and 3 are rows too far from
+their tap, as when a row is drawn twice; none raises anything else. With
+the check of a channel's order against its straps removed, the drawings
+short; with the check that a channel lists its tracks removed, `draw`
+raises KeyErrors; with a pair's tracks put on one index only where they
+are listed next to each other, pairs listed apart are drawn on different
+indices; each fails the test.
+*Rejected:* only plans picked by hand (they test the cases thought of); a
+search for plans that break the library (a second engine, and slower
+tests, for what random changes already find).
 
 **A layout is a cell per module: flat, except for the blocks it
 instantiates.** A layout is one cell named after its schematic module,

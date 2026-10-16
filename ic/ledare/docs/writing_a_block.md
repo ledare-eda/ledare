@@ -197,8 +197,14 @@ def inverter_layout(p: InverterParams, layout: Layout) -> None:
   makes a symmetric layout whose two halves are mirror images, as in
   `ic/blocks/strongarm/strongarm_layout.py`.
 * Rows place and route everything by net and give every port a pin. A
-  layout error names the nets of a short or an open, and shows the plan;
-  see [When a layout fails](layout.md#when-a-layout-fails).
+  layout error names the nets of a short or an open, and shows the rows'
+  description; see [When a layout fails](layout.md#when-a-layout-fails).
+* Where the rows engine decides something otherwise than the block needs
+  (which way a row is turned, the order of a channel's tracks, which net
+  of a pair that crosses the axis has its pin on which side), the layout
+  generator edits the engine's plan of the picture (`layout.plan_rows`) or
+  writes its own, and draws it with `layout.rows(plan)`; see
+  [Plans](layout.md#plans).
 * `layout.instance` and `layout.connect` place and join other blocks' layouts
   (see [Blocks of blocks](#blocks-of-blocks)); `layout.resistors` and
   `layout.capacitor` draw PDK resistors and MIM capacitors (see
@@ -228,7 +234,7 @@ The targets are tagged `manual`, so `bazel build //...` skips them; build
 them by name. They also work for blocks that fail DRC, LVS or their
 post-layout spec, but not for one that fails the checks of `finish` (a
 short, an open, a missing pin), which has no GDS; its error gives the
-places in um, in the cell's frame, and the rows' plan.
+places in um, in the cell's frame, and the rows' description.
 
 To zoom in, or to render another layout, run the tool directly. It prints
 the cell's extent in micrometers, the coordinates `--window` takes, and the

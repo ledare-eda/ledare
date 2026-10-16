@@ -6,9 +6,11 @@ block that schematic generator builds. It gets the block's parameters and a
 at the level that suits the block:
 
 * `rows`: the schematic's transistors in rows, from a picture, routed by
-  net (see ic/ledare/layout/rows). Ports get pins on vertical "m3"
-  columns over the whole height of the cell. It returns what it drew, and
-  where (`DrawnRows`), so that a block can draw beside the rows.
+  net (see ic/ledare/layout/rows), or from a plan of the rows' decisions
+  (`RowsPlan`), which `plan_rows` makes of a picture for a block to edit,
+  or which a block writes. Ports get pins on vertical "m3" columns over
+  the whole height of the cell. It returns what it drew, and where
+  (`DrawnRows`), so that a block can draw beside the rows.
 * `instance`, `side_by_side` and `connect`: the layouts of the blocks the
   schematic instantiates, made from their own parameters, placed side by
   side, and wires joining their pins by net on "m4".
@@ -25,6 +27,14 @@ Sizes come from the schematic, and every shape has the net it belongs to,
 so `finish` checks the connections (shorts and opens, by net name) before
 DRC and LVS run. A finished layout is a `Cell` named after the schematic's
 module, with the cells of the blocks it instantiates placed in it.
+
+Block code may import only this module of the layout packages, so it
+re-exports what a block needs to write or read a plan: `RowsPlan` and its
+statements (`Taps`, `Transistors`, `Twins`, `Crossing`, `Channel`), `Seg`,
+`segs` and `tracks`, the choices' types (`Sd`, `Style`, `Pins`), a
+segment's side (`Part`) and `Row`, `PlanError`, which edits raise, and
+`style_from_proto` and `pins_from_proto`, which turn a block parameter's
+enum into the plan's choice.
 
 See ic/ledare/docs/layout.md.
 """
@@ -43,24 +53,60 @@ from ic.ledare.layout import rows as rows_lib
 from ic.ledare.layout.cell import Cell, CellError, Instance, Pin, Shape
 from ic.ledare.layout.geometry import Rect, Transform
 from ic.ledare.layout.rows import DrawnRows
-from ic.ledare.layout.rows.plan import Taps, Transistors, located
+from ic.ledare.layout.rows.plan import (
+    Channel,
+    Crossing,
+    Part,
+    Pins,
+    PlanError,
+    Row,
+    RowsPlan,
+    Sd,
+    Seg,
+    Style,
+    Taps,
+    Transistors,
+    Twins,
+    located,
+    pins_from_proto,
+    segs,
+    style_from_proto,
+    tracks,
+)
 from ic.ledare.layout.tech import Tech, TechError
 from ic.ledare.pdk.pdk import Pdk
 from ic.ledare.schematic.schematic import Block, Generator, SchematicError
 
 __all__ = [
     "Cell",
+    "Channel",
+    "Crossing",
     "Devices",
     "DrawnRows",
     "Instance",
     "Layout",
     "LayoutError",
     "LayoutGenerator",
+    "Part",
     "Pin",
+    "Pins",
+    "PlanError",
     "Rect",
+    "Row",
+    "RowsPlan",
+    "Sd",
+    "Seg",
     "Shape",
+    "Style",
+    "Taps",
     "Transform",
+    "Transistors",
+    "Twins",
     "layout",
+    "pins_from_proto",
+    "segs",
+    "style_from_proto",
+    "tracks",
 ]
 
 P = TypeVar("P", bound=Message)
@@ -95,45 +141,59 @@ class Layout:
 
     # --- Transistors -------------------------------------------------------
 
-    def rows(self, picture: str) -> DrawnRows:
-        """Draws the schematic's transistors in rows, as `picture` shows
-        them, and routes them by net (see ic/ledare/layout/rows for the
-        picture's syntax). Every port on the rows' transistors and taps
-        gets a pin. Returns what it drew, and where (`DrawnRows`, in the
-        cell's coordinates): the rows' bounding box (`bbox`), the x of
-        their columns, the y of their tracks, the description, and what the
-        rows engine drew them from (`plan`). A cell has one picture.
-
-        A picture with an axis mirrors the schematic's symmetric and matched
-        pairs, so that the parasitics checked as mirror images are of
-        transistors drawn as mirror images (see `_check_pairs`).
-        """
-        if self._descriptions:
-            raise LayoutError(
-                f"{self.schematic.name}: rows draws one picture per cell, at the "
-                "origin; put every row in one picture"
-            )
-        devices = {
-            device.name: device.mosfet
-            for device in self.schematic.module.netlist.devices
-            if device.WhichOneof("kind") == "mosfet"
-        }
+    def plan_rows(self, picture: str) -> RowsPlan:
+        """The rows engine's plan of `picture` for this schematic and PDK:
+        which way each row is turned, the twins, the crossings, the order
+        in which the columns are placed and each channel's tracks, to edit
+        and draw with `rows` (see "Plans" in ic/ledare/docs/layout.md).
+        Checks the picture's mirrored pairs first, as `rows` does. Draws
+        nothing, so a block may plan as many pictures as it likes."""
+        devices = self._mosfets()
         try:
             rows = rows_lib.picture_rows(rows_lib.parse(picture))
             self._check_pairs(rows)
-            names = {
-                n
-                for row in rows
-                if isinstance(row, Transistors)
-                for n in row.left + (row.right or ())
-            }
-            nets = {row.net for row in rows if isinstance(row, Taps)}
-            for name in names & set(devices):
-                m = devices[name]
-                nets.update((m.d, m.g, m.s, m.b))
-            ports = [port for port in self._ports if port in nets]
-            plan = rows_lib.generate(self.tech, picture, devices, ports)
-            drawn = rows_lib.draw(self.tech, plan, devices, ports)
+            return rows_lib.generate(
+                self.tech, picture, devices, self._rows_ports(rows, devices)
+            )
+        except rows_lib.RowsError as error:
+            raise LayoutError(f"{self.schematic.name}: {error}") from error
+
+    def rows(self, picture: str | RowsPlan) -> DrawnRows:
+        """Draws the schematic's transistors in rows and routes them by net:
+        from a picture, as the rows engine plans it (see
+        ic/ledare/layout/rows for the picture's syntax), or from a plan,
+        generated by `plan_rows` and edited or written in code (see "Plans"
+        in ic/ledare/docs/layout.md). Every port on the rows' transistors
+        and taps gets a pin. Returns what it drew, and where (`DrawnRows`,
+        in the cell's coordinates): the rows' bounding box (`bbox`), the x
+        of their columns, the y of their tracks, the description, and the
+        plan it drew (`plan`). A cell has one set of rows.
+
+        Rows with an axis mirror the schematic's symmetric and matched
+        pairs, so that the parasitics checked as mirror images are of
+        transistors drawn as mirror images (see `_check_pairs`). A picture's
+        pairs are checked before it is planned; a plan is drawn first, as
+        drawing validates it, and its pairs are checked before anything is
+        added to the cell, each problem after the row's source and
+        statement.
+        """
+        if self._descriptions:
+            raise LayoutError(
+                f"{self.schematic.name}: rows draws one set of rows per cell, at "
+                "the origin; put every row in one picture or plan"
+            )
+        devices = self._mosfets()
+        try:
+            if isinstance(picture, str):
+                rows = rows_lib.picture_rows(rows_lib.parse(picture))
+                self._check_pairs(rows)
+                ports = self._rows_ports(rows, devices)
+                plan = rows_lib.generate(self.tech, picture, devices, ports)
+                drawn = rows_lib.draw(self.tech, plan, devices, ports)
+            else:
+                ports = self._rows_ports(picture.rows, devices)
+                drawn = rows_lib.draw(self.tech, picture, devices, ports)
+                self._check_pairs(picture.rows, planned=True)
         except rows_lib.RowsError as error:
             raise LayoutError(f"{self.schematic.name}: {error}") from error
         for shape in drawn.shapes:
@@ -145,20 +205,56 @@ class Layout:
         self._descriptions.append(drawn.description)
         return drawn
 
-    def _check_pairs(self, rows: Sequence[rows_lib.Row]) -> None:
-        """Checks that a picture with an axis mirrors each of the schematic's
-        symmetric and matched pairs that it draws, and puts on the axis no
+    def _mosfets(self) -> dict[str, circuit_pb2.Mosfet]:
+        """The schematic's MOSFETs, by name."""
+        return {
+            device.name: device.mosfet
+            for device in self.schematic.module.netlist.devices
+            if device.WhichOneof("kind") == "mosfet"
+        }
+
+    def _rows_ports(
+        self, rows: Sequence[rows_lib.Row], devices: Mapping[str, circuit_pb2.Mosfet]
+    ) -> list[str]:
+        """The ports on the transistors and taps of `rows`: those that get
+        pins on the rows' columns."""
+        names = {
+            n
+            for row in rows
+            if isinstance(row, Transistors)
+            for n in row.left + (row.right or ())
+        }
+        nets = {row.net for row in rows if isinstance(row, Taps)}
+        for name in names & set(devices):
+            m = devices[name]
+            nets.update((m.d, m.g, m.s, m.b))
+        return [port for port in self._ports if port in nets]
+
+    def _check_pairs(self, rows: Sequence[rows_lib.Row], planned: bool = False) -> None:
+        """Checks that rows with an axis mirror each of the schematic's
+        symmetric and matched pairs that they draw, and put on the axis no
         device that is in one; and that the schematic declares each pair of
-        transistors that it mirrors, so that their parasitics are checked as
-        far as the circuit allows. Pairs that are a symmetry of the circuit,
-        with the pairs of other parts that it needs, must be symmetric pairs;
-        others, such as a current mirror's, whose diode is on one side, and
-        which the layout mirrors only to match them, matched pairs. `rows`
-        are the picture's (`rows_lib.picture_rows`), each with its line as
-        its source."""
+        transistors that they mirror, so that their parasitics are checked
+        as far as the circuit allows. Pairs that are a symmetry of the
+        circuit, with the pairs of other parts that it needs, must be
+        symmetric pairs; others, such as a current mirror's, whose diode is
+        on one side, and which the layout mirrors only to match them,
+        matched pairs. `rows` are a picture's (`rows_lib.picture_rows`),
+        each with its line as its source, or, if `planned`, a plan's, which
+        has been validated: a problem of a row then starts with its source
+        and its statement, and the rows are "the plan" rather than "the
+        picture"."""
         pictured = rows_lib.images(rows)
         if not pictured:
             return
+        drawing = "the plan" if planned else "the picture"
+
+        def at(k: int, text: str) -> str:
+            """`text` about row `k`, after where it was written."""
+            if planned:
+                return located(rows[k].source, f"{rows[k]!r}: {text}")
+            return located(rows[k].source, text)
+
         module = self.schematic.module
         declared = symmetry.pairs(module)
         matched = symmetry.matched(module)
@@ -171,8 +267,8 @@ class Layout:
                     continue
                 where = "on the axis" if image == device else f"mirrored to {image}"
                 problems.append(
-                    located(
-                        rows[k].source,
+                    at(
+                        k,
                         f"{device} is {where}, but the schematic {verb} it with "
                         f"{paired}",
                     )
@@ -187,8 +283,8 @@ class Layout:
             for pairs, verb in kinds:
                 if device in pairs and device not in pictured:
                     problems.append(
-                        located(
-                            rows[k].source,
+                        at(
+                            k,
                             f"the schematic {verb} {device} with {pairs[device]}, "
                             f"but {device} is in no row with an axis",
                         )
@@ -219,7 +315,7 @@ class Layout:
             rest = ", ".join(f"({a}, {b})" for a, b in others)
             instead = any(a in matched for a, _ in mirrored + others)
             problems.append(
-                f"the picture mirrors {names}, which "
+                f"{drawing} mirrors {names}, which "
                 + (f"with {rest} " if others else "")
                 + "is a symmetry of the circuit: declare them as symmetric "
                 + "pairs in the schematic"
@@ -229,7 +325,7 @@ class Layout:
         if unmatched:
             names = ", ".join(f"({a}, {b})" for a, b in unmatched)
             problems.append(
-                f"the picture mirrors {names}, which the schematic neither pairs "
+                f"{drawing} mirrors {names}, which the schematic neither pairs "
                 "nor matches, and which are no symmetry of the circuit: declare "
                 "them as matched pairs (`matched=` in `@schematic`), so that the "
                 "parasitics of the nets that they give a mirror image are "
@@ -1144,9 +1240,10 @@ class LayoutGenerator(Generic[P]):
 
     def draw(self, params: P, pdk: Pdk) -> Layout:
         """The layout drawn afresh, without the cache, and finished: its
-        cell, what it drew of each device (`drawn`) and its rows' plan
-        (`describe`), for tests of what was drawn (see golden.py). The
-        blocks it places come from their generators' caches."""
+        cell, what it drew of each device (`drawn`) and its rows'
+        description (`describe`), for tests of what was drawn (see
+        golden.py). The blocks it places come from their generators'
+        caches."""
         layout = Layout(self.schematic(params, pdk), pdk)
         try:
             self._build(params, layout)

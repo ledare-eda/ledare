@@ -1,15 +1,17 @@
 # Proposal: a plan format for the rows engine, with three producers and one compiler
 
-Status: proposal; step 1a, the plan format, is in review (!37, branch
-`t3code/rows-plan-format`), and so is step 1b, the split (!41, branch
-`t3code/rows-split`, stacked on it). It follows decisions agreed on
+Status: steps 1a, the plan format (!37), and 1b, the split (!41), are
+merged; step 1c, which makes plans usable by blocks, is in review (!44,
+branch `t3code/rows-plans`), with what it changed of this design in
+[Step 1c as built](#step-1c-as-built). It follows decisions agreed on
 2026-10-15, and the answers to four of its open questions agreed for step
 1 (see
 [Open questions](#open-questions)). When a step below is merged, its
 decision goes into [decisions.md](decisions.md) and this file is updated.
-The code it describes is `main` with MR !32 (`t3code/rows-tier-rank`,
-which changes how `channels.assign_tracks` ranks tiered tracks), on which
-the work is based.
+The code it describes as today's is `main` before step 1a, with MR !32
+(`t3code/rows-tier-rank`, which changes how `channels.assign_tracks`
+ranks tiered tracks) and the golden hashes (!35, `t3code/layout-golden`)
+merged, on which the work is based.
 
 ## Summary
 
@@ -64,8 +66,8 @@ changes, and then a block chooses it.
 
 The first step changes nothing that is drawn: `draw(generate(picture))`
 reproduces today's output exactly, gated by golden hashes of every block,
-size variants, the tests' pictures and random pictures (an MR in progress,
-branch `t3code/layout-golden`, stacked on !32). Probes of the engine with
+size variants, the tests' pictures and random pictures (!35, branch
+`t3code/layout-golden`, merged after !32). Probes of the engine with
 !32 found what the plan needs for that, and that it is generic:
 
 - A channel's tracks are an order from the bottom up, cut into **bands**
@@ -346,17 +348,17 @@ pictures, edited plans and plans written by hand.
 | `plan.proto`, `plan.py` | format | the plan: Python types, conversion to and from the proto (and of its enums, for blocks' parameters), edits, `describe`; the rows' errors, `RowsError`, `Problem` and `PlanError` | new; `RowsError` from `picture` |
 | `picture.py` | generator | `parse`, `Line` | as today |
 | `generating.py` | generator | `generate`: the search over ways of turning, twins, the crossings' order, the columns' order, the track orders; a picture's errors, as today | `drawing._draw`'s first half and `_first_routed`; `planning.orientations`, `_places`, `twin_nets`; `crossing.twists`' name order; `routing._columns`' sort; `routing._tiers`; `channels.assign_tracks`' ranks and rounds |
-| `validating.py` | validator | `validate`, which returns `Problem`s; its rules' checks, which the generator runs on a picture too, raising today's text (1b: `check_taps`, `check_ports` and `check_straps`, the first two of which `draw` runs too until 1c's `validate`) | `drawing._check_ports`; `taps.check_taps`' checks without distances (`_bulks`, and that a tap row reaches each row); `channels._on_cycles`' message; new rules |
+| `validating.py` | validator | `validate`, which returns `Problem`s, and `checked`, which `draw` continues from (1c); the checks of some of its rules that the generator runs on a picture, raising today's text (`check_taps`, `check_ports` and `check_straps`, the first two of which `draw` ran too until 1c's `validate`) | `drawing._check_ports`; `taps.check_taps`' checks without distances (`_bulks`, and that a tap row reaches each row); `channels._on_cycles`' message; new rules |
 | `mirroring.py` | library | `mirror_map` and `images` from the plan's rows; `split_nets`, `crossing_nets`, `seg`, `mates` | as today; `images` from `picture`, refusing a mirrored row whose halves differ in length rather than dropping names, and giving each device's first row by its index; `Seg` to `plan.py`, and `label` is `str(seg)`; `mates` a mapping, of the segments it is given; `pin_side` goes, as pins follow the crossing |
 | `planning.py` | library | `plan` (the rows, with flips and `up` from `sd`), `lost_nets`, `sides`, `in_well` | as today, less the generator's |
-| `routing.py` | library | `resolve`: ends, segments and places, pins (from the crossings), columns in the plan's order, track extents, each channel packed, the crossings placed; `Routes` | `routing.routed`, less its decisions |
-| `channels.py` | library | `pack_tracks`, which returns a `PackedChannel`; `units`, `must_be_below` and `cycles`, which the generator and the validator use too | `assign_tracks`' units, strap constraints and `_on_cycles`; `Channel` renamed `PackedChannel` (its tracks on indices), so that the package has one `Channel`, the plan's |
+| `routing.py` | library | `resolve`: ends, segments and places, pins (from the crossings), columns in the plan's order, track extents (from 1c `place`, giving `Placed`, whose last step, `place_segments`, validation runs too), each channel packed, the crossings placed (from 1c `routed`); `Routes` | `routing.routed`, less its decisions |
+| `channels.py` | library | `pack_tracks`, which returns a `PackedChannel`; `units`, `must_be_below` and `cycles`, which the generator and the validator use too, and (1c) `listed_units`, a plan's bands as units, which `pack_tracks` and the validator share | `assign_tracks`' units, strap constraints and `_on_cycles`; `Channel` renamed `PackedChannel` (its tracks on indices), so that the package has one `Channel`, the plan's |
 | `crossing.py` | library | `twists` from the plan's crossings; `twist_shapes` | as today, less the name order |
 | `taps.py` | library | the taps' distances (`check_distances`), which `draw` checks once the rows are stacked, and the tap rows that reach a row (`reaching`), which `validating.check_taps` uses too | `check_taps` with distances; its other checks to `validating.py` |
 | `wiring.py` | library | `wires`, given the nets split at the axis | as today, but taking `split: Collection[str]` instead of the function `seg` |
 | `building.py`, `dimensions.py`, `stacking.py` | library | as today | |
-| `drawing.py` | library | `draw(plan) -> DrawnRows`: validate, build, resolve, stack, wire, pins, describe | `drawing._draw`'s second half |
-| `testing.py` | tests | the generator's steps for a given way (`generating.plan_way`) and the library's `resolve`, no longer a copy of `_draw`; as before, without the picture's checks of taps and ports, as some stages' tests route rows without taps | |
+| `drawing.py` | library | `draw(plan) -> DrawnRows`: validate, build, resolve (from 1c, `validating.checked`, which builds the rows and runs `place`'s steps, then `routing.routed`), stack, wire, pins, describe | `drawing._draw`'s second half |
+| `testing.py` | tests | the generator's steps for a given way (`generating.plan_way`) and the library's `resolve` (whose steps `draw` runs from 1c as validation's and `routed`), no longer a copy of `_draw`; as before, without the picture's checks of taps and ports, as some stages' tests route rows without taps | |
 
 `plan.py` is the package's first module: every other imports it, and it
 imports none of them. So the format doesn't depend on the generator or
@@ -1226,7 +1228,7 @@ message as its layout error.
 | rows | a tap row is the bulk of NMOS or PMOS rows, and a well's taps have a PMOS row in their well | `Taps("vcc"): vcc is the bulk of no transistor in the rows; theirs are vdd (PMOS) and vss (NMOS)` |
 | rows | a row's transistors share a bulk net | `preamp_layout.py:28: Transistors(("M3", "M4"), sd="up"): M3's bulk is vdd and M4's is x; a row's transistors share a bulk net, so give M4 a row of its own` (a picture: `line 3: the transistors of a row must share a bulk net, not vdd, x`, as today) |
 | rows | the rows of a well share a bulk net, with its taps, and so do the rows outside wells, which are all on the substrate | `ota_layout.py:29: Transistors(("M3",), ("M4",), sd="up"): the rows in a well share a bulk net, and this row's is x where the others' in its well are vdd; put a row that isn't in a well between them` |
-| rows | a tap row of each transistor row's bulk reaches it: for an NMOS row, one outside wells with no well between them; for a PMOS row, one in its well | `ota_layout.py:31: Transistors(("M5", "M6"), ("M6", "M5"), sd="down"): no Taps("vss") row reaches these NMOS transistors' bulk without crossing a well; add Taps("vss") with no PMOS row between it and this row` |
+| rows | a tap row of each transistor row's bulk reaches it: for an NMOS row, one outside wells with no well between them; for a PMOS row, one in its well | `ota_layout.py:31: Transistors(("M5", "M6"), ("M6", "M5"), sd="down"): no Taps("vss") row reaches these NMOS transistors' bulk without crossing a well; add Taps("vss") with no row in a well between it and this row` |
 | rows | every port is on a transistor or tap of the rows; checked only once the bulks and taps are as they must be, as today, since a port that is only a bulk net without its tap row is the missing tap. Through `Layout`, which passes only the ports on the rows' devices and taps, it can't fail once they are; `draw` called directly can | `RowsPlan(...): port ibias is not on any transistor or tap in the rows; a port must be a source, drain or gate of the rows' transistors, or a tap row's net` (a picture: `port ibias is not on any transistor or tap in the rows`, as today) |
 | twins | each is two nets without an image, each in one pair | `ota_layout.py:34: Twins("x", "inp"): inp has an image, inn, so it can't be a twin; the nets without an image here are out and x` |
 | crossings | each pair is two split nets, each other's image | `strongarm_layout.py:40: Crossing("outn", "inp", style="four_tracks", pins="one"): inp isn't outn's image; outn's image is outp` |
@@ -1237,7 +1239,7 @@ message as its layout error.
 | channels | each lists exactly the segments with tracks in it | `channels[3] (below "M1 \| M2"): inp has straps here but isn't listed; this channel's tracks are ibias, inn, inp` |
 | channels | a segment and its image or twin whose tracks don't overlap are in one band (see `plan.proto`) | `channels[2] (below "M3 \| M4"): out and x are twins whose tracks don't overlap here, so they must share an index, but out is in bands[0] and x in bands[1]; list them in one band` |
 | channels | the order respects the straps, an image or twin that shares its mate's index counting where the first of the two is listed | `strongarm_layout.py:52: channels[3] (below "M9 \| M10"): M1.d's strap from "M3 \| M4" below, at x = -0.82 um, meets vdd's from "M9 \| M10" above, at x = -0.70 um, so M1.d's track must be below vdd's; list M1.d before vdd` |
-| channels | the straps can be ordered at all | `channels[3] (below "M9 \| M10"): the straps of x and tail cross each other's tracks whichever way they are ordered; turn "M3 \| M4" the other way, or reorder the rows` |
+| channels | the straps can be ordered at all | `channels[3] (below "M9 \| M10"): the straps of x and tail cross each other's tracks whichever way they are ordered; turn "M9 \| M10" or "M3 \| M4" the other way, or reorder the rows` |
 
 A twin whose track in a channel comes only from its column (its twin has
 terminals there, it has none) gets one only where the image of its twin's
@@ -1251,10 +1253,11 @@ nets of a larger group, which the generator doesn't (decisions.md:
 
 ### Tests
 
-- **The golden gate** (`t3code/layout-golden`): hashes of the shapes and
-  pins of every block on every PDK in its parameters, of size variants, of
-  every picture the layout tests draw and of random pictures, with their
-  descriptions and errors. Each MR of step 1 shows them unchanged.
+- **The golden gate** (!35, `t3code/layout-golden`): hashes of the shapes
+  and pins of every block on every PDK in its parameters, of size
+  variants, of every picture the layout tests draw and of random pictures,
+  with their descriptions and errors. Each MR of step 1 shows them
+  unchanged.
 - **`plan_test`**: plans with every field and enum value round-trip
   through the proto and its text format, and so do invalid ones, such as a
   row with an empty `left`; each test plan's message is pinned as text,
@@ -1320,6 +1323,73 @@ nets of a larger group, which the generator doesn't (decisions.md:
   that mirrors an undeclared pair fails with a plan's wording (the row's
   `source`, "the plan mirrors"); a plan whose mirrored row has halves of
   different lengths fails validation's rule, not the pair check.
+
+### Step 1c as built
+
+Step 1c (!44) is as above, but for these, each recorded in decisions.md
+("Blocks draw plans", "A plan is validated before anything is drawn",
+"Plans that the generator doesn't make are drawn at random in the
+tests"):
+
+- **Three more rules.** Mirror images have as many fingers per place,
+  which `planning` refuses for a picture but the table above left out; a
+  row's `sd` and a crossing's `style` and `pins` are within their
+  `Literal`s (only code that ty doesn't check can break them, and `draw`
+  would read them as "down" and as no pins); a channel lists no segment
+  twice and no empty band.
+- **Order within a stage.** Validation reports the problems of the
+  first stage that has any, as above, but not all of them: a few checks
+  wait within their stage for others whose rules they assume. In the
+  rows, the taps and bulks are checked only once every row names devices,
+  a mirrored row as many on each side, all core MOSFETs of the schematic,
+  a row's of one polarity; then the tap rows' nets; once those are right,
+  the well taps' wells and each row's bulk net; once those are, the
+  bodies' nets; once those agree, the taps' reach; and once the taps are
+  as they must be, the ports. In the channels, a channel's bands are
+  checked only once it lists exactly its tracks (a track that isn't
+  listed is in no band), and its order against the straps only once its
+  bands are right (the order is of the units that the bands make); each
+  channel is checked whatever the others' problems.
+- **Two messages worded otherwise**, in the table above: a tap row is to
+  be added "with no row in a well between it and this row" (a well tap
+  row is a well too, not only a PMOS row), and straps that can't be
+  ordered name both rows beside the channel to turn.
+- **How `draw` continues from validation.** `validating.checked` gives
+  the rows planned, built and routed as far as `routing.place` routes them
+  (`Placed`: the segments, twins, mates, pins, columns and tracks'
+  extents), checking the plan between the steps, and `draw` packs the
+  tracks from there (`routing.routed`). So `draw` runs validation's steps,
+  not `resolve`, which is `routed(place(...))` and which only the tests'
+  routing (`testing.Picture`) calls. Validation runs `place`'s first
+  steps itself (the segments, then the twins and mates) and its last,
+  `routing.place_segments` (the pins, the columns and the tracks'
+  extents), which `place` ends with too, and `plans_test` checks that
+  validation's steps give what `place` gives. `channels.listed_units`
+  makes a plan's bands units for `pack_tracks` and the validator alike.
+  Validating costs `draw` 0.17 ms of its 2.97 ms per picture.
+- **More names for blocks.** layout.py also re-exports the choices'
+  types (`Sd`, `Style`, `Pins`), a segment's side (`Part`) and `Row`, so
+  that a block's helpers can name what they take and return.
+- **The tests' twins and crossings.** `generating.plan_way`, and
+  `testing.Picture.plan`, take twins and crossings other than the
+  generator's and give the generator's columns and tracks for them, so
+  that `plans_test` can pair lost nets otherwise; `testing.Picture.placed`
+  gives a plan's tracks' extents, for its random track orders.
+  `plans_test` also changes generated plans in ways that may break a
+  rule: each must be a `PlanError`, a valid drawing, or a row too far from
+  its tap, never another exception.
+- **The ways that `plans_test` plans.** Rather than the plan of each way
+  of turning that routes, it tries the first four ways of each picture
+  and plans those of them that route: a picture of n rows of transistors
+  has 2^n ways, and four keep the test to about 12 s.
+- **Smaller.** `Layout.rows` refuses a second set of rows with "rows
+  draws one set of rows per cell, at the origin; put every row in one
+  picture or plan" (no golden file pins it); plan.py's `pictured` and
+  `channel_name` are public, for the validator's messages; CLAUDE.md's
+  note on writing a layout still calls the rows' description the plan, as
+  it is the coding agents' instructions, which are the user's to change
+  (layout.md, writing_a_block.md, layout.py and golden.proto call it the
+  description).
 
 ## The first options
 
@@ -1477,11 +1547,11 @@ Each MR records its decision in decisions.md.
 
 | MR | What | Changes what is drawn |
 |---|---|---|
-| (in review) | !32: tiered tracks ranked | as !32 says |
-| (in progress) | `t3code/layout-golden`: golden hashes | no |
-| 1a (in review, !37) | `plan.proto`, `plan.py`: types, conversion (with `style_from_proto` and `pins_from_proto`), `describe` (the emitter), edits; `RowsError` moved there, `Problem`, `PlanError`; `plan_test`. Nothing uses them | no |
-| 1b (in review, !41) | the split: `generating.py`; `planning`, `routing`, `channels`, `crossing`, `wiring` and `drawing` on the plan, their stages on plain data; `channels.Channel` renamed `PackedChannel`; `validating.py` with the checks that the generator raises on a picture (bulks and taps, ports, the cycles message), with today's text; `draw(plan) -> DrawnRows`; `Layout.rows(picture)` returns `DrawnRows`, which `layout.py` re-exports, and `_vias` and `layout_test`'s bbox test read `.bbox`; `testing.py` on the stages; `assign_tracks` replaced by `order_tracks` and `pack_tracks` | no (the golden gate) |
-| 1c | `validate`, every rule as `Problem`s; `Layout.plan_rows`, `Layout.rows(plan)`, with the plan's pair check; `layout.py` re-exports the plan's types and helpers for block code; layout.md's section on plans, with the library's rules as the contract; `validating_test`, `plans_test` | no |
+| (merged) | !32: tiered tracks ranked | as !32 says |
+| (merged, !35) | `t3code/layout-golden`: golden hashes | no |
+| 1a (merged, !37) | `plan.proto`, `plan.py`: types, conversion (with `style_from_proto` and `pins_from_proto`), `describe` (the emitter), edits; `RowsError` moved there, `Problem`, `PlanError`; `plan_test`. Nothing uses them | no |
+| 1b (merged, !41) | the split: `generating.py`; `planning`, `routing`, `channels`, `crossing`, `wiring` and `drawing` on the plan, their stages on plain data; `channels.Channel` renamed `PackedChannel`; `validating.py` with the checks that the generator raises on a picture (bulks and taps, ports, the cycles message), with today's text; `draw(plan) -> DrawnRows`; `Layout.rows(picture)` returns `DrawnRows`, which `layout.py` re-exports, and `_vias` and `layout_test`'s bbox test read `.bbox`; `testing.py` on the stages; `assign_tracks` replaced by `order_tracks` and `pack_tracks` | no (the golden gate) |
+| 1c (in review, !44) | `validate`, every rule as `Problem`s; `Layout.plan_rows`, `Layout.rows(plan)`, with the plan's pair check; `layout.py` re-exports the plan's types and helpers for block code; layout.md's section on plans, with the library's rules as the contract; `validating_test`, `plans_test` (see [Step 1c as built](#step-1c-as-built)) | no (the golden gate) |
 | 2 | `Style.TWO_TRACKS`, unused; `rows_check_test` cases | no |
 | 3 | `Pins.BOTH`, unused; `rows_check_test` cases | no |
 | 4 | the StrongARM chooses its outputs' crossing style in its parameters (`outputs_crossing`), and a sweep compares `FOUR_TRACKS` with `TWO_TRACKS`; one layout per module checked per hierarchy, not per process; decisions.md records what it measured, the layout-only parameter, and how a block adopts an asymmetry on purpose | the StrongARM, if it adopts `TWO_TRACKS` |
@@ -1642,8 +1712,8 @@ every block's layout, and each took a framework MR.
 
 ### Answered for step 1
 
-Agreed for steps 1a to 1c; they may still be revised before 1c makes
-plans usable by blocks.
+Agreed for steps 1a to 1c, and kept in 1c, which makes plans usable by
+blocks.
 
 - **`describe` as an emitter: yes, in 1a.** Its listing, evaluated with
   the plan's types in scope, gives the plan back, and `plan_test` checks

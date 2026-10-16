@@ -10,12 +10,15 @@ transistor row if it is on the row's bulk net and no row between them is
 in a well if the row isn't, or outside one if it is (SKY130's LU.2
 measures the distance around wells).
 
-Before the rows are routed, once they are planned and drawn in their own
-coordinates, the generator and `draw` check that the rows share bulk nets
-as the substrate and the wells join them, and that a tap row reaches
-every transistor row (`validating.check_taps`). Once the rows are placed, `draw` checks that
-the nearest tap row that reaches each transistor row is within the PDK's
-`max_tap_distance_nm`, if it has one, from the middle of the tap's
+Before the rows are routed, the rows' bulk nets are checked: that they
+share them as the substrate and the wells join them, and that a tap row
+reaches every transistor row. The generator checks a picture's rows once
+they are planned and drawn in their own coordinates, with a picture's
+errors (`validating.check_taps`, which uses `reaching`); `draw` checks a
+plan's rows before they are built, as validation does, with a plan's
+problems (`validating.validate`). Once the rows are placed, `draw` checks
+that the nearest tap row that reaches each transistor row is within the
+PDK's `max_tap_distance_nm`, if it has one, from the middle of the tap's
 diffusion, where its contacts are, to the furthest edge of the row's.
 Errors start with the row's source, a picture's "line 4".
 """
@@ -55,7 +58,8 @@ def reaching(
 def check_distances(tech: Tech, rows: Sequence[Row], placed: Sequence[mos.Row]) -> None:
     """Checks that the nearest tap row that reaches each transistor row of
     the `placed` rows is within the PDK's latch-up distance, if it has one.
-    The rows must have passed `validating.check_taps`."""
+    The rows must have passed validation's checks of their taps and bulks
+    (`validating.validate`, or a picture's `validating.check_taps`)."""
     limit = tech.rules.max_tap_distance_nm
     if not limit:
         return

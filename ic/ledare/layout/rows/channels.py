@@ -146,6 +146,38 @@ def cycles(listed: Sequence[Unit], below: Mapping[Unit, set[Unit]]) -> list[Unit
     return found
 
 
+def listed_units(
+    bands: Sequence[Sequence[Seg]],
+    intervals: Mapping[Seg, tuple[int, int]],
+    mates: Mapping[Seg, Seg],
+    routing: Dimensions,
+) -> list[tuple[int, Unit]]:
+    """The units of a channel's tracks as `bands` list them, from the
+    bottom up, each with its band: a track alone, or with its mirror image
+    (`mates`) if that is in the same band and their tracks (`intervals`)
+    don't overlap, where the first of the two is listed. A listed segment
+    without a track in the channel is left out, as `pack_tracks` skips
+    it."""
+    listed: list[tuple[int, Unit]] = []
+    done: set[Seg] = set()
+    for b, band in enumerate(bands):
+        for seg in band:
+            if seg in done or seg not in intervals:
+                continue
+            other = mates.get(seg, seg)
+            unit: Unit = (seg,)
+            if (
+                other != seg
+                and other in band
+                and other in intervals
+                and not overlap(intervals[seg], intervals[other], routing)
+            ):
+                unit = tuple(sorted((seg, other)))
+            listed.append((b, unit))
+            done.update(unit)
+    return listed
+
+
 def pack_tracks(
     bands: Sequence[Sequence[Seg]],
     intervals: Mapping[Seg, tuple[int, int]],
@@ -165,24 +197,9 @@ def pack_tracks(
     straps apart: a track whose straps from below meet another's straps
     from above must be listed before that other, in its band or a band
     below, since where a track goes depends only on the tracks listed
-    before it."""
-    listed: list[tuple[int, Unit]] = []
-    done: set[Seg] = set()
-    for b, band in enumerate(bands):
-        for seg in band:
-            if seg in done or seg not in intervals:
-                continue
-            other = mates.get(seg, seg)
-            unit: Unit = (seg,)
-            if (
-                other != seg
-                and other in band
-                and other in intervals
-                and not overlap(intervals[seg], intervals[other], routing)
-            ):
-                unit = tuple(sorted((seg, other)))
-            listed.append((b, unit))
-            done.update(unit)
+    before it. Validation checks that a plan's order does
+    (`validating`)."""
+    listed = listed_units(bands, intervals, mates, routing)
     below = must_be_below([unit for _, unit in listed], lower, upper, routing)
     index: dict[Unit, int] = {}
     band, base, top = -1, 0, -1

@@ -28,7 +28,7 @@ are drawn from a picture of rows (`Layout.rows`), blocks of blocks with
 `Layout.instance` and `Layout.connect`, resistors and capacitors with
 `Layout.resistors` and `Layout.capacitor`. The `LayoutError` that `finish`
 raises names the nets of a short or an open, where they are in um, and
-shows the rows' plan; fix the picture or the code that drew the shape
+shows the rows' description; fix the picture or the code that drew the shape
 before running DRC and LVS (see "When a layout fails" in layout.md).
 
 ## Looking at a layout

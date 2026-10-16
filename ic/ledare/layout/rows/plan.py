@@ -57,8 +57,8 @@ listing gives the plan back.
 
 `RowsError` is the error of rows that can't be laid out, from every stage
 of the package; `PlanError` that of a plan that can't be made, converted
-or drawn. Validation, which is to come, finds `Problem`s (a path into the
-plan, what is wrong and what would be valid), plain data that
+or drawn. Validation (`validating.validate`) finds `Problem`s (a path into
+the plan, what is wrong and what would be valid), plain data that
 `PlanError.invalid` renders with the statements they name and where those
 were written.
 """
@@ -914,10 +914,11 @@ def _listed(name: str, items: Sequence[str]) -> list[str]:
     return [f"    {name}=(", *(f"        {item}" for item in items), "    ),"]
 
 
-def _picture(row: Row) -> str:
+def pictured(row: Row) -> str:
     """`row` as a picture draws it, as a string literal ("tap vdd",
     "M5 M6 | M6 M5"), so that a name with a line break or a NUL can't end
-    the comment that `describe` puts it in, or a message's line."""
+    the comment that `describe` puts it in, or a message's line: how the
+    rows' messages name a row where they name more than its statement."""
     if isinstance(row, Taps):
         return _quote(f"tap {row.net}")
     words = list(row.left)
@@ -931,20 +932,21 @@ def _between(rows: Sequence[Row], k: int) -> str:
     if not rows or k > len(rows):
         return "beyond the rows"
     if k == 0:
-        return f"above {_picture(rows[0])}"
+        return f"above {pictured(rows[0])}"
     if k == len(rows):
-        return f"below {_picture(rows[-1])}"
-    return f"between {_picture(rows[k - 1])} and {_picture(rows[k])}"
+        return f"below {pictured(rows[-1])}"
+    return f"between {pictured(rows[k - 1])} and {pictured(rows[k])}"
 
 
-def _channel_name(rows: Sequence[Row], k: int) -> str:
-    """Channel k, as a message names it: "channels[3] (below "M1 | M2")"."""
+def channel_name(rows: Sequence[Row], k: int) -> str:
+    """Channel k of a plan with `rows`, as a message names it:
+    "channels[3] (below "M1 | M2")"."""
     if not rows or k > len(rows):
         where = "beyond the rows"
     elif k == 0:
-        where = f"above {_picture(rows[0])}"
+        where = f"above {pictured(rows[0])}"
     else:
-        where = f"below {_picture(rows[k - 1])}"
+        where = f"below {pictured(rows[k - 1])}"
     return f"channels[{k}] ({where})"
 
 
@@ -977,5 +979,5 @@ def _statement(plan: RowsPlan, path: str) -> tuple[Source, str]:
     if name == "columns" and k < len(plan.columns):
         return None, f"{path} {plan.columns[k]}"
     if name == "channels" and k < len(plan.channels):
-        return plan.channels[k].source, _channel_name(plan.rows, k)
+        return plan.channels[k].source, channel_name(plan.rows, k)
     return None, path

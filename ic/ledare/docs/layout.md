@@ -24,7 +24,7 @@ block can mix them.
 
 | | For | How |
 |---|---|---|
-| `layout.rows(picture)` | Transistors: amplifiers, comparators, mirrors, logic-like cells | A picture of rows; placement and routing by net are automatic |
+| `layout.rows(picture)` | Transistors: amplifiers, comparators, mirrors, logic-like cells | A picture of rows; placement and routing by net are automatic, and a [plan](#plans) can state the decisions they make |
 | `layout.instance`, `side_by_side`, `connect` | Blocks made of blocks | Place the blocks' cells, join their pins by net |
 | `layout.resistors`, `layout.capacitor` | PDK resistors and MIM capacitors | Drawn at their sizes; placed and wired by the generator |
 | `layout.add`, `via`, `wire`, `column`, `route`, `pin` | Anything else: arrays, special wiring | Rectangles on named layers, in nm |
@@ -78,15 +78,19 @@ tap vss
 Each transistor row has its sources and drains on one side and its gates
 on the other, and the rows are turned so that each net is joined in as few
 places as possible (or the next fewest, where the straps in a channel would
-cross each other's tracks). Between rows are channels of horizontal `m2`
+cross each other's tracks). That, the order of each channel's tracks and of
+the columns, and how nets cross the axis, below, are the rows engine's
+decisions for a picture, which a block can make otherwise in a
+[plan](#plans). Between rows are channels of horizontal `m2`
 tracks; straps on `m1` join each terminal to its net's track, or straight
 to the rail of a neighbouring tap row. A net that is in more than one place
 gets a vertical `m3` column joining its tracks and rails. Every port gets a
 column over the whole height of the cell, which is its pin (one, if the
 net crosses the axis; see below).
 
-`layout.describe()` shows the plan, and the errors `finish` raises end
-with it. For the StrongARM on GF180MCU (some columns left out):
+`layout.describe()` describes the rows as drawn, and the errors `finish`
+raises end with the description. For the StrongARM on GF180MCU (some
+columns left out):
 
 ```text
     tracks: outn(X) outp(X) | outn(X) outp(X) | outn(X) outp(X) | outn(X) outp(X)
@@ -163,6 +167,7 @@ reading their pins back out of the cell:
 * `channels`: by channel, numbered as in `tracks`, the y of its track
   indices from the bottom up, the crossings' included.
 * `description`: what `describe()` shows.
+* `plan`: the plan drawn, the engine's for a picture (see [Plans](#plans)).
 
 Limits, for now:
 
@@ -212,10 +217,290 @@ Limits, for now:
   making `c` and `e` internal took the worst difference from 0.38 and 0.47
   of the tolerance to 0.12 and 0.06, on SKY130 and GF180MCU), and check the
   layout's symmetry.
-* `rows` draws one picture per cell, centred on x = 0.
+* `rows` draws one picture or plan per cell, centred on x = 0.
 * A channel whose straps from above and below must cross each other's tracks
   both ways round, however the rows are turned, is an error; reorder the
   rows or the transistors in them.
+
+## Plans
+
+Beyond its rules, the rows engine decides five things for a picture, and
+a **plan** (`RowsPlan`) states them as data:
+
+* which way each row of transistors is turned: sources and drains up and
+  gates down (`sd="up"`), or the other way round;
+* which pairs of nets without a mirror image are *twins*, whose columns
+  and tracks are placed as mirror images of each other (the OTA's `x` and
+  `out`, above);
+* for each pair of nets that cross the axis: which pair crosses lower,
+  which net of the pair rises, and so which of each net's two columns is
+  its pin, and the crossing's style and pins;
+* the order in which the `m3` columns are placed: each goes to the free x
+  nearest its terminals, so a column placed earlier stays nearer them;
+* each channel's `m2` tracks from the bottom up, in *bands*: a band's
+  tracks may share a height (a track index) where they don't overlap, and
+  are all above the bands below.
+
+A block draws its rows in one of three ways, all drawn by the same rules:
+
+1. a picture, `layout.rows(picture)`: the engine plans it, a quick default
+   that works but isn't always the best layout, and draws its plan;
+2. a picture's plan, edited: `layout.plan_rows(picture)`, then edits, then
+   `layout.rows(plan)`. Only what an edit names changes; nothing else is
+   decided again;
+3. a plan written in full: `layout.rows(RowsPlan(...))`.
+
+Block code imports the plan's names from `ic.ledare.layout.layout`, the
+only module of the layout packages that it may import: `RowsPlan`, its
+statements `Taps`, `Transistors`, `Twins`, `Crossing` and `Channel`,
+`Seg`, `segs` and `tracks`, the choices' types (`Sd`, `Style`, `Pins`),
+a segment's side (`Part`) and `Row`, `PlanError`, and `style_from_proto`
+and `pins_from_proto` for a block parameter that holds one of the plan's
+choices. `print(plan)`, or `plan.describe()`, lists a plan as the code
+that makes it, and `drawn.plan` is the plan that `rows` drew, so a plan
+written in full can start from a picture's.
+
+### What the library decides
+
+The library draws every plan that validates by the same rules, whoever
+made it: they are the contract that a plan relies on. They change only
+for a DRC fix, a new PDK or a bug, each recorded in
+[decisions.md](decisions.md), and the golden hashes show every layout
+that a change moves (see
+[Changing what layout code draws](#changing-what-layout-code-draws)).
+From the plan, the schematic and the PDK's rules, the library decides:
+
+* **The fingers.** A device's fingers (fingers × multiplier) are split
+  evenly between its places in the rows; neighbouring groups are flipped
+  to share diffusion as often as they can, and a mirrored row's halves
+  are mirror images.
+* **What is routed as what.** A net's mirror image follows from the
+  mirrored rows. A net with terminals on both sides of the axis whose
+  image is another net is routed on each side apart (`outn(L)` and
+  `outn(R)`), and crosses its image above the rows if the image is split
+  too; if not, a track of its own above the rows (`outn(X)`) joins its
+  two sides. A segment in more than one place (a channel, or a tap row's
+  rail) gets a column, and so do each side of a split net, each port and
+  the twin of a net that gets one. A port's column spans the cell's
+  height, as its pin, and so does a port's twin's; of a port that crosses
+  its image, only the side that its crossing pins does (with
+  `pins="one"`, the rising net's left side and the falling net's right),
+  and its other side spans only its places. Other columns span the places
+  they join, and twins' the places that either of them joins.
+* **The columns' x.** In the plan's order, each column takes the free x
+  nearest the middle of its terminals, in steps of a column pitch from
+  where it would meet another: mirror images, and twins, at x and -x on
+  the side of their terminals off the axis; a net that is its own image
+  on the axis or as a pair either side of it; each side of a split net on
+  its side. Which of a pair of mirror images is listed is part of the
+  plan: the listed one's terminals decide where the pair goes. Twins go by
+  the middle of both's terminals, the other's mirrored, rather than by
+  the listed one's alone.
+* **The tracks.** Each track spans its straps and its column in the
+  channel. Twins' tracks are made mirror images of each other: each
+  reaches as far as the other's image, and where the two overlap, both
+  span both's reach on each side of the axis. A twin without terminals in
+  a channel where its twin has a track gets a track there, the image of
+  its twin's, where that reaches its column. The track of a net without
+  an image that has no twin spans its reach on each side of the axis. In
+  the plan's order, each track goes on the lowest index above the bands
+  below, above every earlier track of its band that it overlaps, and
+  above every earlier track whose straps from below would meet its straps
+  from above; a track and its mirror image or twin share an index where
+  they don't overlap.
+* **The rest.** The crossings, on four tracks of each pair's own above
+  the top channel's other tracks, the pairs one above the other in the
+  plan's order; the rows' heights, the wiring, the tap rows across the
+  cell, the implants and wells, the pins, and each row's distance to its
+  tap, which shows only once the rows are stacked.
+
+### What a plan must state
+
+`rows` validates a plan before it draws anything, against the schematic
+and the ports, in four stages, as each stage's rules assume those before
+it. A `PlanError` (in a `LayoutError` that names the block) lists the
+problems of the first stage that has any, each after the line of code
+that made its statement, if it has one, and ends with the plan. Within a
+stage, a few checks wait for those whose rules they assume, so that
+their problems aren't merely what an earlier one causes: the taps and
+bulks wait until every row names core MOSFETs of the schematic of one
+polarity, the taps' reach until the rows' bulk nets agree, and the ports
+until the taps are right; a channel's bands wait until it lists exactly
+its tracks, and its order against the straps until its bands are right.
+The stages:
+
+1. **The rows.** One channel above each row and one below the last. At
+   least one row of transistors; each names one or more, all core MOSFETs
+   of the schematic, all NMOS or all PMOS, and a mirrored row as many on
+   each side. Each device's fingers split evenly between its places, and
+   mirror images of one size and as many fingers per place, each device
+   mirrored to one other or to itself. Each tap row the bulk of NMOS
+   transistors (substrate taps) or of PMOS ones (well taps), and a well's
+   taps in a well with a PMOS row. A row's transistors on one bulk net,
+   the rows of a well on one, and the rows outside wells on one, the
+   substrate's. A tap row of each transistor row's bulk that reaches it,
+   with no well between them for NMOS and in its well for PMOS. Then every
+   port on a transistor or tap of the rows.
+2. **The twins and crossings.** Twins are two nets without an image, each
+   in one pair: any two, not only those that the engine pairs. A crossing
+   is two nets that cross the axis and are each other's image, each net in
+   one crossing, and every pair that crosses is in one.
+3. **The columns.** Each a segment of the rows, a split net's by its side;
+   each segment that needs a column placed once, by itself or by its
+   mirror image or twin; none for a segment that needs none.
+4. **The channels.** Each lists exactly the segments that have tracks in
+   it, once each, in bands that aren't empty. A segment and its mirror
+   image or twin whose tracks don't overlap are in one band, as they share
+   an index. A track whose straps from below would meet another's straps
+   from above is listed before it, a pair that shares an index counting
+   where the first of the two is listed; and the straps can be ordered at
+   all. A twin that would have a track only from its column, where its
+   twin has terminals, may be listed whether it gets one or not, as that
+   depends on the sizes.
+
+Each problem says what is wrong and what would be valid. The
+preamplifier's plan with its tail row turned the other way
+(`plan.with_row(4, sd="up")`, below) starts:
+
+```text
+preamp_9ad5fc6d8b8d: channels[4] (below "M2 M1 | M2 M1"): tail has straps
+here but isn't listed; this channel's tracks are ibias, inn(L), inn(R),
+inp(L), inp(R), tail, vss
+```
+
+The channel was generated, so it has no line of code; the edit put its
+line on the row it turned and on the plan.
+
+A plan numbers its rows and channels from the top, as a picture lists
+rows: channel k is above row k, and the last is below the bottom row. (A
+picture's error for straps that can't be ordered, `channel N: ...`, still
+numbers channels from the bottom.) A plan's mirrored pairs are checked as
+a picture's are, once it is drawn and before it is added to the cell, each
+problem after its row's line and statement.
+
+### An edited plan
+
+The preamplifier's inputs cross the axis below its outputs, next to the
+supply's rail, which gives them its largest mismatch (0.317 against 0.310
+fF to vdd, 0.58 of the symmetry test's tolerance, on GF180MCU). To try the
+outputs there instead:
+
+```python
+plan = layout.plan_rows(PICTURE)
+plan = plan.crossings_from_bottom("outn", "inn")
+layout.rows(plan)
+```
+
+The rows, the columns and the tracks are the engine's for this picture at
+these sizes, and the crossings are above the top channel's tracks either
+way, so the edited plan is valid. The edits:
+
+* `with_row(4, sd="up")` turns row 4 (from the top, from 0);
+* `with_twins("out x")` gives every pair of twins (the OTA's; the
+  preamplifier has no nets without an image, so it has none);
+* `crossing("outn", rising="outp")` changes the crossing that `outn` is in
+  (and `style=`, `pins=`): with one pin per net, the pins follow the
+  rising net, so this puts them on the other columns;
+* `crossings_from_bottom("outn", "inn")` orders every crossing, each named
+  by one of its nets;
+* `with_columns("outn(L) outn(R) inn(L) inn(R) ibias vdd vss tail")`
+  gives the columns' order;
+* `with_tracks(4, "inn(L) inp(R) inp(L) inn(R) / ibias")` gives channel
+  4's tracks, its bands separated by `/`.
+
+Each returns a new plan. An edit that names a row, a channel or a
+crossing that the plan doesn't have fails at once, with its own line, and
+so does one that is wrong whatever the schematic (a segment listed twice,
+a net in two pairs of twins):
+
+```text
+preamp_layout.py:31: crossings_from_bottom("out", "inn"): out crosses
+nothing; the plan's crossings are inn/inp and outn/outp
+```
+
+A plan doesn't hold the schematic's nets, so whether the segments of
+`with_columns` and `with_tracks`, and the nets of `with_twins`, are the
+rows' is for validation to say, when the plan is drawn.
+
+An edit decides nothing else again. Turning a row moves its terminals to
+the channel on its other side, so the tracks that the plan lists there no
+longer fit, and validation names each that is missing or has none, with
+the tracks that the channel has (as in the example above). It can change
+which segments need columns too: one that is then in two places needs
+one, and one that is then in only one, and is neither a port nor a side
+of a split net, has none. (In the tests' `PAIR`, turning the pair's row
+`M1 | M2` up sends `t`, its sources, to the channel above it, while the
+tail's drains stay on `t` in the channel below, so `t` then needs a
+column.) Validation names those first, as the columns are checked before
+the channels: a block that turns a row lists those channels' tracks, and
+may have to change its columns, too.
+
+### A plan written in full
+
+The inverter's, which draws what its picture draws:
+
+```python
+layout.rows(
+    RowsPlan(
+        rows=(
+            Taps("vdd"),
+            Transistors(("MP",), sd="up"),
+            Transistors(("MN",), sd="down"),
+            Taps("vss"),
+        ),
+        twins=(),
+        crossings=(),
+        columns=segs("a vdd vss y"),
+        channels=(
+            tracks(),  # above vdd's taps
+            tracks("y"),  # MP's drain
+            tracks("a"),  # the gates
+            tracks("y"),  # MN's drain
+            tracks(),  # below vss's taps
+        ),
+    )
+)
+```
+
+A mirrored row is `Transistors(("M5", "M6"), ("M6", "M5"), sd="down")`,
+its left half and its right; a pair of twins `Twins("out", "x")`; a
+crossing `Crossing("outn", "outp", style="four_tracks", pins="one")`; a
+segment's label is its net's name, with its side if the net is split,
+`outn(L)`. Every choice is stated, as a keyword, so that a plan draws the
+same if the engine's defaults change.
+
+A plan states relations, not positions, so it draws at other sizes too,
+with the columns and tracks where those sizes put them. A channel's order
+follows its straps, though, which move with the sizes, and an order that
+holds at one size may not at another. So may its bands: mirror images
+and twins whose tracks don't overlap must share a band, and whether they
+overlap depends on the sizes too. In the StrongARM as it was before its
+PMOS shared one row, the engine's order in the channel below `M9 | M10`
+put `vdd`'s track below `M1.d`'s, which two of its size variants forbid.
+A plan written in full should hold at every size that its block's
+sweeps try, which a sweep over those sizes shows.
+
+A block that offers one of the plan's choices in its parameters declares
+the field with the plan's enum, so that a sweep names the choice as a
+stored plan does, and turns it into the plan's choice with
+`style_from_proto` or `pins_from_proto`:
+
+```proto
+import "ic/ledare/layout/rows/plan.proto";
+
+message StrongArmParams {
+  ...
+  // How the latch's outputs cross; unset: as the rows engine plans it.
+  ledare.RowsPlan.Crossing.Style outputs_crossing = 6;
+}
+```
+
+```python
+plan = layout.plan_rows(PICTURE)
+if p.HasField("outputs_crossing"):
+    plan = plan.crossing("outn", style=style_from_proto(p.outputs_crossing))
+layout.rows(plan)
+```
 
 ## Blocks of blocks
 
@@ -350,15 +635,19 @@ and shows a `LayoutError` with its traceback.
 * Raised while drawing, by `rows`, `instance`, `connect` and the like, it
   says what the call can't do, e.g. for a picture, by its line: ``line 4:
   no `tap vss` row reaches these NMOS transistors' bulk without crossing a
-  well``.
+  well``. For a plan, it lists the problems of the first stage of
+  validation that has any, each after the line that made its statement,
+  then the plan (see [What a plan must state](#what-a-plan-must-state));
+  an edit that names a row, channel or crossing that the plan doesn't
+  have raises a `PlanError` at once, naming its own line.
 * Raised by `finish`, it lists every problem: ports without pins, devices
   with the wrong number of fingers, unplaced instances, pins off their
   net's shapes; once those are fixed, shorts (`a and y are shorted: m1
   (...)-(...) um (a) touches m1 (...)-(...) um (y)`) and opens (`y is in 2
   unconnected pieces, e.g. at ...`). Coordinates are in um, in the cell's
   frame (rows are centred on x = 0). After the problems comes the rows'
-  plan, as `describe()` prints it, to tell which row, track or column is
-  where. A layout that `finish` rejects has no GDS, so it can't be
+  description, as `describe()` prints it, to tell which row, track or
+  column is where. A layout that `finish` rejects has no GDS, so it can't be
   rendered either.
 
 Once it is drawn, `bazel test` the block's `_drc` and `_lvs` targets. The

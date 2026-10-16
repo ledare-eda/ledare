@@ -20,9 +20,11 @@ a pin.
 
 A plan that the generator made from a picture draws what the engine drew
 from the picture before it was split into a generator and this library.
-Before it routes the rows, `draw` checks their taps and the ports as the
-generator does (`validating`), with a picture's errors; a plan's own
-validation is to come.
+Before anything is drawn, `draw` validates the plan (`validating`), which
+runs the library's stages up to placing the columns, and continues from
+there: a plan that doesn't validate is a PlanError with the problems of
+its first stage that has any (see `validating`), and a plan that
+validates draws.
 """
 
 from __future__ import annotations
@@ -35,14 +37,13 @@ from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout import mos
 from ic.ledare.layout.cell import Pin, Shape
 from ic.ledare.layout.geometry import Rect
-from ic.ledare.layout.rows import planning, validating
-from ic.ledare.layout.rows.building import facing, shifted, upright
+from ic.ledare.layout.rows import validating
+from ic.ledare.layout.rows.building import shifted
 from ic.ledare.layout.rows.channels import PackedChannel
-from ic.ledare.layout.rows.dimensions import Dimensions, dimensions
-from ic.ledare.layout.rows.mirroring import mirror_map
+from ic.ledare.layout.rows.dimensions import Dimensions
 from ic.ledare.layout.rows.plan import Part, RowsError, RowsPlan, Seg
-from ic.ledare.layout.rows.planning import Row, TapRow, lost_nets
-from ic.ledare.layout.rows.routing import resolve, twin_map
+from ic.ledare.layout.rows.planning import Row, TapRow
+from ic.ledare.layout.rows.routing import routed
 from ic.ledare.layout.rows.stacking import implants_and_wells, stack
 from ic.ledare.layout.rows.taps import check_distances
 from ic.ledare.layout.rows.wiring import wires
@@ -103,9 +104,10 @@ def draw(
 ) -> DrawnRows:
     """Draws `plan` (see the package's docstring) with `devices`, the
     schematic's MOSFETs by name. Every net in `ports` gets a column over
-    the whole height of the cell, its pin. Raises a RowsError, after the
-    row's source, if a row is too far from its tap, which shows only once
-    the rows are stacked."""
+    the whole height of the cell, its pin. Raises a PlanError if the plan
+    doesn't validate (see `validating`), and a RowsError, after the row's
+    source, if a row is too far from its tap, which shows only once the
+    rows are stacked."""
     try:
         return _draw(tech, plan, devices, ports)
     except (TechError, mos.MosError) as error:
@@ -118,17 +120,13 @@ def _draw(
     devices: Mapping[str, circuit_pb2.Mosfet],
     ports: Sequence[str],
 ) -> DrawnRows:
-    device_image, image = mirror_map(plan.rows, devices)
-    rows = planning.plan(plan.rows, devices, image, device_image)
-    routing = dimensions(tech)
-    # Draw each row in its own coordinates, centred, sources and drains up.
-    drawn = upright(tech, rows)
-    validating.check_taps(rows, drawn)
-    validating.check_ports(rows, ports)
-    lost = lost_nets(rows, image)
-    twins = twin_map(plan.twins)
-    built = facing(rows, drawn)
-    routes = resolve(tech, rows, built, plan, image, ports, lost, routing)
+    # The rows planned, drawn each in its own coordinates and turned as the
+    # plan turns them, their columns placed and their tracks' extents taken,
+    # if the plan is valid.
+    valid = validating.checked(tech, plan, devices, ports)
+    rows, built, routing = valid.rows, valid.built, valid.routing
+    lost, twins = valid.lost, valid.placed.twins
+    routes = routed(plan, built, valid.placed, routing)
     columns, channels = routes.columns, routes.channels
     # Place the rows bottom up, the taps across the whole width, and the
     # channels' tracks between the rows.

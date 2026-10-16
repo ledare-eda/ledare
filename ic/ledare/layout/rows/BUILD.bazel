@@ -104,6 +104,20 @@ py_test(
     ],
 )
 
+# Plans that the generator doesn't make, drawn and checked against the
+# library's rules, and plans that break a rule, which must be PlanErrors.
+py_test(
+    name = "plans_test",
+    size = "small",
+    srcs = ["plans_test.py"],
+    deps = [
+        ":rows",
+        ":testing",
+        "//ic/ledare/circuit:circuit_py_pb2",
+        "//ic/ledare/layout:cells",
+    ],
+)
+
 py_test(
     name = "picture_test",
     size = "small",
