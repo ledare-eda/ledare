@@ -45,8 +45,9 @@ The limits follow from the StrongARM, but for the supply current's:
   StrongARM's input transistor while it evaluates, W L Cox and the
   overlaps (12 × 0.5 µm: 29 fF, measured by AC analysis of the StrongARM
   with its clock high; 9 fF with it low), with room for the wiring between
-  the two blocks. (The spec has sky130A's limits too: 15 fF, and 732 MHz
-  from the StrongARM's 2 ns clock there.)
+  the two blocks. (The spec has sky130A's limits too: 50 fF, for the
+  StrongARM's 16 × 0.3 µm input transistor there, 41 fF, and 732 MHz from
+  its 2 ns clock.)
 * The bandwidth lets the outputs settle to 1 % of a small step, 4.6 time
   constants, in half the StrongARM's clock period, while it resets:
   293 MHz with its 5 ns clock.
@@ -67,21 +68,26 @@ The limits follow from the StrongARM, but for the supply current's:
 * The outputs' common mode must be in the StrongARM's input range, which
   its spec checks from 0.5 to 0.8 of the supply. A diode-connected load
   puts it a PMOS source-gate voltage below the supply, so that it follows
-  the supply, which the spec varies by 10 % either way.
+  the supply, which the spec varies by 10 % either way. (The StrongARM's
+  spec holds the supply at its nominal value, but on gf180mcuD it decides
+  within its limit at 0.9 and 1.1 of it too; see its README.)
 * The 3-sigma offset is at most 15 mV, half the StrongARM's limit, so that
   with the StrongARM's offset divided by the gain of at least 10 dB, the
-  two together are at most 18 mV. With the StrongARM's 25.2 mV and the
-  gain at its worst corner, they are 13.9 mV, against 25.2 mV for the
-  StrongARM alone; the StrongARM's offset was measured at a common mode of
-  0.6 of the supply, and the preamplifier's outputs are at 0.53 to 0.72
-  of it.
+  two together are well within the StrongARM's alone. The StrongARM's
+  spec limits its offset at half the supply, and it grows with the common
+  mode (see its README): the preamplifier's outputs are at 0.53 to 0.72
+  of the supply, and at 0.72, the StrongARM's offset is 36.3 mV (at tt
+  and 27 °C, before layout), so that with the limits here the two
+  together are at most 18.9 mV. With the gain and the preamplifier's
+  offset at their worst corners (10.6 dB and 11.7 mV), they are 15.9 mV,
+  against 36.3 mV for the StrongARM alone.
 * The supply current is the bias current times 1 + `tail_ratio`, within
   10 %: the tail is a current source only while it has enough voltage
   across it, which the inputs' common mode sets.
 
-The spec doesn't measure the kickback: a bench would need the StrongARM,
-which no other block can use while it is known to fail post-layout on
-sky130A (see its `BUILD.bazel`). Nor does it limit the inputs'
+The spec doesn't measure the kickback, which needs a bench with the
+StrongARM (no other block could use it while it was known to fail
+post-layout on sky130A). Nor does it limit the inputs'
 capacitance. The input pair is wide, for gain and a low offset, so each
 input is 59 fF at tt and 27 °C with the inputs driven in opposite
 directions (38 fF with one driven), twice the StrongARM's 29 fF. That
@@ -97,7 +103,9 @@ A narrower pair would load the DAC less, but a 24 µm one gained less than
 
 Sized for sky130A (loads as short as the PDK allows, 4 × 0.15 µm, a
 32 µm pair and an 80 µA tail from 10 µA of bias), the preamplifier failed
-this spec before layout, in three ways:
+this spec before layout, in three ways. This was with the StrongARM's
+earlier sizes on sky130A, a 4 × 0.3 µm input transistor (11 fF) and a
+15 fF load in the spec:
 
 * SKY130's PMOS threshold is high and varies widely: 1.04 V at fs and
   -40 °C, 0.37 V at sf and 125 °C (of a 2 × 0.15 µm transistor, at 100 nA
@@ -122,14 +130,16 @@ this spec before layout, in three ways:
 
 Its gain was about 2 (6.1 dB at the worst corner), so it hardly divided
 the StrongARM's offset: its own was 20.5 mV at 3 sigma, mostly the loads'
-mismatch, and with the StrongARM's 24.1 mV divided by the gain, the two
-together had 23.7 mV, against 24.1 mV for the StrongARM alone. The
-common mode needs PMOS loads with a lower threshold (SKY130 has them, but
-Ledare's descriptor of it has only core and thick-oxide devices, and rows
-draw only core ones), loads whose common mode doesn't follow a threshold,
-such as resistors, or a comparator with a PMOS input pair; the recovery
-needs more current than these loads leave room for, or switches that
-reset the outputs before each decision.
+mismatch, and with the StrongARM's 24.1 mV (with its earlier sizes)
+divided by the gain, the two together had 23.7 mV, against 24.1 mV for the
+StrongARM alone (at a common mode of 0.6 of the supply, where the
+StrongARM's spec measured its offset then). The common mode needs PMOS
+loads with a lower threshold (SKY130 has them, but Ledare's descriptor of
+it has only core and thick-oxide devices, and rows draw only core ones),
+loads whose common mode doesn't follow a threshold, such as resistors, or
+a comparator with a PMOS input pair; the recovery needs more current than
+these loads leave room for, or switches that reset the outputs before each
+decision.
 
 ## Layout
 

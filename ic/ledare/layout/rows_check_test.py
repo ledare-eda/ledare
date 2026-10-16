@@ -590,8 +590,10 @@ def _current_mirror(n: _Kind, p: _Kind) -> _Rows:
 
 
 def _strongarm(n: _Kind, p: _Kind) -> _Rows:
-    """ic/blocks/strongarm, with its parameters on each PDK, in its
-    picture."""
+    """ic/blocks/strongarm in its earlier picture, with the internal nodes'
+    reset switches in a row of their own: with its parameters on gf180mcuD,
+    and its earlier ones on sky130A (two input multipliers, a 1 um NMOS
+    latch and a tail of two 4 um fingers)."""
     gf180 = n.core.pdk.name == "gf180mcuD"
     input_ = n(2000, 500, multiplier=6) if gf180 else n(2000, 300, multiplier=2)
     tail = n(2000, fingers=2) if gf180 else n(4000, fingers=2)

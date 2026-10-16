@@ -12,49 +12,623 @@ nodes while the clock is low. `outp` ends high when `inp` is above `inn`.
 * `strongarm_layout.py`: the layout, a picture of rows whose two halves are
   mirror images (`M1 | M2`, ...), so that the two sides' nets get the same
   parasitics; the symmetry tests (`:strongarm_<pdk>_symmetry`) check that
-  they do.
+  they do. See below.
 * `strongarm_spec.py`: correct decisions for ±5 mV inputs, decision time and
   reset level over corners, temperatures and common-mode levels; the 3-sigma
-  offset from mismatch over 30 Monte Carlo samples.
+  offset from mismatch over 30 Monte Carlo samples, with the inputs at half
+  the supply.
+
+## Spec
+
+The comparator of a SAR ADC, such as one whose DAC is the 5-bit capacitor
+array of [cdac](../cdac): it compares the DAC's top plates once per bit, on
+a clock of 2 ns on sky130A and 5 ns on gf180mcuD, resetting while the clock
+is low and deciding while it is high.
+
+* Its decisions on inputs of 5 mV, alternately positive and negative, are
+  right at every corner, at -40 and 125 °C, with the inputs' common mode at
+  0.5 and 0.8 of the supply: half the supply is where a capacitor DAC's
+  top plates hold the inputs, and up to 0.8 of it is where a preamplifier
+  in front of the comparator ([preamp](../preamp)) may hold them. With a
+  5-bit DAC whose full scale is the supply, 5 mV is about a tenth of the
+  LSB on sky130A (56 mV) and a twentieth on gf180mcuD (103 mV). The
+  alternating signs catch a decision that depends on the one before, as
+  one does after an incomplete reset.
+* It decides, from the clock's edge until its outputs are half the supply
+  apart, with 5 fF on each output for the SAR logic's input, within 500 ps
+  on sky130A and 1.5 ns on gf180mcuD: half of the 1 ns evaluation phase
+  on sky130A and 60 % of the 2.5 ns one on gf180mcuD, so that the rest of
+  the phase, 0.5 ns and 1 ns, is left for the SAR logic to latch the
+  decision before the clock falls and resets the comparator.
+* Its outputs are back to 0.95 of the supply at the end of each reset.
+* The 3-sigma offset from mismatch is at most 30 mV, about half an LSB on
+  sky130A, and the mean at most 5 mV, over 30 Monte Carlo samples at tt,
+  27 °C and a common mode of half the supply, where the comparator
+  decides on a capacitor DAC's top plates. An offset shifts every code of
+  the ADC alike.
+
+On sky130A, the decision time is the hard limit, and what the ADC's clock
+leaves for the SAR logic gives no reason to relax it.
+
+The spec holds the supply at its nominal value. At 0.9 of it (1.62 V on
+sky130A), the drawn layout decides too slowly at 6 of the 20 conditions,
+in up to 854 ps (sf, -40 °C, a common mode of 0.5), and its schematic at
+one (544 ps); at 1.1 of it, the worst decision takes 327 ps. On gf180mcuD
+the worst is 765 ps at 0.9 of the supply and 677 ps at 1.1, within the
+limit, so the preamplifier, which has gf180mcuD's sizes only and whose
+spec varies the supply by 10 %, can rely on the comparator's speed there.
+On sky130A the block meets its 500 ps limit only near its nominal supply:
+an ADC that uses it has to keep the supply there, or clock the comparator
+more slowly (854 ps is half the evaluation phase of a 3.4 ns clock).
+Varying the supply in the spec, as the inverter's and the preamplifier's
+do, would make sky130A fail before layout, which a known post-layout
+failure can't record; it needs other sizes or a slower clock, and either
+would change most of the measurements below.
+
+The offset grows with the common mode (3-sigma before layout, over the
+spec's 30 samples and 20 more):
+
+| Common mode, of the supply | 0.5 | 0.6 | 0.7 | 0.8 |
+|---|---|---|---|---|
+| sky130A | 10.1 mV | 12.3 mV | 18.6 mV | 31.1 mV |
+| gf180mcuD | 17.7 mV | 24.9 mV | 34.3 mV | 45.2 mV |
+
+After layout, it is 9.5 and 29.8 mV on sky130A and 18.3 and 47.6 mV on
+gf180mcuD at 0.5 and 0.8 of the supply. At a high common mode the pair
+has more overdrive, and so less gain ahead of the latch, whose own
+mismatch then counts for more: on gf180mcuD, a 2 µm NMOS latch rather
+than 1 µm has 26.3 mV at 0.8 of the supply. So the 30 mV limit holds
+where the comparator decides on a DAC's top plates, not over its whole
+input range: on gf180mcuD only below about 0.65 of the supply, and on
+sky130A below about 0.8. Only a preamplifier holds the inputs higher, and
+it divides the comparator's offset by its gain: [preamp](../preamp)
+counts the comparator's offset at its own outputs' common mode, up to
+0.72 of the supply on gf180mcuD (36.3 mV there). The spec measured the
+offset at 0.6 of the supply before, though its docstring said
+mid-supply, and the parameter files' older offsets are at 0.6.
+
+## Sizes
+
+Until a decision, the input pair's current discharges the internal nodes
+(`M1.d` and `M10.d`) and then, through the NMOS latch, the outputs, until
+they have fallen far enough for the PMOS latch to turn on; at ss, a
+common mode of half the supply leaves the pair little overdrive, and at
+0.8 of it, the decision waits on the latch's regeneration. Either way,
+the outputs' capacitance sets the time, and after layout the outputs'
+wiring is about as much as their load. On sky130A, the sizes chosen before
+layout (a pair of two 2 µm multipliers, 0.3 µm long) decided in 452 ps at
+worst before layout and in 888 ps after, with the earlier picture (see
+below). Sweeps through layout found sizes that pass, with the drawn
+picture (worst over the spec's 20 conditions, before / after layout):
+
+| Input multipliers | NMOS latch | PMOS latch | Tail fingers | Decision time |
+|---|---|---|---|---|
+| 2 | 1 µm | 1 µm | 2 of 4 µm | 452 / 888 ps (earlier picture) |
+| 6 | 1 µm | 1 µm | 2 of 4 µm | 278 / 458 ps |
+| 8 | 1 µm | 1 µm | 2 of 4 µm | 265 / 445 ps |
+| 6 | 1.4 µm | 1 µm | 2 of 4 µm | 266 / 430 ps |
+| 6 | 1.4 µm | 1.4 µm | 2 of 4 µm | 269 / 448 ps |
+| 8 | 1.4 µm | 0.7 µm | 2 of 4 µm | 250 / 412 ps |
+| 8 | 1.4 µm | 1 µm | 2 of 4 µm | 252 / 400 ps |
+| 8 | 2 µm | 1 µm | 2 of 4 µm | 251 / 409 ps |
+| 6 | 1.4 µm | 1 µm | 4 of 2 µm | 269 / 421 ps |
+| 8 | 1.4 µm | 1 µm | 4 of 2 µm | 255 / 398 ps |
+
+The last row is the block's: a pair four times as wide (eight multipliers
+of 2 × 0.3 µm), a 1.4 µm NMOS latch, and the tail in four fingers of 2 µm,
+which make its row, and so every pin's column, 2 µm shorter. A wider
+NMOS latch is no faster before layout and loads the outputs more after;
+a PMOS latch narrower or wider than 1 µm is slower after. The reset
+switches stay 1 µm wide: at 0.7 µm they don't reset the nodes fully
+within the 1 ns reset phase after layout, and 4 of the 20 conditions
+decided wrongly (ss and fs, at -40 and 125 °C, with a common mode of 0.8).
+The larger pair also halves the offset: its 3-sigma value at half the
+supply is 10.6 mV before layout, against 20.2 mV with two multipliers.
+The parameter files give the reasons for each size.
+
+The larger pair has four times the input capacitance, which is on the
+DAC's top plates. By AC analysis at tt, 27 °C and a common mode of half
+the supply, each input is 41 fF with the clock high and 15 fF with it low
+before layout (45 and 19 fF after, with the input's 4.0 fF of wiring),
+against 11 and 4 fF with two multipliers. With the sky130A capacitor array
+of [cdac](../cdac) (669 fF after layout, with 12.9 fF of its own on its
+top plate), 45 fF takes the DAC's gain from 0.981 to 0.920: its steps lose
+another 6 % of their size, beyond the 3 % that the array's spec allows for
+its own parasitic capacitance (with two multipliers, about 2 %). The loss
+scales the sampled input and the DAC's steps alike, so it shrinks the
+residues the comparator sees rather than shifting them: 5 mV is still
+about a tenth of the 52 mV that an LSB becomes. The spec doesn't limit the
+input capacitance, nor measure the kickback.
+
+On gf180mcuD, the sizes chosen with an earlier layout pass with the drawn
+picture: the worst decision takes 715 ps after layout, against the 1.5 ns
+limit, and the 3-sigma offset is 18.5 mV before layout and 16.5 mV after. A
+standard deviation from 30 samples is within 0.80 to 1.34 times the
+estimate at 95 % confidence, so at that confidence the offset before layout
+is at most 24.8 mV, within the limit. A wider NMOS latch would help at a
+high common mode (see "Spec"): a 2 µm one rather than 1 µm has 26.3 rather
+than 45.2 mV at 0.8 of the supply and, before layout, decides in 480 rather
+than 526 ps at worst at ss and 125 °C, which a later change should try
+through layout.
+
+## Layout
+
+The picture that analog layout principles ask for (Hastings, *The Art of
+Analog Layout*) would be:
+
+```text
+tap vdd
+M9 M7 M5 | M6 M8 M10
+M3       | M4
+tap vss
+M1 M2    | M1 M2
+M2 M1    | M2 M1
+M0       | M0
+tap vss
+```
+
+* The input pair, whose mismatch is the offset, a cross-coupled quad:
+  M1 and M2 each a quarter in each of four places, so that their centroids
+  are the same and a gradient across the die in either direction changes
+  both alike; with dummy fingers at the ends of its rows, so that every
+  finger has the same surroundings.
+* The NMOS latch right above the pair, whose drains are its sources, and
+  the PMOS latch and the reset switches in one row above it, sharing the
+  outputs' drain diffusion: the outputs, which every decision has to
+  charge, as short as can be, and apart from each other and from the
+  inputs. The tail below the pair, next to the ground's tap.
+* The second `tap vss` row only because SKY130's latch-up rule wants a tap
+  within 15 µm of the NMOS latch, which the two rows of the quad put
+  15.07 µm from the bottom one.
+* The inputs' pins at the bottom edge, towards the DAC, the outputs' at the
+  top, towards the SAR logic, and the clock away from the inputs.
+
+The rows engine draws that picture, but at the final sizes it decides in
+880 ps at worst on sky130A and fails at 5 of the 20 conditions. Crossing
+the quad's nets is what costs: the inputs and the internal nodes have
+terminals on both sides of the axis there, and each pair crosses on four
+tracks of its own in the channel above the top row, twelve tracks above
+the PMOS, which their columns reach from the quad over the whole cell;
+the cell is 14.6 × 26.7 µm, and each output has 8.7 fF of wiring (2.7 fF
+of it to the other), each internal node 11.6 fF. The picture can't say
+the rest either: dummies, pins at an edge, which nets to keep apart (see
+the findings below). The picture drawn bends it to a plain mirrored pair:
+
+```text
+tap vdd
+M9 M7 M5 | M6 M8 M10
+M3       | M4
+M1       | M2
+M0       | M0
+tap vss
+```
+
+Pictures tried at the final sizes on sky130A (worst decision time over the
+20 conditions after layout; the outputs' and an internal node's wiring
+capacitance, and the part of the outputs' between them):
+
+| Picture | Size | Decision time | Each output | Between outputs | `M1.d` |
+|---|---|---|---|---|---|
+| Drawn | 12.0 × 15.7 µm | 398 ps | 4.78 fF | 1.37 fF | 4.42 fF |
+| Earlier: `M7 M5 \| M6 M8` over `M9 \| M10`, the rest as drawn | 10.8 × 18.8 µm | 449 ps | 6.11 fF | 2.05 fF | 4.62 fF |
+| `M3 M1 \| M2 M4` over `M0 \| M0` | 11.8 × 13.5 µm | 413 ps | 6.63 fF | 0.81 fF | 4.16 fF |
+| `M3 M1 M0 \| M0 M2 M4`: the NMOS in one row, the latch outermost | 14.6 × 9.9 µm | 413 ps | 6.19 fF | 0.70 fF | 5.06 fF |
+| `M0 M1 M3 \| M4 M2 M0`: the NMOS in one row, the latch nearest the axis | 14.0 × 9.9 µm | 383 ps | 4.14 fF | 1.34 fF | 4.68 fF |
+| `M1 M2 \| M1 M2`: the pair interdigitated in one row | 15.8 × 20.3 µm | 569 ps, too slow at 1 of the 20 conditions | 7.09 fF | 2.09 fF | 9.30 fF |
+| The quad above | 14.6 × 26.7 µm | 880 ps, too slow at 5 of the 20 conditions | 8.71 fF | 2.65 fF | 11.56 fF |
+
+All of them pass DRC, LVS and the symmetry test, and all but the last two
+pass the spec after layout. The drawn picture differs from the earlier one
+only in the internal nodes' reset switches, which had a row of their own
+between the PMOS latch and the NMOS latch, so that the outputs' columns ran
+over three rows rather than two. On gf180mcuD the change takes the outputs'
+wiring from 5.32 to 4.26 fF (2.03 to 1.37 fF between them) and the worst
+decision from 765 to 715 ps.
+
+The NMOS in one row with the latch nearest the axis, `M0 M1 M3 | M4 M2 M0`,
+does better than the drawn picture by everything the spec measures. On
+sky130A it decides in 383 ps rather than 398 ps, its 3-sigma offset is
+10.6 mV before layout and 9.3 mV after (8.2 mV for the drawn picture,
+within what 30 samples tell apart), its offset without mismatch after
+layout is within 0.05 mV of zero at common modes of 0.5 and 0.8 (0.05 and
+0.25 mV for the drawn picture), and it is 139 µm² rather than 188 µm². On
+gf180mcuD it decides in 704 ps rather than 715 ps, in 18.6 × 13.1 µm
+(244 µm² rather than 257 µm²), and passes DRC, LVS and the symmetry test
+there too. The outputs' drains are next to the axis in both latch rows, so
+their wiring is short; M0 shares the tail's diffusion with the pair, so the
+tail has 7.0 Ω rather than 32 Ω; and the inputs' pins are far from the
+outputs' (0.04 fF between `inp` and `outn` rather than 0.30 fF). What it
+costs, the spec doesn't see: the pair's halves are 7.1 µm apart, centroid
+to centroid, rather than 4.6 µm, so that a gradient across the axis makes
+1.5 times the offset; and the clock's gates (M0) are beside the inputs'
+(0.34 fF from `clk` to each input rather than 0.06 fF, alike on both). The
+block keeps the drawn picture, which its sizes were chosen with and which
+the critique and the findings below measure; drawing this one is left to a
+later change, which should sweep the sizes again with it: with a 2 µm NMOS
+latch it decides in 378 ps, and with 2 µm fingers throughout (finding 4) in
+363 ps.
+
+### Critique of the drawn layout
+
+* **Symmetry.** The symmetry test passes on both PDKs: of 189 parasitics on
+  sky130A and 120 on gf180mcuD, the largest difference is 0.43 and 0.47 of
+  its tolerance, in the outputs' capacitances to vdd (and to vss on
+  gf180mcuD), which their crossing makes differ. It weighs every parasitic
+  alike, so it ranks those static loads above the clock's couplings to the
+  two outputs, which differ by 0.17 (sky130A) and 0.32 (gf180mcuD) of the
+  tolerance; but the clock swings the whole supply at every decision, and
+  that difference is what costs (finding 10). The test compares parasitics
+  only. It doesn't see that the pair's halves are 4.6 µm (sky130A) and
+  6.1 µm (gf180mcuD) apart, centroid to centroid, so that a gradient across
+  the axis is an offset; nor that the latch's and the switches' single
+  fingers (M3 to M10) are mirrored, so that each of a pair has its source
+  on the other side, which an angled implant would tell apart (the pair,
+  eight and six fingers per side, has as many of each); nor that the
+  outermost fingers of the pair face the cell's edge and the innermost each
+  other, alike on both sides.
+* **Matching.** No dummies, and no common centroid (see above). Without
+  mismatch, stepping the input up by 0.1 mV a cycle at tt and 27 °C, the
+  offset is within 0.05 mV of zero before layout on both PDKs, and after
+  layout 0.05 and 0.25 mV on sky130A, and 0.25 and 0.85 mV on gf180mcuD,
+  at common modes of 0.5 and 0.8 of the supply, against the 5 mV limit
+  on the mean offset. The outputs' crossing is the only place where the
+  layout isn't a mirror image, and nearly all of that offset is the
+  clock's unequal couplings to the outputs that it makes: with the two set
+  to their mean in the extracted netlist, the offset is within 0.05 mV of
+  zero on both PDKs (finding 10).
+* **Critical nets.** The outputs: each has 4.78 fF of wiring on sky130A
+  (4.26 fF on gf180mcuD), of which 1.37 fF to the other output, which
+  counts twice while they regenerate, and 1.20 fF (0.88 fF) to the clock,
+  whose column runs between them. Without the outputs' wiring in the
+  extracted netlist, the worst decision on sky130A would take 303 ps
+  rather than 398 ps (ss, 125 °C, a common mode of 0.5), and without the
+  part between them 350 ps; at ss, -40 °C and 0.8, 223 and 264 ps rather
+  than 369 ps. (These, and the costs below, are of the spec's sequence of
+  four decisions at one condition, with parasitics taken out of the
+  extracted netlist or the layout.) The internal nodes' wiring (4.42 fF
+  each) costs 17 and 11 ps, and the tail's (10.6 fF) 6 and 12 ps. Wire
+  resistance costs 43 ps at the first condition, 14 ps of it in the
+  tail's network and 13 ps in vss's, and 19 ps at the second, where the
+  tail's and vss's resistance saves 48 ps (see "Current"). The decision
+  time after layout is 1.56 times the schematic's at the worst condition
+  (398 against 255 ps). The 3-sigma offsets differ by what 30 samples
+  allow: those of the extracted netlist draw other values, one device per
+  finger.
+* **Aggressors.** The clock's column, over the whole cell, runs on the axis
+  between the outputs' pins, 0.675 µm from each on sky130A (0.89 µm on
+  gf180mcuD). On sky130A it costs nothing that can be measured: with that
+  capacitance to vss instead, the worst decision is 404 rather than 398 ps,
+  and at ss, -40 °C and 0.8 it is slower (428 rather than 369 ps). On
+  gf180mcuD it costs 7 ps: 707 rather than 715 ps with the capacitance to
+  vss; and its couplings to the two outputs differ, which costs 19 ps there
+  (finding 10). The inputs' pins are 1.65 µm from the outputs' on sky130A,
+  with 0.30 fF between `inn` and `outp`, one path of the outputs' kickback
+  to the DAC, nearly all of it between stretches of the two pins where
+  neither has a terminal (finding 2); with the earlier sizes and picture it
+  was 1.18 fF. Each input has 0.91 fF to the internal node on its side,
+  which swings from the supply to ground in every decision, 0.37 fF of it
+  to the input's pin above the gates; with the earlier sizes and picture,
+  0.30 fF. Both are small next to the pair's own capacitance (see "Sizes").
+* **Current.** The largest currents are the tail's and vss's while the
+  internal nodes discharge. The tail's net is in two channels, below the
+  tail and above the pair, joined by columns at the cell's outer edges
+  (±5.67 µm on sky130A). Its resistance from M0's drains to the pair's
+  sources is 32 Ω, 19 Ω of it in the contacts of M0's two drain regions
+  and 5 Ω in the tracks, vias and columns between the channels; vss's,
+  from M0's sources to its pin, is 26 Ω, 19 Ω of it at M0's sources.
+  Taking out both makes the worst decision 371 rather than 398 ps at ss,
+  125 °C and 0.5, but 417 rather than 369 ps at ss, -40 °C and 0.8, so the
+  spec's worst decision is faster with them than without: presumably a
+  slower discharge of the internal nodes leaves the pair longer to build
+  the difference that the latch starts from, which at a common mode of 0.8
+  is what the decision waits on. Every wire is about as narrow as its
+  layer allows, whatever it carries (on sky130A, `li` 0.17 µm, `m1`
+  0.26 µm, `m2` 0.26 to 0.28 µm and `m3` 0.33 µm), as rows draw them
+  (finding 7).
+* **Area.** 12.0 × 15.7 µm on sky130A (188 µm²; 224 µm² with the earlier
+  picture and sizes) and 13.5 × 19.1 µm on gf180mcuD (257 µm²; 307 µm² with
+  the earlier picture). On gf180mcuD the pair's row sets the width; on
+  sky130A, the tail's and vss's columns outside it make the cell 2.5 µm
+  wider (findings 5 and 12). The PMOS row uses a third of the pair's row on
+  sky130A (half on gf180mcuD) and the NMOS latch's a fifth or less, and the
+  rest of their rows is empty. Nine of the cell's columns are pins over its
+  whole height, four of them the supplies'.
+* **Pins.** Every pin is an `m3` column over the whole height, so a block
+  above (the SAR logic) or below (the DAC) can reach any of them, at the
+  cost of the pins' columns beyond the rows that use them (see the
+  findings).
 
 ## Post-layout
 
-The layout passes DRC and LVS on both PDKs. Its two halves are mirror
-images, except where the outputs cross over to the other side's latch
-gates, above the rows. They cross there on four `m2` tracks, each on a
-track of its own where it crosses the axis, so that the two outputs have
-the same parasitics too: their capacitances differ by at most half the
-symmetry test's tolerance (0.01 fF plus 1 %). Its systematic offset is
-small: measured without mismatch, 0 at common modes of half the supply and
-0.8 of it, on both PDKs. The bench steps the input by about 2 mV (120 mV
-over 60 cycles), so these are known to about ±1 mV.
+The layout passes DRC, LVS and the symmetry test on both PDKs. Its two
+halves are mirror images, except where the outputs cross over to the other
+side's latch gates, above the rows, on four `m2` tracks, each on a track
+of its own where it crosses the axis (see "Nets that cross the axis" in
+[decisions.md](../../ledare/docs/decisions.md); findings 10 and 11 say
+what that costs). Each output has one pin, on one side of the axis.
 
-| | gf180mcuD schematic | gf180mcuD post-layout | sky130A schematic | sky130A post-layout |
-|---|---|---|---|---|
-| Worst decision time | 0.53 ns | 0.76 ns (limit 1.5) | 0.45 ns | 0.89 ns (limit 0.5) |
-| 3-sigma offset | 25.2 mV | 24.1 mV | 24.1 mV | 25.6 mV |
-| Mean offset | 1.7 mV | 0.1 mV | 1.3 mV | 1.9 mV |
+Before and after layout, the worst case over each test's conditions:
 
-Crossing on four tracks rather than on two adds 1.0 fF (gf180mcuD) and
-0.7 fF (sky130A) to each output's wiring, almost all of it between them,
-which makes decisions 7 to 10 % (gf180mcuD) and 4 to 7 % (sky130A) slower;
-on two tracks, the outputs' capacitances to vdd and to vss differed by up
-to 16 %, and the worst decision on gf180mcuD took 0.75 ns. Each output
-has one pin, on one side of the axis (see "A net that crosses the axis has
-one pin" in [decisions.md](../../ledare/docs/decisions.md)): with a pin
-on each side, each output's wiring had 6.4 fF rather than 5.3 fF
-(gf180mcuD) and 8.0 fF rather than 6.6 fF (sky130A), and the worst
-decision took 0.82 ns on gf180mcuD; on sky130A, 14 of the 20 conditions
-took more than 500 ps, and at ss and -40 °C none decided within 1 ns.
+| | gf180mcuD | post-layout | sky130A | post-layout | Limit |
+|---|---|---|---|---|---|
+| Worst decision time | 526 ps | 715 ps | 255 ps | 398 ps | 1.5 ns, 500 ps |
+| 3-sigma offset | 18.5 mV | 16.5 mV | 10.6 mV | 8.2 mV | 30 mV |
+| Mean offset | 1.08 mV | 0.81 mV | 1.02 mV | 0.14 mV | 5 mV |
+| Reset level, of the supply | 1.00 | 1.00 | 1.00 | 1.00 | 0.95 |
 
-On sky130A, 9 of the spec's 20 conditions decide in more than 500 ps
-post-layout (0.58 ns at tt and -40 °C, and 0.89 ns at ss and -40 °C), all
-within the 1 ns evaluation phase. The sky130A post-layout test is
-therefore tagged manual (`known_postlayout_failures` in `BUILD.bazel`), and
-`:strongarm_sky130A_gds` fails to build, so the layout can't be used:
-meeting the spec needs other sizes, a denser layout, or a slower spec.
+The worst decisions are at ss and 125 °C on both PDKs, with a common mode
+of 0.8 of the supply on gf180mcuD and 0.5 on sky130A. The offsets are at
+tt, 27 °C and half the supply (see "Spec" for other common modes).
 
-The sizes were chosen with the earlier, glayout-based layout, whose wiring
-loaded the outputs much more (decisions on gf180mcuD took 0.93 ns
-post-layout); with this layout they are worth sweeping again, for a lower
-offset on gf180mcuD and to look for sizes that pass on sky130A.
+## Layout findings
+
+Each is something the rows engine decides, what it costs this block, and
+whether a different decision would be better for every block
+(engine-bug), depends on the block's target (trade-off), needs something
+the engine isn't told (intent), or can't be said in a picture
+(picture-vocabulary). A cost is that of the part of the layout the
+decision makes, measured by cutting that part out of the layout and
+extracting it again, or by taking its capacitance or resistance out of the
+extracted netlist: the spec's sequence of four decisions at the worst
+condition, on sky130A ss, 125 °C and a common mode of 0.5 (and where it
+differs, at ss, -40 °C and 0.8), and on gf180mcuD ss, 125 °C and 0.8.
+Distances between columns and pins are from centre to centre.
+
+1. **The outputs' crossing above the top row puts each output's column
+   beside the other's pin.** On each side of the axis, one output's pin (on
+   the left, `outn`'s, at x = -0.675 µm on sky130A) spans the cell
+   (finding 2), and the other output's column (`outp`'s, at -1.305 µm)
+   joins the track of that output's gates on this side, between the NMOS
+   latch and the PMOS row, to the crossing above the supply's tap row. The
+   column's 3.7 µm above the gates' track (5.0 µm on gf180mcuD) has no
+   terminal and runs one column pitch from the pin, 0.63 µm (0.56 µm).
+   Cutting those stretches out of the layout takes 0.40 of the 1.37 fF
+   between the outputs (29 %) and 0.52 fF of each output's 4.78 fF on
+   sky130A, and 0.52 of 1.37 fF and 0.56 of 4.26 fF on gf180mcuD. Without
+   that part of the outputs' coupling, the worst decision on sky130A takes
+   384 rather than 398 ps (4 %), and at ss, -40 °C and 0.8, 336 rather than
+   369 ps (9 %); on gf180mcuD, 685 rather than 715 ps (4 %). (Without all
+   of the outputs' coupling, 350 and 264 ps on sky130A.) *Decision:* the
+   crossing's channel, above the top row (as in 3): with the crossing in
+   the channel of the gates' tracks, those stretches wouldn't be needed;
+   and each column as near its terminals as a place a column pitch from the
+   others allows (12). *Classification:* trade-off, as in 3: the engine
+   knows that the outputs are mirror images that cross, and puts their
+   crossing where it suited the preamplifier.
+2. **Every port's pin spans the whole cell.** Each output's pin runs
+   from the bottom of the cell, past the pair and the tail, to the
+   crossing: below its lowest track, in the channel between the pair and
+   the NMOS latch, 7.8 µm of it is only pin. Cutting those stretches out
+   takes each output's wiring on sky130A from 4.78 to 3.86 fF (19 %),
+   0.41 fF of it to the clock's column and 0.23 fF to the pin of the input
+   on its side, and on gf180mcuD from 4.26 to 3.51 fF (18 %); the worst
+   decision then takes 386 rather than 398 ps on sky130A (3 %) and 694
+   rather than 715 ps on gf180mcuD (3 %). The inputs' pins also span the
+   cell, though they join the pair's gates 3.6 to 3.9 µm from its bottom
+   on sky130A: above the gates, each input's pin has 1.00 of its 4.01 fF of
+   wiring (1.15 of 3.60 fF on gf180mcuD), on the DAC's top plates. Of that,
+   0.37 fF is to the internal node on its side (0.42 fF), whose column is
+   1.025 µm from the pin (0.58 µm, over 7.6 µm, on gf180mcuD). Nearly all
+   the 0.30 fF between `inn` and `outp` on sky130A is between stretches of
+   the two pins where neither has a terminal: without the outputs' pins
+   below their tracks and the inputs' above their gates, it is 0.01 fF.
+   Taking the inputs' capacitance to the outputs out of the extracted
+   netlist makes the worst decision 391 rather than 398 ps, and at ss,
+   -40 °C and 0.8, 359 rather than 369 ps. The clock's and the supplies'
+   pins span the cell too. *Decision:* which columns are pins: every
+   port's, over every row, so that a parent's `connect` can join it at any
+   height (see "A net that crosses the axis has one pin" in decisions.md).
+   *Classification:* trade-off: the SAR logic would join the outputs
+   above the cell and the DAC the inputs below it, but another parent may
+   want them elsewhere, and only the parent knows.
+3. **Nets that cross the axis cross above the top row.** In the picture
+   wanted, the quad puts the inputs and the internal nodes on both sides
+   of the axis, and each pair crosses on four tracks in the channel above
+   the top row, the supply's tap, twelve tracks in all, reached by columns
+   from the quad's rows, below the latch's rows and a tap row, over most
+   of the cell. At the final sizes on sky130A, each internal node has
+   11.56 fF of wiring rather than 4.42 fF and each output 8.71 fF rather
+   than 4.78 fF (2.65 rather than 1.37 fF between them), the cell is
+   14.6 × 26.7 µm, and the worst decision takes 880 ps, failing at 5 of
+   the 20 conditions; with the pair interdigitated in one row
+   (`M1 M2 | M1 M2`), 569 ps, failing at 1 (ss, -40 °C and 0.8). In the
+   drawn picture the outputs' crossing costs the columns of finding 1, and
+   its own tracks those of finding 11. *Decision:* the crossing's channel,
+   above the top row. *Classification:* trade-off: in the preamplifier,
+   whose crossing nets are in its upper rows, the channel above the rows
+   did best (see decisions.md); here the nets that cross are in the bottom
+   rows, and a crossing next to them would keep their columns short.
+4. **Diffusion is shared only between neighbours of one finger width.**
+   The stack of each side, M3, M1 and M0 in series, can be one row,
+   sharing the internal node's and the tail's diffusion, but only between
+   neighbours with fingers of one width. In `M0 M1 M3 | M4 M2 M0` at the
+   final sizes, M0 and M1 (2 µm) share the tail's diffusion, and the
+   1.4 µm NMOS latch stands apart from the pair, with a gap and two
+   junctions on the internal node (with eight fingers per side, both of
+   the pair's ends are its sources, so the latch couldn't share with it
+   at any width). With 2 µm fingers throughout and an odd number of them
+   in the pair (seven multipliers of the pair, a 2 µm latch, a 12 µm tail
+   in six fingers), every neighbour shares, and that picture decides in
+   363 ps in 12.7 × 9.9 µm, where the drawn picture takes 393 ps in
+   10.8 × 16.3 µm. The drawn layout pays for the rule on gf180mcuD, on its
+   most critical nets: there the PMOS row's M7 (1 µm) and M5 (2 µm) both
+   have their drains on `outn`, side by side, but don't share them, so
+   each output has two drain regions with a gap between them, 1.32 µm² of
+   junction rather than about 0.78 µm² in one region; with the junctions
+   of one region instead, the worst decision would take 686 rather than
+   715 ps (4 %). *Decision:* diffusion sharing, which `mos.mos_row`
+   (`ic/ledare/layout/mos.py`, outside the rows package) does only
+   between neighbours of the same width; `planning._flips`, which turns
+   each group to share as often as it can, counts a share only between
+   those, and `building.py` checks the same.
+   *Classification:* engine-bug: sharing with a step in the diffusion
+   would save the gap and the junction wherever a picture puts unequal
+   neighbours on one net, as stacked transistors and a latch beside its
+   reset switch are; a block that wants matched neighbours apart can keep
+   them out of one row.
+5. **The tail's net is split over two channels, joined at the cell's
+   edges.** The rows are turned so that the pair's sources and drains face
+   up, sharing a channel with the NMOS latch's sources (the internal
+   nodes), and the tail's face down, to the ground's tap: so the tail's
+   net, the pair's sources and the tail's drains, is in the channels above
+   the pair and below the tail, joined by columns at ±5.67 µm on sky130A,
+   the outermost of the cell. The earlier picture, turned the other way,
+   has the tail in one channel: at the final sizes, the tail there has
+   7.8 fF of wiring and 26.7 Ω, here 10.6 fF and 32.0 Ω, and the cell there
+   is 10.8 µm wide rather than 12.0 µm. With the tail's capacitance and
+   resistance scaled to those of one channel, the worst decision takes 394
+   rather than 398 ps (ss, 125 °C, 0.5), and at ss, -40 °C and 0.8, 370
+   rather than 369 ps. So the split costs 4 ps and 1.26 µm of width, 10 %
+   of the cell's. (The cell is 2.5 µm wider than the pair's row, 26 % of
+   the row's width; the rest of that is vss's columns, which are outside
+   the row in either turning. vss's resistance is the same in either.) The
+   width is the columns' placement's as much as the split's: with each
+   column at the nearest free x to its terminals, the tail's columns fit
+   inside the row (12). *Decision:* the turning of rows, which counts the
+   places of all nets alike. *Classification:* intent: which net's path
+   matters (here the tail's, which carries the pair's current) isn't
+   something the engine is told, and a picture can't say which way a row
+   faces.
+6. **The clock's column runs on the axis, between the outputs' pins.** Of
+   the ports that are their own mirror image, the first by name, `clk`,
+   gets the axis, 0.675 µm from each output's pin on sky130A (0.89 µm on
+   gf180mcuD): 1.20 fF to each output (0.88 fF on gf180mcuD), its largest
+   coupling. On sky130A it costs nothing measurable: with that capacitance
+   to vss instead, the worst decision takes 404 rather than 398 ps, and at
+   ss, -40 °C and 0.8 it is slower (428 rather than 369 ps), and the column
+   shields the outputs from each other. On gf180mcuD it costs 7 ps (1 %):
+   with the capacitance to vss, the worst decision takes 707.5 rather than
+   714.6 ps. The column also runs next to the crossing's steps, which
+   aren't mirror images, so its couplings to the two outputs differ, which
+   costs more (10). *Decision:* the order in which columns take their
+   places (mirror images first, then by how far they reach, then by name).
+   *Classification:* intent: whether the clock, an aggressor, may run
+   beside the outputs is the designer's call; by the order of names it came
+   out harmless on sky130A, but not on gf180mcuD.
+7. **Every wire is about as narrow as its layer allows.** Rows draw each
+   track and column at its layer's width, or a via's if that is wider,
+   and a picture can't widen the wires of a net that carries current.
+   Here that costs little, as the resistance is in the transistors'
+   contacts: of the tail's 32 Ω on sky130A, 5 Ω is in its tracks, vias
+   and columns between the two channels, and without it the worst
+   decision takes 396 rather than 398 ps; 19 Ω is in the contacts of M0's
+   two 2 µm drain regions, which cost 7.5 ps, and vss's 26 Ω is mostly at
+   M0's sources. In `M0 M1 M3 | M4 M2 M0`, where M0 shares the tail's
+   diffusion with the pair, the tail has 7.0 Ω. (Together, the tail's and
+   vss's resistance make the spec's worst decision faster, not slower; see
+   "Current".)
+   *Decision:* the width of tracks and columns (`dimensions.py`).
+   *Classification:* picture-vocabulary: a picture can't say which nets
+   carry current, though here wider wires would save a few ps at most.
+8. **A picture can't say dummies, or which way a finger faces.** The
+   pair's outermost fingers face the cell's edge and its innermost the
+   axis, alike on both sides; dummy fingers at the row's ends would make
+   every finger's surroundings the same, but a dummy would have to be a
+   device of the schematic. The halves are mirror images, so each of the
+   latch's and the switches' single fingers (M3 to M10) has its source on
+   the other side from its twin's, which an angled implant would tell
+   apart; the pair, with eight fingers per side on sky130A and six on
+   gf180mcuD, has as many of each way. The models see neither, so neither
+   has a cost the spec can measure. *Decision:* a picture's rows hold
+   only the schematic's devices and taps, and its axis mirrors one half
+   onto the other (see "A picture's axis mirrors the schematic's pairs"
+   in decisions.md). *Classification:* picture-vocabulary.
+9. **Each row spans the cell; narrow rows leave it empty.** The pair's row,
+   16 fingers on sky130A, sets the width with the columns outside it (5,
+   12); the PMOS row uses a third of it on sky130A (half on gf180mcuD) and
+   the NMOS latch's a fifth or less, and the cell is 188 µm² for 28 µm² of
+   transistors' diffusion. A picture is one stack of rows about one axis,
+   so the latch's rows can't sit beside each other, or beside the pair.
+   *Decision:* one picture per cell, centred on the axis. *Classification:*
+   picture-vocabulary.
+10. **The outputs' crossing couples the clock more to one output than to
+    the other.** `clk` has 0.88407 fF to `outn` and 0.87800 fF to `outp` on
+    gf180mcuD, 6.1 aF apart, 0.32 of the symmetry test's tolerance (0.01 fF
+    plus 1 %), and 1.20215 and 1.19840 fF on sky130A, 3.8 aF apart (0.17).
+    The crossing makes the difference: with its four tracks and their vias
+    cut out of the layout, the clock has 0.837 fF to each output on
+    gf180mcuD and 1.135 fF on sky130A (each output's pieces added up),
+    while with the clock's column ending below the crossing, on gf180mcuD,
+    the two still differ by 5.7 aF (0.766 and 0.760 fF). So it is the
+    crossing's middle tracks and steps, which aren't mirror images, next to
+    the clock's column on the axis (6), and not the clock's pin over the
+    crossing. The clock swings the whole supply at the start of every
+    decision, so the difference kicks the outputs apart, and it is nearly
+    all of the offset without mismatch after layout: with the two couplings
+    set to their mean in the extracted netlist, the offset at tt and 27 °C
+    with a common mode of 0.8 is -0.05 rather than 0.85 mV on gf180mcuD and
+    0.05 rather than 0.25 mV on sky130A (0.1 mV steps), and on gf180mcuD at
+    ss, 125 °C and 0.8, 0.05 rather than 0.95 mV. Decisions on positive
+    inputs are then slower than on negative ones: on gf180mcuD at ss,
+    125 °C and 0.8, the spec's four take 714.6, 666.9, 699.2 and 666.9 ps
+    (before layout 525.9 ps and then 515.3 ps each), and with the couplings
+    equal 695.6 ps and then 681.6 ps each, so the difference costs 19 ps
+    (2.7 %) of the worst decision, about as much as findings 1, 2 or 4
+    there (21 to 30 ps). On sky130A it costs 6.6 ps at ss, -40 °C and 0.8
+    (369.4 rather than 362.8 ps) and 0.8 ps at the worst condition.
+    *Decision:* the crossing's four tracks, whose middle two and steps
+    aren't mirror images, next to whatever column takes the axis (6); and
+    the symmetry test's tolerance, the same for every capacitance, whatever
+    swings across it, which ranks this difference below those of the
+    outputs' static capacitances to vdd and vss. *Classification:*
+    engine-bug: decisions.md rejected crossing on eight tracks in a
+    common-centroid order, which would cancel what is below and above the
+    crossing to first order, because "what remains is already well within
+    the tolerance"; what remains is what costs here, as the net beside it
+    is the clock. A tolerance that weighs a coupling by how far the other
+    net swings would have shown it in any block.
+11. **Nets that cross the axis cross on four tracks.** The outputs'
+    crossing is four `m2` tracks across the middle of the cell, above the
+    supply's tap row (1). Cut out of the layout with their vias, they are
+    0.59 fF of each output's 4.78 fF of wiring on sky130A (12 %), 0.33 fF
+    of it between the outputs (of 1.37 fF), and on gf180mcuD 0.50 of
+    4.26 fF, 0.29 fF of it between the outputs. Crossing on two tracks
+    instead, each output on one track from its column across the axis to
+    its pin, with a via to each, each output has 4.52 fF on sky130A
+    (1.20 fF between them) and 4.04 fF on gf180mcuD (1.23 fF), and the
+    worst decision takes 389.0 rather than 398.4 ps on sky130A (2.4 %) and
+    685.3 rather than 714.6 ps on gf180mcuD (4 %). But that crossing fails
+    the symmetry test: on sky130A the outputs have 0.475 and 0.509 fF to
+    vdd and 0.618 and 0.556 fF to vss, on gf180mcuD 0.594 and 0.625 fF and
+    0.565 and 0.504 fF. Its decision times depend on how its differences
+    happen to cancel: with each layout's couplings from the clock to the
+    outputs set to their mean (10), two tracks take 391.3 ps on sky130A,
+    against 397.6 ps for four, and 705.9 ps on gf180mcuD, against 695.6 ps,
+    where its decisions on positive and negative inputs then differ by up
+    to 50 ps. So on sky130A the four tracks' capacitance costs 6 to 9 ps
+    (2 %); on gf180mcuD, which crossing is faster depends on the clock's
+    couplings, 29 ps in favour of two tracks as extracted and 10 ps in
+    favour of four with the couplings equal. *Decision:* nets that cross
+    the axis cross on four `m2` tracks (see "Nets that cross the axis" in
+    decisions.md). *Classification:* trade-off: symmetry against
+    capacitance; here, about 2 % of the worst decision on sky130A for
+    crossings that the symmetry test passes.
+12. **Columns go to the median of their terminals, in whole pitches.** On
+    sky130A the columns are at x = 0 (`clk`), ±0.675 µm (the outputs'
+    pins), ±1.305 µm (the outputs' other columns), ±2.32 µm (the inputs),
+    ±3.345 µm (the internal nodes), ±4.41 µm (vdd), ±5.04 µm (vss) and
+    ±5.67 µm (the tail). The gaps between the outputs' other columns and
+    the inputs', the inputs' and the internal nodes', and the internal
+    nodes' and vdd's are 1.015, 1.025 and 1.065 µm, 1.6 to 1.7 column
+    pitches of 0.63 µm, so no column can use them: each column searches
+    outward in whole pitches from the median x of its terminals (the
+    internal nodes' from 1.455 µm), and the supplies and the tail, which
+    are their own mirror images, from one pitch, so that they land on
+    multiples of the pitch beyond the internal nodes. vss and the tail are
+    then outside the pair's row (±4.765 µm), and the cell is 2.5 µm wider
+    than the row. Drawn with each column at the nearest free x to its
+    terminals instead, searching in steps of the grid (with the engine
+    changed in scratch code), the internal nodes' columns are at ±2.95 µm,
+    vdd's at ±3.58 µm and vss's at ±4.21 µm, and the tail's at ±1.305 µm,
+    where the outputs' other columns are, over other rows: the cell is 9.89
+    rather than 12.03 µm wide (155 rather than 188 µm², 18 % less), and
+    passes DRC, LVS and the symmetry test. It decides in 400.3 rather than
+    398.4 ps at ss, 125 °C and 0.5, and in 380.4 rather than 369.4 ps at
+    ss, -40 °C and 0.8: the tail's column is then next to the outputs'
+    (0.48 rather than 0.15 fF from the tail to each output), and the inputs
+    and the internal nodes have 0.2 fF more wiring each. On gf180mcuD the
+    pair's row sets the width either way. *Decision:* where each column
+    goes (`routing._columns`: mirror images first, each at the median of
+    its terminals or a whole number of pitches from it). *Classification:*
+    trade-off: width against the columns' neighbours; the 1.26 µm of
+    finding 5 is part of it.
