@@ -263,9 +263,9 @@ that nothing but the spec checks.
 
 So every technique that the vocabulary gains comes with four things:
 
-1. **A way to state it**: a statement or choice of the plan, or a call of
-   the layout API, in the terms designers use, which a block sets through
-   its parameters.
+1. **A way to state it**: a statement, which is a choice of the plan or a
+   call of the layout API, in the terms designers use, and which a block
+   sets through its parameters.
 2. **A rule** in the library that draws it, part of the contract that
    every plan relies on, which changes only for DRC, a new PDK or a bug.
 3. **A check that the layout does it**, made from the drawn cell rather
@@ -288,7 +288,26 @@ cancels: on GF180MCU the low-offset OTA's spec and Monte Carlo pass a
 plain pair as well as its quads, and so does the symmetry test, which
 compares mirror images' parasitics, alike in both
 (`ic/blocks/ota/README.md`, finding 10). A designer adds such techniques
-from experience; an agent adds what the checks reward.
+from experience; an agent keeps what something rewards. A layout's
+sensitivity to gradients needs no data from the PDK to be measured, only
+an assumption: a threshold shift on each finger in proportion to its
+position along a direction. For gradients small beside the devices'
+overdrive, the offset it causes is linear in the gradient, so the offset
+per unit of gradient, over directions, compares a plain pair with a quad
+without knowing the real gradient's size. For a common centroid that
+first-order term is zero, and what is left depends on how the fingers
+are spread, which a second-order measure would have to rank.
+
+In the sense of the four things, each word has one role, here and in
+the proposals that follow from this section: a *technique* is what
+designers do (a common centroid); a *statement* is how a block says it
+uses one; a *rule* is the library's, which draws a statement; a *check*
+is made from the drawn cell and says whether the layout does what was
+stated or what intent asks for (what
+[matching_proposal.md](matching_proposal.md) calls the rules that a
+matching level switches on are checks in this sense); and *intent* is
+what the schematic says must hold. A plan's validation and the spec check too, in
+the wider sense of the bullet on cheap and expensive checks below.
 
 A technique may come in with fewer of the four, for blocks to choose by
 hand, as the plan's options do: unused at first, then chosen by a block
@@ -297,20 +316,34 @@ four.
 
 Intent and technique are to stay apart: the schematic says what must
 hold, and the layout's techniques say how. Symmetric pairs are intent: a
-symmetry of the circuit, which validation checks. Matched pairs still mix
-the two, as they say that the layout mirrors two parts, so a search that
-draws those parts another way must change the schematic too. The
-matching levels that [matching_proposal.md](matching_proposal.md)
-proposes are intent: each asks for properties of the layout, such as
-dummies at a row's ends from moderate up, or a common centroid at
-precise, which more than one arrangement meets (a quad, or ABBA BAAB in
-one row). A search varies the techniques, and the intent bounds it, so
-that it can't settle on layouts that are good only by what the spec
-happens to measure, as the plain pair above is. Within those bounds, the
-spec is all that ranks the variants, so it must state everything else
-that a search has to respect, area and power among them: without a
-limit, the biggest variants tend to win ([sweeps.md](sweeps.md)). A spec
-can't limit area yet, as it has the block's circuit but not its layout.
+symmetry of the circuit, which validation checks. They have one level
+today: the mirror images' parasitics must agree within the symmetry
+test's tolerance, so a technique that trades symmetry for something else
+(crossing a pair of nets on two tracks, which is faster and less
+symmetric) can only be recorded as a known asymmetry, the mark of a
+layout to be fixed. Intent should say how well mirror images must match,
+as the matching levels do for devices, so that a block can allow such a
+technique where its use of the circuit tolerates the asymmetry, and a
+search can choose it there. That is a level for how closely the mirror
+images' parasitics must agree, not the matching levels on pairs that
+matching_proposal.md rejects (which pairs are mirror images says nothing
+of how well they match). How a block allows it, whether as a level or as
+matching_proposal.md's `known_mismatches`, is for the plan's step that
+lets a block choose a crossing (rows_scaffolding.md, step 4) to decide.
+Matched pairs still mix the two, as they say that the layout mirrors two
+parts, so a search that draws those parts another way must change the
+schematic too. The matching levels that
+[matching_proposal.md](matching_proposal.md) proposes are intent: each
+asks for properties of the layout, such as dummies at a row's ends from
+moderate up, or a common centroid at precise, which more than one
+arrangement meets (a quad, or ABBA BAAB in one row). A search varies the
+techniques, and the intent bounds it, so that it can't settle on layouts
+that are good only by what the spec happens to measure, as the plain pair
+above is. Within those bounds, the spec is all that ranks the variants,
+so it must state everything else that a search has to respect, area and
+power among them: without a limit, the biggest variants tend to win
+([sweeps.md](sweeps.md)). A spec can't limit area yet, as it has the
+block's circuit but not its layout.
 
 [layout_coverage.md](layout_coverage.md) measures how far the vocabulary
 has come: each technique, whether a block can state it, and what checks
