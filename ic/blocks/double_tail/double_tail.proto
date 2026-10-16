@@ -1,0 +1,23 @@
+edition = "2023";
+
+package ic.blocks.double_tail;
+
+import "ic/ledare/parameters.proto";
+
+message DoubleTailParams {
+  // The input stage's NMOS pair, M1 and M2.
+  ledare.MosfetSize input = 1 [features.field_presence = LEGACY_REQUIRED];
+  // The input stage's tail M0, clocked by clk.
+  ledare.MosfetSize tail1 = 2 [features.field_presence = LEGACY_REQUIRED];
+  // The PMOS switches M3 and M4 that precharge fn and fp to the supply
+  // while clk is low.
+  ledare.MosfetSize precharge = 3 [features.field_presence = LEGACY_REQUIRED];
+  // The NMOS switches M5 and M6, driven by fn and fp, that hold the outputs
+  // at ground while fn and fp are high.
+  ledare.MosfetSize switches = 4 [features.field_presence = LEGACY_REQUIRED];
+  // The cross-coupled latch: NMOS M7 and M8, PMOS M9 and M10.
+  ledare.MosfetSize latch_n = 5 [features.field_presence = LEGACY_REQUIRED];
+  ledare.MosfetSize latch_p = 6 [features.field_presence = LEGACY_REQUIRED];
+  // The latch stage's PMOS tail M11, clocked by clkb.
+  ledare.MosfetSize tail2 = 7 [features.field_presence = LEGACY_REQUIRED];
+}

@@ -1,0 +1,60 @@
+# proto-file: ic/blocks/double_tail/double_tail.proto
+# proto-message: ic.blocks.double_tail.DoubleTailParams
+#
+# Decision times are the worst over the spec's conditions, in the
+# schematic, measured at 0.9 and 1.1 of the supply, before the spec added
+# the nominal one; the worst is at 0.9. The slowest conditions are at 0.9 of
+# the supply (1.62 V) and -40 C, at ss, where both of SKY130's thresholds
+# are high (the PMOS's about 1 V), and at fs, where the PMOS's is. The
+# offsets were measured in the DAC's sources' differences, before the
+# bench measured the inputs' own, which reads a spread about 2 % smaller.
+
+# At a common mode of half of 1.62 V, at ss and -40 C, the pair barely
+# conducts, and fn's fall to the switches' threshold is most of a
+# decision. It falls at the pair's current per width over its drains'
+# capacitance per width, so a short pair is faster, and a wide one keeps
+# the area for the offset: with a 1 um tail and 2 um switches, 4 x 0.15 um
+# decided in 554 ps where 2 x 0.3 um, of the same area, took 601 ps; a
+# wider pair of the same length is slower (4 x 0.3 um: 555 ps against
+# 466 ps, with 1 um switches).
+input { w { um: 4 } l { um: 0.15 } multiplier: 4 }
+# A weak tail, so that at a common mode of 0.8 of the supply, where the
+# pair would carry much more, fn and fp fall slowly enough to keep the
+# input's difference: with 2 um at the minimum length (and a 1 x 0.3 um
+# pair and a smaller latch), at ss and -40 C they fell within 50 ps, 26 mV
+# apart at most, and the latch never decided. With this pair and 2 um
+# switches, 2 um at 0.3 um decided in 400 ps, 1 um in 554 ps.
+tail1 { w { um: 2 } l { um: 0.3 } fingers: 2 }
+# Precharges fn and fp within the reset phase; half as wide, a decision at
+# ss, -40 C, 1.62 V and a common mode of 0.8 went wrong.
+precharge { w { um: 1 } l { um: 0.15 } }
+# The switches' mismatch sets the offset, as on gf180mcuD: with a
+# 2 x 0.3 um pair, 36.6 mV at 3 sigma with 1 um switches and 20.5 mV with
+# 2 um; with this pair, 27.5 mV with 2 um and 25.2 mV with 3 um, which
+# decide in 400 and 440 ps. Longer switches, though larger, were slower
+# and had more offset (2 x 0.3 um: 29.1 mV and 688 ps, against 20.5 mV
+# and 601 ps for 2 x 0.15 um, with the 2 x 0.3 um pair). Two 1.5 um
+# fingers rather than one are better at no cost that a sweep showed:
+# decisions take 422 rather than 440 ps (817 rather than 877 ps after
+# layout), the cell is 1.5 um shorter, and M5 and M6 no longer conduct in
+# opposite directions (README.md, finding 12). One finger is kept only
+# because every sky130A number in README.md was measured with it.
+switches { w { um: 3 } l { um: 0.15 } }
+# 2 um made decisions slower (433 rather than 400 ps, with 2 um switches).
+latch_n { w { um: 1 } l { um: 0.15 } }
+# With a 4 um tail and a 1 um PMOS latch, the latch settled at its
+# metastable point at ss, -40 C and 1.62 V, both outputs at 0.65 V, where
+# both its NMOS and its PMOS are near their thresholds, and didn't decide
+# within the evaluation phase. Four times both decide at every condition.
+# With an earlier sizing (the 2 x 0.3 um pair and 1 um switches), a 6 um
+# PMOS latch and a 24 um tail decided faster (417 rather than 466 ps) but
+# had more offset (55 rather than 37 mV). With the sizes here, they have
+# as little offset (26.8 rather than 26.3 mV after layout) and decide in
+# 401 rather than 440 ps, and 706 rather than 877 ps after layout, but
+# take a sixth more energy and still miss the limit after layout, as
+# larger latches do; from a 48 um tail on, which decides in as little as
+# 550 ps after layout, they also miss the offset limit (see README.md).
+# The tail's fingers are 2 um wide, as the PMOS latch's are, so that the
+# layout shares their diffusion.
+latch_p { w { um: 4 } l { um: 0.15 } fingers: 2 }
+tail2 { w { um: 16 } l { um: 0.15 } fingers: 8 }

@@ -1,0 +1,47 @@
+load("@protobuf//bazel:proto_library.bzl", "proto_library")
+load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+load("//ic/ledare:ledare.bzl", "ledare_block")
+
+package(default_visibility = ["//visibility:public"])
+
+proto_library(
+    name = "double_tail_proto",
+    srcs = ["double_tail.proto"],
+    deps = ["//ic/ledare:parameters_proto"],
+)
+
+py_proto_library(
+    name = "double_tail_py_pb2",
+    deps = [":double_tail_proto"],
+)
+
+ledare_block(
+    name = "double_tail",
+    size = "large",
+    srcs = [
+        "double_tail.py",
+        "double_tail_bench.py",
+        "double_tail_layout.py",
+        "double_tail_spec.py",
+    ],
+    generator = "double_tail:double_tail",
+    known_postlayout_failures = {
+        # Post-layout, decisions are too slow for the 500 ps limit at 6 of
+        # the 60 conditions: at 0.9 of the supply at 5 (ss, fs and sf), up
+        # to 0.88 ns at ss, -40 C and a common mode of 0.8 of the supply,
+        # and at the nominal supply at ss, -40 C and a common mode of 0.8
+        # (0.54 ns); at 1.1 of the supply, every condition decides within
+        # 0.41 ns. The outputs' wiring (7.8 fF each, 2.0 fF of it their
+        # pins' stubs through the input stage) is more than their load.
+        "sky130A": "decisions are too slow post-layout",
+    },
+    layout = "double_tail_layout:double_tail_layout",
+    params = {
+        "gf180mcuD": "params/gf180mcuD.textproto",
+        "sky130A": "params/sky130A.textproto",
+    },
+    # One shard per test method: the Monte Carlo offset takes longest.
+    shard_count = 4,
+    spec = "double_tail_spec:DoubleTailSpec",
+    deps = [":double_tail_py_pb2"],
+)

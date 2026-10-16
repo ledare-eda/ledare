@@ -1,0 +1,154 @@
+"""Specification of the double-tail comparator, as the comparator of the
+SAR ADC that the StrongARM (ic/blocks/strongarm) is specified for."""
+
+from __future__ import annotations
+
+import numpy as np
+
+from ic.blocks.double_tail.double_tail_bench import DoubleTailBench
+from ic.blocks.double_tail.double_tail_pb2 import DoubleTailParams
+from ic.ledare.spec.conditions import (
+    Condition,
+    corners,
+    supplies,
+    sweep,
+    temperatures,
+)
+from ic.ledare.spec.spec import Spec, evaluate, expect, expect_true, spec
+
+# The StrongARM's clock period, and its longest allowed decision time for a
+# 5 mV input, per PDK.
+_CLOCK_PERIOD_S = {"sky130A": 2e-9, "gf180mcuD": 5e-9}
+_MAX_DECISION_TIME_S = {"sky130A": 500e-12, "gf180mcuD": 1.5e-9}
+
+# The capacitance of the DAC's top plate that each input is: the capacitor
+# array of ic/blocks/cdac, 5 bits (32 units) of 20 fF units on sky130A, of
+# 54.5 fF units on gf180mcuD, as its schematic has them.
+_DAC_FARADS = {"sky130A": 640e-15, "gf180mcuD": 1.74e-12}
+
+# The smallest input the SAR needs resolved, as the StrongARM's spec has it.
+_INPUT = 5e-3
+
+# The kickback until the latch commits moves the input the comparator
+# decides on: at most a fifth of the smallest input, so that a 5 mV input
+# still has 4 mV when it is decided. What it kicks back after that can't
+# change the decision, and comes back as the comparator resets; what
+# doesn't come back by the next rising edge, the residual, is an error in
+# the next decision's input, and has the same limit.
+_MAX_KICKBACK = _INPUT / 5
+
+# The outputs reset to ground, and fn and fp to the supply, within this
+# fraction of the supply.
+_RESET_FRACTION = 0.05
+
+# How much later than clk's rising edge clkb may fall, as a fraction of the
+# clock period: half a clock edge, 20 ps on sky130A and 50 ps on gf180mcuD,
+# which the clock generator has to meet. Later, fn and fp can both be below
+# the switches' threshold before the latch's tail turns on, and the latch
+# then starts from nearly equal outputs, where the switches' gates have
+# coupled the wrong sign: after layout, a whole clock edge late (40 ps,
+# 100 ps) loses decisions at the conditions where fn and fp fall fastest
+# against the latch (see README.md).
+_CLKB_LATE_FRACTION = 0.01
+
+# The StrongARM's conditions (every corner, -40 and 125 C, common modes of
+# 0.5 and 0.8 of the supply), at 0.9, 1.0 and 1.1 of the nominal supply
+# rather than only at it: the double tail is meant to work at a lower supply.
+_DECISION_CONDITIONS = (
+    corners()
+    * temperatures(-40, 125)
+    * supplies(0.9, 1.0, 1.1)
+    * sweep("common_mode", 0.5, 0.8)
+)
+
+# The StrongARM's offset limits, on the difference between the inputs at
+# clk's rising edge (the bench measures it: the inputs' own capacitance
+# takes a share of each of the DAC's steps).
+_MAX_OFFSET_3SIGMA = 30e-3
+_MAX_MEAN_OFFSET = 5e-3
+# Without mismatch, the layout's asymmetry: the schematic is symmetric, and
+# reads zero to within the measurement's step, about 0.2 mV.
+_MAX_SYSTEMATIC_OFFSET = 1e-3
+
+
+class DoubleTailSpec(Spec[DoubleTailParams]):
+    def _bench(
+        self, condition: Condition, clkb_delay_s: float = 0.0
+    ) -> DoubleTailBench:
+        return DoubleTailBench(
+            self.dut,
+            condition,
+            _CLOCK_PERIOD_S[self.pdk.name],
+            _DAC_FARADS[self.pdk.name],
+            clkb_delay_s=clkb_delay_s,
+        )
+
+    @spec(_DECISION_CONDITIONS)
+    def test_decisions(self, condition: Condition) -> None:
+        """Small inputs of either sign are resolved within the time limit,
+        moving the inputs little, and the outputs and the input stage reset
+        in between. Each sign follows each sign once, and the residual is
+        measured where an input repeats."""
+        common_mode = condition["common_mode"] * condition.vdd
+        sequence = [_INPUT, -_INPUT, -_INPUT, _INPUT, _INPUT]
+        cycles = self._bench(condition).cycles(sequence, common_mode)
+        expect_true(
+            all(c.decision == (1 if c.input_difference > 0 else -1) for c in cycles),
+            "correct_decisions",
+        )
+        expect(max(c.decision_time for c in cycles), "decision_time", "s").at_most(
+            _MAX_DECISION_TIME_S[self.pdk.name]
+        )
+        expect(max(c.kickback for c in cycles), "kickback", "V").at_most(_MAX_KICKBACK)
+        residuals = [abs(c.residual) for c in cycles if c.residual is not None]
+        expect(max(residuals), "residual", "V").at_most(_MAX_KICKBACK)
+        # The first cycle starts from the initial operating point.
+        vdd = condition.vdd
+        expect(max(c.reset_level for c in cycles[1:]), "reset_level", "V").at_most(
+            _RESET_FRACTION * vdd
+        )
+        expect(
+            min(c.precharge_level for c in cycles[1:]), "precharge_level", "V"
+        ).at_least((1 - _RESET_FRACTION) * vdd)
+
+    @spec(_DECISION_CONDITIONS)
+    def test_late_clkb(self, condition: Condition) -> None:
+        """With clkb as late as the clock generator may make it, inputs of
+        either sign in turn are still decided correctly. (The decisions take
+        longer, where the margin is smallest by more than clkb is late; the
+        time limit is for the clocks' nominal timing.)"""
+        common_mode = condition["common_mode"] * condition.vdd
+        delay = _CLKB_LATE_FRACTION * _CLOCK_PERIOD_S[self.pdk.name]
+        sequence = [_INPUT, -_INPUT, _INPUT, -_INPUT]
+        cycles = self._bench(condition, delay).cycles(sequence, common_mode)
+        expect_true(
+            all(c.decision == (1 if c.input_difference > 0 else -1) for c in cycles),
+            "correct_decisions_late_clkb",
+        )
+
+    @spec(sweep("common_mode", 0.5, 0.8))
+    def test_systematic_offset(self, condition: Condition) -> None:
+        """Without mismatch, the offset that the layout's asymmetry gives
+        (the schematic is symmetric)."""
+        common_mode = condition["common_mode"] * condition.vdd
+        offset = self._bench(condition).offset(common_mode, span=6e-3, steps=60)
+        expect(offset, "systematic_offset", "V").within(0, _MAX_SYSTEMATIC_OFFSET)
+
+    @spec()
+    def test_offset(self, condition: Condition) -> None:
+        """Input-referred offset from device mismatch, over Monte Carlo
+        samples at the nominal condition and a common mode of 0.6 of the
+        supply, where the StrongARM's spec measured it when these sizes were
+        chosen; it now measures it at half the supply (see README.md)."""
+        common_mode = 0.6 * condition.vdd
+
+        def offset(sample: Condition) -> float:
+            return self._bench(sample).offset(common_mode, span=60e-3, steps=60)
+
+        offsets = np.array(evaluate(offset, condition.monte_carlo(30)))
+        expect(3 * float(np.std(offsets, ddof=1)), "offset_3sigma", "V").at_most(
+            _MAX_OFFSET_3SIGMA
+        )
+        expect(abs(float(np.mean(offsets))), "offset_mean", "V").at_most(
+            _MAX_MEAN_OFFSET
+        )
