@@ -3,9 +3,9 @@
 Circuit blocks built with [Ledare](../ledare/docs/concepts.md). Each has a
 README describing it and its spec, and passes its spec on every PDK it has
 parameters for (currently sky130A and gf180mcuD for all of them but the
-preamp, which has gf180mcuD only), except where its BUILD file records a
-known post-layout failure: the double tail decides too slowly after layout
-on sky130A, and other blocks can't use it.
+preamp and the folded-cascode OTA, which have gf180mcuD only), except where
+its BUILD file records a known post-layout failure: the double tail decides
+too slowly after layout on sky130A, and other blocks can't use it.
 
 | Block | What it shows |
 |---|---|
@@ -22,6 +22,7 @@ on sky130A, and other blocks can't use it.
 | [preamp](preamp) | A fully differential preamplifier for the StrongARM: differential gain and bandwidth into the comparator's input capacitance, recovery from a large input in a SAR's sequence of inputs, the outputs' common mode, offset over Monte Carlo; a cross-coupled quad input pair in a mirror-symmetric layout, with two pairs of nets crossing its axis |
 | [mirror_bank](mirror_bank) | Binary-weighted NMOS current sinks from one reference: ratios, compliance and output impedance as an output range, matching over Monte Carlo; a two-dimensional common-centroid array of unit transistors with dummies, drawn with rows, and what the rows engine decides for it |
 | [double_tail](double_tail) | A double-tail latched comparator, the StrongARM's alternative: two clock phases, kickback into a capacitor DAC's floating top plates; a symmetric layout of two stages whose latch outputs cross the axis, and what the rows' crossings cost a common-centroid input pair |
+| [folded_cascode](folded_cascode) | A folded-cascode OTA for a switched-capacitor stage in front of the SAR ADC: a spec derived from settling accuracy (gain at the ends of the output's range, settling of the stage itself); bias voltages from one current, with low-voltage cascode biases; a mirrored layout with three common centroids (the mirror load's in one row, ABBA BAAB), the load's nets twins, and an input pair in a well of its own |
 
 [docs/writing_a_block.md](../ledare/docs/writing_a_block.md) walks through a
 block's files.

@@ -1,0 +1,36 @@
+load("@protobuf//bazel:proto_library.bzl", "proto_library")
+load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+load("//ic/ledare:ledare.bzl", "ledare_block")
+
+package(default_visibility = ["//visibility:public"])
+
+proto_library(
+    name = "folded_cascode_proto",
+    srcs = ["folded_cascode.proto"],
+    deps = [
+        "//ic/ledare:parameters_proto",
+        "//ic/ledare:units_proto",
+    ],
+)
+
+py_proto_library(
+    name = "folded_cascode_py_pb2",
+    deps = [":folded_cascode_proto"],
+)
+
+ledare_block(
+    name = "folded_cascode",
+    srcs = [
+        "folded_cascode.py",
+        "folded_cascode_bench.py",
+        "folded_cascode_layout.py",
+        "folded_cascode_spec.py",
+    ],
+    generator = "folded_cascode:folded_cascode",
+    layout = "folded_cascode_layout:folded_cascode_layout",
+    params = {
+        "gf180mcuD": "params/gf180mcuD.textproto",
+    },
+    spec = "folded_cascode_spec:FoldedCascodeSpec",
+    deps = [":folded_cascode_py_pb2"],
+)
