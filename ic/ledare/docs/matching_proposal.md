@@ -506,6 +506,8 @@ shortfalls are listed with the geometric rules' (`known_mismatches`,
   netlist's devices carry no positions (`X0 vss.t11 iin.t7 iout.t3 ...`),
   so that step must either match extracted fingers to recognised ones or
   apply the offsets to the schematic's netlist, finger by finger.
+  [gradient_proposal.md](gradient_proposal.md) proposes the model, with
+  a spike that does both.
 - **STI stress (the LOD effect).** GF180MCU's models have it set to
   zero. SKY130's have it (`kvth0` = 9.8e-9 V·m and `ku0` = −2.7e-8 m in
   every bin of `nfet_01v8`, relative to `saref` and `sbref` of 1.04 to

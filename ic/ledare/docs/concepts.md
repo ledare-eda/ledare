@@ -354,8 +354,9 @@ proposed on its own, as the plan was
   spec's sensitivities to each net's parasitics, which rows_scaffolding.md
   lists among its later directions.
 * **Models of what techniques buy.** SA and SB for each finger in
-  SKY130's netlists, and gradients across a block as conditions of its
-  spec (matching_proposal.md, "Not yet at all"), so that a search sees
+  SKY130's netlists (matching_proposal.md, "Not yet at all"), and
+  gradients across a block as conditions of its spec
+  ([gradient_proposal.md](gradient_proposal.md)), so that a search sees
   what dummies and common centroids gain, not only what they cost.
 
 ## Simulation
