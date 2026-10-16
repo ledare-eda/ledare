@@ -1,15 +1,16 @@
-"""Tests planning the rows (`planning`): rows bottom up, finger groups
-turned to share diffusion, fingers split between places, mirrored rows'
-images, taps' kinds and wells, the nets of mirrored rows without an image
-and the twins among them, and the ways to turn the rows."""
+"""Tests planning a plan's rows (`planning`): rows bottom up, turned as the
+plan says, finger groups turned to share diffusion, fingers split between
+places, mirrored rows' images, taps' kinds and wells, and the nets of
+mirrored rows without an image."""
 
 from __future__ import annotations
 
 import unittest
 
 from ic.ledare.circuit import circuit_pb2
-from ic.ledare.layout import mos, rows
+from ic.ledare.layout import mos
 from ic.ledare.layout.rows import RowsError, mirroring, planning, testing
+from ic.ledare.layout.rows.plan import Taps, Transistors
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.schematic.schematic import Netlist
 
@@ -96,9 +97,9 @@ class PlanTest(unittest.TestCase):
     def _plan(
         self, picture: str, devices: dict[str, circuit_pb2.Mosfet]
     ) -> list[planning.Row]:
-        lines = rows.parse(picture)
-        device_image, image = mirroring.mirror_map(lines, devices)
-        return planning.plan(lines, devices, image, device_image)
+        rows = testing.rows_of(picture)
+        device_image, image = mirroring.mirror_map(rows, devices)
+        return planning.plan(rows, devices, image, device_image)
 
     def _four_fingers(self) -> dict[str, circuit_pb2.Mosfet]:
         core = self.pdk.device_class("core")
@@ -113,16 +114,32 @@ class PlanTest(unittest.TestCase):
         )
         return testing.devices(netlist)
 
-    def test_rows_are_bottom_up_and_keep_their_lines(self) -> None:
+    def test_rows_are_bottom_up_and_keep_their_sources(self) -> None:
         planned = self._plan("tap vdd\nMP\nMN\ntap vss", testing.inverter(self.pdk))
         self.assertEqual(
             [
-                (row.line.number, row.net)
+                (row.source, row.net)
                 if isinstance(row, planning.TapRow)
-                else (row.line.number, row.groups[0].device)
+                else (row.source, row.groups[0].device)
                 for row in planned
             ],
-            [(4, "vss"), (3, "MN"), (2, "MP"), (1, "vdd")],
+            [("line 4", "vss"), ("line 3", "MN"), ("line 2", "MP"), ("line 1", "vdd")],
+        )
+
+    def test_rows_are_turned_as_the_plan_says(self) -> None:
+        """Sources and drains up for "up", and down for "down"."""
+        devices = testing.inverter(self.pdk)
+        rows = (
+            Taps("vdd"),
+            Transistors(("MP",), sd="up"),
+            Transistors(("MN",), sd="down"),
+            Taps("vss"),
+        )
+        _, image = mirroring.mirror_map(rows, devices)
+        planned = planning.plan(rows, devices, image, {})
+        self.assertEqual(
+            [row.up for row in planned if isinstance(row, planning.MosRow)],
+            [False, True],
         )
 
     def test_fingers_are_split_between_places(self) -> None:
@@ -166,7 +183,9 @@ class PlanTest(unittest.TestCase):
     def test_names_right_of_the_axis_must_be_mosfets(self) -> None:
         """Which `mirror_map` would find first, so this plans without it."""
         with self.assertRaisesRegex(RowsError, "M9 is not a MOSFET of the schematic"):
-            planning.plan(rows.parse("M1 | M9\ntap vss"), self._four_fingers(), {}, {})
+            planning.plan(
+                testing.rows_of("M1 | M9\ntap vss"), self._four_fingers(), {}, {}
+            )
 
     def test_a_mirrored_row_holds_its_images_flipped_as_the_left_half(self) -> None:
         """The right half's groups are the left half's images, in the left
@@ -290,111 +309,6 @@ class PlanTest(unittest.TestCase):
         }
         planned, image = testing.planned("M3\nM1 | M2\ntap vss", devices)
         self.assertEqual(planning.lost_nets(planned, image), {"iin", "iout"})
-
-    def _twins(
-        self, picture: str, devices: dict[str, circuit_pb2.Mosfet]
-    ) -> tuple[set[str], dict[str, str]]:
-        """The lost nets of `picture`, and their twins."""
-        planned, image = testing.planned(picture, devices)
-        lost = planning.lost_nets(planned, image)
-        return lost, planning.twin_nets(planned, lost)
-
-    def test_lost_nets_that_mirror_only_to_each_other_are_twins(self) -> None:
-        """A mirrored load's drains map x and out to each other, and its
-        gates x to itself, so they are twins; M7's and M8's nets map a to b
-        and c to d, and M9's b and d to themselves."""
-        lost, twins = self._twins(testing.MIRROR_LOAD, testing.mirror_load(self.pdk))
-        self.assertEqual(lost, {"x", "out"})
-        self.assertEqual(twins, {"x": "out", "out": "x"})
-        devices = testing.nmos(
-            self.pdk,
-            ("M7", "f", "a", "c", 1),
-            ("M8", "e", "b", "d", 1),
-            ("M9", "vss", "b", "d", 2),
-        )
-        lost, twins = self._twins("M7 M9 | M9 M8\ntap vss", devices)
-        self.assertEqual(lost, {"a", "b", "c", "d"})
-        self.assertEqual(twins, {"a": "b", "b": "a", "c": "d", "d": "c"})
-
-    def test_lost_nets_that_mirror_to_more_than_one_have_no_twin(self) -> None:
-        """x would mirror to both y and z, so none of the three has a twin:
-        y and z each mirror only to x, but x to both."""
-        lost, twins = self._twins(testing.THREE_LOST, testing.three_lost(self.pdk))
-        self.assertEqual(lost, {"x", "y", "z"})
-        self.assertEqual(twins, {})
-
-    def test_inverter_faces_its_taps(self) -> None:
-        """Each transistor's source is on its tap's net, so its sources
-        and drains face the tap, and the source reaches the rail directly."""
-        planned = self._plan(testing.INVERTER, testing.inverter(self.pdk))
-        names = [
-            row.groups[0].device for row in planned if isinstance(row, planning.MosRow)
-        ]
-        ups = dict(zip(names, planning.orientations(planned)[0]))
-        self.assertEqual(ups, {"MP": True, "MN": False})
-
-
-class OrientationsTest(unittest.TestCase):
-    def _ways(
-        self, picture: str, devices: dict[str, circuit_pb2.Mosfet]
-    ) -> list[tuple[bool, ...]]:
-        planned, _ = testing.planned(picture, devices)
-        return planning.orientations(planned)
-
-    def test_rows_face_each_other_on_the_nets_they_share(self) -> None:
-        """Two rows on the same sources and drains turn those to the
-        channel between them, and two on the same gate turn their gates to
-        it: then each net is in one channel. Bottom up, the lower row's
-        sources and drains face up, into the channel above it."""
-        same_sides = {
-            "MA": testing.mosfet("vss", "y", g="a"),
-            "MB": testing.mosfet("vss", "y", g="b"),
-        }
-        self.assertEqual(self._ways("MB\nMA", same_sides)[0], (True, False))
-        same_gate = {
-            "MA": testing.mosfet("p", "q", g="a"),
-            "MB": testing.mosfet("r", "u", g="a"),
-        }
-        self.assertEqual(self._ways("MB\nMA", same_gate)[0], (False, True))
-
-    def test_rows_turn_to_join_a_net_at_its_tap(self) -> None:
-        """A row's sources in the channel next to a tap of their net join
-        its rail there: MN1, above a tap, turns its sources down to it; and
-        below one, up to it, while MN2 turns its gate up to MN1's."""
-        devices = {
-            "MN1": testing.mosfet("vss", "y1", g="a"),
-            "MN2": testing.mosfet("vss", "y2", g="a"),
-        }
-        self.assertEqual(self._ways("MN1\ntap vss", devices)[0], (False,))
-        self.assertEqual(self._ways("tap vss\nMN1\nMN2", devices)[0], (False, True))
-
-    def test_ways_that_join_nets_alike_turn_the_lowest_rows_up_first(
-        self,
-    ) -> None:
-        """Rows that share no nets join them in one place each however they
-        are turned: the ways are in order, those that turn the bottom row's
-        sources and drains up first, then the next row's, and so on, which
-        decides how such rows are drawn."""
-        devices = {
-            "MA": testing.mosfet("p", "q", g="a"),
-            "MB": testing.mosfet("r", "u", g="b"),
-        }
-        self.assertEqual(
-            self._ways("MB\nMA", devices),
-            [(True, True), (True, False), (False, True), (False, False)],
-        )
-
-    def test_at_most_twelve_rows_of_transistors(self) -> None:
-        """Every way of turning twelve rows is listed once; tap rows aren't
-        turned, so they don't count."""
-        devices = {f"M{i}": testing.mosfet("vss", f"d{i}") for i in range(13)}
-        twelve = "\n".join(f"M{i}" for i in range(12)) + "\ntap vss"
-        ways = self._ways(twelve, devices)
-        self.assertEqual(len(ways), 2**12)
-        self.assertEqual(len(set(ways)), 2**12)
-        self.assertEqual({len(ups) for ups in ways}, {12})
-        with self.assertRaisesRegex(RowsError, "at most 12 rows of transistors"):
-            self._ways("M12\n" + twelve, devices)
 
 
 if __name__ == "__main__":

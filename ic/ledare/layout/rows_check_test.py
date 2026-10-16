@@ -630,7 +630,7 @@ def _vias(pdk: pdk_lib.Pdk) -> _Case:
     }
     block = _block("vias", devices)
     layout = Layout(block, pdk)
-    box = layout.rows("tap vdd\nMP\nMN\ntap vss")
+    box = layout.rows("tap vdd\nMP\nMN\ntap vss").bbox
     rail = max(
         (s.rect for s in layout.cell.shapes if s.layer == "m1" and s.net == "vss"),
         key=lambda r: r.width,

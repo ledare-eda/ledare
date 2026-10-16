@@ -1,8 +1,9 @@
-"""Tests routing the rows turned one way (`routing`): where each terminal's
-strap goes, the nets routed on each side of the axis apart, the columns'
-x, and the extent of each segment's track in a channel, twins' columns and
-tracks made mirror images of each other, and where the tracks of lost
-nets that can't be go."""
+"""Tests routing the rows turned as a plan turns them (`routing`): where each
+terminal's strap goes, the nets routed on each side of the axis apart, the
+columns' x, placed in the generator's order, and the extent of each
+segment's track in a channel, twins' columns and tracks made mirror images
+of each other, and where the generator puts the tracks of lost nets that
+can't be."""
 
 from __future__ import annotations
 
@@ -11,19 +12,20 @@ import unittest
 from collections import defaultdict
 from collections.abc import Collection, Mapping, Sequence
 
-from ic.ledare.layout.rows import RowsError, planning, testing
+from ic.ledare.layout.rows import RowsError, generating, planning, testing
 from ic.ledare.layout.rows.building import turned
 from ic.ledare.layout.rows.crossing import Twist
 from ic.ledare.layout.rows.dimensions import dimensions
-from ic.ledare.layout.rows.mirroring import Seg, mates
+from ic.ledare.layout.rows.mirroring import mates, seg
+from ic.ledare.layout.rows.plan import Seg, Transistors
 from ic.ledare.layout.rows.routing import (
     Routes,
-    _columns,
-    _full,
+    Segments,
     _intervals,
     _lost_tracks,
-    _tiers,
     _twin_tracks,
+    pins,
+    place_columns,
 )
 from ic.ledare.layout.tech import Tech
 
@@ -74,18 +76,23 @@ class EndsTest(unittest.TestCase):
                         )
 
     def test_rows_facing_down_are_turned_over(self) -> None:
-        """Each transistor row's `up` is the way it is routed, and the rows
-        whose sources and drains face down are turned over; tap rows are
-        as drawn."""
+        """Each transistor row's `up` is the way the plan turns it, and the
+        rows whose sources and drains face down are turned over; tap rows
+        are as drawn."""
         for name in testing.PDKS:
             with self.subTest(name):
                 tech = testing.tech(name)
                 drawn = testing.Picture(
                     tech, testing.INVERTER, testing.inverter(tech.pdk)
                 )
-                routes = drawn.routed((False, True))
+                plan = drawn.plan((False, True))
                 self.assertEqual(
-                    [r.up for r in drawn.rows if isinstance(r, planning.MosRow)],
+                    [r.sd for r in plan.rows if isinstance(r, Transistors)],
+                    ["up", "down"],
+                )
+                rows, routes = drawn.resolved(plan)
+                self.assertEqual(
+                    [r.up for r in rows if isinstance(r, planning.MosRow)],
                     [False, True],
                 )
                 upright = drawn.upright
@@ -115,7 +122,7 @@ class RoutedTest(unittest.TestCase):
                     routes = testing.Picture(
                         tech, testing.INVERTER, testing.inverter(tech.pdk), ports
                     ).routed(ups)
-                    self.assertEqual(set(routes.columns), {(n, "") for n in nets})
+                    self.assertEqual(set(routes.columns), {Seg(n) for n in nets})
 
     def test_tracks_reach_their_straps_and_columns(self) -> None:
         """Each channel has a track for each segment with straps to it,
@@ -136,7 +143,9 @@ class RoutedTest(unittest.TestCase):
                         for e in routes.ends:
                             if e.channel == c and e.rail < 0:
                                 t = e.terminal
-                                straps[routes.seg(t.net, t.strap.cx)].append(t.strap.cx)
+                                straps[seg(routes.split, t.net, t.strap.cx)].append(
+                                    t.strap.cx
+                                )
                         self.assertEqual({t.seg for t in channel.tracks}, set(straps))
                         for track in channel.tracks:
                             xs = straps[track.seg] + routes.columns.get(track.seg, [])
@@ -184,20 +193,20 @@ class SplitTest(unittest.TestCase):
                 )
                 routes = testing.Picture(tech, "M1 | M2", devices).routed((True,))
                 self.assertEqual(routes.split, {"q", "qb"})
-                self.assertEqual(routes.seg("q", -1), ("q", "L"))
-                self.assertEqual(routes.seg("q", 1), ("q", "R"))
-                self.assertEqual(routes.seg("vss", -1), ("vss", ""))
+                self.assertEqual(seg(routes.split, "q", -1), Seg("q", "L"))
+                self.assertEqual(seg(routes.split, "q", 1), Seg("q", "R"))
+                self.assertEqual(seg(routes.split, "vss", -1), Seg("vss"))
                 for net, image in (("q", "qb"), ("qb", "q")):
-                    (left,) = routes.columns[(net, "L")]
+                    (left,) = routes.columns[Seg(net, "L")]
                     self.assertLessEqual(left, -routing.twist)
-                    self.assertEqual(routes.columns[(image, "R")], [-left])
+                    self.assertEqual(routes.columns[Seg(image, "R")], [-left])
                 above = routes.channels[1]
                 others = max(t.index for t in above.tracks) + 1
                 self.assertEqual(above.twists, [Twist("q", "qb", others, others + 2)])
                 self.assertEqual(above.count, others + 4)
                 # Their crossing joins each net's sides: neither has a track
                 # of its own across the axis.
-                self.assertEqual([t.seg for t in above.tracks if t.seg[1] == "X"], [])
+                self.assertEqual([t.seg for t in above.tracks if t.seg.part == "X"], [])
 
     def test_a_port_that_crosses_its_image_spans_the_cell_on_one_side(
         self,
@@ -218,7 +227,7 @@ class SplitTest(unittest.TestCase):
                 ports = ["q", "qb", "b"]
                 picture = testing.Picture(tech, "M1 | M2\nM3", devices, ports)
                 routes = picture.routed((True, True))
-                self.assertEqual(routes.full, {("q", "L"), ("qb", "R"), ("b", "")})
+                self.assertEqual(routes.full, {Seg("q", "L"), Seg("qb", "R"), Seg("b")})
 
     def test_a_side_that_isnt_a_pin_leaves_room_below_and_above(self) -> None:
         """q and qb cross each other in channel 3. Their sides that aren't
@@ -226,7 +235,7 @@ class SplitTest(unittest.TestCase):
         0's rail to channel 0, takes the x of q's right side, its median,
         below it; with both sides spanning the cell, it keeps a column
         pitch from it."""
-        sides = [(net, part) for net in ("q", "qb") for part in ("L", "R")]
+        sides = [Seg(net, part) for net in ("q", "qb") for part in ("L", "R")]
         for name in testing.PDKS:
             for twisted in ((), ("q", "qb")):
                 with self.subTest(name, twisted=twisted):
@@ -235,8 +244,8 @@ class SplitTest(unittest.TestCase):
                     places: dict[Seg, list[tuple[str, int]]] = {
                         s: [("channel", 1), ("channel", 3)] for s in sides
                     }
-                    places[("c", "")] = [("rail", 0), ("channel", 0)]
-                    terminal_x = {s: [-50 if s[1] == "L" else 50] for s in sides}
+                    places[Seg("c")] = [("rail", 0), ("channel", 0)]
+                    terminal_x = {s: [-50 if s.part == "L" else 50] for s in sides}
                     columns = _placed_columns(
                         tech,
                         places,
@@ -245,8 +254,8 @@ class SplitTest(unittest.TestCase):
                         image={"q": "qb", "qb": "q"},
                         twisted=twisted,
                     )
-                    (q,) = columns[("q", "R")]
-                    terminal_x[("c", "")] = [q]
+                    (q,) = columns[Seg("q", "R")]
+                    terminal_x[Seg("c")] = [q]
                     columns = _placed_columns(
                         tech,
                         places,
@@ -255,8 +264,8 @@ class SplitTest(unittest.TestCase):
                         image={"q": "qb", "qb": "q"},
                         twisted=twisted,
                     )
-                    (c,) = columns[("c", "")]
-                    self.assertEqual(columns[("q", "R")], [q])
+                    (c,) = columns[Seg("c")]
+                    self.assertEqual(columns[Seg("q", "R")], [q])
                     self.assertEqual(abs(c - q), 0 if twisted else pitch)
 
     def test_a_side_that_isnt_a_pin_is_placed_among_the_ports(self) -> None:
@@ -264,7 +273,7 @@ class SplitTest(unittest.TestCase):
         and its image b, from row 0's rail to channel 3; but it is placed
         as if it spanned the cell, among the ports' columns, so it keeps
         its x when a wants the same one, and a keeps a column pitch away."""
-        sides = [(net, part) for net in ("q", "qb") for part in ("L", "R")]
+        sides = [Seg(net, part) for net in ("q", "qb") for part in ("L", "R")]
         for name in testing.PDKS:
             with self.subTest(name):
                 tech = testing.tech(name)
@@ -272,7 +281,7 @@ class SplitTest(unittest.TestCase):
                 places: dict[Seg, list[tuple[str, int]]] = {
                     s: [("channel", 1), ("channel", 3)] for s in sides
                 }
-                terminal_x = {s: [-50 if s[1] == "L" else 50] for s in sides}
+                terminal_x = {s: [-50 if s.part == "L" else 50] for s in sides}
                 image = {"q": "qb", "qb": "q", "a": "b", "b": "a"}
                 columns = _placed_columns(
                     tech,
@@ -282,11 +291,11 @@ class SplitTest(unittest.TestCase):
                     image=image,
                     twisted=("q", "qb"),
                 )
-                (q,) = columns[("q", "R")]
-                places[("a", "")] = [("rail", 0), ("channel", 3)]
-                places[("b", "")] = [("rail", 0), ("channel", 3)]
-                terminal_x[("a", "")] = [q]
-                terminal_x[("b", "")] = [-q]
+                (q,) = columns[Seg("q", "R")]
+                places[Seg("a")] = [("rail", 0), ("channel", 3)]
+                places[Seg("b")] = [("rail", 0), ("channel", 3)]
+                terminal_x[Seg("a")] = [q]
+                terminal_x[Seg("b")] = [-q]
                 columns = _placed_columns(
                     tech,
                     places,
@@ -295,8 +304,8 @@ class SplitTest(unittest.TestCase):
                     image=image,
                     twisted=("q", "qb"),
                 )
-                (a,) = columns[("a", "")]
-                self.assertEqual(columns[("q", "R")], [q])
+                (a,) = columns[Seg("a")]
+                self.assertEqual(columns[Seg("q", "R")], [q])
                 self.assertGreaterEqual(abs(a - q), pitch)
 
     def test_a_net_on_both_sides_whose_image_is_on_one_is_joined_across(
@@ -319,13 +328,13 @@ class SplitTest(unittest.TestCase):
                 )
                 rows, routes = testing.routes(tech, "M3\nM1 | M2", devices, [])
                 self.assertEqual(routes.split, {"a"})
-                (left,) = routes.columns[("a", "L")]
-                (right,) = routes.columns[("a", "R")]
+                (left,) = routes.columns[Seg("a", "L")]
+                (right,) = routes.columns[Seg("a", "R")]
                 self.assertLess(left, 0)
                 self.assertGreater(right, 0)
                 above = routes.channels[len(rows)]
                 self.assertEqual(above.twists, [])
-                (across,) = [t for t in above.tracks if t.seg == ("a", "X")]
+                (across,) = [t for t in above.tracks if t.seg == Seg("a", "X")]
                 self.assertEqual((across.x0, across.x1), (left - half, right + half))
 
 
@@ -340,12 +349,12 @@ class TwinsTest(unittest.TestCase):
         "m2", at the axis: there they are that space apart."""
         found = []
         for c, channel in sorted(routes.channels.items()):
-            tracks = {t.seg: t for t in channel.tracks if t.seg[0] in ("x", "out")}
+            tracks = {t.seg: t for t in channel.tracks if t.seg.net in ("x", "out")}
             if not tracks:
                 continue
             with self.subTest(channel=c):
-                self.assertEqual(set(tracks), {("x", ""), ("out", "")})
-                x, out = tracks[("x", "")], tracks[("out", "")]
+                self.assertEqual(set(tracks), {Seg("x"), Seg("out")})
+                x, out = tracks[Seg("x")], tracks[Seg("out")]
                 self.assertEqual((x.index, x.x0), (out.index, -out.x1))
                 self.assertIn(x.x1, (-out.x0, out.x0 - space))
                 self.assertGreaterEqual(out.x0 - x.x1, space)
@@ -387,8 +396,8 @@ class TwinsTest(unittest.TestCase):
                 picture = testing.MIRROR_LOAD + "M6\ntap vss"
                 ports = ["inp", "inn", "y", "bias", "vdd", "vss"]
                 _, routes = testing.routes(tech, picture, devices, ports)
-                (out,) = routes.columns[("out", "")]
-                self.assertEqual(routes.columns[("x", "")], [-out])
+                (out,) = routes.columns[Seg("out")]
+                self.assertEqual(routes.columns[Seg("x")], [-out])
                 (gate,) = [
                     e.channel
                     for e in routes.ends
@@ -423,7 +432,7 @@ class TwinsTest(unittest.TestCase):
                 # down, gates up), the input pair (gates down) and the load.
                 routes = drawn.routed((True, False, True, True))
                 channel = routes.channels[3]
-                tracks = {t.seg[0]: t for t in channel.tracks}
+                tracks = {t.seg.net: t for t in channel.tracks}
                 for net in ("x", "out"):
                     self.assertEqual(tracks[net].x0, -tracks[net].x1)
                     self.assertTrue(
@@ -455,31 +464,31 @@ class LostTracksTest(unittest.TestCase):
         """The tiers of the tracks of `intervals`, by net, with straps from
         below of the nets in `lower` and from above of those in `upper`:
         x and out are twins, and y and z lost nets without one."""
-        tiers = _tiers(
-            {(net, ""): span for net, span in intervals.items()},
-            {(net, "") for net in lower},
-            {(net, "") for net in upper},
+        tiers = generating._tiers(
+            {Seg(net): span for net, span in intervals.items()},
+            {Seg(net) for net in lower},
+            {Seg(net) for net in upper},
             self.LOST,
             self.TWINS,
             dimensions(testing.tech("sky130A")),
         )
-        return {s[0]: tier for s, tier in tiers.items()}
+        return {s.net: tier for s, tier in tiers.items()}
 
     def test_a_lost_nets_track_without_a_twin_is_its_own_image(self) -> None:
         """y's track reaches from -500 to 3000 nm: it is lengthened to
         -3000 nm. x's, a twin's, and a's, a net with an image, are as they
         were."""
         intervals: dict[Seg, tuple[int, int]] = {
-            ("y", ""): (-500, 3000),
-            ("x", ""): (-3000, -1000),
-            ("a", ""): (1000, 2000),
+            Seg("y"): (-500, 3000),
+            Seg("x"): (-3000, -1000),
+            Seg("a"): (1000, 2000),
         }
         self.assertEqual(
             _lost_tracks(intervals, self.LOST, self.TWINS),
             {
-                ("y", ""): (-3000, 3000),
-                ("x", ""): (-3000, -1000),
-                ("a", ""): (1000, 2000),
+                Seg("y"): (-3000, 3000),
+                Seg("x"): (-3000, -1000),
+                Seg("a"): (1000, 2000),
             },
         )
 
@@ -538,7 +547,7 @@ class LostTracksTest(unittest.TestCase):
                 (gates,) = {e.channel for e in ends if e.terminal.net == "a"}
                 beyond: set[tuple[str, str]] = set()
                 for c, others in ((drains, {"p", "q"}), (gates, {"a", "b", "c", "e"})):
-                    tracks = {t.seg[0]: t for t in routes.channels[c].tracks}
+                    tracks = {t.seg.net: t for t in routes.channels[c].tracks}
                     self.assertEqual(set(tracks) - lost, others)
                     # The straps in the channel all come from the row.
                     (up,) = {e.facing_up for e in ends if e.channel == c}
@@ -586,7 +595,7 @@ class LostTracksTest(unittest.TestCase):
                 ports += ["a", "b", "c", "e", "u", "y", "z", "p", "q"]
                 _, routes = testing.routes(tech, picture, devices, ports)
                 (c,) = {e.channel for e in routes.ends if e.terminal.net == "z"}
-                tracks = {t.seg[0]: t for t in routes.channels[c].tracks}
+                tracks = {t.seg.net: t for t in routes.channels[c].tracks}
                 index = {net: tracks[net].index for net in ("t", "u", "y", "z", "p")}
                 self.assertEqual(tracks["p"].index, tracks["q"].index)
                 self.assertGreater(index["z"], index["t"])
@@ -608,11 +617,11 @@ class ColumnsTest(unittest.TestCase):
                     tech, testing.PAIR, testing.pair(tech.pdk), ports
                 )
                 for left, right in (("i1", "i2"), ("o1", "o2")):
-                    (x,) = routes.columns[(left, "")]
+                    (x,) = routes.columns[Seg(left)]
                     self.assertLess(x, 0)
-                    self.assertEqual(routes.columns[(right, "")], [-x])
+                    self.assertEqual(routes.columns[Seg(right)], [-x])
                 for net in ("bias", "vss"):
-                    xs = routes.columns[(net, "")]
+                    xs = routes.columns[Seg(net)]
                     self.assertEqual(sorted(-x for x in xs), sorted(xs))
 
     def test_lost_nets_without_a_twin_have_columns_where_their_terminals_are(
@@ -639,9 +648,9 @@ class ColumnsTest(unittest.TestCase):
                         for e in routes.ends
                         if e.terminal.net == net
                     ]
-                    for x in [*drains, *routes.columns[(net, "")]]:
+                    for x in [*drains, *routes.columns[Seg(net)]]:
                         self.assertGreater(side * x, 0)
-                xs = routes.columns[("w", "")]
+                xs = routes.columns[Seg("w")]
                 self.assertEqual(sorted(-x for x in xs), sorted(xs))
 
     def test_twins_have_columns_at_x_and_minus_x(self) -> None:
@@ -655,9 +664,9 @@ class ColumnsTest(unittest.TestCase):
                 _, routes = testing.routes(
                     tech, testing.MIRROR_LOAD, testing.mirror_load(tech.pdk), ports
                 )
-                (out,) = routes.columns[("out", "")]
+                (out,) = routes.columns[Seg("out")]
                 self.assertGreater(out, 0)
-                self.assertEqual(routes.columns[("x", "")], [-out])
+                self.assertEqual(routes.columns[Seg("x")], [-out])
                 xs = [x for xs in routes.columns.values() for x in xs]
                 self.assertEqual(sorted(-x for x in xs), sorted(xs))
 
@@ -678,9 +687,9 @@ class ColumnsTest(unittest.TestCase):
                     ("M6", "r", "a", "vss", 1),
                 )
                 _, routes = testing.routes(tech, "M5\nM6\nM1 | M2", devices, ["a", "b"])
-                (x,) = routes.columns[("a", "")]
+                (x,) = routes.columns[Seg("a")]
                 self.assertGreater(x, 0)
-                self.assertEqual(routes.columns[("b", "")], [-x])
+                self.assertEqual(routes.columns[Seg("b")], [-x])
 
 
 def _placed_columns(
@@ -694,27 +703,45 @@ def _placed_columns(
     twins: Mapping[str, str] | None = None,
     twisted: Collection[str] = (),
 ) -> dict[Seg, list[int]]:
-    """The columns that `_columns` gives the segments in `places`, with
-    their terminals at `terminal_x`, between `count` rows; nets are mapped
-    to their images by `image`, lost nets to their twins by `twins`, those
-    in `centred` are their own images in a symmetric layout, and those in
-    `twisted` cross their images."""
-    return _columns(
+    """The columns of the segments in `places`, with their terminals at
+    `terminal_x`, between `count` rows, placed in the generator's order:
+    nets are mapped to their images by `image`, lost nets to their twins by
+    `twins`, those in `centred` are their own images in a symmetric layout,
+    and those in `twisted` cross their images, in the generator's
+    crossings."""
+    segmented = Segments(
+        ends=[],
+        symmetric=bool(centred),
+        split=frozenset(s.net for s in places if s.part in ("L", "R")),
+        twisted=frozenset(twisted),
+        places={s: set(p) for s, p in places.items()},
+        terminal_x=dict(terminal_x),
+        lower={},
+        upper={},
+        count=count,
+    )
+    images = {**(image or {}), **(twins or {})}
+    every = set(places) | set(mates(places, images).values())
+    mated = mates(every, images)
+    crossings = generating._crossings(twisted, image or {})
+    full = pins(places, ports, twisted, crossings)
+    order = generating._columns(segmented, ports, full, mated, twins or {})
+    return place_columns(
         tech,
-        {s: set(p) for s, p in places.items()},
-        terminal_x,
+        segmented,
+        order,
         ports,
-        _full(places, ports, twisted, image or {}),
-        mates({**(image or {}), **(twins or {})}),
+        full,
+        mated,
         twins or {},
-        lambda s: s[0] in centred,
+        frozenset(s for s in every if s.net in centred),
         dimensions(tech),
-        count,
     )
 
 
 class PlacedColumnsTest(unittest.TestCase):
-    """`_columns` on segments made for the purpose."""
+    """`place_columns` on segments made for the purpose, in the generator's
+    order."""
 
     def test_segments_in_two_places_sides_and_ports_have_columns(self) -> None:
         """Segments in more than one place have columns, as do the sides of
@@ -724,15 +751,15 @@ class PlacedColumnsTest(unittest.TestCase):
                 columns = _placed_columns(
                     testing.tech(name),
                     {
-                        ("a", ""): [("channel", 1)],
-                        ("b", ""): [("channel", 1), ("rail", 0)],
-                        ("p", ""): [("rail", 2)],
-                        ("q", "L"): [("channel", 3)],
+                        Seg("a"): [("channel", 1)],
+                        Seg("b"): [("channel", 1), ("rail", 0)],
+                        Seg("p"): [("rail", 2)],
+                        Seg("q", "L"): [("channel", 3)],
                     },
                     {},
                     ports=["p"],
                 )
-                self.assertEqual(set(columns), {("b", ""), ("p", ""), ("q", "L")})
+                self.assertEqual(set(columns), {Seg("b"), Seg("p"), Seg("q", "L")})
 
     def test_mirror_images_are_at_x_and_minus_x_on_their_terminals_side(
         self,
@@ -746,15 +773,15 @@ class PlacedColumnsTest(unittest.TestCase):
                 with self.subTest(name, side=side):
                     columns = _placed_columns(
                         testing.tech(name),
-                        {("a", ""): both, ("b", ""): both},
+                        {Seg("a"): both, Seg("b"): both},
                         {
-                            ("a", ""): [side * x for x in (1500, 2000, 2500)],
-                            ("b", ""): [-side * x for x in (1500, 2000, 2500)],
+                            Seg("a"): [side * x for x in (1500, 2000, 2500)],
+                            Seg("b"): [-side * x for x in (1500, 2000, 2500)],
                         },
                         image={"a": "b", "b": "a"},
                     )
                     self.assertEqual(
-                        columns, {("a", ""): [side * 2000], ("b", ""): [-side * 2000]}
+                        columns, {Seg("a"): [side * 2000], Seg("b"): [-side * 2000]}
                     )
 
     def test_mirror_images_keep_from_the_axis_and_apart(self) -> None:
@@ -768,12 +795,12 @@ class PlacedColumnsTest(unittest.TestCase):
                 routing = dimensions(tech)
                 columns = _placed_columns(
                     tech,
-                    {("a", ""): both, ("b", ""): both},
-                    {("a", ""): [-50], ("b", ""): [50]},
+                    {Seg("a"): both, Seg("b"): both},
+                    {Seg("a"): [-50], Seg("b"): [50]},
                     image={"a": "b", "b": "a"},
                 )
                 x = max(routing.axis, routing.column_pitch // 2)
-                self.assertEqual(columns, {("a", ""): [-x], ("b", ""): [x]})
+                self.assertEqual(columns, {Seg("a"): [-x], Seg("b"): [x]})
 
     def test_mirror_images_nearer_the_axis_keep_a_pitch_apart(self) -> None:
         """c and d, and e and f, take the places at the median of a's
@@ -792,24 +819,24 @@ class PlacedColumnsTest(unittest.TestCase):
                 columns = _placed_columns(
                     tech,
                     {
-                        **{(net, ""): wide for net in "cdef"},
-                        ("a", ""): both,
-                        ("b", ""): both,
+                        **{Seg(net): wide for net in "cdef"},
+                        Seg("a"): both,
+                        Seg("b"): both,
                     },
                     {
-                        ("c", ""): [-near],
-                        ("d", ""): [near],
-                        ("e", ""): [-far],
-                        ("f", ""): [far],
-                        ("a", ""): [-near],
-                        ("b", ""): [near],
+                        Seg("c"): [-near],
+                        Seg("d"): [near],
+                        Seg("e"): [-far],
+                        Seg("f"): [far],
+                        Seg("a"): [-near],
+                        Seg("b"): [near],
                     },
                     image={"a": "b", "b": "a", "c": "d", "d": "c", "e": "f", "f": "e"},
                 )
-                self.assertEqual(columns[("c", "")], [-near])
-                self.assertEqual(columns[("e", "")], [-far])
-                (x,) = columns[("b", "")]
-                self.assertEqual(columns[("a", "")], [-x])
+                self.assertEqual(columns[Seg("c")], [-near])
+                self.assertEqual(columns[Seg("e")], [-far])
+                (x,) = columns[Seg("b")]
+                self.assertEqual(columns[Seg("a")], [-x])
                 self.assertGreaterEqual(x, routing.axis)
                 self.assertGreaterEqual(2 * x, pitch)
 
@@ -826,23 +853,23 @@ class PlacedColumnsTest(unittest.TestCase):
                 columns = _placed_columns(
                     tech,
                     {
-                        ("c", ""): above,
-                        ("d", ""): above,
-                        ("a", ""): [("channel", 0), ("channel", 1)],
-                        ("b", ""): [("channel", 2), ("channel", 3)],
+                        Seg("c"): above,
+                        Seg("d"): above,
+                        Seg("a"): [("channel", 0), ("channel", 1)],
+                        Seg("b"): [("channel", 2), ("channel", 3)],
                     },
                     {
-                        ("c", ""): [2000],
-                        ("d", ""): [-2000],
-                        ("a", ""): [-2000],
-                        ("b", ""): [2000],
+                        Seg("c"): [2000],
+                        Seg("d"): [-2000],
+                        Seg("a"): [-2000],
+                        Seg("b"): [2000],
                     },
                     image={"a": "b", "b": "a", "c": "d", "d": "c"},
                 )
-                self.assertEqual(columns[("c", "")], [2000])
-                (x,) = columns[("b", "")]
+                self.assertEqual(columns[Seg("c")], [2000])
+                (x,) = columns[Seg("b")]
                 self.assertEqual(abs(x - 2000), pitch)
-                self.assertEqual(columns[("a", "")], [-x])
+                self.assertEqual(columns[Seg("a")], [-x])
 
     def test_later_columns_keep_clear_of_both_mirror_images(self) -> None:
         """a and b are mirror images, placed first; c, which isn't, has its
@@ -855,19 +882,19 @@ class PlacedColumnsTest(unittest.TestCase):
                 pitch = dimensions(tech).column_pitch
                 columns = _placed_columns(
                     tech,
-                    {("a", ""): both, ("b", ""): both, ("c", ""): both},
-                    {("a", ""): [-2000], ("b", ""): [2000], ("c", ""): [2000]},
+                    {Seg("a"): both, Seg("b"): both, Seg("c"): both},
+                    {Seg("a"): [-2000], Seg("b"): [2000], Seg("c"): [2000]},
                     image={"a": "b", "b": "a"},
                 )
-                self.assertEqual(columns[("b", "")], [2000])
-                (c,) = columns[("c", "")]
+                self.assertEqual(columns[Seg("b")], [2000])
+                (c,) = columns[Seg("c")]
                 self.assertEqual(abs(c - 2000), pitch)
 
     def test_sides_of_nets_that_cross_keep_twist_from_the_axis(self) -> None:
         """Each side's column is on its side, at least `twist` from the
         axis, at x and -x with its image's other side, and a column pitch
         from the other pair's."""
-        sides = [(net, part) for net in ("q", "qb") for part in ("L", "R")]
+        sides = [Seg(net, part) for net in ("q", "qb") for part in ("L", "R")]
         for name in testing.PDKS:
             with self.subTest(name):
                 tech = testing.tech(name)
@@ -875,15 +902,15 @@ class PlacedColumnsTest(unittest.TestCase):
                 columns = _placed_columns(
                     tech,
                     {s: [("channel", 1), ("channel", 3)] for s in sides},
-                    {s: [-50 if s[1] == "L" else 50] for s in sides},
+                    {s: [-50 if s.part == "L" else 50] for s in sides},
                     image={"q": "qb", "qb": "q"},
                 )
                 for net, image in (("q", "qb"), ("qb", "q")):
-                    (x,) = columns[(net, "R")]
-                    self.assertEqual(columns[(image, "L")], [-x])
+                    (x,) = columns[Seg(net, "R")]
+                    self.assertEqual(columns[Seg(image, "L")], [-x])
                 near, far = routing.twist, routing.twist + routing.column_pitch
                 self.assertEqual(
-                    sorted([columns[("q", "R")][0], columns[("qb", "R")][0]]),
+                    sorted([columns[Seg("q", "R")][0], columns[Seg("qb", "R")][0]]),
                     [near, far],
                 )
 
@@ -900,16 +927,16 @@ class PlacedColumnsTest(unittest.TestCase):
                 columns = _placed_columns(
                     tech,
                     {
-                        ("c", ""): [("channel", 0), ("channel", 2)],
-                        ("d", ""): [("channel", 1), ("channel", 2)],
-                        ("e", ""): [("rail", 2), ("channel", 3)],
+                        Seg("c"): [("channel", 0), ("channel", 2)],
+                        Seg("d"): [("channel", 1), ("channel", 2)],
+                        Seg("e"): [("rail", 2), ("channel", 3)],
                     },
                     {},
                     centred=["c", "d", "e"],
                 )
                 self.assertEqual(
                     columns,
-                    {("c", ""): [0], ("d", ""): [-pitch, pitch], ("e", ""): [0]},
+                    {Seg("c"): [0], Seg("d"): [-pitch, pitch], Seg("e"): [0]},
                 )
 
     def test_a_pair_either_side_keeps_clear_of_columns_on_both(self) -> None:
@@ -924,14 +951,14 @@ class PlacedColumnsTest(unittest.TestCase):
                 columns = _placed_columns(
                     tech,
                     {
-                        ("z", ""): [("channel", 0), ("channel", 2)],
-                        ("c", ""): [("channel", 1), ("channel", 2)],
+                        Seg("z"): [("channel", 0), ("channel", 2)],
+                        Seg("c"): [("channel", 1), ("channel", 2)],
                     },
-                    {("z", ""): [z], ("c", ""): [0]},
+                    {Seg("z"): [z], Seg("c"): [0]},
                     centred=["c"],
                 )
-                self.assertEqual(columns[("z", "")], [z])
-                xs = columns[("c", "")]
+                self.assertEqual(columns[Seg("z")], [z])
+                xs = columns[Seg("c")]
                 self.assertEqual(len(xs), 2)
                 self.assertEqual(sorted(-x for x in xs), sorted(xs))
                 for x in xs:
@@ -949,20 +976,20 @@ class PlacedColumnsTest(unittest.TestCase):
                 columns = _placed_columns(
                     tech,
                     {
-                        ("a", ""): [("channel", 0), ("channel", 1)],
-                        ("b", ""): [("channel", 1), ("channel", 2)],
-                        ("c", ""): [("rail", 2), ("channel", 3)],
+                        Seg("a"): [("channel", 0), ("channel", 1)],
+                        Seg("b"): [("channel", 1), ("channel", 2)],
+                        Seg("c"): [("rail", 2), ("channel", 3)],
                     },
                     {
-                        ("a", ""): [-3000, 1000, 1200],
-                        ("b", ""): [1000],
-                        ("c", ""): [1000],
+                        Seg("a"): [-3000, 1000, 1200],
+                        Seg("b"): [1000],
+                        Seg("c"): [1000],
                     },
                 )
-                self.assertEqual(columns[("a", "")], [1000])
-                (b,) = columns[("b", "")]
+                self.assertEqual(columns[Seg("a")], [1000])
+                (b,) = columns[Seg("b")]
                 self.assertEqual(abs(b - 1000), pitch)
-                self.assertEqual(columns[("c", "")], [1000])
+                self.assertEqual(columns[Seg("c")], [1000])
 
     def test_a_ports_column_spans_every_row(self) -> None:
         """p is in channel 1 only, but its column is its pin, over the whole
@@ -976,14 +1003,14 @@ class PlacedColumnsTest(unittest.TestCase):
                     tech = testing.tech(name)
                     pitch = dimensions(tech).column_pitch
                     places = {
-                        ("p", ""): [("channel", 1)],
-                        ("q", "L"): [("channel", channel)],
+                        Seg("p"): [("channel", 1)],
+                        Seg("q", "L"): [("channel", channel)],
                     }
                     columns = _placed_columns(
                         tech, places, dict.fromkeys(places, [-1000]), ports=["p"]
                     )
-                    (p,) = columns[("p", "")]
-                    (q,) = columns[("q", "L")]
+                    (p,) = columns[Seg("p")]
+                    (q,) = columns[Seg("q", "L")]
                     self.assertEqual(abs(p - q), pitch)
 
     def test_twins_are_at_x_and_minus_x_in_the_middle_of_both_terminals(
@@ -998,11 +1025,11 @@ class PlacedColumnsTest(unittest.TestCase):
             with self.subTest(name):
                 columns = _placed_columns(
                     testing.tech(name),
-                    {("a", ""): both, ("b", ""): both},
-                    {("a", ""): [-1000, -2000], ("b", ""): [3000]},
+                    {Seg("a"): both, Seg("b"): both},
+                    {Seg("a"): [-1000, -2000], Seg("b"): [3000]},
                     twins={"a": "b", "b": "a"},
                 )
-                self.assertEqual(columns, {("a", ""): [-2000], ("b", ""): [2000]})
+                self.assertEqual(columns, {Seg("a"): [-2000], Seg("b"): [2000]})
 
     def test_the_twin_of_a_lost_net_with_a_column_has_one(self) -> None:
         """a is in two places, so it has a column, and so has its twin b,
@@ -1013,20 +1040,20 @@ class PlacedColumnsTest(unittest.TestCase):
                 columns = _placed_columns(
                     testing.tech(name),
                     {
-                        ("a", ""): [("channel", 0), ("channel", 1)],
-                        ("b", ""): [("channel", 1)],
-                        ("c", ""): [("channel", 2)],
-                        ("d", ""): [("channel", 2)],
+                        Seg("a"): [("channel", 0), ("channel", 1)],
+                        Seg("b"): [("channel", 1)],
+                        Seg("c"): [("channel", 2)],
+                        Seg("d"): [("channel", 2)],
                     },
                     {
-                        ("a", ""): [-2000],
-                        ("b", ""): [2000],
-                        ("c", ""): [-1000],
-                        ("d", ""): [1000],
+                        Seg("a"): [-2000],
+                        Seg("b"): [2000],
+                        Seg("c"): [-1000],
+                        Seg("d"): [1000],
                     },
                     twins={"a": "b", "b": "a", "c": "d", "d": "c"},
                 )
-                self.assertEqual(columns, {("a", ""): [-2000], ("b", ""): [2000]})
+                self.assertEqual(columns, {Seg("a"): [-2000], Seg("b"): [2000]})
 
     def test_twins_columns_span_what_either_joins(self) -> None:
         """a joins channels 0 and 1, and its twin b channels 2 and 3, so
@@ -1041,16 +1068,16 @@ class PlacedColumnsTest(unittest.TestCase):
                 columns = _placed_columns(
                     tech,
                     {
-                        ("a", ""): below,
-                        ("b", ""): [("channel", 2), ("channel", 3)],
-                        ("c", ""): below,
+                        Seg("a"): below,
+                        Seg("b"): [("channel", 2), ("channel", 3)],
+                        Seg("c"): below,
                     },
-                    {("a", ""): [-2000], ("b", ""): [2000], ("c", ""): [2000]},
+                    {Seg("a"): [-2000], Seg("b"): [2000], Seg("c"): [2000]},
                     twins={"a": "b", "b": "a"},
                 )
-                self.assertEqual(columns[("a", "")], [-2000])
-                self.assertEqual(columns[("b", "")], [2000])
-                (c,) = columns[("c", "")]
+                self.assertEqual(columns[Seg("a")], [-2000])
+                self.assertEqual(columns[Seg("b")], [2000])
+                (c,) = columns[Seg("c")]
                 self.assertEqual(abs(c - 2000), pitch)
 
     def test_a_ports_twin_spans_every_row(self) -> None:
@@ -1064,17 +1091,17 @@ class PlacedColumnsTest(unittest.TestCase):
                 columns = _placed_columns(
                     tech,
                     {
-                        ("p", ""): [("channel", 1)],
-                        ("t", ""): [("channel", 1)],
-                        ("q", "L"): [("channel", 3)],
+                        Seg("p"): [("channel", 1)],
+                        Seg("t"): [("channel", 1)],
+                        Seg("q", "L"): [("channel", 3)],
                     },
-                    {("p", ""): [1000], ("t", ""): [-1000], ("q", "L"): [-1000]},
+                    {Seg("p"): [1000], Seg("t"): [-1000], Seg("q", "L"): [-1000]},
                     ports=["p"],
                     twins={"p": "t", "t": "p"},
                 )
-                self.assertEqual(columns[("p", "")], [1000])
-                self.assertEqual(columns[("t", "")], [-1000])
-                (q,) = columns[("q", "L")]
+                self.assertEqual(columns[Seg("p")], [1000])
+                self.assertEqual(columns[Seg("t")], [-1000])
+                (q,) = columns[Seg("q", "L")]
                 self.assertEqual(abs(q + 1000), pitch)
 
     def test_a_side_of_a_split_net_has_its_column_on_its_side(self) -> None:
@@ -1091,14 +1118,14 @@ class PlacedColumnsTest(unittest.TestCase):
                 high = [("channel", 1), ("channel", 2)]
                 columns = _placed_columns(
                     tech,
-                    {("p", ""): wide, ("pp", ""): wide, ("a", "L"): high},
-                    {("p", ""): [-900], ("pp", ""): [900], ("a", "L"): [-near]},
+                    {Seg("p"): wide, Seg("pp"): wide, Seg("a", "L"): high},
+                    {Seg("p"): [-900], Seg("pp"): [900], Seg("a", "L"): [-near]},
                     ports=["p", "pp"],
                     image={"p": "pp", "pp": "p", "a": "b", "b": "a"},
                     count=2,
                 )
-                self.assertEqual(columns[("p", "")], [-900])
-                (x,) = columns[("a", "L")]
+                self.assertEqual(columns[Seg("p")], [-900])
+                (x,) = columns[Seg("a", "L")]
                 self.assertLess(x, 0)
 
     def test_a_mirror_image_whose_image_has_no_column_keeps_its_side(
@@ -1119,23 +1146,23 @@ class PlacedColumnsTest(unittest.TestCase):
                 columns = _placed_columns(
                     tech,
                     {
-                        ("p", ""): wide,
-                        ("pp", ""): wide,
-                        ("a", ""): [("channel", 1), ("channel", 2)],
-                        ("b", ""): [("channel", 1)],
+                        Seg("p"): wide,
+                        Seg("pp"): wide,
+                        Seg("a"): [("channel", 1), ("channel", 2)],
+                        Seg("b"): [("channel", 1)],
                     },
                     {
-                        ("p", ""): [-900],
-                        ("pp", ""): [900],
-                        ("a", ""): [-near],
-                        ("b", ""): [near],
+                        Seg("p"): [-900],
+                        Seg("pp"): [900],
+                        Seg("a"): [-near],
+                        Seg("b"): [near],
                     },
                     ports=["p", "pp"],
                     image={"p": "pp", "pp": "p", "a": "b", "b": "a"},
                     count=2,
                 )
-                self.assertNotIn(("b", ""), columns)
-                (x,) = columns[("a", "")]
+                self.assertNotIn(Seg("b"), columns)
+                (x,) = columns[Seg("a")]
                 self.assertLessEqual(x, -routing.axis)
 
 
@@ -1150,9 +1177,9 @@ class IntervalsTest(unittest.TestCase):
                 routing = dimensions(tech)
                 half = max(routing.via1_m2.width, routing.via2_m2.width) // 2
                 intervals = _intervals(
-                    tech, {("a", ""): [500, -1000, 2000]}, mates({}), routing
+                    tech, {Seg("a"): [500, -1000, 2000]}, {}, routing
                 )
-                self.assertEqual(intervals, {("a", ""): (-1000 - half, 2000 + half)})
+                self.assertEqual(intervals, {Seg("a"): (-1000 - half, 2000 + half)})
 
     def test_a_short_track_is_lengthened_about_its_middle(self) -> None:
         """For the least area of "m2": a track of one strap is longer than
@@ -1162,8 +1189,8 @@ class IntervalsTest(unittest.TestCase):
                 tech = testing.tech(name)
                 routing = dimensions(tech)
                 half = max(routing.via1_m2.width, routing.via2_m2.width) // 2
-                intervals = _intervals(tech, {("a", ""): [5000]}, mates({}), routing)
-                x0, x1 = intervals[("a", "")]
+                intervals = _intervals(tech, {Seg("a"): [5000]}, {}, routing)
+                x0, x1 = intervals[Seg("a")]
                 self.assertEqual(x1 - x0, max(routing.min_track, 2 * half))
                 self.assertEqual(x0 + x1, 2 * 5000)
                 self.assertEqual((x0 % tech.grid, x1 % tech.grid), (0, 0))
@@ -1182,16 +1209,16 @@ class IntervalsTest(unittest.TestCase):
                 x = routing.axis
                 intervals = _intervals(
                     tech,
-                    {("a", ""): [x], ("b", ""): [-x], ("c", ""): [x]},
-                    mates(image),
+                    {Seg("a"): [x], Seg("b"): [-x], Seg("c"): [x]},
+                    mates([Seg("a"), Seg("b"), Seg("c")], image),
                     routing,
                 )
-                a0, a1 = intervals[("a", "")]
-                self.assertEqual(intervals[("b", "")], (-a1, -a0))
+                a0, a1 = intervals[Seg("a")]
+                self.assertEqual(intervals[Seg("b")], (-a1, -a0))
                 # The space between a's track and b's.
                 self.assertGreaterEqual(2 * a0, routing.track_space)
                 self.assertGreaterEqual(a1 - a0, routing.min_track)
-                c0, c1 = intervals[("c", "")]
+                c0, c1 = intervals[Seg("c")]
                 self.assertEqual(c0 + c1, 2 * x)
 
 
@@ -1220,17 +1247,17 @@ class TwinTracksTest(unittest.TestCase):
                 tracks = self._tracks(
                     name,
                     {
-                        ("x", ""): (-3000, -1000),
-                        ("out", ""): (500, 2000),
-                        ("a", ""): (-400, 400),
+                        Seg("x"): (-3000, -1000),
+                        Seg("out"): (500, 2000),
+                        Seg("a"): (-400, 400),
                     },
                 )
                 self.assertEqual(
                     tracks,
                     {
-                        ("x", ""): (-3000, -500),
-                        ("out", ""): (500, 3000),
-                        ("a", ""): (-400, 400),
+                        Seg("x"): (-3000, -500),
+                        Seg("out"): (500, 3000),
+                        Seg("a"): (-400, 400),
                     },
                 )
 
@@ -1242,11 +1269,11 @@ class TwinTracksTest(unittest.TestCase):
             with self.subTest(name):
                 space = dimensions(testing.tech(name)).track_space
                 tracks = self._tracks(
-                    name, {("x", ""): (-2000, 100), ("out", ""): (300 + space, 1500)}
+                    name, {Seg("x"): (-2000, 100), Seg("out"): (300 + space, 1500)}
                 )
                 self.assertEqual(
                     tracks,
-                    {("x", ""): (-2000, 100), ("out", ""): (100 + space, 2000)},
+                    {Seg("x"): (-2000, 100), Seg("out"): (100 + space, 2000)},
                 )
 
     def test_a_twin_without_a_track_gets_one_from_its_column(self) -> None:
@@ -1258,13 +1285,13 @@ class TwinTracksTest(unittest.TestCase):
             with self.subTest(name):
                 space = dimensions(testing.tech(name)).track_space
                 tracks = self._tracks(
-                    name, {("x", ""): (-2000, 100)}, {("out", ""): [1500]}
+                    name, {Seg("x"): (-2000, 100)}, {Seg("out"): [1500]}
                 )
-                self.assertEqual(tracks[("out", "")], (100 + space, 2000))
+                self.assertEqual(tracks[Seg("out")], (100 + space, 2000))
                 tracks = self._tracks(
-                    name, {("out", ""): (-100, 2000)}, {("x", ""): [-1500]}
+                    name, {Seg("out"): (-100, 2000)}, {Seg("x"): [-1500]}
                 )
-                self.assertEqual(tracks[("x", "")], (-2000, -100 - space))
+                self.assertEqual(tracks[Seg("x")], (-2000, -100 - space))
 
     def test_a_twins_track_from_its_column_is_at_least_the_least_long(
         self,
@@ -1279,12 +1306,12 @@ class TwinTracksTest(unittest.TestCase):
                 half = max(routing.via1_m2.width, routing.via2_m2.width) // 2
                 tracks = self._tracks(
                     name,
-                    {("x", ""): (-1500 - half, -1500 + half)},
-                    {("out", ""): [1500]},
+                    {Seg("x"): (-1500 - half, -1500 + half)},
+                    {Seg("out"): [1500]},
                 )
                 low = 1500 - half
                 self.assertEqual(
-                    tracks[("out", "")],
+                    tracks[Seg("out")],
                     (low, low + max(2 * half, routing.min_track)),
                 )
 
@@ -1296,8 +1323,8 @@ class TwinTracksTest(unittest.TestCase):
         of x's track, wouldn't reach; nor does a twin without a column."""
         for name in testing.PDKS:
             with self.subTest(name):
-                track = {("x", ""): (-2000, 2000)}
-                for columns in ({("out", ""): [1500]}, {}):
+                track = {Seg("x"): (-2000, 2000)}
+                for columns in ({Seg("out"): [1500]}, {}):
                     with self.subTest(columns=columns):
                         self.assertEqual(self._tracks(name, track, columns), track)
 
@@ -1309,10 +1336,10 @@ class TwinTracksTest(unittest.TestCase):
         axis, and its mirror image, so that each is its own image."""
         for name in testing.PDKS:
             with self.subTest(name):
-                tracks = {("x", ""): (-2000, 500), ("out", ""): (0, 1500)}
+                tracks = {Seg("x"): (-2000, 500), Seg("out"): (0, 1500)}
                 self.assertEqual(
                     self._tracks(name, tracks),
-                    {("x", ""): (-2000, 2000), ("out", ""): (-2000, 2000)},
+                    {Seg("x"): (-2000, 2000), Seg("out"): (-2000, 2000)},
                 )
 
 
@@ -1337,17 +1364,19 @@ class RandomTest(unittest.TestCase):
                     routes = _first(drawn)
                     if routes is None:
                         continue
-                    mate = mates({**drawn.image, **drawn.twins})
                     xs: dict[Seg, list[int]] = defaultdict(list)
                     for end in routes.ends:
                         x = end.terminal.strap.cx
-                        xs[routes.seg(end.terminal.net, x)].append(x)
+                        xs[seg(routes.split, end.terminal.net, x)].append(x)
+                    mated = mates(
+                        {*xs, *routes.columns}, {**drawn.image, **drawn.twins}
+                    )
                     for s, columns in routes.columns.items():
-                        if s[1] in ("L", "R"):
-                            side = -1 if s[1] == "L" else 1
+                        if s.part in ("L", "R"):
+                            side = -1 if s.part == "L" else 1
                             for x in columns:
                                 self.assertGreater(side * x, 0, s)
-                        other = mate(s)
+                        other = mated.get(s, s)
                         if other == s:
                             continue
                         if other in routes.columns:

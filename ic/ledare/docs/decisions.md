@@ -926,7 +926,7 @@ picture's symmetry.
 **Two nets without an image that the picture mirrors only to each other are
 twins, whose columns and tracks are mirror images.** In the OTA, the load's
 drains map `x` and `out` to each other, and its gates map `x` to itself:
-nothing else. Such lost nets are twins (`planning.twin_nets`). The router
+nothing else. Such lost nets are twins (`generating.twin_nets`). The router
 places their columns as it does mirror images', at x and -x, on the sides
 of their terminals, both over the places that either joins, or over the
 whole cell if either is a port, as `out` is: `x`'s column runs over the
@@ -1019,7 +1019,7 @@ So each such track reaches across its reach and its mirror image
 (overlapping twins', across both's), and is its own image. Its straps
 still end at different heights where their images' don't, so where its
 straps in the channel (both twins' together, for overlapping twins) all
-come from one row, it gets a tier (`channels`)
+come from one row, it gets a tier (`generating`)
 that keeps it to one side of the tracks of nets with images: overlapping
 twins' next to that row, so that the step between their straps' ends is
 clear of the others' tracks; a lost net's without a twin beyond the
@@ -1276,53 +1276,64 @@ Dualgate, SKY130's hvi) and their own rules; they can be added to
 `LayoutRules` when a block needs them.
 
 **The rows engine is a package with a module per stage.**
-`ic/ledare/layout/rows` lays a picture out in stages that pass plain data
-on: `picture` (its lines), `mirroring` (devices' and nets' images, and the
-segments of nets the router routes), `planning` (the rows bottom up, the
-nets without an image and their twins, and the ways to turn the rows),
-`building` (each row's shapes in its own coordinates), `routing` (for one
-way of turning the rows, where straps go, the columns' x and each channel's
-tracks), `stacking` (the rows' y, implants and wells) and `wiring` (the
-routing's shapes once the rows are placed); `drawing` runs them. It was one
-module of 1700 lines, grown by special cases whose conventions were only
-implicit; now each module's docstring says what it relies on and
+`ic/ledare/layout/rows` lays rows out in stages that pass plain data on, in
+two parts that meet at a plan (`plan`, the format, which every module may
+import; see "The rows engine is split into a generator and a library"
+below). The generator's stages are `picture` (a picture's lines) and
+`generating` (the plan of a picture's rows: the ways to turn them, the
+twins among the nets without an image, and its other choices, made with the
+library's routing steps). The library's draw a plan: `mirroring` (devices'
+and nets' images, and the segments of nets the router routes), `planning`
+(the plan's rows bottom up, turned as it says, and the nets without an
+image), `building` (each row's shapes in its own coordinates), `routing`
+(where straps go, the columns' x and each channel's tracks, in the plan's
+orders), `stacking` (the rows' y, implants and wells) and `wiring` (the
+routing's shapes once the rows are placed); `drawing` runs them (`draw`).
+It was one module of 1700 lines, grown by special cases whose conventions
+were only implicit; now each module's docstring says what it relies on and
 guarantees (coordinates, channels' numbering, what a segment's part means,
 what the mirror map promises the router, what stacking assumes of a row's
 shapes), so that a change to one stage needs only that module and what it
 names. The boundaries follow the data, and each module imports only those
-of earlier stages: the routing's dimensions are a module of their own
-(`dimensions`, whose `Dimensions` are named as `mos.Dimensions` are), as
-drawing a mirrored row needs how far its straps keep from the axis;
-`wiring` is apart from `routing`, which has no y and is tried for up to
-256 ways of turning the rows, while wiring draws once, after stacking; the
-channels' tracks (`channels`) and the crossings of mirrored nets
-(`crossing`, the most intricate geometry, with its own decision above) are
-modules of their own; the nets without an image, and the twins among them,
-are found from the planned rows, in `planning`, which leaves `mirroring`
-needing only the picture; whether a row is in a well is `planning`'s, as
-the plan's well check, the tap checks and stacking all need it; the tap
-checks (`taps`) are a module of their own, as they check the rows drawn,
-before routing and again once placed, against the PDK's latch-up distance,
-which isn't planning; and `__init__` holds only the documentation and the
-public API (`draw`, `parse`, `images`, `Line`, `Rows`, `RowsError`). Names
-used across modules have no underscore; tests may use the modules. It is a
-Bazel package of its own, `//ic/ledare/layout/rows`, so that it has its
-own targets and tests, and its dependencies are explicit: it draws with
-the layout package's `cells` (cells, geometry, the PDK's rules,
-primitives and `mos`'s rows of transistors and taps), which don't depend
-on it, and `layout`, and the tests that use the engine itself, depend on
-it. Each module's tests are beside it, in `<module>_test`, with the
-fixtures they share (PDKs, schematics, pictures, and the stages up to
-routing run as `draw` runs them) in the test-only `testing`; `rows_test`
-tests `draw` end to end, and `golden_test` pins what it draws of
-`testing`'s pictures (see "The rows engine's golden test" below). When it
-was split out of the module, the package drew exactly what the module did:
-every block's layout, and every picture that the layout tests draw
-(`rows_test`, `rows_check_test`, `layout_test`, `hierarchy_test` and
-`check_test`), drawn on both PDKs before and after, gave the same shapes,
-pins, descriptions and errors, and the blocks the same GDS. Of those, the
-golden tests that came later pin the blocks' layouts and the pictures in
-`testing`, not the pictures that those tests draw inline.
+of earlier stages, the library's none of the generator's: the routing's
+dimensions are a module of their own (`dimensions`, whose `Dimensions` are
+named as `mos.Dimensions` are), as drawing a mirrored row needs how far its
+straps keep from the axis; `wiring` is apart from `routing`, which has no y
+and whose steps the generator runs for each of up to 256 ways of turning
+the rows, while wiring draws once, after stacking; the channels' tracks
+(`channels`) and the crossings of mirrored nets (`crossing`, the most
+intricate geometry, with its own decision above) are modules of their own;
+the nets without an image are found from the planned rows, in `planning`,
+and the twins among them are the generator's choice, which leaves
+`mirroring` needing only a plan's rows; whether a row is in a well is
+`planning`'s, as its well check, the tap checks and stacking all need it;
+the checks that the generator runs on a picture and `draw` on a plan before
+routing (the bulks and taps, and the ports) are `validating`'s, beside that
+of a channel's straps, and the check of the taps' distances once the rows
+are placed, against the PDK's latch-up distance, is `taps`', beside the tap
+rows that reach a row (`reaching`), which both use (none of these is
+planning); and `__init__` holds only the documentation and the public API
+(`generate`, `draw`, `parse`, `picture_rows`, `images`, `DrawnRows`,
+`Line`, `Row`, `RowsPlan`, `RowsError`). Names used across modules have no
+underscore; tests may use the modules. It is a Bazel package of its own,
+`//ic/ledare/layout/rows`, so that it has its own targets and tests, and
+its dependencies are explicit: it draws with the layout package's `cells`
+(cells, geometry, the PDK's rules, primitives and `mos`'s rows of
+transistors and taps), which don't depend on it, and `layout`, and the
+tests that use the engine itself, depend on it. Each module's tests are
+beside it, in `<module>_test`, with the fixtures they share (PDKs,
+schematics, pictures, and the generator's steps for a given way of turning
+the rows, with `draw`'s routing of their plan) in the test-only `testing`;
+`rows_test` tests `generate` and `draw` end to end, as `Layout.rows` runs
+them, and `golden_test` pins what they draw of `testing`'s pictures (see
+"The rows engine's golden test" below). When it was split out of the
+module, the package drew exactly what the module did: every block's layout,
+and every picture that the layout tests draw (`rows_test`,
+`rows_check_test`, `layout_test`, `hierarchy_test` and `check_test`), drawn
+on both PDKs before and after, gave the same shapes, pins, descriptions and
+errors, and the blocks the same GDS. Of those, the golden tests that came
+later pin the blocks' layouts and the pictures in `testing`, not the
+pictures that those tests draw inline.
 *Rejected:* one module (to change one stage meant reading the rest to find
 what it relied on); the package's modules in the layout package's `cells`
 library, as `rows.py` was (what the engine needs would be hidden among what
@@ -1538,7 +1549,9 @@ as `rows/plan.proto`), which the engine is to be split around: a
 generator, today's heuristics, that makes a plan from a picture; a block's
 layout generator, which may edit a generated plan or write its own; and a
 library that draws any plan that validates, by rules that change only for
-DRC, a new PDK or a bug. The format comes first, and nothing uses it yet.
+DRC, a new PDK or a bug. The format came first, in step 1a, before the
+split, which is step 1b (see "The rows engine is split into a generator
+and a library" below).
 A plan states relations, not positions: each row of transistors, its
 devices from left to right and which way it is turned (`sd`); the twins,
 any two nets without an image; the crossings from the lowest up, each
@@ -1675,22 +1688,21 @@ or ints read through a table in its code (another list of the choices to
 keep in step with plan.proto, under other names in its sweeps).
 
 **A statement's source is the line of code that made it, found on the
-stack.** Each statement (a row, a pair of twins, a crossing, a channel,
-and the plan itself) has a `source`: the file and line of the call that
-made it ("ota_layout.py:31"), from the first frame whose module isn't in
-the rows package, so that a helper such as `tracks` names its caller's
-line. Finding it costs about 0.9 µs of the 1.3 µs that making a row takes
-(Python 3.12). The generator is to give rows their picture lines, and
-`from_proto` gives no statement one. A source stays out of equality and
-out of the proto. An edit puts its line on the statements it changes and
-on the plan it returns, so that a problem of the plan as a whole (a
-channel too few, a crossing missing) names where the plan was last
-edited. `source` is keyword-only, declared once on a private base class
-(`_Statement`) whose `__post_init__` sets it, so that an argument too many
-isn't taken for a source: `Twins("a", "b", "c")` is a `TypeError`, not
-twins written at "c". A `Seg` is a tuple, with no room for a field outside
-equality, so messages name a column by its index and segment (`columns[4]
-t`).
+stack.** Each statement (a row, a pair of twins, a crossing, a channel, and
+the plan itself) has a `source`: the file and line of the call that made it
+("ota_layout.py:31"), from the first frame whose module isn't in the rows
+package, so that a helper such as `tracks` names its caller's line. Finding
+it costs about 0.9 µs of the 1.3 µs that making a row takes (Python 3.12).
+The generator gives rows their picture lines (`generating.picture_rows`),
+and `from_proto` gives no statement one. A source stays out of equality and
+out of the proto. An edit puts its line on the statements it changes and on
+the plan it returns, so that a problem of the plan as a whole (a channel
+too few, a crossing missing) names where the plan was last edited. `source`
+is keyword-only, declared once on a private base class (`_Statement`) whose
+`__post_init__` sets it, so that an argument too many isn't taken for a
+source: `Twins("a", "b", "c")` is a `TypeError`, not twins written at "c".
+A `Seg` is a tuple, with no room for a field outside equality, so messages
+name a column by its index and segment (`columns[4] t`).
 *Rejected:* statements named only by their content, without a source
 line (the line is cheap and says where to change the plan); `source` as
 each statement's last positional field (an argument too many would be
@@ -1746,7 +1758,8 @@ one test, and a plan written by hand can start from it); another name for
 the format, so that the description could keep "plan" (the proto's
 message is `RowsPlan`, and the design's three producers each make a
 plan); renaming the description in those docs now (until 1c, their
-readers meet only the description).
+readers meet only the description: `Layout.rows` returns `DrawnRows` from
+1b, and its `plan` is left out of those docs until 1c).
 
 **Validation's problems are plain data, which `PlanError` renders.** The
 validator will return `Problem`s, a statement's path, what is wrong and
@@ -1766,6 +1779,103 @@ doesn't depend on.
 language, would need the statements' sources and the plan's listing);
 keeping `RowsError` in `picture`, with `plan` importing it (the format
 would import the generator's input).
+
+**The rows engine is split into a generator and a library, which meet at a
+plan.** The generator (`rows/generating.py`, `generate`) makes a plan of a
+picture by the engine's heuristics: of the ways to turn the transistor
+rows, those that join nets in the fewest places first, the first of up to
+256 whose channels' straps can all be ordered (`orientations`,
+`first_way`); as twins, the lost nets that the rows map only to each other
+(`twin_nets`); the crossings in the order of their names, the first name
+rising, on four tracks with one pin each; the columns in the engine's
+placing order, one of each pair of mirror images or twins listed; and each
+channel's tracks in its order (`order_tracks`). The library draws a plan
+(`drawing.draw`), by rules that make no choice of the plan's: `planning`
+turns each row as its `sd` says, `routing.resolve` places the columns in
+the plan's order and packs each channel's tracks in the plan's order
+(`channels.pack_tracks`), the pins are the sides that the crossings pin
+(`routing.pins`), and the crossings are the plan's, in its order
+(`crossing.twists`). `Layout.rows(picture)` is `draw(generate(picture))`
+and returns what it drew (`DrawnRows`, which layout.py re-exports): the
+bounding box it returned before, the columns' x, the tracks' y by the
+plan's channels, the plan and the description, so that a block can draw
+beside the rows from where they are rather than by reading pins back out of
+the cell. layout.md lists what a block reads of it to draw beside its rows,
+but not its `plan`, which layout.py's docstrings call what the rows were
+drawn from: until step 1c, a block can read a plan but neither name its
+type nor draw one, and layout.md, writing_a_block.md and CLAUDE.md call the
+description the rows' plan until 1c renames it there (see "`describe` lists
+a plan as the code that makes it" above). `DrawnRows` has its `plan` from
+1b all the same, so that the type that `Layout.rows` returns doesn't change
+in 1c, and so that the tests check what was drawn against the plan it was
+drawn from. The generator runs the library's steps on the picture's rows
+(`routing.segments`, `place_columns`, `channel_extents`), which carry their
+lines as sources (`picture_rows`), so it decides from the geometry that is
+drawn and raises a picture's errors itself, in their order and with their
+text: the checks that a plan's validation will make too are in
+`validating.py` (the bulks and taps, the ports, and whether a channel's
+straps can be ordered at all, which still names the channel by the engine's
+numbering from the bottom), and `draw` runs the first two before it routes,
+with a picture's text, until step 1c validates plans. Only the taps'
+distances, which need the rows stacked, are `draw`'s alone
+(`taps.check_distances`), and its error starts with the row's source, a
+picture's `line 4`, as before. The stages take plain data, so that one
+could be ported without calling back: a segment's mirror image is a mapping
+(`mirroring.mates`, which pairs twins too), the segments that are their own
+images a set, and `wiring.wires` takes the nets split at the axis instead
+of a bound method. `channels.Channel`, the tracks on their indices, is now
+`PackedChannel`, so that the package has one `Channel`, the plan's.
+
+A channel's order is its tracks by the index that the engine's ranks and
+rounds gave them, then from the left, cut into bands where the rank changes
+from one index to the next (the tracks on one index are of one rank). The
+library puts each listed track on the lowest index above the bands below,
+above the tracks listed before it that it overlaps or whose straps from
+below meet its straps from above, and a mirror image or twin in its mate's
+band, which its track doesn't overlap, on its mate's index. That gives
+every track the index that the engine gave it, by construction: a track the
+engine put above its band's first index wasn't taken on the index below
+because a track that the straps put below it was taken there, or one before
+it, from the left, that it overlaps; either is listed before it, and
+nothing listed before it on its own index overlaps it or must be below it.
+`channels_test` checks it against a copy of the engine's `assign_tracks` on
+600 random channels with random tiers on each PDK, and a probe on the
+golden test's pictures compared the 6,664 channels that the generator
+orders in every way it tries, 1,308 of them in more than one band and 533
+whose straps can't be ordered (with the same error), and 10,000 random
+channels: none differed. Every golden hash is unchanged, the rows engine's
+852 entries and the blocks' with their size variants, descriptions and
+errors included; and the layouts that the golden tests don't pin, drawn
+before and after, are the same: the 114 calls of `Layout.rows` in
+`layout_test`, `hierarchy_test`, `check_test` and `rows_check_test` (whose
+37 cases on each PDK are the same finished cells too), and the 67 pictures
+that `rows_test` and `drawing_test` draw.
+
+A picture's rows are now built and routed twice, once at the end of the
+generator's search and again by `draw`, which makes the rows engine about
+1.5 times as slow. Of the rows golden test's pictures, all but its 16
+faulty ones (836), the best of five runs each, a picture takes 4.6 ms
+rather than 3.0 ms (`generate` 1.8 ms of it). In the layout generators of
+the OTA, the StrongARM (as it was before its PMOS shared one row) and the
+preamplifier, `Layout.rows` takes 6.9 to 12.5 ms at their parameters
+rather than 4.4 to 8.4 ms, 2.6 to 4.8 ms more per layout, and as much in
+their golden tests' size variants; the whole rows golden test takes about
+1.3 s more.
+*Rejected:* handing the routes of the generator's last way to `draw`, as
+the proposal allowed if the cost mattered (a few milliseconds per layout,
+against the seconds that its DRC, LVS and extraction take, don't; and it
+would be a second way of drawing a picture, which only the golden gate
+would check draws what `draw` draws); the plan's own numbering, from the
+top, in the engine's channel messages (the golden tests pin them; a later
+change may turn them, with its golden files); `pack_tracks` refusing an
+order that the straps cross (the generator never makes one, and validation
+is to refuse it, naming the plan's statement); keeping `images` on the
+picture's lines for `Layout._check_pairs` beside one on a plan's rows (two
+maps of one thing: the check now takes the picture's rows, with their lines
+as sources, as a plan's check will take its rows); `draw` without the
+checks of the taps and the ports until plans are validated (it would draw a
+plan without a tap or with a port off the rows, where the routing assumes
+neither).
 
 **A layout is a cell per module: flat, except for the blocks it
 instantiates.** A layout is one cell named after its schematic module,

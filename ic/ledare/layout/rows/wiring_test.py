@@ -12,10 +12,10 @@ from ic.ledare.layout import mos, primitives
 from ic.ledare.layout.cell import Shape
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.rows import testing, wiring
-from ic.ledare.layout.rows.channels import Channel, Track
+from ic.ledare.layout.rows.channels import PackedChannel, Track
 from ic.ledare.layout.rows.crossing import Twist, twist_shapes
 from ic.ledare.layout.rows.dimensions import Dimensions, dimensions
-from ic.ledare.layout.rows.mirroring import Seg, seg
+from ic.ledare.layout.rows.plan import Seg
 from ic.ledare.layout.rows.routing import End
 from ic.ledare.layout.tech import Tech
 
@@ -84,7 +84,7 @@ def _wires(
     tech: Tech,
     placed: Sequence[mos.Row],
     ends: Sequence[End],
-    channels: Mapping[int, Channel],
+    channels: Mapping[int, PackedChannel],
     columns: Mapping[Seg, list[int]] | None = None,
     rails: Mapping[int, str] | None = None,
     split: Collection[str] = (),
@@ -96,7 +96,7 @@ def _wires(
         tech,
         placed,
         ends,
-        lambda net, x: seg(split, net, x),
+        split,
         channels,
         columns or {},
         dimensions(tech),
@@ -114,15 +114,17 @@ class WiresTest(unittest.TestCase):
                 tech = testing.tech(name)
                 routing = dimensions(tech)
                 channels = {
-                    1: Channel(
+                    1: PackedChannel(
                         tracks=[
-                            Track(("a", ""), -2000, 1000, 0),
-                            Track(("q", "L"), -500, 3000, 2),
+                            Track(Seg("a"), -2000, 1000, 0),
+                            Track(Seg("q", "L"), -500, 3000, 2),
                         ],
                         count=3,
                         y0=2000,
                     ),
-                    2: Channel(tracks=[Track(("a", ""), 0, 1000, 0)], count=1, y0=7000),
+                    2: PackedChannel(
+                        tracks=[Track(Seg("a"), 0, 1000, 0)], count=1, y0=7000
+                    ),
                 }
                 self.assertCountEqual(
                     _wires(tech, [], [], channels),
@@ -149,10 +151,10 @@ class WiresTest(unittest.TestCase):
                 routed = mos.Terminal("b", "gate", above.strap.moved(0, -4500))
                 ends = [End(0, 0, below, 1, True, -1), End(1, 0, routed, 1, False, -1)]
                 channels = {
-                    1: Channel(
+                    1: PackedChannel(
                         tracks=[
-                            Track(("a", ""), -1500, 0, 0),
-                            Track(("b", ""), 0, 1500, 1),
+                            Track(Seg("a"), -1500, 0, 0),
+                            Track(Seg("b"), 0, 1500, 1),
                         ],
                         count=2,
                         y0=2000,
@@ -187,7 +189,7 @@ class WiresTest(unittest.TestCase):
                         tech,
                         placed,
                         ends,
-                        {1: Channel(), 2: Channel()},
+                        {1: PackedChannel(), 2: PackedChannel()},
                         rails={0: "vss", 2: "vdd"},
                     ),
                     [
@@ -219,10 +221,10 @@ class WiresTest(unittest.TestCase):
                 ]
                 ends = [End(0, k, t, 1, True, -1) for k, t in enumerate(terminals)]
                 channels = {
-                    1: Channel(
+                    1: PackedChannel(
                         tracks=[
-                            Track(("a", ""), -500, 2000, 0),
-                            Track(("b", ""), -1000, 0, 1),
+                            Track(Seg("a"), -500, 2000, 0),
+                            Track(Seg("b"), -1000, 0, 1),
                         ],
                         count=2,
                         y0=2000,
@@ -275,8 +277,8 @@ class WiresTest(unittest.TestCase):
                 ends = [End(0, k, t, 1, True, -1) for k, t in enumerate(below)]
                 ends.append(End(1, 0, above, 1, False, -1))
                 channels = {
-                    1: Channel(
-                        tracks=[Track(("a", ""), -500, 2500, 0)], count=1, y0=2000
+                    1: PackedChannel(
+                        tracks=[Track(Seg("a"), -500, 2500, 0)], count=1, y0=2000
                     )
                 }
                 shapes = _wires(tech, [_row(*below), _row(above)], ends, channels)
@@ -298,10 +300,10 @@ class WiresTest(unittest.TestCase):
                 ]
                 ends = [End(0, k, t, 1, True, -1) for k, t in enumerate(terminals)]
                 channels = {
-                    1: Channel(
+                    1: PackedChannel(
                         tracks=[
-                            Track(("q", "L"), -1000, -10, 0),
-                            Track(("q", "R"), 10, 1000, 1),
+                            Track(Seg("q", "L"), -1000, -10, 0),
+                            Track(Seg("q", "R"), 10, 1000, 1),
                         ],
                         count=2,
                         y0=2000,
@@ -330,10 +332,10 @@ class WiresTest(unittest.TestCase):
                 ]
                 ends = [End(0, k, t, 1, True, -1) for k, t in enumerate(terminals)]
                 channels = {
-                    1: Channel(
+                    1: PackedChannel(
                         tracks=[
-                            Track(("a", ""), 800, 1600, 0),
-                            Track(("b", ""), -1600, -800, 0),
+                            Track(Seg("a"), 800, 1600, 0),
+                            Track(Seg("b"), -1600, -800, 0),
                         ],
                         count=1,
                         y0=2000,
@@ -358,20 +360,20 @@ class WiresTest(unittest.TestCase):
                 routing = dimensions(tech)
                 b = 2000 + routing.pitch
                 channels = {
-                    1: Channel(
+                    1: PackedChannel(
                         tracks=[
-                            Track(("a", ""), -3000, 3000, 0),
-                            Track(("b", ""), -3000, 3000, 1),
-                            Track(("c", ""), -3000, 3000, 2),
+                            Track(Seg("a"), -3000, 3000, 0),
+                            Track(Seg("b"), -3000, 3000, 1),
+                            Track(Seg("c"), -3000, 3000, 2),
                         ],
                         count=3,
                         y0=2000,
                     ),
-                    2: Channel(
-                        tracks=[Track(("a", ""), -3000, 3000, 0)], count=1, y0=6000
+                    2: PackedChannel(
+                        tracks=[Track(Seg("a"), -3000, 3000, 0)], count=1, y0=6000
                     ),
                 }
-                columns = {("a", ""): [-2000], ("b", ""): [-500, 500]}
+                columns = {Seg("a"): [-2000], Seg("b"): [-500, 500]}
                 shapes = _wires(
                     tech,
                     [_tap("a", 0), _tap("b", 9000)],
@@ -407,14 +409,14 @@ class WiresTest(unittest.TestCase):
             with self.subTest(name):
                 tech = testing.tech(name)
                 routing = dimensions(tech)
-                x = Track(("x", ""), -3000, -500, 0)
-                out = Track(("out", ""), 500, 3000, 0)
+                x = Track(Seg("x"), -3000, -500, 0)
+                out = Track(Seg("out"), 500, 3000, 0)
                 channels = {
-                    1: Channel(tracks=[x, out], count=1, y0=2000),
-                    2: Channel(tracks=[x], count=1, y0=6000),
-                    3: Channel(tracks=[out], count=1, y0=10000),
+                    1: PackedChannel(tracks=[x, out], count=1, y0=2000),
+                    2: PackedChannel(tracks=[x], count=1, y0=6000),
+                    3: PackedChannel(tracks=[out], count=1, y0=10000),
                 }
-                columns = {("x", ""): [-2000], ("out", ""): [2000]}
+                columns = {Seg("x"): [-2000], Seg("out"): [2000]}
                 shapes = _wires(
                     tech, [], [], channels, columns, twins={"x": "out", "out": "x"}
                 )
@@ -443,19 +445,19 @@ class WiresTest(unittest.TestCase):
                 tech = testing.tech(name)
                 routing = dimensions(tech)
                 channels = {
-                    1: Channel(
+                    1: PackedChannel(
                         tracks=[
-                            Track(("a", "L"), -1500, -500, 0),
-                            Track(("a", "R"), 500, 1500, 0),
+                            Track(Seg("a", "L"), -1500, -500, 0),
+                            Track(Seg("a", "R"), 500, 1500, 0),
                         ],
                         count=1,
                         y0=2000,
                     ),
-                    2: Channel(
-                        tracks=[Track(("a", "X"), -1200, 1200, 0)], count=1, y0=5000
+                    2: PackedChannel(
+                        tracks=[Track(Seg("a", "X"), -1200, 1200, 0)], count=1, y0=5000
                     ),
                 }
-                columns = {("a", "L"): [-1000], ("a", "R"): [1000]}
+                columns = {Seg("a", "L"): [-1000], Seg("a", "R"): [1000]}
                 expected = [
                     _track(routing, "a", -1500, -500, 2000),
                     _track(routing, "a", 500, 1500, 2000),
@@ -481,22 +483,22 @@ class WiresTest(unittest.TestCase):
                 routing = dimensions(tech)
                 near, far = routing.twist, routing.twist + routing.column_pitch
                 columns = {
-                    ("q", "L"): [-near],
-                    ("qb", "R"): [near],
-                    ("q", "R"): [far],
-                    ("qb", "L"): [-far],
+                    Seg("q", "L"): [-near],
+                    Seg("qb", "R"): [near],
+                    Seg("q", "R"): [far],
+                    Seg("qb", "L"): [-far],
                 }
                 twist = Twist("q", "qb", 0, 2)
-                channels = {1: Channel(count=4, y0=3000, twists=[twist])}
+                channels = {1: PackedChannel(count=4, y0=3000, twists=[twist])}
                 drawn, meets = twist_shapes(
                     twist, 3000, 3000 + 2 * routing.pitch, columns, routing
                 )
                 expected = list(drawn)
-                for (net, part), (x,) in columns.items():
-                    ys = meets[(net, part)]
+                for s, (x,) in columns.items():
+                    ys = meets[s]
                     for y in ys:
-                        expected += _via(tech, "m2", "m3", x, y, net)
-                    expected.append(_column(routing, net, x, min(ys), max(ys)))
+                        expected += _via(tech, "m2", "m3", x, y, s.net)
+                    expected.append(_column(routing, s.net, x, min(ys), max(ys)))
                 self.assertCountEqual(
                     _wires(tech, [], [], channels, columns, split=["q", "qb"]),
                     expected,

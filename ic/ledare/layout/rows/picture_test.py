@@ -1,5 +1,4 @@
-"""Tests reading a picture's lines (`picture`): `parse`, and the devices
-that its symmetric lines mirror (`images`)."""
+"""Tests reading a picture's lines (`picture`)."""
 
 from __future__ import annotations
 
@@ -92,70 +91,6 @@ class ParseTest(unittest.TestCase):
             with self.subTest(picture):
                 with self.assertRaisesRegex(RowsError, "^the picture has no rows$"):
                     rows.parse(picture)
-
-
-class ImagesTest(unittest.TestCase):
-    def test_mirrored_places_pair_from_the_axis_out(self) -> None:
-        """The right side is written left to right, so its last name is the
-        image of the left's first."""
-        self.assertEqual(
-            rows.images(rows.parse("M3 M5 | M6 M4")),
-            {"M3": ("M4", 1), "M4": ("M3", 1), "M5": ("M6", 1), "M6": ("M5", 1)},
-        )
-
-    def test_a_device_on_the_axis_is_its_own_image(self) -> None:
-        self.assertEqual(
-            rows.images(rows.parse("M1 M0 | M0 M2")),
-            {"M0": ("M0", 1), "M1": ("M2", 1), "M2": ("M1", 1)},
-        )
-
-    def test_rows_without_an_axis_mirror_nothing(self) -> None:
-        self.assertEqual(rows.images(rows.parse("tap vdd\nM1 M2\ntap vss")), {})
-        self.assertEqual(
-            rows.images(rows.parse("M5 M1\nM1 | M2")),
-            {"M1": ("M2", 2), "M2": ("M1", 2)},
-        )
-
-    def test_a_device_keeps_the_first_line_that_mirrors_it(self) -> None:
-        """Each device's line is the first symmetric line it is in, on
-        either side of the axis, not the last, nor the index of the line
-        among the rows."""
-        picture = "\n".join(
-            [
-                "tap vdd",
-                "M3 | M4",
-                "",
-                "M1 M2 | M1 M2  # a cross-coupled quad",
-                "M2 M1 | M2 M1",
-                "M4 | M3",
-                "M0 | M0",
-            ]
-        )
-        self.assertEqual(
-            rows.images(rows.parse(picture)),
-            {
-                "M0": ("M0", 7),
-                "M1": ("M2", 4),
-                "M2": ("M1", 4),
-                "M3": ("M4", 2),
-                "M4": ("M3", 2),
-            },
-        )
-
-    def test_a_device_has_one_image(self) -> None:
-        """A device mirrored to two others is an error on the line that
-        mirrors it to the second, whichever side of the axis it is on, and
-        so is a device on the axis mirrored to another."""
-        cases = {
-            "M1 | M2\n\nM1 | M3": "line 3: M1 is mirrored to both M2 and M3",
-            "M1 | M2\n\nM3 | M2": "line 3: M2 is mirrored to both M1 and M3",
-            "M0 | M0\n\nM0 | M1": "line 3: M0 is mirrored to both M0 and M1",
-            "M1 M1 | M2 M3": "line 1: M1 is mirrored to both M3 and M2",
-        }
-        for picture, message in cases.items():
-            with self.subTest(picture):
-                with self.assertRaisesRegex(RowsError, f"^{message}$"):
-                    rows.images(rows.parse(picture))
 
 
 if __name__ == "__main__":

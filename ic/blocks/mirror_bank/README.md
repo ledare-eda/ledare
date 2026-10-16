@@ -306,10 +306,10 @@ current.
 Measured on gf180mcuD unless an entry says otherwise. A "scratch copy" is
 the same picture laid out by the same engine with one decision changed
 from outside it (for the turning of rows, by putting the way wanted first
-in the list of ways to turn the rows that `planning.orientations` gives
-and the rows try in order; for the others, by replacing the rule in the
-function that applies it, in the scratch code only), which is how the
-costs of the engine's decisions were measured. Source drops and ratio
+in the list of ways to turn the rows that `generating.orientations` gives
+and the generator tries in order; for the others, by replacing the rule
+in the function that applies it, in the scratch code only), which is how
+the costs of the engine's decisions were measured. Source drops and ratio
 moves are with `vss` grounded where the spec's post-layout benches ground
 it, at the extraction's port node, which the extraction joins to the
 bottom ends of `vss`'s two pins (through 0.11 Ω each), although the pins'
@@ -537,11 +537,11 @@ something the engine isn't told (intent), or can't be said in a picture
    there reach across the axis, past `ibias`'s, and the channel above the
    third row needs three indices instead of two, which makes the cell
    0.6 µm (2 %) taller, 30.3 µm. Decision: the place of columns (`median`
-   in `routing._columns`). Classification: trade-off: with an even number
-   of terminals, any x between the two middle ones makes the tracks as
-   long; always the upper one sends every net of a common-centroid row
-   the same way, and the middle keeps a net's two sides alike but crowds
-   the tracks at the axis.
+   in `routing.place_columns`). Classification: trade-off: with an even
+   number of terminals, any x between the two middle ones makes the
+   tracks as long; always the upper one sends every net of a
+   common-centroid row the same way, and the middle keeps a net's two
+   sides alike but crowds the tracks at the axis.
 
 7. **Nothing checks the matching.** The engine has no notion of a common
    centroid. The drains' centroids are at the middle here because the

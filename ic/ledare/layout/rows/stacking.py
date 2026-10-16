@@ -38,7 +38,7 @@ from collections.abc import Callable, Mapping, Sequence
 from ic.ledare.layout import mos
 from ic.ledare.layout.cell import Shape
 from ic.ledare.layout.geometry import Rect
-from ic.ledare.layout.rows.channels import Channel
+from ic.ledare.layout.rows.channels import PackedChannel
 from ic.ledare.layout.rows.dimensions import Dimensions
 from ic.ledare.layout.rows.planning import Row, in_well
 from ic.ledare.layout.tech import Tech, TechError
@@ -48,7 +48,7 @@ def stack(
     tech: Tech,
     rows: Sequence[Row],
     built: Sequence[mos.Row],
-    channels: Mapping[int, Channel],
+    channels: Mapping[int, PackedChannel],
     routing: Dimensions,
 ) -> list[int]:
     """The y offset of each row: far enough above the one below for the

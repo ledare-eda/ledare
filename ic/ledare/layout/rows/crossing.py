@@ -1,27 +1,27 @@
 """The crossings of nets that are each other's mirror image and each on
 both sides of the axis (`mirroring.crossing_nets`), in the channel above
-the rows: the four tracks of its own that each pair crosses on (`twists`),
-and the pair's shapes there, all on "m2" (`twist_shapes`; see
-decisions.md for why it crosses so).
+the rows: the four tracks of its own that each pair a plan crosses
+(`plan.Crossing`) crosses on (`twists`), and the pair's shapes there, all
+on "m2" (`twist_shapes`; see decisions.md for why it crosses so).
 
 A pair's tracks are indices in the channel above the rows, bottom up,
 above the channel's other tracks: `lower` and `lower + 1`, and `upper` and
 `upper + 1`. `twists` makes them four consecutive tracks (`upper` is
-`lower + 2`) and puts the pairs one above the other. The shapes rely on
-`routing` to put the columns of each side of the two nets, (net, "L") and
-(net, "R"), at least `Dimensions.twist` from the axis, and give `wiring`
-the y at which each column meets them.
+`lower + 2`) and puts the pairs one above the other, in the plan's order.
+The shapes rely on `routing` to put the columns of each side of the two
+nets, (net, "L") and (net, "R"), at least `Dimensions.twist` from the
+axis, and give `wiring` the y at which each column meets them.
 """
 
 from __future__ import annotations
 
-from collections.abc import Collection, Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
 from ic.ledare.layout.cell import Shape
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.rows.dimensions import Dimensions
-from ic.ledare.layout.rows.mirroring import Seg
+from ic.ledare.layout.rows.plan import Crossing, Seg
 
 
 @dataclass
@@ -38,22 +38,18 @@ class Twist:
     upper: int
 
 
-def twists(
-    first: int, twisted: Collection[str], image: Mapping[str, str]
-) -> list[Twist]:
-    """The crossings of the `twisted` nets with their images, on four
-    tracks per pair from track `first` up, the pairs one above the other;
-    of each pair, the net whose name comes first rises. A pair's own four
+def twists(first: int, crossings: Sequence[Crossing]) -> list[Twist]:
+    """The `crossings`, from the lowest up, on four tracks per pair from
+    track `first` up, the pairs one above the other. A pair's own four
     tracks are next to each other, so that the rising net's two tracks are
     as near the falling net's as can be: each joins its columns at the
     heights of its own, so the resistance between its sides differs from
     its image's by the columns between them."""
-    pairs = [net for net in sorted(twisted) if net < image[net]]
-    crossings = []
-    for k, net in enumerate(pairs):
+    found = []
+    for k, crossing in enumerate(crossings):
         lower = first + 4 * k
-        crossings.append(Twist(net, image[net], lower, lower + 2))
-    return crossings
+        found.append(Twist(crossing.rising, crossing.falling, lower, lower + 2))
+    return found
 
 
 def twist_shapes(
@@ -97,7 +93,7 @@ def twist_shapes(
     low, high = lower_y, lower_y + pitch
     shapes = [
         # `rising`: from its left column to its step, and up and across.
-        towards(a, columns[(a, "L")][0], -jog + track // 2, low),
+        towards(a, columns[Seg(a, "L")][0], -jog + track // 2, low),
         Shape(
             "m2",
             Rect(
@@ -108,11 +104,13 @@ def twist_shapes(
             ),
             a,
         ),
-        towards(a, columns[(a, "R")][0], -jog - track // 2, high),
+        towards(a, columns[Seg(a, "R")][0], -jog - track // 2, high),
         # `falling`, from its columns: as far from the axis as `rising` on
         # the lowest track, and clear of its step on the next.
-        towards(b, columns[(b, "R")][0], jog - track // 2, low),
-        towards(b, columns[(b, "L")][0], -jog - track // 2 - routing.track_space, high),
+        towards(b, columns[Seg(b, "R")][0], jog - track // 2, low),
+        towards(
+            b, columns[Seg(b, "L")][0], -jog - track // 2 - routing.track_space, high
+        ),
     ]
     # The upper two tracks: these shapes turned half a turn about the
     # middle of the four, at half of `twice`, with the nets swapped.
@@ -127,9 +125,9 @@ def twist_shapes(
         for s in shapes
     ]
     meets = {
-        (a, "L"): [low, upper_y + pitch],
-        (a, "R"): [high, upper_y],
-        (b, "L"): [high, upper_y],
-        (b, "R"): [low, upper_y + pitch],
+        Seg(a, "L"): [low, upper_y + pitch],
+        Seg(a, "R"): [high, upper_y],
+        Seg(b, "L"): [high, upper_y],
+        Seg(b, "R"): [low, upper_y + pitch],
     }
     return shapes, meets

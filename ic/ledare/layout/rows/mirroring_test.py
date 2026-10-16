@@ -1,15 +1,16 @@
-"""Tests the mirror images of a symmetric picture's devices and nets
-(`mirroring`), the nets routed on each side of the axis apart, and the
-segments the router routes."""
+"""Tests the mirror images of a plan's mirrored rows' devices (`images`) and
+nets (`mirror_map`), the nets routed on each side of the axis apart, and
+the segments the router routes (`mirroring`)."""
 
 from __future__ import annotations
 
+import re
 import unittest
 from collections.abc import Mapping
 
 from ic.ledare.circuit import circuit_pb2
-from ic.ledare.layout import rows
 from ic.ledare.layout.rows import RowsError, mirroring, testing
+from ic.ledare.layout.rows.plan import Seg, Transistors
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.schematic.schematic import Netlist
 
@@ -37,13 +38,97 @@ _OTA = _mosfets(
 )
 
 
+class ImagesTest(unittest.TestCase):
+    def test_mirrored_places_pair_from_the_axis_out(self) -> None:
+        """The right side is written left to right, so its last name is the
+        image of the left's first."""
+        self.assertEqual(
+            mirroring.images(testing.rows_of("M3 M5 | M6 M4")),
+            {"M3": ("M4", 0), "M4": ("M3", 0), "M5": ("M6", 0), "M6": ("M5", 0)},
+        )
+
+    def test_a_device_on_the_axis_is_its_own_image(self) -> None:
+        self.assertEqual(
+            mirroring.images(testing.rows_of("M1 M0 | M0 M2")),
+            {"M0": ("M0", 0), "M1": ("M2", 0), "M2": ("M1", 0)},
+        )
+
+    def test_rows_without_an_axis_mirror_nothing(self) -> None:
+        self.assertEqual(
+            mirroring.images(testing.rows_of("tap vdd\nM1 M2\ntap vss")), {}
+        )
+        self.assertEqual(
+            mirroring.images(testing.rows_of("M5 M1\nM1 | M2")),
+            {"M1": ("M2", 1), "M2": ("M1", 1)},
+        )
+
+    def test_a_device_keeps_the_first_row_that_mirrors_it(self) -> None:
+        """Each device's row is the first mirrored row it is in, from the
+        top, on either side of the axis, not the last: its index among the
+        rows, not its line in the picture."""
+        picture = "\n".join(
+            [
+                "tap vdd",
+                "M3 | M4",
+                "",
+                "M1 M2 | M1 M2  # a cross-coupled quad",
+                "M2 M1 | M2 M1",
+                "M4 | M3",
+                "M0 | M0",
+            ]
+        )
+        self.assertEqual(
+            mirroring.images(testing.rows_of(picture)),
+            {
+                "M0": ("M0", 5),
+                "M1": ("M2", 2),
+                "M2": ("M1", 2),
+                "M3": ("M4", 1),
+                "M4": ("M3", 1),
+            },
+        )
+
+    def test_a_device_has_one_image(self) -> None:
+        """A device mirrored to two others is an error on the row that
+        mirrors it to the second, whichever side of the axis it is on, and
+        so is a device on the axis mirrored to another. The error starts
+        with the row's source, a picture's line."""
+        cases = {
+            "M1 | M2\n\nM1 | M3": "line 3: M1 is mirrored to both M2 and M3",
+            "M1 | M2\n\nM3 | M2": "line 3: M2 is mirrored to both M1 and M3",
+            "M0 | M0\n\nM0 | M1": "line 3: M0 is mirrored to both M0 and M1",
+            "M1 M1 | M2 M3": "line 1: M1 is mirrored to both M3 and M2",
+        }
+        for picture, message in cases.items():
+            with self.subTest(picture):
+                with self.assertRaisesRegex(RowsError, f"^{message}$"):
+                    mirroring.images(testing.rows_of(picture))
+        row = Transistors(("M1", "M1"), ("M2", "M3"), sd="up", source=None)
+        with self.assertRaisesRegex(RowsError, "^M1 is mirrored to both M3 and M2$"):
+            mirroring.images([row])
+
+    def test_halves_of_different_lengths_are_refused(self) -> None:
+        """Rather than leave names out: only a plan written in code can have
+        them (`parse` refuses a picture's), and the error starts with the
+        row's source, this file's line, as a picture's starts with its
+        line."""
+        row = Transistors(("M1", "M3"), ("M2",), sd="up")
+        self.assertRegex(str(row.source), r"^mirroring_test\.py:\d+$")
+        with self.assertRaisesRegex(
+            RowsError,
+            f"^{re.escape(str(row.source))}: the two sides of `\\|` must have as "
+            r"many names \(2 and 1\)$",
+        ):
+            mirroring.images([row])
+
+
 class MirrorTest(unittest.TestCase):
     def setUp(self) -> None:
         self.pdk = pdk_lib.load("sky130A")
 
     def test_images_of_devices_and_nets(self) -> None:
         device_image, net_image = mirroring.mirror_map(
-            rows.parse(testing.PAIR), testing.pair(self.pdk)
+            testing.rows_of(testing.PAIR), testing.pair(self.pdk)
         )
         self.assertEqual(device_image, {"M0": "M0", "M1": "M2", "M2": "M1"})
         self.assertEqual(
@@ -55,7 +140,7 @@ class MirrorTest(unittest.TestCase):
         """M1's drain mirrors to M2's drain, its gate to M2's gate, and so
         on, the bulk too."""
         devices = _mosfets({"M1": "d1 g1 s1 b1", "M2": "d2 g2 s2 b2"})
-        _, net_image = mirroring.mirror_map(rows.parse("M1 | M2"), devices)
+        _, net_image = mirroring.mirror_map(testing.rows_of("M1 | M2"), devices)
         pairs = [("d1", "d2"), ("g1", "g2"), ("s1", "s2"), ("b1", "b2")]
         self.assertEqual(net_image, dict(pairs + [(b, a) for a, b in pairs]))
 
@@ -64,7 +149,7 @@ class MirrorTest(unittest.TestCase):
             RowsError, "M1 and M2 are mirror images but differ in size"
         ):
             mirroring.mirror_map(
-                rows.parse(testing.PAIR), testing.pair(self.pdk, w2=4000)
+                testing.rows_of(testing.PAIR), testing.pair(self.pdk, w2=4000)
             )
 
     def test_images_differ_in_size_if_any_dimension_or_the_cell_does(self) -> None:
@@ -91,7 +176,7 @@ class MirrorTest(unittest.TestCase):
                         RowsError, "M1 and M2 are mirror images but differ in size"
                     ):
                         mirroring.mirror_map(
-                            rows.parse("M1 | M2"), testing.devices(netlist)
+                            testing.rows_of("M1 | M2"), testing.devices(netlist)
                         )
 
     def test_mirrored_names_must_be_mosfets(self) -> None:
@@ -102,19 +187,21 @@ class MirrorTest(unittest.TestCase):
                 with self.assertRaisesRegex(
                     RowsError, "^X1 is not a MOSFET of the schematic$"
                 ):
-                    mirroring.mirror_map(rows.parse(picture), _OTA)
+                    mirroring.mirror_map(testing.rows_of(picture), _OTA)
 
     def test_a_device_has_one_image(self) -> None:
         devices = testing.pair(self.pdk)
         with self.assertRaisesRegex(
             RowsError, "line 2: M1 is mirrored to both M2 and M0"
         ):
-            mirroring.mirror_map(rows.parse("M1 | M2\nM1 | M0"), devices)
+            mirroring.mirror_map(testing.rows_of("M1 | M2\nM1 | M0"), devices)
 
     def test_nets_only_in_rows_without_an_axis_are_not_mapped(self) -> None:
         """M0, in a row of its own, isn't mirrored, and its nets are mapped
         only as far as the pair has them: t and vss, but not bias."""
-        device_image, net_image = mirroring.mirror_map(rows.parse("M1 | M2\nM0"), _OTA)
+        device_image, net_image = mirroring.mirror_map(
+            testing.rows_of("M1 | M2\nM0"), _OTA
+        )
         self.assertEqual(device_image, {"M1": "M2", "M2": "M1"})
         self.assertEqual(
             net_image,
@@ -129,7 +216,7 @@ class MirrorTest(unittest.TestCase):
         for name, d in (("M1", "o1"), ("M2", "o2"), ("M3", "o1"), ("M4", "o3")):
             netlist.add(name, core.nmos(w=1000, l=150), d=d, g="g", s="s", b="s")
         _, net_image = mirroring.mirror_map(
-            rows.parse("M1 | M2\nM3 | M4"), testing.devices(netlist)
+            testing.rows_of("M1 | M2\nM3 | M4"), testing.devices(netlist)
         )
         self.assertEqual(net_image, {"g": "g", "s": "s"})
 
@@ -140,7 +227,7 @@ class MirrorTest(unittest.TestCase):
         devices are still mirror images, and the pair's other nets keep
         theirs."""
         device_image, net_image = mirroring.mirror_map(
-            rows.parse("M3 | M4\nM1 | M2\nM0 | M0\ntap vss"), _OTA
+            testing.rows_of("M3 | M4\nM1 | M2\nM0 | M0\ntap vss"), _OTA
         )
         self.assertEqual(
             device_image,
@@ -220,37 +307,34 @@ class SegTest(unittest.TestCase):
         and any other on its "R"; other nets' terminals are on their whole
         net's."""
         split = {"q"}
-        self.assertEqual(mirroring.seg(split, "q", -300), ("q", "L"))
-        self.assertEqual(mirroring.seg(split, "q", 300), ("q", "R"))
-        self.assertEqual(mirroring.seg(split, "t", -300), ("t", ""))
-        self.assertEqual(mirroring.seg(split, "t", 300), ("t", ""))
+        self.assertEqual(mirroring.seg(split, "q", -300), Seg("q", "L"))
+        self.assertEqual(mirroring.seg(split, "q", 300), Seg("q", "R"))
+        self.assertEqual(mirroring.seg(split, "t", -300), Seg("t"))
+        self.assertEqual(mirroring.seg(split, "t", 300), Seg("t"))
         # On the axis, a split net's terminal is on its right side, as
         # those right of the axis are, not on a whole net's segment that
         # nothing would join.
-        self.assertEqual(mirroring.seg(split, "q", 0), ("q", "R"))
+        self.assertEqual(mirroring.seg(split, "q", 0), Seg("q", "R"))
 
     def test_a_segments_mate_is_its_images_on_the_other_side(self) -> None:
         """The parts "L" and "R" swap, "" and "X" stay, and nets that the
-        image doesn't map are their own images."""
-        mate = mirroring.mates({"q": "qb", "qb": "q", "t": "t"})
+        image doesn't map are their own images, which the mates leave
+        out."""
         cases = {
-            ("q", "L"): ("qb", "R"),
-            ("q", "R"): ("qb", "L"),
-            ("q", ""): ("qb", ""),
-            ("q", "X"): ("qb", "X"),
-            ("t", ""): ("t", ""),
-            ("o1", ""): ("o1", ""),
+            Seg("q", "L"): Seg("qb", "R"),
+            Seg("q", "R"): Seg("qb", "L"),
+            Seg("q"): Seg("qb"),
+            Seg("q", "X"): Seg("qb", "X"),
+            Seg("t"): Seg("t"),
+            Seg("o1"): Seg("o1"),
         }
+        segments = {*cases, *cases.values()}
+        mates = mirroring.mates(segments, {"q": "qb", "qb": "q", "t": "t"})
         for seg, image in cases.items():
             with self.subTest(seg):
-                self.assertEqual(mate(seg), image)
-                self.assertEqual(mate(image), seg)
-
-    def test_a_segment_is_labelled_by_its_net_and_part(self) -> None:
-        cases = {"": "q", "L": "q(L)", "R": "q(R)", "X": "q(X)"}
-        for part, label in cases.items():
-            with self.subTest(part):
-                self.assertEqual(mirroring.label(("q", part)), label)
+                self.assertEqual(mates.get(seg, seg), image)
+                self.assertEqual(mates.get(image, image), seg)
+        self.assertEqual(set(mates), segments - {Seg("t"), Seg("o1")})
 
 
 if __name__ == "__main__":

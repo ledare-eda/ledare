@@ -1,11 +1,12 @@
-"""Mirror images in a symmetric picture: of devices and nets
-(`mirror_map`), and the parts of nets that the router routes (`Seg`): on
-each side of the axis apart for nets in `split_nets`, which cross their
-images above the rows if those are split too (`crossing_nets`).
+"""Mirror images in a symmetric layout: of devices (`images`) and nets
+(`mirror_map`), from a plan's rows; and the parts of nets that the router
+routes (`Seg`, from `plan`): on each side of the axis apart for nets in
+`split_nets`, which cross their images above the rows if those are split
+too (`crossing_nets`).
 
 The axis is x = 0, and the mirror image of a point at x is at -x.
 
-`mirror_map` maps each device of a symmetric row to its image (the device
+`mirror_map` maps each device of a mirrored row to its image (the device
 at the mirrored place, or itself on the axis), checked to be of one size,
 and each net to its image: the net that its terminals' images are on. A
 net whose terminals mirror to more than one net (a current mirror's gates,
@@ -16,16 +17,16 @@ nets of mirrored rows without an image are the lost nets
 (`planning.lost_nets`, from the planned rows), which the description lists
 as not mirrored. Their straps go where their terminals are, but where it
 can, the router places their columns and tracks so that the nets with
-images keep surroundings that are mirror images: two lost nets that the
-rows map only to each other (a current-mirror load's diode node and
-output) are twins (`planning.twin_nets`), whose columns it places as it
-does mirror images', at x and -x, both spanning what either joins, and
-whose tracks it makes mirror images of each other where they can share an
-index. Other lost nets' columns go where their terminals are; their
-tracks, and twins' that can't share an index, it makes their own mirror
-images, and where their straps in the channel all come from one row,
-beside those of nets with images rather than among them, as far as the
-straps allow (see `channels`).
+images keep surroundings that are mirror images: two lost nets that a plan
+pairs as twins (the generator pairs those that the rows map only to each
+other, such as a current-mirror load's diode node and output:
+`generating.twin_nets`) have columns placed as mirror images' are, at x
+and -x, both spanning what either joins, and tracks made mirror images of
+each other where they can share an index. Other lost nets' columns go
+where their terminals are; their tracks, and twins' that can't share an
+index, it makes their own mirror images, and where their straps in the
+channel all come from one row, beside those of nets with images rather
+than among them, as far as the straps allow (see `generating`).
 Nets only in rows that aren't mirrored aren't in the map; in a symmetric
 layout, the router takes them for their own images, with columns on the
 axis or in pairs either side of it.
@@ -48,18 +49,52 @@ net crosses the axis, though the router has no such segment.
 from __future__ import annotations
 
 from collections import defaultdict
-from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 
 from ic.ledare.circuit import circuit_pb2
-from ic.ledare.layout.rows.picture import Line, images
-from ic.ledare.layout.rows.plan import RowsError
+from ic.ledare.layout.rows.plan import (
+    Part,
+    Row,
+    RowsError,
+    Seg,
+    Transistors,
+    located,
+)
+
+
+def images(rows: Sequence[Row]) -> dict[str, tuple[str, int]]:
+    """Each device in a mirrored row of `rows`, its mirror image under the
+    axis (the device itself if it is on the axis), and the index in `rows`
+    of the first row that mirrors it. Halves of different lengths are an
+    error, after the row's source, as a picture's are, not names left
+    out."""
+    found: dict[str, tuple[str, int]] = {}
+    for k, row in enumerate(rows):
+        if not isinstance(row, Transistors) or row.right is None:
+            continue
+        if len(row.left) != len(row.right):
+            raise RowsError(
+                located(
+                    row.source,
+                    "the two sides of `|` must have as many names "
+                    f"({len(row.left)} and {len(row.right)})",
+                )
+            )
+        for a, b in zip(row.left, reversed(row.right), strict=True):
+            for x, y in ((a, b), (b, a)):
+                known, _ = found.setdefault(x, (y, k))
+                if known != y:
+                    raise RowsError(
+                        located(row.source, f"{x} is mirrored to both {known} and {y}")
+                    )
+    return found
 
 
 def mirror_map(
-    lines: Sequence[Line], devices: Mapping[str, circuit_pb2.Mosfet]
+    rows: Sequence[Row], devices: Mapping[str, circuit_pb2.Mosfet]
 ) -> tuple[dict[str, str], dict[str, str]]:
-    """The device and net images under the axis, from the symmetric rows."""
-    device_image = {device: image for device, (image, _) in images(lines).items()}
+    """The device and net images under the axis, from the mirrored rows."""
+    device_image = {device: image for device, (image, _) in images(rows).items()}
     for name in device_image:
         if name not in devices:
             raise RowsError(f"{name} is not a MOSFET of the schematic")
@@ -112,38 +147,25 @@ def crossing_nets(split: Collection[str], image: Mapping[str, str]) -> set[str]:
     return {net for net in split if image[net] in split}
 
 
-# A net, or the part of a net that a symmetric layout routes on one side of
-# the axis ("L" or "R") or across it ("X"); "" for the whole net.
-Seg = tuple[str, str]
-
-
-def label(seg: Seg) -> str:
-    net, part = seg
-    return f"{net}({part})" if part else net
-
-
 def seg(split: Collection[str], net: str, x: int) -> Seg:
     """The segment of `net` that a terminal at `x` is on: its side's, if
     the net is in `split`, routed on each side apart."""
     if net in split:
-        return (net, "L" if x < 0 else "R")
-    return (net, "")
+        return Seg(net, "L" if x < 0 else "R")
+    return Seg(net)
 
 
-def pin_side(net: str, image: Mapping[str, str]) -> Seg:
-    """The side of `net`, a net that crosses its image, whose column is its
-    pin: the left for the net whose name comes first, and the right for its
-    image, so that the two pins are mirror images."""
-    return (net, "L" if net < image[net] else "R")
+# The part of a segment's mirror image: the other side's, if it is a side.
+_OTHER_SIDE: Mapping[str, Part] = {"L": "R", "R": "L"}
 
 
-def mates(image: Mapping[str, str]) -> Callable[[Seg], Seg]:
-    """Each segment's mirror image, for nets mapped by `image` (and any
-    other net to itself)."""
-
-    def mate(s: Seg) -> Seg:
-        net, part = s
-        other = image.get(net, net)
-        return (other, {"L": "R", "R": "L"}.get(part, part))
-
-    return mate
+def mates(segments: Iterable[Seg], image: Mapping[str, str]) -> dict[Seg, Seg]:
+    """The mirror image of each of `segments` that isn't its own, for nets
+    mapped by `image` (any other net is its own image). A segment that isn't
+    in the result is its own image."""
+    found: dict[Seg, Seg] = {}
+    for s in segments:
+        other = Seg(image.get(s.net, s.net), _OTHER_SIDE.get(s.part, s.part))
+        if other != s:
+            found[s] = other
+    return found

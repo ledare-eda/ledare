@@ -12,9 +12,8 @@ from ic.ledare.layout.cell import Shape
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.rows import planning, stacking, testing
 from ic.ledare.layout.rows.building import shifted
-from ic.ledare.layout.rows.channels import Channel
+from ic.ledare.layout.rows.channels import PackedChannel
 from ic.ledare.layout.rows.dimensions import dimensions
-from ic.ledare.layout.rows.picture import Line
 from ic.ledare.layout.tech import Tech
 
 
@@ -45,11 +44,9 @@ def _stack(
     """The offsets that `stack` gives `built`, with `counts[i]` tracks in
     channel i (below row i), and none where it doesn't say."""
     counts = counts or {}
-    channels = {c: Channel(count=counts.get(c, 0)) for c in range(len(built) + 1)}
+    channels = {c: PackedChannel(count=counts.get(c, 0)) for c in range(len(built) + 1)}
     # `stack` needs the planned rows only to count them.
-    planned = [
-        planning.TapRow(Line(i + 1, tap="x"), "x", "ptap") for i in range(len(built))
-    ]
+    planned = [planning.TapRow(f"line {i + 1}", "x", "ptap") for i in range(len(built))]
     return stacking.stack(tech, planned, built, channels, dimensions(tech))
 
 

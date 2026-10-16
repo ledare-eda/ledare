@@ -428,7 +428,8 @@ class CheckTest(unittest.TestCase):
         Returns the GDS file."""
         devices = {d.name: d.mosfet for d in self.block.module.netlist.devices}
         # Only g and s get columns and pins: the drain is a track.
-        drawn = rows.draw(self.tech, "M1\ntap s", devices, ["g", "s"])
+        plan = rows.generate(self.tech, "M1\ntap s", devices, ["g", "s"])
+        drawn = rows.draw(self.tech, plan, devices, ["g", "s"])
         cell = Cell(self.block.name)
         for shape in drawn.shapes:
             cell.add(shape.layer, shape.rect, shape.net)

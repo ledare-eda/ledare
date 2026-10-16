@@ -4,29 +4,31 @@ that straps land on, the crossings, and the "m3" columns with their vias
 to their tracks and rails.
 
 It relies on `drawing` to have placed the rows, with their terminals, and
-each channel's track 0 (`Channel.y0`), so that track k is at y0 + k *
-`Dimensions.pitch`. A strap runs from its terminal to the middle of its
-track or rail. Straps of a segment in a channel that are closer together
-than `Dimensions.landing` land on one via at their middle, rounded towards
-the axis so that it is its mirror image's image, with an "m1" bridge
-between them. A column reaches from its lowest via to its highest, and a
-twin's (see `mirroring`) as far as its twin's vias too, so that the two
-are alike; the pins of ports, over the whole height of the cell, are
-`drawing`'s.
+each channel's track 0 (`PackedChannel.y0`), so that track k is at
+y0 + k * `Dimensions.pitch`. A strap runs from its terminal to the middle of its
+segment's track, which `mirroring.seg` finds from the nets split at the
+axis, or to the middle of its rail. Straps of a segment in a channel that
+are closer together than `Dimensions.landing` land on one via at their
+middle, rounded towards the axis so that it is its mirror image's image,
+with an "m1" bridge between them. A column reaches from its lowest via to
+its highest, and a twin's (see `mirroring`) as far as its twin's vias too,
+so that the two are alike; the pins of ports, over the whole height of the
+cell, are `drawing`'s.
 """
 
 from __future__ import annotations
 
 from collections import defaultdict
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 
 from ic.ledare.layout import mos, primitives
 from ic.ledare.layout.cell import Shape
 from ic.ledare.layout.geometry import Rect
-from ic.ledare.layout.rows.channels import Channel
+from ic.ledare.layout.rows.channels import PackedChannel
 from ic.ledare.layout.rows.crossing import twist_shapes
 from ic.ledare.layout.rows.dimensions import Dimensions
-from ic.ledare.layout.rows.mirroring import Seg
+from ic.ledare.layout.rows.mirroring import seg
+from ic.ledare.layout.rows.plan import Seg
 from ic.ledare.layout.rows.routing import End
 from ic.ledare.layout.tech import Tech
 
@@ -35,15 +37,16 @@ def wires(
     tech: Tech,
     placed: Sequence[mos.Row],
     ends: Sequence[End],
-    seg: Callable[[str, int], Seg],
-    channels: Mapping[int, Channel],
+    split: Collection[str],
+    channels: Mapping[int, PackedChannel],
     columns: Mapping[Seg, list[int]],
     routing: Dimensions,
     rails: Mapping[int, str],
     twins: Mapping[str, str],
 ) -> list[Shape]:
     """Straps from the terminals to their tracks or rails, the tracks, and
-    the columns with their vias."""
+    the columns with their vias; the nets in `split` routed on each side of
+    the axis apart."""
     shapes: list[Shape] = []
     track_y: dict[tuple[int, Seg], int] = {}
     for c, channel in channels.items():
@@ -59,7 +62,7 @@ def wires(
                         track.x1,
                         y - routing.track // 2 + routing.track,
                     ),
-                    track.seg[0],
+                    track.seg.net,
                 )
             )
     # Straps, and vias to their tracks: one via for straps of a net that
@@ -74,7 +77,7 @@ def wires(
             assert rail is not None
             y = rail.cy
         else:
-            key = (end.channel, seg(t.net, strap.cx))
+            key = (end.channel, seg(split, t.net, strap.cx))
             y = track_y[key]
             landings[key].append(strap)
         if end.facing_up:
@@ -84,7 +87,7 @@ def wires(
         shapes.append(Shape("m1", rect, t.net))
     for (channel, s), straps in landings.items():
         y = track_y[(channel, s)]
-        net = s[0]
+        net = s.net
         for cluster in _clusters(sorted(straps, key=lambda r: r.cx), routing.landing):
             # Their middle, rounded towards the axis, as its mirror image's
             # is.
@@ -130,7 +133,8 @@ def wires(
     for s in columns:
         net, part = s
         ys = [y for (c, other), y in track_y.items() if other == s]
-        ys += [y for (c, other), y in track_y.items() if part and other == (net, "X")]
+        across = Seg(net, "X")
+        ys += [y for (c, other), y in track_y.items() if part and other == across]
         track_points[s] = ys + crossings.get(s, [])
         rail_points[s] = [
             rail.cy
@@ -145,7 +149,7 @@ def wires(
         if not points:
             continue
         if net in twins:
-            twin = (twins[net], "")
+            twin = Seg(twins[net])
             points += track_points.get(twin, []) + rail_points.get(twin, [])
         low, high = min(points), max(points)
         for x in xs:

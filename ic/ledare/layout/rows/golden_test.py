@@ -42,7 +42,8 @@ def _entry(
     ports: Sequence[str],
 ) -> golden.Entry:
     try:
-        drawn = rows.draw(tech, picture, devices, ports)
+        plan = rows.generate(tech, picture, devices, ports)
+        drawn = rows.draw(tech, plan, devices, ports)
     except RowsError as error:
         return golden.failed(name, error)
     drawing = golden.shapes_drawing(

@@ -40,6 +40,11 @@ _INVERTER = """
 """
 
 
+def _rows(picture: str) -> tuple[rows_lib.Row, ...]:
+    """The rows of `picture`, as `Layout.rows` checks their pairs."""
+    return rows_lib.picture_rows(rows_lib.parse(picture))
+
+
 def _inverter(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
     core = pdk.device_class("core")
     w, l = units.length_nm(p), core.min_length_nm
@@ -148,8 +153,10 @@ class RowsTest(unittest.TestCase):
         pdk = pdk_lib.load("gf180mcuD")
         drawing = Layout(inverter(units.um(1), pdk), pdk)
         self.assertEqual(drawing.describe(), "")
-        self.assertEqual(drawing.rows(_INVERTER), drawing.cell.bbox)
+        drawn = drawing.rows(_INVERTER)
+        self.assertEqual(drawn.bbox, drawing.cell.bbox)
         self.assertIn("pmos MPx1 (sources and drains up)", drawing.describe())
+        self.assertEqual(drawn.description, drawing.describe())
 
     def test_rows_errors_name_the_block(self) -> None:
         pdk = pdk_lib.load("gf180mcuD")
@@ -282,6 +289,31 @@ class PairsTest(unittest.TestCase):
         ):
             self._rows("M1 | M0\nM2\ntap vss")
 
+    def test_a_problem_names_the_line_of_its_row(self) -> None:
+        """Of the row that the device is first in, which a blank line or a
+        comment above puts on a line other than its index among the rows
+        plus one, and which isn't the first row."""
+        cases = {
+            "tap vss\n\nM1 M2\nM0 | M0": (
+                "line 3: the schematic pairs M1 with M2, but M1 is in no row "
+                "with an axis; line 3: the schematic pairs M2 with M1, but M2 "
+                "is in no row with an axis"
+            ),
+            "# the tail\nM0 | M0\n\nM1 M2 | M2 M1\ntap vss": (
+                "line 4: M1 is on the axis, but the schematic pairs it with M2; "
+                "line 4: M2 is on the axis, but the schematic pairs it with M1"
+            ),
+            "tap vss\n# M1 mirrored to the tail\nM1 | M0\nM2": (
+                "line 3: M1 is mirrored to M0, but the schematic pairs it with "
+                "M2; line 4: the schematic pairs M2 with M1, but M2 is in no row "
+                "with an axis"
+            ),
+        }
+        for picture, message in cases.items():
+            with self.subTest(picture=picture):
+                with self.assertRaisesRegex(LayoutError, f": {re.escape(message)}$"):
+                    self._rows(picture)
+
     def test_a_symmetry_must_be_declared(self) -> None:
         with self.assertRaisesRegex(
             LayoutError,
@@ -325,13 +357,13 @@ class PairsTest(unittest.TestCase):
             "is a symmetry of the circuit: declare them as symmetric pairs in "
             "the schematic, not as matched ones",
         ):
-            layout._check_pairs(rows_lib.parse("M3 | M4\nM1 | M2\nM0 | M0\ntap vss"))
+            layout._check_pairs(_rows("M3 | M4\nM1 | M2\nM0 | M0\ntap vss"))
 
     def test_rows_without_an_axis_are_their_own_mirror_images(self) -> None:
         """The cascodes' common centroid row isn't mirrored, so they are no
         pairs, and neither, then, are M1 and M2 a symmetric pair: the
         picture mirrors them only to match them."""
-        picture = rows_lib.parse("M3 M4 M4 M3\nM1 | M2\nM0 | M0\ntap vss")
+        picture = _rows("M3 M4 M4 M3\nM1 | M2\nM0 | M0\ntap vss")
         Layout(_cascoded(self.pdk, matched=True), self.pdk)._check_pairs(picture)
         layout = Layout(_cascoded(self.pdk, matched=False), self.pdk)
         with self.assertRaisesRegex(

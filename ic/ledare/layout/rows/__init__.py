@@ -61,70 +61,105 @@ terminals, the other has a track from its column. Where twins' tracks
 would overlap, and for other lost nets, whose columns go where their
 terminals are, each track is its own mirror image instead, and where its
 straps (both twins') all come from one row, kept to one side of the
-tracks of nets with images, as far as the straps allow (see `channels`).
+tracks of nets with images, as far as the straps allow (see
+`generating`).
 
-`draw` lays a picture out in stages, each in a module of this package,
-which pass plain data on to the next:
+The engine is in two parts, which meet at a plan (`plan.RowsPlan`): the
+decisions that the layout depends on beyond the library's rules (which way
+each row is turned, the twins, the crossings, the order in which columns
+are placed, and each channel's track order), as data. The generator
+(`generating.generate`) makes a plan from a picture, by the heuristics
+above; the library (`drawing.draw`) draws a plan, by its rules, the same
+whoever made it. `Layout.rows` draws a picture as `draw(generate(...))`.
+
+The generator runs the library's steps on the picture's rows, so that it
+raises a picture's errors itself and decides from the geometry that will
+be drawn:
 
 1. `picture`: `parse` reads the picture's lines (`Line`), from the top
-   down.
-2. `mirroring`: from the lines and the schematic's devices, `mirror_map`
-   maps each mirrored device and each net to its image, if it has
-   exactly one.
-3. `planning`: from the lines and the images, `plan` makes the rows
-   (`MosRow`, `TapRow`), bottom up, with their finger groups turned to
-   share diffusion and their taps' kinds; `lost_nets` finds the nets of
-   mirrored rows without an image, and `twin_nets` the twins among them;
-   `orientations` lists the ways to turn the transistor rows, those that
-   join nets in the fewest places first.
-4. `building`: `build_mos` draws each transistor row (`mos.Row`, its
+   down, and `generating.picture_rows` makes each a plan's row, with its
+   line as its source.
+2. The library's steps up to the routing, below, and the checks of the
+   taps and ports (`validating`); `generating.orientations` lists the ways
+   to turn the transistor rows, those that join nets in the fewest places
+   first, and `generating.twin_nets` pairs lost nets as twins.
+3. For each way, until one routes: the library's routing steps
+   (`routing.segments`, `place_columns`, `channel_extents`), with the
+   generator's choices of crossings, the columns' order and each
+   channel's track order (`generating.order_tracks`), which fails if a
+   channel's straps can't be ordered (`validating.check_straps`).
+
+`draw` lays a plan out in stages, each in a module of this package, which
+pass plain data on to the next:
+
+1. `mirroring`: from the plan's rows and the schematic's devices,
+   `mirror_map` maps each mirrored device and each net to its image, if it
+   has exactly one.
+2. `planning`: from the plan's rows and the images, `plan` makes the
+   rows (`MosRow`, `TapRow`), bottom up, with their finger groups turned
+   to share diffusion, which way the plan turns them, and their taps'
+   kinds; `lost_nets` finds the nets of mirrored rows without an image.
+3. `building`: `build_mos` draws each transistor row (`mos.Row`, its
    shapes and terminals) in its own coordinates, centred on x = 0 with its
-   sources and drains up; `mos.tap_row` draws the tap rows.
-5. `routing`: `routed` turns the drawn rows one way (`building.turned`)
-   and, from the nets' images and the lost nets' twins, decides where each
-   terminal's strap goes, the nets it splits at the axis, the columns' x,
-   and each channel's tracks on indices (`channels`), with the crossings
-   above the rows (`crossing`): the `Routes`. If a channel's tracks can't
-   be ordered, it fails, and the next way is tried.
-6. `stacking`: `stack` gives each turned row its y, as near the row below
+   sources and drains up, and `mos.tap_row` the tap rows (`upright`);
+   `facing` turns those whose sources and drains face down.
+4. `routing`: `resolve` decides, from the nets' images and the plan, where
+   each terminal's strap goes, the nets it splits at the axis, the
+   columns' x, placed in the plan's order, and each channel's tracks on
+   indices, packed in the plan's order (`channels`), with the plan's
+   crossings above the rows (`crossing`): the `Routes`.
+5. `stacking`: `stack` gives each turned row its y, as near the row below
    as the channel between them and the rules between their shapes allow;
    once the rows are placed, `implants_and_wells` draws their implants
    and wells.
-7. `wiring`: once the rows and the channels' tracks have their y, `wires`
+6. `wiring`: once the rows and the channels' tracks have their y, `wires`
    draws the routes: straps, tracks, crossings and columns.
 
-`drawing` runs the stages, checks the taps (`taps`) before routing and
-once the rows are placed, puts the ports' pins on their columns, describes
-the rows as drawn, and gives it all as `Rows`. `dimensions` has the routing's
-dimensions (`Dimensions`), from the PDK's rules, which most stages use.
-No module imports one of a later stage (`channels` and `crossing` are
-`routing`'s; `dimensions` and `taps` belong to no stage).
+`drawing` runs the stages, checks the taps and ports (`validating`)
+before routing and the taps' distances (`taps`) once the rows are placed,
+puts the ports' pins on their columns, describes the rows as drawn, and
+gives it all as `DrawnRows`. `dimensions` has the routing's dimensions
+(`Dimensions`), from the PDK's rules, which most stages use. No module of
+the library imports one of a later stage (`channels` and `crossing` are
+`routing`'s; `dimensions` and `taps` belong to no stage), and none
+imports the generator's (`picture`, `generating`); `validating` uses the
+library's.
 
-The module `plan` is the format of a plan (`RowsPlan`: plan.proto, and
-its Python types): the decisions that the stages make beyond their rules
-(how each row is turned, the twins, the crossings, the order in which
-columns are placed, each channel's track order) as data, which the stages
-don't take yet. It has the package's errors, `RowsError` among them (once
-`picture`'s), so that the format imports no other module of the package,
-not even `picture`, the input of the generator that is to make plans;
-every module may import it. The description that `drawing` makes for
-people (`Rows.description`, which `Layout.describe()` shows, and which
-the docs outside this package call the rows' plan) isn't a plan: it lists
-the rows as drawn, each channel's tracks index by index from the top.
+The module `plan` is the format of a plan (plan.proto, and its Python
+types). It has the package's errors, `RowsError` among them, so that the
+format imports no other module of the package, not even `picture`, the
+generator's input; every module may import it. The description that
+`drawing` makes for people (`DrawnRows.description`, which
+`Layout.describe()` shows, and which the docs outside this package call
+the rows' plan) isn't a plan: it lists the rows as drawn, each channel's
+tracks index by index from the top.
 
 Throughout, lengths are integer nm, on the PDK's grid, and the axis of a
-symmetric layout is x = 0. Rows are numbered from the bottom up, the
+symmetric layout is x = 0. The stages number rows from the bottom up, the
 reverse of the picture's order; channel i is below row i, so that channel
 0 is below the bottom row, and channel len(rows) is above the top row,
-where nets cross the axis. (A plan lists rows and channels from the top,
-as a picture does.) Each module's docstring says what it relies on and
-what it guarantees.
+where nets cross the axis. A plan lists rows and channels from the top,
+as a picture does: its channel k is the stages' channel len(rows) - k.
+Each module's docstring says what it relies on and what it guarantees.
 """
 
 from __future__ import annotations
 
-from ic.ledare.layout.rows.drawing import Rows, draw
-from ic.ledare.layout.rows.picture import Line, images, parse
-from ic.ledare.layout.rows.plan import RowsError
+from ic.ledare.layout.rows.drawing import DrawnRows, draw
+from ic.ledare.layout.rows.generating import generate, picture_rows
+from ic.ledare.layout.rows.mirroring import images
+from ic.ledare.layout.rows.picture import Line, parse
+from ic.ledare.layout.rows.plan import Row, RowsError, RowsPlan
 
-__all__ = ["Line", "Rows", "RowsError", "draw", "images", "parse"]
+__all__ = [
+    "DrawnRows",
+    "Line",
+    "Row",
+    "RowsError",
+    "RowsPlan",
+    "draw",
+    "generate",
+    "images",
+    "parse",
+    "picture_rows",
+]

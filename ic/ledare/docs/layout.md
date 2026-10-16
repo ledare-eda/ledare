@@ -146,6 +146,24 @@ only, because its other terminals are in a row that isn't mirrored, has
 nothing to cross: one track (`net(X)`) joins its two columns, both pins if
 it is a port.
 
+`layout.rows` returns what it drew, and where (`DrawnRows`), in nm in the
+cell's coordinates, so that a block can draw beside its rows without
+reading their pins back out of the cell:
+
+* `bbox`: the extent of the rows' shapes.
+* `column(net)`: the x of the net's `m3` columns, from the left;
+  `column("outn", "L")` for one side of a net routed on each side of the
+  axis. `columns` has every segment's.
+* `full`: the segments whose columns span the cell's height, the ports'
+  pins (of a port that crosses its image, the pinned side's) and the
+  columns of ports' twins. The others span only the channels and rails
+  they join.
+* `tracks`: the y of each segment's `m2` track centre, by channel, from 0
+  above the top row down, and segment. A crossing's tracks are left out.
+* `channels`: by channel, numbered as in `tracks`, the y of its track
+  indices from the bottom up, the crossings' included.
+* `description`: what `describe()` shows.
+
 Limits, for now:
 
 * Rows draw only core (thin-oxide) transistors.

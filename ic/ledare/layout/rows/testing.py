@@ -2,8 +2,10 @@
 rules (`tech`, and `varied` for rules of one's own); schematics' MOSFETs as
 layouts get them (`devices`), with pictures of them, gathered with their
 ports in `pictures`, and pictures that can't be laid out (`faulty`); random
-pictures (`random_picture`); the stages up to routing, run as `draw` runs
-them; and the geometry that tests compare drawn shapes with."""
+pictures (`random_picture`); pictures drawn as `Layout.rows` draws them
+(`draw`); a picture's rows planned by the generator one way of turning
+them or another, and routed as `draw` routes the plan (`Picture`); and
+the geometry that tests compare drawn shapes with."""
 
 from __future__ import annotations
 
@@ -16,14 +18,21 @@ from collections import defaultdict
 from collections.abc import Callable, Collection, Mapping, Sequence
 
 from ic.ledare.circuit import circuit_pb2
-from ic.ledare.layout import mos
 from ic.ledare.layout.cell import Shape
 from ic.ledare.layout.geometry import Rect
-from ic.ledare.layout.rows import building, mirroring, planning
+from ic.ledare.layout.rows import (
+    building,
+    drawing,
+    generating,
+    mirroring,
+    planning,
+    routing,
+)
 from ic.ledare.layout.rows.dimensions import dimensions
+from ic.ledare.layout.rows.drawing import DrawnRows
 from ic.ledare.layout.rows.picture import parse
-from ic.ledare.layout.rows.plan import RowsError
-from ic.ledare.layout.rows.routing import Routes, routed
+from ic.ledare.layout.rows.plan import Row, RowsError, RowsPlan
+from ic.ledare.layout.rows.routing import Routes
 from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.pdk import pdk_pb2
@@ -401,31 +410,40 @@ def random_picture(
     return "\n".join(lines), devices, [n for n in used if rng.random() < 0.3]
 
 
+def rows_of(picture: str) -> tuple[Row, ...]:
+    """The rows of `picture` as a plan's, from the top down, as the
+    generator first makes them: each with its line as its source, and
+    sources and drains up."""
+    return generating.picture_rows(parse(picture))
+
+
 def planned(
     picture: str, devices: Mapping[str, circuit_pb2.Mosfet]
 ) -> tuple[list[planning.Row], dict[str, str]]:
-    """The rows of `picture`, bottom up, planned as `draw` plans them, and
-    each net's image."""
-    lines = parse(picture)
-    device_image, image = mirroring.mirror_map(lines, devices)
-    return planning.plan(lines, devices, image, device_image), image
+    """The rows of `picture`, bottom up, planned as the generator plans
+    them before it turns them, and each net's image."""
+    rows = rows_of(picture)
+    device_image, image = mirroring.mirror_map(rows, devices)
+    return planning.plan(rows, devices, image, device_image), image
 
 
-def upright(tech: Tech, rows: Sequence[planning.Row]) -> list[mos.Row]:
-    """Each of `rows` drawn in its own coordinates, as `draw` draws them
-    before routing: transistor rows centred on x = 0 with their sources
-    and drains up, and tap rows 1 um wide from x = 0."""
-    return [
-        building.build_mos(tech, row)
-        if isinstance(row, planning.MosRow)
-        else mos.tap_row(tech, row.kind, row.net, 0, 1000)
-        for row in rows
-    ]
+def draw(
+    tech: Tech,
+    picture: str,
+    devices: Mapping[str, circuit_pb2.Mosfet],
+    ports: Sequence[str],
+) -> DrawnRows:
+    """`picture` drawn as `Layout.rows` draws it: the generator's plan of
+    it, drawn by the library."""
+    plan = generating.generate(tech, picture, devices, ports)
+    return drawing.draw(tech, plan, devices, ports)
 
 
 class Picture:
-    """A picture's rows, planned and drawn upright as `draw` plans and
-    draws them, to route one way or another."""
+    """A picture's rows, planned and drawn upright as the generator plans
+    and draws them, but without its checks of the taps and the ports, to
+    plan one way of turning them or another, with the generator's other
+    choices, and route as `draw` routes the plan."""
 
     def __init__(
         self,
@@ -435,35 +453,66 @@ class Picture:
         ports: Sequence[str] = (),
     ) -> None:
         self.tech = tech
-        self.rows, self.image = planned(picture, devices)
-        self.upright = upright(tech, self.rows)
+        self.devices = devices
         self.ports = ports
+        # As `generating.draft` makes it, but without the checks of the
+        # taps and the ports, so that a test may route rows without taps.
+        rows = generating.picture_rows(parse(picture))
+        self.device_image, image = mirroring.mirror_map(rows, devices)
+        planned = planning.plan(rows, devices, image, self.device_image)
+        lost = planning.lost_nets(planned, image)
+        self.draft = generating.Draft(
+            rows=rows,
+            planned=tuple(planned),
+            upright=tuple(building.upright(tech, planned)),
+            image=image,
+            lost=frozenset(lost),
+            twins=generating.twin_nets(planned, lost),
+            ways=tuple(generating.orientations(planned)),
+            routing=dimensions(tech),
+        )
+        # Bottom up, sources and drains up, and drawn so.
+        self.rows = list(self.draft.planned)
+        self.upright = list(self.draft.upright)
+        self.image = self.draft.image
         # The nets of mirrored rows without an image, and the twins among
         # them.
-        self.lost = planning.lost_nets(self.rows, self.image)
-        self.twins = planning.twin_nets(self.rows, self.lost)
+        self.lost = self.draft.lost
+        self.twins = self.draft.twins
         # The ways to turn the rows, those that join nets in the fewest
         # places first.
-        self.ways = planning.orientations(self.rows)
+        self.ways = list(self.draft.ways)
 
-    def routed(self, ups: Sequence[bool]) -> Routes:
-        """The rows turned as `ups` says, and routed."""
-        return routed(
+    def plan(self, ups: Sequence[bool]) -> RowsPlan:
+        """The generator's plan of the rows turned as `ups` says."""
+        return generating.plan_way(self.tech, self.draft, ups, self.ports)
+
+    def resolved(self, plan: RowsPlan) -> tuple[list[planning.Row], Routes]:
+        """`plan`'s rows, planned (bottom up, turned as it turns them), and
+        their routing, as `draw` plans and routes them."""
+        rows = planning.plan(plan.rows, self.devices, self.image, self.device_image)
+        built = building.facing(rows, self.upright)
+        routes = routing.resolve(
             self.tech,
-            self.rows,
-            self.upright,
-            ups,
+            rows,
+            built,
+            plan,
             self.image,
             self.ports,
             self.lost,
-            self.twins,
             dimensions(self.tech),
         )
+        return rows, routes
+
+    def routed(self, ups: Sequence[bool]) -> Routes:
+        """The rows turned as `ups` says, planned by the generator and
+        routed."""
+        return self.resolved(self.plan(ups))[1]
 
     def error(self, ups: Sequence[bool]) -> str:
-        """Why the rows turned as `ups` says can't be routed."""
+        """Why the rows turned as `ups` says can't be planned."""
         try:
-            self.routed(ups)
+            self.plan(ups)
         except RowsError as error:
             return str(error)
         raise AssertionError(f"the rows route turned as {ups}")
@@ -475,16 +524,12 @@ def routes(
     devices: Mapping[str, circuit_pb2.Mosfet],
     ports: Sequence[str],
 ) -> tuple[list[planning.Row], Routes]:
-    """The rows of `picture`, planned, drawn upright and routed as `draw`
-    routes them: turned the first way whose channels' tracks can be
-    ordered."""
+    """The rows of `picture`, planned (bottom up) and routed as `draw`
+    routes the generator's plan: turned the first way whose channels'
+    tracks can be ordered."""
     drawn = Picture(tech, picture, devices, ports)
-    for ups in drawn.ways:
-        try:
-            return drawn.rows, drawn.routed(ups)
-        except RowsError:
-            continue
-    raise RowsError("the rows can't be routed however they are turned")
+    plan = generating.first_way(tech, drawn.draft, drawn.ways, ports)
+    return drawn.resolved(plan)
 
 
 def mirrored(shape: Shape, image: dict[str, str]) -> Shape:
@@ -495,7 +540,7 @@ def mirrored(shape: Shape, image: dict[str, str]) -> Shape:
     )
 
 
-def split(shapes: list[Shape], x: int) -> tuple[set[Shape], set[Shape]]:
+def split(shapes: Collection[Shape], x: int) -> tuple[set[Shape], set[Shape]]:
     """The parts of `shapes` at least `x` from the axis, and those nearer."""
     outside: set[Shape] = set()
     inside: set[Shape] = set()
