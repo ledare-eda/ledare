@@ -1,0 +1,1363 @@
+"""Tests the plan's types: segments and their labels, conversion to and from
+the proto, the edits and their errors, sources, `describe`, and how a
+PlanError renders validation's problems."""
+
+from __future__ import annotations
+
+import dataclasses
+import inspect
+import pickle
+import re
+import typing
+import unittest
+from collections.abc import Iterator
+from typing import Any, cast
+
+from google.protobuf import descriptor_pb2, text_format
+from google.protobuf.descriptor import Descriptor, EnumDescriptor
+from google.protobuf.message import Message
+
+from ic.ledare.layout.rows import RowsError, plan, plan_pb2
+from ic.ledare.layout.rows.plan import (
+    Channel,
+    Crossing,
+    PlanError,
+    Problem,
+    RowsPlan,
+    Seg,
+    Taps,
+    Transistors,
+    Twins,
+    from_proto,
+    pins_from_proto,
+    segs,
+    style_from_proto,
+    to_proto,
+    tracks,
+)
+
+
+def _here(offset: int = 0) -> str:
+    """This file's name and the line of the call, `offset` lines on: the
+    source of a statement made there."""
+    frame = inspect.currentframe()
+    assert frame is not None and frame.f_back is not None
+    return f"plan_test.py:{frame.f_back.f_lineno + offset}"
+
+
+# The inverter's plan, which draws what its picture draws.
+INVERTER = RowsPlan(
+    rows=(
+        Taps("vdd"),
+        Transistors(("MP",), sd="up"),
+        Transistors(("MN",), sd="down"),
+        Taps("vss"),
+    ),
+    twins=(),
+    crossings=(),
+    columns=segs("a vdd vss y"),
+    channels=(
+        tracks(),  # above vdd's taps
+        tracks("y"),  # MP's drain
+        tracks("a"),  # the gates
+        tracks("y"),  # MN's drain
+        tracks(),  # below vss's taps
+    ),
+)
+
+# The OTA's plan, as the rows engine makes it from its picture.
+OTA = RowsPlan(
+    rows=(
+        Taps("vdd"),
+        Transistors(("M3",), ("M4",), sd="up"),
+        Transistors(("M1",), ("M2",), sd="up"),
+        Transistors(("M5", "M6"), ("M6", "M5"), sd="down"),
+        Taps("vss"),
+    ),
+    twins=(Twins("out", "x"),),
+    crossings=(),
+    columns=segs("inn out ibias vdd vss tail"),
+    channels=(
+        tracks(),
+        tracks("out x"),
+        tracks("tail out x"),
+        tracks("inn inp ibias"),
+        tracks("tail ibias"),
+        tracks(),
+    ),
+)
+
+# A plan of testing.QUAD, whose pair's drains (o1, o2) and gates (i1, i2)
+# cross the axis: its turning and tracks as the rows engine draws it on
+# GF180MCU, with bands and a placing order of the columns chosen for the
+# test.
+QUAD = RowsPlan(
+    rows=(
+        Taps("vdd"),
+        Transistors(("M3",), ("M4",), sd="down"),
+        Transistors(("M1", "M2"), ("M1", "M2"), sd="up"),
+        Transistors(("M2", "M1"), ("M2", "M1"), sd="up"),
+        Transistors(("M0",), ("M0",), sd="down"),
+        Taps("vss"),
+    ),
+    twins=(),
+    crossings=(
+        Crossing("i1", "i2", style="four_tracks", pins="one"),
+        Crossing("o1", "o2", style="four_tracks", pins="one"),
+    ),
+    columns=segs("i1(L) i1(R) o1(L) o1(R) t vdd vss bias b"),
+    channels=(
+        tracks(),
+        tracks("b"),
+        tracks("t / vdd / o1(R) o2(L) o1(L) o2(R)"),
+        tracks("t o1(L) o1(R) o2(L) o2(R) / i1(L) i2(R) i1(R) i2(L)"),
+        tracks("bias i1(R) i2(L) i1(L) i2(R)"),
+        tracks("t"),
+        tracks(),
+    ),
+)
+
+# A plan that the types allow but that no rows could have: a row without
+# devices, nets without names, devices whose names have a line break, a
+# carriage return and a NUL, a channel too many, segments that labels can't
+# name, an empty band, and columns of tracks across the axis.
+ODD = RowsPlan(
+    rows=(
+        Taps(""),
+        Transistors((), sd="up"),
+        Transistors((), ("M1\n", "M2\r\x00"), sd="down"),
+    ),
+    twins=(Twins("", ""),),
+    crossings=(Crossing("", "", style="four_tracks", pins="one"),),
+    columns=(Seg("a b"), Seg("", "X"), Seg("q", "X")),
+    channels=(
+        Channel(((), (Seg("q", "X"),))),
+        Channel(((Seg("a(L)"),),)),
+        tracks("q(X)"),
+        tracks(),
+        tracks(),
+    ),
+)
+
+# One plan of each kind; `odd` isn't valid.
+PLANS = {"inverter": INVERTER, "ota": OTA, "quad": QUAD, "odd": ODD}
+
+# Each test plan as a message holds it, in text, a statement per line,
+# checked by hand against plan.proto: rows and channels from the top down,
+# crossings from the lowest up, columns in placing order, each channel's
+# bands from the bottom up, a segment's part by name. So that a change of
+# what a stored plan means fails, even one that to_proto and from_proto
+# make alike. Text names fields and enum values; NUMBERS pins the numbers
+# by which the binary form names them.
+STORED = {
+    "inverter": """
+        rows { tap: "vdd" }
+        rows { transistors { left: "MP" sd: SD_UP } }
+        rows { transistors { left: "MN" sd: SD_DOWN } }
+        rows { tap: "vss" }
+        columns { net: "a" part: WHOLE }
+        columns { net: "vdd" part: WHOLE }
+        columns { net: "vss" part: WHOLE }
+        columns { net: "y" part: WHOLE }
+        channels { }
+        channels { bands { tracks { net: "y" part: WHOLE } } }
+        channels { bands { tracks { net: "a" part: WHOLE } } }
+        channels { bands { tracks { net: "y" part: WHOLE } } }
+        channels { }
+    """,
+    "ota": """
+        rows { tap: "vdd" }
+        rows { transistors { left: "M3" right: "M4" sd: SD_UP } }
+        rows { transistors { left: "M1" right: "M2" sd: SD_UP } }
+        rows {
+          transistors { left: "M5" left: "M6" right: "M6" right: "M5" sd: SD_DOWN }
+        }
+        rows { tap: "vss" }
+        twins { first: "out" second: "x" }
+        columns { net: "inn" part: WHOLE }
+        columns { net: "out" part: WHOLE }
+        columns { net: "ibias" part: WHOLE }
+        columns { net: "vdd" part: WHOLE }
+        columns { net: "vss" part: WHOLE }
+        columns { net: "tail" part: WHOLE }
+        channels { }
+        channels {
+          bands { tracks { net: "out" part: WHOLE } tracks { net: "x" part: WHOLE } }
+        }
+        channels {
+          bands {
+            tracks { net: "tail" part: WHOLE }
+            tracks { net: "out" part: WHOLE }
+            tracks { net: "x" part: WHOLE }
+          }
+        }
+        channels {
+          bands {
+            tracks { net: "inn" part: WHOLE }
+            tracks { net: "inp" part: WHOLE }
+            tracks { net: "ibias" part: WHOLE }
+          }
+        }
+        channels {
+          bands {
+            tracks { net: "tail" part: WHOLE } tracks { net: "ibias" part: WHOLE }
+          }
+        }
+        channels { }
+    """,
+    "quad": """
+        rows { tap: "vdd" }
+        rows { transistors { left: "M3" right: "M4" sd: SD_DOWN } }
+        rows {
+          transistors { left: "M1" left: "M2" right: "M1" right: "M2" sd: SD_UP }
+        }
+        rows {
+          transistors { left: "M2" left: "M1" right: "M2" right: "M1" sd: SD_UP }
+        }
+        rows { transistors { left: "M0" right: "M0" sd: SD_DOWN } }
+        rows { tap: "vss" }
+        crossings { rising: "i1" falling: "i2" style: FOUR_TRACKS pins: ONE }
+        crossings { rising: "o1" falling: "o2" style: FOUR_TRACKS pins: ONE }
+        columns { net: "i1" part: LEFT }
+        columns { net: "i1" part: RIGHT }
+        columns { net: "o1" part: LEFT }
+        columns { net: "o1" part: RIGHT }
+        columns { net: "t" part: WHOLE }
+        columns { net: "vdd" part: WHOLE }
+        columns { net: "vss" part: WHOLE }
+        columns { net: "bias" part: WHOLE }
+        columns { net: "b" part: WHOLE }
+        channels { }
+        channels { bands { tracks { net: "b" part: WHOLE } } }
+        channels {
+          bands { tracks { net: "t" part: WHOLE } }
+          bands { tracks { net: "vdd" part: WHOLE } }
+          bands {
+            tracks { net: "o1" part: RIGHT }
+            tracks { net: "o2" part: LEFT }
+            tracks { net: "o1" part: LEFT }
+            tracks { net: "o2" part: RIGHT }
+          }
+        }
+        channels {
+          bands {
+            tracks { net: "t" part: WHOLE }
+            tracks { net: "o1" part: LEFT }
+            tracks { net: "o1" part: RIGHT }
+            tracks { net: "o2" part: LEFT }
+            tracks { net: "o2" part: RIGHT }
+          }
+          bands {
+            tracks { net: "i1" part: LEFT }
+            tracks { net: "i2" part: RIGHT }
+            tracks { net: "i1" part: RIGHT }
+            tracks { net: "i2" part: LEFT }
+          }
+        }
+        channels {
+          bands {
+            tracks { net: "bias" part: WHOLE }
+            tracks { net: "i1" part: RIGHT }
+            tracks { net: "i2" part: LEFT }
+            tracks { net: "i1" part: LEFT }
+            tracks { net: "i2" part: RIGHT }
+          }
+        }
+        channels { bands { tracks { net: "t" part: WHOLE } } }
+        channels { }
+    """,
+    "odd": r"""
+        rows { tap: "" }
+        rows { transistors { sd: SD_UP } }
+        rows { transistors { right: "M1\n" right: "M2\r\000" sd: SD_DOWN } }
+        twins { }
+        crossings { style: FOUR_TRACKS pins: ONE }
+        columns { net: "a b" part: WHOLE }
+        columns { part: ACROSS }
+        columns { net: "q" part: ACROSS }
+        channels { bands { } bands { tracks { net: "q" part: ACROSS } } }
+        channels { bands { tracks { net: "a(L)" part: WHOLE } } }
+        channels { bands { tracks { net: "q" part: ACROSS } } }
+        channels { }
+        channels { }
+    """,
+}
+
+# The number of each field of the plan's message types, and of each value
+# of its enums, as plan.proto gives them. A binary plan names fields and
+# enum values by number alone, so renumbering one, or giving a removed
+# one's number to another, changes what every binary plan means (swapping
+# SD_UP's and SD_DOWN's numbers turns every row the other way, and
+# swapping left's and right's swaps every mirrored row's halves), while
+# STORED's text and the round trip stay as they were. A field or value
+# removed from plan.proto moves from here to RESERVED.
+NUMBERS = {
+    "ledare.RowsPlan": {
+        "rows": 1,
+        "twins": 2,
+        "crossings": 3,
+        "columns": 4,
+        "channels": 5,
+    },
+    "ledare.RowsPlan.Row": {"tap": 1, "transistors": 2},
+    "ledare.RowsPlan.Transistors": {"left": 1, "right": 2, "sd": 3},
+    "ledare.RowsPlan.Sd": {"SD_UNSPECIFIED": 0, "SD_UP": 1, "SD_DOWN": 2},
+    "ledare.RowsPlan.Twins": {"first": 1, "second": 2},
+    "ledare.RowsPlan.Crossing": {"rising": 1, "falling": 2, "style": 3, "pins": 4},
+    "ledare.RowsPlan.Crossing.Style": {"STYLE_UNSPECIFIED": 0, "FOUR_TRACKS": 1},
+    "ledare.RowsPlan.Crossing.Pins": {"PINS_UNSPECIFIED": 0, "ONE": 1},
+    "ledare.RowsPlan.Segment": {"net": 1, "part": 2},
+    "ledare.RowsPlan.Part": {
+        "PART_UNSPECIFIED": 0,
+        "WHOLE": 1,
+        "LEFT": 2,
+        "RIGHT": 3,
+        "ACROSS": 4,
+    },
+    "ledare.RowsPlan.Channel": {"bands": 1},
+    "ledare.RowsPlan.Band": {"tracks": 1},
+}
+
+# The fields and values removed from plan.proto, by message type or enum,
+# each name with the number it had: plan.proto reserves both, so that
+# protoc refuses a later field or value that would take the number, which
+# old binary plans still use, or the name, which old text plans do. None
+# has been removed.
+RESERVED: dict[str, dict[str, int]] = {}
+
+
+def _statements(value: object) -> Iterator[object]:
+    """Every statement and segment in `value`, a plan, `value` among them."""
+    if isinstance(value, Seg):
+        yield value
+    elif dataclasses.is_dataclass(value) and not isinstance(value, type):
+        yield value
+        for f in dataclasses.fields(value):
+            yield from _statements(getattr(value, f.name))
+    elif isinstance(value, tuple):
+        for item in value:
+            yield from _statements(item)
+
+
+def _types(root: type) -> list[type]:
+    """The statement types that `root`'s fields hold, `root` among them,
+    and the segment type, from their annotations."""
+    found: list[type] = []
+
+    def visit(hint: object) -> None:
+        if isinstance(hint, type) and (dataclasses.is_dataclass(hint) or hint is Seg):
+            if hint in found:
+                return
+            found.append(hint)
+            for hinted in typing.get_type_hints(hint).values():
+                visit(hinted)
+        for argument in typing.get_args(hint):
+            visit(argument)
+
+    visit(root)
+    return found
+
+
+def _fields(t: type) -> list[tuple[str, object]]:
+    """The fields of statement or segment type `t` but `source`, each with
+    its default (dataclasses.MISSING if it has none)."""
+    if t is Seg:
+        return [
+            (name, Seg._field_defaults.get(name, dataclasses.MISSING))
+            for name in Seg._fields
+        ]
+    return [
+        (f.name, f.default)
+        for f in dataclasses.fields(cast(Any, t))
+        if f.name != "source"
+    ]
+
+
+def _set(message: Message) -> Iterator[tuple[str, str]]:
+    """The fields set in `message` and in the messages in it, by message
+    type's and field's names, and enum values used, by enum type's and
+    value's names."""
+    for f, value in message.ListFields():
+        yield f.containing_type.full_name, f.name
+        values = value if f.is_repeated else [value]
+        for item in values:
+            if f.message_type is not None:
+                yield from _set(item)
+            elif f.enum_type is not None:
+                yield f.enum_type.full_name, f.enum_type.values_by_number[item].name
+
+
+# The plan's message type.
+_ROOT = plan_pb2.DESCRIPTOR.message_types_by_name["RowsPlan"]
+
+
+def _messages(descriptor: Descriptor) -> list[Descriptor]:
+    """`descriptor` and the message types its fields hold, transitively."""
+    found = [descriptor]
+    for message in found:
+        for f in message.fields:
+            if f.message_type is not None and f.message_type not in found:
+                found.append(f.message_type)
+    return found
+
+
+# protobuf builds descriptor_pb2's classes when it is imported, so ty sees
+# none of them.
+_DESCRIPTOR_PB2: Any = descriptor_pb2
+
+
+def _reserved(descriptor: Descriptor | EnumDescriptor) -> tuple[set[str], set[int]]:
+    """The names and the numbers that `descriptor`, a message type or an
+    enum, reserves."""
+    if isinstance(descriptor, Descriptor):
+        message = _DESCRIPTOR_PB2.DescriptorProto()
+        descriptor.CopyToProto(message)
+        ranges = [(r.start, r.end) for r in message.reserved_range]
+    else:
+        message = _DESCRIPTOR_PB2.EnumDescriptorProto()
+        descriptor.CopyToProto(message)
+        # An enum's reserved range includes its end; a message's doesn't.
+        ranges = [(r.start, r.end + 1) for r in message.reserved_range]
+    numbers = {n for start, end in ranges for n in range(start, end)}
+    return set(message.reserved_name), numbers
+
+
+class SegTest(unittest.TestCase):
+    maxDiff = None
+
+    def test_labels_name_segments(self) -> None:
+        cases = {
+            "outn": Seg("outn"),
+            "outn(L)": Seg("outn", "L"),
+            "outn(R)": Seg("outn", "R"),
+            "outn(X)": Seg("outn", "X"),
+            "MP.d": Seg("MP.d"),
+        }
+        for label, s in cases.items():
+            with self.subTest(label):
+                self.assertEqual(Seg.parse(label), s)
+                self.assertEqual(str(s), label)
+        self.assertEqual(repr(Seg("outn", "L")), 'Seg("outn", "L")')
+        self.assertEqual(repr(Seg("outn")), 'Seg("outn")')
+
+    def test_a_segment_is_a_tuple(self) -> None:
+        net, part = Seg("outn", "L")
+        self.assertEqual((net, part), ("outn", "L"))
+        self.assertEqual(Seg("a"), ("a", ""))
+        self.assertEqual(
+            sorted([Seg("b"), Seg("a", "R"), Seg("a", "L")])[0], Seg("a", "L")
+        )
+        self.assertIn(("a", ""), {Seg("a")})
+
+    def test_segs_reads_labels_separated_by_spaces(self) -> None:
+        self.assertEqual(
+            segs("inn  out(L)\n x"), (Seg("inn"), Seg("out", "L"), Seg("x"))
+        )
+        self.assertEqual(segs(""), ())
+
+    def test_tracks_reads_bands_separated_by_slashes(self) -> None:
+        self.assertEqual(
+            tracks("tail out x / vdd").bands,
+            ((Seg("tail"), Seg("out"), Seg("x")), (Seg("vdd"),)),
+        )
+        self.assertEqual(tracks("a(R)/b").bands, ((Seg("a", "R"),), (Seg("b"),)))
+        self.assertEqual(tracks().bands, ())
+        self.assertEqual(tracks("  ").bands, ())
+
+    def test_labels_that_name_no_segment_are_errors(self) -> None:
+        valid = (
+            "a segment is a net's name, or the name and a part: net(L), net(R) or "
+            "net(X)"
+        )
+        # The function, its argument, and the label in it that is wrong.
+        cases = [
+            (Seg.parse, "out(Q)", "out(Q)"),
+            (Seg.parse, "", ""),
+            (Seg.parse, "a b", "a b"),
+            (segs, "a (L)", "(L)"),
+            (tracks, "a / b()", "b()"),
+        ]
+        for function, argument, label in cases:
+            call = f'{function.__qualname__}("{argument}")'
+            with self.subTest(call):
+                with self.assertRaises(PlanError) as raised:
+                    function(argument)
+                self.assertRegex(str(raised.exception), r"^plan_test\.py:\d+: ")
+                self.assertEqual(
+                    str(raised.exception).split(": ", 1)[1],
+                    f'{call}: "{label}" is no segment; {valid}',
+                )
+
+    def test_a_band_has_tracks(self) -> None:
+        for text, b in (("a /", 1), ("/ a", 0), ("a / / b", 1)):
+            with self.subTest(text):
+                with self.assertRaises(PlanError) as raised:
+                    tracks(text)
+                self.assertEqual(
+                    str(raised.exception).split(": ", 1)[1],
+                    f'tracks("{text}"): bands[{b}] is empty; "/" separates bands, '
+                    "each of one track or more",
+                )
+
+
+class ProtoTest(unittest.TestCase):
+    maxDiff = None
+
+    def test_plans_go_to_the_proto_and_back(self) -> None:
+        for name, p in PLANS.items():
+            with self.subTest(name):
+                message = to_proto(p)
+                self.assertEqual(from_proto(message), p)
+                self.assertEqual(to_proto(from_proto(message)), message)
+                binary = plan_pb2.RowsPlan.FromString(message.SerializeToString())
+                self.assertEqual(from_proto(binary), p)
+                text = text_format.Parse(
+                    text_format.MessageToString(message), plan_pb2.RowsPlan()
+                )
+                self.assertEqual(from_proto(text), p)
+
+    def test_the_proto_holds_plans_as_plan_proto_says(self) -> None:
+        self.assertEqual(STORED.keys(), PLANS.keys())
+        for name, p in PLANS.items():
+            with self.subTest(name):
+                stored = text_format.Parse(STORED[name], plan_pb2.RowsPlan())
+                self.assertEqual(
+                    text_format.MessageToString(to_proto(p)),
+                    text_format.MessageToString(stored),
+                )
+        # A tap row without a net is still a tap row.
+        self.assertEqual(to_proto(ODD).rows[0].WhichOneof("kind"), "tap")
+
+    def test_the_proto_numbers_fields_and_values_as_it_did(self) -> None:
+        """Every field of the plan's message types and every value of their
+        enums has its number in NUMBERS, as plan.proto gives it, and what
+        plan.proto reserves is what RESERVED has: the names and numbers of
+        the fields and values removed."""
+        found: dict[str, dict[str, int]] = {}
+        reserved: dict[str, tuple[set[str], set[int]]] = {}
+        for message in _messages(_ROOT):
+            found[message.full_name] = {f.name: f.number for f in message.fields}
+            reserved[message.full_name] = _reserved(message)
+            for f in message.fields:
+                if f.enum_type is not None:
+                    values = f.enum_type.values
+                    found[f.enum_type.full_name] = {v.name: v.number for v in values}
+                    reserved[f.enum_type.full_name] = _reserved(f.enum_type)
+        rule = (
+            "a field's or value's number never changes; a removed one's name and "
+            "number are reserved in plan.proto, and move from NUMBERS to RESERVED"
+        )
+        self.assertEqual(found.keys(), NUMBERS.keys(), rule)
+        self.assertLessEqual(RESERVED.keys(), NUMBERS.keys())
+        for name, numbers in NUMBERS.items():
+            with self.subTest(name):
+                self.assertEqual(found[name], numbers, rule)
+                removed = RESERVED.get(name, {})
+                self.assertEqual(
+                    reserved[name], (set(removed), set(removed.values())), rule
+                )
+
+    def test_from_proto_leaves_no_sources(self) -> None:
+        for name, p in PLANS.items():
+            with self.subTest(name):
+                loaded = from_proto(to_proto(p))
+                sources = {
+                    getattr(s, "source")
+                    for s in _statements(loaded)
+                    if not isinstance(s, Seg)
+                }
+                self.assertEqual(sources, {None})
+
+    def test_to_proto_refuses_a_mirrored_row_with_an_empty_right_side(self) -> None:
+        p = dataclasses.replace(
+            OTA, rows=OTA.rows + (Transistors(("M7",), (), sd="up"),)
+        )
+        with self.assertRaises(PlanError) as raised:
+            to_proto(p)
+        self.assertEqual(
+            str(raised.exception).split(": ", 1)[1],
+            'to_proto(plan): rows[5], Transistors(("M7",), (), sd="up"), is mirrored '
+            "with an empty right side, which the proto can't hold, as an empty right "
+            "side reads as a row that isn't mirrored; give the row right=None, or as "
+            "many devices on the right as on the left",
+        )
+
+    def test_to_proto_refuses_choices_that_their_types_dont_have(self) -> None:
+        wrong = cast(Any, "sideways")
+        parts = 'the choices are "", "L", "R" and "X"'
+        cases = [
+            (
+                dataclasses.replace(
+                    OTA, rows=(OTA.rows[0], Transistors(("M3",), sd=wrong))
+                ),
+                'rows[1].sd is "sideways"; the choices are "up" and "down"',
+            ),
+            (
+                dataclasses.replace(
+                    QUAD,
+                    crossings=(
+                        QUAD.crossings[0],
+                        Crossing("o1", "o2", style=wrong, pins="one"),
+                    ),
+                ),
+                'crossings[1].style is "sideways"; the only choice is "four_tracks"',
+            ),
+            (
+                dataclasses.replace(
+                    QUAD,
+                    crossings=(Crossing("i1", "i2", style="four_tracks", pins=wrong),),
+                ),
+                'crossings[0].pins is "sideways"; the only choice is "one"',
+            ),
+            (
+                dataclasses.replace(OTA, columns=(Seg("a"), Seg("a", wrong))),
+                f'columns[1].part is "sideways"; {parts}',
+            ),
+            (
+                dataclasses.replace(
+                    OTA,
+                    channels=OTA.channels[:2]
+                    + (Channel(((Seg("a"), Seg("b", wrong)),)),),
+                ),
+                f'channels[2].bands[0][1].part is "sideways"; {parts}',
+            ),
+        ]
+        for p, message in cases:
+            with self.subTest(message):
+                with self.assertRaises(PlanError) as raised:
+                    to_proto(p)
+                self.assertRegex(str(raised.exception), r"^plan_test\.py:\d+: ")
+                self.assertEqual(
+                    str(raised.exception).split(": ", 1)[1],
+                    f"to_proto(plan): {message}",
+                )
+
+    def test_from_proto_refuses_unspecified_and_unknown_choices(self) -> None:
+        """Every enum field, as the descriptor has them, unspecified (0) and
+        at a value that the plan's Python doesn't have, in the first and
+        the last message of its type in QUAD's."""
+        full = to_proto(QUAD)
+        enums = [
+            (message, f)
+            for message in _messages(_ROOT)
+            for f in message.fields
+            if f.enum_type is not None
+        ]
+        # Each field's path in the first and the last message of its type.
+        paths = {
+            "ledare.RowsPlan.Transistors.sd": (
+                "rows[1].transistors.sd",
+                "rows[4].transistors.sd",
+            ),
+            "ledare.RowsPlan.Crossing.style": (
+                "crossings[0].style",
+                "crossings[1].style",
+            ),
+            "ledare.RowsPlan.Crossing.pins": ("crossings[0].pins", "crossings[1].pins"),
+            "ledare.RowsPlan.Segment.part": (
+                "columns[0].part",
+                "channels[5].bands[0].tracks[0].part",
+            ),
+        }
+        choices = {
+            "Sd": "the choices are SD_UP and SD_DOWN",
+            "Part": "the choices are WHOLE, LEFT, RIGHT and ACROSS",
+            "Style": "the only choice is FOUR_TRACKS",
+            "Pins": "the only choice is ONE",
+        }
+        self.assertEqual({f.full_name for _, f in enums}, paths.keys())
+        for message_type, f in enums:
+            for k, path in zip((0, -1), paths[f.full_name], strict=True):
+                for value in (0, 99):
+                    with self.subTest(path, value=value):
+                        broken = plan_pb2.RowsPlan()
+                        broken.CopyFrom(full)
+                        found = [
+                            m for m in _walk(broken) if m.DESCRIPTOR is message_type
+                        ]
+                        setattr(found[k], f.name, value)
+                        with self.assertRaises(PlanError) as raised:
+                            from_proto(broken)
+                        named = (
+                            f"{f.enum_type.values_by_number[0].name}, which chooses "
+                            "nothing"
+                            if value == 0
+                            else "99, which plan.py doesn't know"
+                        )
+                        self.assertRegex(str(raised.exception), r"^plan_test\.py:\d+: ")
+                        self.assertEqual(
+                            str(raised.exception).split(": ", 1)[1],
+                            f"from_proto(message): {path} is {named}; "
+                            f"{choices[f.enum_type.name]}",
+                        )
+
+    def test_from_proto_names_where_a_choice_is_missing(self) -> None:
+        message = to_proto(QUAD)
+        message.rows[2].transistors.sd = plan_pb2.RowsPlan.SD_UNSPECIFIED
+        message.channels[3].bands[1].tracks[2].part = plan_pb2.RowsPlan.PART_UNSPECIFIED
+        with self.assertRaisesRegex(
+            PlanError,
+            r": from_proto\(message\): rows\[2\]\.transistors\.sd is SD_UNSPECIFIED, "
+            "which chooses nothing; the choices are SD_UP and SD_DOWN$",
+        ):
+            from_proto(message)
+        message.rows[2].transistors.sd = plan_pb2.RowsPlan.SD_UP
+        with self.assertRaisesRegex(
+            PlanError,
+            r": from_proto\(message\): channels\[3\]\.bands\[1\]\.tracks\[2\]\.part is "
+            "PART_UNSPECIFIED, which chooses nothing; the choices are WHOLE, LEFT, "
+            "RIGHT and ACROSS$",
+        ):
+            from_proto(message)
+
+    def test_from_proto_refuses_fields_that_plan_proto_doesnt_have(self) -> None:
+        """A field of a later plan.proto in a binary message, in the first
+        and the last message of each type of a plan that has every type,
+        refused with the message's path."""
+        twins = (Twins("b", "bias"), Twins("t", "vdd"))
+        full = to_proto(dataclasses.replace(QUAD, twins=twins))
+        # The paths of the first and the last message of each type, and its
+        # fields as the error lists them.
+        cases = {
+            "ledare.RowsPlan": (
+                "the plan",
+                "the plan",
+                "its fields are rows = 1, twins = 2, crossings = 3, columns = 4 "
+                "and channels = 5",
+            ),
+            "ledare.RowsPlan.Row": (
+                "rows[0]",
+                "rows[5]",
+                "its fields are tap = 1 and transistors = 2",
+            ),
+            "ledare.RowsPlan.Transistors": (
+                "rows[1].transistors",
+                "rows[4].transistors",
+                "its fields are left = 1, right = 2 and sd = 3",
+            ),
+            "ledare.RowsPlan.Twins": (
+                "twins[0]",
+                "twins[1]",
+                "its fields are first = 1 and second = 2",
+            ),
+            "ledare.RowsPlan.Crossing": (
+                "crossings[0]",
+                "crossings[1]",
+                "its fields are rising = 1, falling = 2, style = 3 and pins = 4",
+            ),
+            "ledare.RowsPlan.Segment": (
+                "columns[0]",
+                "channels[5].bands[0].tracks[0]",
+                "its fields are net = 1 and part = 2",
+            ),
+            "ledare.RowsPlan.Channel": (
+                "channels[0]",
+                "channels[6]",
+                "its only field is bands = 1",
+            ),
+            "ledare.RowsPlan.Band": (
+                "channels[1].bands[0]",
+                "channels[5].bands[0]",
+                "its only field is tracks = 1",
+            ),
+        }
+        types = _messages(_ROOT)
+        self.assertEqual({t.full_name for t in types}, cases.keys())
+        for message_type in types:
+            first, last, fields = cases[message_type.full_name]
+            # A field one past the type's last, as a later plan.proto might
+            # add, holding the varint 1.
+            number = max(f.number for f in message_type.fields) + 1
+            for k, path in ((0, first), (-1, last)):
+                with self.subTest(path):
+                    broken = plan_pb2.RowsPlan()
+                    broken.CopyFrom(full)
+                    found = [m for m in _walk(broken) if m.DESCRIPTOR is message_type]
+                    found[k].MergeFromString(bytes([number << 3, 1]))
+                    with self.assertRaises(PlanError) as raised:
+                        from_proto(broken)
+                    self.assertRegex(str(raised.exception), r"^plan_test\.py:\d+: ")
+                    self.assertEqual(
+                        str(raised.exception).split(": ", 1)[1],
+                        f"from_proto(message): {path} has field {number}, which "
+                        f"plan.py doesn't know; {fields}",
+                    )
+
+    def test_from_proto_refuses_a_field_with_another_wire_type(self) -> None:
+        """Field 1, a string or a message, as a varint in the first message
+        of each type, which a binary message keeps as an unknown field:
+        from a corrupt message, or a field whose type was changed. Refused
+        with the message's path and the field's name."""
+        full = to_proto(dataclasses.replace(QUAD, twins=(Twins("b", "bias"),)))
+        paths = {
+            "ledare.RowsPlan": ("the plan", "rows"),
+            "ledare.RowsPlan.Row": ("rows[0]", "tap"),
+            "ledare.RowsPlan.Transistors": ("rows[1].transistors", "left"),
+            "ledare.RowsPlan.Twins": ("twins[0]", "first"),
+            "ledare.RowsPlan.Crossing": ("crossings[0]", "rising"),
+            "ledare.RowsPlan.Segment": ("columns[0]", "net"),
+            "ledare.RowsPlan.Channel": ("channels[0]", "bands"),
+            "ledare.RowsPlan.Band": ("channels[1].bands[0]", "tracks"),
+        }
+        types = _messages(_ROOT)
+        self.assertEqual({t.full_name for t in types}, paths.keys())
+        for message_type in types:
+            path, name = paths[message_type.full_name]
+            with self.subTest(path):
+                f = message_type.fields_by_number[1]
+                self.assertIn(f.type, (f.TYPE_STRING, f.TYPE_MESSAGE))
+                broken = plan_pb2.RowsPlan()
+                broken.CopyFrom(full)
+                found = [m for m in _walk(broken) if m.DESCRIPTOR is message_type]
+                # Field 1 holding the varint 1.
+                found[0].MergeFromString(bytes([1 << 3, 1]))
+                with self.assertRaises(PlanError) as raised:
+                    from_proto(broken)
+                self.assertRegex(str(raised.exception), r"^plan_test\.py:\d+: ")
+                self.assertEqual(
+                    str(raised.exception).split(": ", 1)[1],
+                    f"from_proto(message): {path} has field 1 with a wire type that "
+                    f"plan.proto's {name} = 1 doesn't have, so plan.py can't read it",
+                )
+
+    def test_from_proto_refuses_a_row_without_a_kind(self) -> None:
+        message = to_proto(OTA)
+        message.rows[2].Clear()
+        with self.assertRaisesRegex(
+            PlanError,
+            r"^plan_test\.py:\d+: from_proto\(message\): rows\[2\] has no kind; a row "
+            "is a tap or transistors$",
+        ):
+            from_proto(message)
+
+    def test_test_plans_set_every_field_and_enum_value_of_the_proto(self) -> None:
+        """So that a field or value only in the proto, which no Python plan
+        can set, fails."""
+        found = {name for p in PLANS.values() for name in _set(to_proto(p))}
+        for message in _messages(_ROOT):
+            for f in message.fields:
+                with self.subTest(f.full_name):
+                    self.assertIn((message.full_name, f.name), found)
+                if f.enum_type is not None:
+                    for value in f.enum_type.values:
+                        if value.number:
+                            with self.subTest(f"{f.enum_type.full_name}.{value.name}"):
+                                self.assertIn(
+                                    (f.enum_type.full_name, value.name), found
+                                )
+
+    def test_test_plans_set_every_field_of_the_python_types(self) -> None:
+        """So that a field only in Python, which the round trip loses or
+        refuses, fails: each field but `source` takes a value other than
+        its default (one that isn't empty, for a field without one) in some
+        test plan, and each choice every value of its Literal."""
+        types = _types(RowsPlan)
+        self.assertEqual(
+            {t.__name__ for t in types},
+            {"RowsPlan", "Taps", "Transistors", "Twins", "Crossing", "Channel", "Seg"},
+        )
+        statements = [s for p in PLANS.values() for s in _statements(p)]
+        for t in types:
+            hints = typing.get_type_hints(t)
+            for name, default in _fields(t):
+                with self.subTest(f"{t.__name__}.{name}"):
+                    values = [getattr(s, name) for s in statements if type(s) is t]
+                    if default is dataclasses.MISSING:
+                        self.assertTrue(any(values))
+                    else:
+                        self.assertTrue(any(v != default for v in values))
+                    choices = typing.get_args(hints[name])
+                    if typing.get_origin(hints[name]) is typing.Literal:
+                        self.assertEqual(set(values), set(choices))
+
+    def test_choices_of_block_parameters(self) -> None:
+        style = plan_pb2.RowsPlan.Crossing.Style
+        pins = plan_pb2.RowsPlan.Crossing.Pins
+        self.assertEqual(style_from_proto(style.Value("FOUR_TRACKS")), "four_tracks")
+        self.assertEqual(pins_from_proto(pins.Value("ONE")), "one")
+        # Every value but the unspecified one has a choice.
+        for value in style.values():
+            if value:
+                self.assertIn(style_from_proto(value), typing.get_args(plan.Style))
+        for value in pins.values():
+            if value:
+                self.assertIn(pins_from_proto(value), typing.get_args(plan.Pins))
+        cases = {
+            lambda: style_from_proto(0): "style_from_proto(0): STYLE_UNSPECIFIED is no "
+            "style; give FOUR_TRACKS",
+            lambda: style_from_proto(7): "style_from_proto(7): 7 is a style that "
+            "plan.py doesn't know; give FOUR_TRACKS",
+            lambda: pins_from_proto(0): "pins_from_proto(0): PINS_UNSPECIFIED is no "
+            "choice of pins; give ONE",
+            lambda: pins_from_proto(7): "pins_from_proto(7): 7 is a choice of pins "
+            "that plan.py doesn't know; give ONE",
+        }
+        for call, message in cases.items():
+            with self.subTest(message):
+                with self.assertRaises(PlanError) as raised:
+                    call()
+                self.assertEqual(str(raised.exception).split(": ", 1)[1], message)
+
+
+def _walk(message: Message) -> Iterator[Message]:
+    """`message` and every message in it."""
+    yield message
+    for f, value in message.ListFields():
+        if f.message_type is not None:
+            for item in value if f.is_repeated else [value]:
+                yield from _walk(item)
+
+
+class DescribeTest(unittest.TestCase):
+    maxDiff = None
+
+    def test_statements_print_as_code_makes_them(self) -> None:
+        cases = {
+            Taps("vdd"): 'Taps("vdd")',
+            Transistors(("MP",), sd="up"): 'Transistors(("MP",), sd="up")',
+            Transistors(("M5", "M0"), ("M0", "M5"), sd="down"): (
+                'Transistors(("M5", "M0"), ("M0", "M5"), sd="down")'
+            ),
+            Transistors(("M1",), (), sd="up"): 'Transistors(("M1",), (), sd="up")',
+            Twins("out", "x"): 'Twins("out", "x")',
+            Crossing("outn", "outp", style="four_tracks", pins="one"): (
+                'Crossing("outn", "outp", style="four_tracks", pins="one")'
+            ),
+            tracks("tail out x / vdd"): 'tracks("tail out x / vdd")',
+            tracks(): "tracks()",
+            Channel(((Seg("a"),), ())): 'Channel((segs("a"), ()))',
+            Channel(((Seg("a b"),),)): 'Channel(((Seg("a b"),),))',
+            Taps('say "hi"'): "Taps('say \"hi\"')",
+            Taps("a\nb\x00"): 'Taps("a\\nb\\x00")',
+        }
+        for statement, code in cases.items():
+            with self.subTest(code):
+                self.assertEqual(repr(statement), code)
+
+    def test_describe_lists_the_plan(self) -> None:
+        self.assertEqual(
+            OTA.describe(),
+            """\
+RowsPlan(
+    rows=(
+        Taps("vdd"),  # rows[0]
+        Transistors(("M3",), ("M4",), sd="up"),  # rows[1]
+        Transistors(("M1",), ("M2",), sd="up"),  # rows[2]
+        Transistors(("M5", "M6"), ("M6", "M5"), sd="down"),  # rows[3]
+        Taps("vss"),  # rows[4]
+    ),
+    twins=(
+        Twins("out", "x"),
+    ),
+    crossings=(),
+    columns=segs("inn out ibias vdd vss tail"),
+    channels=(
+        tracks(),  # channels[0], above "tap vdd"
+        tracks("out x"),  # channels[1], between "tap vdd" and "M3 | M4"
+        tracks("tail out x"),  # channels[2], between "M3 | M4" and "M1 | M2"
+        tracks("inn inp ibias"),  # channels[3], between "M1 | M2" and "M5 M6 | M6 M5"
+        tracks("tail ibias"),  # channels[4], between "M5 M6 | M6 M5" and "tap vss"
+        tracks(),  # channels[5], below "tap vss"
+    ),
+)""",
+        )
+        self.assertEqual(repr(OTA), OTA.describe())
+        self.assertEqual(
+            ODD.describe(),
+            """\
+RowsPlan(
+    rows=(
+        Taps(""),  # rows[0]
+        Transistors((), sd="up"),  # rows[1]
+        Transistors((), ("M1\\n", "M2\\r\\x00"), sd="down"),  # rows[2]
+    ),
+    twins=(
+        Twins("", ""),
+    ),
+    crossings=(
+        Crossing("", "", style="four_tracks", pins="one"),
+    ),
+    columns=(Seg("a b"), Seg("", "X"), Seg("q", "X")),
+    channels=(
+        Channel(((), segs("q(X)"))),  # channels[0], above "tap "
+        Channel(((Seg("a(L)"),),)),  # channels[1], between "tap " and ""
+        tracks("q(X)"),  # channels[2], between "" and "| M1\\n M2\\r\\x00"
+        tracks(),  # channels[3], below "| M1\\n M2\\r\\x00"
+        tracks(),  # channels[4], beyond the rows
+    ),
+)""",
+        )
+
+    def test_the_listing_gives_the_plan_back(self) -> None:
+        names = {name: getattr(plan, name) for name in plan.__all__}
+        for name, p in PLANS.items():
+            with self.subTest(name):
+                self.assertEqual(eval(p.describe(), dict(names)), p)
+
+
+class SourceTest(unittest.TestCase):
+    maxDiff = None
+
+    def test_a_statement_gets_the_line_that_makes_it(self) -> None:
+        row, here = Transistors(("M1",), sd="up"), _here()
+        self.assertEqual(row.source, here)
+        channel, here = tracks("a / b"), _here()
+        self.assertEqual(channel.source, here)
+        here = _here(1)
+        p = RowsPlan(
+            rows=(Taps("vss"),),
+            twins=(),
+            crossings=(),
+            columns=(),
+            channels=(tracks(), tracks()),
+        )
+        self.assertEqual(p.source, here)
+        self.assertEqual(p.rows[0].source, _here(-7))
+        self.assertEqual(p.channels[1].source, _here(-4))
+
+    def test_a_helper_names_its_own_line(self) -> None:
+        def taps(net: str) -> Taps:
+            return Taps(net)
+
+        line = _here(-2)
+        self.assertEqual(taps("vdd").source, line)
+
+    def test_sources_take_no_part_in_equality(self) -> None:
+        a, b = Taps("vdd", source="a.py:1"), Taps("vdd", source="b.py:2")
+        self.assertEqual(a, b)
+        self.assertEqual(hash(a), hash(b))
+        self.assertEqual(dataclasses.replace(a).source, "a.py:1")
+        self.assertIsNone(Twins("a", "b", source=None).source)
+
+    def test_an_edit_puts_its_line_on_what_it_changes(self) -> None:
+        edited, here = OTA.with_row(3, sd="up"), _here()
+        self.assertEqual(edited.source, here)
+        self.assertEqual(edited.rows[3].source, here)
+        self.assertEqual(edited.rows[2].source, OTA.rows[2].source)
+        edited, here = OTA.with_tracks(2, "out x tail"), _here()
+        self.assertEqual(edited.source, here)
+        self.assertEqual(edited.channels[2].source, here)
+        self.assertEqual(edited.channels[1].source, OTA.channels[1].source)
+        edited, here = QUAD.crossing("o1", rising="o2"), _here()
+        self.assertEqual(edited.source, here)
+        self.assertEqual(edited.crossings[1].source, here)
+        self.assertEqual(edited.crossings[0].source, QUAD.crossings[0].source)
+        edited, here = QUAD.crossings_from_bottom("o1", "i1"), _here()
+        self.assertEqual(edited.source, here)
+        self.assertEqual(edited.crossings[1].source, QUAD.crossings[0].source)
+        edited, here = OTA.with_twins("out x"), _here()
+        self.assertEqual(edited.source, here)
+        self.assertEqual(edited.twins[0].source, here)
+        edited, here = OTA.with_columns("inn"), _here()
+        self.assertEqual(edited.source, here)
+
+
+class EditTest(unittest.TestCase):
+    maxDiff = None
+
+    def assertFails(self, message: str) -> Any:
+        """Checks that the block raises a PlanError of `message`, after the
+        test's line."""
+        return self.assertRaisesRegex(
+            PlanError, r"^plan_test\.py:\d+: " + re.escape(message) + "$"
+        )
+
+    def test_with_row_turns_a_row(self) -> None:
+        edited = OTA.with_row(3, sd="up")
+        self.assertEqual(
+            edited.rows[3], Transistors(("M5", "M6"), ("M6", "M5"), sd="up")
+        )
+        self.assertEqual(dataclasses.replace(edited, rows=OTA.rows), OTA)
+        has = "the plan's rows of transistors are rows[1], rows[2] and rows[3]"
+        with self.assertFails(
+            'with_row(0, sd="up"): rows[0] is Taps("vdd"), which has no sources and '
+            f"drains to turn; {has}"
+        ):
+            OTA.with_row(0, sd="up")
+        for row in (5, -1):
+            with self.subTest(row):
+                with self.assertFails(
+                    f'with_row({row}, sd="up"): the plan has no rows[{row}]; {has}'
+                ):
+                    OTA.with_row(row, sd="up")
+        taps = dataclasses.replace(OTA, rows=(Taps("vdd"),))
+        with self.assertFails(
+            'with_row(0, sd="up"): rows[0] is Taps("vdd"), which has no sources and '
+            "drains to turn; the plan has no rows of transistors"
+        ):
+            taps.with_row(0, sd="up")
+
+    def test_with_twins_gives_every_pair(self) -> None:
+        self.assertEqual(OTA.with_twins().twins, ())
+        self.assertEqual(
+            OTA.with_twins("x out", "a b").twins, (Twins("x", "out"), Twins("a", "b"))
+        )
+        cases = {
+            ("",): 'with_twins(""): "" names no net; a pair of twins is two names, as '
+            '"out x"',
+            ("out",): 'with_twins("out"): "out" names one net; a pair of twins is two '
+            'names, as "out x"',
+            ("out x y",): 'with_twins("out x y"): "out x y" names 3 nets; a pair of '
+            'twins is two names, as "out x"',
+            ("out out",): 'with_twins("out out"): "out out" pairs out with itself; a '
+            "net's twin is another net",
+            ("out x", "x y"): 'with_twins("out x", "x y"): x is in "out x" and "x y"; '
+            "a net is in one pair of twins at most",
+        }
+        for pairs, message in cases.items():
+            with self.subTest(message):
+                with self.assertFails(message):
+                    OTA.with_twins(*pairs)
+
+    def test_crossing_changes_a_pair(self) -> None:
+        edited = QUAD.crossing("o2", rising="o2")
+        self.assertEqual(
+            edited.crossings,
+            (QUAD.crossings[0], Crossing("o2", "o1", style="four_tracks", pins="one")),
+        )
+        self.assertEqual(QUAD.crossing("i1", rising="i1").crossings, QUAD.crossings)
+        self.assertEqual(QUAD.crossing("i2").crossings, QUAD.crossings)
+        self.assertEqual(
+            QUAD.crossing("i2", style="four_tracks", pins="one").crossings,
+            QUAD.crossings,
+        )
+        with self.assertFails(
+            'crossing("out", style="four_tracks"): out crosses nothing; the plan\'s '
+            "crossings are i1/i2 and o1/o2"
+        ):
+            QUAD.crossing("out", style="four_tracks")
+        with self.assertFails(
+            'crossing("o1", rising="i1"): i1 isn\'t in o1\'s crossing, o1/o2; the net '
+            "that rises is o1 or o2"
+        ):
+            QUAD.crossing("o1", rising="i1")
+        with self.assertFails(
+            'crossing("out", pins="one"): out crosses nothing; the plan has no crossings'
+        ):
+            OTA.crossing("out", pins="one")
+        twice = dataclasses.replace(
+            QUAD,
+            crossings=QUAD.crossings
+            + (Crossing("o1", "x", style="four_tracks", pins="one"),),
+        )
+        with self.assertFails(
+            'crossing("o1", rising="o2"): o1 is in crossings[1], o1/o2 and '
+            "crossings[2], o1/x; a net is in one crossing at most"
+        ):
+            twice.crossing("o1", rising="o2")
+
+    def test_crossings_from_bottom_orders_every_pair(self) -> None:
+        edited = QUAD.crossings_from_bottom("o2", "i1")
+        self.assertEqual(edited.crossings, QUAD.crossings[::-1])
+        self.assertEqual(edited.crossings_from_bottom("i2", "o1"), QUAD)
+        self.assertEqual(OTA.crossings_from_bottom(), OTA)
+        with self.assertFails(
+            'crossings_from_bottom("o1"): i1/i2 is left out; name every crossing once, '
+            "by one of its nets"
+        ):
+            QUAD.crossings_from_bottom("o1")
+        with self.assertFails(
+            "crossings_from_bottom(): i1/i2 and o1/o2 are left out; name every "
+            "crossing once, by one of its nets"
+        ):
+            QUAD.crossings_from_bottom()
+        with self.assertFails(
+            'crossings_from_bottom("o1", "o2", "i1"): o1 and o2 both name o1/o2; name '
+            "every crossing once, by one of its nets"
+        ):
+            QUAD.crossings_from_bottom("o1", "o2", "i1")
+        with self.assertFails(
+            'crossings_from_bottom("out", "inn"): out crosses nothing; the plan\'s '
+            "crossings are i1/i2 and o1/o2"
+        ):
+            QUAD.crossings_from_bottom("out", "inn")
+
+    def test_with_columns_gives_a_new_order(self) -> None:
+        order = (Seg("i2", "R"), Seg("o1", "L"), Seg("b"))
+        self.assertEqual(QUAD.with_columns("i2(R) o1(L) b").columns, order)
+        self.assertEqual(QUAD.with_columns(order).columns, order)
+        self.assertEqual(QUAD.with_columns(list(order)).columns, order)
+        with self.assertFails(
+            'with_columns("o1(L) b o1(L)"): o1(L) is listed twice; list each column once'
+        ):
+            QUAD.with_columns("o1(L) b o1(L)")
+        with self.assertFails(
+            'with_columns([Seg("b"), Seg("b")]): b is listed twice; list each column '
+            "once"
+        ):
+            QUAD.with_columns([Seg("b"), Seg("b")])
+        with self.assertFails(
+            'with_columns("o1(l)"): "o1(l)" is no segment; a segment is a net\'s name, '
+            "or the name and a part: net(L), net(R) or net(X)"
+        ):
+            QUAD.with_columns("o1(l)")
+
+    def test_with_tracks_gives_a_channel_a_new_order(self) -> None:
+        edited = OTA.with_tracks(2, "out x / tail")
+        self.assertEqual(edited.channels[2], tracks("out x / tail"))
+        self.assertEqual(dataclasses.replace(edited, channels=OTA.channels), OTA)
+        self.assertEqual(OTA.with_tracks(5, tracks("vss")).channels[5], tracks("vss"))
+        with self.assertFails(
+            'with_tracks(6, "a"): the plan has no channels[6]; its channels are '
+            "channels[0] to channels[5]"
+        ):
+            OTA.with_tracks(6, "a")
+        empty = dataclasses.replace(OTA, channels=())
+        with self.assertFails(
+            'with_tracks(0, "a"): the plan has no channels[0]; it has none'
+        ):
+            empty.with_tracks(0, "a")
+        with self.assertFails(
+            'with_tracks(1, "out / x out"): out is listed twice; list each track once'
+        ):
+            OTA.with_tracks(1, "out / x out")
+        with self.assertFails(
+            'with_tracks(1, tracks("out out")): out is listed twice; list each track '
+            "once"
+        ):
+            OTA.with_tracks(1, tracks("out out"))
+        with self.assertFails(
+            'with_tracks(1, "out /"): bands[1] is empty; "/" separates bands, each of '
+            "one track or more"
+        ):
+            OTA.with_tracks(1, "out /")
+
+    def test_edits_change_only_what_they_name(self) -> None:
+        edits = {
+            "with_row": OTA.with_row(1, sd="down"),
+            "with_twins": OTA.with_twins("a b"),
+            "with_columns": OTA.with_columns("tail"),
+            "with_tracks": OTA.with_tracks(0, "a"),
+        }
+        for name, edited in edits.items():
+            with self.subTest(name):
+                changed = [
+                    f.name
+                    for f in dataclasses.fields(RowsPlan)
+                    if f.compare and getattr(edited, f.name) != getattr(OTA, f.name)
+                ]
+                self.assertEqual(len(changed), 1)
+
+
+class ErrorTest(unittest.TestCase):
+    maxDiff = None
+
+    def test_validations_problems_name_their_statements(self) -> None:
+        p = RowsPlan(
+            rows=(
+                Taps("vdd", source="ota_layout.py:28"),
+                Transistors(("M3",), ("M4",), sd="up", source="ota_layout.py:29"),
+                Transistors(("M1",), ("M2",), sd="up", source=None),
+            ),
+            twins=(Twins("x", "inp", source="ota_layout.py:34"),),
+            crossings=(
+                Crossing("outn", "inp", style="four_tracks", pins="one", source=None),
+            ),
+            columns=segs("inn t"),
+            channels=(
+                Channel((), source="ota_layout.py:50"),
+                Channel(((Seg("out"), Seg("x")),), source=None),
+                Channel(((Seg("tail"),),), source="ota_layout.py:52"),
+            ),
+            source="ota_layout.py:24",
+        )
+        problems = [
+            Problem(
+                "",
+                "3 channels for 3 rows",
+                "a plan has one above each row and one below the last, 4",
+            ),
+            Problem(
+                "rows[1]",
+                "M3 and M4 differ in size",
+                "mirrored places hold devices of one size",
+            ),
+            Problem("rows[2]", "wrong", "valid"),
+            Problem(
+                "twins[0]",
+                "inp has an image, inn, so it can't be a twin",
+                "the nets without an image here are out and x",
+            ),
+            Problem("crossings[0]", "inp isn't outn's image", "outn's image is outp"),
+            Problem(
+                "columns[1]",
+                "t is in one place and isn't a port, so it has no column",
+                "leave it out",
+            ),
+            Problem("channels[0]", "wrong", "valid"),
+            Problem(
+                "channels[2]",
+                "inp has straps here but isn't listed",
+                "this channel's tracks are tail, inp",
+            ),
+            Problem("channels[3]", "wrong", ""),
+        ]
+        error = PlanError.invalid(p, problems)
+        self.assertEqual(error.problems, tuple(problems))
+        self.assertEqual(
+            str(error),
+            "\n".join(
+                [
+                    "ota_layout.py:24: RowsPlan(...): 3 channels for 3 rows; a plan "
+                    "has one above each row and one below the last, 4",
+                    'ota_layout.py:29: Transistors(("M3",), ("M4",), sd="up"): M3 and '
+                    "M4 differ in size; mirrored places hold devices of one size",
+                    'Transistors(("M1",), ("M2",), sd="up"): wrong; valid',
+                    'ota_layout.py:34: Twins("x", "inp"): inp has an image, inn, so it '
+                    "can't be a twin; the nets without an image here are out and x",
+                    'Crossing("outn", "inp", style="four_tracks", pins="one"): inp '
+                    "isn't outn's image; outn's image is outp",
+                    "columns[1] t: t is in one place and isn't a port, so it has no "
+                    "column; leave it out",
+                    'ota_layout.py:50: channels[0] (above "tap vdd"): wrong; valid',
+                    'ota_layout.py:52: channels[2] (below "M3 | M4"): inp has straps '
+                    "here but isn't listed; this channel's tracks are tail, inp",
+                    "channels[3]: wrong",
+                    "",
+                    "Plan:",
+                    p.describe(),
+                ]
+            ),
+        )
+
+    def test_problems_past_the_rows_and_at_other_paths(self) -> None:
+        """A channel past the last row's, one below a row whose names need
+        escapes, and two paths that name no statement, printed as they are,
+        without a source: one past the last row, and one into a row, where
+        a validator gives the row's path (see `Problem`)."""
+        problems = [
+            Problem("channels[4]", "a channel too many", "a plan of 3 rows has 4"),
+            Problem("channels[3]", "wrong", "valid"),
+            Problem("rows[3]", "wrong", "valid"),
+            Problem("rows[2].sd", "wrong", "valid"),
+        ]
+        error = PlanError.invalid(ODD, problems)
+        self.assertEqual(
+            str(error),
+            "\n".join(
+                [
+                    f"{ODD.channels[4].source}: channels[4] (beyond the rows): a "
+                    "channel too many; a plan of 3 rows has 4",
+                    f'{ODD.channels[3].source}: channels[3] (below "| M1\\n '
+                    'M2\\r\\x00"): wrong; valid',
+                    "rows[3]: wrong; valid",
+                    "rows[2].sd: wrong; valid",
+                    "",
+                    "Plan:",
+                    ODD.describe(),
+                ]
+            ),
+        )
+
+    def test_plan_errors_are_rows_errors(self) -> None:
+        self.assertTrue(issubclass(PlanError, RowsError))
+        self.assertTrue(issubclass(RowsError, ValueError))
+        error = PlanError.invalid(OTA, [Problem("rows[1]", "wrong", "valid")])
+        copied = pickle.loads(pickle.dumps(error))
+        self.assertEqual(str(copied), str(error))
+        self.assertEqual(copied.problems, error.problems)
+        self.assertEqual(PlanError("edit").problems, ())
+
+
+if __name__ == "__main__":
+    unittest.main()

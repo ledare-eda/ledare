@@ -1,0 +1,152 @@
+// A plan of transistors in rows (ic/ledare/layout/rows): every decision
+// that their layout depends on beyond the rows library's rules. The rows
+// engine's generator makes one from a picture, a block's layout generator
+// may edit one or write its own, and a solver may; the library draws any
+// plan that validates, the same whoever made it. Layout generators work
+// with the Python types of plan.py, which convert to and from this message
+// without loss; this message is how a plan is stored.
+//
+// Rows, and the channels between them, are listed from the top down, as a
+// picture lists rows. Fingers per place, flips, the x of columns, track
+// indices and every shape are the library's, from the schematic and the
+// PDK's rules.
+//
+// Enums' zero values are invalid: a stored plan states every choice, so
+// that it draws the same if a default changes. A binary plan names each
+// field and enum value by its number alone, so a number never changes,
+// and a removed field's or value's number and name are reserved rather
+// than reused (plan_test pins the numbers in use and those reserved);
+// plan.py refuses a field or value that this file doesn't have, rather
+// than drop it.
+syntax = "proto3";
+
+package ledare;
+
+message RowsPlan {
+  // From the top down.
+  repeated Row rows = 1;
+  // Pairs of nets without an image whose columns and tracks the library
+  // places as each other's mirror images.
+  repeated Twins twins = 2;
+  // The pairs of nets that cross the axis, from the lowest crossing up.
+  repeated Crossing crossings = 3;
+  // The segments whose columns the library places, in the order it places
+  // them. Each places its own column and, if its mirror image or twin has
+  // one, that one at the mirrored x. The listed segment's terminals (for
+  // twins, the two's together) decide where the search for its x starts
+  // and, for a pair that isn't a split net's sides, which side of the axis
+  // it goes on; so which of a pair is listed is part of the plan, and
+  // listing the other may place the pair elsewhere.
+  repeated Segment columns = 4;
+  // One more than the rows, from the top down: channel k is above row k,
+  // and the last is below the bottom row. Crossings are in channel 0.
+  repeated Channel channels = 5;
+
+  message Row {
+    oneof kind {
+      // A row of taps on this net: substrate taps if it is the bulk of NMOS
+      // rows, well taps if it is the bulk of PMOS rows.
+      string tap = 1;
+      Transistors transistors = 2;
+    }
+  }
+
+  message Transistors {
+    // Schematic MOSFETs from left to right: the whole row, or the left half
+    // of a mirrored one. A device's fingers (fingers x multiplier) are split
+    // evenly between all its places in the plan.
+    repeated string left = 1;
+    // A mirrored row's right half, from left to right, as many as `left`;
+    // devices at mirrored places are mirror images, of one size, or one
+    // device on the axis. Empty if the row isn't mirrored.
+    repeated string right = 2;
+    Sd sd = 3;
+  }
+
+  enum Sd {
+    SD_UNSPECIFIED = 0;
+    // Sources and drains up, gates down.
+    SD_UP = 1;
+    // Sources and drains down, gates up.
+    SD_DOWN = 2;
+  }
+
+  // A net, or the part of one that the library routes on its own.
+  message Segment {
+    string net = 1;
+    Part part = 2;
+  }
+
+  enum Part {
+    PART_UNSPECIFIED = 0;
+    // A net that isn't split at the axis.
+    WHOLE = 1;
+    // The terminals of a split net left of the axis, with their tracks and
+    // column.
+    LEFT = 2;
+    RIGHT = 3;
+    // The track that joins the two sides of a split net whose image isn't
+    // split.
+    ACROSS = 4;
+  }
+
+  message Twins {
+    string first = 1;
+    string second = 2;
+  }
+
+  // Two split nets that are each other's image cross the axis in channel 0,
+  // above its other tracks.
+  message Crossing {
+    // The net that crosses the axis lower: on four tracks, the one that
+    // steps up from the lowest track just left of the axis.
+    string rising = 1;
+    // Its image.
+    string falling = 2;
+    Style style = 3;
+    Pins pins = 4;
+
+    enum Style {
+      STYLE_UNSPECIFIED = 0;
+      // Four tracks of the pair's own (see decisions.md): each net crosses
+      // the axis on a middle track, and the lowest and highest tracks are
+      // mirror images.
+      FOUR_TRACKS = 1;
+    }
+
+    enum Pins {
+      PINS_UNSPECIFIED = 0;
+      // If the nets are ports, one pin each, mirror images: the rising
+      // net's left column and the falling net's right one, over the cell's
+      // height. The other columns span what they join. The pins follow
+      // `rising`: a plan in which the other net rises has its pins on the
+      // other columns.
+      ONE = 1;
+    }
+  }
+
+  // A channel's tracks from the bottom up. The library puts each listed
+  // segment on the lowest index that is above every track of the bands
+  // below, above every track listed before it that it overlaps, and above
+  // every track listed before it whose straps from below meet its straps
+  // from above.
+  //
+  // A segment and its mirror image or twin must be listed in one band if
+  // their tracks don't overlap; listing them in one band is valid whether
+  // or not they do, which depends on the sizes. If they don't overlap,
+  // they share an index and count as listed where the first of them is:
+  // they go on the lowest index above what either must be above of the
+  // tracks listed before the first, and every track listed after the
+  // first, even one listed between the two, goes above both if it
+  // overlaps either or either's straps from below meet its straps from
+  // above.
+  message Channel {
+    repeated Band bands = 1;
+  }
+
+  // Tracks that may share indices with each other but not with other
+  // bands' tracks. Bands are numbered from 0, the lowest, in messages.
+  message Band {
+    repeated Segment tracks = 1;
+  }
+}

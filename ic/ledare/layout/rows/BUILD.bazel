@@ -1,7 +1,21 @@
+load("@protobuf//bazel:proto_library.bzl", "proto_library")
+load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 
 package(default_visibility = ["//visibility:public"])
+
+# A plan of the rows: every decision their layout depends on beyond the rows
+# library's rules, as it is stored (plan.py has its Python types).
+proto_library(
+    name = "plan_proto",
+    srcs = ["plan.proto"],
+)
+
+py_proto_library(
+    name = "plan_py_pb2",
+    deps = [":plan_proto"],
+)
 
 # The rows engine: the schematic's transistors drawn from a picture of rows
 # and routed by net, a module per stage (see __init__.py). It draws with the
@@ -18,6 +32,7 @@ py_library(
         "drawing.py",
         "mirroring.py",
         "picture.py",
+        "plan.py",
         "planning.py",
         "routing.py",
         "stacking.py",
@@ -25,8 +40,10 @@ py_library(
         "wiring.py",
     ],
     deps = [
+        ":plan_py_pb2",
         "//ic/ledare/circuit:circuit_py_pb2",
         "//ic/ledare/layout:cells",
+        "//tools/python:protobuf",
     ],
 )
 
@@ -49,6 +66,17 @@ py_library(
 )
 
 # Unit tests of each stage, without EDA tools.
+py_test(
+    name = "plan_test",
+    size = "small",
+    srcs = ["plan_test.py"],
+    deps = [
+        ":plan_py_pb2",
+        ":rows",
+        "//tools/python:protobuf",
+    ],
+)
+
 py_test(
     name = "picture_test",
     size = "small",

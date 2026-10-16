@@ -1,4 +1,4 @@
-"""The plan of the rows: the transistor rows' finger groups and the tap
+"""Planning the rows: the transistor rows' finger groups and the tap
 rows' kinds (`plan`), the nets of mirrored rows that have no image
 (`lost_nets`; see `mirroring`) and the twins among them (`twin_nets`), and
 the ways to turn the transistor rows (`orientations`).
@@ -35,7 +35,8 @@ from dataclasses import dataclass, field
 
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout import mos
-from ic.ledare.layout.rows.picture import Line, RowsError
+from ic.ledare.layout.rows.picture import Line
+from ic.ledare.layout.rows.plan import RowsError
 
 
 @dataclass
@@ -58,7 +59,7 @@ class TapRow:
     kind: str  # "ptap" or "ntap"
 
 
-# A row of the plan; `mos.Row` is a row as drawn.
+# A row as planned; `mos.Row` is a row as drawn.
 Row = MosRow | TapRow
 
 

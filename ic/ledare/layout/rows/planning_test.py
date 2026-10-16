@@ -1,4 +1,4 @@
-"""Tests the plan of the rows (`planning`): rows bottom up, finger groups
+"""Tests planning the rows (`planning`): rows bottom up, finger groups
 turned to share diffusion, fingers split between places, mirrored rows'
 images, taps' kinds and wells, the nets of mirrored rows without an image
 and the twins among them, and the ways to turn the rows."""

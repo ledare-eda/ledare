@@ -35,7 +35,7 @@ from dataclasses import dataclass, field
 from ic.ledare.layout.rows.crossing import Twist
 from ic.ledare.layout.rows.dimensions import Dimensions
 from ic.ledare.layout.rows.mirroring import Seg, label
-from ic.ledare.layout.rows.picture import RowsError
+from ic.ledare.layout.rows.plan import RowsError
 
 
 @dataclass
