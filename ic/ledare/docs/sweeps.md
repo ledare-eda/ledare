@@ -145,7 +145,15 @@ bazel test //ic/blocks/strongarm:all
 ```
 
 The tests check the variant again from scratch, and are what counts: a sweep
-is for exploring.
+is for exploring. One of them, `:strongarm_layout_golden`, pins the layout
+that the parameter files draw, and variants of its sizes, so it fails if the
+variant draws another layout. Then update the block's golden file and commit
+it with the parameters, so that the diff shows which layouts changed (see
+[Changing what layout code draws](layout.md#changing-what-layout-code-draws)):
+
+```sh
+bazel run //ic/blocks/strongarm:strongarm_layout_golden -- --update
+```
 
 ## Things to know
 

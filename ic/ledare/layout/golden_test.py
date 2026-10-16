@@ -1,0 +1,580 @@
+"""Tests golden.py: that the canonical form of what was drawn doesn't depend
+on the order in which it was drawn and that any change to it changes a
+hash, what a failing test says about each kind of change, and how a test
+runs, fails and writes its golden file."""
+
+from __future__ import annotations
+
+import contextlib
+import io
+import os
+import random
+import tempfile
+import unittest
+from collections.abc import Mapping, Sequence
+from pathlib import Path
+from unittest import mock
+
+from google.protobuf import text_format
+
+from ic.ledare.layout import cell_pb2, golden, golden_pb2
+from ic.ledare.layout.cell import Cell, Pin, Shape
+from ic.ledare.layout.geometry import Rect
+
+# A shape as (layer, rect, net), a pin as (net, layer, rect), and a
+# placement of the child cell as (instance, x, y).
+ShapeSpec = tuple[str, Rect, str]
+PinSpec = tuple[str, str, Rect]
+PlacementSpec = tuple[str, int, int]
+
+# What the top cell draws: shapes and pins that differ from the first in one
+# field each, each in another field, so that sorting has to look at every
+# field.
+SHAPES: list[ShapeSpec] = [
+    ("m1", Rect(0, 0, 100, 50), "a"),
+    ("m1", Rect(5, 0, 100, 50), "a"),
+    ("m1", Rect(0, 5, 100, 50), "a"),
+    ("m1", Rect(0, 0, 105, 50), "a"),
+    ("m1", Rect(0, 0, 100, 55), "a"),
+    ("m1", Rect(0, 0, 100, 50), "b"),
+    ("m2", Rect(0, 0, 100, 50), "a"),
+    ("nwell", Rect(-50, -50, 200, 200), ""),
+]
+PINS: list[PinSpec] = [
+    ("a", "m1", Rect(0, 0, 20, 50)),
+    ("a", "m1", Rect(5, 0, 20, 50)),
+    ("a", "m1", Rect(0, 5, 20, 50)),
+    ("a", "m1", Rect(0, 0, 25, 50)),
+    ("a", "m1", Rect(0, 0, 20, 55)),
+    ("a", "m2", Rect(0, 0, 20, 50)),
+    ("b", "m1", Rect(0, 0, 20, 50)),
+]
+PLACEMENTS: list[PlacementSpec] = [("X1", 0, 1000), ("X2", 500, 0), ("X3", 500, 1000)]
+DEVICES = {"M1": 2, "M2": 1, "R1": 4}
+
+
+def _rect(rect: cell_pb2.Rect) -> tuple[int, int, int, int]:
+    return (rect.x0, rect.y0, rect.x1, rect.y1)
+
+
+def _child() -> Cell:
+    child = Cell("child")
+    child.add("m1", Rect(0, 0, 100, 50), "a")
+    child.add("poly", Rect(40, -10, 60, 60), "g")
+    child.pin("a", "m1", Rect(0, 0, 20, 50))
+    child.freeze()
+    return child
+
+
+def _top(
+    shapes: Sequence[ShapeSpec] = SHAPES,
+    pins: Sequence[PinSpec] = PINS,
+    placements: Sequence[PlacementSpec] = PLACEMENTS,
+    child: Cell | None = None,
+) -> Cell:
+    """A top cell that draws `shapes`, `pins` and `placements` of `child`, in
+    that order."""
+    child = child or _child()
+    top = Cell("top")
+    for layer, rect, net in shapes:
+        top.add(layer, rect, net)
+    for name, x, y in placements:
+        top.place(name, child).move(x, y)
+    for net, layer, rect in pins:
+        top.pin(net, layer, rect)
+    top.freeze()
+    return top
+
+
+def _hashed(
+    cell: Cell, devices: Mapping[str, int] = DEVICES, description: str = "plan"
+) -> golden_pb2.Golden:
+    return golden.golden(
+        golden.drawn("x", golden.cell_drawing(cell, devices, description))
+    )
+
+
+def _shuffled(
+    seed: int,
+) -> tuple[list[ShapeSpec], list[PinSpec], list[PlacementSpec]]:
+    """SHAPES, PINS and PLACEMENTS, each in a random order."""
+    rng = random.Random(seed)
+    shapes, pins, placements = list(SHAPES), list(PINS), list(PLACEMENTS)
+    rng.shuffle(shapes)
+    rng.shuffle(pins)
+    rng.shuffle(placements)
+    return shapes, pins, placements
+
+
+class CanonicalFormTest(unittest.TestCase):
+    def test_the_order_of_drawing_doesnt_matter(self) -> None:
+        want = golden.cell_drawing(_top(), DEVICES, "plan")
+        for seed in range(10):
+            shapes, pins, placements = _shuffled(seed)
+            cell = _top(shapes, pins, placements)
+            devices = dict(reversed(DEVICES.items()))
+            with self.subTest(seed=seed):
+                self.assertEqual(golden.cell_drawing(cell, devices, "plan"), want)
+                self.assertEqual(_hashed(cell, devices), _hashed(_top()))
+        reversed_all = _top(SHAPES[::-1], PINS[::-1], PLACEMENTS[::-1])
+        self.assertEqual(_hashed(reversed_all), _hashed(_top()))
+
+    def test_the_canonical_form_is_sorted(self) -> None:
+        drawing = golden.cell_drawing(_top(), DEVICES, "plan")
+        self.assertEqual([c.name for c in drawing.cells], ["child", "top"])
+        top = drawing.cells[1].geometry
+        shapes = [(s.layer, s.net, *_rect(s.rect)) for s in top.shapes]
+        self.assertEqual(shapes, sorted(shapes))
+        self.assertEqual([p.name for p in top.placements], ["X1", "X2", "X3"])
+        pins = [(p.net, p.layer, *_rect(p.rect)) for p in top.pins]
+        self.assertEqual(pins, sorted(pins))
+        self.assertEqual([d.device for d in drawing.devices], ["M1", "M2", "R1"])
+
+    def test_rows_drawn_on_their_own_dont_depend_on_the_order(self) -> None:
+        def hashed(
+            shapes: Sequence[ShapeSpec], pins: Sequence[PinSpec]
+        ) -> golden_pb2.Golden:
+            drawing = golden.shapes_drawing(
+                [Shape(layer, rect, net) for layer, rect, net in shapes],
+                [Pin(net, layer, rect) for net, layer, rect in pins],
+                DEVICES,
+                Rect(-50, -50, 200, 200),
+                "plan",
+            )
+            self.assertEqual([c.name for c in drawing.cells], [""])
+            return golden.golden(golden.drawn("x", drawing))
+
+        want = hashed(SHAPES, PINS)
+        self.assertEqual((want.drawn.shapes, want.drawn.pins), (len(SHAPES), len(PINS)))
+        for seed in range(10):
+            shapes, pins, _ = _shuffled(seed)
+            self.assertEqual(hashed(shapes, pins), want)
+        moved = [(SHAPES[0][0], Rect(5, 0, 105, 50), SHAPES[0][2]), *SHAPES[1:]]
+        self.assertNotEqual(hashed(moved, PINS).drawn.sha256, want.drawn.sha256)
+        pin_moved = [(PINS[0][0], PINS[0][1], Rect(5, 0, 25, 50)), *PINS[1:]]
+        self.assertNotEqual(hashed(SHAPES, pin_moved).drawn.sha256, want.drawn.sha256)
+        other_net = [("c", PINS[0][1], PINS[0][2]), *PINS[1:]]
+        self.assertNotEqual(hashed(SHAPES, other_net).drawn.sha256, want.drawn.sha256)
+
+    def test_the_pins_of_a_cell_drawn_elsewhere_are_sorted(self) -> None:
+        def hashed(pins: Sequence[PinSpec]) -> golden_pb2.Golden:
+            child = Cell.from_gds(
+                "child", b"GDS", [Pin(net, layer, rect) for net, layer, rect in pins]
+            )
+            return _hashed(_top(child=child))
+
+        self.assertEqual(hashed(PINS[::-1]), hashed(PINS))
+        self.assertEqual(hashed(PINS).drawn.pins, 2 * len(PINS))
+        moved = [(PINS[0][0], PINS[0][1], Rect(5, 0, 25, 50)), *PINS[1:]]
+        self.assertNotEqual(hashed(moved).drawn.sha256, hashed(PINS).drawn.sha256)
+
+    def test_anything_drawn_otherwise_changes_the_drawings_hash(self) -> None:
+        base = _hashed(_top())
+        layer, rect, net = SHAPES[0]
+        shape_moved = [(layer, Rect(0, 5, 100, 55), net), *SHAPES[1:]]
+        other_net = [(layer, rect, "c"), *SHAPES[1:]]
+        pin_moved = [(PINS[0][0], PINS[0][1], Rect(5, 0, 25, 50)), *PINS[1:]]
+        placement_moved = [("X1", 0, 1005), *PLACEMENTS[1:]]
+        changed = {
+            "a shape one grid step up": _hashed(_top(shapes=shape_moved)),
+            "a shape on another net": _hashed(_top(shapes=other_net)),
+            "a pin one grid step right": _hashed(_top(pins=pin_moved)),
+            "an instance one grid step up": _hashed(_top(placements=placement_moved)),
+            "another count of fingers": _hashed(_top(), {**DEVICES, "M1": 4}),
+        }
+        for what, entry in changed.items():
+            with self.subTest(what):
+                self.assertNotEqual(entry.drawn.sha256, base.drawn.sha256)
+                self.assertEqual(
+                    entry.drawn.description_sha256, base.drawn.description_sha256
+                )
+
+    def test_the_description_is_hashed_apart(self) -> None:
+        base = _hashed(_top())
+        reworded = _hashed(_top(), description="the plan")
+        self.assertEqual(reworded.drawn.sha256, base.drawn.sha256)
+        self.assertNotEqual(
+            reworded.drawn.description_sha256, base.drawn.description_sha256
+        )
+        self.assertEqual(_hashed(_top(), description="").drawn.description_sha256, "")
+        self.assertEqual(
+            golden.differences([base], [reworded]),
+            ["x: only the description differs, not the drawing"],
+        )
+
+    def test_facts(self) -> None:
+        drawn = _hashed(_top()).drawn
+        # The child is counted once, though placed three times.
+        self.assertEqual(drawn.shapes, len(SHAPES) + 2)
+        self.assertEqual(drawn.pins, len(PINS) + 1)
+        self.assertEqual(drawn.cells, 2)
+        top = _top()
+        self.assertEqual(drawn.bbox.x1, top.bbox.x1 / 1000)
+        self.assertEqual(drawn.bbox.y1, top.bbox.y1 / 1000)
+
+    def test_an_entry_that_cant_be_drawn_keeps_its_error(self) -> None:
+        entry = golden.golden(golden.failed("x", ValueError("no room")))
+        self.assertEqual(entry.error, "ValueError: no room")
+        self.assertFalse(entry.HasField("drawn"))
+
+
+def _drawn(
+    name: str,
+    sha256: str = "aa",
+    shapes: int = 3,
+    x1: float = 1.0,
+    description: str = "dd",
+) -> golden_pb2.Golden:
+    return golden_pb2.Golden(
+        name=name,
+        drawn=golden_pb2.Drawn(
+            sha256=sha256,
+            shapes=shapes,
+            pins=1,
+            cells=1,
+            bbox=golden_pb2.BoxUm(x0=0, y0=0, x1=x1, y1=2),
+            description_sha256=description,
+        ),
+    )
+
+
+def _failed(name: str, error: str) -> golden_pb2.Golden:
+    return golden_pb2.Golden(name=name, error=error)
+
+
+class DifferencesTest(unittest.TestCase):
+    def test_the_same_entries_dont_differ(self) -> None:
+        entries = [_drawn("a"), _failed("b", "ValueError: no")]
+        self.assertEqual(golden.differences(entries, list(entries)), [])
+
+    def test_new_and_removed_entries(self) -> None:
+        self.assertEqual(
+            golden.differences(
+                [_drawn("a"), _drawn("b")], [_drawn("a"), _failed("c", "E: no")]
+            ),
+            ["c: new, fails: E: no", "b: no longer drawn"],
+        )
+        self.assertEqual(
+            golden.differences([], [_drawn("a")]),
+            ["a: new, 3 shapes, (0, 0) to (1, 2) um"],
+        )
+
+    def test_entries_in_another_order(self) -> None:
+        self.assertEqual(
+            golden.differences([_drawn("a"), _drawn("b")], [_drawn("b"), _drawn("a")]),
+            ["the entries are in another order"],
+        )
+
+    def test_only_new_and_changed_entries_are_counted(self) -> None:
+        old = [_drawn("a"), _drawn("b"), _drawn("c")]
+        self.assertEqual(golden.changed(old, [_drawn("a"), _drawn("b")]), 0)
+        self.assertEqual(golden.changed(old, old[::-1]), 0)
+        self.assertEqual(golden.changed(old, [_drawn("a", "bb"), _drawn("d")]), 2)
+
+    def test_the_tally_counts_entries_no_longer_drawn_apart(self) -> None:
+        old = [_drawn("a"), _drawn("b"), _drawn("c")]
+        self.assertEqual(golden.tally(old, old), "0 of 3 entries new or changed")
+        self.assertEqual(
+            golden.tally(old, [_drawn("a"), _drawn("b")]),
+            "0 of 2 entries new or changed, 1 no longer drawn",
+        )
+        self.assertEqual(
+            golden.tally(old, [_drawn("a", "bb"), _drawn("d")]),
+            "2 of 2 entries new or changed, 2 no longer drawn",
+        )
+
+    def test_names_repeated_in_the_golden_file(self) -> None:
+        self.assertEqual(
+            golden.differences([_drawn("a"), _drawn("a")], [_drawn("a")]),
+            ["a: more than once in the golden file"],
+        )
+
+    def test_changed_facts(self) -> None:
+        self.assertEqual(
+            golden.differences([_drawn("a")], [_drawn("a", "bb", shapes=4, x1=1.5)]),
+            ["a: shapes 3 -> 4; bbox (0, 0) to (1, 2) um -> (0, 0) to (1.5, 2) um"],
+        )
+
+    def test_a_drawing_that_differs_with_the_same_facts(self) -> None:
+        self.assertEqual(
+            golden.differences([_drawn("a")], [_drawn("a", "bb")]),
+            ["a: the drawing differs, its facts don't"],
+        )
+        self.assertEqual(
+            golden.differences([_drawn("a")], [_drawn("a", "bb", description="ee")]),
+            ["a: the drawing differs, its facts don't; the description differs too"],
+        )
+        self.assertEqual(
+            golden.differences([_drawn("a")], [_drawn("a", description="ee")]),
+            ["a: only the description differs, not the drawing"],
+        )
+
+    def test_drawn_and_failing(self) -> None:
+        self.assertEqual(
+            golden.differences([_drawn("a")], [_failed("a", "E: no\nmore")]),
+            [
+                "a: drawn before (3 shapes, (0, 0) to (1, 2) um), "
+                "now fails: E: no\\nmore"
+            ],
+        )
+        self.assertEqual(
+            golden.differences([_failed("a", "E: no")], [_drawn("a")]),
+            ["a: failed before (E: no), now drawn: 3 shapes, (0, 0) to (1, 2) um"],
+        )
+
+    def test_an_error_of_finish_shows_what_is_wrong(self) -> None:
+        # Layout.finish puts only the cell's name on the first line.
+        error = (
+            "LayoutError: ota_1:\n  x and y are shorted: m3 (0, 1)-(2, 3) "
+            "touches m3 (2, 1)-(4, 3)\n\nRows:\n" + "a plan\n" * 40
+        )
+        shown = (
+            "LayoutError: ota_1:\\n  x and y are shorted: m3 (0, 1)-(2, 3) "
+            "touches m3 (2, 1)-(4, 3)\\n\\nRows:\\n" + "a plan\\n" * 40
+        )[:157] + "..."
+        self.assertEqual(
+            golden.differences([_drawn("a")], [_failed("a", error)]),
+            [f"a: drawn before (3 shapes, (0, 0) to (1, 2) um), now fails: {shown}"],
+        )
+        self.assertEqual(
+            golden.differences([], [_failed("a", error)]), [f"a: new, fails: {shown}"]
+        )
+        (found,) = golden.differences([_failed("a", error)], [_drawn("a")])
+        self.assertIn(f"failed before ({shown})", found)
+        other = error.replace("x and y", "x and z")
+        (found,) = golden.differences([_failed("a", error)], [_failed("a", other)])
+        self.assertEqual(
+            found,
+            f"a: another error: {shown.replace('x and y', 'x and z')} (was: {shown})",
+        )
+
+    def test_another_error(self) -> None:
+        self.assertEqual(
+            golden.differences([_failed("a", "E: no")], [_failed("a", "E: yes")]),
+            ["a: another error: E: yes (was: E: no)"],
+        )
+
+    def test_another_error_past_what_is_shown(self) -> None:
+        start = "E: " + "x" * 200
+        (found,) = golden.differences(
+            [_failed("a", start + " of transistors")],
+            [_failed("a", start + " of the transistors")],
+        )
+        self.assertEqual(
+            found,
+            "a: another error, alike in its first 208 characters: "
+            f"...{'x' * 35} of the transistors (was: ...{'x' * 35} of transistors)",
+        )
+
+    def test_another_error_after_its_first_line(self) -> None:
+        (found,) = golden.differences(
+            [_failed("a", "E: no\nfirst\nsecond")],
+            [_failed("a", "E: no\nfirst\nthird")],
+        )
+        self.assertEqual(
+            found,
+            "a: another error: E: no\\nfirst\\nthird (was: E: no\\nfirst\\nsecond)",
+        )
+
+    def test_another_error_past_what_is_shown_after_line_breaks(self) -> None:
+        start = "E: no\n" + "x" * 200
+        (found,) = golden.differences(
+            [_failed("a", start + "\nsecond")], [_failed("a", start + "\nthird")]
+        )
+        self.assertEqual(
+            found,
+            "a: another error, alike in its first 207 characters: "
+            f"...{'x' * 39}\\nthird (was: ...{'x' * 39}\\nsecond)",
+        )
+
+    def test_long_first_lines_are_shortened(self) -> None:
+        old, new = "E: " + "x" * 300, "F: " + "x" * 300
+        (found,) = golden.differences([_failed("a", old)], [_failed("a", new)])
+        self.assertEqual(
+            found, f"a: another error: {new[:157]}... (was: {old[:157]}...)"
+        )
+
+
+SOURCE = "ic/blocks/x/x_layout_golden.textproto"
+TARGET = "//ic/blocks/x:x_layout_golden"
+
+
+def _entries(width: int = 100) -> list[golden.Entry]:
+    cell = _top(shapes=[("m1", Rect(0, 0, width, 50), "a")], pins=[], placements=[])
+    return [
+        golden.drawn("gf180mcuD", golden.cell_drawing(cell, {"M1": 1}, "plan")),
+        golden.failed("gf180mcuD M1 fingers+1", ValueError("odd")),
+        golden.drawn("sky130A", golden.cell_drawing(cell, {}, "")),
+    ]
+
+
+class RunTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.directory = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        environment = self.enterContext(mock.patch.dict(os.environ))
+        for variable in (
+            "BUILD_WORKSPACE_DIRECTORY",
+            "BUILD_WORKING_DIRECTORY",
+            "TEST_UNDECLARED_OUTPUTS_DIR",
+        ):
+            environment.pop(variable, None)
+
+    def _golden_file(self, entries: Sequence[golden.Entry]) -> str:
+        path = self.directory / "golden.textproto"
+        path.write_text(golden.text([golden.golden(e) for e in entries], TARGET))
+        return f"--golden={path}"
+
+    def _conflicted(self) -> str:
+        """A golden file with the conflict markers of a merge in it."""
+        path = self.directory / "conflicted.textproto"
+        ours = golden.text([golden.golden(e) for e in _entries()], TARGET)
+        theirs = golden.text([golden.golden(e) for e in _entries(105)], TARGET)
+        path.write_text(f"<<<<<<< ours\n{ours}=======\n{theirs}>>>>>>> theirs\n")
+        return f"--golden={path}"
+
+    def _run(self, entries: Sequence[golden.Entry], *argv: str) -> tuple[int, str]:
+        args = golden.parser().parse_args(
+            [f"--source={SOURCE}", f"--target={TARGET}", *argv]
+        )
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            status = golden.run(args, entries)
+        return status, out.getvalue()
+
+    def test_the_same_entries_pass(self) -> None:
+        status, out = self._run(_entries(), self._golden_file(_entries()))
+        self.assertEqual(status, 0)
+        self.assertEqual(out, f"3 entries, as in {SOURCE}\n")
+
+    def test_without_a_golden_file_it_fails_and_says_how_to_write_one(self) -> None:
+        status, out = self._run(_entries())
+        self.assertEqual(status, 1)
+        self.assertIn(f"{SOURCE} doesn't exist yet: create it with", out)
+        self.assertIn(f"bazel run {TARGET} -- --update", out)
+
+    def test_a_change_fails_names_the_entry_and_writes_the_new_file(self) -> None:
+        outputs = self.directory / "outputs"
+        outputs.mkdir()
+        os.environ["TEST_UNDECLARED_OUTPUTS_DIR"] = str(outputs)
+        status, out = self._run(_entries(105), self._golden_file(_entries()))
+        self.assertEqual(status, 1)
+        self.assertIn(
+            f"{SOURCE} differs from what was drawn (2 of 3 entries new or changed):",
+            out,
+        )
+        self.assertIn("  gf180mcuD: bbox", out)
+        self.assertIn("  sky130A: bbox", out)
+        self.assertIn(
+            "bazel-testlogs/ic/blocks/x/x_layout_golden/test.outputs/"
+            "x_layout_golden.textproto",
+            out,
+        )
+        written = golden.parse((outputs / "x_layout_golden.textproto").read_text())
+        self.assertEqual(written, [golden.golden(e) for e in _entries(105)])
+
+    def test_entries_no_longer_drawn_or_in_another_order_fail(self) -> None:
+        golden_file = self._golden_file(_entries())
+        status, out = self._run(_entries()[:2], golden_file)
+        self.assertEqual(status, 1)
+        self.assertIn(
+            f"{SOURCE} differs from what was drawn "
+            "(0 of 2 entries new or changed, 1 no longer drawn):\n"
+            "  sky130A: no longer drawn\n",
+            out,
+        )
+        status, out = self._run(_entries()[::-1], golden_file)
+        self.assertEqual(status, 1)
+        self.assertIn(
+            f"{SOURCE} differs from what was drawn (0 of 3 entries new or changed):\n"
+            "  the entries are in another order\n",
+            out,
+        )
+
+    def test_update_writes_the_golden_file_into_the_source_tree(self) -> None:
+        os.environ["BUILD_WORKSPACE_DIRECTORY"] = str(self.directory)
+        (self.directory / SOURCE).parent.mkdir(parents=True)
+        status, out = self._run(_entries(), "--update")
+        self.assertEqual((status, out), (0, f"Wrote {SOURCE}: 3 entries\n"))
+        content = (self.directory / SOURCE).read_text()
+        self.assertEqual(golden.parse(content), [golden.golden(e) for e in _entries()])
+        self.assertEqual(content.count("\nentries {"), 3)
+        self.assertIn(f"#   {TARGET}\n", content)
+        status, out = self._run(
+            _entries(105), self._golden_file(_entries()), "--update"
+        )
+        self.assertEqual(status, 0)
+        self.assertIn(f"Wrote {SOURCE}: 2 of 3 entries new or changed\n", out)
+
+    def test_update_writes_a_golden_file_it_cant_parse_anew(self) -> None:
+        os.environ["BUILD_WORKSPACE_DIRECTORY"] = str(self.directory)
+        (self.directory / SOURCE).parent.mkdir(parents=True)
+        status, out = self._run(_entries(), self._conflicted(), "--update")
+        self.assertEqual(status, 0)
+        self.assertIn(f"{SOURCE} can't be parsed: ", out)
+        self.assertIn(f"\nWrote {SOURCE} anew: 3 entries\n", out)
+        content = (self.directory / SOURCE).read_text()
+        self.assertEqual(golden.parse(content), [golden.golden(e) for e in _entries()])
+
+    def test_a_golden_file_it_cant_parse_fails_and_says_how_to_write_it(self) -> None:
+        outputs = self.directory / "outputs"
+        outputs.mkdir()
+        os.environ["TEST_UNDECLARED_OUTPUTS_DIR"] = str(outputs)
+        status, out = self._run(_entries(), self._conflicted())
+        self.assertEqual(status, 1)
+        self.assertIn(f"{SOURCE} can't be parsed: ", out)
+        self.assertIn("\nIf a merge left conflicts in it, write it anew with\n", out)
+        self.assertIn(f"bazel run {TARGET} -- --update", out)
+        written = golden.parse((outputs / "x_layout_golden.textproto").read_text())
+        self.assertEqual(written, [golden.golden(e) for e in _entries()])
+
+    def test_update_needs_bazel_run(self) -> None:
+        status, out = self._run(_entries(), "--update")
+        self.assertEqual(status, 2)
+        self.assertIn("bazel run", out)
+
+    def test_entries_must_have_unique_names(self) -> None:
+        entries = _entries()
+        with self.assertRaisesRegex(ValueError, "more than once: sky130A"):
+            self._run([*entries, entries[2]])
+
+    def test_dump_writes_each_drawn_entrys_drawing(self) -> None:
+        os.environ["BUILD_WORKING_DIRECTORY"] = str(self.directory)
+        status, out = self._run(_entries(), "--dump=drawings")
+        self.assertEqual(status, 1)
+        self.assertIn("Wrote the Drawings of 2 entries to", out)
+        files = sorted(p.name for p in (self.directory / "drawings").iterdir())
+        self.assertEqual(files, ["gf180mcuD.textproto", "sky130A.textproto"])
+        content = (self.directory / "drawings" / "gf180mcuD.textproto").read_text()
+        drawing = _entries()[0].drawing
+        assert drawing is not None
+        self.assertEqual(text_format.Parse(content, golden_pb2.Drawing()), drawing)
+
+    def test_a_dumped_drawing_has_a_line_per_shape(self) -> None:
+        drawing = golden.cell_drawing(_top(), DEVICES, "plan")
+        lines = [line.strip() for line in golden.dumped(drawing).splitlines()]
+        self.assertIn('layer: "m1" net: "a" rect { x0: 5 x1: 100 y1: 50 }', lines)
+        self.assertIn('net: "a" layer: "m1" rect { y0: 5 x1: 20 y1: 50 }', lines)
+        self.assertIn('name: "X2" cell: "child" x: 500', lines)
+        self.assertIn('device: "M1" count: 2', lines)
+        self.assertEqual(
+            text_format.Parse(golden.dumped(drawing), golden_pb2.Drawing()), drawing
+        )
+
+    def test_dump_wont_write_two_entries_to_one_file(self) -> None:
+        os.environ["BUILD_WORKING_DIRECTORY"] = str(self.directory)
+        drawing = golden.cell_drawing(_top(), {}, "")
+        entries = [golden.drawn("a b", drawing), golden.drawn("a_b", drawing)]
+        with self.assertRaisesRegex(ValueError, "'a b' and 'a_b' would both be"):
+            self._run(entries, "--dump=drawings")
+        self.assertFalse((self.directory / "drawings").exists())
+
+    def test_main_exits_with_the_status(self) -> None:
+        argv = [f"--source={SOURCE}", f"--target={TARGET}"]
+        with contextlib.redirect_stdout(io.StringIO()):
+            with self.assertRaises(SystemExit) as raised:
+                golden.main(_entries(), argv)
+        self.assertEqual(raised.exception.code, 1)
+
+
+if __name__ == "__main__":
+    unittest.main()

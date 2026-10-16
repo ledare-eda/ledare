@@ -91,6 +91,15 @@ def ledare_block(
       layout elsewhere. If the block is known to fail post-layout on the PDK,
       building it fails with the reason.
 
+    and once, for all PDKs:
+
+    * `name_layout_golden`: a test that what the layout generator draws, on
+      each PDK, from the parameters and from variants of their
+      `ledare.MosfetSize` fields, has the hashes in
+      `name_layout_golden.textproto`; `bazel run` it with
+      `-- --update` to write the file. See "Changing what layout code
+      draws" in ic/ledare/docs/layout.md.
+
     Args:
       name: Name of the block.
       srcs: The block's Python files: generator, bench and spec.
@@ -247,6 +256,33 @@ def _layout(name, library, package, layout, params, known_postlayout_failures, k
     # its spec post-layout.
     private = ["//visibility:private"]
     layout_module, _, layout_function = layout.partition(":")
+
+    # Golden hashes of what the layout generator draws, from the parameters
+    # and from variants of their sizes, on every PDK; see "Changing what
+    # layout code draws" in ic/ledare/docs/layout.md. The golden file may
+    # not exist yet: the test then says how to write it.
+    golden_file = name + "_layout_golden.textproto"
+    golden = native.glob([golden_file], allow_empty = True)
+    py_test(
+        name = name + "_layout_golden",
+        size = "small",
+        main_module = "ic.ledare.layout.block_golden",
+        args = [
+            "--layout=" + _module(package, layout_module) + ":" + layout_function,
+            "--source=" + package + "/" + golden_file,
+            "--target=//" + package + ":" + name + "_layout_golden",
+        ] + [
+            "--params=" + pdk + "=$(rlocationpath " + params_file + ")"
+            for pdk, params_file in params.items()
+        ] + ["--golden=$(rlocationpath " + file + ")" for file in golden],
+        data = list(params.values()) + golden,
+        deps = [
+            ":" + library,
+            "//ic/ledare/layout:block_golden",
+        ] + ["//ic/ledare/pdk:" + pdk + "_descriptor" for pdk in params],
+        tags = ["layout_golden"],
+    )
+
     generate = name + "_layout_generator"
     py_binary(
         name = generate,

@@ -205,3 +205,26 @@ py_test(
         "//ic/ledare/schematic",
     ],
 )
+
+# Golden hashes of what the engine draws: the pictures of "testing" and
+# random pictures, on every PDK (see golden_test.py). Update with
+# `bazel run //ic/ledare/layout:golden_update`.
+py_test(
+    name = "golden_test",
+    size = "small",
+    srcs = ["golden_test.py"],
+    args = [
+        "--golden=$(rlocationpath golden.textproto)",
+        "--source=ic/ledare/layout/rows/golden.textproto",
+        "--target=//ic/ledare/layout/rows:golden_test",
+    ],
+    data = ["golden.textproto"],
+    tags = ["layout_golden"],
+    deps = [
+        ":rows",
+        ":testing",
+        "//ic/ledare/circuit:circuit_py_pb2",
+        "//ic/ledare/layout:cells",
+        "//ic/ledare/layout:golden",
+    ],
+)

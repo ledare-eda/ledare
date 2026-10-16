@@ -355,6 +355,76 @@ bazel build //ic/blocks/strongarm:strongarm_sky130A_render
 See [writing_a_block.md](writing_a_block.md#looking-at-a-layout) for
 zooming in.
 
+## Changing what layout code draws
+
+Golden files pin every block's layout and the rows engine's pictures, so
+that a change meant to draw the same (a refactor of the rows engine, a
+port) shows that it does, and one meant to draw something else shows which
+layouts it changes:
+
+* `<block>_layout_golden.textproto` in each block's package, checked by
+  `:<block>_layout_golden`: the block's layout on every PDK of its
+  parameters, with the cells of the blocks it places, and variants of its
+  sizes, each `ledare.MosfetSize` field with one more finger, twice the
+  fingers (each half as wide), fingers 3/2 and 2/3 as wide, twice the
+  length or twice the multiplier (see `ic/ledare/layout/block_golden.py`);
+  a block without MosfetSize fields has no variants;
+* `ic/ledare/layout/rows/golden.textproto`, checked by
+  `//ic/ledare/layout/rows:golden_test`: on every PDK, the nine pictures of
+  `rows/testing.py`, with their ports and without, the eight that can't be
+  laid out, and 400 random pictures from fixed seeds (see
+  `rows/golden_test.py`).
+
+The tests' other pictures and layouts aren't pinned: the pictures that the
+rows engine's tests draw inline; the layouts of `rows_check_test.py`,
+`layout_test.py`, `hierarchy_test.py` and `check_test.py`, some with tap
+rows between rows of transistors, or NMOS below their substrate tap, which
+no pinned picture has; and the resistors, capacitors and via stacks of
+`passives_test.py`, `passives_check_test.py` and `primitives_test.py`. A
+change meant to draw the same compares what those draw before and after
+it, as well as running the golden tests (see "The rows engine's golden
+test" in [decisions.md](decisions.md)).
+
+An entry is the SHA-256 of a layout's canonical form (`Drawing` in
+`ic/ledare/layout/golden.proto`: every cell's shapes, pins and placements,
+sorted, what was drawn of each device and the bounding box), with its
+numbers of shapes, pins and cells and its bounding box beside it, and the
+SHA-256 of the rows' description (`describe()`); or, if it can't be drawn,
+the error, word for word. A block's cells are named after the hash of its
+schematic's circuit, and the names are part of what is drawn, so a change
+to a block's schematic changes its entries even if it draws the same
+shapes. The tests take seconds. One that fails names each entry that
+changed and how: which of those facts changed, or that the drawing or only
+the description differs, or how the error changed. It also writes the
+golden file that `--update` would write, with every error in full, to
+`bazel-testlogs/<package>/<test>/test.outputs/`.
+
+After a change to what is drawn, or to a block's parameters (such as
+adopting a sweep's variant), update every golden file and commit them with
+the change, so that its diff shows which layouts changed. A change that
+rewords the description and draws the same changes only the entries'
+`description_sha256`, so its diff shows that nothing drawn changed (but for
+an entry that `Layout.finish` fails, whose error ends with the
+description; none does yet):
+
+```sh
+bazel run //ic/ledare/layout:golden_update
+```
+
+(`bazel run //ic/blocks/ota:ota_layout_golden -- --update` updates one.)
+Either writes a golden file that a merge left conflicts in anew, from what
+the merged code draws. To see which shapes changed, write each entry's
+Drawing as a textproto without the change and with it, and diff them; a
+dump has a shape, pin or placement per line, so the diff shows each one
+that changed whole, with its layer and net:
+
+```sh
+bazel run //ic/ledare/layout/rows:golden_test -- --dump=scratch/before
+# ... with the change:
+bazel run //ic/ledare/layout/rows:golden_test -- --dump=scratch/after
+diff -r scratch/before scratch/after
+```
+
 ## Adding a PDK
 
 1. Fill in the PDK's descriptor (`ic/ledare/pdk/pdk.proto`) from its
@@ -372,4 +442,9 @@ zooming in.
 3. Run `//ic/ledare/layout/...`: on the new PDK, the tests draw rows of
    every kind, via stacks, resistors and capacitors and check them with its
    DRC decks and LVS, and check that DRC, LVS and extraction catch what they
-   should.
+   should. `//ic/ledare/layout/rows:golden_test` fails until step 4: it
+   draws the rows engine's pictures on the new PDK, which its golden file
+   doesn't have yet.
+4. Update the golden files (see
+   [Changing what layout code draws](#changing-what-layout-code-draws)),
+   which then pin the rows engine's pictures on the new PDK too.

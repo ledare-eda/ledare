@@ -1,0 +1,15 @@
+# proto-file: ic/ledare/layout/golden.proto
+# proto-message: ledare.GoldenFile
+#
+# Golden hashes of what layout code draws, an entry per line: the
+# SHA-256 of what a layout's canonical form draws, facts about it,
+# and the SHA-256 of its rows' description; or why it can't be
+# drawn. Written by
+#   //ic/blocks/current_mirror:current_mirror_layout_golden
+# After a change to what layout code draws, update every golden
+# file with
+#   bazel run //ic/ledare/layout:golden_update
+# See "Changing what layout code draws" in ic/ledare/docs/layout.md.
+
+entries { name: "gf180mcuD" drawn { sha256: "b51e502db695a0b0225ac66c17be93db564440d9f4257ebb66ab0b0b2249b825" shapes: 141 pins: 3 cells: 1 bbox { x0: -4.97 y0: -0.16 x1: 4.97 y1: 5.11 } description_sha256: "c8d8dd25115a0ab314c3804b95d19688ed9ec1dcf0b12538d6d731dfad2ad515" } }
+entries { name: "sky130A" drawn { sha256: "2229b6a49e110b6b8724fbb90e357d13e126aea8eae59a7e9bf61f8346edffa5" shapes: 255 pins: 3 cells: 1 bbox { x0: -4.09 y0: -0.125 x1: 4.09 y1: 4.355 } description_sha256: "41d5114be9b02d40e7de813293d86539ccb66040c46abbc3b586c4c95709143e" } }

@@ -1240,11 +1240,15 @@ on it, and `layout`, and the tests that use the engine itself, depend on
 it. Each module's tests are beside it, in `<module>_test`, with the
 fixtures they share (PDKs, schematics, pictures, and the stages up to
 routing run as `draw` runs them) in the test-only `testing`; `rows_test`
-tests `draw` end to end. It draws exactly what the module did: every
-block's layout, and every picture that the layout tests draw (`rows_test`,
-`rows_check_test`, `layout_test`, `hierarchy_test` and `check_test`),
-drawn on both PDKs before and after, gave the same shapes, pins,
-descriptions and errors, and the blocks the same GDS.
+tests `draw` end to end, and `golden_test` pins what it draws of
+`testing`'s pictures (see "The rows engine's golden test" below). When it
+was split out of the module, the package drew exactly what the module did:
+every block's layout, and every picture that the layout tests draw
+(`rows_test`, `rows_check_test`, `layout_test`, `hierarchy_test` and
+`check_test`), drawn on both PDKs before and after, gave the same shapes,
+pins, descriptions and errors, and the blocks the same GDS. Of those, the
+golden tests that came later pin the blocks' layouts and the pictures in
+`testing`, not the pictures that those tests draw inline.
 *Rejected:* one module (to change one stage meant reading the rest to find
 what it relied on); the package's modules in the layout package's `cells`
 library, as `rows.py` was (what the engine needs would be hidden among what
@@ -1263,6 +1267,189 @@ isn't would be mixed); the crossing's geometry with the mirror maps (it
 needs the routing's dimensions and the channel's tracks, which the maps
 don't); the tap checks in `planning` (it would need the PDK's rules and the
 drawn rows for them alone).
+
+**Golden hashes pin the blocks' layouts and the rows engine's pictures.**
+So that a change meant to draw the same, such as splitting the rows engine
+into a generator of plans and a library that draws them, or a port, can
+show that it does, golden tests draw their entries (every block's layout,
+with variants of its sizes, and pictures of rows: see the next two
+decisions for what they pin, and what they don't) and put each in a
+canonical form (`Drawing` in `golden.proto`: the cells, sorted by name,
+each with its shapes sorted by layer, net and rectangle, its placements by
+name and its pins, also those of a cell drawn elsewhere, by net, layer and
+rectangle; what was drawn of each device; the bounding box; and
+`describe()`). A textproto golden file beside the test has an entry per
+line: the SHA-256 of the Drawing without its description, the numbers of
+shapes, pins and cells, the bounding box in um and the SHA-256 of the
+description; or the error of an entry that can't be drawn. The
+description is hashed apart so that a change that rewords it, as the split
+may, changes only the description's hashes, and the others still show
+that nothing drawn changed; only an entry that `Layout.finish` fails would
+show another error, as `finish` puts the description below what is wrong,
+and none of the pinned errors is one of those. A cell's name is part of
+its Drawing, as it is of the GDS, and placements name the cells they
+place; a block's cells are named after the hash of their schematic's
+circuit (`ota_7694ef19bb9d`, as `Layout`'s errors name them too), so a
+change to a block's schematic, or to the circuit format, that draws the
+same shapes changes every entry of the block and of the blocks that place
+it, each as "the drawing differs, its facts don't", and its diff shows
+the schematic's change beside them. Nothing in a Drawing depends on the
+order in which it was drawn or on `PYTHONHASHSEED`, and nothing in it is a
+float; but the description prints columns' positions in um with Python's
+`%g`, which a port has to reproduce to match its hashes. What is hashed is
+the bytes that Python's protobuf writes for the Drawing with
+`deterministic=True`: each message's fields in the order of their numbers,
+a scalar that is 0 or empty left out and a message field written whenever
+it is set, even if empty. `golden.proto` says so where a port will read
+it, as protobuf doesn't promise those bytes across languages: a port
+writes them whatever its own protobuf library does. An error is pinned
+word for word, as its type's name and its message, with the numbers that
+some messages print with `%g` (such as how far the nearest tap row is): a
+port has to give the same errors, and a change that rewords one shows it
+as another error, both texts in the golden file's diff for its reviewer
+to read. A failing test names each entry that changed and how (which
+facts did, or that the drawing or only the description differs, or how
+the error changed, on one line with its line breaks as `\n`, from where
+the errors first differ if that is past the 160 characters shown), and
+writes the golden file it would write into its outputs, with every error
+in full; `--dump` writes each entry's Drawing with a shape, pin or
+placement per line, so that a diff of two runs shows each one that
+changed whole, with its layer and net. `layout:golden_test`,
+`block_golden_test` and `golden_update_test` test the machinery itself,
+so that a mistake in it doesn't first show when the golden files are
+needed.
+*Rejected:* hashing GDS bytes (they follow the order in which shapes were
+added, which a refactor may change without changing the layout, and say
+nothing of the fingers drawn or the plan); checking in GDS files (binary
+diffs that say nothing, of megabytes); the drawings themselves as golden
+files (hundreds of thousands of lines to review, where a hash with facts
+says which layouts changed and `--dump` how); hashing only the shapes (a
+change to the fingers drawn or to the plan's description would pass); one
+hash of the drawing and its description (rewording the plan would change
+the hash of every entry with rows, and the update would accept any shape
+that the same change moved); pinning only an error's type (a picture that
+fails for another reason, another net shorted or another rule broken,
+would pass); hashing an error's message apart, as the description is (the
+diff would show that an error changed, not what it says now; the
+description is hashed as every entry with rows has one, of many lines,
+where errors are few); showing only an error's first line
+(`Layout.finish` puts only the cell's name there); leaving cells' names out
+of the Drawing, so that a schematic's change that draws the same shapes
+changes no hash (the placements would have to name their cells otherwise,
+and the GDS, which has the names, would differ all the same); dumping a
+Drawing as `text_format` prints it, a field per line (a diff shows the
+number that changed, such as `y0: 3765`, without its shape's layer or
+net).
+
+**A block's golden test varies each `MosfetSize` one way at a time.** Each
+block with a layout has a golden test, `<block>_layout_golden`, made by
+`ledare_block` in its package, so that the StrongARM, whose library only
+its package and scratch code can use, has one too: its layout on every PDK
+of its parameters, with the cells of the blocks it places, and variants of
+its sizes. A variant changes one `MosfetSize` field (in nested messages and
+repeated fields too, not in maps) in one of six ways, each for what it
+makes the rows engine do: one more finger as wide as the others, and twice
+the multiplier, change how many fingers are drawn and, with their parity,
+which way finger groups are flipped to share diffusion; twice the fingers,
+each half as wide, does so at the same total width; twice the length
+changes the gates' pitch; all four move columns and change the channels'
+tracks; and fingers 3/2 and 2/3 as wide, rounded down to the 5 nm grid,
+change the rows' heights, 2/3 giving some of the StrongARM's fingers
+(`latch_n`'s and `reset`'s on GF180MCU, all but `input`'s on SKY130) and
+the preamplifier's inputs an odd number of grid steps, which no block's own
+sizes have. Of the blocks' 114 variants, 107 are drawn and 7 pin errors
+(fingers that can't be split between a device's places, and the
+preamplifier's wider inputs, past the latch-up distance from its tap); 23
+of the 107 flip finger groups otherwise than the blocks' own parameters, 26
+put the columns in another order, and 22 the channels' tracks. None turns
+the rows another way: which way they turn follows the picture, which the
+rows engine's own golden test varies. Blocks without `MosfetSize` fields
+have no variants: the inverter, the buffer and the current mirror are
+sized by `Length`s and numbers, and the CDAC, the RC lowpass and the
+voltage divider draw resistors and capacitors. What other sizes of their
+transistors would make the rows engine do, the other blocks' variants do;
+their resistors and capacitors are pinned only as their own parameters
+draw them.
+*Rejected:* varying `Length` and number fields too (a width, a spacing, a
+resistor's length and a ratio look alike to a test that doesn't know the
+block, so a change could mean nothing to it); combinations of changes
+(their number grows as a power of the changes', and each does what its
+parts do); more steps of a change, such as two or three more fingers (they
+do again what the first does, at an entry each); random sizes (an entry's
+name wouldn't say what was changed, so a failing one wouldn't say what the
+engine does otherwise); one golden test for all blocks (it would need every
+block's library, past the known-failure gate).
+
+**The rows engine's golden test pins `testing`'s pictures and random
+ones.** `rows:golden_test` pins, on each PDK, the nine pictures of
+`testing.py` (`INVERTER` to `STUCK`) with their ports and without; the 8
+that can't be laid out, from `rows_test`'s tests of errors, now
+`testing.faulty`; and 400 random pictures from fixed seeds: 300 of two to
+four rows, the first 100 of them those that `routing_test` checks, and 100
+of up to six rows between two tap rows. Of the 300, 43 (GF180MCU) and 40
+(SKY130) route only turned another way than the cheapest, and of the 100,
+23 and 18 do; about half have nets without an image, a quarter twins and
+half nets routed on each side of the axis apart. That is 852 entries, 21 of
+them errors. It doesn't pin the pictures that the stages' tests draw
+inline, such as `rows_test`'s cross-coupled latch or `routing_test`'s
+`THREE_LOST` below another row; nor what the layout package's tests draw
+with `Layout`: the 37 cases per PDK of `layout/rows_check_test.py`, among
+them the corner cases of nets without an image and of crossings, and the
+layouts of `layout_test`, `hierarchy_test` and `check_test`. Some of
+those have arrangements of rows that no pinned picture has: tap rows
+between rows of transistors (`check_test`'s `_TRANSISTORS`,
+`rows_check_test`'s `taps_between`) and NMOS below their substrate tap
+with a well above it (`layout_test`'s `other_inverter_layout`). Nor are
+the resistors, capacitors and via stacks that `passives_test`,
+`passives_check_test`, `primitives_test` and `hierarchy_test` draw outside
+the blocks pinned: resistors and capacitors are pinned only as the CDAC,
+the RC lowpass and the voltage divider draw them. All of these are guarded
+only by their own tests' assertions, and those of `rows_check_test` and
+`passives_check_test` by DRC and LVS too; a change meant to draw the same
+compares what they draw before and after, as the split of the rows engine
+into a package did. Pinning them needs the inline pictures moved into
+`testing`, and the layout package's cases (blocks laid out with `Layout`,
+beside the code that checks them) moved where a golden test can draw
+them; that is left to a change of its own (see "Deferred"). An entry is
+known by its name, not by what it is drawn from: a change to `testing`'s
+pictures, transistors or ports, or to the numbers that Python's `random`
+gives for a seed (another Python version may give others from all its
+methods but `random()`), changes entries just as a change to the engine
+would, so such a change is made and its golden file updated on its own,
+not with one to the engine.
+*Rejected:* the blocks' hashes only (their layouts have no nets without an
+image but the OTA's twins, none turned another way by its sizes, and none
+that can't be routed however it is turned); random pictures only (NMOS rows
+above a tap row or between two: no wells, nothing but rows); a hash of each
+entry's picture, transistors and ports beside its other hashes (it would
+tell a change of an entry's input from one of the engine, but such a
+change is code, which its diff shows, and a port can't make the random
+pictures without Python's `random`, so it gets its inputs from this test
+all the same).
+
+**One tool updates every golden file, finding the tests by their tag.**
+After a change meant to draw something else, `bazel run
+//ic/ledare/layout:golden_update` finds the tests under `//ic` tagged
+`layout_golden` with `bazel query`, builds them at once, and runs each with
+`bazel run <test> -- --update`, which writes its golden file into the
+source tree through `BUILD_WORKSPACE_DIRECTORY`; the change is committed
+with its golden files, so that its diff shows which layouts changed. A new
+block's test, which `ledare_block` makes and tags, is found without a list
+to edit. Running bazel inside `bazel run` works, as `bazel run` runs its
+binary once the command is done and Bazel's lock is free, and only `bazel
+run` gives a test the source tree to write into. Options after `--`, such
+as `--local_resources=cpu=4`, go to the inner `bazel build` and `bazel
+run`, and `$BAZEL` names the bazel to run, such as bazelisk. A golden file
+that can't be parsed, such as one that a merge of two changes to what is
+drawn left conflicts in, fails its test, which says so, and `--update`
+writes it anew, as the merged golden file is what the merged code draws.
+*Rejected:* a script outside Bazel (one more way of running things, which
+would query and run the tests through Bazel all the same); a list of the
+golden tests kept by hand (a new block's test would be missed until someone
+noticed); updating from `bazel test`, or from one test of every file (a
+test can't write into the source tree); a merge driver for golden files
+(each clone would have to set it up, and what it merged would still have
+to be checked against what the merged code draws).
 
 **A layout is a cell per module: flat, except for the blocks it
 instantiates.** A layout is one cell named after its schematic module,
@@ -1911,6 +2098,17 @@ the axis isn't symmetric); the resistance from the pin only
 * **Names for the StrongARM's internal nodes.** Its drawing doesn't label
   them, so they are `M1.d` and `M10.d`, which is what reports and probes
   call them.
+
+* **Pinning what the layout tests draw.** The golden tests don't draw the
+  pictures that the rows engine's stages' tests draw inline, nor the
+  layouts of the layout package's tests: the cases of
+  `layout/rows_check_test.py`, and what `layout_test`, `hierarchy_test`,
+  `check_test`, `passives_test`, `passives_check_test` and
+  `primitives_test` draw, among them tap rows between rows of transistors
+  and NMOS below their substrate tap, which no pinned picture has. Moving
+  them into `testing`, or where a golden test can draw them, would pin them
+  too, so that a change meant to draw the same needn't compare them by
+  hand (see "The rows engine's golden test").
 
 * **More for blocks of blocks.** Running an inner block's spec at the sizes a
   parent gives it (its limits often assume its own load, so a parent would
