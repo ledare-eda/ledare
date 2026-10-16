@@ -163,20 +163,32 @@ Limits, for now:
   channel where only one has terminals, the other has a track there from its
   column. Where twins' tracks in a channel would overlap (each has a
   terminal on the other's side), they are at different heights, each across
-  both sides as far as either reaches, and next to the row their straps come
-  from if they all come from one. The columns of other such nets (a net that
-  would mirror to two others, and those two) go where their terminals are,
-  but their tracks too reach across both sides, and keep beyond the tracks
-  of nets with images if their straps there all come from one row. Their
-  straps, though, end at different heights where their images' don't, so
-  the nets with images beside such tracks may differ by up to about the
-  symmetry test's tolerance. And nothing mirrors such a net's column: it
-  can stand beside one net of a mirrored pair's columns and not the other's,
-  which can break the pair's symmetry many times over (with a mirrored pair
-  at the ends of `no_twins`' row, `x`'s column beside `m`'s and not `o`'s
-  made their capacitances to `x` differ by 25 times the tolerance on
-  GF180MCU). Keep such nets' columns away from the columns of nets with
-  images, and check the layout's symmetry.
+  both sides as far as either reaches, and if their straps there all come
+  from one row, next to it. The columns of other such nets (a net that would
+  mirror to two others, and those two) go where their terminals are, but
+  their tracks too reach across both sides, and if their straps there all
+  come from one row, keep beyond the tracks of nets with images, away from
+  it. Such tracks' straps, though, end at different heights where their
+  images' don't, so the nets with images beside them may differ by up to
+  about the symmetry test's tolerance. And the straps come first: where a
+  strap from below meets another net's from above, the one from below has
+  the lower track; of the tracks kept low (overlapping twins' whose straps
+  come from below, other such nets' whose straps come from above), the
+  others, and the tracks kept high, a track is below one of a group before
+  its own only where the straps put it, directly or through other tracks,
+  below a track of that group or of one before it. Nothing mirrors such a
+  net's column: it can stand beside one net of a mirrored pair's columns
+  and not the other's, which can break the pair's symmetry many times over
+  (with a mirrored pair at the ends of `no_twins`' row, `x`'s column beside
+  `m`'s and not `o`'s made their capacitances to `x` differ by 25 times the
+  tolerance on GF180MCU). Keeping columns a few pitches apart barely helps:
+  a port's column runs the whole height, as its pin, and its field reaches
+  far (see `decisions.md`). Make nets with images whose columns would pass
+  such nets' columns or tracks internal where they can be, so that their
+  columns stay in their rows (in `rows_check_test`'s `above_no_twins`,
+  making `c` and `e` internal took the worst difference from 0.38 and 0.47
+  of the tolerance to 0.12 and 0.06, on SKY130 and GF180MCU), and check the
+  layout's symmetry.
 * `rows` draws one picture per cell, centred on x = 0.
 * A channel whose straps from above and below must cross each other's tracks
   both ways round, however the rows are turned, is an error; reorder the

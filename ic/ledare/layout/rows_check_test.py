@@ -276,6 +276,37 @@ def _no_twins(t: _Kind) -> _Rows:
     return _Rows(_block(f"no_twins_{t.name}", devices, matched=matched), picture)
 
 
+def _gap(t: _Kind) -> _Rows:
+    """A mirrored row whose left half is, from the axis outwards, M1, M3's
+    four multipliers and M5, and whose right half their images: M1's and
+    M5's drains are x where M2's and M6's are z and y, so that none of the
+    three has a twin, and x's terminals are at both ends of p's track where
+    z's and y's are at the two ends of q's. The lost nets' tracks are their
+    own mirror images, beyond p's and q's, so that those have the same
+    beside them on both sides, and the halves' parasitics don't differ
+    (0.000 of the tolerance). With the tracks beyond them but only as far
+    as their terminals reach, x's covered p's and nothing covered q's, and
+    their capacitances to the bulk differed by 3.5 and 4.3 times the
+    tolerance on SKY130 and GF180MCU with NMOS, and to the substrate and
+    the n-well by 3.7 and 4.5 with PMOS; where their terminals were, by up
+    to 2.0 and 2.0, and 1.9 and 1.8. M1's gate is p and M2's q, so that
+    the circuit isn't symmetric, and the pairs are matched ones."""
+    b = t.bulk
+    devices = {
+        "M1": (t(1000), "x", "p", b, b),
+        "M2": (t(1000), "z", "q", b, b),
+        "M3": (t(1000, multiplier=4), "p", "g", b, b),
+        "M4": (t(1000, multiplier=4), "q", "g", b, b),
+        "M5": (t(1000), "x", "g", b, b),
+        "M6": (t(1000), "y", "g", b, b),
+    }
+    picture = f"tap {b}\nM5 M3 M3 M3 M3 M1 | M2 M4 M4 M4 M4 M6\ntap {b}"
+    matched = (("M1", "M2"), ("M3", "M4"), ("M5", "M6"))
+    internal = ("p", "q", "x", "y", "z")
+    block = _block(f"gap_{t.name}", devices, internal=internal, matched=matched)
+    return _Rows(block, picture)
+
+
 def _mixed(t: _Kind) -> _Rows:
     """Neighbouring groups on a net of different widths (which can't share
     diffusion), and of different lengths (which do)."""
@@ -484,8 +515,8 @@ def _crossed_gates(n: _Kind, p: _Kind) -> _Rows:
     so that each twin has a terminal on the other's side, and their tracks
     in that channel overlap. Each twin's track there is then its own mirror
     image, next to the row its straps come from: where their terminals
-    were, inn's and inp's capacitances to vss differed by 1.42 times the
-    tolerance on SKY130 (0.53 on GF180MCU)."""
+    were, inn's and inp's capacitances to vss differed by 1.41 times the
+    tolerance on SKY130 (0.54 on GF180MCU)."""
     pair = n(2000, 2 * n.length, fingers=4)
     load = p(2000, 2 * p.length)
     crossed = n(2000, 2 * n.length, fingers=2)
@@ -509,10 +540,11 @@ def _above_no_twins(n: _Kind, p: _Kind) -> _Rows:
     tap: u, y and z have no twin, and x's column over the whole height,
     the image of the output's pin, moves the columns beside it outwards.
     The lost nets' tracks are their own mirror images, beyond those of
-    nets with images: where their terminals were, one ran beside a's track
-    and not b's, and a's and b's capacitances to vss differed by 1.04
-    times the tolerance on GF180MCU, and p's and q's by 2.75 times on
-    SKY130."""
+    nets with images, but for u's and y's below the tail's, t's, whose
+    straps from above meet theirs: where their terminals were, one ran
+    beside a's track and not b's, and a's and b's capacitances to vss
+    differed by 1.04 times the tolerance on GF180MCU, and p's and q's by
+    2.75 times on SKY130."""
     pair = n(2000, 2 * n.length, fingers=4)
     load = p(2000, 2 * p.length)
     devices = {
@@ -667,6 +699,7 @@ _ONE: dict[str, Callable[[_Kind], _Rows]] = {
     "symmetric": _symmetric,
     "unalike": _unalike,
     "no_twins": _no_twins,
+    "gap": _gap,
     "mixed": _mixed,
 }
 _BOTH: dict[str, Callable[[_Kind, _Kind], _Rows]] = {
@@ -865,6 +898,8 @@ class RowsCheckTest(unittest.TestCase):
             "crossed_gates",
             "no_twins_n",
             "no_twins_p",
+            "gap_n",
+            "gap_p",
             "above_no_twins",
         )
 

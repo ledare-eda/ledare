@@ -14,12 +14,16 @@ the row above fall to theirs, so where a strap from below and one of
 another segment from above would meet, the track of the one from below
 must be the lower. Mirror images' tracks share an index, so that they are
 mirror images too, unless they would overlap each other: then each is
-ordered as any other track is. Where the straps allow, a track of a lower
-tier is below those of a higher one: `routing` puts the tracks of nets
-without an image that aren't mirror images of others' below or above the
-rest, which are of the middle tier. If no order works, the error names the
-tracks whose straps cross each other's (those that would each have to be
-above itself), not those that only have to be above them.
+ordered as any other track is. Tracks have tiers too: `routing` puts the
+track of a net without an image that isn't a mirror image of another's in
+tier 0 or 2 if its straps in the channel (with its twin's, for twins whose
+tracks overlap) all come from one row (see `routing._tiers`), to keep it
+below or above the rest, which are of tier 1. The straps come first: a
+track is below one of a lower tier only if the straps put it below a track
+of that tier or lower, directly or through others, and tracks of different
+tiers never share an index (see `assign_tracks`). If no order works, the
+error names the tracks whose straps cross each other's (those that would
+each have to be above itself), not those that only have to be above them.
 """
 
 from __future__ import annotations
@@ -66,10 +70,17 @@ def assign_tracks(
     """Puts each track of a channel on a track index, bottom up, so that
     the straps from the row below end below those of other nets from the
     row above where they would meet, mirror images share a track, and
-    tracks on one index don't overlap. Of the tracks that can go on the
-    next index, those of the lowest tier go first: so where the straps
-    allow, tracks of tier 0 are below those of the middle tier, 1, which
-    segments not in `tiers` are of, and tracks of tier 2 above them."""
+    tracks on one index don't overlap. Each index takes, from the left as
+    they fit, those of the tracks whose straps let them go on it that are
+    of the lowest rank: the lowest of the tiers (`tiers`; segments not in
+    it are of the middle one, 1) of the track and of those that the straps
+    put above it, directly or through others, and then the track's own
+    tier. So the tracks on one index are of one tier, and a track is below
+    one of a lower tier only if the straps put it below a track of that
+    tier or lower: a track of tier 2 that they don't put below one of a
+    lower tier is above every track of tiers 0 and 1, and a track of tier
+    0 is below every track of a higher tier that they don't put below one
+    of tier 0."""
     spacing = routing.track_space
 
     def overlap(a: tuple[int, int], b: tuple[int, int]) -> bool:
@@ -106,14 +117,32 @@ def assign_tracks(
                 abs(x - y) < routing.clearance for x in xs for y in ys
             ):
                 must_be_below[unit_of[b]].add(unit_of[a])
+    # Each unit's rank: the lowest tier of it and of the units that must be
+    # above it, through any others, and then its own tier. So a unit that a
+    # track of a lower tier must be above goes as early as that tier's
+    # tracks do, but after those of them that are ready.
+    above: dict[tuple[Seg, ...], set[tuple[Seg, ...]]] = defaultdict(set)
+    for unit, below in must_be_below.items():
+        for other in below:
+            above[other].add(unit)
+
+    def rank(unit: tuple[Seg, ...]) -> tuple[int, int]:
+        seen, stack = {unit}, [unit]
+        while stack:
+            for other in above[stack.pop()] - seen:
+                seen.add(other)
+                stack.append(other)
+        return min(tier(u) for u in seen), tier(unit)
+
+    ranks = {unit: rank(unit) for unit in units}
     assigned: dict[tuple[Seg, ...], int] = {}
     index = 0
     remaining = list(units)
     while remaining:
         ready = [u for u in remaining if all(p in assigned for p in must_be_below[u])]
         if ready:
-            lowest = min(tier(u) for u in ready)
-            ready = [u for u in ready if tier(u) == lowest]
+            lowest = min(ranks[u] for u in ready)
+            ready = [u for u in ready if ranks[u] == lowest]
         if not ready:
             names = ", ".join(
                 "/".join(label(seg) for seg in u)

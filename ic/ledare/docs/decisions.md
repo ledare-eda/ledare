@@ -911,7 +911,9 @@ group for their own images, with columns either side of the axis (in
 z's, the nets with images differed by up to 1.24 times the tolerance on
 GF180MCU and 0.92 on SKY130, against 0.60 and 0.70 with columns where their
 terminals are: each of the three nets then has a track across the axis, and
-mirrored drains' straps reach different ones); mirroring twins' columns but
+mirrored drains' straps reach different ones; the next entry gives lost
+nets' tracks across the axis too, but keeps them beyond the others' tracks,
+and `no_twins_n` differs by 0.05 and 0.08); mirroring twins' columns but
 not their tracks (the OTA passes, within 0.018 and 0.036 of the tolerance,
 and its output has 0.23 and 0.33 fF less, but the telescopic OTA fails on
 SKY130, and in an OTA with a second stage below it, whose gate only the
@@ -925,51 +927,98 @@ happen to be, and whether a column of a net with an image passes over the
 difference depends on the picture).
 
 **Lost nets' tracks that can't be mirror images of others' are their own,
-and keep to one side of the others.** Twins' tracks in a channel can't
-share an index where they would overlap, as when each has a terminal on
-the other's side, and a lost net without a twin has no track to share one
-with. Where their terminals put them, such a track ran beside one of a
-mirrored pair's tracks and not the other's. In `rows_check_test`'s
-`crossed_gates`, an OTA whose `x` and `out` also drive the gates of a
-mirrored pair between the input pair and the tail, crossed, `out`'s track
-ran above `inn`'s and not `inp`'s, and `x`'s below `inp`'s and not
-`inn`'s: their capacitances to vss differed by 1.42 times the tolerance on
-SKY130 (0.53 on GF180MCU). In `above_no_twins`, an OTA above `no_twins`'
-row, `x`'s column over the whole height moves the columns beside it
-outwards, and a lost net's track ended beside `a`'s and nowhere near
-`b`'s: 1.04 times the tolerance on GF180MCU, and `p`'s and `q`'s 2.75
-times on SKY130.
+and keep to one side of the others where the straps let them.** Twins'
+tracks in a channel can't share an index where they would overlap, as when
+each has a terminal on the other's side, and a lost net without a twin has
+no track to share one with. Where their terminals put them, such a track
+ran beside one of a mirrored pair's tracks and not the other's. In
+`rows_check_test`'s `crossed_gates`, an OTA whose `x` and `out` also drive
+the gates of a mirrored pair between the input pair and the tail, crossed,
+`out`'s track ran above `inn`'s and not `inp`'s, and `x`'s below `inp`'s
+and not `inn`'s: their capacitances to vss differed by 1.41 times the
+tolerance on SKY130 (0.54 on GF180MCU, which passes). In `above_no_twins`,
+an OTA above `no_twins`' row, `x`'s column over the whole height moves the
+columns beside it outwards, and a lost net's track ended beside `a`'s and
+nowhere near `b`'s: 1.04 times the tolerance on GF180MCU, and `p`'s and
+`q`'s 2.75 times on SKY130.
 
 So each such track reaches across its reach and its mirror image
 (overlapping twins', across both's), and is its own image. Its straps
-still end at different heights where their images' don't, so where the
-straps allow, it keeps to one side of the tracks of nets with images
-(`channels`' tiers): overlapping twins' next to the row both's straps come
-from, so that the step between their straps' ends is clear of the others'
-tracks; a lost net's without a twin beyond the others, as far as it can
-from the row its straps come from, so that its straps pass every other
-track and run beside the straps of that row's nets with images their whole
-length, alike on both sides.
+still end at different heights where their images' don't, so where its
+straps in the channel (both twins' together, for overlapping twins) all
+come from one row, it gets a tier (`channels`)
+that keeps it to one side of the tracks of nets with images: overlapping
+twins' next to that row, so that the step between their straps' ends is
+clear of the others' tracks; a lost net's without a twin beyond the
+others, away from that row, so that its straps pass the others' tracks and
+run beside the straps of that row's nets with images their whole length,
+alike on both sides. Where a lost net's track without a twin gets a tier,
+the tracks and straps of nets with images then have the same beside them
+on both sides by construction, wherever its terminals are, and the sides
+differ only in where its straps end. That is what buys the margin over
+the tiers alone (see *Rejected*).
 
-`crossed_gates` now differs by 0.08 (SKY130) and 0.20 (GF180MCU) of the
-tolerance, `no_twins` by 0.08 and 0.05 (0.70 and 0.60 before), and
-`above_no_twins` by 0.37 and 0.47, in `c`'s and `e`'s capacitances to `t`:
+The straps come first, and the tiers order only what they leave free. Each
+index takes, of the tracks whose straps let them go on it, those of the
+lowest rank: the lowest tier of the track and of the tracks that the
+straps put above it, directly or through others, then its own tier. So the
+tracks on one index are of one tier, and a track is below one of a lower
+tier only where the straps put it below a track of that tier or lower. In
+`above_no_twins`, between the tail and the row below it, `t`'s straps from
+above meet `u`'s and `y`'s from below, so those lost nets' tracks are
+below `t`'s; `z`'s straps meet none from above, and its track is above
+`t`'s. In 162 pictures, which make 147 distinct layouts on each PDK
+(`rows_check_test`'s 35, 71 like those below, and 56 written in review to
+break the change), no track is below
+one of a lower tier unless the straps put it below that very one, and no
+channel has more tracks than with the first version's order (see
+*Rejected*). Tracks of different tiers don't share an index even where
+they don't overlap, so that a tier's tracks stay beyond the others'. That
+costs tracks: letting the other tracks that the straps let go on an index
+fill it after the lowest rank's would save 5 tracks in 5 of the 147
+layouts on SKY130, and 23 in 22 on GF180MCU, among them `crossed_gates`'
+extra one and one each in `gap_n` and `gap_p`. But a track is then below
+one of a lower tier that the straps don't put there in 3 and 24 of them,
+and the margins shrink. On GF180MCU, `crossed_gates` differs by 0.54 of
+the tolerance, as it did before, rather than 0.20, other crossed pairs by
+0.42 to 0.63 rather than about 0.08 to 0.26, and `above_no_twins` and
+other OTAs above a row of lost nets by up to 0.87 rather than 0.47; an OTA
+below a row of PMOS lost nets fails, by 1.15 times rather than 0.24 (0.77
+rather than 0.11 with its nets internal). On SKY130, two crossed OTAs
+differ by 0.34 rather than 0.16, and the worst of the 6 layouts that
+change by 0.35 rather than 0.27. `gap_n` and `gap_p` stay within 0.001.
+
+In units of the tolerance, SKY130's figure first and GF180MCU's second,
+here and below: `crossed_gates` now differs by 0.08 and 0.20; `no_twins_n`
+by 0.08 and 0.05 (0.70 and 0.60 before); `no_twins_p` by 0.50 and 0.52, as
+before, in a capacitance to the substrate or the n-well (between nets
+alone, by 0.43 and 0.40, against 0.32 and 0.32 before);
+`above_no_twins` by 0.38 and 0.47, in `c`'s and `e`'s capacitances to `t`:
 their columns, over the whole height, pass the OTA's twins' tracks where
 those leave the space of "m2" at the axis (with `c` and `e` internal, so
-that their columns stay in their row, 0.04 and 0.06, against 4.10 and
-3.28 before). Of 61 pictures of these kinds on both PDKs (crossed pairs of
-several sizes and places, OTAs above and below rows of lost nets of either
-polarity, their nets ports or not), 14 of the 122 failed, up to 2.75 times
-the tolerance, and none of them do now; the worst, at 0.97, is unchanged (a
-crossed pair beside another mirrored pair, whose straps run beside the
-twins', which end a track apart), and only one is worse by more than 0.02
-(0.06 to 0.08). No block's layout changes: the OTA's twins don't overlap,
-and it has no other lost nets. In `rows_check_test`, `no_twins` changes,
-and `unalike` on GF180MCU, where its twins overlap.
+that their columns stay in their row, 0.12 and 0.06, against 4.10 and 3.28
+before); and `gap_n` and `gap_p`, a mirrored row in which a lost net drains
+the devices either side of `p`'s on one side, and two others those either
+side of `q`'s on the other, by 0.000 (2.01 and 1.98, and 1.89 and 1.75,
+before). Of 61 pictures of these kinds (crossed pairs of several sizes and
+places, OTAs above and below rows of lost nets of either polarity, their
+nets ports or not), 14 of the 122 layouts on both PDKs failed, up to 2.75
+times the tolerance, and none of them do now; the worst of them, 0.97
+(0.97 before too), is a crossed pair beside another mirrored pair, whose
+straps run beside the twins', which end a track apart, and of those 122
+only two are worse by more than 0.02, each from 0.06 to 0.08. That holds
+for those pictures. Of the 56 written in review, none that passed fails
+now, but some that failed already fail by more: `no_twins`' row below a
+mirrored PMOS pair of three fingers, from 6.6 to 11.0 times on GF180MCU
+(now in the pair's gates' capacitances to `y`), and a lost row above a
+centred row whose gate is a lost net, from 12.7 to 15.1 times on SKY130. No
+block's layout changes: the OTA's twins don't overlap, and it has no other
+lost nets. In `rows_check_test`, `no_twins` changes, and `unalike` on
+GF180MCU, where its twins overlap.
 
-That isn't every picture. Lost nets' columns without a twin still go
-where their terminals are, and nothing keeps them from standing beside one
-net of a mirrored pair's columns and not the other's: with a mirrored pair
+That isn't every picture. Lost nets' columns without a twin still go where
+their terminals are, and nothing keeps them from standing beside one net
+of a mirrored pair's columns and not the other's: with a mirrored pair
 `N7 | N8` at the ends of `no_twins`' row, `x`'s column ran beside `m`'s
 and not `o`'s, which made their capacitances to `x` differ by 24.8 times
 the tolerance on GF180MCU (29.3 before). A lost net's track whose straps
@@ -978,34 +1027,66 @@ others. And `no_twins`' row on top of a latch, its lost nets' tracks in
 the channel where the latch's nets cross, differs by 1.08 times on SKY130
 (6.99 before). `layout.md` lists this as a limit.
 
-The cost is the tracks across the axis: `no_twins` is 32 % (GF180MCU) and
-31 % (SKY130) taller, and 3 to 5 % and 7 % wider, since a lost net's
-track reaches as far as its column's mirror image, beyond the rows where
-the column is outside them; its `x`, `y` and `z` have about twice the
-capacitance (1.0 to 2.4 fF more), and its nets with images 0.10 to 0.22 fF
-more; `above_no_twins` is 3 % and 9 % taller, and its lost nets have 8 to
-52 % and 47 to 64 % more; `crossed_gates` is as large, and its `x` and
-`out` are within 0.33 fF (6 %) of what they had.
+The cost is the tracks across the axis, and the tiers' order: `no_twins`
+is 31 % and 32 % taller (`no_twins_p` 30 % on SKY130), and 7 % and 3 to
+5 % wider, since a lost net's track reaches as far as its column's mirror
+image, beyond the rows where the column is outside them; its `x`, `y` and
+`z` have 80 to 108 % and 95 to 112 % more capacitance (1.1 to 2.4 fF and
+0.97 to 2.0 fF), and its nets with images 0.15 to 0.22 fF and 0.09 to
+0.19 fF more; `above_no_twins` is 9 % and 3 % taller, and its lost nets
+have 54 to 58 % and 5 to 62 % more; `crossed_gates` is as large on SKY130,
+but on GF180MCU one track, 0.61 µm (3.5 %), taller: the overlapping twins'
+tier puts `inp`'s and `inn`'s tracks above theirs in the channel between
+the input pair and the crossed pair, on a third index, where before they
+shared `out`'s; its `x` and `out` are within 0.33 fF (6 %) of what they
+had.
 
 *Rejected:* tracks across their reach and its image, but on the indices
 where they come (overlapping twins' pass but for the step at their straps'
-ends, up to 0.61 of the tolerance on GF180MCU beside the inputs' tracks;
-`no_twins` fails, 1.20 and 0.85 times, where mirrored drains' straps run
-beside lost nets' straps that end at different heights); tracks beyond
-the others, but only as far as their terminals reach (every picture
-passes, the worst at 0.89, where a lost track covered more of `p`'s than
-of `q`'s; `no_twins` 11 % taller rather than 32 %, and its lost nets 6 to
-11 % more capacitance rather than about twice); lost nets' tracks without
-a twin next to the row of their straps, as twins' are (up to 1.29 times,
-on GF180MCU); overlapping twins' tracks beyond the others, as lost nets'
-without a twin are (`crossed_gates` differs by 0.40 and 0.53 of the
-tolerance on SKY130 and GF180MCU, rather than 0.08 and 0.20); routing
+ends, up to 0.63 of the tolerance on GF180MCU beside the inputs' tracks,
+against 0.08 with the tiers; but 10 of the 122 layouts fail, up to 2.05
+times, among them `no_twins_n` and `no_twins_p` on GF180MCU, by 1.20 and
+1.19 times (0.85 and 0.82 on SKY130), where mirrored drains' straps run
+beside lost nets' straps that end at different heights); tracks beyond the
+others, but only as far as their terminals reach (cheaper, `no_twins` 10 %
+and 11 % taller rather than 31 % and 32 %, and its lost nets 4 to 8 % and
+6 to 11 % more capacitance rather than 80 to 112 %; but where a lost net's
+terminals on one side reach past a pair's track and its images' on the
+other don't, its track covers one of the pair's tracks and not the
+other's. `gap_n` fails by 3.5 times the tolerance on SKY130 and 4.3 on
+GF180MCU, and `gap_p` by 3.7 and 4.5, worse than before; of 24 pictures
+of that kind, of several sizes and some with their nets ports, 20 and 23
+fail, by up to 16.5 and 21.4 times, and the tracks across the axis pass
+them all. `above_no_twins` fails by 1.73 on GF180MCU, where `t`'s straps
+hold `u`'s track below `t`'s, over 1.98 µm of `p`'s 3.18 µm and none of
+`q`'s (0.78 on SKY130), and so do OTAs above and below a row of PMOS lost
+nets, its nets internal, by 1.21 and 1.12: 3 of the 122 layouts fail, all
+on GF180MCU, none with the tracks across the axis); lost nets' tracks
+without a twin next to the row of their straps, as twins' are (9 of the
+122 fail, up to 1.29 times, on GF180MCU); overlapping twins' tracks beyond
+the others, as lost nets' without a twin are (`crossed_gates` differs by
+0.40 and 0.53 of the tolerance rather than 0.08 and 0.20); taking, of the
+tracks that the straps let go on the next index, those of the lowest tier,
+as the first version did (a track that the straps hold back then lets
+tracks of other tiers take the indices below it, and of ready tracks of
+one tier the one furthest left goes first, so in `above_no_twins` `z`'s
+track was below `t`'s with nothing holding it there, and so were tracks in
+9 and 10 of the 147 layouts; its figures were about the same, 0.37 and
+0.47 in `above_no_twins`, and 0.04 and 0.06 with `c` and `e` internal,
+against 0.12 and 0.06, but which tiers it kept apart depended on which
+tracks the straps let go first, which nothing stated); ranking a track by
+its own tier before the lowest tier that waits for it, by the lowest tier
+of only the tracks that the straps put directly above it, or by the lowest
+tier of the tracks that wait for it, leaving out its own (no case of
+`rows_check_test` changes, but each can put a track below one of a lower
+tier that the straps don't put it below; `channels_test` has a channel of
+each, and checks the rule on random channels with tiers); routing
 overlapping twins apart on each side and crossing them above the rows, as
 nets that cross the axis are (the load's gates are `x` on both sides, so
-`x`'s left side would still have no image, and it costs four more
-tracks); drawing the shorter of two twins' mirrored straps on as far as
-the other's (not tried: it must stop short of straps from the other row,
-which the channel's order doesn't know).
+`x`'s left side would still have no image, and it costs four more tracks);
+drawing the shorter of two twins' mirrored straps on as far as the other's
+(not tried: it must stop short of straps from the other row, which the
+channel's order doesn't know).
 
 **Mirror images' columns are on the side of both's terminals off the
 axis, and each side of a split net has its column on its side.** The

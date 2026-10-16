@@ -510,9 +510,13 @@ class LostTracksTest(unittest.TestCase):
     ) -> None:
         """M1 and M2 are mirror images of M4 and M3, but both drains on
         the left are x, so that none of x, y and z has an image or a twin;
-        M5 and M6, between them, have their drains on p and q, mirror
-        images. In the drains' channel, each lost net's track is its own
-        mirror image, and beyond p's and q's, away from the row."""
+        M5 and M6, between them, have their drains on p and q and their
+        gates on x and y. Each lost net's track is its own mirror image,
+        and beyond the tracks of the nets with images, away from the row:
+        in the drains' channel, below the row, under p's and q's; in the
+        gates', above it, over a's, b's, c's and e's, though there the lost
+        nets' tracks, the longest, would come first from the left."""
+        lost = {"x", "y", "z"}
         for name in testing.PDKS:
             with self.subTest(name):
                 tech = testing.tech(name)
@@ -529,18 +533,65 @@ class LostTracksTest(unittest.TestCase):
                 _, routes = testing.routes(
                     tech, "M1 M5 M2 | M3 M6 M4\ntap vss", devices, ports
                 )
-                (drains,) = [
-                    e for e in routes.ends if e.terminal.net == "p" and e.rail < 0
-                ]
-                tracks = {t.seg[0]: t for t in routes.channels[drains.channel].tracks}
+                ends = [e for e in routes.ends if e.rail < 0]
+                (drains,) = {e.channel for e in ends if e.terminal.net == "p"}
+                (gates,) = {e.channel for e in ends if e.terminal.net == "a"}
+                beyond: set[tuple[str, str]] = set()
+                for c, others in ((drains, {"p", "q"}), (gates, {"a", "b", "c", "e"})):
+                    tracks = {t.seg[0]: t for t in routes.channels[c].tracks}
+                    self.assertEqual(set(tracks) - lost, others)
+                    # The straps in the channel all come from the row.
+                    (up,) = {e.facing_up for e in ends if e.channel == c}
+                    for net in lost & set(tracks):
+                        track = tracks[net]
+                        self.assertEqual(track.x0, -track.x1)
+                        for other in others:
+                            if up:
+                                self.assertGreater(track.index, tracks[other].index)
+                            else:
+                                self.assertLess(track.index, tracks[other].index)
+                        beyond.add((net, "above" if up else "below"))
+                self.assertEqual(
+                    beyond,
+                    {(net, "below") for net in lost} | {("x", "above"), ("y", "above")},
+                )
+
+    def test_a_lost_nets_track_goes_beyond_those_its_straps_allow(
+        self,
+    ) -> None:
+        """An OTA above a row like the one above, whose lost nets are u, y
+        and z, sharing the tail's tap: in the channel between the tail and
+        that row, u's, y's and z's straps come from below, and the tail's,
+        t's, from above. t's straps meet u's and y's, so their tracks must
+        be below t's; z's meet none from above, so its track is above t's,
+        as far from the row as it can be, though it is the longest, and
+        would come first from the left. p's and q's, with images, are below
+        the lost nets' tracks."""
+        for name in testing.PDKS:
+            with self.subTest(name):
+                tech = testing.tech(name)
+                devices = testing.mirror_load(tech.pdk) | testing.nmos(
+                    tech.pdk,
+                    ("N1", "u", "a", "vss", 1),
+                    ("N2", "u", "c", "vss", 1),
+                    ("N3", "y", "e", "vss", 1),
+                    ("N4", "z", "b", "vss", 1),
+                    ("N5", "p", "u", "vss", 1),
+                    ("N6", "q", "y", "vss", 1),
+                )
+                picture = testing.MIRROR_LOAD.replace(
+                    "tap vss", "N1 N5 N2 | N3 N6 N4\n    tap vss"
+                )
+                ports = ["inp", "inn", "out", "bias", "vdd", "vss"]
+                ports += ["a", "b", "c", "e", "u", "y", "z", "p", "q"]
+                _, routes = testing.routes(tech, picture, devices, ports)
+                (c,) = {e.channel for e in routes.ends if e.terminal.net == "z"}
+                tracks = {t.seg[0]: t for t in routes.channels[c].tracks}
+                index = {net: tracks[net].index for net in ("t", "u", "y", "z", "p")}
                 self.assertEqual(tracks["p"].index, tracks["q"].index)
-                for net in ("x", "y", "z"):
-                    track = tracks[net]
-                    self.assertEqual(track.x0, -track.x1)
-                    if drains.facing_up:
-                        self.assertGreater(track.index, tracks["p"].index)
-                    else:
-                        self.assertLess(track.index, tracks["p"].index)
+                self.assertGreater(index["z"], index["t"])
+                self.assertLess(max(index["u"], index["y"]), index["t"])
+                self.assertLess(index["p"], min(index["u"], index["y"]))
 
 
 class ColumnsTest(unittest.TestCase):
