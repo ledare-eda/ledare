@@ -21,16 +21,18 @@ the supply current, and its layout's area (`Spec.layout_size`).
 from __future__ import annotations
 
 import contextvars
+import math
 import os
 from collections.abc import Callable, Sequence
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Generic, TypeVar, get_args, get_origin
 
 from google.protobuf.message import Message
 
 from ic.ledare.pdk.pdk import Pdk
 from ic.ledare.schematic.schematic import Block
+from ic.ledare.sim.gradient import Gradient, Parameter, Polarity
 from ic.ledare.spec import spec_report_pb2
 from ic.ledare.spec.conditions import Condition, Conditions, nominal
 
@@ -266,6 +268,138 @@ def evaluate(
         ):
             results[index] = result
     return [results[i] for i in range(len(conditions))]
+
+
+# The gradients at which `per_gradient` measures: 10 uV/um (10 mV/mm) of
+# threshold and 1 %/mm of current factor, per metre. Small enough that what
+# they change is linear in them (a common centroid's third order along a
+# 170 um row shows at 100 uV/um), and large enough that ngspice's
+# convergence doesn't show (see ic/ledare/docs/gradient_proposal.md).
+THRESHOLD_GRADIENT = 10.0
+CURRENT_FACTOR_GRADIENT = 10.0
+# A current factor's gradient of 1 %/mm, as a fraction per metre: the unit
+# of `GradientSensitivity.current_factor`.
+PERCENT_PER_MM = 10.0
+
+
+@dataclass(frozen=True)
+class Sensitivity:
+    """How much a measurement changes per unit of a linear gradient of one
+    parameter, for each polarity's fingers along x and along y, with the
+    other polarity's as they are. It is linear in the direction: along a
+    unit vector (ux, uy) it is x ux + y uy, so the worst direction gives
+    the length of (x, y)."""
+
+    nmos_x: float
+    nmos_y: float
+    pmos_x: float
+    pmos_y: float
+
+    @property
+    def nmos(self) -> float:
+        """The NMOS fingers' worst, over the direction."""
+        return math.hypot(self.nmos_x, self.nmos_y)
+
+    @property
+    def pmos(self) -> float:
+        """The PMOS fingers' worst, over the direction."""
+        return math.hypot(self.pmos_x, self.pmos_y)
+
+    @property
+    def worst(self) -> float:
+        """The most that a gradient of each polarity, each of size one in a
+        direction of its own, changes the measurement by: the sum of the
+        two polarities' worsts. The polarities' dopings, wells and
+        responses to stress differ, so their gradients needn't be alike,
+        and one gradient for both would let their parts cancel by the sign
+        convention's accident."""
+        return self.nmos + self.pmos
+
+
+@dataclass(frozen=True)
+class GradientSensitivity:
+    """A measurement's change per unit of a linear gradient across the
+    block (`per_gradient`): of threshold, per V/m (a measurement in volts
+    gives a length, 1e-6 m being 1 uV of it per mV/mm), and of current
+    factor, per %/mm."""
+
+    threshold: Sensitivity
+    current_factor: Sensitivity
+
+
+def per_gradient(
+    measure: Callable[[Condition], float], condition: Condition
+) -> GradientSensitivity:
+    """How much `measure` at `condition` changes per unit of a linear
+    gradient across the block under test, of the threshold and of the
+    current factor of its fingers, each polarity's on its own:
+
+        def offset(c: Condition) -> float:
+            return self._bench(c).follower().offset
+
+        gradient = per_gradient(offset, condition)
+        expect(gradient.threshold.worst, "offset_per_threshold_gradient",
+               "m").at_most(32e-6)
+
+    It measures at sixteen conditions, in parallel as `evaluate` does: each
+    parameter and polarity along x and along y, at plus and minus
+    THRESHOLD_GRADIENT or CURRENT_FACTOR_GRADIENT about the centre of the
+    block's cell, and takes the part odd in the gradient, which leaves out
+    what is second order in it. The block under test needs the places of
+    its fingers, which a block with a layout generator has, before and
+    after layout (see ic/ledare/sim/gradient.py). Neither PDK publishes a
+    gradient, but a small one moves a measurement in proportion to it, so
+    a spec can bound the change per unit of gradient whatever its real
+    size, or the change at a size that it assumes.
+    """
+    sizes = {
+        "threshold": THRESHOLD_GRADIENT,
+        "current_factor": CURRENT_FACTOR_GRADIENT,
+    }
+    cases: list[tuple[Parameter, Polarity, str, float]] = [
+        (parameter, polarity, axis, sign)
+        for parameter in ("threshold", "current_factor")
+        for polarity in ("nmos", "pmos")
+        for axis in ("x", "y")
+        for sign in (1.0, -1.0)
+    ]
+    conditions = [
+        replace(
+            condition,
+            gradient=Gradient(
+                parameter,
+                polarity,
+                1.0 if axis == "x" else 0.0,
+                1.0 if axis == "y" else 0.0,
+                sign * sizes[parameter],
+            ),
+        )
+        for parameter, polarity, axis, sign in cases
+    ]
+    values = dict(zip(cases, evaluate(measure, conditions)))
+    # Per V/m for the threshold, per %/mm for the current factor.
+    units = {
+        "threshold": THRESHOLD_GRADIENT,
+        "current_factor": CURRENT_FACTOR_GRADIENT / PERCENT_PER_MM,
+    }
+
+    def odd(parameter: Parameter, polarity: Polarity, axis: str) -> float:
+        rise = values[(parameter, polarity, axis, 1.0)]
+        fall = values[(parameter, polarity, axis, -1.0)]
+        return (rise - fall) / (2 * units[parameter])
+
+    def sensitivity(parameter: Parameter) -> Sensitivity:
+        return Sensitivity(
+            nmos_x=odd(parameter, "nmos", "x"),
+            nmos_y=odd(parameter, "nmos", "y"),
+            pmos_x=odd(parameter, "pmos", "x"),
+            pmos_y=odd(parameter, "pmos", "y"),
+        )
+
+    return GradientSensitivity(
+        threshold=sensitivity("threshold"),
+        current_factor=sensitivity("current_factor"),
+    )
 
 
 def expect_true(condition: bool, label: str) -> bool:

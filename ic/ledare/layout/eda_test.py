@@ -1,5 +1,6 @@
 """Tests reading KLayout DRC reports, on reports as KLayout writes them, of
-the Tcl that Magic is given, and of naming the nets of extracted netlists."""
+the Tcl that Magic is given, of naming the nets of extracted netlists, and
+of finding where their transistors are."""
 
 from __future__ import annotations
 
@@ -216,6 +217,59 @@ class LabelsTest(unittest.TestCase):
             for label in eda._labels_inside(self.top)
         }
         self.assertEqual(labels, {"XX1.m": (11.0, 0.0), "XX10.m": (0.0, 11.0)})
+
+
+# Transistors as Magic's .res.ext file lists them (see ext(5)): the model,
+# the channel's lower left and upper right corners in Magic's units, the
+# substrate's and the gate's nodes, the gate's length and attributes, and
+# each other terminal's node, length and attributes; then a resistor's
+# line, with two terminals, which isn't a transistor's, and a line of
+# another kind.
+_RES_EXT = """\
+scale 1000 1 5
+device msubckt nfet -1796 1718 -1795 1719  "vss.t3" "a.t1" 400 0 "y" 400 1,2 "vss.t0" 400 1,2
+device msubckt pfet 50 20 51 21  "vdd.t1" "a.t0" 400 0 "vdd.t2" 400 1,2 "y.t1#" 400 1,2
+device msubckt pfet 30 20 31 21  "vdd.t1" "a.t0" 400 0 "y.t1#" 400 1,2 "vdd.t2" 400 1,2
+device rsubckt res 0 0 1 1  "vss" 800 0 "a" 400 0
+resist "a.t1" 100
+"""
+
+# The netlist that Magic extracted with the .res.ext file: X1 and X2 in
+# parallel, on the same nodes, X1 with its drain and source the other way
+# round; X3, which the .res.ext file doesn't list; and lines of no
+# transistor.
+_RES_SPICE = """\
+.subckt cell a y vdd vss
+X0 y a.t1 vss.t0 vss.t3 nfet ad=0.28 pd=2.28 w=2 l=2
+X2 vdd.t2 a.t0 y.t1# vdd.t1 pfet w=2 l=2
+X1 y.t1# a.t0 vdd.t2 vdd.t1 pfet w=2 l=2
+X3 y a vss vss nfet w=2 l=2
+R0 a a.t0 2.0
+.ends
+"""
+
+
+class DevicePointsTest(unittest.TestCase):
+    def test_transistors_are_found_by_model_and_nodes(self) -> None:
+        # In nm, at 0.005 um per unit; devices in parallel are paired in
+        # the order of their names and points.
+        self.assertEqual(
+            eda._points(_RES_SPICE, _RES_EXT, 0.005),
+            [("X0", -8980, 8590), ("X1", 150, 100), ("X2", 250, 100)],
+        )
+
+    def test_points_are_read_from_the_netlist(self) -> None:
+        spice = (
+            f"* ledare: extracted from the GDS with sha256 {'0' * 64}\n"
+            "* ledare: device X4 at -9820 17420\n"
+            "* ledare: device X10 at 0 5\n"
+            "X4 a b c d nfet\n"
+        )
+        self.assertEqual(
+            eda.device_points(spice), {"X4": (-9820, 17420), "X10": (0, 5)}
+        )
+        with self.assertRaisesRegex(ValueError, "not a device's point"):
+            eda.device_points("* ledare: device X4 on -9820 17420\n")
 
 
 if __name__ == "__main__":

@@ -207,7 +207,9 @@ class InverterSpec(Spec):
   [What the block costs](#what-the-block-costs)). Limits that differ
   between PDKs go in a dict keyed by `self.pdk.name`.
 * For statistics over Monte Carlo samples, measure them with
-  `evaluate(measure, condition.monte_carlo(n))`.
+  `evaluate(measure, condition.monte_carlo(n))`; for what gradients across
+  the die change, with `per_gradient(measure, condition)` (see
+  [Gradients across the die](#gradients-across-the-die)).
 * A block with matched groups of MOSFETs at moderate or above names a
   typical DC operating point, a testbench of one of its benches at the
   inputs its tests use, by overriding `operating_point`. A bench that
@@ -230,6 +232,55 @@ class InverterSpec(Spec):
   the drops of each such group in `known_mismatches` with why (see
   [BUILD](#build)); otherwise its symmetry test fails, as it does when the
   operating point leaves a group's members off.
+
+### Gradients across the die
+
+Monte Carlo mismatch is random per finger; nothing in it depends on where
+a finger is. What common centroids, interdigitation and cross-coupled
+quads cancel is a gradient across the die: a threshold voltage or a
+current factor that changes steadily with position. A spec whose block
+draws them for an offset, or whose offset a gradient across its layout
+would move, measures its offset under gradients with `per_gradient`:
+
+```python
+@spec()
+def test_gradient(self, condition: Condition) -> None:
+    gradient = per_gradient(lambda c: self._bench(c).offset(), condition)
+    expect(gradient.threshold.worst, "offset_per_threshold_gradient", "m").at_most(
+        32e-6
+    )
+    expect(
+        gradient.current_factor.worst,
+        "offset_per_current_factor_gradient",
+        "V/(%/mm)",
+    ).at_most(320e-6)
+```
+
+`per_gradient(measure, condition)` measures at sixteen conditions, each
+with a `Gradient` of threshold or current factor, of NMOS or PMOS
+fingers, along x or y, both ways, about the centre of the block's cell,
+and returns the measurement's change per V/m of threshold gradient (a
+measurement in volts gives metres: 1 µm is 1 µV per mV/mm) and per %/mm
+of current factor, for each polarity along x and along y. `worst` adds
+the two polarities' worst directions. Neither PDK publishes a gradient,
+so the limit is the spec's: the budget it gives gradients over the
+gradient it assumes, both stated beside it, as
+`ic/blocks/ota/ota_low_offset_spec.py` states 10 mV/mm and 1 %/mm, and a
+tenth of its offset budget for each. The measurement should be cheap and
+precise to well below the effect: the OTA's offset from an operating
+point (`OtaBench.offset`), not a step search.
+
+The block needs a layout generator: the framework draws its layout in the
+test's process and recognises its fingers (`fingers.py`), and after layout
+finds each extracted device in that cell, so the test runs on both
+netlists. Under a gradient the netlister writes the schematic's MOSFETs a
+finger at a time at their drawn places, each with a source at its gate
+for the threshold, or its instance multiplier scaled for the current
+factor, and shifts the extracted netlist's fingers alike. A block
+without a layout generator fails the test, saying so. Don't compare a
+Monte Carlo sample under a gradient with the same sample without one:
+before layout, a device of several fingers written a finger at a time
+draws other random values, and so do the devices named after it.
 
 ### What the block costs
 

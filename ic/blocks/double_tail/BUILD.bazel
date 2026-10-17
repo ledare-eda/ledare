@@ -19,7 +19,7 @@ py_proto_library(
 _DUMMIES = "the rows draw no dummies yet (matching_proposal.md, step 6)"
 
 # The input pair, drawn side by side, its tail between its halves.
-_SIDE_BY_SIDE = "a plain mirrored pair: the quad that the parameters offer decides 11 % later after layout on gf180mcuD, its nets crossing next to it, and on sky130A doesn't precharge fn and fp at the slow corners at 0.9 of the supply and decides wrongly at one of them, against an offset of 7 uV from a gradient of 1 mV/mm, which no model has yet (README.md, The quad, crossing next to it)"
+_SIDE_BY_SIDE = "a plain mirrored pair: the quad that the parameters offer decides 11 % later after layout on gf180mcuD, its nets crossing next to it, and on sky130A doesn't precharge fn and fp at the slow corners at 0.9 of the supply and decides wrongly at one of them, against an offset from gradients of 0.3 % of its random offset or less at 10 mV/mm (README.md, The quad, crossing next to it; Gradients)"
 
 _PAIR = {
     "common centroid": _SIDE_BY_SIDE,

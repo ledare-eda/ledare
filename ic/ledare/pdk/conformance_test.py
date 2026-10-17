@@ -12,6 +12,12 @@ a descriptor, the netlister or the PDK's models broke once:
   descriptor estimates far from the models.
 * Passive multipliers: the PDKs' own multiplier parameters ("par", "mult",
   "mf") put nothing in parallel.
+* Gradients: `delvto` on a MOSFET's instance is ignored without a warning on
+  both PDKs, and `alter` of it replaced GF180MCU's mismatch; the gate
+  sources and instance multipliers that ic/ledare/sim/gradient.py uses
+  instead must shift a finger by what its place says and keep the
+  mismatch that it draws, and a device written a finger at a time must be
+  the device.
 
 Run for each PDK: conformance_test.py <pdk name>.
 """
@@ -22,14 +28,18 @@ import math
 import statistics
 import sys
 import unittest
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
+from functools import cache, partial
 
 from ic.ledare import units
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.schematic import parts
-from ic.ledare.schematic.parts import Part
-from ic.ledare.schematic.schematic import Block, Netlist, ground
+from ic.ledare.schematic.parts import DevicePart, Part
+from ic.ledare.schematic.schematic import Block, Netlist, ground, inout
+from ic.ledare.sim.gradient import Gradient, Place, Places, Polarity
 from ic.ledare.sim.simulator import Ac, Op
 from ic.ledare.spec.conditions import Condition, corners, nominal
 from ic.ledare.spec.spec import evaluate
@@ -82,6 +92,163 @@ def _passives(
     resistance = 1 / abs(op.scalar_i("VR"))
     capacitance = abs(complex(ac.i("VC")[0])) / (2 * math.pi * frequency)
     return resistance, capacitance
+
+
+# Devices at places, for gradients: each a name, a part and the x of its
+# fingers from the cell's centre, in nm.
+_Placed = Sequence[tuple[str, Part, float]]
+
+
+def _polarity(part: Part) -> Polarity:
+    """The polarity of MOSFET `part`."""
+    assert isinstance(part, DevicePart)
+    device = part.device("M", {pin: pin for pin in part.pins})
+    return "pmos" if device.mosfet.polarity == circuit_pb2.PMOS else "nmos"
+
+
+def _fingers(devices: _Placed) -> Block:
+    """A block of `devices`, each with its drain on port d_<name>, its gate
+    on g_<name>, and its source and bulk on vss for an NMOS or vdd for a
+    PMOS; each device has its fingers at x nm from the cell's centre,
+    along y every micrometre."""
+    netlist = Netlist()
+    # Both rails are ports, whichever polarities the devices are.
+    netlist.net("vss")
+    netlist.net("vdd")
+    for name, device, _ in devices:
+        rail = "vss" if _polarity(device) == "nmos" else "vdd"
+        netlist.add(name, device, d=f"d_{name}", g=f"g_{name}", s=rail, b=rail)
+    ports = [inout("vss"), inout("vdd")] + [
+        inout(f"{terminal}_{name}") for name, _, _ in devices for terminal in "dg"
+    ]
+    block = netlist.build("fingers", ports)
+    by_name = {name: (device, x) for name, device, x in devices}
+    found: list[Place] = []
+    for device in block.module.netlist.devices:
+        part, x = by_name[device.name]
+        count = device.mosfet.fingers * device.mosfet.multiplier
+        polarity = _polarity(part)
+        found += [Place(device.name, polarity, x, 1000 * k) for k in range(count)]
+    return replace(block, places=Places(lambda: found))
+
+
+def _gate_voltages(
+    condition: Condition, devices: _Placed, current: float
+) -> dict[str, float]:
+    """The gate voltage of each of `devices` (see `_fingers`) that carries
+    `current` with its drain at half the supply: a high gain from its
+    drain's voltage to its gate holds the drain there."""
+    vdd = condition.vdd
+    bench = Netlist(kind=circuit_pb2.Module.TESTBENCH)
+    bench.add("VDD", parts.vsource(vdd), p="vdd", n="gnd")
+    bench.add("VREF", parts.vsource(vdd / 2), p="ref", n="gnd")
+    connections = {"vss": "gnd", "vdd": "vdd"}
+    for name, device, _ in devices:
+        drain, gate = f"d_{name}", f"g_{name}"
+        connections |= {drain: drain, gate: gate}
+        # Into an NMOS's drain, out of a PMOS's.
+        if _polarity(device) == "nmos":
+            bench.add(f"I{name}", parts.isource(current), p="vdd", n=drain)
+        else:
+            bench.add(f"I{name}", parts.isource(current), p=drain, n="gnd")
+        bench.add(f"E{name}", parts.vcvs(1e3), p=gate, n="gnd", cp=drain, cn="ref")
+    bench.add("DUT", _fingers(devices), **connections)
+    result = condition.simulator.op(bench.build("conformance", [ground("gnd")]))
+    return {name: result.scalar_v(f"g_{name}") for name, _, _ in devices}
+
+
+def _drain_currents(condition: Condition, devices: _Placed) -> dict[str, float]:
+    """The drain current of each of `devices` (see `_fingers`), its gate and
+    drain at half the supply, through a source named after it."""
+    vdd = condition.vdd
+    bench = Netlist(kind=circuit_pb2.Module.TESTBENCH)
+    bench.add("VDD", parts.vsource(vdd), p="vdd", n="gnd")
+    bench.add("VG", parts.vsource(vdd / 2), p="g", n="gnd")
+    connections = {"vss": "gnd", "vdd": "vdd"}
+    for name, _, _ in devices:
+        drain = f"d_{name}"
+        bench.add(f"V{name}", parts.vsource(vdd / 2), p=drain, n="gnd")
+        connections |= {drain: drain, f"g_{name}": "g"}
+    bench.add("DUT", _fingers(devices), **connections)
+    result = condition.simulator.op(bench.build("conformance", [ground("gnd")]))
+    return {name: abs(result.scalar_i(f"V{name}")) for name, _, _ in devices}
+
+
+def _placed(pdk: pdk_lib.Pdk) -> list[tuple[str, Part, float]]:
+    """For the gradients' tests, of the core class at the sizes that
+    ConformanceTest uses: two one-finger NMOS, A and B, 50 um either side of
+    the centre along x, and two PMOS, C and D, alike; and on the axis an
+    NMOS of four fingers, F, and one of two fingers twice, M."""
+    core = pdk.device_class("core")
+    length = 2 * core.min_length_nm
+    finger = 4 * core.min_width_nm
+    nmos = core.nmos(w=finger, l=length)
+    pmos = core.pmos(w=finger, l=length)
+    return [
+        ("A", nmos, -50_000.0),
+        ("B", nmos, 50_000.0),
+        ("C", pmos, -50_000.0),
+        ("D", pmos, 50_000.0),
+        ("F", core.nmos(w=4 * finger, l=length, fingers=4), 0.0),
+        ("M", core.nmos(w=2 * finger, l=length, fingers=2, multiplier=2), 0.0),
+    ]
+
+
+# How many Monte Carlo samples the test that gradients keep the mismatch
+# simulates, and the gradients under which it measures them, each with the
+# factors by which it scales A's and B's currents.
+_SAMPLES = 2
+_SAMPLE_GRADIENTS: dict[str, tuple[Gradient, dict[str, float]]] = {
+    "threshold": (Gradient("threshold", "nmos", 1.0, 0.0, 0.0), {"A": 1.0, "B": 1.0}),
+    "current factor": (
+        Gradient("current_factor", "nmos", 1.0, 0.0, 10.0),
+        {"A": 1.0005, "B": 0.9995},
+    ),
+}
+
+# A simulation of the gradients' tests: what it measures, the gradient's
+# name ("none" without one) and, of a Monte Carlo sample's, the sample's
+# index (0 for the others).
+_Run = tuple[str, str, int]
+
+
+@cache
+def _gradient_runs(pdk_name: str) -> dict[_Run, dict[str, float]]:
+    """Every simulation of the gradients' tests, all at once, as SKY130's
+    models take seconds to load in each and twelve in parallel take about as
+    long as one: the gate voltages and the drain currents of `_placed`,
+    without a gradient and with each polarity's of threshold (10 mV/mm
+    along x) or of current factor (1 %/mm along x); and A's and B's drain
+    currents in Monte Carlo samples, without a gradient and with each of
+    `_SAMPLE_GRADIENTS`."""
+    pdk = pdk_lib.load(pdk_name)
+    devices = _placed(pdk)
+    condition = _nominal(pdk)
+    runs: dict[_Run, Callable[[], dict[str, float]]] = {
+        ("gate voltages", "none", 0): partial(
+            _gate_voltages, condition, devices, 10e-6
+        ),
+        ("drain currents", "none", 0): partial(_drain_currents, condition, devices),
+    }
+    polarities: tuple[Polarity, ...] = ("nmos", "pmos")
+    for polarity in polarities:
+        threshold = Gradient("threshold", polarity, 1.0, 0.0, 10.0)
+        runs[("gate voltages", f"threshold {polarity}", 0)] = partial(
+            _gate_voltages, replace(condition, gradient=threshold), devices, 10e-6
+        )
+        factor = Gradient("current_factor", polarity, 1.0, 0.0, 10.0)
+        runs[("drain currents", f"current factor {polarity}", 0)] = partial(
+            _drain_currents, replace(condition, gradient=factor), devices
+        )
+    for k, sample in enumerate(condition.monte_carlo(_SAMPLES)):
+        runs[("sample", "none", k)] = partial(_drain_currents, sample, devices[:2])
+        for name, (gradient, _) in _SAMPLE_GRADIENTS.items():
+            runs[("sample", name, k)] = partial(
+                _drain_currents, replace(sample, gradient=gradient), devices[:2]
+            )
+    with ThreadPoolExecutor(max_workers=len(runs)) as pool:
+        results = list(pool.map(lambda run: run(), runs.values()))
+    return dict(zip(runs, results))
 
 
 class ConformanceTest(unittest.TestCase):
@@ -190,6 +357,86 @@ class ConformanceTest(unittest.TestCase):
         )
         self.assertAlmostEqual(typical_r / estimate_r, 1, delta=0.1)
         self.assertAlmostEqual(typical_c / estimate_c, 1, delta=0.1)
+
+    def test_threshold_gradient_shifts_gate_voltages(self) -> None:
+        """Two fingers 100 um apart along x, each carrying one current with
+        its drain at one voltage, differ in gate voltage by the gradient
+        times their distance, 1 mV at 10 mV/mm: |Vth| rises along it, so
+        the NMOS further along needs a higher gate voltage, the PMOS a lower
+        one. The other polarity's gradient moves neither."""
+        runs = _gradient_runs(self.pdk.name)
+        without = runs[("gate voltages", "none", 0)]
+        self.assertAlmostEqual(without["A"], without["B"], delta=1e-9)
+        self.assertAlmostEqual(without["C"], without["D"], delta=1e-9)
+        for gradient, moved, still, sign in (
+            ("nmos", "AB", "CD", 1.0),
+            ("pmos", "CD", "AB", -1.0),
+        ):
+            shifted = runs[("gate voltages", f"threshold {gradient}", 0)]
+            with self.subTest(gradient=gradient):
+                first, second = moved
+                self.assertAlmostEqual(
+                    shifted[first] - without[first], -sign * 0.5e-3, delta=1e-6
+                )
+                self.assertAlmostEqual(
+                    shifted[second] - without[second], sign * 0.5e-3, delta=1e-6
+                )
+                for name in still:
+                    self.assertAlmostEqual(shifted[name], without[name], delta=1e-9)
+
+    def test_current_factor_gradient_scales_currents(self) -> None:
+        """At the same terminal voltages, a finger's current falls by the
+        gradient times its place: by 0.05 % 50 um along x at 1 %/mm, and
+        rises by as much 50 um the other way. The other polarity's
+        gradient changes neither."""
+        runs = _gradient_runs(self.pdk.name)
+        without = runs[("drain currents", "none", 0)]
+        for gradient, moved, still in (("nmos", "AB", "CD"), ("pmos", "CD", "AB")):
+            shifted = runs[("drain currents", f"current factor {gradient}", 0)]
+            with self.subTest(gradient=gradient):
+                first, second = moved
+                self.assertAlmostEqual(
+                    shifted[first] / without[first], 1.0005, delta=1e-9
+                )
+                self.assertAlmostEqual(
+                    shifted[second] / without[second], 0.9995, delta=1e-9
+                )
+                for name in still:
+                    self.assertAlmostEqual(shifted[name] / without[name], 1, delta=1e-9)
+
+    def test_a_device_a_finger_at_a_time_is_the_device(self) -> None:
+        """Under a gradient, a schematic's MOSFETs are written a finger at a
+        time, each with its share of the junctions; on the axis, which a
+        gradient along x leaves as it is, they carry the current of the
+        device written whole."""
+        runs = _gradient_runs(self.pdk.name)
+        whole = runs[("drain currents", "none", 0)]
+        split = runs[("drain currents", "current factor nmos", 0)]
+        for name in ("F", "M"):
+            with self.subTest(device=name):
+                self.assertAlmostEqual(split[name] / whole[name], 1, delta=1e-6)
+
+    def test_gradients_leave_monte_carlo_samples_as_they_are(self) -> None:
+        """Of one-finger devices, which a gradient doesn't split, sources
+        of 0 V at the gates leave each one's random mismatch as it was, and
+        a current-factor gradient scales a sample's currents as it scales
+        the nominal ones: neither names anything inside the PDK's
+        subcircuits, nor the parameter that counts parallel devices for the
+        mismatch. (A device of several fingers, split under a gradient,
+        draws a mismatch per finger, and so other values; see decisions.md.)"""
+        runs = _gradient_runs(self.pdk.name)
+        for k in range(_SAMPLES):
+            plain = runs[("sample", "none", k)]
+            for name, (_, expected) in _SAMPLE_GRADIENTS.items():
+                shifted = runs[("sample", name, k)]
+                with self.subTest(sample=k, gradient=name):
+                    self.assertNotAlmostEqual(plain["A"] / plain["B"], 1, delta=1e-4)
+                    for device in ("A", "B"):
+                        self.assertAlmostEqual(
+                            shifted[device] / plain[device],
+                            expected[device],
+                            delta=1e-9,
+                        )
 
     def test_passive_multipliers_are_parallel_devices(self) -> None:
         resistor_class = self.pdk.resistor_class("poly_high")

@@ -13,6 +13,7 @@ import dataclasses
 import re
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
+from types import MappingProxyType
 from typing import Any, Generic, Literal, TypeVar
 
 from google.protobuf.message import Message
@@ -21,6 +22,7 @@ from ic.ledare.circuit import canonical, circuit_pb2, validate
 from ic.ledare.pdk.pdk import Pdk
 from ic.ledare.schematic import drawing as drawing_parser
 from ic.ledare.schematic.parts import DevicePart, Part
+from ic.ledare.sim.gradient import Places
 
 Direction = circuit_pb2.Port.Direction
 Role = circuit_pb2.Port.Role
@@ -151,6 +153,13 @@ class Block(Part):
     _blocks: Mapping[str, Block] = field(
         default_factory=dict, compare=False, repr=False
     )
+    # Where the fingers of the block's MOSFETs are in its layout, and of
+    # those of the blocks it places, for simulations under a gradient (see
+    # ic/ledare/sim/gradient.py): given to a block under test that has a
+    # layout generator, from its drawn cell before layout and from the
+    # extraction after it (ic/ledare/layout/places.py). Not part of the
+    # circuit either, which doesn't depend on its layout.
+    places: Places | None = field(default=None, compare=False, repr=False)
 
     @property
     def name(self) -> str:
@@ -165,6 +174,11 @@ class Block(Part):
                 f"{self.name} has no instance {name!r} (its instances: {known})"
             )
         return block
+
+    @property
+    def blocks(self) -> Mapping[str, Block]:
+        """The blocks placed in this block's module, by instance name."""
+        return MappingProxyType(dict(self._blocks))
 
     @property
     def module(self) -> circuit_pb2.Module:

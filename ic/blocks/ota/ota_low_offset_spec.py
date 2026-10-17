@@ -20,7 +20,7 @@ from ic.blocks.ota.ota_bench import OtaBench
 from ic.blocks.ota.ota_pb2 import OtaParams
 from ic.ledare.schematic.schematic import Block
 from ic.ledare.spec.conditions import Condition, corners, supplies, temperatures
-from ic.ledare.spec.spec import Spec, evaluate, expect, spec
+from ic.ledare.spec.spec import Spec, evaluate, expect, per_gradient, spec
 
 # The load, in farads: 10 pF on the reference node (about 5000 um^2 of
 # MIM capacitor on either PDK), chosen for the phase margin: at 1 pF,
@@ -77,6 +77,20 @@ _OUTPUT_RANGE = 0.1
 # offset tends to want, and a change of the rows engine that makes cells
 # a little larger passes.
 _MAX_AREA_M2 = {"sky130A": 1.25 * 3536e-12, "gf180mcuD": 1.25 * 1033e-12}
+
+# The gradients across the die that the spec assumes, which neither PDK
+# publishes: of threshold voltage, 10 mV/mm (in V/m), and of current
+# factor, 1 %/mm, each polarity a gradient of its own, in any direction:
+# ten times the threshold gradient that the double tail's README calls
+# large, so that a picture that cancels gradients only by a small one's
+# grace doesn't pass. The offset that each of the two causes may take a
+# tenth of the offset budget for mismatch, half an LSB, so the two
+# together a fifth: then each limit, an offset per unit of gradient, is
+# 32.2 um (a uV of offset per mV/mm) and 322 uV per %/mm on gf180mcuD,
+# 17.6 um and 176 uV per %/mm on sky130A.
+_ASSUMED_THRESHOLD_GRADIENT = 10.0
+_ASSUMED_CURRENT_FACTOR_GRADIENT = 1.0
+_GRADIENT_SHARE = 0.1
 
 
 class OtaLowOffsetSpec(Spec[OtaParams]):
@@ -173,3 +187,22 @@ class OtaLowOffsetSpec(Spec[OtaParams]):
         expect(abs(float(np.mean(offsets))), "offset_mean", "V").at_most(
             _MAX_SYSTEMATIC_OFFSET
         )
+
+    @spec()
+    def test_gradient(self, condition: Condition) -> None:
+        """Offset per unit of a linear gradient across the die, of threshold
+        and of current factor, worst over its direction, NMOS and PMOS each
+        with its own (see `per_gradient`): what the pair's and the load's
+        quads cancel, which Monte Carlo mismatch doesn't model. A plain
+        pair at these sizes gives 139 um on sky130A, beyond its limit, and
+        23.4 um on gf180mcuD, within it (see README.md)."""
+        gradient = per_gradient(lambda c: self._bench(c).offset(), condition)
+        budget = _GRADIENT_SHARE * _MAX_OFFSET_3SIGMA * self._reference(condition)
+        expect(gradient.threshold.worst, "offset_per_threshold_gradient", "m").at_most(
+            budget / _ASSUMED_THRESHOLD_GRADIENT
+        )
+        expect(
+            gradient.current_factor.worst,
+            "offset_per_current_factor_gradient",
+            "V/(%/mm)",
+        ).at_most(budget / _ASSUMED_CURRENT_FACTOR_GRADIENT)

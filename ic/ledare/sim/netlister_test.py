@@ -12,6 +12,7 @@ from ic.ledare.circuit import circuit_pb2
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.pdk import pdk_pb2
 from ic.ledare.sim import netlister
+from ic.ledare.sim.gradient import Gradient, Place
 
 
 def _runfile(path: str) -> Path:
@@ -168,6 +169,220 @@ class NetlisterTest(unittest.TestCase):
         package.top = "inverter"
         with self.assertRaisesRegex(netlister.NetlistError, "is not a testbench"):
             netlister.circuit(package, pdk_lib.load("sky130A").descriptor)
+
+    def test_without_a_gradient_places_change_nothing(self) -> None:
+        pdk = pdk_lib.load("sky130A").descriptor
+        places = {"inverter": [Place("MN", "nmos", 1000, 0), Place("MP", "pmos", 0, 0)]}
+        self.assertEqual(
+            netlister.circuit(_inverter(), pdk, None, places),
+            netlister.circuit(_inverter(), pdk),
+        )
+
+    def test_threshold_gradient_shifts_each_finger_at_its_gate(self) -> None:
+        package = _inverter()
+        module = next(m for m in package.modules if m.name == "inverter")
+        mn = next(d for d in module.netlist.devices if d.name == "MN")
+        mn.mosfet.fingers = 2
+        places = {
+            "inverter": [
+                Place("MN", "nmos", -2000, 0),
+                Place("MN", "nmos", 3000, 0),
+                Place("MP", "pmos", 3000, 0),
+            ]
+        }
+        # 10 V/m: 1 mV per 100 um along x.
+        gradient = Gradient("threshold", "nmos", 1.0, 0.0, 10.0)
+        spice = netlister.circuit(
+            package, pdk_lib.load("sky130A").descriptor, gradient, places
+        )
+        # Each finger is a device of its own, with half the junctions (the
+        # drain between them, the sources at the ends): the left one
+        # lowered by -20 uV (raised), the right one by 30 uV.
+        self.assertIn(
+            "XMN_f0 y XMN_f0_gradient_gate vss vss sky130_fd_pr__nfet_01v8 w=0.42 "
+            "l=0.15 nf=1 m=1 ad=0.0588 pd=0.7 as=0.1113 ps=1.37 mult=1\n"
+            "VXMN_f0_gradient a XMN_f0_gradient_gate DC -2e-05\n"
+            "XMN_f1 y XMN_f1_gradient_gate vss vss",
+            spice,
+        )
+        self.assertIn("VXMN_f1_gradient a XMN_f1_gradient_gate DC 3e-05\n", spice)
+        # The PMOS is written a finger at a time too, without a source.
+        self.assertIn("\nXMP_f0 y a vdd vdd sky130_fd_pr__pfet_01v8 w=1.26", spice)
+        self.assertNotIn("VXMP_f0", spice)
+
+    def test_pmos_gates_are_raised(self) -> None:
+        places = {"inverter": [Place("MN", "nmos", 0, 0), Place("MP", "pmos", 0, 5000)]}
+        gradient = Gradient("threshold", "pmos", 0.0, 1.0, 10.0)
+        spice = netlister.circuit(
+            _inverter(), pdk_lib.load("gf180mcuD").descriptor, gradient, places
+        )
+        self.assertIn("XMP_f0 y XMP_f0_gradient_gate vdd vdd", spice)
+        self.assertIn("VXMP_f0_gradient a XMP_f0_gradient_gate DC -5e-05\n", spice)
+
+    def test_current_factor_gradient_scales_each_finger(self) -> None:
+        places = {"inverter": [Place("MN", "nmos", 0, 0), Place("MP", "pmos", 2e5, 0)]}
+        # 1 %/mm: 0.2 % lower 200 um along x.
+        gradient = Gradient("current_factor", "pmos", 1.0, 0.0, 10.0)
+        spice = netlister.circuit(
+            _inverter(), pdk_lib.load("sky130A").descriptor, gradient, places
+        )
+        self.assertIn(
+            "XMP_f0 y a vdd vdd sky130_fd_pr__pfet_01v8 w=1.26 l=0.15 nf=1 m=0.998 ",
+            spice,
+        )
+        self.assertIn(" mult=1\n", spice)
+        self.assertIn(
+            "XMN_f0 y a vss vss sky130_fd_pr__nfet_01v8 w=0.42 l=0.15 nf=1 m=1 ", spice
+        )
+
+    def test_places_must_be_the_fingers(self) -> None:
+        pdk = pdk_lib.load("sky130A").descriptor
+        gradient = Gradient("threshold", "nmos", 1.0, 0.0, 10.0)
+        with self.assertRaisesRegex(netlister.NetlistError, "MN has 1 fingers.*2"):
+            netlister.circuit(
+                _inverter(),
+                pdk,
+                gradient,
+                {
+                    "inverter": [Place("MN", "nmos", 0, 0)] * 2
+                    + [Place("MP", "pmos", 0, 0)]
+                },
+            )
+        with self.assertRaisesRegex(netlister.NetlistError, "MP has 1 fingers.*0"):
+            netlister.circuit(
+                _inverter(), pdk, gradient, {"inverter": [Place("MN", "nmos", 0, 0)]}
+            )
+        with self.assertRaisesRegex(netlister.NetlistError, "no MOSFET M9"):
+            netlister.circuit(
+                _inverter(),
+                pdk,
+                gradient,
+                {
+                    "inverter": [
+                        Place("MN", "nmos", 0, 0),
+                        Place("MP", "pmos", 0, 0),
+                        Place("M9", "nmos", 0, 0),
+                    ]
+                },
+            )
+
+    def test_extracted_modules_are_shifted_on_their_lines(self) -> None:
+        package = _inverter()
+        module = next(m for m in package.modules if m.name == "inverter")
+        module.ClearField("netlist")
+        module.external_spice.subckt = "inverter"
+        module.external_spice.spice = (
+            "* ledare: device X0 at 0 0\n"
+            ".subckt inverter a y vdd vss\n"
+            "X0 y a.t1 vss.t0 vss.t3 sky130_fd_pr__nfet_01v8 w=0.42 l=0.15\n"
+            "X1 vdd.t2 a.t0 y.t1 vdd.t1 sky130_fd_pr__pfet_01v8 w=1.26 l=0.15 m=2\n"
+            "R0 a a.t0 2.0\n"
+            ".ends inverter\n"
+        )
+        places = {
+            "inverter": [
+                Place("MN", "nmos", 1e5, 0, instance="X0"),
+                Place("MP", "pmos", -1e5, 0, instance="X1"),
+            ]
+        }
+        pdk = pdk_lib.load("sky130A").descriptor
+        gradient = Gradient("threshold", "nmos", 1.0, 0.0, 10.0)
+        spice = netlister.circuit(package, pdk, gradient, places)
+        self.assertIn(
+            "X0 y X0_gradient_gate vss.t0 vss.t3 sky130_fd_pr__nfet_01v8 w=0.42 "
+            "l=0.15\nVX0_gradient a.t1 X0_gradient_gate DC 0.001\n"
+            "X1 vdd.t2 a.t0 y.t1 vdd.t1",
+            spice,
+        )
+        self.assertNotIn("VX1_gradient", spice)
+        # A multiplier that the line has is scaled.
+        gradient = Gradient("current_factor", "pmos", 1.0, 0.0, 10.0)
+        spice = netlister.circuit(package, pdk, gradient, places)
+        self.assertIn(
+            "X1 vdd.t2 a.t0 y.t1 vdd.t1 sky130_fd_pr__pfet_01v8 w=1.26 l=0.15 "
+            "m=2.002\n",
+            spice,
+        )
+        self.assertIn(
+            "X0 y a.t1 vss.t0 vss.t3 sky130_fd_pr__nfet_01v8 w=0.42 l=0.15\n", spice
+        )
+        places["inverter"].append(Place("MN", "nmos", 0, 0, instance="X7"))
+        with self.assertRaisesRegex(netlister.NetlistError, "no device X7"):
+            netlister.circuit(package, pdk, gradient, places)
+
+    def test_placed_blocks_are_written_per_instance(self) -> None:
+        package = _inverter()
+        inverter = next(m for m in package.modules if m.name == "inverter")
+        buffer = circuit_pb2.Module(
+            name="buffer",
+            kind=circuit_pb2.Module.MANUFACTURABLE,
+            ports=inverter.ports,
+            netlist=circuit_pb2.Netlist(nets=["a", "m", "y", "vdd", "vss"]),
+        )
+        for name, a, y in (("X1", "a", "m"), ("X2", "m", "y")):
+            instance = buffer.netlist.instances.add(name=name, module="inverter")
+            for port, net in (("a", a), ("y", y), ("vdd", "vdd"), ("vss", "vss")):
+                instance.connections.add(port=port, net=net)
+        package.modules.append(buffer)
+        bench = next(m for m in package.modules if m.name == "inverter_tb")
+        bench.netlist.instances[0].module = "buffer"
+        places = {
+            "buffer": [
+                Place("X1/MN", "nmos", -1e5, 0),
+                Place("X1/MP", "pmos", -1e5, 0),
+                Place("X2/MN", "nmos", 1e5, 0),
+                Place("X2/MP", "pmos", 1e5, 0),
+            ]
+        }
+        gradient = Gradient("threshold", "nmos", 1.0, 0.0, 10.0)
+        spice = netlister.circuit(
+            package, pdk_lib.load("sky130A").descriptor, gradient, places
+        )
+        self.assertIn("XX1 a m vdd vss inverter__X1\n", spice)
+        self.assertIn("XX2 m y vdd vss inverter__X2\n", spice)
+        self.assertIn(".subckt inverter__X1 a y vdd vss\n", spice)
+        self.assertIn("VXMN_f0_gradient a XMN_f0_gradient_gate DC -0.001\n", spice)
+        self.assertIn("VXMN_f0_gradient a XMN_f0_gradient_gate DC 0.001\n", spice)
+        del places["buffer"][3]
+        with self.assertRaisesRegex(netlister.NetlistError, "MP has 1 fingers.*0"):
+            netlister.circuit(
+                package, pdk_lib.load("sky130A").descriptor, gradient, places
+            )
+
+    def test_two_placed_modules_cant_share_a_copy(self) -> None:
+        """Two placed modules that place a module at the same path would
+        write one copy of it, shifted by one of their places only."""
+        package = _inverter()
+        inverter = next(m for m in package.modules if m.name == "inverter")
+        bench = next(m for m in package.modules if m.name == "inverter_tb")
+        dut = bench.netlist.instances[0]
+        places: dict[str, list[Place]] = {}
+        for name, x in (("left", -1e5), ("right", 1e5)):
+            module = circuit_pb2.Module(
+                name=name,
+                kind=circuit_pb2.Module.MANUFACTURABLE,
+                ports=inverter.ports,
+                netlist=circuit_pb2.Netlist(nets=["a", "y", "vdd", "vss"]),
+            )
+            instance = module.netlist.instances.add(name="X1", module="inverter")
+            for port in ("a", "y", "vdd", "vss"):
+                instance.connections.add(port=port, net=port)
+            package.modules.append(module)
+            placed = bench.netlist.instances.add(name=f"{name}_dut", module=name)
+            placed.connections.extend(dut.connections)
+            places[name] = [
+                Place("X1/MN", "nmos", x, 0),
+                Place("X1/MP", "pmos", x, 0),
+            ]
+        gradient = Gradient("threshold", "nmos", 1.0, 0.0, 10.0)
+        with self.assertRaisesRegex(
+            netlister.NetlistError,
+            "right places inverter as X1, and left as X1: under a gradient both "
+            "would be inverter__X1",
+        ):
+            netlister.circuit(
+                package, pdk_lib.load("sky130A").descriptor, gradient, places
+            )
 
     def test_sources(self) -> None:
         source = circuit_pb2.SourceValue(

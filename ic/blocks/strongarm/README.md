@@ -430,10 +430,11 @@ side's only: the internal nodes swing from the supply to ground in every
 decision, so this is a path of kickback into the DAC, which the spec
 doesn't measure. What the quad buys, the matching test shows and the
 spec doesn't: the pair's centroids coincide, where the plain pair's are
-4.64 µm apart, so that a gradient across the axis is no offset. No model
-has gradients yet; the assumed-gradient measure
-(ic/ledare/docs/gradient_proposal.md), being built, is to weigh them, and
-the parameter files keep the plain pair until both sides are measured.
+4.64 µm apart, so that a gradient across the axis is no offset. What
+that is worth, a scratch probe has measured since (see Gradients): at the
+gradient that the low-offset OTA's spec assumes, the plain pair's offset
+from it is under 0.6 % of its random offset, so the parameter files keep
+the plain pair.
 
 ### Critique of the drawn layout
 
@@ -600,8 +601,10 @@ that the parameter files choose, the quad wanted decides in 588 ps on
 sky130A crossing above the rows, too slow at 1 of the 20 conditions
 (880 ps, too slow at 5, with every pin over the cell's height: see
 Layout), and in 405 ps crossing next to it, which the parameters offer,
-4.9 % later than the plain pair in twice the area; what it buys isn't
-measured yet (see "The quad, crossing next to it"). On gf180mcuD the
+4.9 % later than the plain pair in twice the area, for what a scratch
+probe measures as under 0.6 % of the plain pair's random offset at the
+10 mV/mm that the low-offset OTA's spec assumes (see "The quad, crossing
+next to it" and Gradients). On gf180mcuD the
 pair's six fingers each can't be split between a quad's four places.
 Its outermost fingers end the row's diffusion, as the rows draw no
 dummies yet (step 6 of
@@ -642,6 +645,58 @@ which `known_mismatches` lists. The symmetry test's pairs still compare
 the members' resistances as mirror images, as they did before groups had
 levels, and find every parasitic alike; the pair's same coupling is
 theirs too.
+
+### Gradients
+
+What the quad is drawn for, a gradient across the die that changes the
+pair's halves alike, no test of this block measures: its spec's Monte
+Carlo mismatch doesn't depend on where a finger is, and its offset, from
+a step search, is good to 2 mV. A scratch probe measured it as the
+low-offset OTA's spec does (`per_gradient`; see "As built" in
+[gradient_proposal.md](../../ledare/docs/gradient_proposal.md)): the
+offset per unit of a linear gradient of threshold and of current factor,
+each polarity's own, at tt, 27 °C, the nominal supply and a common mode
+of half of it, of the drawn picture and of the quad wanted, without its
+dummies, which the rows don't draw, and with the drawn picture's pins
+(13.3 × 26.7 µm), both with their fingers where the rows draw them,
+before layout and after it (both pass LVS). It found the offset from the regeneration's start, which
+resolves nanovolts: three cycles at input differences of -1, 0 and 1 mV,
+the outputs' difference in each at the time when the 1 mV cycle's
+reaches a twentieth of the supply, and where a line through them crosses
+zero. The quad can't be drawn on gf180mcuD, where the pair's six fingers
+a side can't be split between four places. Along x, schematic /
+extracted; along y, every figure is under 0.002 µm and 0.01 µV per %/mm.
+
+| Picture | PDK | Threshold: NMOS | PMOS | Worst (µm, µV per mV/mm) | Current factor: NMOS | PMOS | Worst (µV per %/mm) |
+|---|---|---|---|---|---|---|---|
+| Drawn | gf180mcuD | -6.34 / -6.30 | +0.05 / +0.04 | 6.38 / 6.34 | -6.87 / -7.60 | +2.89 / +2.41 | 9.76 / 10.01 |
+| Drawn | sky130A | -4.71 / -4.69 | +0.01 / +0.01 | 4.72 / 4.70 | -1.42 / -1.88 | +0.32 / +0.22 | 1.74 / 2.10 |
+| Quad | sky130A | -0.077 / -0.096 | +0.010 / +0.009 | 0.087 / 0.105 | -0.008 / -0.052 | +0.32 / +0.21 | 0.32 / 0.26 |
+
+* The drawn pair's NMOS part is its centroids' distance, 6.12 µm
+  (gf180mcuD) and 4.64 µm (sky130A), and a little more from the NMOS
+  latch, whose single fingers, M3 and M4, are each on its own side of the
+  axis. The quad cancels the pair's part; what is left is the latch's,
+  0.08 to 0.1 µm, and the PMOS's, which stay each on its own side.
+* At 10 mV/mm, the threshold gradient that the low-offset OTA's spec
+  assumes, ten times what the double tail's README calls large, the
+  drawn pair's offset is at most 64 µV on gf180mcuD and 47 µV on
+  sky130A, against 3-sigma random offsets after layout of 16.3 and
+  8.2 mV, and a limit of 30 mV: under 0.6 % of the random offset. The
+  quad would take it to 1 µV, and with every pin over the cell's height
+  it decided in 880 ps on sky130A against the drawn picture's 398 ps, too
+  slow at 5 of the 20 conditions (see Layout); with the parameter files'
+  pins and its inputs crossing next to it, 405 ps against the plain
+  pair's 386 ps, in twice the area (see "The quad, crossing next to
+  it"). The plain pair is the better trade-off for this spec at any
+  gradient a die is likely to have: for the drawn pair's offset to take a
+  tenth of the
+  offset budget, a spec would have to assume 470 mV/mm (gf180mcuD) or
+  640 mV/mm (sky130A).
+* Before and after layout, the drawn picture's threshold figures agree
+  within 1 %; the current factor's NMOS part grows by 11 % (gf180mcuD)
+  and 32 % (sky130A) with the wiring, and the quad's figures, a fiftieth
+  of the drawn pair's for the threshold, move by a fifth.
 
 ## Layout findings
 

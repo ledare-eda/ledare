@@ -514,6 +514,25 @@ py_library(
     ],
 )
 
+# Where a block's fingers are, before layout from its drawn cell and after
+# it from the extraction, for simulations under a gradient.
+py_library(
+    name = "places",
+    srcs = ["places.py"],
+    deps = [
+        ":cells",
+        ":eda",
+        ":fingers",
+        ":layout",
+        ":names",
+        "//ic/ledare/circuit:circuit_py_pb2",
+        "//ic/ledare/pdk",
+        "//ic/ledare/schematic",
+        "//ic/ledare/sim:gradient",
+        "//tools/python:protobuf",
+    ],
+)
+
 # How well a cell's transistors match, by the rules of its matched groups'
 # levels, measured from their fingers; the main module of blocks'
 # `<block>_<pdk>_matching` tests.
@@ -604,6 +623,24 @@ py_test(
 )
 
 py_test(
+    name = "places_test",
+    size = "small",
+    srcs = ["places_test.py"],
+    deps = [
+        ":cells",
+        ":fingers",
+        ":layout",
+        ":places",
+        "//ic/ledare:parameters_py_pb2",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:gf180mcuD_descriptor",
+        "//ic/ledare/pdk:sky130A_descriptor",
+        "//ic/ledare/schematic",
+        "//ic/ledare/sim:gradient",
+    ],
+)
+
+py_test(
     name = "layout_test",
     size = "small",
     srcs = ["layout_test.py"],
@@ -684,6 +721,7 @@ py_test(
             ":mirror",
             ":names",
             ":operating_point",
+            ":places",
             ":verification_py_pb2",
             "//ic/ledare:parameters_py_pb2",
             "//ic/ledare:units",

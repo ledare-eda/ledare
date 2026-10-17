@@ -140,11 +140,39 @@ ledare_block(
         "gf180mcuD": "params/ota_low_offset/gf180mcuD.textproto",
         "sky130A": "params/ota_low_offset/sky130A.textproto",
     },
-    shard_count = 5,
+    # A shard per test method of the spec.
+    shard_count = 6,
     spec = "ota_low_offset_spec:OtaLowOffsetSpec",
     deps = [
         ":ota",
         ":ota_py_pb2",
+    ],
+)
+
+# The low-offset OTA's quads against the base OTA's plain pair at the same
+# sizes, under the spec's gradients, before layout (finding 10).
+py_test(
+    name = "ota_gradient_test",
+    # 64 operating points, half of them on sky130A, whose models take
+    # seconds to load.
+    size = "medium",
+    srcs = ["ota_gradient_test.py"],
+    data = [
+        "params/ota_low_offset/gf180mcuD.textproto",
+        "params/ota_low_offset/sky130A.textproto",
+    ],
+    deps = [
+        ":ota",
+        ":ota_low_offset",
+        ":ota_py_pb2",
+        "//ic/ledare:parameters",
+        "//ic/ledare/layout",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:gf180mcuD",
+        "//ic/ledare/pdk:sky130A",
+        "//ic/ledare/spec:runner",
+        "//ic/ledare/spec:spec_report_py_pb2",
+        "@rules_python//python/runfiles",
     ],
 )
 

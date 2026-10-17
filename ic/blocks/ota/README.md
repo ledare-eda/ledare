@@ -366,6 +366,20 @@ says why each limit is what it is:
   reference is described, but not where the buffer goes, so no use gives
   it room. The offset falls with the pair's area, so a search for a lower
   offset pays for it.
+* Gradients across the die: the offset per unit of a linear gradient, of
+  threshold and of current factor, worst over its direction, NMOS and
+  PMOS each with a gradient of its own (`per_gradient`; see
+  [concepts.md](../../ledare/docs/concepts.md#specs)), which Monte Carlo
+  mismatch doesn't model and the quads are drawn to cancel. Neither PDK
+  publishes a gradient, so the spec assumes 10 mV/mm of threshold and
+  1 %/mm of current factor, ten times the threshold gradient that the
+  double tail's README calls large, so that a picture doesn't pass by a
+  small gradient's grace; the offset that each causes may take a tenth of
+  the budget for mismatch, so both together a fifth. The limits are
+  32.2 µm (a µV of offset per mV/mm) and 322 µV per %/mm on gf180mcuD,
+  and 17.6 µm and 176 µV per %/mm on sky130A. The plain pair at these sizes fails the threshold's on
+  sky130A, and passes on gf180mcuD, where it would fail only with more
+  than 14 mV/mm assumed (see Gradients below).
 
 ### Sizes
 
@@ -486,8 +500,9 @@ The critique, on both PDKs:
 * Symmetry: the test passes; the inputs cross the axis above the rows, on
   four tracks, as the preamplifier's do. It can't see what the quads are
   for (finding 10): the plain `M1 | M2` passes it too, and neither the test
-  nor the Monte Carlo samples model gradients. Without mismatch, layout
-  moves the offset by 0.6 µV on both PDKs at tt and 27 °C.
+  nor the Monte Carlo samples model gradients; the spec's gradient test
+  does (see Gradients). Without mismatch, layout moves the offset by
+  0.6 µV on both PDKs at tt and 27 °C.
 * Matching: each quad's centroids are its middle in both directions, and
   both rows of the pair's quad are turned alike, so M1 and M2 have the
   same mix of neighbours and of the channels' tracks. The pair's places
@@ -546,6 +561,8 @@ operating point's include 0.9 and 1.1 of the supply):
 | Output range | 0.576 to 1.538 V | 0.576 to 1.538 V | 1.137 to 2.367 V | 1.137 to 2.367 V | the reference ±10 % |
 | 3-sigma offset (100 samples) | 1.46 mV | 1.51 mV | 2.26 mV | 2.03 mV | 1.76 mV, 3.22 mV |
 | Area | 3536 µm² | | 1033 µm² | | 4420 µm², 1291 µm² |
+| Offset per threshold gradient, worst (µV per mV/mm) | 0.050 µm | 0.056 µm | 0.023 µm | 0.025 µm | 17.6 µm, 32.2 µm |
+| Offset per current-factor gradient, worst | 0.035 µV per %/mm | 0.036 µV per %/mm | 0.107 µV per %/mm | 0.108 µV per %/mm | 176, 322 µV per %/mm |
 
 The offset without mismatch moves most at 0.9 of the supply, at fs and
 -40 °C on sky130A and at ss and 125 °C on gf180mcuD; at tt and 27 °C,
@@ -557,6 +574,68 @@ plain, the load as a quad or in one row, the whole upside down) gave
 1.98 to 2.73 mV after layout, from the same 2.26 mV, as each extracted
 layout's fingers draw other random values. On sky130A they give 1.51 mV,
 3 % more than the schematic's, 14 % below the limit.
+
+### Gradients
+
+The spec's gradient test measures the follower's offset at tt, 27 °C and
+the nominal supply under linear gradients across the die, each finger
+shifted by its place in the cell, from the cell's centre (see
+"Gradients across the die" in
+[writing_a_block.md](../../ledare/docs/writing_a_block.md#gradients-across-the-die)).
+Of the quads, and of the base OTA's plain picture (`M3 | M4` over
+`M1 | M2`) at these sizes, before and after layout (gf180mcuD /
+sky130A), each polarity's part along x and along y and the worst, the
+sum of the two polarities' longest. Of threshold, in µm (µV of offset
+per mV/mm):
+
+| Picture | NMOS along x | NMOS along y | PMOS along x | PMOS along y | Worst |
+|---|---|---|---|---|---|
+| plain, schematic | -20.12 / -84.11 | 0.000 / 0.001 | +3.24 / +55.08 | 0.012 / 0.026 | 23.37 / 139.20 |
+| plain, extracted | -20.12 / -84.00 | 0.000 / 0.001 | +3.25 / +55.11 | 0.012 / 0.026 | 23.36 / 139.11 |
+| quads, schematic | 0.000 / 0.000 | 0.001 / 0.003 | 0.000 / 0.000 | 0.022 / 0.047 | 0.023 / 0.050 |
+| quads, extracted | 0.003 / 0.008 | 0.001 / 0.003 | 0.000 / 0.000 | 0.022 / 0.047 | 0.025 / 0.056 |
+
+Of current factor, in µV per %/mm:
+
+| Picture | NMOS along x | NMOS along y | PMOS along x | PMOS along y | Worst |
+|---|---|---|---|---|---|
+| plain, schematic | -12.05 / -41.27 | 0.000 / 0.002 | +15.59 / +41.27 | 0.058 / 0.016 | 27.64 / 82.54 |
+| plain, extracted | -12.05 / -41.20 | 0.000 / 0.001 | +15.60 / +41.28 | 0.058 / 0.016 | 27.65 / 82.48 |
+| quads, schematic | 0.000 / 0.000 | 0.001 / 0.006 | 0.000 / 0.000 | 0.106 / 0.030 | 0.107 / 0.035 |
+| quads, extracted | 0.002 / 0.005 | 0.001 / 0.005 | 0.000 / 0.000 | 0.106 / 0.030 | 0.108 / 0.036 |
+
+* The plain pair's NMOS part along x is its centroids' distance, 20.16 µm
+  (gf180mcuD) and 84.48 µm (sky130A), times the follower's gain. For the
+  threshold, the load's part is its distance (26.1 and 84.5 µm) times
+  its transconductance over the pair's, 0.12 for the long load on
+  gf180mcuD and 0.65 for the wide one on sky130A, and of the pair's
+  opposite sign; for the current factor, it counts as much as the
+  pair's, so a figure of threshold alone would value the load's quad on
+  gf180mcuD at an eighth of what it buys.
+* What the quads leave is mostly the load's along y: its centroid is
+  11.6 µm (gf180mcuD) and 10.4 µm (sky130A) above the cell's centre, so a
+  gradient along y shifts both its halves alike, which moves the
+  systematic offset. That is no mismatch, and it depends on where the
+  gradient's origin is. After layout, along x, the wiring adds 0.003 and
+  0.008 µm.
+* Against the limits, the quads pass by 99.7 % and more. The plain pair
+  fails the threshold's on sky130A, 139.1 against 17.6 µm, and passes it
+  on gf180mcuD, 23.4 against 32.2 µm; it would fail there with more than
+  about 14 mV/mm assumed. Both pass the current factor's.
+* Before layout, the plain pair's figures are 1000 (gf180mcuD) and 2800
+  (sky130A) times the quads' for the threshold, and 260 and 2350 times for
+  the current factor. `ota_gradient_test` draws both pictures at these
+  sizes and checks that they are at least 100 times, whatever gradient
+  the spec assumes, and at least 10 µm and 10 µV per %/mm, so that the
+  ratio can't pass with nothing shifted; and that the plain pair fails
+  the threshold's limit on sky130A and passes the others, as above. It
+  is the regression of finding 10.
+* At 1 mV/mm, which the double tail's README calls large, the plain
+  pair's offset is at most 23 µV on gf180mcuD and 139 µV on sky130A, a
+  hundredth and a tenth of their 3-sigma random offsets after layout (the
+  quads' are 2.03 and 1.51 mV). The quads buy little against so small a
+  gradient; they earn their wiring where gradients are larger or not
+  known, which is why the spec assumes ten times as much.
 
 ## The three OTAs after layout
 
@@ -596,10 +675,14 @@ couldn't (finding 3), and couples the inputs to each other 80 and 300
 times as much (finding 11). The engine's own choice, where it had one
 (the load's turning, finding 9), was the better one, though by the order
 in which it tries them. Whether a picture matches the way the target
-needs (finding 10), the spec, the Monte Carlo samples and the symmetry
-test don't see: they pass the plain pair as well as the quad. The
-matching test sees it, since the matched groups have levels: it fails
-the plain pair for the low-offset OTA (see Matching).
+needs (finding 10), the Monte Carlo samples and the symmetry test don't
+see: they pass the plain pair as well as the quad. The matching test
+sees it, since the matched groups have levels: it fails the plain pair
+for the low-offset OTA (see Matching). The low-offset spec measures it,
+as the offset under gradients across the die: the plain pair fails its
+threshold's limit on sky130A, and on gf180mcuD passes its limits with
+figures 260 to 1000 times the quads'; `ota_gradient_test` checks on both
+PDKs that they are at least a hundred times (see Gradients).
 
 ## Matching
 
@@ -890,8 +973,8 @@ is unchanged.
    which nets are critical, would have broken the tie the same way for a
    reason, and among ways that join nets in as few places, fewer tracks
    and a lower cell are what any block would rather have.
-10. **Until matched groups had levels, no check saw whether a picture
-    matches as the target needs.** The
+10. **Until matched groups had levels and specs had gradients, no check
+    saw whether a picture matches as the target needs.** The
     low-offset spec, its Monte Carlo samples and the symmetry test pass
     the plain `M1 | M2` with these sizes (53.38 × 17.25 µm on gf180mcuD,
     921 µm² against the quads' 1033 µm², with 44 % less wiring on the
@@ -908,7 +991,14 @@ is unchanged.
     precise (see Matching), and drawn as the plain pair its matching test
     fails on interdigitation and common centroid, the centroids 20.2 µm
     (gf180mcuD) and 84.5 µm (sky130A) apart, where the quads' are 0 nm
-    apart. The engine still isn't told.
+    apart. And since gradients across the die are conditions of the spec,
+    the spec sees what the quads buy: its gradient test gives the plain
+    pair 23.4 and 139.1 µm (µV of offset per mV/mm of threshold
+    gradient), and the quads 0.025 and 0.056 µm: on sky130A the plain
+    pair fails the limit that the spec's assumed gradients set, and
+    `ota_gradient_test` checks on both PDKs that its figures are at least
+    a hundred times the quads', and that it fails that limit on sky130A
+    only (see Gradients). The engine still isn't told.
 11. **The quad's inputs couple to each other.** `inn` and `inp` couple
     1.37 fF (gf180mcuD) and 9.49 fF (sky130A) in the low-offset OTA,
     against 0.02 and 0.03 fF in the base OTA, and in the plain pair at

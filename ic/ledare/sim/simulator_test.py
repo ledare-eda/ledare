@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import math
 import unittest
+from dataclasses import replace
+from pathlib import Path
 from typing import cast
 
 import numpy as np
@@ -25,6 +27,7 @@ from ic.ledare.schematic.schematic import (
     supply,
     testbench,
 )
+from ic.ledare.sim.gradient import Gradient, Place, Places
 from ic.ledare.sim.simulator import (
     Dc,
     Op,
@@ -190,6 +193,45 @@ def _extracted_halves() -> Block:
         ),
     )
     return Block(circuit_pb2.Package(top=module.name, modules=[module]))
+
+
+class GradientTest(unittest.TestCase):
+    """The places of the fingers that a simulation under a gradient takes
+    from the blocks of its testbench (see ic/ledare/sim/gradient.py)."""
+
+    _GRADIENT = Gradient("threshold", "nmos", 1.0, 0.0, 10.0)
+
+    def _inverters(self, *xs: float) -> Block:
+        """A testbench of inverters X1, X2, ..., the fingers of each at x nm
+        of `xs`."""
+        stage = inverter(NoParameters(), pdk_lib.load("sky130A"))
+        netlist = Netlist(kind=circuit_pb2.Module.TESTBENCH)
+        netlist.add("VDD", parts.vsource(1.8), p="vdd", n="gnd")
+        for index, x in enumerate(xs, 1):
+            found = (Place("MN", "nmos", x, 0), Place("MP", "pmos", x, 0))
+            placed = replace(stage, places=Places(lambda found=found: found))
+            netlist.add(
+                f"X{index}", placed, a="vdd", y=f"y{index}", vdd="vdd", vss="gnd"
+            )
+        return netlist.build("inverters", [ground("gnd")])
+
+    def test_a_testbench_without_places_is_an_error(self) -> None:
+        with self.assertRaisesRegex(
+            SimulationError, "no block in it has the places of its fingers"
+        ):
+            Simulator(None, gradient=self._GRADIENT).op(_rc_bench())
+
+    def test_blocks_of_one_module_have_the_same_places(self) -> None:
+        simulator = Simulator(pdk_lib.load("sky130A"), gradient=self._GRADIENT)
+        # The deck, which names its output files in a directory that it
+        # doesn't write to.
+        deck = simulator.deck(self._inverters(1e5, 1e5), [Op()], Path("/out"))
+        # 10 V/m at 100 um.
+        self.assertIn("VXMN_f0_gradient a XMN_f0_gradient_gate DC 0.001\n", deck)
+        with self.assertRaisesRegex(
+            SimulationError, "blocks of module .* at different places"
+        ):
+            simulator.deck(self._inverters(-1e5, 1e5), [Op()], Path("/out"))
 
 
 class ProbeTest(unittest.TestCase):

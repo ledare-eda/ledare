@@ -15,6 +15,7 @@ py_library(
     deps = [
         "//ic/ledare/pdk",
         "//ic/ledare/schematic",
+        "//ic/ledare/sim:gradient",
         "//ic/ledare/sim:simulator",
         "//ic/ledare/spec:spec_report_py_pb2",
         "//tools/python:protobuf",
@@ -30,6 +31,8 @@ py_library(
         "//ic/ledare/circuit",
         "//ic/ledare/layout",
         "//ic/ledare/layout:extracted",
+        "//ic/ledare/layout:fingers",
+        "//ic/ledare/layout:places",
         "//ic/ledare/layout:verification_py_pb2",
         "//ic/ledare/pdk",
         "//ic/ledare/schematic",
@@ -56,6 +59,18 @@ py_test(
         "//ic/ledare/schematic",
         "//ic/ledare/spec:spec_report_py_pb2",
         "//tools/python:protobuf",
+    ],
+)
+
+py_test(
+    name = "gradient_test",
+    size = "small",
+    srcs = ["gradient_test.py"],
+    deps = [
+        ":spec",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:gf180mcuD_descriptor",
+        "//ic/ledare/sim:gradient",
     ],
 )
 
