@@ -169,6 +169,27 @@ expect(3 * np.std(offsets), "offset_3sigma", "V").at_most(5e-3)
 Sample k always gets the same random values, so Monte Carlo results are
 reproducible and cacheable like everything else.
 
+A spec states what the block may cost as well as what it must do, as a
+sweep or a search ranks variants by the spec alone: without limits on
+power and area, the biggest variants tend to win. It bounds power with a
+fixed limit on what a bench measures, the supply current or a clocked
+block's charge per cycle; a limit relative to the bias that the
+parameters set checks that the bias works, but a variant with twice the
+bias passes it. It bounds area with a limit on the size of the layout
+that the block's layout generator draws from the spec's parameters,
+which the framework draws in the spec's process when a test asks
+(`self.layout_size()`), the same before and after layout:
+
+```python
+@spec()
+def test_area(self, condition: Condition) -> None:
+    expect(self.layout_size().area, "area", "m^2").at_most(250e-12)
+```
+
+Like the other limits, they come from where the block is used.
+[ic/blocks/README.md](../../blocks/README.md#area-and-power) lists the
+blocks whose specs have them, and what the others' lack.
+
 The report (`SpecReport`, a proto) is what makes specs useful beyond pass/fail:
 it drives datasheets, tracks margins over time, and gives an optimizer a signal
 to work with.
@@ -349,8 +370,11 @@ that are good only by what the spec happens to measure, as the plain pair
 above is. Within those bounds, the spec is all that ranks the variants,
 so it must state everything else that a search has to respect, area and
 power among them: without a limit, the biggest variants tend to win
-([sweeps.md](sweeps.md)). A spec can't limit area yet, as it has the
-block's circuit but not its layout.
+([sweeps.md](sweeps.md)). A spec limits area by measuring the layout
+that the block's layout generator draws ([Specs](#specs)), but so far
+only the OTAs' specs bound what a block costs, their supply current: no
+block's README gives it a floorplan, and most give no power budget
+([ic/blocks/README.md](../../blocks/README.md#area-and-power)).
 
 [layout_coverage.md](layout_coverage.md) measures how far the vocabulary
 has come: each technique, whether a block can state it, and what checks

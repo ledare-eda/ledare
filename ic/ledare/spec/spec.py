@@ -12,6 +12,10 @@ if any of its expectations fails.
         def test_output_levels(self, condition: Condition) -> None:
             vtc = InverterBench(self.dut, condition).transfer_curve()
             expect(vtc.high, "vout_high", "V").at_least(0.95 * condition.vdd)
+
+A spec also bounds what the block costs, which is all that keeps a search
+from buying performance with it: its power, from a bench's measurement of
+the supply current, and its layout's area (`Spec.layout_size`).
 """
 
 from __future__ import annotations
@@ -33,6 +37,21 @@ from ic.ledare.spec.conditions import Condition, Conditions, nominal
 P = TypeVar("P", bound=Message)
 
 
+@dataclass(frozen=True)
+class LayoutSize:
+    """The size of a block's layout: the bounding box of its cell, over
+    every shape, pin and placed block, which is what a parent places. In
+    meters, as every measurement is in SI units."""
+
+    width: float
+    height: float
+
+    @property
+    def area(self) -> float:
+        """In square meters: 4.3e-10 is 430 um^2."""
+        return self.width * self.height
+
+
 class Spec(Generic[P]):
     """Base class of block specifications, generic in the type of the block's
     parameters:
@@ -40,12 +59,37 @@ class Spec(Generic[P]):
         class InverterSpec(Spec[InverterParams]): ...
 
     `dut` is the block under test, built from `params` for `pdk`.
+    `layout_size` measures the layout that the block's layout generator
+    draws from `params`, if it has one; the framework passes it in, and
+    tests call `self.layout_size()`.
     """
 
-    def __init__(self, dut: Block, pdk: Pdk, params: P) -> None:
+    def __init__(
+        self,
+        dut: Block,
+        pdk: Pdk,
+        params: P,
+        layout_size: Callable[[], LayoutSize] | None = None,
+    ) -> None:
         self.dut = dut
         self.pdk = pdk
         self.params = params
+        self._layout_size = layout_size
+
+    def layout_size(self) -> LayoutSize:
+        """The size of the block's layout, which its layout generator draws
+        from `params` for `pdk`; the same before and after layout:
+
+            expect(self.layout_size().area, "area", "m^2").at_most(400e-12)
+
+        Raises if the block has no layout generator, or its layout can't be
+        drawn (a `LayoutError`)."""
+        if self._layout_size is None:
+            raise RuntimeError(
+                f"{self.dut.name} has no layout generator, so its spec can't "
+                "measure its layout"
+            )
+        return self._layout_size()
 
 
 def params_type(spec_class: type) -> type[Message] | None:

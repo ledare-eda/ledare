@@ -177,10 +177,59 @@ class InverterSpec(Spec):
   `within` or `within_relative`; `expect_true(...)` for functional checks.
   Keep labels stable: reports track them over time.
 * `self.dut`, `self.pdk` and `self.params` are the block under test, its PDK
-  and its parameters. Limits that differ between PDKs go in a dict keyed by
-  `self.pdk.name`.
+  and its parameters, and `self.layout_size()` the size of its layout (see
+  [What the block costs](#what-the-block-costs)). Limits that differ
+  between PDKs go in a dict keyed by `self.pdk.name`.
 * For statistics over Monte Carlo samples, measure them with
   `evaluate(measure, condition.monte_carlo(n))`.
+
+### What the block costs
+
+A sweep, or an agent's search, ranks variants by the spec alone, so the
+spec states what the block may cost as well as what it must do: without
+limits on its area and power, the biggest variants tend to win. Derive
+them, like the other limits, from where the block is used, as its README
+describes it; [the blocks' table](../../blocks/README.md#area-and-power)
+lists the blocks whose READMEs give no such context, and what a limit
+would need.
+
+* **Area.** `self.layout_size()` is the size of the layout that the
+  block's layout generator draws from `self.params`: its cell's bounding
+  box, over every shape, pin and placed block, as a parent places it, in
+  meters (`width`, `height`) and square meters (`area`). The framework
+  draws it in the test's process when a test first asks, in milliseconds,
+  and it is the same before and after layout, so a layout that outgrows
+  its limit fails the spec test before DRC and LVS run:
+
+  ```python
+  # For example, if a floorplan put the comparator beside the capacitor
+  # array, no taller than the array (47.6 um on sky130A), in 250 um^2.
+  @spec()
+  def test_area(self, condition: Condition) -> None:
+      size = self.layout_size()
+      expect(size.height, "height", "m").at_most(47.6e-6)
+      expect(size.area, "area", "m^2").at_most(250e-12)
+  ```
+
+  Datasheets and sweeps' tables give 2.5e-10 m^2 as 250 µm^2. A block
+  without a layout generator has no layout to measure: `layout_size()`
+  raises.
+* **Power.** A bench measures it, and the spec bounds it with a fixed
+  limit: the supply current where the block idles (`OtaBench` reads the
+  current of the testbench's supply source, `-op.scalar_i("VDD")`), or
+  for a clocked block the charge drawn from the supply per cycle, from
+  its current (`result.i("VDD")`) over the cycles of a transient. A limit
+  relative to the parameters, such as the OTA's supply current within
+  20 % of its bias current times 1 + `tail_ratio`, checks that the bias
+  works, but a variant with twice the bias passes it; keep it for that,
+  and add the budget, as `ic/blocks/ota/ota_spec.py` does:
+
+  ```python
+  expect(follower.supply_current, "supply_current_budget", "A").at_most(33e-6)
+  ```
+
+Label them `area` and `supply_current_budget`, as the OTAs label their
+budget, so that they read alike across blocks.
 
 ## Layout generator
 
@@ -290,8 +339,10 @@ ledare_block(
 This creates the library `:inverter`, a spec test per PDK
 (`:inverter_sky130A`, `:inverter_gf180mcuD`) and `:inverter_purity`, which
 checks that the block's code has no side effects. With a layout generator,
-it also creates, per PDK, the layout (`:inverter_sky130A_layout`, which
-builds `inverter_sky130A.gds`) and its DRC and LVS tests
+the spec tests get it, for tests that measure the layout
+(`self.layout_size()`), and it also creates, per PDK, the layout
+(`:inverter_sky130A_layout`, which builds `inverter_sky130A.gds`) and its
+DRC and LVS tests
 (`:inverter_sky130A_drc`, `:inverter_sky130A_lvs`), the netlist extracted
 from the layout with its wiring's capacitance and resistance
 (`:inverter_sky130A_extraction`), the spec test with that

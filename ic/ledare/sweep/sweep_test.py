@@ -100,6 +100,13 @@ class TableTest(unittest.TestCase):
             (0.0, "V", "0V"),
             (1.0, "", "1"),
             (float("inf"), "s", "inf"),
+            # A prefix of a unit with a power is raised to it.
+            (4.3015e-10, "m^2", "430µm^2"),
+            (3.5362e-9, "m^2", "3536µm^2"),
+            (1.2e-6, "m^2", "1.2mm^2"),
+            # The power is the first symbol's, which the prefix belongs to.
+            (1e-4, "A/V^2", "100µA/V^2"),
+            (1e-16, "V^2/Hz", "100nV^2/Hz"),
         ):
             self.assertEqual(sweep.quantity(value, unit), text)
 

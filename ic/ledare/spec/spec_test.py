@@ -14,6 +14,7 @@ from google.protobuf import text_format
 
 from ic.ledare import units
 from ic.ledare.layout import verification_pb2
+from ic.ledare.layout.layout import Cell, Layout, LayoutGenerator, layout, tap
 from ic.ledare.parameters_pb2 import NoParameters
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.schematic.schematic import (
@@ -23,6 +24,7 @@ from ic.ledare.schematic.schematic import (
     ground,
     inp,
     out,
+    supply,
 )
 from ic.ledare.spec import runner, spec_report_pb2
 from ic.ledare.spec.conditions import (
@@ -35,6 +37,7 @@ from ic.ledare.spec.conditions import (
     temperatures,
 )
 from ic.ledare.spec.spec import (
+    LayoutSize,
     Spec,
     expect,
     expect_true,
@@ -254,6 +257,180 @@ class PostLayoutRunnerTest(unittest.TestCase):
                     "--pdk=sky130A",
                     "--block=//b",
                     "--extracted=e",
+                ]
+            )
+
+
+@generator(
+    params=NoParameters, ports=[inp("a"), out("y"), supply("vdd"), ground("vss")]
+)
+def inverter(p: NoParameters, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
+    core = pdk.device_class("core")
+    length = core.min_length_nm
+    netlist.add("MP", core.pmos(w=2000, l=length), d="y", g="a", s="vdd", b="vdd")
+    netlist.add("MN", core.nmos(w=1000, l=length), d="y", g="a", s="vss", b="vss")
+
+
+def _inverter_rows(p: NoParameters, layout: Layout) -> None:
+    layout.rows(tap("vdd"), "MP", "MN", tap("vss"))
+
+
+inverter_layout = layout(schematic=inverter)(_inverter_rows)
+
+
+@layout(schematic=resistor)
+def resistor_layout(p: NoParameters, layout: Layout) -> None:
+    """A layout of another schematic than the inverter's; never drawn."""
+    layout.resistors("R1")
+
+
+class _AreaSpec(Spec[NoParameters]):
+    @spec()
+    def test_area(self, condition: Condition) -> None:
+        size = self.layout_size()
+        expect(size.width, "width", "m").at_most(1e-3)
+        expect(size.area, "area", "m^2").at_most(1e-6)
+
+
+def _inverter_area() -> float:
+    """The area of the inverter's layout on sky130A, from its cell, in
+    square meters."""
+    box = inverter_layout(NoParameters(), _sky130()).bbox
+    return box.width * box.height * 1e-18
+
+
+class _CountingLayout(LayoutGenerator[NoParameters]):
+    """The inverter's layout generator, counting the cells asked of it,
+    which `LayoutGenerator`'s own cache would hide."""
+
+    def __init__(self) -> None:
+        super().__init__("counting_layout", inverter, _inverter_rows)
+        self.calls = 0
+
+    def __call__(self, params: NoParameters, pdk: pdk_lib.Pdk) -> Cell:
+        self.calls += 1
+        return super().__call__(params, pdk)
+
+
+class _AreaAtConditionsSpec(Spec[NoParameters]):
+    """A test that measures the layout at nine conditions, which run at
+    once, and one that doesn't measure it."""
+
+    @spec(corners("ss", "tt", "ff") * temperatures(-40, 27, 125))
+    def test_area(self, condition: Condition) -> None:
+        expect(self.layout_size().area, "area", "m^2").at_most(1e-6)
+
+    @spec(corners("ss", "tt", "ff"))
+    def test_ports(self, condition: Condition) -> None:
+        expect_true(self.dut.pins == ("a", "y", "vdd", "vss"), "ports")
+
+
+def _run_counted(tests: list[str]) -> tuple[spec_report_pb2.SpecReport, int]:
+    """Runs `tests` of `_AreaAtConditionsSpec` on the inverter, with a
+    counting layout generator: the report, and the cells asked of it."""
+    pdk = _sky130()
+    counting = _CountingLayout()
+    report = runner.run_spec(
+        _AreaAtConditionsSpec,
+        inverter(NoParameters(), pdk),
+        pdk,
+        NoParameters(),
+        spec_report_pb2.SpecReport(),
+        tests,
+        layout=counting,
+    )
+    return report, counting.calls
+
+
+class LayoutSizeTest(unittest.TestCase):
+    """Specs measure the layout that the block's layout generator draws."""
+
+    def test_size_of_the_drawn_cell(self) -> None:
+        pdk = _sky130()
+        size = runner.layout_size(inverter_layout, NoParameters(), pdk)
+        assert size is not None
+        box = inverter_layout(NoParameters(), pdk).bbox
+        self.assertEqual(size(), LayoutSize(box.width * 1e-9, box.height * 1e-9))
+        self.assertAlmostEqual(size().area / _inverter_area(), 1)
+
+    def test_without_a_layout_generator(self) -> None:
+        self.assertIsNone(runner.layout_size(None, NoParameters(), _sky130()))
+        dut = inverter(NoParameters(), _sky130())
+        area = _AreaSpec(dut, _sky130(), NoParameters())
+        with self.assertRaisesRegex(RuntimeError, "has no layout generator"):
+            area.layout_size()
+
+    def test_run_spec_measures_the_layout(self) -> None:
+        pdk = _sky130()
+        report = runner.run_spec(
+            _AreaSpec,
+            inverter(NoParameters(), pdk),
+            pdk,
+            NoParameters(),
+            spec_report_pb2.SpecReport(),
+            layout=inverter_layout,
+        )
+        by_label = {m.label: m for m in report.measurements}
+        self.assertAlmostEqual(by_label["area"].value / _inverter_area(), 1)
+        self.assertEqual(by_label["area"].unit, "m^2")
+        self.assertTrue(by_label["area"].passed)
+
+    def test_tests_that_dont_measure_the_layout_dont_draw_it(self) -> None:
+        report, calls = _run_counted(["test_ports"])
+        self.assertEqual(
+            [(e.label, e.passed, e.evaluations) for e in report.expectations],
+            [("ports", True, 3)],
+        )
+        self.assertEqual(calls, 0)
+
+    def test_the_layout_is_drawn_once(self) -> None:
+        report, calls = _run_counted(["test_area"])
+        self.assertEqual(
+            [(e.label, e.passed, e.evaluations) for e in report.expectations],
+            [("area", True, 9)],
+        )
+        self.assertEqual(calls, 1)
+
+    def test_runner_measures_the_layout(self) -> None:
+        directory = Path(tempfile.mkdtemp())
+        (directory / "params.textproto").write_text("")
+        printed = io.StringIO()
+        with (
+            mock.patch.dict(
+                os.environ, {"TEST_UNDECLARED_OUTPUTS_DIR": str(directory)}
+            ),
+            contextlib.redirect_stdout(printed),
+            contextlib.redirect_stderr(io.StringIO()),
+        ):
+            code = runner.main(
+                [
+                    f"--generator={__name__}:inverter",
+                    f"--spec={__name__}:_AreaSpec",
+                    f"--params={directory / 'params.textproto'}",
+                    "--pdk=sky130A",
+                    "--block=//test:inverter",
+                    f"--layout={__name__}:inverter_layout",
+                ]
+            )
+        self.assertEqual(code, 0, printed.getvalue())
+        self.assertIn("PASS test_area/area", printed.getvalue())
+        report = text_format.Parse(
+            (directory / "spec_report.textproto").read_text(),
+            spec_report_pb2.SpecReport(),
+        )
+        (area,) = [m for m in report.measurements if m.label == "area"]
+        self.assertAlmostEqual(area.value / _inverter_area(), 1)
+
+    def test_runner_checks_what_the_layout_lays_out(self) -> None:
+        with self.assertRaisesRegex(TypeError, "not the block's schematic"):
+            runner.main(
+                [
+                    f"--generator={__name__}:inverter",
+                    f"--spec={__name__}:_AreaSpec",
+                    "--params=p",
+                    "--pdk=sky130A",
+                    "--block=//test:inverter",
+                    f"--layout={__name__}:resistor_layout",
                 ]
             )
 

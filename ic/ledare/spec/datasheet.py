@@ -16,7 +16,7 @@ from pathlib import Path
 
 from google.protobuf import text_format
 
-from ic.ledare.spec import spec_report_pb2
+from ic.ledare.spec import prefixes, spec_report_pb2
 
 _PREFIXES = (
     (1e-12, "p"),
@@ -31,14 +31,21 @@ _PREFIXES = (
 
 
 def _quantity(value: float, unit: str) -> str:
-    """A value with an SI prefix, e.g. 4.4e-11 s -> "44 ps"."""
+    """A value with an SI prefix, e.g. 4.4e-11 s -> "44 ps". The prefix of a
+    unit with a power is raised to it (`prefixes.power`), and the value
+    keeps its digits before the point: 4.3e-10 m^2 -> "430 µm^2", 1.2345e-8
+    m^2 -> "12345 µm^2"."""
     if not unit or value == 0:
         return f"{value:.4g} {unit}".strip()
+    n = prefixes.power(unit)
     scale, prefix = _PREFIXES[0]
     for candidate, candidate_prefix in _PREFIXES:
-        if abs(value) >= candidate:
+        if abs(value) >= candidate**n:
             scale, prefix = candidate, candidate_prefix
-    return f"{value / scale:.4g} {prefix}{unit}"
+    scaled = value / scale**n
+    if abs(scaled) >= 1e4:
+        return f"{scaled:.0f} {prefix}{unit}"
+    return f"{scaled:.4g} {prefix}{unit}"
 
 
 def _limit(limit: spec_report_pb2.Limit, unit: str) -> str:

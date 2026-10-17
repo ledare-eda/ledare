@@ -918,7 +918,10 @@ golden file that `--update` would write, with every error in full, to
 
 After a change to what is drawn, or to a block's parameters (such as
 adopting a sweep's variant), update every golden file and commit them with
-the change, so that its diff shows which layouts changed. A change that
+the change, so that its diff shows which layouts changed. Where an entry's
+`bbox` changes, so does the size that the block's README gives, and its
+area in the table of [ic/blocks/README.md](../../blocks/README.md#area-and-power):
+update them too, as nothing checks them. A change that
 rewords the description and draws the same changes only the entries'
 `description_sha256`, so its diff shows that nothing drawn changed (but for
 an entry that `Layout.finish` fails, whose error ends with the

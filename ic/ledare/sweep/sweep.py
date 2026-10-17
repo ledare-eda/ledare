@@ -36,11 +36,10 @@ from python.runfiles import runfiles
 from ic.ledare import parameters
 from ic.ledare.layout import check, extracted, verification_pb2
 from ic.ledare.layout import gds as gds_lib
-from ic.ledare.layout.layout import LayoutGenerator
 from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.schematic.schematic import Generator
-from ic.ledare.spec import runner, spec_report_pb2
+from ic.ledare.spec import prefixes, runner, spec_report_pb2
 from ic.ledare.spec import spec as spec_lib
 from ic.ledare.sweep import sweep_pb2
 
@@ -160,6 +159,7 @@ def _check_variant(
     (directory / "params.textproto").write_text(report.params)
 
     schematic = generator(params, pdk)
+    layout = runner.layout_generator(block.layout, generator) if block.layout else None
     runner.run_spec(
         spec_class,
         schematic,
@@ -167,17 +167,15 @@ def _check_variant(
         params,
         report.schematic,
         sweep.tests,
+        layout,
     )
     report.schematic.block = block.label
     report.schematic.pdk = pdk.name
     report.schematic.module = schematic.name
     report.schematic.netlist = spec_report_pb2.SpecReport.SCHEMATIC
-    if sweep.schematic_only or block.layout is None:
+    if sweep.schematic_only or layout is None:
         return
     assert block.magic and block.netgen and block.klayout
-    layout = _import(block.layout)
-    if not isinstance(layout, LayoutGenerator):
-        raise TypeError(f"{block.layout} is not a layout generator")
     cell = layout(params, pdk)
     gds = directory / "layout.gds"
     gds_lib.write(cell, Tech(pdk), gds)
@@ -197,7 +195,7 @@ def _check_variant(
     shutil.copyfile(post_layout.netlist, directory / "extracted.spice")
     dut = post_layout.block
     report.extracted.lvs.CopyFrom(post_layout.lvs)
-    runner.run_spec(spec_class, dut, pdk, params, report.extracted, sweep.tests)
+    runner.run_spec(spec_class, dut, pdk, params, report.extracted, sweep.tests, layout)
     report.extracted.block = block.label
     report.extracted.pdk = pdk.name
     report.extracted.module = dut.name
@@ -344,17 +342,23 @@ _PREFIXES = [(1e-15, "f"), (1e-12, "p"), (1e-9, "n"), (1e-6, "µ"), (1e-3, "m")]
 
 def quantity(value: float, unit: str) -> str:
     """`value` with an SI prefix and three significant digits, e.g. 1.34n s
-    -> "1.34ns"."""
+    -> "1.34ns". The prefix of a unit with a power is raised to it
+    (`prefixes.power`), and the value keeps its digits before the point:
+    3.5362e-9 m^2 -> "3536µm^2"."""
     if math.isnan(value) or math.isinf(value):
         return f"{value}"
     if not unit:
         return f"{value:.3g}"
+    power = prefixes.power(unit)
     scale, prefix = 1.0, ""
     if value and abs(value) < 1:
         for scale, prefix in _PREFIXES:
-            if abs(value) < scale * 1000:
+            if abs(value) < (scale * 1000) ** power:
                 break
-    return f"{value / scale:.3g}{prefix}{unit}"
+    scaled = value / scale**power
+    if power > 1 and abs(scaled) >= 1000:
+        return f"{scaled:.0f}{prefix}{unit}"
+    return f"{scaled:.3g}{prefix}{unit}"
 
 
 def _cell(report: spec_report_pb2.SpecReport, test: str, label: str) -> str:

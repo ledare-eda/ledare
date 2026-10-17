@@ -56,7 +56,8 @@ def ledare_block(
       the block's own package and scratch code (`//scratch/...`) can use.
     * `name_<pdk>`: for each PDK in `params`, a test that builds the block for
       that PDK and checks it against the spec. It writes a SpecReport textproto
-      to the test's undeclared outputs.
+      to the test's undeclared outputs. With a layout generator, the spec's
+      tests can measure the layout it draws (`Spec.layout_size`).
     * `name_purity`: a test that the block's code has no side effects.
     * `name_sweep`: a binary that checks variants of the block's parameters
       against its spec, through layout and post-layout simulation if the
@@ -134,6 +135,8 @@ def ledare_block(
     package = native.package_name()
     generator_module, _, generator_function = generator.partition(":")
     spec_module, _, spec_class = spec.partition(":")
+    layout_module, _, layout_function = (layout or "").partition(":")
+    layout_reference = _module(package, layout_module) + ":" + layout_function
 
     for pdk in known_postlayout_failures:
         if not layout or pdk not in params:
@@ -182,7 +185,7 @@ def ledare_block(
             "--params=$(rlocationpath " + params_file + ")",
             "--pdk=" + pdk,
             "--block=//" + package + ":" + name,
-        ]
+        ] + (["--layout=" + layout_reference] if layout else [])
         runner_deps = [
             ":" + library,
             "//ic/ledare/pdk:" + pdk,
@@ -226,7 +229,7 @@ def ledare_block(
             "--params=" + pdk + "=$(rlocationpath " + params_file + ")"
             for pdk, params_file in params.items()
         ] + ([
-            "--layout=" + _module(package, layout.partition(":")[0]) + ":" + layout.partition(":")[2],
+            "--layout=" + layout_reference,
             "--magic=$(rlocationpath //tools/magic)",
             "--netgen=$(rlocationpath @eda//:netgen)",
             "--klayout=$(rlocationpath //tools/klayout:strmrun)",

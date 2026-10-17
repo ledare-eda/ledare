@@ -19,6 +19,13 @@ _MIN_PHASE_MARGIN_DEG = 60.0
 _MAX_OFFSET_3SIGMA = {"sky130A": 10e-3, "gf180mcuD": 10e-3}
 # Without mismatch: the follower's offset from the OTA's finite gain.
 _MAX_SYSTEMATIC_OFFSET = 5e-3
+# The supply current the OTA may draw, in amperes: its 30 uA (10 uA of
+# bias, and twice that in the tail), within the 10 % by which its tail and
+# bias currents vary, as ota_fast and ota_low_offset are held to. The
+# supply current's check against the parameters' bias says that the tail
+# is a current source; this limit is what the OTA may cost, which sizes
+# that raise the bias would otherwise pass.
+_MAX_SUPPLY_CURRENT = 33e-6
 
 
 class OtaSpec(Spec[OtaParams]):
@@ -53,6 +60,9 @@ class OtaSpec(Spec[OtaParams]):
         expected = bias * (1 + self.params.tail_ratio)
         expect(follower.supply_current, "supply_current", "A").within_relative(
             expected, 0.2
+        )
+        expect(follower.supply_current, "supply_current_budget", "A").at_most(
+            _MAX_SUPPLY_CURRENT
         )
         expect(follower.offset, "systematic_offset", "V").within(
             0, _MAX_SYSTEMATIC_OFFSET
