@@ -30,6 +30,8 @@ ALLOWED_MODULES = (
     "functools",
     "google.protobuf.message",
     "ic.blocks",
+    # The blocks of the framework's tests, which place each other.
+    "ic.ledare.known_failure_test",
     "ic.ledare.analysis",
     "ic.ledare.pdk.pdk",
     "ic.ledare.circuit.circuit_pb2",

@@ -1,5 +1,5 @@
-// Results of checking a block's layout: DRC, LVS and the symmetry of its
-// parasitics.
+// Results of checking a block's layout: DRC, LVS, the symmetry of its
+// parasitics and how well its matched groups match.
 //
 // The layout tests of `ledare_block` write these (as textproto) to Bazel's
 // undeclared outputs. LVS runs as a build action, which writes its LvsReport
@@ -77,4 +77,74 @@ message SymmetryMismatch {
   double mirror_value = 4;
   // "fF" or "ohm".
   string unit = 5;
+}
+
+// Whether a layout does what the levels of its schematic's matched groups
+// ask of it: each rule's value, limit and verdict, group by group, measured
+// from the drawn cell's transistor fingers (see
+// ic/ledare/layout/matching.py).
+message MatchingReport {
+  // The layout's top cell, which is named after the block's schematic module.
+  string cell = 1;
+  string pdk = 2;
+  // The groups of the cell's module, then those of the blocks placed in it,
+  // by path.
+  repeated MatchingGroup groups = 3;
+  // Why the groups couldn't be measured: the cell's fingers aren't the
+  // schematic's (see ic/ledare/layout/fingers.py). Empty if they could.
+  string error = 4;
+  // Entries of the block's known_mismatches that name nothing measured, or
+  // give no reason: a group that the layout doesn't have or doesn't check,
+  // a rule that isn't measured for its group, or an empty reason. Each says
+  // which, e.g. "M3/M4: no such group".
+  repeated string unknown = 5;
+}
+
+// A matched group, and its rules as measured.
+message MatchingGroup {
+  // The group's members joined by "/", in the order of their names'
+  // letters and numbers ("M9/M10", where MatchGroup.members sorts them as
+  // "M10", "M9"); a group of a block placed in the cell has the path of its
+  // instance before them, as Cell.flat gives it, and ":" ("X1:M1/M2",
+  // "X1/X3:M1/M2").
+  string name = 1;
+  // The module that declares the group.
+  string module = 2;
+  // "minimal", "moderate" or "precise".
+  string level = 3;
+  // Why the group's rules weren't measured, e.g. that its members are
+  // resistors, which have no rules yet; empty if they were.
+  string unchecked = 4;
+  // Every rule of the group's level, in the order of matching.RULES.
+  repeated MatchingRule rules = 5;
+  // The highest level, up to the group's own, whose rules all pass
+  // ("minimal", "moderate" or "precise"), or "none"; a rule that is a
+  // placed block's cell's (`inner`) doesn't pass. Empty if the group isn't
+  // checked.
+  string meets = 6;
+}
+
+// A rule of a matched group, as measured.
+message MatchingRule {
+  // The rule, e.g. "common centroid" (see matching.RULES).
+  string rule = 1;
+  // The value measured and the limit it must be within, in `unit`: "um",
+  // "%" or "" (a number).
+  double value = 2;
+  double limit = 3;
+  string unit = 4;
+  bool passed = 5;
+  // What was measured, for people, e.g. "centroids 4.64 um apart along x".
+  string detail = 6;
+  // For a group of a block placed in the cell, a rule that falls short:
+  // whether the shortfall is the placed block's, not this layout's. It is
+  // if the cell of this cell's instance that holds the group (X1's, for
+  // "X1/X3:M1/M2") is one that its block's own matching test draws, and the
+  // group falls short of the rule there, by itself, by as much: that test
+  // reports it then. A shortfall that this cell's shapes add to, or of a
+  // block placed at sizes that no test of its own draws, is this layout's.
+  bool inner = 7;
+  // Why the block falls short of the rule on purpose, from its
+  // known_mismatches; empty if they don't list it.
+  string known = 8;
 }

@@ -9,11 +9,10 @@ device is the MOSFET of the cell's module with that gate and those two
 nets. `fingers` finds every finger of a cell and of the cells placed in it,
 flat, where it is in the cell: rows, transistors drawn with shapes and
 blocks placed in a cell alike. It reads the cell as drawn, not what the
-code that drew it says it drew, so that the matching checks that measure
-fingers (see ic/ledare/docs/matching_proposal.md) don't trust the code they
-check.
+code that drew it says it drew, so that the matching test, which measures
+fingers (ic/ledare/layout/matching.py), doesn't trust the code it checks.
 
-With each finger come what those checks measure: which side its source is
+With each finger come what that test measures: which side its source is
 on, the run of diffusion it is in, and the n-wells' edges near it. A finger
 of a placed block is found from its own cell's shapes, with its module's
 nets; its diffusion and wells are anyone's, as a parent's shapes beside a

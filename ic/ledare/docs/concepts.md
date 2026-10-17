@@ -181,13 +181,21 @@ the symmetry test needs to know which nets to compare; a group says how
 well its members must match. A ratioed mirror is a group that no row
 mirrors, and a mirrored pair needn't be in a group.
 
-What each level asks of the layout, and how a test is to check it from
-the drawn cell, is in [matching_proposal.md](matching_proposal.md). Its
-first part is in place: `ic/ledare/layout/fingers.py` recognises every
-transistor finger of a cell from its shapes, with its device, gate
-direction, source side, diffusion and the n-wells' edges near it, which
-the rules are measured from. The test that checks the rules is to come;
-until then, nothing checks a group against its level.
+A test per block and PDK, `:<block>_<pdk>_matching`, checks a layout
+against its groups' levels: `ic/ledare/layout/fingers.py` recognises every
+transistor finger of the cell from its shapes, with its device, gate
+direction, source side, diffusion and the n-wells' edges near it, and
+`ic/ledare/layout/matching.py` measures from them each rule of each
+group's level, such as the distance between its members' centroids or
+the fraction of their gate area under other nets' metal, against a
+tolerance (see "Checks" in [layout.md](layout.md#checks)). It measures
+the groups of the blocks that a layout places too, where it places them,
+and leaves to a placed block's own test what that test sees in the same
+cell. A block whose layout falls short of a rule on purpose lists it,
+group by group, with why. Groups of resistors, capacitors and instances
+aren't checked yet.
+Where the rules and their tolerances come from is in
+[matching_proposal.md](matching_proposal.md).
 
 ## The circuit representation
 
@@ -299,8 +307,11 @@ sides of a comparator) also gets a test that the layout gives the mirror
 images of nets the same parasitics, and so does one whose schematic isn't
 symmetric, but declares matched pairs that its layout mirrors (an OTA's
 input pair and current-mirror load), for the nets that they give a mirror
-image. To look at a layout, each block has a target per PDK that renders it
-as an image (`:<block>_<pdk>_render`; see
+image; and a block whose schematic declares matched groups, a test that
+the drawn cell does what their levels ask of it (see
+[Symmetry and matching](#symmetry-and-matching)). To look at a layout,
+each block has a target per PDK that renders it as an image
+(`:<block>_<pdk>_render`; see
 [writing_a_block.md](writing_a_block.md#looking-at-a-layout)). A golden test
 (`:<block>_layout_golden`) pins what the layout generator draws on every PDK,
 and from variants of the block's transistor sizes, by hashes in a file
@@ -427,8 +438,9 @@ search can choose it there. That is a level for how closely the mirror
 images' parasitics must agree, not the matching levels on pairs that
 matching_proposal.md rejects (which pairs are mirror images says nothing
 of how well they match). How a block allows it, whether as a level or as
-matching_proposal.md's `known_mismatches`, is for the plan's step that
-lets a block choose a crossing (rows_scaffolding.md, step 4) to decide.
+an entry like those of `known_mismatches`, which `ledare_block` takes for
+the matching test, is for the plan's step that lets a block choose a
+crossing (rows_scaffolding.md, step 4) to decide.
 Matched pairs still mix the two, as they say that the layout mirrors two
 parts, so a search that draws those parts another way must change the
 schematic too. Matched groups' levels (see
@@ -481,8 +493,8 @@ proposed on its own, as the plan was
 * **Checks from cheap to expensive, and a scorecard.** The spec after
   layout takes minutes per variant (about three for the StrongARM), too
   long for most of a search's variants. A plan validates in milliseconds,
-  `finish` checks connections in milliseconds, and a check of the cell's
-  geometry, as matching_proposal.md proposes, would take seconds. So a
+  `finish` checks connections in milliseconds, and the matching test, a
+  check of the cell's geometry, takes about a second. So a
   search can drop most variants before DRC, LVS, extraction and
   simulation, by a scorecard of each layout's measures (size, each net's
   wiring capacitance, the symmetry test's worst ratio) weighted by the

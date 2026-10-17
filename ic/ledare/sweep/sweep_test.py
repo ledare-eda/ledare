@@ -7,6 +7,7 @@ import unittest
 from google.protobuf import text_format
 
 from ic.ledare import parameters, parameters_pb2
+from ic.ledare.layout import verification_pb2
 from ic.ledare.spec import spec_report_pb2
 from ic.ledare.sweep import sweep, sweep_pb2
 
@@ -142,6 +143,29 @@ class TableTest(unittest.TestCase):
                         "compared": 10,
                         "mismatches": [{"quantity": "capacitance between a and b"}],
                     },
+                    # Two rules that the groups fall short of: one of the
+                    # cell's own groups, and one of a placed block's group
+                    # that its own cell meets. One that the block's own cell
+                    # falls short of too is the block's, not the variant's.
+                    matching={
+                        "groups": [
+                            {
+                                "name": "M1/M2",
+                                "rules": [
+                                    {"rule": "distance", "passed": True},
+                                    {"rule": "dummies", "passed": False},
+                                ],
+                            },
+                            {
+                                "name": "X1:M1/M2",
+                                "rules": [
+                                    {"rule": "dummies", "inner": True},
+                                    {"rule": "same metal", "passed": False},
+                                ],
+                            },
+                            {"name": "R1/R2", "unchecked": "resistors"},
+                        ]
+                    },
                 ),
                 sweep_pb2.VariantReport(
                     name="broken", error="Traceback\nValueError: no"
@@ -151,14 +175,36 @@ class TableTest(unittest.TestCase):
         report.variants[0].drc.violations = 2
         lines = sweep.table(report).splitlines()
         self.assertEqual(
-            lines[0].split(), ["variant", "size", "µm", "DRC", "LVS", "sym", "delay"]
+            lines[0].split(),
+            ["variant", "size", "µm", "DRC", "LVS", "sym", "match", "delay"],
         )
         self.assertEqual(
             lines[1].split(),
-            ["fast", "4.0x15.0", "2", "ok", "1", "off", "1ns", "/", "2ns!3"],
+            ["fast", "4.0x15.0", "2", "ok", "1", "off", "2", "1ns", "/", "2ns!3"],
         )
         self.assertEqual(lines[2].split()[:2], ["broken", "error:"])
         self.assertIn("ValueError: no", lines[2])
+
+    def test_matching_column(self) -> None:
+        """`ok` if the groups fall short of no rule; `-` if no group's rules
+        are measured."""
+
+        def column(matching: verification_pb2.MatchingReport) -> str:
+            variant = sweep_pb2.VariantReport(name="v", matching=matching)
+            variant.drc.violations = 0
+            report = sweep_pb2.SweepReport(variants=[variant])
+            return sweep.table(report).splitlines()[1].split()[5]
+
+        ok = {"name": "M1/M2", "rules": [{"rule": "distance", "passed": True}]}
+        unchecked = {"name": "C1/C2", "unchecked": "capacitors"}
+        self.assertEqual(column(verification_pb2.MatchingReport(groups=[ok])), "ok")
+        self.assertEqual(
+            column(verification_pb2.MatchingReport(groups=[unchecked])), "-"
+        )
+        self.assertEqual(column(verification_pb2.MatchingReport()), "-")
+        self.assertEqual(
+            column(verification_pb2.MatchingReport(error="fingers")), "error"
+        )
 
 
 if __name__ == "__main__":

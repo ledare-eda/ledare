@@ -34,7 +34,7 @@ from google.protobuf.message import Message
 from python.runfiles import runfiles
 
 from ic.ledare import parameters
-from ic.ledare.layout import check, extracted, verification_pb2
+from ic.ledare.layout import check, extracted, matching, verification_pb2
 from ic.ledare.layout import gds as gds_lib
 from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import pdk as pdk_lib
@@ -181,6 +181,9 @@ def _check_variant(
     gds_lib.write(cell, Tech(pdk), gds)
     box = cell.bbox
     report.width_um, report.height_um = box.width / 1000, box.height / 1000
+    # Without the cells that blocks' own tests draw, which a sweep doesn't
+    # read: the shortfalls of the blocks that a variant places all count.
+    report.matching.CopyFrom(matching.report(cell, schematic.package, pdk.name))
     report.drc.CopyFrom(
         check.drc_report(pdk, gds, directory / "drc", block.magic, block.klayout)
     )
@@ -381,16 +384,31 @@ def _symmetry(report: verification_pb2.SymmetryReport) -> str:
     return f"{len(report.mismatches)} off" if report.mismatches else "ok"
 
 
+def _matching(report: verification_pb2.MatchingReport) -> str:
+    """How well the matched groups match: "ok", or how many rules they fall
+    short of, over all groups, those of the blocks placed in the layout
+    included; "-" if no group's rules are measured; "error" if the layout's
+    fingers couldn't be recognised (`report.error` says why)."""
+    if report.error:
+        return "error"
+    checked = [group for group in report.groups if not group.unchecked]
+    if not checked:
+        return "-"
+    count = sum(len(matching.shortfalls(group)) for group in checked)
+    return str(count) if count else "ok"
+
+
 def table(report: sweep_pb2.SweepReport) -> str:
-    """A table of the variants: layout size, DRC, LVS and symmetry, and each
-    expectation's worst value in the schematic and post-layout."""
+    """A table of the variants: layout size, DRC, LVS, symmetry and
+    matching, and each expectation's worst value in the schematic and
+    post-layout."""
     expectations: list[tuple[str, str]] = []
     for variant in report.variants:
         for spec_report in (variant.schematic, variant.extracted):
             for summary in spec_report.expectations:
                 if (summary.test, summary.label) not in expectations:
                     expectations.append((summary.test, summary.label))
-    header = ["variant", "size µm", "DRC", "LVS", "sym"]
+    header = ["variant", "size µm", "DRC", "LVS", "sym", "match"]
     header += [label for _, label in expectations]
     rows = [header]
     for variant in report.variants:
@@ -410,6 +428,7 @@ def table(report: sweep_pb2.SweepReport) -> str:
             if has_layout
             else "-",
             _symmetry(variant.symmetry) if variant.HasField("symmetry") else "-",
+            _matching(variant.matching) if variant.HasField("matching") else "-",
         ]
         for test, label in expectations:
             cell = _cell(variant.schematic, test, label)

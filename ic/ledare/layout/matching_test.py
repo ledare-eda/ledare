@@ -1,0 +1,916 @@
+"""Tests matching.py: for each rule, a picture that passes it and one that
+fails it, drawn with rows where the rows can draw both, and with shapes
+where they can't; blocks placed under a parent's wire, as the cells that
+their own tests draw and as others; the report's text; and
+`known_mismatches`, both ways."""
+
+from __future__ import annotations
+
+import unittest
+from collections.abc import Sequence
+
+from ic.ledare import units
+from ic.ledare.layout import matching, verification_pb2
+from ic.ledare.layout.cell import Cell
+from ic.ledare.layout.fingers import fingers
+from ic.ledare.layout.geometry import Rect
+from ic.ledare.layout.layout import Item, Layout, layout, tap
+from ic.ledare.parameters_pb2 import NoParameters
+from ic.ledare.pdk import pdk as pdk_lib
+from ic.ledare.pdk.pdk import Pdk
+from ic.ledare.schematic.schematic import (
+    Block,
+    Level,
+    Netlist,
+    bias,
+    generator,
+    ground,
+    inout,
+    inp,
+    out,
+)
+
+PDKS = ("gf180mcuD", "sky130A")
+
+_PAIR_PORTS = [
+    inp("inp"),
+    inp("inn"),
+    out("outn"),
+    out("outp"),
+    bias("bias"),
+    ground("vss"),
+]
+
+
+def _add_pair(
+    pdk: Pdk, netlist: Netlist, fingers_each: int, level: Level, dummies: int = 0
+) -> None:
+    core = pdk.device_class("core")
+    for name, d, g in (("M1", "outn", "inp"), ("M2", "outp", "inn")):
+        nmos = core.nmos(w=1000 * fingers_each, l=500, fingers=fingers_each)
+        netlist.add(name, nmos, d=d, g=g, s="tail", b="vss")
+    netlist.add(
+        "M0", core.nmos(w=4000, l=500, fingers=4), d="tail", g="bias", s="vss", b="vss"
+    )
+    if dummies:
+        # Off, and conducting nothing: the rule of dummies takes it as one.
+        netlist.add(
+            "MD",
+            core.nmos(w=1000 * dummies, l=500, fingers=dummies),
+            d="tail",
+            g="vss",
+            s="tail",
+            b="vss",
+        )
+    netlist.symmetric("M1", "M2")
+    netlist.match("M1", "M2", level=level)
+
+
+def _pair(
+    pdk: Pdk, fingers_each: int, level: Level = "precise", dummies: int = 0
+) -> Block:
+    """A differential pair, M1 and M2, each of `fingers_each` fingers 1 um
+    wide and 0.5 um long, a group at `level`; its tail M0, of 4 fingers;
+    and with `dummies`, a dummy MD of that many fingers on the tail."""
+    netlist = Netlist()
+    _add_pair(pdk, netlist, fingers_each, level, dummies)
+    return netlist.build("pair", _PAIR_PORTS)
+
+
+def _drawn(block: Block, pdk: Pdk, *items: Item) -> Cell:
+    layout_ = Layout(block, pdk)
+    layout_.rows(*items)
+    return layout_.finish()
+
+
+def _measured(
+    block: Block, cell: Cell, pdk: str
+) -> dict[str, verification_pb2.MatchingRule]:
+    """The rules of `block`'s one group, measured in `cell`."""
+    report = matching.report(cell, block.package, pdk)
+    (group,) = report.groups
+    return {rule.rule: rule for rule in group.rules}
+
+
+def _verdicts(rules: dict[str, verification_pb2.MatchingRule]) -> dict[str, bool]:
+    return {name: rule.passed for name, rule in rules.items()}
+
+
+# Pictures of the pair: rows from the top down.
+QUAD = ("M1 M2 | M1 M2", "M2 M1 | M2 M1", "M0 | M0", tap("vss"))
+PLAIN = ("M1 | M2", "M0 | M0", tap("vss"))
+QUAD_APART = ("M1 M2 | M1 M2", "M0 | M0", "M2 M1 | M2 M1", tap("vss"))
+MIRRORED = ("M1 M2 | M1 M2", "M0 | M0", tap("vss"))
+
+
+def _one_row(order: str) -> tuple[Item, ...]:
+    return (order, "M0", tap("vss"))
+
+
+class RowsTest(unittest.TestCase):
+    """The pictures that the rules tell apart, drawn by the rows engine,
+    on both PDKs."""
+
+    def test_quad_and_plain_pair(self) -> None:
+        """A cross-coupled quad meets every rule of precise but dummies,
+        nothing being beside its rows' ends, and on some PDKs no unrelated
+        metal, as the rows run columns over the gates. A plain pair, side
+        by side, has its centroids more than half the group's extent
+        apart."""
+        for pdk_name in PDKS:
+            pdk = pdk_lib.load(pdk_name)
+            with self.subTest(pdk=pdk_name, picture="quad"):
+                block = _pair(pdk, 4)
+                rules = _measured(block, _drawn(block, pdk, *QUAD), pdk_name)
+                failing = {r for r, rule in rules.items() if not rule.passed}
+                self.assertLessEqual(failing, {"dummies", "no unrelated metal"})
+                self.assertIn("dummies", failing)
+                self.assertEqual(rules["common centroid"].value, 0)
+                self.assertEqual(rules["interdigitation"].value, 0)
+            with self.subTest(pdk=pdk_name, picture="plain pair"):
+                block = _pair(pdk, 4)
+                rules = _measured(block, _drawn(block, pdk, *PLAIN), pdk_name)
+                verdicts = _verdicts(rules)
+                self.assertFalse(verdicts["interdigitation"])
+                self.assertFalse(verdicts["common centroid"])
+                self.assertGreater(rules["interdigitation"].value, 0.5)
+                self.assertTrue(verdicts["unit devices"])
+                self.assertTrue(verdicts["gate direction"])
+                self.assertTrue(verdicts["distance"])
+                self.assertTrue(verdicts["dispersion"])
+
+    def test_one_row(self) -> None:
+        """In one row: ABBA is a common centroid whose members' second
+        moments and diffusion lengths differ; ABBA BAAB's are the same.
+        ABAB, a finger a place, is interdigitated (its centroids within 0.4
+        of the extent), side by side isn't."""
+        for pdk_name in PDKS:
+            pdk = pdk_lib.load(pdk_name)
+            with self.subTest(pdk=pdk_name, picture="ABBA"):
+                block = _pair(pdk, 2)
+                cell = _drawn(block, pdk, *_one_row("M1 M2 M2 M1"))
+                rules = _measured(block, cell, pdk_name)
+                verdicts = _verdicts(rules)
+                self.assertTrue(verdicts["common centroid"])
+                self.assertFalse(verdicts["dispersion"])
+                self.assertAlmostEqual(rules["dispersion"].value, 160, delta=1)
+                self.assertFalse(verdicts["same diffusion lengths"])
+            with self.subTest(pdk=pdk_name, picture="ABBA BAAB"):
+                block = _pair(pdk, 4)
+                cell = _drawn(block, pdk, *_one_row("M1 M2 M2 M1 M2 M1 M1 M2"))
+                verdicts = _verdicts(_measured(block, cell, pdk_name))
+                self.assertTrue(verdicts["common centroid"])
+                self.assertTrue(verdicts["dispersion"])
+                self.assertTrue(verdicts["same diffusion lengths"])
+            with self.subTest(pdk=pdk_name, picture="ABAB"):
+                block = _pair(pdk, 2)
+                cell = _drawn(block, pdk, *_one_row("M1 M2 M1 M2"))
+                rules = _measured(block, cell, pdk_name)
+                self.assertTrue(rules["interdigitation"].passed)
+                self.assertLess(rules["interdigitation"].value, 0.4)
+                self.assertFalse(rules["common centroid"].passed)
+            with self.subTest(pdk=pdk_name, picture="side by side"):
+                block = _pair(pdk, 2)
+                cell = _drawn(block, pdk, *_one_row("M1 M2"))
+                rules = _measured(block, cell, pdk_name)
+                self.assertFalse(rules["interdigitation"].passed)
+
+    def test_current_direction(self) -> None:
+        """Mirrored, three fingers a place give a member a third of its
+        sources on the left and its image two thirds; two fingers a place,
+        half each. A single finger at each place of ABAB has its source on
+        the side that it shares with its neighbour."""
+        for pdk_name in PDKS:
+            pdk = pdk_lib.load(pdk_name)
+            with self.subTest(pdk=pdk_name, fingers="three a place"):
+                block = _pair(pdk, 6, "moderate")
+                rules = _measured(block, _drawn(block, pdk, *MIRRORED), pdk_name)
+                rule = rules["current direction"]
+                self.assertFalse(rule.passed)
+                self.assertAlmostEqual(rule.value, 100 / 3)
+                self.assertIn("of M2's 6", rule.detail)
+            with self.subTest(pdk=pdk_name, fingers="two a place"):
+                block = _pair(pdk, 4, "moderate")
+                rules = _measured(block, _drawn(block, pdk, *MIRRORED), pdk_name)
+                self.assertTrue(rules["current direction"].passed)
+            with self.subTest(pdk=pdk_name, fingers="one a place"):
+                block = _pair(pdk, 2, "moderate")
+                cell = _drawn(block, pdk, *_one_row("M1 M2 M1 M2"))
+                rules = _measured(block, cell, pdk_name)
+                self.assertFalse(rules["current direction"].passed)
+
+    def test_dummies(self) -> None:
+        """A dummy at each end of the row puts a gate beside every finger;
+        without, the end fingers have none on one side."""
+        for pdk_name in PDKS:
+            pdk = pdk_lib.load(pdk_name)
+            with self.subTest(pdk=pdk_name, dummies=True):
+                block = _pair(pdk, 4, "moderate", dummies=2)
+                cell = _drawn(block, pdk, *_one_row("MD M1 M2 M2 M1 MD"))
+                rule = _measured(block, cell, pdk_name)["dummies"]
+                self.assertTrue(rule.passed, rule.detail)
+            with self.subTest(pdk=pdk_name, dummies=False):
+                block = _pair(pdk, 4, "moderate")
+                cell = _drawn(block, pdk, *_one_row("M1 M2 M2 M1"))
+                rule = _measured(block, cell, pdk_name)["dummies"]
+                self.assertFalse(rule.passed)
+                self.assertEqual(rule.value, 2)
+                self.assertEqual(
+                    rule.detail, "at a diffusion's end: 2 of M1's 4 fingers"
+                )
+
+    def test_ratioed_mirror(self) -> None:
+        """A current mirror's `M2 M1 M2`, M2 twice M1: a common centroid,
+        but M2's outer fingers have far less diffusion beyond them than M1's
+        (about 67 % apart, which SKY130's models turn into -5.8 % of the
+        ratio; see matching_proposal.md)."""
+        for pdk_name in PDKS:
+            pdk = pdk_lib.load(pdk_name)
+            block = _mirror(pdk)
+            cell = _drawn(block, pdk, "M2 M1 M2", tap("vss"))
+            rules = _measured(block, cell, pdk_name)
+            with self.subTest(pdk=pdk_name):
+                self.assertTrue(rules["interdigitation"].passed)
+                self.assertFalse(rules["same diffusion lengths"].passed)
+                self.assertGreater(rules["same diffusion lengths"].value, 50)
+
+    def test_quad_with_a_row_between(self) -> None:
+        """The tail's row between the quad's halves puts its fingers in the
+        quad's array, and its halves more than 5 um apart: still a common
+        centroid, but not compact."""
+        for pdk_name in PDKS:
+            pdk = pdk_lib.load(pdk_name)
+            block = _pair(pdk, 4)
+            with self.subTest(pdk=pdk_name):
+                rules = _measured(block, _drawn(block, pdk, *QUAD_APART), pdk_name)
+                self.assertTrue(rules["common centroid"].passed)
+                self.assertTrue(rules["dispersion"].passed)
+                compactness = rules["compactness"]
+                self.assertFalse(compactness.passed)
+                self.assertGreater(compactness.value, 5)
+                # The widest gap is between the halves' rows.
+                self.assertRegex(
+                    compactness.detail,
+                    r"^M0's fingers in the group's array; its widest gaps "
+                    rf"[\d.]+ um in a row and {compactness.value:.3g} um between "
+                    "rows$",
+                )
+                quad = _measured(block, _drawn(block, pdk, *QUAD), pdk_name)
+                self.assertTrue(quad["compactness"].passed)
+                self.assertLess(quad["compactness"].value, 5)
+
+
+def _mirror(pdk: Pdk) -> Block:
+    """An NMOS current mirror, M2 twice M1, a moderate group."""
+    core = pdk.device_class("core")
+    netlist = Netlist()
+    netlist.add(
+        "M1", core.nmos(w=2000, l=500, fingers=2), d="iin", g="iin", s="vss", b="vss"
+    )
+    netlist.add(
+        "M2",
+        core.nmos(w=2000, l=500, fingers=2, multiplier=2),
+        d="iout",
+        g="iin",
+        s="vss",
+        b="vss",
+    )
+    netlist.match("M1", "M2", level="moderate")
+    return netlist.build("mirror", [inp("iin"), out("iout"), ground("vss")])
+
+
+# --- Transistors drawn with shapes -------------------------------------------
+
+
+def _shapes_pair(
+    pdk: Pdk, level: Level = "precise", pmos: bool = False, gates: str = "gg"
+) -> Block:
+    """MA and MB, single fingers 1 um wide and 0.5 um long, their gates on
+    `gates`' two letters' nets, drains on a and b, sources on s, a group at
+    `level`; NMOS on vss or PMOS on vdd."""
+    core = pdk.device_class("core")
+    netlist = Netlist()
+    bulk = "vdd" if pmos else "vss"
+    for name, d, g in (("MA", "a", gates[0]), ("MB", "b", gates[1])):
+        device = (core.pmos if pmos else core.nmos)(w=1000, l=500)
+        netlist.add(name, device, d=d, g=g, s="s", b=bulk)
+    netlist.match("MA", "MB", level=level)
+    ports = [inout("a"), inout("b"), *(inp(g) for g in sorted(set(gates)))]
+    return netlist.build("shapes", [*ports, inout("s"), ground(bulk)])
+
+
+def _along_y(
+    cell: Cell, x: int, left: str, gate: str, right: str, y: int = 0, width: int = 1000
+) -> None:
+    """A finger `width` wide with its gate 0.5 um long along y, at (x, y),
+    between diffusion 0.6 um long on `left` and on `right`: its channel
+    from x + 0.6 to x + 1.1 um."""
+    cell.add("diff", Rect(x, y, x + 600, y + width), left)
+    cell.add("diff", Rect(x + 600, y, x + 1100, y + width))
+    cell.add("diff", Rect(x + 1100, y, x + 1700, y + width), right)
+    cell.add("poly", Rect(x + 600, y - 300, x + 1100, y + width + 300), gate)
+
+
+def _along_x(cell: Cell, x: int, below: str, gate: str, above: str) -> None:
+    """A finger as `_along_y` draws it, turned: its gate along x."""
+    cell.add("diff", Rect(x, 0, x + 1000, 600), below)
+    cell.add("diff", Rect(x, 600, x + 1000, 1100))
+    cell.add("diff", Rect(x, 1100, x + 1000, 1700), above)
+    cell.add("poly", Rect(x - 300, 600, x + 1300, 1100), gate)
+
+
+def _two(block: Block, gap: int = 1000) -> Cell:
+    """MA and MB side by side, `gap` nm of diffusion apart, their sources
+    outside."""
+    cell = Cell(block.name)
+    _along_y(cell, 0, "s", block.module.netlist.devices[0].mosfet.g, "a")
+    _along_y(cell, 1700 + gap, "b", block.module.netlist.devices[1].mosfet.g, "s")
+    return cell
+
+
+def _shapes_rules(block: Block, cell: Cell) -> dict[str, verification_pb2.MatchingRule]:
+    cell.freeze()
+    return _measured(block, cell, "gf180mcuD")
+
+
+class ShapesTest(unittest.TestCase):
+    """The rules that rows always meet, and metal and wells placed at will,
+    on transistors drawn with shapes."""
+
+    def setUp(self) -> None:
+        self.pdk = pdk_lib.load("gf180mcuD")
+
+    def test_unit_devices(self) -> None:
+        """A finger drawn narrower than the other is another unit (LVS adds
+        up parallel fingers' widths, so it passes them)."""
+        block = _shapes_pair(self.pdk)
+        rules = _shapes_rules(block, _two(block))
+        self.assertTrue(rules["unit devices"].passed)
+        self.assertEqual(rules["unit devices"].detail, "every finger 1 x 0.5 um")
+        cell = Cell(block.name)
+        _along_y(cell, 0, "s", "g", "a")
+        _along_y(cell, 2700, "b", "g", "s", width=900)
+        rule = _shapes_rules(block, cell)["unit devices"]
+        self.assertFalse(rule.passed)
+        self.assertAlmostEqual(rule.value, 0.1)
+        self.assertEqual(
+            rule.detail,
+            "fingers of 2 sizes, W x L: 1 x 0.5 um (1 of MA); 0.9 x 0.5 um (1 of MB)",
+        )
+
+    def test_gate_direction(self) -> None:
+        block = _shapes_pair(self.pdk)
+        cell = Cell(block.name)
+        _along_y(cell, 0, "s", "g", "a")
+        _along_x(cell, 3000, "b", "g", "s")
+        rule = _shapes_rules(block, cell)["gate direction"]
+        self.assertFalse(rule.passed)
+        self.assertEqual(rule.detail, "gates along y: 1 of MA; along x: 1 of MB")
+
+    def test_distance(self) -> None:
+        """Members whose nearest fingers are 20 um apart or less are joined;
+        a gap of 5 um or more in a row is no compact array."""
+        block = _shapes_pair(self.pdk)
+        near = _shapes_rules(block, _two(block, gap=6000))
+        self.assertTrue(near["distance"].passed)
+        self.assertAlmostEqual(near["distance"].value, 7.2)
+        self.assertFalse(near["compactness"].passed)
+        self.assertAlmostEqual(near["compactness"].value, 7.2)
+        self.assertTrue(_shapes_rules(block, _two(block))["compactness"].passed)
+        far = _shapes_rules(block, _two(block, gap=20000))
+        self.assertFalse(far["distance"].passed)
+        self.assertEqual(far["distance"].detail, "their nearest fingers 21.2 um apart")
+
+    def test_rows_apart(self) -> None:
+        """Rows more than 5 um apart, with nothing between them, are no
+        compact array either."""
+        block = _shapes_pair(self.pdk)
+        cell = Cell(block.name)
+        _along_y(cell, 0, "s", "g", "a")
+        _along_y(cell, 0, "b", "g", "s", y=7000)
+        rules = _shapes_rules(block, cell)
+        self.assertTrue(rules["distance"].passed)
+        compactness = rules["compactness"]
+        self.assertFalse(compactness.passed)
+        self.assertAlmostEqual(compactness.value, 6)
+        self.assertEqual(
+            compactness.detail,
+            "nothing else in the group's array; its widest gaps 0 um in a row and "
+            "6 um between rows",
+        )
+
+    def test_metal_over_the_gates(self) -> None:
+        """Another net's column over one member's gate falls short of the
+        same metal and of no unrelated metal; beside it, of neither. A
+        column of the members' own gate net over each falls short of
+        neither, and over one, of the same metal only."""
+        block = _shapes_pair(self.pdk)
+
+        def with_metal(*columns: tuple[str, int]) -> dict[str, bool]:
+            cell = _two(block)
+            for net, x in columns:
+                cell.add("m3", Rect(x, -1000, x + 300, 2000), net)
+            return _verdicts(_shapes_rules(block, cell))
+
+        # MA's channel is from x = 0.6 to 1.1 um, MB's from 3.3 to 3.8 um.
+        over = with_metal(("x", 700))
+        self.assertFalse(over["same metal"])
+        self.assertFalse(over["no unrelated metal"])
+        beside = with_metal(("x", 1300))
+        self.assertTrue(beside["same metal"])
+        self.assertTrue(beside["no unrelated metal"])
+        own = with_metal(("g", 700), ("g", 3400))
+        self.assertTrue(own["same metal"])
+        self.assertTrue(own["no unrelated metal"])
+        one = with_metal(("g", 700))
+        self.assertFalse(one["same metal"])
+        self.assertTrue(one["no unrelated metal"])
+        # Other nets over both: each member with the nets over it, so that
+        # a pair under different nets shows.
+        cell = _two(block)
+        cell.add("m3", Rect(700, -1000, 1000, 2000), "x")
+        cell.add("m4", Rect(3300, -1000, 3800, 2000), "y")
+        cell.add("m3", Rect(3500, -1000, 3800, 2000), "a")
+        self.assertEqual(
+            _shapes_rules(block, cell)["no unrelated metal"].detail,
+            "100 % of MB's gate area under m3 of a and m4 of y, and 60 % of MA's "
+            "under m3 of x",
+        )
+
+    def test_well_edges(self) -> None:
+        """A PMOS pair in an n-well, one member near its edge and the other
+        in its middle, falls short; centred in it, it doesn't. So does an
+        NMOS pair beside a well, one member nearer it."""
+        block = _shapes_pair(self.pdk, pmos=True)
+        centred = _two(block)
+        centred.add("nwell", Rect(-2000, -3000, 6400, 4000))
+        self.assertTrue(_shapes_rules(block, centred)["same well edges"].passed)
+        near = _two(block)
+        near.add("nwell", Rect(400, -3000, 9000, 4000))
+        rule = _shapes_rules(block, near)["same well edges"]
+        self.assertFalse(rule.passed)
+        self.assertGreater(rule.value, rule.limit)
+        nmos = _shapes_pair(self.pdk)
+        beside = _two(nmos)
+        beside.add("nwell", Rect(-6000, -3000, -1000, 4000))
+        self.assertFalse(_shapes_rules(nmos, beside)["same well edges"].passed)
+        far = _two(nmos)
+        far.add("nwell", Rect(-60000, -3000, -40000, 4000))
+        rule = _shapes_rules(nmos, far)["same well edges"]
+        self.assertTrue(rule.passed)
+        self.assertEqual(rule.detail, "no n-well edge within 20 um of the gates")
+
+
+# --- Blocks placed in a cell -------------------------------------------------
+
+
+def _parent(
+    name: str, children: Sequence[tuple[Block, Cell]], *metal: tuple[str, Rect, str]
+) -> tuple[Block, Cell]:
+    """A block `name` that places `children`, (block, cell) each, as X1,
+    X2, ... from left to right, 10 um apart, each X<i>'s a and b on nets a<i>
+    and b<i>; with the parent's `metal`, (layer, rect, net) each."""
+    netlist = Netlist()
+    for i, (block, _) in enumerate(children, 1):
+        netlist.add(f"X{i}", block, a=f"a{i}", b=f"b{i}", g="g", s="s", vss="vss")
+    parent = netlist.build(name, [])
+    cell = Cell(parent.name)
+    for i, (_, child) in enumerate(children, 1):
+        cell.place(f"X{i}", child).move(10000 * (i - 1), 0)
+    for layer, rect, net in metal:
+        cell.add(layer, rect, net)
+    cell.freeze()
+    return parent, cell
+
+
+def _rules_of(
+    group: verification_pb2.MatchingGroup,
+) -> dict[str, verification_pb2.MatchingRule]:
+    return {rule.rule: rule for rule in group.rules}
+
+
+# A parent's m4 wire over X1's MA, which is from x = 0.6 to 1.1 um.
+OVER_MA = ("m4", Rect(500, 200, 1200, 800), "a2")
+# What MA and MB side by side fall short of by themselves.
+SIDE_BY_SIDE = ["current direction", "interdigitation", "dummies", "common centroid"]
+
+
+class PlacedTest(unittest.TestCase):
+    """A parent's shapes over and beside the blocks it places, and blocks
+    placed as cells that their own tests don't draw."""
+
+    def setUp(self) -> None:
+        self.pdk = pdk_lib.load("gf180mcuD")
+        self.child = _shapes_pair(self.pdk)
+        self.cell = _two(self.child)
+        self.cell.freeze()
+
+    def test_wire_over_a_block(self) -> None:
+        """X1 and X2, each the cell that its block's own test draws, and the
+        parent's wire over X1's MA, not its MB: X1's group falls short of
+        the same metal and of no unrelated metal in the parent, which it
+        meets by itself. Both fall short of four rules in their cell by
+        themselves, which are their block's, not the parent's."""
+        parent, cell = _parent("parent", [(self.child, self.cell)] * 2, OVER_MA)
+        report = matching.report(cell, parent.package, "gf180mcuD", tested=[self.cell])
+        self.assertEqual([g.name for g in report.groups], ["X1:MA/MB", "X2:MA/MB"])
+        x1, x2 = report.groups
+        self.assertEqual([r.rule for r in x1.rules], list(matching.RULES))
+        for group in (x1, x2):
+            self.assertEqual([r.rule for r in group.rules if r.inner], SIDE_BY_SIDE)
+            self.assertEqual(group.meets, "minimal")
+        self.assertEqual(
+            [r.rule for r in matching.shortfalls(x1)],
+            ["same metal", "no unrelated metal"],
+        )
+        self.assertEqual(matching.shortfalls(x2), [])
+        self.assertEqual(
+            _rules_of(x1)["no unrelated metal"].detail,
+            "60 % of MA's gate area under m4 of a2",
+        )
+        self.assertEqual(
+            " ".join(matching.summary(report).split()),
+            f"Matching of {cell.name} on gf180mcuD: 1 of 2 groups fall short of "
+            "their level X1:MA/MB (precise): meets minimal; same "
+            "metal: m4 over 60 % of MA's gate area and 0 % of MB's (limit 1 %); no "
+            "unrelated metal: 60 % of MA's gate area under m4 of a2 (limit 1 %); as "
+            "in X1's cell by itself, which its block's own test checks: current "
+            "direction, interdigitation, dummies and common centroid X2:MA/MB "
+            "(precise): meets minimal; as in X2's cell by itself, which its block's "
+            "own test checks: current direction, interdigitation, dummies and "
+            "common centroid",
+        )
+        self.assertEqual(
+            matching.problems(report),
+            [
+                f"X1:MA/MB falls short of {rule}, which known_mismatches doesn't list"
+                for rule in ("same metal", "no unrelated metal")
+            ],
+        )
+
+    def test_block_that_no_test_draws(self) -> None:
+        """A block placed as a cell that no test of its own draws, as a
+        block placed at other sizes than its parameters' is (buffer's second
+        inverter): what its group falls short of in its cell by itself is
+        the parent's, as no other test reports it."""
+        other = _shapes_pair(self.pdk, "moderate")
+        other_cell = _two(other)
+        other_cell.freeze()
+        parent, cell = _parent("parent", [(self.child, self.cell), (other, other_cell)])
+        report = matching.report(cell, parent.package, "gf180mcuD", tested=[self.cell])
+        x1, x2 = report.groups
+        self.assertEqual(matching.shortfalls(x1), [])
+        self.assertEqual(
+            [r.rule for r in matching.shortfalls(x2)],
+            ["current direction", "interdigitation", "dummies"],
+        )
+        self.assertFalse(any(r.inner for r in x2.rules))
+        # Without the cells that blocks' own tests draw, as a sweep measures,
+        # every shortfall is the parent's.
+        report = matching.report(cell, parent.package, "gf180mcuD")
+        self.assertEqual(
+            [r.rule for r in matching.shortfalls(report.groups[0])], SIDE_BY_SIDE
+        )
+
+    def test_parent_adds_to_a_shortfall(self) -> None:
+        """A block whose own column of b runs over 60 % of MA's gate falls
+        short of the same metal and of no unrelated metal by itself. The
+        parent's wire over X1's MA adds to both, on another layer, and its
+        wire over 30 % of X3's MB to both, though less than MA has: both
+        are the parent's, as a value that a rule's is the largest of grows.
+        X2, beside the wires, falls short by as much as by itself, so its
+        shortfalls are its block's."""
+        child_cell = _two(self.child)
+        child_cell.add("m3", Rect(700, -1000, 1000, 2000), "b")
+        child_cell.freeze()
+        # X3's MB is from x = 23.3 to 23.8 um.
+        over_mb = ("m4", Rect(23200, 200, 23900, 500), "a1")
+        parent, cell = _parent(
+            "parent", [(self.child, child_cell)] * 3, OVER_MA, over_mb
+        )
+        report = matching.report(cell, parent.package, "gf180mcuD", tested=[child_cell])
+        x1, x2, x3 = (_rules_of(g) for g in report.groups)
+        for rule in ("same metal", "no unrelated metal"):
+            with self.subTest(rule=rule):
+                self.assertEqual((x1[rule].passed, x1[rule].inner), (False, False))
+                self.assertEqual((x2[rule].passed, x2[rule].inner), (False, True))
+                self.assertEqual((x3[rule].passed, x3[rule].inner), (False, False))
+                # MB's share under other nets is less than MA's.
+                self.assertEqual(x3[rule].value, x2[rule].value)
+        # X1's m4 is as far from the same on its members as the m3 is.
+        self.assertEqual(x1["same metal"].value, x2["same metal"].value)
+        self.assertEqual(
+            x1["no unrelated metal"].detail,
+            "84 % of MA's gate area under m3 of b1 and m4 of a2",
+        )
+        self.assertEqual(
+            x3["no unrelated metal"].detail,
+            "60 % of MA's gate area under m3 of b3, and 30 % of MB's under m4 of a1",
+        )
+
+    def test_parent_puts_a_device_in_an_array(self) -> None:
+        """A block whose MA and MB are 7.2 um apart in a row falls short of
+        compactness by itself; a parent's transistor between them is
+        another device's finger in its array, which the gap doesn't count,
+        and makes the shortfall the parent's."""
+        child_cell = _two(self.child, gap=6000)
+        child_cell.freeze()
+        core = self.pdk.device_class("core")
+        netlist = Netlist()
+        netlist.add("X1", self.child, a="a", b="b", g="g", s="s", vss="vss")
+        netlist.add("MP", core.nmos(w=1000, l=500), d="d", g="gp", s="s", b="vss")
+        parent = netlist.build("parent", [])
+
+        def compactness(x: int) -> verification_pb2.MatchingRule:
+            """Compactness of X1's group with MP at `x`."""
+            cell = Cell(parent.name)
+            cell.place("X1", child_cell)
+            _along_y(cell, x, "d", "gp", "s")
+            cell.freeze()
+            report = matching.report(
+                cell, parent.package, "gf180mcuD", tested=[child_cell]
+            )
+            return _rules_of(report.groups[0])["compactness"]
+
+        # MA's channel is from x = 0.6 to 1.1 um, MB's from 8.3 to 8.8 um.
+        between = compactness(2500)
+        self.assertEqual((between.passed, between.inner), (False, False))
+        self.assertAlmostEqual(between.value, 7.2)
+        self.assertTrue(between.detail.startswith("MP's fingers in the group's"))
+        # Beside the array, the shortfall is the block's.
+        beside = compactness(20000)
+        self.assertEqual((beside.passed, beside.inner), (False, True))
+
+    def test_one_level_down(self) -> None:
+        """A block placed in a block placed in the cell is measured against
+        the cell of the instance that holds it here: the wire that the
+        middle block draws over its X1's MA is that block's shortfall where
+        its own test draws its cell, and this cell's where it doesn't."""
+        middle, middle_cell = _parent("middle", [(self.child, self.cell)] * 2, OVER_MA)
+        netlist = Netlist()
+        netlist.add("X1", middle)
+        top = netlist.build("top", [])
+        cell = Cell(top.name)
+        cell.place("X1", middle_cell)
+        cell.freeze()
+        report = matching.report(
+            cell, top.package, "gf180mcuD", tested=[middle_cell, self.cell]
+        )
+        self.assertEqual(
+            [g.name for g in report.groups], ["X1/X1:MA/MB", "X1/X2:MA/MB"]
+        )
+        self.assertEqual(sum(len(matching.shortfalls(g)) for g in report.groups), 0)
+        report = matching.report(cell, top.package, "gf180mcuD", tested=[self.cell])
+        x11, x12 = report.groups
+        self.assertEqual(
+            [r.rule for r in matching.shortfalls(x11)],
+            ["current direction", "interdigitation", "dummies", "same metal"]
+            + ["common centroid", "no unrelated metal"],
+        )
+        self.assertEqual([r.rule for r in matching.shortfalls(x12)], SIDE_BY_SIDE)
+
+    def test_known_mismatches(self) -> None:
+        """A placed block's group is listed by its path and its members in
+        any order. A rule that is the block's own can't be listed."""
+        parent, cell = _parent("parent", [(self.child, self.cell)] * 2, OVER_MA)
+        wire = {"same metal": "the wire", "no unrelated metal": "the wire"}
+
+        def problems(
+            known: dict[str, dict[str, str]], tested: Sequence[Cell]
+        ) -> list[str]:
+            return matching.problems(
+                matching.report(cell, parent.package, "gf180mcuD", known, tested)
+            )
+
+        self.assertEqual(problems({"X1:MB/MA": wire}, [self.cell]), [])
+        self.assertEqual(
+            problems({"X1:MA/MB": {**wire, "dummies": "why"}}, [self.cell]),
+            [
+                "X1:MA/MB falls short of dummies as much in X1's cell by itself, "
+                "which its block's own test checks: list it there, not in this "
+                "block's known_mismatches"
+            ],
+        )
+        # No block's test draws the cell: its shortfalls are this one's.
+        side_by_side = {rule: "side by side" for rule in SIDE_BY_SIDE}
+        known = {"X1:MB/MA": {**wire, **side_by_side}, "X2:MA/MB": side_by_side}
+        self.assertEqual(problems(known, []), [])
+        self.assertEqual(
+            problems({"X3:MA/MB": {"dummies": "why"}, **known}, []),
+            ["known_mismatches: X3:MA/MB: no such group"],
+        )
+
+    def test_connect_over_a_block(self) -> None:
+        """A block drawn with rows, placed by `Layout.instance`, under the
+        parent's `connect` wire of its bias across its quad's upper row:
+        both members have as many fingers under it, so its group meets the
+        same metal. One of the block's own columns is another net's metal
+        over its gates, in its own cell, and the wire adds to it: that
+        shortfall is the parent's."""
+        pdk = pdk_lib.load("gf180mcuD")
+        layout_ = Layout(quads(NoParameters(), pdk), pdk)
+        x1 = layout_.instance("X1", quad_layout)
+        upper = max(
+            f.channel.cy
+            for f in fingers(x1.cell, quad(NoParameters(), pdk).package)
+            if f.device == "M1"
+        )
+        for net in ("inp", "inn", "outn", "outp", "vss"):
+            layout_.connect(net)
+        layout_.connect("bias", y=upper)
+        cell = layout_.finish()
+        report = matching.report(
+            cell, layout_.schematic.package, "gf180mcuD", tested=[x1.cell]
+        )
+        (group,) = report.groups
+        rules = _rules_of(group)
+        self.assertEqual(group.name, "X1:M1/M2")
+        self.assertTrue(rules["same metal"].passed, rules["same metal"].detail)
+        unrelated = rules["no unrelated metal"]
+        self.assertIn("m3 of inn and m4 of bias", unrelated.detail)
+        self.assertEqual((unrelated.passed, unrelated.inner), (False, False))
+        self.assertEqual(
+            matching.problems(report),
+            [
+                "X1:M1/M2 falls short of no unrelated metal, which known_mismatches "
+                "doesn't list"
+            ],
+        )
+
+
+@generator(params=NoParameters, ports=_PAIR_PORTS)
+def quad(p: NoParameters, pdk: Pdk, netlist: Netlist) -> None:
+    """The pair, precise, of 4 fingers each."""
+    _add_pair(pdk, netlist, 4, "precise")
+
+
+@layout(schematic=quad)
+def quad_layout(p: NoParameters, layout: Layout) -> None:
+    layout.rows(*QUAD)
+
+
+@generator(params=NoParameters, ports=_PAIR_PORTS)
+def quads(p: NoParameters, pdk: Pdk, netlist: Netlist) -> None:
+    """The quad, placed."""
+    netlist.add(
+        "X1",
+        quad(NoParameters(), pdk),
+        **{port.name: port.name for port in _PAIR_PORTS},
+    )
+
+
+# --- The report and known_mismatches ------------------------------------------
+
+
+class ReportTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.pdk = pdk_lib.load("gf180mcuD")
+        self.block = _shapes_pair(self.pdk, "moderate")
+        self.cell = _two(self.block)
+        self.cell.add("m3", Rect(700, -1000, 1000, 2000), "x")
+        self.cell.freeze()
+
+    def test_summary(self) -> None:
+        """MA and MB side by side, each its source outside, without dummies,
+        and another net's column over MA's gate, but for 0.1 um."""
+        report = matching.report(self.cell, self.block.package, "gf180mcuD")
+        self.assertEqual(
+            matching.summary(report),
+            f"Matching of {self.block.name} on gf180mcuD: 1 of 1 groups fall "
+            "short of their level\n"
+            "  MA/MB (moderate): meets minimal; current direction: sources on the "
+            "left: 1 of\n"
+            "    MA's 1 finger and 0 of MB's 1, 100 % apart (limit 0 %); "
+            "interdigitation:\n"
+            "    centroids 2.7 um apart along x, 1.00 of the group's extent there "
+            "(2.7 um)\n"
+            "    (limit 0.4); dummies: at a diffusion's end: 1 of MA's 1 finger "
+            "and 1 of\n"
+            "    MB's 1 (limit 0); same metal: m3 over 60 % of MA's gate area and "
+            "0 % of\n"
+            "    MB's (limit 1 %)",
+        )
+
+    def test_known_mismatches(self) -> None:
+        """The test passes if the rules that fall short are exactly those
+        listed; a listed group's other rules are still checked."""
+        report = matching.report(self.cell, self.block.package, "gf180mcuD")
+        failing = [r.rule for r in matching.shortfalls(report.groups[0])]
+        self.assertEqual(
+            failing, ["current direction", "interdigitation", "dummies", "same metal"]
+        )
+        self.assertEqual(
+            matching.problems(report),
+            [
+                f"MA/MB falls short of {rule}, which known_mismatches doesn't list"
+                for rule in failing
+            ],
+        )
+        listed = {rule: "on purpose" for rule in failing}
+        report = matching.report(
+            self.cell, self.block.package, "gf180mcuD", {"MB/MA": listed}
+        )
+        self.assertEqual(matching.problems(report), [])
+        known = {r.rule: r.known for r in report.groups[0].rules}
+        self.assertEqual(known["dummies"], "on purpose")
+        self.assertEqual(known["distance"], "")
+        # A listed group falls short of a rule that isn't listed.
+        del listed["current direction"]
+        report = matching.report(
+            self.cell, self.block.package, "gf180mcuD", {"MA/MB": listed}
+        )
+        self.assertEqual(
+            matching.problems(report),
+            [
+                "MA/MB falls short of current direction, which known_mismatches "
+                "doesn't list"
+            ],
+        )
+        listed["current direction"] = "on purpose"
+        # A listed rule that the group meets, and entries naming nothing.
+        report = matching.report(
+            self.cell,
+            self.block.package,
+            "gf180mcuD",
+            {
+                "MA/MB": {**listed, "distance": "why", "compactness": "why", "x": ""},
+                "MA/MC": {"dummies": "why"},
+            },
+        )
+        self.assertEqual(
+            matching.problems(report),
+            [
+                "MA/MB meets distance, which known_mismatches lists as a shortfall",
+                "known_mismatches: MA/MB: compactness isn't measured, as a rule of "
+                "precise groups up, and it is moderate",
+                "known_mismatches: MA/MB: no rule 'x' (see matching.RULES)",
+                "known_mismatches: MA/MC: no such group",
+            ],
+        )
+        # An entry without a reason lists nothing, whether the rule falls
+        # short or not.
+        report = matching.report(
+            self.cell,
+            self.block.package,
+            "gf180mcuD",
+            {"MA/MB": {**listed, "dummies": " ", "distance": ""}},
+        )
+        self.assertEqual(
+            matching.problems(report),
+            [
+                "MA/MB falls short of dummies, which known_mismatches doesn't list",
+                "known_mismatches: MA/MB: no reason for distance",
+                "known_mismatches: MA/MB: no reason for dummies",
+            ],
+        )
+
+    def test_known_arguments(self) -> None:
+        """`--known`'s arguments: a why may have bars of its own."""
+        self.assertEqual(
+            matching.known_mismatches(["M2/M1|dummies|a | b", "M2/M1|distance|c"]),
+            {"M2/M1": {"dummies": "a | b", "distance": "c"}},
+        )
+
+    def test_unchecked(self) -> None:
+        """Groups of resistors have no rules yet: they are listed, and
+        known_mismatches can't name them."""
+        unit = self.pdk.resistor_class("poly_high").resistor(l=units.um(5))
+        netlist = Netlist()
+        netlist.add("R1", unit, a="a", b="m", body="vss")
+        netlist.add("R2", unit, a="m", b="b", body="vss")
+        netlist.match("R1", "R2", level="moderate")
+        block = netlist.build("divider", [inout("a"), inout("b"), ground("vss")])
+        cell = Cell(block.name)
+        cell.freeze()
+        report = matching.report(
+            cell, block.package, "gf180mcuD", {"R1/R2": {"dummies": "why"}}
+        )
+        self.assertEqual(
+            matching.summary(report),
+            f"Matching of {block.name} on gf180mcuD: no group is checked\n"
+            "  R1/R2 (moderate): not checked: its members are resistors, which "
+            "have no rules\n"
+            "    yet",
+        )
+        self.assertEqual(
+            matching.problems(report),
+            [
+                "known_mismatches: R1/R2: not checked, as its members are resistors, "
+                "which have no rules yet"
+            ],
+        )
+
+    def test_unrecognised(self) -> None:
+        """A layout whose fingers aren't the schematic's can't be measured."""
+        cell = Cell(self.block.name)
+        _along_y(cell, 0, "s", "g", "a")
+        cell.freeze()
+        report = matching.report(cell, self.block.package, "gf180mcuD")
+        self.assertIn(
+            "MB has 1 finger in the schematic but 0 in the cell", report.error
+        )
+        self.assertEqual(matching.problems(report), [report.error])
+
+
+if __name__ == "__main__":
+    unittest.main()

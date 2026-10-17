@@ -1,5 +1,6 @@
 load("@rules_python//python:py_library.bzl", "py_library")
-load("//ic/ledare:ledare.bzl", "ledare_block")
+load("@rules_python//python:py_test.bzl", "py_test")
+load("//ic/ledare:ledare.bzl", "known_mismatches_args", "ledare_block")
 load(":known_failure_test.bzl", "fails_to_build_test")
 
 # A block that is known to fail post-layout, and what that blocks.
@@ -27,6 +28,61 @@ fails_to_build_test(
     name = "parent_test",
     message = "//ic/ledare/known_failure_test:unfinished is known to fail its spec post-layout (gf180mcuD: a test of known failures), so no other block can use it",
     target_under_test = ":parent",
+)
+
+# A block whose layout falls short of its matched group's level on purpose:
+# its `mismatched_gf180mcuD_matching` test passes only if the rules that
+# fall short are those listed, with the group named with its members in
+# either order. known_mismatches_test checks that each reason reaches the
+# test whole.
+_MISMATCHES = {"M2/M1": {
+    "common centroid": "a test of known mismatches: the pair's halves side by side",
+    "current direction": "the pair shares its source, between its halves",
+    "dummies": "nothing beside the row's ends",
+    "interdigitation": "the same as common centroid, with $ and | and ' in its reason",
+}}
+
+ledare_block(
+    name = "mismatched",
+    srcs = [
+        "mismatched.py",
+        "mismatched_spec.py",
+    ],
+    generator = "mismatched:mismatched",
+    known_mismatches = {"gf180mcuD": _MISMATCHES},
+    layout = "mismatched:mismatched_layout",
+    params = {"gf180mcuD": "params/gf180mcuD.textproto"},
+    spec = "mismatched_spec:MismatchedSpec",
+)
+
+# The arguments that the matching test gets for _MISMATCHES, which must
+# parse to the reasons as written.
+py_test(
+    name = "known_mismatches_test",
+    size = "small",
+    srcs = ["known_mismatches_test.py"],
+    args = known_mismatches_args(_MISMATCHES),
+    deps = ["//ic/ledare/layout:matching"],
+)
+
+# A block that places the mismatched block as its own test draws it, under
+# a wire of b across its gates: its matching test passes only if the
+# mismatched block's shortfalls are left to that block's test, and the
+# wire's are listed here.
+ledare_block(
+    name = "mismatched_parent",
+    srcs = [
+        "mismatched_parent.py",
+        "mismatched_parent_spec.py",
+    ],
+    generator = "mismatched_parent:mismatched_parent",
+    known_mismatches = {"gf180mcuD": {"X1:M2/M1": {
+        "no unrelated metal": "a test of what a parent adds: the wire of b across M1's gate",
+    }}},
+    layout = "mismatched_parent:mismatched_parent_layout",
+    params = {"gf180mcuD": "params/gf180mcuD.textproto"},
+    spec = "mismatched_parent_spec:MismatchedParentSpec",
+    deps = [":mismatched"],
 )
 
 fails_to_build_test(

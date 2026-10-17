@@ -33,10 +33,10 @@ It prints progress, then a table with one row per variant (this one took
 about three minutes):
 
 ```
-variant  size µm    DRC  LVS  sym  correct_decisions  decision_time  reset_level  offset_3sigma    offset_mean
-base     34.2x58.2  0    ok   ok   1 / 1              591ps / 928ps  3.3V / 3.3V  23.6mV / 19.3mV  1.49mV / 1.76mV
-tail3    34.2x57.7  0    ok   ok   1 / 1              639ps / 992ps  3.3V / 3.3V  20.3mV / 18.2mV  1.49mV / 1.76mV
-tail6    34.2x59.2  0    ok   ok   1 / 1              550ps / 928ps  3.3V / 3.3V  27.9mV / 21.4mV  2.24mV / 1.83mV
+variant  size µm    DRC  LVS  sym  match  correct_decisions  decision_time  reset_level  offset_3sigma    offset_mean
+base     34.2x58.2  0    ok   ok   -      1 / 1              591ps / 928ps  3.3V / 3.3V  23.6mV / 19.3mV  1.49mV / 1.76mV
+tail3    34.2x57.7  0    ok   ok   -      1 / 1              639ps / 992ps  3.3V / 3.3V  20.3mV / 18.2mV  1.49mV / 1.76mV
+tail6    34.2x59.2  0    ok   ok   -      1 / 1              550ps / 928ps  3.3V / 3.3V  27.9mV / 21.4mV  2.24mV / 1.83mV
 ```
 
 Each cell is the expectation's worst value over all the spec's conditions,
@@ -44,7 +44,20 @@ before and after layout (schematic / post-layout). `!2` means it fails at two
 conditions. DRC is the number of violations; LVS must say `ok` for a
 post-layout result to appear. `sym` says whether the mirror images of nets
 have the same parasitics (`ok`, or how many differ; `-` if the schematic has
-no symmetric or matched pairs); `report.textproto` lists what differs. Here
+no symmetric or matched pairs); `report.textproto` lists what differs.
+`match` says whether the layout does what the levels of the schematic's
+matched groups ask of it (see [Checks](layout.md#checks)): `ok`, or how
+many rules the groups fall short of, counted over all groups, with those
+that `known_mismatches` lists (a sweep doesn't read them), and those of
+the blocks that the variant places, which their own tests' cells may
+fall short of too (a sweep doesn't know those cells); `-` if no group of
+transistors is checked, as here, where the StrongARM declares none;
+`error` if the layout's fingers aren't the schematic's, which
+`report.textproto` explains (a variant's sizes can draw what no test
+has).
+`report.textproto` has each rule's value, so a sweep over pictures, chosen
+by a parameter, shows what each one buys: how far apart a pair's
+centroids are, how much of its gate area is under other nets' metal. Here
 a 6 µm tail is no faster than the 4 µm one after layout, and costs offset,
 while a 3 µm one has less offset and is still well within the 1.5 ns limit.
 
@@ -123,12 +136,12 @@ bazel run //<package>:<block>_sweep -- <sweep file> [--out DIR] [--jobs N] [--wo
 In the output directory:
 
 * `report.textproto`: a `ledare.SweepReport`. For each variant, its complete
-  parameters, layout size, DRC, LVS and symmetry reports and two `SpecReport`s
-  (schematic and extracted) with **every measurement at every condition**,
-  not only the worst. To see why a variant fails, look for its measurements
-  with `passed: false`, or render one report as a datasheet. `error` says
-  why a variant couldn't be checked (e.g. invalid parameters, or an
-  exception in the layout generator).
+  parameters, layout size, matching, DRC, LVS and symmetry reports and two
+  `SpecReport`s (schematic and extracted) with **every measurement at every
+  condition**, not only the worst. To see why a variant fails, look for its
+  measurements with `passed: false`, or render one report as a datasheet.
+  `error` says why a variant couldn't be checked (e.g. invalid parameters,
+  or an exception in the layout generator).
 * `<variant>/params.textproto`: the variant's complete parameters, ready to
   copy into the block's parameter file.
 * `<variant>/layout.gds`: its layout, e.g. to look at in KLayout.

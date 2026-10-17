@@ -1,12 +1,17 @@
 # Proposal: declaring how well devices must match, and checking layouts against it
 
-Status: steps 1 and 2 are implemented: matched groups have levels in the
+Status: steps 1 to 3 are implemented: matched groups have levels in the
 schematic (`matching=`, `netlist.match(..., level=)`), which validation
-checks, and `ic/ledare/layout/fingers.py` recognises a cell's transistor
-fingers from its shapes; their decisions are in decisions.md ("Matched
-groups say which parts must match, and how well, by a level", "A cell's
-transistor fingers are recognised from its shapes"). The rest is a
-proposal.
+checks; `ic/ledare/layout/fingers.py` recognises a cell's transistor
+fingers from its shapes; and `ic/ledare/layout/matching.py` measures the
+geometric rules of each group from them, in a test per block and PDK,
+`:<block>_<pdk>_matching`, with `known_mismatches` and a sweep column.
+Their decisions are in decisions.md ("Matched groups say which parts must
+match, and how well, by a level", "A cell's transistor fingers are
+recognised from its shapes", "A layout's matched groups are measured by a
+test per block and PDK, from the drawn cell", and the two after it). The
+rest is a proposal; [Steps](#steps) says where the implementation differs
+from it.
 
 It builds on [layout_coverage.md](layout_coverage.md) (MR !39) and on the
 rows plan of [rows_scaffolding.md](rows_scaffolding.md) (!28), whose steps
@@ -625,7 +630,7 @@ the rules tell apart):
 | low-offset OTA | its input quad with the tail's row between its halves | 0 / 0 | minimal: compactness fails too, the tail in the quad's array and its rows 9.07 / 7.26 µm apart |
 | low-offset OTA | the base OTA's picture, `M3 \| M4` over `M1 \| M2`, at its sizes | 20.2 / 84.5 | minimal: interdigitation and common centroid, dummies; unrelated metal on GF180MCU |
 | OTA | `M1 M2 \| M1 M2` | 7.6 / 6.8 | minimal: current direction (three fingers a place), dummies |
-| current mirror | `M1 M2` | 4.6 / 3.8 | minimal: interdigitation, dummies, diffusion lengths (29 %) |
+| current mirror | `M1 M2` | 4.6 / 3.8 | minimal: interdigitation, dummies, diffusion lengths (29 %); same metal on SKY130 (3.8 % of M2's gate area, none of M1's) |
 | a pair of one size | `M1 M2 M1 M2`, a finger a place | 1.5 / 1.3 | minimal: interdigitation passes (0.29 of the extent), common centroid and current direction fail |
 | a pair of one size | `M1 M2 M1 M2`, two fingers a place | 3.0 / 2.6 | minimal: interdigitation passes (0.29), common centroid fails |
 | a pair of one size | `M1 M2 M2 M1` (ABBA) | 0 / 0 | minimal: common centroid passes; dispersion (160 %) and diffusion lengths (62 / 64 %) fail |
@@ -730,13 +735,17 @@ verdict per group, and prints what falls short, for example:
 
 ```text
 Matching of strongarm_7fa143d97c7c on sky130A: 3 of 5 groups fall short of their level
-  M1/M2 (precise): interdigitation: 4.64 um apart along x, 0.53 of the
-    extent (limit 0.4); common centroid: 4.64 um apart along x (limit
-    0.01 um); dummies: 1 of M1's 8 fingers and 1 of M2's at a diffusion's
-    end; no unrelated metal: 16.7 % of M1's gate area under m3 of clk,
-    outn and vdd, and of M2's under clk, outp and vdd (limit 1 %)
+  M1/M2 (precise): meets minimal; interdigitation: centroids 4.64 um apart
+    along x, 0.53 of the group's extent there (8.7 um) (limit 0.4); dummies: at
+    a diffusion's end: 1 of M1's 8 fingers and 1 of M2's 8 (limit 0); common
+    centroid: centroids 4.64 um apart along x (limit 0.01 um); no unrelated
+    metal: 16.7 % of M1's gate area under m3 of clk, outn and vdd, and 16.7 %
+    of M2's under m3 of clk, outp and vdd (limit 1 %)
   ...
 ```
+
+(as the implemented test prints it, with the StrongARM's groups at the
+levels assumed below added to its module).
 
 A block that falls short on purpose (the StrongARM draws a plain pair
 because the quad decides in 880 ps and fails 5 of its 20 conditions on
@@ -873,6 +882,63 @@ block's parameters and their variants, and checks their number per
 device. It can't check their sources and runs of diffusion against the
 rows' plan, as a `Layout` doesn't keep the plans it drew; the rows
 engine's test pictures and `rows_check_test`'s layouts check those.
+
+Step 3's test gives the probe's verdicts (see the
+[appendix](#appendix-the-probes)) on each of the 94 groups and PDKs that
+the probe measures on today's blocks and pictures, and the numbers of the
+tables above for the folded cascode, now a block, too, in 1 to 85 ms per
+layout, with the groups added to a copy of each block's module (the
+blocks declare none until step 4). Both find the current mirror drawn
+`M1 M2` short of the same metal on SKY130 as well (3.75 % of M2's gate
+area under `m3`, none of M1's), which the table of pictures left out and
+now has. It differs from the proposal in these ways:
+
+- **Names.** The rules are named as in the table, in lower case:
+  `same diffusion lengths`, `same metal` and `same well edges`, so step
+  5's would be `same drops` and `same coupling` rather than "the same
+  coupling" as in [The checks](#the-checks). A group's members are joined
+  in the order of their letters and numbers (`M9/M10`, not the proto's
+  `M10/M9`), and `known_mismatches` may name them in any order.
+- **No unrelated metal** counts other nets' metal on every layer at once,
+  not layer by layer as the probe did: `m3` over half a gate and `m4` over
+  the other half would otherwise pass. On today's blocks all of it is on
+  `m3`, so the numbers above are the same. The metal is `li`, `m1` to `m5`
+  and MIM capacitors' top plates (`capm`).
+- **Dummies.** Until the rows draw their own (step 6), a dummy that
+  compactness lets into a group's array is a MOSFET whose source and
+  drain are one net and whose gate is on its bulk, as the mirror bank's
+  `MD` is.
+- **Placed blocks.** A placed block's groups are measured by every rule
+  of their levels, not only by those that a parent's shapes change: a
+  parent places a block at sizes of its own (the buffer's second
+  inverter is three times the inverter's), which the block's own test,
+  drawing its parameters only, never sees, and at other sizes its picture
+  can fall short of any rule. What a group falls short of by itself is
+  its block's test's only where the cell placed is the one that that test
+  draws, which `ledare_block` tells the test from the parameters of the
+  blocks that the block depends on, and the parent's shapes add nothing
+  to it: no layer's spread, member's share or other device in the array
+  more than by itself. Otherwise the shortfall is the parent's. The
+  comparison is with the cell of the parent's instance that holds the
+  group, one level down, not with the group's own block's cell: a block
+  between reports what it adds, and the blocks above it don't report that
+  again.
+- **The report** says, for each group, the highest level whose rules all
+  pass (`meets`), and lists the entries of `known_mismatches` that name
+  nothing measured or give no reason, which fail the test as a listed
+  rule that passes does.
+- **The sweep's column** counts the rules that fall short with those that
+  `known_mismatches` lists, as a sweep doesn't read the BUILD file, and
+  those that the placed blocks' own cells have, as it doesn't know which
+  cells their tests draw; and reads `error` where the fingers can't be
+  recognised.
+- **Blocks of the framework's tests**, in `ic/ledare/known_failure_test`:
+  `mismatched`, a precise pair drawn side by side, lists its four
+  shortfalls in `known_mismatches`, one reason with `$`, `|` and `'`,
+  and `known_mismatches_test` checks that the entries reach the test
+  whole; `mismatched_parent` places it under a wire across its gates and
+  lists only what the wire adds, so that `bazel test //...` checks the
+  path end to end.
 
 ## Rejected
 

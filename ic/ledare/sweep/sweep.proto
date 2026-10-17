@@ -69,14 +69,15 @@ message VariantReport {
 
   SpecReport schematic = 4;
 
-  // With a layout (not schematic_only): its size, in micrometers, its DRC
-  // and LVS reports, and, if it passes LVS, the spec report of its extracted
-  // netlist and whether the mirror images of its nets have the same
-  // parasitics.
+  // With a layout (not schematic_only): its size, in micrometers, how well
+  // its matched groups match, its DRC and LVS reports, and, if it passes
+  // LVS, the spec report of its extracted netlist and whether the mirror
+  // images of its nets have the same parasitics.
   double width_um = 5;
   double height_um = 6;
   DrcReport drc = 7;
   LvsReport lvs = 8;
   SpecReport extracted = 9;
   SymmetryReport symmetry = 10;
+  MatchingReport matching = 11;
 }

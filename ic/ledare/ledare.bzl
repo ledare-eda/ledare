@@ -32,6 +32,90 @@ _unusable = rule(
     attrs = {"reason": attr.string(mandatory = True)},
 )
 
+# What a block's own tests draw its layout from: for the matching tests of
+# the blocks that place it, which leave to its own test what the cell that
+# that test draws falls short of by itself (see ic/ledare/layout/matching.py).
+_BlockParamsInfo = provider(
+    doc = "A block's layout generator and its parameter file on each PDK.",
+    fields = {
+        "layout": "The layout generator, module:function.",
+        "params": "Dict from PDK name to the parameter file (a File).",
+    },
+)
+
+def _block_params_impl(ctx):
+    # No files or runfiles: the block's library carries this as data, and the
+    # runfiles of what uses the library stay as they are. A matching test
+    # that needs the parameter files gets them from _matching_tested.
+    return [
+        DefaultInfo(),
+        _BlockParamsInfo(
+            layout = ctx.attr.layout,
+            params = {pdk: target.files.to_list()[0] for pdk, target in ctx.attr.params.items()},
+        ),
+    ]
+
+_block_params = rule(
+    implementation = _block_params_impl,
+    attrs = {
+        "layout": attr.string(mandatory = True),
+        "params": attr.string_keyed_label_dict(allow_files = [".textproto"]),
+    },
+)
+
+_DependedOnInfo = provider(
+    doc = "The blocks that a target depends on, by their _BlockParamsInfo.",
+    fields = {"blocks": "Depset of (layout, PDK, parameter File) tuples."},
+)
+
+def _depended_on_impl(target, ctx):
+    direct = []
+    if _BlockParamsInfo in target:
+        info = target[_BlockParamsInfo]
+        direct = [(info.layout, pdk, file) for pdk, file in info.params.items()]
+    transitive = []
+    for attribute in ("deps", "data"):
+        value = getattr(ctx.rule.attr, attribute, [])
+        if type(value) == "list":
+            transitive += [dep[_DependedOnInfo].blocks for dep in value if _DependedOnInfo in dep]
+    return [_DependedOnInfo(blocks = depset(direct, transitive = transitive))]
+
+# Gathers the _BlockParamsInfo of every block in a library's dependencies.
+_depended_on = aspect(
+    implementation = _depended_on_impl,
+    attr_aspects = ["deps", "data"],
+)
+
+def _rlocationpath(ctx, file):
+    """`file`'s path in the runfiles, as `$(rlocationpath)` gives it."""
+    if file.short_path.startswith("../"):
+        return file.short_path[len("../"):]
+    return ctx.workspace_name + "/" + file.short_path
+
+def _matching_tested_impl(ctx):
+    blocks = depset(transitive = [dep[_DependedOnInfo].blocks for dep in ctx.attr.deps])
+    found = [(layout, file) for layout, pdk, file in blocks.to_list() if pdk == ctx.attr.pdk]
+    args = ctx.actions.declare_file(ctx.label.name + ".args")
+    ctx.actions.write(args, "".join([
+        "--tested=%s|%s\n" % (layout, _rlocationpath(ctx, file))
+        for layout, file in found
+    ]))
+    return [DefaultInfo(
+        files = depset([args]),
+        runfiles = ctx.runfiles(files = [args] + [file for _, file in found]),
+    )]
+
+# The matching test's `--tested` arguments, a file of them: the layout and
+# parameter file on the PDK of every block that `deps` depend on, whose own
+# tests draw them. With the parameter files in its runfiles.
+_matching_tested = rule(
+    implementation = _matching_tested_impl,
+    attrs = {
+        "deps": attr.label_list(aspects = [_depended_on]),
+        "pdk": attr.string(mandatory = True),
+    },
+)
+
 def ledare_block(
         name,
         srcs,
@@ -41,6 +125,7 @@ def ledare_block(
         layout = None,
         known_postlayout_failures = {},
         known_asymmetries = {},
+        known_mismatches = {},
         deps = [],
         size = "medium",
         shard_count = None,
@@ -81,6 +166,15 @@ def ledare_block(
     * `name_<pdk>_symmetry`: a test that the mirror images of nets (by the
       schematic's symmetric and matched pairs) have the same parasitics. It
       writes a SymmetryReport textproto to the test's undeclared outputs.
+    * `name_<pdk>_matching`: a test that the layout does what the levels of
+      the schematic's matched groups ask of it, and of the blocks it places,
+      measured from the drawn cell's transistor fingers (see
+      ic/ledare/layout/matching.py), but for the rules that
+      `known_mismatches` lists. It writes a MatchingReport textproto to the
+      test's undeclared outputs. A placed block's shortfall that the cell
+      its own matching test draws has by itself is that test's; the test
+      knows those cells from the layout and parameters of every block that
+      the library depends on (`name_<pdk>_matching_tested`).
     * `name_<pdk>_postlayout`: the spec test, with the extracted netlist as the
       block under test. It fails without simulating if the layout doesn't
       pass LVS.
@@ -125,6 +219,15 @@ def ledare_block(
         Its `name_<pdk>_symmetry` test is tagged "manual", so that
         `bazel test //...` skips it until the layout is fixed; it can still be
         run by name.
+      known_mismatches: Dict from PDK name to the rules of matching that the
+        block's layout falls short of on purpose on that PDK: a dict from a
+        matched group, named by its members joined by "/" in any order
+        ("M1/M2"; "X1:M1/M2" for a group of the block placed as X1), to a
+        dict from each rule (e.g. "dummies"; see RULES in
+        ic/ledare/layout/matching.py) to why, which mustn't be empty. Its
+        `name_<pdk>_matching` test passes if the rules that fall short are
+        exactly these, and fails, naming them, if another one does or a
+        listed one doesn't.
       params: Dict from PDK name (e.g. "sky130A") to the textproto with the
         block's parameters for that PDK.
       deps: Further dependencies, e.g. the block's params proto library and
@@ -146,6 +249,13 @@ def ledare_block(
     for pdk in known_asymmetries:
         if not layout or pdk not in params:
             fail("known_asymmetries: %s has no layout on %s" % (name, pdk))
+    for pdk, groups in known_mismatches.items():
+        if not layout or pdk not in params:
+            fail("known_mismatches: %s has no layout on %s" % (name, pdk))
+        for group, rules in groups.items():
+            for rule, why in rules.items():
+                if not why.strip():
+                    fail("known_mismatches: %s on %s: %s falls short of %s, but why is empty" % (name, pdk, group, rule))
 
     # A block that is known to fail post-layout isn't finished, so no other
     # block may build on it: that would hide the failure, which only its
@@ -167,9 +277,19 @@ def ledare_block(
             tags = ["manual"],
             visibility = visibility,
         )
+    if layout:
+        # For the matching tests of the blocks that place this one; see
+        # _matching_tested.
+        _block_params(
+            name = name + "_block_params",
+            layout = _module(package, layout.partition(":")[0]) + ":" + layout.partition(":")[2],
+            params = params,
+            visibility = ["//visibility:private"],
+        )
     py_library(
         name = library,
         srcs = srcs,
+        data = [":" + name + "_block_params"] if layout else [],
         deps = deps + _FRAMEWORK_DEPS + (["//ic/ledare/layout"] if layout else []),
         visibility = library_visibility,
     )
@@ -178,7 +298,7 @@ def ledare_block(
     native.exports_files(srcs, visibility = ["//visibility:private"])
 
     if layout:
-        _layout(name, library, package, layout, params, known_postlayout_failures, known_asymmetries)
+        _layout(name, library, package, layout, params, known_postlayout_failures, known_asymmetries, known_mismatches)
 
     for pdk, params_file in params.items():
         runner_args = [
@@ -258,7 +378,34 @@ def ledare_block(
         deps = ["//ic/ledare/lint:purity"],
     )
 
-def _layout(name, library, package, layout, params, known_postlayout_failures, known_asymmetries):
+def _quoted(text):
+    """`text` as one argument of a test's `args`.
+
+    Bazel replaces `$(...)` and `$$` in them, then splits them as a shell
+    would.
+    """
+    return "'" + text.replace("$", "$$").replace("'", "'\\''") + "'"
+
+def known_mismatches_args(known_mismatches):
+    """The matching test's `args` for the `known_mismatches` of one PDK.
+
+    Each is `--known=<group>|<rule>|<why>`, quoted so that the test gets it
+    whole. ic/ledare/known_failure_test checks that it does.
+
+    Args:
+      known_mismatches: Dict from a matched group to a dict from each rule
+        to why, as `ledare_block`'s `known_mismatches` has for a PDK.
+
+    Returns:
+      A list of arguments, for a test's `args`.
+    """
+    return [
+        "--known=" + _quoted("|".join([group, rule, why]))
+        for group, rules in sorted(known_mismatches.items())
+        for rule, why in sorted(rules.items())
+    ]
+
+def _layout(name, library, package, layout, params, known_postlayout_failures, known_asymmetries, known_mismatches):
     # The layout's targets are private to the package: elsewhere, a layout is
     # only used through name_<pdk>_gds, which exists only if the block passes
     # its spec post-layout.
@@ -453,4 +600,34 @@ def _layout(name, library, package, layout, params, known_postlayout_failures, k
                 "//ic/ledare/pdk:" + pdk,
             ],
             tags = ["manual"] if pdk in known_asymmetries else [],
+        )
+
+        # How well the matched groups match, measured from the layout drawn
+        # in process, as the golden test draws it; see
+        # ic/ledare/layout/matching.py. The blocks that the library depends
+        # on, each with the parameters that its own test draws it from, say
+        # which placed cells' shortfalls are their own tests'.
+        tested = name + "_" + pdk + "_matching_tested"
+        _matching_tested(
+            name = tested,
+            deps = [":" + library],
+            pdk = pdk,
+            visibility = private,
+        )
+        py_test(
+            name = name + "_" + pdk + "_matching",
+            size = "small",
+            main_module = "ic.ledare.layout.matching",
+            args = [
+                "--layout=" + _module(package, layout_module) + ":" + layout_function,
+                "--params=$(rlocationpath " + params_file + ")",
+                "--pdk=" + pdk,
+                "@$(rlocationpath :" + tested + ")",
+            ] + known_mismatches_args(known_mismatches.get(pdk, {})),
+            data = [params_file, ":" + tested],
+            deps = [
+                ":" + library,
+                "//ic/ledare/layout:matching",
+                "//ic/ledare/pdk:" + pdk + "_descriptor",
+            ],
         )

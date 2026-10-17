@@ -93,6 +93,10 @@ class SweepInverterTest(unittest.TestCase):
         self.assertEqual((wide.name, wide.error), ("wide", ""))
         self.assertIn("wn {\n  um: 2", wide.params)
         self.assertEqual(wide.drc.violations, 0)
+        # The inverter's layout is measured for matching, but has no groups.
+        self.assertEqual(
+            (wide.matching.pdk, list(wide.matching.groups)), ("gf180mcuD", [])
+        )
         self.assertTrue(wide.lvs.netlists_match and wide.lvs.properties_match)
         self.assertEqual(wide.extracted.netlist, spec_report_pb2.SpecReport.EXTRACTED)
         self.assertEqual(wide.extracted.lvs, wide.lvs)
