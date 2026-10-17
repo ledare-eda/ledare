@@ -840,9 +840,71 @@ of two parallel devices on the same nets (whatever their polarity or cell;
 LVS merges those of one cell and length), is an error, and so is a device
 with other than its fingers times its multiplier in the cell. Each block's
 golden test recognises the fingers of every layout it draws (see
-[Changing what layout code draws](#changing-what-layout-code-draws)); the
-checks of matched groups are to measure their rules from them (see
-[matching_proposal.md](matching_proposal.md)).
+[Changing what layout code draws](#changing-what-layout-code-draws)).
+
+The matching test, `:<block>_<pdk>_matching`, measures the schematic's
+matched groups (`matching=`; see "Symmetry and matching" in
+[concepts.md](concepts.md#symmetry-and-matching)) from those fingers, by
+the rules that each group's level asks for, and says which fall short. It
+draws the layout in process, as the golden test does, so it takes about a
+second, without PDK files or extraction:
+
+| Level | Rules (`RULES` in `ic/ledare/layout/matching.py`) |
+|---|---|
+| minimal | unit devices (one channel width and length), gate direction, distance (members joined by fingers within 20 um of each other) |
+| moderate | also: current direction (the same fraction of each member's sources on the left), interdigitation (centroids within 0.4 of the group's extent of each other), dummies (a gate beside every finger on both sides, in its diffusion), same diffusion lengths (within 2 %), same metal (within 1 % of the gate area, layer by layer) |
+| precise | also: common centroid (within 10 nm), dispersion (equal second moments, within 5 %), compactness (nothing else in the group's array, no gap over 5 um in a row or between rows), same well edges (within 0.01 plus 2 % of the largest), no unrelated metal (at most 1 % of each member's gate area under other nets' metal) |
+
+Members are compared per unit, finger for finger, so a ratioed mirror is
+compared as a pair of one size is. The groups of the blocks placed in the
+cell are measured too, by every rule of their levels, where the parent
+places them: named by their instance's path (`X1:M1/M2`), under the
+parent's metal and beside its transistors, diffusion and wells, and at
+the sizes that the parent gives the block. A rule that such a group falls
+short of is the placed block's, not the parent's, only if the cell of the
+parent's instance that holds the group, one level down (X1's, for
+`X1/X3:M1/M2`), is the cell that its block's own matching test draws, and
+the group falls short there, by itself, by as much: that test reports it
+then. Otherwise it counts against the parent: its shapes added to it, or
+it placed the block at sizes that no test of the block's own draws (the
+buffer's second inverter, three times the inverter's). `ledare_block`
+tells the test which cells blocks' own tests draw, from the parameters of
+every block that the block's library depends on. Groups of resistors,
+capacitors and instances are listed as not checked; their rules are to
+come. The test prints each rule that a group falls short of, with what
+it measured and the limit, for example
+`//ic/ledare/known_failure_test:mismatched_gf180mcuD_matching`, a pair
+drawn side by side that is to match precisely:
+
+```text
+Matching of mismatched_78dcbfe8c50d on gf180mcuD: 1 of 1 groups fall short of their level
+  M1/M2 (precise): meets minimal; current direction: sources on the left: 0 of
+    M1's 1 finger and 1 of M2's 1, 100 % apart (limit 0 %), known: the pair
+    shares its source, between its halves; interdigitation: centroids 0.8 um
+    apart along x, 1.00 of the group's extent there (0.8 um) (limit 0.4),
+    ...
+```
+
+A placed block's shortfalls that are its own are named at the end of its
+group's line, as `mismatched_parent_gf180mcuD_matching`'s, which places
+that pair under a wire of `b` across its gates, shows:
+
+```text
+  X1:M1/M2 (precise): meets minimal; no unrelated metal: 25 % of M1's gate area
+    under m4 of b (limit 1 %), known: a test of what a parent adds: the wire of
+    b across M1's gate; as in X1's cell by itself, which its block's own test
+    checks: current direction, interdigitation, dummies and common centroid
+```
+
+Its `matching_report.textproto` (a `MatchingReport`) has every rule's
+value, limit and verdict, and the highest level that each group meets. A
+layout that falls short on purpose, such as a pair drawn side by side
+because a quad is too slow, lists the rules in its block's BUILD file, by
+PDK and group, with why (`known_mismatches`; see
+[writing_a_block.md](writing_a_block.md#build)); the test passes if the
+rules that fall short are exactly those, so a group's other rules stay
+checked. Where the rules and their tolerances come from is in
+[matching_proposal.md](matching_proposal.md).
 
 ## When a layout fails
 

@@ -462,6 +462,45 @@ py_library(
     ],
 )
 
+# How well a cell's transistors match, by the rules of its matched groups'
+# levels, measured from their fingers; the main module of blocks'
+# `<block>_<pdk>_matching` tests.
+py_library(
+    name = "matching",
+    srcs = ["matching.py"],
+    deps = [
+        ":cells",
+        ":fingers",
+        ":layout",
+        ":verification_py_pb2",
+        "//ic/ledare:parameters",
+        "//ic/ledare/circuit:circuit_py_pb2",
+        "//ic/ledare/pdk",
+        "//tools/python:protobuf",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+# Each rule of matching, on a picture that passes it and one that fails it.
+py_test(
+    name = "matching_test",
+    size = "small",
+    srcs = ["matching_test.py"],
+    deps = [
+        ":cells",
+        ":fingers",
+        ":layout",
+        ":matching",
+        ":verification_py_pb2",
+        "//ic/ledare:parameters_py_pb2",
+        "//ic/ledare:units",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:gf180mcuD_descriptor",
+        "//ic/ledare/pdk:sky130A_descriptor",
+        "//ic/ledare/schematic",
+    ],
+)
+
 # The cases of rows_check_test.py as a library, for fingers_test to
 # recognise the fingers of their layouts without running the tools. Each
 # rows_check_test target compiles the file already, so this one doesn't.

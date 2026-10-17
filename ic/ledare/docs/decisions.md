@@ -399,8 +399,9 @@ that declares or changes one gets a new module name, and its golden
 entries new hashes with the same shapes: the capacitor array's group is
 precise (a DAC's capacitors, whose ratios set its linearity) and the
 divider's moderate (the resistors that set its ratio), and both blocks'
-entries changed so. Nothing checks a layout against its groups' levels
-yet; that is matching_proposal.md's step 3.
+entries changed so. The matching test checks a layout against its groups'
+levels (see "A layout's matched groups are measured by a test per block
+and PDK" in the layout section).
 *Rejected:* a target per group in millivolts or percent (a layout can't be
 checked against one without a model of what the layout does to the
 mismatch, and neither PDK has one: no gradients, no well proximity, and
@@ -426,12 +427,12 @@ PDK resistors, all PDK capacitors, or instances of one module; that
 MOSFET members have one polarity, cell, finger width and length, and
 resistors and capacitors one cell, width and length; and that no two
 groups have the same members, in any order, so that a group's members
-name it (`M1/M2`), as the matching test's report and its list of known
-shortfalls are to. Members needn't be of one size: a member is a whole
+name it (`M1/M2`), as they do in the matching test's report and in
+`known_mismatches`. Members needn't be of one size: a member is a whole
 number of units (a MOSFET's fingers times its multiplier, a resistor's or
 capacitor's multiplier), so members of different numbers state a ratio
 as well as a match (a current mirror's 1 : 2, the mirror bank's
-2 : 2 : 2 : 4 : 8), and the checks are to compare members per unit.
+2 : 2 : 2 : 4 : 8), and the matching test compares members per unit.
 *Rejected:* members of one size (a ratioed mirror, which a ratio is what
 makes, couldn't be a group); members of any kind (a MOSFET and a resistor
 have no unit to compare, and an ideal element matches by definition); two
@@ -3267,16 +3268,158 @@ and fails, naming the entries, if they aren't the schematic's; the
 entries are pinned as before. `--update` writes the golden file all the
 same, and names those entries without failing, so that `golden_update`
 goes on to the other blocks' files; the test fails until they are fixed.
-So the recognition that the matching checks are to rely on is tried on
-every block's layout, at sizes that change the fingers' parity and
-widths, before the matching test brings a test of its own per block
-(matching_proposal.md's step 3). Every block and variant passes.
+So the recognition that the matching test relies on is tried on every
+block's layout, at sizes that change the fingers' parity and widths,
+where the matching test (below) draws only the layouts of the block's
+parameters. Every block and variant passes.
 *Rejected:* a test per block for the fingers alone (a target in every
 block's package, which the matching test would replace); the rows
 engine's test pictures only (blocks place blocks, put passives beside
 rows and draw rows that no test picture has); `--update` failing for
 fingers that aren't the schematic's too (`golden_update` would stop at
 the first such block, and leave the later blocks' files as they were).
+
+**A layout's matched groups are measured by a test per block and PDK,
+from the drawn cell.** `:<block>_<pdk>_matching`
+(`ic/ledare/layout/matching.py`) draws the layout in process, as the
+golden test does, so it needs neither PDK files nor extraction and takes
+about a second; recognises the cell's fingers (`fingers.py`); and
+measures each group of transistors of the block's module by every rule
+of its level, with the tolerances of matching_proposal.md: unit devices,
+gate direction and distance (minimal); current direction,
+interdigitation, dummies, the same diffusion lengths and the same metal
+(moderate); common centroid, dispersion, compactness, the same well
+edges and no unrelated metal (precise). Its `MatchingReport`
+(`verification.proto`) has each rule's value, limit and verdict, what was
+measured in words, and the highest level that each group meets; the test
+prints the rules that fall short. Groups of resistors, capacitors and
+instances are listed as not checked until they have rules of their own.
+On today's blocks, with the groups that matching_proposal.md assumed
+added to their modules by a scratch probe, the test gives the verdicts of
+the proposal's probe on all 94 groups and PDKs that it measures, and its
+numbers, in 1 to 85 ms per layout: the current mirror's diffusion
+lengths 66.5 and 68.1 % apart (GF180MCU, SKY130), the low-offset OTA's
+quads' centroids 0 µm apart and its plain pair's 20.2 and 84.5 µm, the
+mirror bank's bank 29.7 % apart on diffusion lengths, the folded
+cascode's input pair 14.7 % of its gate area under other nets' columns.
+Where the proposal left a choice open: no unrelated metal counts other
+nets' metal on every layer at once, as metal over a gate couples to it
+whatever its layer (the probe took the worst layer, which on today's
+blocks gives the same numbers, all of it being on `m3`), and names each
+member that has any with the nets over it, as a pair's halves under
+different nets couple to them unalike; the metal is every conductor that
+can lie over a channel: SKY130's local interconnect, `li`, its wiring
+layer below `m1`, then `m1` to `m5`, and MIM capacitors' top plates, a
+sheet of metal that a capacitor array can put over transistors; a dummy,
+which compactness lets into a group's array, is a MOSFET whose source
+and drain are one net and whose gate is on its bulk, as the mirror bank's
+`MD` is, until the rows draw dummies of their own (matching_proposal.md's
+step 6); the well-edge sum is averaged over each channel at 5 × 5
+points; and centroids within 10 nm of each other are interdigitated
+whatever the group's extent, so that a group in one row passes along y.
+A value is in its rule's own terms: micrometres for distances, percent of
+a mean or of the gate area, a fraction of the group's extent for
+interdigitation, a number of fingers for dummies and gate direction. A
+sweep's `match` column counts the rules that the groups fall short of
+(sweeps.md).
+*Rejected:* measuring the golden test's variants too (the golden test
+recognises their fingers already, and a block lists its shortfalls for
+its parameters); the rows' account of what they drew, or failing
+`Layout.rows` for a picture that falls short (matching_proposal.md's
+"Rejected"); a test target per rule (thirteen per block and PDK for what
+one report says); the worst layer for no unrelated metal (other nets'
+`m3` over half a gate and `m4` over the other half would pass); the
+routing metals alone (`li` over a gate is as near it as `m1`, and a MIM
+plate covers more of it than a wire does).
+
+**A placed block's groups are measured in the parent, and a shortfall
+is the block's only where the block's own test draws the cell placed.**
+A parent's wires run over the blocks it places, and its diffusion,
+transistors and wells can come beside them; and a parent places a block
+at sizes of its own, which the block's own matching test, drawing only
+the block's parameters, never sees (the buffer's second inverter is three
+times as wide as the inverter's). So the matching test also measures the
+groups of every block placed in the cell, by every rule of their levels,
+named by the instance's path as `Cell.flat` gives it (`X1:M1/M2`,
+`X1/X3:M1/M2`), with their nets as the parent names them. A rule that
+such a group falls short of is the placed block's (`inner`), and not
+counted, only if the cell of the parent's instance that holds the group,
+one level down (X1's for `X1/X3:M1/M2`), is one that its block's own
+matching test draws, and the group falls short of the rule there, by
+itself, by as much: no quantity that the verdict depends on is larger in
+the parent beyond rounding (the value; each layer's spread for the same
+metal, each member's share for no unrelated metal, the other devices'
+fingers in the array for compactness). That test reports it then, and
+the parent's `known_mismatches` can't list it. A shortfall that the
+parent's shapes add to, or of a block placed as a cell that no test of
+its own draws, counts against the parent, which lists it if it is on
+purpose. So a level of a hierarchy reports what its own shapes and sizes
+add, and what no other test sees. To know which cells blocks' own tests
+draw, `ledare_block` gives each block's library its layout generator and
+parameter files as data (`_block_params`, which adds nothing to the
+runfiles of what uses the library), and each matching test, in a file of
+arguments, those of every block that its library depends on, which an
+aspect gathers (`_matching_tested`); the test draws those whose module is
+placed in the cell and compares cells by their fingerprints. A test
+places a block of two transistors drawn side by side twice, as the cell
+its own test draws, with an `m4` wire over one member of the first: that
+group falls short of the same metal and of no unrelated metal in the
+parent, and both fall short of four rules by themselves, which are their
+block's; a wire over a member that a column of the block's own already
+crosses makes both metal rules the parent's; and placed as another cell,
+every shortfall is the parent's. `ic/ledare/known_failure_test`'s
+`mismatched_parent` places the `mismatched` block under a wire of `b`
+across its gates, and lists only what the wire adds (the purity lint lets
+the framework's test blocks import each other, as it lets `ic.blocks`).
+*Rejected:* only the rules that a parent's shapes can change, the rest
+being the block's own test's, as matching_proposal.md proposed (a block
+at sizes that no test of its own draws can fall short of any rule:
+current direction depends on the fingers a place); leaving to the
+block's test whatever the cell one level down falls short of by itself,
+whatever cell it is (the same: at other sizes, no test would report it);
+comparing verdicts rather than quantities (a parent's wire over a gate
+that a column of the block's own already crosses would never count);
+every shortfall counting in every parent (a block placed as its own test
+draws it would have its shortfalls listed again in every BUILD file up
+the hierarchy); comparing with the group's own block's cell rather than
+the instance one level down (what a block between adds would be reported
+again by every block above it); when the cell one level down isn't one
+that a block's test draws, comparing with the nearest cell further down
+that is (the report would have to say which; so this cell's test reports
+such shortfalls again, and its block lists them); the parameter files in
+the runfiles of the blocks' libraries (every spec test that uses a block
+would rerun when one changed).
+
+**Shortfalls are listed by PDK, group and rule, and the matching test is
+strict both ways.** `known_mismatches = {"sky130A": {"M1/M2":
+{"dummies": "why"}}}` in `ledare_block` lists the rules that a layout
+falls short of on purpose, with why; a group is named by its members in
+any order. The test passes if the rules that fall short are exactly
+those listed, and fails, naming each, if another one does, if a listed
+one doesn't, or if an entry names no group, a group that isn't checked,
+a rule that isn't measured for its group, or no reason (an empty reason
+would list nothing, and `ledare_block` fails on one first). Unlike
+`known_asymmetries`, the test isn't tagged manual, so a listed group's
+other rules stay checked: the low-offset OTA can list its quads' dummies
+and unrelated metal, and drawn as a plain pair it still fails, on common
+centroid. The entries reach the test as arguments,
+`--known=<group>|<rule>|<why>` (`known_mismatches_args`), quoted for
+Bazel's splitting of `args`, with `$` doubled for its make variables.
+`ic/ledare/known_failure_test`'s `mismatched` block, a precise pair drawn
+side by side, lists its four shortfalls, one with `$`, `|` and `'` in its
+reason, and passes; `known_mismatches_test` there gets the same
+arguments and checks that they parse to the reasons as written.
+*Rejected:* `known_asymmetries`' form, or a list by group only
+(matching_proposal.md's "Rejected"); a file of shortfalls beside the
+BUILD file (the BUILD file is where a block records what it is known to
+fail, and a file would need a format and a target of its own); a file of
+the entries, written from the BUILD file's dict by a rule and given to
+the test as data, which needs no quoting (a rule per block and PDK for
+what the macro can put in the test's `args` itself; the blocks that the
+test needs to know as drawn by their own tests come in a file only
+because an aspect gathers them, which a macro can't); the entries as JSON
+in one argument (Ledare has no JSON formats, and the argument would still
+need quoting).
 
 ## Deferred
 

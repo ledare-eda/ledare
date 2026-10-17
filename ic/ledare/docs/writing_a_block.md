@@ -130,9 +130,10 @@ def inverter(p: InverterParams, pdk: Pdk) -> dict[str, Part]:
   the rows mirror is still declared as a pair, and may be in a group too.
   Variants of one schematic that need other levels, such as the OTA's for a
   low offset, set them in their parameters, with `matching=` a function
-  from the parameters to the groups. See `ic/blocks/cdac/cdac.py`. Nothing
-  checks a layout against its groups' levels yet (see
-  [matching_proposal.md](matching_proposal.md)).
+  from the parameters to the groups. See `ic/blocks/cdac/cdac.py`. The
+  layout's matching test checks each group of transistors against the
+  rules of its level (see [Checks](layout.md#checks)); groups of resistors
+  and capacitors aren't checked yet.
 * A port whose parent joins it at the cell's top or bottom edge says so:
   `out("y", edge="top")`, `inp("a", edge="bottom")`. That is intent, like
   the pairs: the layout's pins must reach that edge (`finish` checks), and
@@ -370,8 +371,11 @@ mirror images of nets have the same parasitics (`:inverter_sky130A_symmetry`;
 it passes trivially without symmetric or matched pairs, and lists each
 capacitance or resistance that differs from its mirror image's, and the nets
 that the matched pairs give no mirror image; `known_asymmetries` records why
-a layout is known to fail it, and tags it manual), and an image of the
-layout (`:inverter_sky130A_render`, tagged manual; see
+a layout is known to fail it, and tags it manual), a test that the layout
+does what the levels of the schematic's matched groups ask of it
+(`:inverter_sky130A_matching`; it passes trivially without groups; see
+[Checks](layout.md#checks)), and an image of the layout
+(`:inverter_sky130A_render`, tagged manual; see
 [Looking at a layout](#looking-at-a-layout)). Once for all PDKs,
 `:inverter_layout_golden` checks that what the layout generator draws from
 the parameters has the hashes in `inverter_layout_golden.textproto`; for a
@@ -394,6 +398,37 @@ with the reason, and the library is `:<block>_library`, which only the
 block's package and scratch code can use.
 Every block also gets `:inverter_sweep`, for exploring its parameters (see
 [sweeps.md](sweeps.md)).
+
+A layout that falls short of its matched groups' levels on purpose (a
+StrongARM's input pair drawn side by side, because the quad is too slow)
+lists the rules that it falls short of in `known_mismatches`, by PDK, group
+and rule, with why:
+
+```python
+    known_mismatches = {"sky130A": {"M1/M2": {
+        "interdigitation": "a plain pair: the quad decides too slowly (README.md)",
+        "common centroid": "a plain pair, as for interdigitation",
+        "dummies": "the rows don't draw dummies yet",
+        "no unrelated metal": "the rows run columns of clk, the outputs and vdd over it",
+    }}},
+```
+
+A group is named by its members joined by `/`, in any order, and a group
+of a block placed in this one by its instance's path, `X1:M1/M2`; the rules
+are those of `RULES` in `ic/ledare/layout/matching.py`, and every rule
+needs a reason. The matching test then passes if the rules that fall
+short are exactly those listed, and names any other one that does, and
+any listed one that doesn't. Unlike `known_asymmetries`, it isn't tagged
+manual: the group's other rules, and the other groups, stay checked, so
+that a change that draws the pair otherwise is still caught.
+
+A placed block's group falls short in this block's test of what its cell
+falls short of by itself, unless the cell is the one that the placed
+block's own matching test draws, from its parameters: then that test
+reports it, and this block lists only what its own shapes add (see
+[Checks](layout.md#checks)). A block placed at sizes of the parent's, as
+the buffer's second inverter is, is drawn by no test of its own, so its
+shortfalls are listed here.
 
 ## Blocks of blocks
 
