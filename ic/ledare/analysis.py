@@ -21,6 +21,20 @@ def value_at(x: ArrayLike, y: ArrayLike, at: float) -> float:
     return float(np.interp(at, np.asarray(x, dtype=float), np.real(np.asarray(y))))
 
 
+def integral(x: ArrayLike, y: ArrayLike, start: float, stop: float) -> float:
+    """The integral of y over x from `start` to `stop`, by the trapezoidal
+    rule, with y interpolated linearly at the ends: a supply's charge from
+    its current over a cycle of a transient, say. x must be increasing."""
+    xs = np.asarray(x, dtype=float)
+    ys = np.real(np.asarray(y)).astype(float)
+    inside = (xs > start) & (xs < stop)
+    points = np.concatenate([[start], xs[inside], [stop]])
+    values = np.concatenate(
+        [[np.interp(start, xs, ys)], ys[inside], [np.interp(stop, xs, ys)]]
+    )
+    return float(np.sum(np.diff(points) * (values[1:] + values[:-1]) / 2))
+
+
 def crossings(
     x: ArrayLike,
     y: ArrayLike,

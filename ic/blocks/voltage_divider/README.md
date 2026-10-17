@@ -18,7 +18,16 @@ written as code: the chains follow from the parameters.
   heads themselves are in the models' end resistance).
 * `voltage_divider_spec.py`: the ratio is within 0.1 % over corners and
   temperatures; the total resistance is within 10 % of the estimate from the
-  PDK's sheet and end resistance.
+  PDK's sheet and end resistance. The divider draws its input's voltage
+  over its resistance from what drives `vin`, the supply in the bench. No
+  use gives it a budget, so over corners and temperatures it may draw at
+  most a quarter more than it drew when the limit was set: 99.6 µA on
+  SKY130 (at -40 °C, where its 18.1 kΩ is lowest) and 224 µA on GF180MCU
+  (at 125 °C, 14.7 kΩ), before layout and within 0.4 µA after. Its area
+  may be at most a quarter more than the cell's, 5.32 × 10.29 µm on SKY130
+  and 6.84 × 7.84 µm on GF180MCU. As the divider of a reference, such as
+  the one that `ota_low_offset` buffers, it would draw several times the
+  buffer's 30 µA: such a divider needs longer units.
 
 ## Matching
 

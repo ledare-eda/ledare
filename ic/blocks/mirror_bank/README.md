@@ -22,9 +22,10 @@ ends of its rows.
   the supply, and the input's voltage, over corners, temperatures (-40,
   27 and 125 °C) and supplies (0.9, 1 and 1.1 of the nominal one); over
   the same conditions, the range of output voltages over which each output
-  stays within 3 % of its nominal current; and the 3-sigma spread of each
+  stays within 3 % of its nominal current; the 3-sigma spread of each
   ratio from mismatch over 100 Monte Carlo samples at tt and each
-  temperature, and at ff and fs at -40 °C.
+  temperature, and at ff and fs at -40 °C; the current that the bank
+  takes, the reference's and the outputs'; and the cell's area.
 
 The output ports are named by letters, not by their weights (`out1a`):
 a parent's drawing connects a block's pins by pin lists, whose labels are
@@ -111,6 +112,18 @@ not a PMOS diode, would set the output range it needs.
   same 100 samples at each corner), so the samples are at tt at the three
   temperatures, and at ff and fs at -40 °C. A standard deviation from 100
   samples is known to about 7 %.
+* **Current.** The bank has no supply: what it costs is the current that
+  its parent's supply feeds it, the reference's and every output's,
+  which the blocks that it biases draw. With the outputs at half the
+  supply that is at most 49.5 µA at any condition: the 45 µA that the
+  parameter file chose (5 µA of reference, 2.5 µA a unit, and eight times
+  that in the outputs), within 10 %, as the OTAs' 30 µA is held to
+  33 µA. More reference current would match better (see "Sizes"); the
+  limit makes a variant pay for it. It takes 45.3 µA at most, before and
+  after layout, on both PDKs.
+* **Area.** No use gives the bank room, so its area is at most a quarter
+  more than it was when the limit was set, 1792 µm² on sky130A and
+  2167 µm² on gf180mcuD.
 
 The outputs aren't cascoded. A long simple mirror meets the output
 range on both PDKs, and a cascode would need a gate-source voltage and a
@@ -252,10 +265,12 @@ Before and after layout, the range over each test's conditions:
 | Compliance (within 3 %) | 0.171 to 0.274 V | 0.171 to 0.274 V | 0.197 to 0.272 V | 0.196 to 0.272 V | 0.2 of the supply |
 | Highest output (within 3 %) | 2.97 to 3.50 V | 2.97 to 3.49 V | 1.62 to 1.98 V | 1.62 to 1.98 V | 0.8 of the supply |
 | Input voltage | 0.772 to 1.070 V | 0.772 to 1.070 V | 0.680 to 0.797 V | 0.680 to 0.797 V | at most the supply - 0.4 V |
+| Current, the reference's and the outputs' | 45.10 to 45.31 µA | 45.10 to 45.32 µA | 45.01 to 45.28 µA | 45.02 to 45.28 µA | at most 49.5 µA |
 | 3-sigma ratio spread, `outa` | 2.15 % | 2.08 % | 2.83 % | 2.22 % | 3 % |
 | `outb` | 2.24 % | 2.01 % | 2.37 % | 2.54 % | 3 % |
 | `outc` | 1.87 % | 1.97 % | 2.33 % | 2.12 % | 3 % |
 | `outd` | 1.83 % | 1.73 % | 2.03 % | 1.85 % | 3 % |
+| Area | 2167 µm² | | 1792 µm² | | at most 2709 µm², 2240 µm² |
 
 The bank has no supply pin, so its currents don't depend on the supply,
 and at a given corner and temperature the band ends above half the supply

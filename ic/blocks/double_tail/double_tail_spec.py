@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import numpy as np
 
+from ic.blocks.cdac.sar_adc import COLUMN_WIDTH_M
 from ic.blocks.double_tail.double_tail_bench import DoubleTailBench
 from ic.blocks.double_tail.double_tail_pb2 import DoubleTailParams
 from ic.ledare.spec.conditions import (
@@ -70,6 +71,27 @@ _MAX_MEAN_OFFSET = 5e-3
 # reads zero to within the measurement's step, about 0.2 mV.
 _MAX_SYSTEMATIC_OFFSET = 1e-3
 
+# The energy that a decision may take from the supply and the clocks'
+# drivers, in joules. The converter's READMEs give its clock, but no budget
+# for its power. The limit is the most that a decision took when the limit
+# was set, over the decision test's conditions, after layout, 1.01 pJ on
+# sky130A (at sf, 125 C, 1.1 of the supply and a common mode of half of
+# it) and 2.95 pJ on gf180mcuD (at ff, 125 C, 1.1 of the supply and 0.8 of
+# it), with a quarter more: a variant that decides sooner from a larger
+# latch pays for its charge (see README.md, "Results").
+_MAX_ENERGY_J = {"sky130A": 1.25 * 1.01e-12, "gf180mcuD": 1.25 * 2.95e-12}
+
+# The comparator stands where the StrongARM does, on the capacitor array's
+# top edge, in its column (ic/blocks/strongarm/strongarm_spec.py), so it is
+# no wider than the column (ic/blocks/cdac/sar_adc.py: 37.575 um on
+# sky130A, 57.58 um on gf180mcuD), which the array's spec holds the array
+# to at least. No floorplan gives the comparator more room than that. The
+# limit on its area is its cell's area when the limit was set, 10.77 x
+# 20.69 um on sky130A and 12.34 x 21.93 um on gf180mcuD, with a quarter
+# more: a search pays for the area that it adds, and a change of the rows
+# engine that makes cells a little larger passes.
+_MAX_AREA_M2 = {"sky130A": 1.25 * 223e-12, "gf180mcuD": 1.25 * 271e-12}
+
 
 class DoubleTailSpec(Spec[DoubleTailParams]):
     def _bench(
@@ -88,10 +110,12 @@ class DoubleTailSpec(Spec[DoubleTailParams]):
         """Small inputs of either sign are resolved within the time limit,
         moving the inputs little, and the outputs and the input stage reset
         in between. Each sign follows each sign once, and the residual is
-        measured where an input repeats."""
+        measured where an input repeats. And the energy that a decision
+        takes."""
         common_mode = condition["common_mode"] * condition.vdd
         sequence = [_INPUT, -_INPUT, -_INPUT, _INPUT, _INPUT]
-        cycles = self._bench(condition).cycles(sequence, common_mode)
+        bench = self._bench(condition)
+        cycles = bench.cycles(sequence, common_mode)
         expect_true(
             all(c.decision == (1 if c.input_difference > 0 else -1) for c in cycles),
             "correct_decisions",
@@ -110,6 +134,25 @@ class DoubleTailSpec(Spec[DoubleTailParams]):
         expect(
             min(c.precharge_level for c in cycles[1:]), "precharge_level", "V"
         ).at_least((1 - _RESET_FRACTION) * vdd)
+        # Each decision pulls an output up from ground, where the reset left
+        # it, its load's C V from the supply, and the comparator's own nodes
+        # besides: so a decision takes more than the load's C V^2, a floor
+        # that checks the measurement's sign (a window that misses a phase
+        # can still clear it: the load's is less than a tenth of a
+        # decision's energy).
+        energies = [c.energy for c in cycles[1:]]
+        expect(min(energies), "energy", "J").at_least(bench.load * vdd**2)
+        expect(max(energies), "energy_budget", "J").at_most(
+            _MAX_ENERGY_J[self.pdk.name]
+        )
+
+    @spec()
+    def test_area(self, condition: Condition) -> None:
+        """The width and area of the layout that the layout generator
+        draws."""
+        size = self.layout_size()
+        expect(size.width, "width", "m").at_most(COLUMN_WIDTH_M[self.pdk.name])
+        expect(size.area, "area", "m^2").at_most(_MAX_AREA_M2[self.pdk.name])
 
     @spec(_DECISION_CONDITIONS)
     def test_late_clkb(self, condition: Condition) -> None:

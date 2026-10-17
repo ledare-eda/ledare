@@ -26,9 +26,9 @@ DAC, which the spec doesn't measure (see below).
   StrongARM's input capacitance on each output, over corners, temperatures
   (-40, 27 and 125 °C) and supplies (0.9, 1 and 1.1 of the nominal one):
   gain, bandwidth, the outputs' common mode, the supply current, the offset
-  without mismatch, and how the outputs recover from a large input; and the
+  without mismatch, and how the outputs recover from a large input; the
   3-sigma offset from mismatch over 50 Monte Carlo samples at each corner
-  and temperature.
+  and temperature; and the cell's width and area.
 
 The block has parameters for gf180mcuD only: on sky130A, its loads can't
 meet the spec (see below). The parameter file says why the sizes are what
@@ -39,7 +39,8 @@ mode.
 
 ## Spec
 
-The limits follow from the StrongARM, but for the supply current's:
+The limits follow from the StrongARM, but for the supply current's and
+the area's:
 
 * The load, 40 fF on gf180mcuD, is the gate capacitance of the
   StrongARM's input transistor while it evaluates, W L Cox and the
@@ -83,7 +84,18 @@ The limits follow from the StrongARM, but for the supply current's:
   against 36.3 mV for the StrongARM alone.
 * The supply current is the bias current times 1 + `tail_ratio`, within
   10 %: the tail is a current source only while it has enough voltage
-  across it, which the inputs' common mode sets.
+  across it, which the inputs' common mode sets. That says that the bias
+  works, but a larger bias passes it, so the supply current is also at
+  most 184.8 µA at any condition: the 168 µA that the parameter file
+  chose for gain and recovery, within 10 %, as the OTAs' 30 µA is held to
+  33 µA. No README gives the converter a power budget to divide.
+* The cell is no wider than the capacitor array's column, 57.58 µm on
+  gf180mcuD (`ic/blocks/cdac/sar_adc.py`, which the array's spec holds
+  the array to at least): the array's top plates join its inputs, and its
+  outputs join the comparator, which stands on the array's top edge (see
+  the StrongARM's "Pins"), so it stands between them, in the column. No
+  floorplan gives it more room than that, so its area is at most a
+  quarter more than it was when the limit was set, 638 µm².
 
 The spec doesn't measure the kickback, which needs a bench with the
 StrongARM (no other block could use it while it was known to fail
@@ -231,6 +243,9 @@ Before and after layout, the worst case over each test's conditions:
 | Bandwidth | 462 MHz | 404 MHz | 293 MHz |
 | Outputs' common mode, of the supply | 0.534 to 0.718 | 0.534 to 0.717 | 0.5 to 0.8 |
 | Supply current | 164.5 to 168.9 µA | 164.5 to 168.9 µA | 168 µA ± 10 % |
+| Supply current, highest | 168.9 µA | 168.9 µA | 184.8 µA |
+| Width | 22.50 µm | | 57.58 µm |
+| Area | 638 µm² | | 798 µm² |
 | Outputs half a period after a large input | 16.0 mV | 12.7 mV | at least 5 mV |
 | Offset without mismatch | 0 | 0.18 µV | ±1 mV |
 | 3-sigma offset (50 samples) | 11.7 mV | 11.3 mV | 15 mV |

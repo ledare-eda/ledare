@@ -46,7 +46,10 @@ ledare_block(
         "gf180mcuD": "params/gf180mcuD.textproto",
     },
     spec = "preamp_spec:PreampSpec",
-    deps = [":preamp_py_pb2"],
+    deps = [
+        ":preamp_py_pb2",
+        "//ic/blocks/cdac:sar_adc",
+    ],
 )
 
 py_test(

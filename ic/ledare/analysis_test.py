@@ -35,6 +35,13 @@ class AnalysisTest(unittest.TestCase):
         self.assertEqual(analysis.settling_time(t, np.ones_like(t), 1.0, 0.1), 0.0)
         self.assertEqual(analysis.settling_time(t, t, 1.0, 0.1), math.inf)
 
+    def test_integral(self) -> None:
+        x = np.linspace(0, math.pi, 1001)
+        self.assertAlmostEqual(analysis.integral(x, np.sin(x), 0, math.pi), 2, 5)
+        # The ends between samples are interpolated.
+        self.assertAlmostEqual(analysis.integral([0, 1, 2], [0, 2, 4], 0.5, 1.5), 2)
+        self.assertAlmostEqual(analysis.integral([0, 1], [3, 3], 0.25, 0.75), 1.5)
+
     def test_value_at_and_db(self) -> None:
         self.assertAlmostEqual(analysis.value_at([0, 1], [0, 10], 0.25), 2.5)
         np.testing.assert_allclose(analysis.db([10, 0.1]), [20, -20])

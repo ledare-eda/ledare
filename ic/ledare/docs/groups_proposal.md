@@ -1945,10 +1945,10 @@ as !45 asks, and what it waits for if it is gated.
   today, beside the inputs' pins. With MB4 and MB5 beside the core, its
   column would stand beside them, by rule 7. The bias devices beside the
   core get one finger each instead of two; MB3 stays split across the
-  axis, at its copies' centroid. Area counts only once a spec limits it:
-  a spec can since !51 (concepts.md, "Specs"), but none does yet, as no
-  block's README gives it a floorplan (`ic/blocks/README.md`, "Area and
-  power").
+  axis, at its copies' centroid. Area counts as the spec limits it: the
+  folded cascode's to its cell's 3469 µm² when the limit was set, with a
+  quarter more, as no README gives it a floorplan (`ic/blocks/README.md`,
+  "Area and power").
 - *Why it waits:* the evidence is one finding, whose coupling the
   folded cascode's spec doesn't see (`bnc` couples alike to both inputs,
   so to their common mode only), and rule 7 and the mirror pre-check are

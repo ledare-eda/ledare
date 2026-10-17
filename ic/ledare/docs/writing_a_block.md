@@ -235,11 +235,16 @@ class InverterSpec(Spec):
 
 A sweep, or an agent's search, ranks variants by the spec alone, so the
 spec states what the block may cost as well as what it must do: without
-limits on its area and power, the biggest variants tend to win. Derive
-them, like the other limits, from where the block is used, as its README
-describes it; [the blocks' table](../../blocks/README.md#area-and-power)
-lists the blocks whose READMEs give no such context, and what a limit
-would need.
+limits on its area and power, the biggest variants tend to win. Every
+block's spec has both. Derive them, like the other limits, from where
+the block is used, as its README describes it: the room that a parent
+or a floorplan leaves it, what its load needs, or the current that its
+design is for. Where nothing gives a budget, the limit is what the block
+takes, the worst over the spec's conditions before and after layout,
+with a quarter more, and its comment says so, so that a change that
+needs more raises it with its reason. [The blocks'
+table](../../blocks/README.md#area-and-power) lists each block's limits
+and where they come from.
 
 * **Area.** `self.layout_size()` is the size of the layout that the
   block's layout generator draws from `self.params`: its cell's bounding
@@ -247,37 +252,58 @@ would need.
   meters (`width`, `height`) and square meters (`area`). The framework
   draws it in the test's process when a test first asks, in milliseconds,
   and it is the same before and after layout, so a layout that outgrows
-  its limit fails the spec test before DRC and LVS run:
+  its limit fails the spec test before DRC and LVS run. The StrongARM
+  stands on the capacitor array's top edge, so it is no wider than the
+  array's column, and no floorplan gives it more room than its cell had,
+  with a quarter more (`ic/blocks/strongarm/strongarm_spec.py`):
 
   ```python
-  # For example, if a floorplan put the comparator beside the capacitor
-  # array, no taller than the array (47.6 um on sky130A), in 250 um^2.
   @spec()
   def test_area(self, condition: Condition) -> None:
       size = self.layout_size()
-      expect(size.height, "height", "m").at_most(47.6e-6)
-      expect(size.area, "area", "m^2").at_most(250e-12)
+      expect(size.width, "width", "m").at_most(COLUMN_WIDTH_M[self.pdk.name])
+      expect(size.area, "area", "m^2").at_most(_MAX_AREA_M2[self.pdk.name])
   ```
 
-  Datasheets and sweeps' tables give 2.5e-10 m^2 as 250 µm^2. A block
-  without a layout generator has no layout to measure: `layout_size()`
-  raises.
+  Where a limit is room that another block gives, both blocks' specs read
+  it from one place, and the giver's spec holds it too: the capacitor
+  array's spec holds its cell to at least `COLUMN_WIDTH_M`
+  (`ic/blocks/cdac/sar_adc.py`), so that a narrower array can't leave
+  the comparator a column that it no longer has. Datasheets and sweeps'
+  tables give the limits in µm and µm². A block without a layout
+  generator has no layout to measure: `layout_size()` raises.
 * **Power.** A bench measures it, and the spec bounds it with a fixed
   limit: the supply current where the block idles (`OtaBench` reads the
-  current of the testbench's supply source, `-op.scalar_i("VDD")`), or
-  for a clocked block the charge drawn from the supply per cycle, from
-  its current (`result.i("VDD")`) over the cycles of a transient. A limit
-  relative to the parameters, such as the OTA's supply current within
-  20 % of its bias current times 1 + `tail_ratio`, checks that the bias
-  works, but a variant with twice the bias passes it; keep it for that,
-  and add the budget, as `ic/blocks/ota/ota_spec.py` does:
+  current of the testbench's supply source, `-op.scalar_i("VDD")`); for
+  a block that switches, the energy that a cycle takes from the supply,
+  its current (`result.i("VDD")`) over the cycle of a transient
+  (`analysis.integral`) at the supply's voltage, and for a clocked block
+  from its clocks' drivers too, the charge that each clock's source
+  drives in (`StrongArmBench`); and for a block without a supply, what
+  it costs what drives it, the current that it draws through its ports
+  or the capacitance that it presents. A limit relative to the
+  parameters, such as the OTA's supply current within 20 % of its bias
+  current times 1 + `tail_ratio`, checks that the bias works, but a
+  variant with twice the bias passes it; keep it for that, and add the
+  budget, as `ic/blocks/ota/ota_spec.py` does:
 
   ```python
   expect(follower.supply_current, "supply_current_budget", "A").at_most(33e-6)
   ```
 
-Label them `area` and `supply_current_budget`, as the OTAs label their
-budget, so that they read alike across blocks.
+  A budget bounds a measurement only from above, so a broken measurement
+  (a current's sign, an integral's window) passes it. Where a bench
+  measures a cost that nothing else checks, bound it from below too, by
+  what physics gives: a gate's cycle takes at least its load's C V², as
+  the supply charges the load once, and a comparator's decision more
+  than its output's load's (`inverter_spec.py`, `strongarm_spec.py`).
+
+Label them `area`, and `width` where a floorplan gives the room;
+`supply_current_budget` and `energy_budget`; and for a block without a
+supply, `current_budget` and `capacitance_budget`, so that they read
+alike across blocks. A floor that checks a cost's measurement has the
+measurement's plain name, as `supply_current` checks the OTA's bias:
+`energy`, `capacitance`.
 
 ## Layout generator
 

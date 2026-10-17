@@ -64,6 +64,23 @@ _MATCHING_CONDITIONS = corners("tt") * temperatures(-40, 27, 125) + corners(
     "ff", "fs"
 ) * temperatures(-40)
 
+# The bank has no supply: what it costs is the current that its parent's
+# supply feeds it, the reference current and every output's, which the
+# blocks that it biases draw. The limit is the 45 uA that the parameter
+# file chose (5 uA of reference, 2.5 uA a unit, for an overdrive of about
+# 0.2 V, and eight times that in the outputs), within 10 %, as the OTAs'
+# 30 uA is held to 33 uA: a variant with more reference current, whose
+# units match better, pays for its current.
+_MAX_CURRENT = 1.1 * 45e-6
+
+# No use gives the bank room: its units are long for matching, and a
+# dummy finger ends each of its six rows. The limit is its cell's area
+# when the limit was set, 66.74 x 26.84 um on sky130A and 68.98 x 31.41 um
+# on gf180mcuD, with a quarter more: a search pays for the area that it
+# adds, and a change of the rows engine that makes cells a little larger
+# passes.
+_MAX_AREA_M2 = {"sky130A": 1.25 * 1792e-12, "gf180mcuD": 1.25 * 2167e-12}
+
 
 class MirrorBankSpec(Spec[MirrorBankParams]):
     def _bench(self, condition: Condition) -> MirrorBankBench:
@@ -80,7 +97,8 @@ class MirrorBankSpec(Spec[MirrorBankParams]):
     @spec(pvt)
     def test_ratios(self, condition: Condition) -> None:
         """Each output's current over the reference current, with the
-        outputs at half the supply; and the input's voltage."""
+        outputs at half the supply; the input's voltage; and the current
+        that the bank takes, the reference's and the outputs'."""
         reference = self.params.reference_current.amperes
         point = self._bench(condition).operating_point(_NOMINAL_OUTPUT * condition.vdd)
         for net, weight in OUTPUTS.values():
@@ -89,6 +107,15 @@ class MirrorBankSpec(Spec[MirrorBankParams]):
             )
         expect(point.input_voltage, "input_voltage", "V").at_most(
             condition.vdd - _SOURCE_HEADROOM_V
+        )
+        total = reference + sum(point.currents.values())
+        expect(total, "current_budget", "A").at_most(_MAX_CURRENT)
+
+    @spec()
+    def test_area(self, condition: Condition) -> None:
+        """The area of the layout that the layout generator draws."""
+        expect(self.layout_size().area, "area", "m^2").at_most(
+            _MAX_AREA_M2[self.pdk.name]
         )
 
     @spec(pvt)

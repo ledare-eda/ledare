@@ -48,8 +48,10 @@ def _check_or_die(block: sweep.Block, plan: bytes, variant: bytes, _: Path) -> b
 
 
 class InverterAreaSpec(InverterSpec):
-    """The inverter's spec with a limit on its layout's area, which the
-    sweep must give the layout generator to measure."""
+    """The inverter's spec with a far looser limit on its layout's area than
+    the inverter's own, 1000 um^2, so that what this test checks is the
+    sweep, which must give the layout generator the variant's parameters to
+    measure the area, rather than the inverter's limit."""
 
     @spec()
     def test_area(self, condition: Condition) -> None:
@@ -103,13 +105,32 @@ class SweepInverterTest(unittest.TestCase):
         # Only the named tests ran, before and after layout.
         for spec_report in (wide.schematic, wide.extracted):
             self.assertEqual(
-                [(e.test, e.label, e.passed) for e in spec_report.expectations],
-                [("test_area", "area", True), ("test_delay", "delay_10ff", True)],
+                [(e.test, e.label) for e in spec_report.expectations],
+                [
+                    ("test_area", "area"),
+                    ("test_delay", "delay_10ff"),
+                    ("test_delay", "energy"),
+                    ("test_delay", "energy_budget"),
+                ],
             )
-        (schematic_area, schematic_delay) = wide.schematic.expectations
-        (extracted_area, extracted_delay) = wide.extracted.expectations
-        # Wiring makes the extracted inverter slower.
+            # The area's limit is this test's own, the wide inverter is
+            # faster than the delay's limit asks, and every inverter takes
+            # at least its load's C V^2, the energy's floor. The energy's
+            # budget is the inverter's own, which this test leaves as it is:
+            # whether the variant meets it is the inverter's matter, not the
+            # sweep's, so the test checks only how wiring changes it.
+            for summary in spec_report.expectations[:3]:
+                self.assertTrue(summary.passed, summary.label)
+        (schematic_area, schematic_delay, _, schematic_energy) = (
+            wide.schematic.expectations
+        )
+        (extracted_area, extracted_delay, _, extracted_energy) = (
+            wide.extracted.expectations
+        )
+        # Wiring makes the extracted inverter slower, and adds capacitance
+        # that the supply charges every cycle.
         self.assertGreater(extracted_delay.worst.value, schematic_delay.worst.value)
+        self.assertGreater(extracted_energy.worst.value, schematic_energy.worst.value)
         # Both measured the cell that the sweep laid out.
         self.assertEqual(extracted_area.worst.value, schematic_area.worst.value)
         self.assertAlmostEqual(

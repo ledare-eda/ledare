@@ -37,6 +37,19 @@ class RcLowpassBench:
         frequency, response = self.frequency_response(start_hz, stop_hz)
         return analysis.cutoff_frequency(frequency, response)
 
+    def input_capacitance(self, frequency_hz: float) -> float:
+        """The capacitance that the filter's input presents to what drives
+        it, in farads, from the current into it at `frequency_hz`, far below
+        the cutoff, where it is the capacitor's, with the wiring's, through
+        the resistor: what a driver charges every time that it moves the
+        input."""
+        bench = testbench(_BENCH, {"DUT": self.dut, "VIN": parts.vsource(0, ac=1)})
+        result = self.condition.simulator.ac(bench, frequency_hz, frequency_hz, 1)
+        # ngspice's current of a source flows from p through it to n: the
+        # current into the filter is its negative.
+        current = -complex(np.asarray(result.i("VIN"))[0])
+        return current.imag / (2 * np.pi * frequency_hz)
+
     def passband_gain_db(self, frequency_hz: float) -> float:
         frequency, response = self.frequency_response(frequency_hz, frequency_hz * 10)
         return float(analysis.db(response)[0])

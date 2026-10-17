@@ -33,10 +33,10 @@ It prints progress, then a table with one row per variant (this one took
 about three minutes):
 
 ```
-variant  size µm    DRC  LVS  sym          match  correct_decisions  decision_time  reset_level  offset_3sigma    offset_mean
-base     13.5x19.1  0    ok   3 unchecked  10     1 / 1              526ps / 695ps  3.3V / 3.3V  18.5mV / 16.3mV  1.08mV / 746µV
-tail3    13.5x18.6  0    ok   3 unchecked  10     1 / 1              553ps / 713ps  3.3V / 3.3V  16.7mV / 14.7mV  1.02mV / 1.9mV
-tail6    13.5x20.1  0    ok   3 unchecked  10     1 / 1              505ps / 682ps  3.3V / 3.3V  21.4mV / 15.2mV  1.56mV / 1.15mV
+variant  size µm    DRC  LVS  sym          match  area               width            correct_decisions  decision_time  energy          energy_budget    reset_level  offset_3sigma    offset_mean
+base     13.5x19.1  0    ok   3 unchecked  10     257µm^2 / 257µm^2  13.5µm / 13.5µm  1 / 1              526ps / 695ps  833fJ / 1.01pJ  1.27pJ / 1.51pJ  3.3V / 3.3V  18.5mV / 16.3mV  1.08mV / 746µV
+tail3    13.5x18.6  0    ok   3 unchecked  10     250µm^2 / 250µm^2  13.5µm / 13.5µm  1 / 1              553ps / 713ps  802fJ / 977fJ   1.22pJ / 1.45pJ  3.3V / 3.3V  16.7mV / 14.7mV  1.02mV / 1.9mV
+tail6    13.5x20.1  0    ok   3 unchecked  10     271µm^2 / 271µm^2  13.5µm / 13.5µm  1 / 1              505ps / 682ps  887fJ / 1.07pJ  1.34pJ / 1.6pJ   3.3V / 3.3V  21.4mV / 15.2mV  1.56mV / 1.15mV
 ```
 
 Each cell is the expectation's worst value over all the spec's conditions,
@@ -76,7 +76,11 @@ the 4 µm one after layout, and a 3 µm one 18 ps later, still well within
 the 1.5 ns limit. Their 3-sigma offsets differ by less than the spec's
 30 samples can tell apart (a standard deviation from 30 samples is
 within 0.80 to 1.34 times the estimate), and not in the same order
-before and after layout.
+before and after layout. The 6 µm tail pays for its 13 ps with 5 % more
+area and 6 % more energy a decision (1.6 against 1.51 pJ), within the
+limits of 321 µm² and 1.89 pJ, a quarter more than the 4 µm tail took.
+A floor's cell, such as `energy`'s, is its least value, nearest its
+limit: a decision takes more than its output's load's C V² (54 fJ).
 
 ## Sweep files
 
@@ -208,10 +212,14 @@ bazel run //ic/blocks/strongarm:strongarm_layout_golden -- --update
   GF180MCU, a common mode of 0.8 of the supply rather than 0.5). A sweep
   always runs the spec's own conditions; select tests, not conditions, to
   make it faster.
-* A sweep optimizes what the spec measures, and only that. If the spec has
-  no limit on power or area, the best variants tend to be the biggest; weigh
-  that before adopting one, or add the limit to the spec (see "What the
-  block costs" in [writing_a_block.md](writing_a_block.md#what-the-block-costs)).
-  A limit on area is then a column of the table like any other, and a
-  `schematic_only` sweep checks it too, as the spec draws the layout to
-  measure it.
+* A sweep optimizes what the spec measures, and only that. Without a limit
+  on power or area, the best variants tend to be the biggest, so every
+  block's spec has both (see "What the block costs" in
+  [writing_a_block.md](writing_a_block.md#what-the-block-costs)). Most are
+  what the block took when they were set, with a quarter more, rather
+  than a budget that its use gives
+  ([ic/blocks/README.md](../../blocks/README.md#area-and-power)): a
+  variant that uses that quarter takes room or power that no use has
+  granted, so weigh that before adopting it. A limit on area is a
+  column of the table like any other, and a `schematic_only` sweep
+  checks it too, as the spec draws the layout to measure it.

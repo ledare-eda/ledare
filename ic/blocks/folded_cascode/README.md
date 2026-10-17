@@ -37,8 +37,8 @@ drains (or the mirror's) sit from their supply (`nb`, `pb`). The ports are
 * `folded_cascode_layout.py`: the layout (see below).
 * `folded_cascode_spec.py`: the requirements below, over corners,
   temperatures (-40, 27 and 125 °C) and supplies (0.9, 1 and 1.1 of the
-  nominal one), and the 3-sigma offset from mismatch over 50 Monte Carlo
-  samples at the nominal condition.
+  nominal one), the 3-sigma offset from mismatch over 50 Monte Carlo
+  samples at the nominal condition, and the cell's area.
 
 The block has parameters for gf180mcuD only: on sky130A, no sizes that
 were tried pass both the offset limit, over the spec's 50 samples, and
@@ -54,6 +54,9 @@ capacitor and a feedback capacitor of 0.5 pF each, so that the feedback
 factor β is about one half (less the input pair's capacitance). Its
 output is the array's input, so the load is the array with its wiring:
 1 pF on sky130A (the array is 0.64 pF) and 2 pF on gf180mcuD (1.74 pF).
+The load is a constant of `ic/blocks/cdac/sar_adc.py`, which the array's
+spec reads too: it holds the array's capacitance, with its top plate's to
+`vss`, 100 fF below the load, for the wiring.
 The converter is to resolve 8 bits, so the stage must be accurate to half
 an LSB, 2^-9 of the full scale. The array has 5 bits so far, and the load
 is the array as it is: the margins below are for that load only. An
@@ -112,6 +115,18 @@ without a smaller array (a split one, say) or more current.
   sources: the sinks carry all the current, the tail's included, the
   three bias branches one bias current each, and the bias current itself,
   which the bench draws from the supply.
+* **Supply current: at most 616 µA**, at any condition: the 560 µA that
+  settling and slewing need at these sizes (with sinks of 160 µA rather
+  than 240 µA the stage settled too slowly; see the parameter file),
+  within 10 %, as the OTAs' 30 µA is held to 33 µA. The check above says
+  that the bias works, but a larger bias passes it; no README gives the
+  converter a power budget to divide.
+* **Area: at most a quarter more than the cell's when the limit was
+  set**, 40.74 × 85.16 µm (3469 µm²): the stage is in front of the
+  converter, but no floorplan places it. With 10 µA of bias rather than
+  20 µA the supply current was 7.9 % less, but the sinks' rows made the
+  cell 77.2 µm wide (see the parameter file): the limit makes such a
+  variant pay for its area.
 
 The inputs sit at a common mode of their own, the stage's virtual ground:
 0.3 of the supply on gf180mcuD and 0.15 on sky130A. A PMOS pair works
@@ -1027,7 +1042,8 @@ conditions:
 | Phase margin | 75.3° | 73.5° | 60° |
 | Settling, rising step | 36.7 ns | 36.1 ns | 50 ns |
 | Settling, falling step | 38.9 ns | 39.3 ns | 50 ns |
-| Supply current (560 µA) | 543.5 to 557.3 µA | 542.8 to 556.7 µA | ±20 % |
+| Supply current (560 µA) | 543.5 to 557.3 µA | 542.8 to 556.7 µA | ±20 %, at most 616 µA |
+| Area | 3469 µm² | | 4336 µm² |
 | Offset without mismatch | -0.27 to -0.06 mV | -0.27 to -0.07 mV | ±1.65 mV |
 | 3-sigma offset (50 samples) | 7.31 mV | 5.54 mV | 16.5 mV |
 | Mean offset | 0.25 mV | 0.00 mV | 4.0 mV |

@@ -259,13 +259,13 @@ reproducible and cacheable like everything else.
 A spec states what the block may cost as well as what it must do, as a
 sweep or a search ranks variants by the spec alone: without limits on
 power and area, the biggest variants tend to win. It bounds power with a
-fixed limit on what a bench measures, the supply current or a clocked
-block's charge per cycle; a limit relative to the bias that the
-parameters set checks that the bias works, but a variant with twice the
-bias passes it. It bounds area with a limit on the size of the layout
-that the block's layout generator draws from the spec's parameters,
-which the framework draws in the spec's process when a test asks
-(`self.layout_size()`), the same before and after layout:
+fixed limit on what a bench measures, the supply current, or the energy
+that a cycle of a switching block takes; a limit relative to the bias
+that the parameters set checks that the bias works, but a variant with
+twice the bias passes it. It bounds area with a limit on the size of the
+layout that the block's layout generator draws from the spec's
+parameters, which the framework draws in the spec's process when a test
+asks (`self.layout_size()`), the same before and after layout:
 
 ```python
 @spec()
@@ -273,9 +273,11 @@ def test_area(self, condition: Condition) -> None:
     expect(self.layout_size().area, "area", "m^2").at_most(250e-12)
 ```
 
-Like the other limits, they come from where the block is used.
-[ic/blocks/README.md](../../blocks/README.md#area-and-power) lists the
-blocks whose specs have them, and what the others' lack.
+Like the other limits, they come from where the block is used, and
+where its use gives no budget, from what the block took, with room:
+every block's spec has them, and
+[ic/blocks/README.md](../../blocks/README.md#area-and-power) lists where
+each comes from.
 
 The report (`SpecReport`, a proto) is what makes specs useful beyond pass/fail:
 it drives datasheets, tracks margins over time, and gives an optimizer a signal
@@ -464,11 +466,12 @@ matching test fails the plain pair on its centroids, 20.2 µm apart on
 GF180MCU. Within those bounds, the spec is all that ranks the variants,
 so it must state everything else that a search has to respect, area and
 power among them: without a limit, the biggest variants tend to win
-([sweeps.md](sweeps.md)). A spec limits area by measuring the layout
-that the block's layout generator draws ([Specs](#specs)), but so far
-only the OTAs' specs bound what a block costs, their supply current: no
-block's README gives it a floorplan, and most give no power budget
-([ic/blocks/README.md](../../blocks/README.md#area-and-power)).
+([sweeps.md](sweeps.md)). Every block's spec bounds both, its area by
+measuring the layout that its layout generator draws
+([Specs](#specs)); but few of the limits are budgets that a use gives,
+as no README gives a block a floorplan or the converter a power budget,
+and most are what the block took when the limit was set, with a quarter
+more ([ic/blocks/README.md](../../blocks/README.md#area-and-power)).
 
 [layout_coverage.md](layout_coverage.md) measures how far the vocabulary
 has come: each technique, whether a block can state it, and what checks

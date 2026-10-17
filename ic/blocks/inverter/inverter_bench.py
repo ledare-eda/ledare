@@ -9,6 +9,7 @@ import numpy as np
 from ic.ledare import analysis
 from ic.ledare.schematic import parts
 from ic.ledare.schematic.schematic import Block, testbench
+from ic.ledare.sim.simulator import Result
 from ic.ledare.spec.conditions import Condition
 
 _BENCH = """
@@ -20,6 +21,10 @@ _BENCH = """
        |   |         |          |    |
      [in] [out]    [gnd]      [out] [gnd]
 """
+
+# The transient of a cycle of the input: it rises at 1 ns and falls at 5 ns,
+# and the output has settled after each edge by the end.
+_CYCLE_S = 8e-9
 
 
 @dataclass(frozen=True)
@@ -62,9 +67,9 @@ class InverterBench:
             gain=float(np.max(np.abs(np.gradient(vout, vin)))),
         )
 
-    def propagation_delay(self, load_farads: float) -> float:
-        """The average of the rising and falling propagation delays, in
-        seconds, driving a capacitive load."""
+    def _cycle(self, load_farads: float) -> Result:
+        """A transient over one cycle of the input, which rises at 1 ns and
+        falls at 5 ns, driving a capacitive load."""
         vdd = self.condition.vdd
         edge = 20e-12
         vin = parts.vsource(
@@ -79,9 +84,27 @@ class InverterBench:
                 period_s=10e-9,
             ),
         )
-        result = self.condition.simulator.tran(
-            self._bench(vin, load_farads), 1e-12, 8e-9, max_step_s=5e-12
+        return self.condition.simulator.tran(
+            self._bench(vin, load_farads), 1e-12, _CYCLE_S, max_step_s=5e-12
         )
+
+    def energy_per_cycle(self, load_farads: float) -> float:
+        """The energy that a cycle of the input, a rising and a falling
+        edge, takes from the supply, in joules, driving a capacitive load:
+        the load's charge, and the inverter's own capacitance's and the
+        current through both transistors while the input passes between
+        their thresholds. The input's source drives the gates."""
+        result = self._cycle(load_farads)
+        # ngspice's current of a source flows from p through it to n: the
+        # supply's into the circuit is its negative.
+        charge = analysis.integral(result.x, -np.real(result.i("VDD")), 0, _CYCLE_S)
+        return self.condition.vdd * charge
+
+    def propagation_delay(self, load_farads: float) -> float:
+        """The average of the rising and falling propagation delays, in
+        seconds, driving a capacitive load."""
+        vdd = self.condition.vdd
+        result = self._cycle(load_farads)
         t = result.x
         half = vdd / 2
         input_rise = analysis.crossing(t, result.v("in"), half, "rising")
