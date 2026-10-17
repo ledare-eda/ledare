@@ -7,8 +7,9 @@ at the level that suits the block:
 
 * `rows`: the schematic's transistors in rows, routed by net (see
   ic/ledare/layout/rows): from the rows written as items, from the top
-  down (`"M3 | M4"`, `tap("vdd")`, `row("M1 | M2", sd="up")`), whose open
-  decisions the rows engine completes; or from a plan of the rows'
+  down (`"M3 | M4"`, `tap("vdd")`, `row("M1 | M2", sd="up")`, and
+  `crossing("inp")` between two rows where a pair is to cross the axis),
+  whose open decisions the rows engine completes; or from a plan of the rows'
   decisions (`RowsPlan`), which `plan_rows` completes from items for a
   block to edit, or which a block writes. Ports get pins on vertical "m3"
   columns, over the whole height of the cell or, as a plan's `Port` may
@@ -31,13 +32,16 @@ Sizes come from the schematic, and every shape has the net it belongs to,
 so `finish` checks the connections (shorts and opens, by net name) before
 DRC and LVS run, and the pins (see ic/ledare/layout/pinning.py): that each
 reaches the edge where the schematic says that a parent joins its port,
-and that the rows' pins are what their plan states. A finished layout is
+and that the rows' pins are what their plan states; and that the rows'
+pairs cross the axis in the channels that their plan states (see
+ic/ledare/layout/techniques.py). A finished layout is
 a `Cell` named after the schematic's module, with the cells of the blocks
 it instantiates placed in it.
 
 Block code may import only this module of the layout packages, so it
 re-exports what a block needs to write its rows and to write or read a
-plan: the items `tap` and `row`, and `Item`; `RowsPlan` and its
+plan: the items `tap`, `row` and `crossing`, `Item`, and `CrossingPlace`,
+which `crossing` makes; `RowsPlan` and its
 statements (`Taps`, `Transistors`, `Twins`, `Crossing`, `Port`,
 `Channel`), `Seg`, `segs` and `tracks`, the choices' types (`Sd`, `Style`,
 `Pins`, `Reach`), a segment's side (`Part`) and `Row`, `PlanError`, which
@@ -61,7 +65,14 @@ from typing import Any, Generic, TypeVar, cast, overload
 from google.protobuf.message import Message
 
 from ic.ledare.circuit import circuit_pb2, symmetry
-from ic.ledare.layout import connectivity, mos, passives, pinning, primitives
+from ic.ledare.layout import (
+    connectivity,
+    mos,
+    passives,
+    pinning,
+    primitives,
+    techniques,
+)
 from ic.ledare.layout import rows as rows_lib
 from ic.ledare.layout.cell import Cell, CellError, Instance, Pin, Shape
 from ic.ledare.layout.geometry import Rect, Transform
@@ -69,8 +80,10 @@ from ic.ledare.layout.rows import DrawnRows
 from ic.ledare.layout.rows.plan import (
     Channel,
     Crossing,
+    CrossingPlace,
     Item,
     Part,
+    PartialRow,
     Pins,
     PlanError,
     Port,
@@ -83,6 +96,7 @@ from ic.ledare.layout.rows.plan import (
     Taps,
     Transistors,
     Twins,
+    crossing,
     located,
     pins_from_proto,
     reach_from_proto,
@@ -100,6 +114,7 @@ __all__ = [
     "Cell",
     "Channel",
     "Crossing",
+    "CrossingPlace",
     "Devices",
     "DrawnRows",
     "Instance",
@@ -124,6 +139,7 @@ __all__ = [
     "Transform",
     "Transistors",
     "Twins",
+    "crossing",
     "layout",
     "pins_from_proto",
     "reach_from_proto",
@@ -172,8 +188,9 @@ class Layout:
         """The plan that completes the rows that `items` state, from the
         top down, for this schematic and PDK: the rows as they state them,
         each turned as it states or, where its turning is open, as the rows
-        engine turns it, and the engine's twins, crossings, order in which
-        the columns are placed and each channel's tracks for those
+        engine turns it, each pair that a `crossing` item places crossing
+        in its channel, and the engine's twins, other crossings, order in
+        which the columns are placed and each channel's tracks for those
         turnings; to edit and draw with `rows` (see "Plans" in
         ic/ledare/docs/layout.md). Its ports' pins span the cell's height,
         whatever edge the schematic declares. Checks the rows' mirrored
@@ -202,8 +219,10 @@ class Layout:
         edited, or written in code (see "Rows" and "Plans" in
         ic/ledare/docs/layout.md). An item is a row string, `"M5 M6 | M6
         M5"`: device names from left to right, and `|` the axis of a
-        mirrored row; `tap("vdd")`, a row of taps; or `row("M5 M6 | M6
-        M5", sd="up")`, a row of transistors with options. Every port on
+        mirrored row; `tap("vdd")`, a row of taps; `row("M5 M6 | M6
+        M5", sd="up")`, a row of transistors with options; or, between two
+        rows, `crossing("inp")`, the channel where the pair of nets that
+        `inp` is in crosses the axis. Every port on
         the rows' transistors and taps gets a pin, which reaches as the
         plan's `Port` says; a plan whose pin breaks the edge where the
         schematic says that a parent joins the port is refused. Returns
@@ -262,7 +281,7 @@ class Layout:
         }
 
     def _rows_ports(
-        self, rows: Sequence[rows_lib.Row], devices: Mapping[str, circuit_pb2.Mosfet]
+        self, rows: Sequence[PartialRow], devices: Mapping[str, circuit_pb2.Mosfet]
     ) -> list[str]:
         """The ports on the transistors and taps of `rows`: those that get
         pins on the rows' columns."""
@@ -278,7 +297,7 @@ class Layout:
             nets.update((m.d, m.g, m.s, m.b))
         return [port for port in self._ports if port in nets]
 
-    def _check_pairs(self, rows: Sequence[rows_lib.Row], planned: bool = False) -> None:
+    def _check_pairs(self, rows: Sequence[PartialRow], planned: bool = False) -> None:
         """Checks that rows with an axis mirror each of the schematic's
         symmetric and matched pairs that they draw, and put on the axis no
         device that is in one; and that the schematic declares each pair of
@@ -980,6 +999,9 @@ class Layout:
                 self.cell.shapes,
                 self._rows.bbox,
                 self._rows.plan,
+            )
+            problems += techniques.misplaced(
+                self.cell.shapes, self._rows.bbox, self._rows.plan
             )
         if not problems:
             shapes = list(_flat(self.cell, self.schematic, "", {}))

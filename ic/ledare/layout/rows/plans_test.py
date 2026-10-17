@@ -5,40 +5,44 @@ The generator's plans are all that the golden test and generating_test
 draw, so the library's rules (`routing.place_columns`, the twins' and lost
 nets' tracks, `channels.pack_tracks`) have otherwise run only on its
 choices. Here each of `testing`'s pictures that can be laid out, and
-random pictures of `routing_test`'s kind, on each PDK, are planned in
-each of the first `WAYS` ways of turning their rows, those of them that
-route (through `testing.Picture`, which runs the generator's steps for a
-given way), and the plan is changed at random within the library's
-rules: the columns' placing order permuted and the other of a pair
-listed, the crossings reordered, the other net of a pair rising and pins
-on one side or both, each port's pins reaching over the cell's height or
-to its top or bottom edge (where the ports' edges, given to validation,
-say that a parent joins them), as its mirror image's or twin's do if that
-is a port too, the nets without an image paired as twins otherwise, and
-each channel's tracks in another order that keeps the straps apart, cut
-into other bands that keep a segment with its mirror image or twin where
-their tracks don't overlap, a pair's second track anywhere after its
-first in their band, and twins that may be listed where only their
-columns would give them a track listed or not. Each such plan must validate, and its
-drawing must keep the library's rules: mirror images' and twins' columns
-at x and -x, on the side of their terminals off the axis, a segment that
-is its own image on the axis or as a pair either side of it, each side of
-a split net on its side; mirror images' and twins' tracks on one index
-where they don't overlap; each pin, and each port's twin's column,
-reaching as its port's statement says, which `pinning.unplanned` finds
-from the drawn shapes too; each net connected, and only to itself; the
-taps' checks passed; and what `DrawnRows` says agrees with the shapes.
-And validation's copy of `routing.place`'s steps, which `draw` routes
-from, must give what `place` gives.
+random pictures of `routing_test`'s kind, on each PDK, are planned in each
+of the first `WAYS` ways of turning their rows, those of them that route
+(through `testing.Picture`, which runs the generator's steps for a given
+way), and the plan is changed at random within the library's rules: the
+columns' placing order permuted and the other of a pair listed, the
+crossings in channels at random (half of them above the rows, where the
+generator puts them) and reordered within each, the other net of a pair
+rising and pins on one side or both, each port's pins reaching over the
+cell's height or to its top or bottom edge (where the ports' edges, given
+to validation, say that a parent joins them), as its mirror image's or
+twin's do if that is a port too, the nets without an image paired as twins
+otherwise, and each channel's tracks in another order that keeps the
+straps apart, cut into other bands that keep a segment with its mirror
+image or twin where their tracks don't overlap, a pair's second track
+anywhere after its first in their band, and twins that may be listed where
+only their columns would give them a track listed or not. Each such plan
+must validate, and its drawing must keep the library's rules: mirror
+images' and twins' columns at x and -x, on the side of their terminals off
+the axis, a segment that is its own image on the axis or as a pair either
+side of it, each side of a split net on its side; mirror images' and
+twins' tracks on one index where they don't overlap; each pin, and each
+port's twin's column, reaching as its port's statement says, which
+`pinning.unplanned` finds from the drawn shapes too; each pair crossing
+the axis in its channel, which `techniques.misplaced` finds from the drawn
+shapes; each net connected, and only to itself; the taps' checks passed;
+and what `DrawnRows` says agrees with the shapes. And validation's copy of
+`routing.place`'s steps, which `draw` routes from, must give what `place`
+gives.
 
 Then plans that may break a rule, each a plan of the generator's with one
 change at random (a statement dropped, added, moved, turned or doubled, a
 port's pins reaching an edge that no edge of the ports' asks for, a
-crossing's pins on both sides, a port added): each that doesn't validate
-must be a PlanError from `draw`
-with validation's problems, never another exception; each that does must
-draw, as above, or be a row too far from its tap, which shows only once
-the rows are stacked (a row drawn twice moves the others away).
+crossing's pins on both sides, a crossing in another channel, even one
+that the plan doesn't have or below a crossing listed after it, a port
+added): each that doesn't validate must be a PlanError from `draw` with
+validation's problems, never another exception; each that does must draw,
+as above, or be a row too far from its tap, which shows only once the rows
+are stacked (a row drawn twice moves the others away).
 """
 
 from __future__ import annotations
@@ -50,7 +54,7 @@ from collections.abc import Mapping, Sequence
 from typing import cast
 
 from ic.ledare.circuit import circuit_pb2
-from ic.ledare.layout import connectivity, pinning
+from ic.ledare.layout import connectivity, pinning, techniques
 from ic.ledare.layout.cell import Shape
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.rows import (
@@ -188,17 +192,21 @@ class _Planner:
         return twins
 
     def _crossings(self) -> tuple[Crossing, ...]:
-        """The generator's crossings in an order at random, each with its
-        other net rising or not, and its pins on one side or both."""
+        """The generator's crossings, each in a channel at random (above the
+        rows, where the generator puts it, half the time), in an order at
+        random within each, from the lowest up, each with its other net
+        rising or not, and its pins on one side or both."""
         found = list(self.base.crossings)
         self.rng.shuffle(found)
+        last = len(self.base.rows)
         changed: list[Crossing] = []
         for c in found:
             if self.rng.random() < 0.5:
                 c = dataclasses.replace(c, rising=c.falling, falling=c.rising)
             pins: Pins = self.rng.choice(["one", "both"])
-            changed.append(dataclasses.replace(c, pins=pins))
-        return tuple(changed)
+            channel = self.rng.randint(1, last) if self.rng.random() < 0.5 else 0
+            changed.append(dataclasses.replace(c, pins=pins, channel=channel))
+        return tuple(sorted(changed, key=lambda c: -c.channel))
 
     def _reaches(self, twins: Mapping[str, str]) -> dict[str, Reach]:
         """Each port's pins reaching at random: over the cell's height, or
@@ -289,7 +297,7 @@ def _broken(
     seg = Seg(rng.choice([*nets, "nowhere"]), rng.choice(parts))
     k = rng.randrange(len(channels))
     r = rng.randrange(len(rows))
-    change = rng.randrange(19)
+    change = rng.randrange(20)
     if change == 0 and plan.columns:
         columns = list(plan.columns)
         columns.pop(rng.randrange(len(columns)))
@@ -403,6 +411,13 @@ def _broken(
         c = rng.randrange(len(crossings))
         crossings[c] = dataclasses.replace(crossings[c], pins="both")
         return dataclasses.replace(plan, crossings=tuple(crossings)), list(ports)
+    if change == 19 and plan.crossings:
+        # In another channel, the plan's or not, kept where it is listed.
+        crossings = list(plan.crossings)
+        c = rng.randrange(len(crossings))
+        channel = rng.randint(-1, len(rows) + 1)
+        crossings[c] = dataclasses.replace(crossings[c], channel=channel)
+        return dataclasses.replace(plan, crossings=tuple(crossings)), list(ports)
     return plan, [*ports, rng.choice([*nets, "nowhere"])]
 
 
@@ -481,6 +496,7 @@ class PlansTest(unittest.TestCase):
         self.assertEqual(
             pinning.unplanned(tech, drawn.pins, drawn.shapes, drawn.bbox, plan), []
         )
+        self.assertEqual(techniques.misplaced(drawn.shapes, drawn.bbox, plan), [])
         # Columns: mirror images' and twins' at x and -x, on the side of
         # their terminals off the axis where those are all on one side; a
         # segment that is its own image in a symmetric layout on the axis
@@ -558,7 +574,17 @@ class PlansTest(unittest.TestCase):
                                 tech, plan, devices, ports, edges
                             )
                             self.assertEqual(problems, [], plan)
-                            drawn = drawing.draw(tech, plan, devices, ports, edges)
+                            try:
+                                drawn = drawing.draw(tech, plan, devices, ports, edges)
+                            except RowsError as error:
+                                # A crossing's four tracks between a row and
+                                # its tap may put it out of reach, which
+                                # shows only once the rows are stacked.
+                                self.assertTrue(any(c.channel for c in plan.crossings))
+                                self.assertRegex(
+                                    str(error), r"^line \d+: the nearest `tap\("
+                                )
+                                continue
                             self._check(tech, drawn, plan, devices, ports)
                             drawn_count += 1
                             other += drawn.shapes != generated.shapes

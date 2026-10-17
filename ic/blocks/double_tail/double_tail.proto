@@ -20,4 +20,35 @@ message DoubleTailParams {
   ledare.MosfetSize latch_p = 6 [features.field_presence = LEGACY_REQUIRED];
   // The latch stage's PMOS tail M11, clocked by clkb.
   ledare.MosfetSize tail2 = 7 [features.field_presence = LEGACY_REQUIRED];
+
+  // How the layout draws the input pair (see README.md, "The quad,
+  // crossing next to it"). Unset: PLAIN.
+  InputPair input_pair = 8;
+  // Where a quad's two pairs of nets, its inputs and its drains fn and fp,
+  // cross the axis. Unset: ABOVE_ROWS. A plain pair's don't cross it.
+  QuadCrossings quad_crossings = 9;
+
+  enum InputPair {
+    INPUT_PAIR_UNSPECIFIED = 0;
+    // A mirrored pair in one row, each device's fingers on its side of the
+    // axis, at the ends of the row, its tail M0 between its halves.
+    PLAIN = 1;
+    // A cross-coupled quad: M1 and M2 each in four places, a quarter of its
+    // fingers in each, in two rows below their tail M0 and above a
+    // substrate tap row, so that their centroids coincide.
+    CROSS_COUPLED_QUAD = 2;
+  }
+
+  enum QuadCrossings {
+    QUAD_CROSSINGS_UNSPECIFIED = 0;
+    // In the channel above the rows, above the latch stage, where the rows
+    // engine crosses every pair that no item places.
+    ABOVE_ROWS = 1;
+    // In the channel between the quad's two rows, next to the gates and
+    // drains that they join.
+    BETWEEN_QUAD_ROWS = 2;
+    // In the channel below the quad, above the tap row below it, so that
+    // the quad's two rows stay next to each other.
+    BELOW_QUAD = 3;
+  }
 }

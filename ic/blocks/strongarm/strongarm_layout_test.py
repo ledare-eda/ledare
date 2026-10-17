@@ -1,0 +1,92 @@
+"""Tests the StrongARM's input pair drawn as its parameters choose: a
+cross-coupled quad whose inputs and drains cross the axis above the rows,
+between the quad's rows or below them, as README.md's "The quad, crossing
+next to it" compares them. Each draws and finishes, which checks from the
+drawn cell that each pair crosses where its plan says."""
+
+from __future__ import annotations
+
+import unittest
+from pathlib import Path
+
+from python.runfiles import runfiles
+
+from ic.blocks.strongarm.strongarm_layout import strongarm_layout
+from ic.blocks.strongarm.strongarm_pb2 import StrongArmParams
+from ic.ledare import parameters
+from ic.ledare.layout.layout import Crossing, LayoutError, RowsPlan
+from ic.ledare.pdk import pdk as pdk_lib
+
+
+def _params(pdk: str, extra: str = "") -> StrongArmParams:
+    path = f"_main/ic/blocks/strongarm/params/{pdk}.textproto"
+    files = runfiles.Create()
+    located = files.Rlocation(path) if files is not None else None
+    if located is None:
+        raise FileNotFoundError(f"{path} is not in the runfiles")
+    text = Path(located).read_text() + "\n" + extra
+    return parameters.parse(text, StrongArmParams, path)
+
+
+def _plan(pdk: str, extra: str) -> RowsPlan:
+    """The plan that the layout drew, with `extra` parameters."""
+    layout = strongarm_layout.draw(_params(pdk, extra), pdk_lib.load(pdk))
+    drawn = layout._rows
+    assert drawn is not None
+    return drawn.plan
+
+
+def _quad(crossings: str) -> str:
+    return f"input_pair: CROSS_COUPLED_QUAD quad_crossings: {crossings}"
+
+
+class QuadTest(unittest.TestCase):
+    maxDiff = None
+
+    def test_the_quads_pairs_cross_where_the_parameters_say(self) -> None:
+        """On sky130A, whose pair's eight multipliers split between the
+        quad's four places: above the rows, as the rows engine crosses
+        every pair, in the order of their names; or in the channel between
+        the quad's rows, after five rows, or below them, above the tail,
+        after six, the drains' crossing below the inputs', as their places
+        stand. The outputs cross above the rows."""
+        cases = {"ABOVE_ROWS": 0, "BETWEEN_QUAD_ROWS": 5, "BELOW_QUAD": 6}
+        for crossings, channel in cases.items():
+            with self.subTest(crossings):
+                plan = _plan("sky130A", _quad(crossings))
+                self.assertEqual(
+                    [(c.rising, c.falling, c.channel) for c in plan.crossings],
+                    [
+                        ("M1.d", "M10.d", channel),
+                        ("inn", "inp", channel),
+                        ("outn", "outp", 0),
+                    ],
+                )
+
+    def test_a_plain_pair_is_drawn_as_without_the_parameters(self) -> None:
+        """PLAIN, and the crossings' place, which a plain pair has none
+        to cross, draw what the parameter files draw."""
+        for pdk in ("gf180mcuD", "sky130A"):
+            with self.subTest(pdk):
+                plain = _plan(pdk, "")
+                self.assertEqual(
+                    _plan(pdk, "input_pair: PLAIN quad_crossings: BELOW_QUAD"), plain
+                )
+                self.assertEqual(
+                    plain.crossings,
+                    (Crossing("outn", "outp", style="four_tracks", pins="one"),),
+                )
+
+    def test_a_quad_needs_fingers_that_split_between_its_places(self) -> None:
+        """gf180mcuD's pair has six multipliers, which four places can't
+        share."""
+        with self.assertRaisesRegex(
+            LayoutError,
+            "M1 has 6 fingers, which can't be split evenly between its 4 places "
+            "in the rows",
+        ):
+            _plan("gf180mcuD", _quad("BELOW_QUAD"))
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -4,23 +4,27 @@ errors.
 
 A plan (`RowsPlan`) states relations, not positions: which way each row is
 turned (`Transistors.sd`), which nets without an image are twins
-(`Twins`), which pair of nets that cross the axis crosses lower, which net
-of a pair rises and which of their columns are pins (`Crossing`), how far
-each port's pins reach (`Port`), the order in which the columns are placed
-(`columns`), and each channel's tracks from the bottom up, in bands
-(`Channel`). The library computes the rest from the schematic and the
-PDK's rules: the fingers of each place, the flips, the columns' x, the
-tracks' indices and every shape. Rows and channels are listed from the top
-down, as a block's items list rows: channel k is above row k, and the last
-is below the bottom row.
+(`Twins`), in which channel each pair of nets that cross the axis crosses
+and which pair crosses lower in a channel, which net of a pair rises and
+which of their columns are pins (`Crossing`), how far each port's pins
+reach (`Port`), the order in which the columns are placed (`columns`), and
+each channel's tracks from the bottom up, in bands (`Channel`). The
+library computes the rest from the schematic and the PDK's rules: the
+fingers of each place, the flips, the columns' x, the tracks' indices and
+every shape. Rows and channels are listed from the top down, as a block's
+items list rows: channel k is above row k, and the last is below the
+bottom row.
 
 The statements are frozen dataclasses, and their choices `Literal`s. A
 choice that a producer might make otherwise is a required keyword (`sd`,
 `style`, `pins`, `reach`), so that a plan written in code states it, as a
-stored plan does. `to_proto` and `from_proto` convert a plan to the message
-and back without loss, but for where its statements were written; and
-`from_proto` refuses a message that states what this module doesn't know
-(an unknown enum value or field), rather than drop it.
+stored plan does. A crossing's `channel` defaults to 0, above the top row,
+which is where every crossing was before plans stated a channel, and which
+the library's contract fixes, so it can't change. `to_proto` and
+`from_proto` convert a plan to the message and back without loss, but for
+where its statements were written; and `from_proto` refuses a message that
+states what this module doesn't know (an unknown enum value or field),
+rather than drop it.
 
 Where the schematic says that a parent joins a port (`Edge`) is intent,
 not part of the plan: validation checks that a port's `reach` keeps it.
@@ -41,16 +45,16 @@ statement's source before what they say of it (`located`).
 The edits (`with_row`, `with_twins`, `crossing`, `crossings_from_bottom`,
 `port`, `with_columns`, `with_tracks`) return a new plan, with the edit's
 line on what they change and on the plan. An edit raises a `PlanError` at
-once for what is wrong whatever the schematic, which the plan doesn't hold:
-something the plan doesn't have (a row or channel past the last, a tap
-row to turn, a net that crosses nothing, a port that no `Port` names), a
-net in two crossings or a port in two `Port`s, which names no one pair, a
-crossing named twice or left out of a new order, a segment listed twice,
-and a pair of twins that isn't two names, pairs a net with itself or
-shares a name with another pair. Whether the result is a valid plan,
-validation decides. Wherever an edit or a helper takes
-several segments, a string is labels separated by spaces
-(`segs("inn out(L)")`), and a channel's bands are separated by "/"
+once for what is wrong whatever the schematic, which the plan doesn't
+hold: something the plan doesn't have (a row or channel past the last, a
+tap row to turn, a net that crosses nothing, a port that no `Port` names),
+a net in two crossings or a port in two `Port`s, which names no one pair,
+a crossing named twice or left out of a new order, or named in it before
+one of a lower channel, a segment listed twice, and a pair of twins that
+isn't two names, pairs a net with itself or shares a name with another
+pair. Whether the result is a valid plan, validation decides. Wherever an
+edit or a helper takes several segments, a string is labels separated by
+spaces (`segs("inn out(L)")`), and a channel's bands are separated by "/"
 (`tracks("tail out x / vdd")`); a label that names no segment is a
 `PlanError`, and so is an empty band in such a string. `segs`, `tracks`
 and `Seg.parse` check nothing else, and the statements' constructors
@@ -66,10 +70,15 @@ A block writes its rows as items (`Item`), from the top down, which
 is a row of transistors (device names from left to right, and "|" the
 axis) whose turning is open (`sd` None); `tap("vdd")` is a row of taps; and
 `row("M5 M6 | M6 M5", sd="down")` a row of transistors with options, here
-its turning stated. The generator (`generating.complete`) completes a
-partial plan: it keeps what the rows state and decides the rest, the open
-turnings among it. A plan with an open turning is partial: validation
-refuses to draw it, and `to_proto` to store it. A row string's source is
+its turning stated. `crossing("inp")`, among the rows, is no row but a
+place (`CrossingPlace`): the pair of nets that `inp` is in crosses the
+axis in the channel where the item stands. A partial plan's rows
+(`PartialRow`) are rows and such places. The generator
+(`generating.complete`) completes a partial plan: it keeps what the rows
+state and decides the rest, the open turnings among it, and makes each
+place the plan's `Crossing` in its channel. A plan with an open turning,
+or with a place among its rows, is partial: validation refuses to draw it,
+and `to_proto` to store it. A row string's source is
 its line in the call that holds it (`rows_of`), found from the call's
 position, which Python keeps for each instruction, and the syntax tree of
 its file.
@@ -105,9 +114,11 @@ from ic.ledare.layout.rows import plan_pb2
 __all__ = [
     "Channel",
     "Crossing",
+    "CrossingPlace",
     "Edge",
     "Item",
     "Part",
+    "PartialRow",
     "Pins",
     "PlanError",
     "Port",
@@ -123,6 +134,7 @@ __all__ = [
     "Taps",
     "Transistors",
     "Twins",
+    "crossing",
     "from_proto",
     "pins_from_proto",
     "reach_from_proto",
@@ -275,11 +287,6 @@ class Transistors(_Statement):
 
 Row = Taps | Transistors
 
-# What a block writes its rows as, from the top down (see the module's
-# docstring and `rows_of`): a row string, or a row that `tap` or `row`
-# made.
-Item = str | Taps | Transistors
-
 
 @dataclass(frozen=True, repr=False)
 class Twins(_Statement):
@@ -296,26 +303,60 @@ class Twins(_Statement):
 @dataclass(frozen=True, repr=False)
 class Crossing(_Statement):
     """Two split nets that are each other's image, crossing the axis in
-    channel 0, above its other tracks: `rising` crosses lower (on four
-    tracks, it steps up from the lowest track just left of the axis), and
-    `falling` is its image. `style` is how they cross, "four_tracks" on
-    four tracks of their own; `pins`, if they are ports, which of their
-    columns are pins: "one", the rising net's left column and the falling
-    net's right one, so that the pins follow `rising`; or "both", both
-    columns of each net, so that a parent can join either side without
-    passing through the crossing. How far the pins reach is each port's
-    `Port`."""
+    channel `channel` (from the top: 0 above the top row), above its other
+    tracks: `rising` crosses lower (on four tracks, it steps up from the
+    lowest track just left of the axis), and `falling` is its image.
+    `style` is how they cross, "four_tracks" on four tracks of their own;
+    `pins`, if they are ports, which of their columns are pins: "one", the
+    rising net's left column and the falling net's right one, so that the
+    pins follow `rising`; or "both", both columns of each net, so that a
+    parent can join either side without passing through the crossing. How
+    far the pins reach is each port's `Port`. `channel` defaults to 0,
+    where every crossing was before plans stated a channel, which the
+    library's contract fixes; `repr` gives it only where it isn't 0."""
 
     rising: str
     falling: str
     style: Style = field(kw_only=True)
     pins: Pins = field(kw_only=True)
+    channel: int = field(default=0, kw_only=True)
 
     def __repr__(self) -> str:
+        channel = f", channel={self.channel!r}" if self.channel != 0 else ""
         return (
             f"Crossing({_quote(self.rising)}, {_quote(self.falling)}, "
-            f"style={_quote(self.style)}, pins={_quote(self.pins)})"
+            f"style={_quote(self.style)}, pins={_quote(self.pins)}{channel})"
         )
+
+
+@dataclass(frozen=True, repr=False)
+class CrossingPlace(_Statement):
+    """Where the pair of nets that `net` is in crosses the axis: in the
+    channel where it stands among a partial plan's rows, which only a
+    partial plan has (`crossing` makes one). The generator makes it the
+    plan's `Crossing` in that channel (`generating.complete`), with
+    `rising`, `style` and `pins` as given, and as it decides them where
+    they are None. `repr` gives the item that makes it."""
+
+    net: str
+    rising: str | None = field(kw_only=True)
+    style: Style | None = field(kw_only=True)
+    pins: Pins | None = field(kw_only=True)
+
+    def __repr__(self) -> str:
+        return _call(
+            "crossing", self.net, rising=self.rising, style=self.style, pins=self.pins
+        )
+
+
+# A partial plan's rows, from the top down: rows, each turning open or
+# stated, and the places where pairs of nets cross the axis.
+PartialRow = Row | CrossingPlace
+
+# What a block writes its rows as, from the top down (see the module's
+# docstring and `rows_of`): a row string, a row that `tap` or `row` made,
+# or a place that `crossing` made.
+Item = str | Taps | Transistors | CrossingPlace
 
 
 @dataclass(frozen=True, repr=False)
@@ -358,7 +399,9 @@ class RowsPlan(_Statement):
 
     rows: tuple[Row, ...]  # from the top down
     twins: tuple[Twins, ...]
-    crossings: tuple[Crossing, ...]  # from the lowest up
+    # From the lowest up: in a channel by their order there, and a crossing
+    # in a lower channel (a higher number) before any in a higher one.
+    crossings: tuple[Crossing, ...]
     ports: tuple[Port, ...]  # each port of the rows once
     columns: tuple[Seg, ...]  # in placing order
     channels: tuple[Channel, ...]  # from the top down, len(rows) + 1
@@ -437,14 +480,28 @@ class RowsPlan(_Statement):
         rising: str | None = None,
         style: Style | None = None,
         pins: Pins | None = None,
+        channel: int | None = None,
     ) -> RowsPlan:
         """The crossing that `net` is in, with `rising` the net that crosses
-        lower, and `style` and `pins`, as far as they are given. Under
-        pins="one" the pins follow `rising`, so another rising net moves
-        them to the other columns."""
+        lower, and `style`, `pins` and `channel` (from the top, from 0), as
+        far as they are given. Under pins="one" the pins follow `rising`, so
+        another rising net moves them to the other columns. A crossing moved
+        to another channel keeps its place in the order among the crossings
+        of that channel, which stay from the lowest up: the crossings are
+        sorted by channel, from the bottom up, and otherwise keep their
+        order."""
         source = _caller()
-        call = _call("crossing", net, rising=rising, style=style, pins=pins)
+        call = _call(
+            "crossing", net, rising=rising, style=style, pins=pins, channel=channel
+        )
         k = self._crossing_of(net, source, call)
+        if channel is not None and not 0 <= channel < len(self.channels):
+            has = (
+                f"its channels are channels[0] to channels[{len(self.channels) - 1}]"
+                if self.channels
+                else "it has none"
+            )
+            raise _failed(source, call, f"the plan has no channels[{channel}]; {has}")
         new = self.crossings[k]
         if rising is not None:
             pair = (new.rising, new.falling)
@@ -461,14 +518,27 @@ class RowsPlan(_Statement):
             new = replace(new, style=style)
         if pins is not None:
             new = replace(new, pins=pins)
+        crossings = self.crossings
+        if channel is not None and channel != new.channel:
+            new = replace(new, channel=channel)
+            # From the lowest up: lower channels, of higher numbers, first.
+            changed = crossings[:k] + (new,) + crossings[k + 1 :]
+            crossings = tuple(sorted(changed, key=lambda c: -c.channel))
         new = replace(new, source=source)
-        crossings = self.crossings[:k] + (new,) + self.crossings[k + 1 :]
+        k = next(
+            j for j, c in enumerate(crossings) if new.rising in (c.rising, c.falling)
+        )
+        crossings = crossings[:k] + (new,) + crossings[k + 1 :]
         return replace(self, crossings=crossings, source=source)
 
     def crossings_from_bottom(self, *nets: str) -> RowsPlan:
         """The crossings in a new order, from the lowest up, each named by
         one of its nets: every crossing once, as an order of some would
-        leave the others' places undefined."""
+        leave the others' places undefined, and those of lower channels
+        (higher numbers) first, as a channel's crossings stand above those
+        of the channels below it. So the order that the edit chooses is
+        that of the crossings in each channel; `crossing(net, channel=)`
+        moves one to another channel."""
         source = _caller()
         call = _call("crossings_from_bottom", *nets)
         order: list[int] = []
@@ -493,6 +563,17 @@ class RowsPlan(_Statement):
                 "crossing once, by one of its nets",
             )
         crossings = tuple(self.crossings[k] for k in order)
+        for j in range(1, len(crossings)):
+            before, after = crossings[j - 1], crossings[j]
+            if after.channel > before.channel:
+                raise _failed(
+                    source,
+                    call,
+                    f"{_pair(after)} crosses in channels[{after.channel}], lower "
+                    f"than {_pair(before)}, in channels[{before.channel}], which "
+                    "is named before it; name the crossings from the lowest up: "
+                    "those of lower channels, which have higher numbers, first",
+                )
         return replace(self, crossings=crossings, source=source)
 
     def port(self, net: str, *, reach: Reach) -> RowsPlan:
@@ -654,10 +735,43 @@ def row(names: str, *, sd: Sd | None = None) -> Transistors:
     return Transistors(left, right, sd=sd, source=source)
 
 
-def rows_of(items: Sequence[Item], call: FrameType | None = None) -> tuple[Row, ...]:
+def crossing(
+    net: str,
+    *,
+    rising: str | None = None,
+    style: Style | None = None,
+    pins: Pins | None = None,
+) -> CrossingPlace:
+    """Where the pair of nets that `net` is in crosses the axis, as an item
+    among the rows: in the channel where the item stands, between the rows
+    above and below it, above the channel's other tracks; with `rising`,
+    the net of the pair that crosses lower, `style` and `pins` as given, or
+    as the generator decides them where they are None:
+    crossing("inp"). A `style` or `pins` that is none of the plan's choices
+    is a PlanError, after this call's line."""
+    source = _caller()
+    call = _call("crossing", net, rising=rising, style=style, pins=pins)
+    for name, value, choices in (
+        ("style", style, get_args(Style)),
+        ("pins", pins, get_args(Pins)),
+    ):
+        if value is not None and value not in choices:
+            raise _failed(
+                source,
+                call,
+                f"{name} is {_code(value)}; {_choices([_quote(c) for c in choices])}, "
+                "or None leaves it to the generator",
+            )
+    return CrossingPlace(net, rising=rising, style=style, pins=pins, source=source)
+
+
+def rows_of(
+    items: Sequence[Item], call: FrameType | None = None
+) -> tuple[PartialRow, ...]:
     """The rows that `items` state, from the top down, as a partial plan's:
-    each row string a row of transistors whose turning is open, and each
-    row that `tap` or `row` made as it was made.
+    each row string a row of transistors whose turning is open, each row
+    that `tap` or `row` made as it was made, and each place where a pair
+    crosses that `crossing` made among them.
 
     A row string names devices, separated by spaces, from left to right,
     with at most one "|", the axis, between as many names on each side; and
@@ -684,9 +798,9 @@ def rows_of(items: Sequence[Item], call: FrameType | None = None) -> tuple[Row, 
         raise PlanError(
             located(where, "there are no rows; give them from the top down")
         )
-    rows: list[Row] = []
+    rows: list[PartialRow] = []
     for k, item in enumerate(items):
-        if isinstance(item, (Taps, Transistors)):
+        if isinstance(item, (Taps, Transistors, CrossingPlace)):
             rows.append(item)
             continue
         if not isinstance(item, str):
@@ -700,8 +814,8 @@ def rows_of(items: Sequence[Item], call: FrameType | None = None) -> tuple[Row, 
                 located(
                     where,
                     f"item {k} is {_a(type(item).__name__)}{hint}; an item is a row "
-                    'string, such as "M1 | M2", or a row that tap(...) or row(...) '
-                    "makes",
+                    'string, such as "M1 | M2", a row that tap(...) or row(...) '
+                    "makes, or a crossing(...)",
                 )
             )
         if k in lines:
@@ -951,6 +1065,13 @@ def _message(plan: RowsPlan) -> plan_pb2.RowsPlan:
         if isinstance(row, Taps):
             message.rows.add(tap=row.net)
             continue
+        if isinstance(row, CrossingPlace):
+            raise _Wrong(
+                f"rows[{k}], {row!r}, is a crossing's place, which only a partial "
+                "plan has, and the proto can't hold, as a stored plan is complete; "
+                "complete the plan first, as layout.plan_rows does, which makes it "
+                "a Crossing with its channel"
+            )
         if row.right == ():
             raise _Wrong(
                 f"rows[{k}], {row!r}, is mirrored with an empty right side, which "
@@ -973,11 +1094,17 @@ def _message(plan: RowsPlan) -> plan_pb2.RowsPlan:
     for twins in plan.twins:
         message.twins.add(first=twins.first, second=twins.second)
     for k, c in enumerate(plan.crossings):
+        if not isinstance(c.channel, int) or c.channel < 0:
+            raise _Wrong(
+                f"crossings[{k}].channel is {_code(c.channel)}; a channel is a "
+                "number from 0, the channel above the top row"
+            )
         message.crossings.add(
             rising=c.rising,
             falling=c.falling,
             style=_to_enum(_STYLES, c.style, f"crossings[{k}].style"),
             pins=_to_enum(_PINS, c.pins, f"crossings[{k}].pins"),
+            channel=c.channel,
         )
     for k, p in enumerate(plan.ports):
         message.ports.add(
@@ -1036,7 +1163,14 @@ def _plan(message: plan_pb2.RowsPlan) -> RowsPlan:
             _P.Crossing.Pins.DESCRIPTOR, _PINS, c.pins, f"crossings[{k}].pins"
         )
         crossings.append(
-            Crossing(c.rising, c.falling, style=style, pins=pins, source=None)
+            Crossing(
+                c.rising,
+                c.falling,
+                style=style,
+                pins=pins,
+                channel=c.channel,
+                source=None,
+            )
         )
     ports: list[Port] = []
     for k, p in enumerate(message.ports):
@@ -1294,21 +1428,24 @@ def tap_item(net: str) -> str:
     return _call("tap", net)
 
 
-def pictured(row: Row) -> str:
+def pictured(row: PartialRow) -> str:
     """`row` as items write it, without its options: tap("vdd"), or a row
     string, "M5 M6 | M6 M5"; its names in string literals, so that a name
     with a line break or a NUL can't end the comment that `describe` puts
     it in, or a message's line. How the rows' messages name a row where
-    they name more than its statement."""
+    they name more than its statement. A crossing's place, which a plan to
+    draw doesn't have among its rows, as its item: crossing("inp")."""
     if isinstance(row, Taps):
         return tap_item(row.net)
+    if isinstance(row, CrossingPlace):
+        return repr(row)
     words = list(row.left)
     if row.right is not None:
         words += ["|", *row.right]
     return _quote(" ".join(words))
 
 
-def _between(rows: Sequence[Row], k: int) -> str:
+def _between(rows: Sequence[PartialRow], k: int) -> str:
     """Where channel k is: the rows it is between."""
     if not rows or k > len(rows):
         return "beyond the rows"
@@ -1319,7 +1456,7 @@ def _between(rows: Sequence[Row], k: int) -> str:
     return f"between {pictured(rows[k - 1])} and {pictured(rows[k])}"
 
 
-def channel_name(rows: Sequence[Row], k: int) -> str:
+def channel_name(rows: Sequence[PartialRow], k: int) -> str:
     """Channel k of a plan with `rows`, as a message names it:
     "channels[3] (below "M1 | M2")"."""
     if not rows or k > len(rows):

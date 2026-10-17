@@ -349,10 +349,11 @@ combination is a variant, as changes to the block's parameter file. See
 Designers lay out a block by known techniques: mirror symmetry about an
 axis, common centroid, interdigitation, dummies, the way two nets cross,
 where the pins go, guard rings. Today a block states some of them (a
-row's axis and its order of places, which way a row is turned, in its
-items or in a plan, and in a plan how a pair of nets crosses and how far
-each port's pins reach), draws others with shapes, and can't do others at
-all ([layout_coverage.md](layout_coverage.md) lists them). A plan is the
+row's axis and its order of places, which way a row is turned and in
+which channel a pair of nets crosses the axis, in its items or in a plan,
+and in a plan how the pair crosses and how far each port's pins reach),
+draws others with shapes, and can't do others at all
+([layout_coverage.md](layout_coverage.md) lists them). A plan is the
 rows engine's decisions as data: the engine's generator completes one
 from the rows that a block writes, a block may edit it or write its own,
 and the library draws it by fixed rules (see
@@ -433,7 +434,15 @@ what it joins to that edge, `finish` checks from the drawn cell that the
 pins are what the plan states, and the extraction gives the spec the
 capacitance that a shorter pin saves; the schematic declares the edge
 where a parent joins each port, which bounds the choice (see
-[layout.md](layout.md#pins-and-the-edges-a-parent-joins)).
+[layout.md](layout.md#pins-and-the-edges-a-parent-joins)). The second
+is where a pair crosses the axis: a plan's `Crossing` states its channel,
+which a block's items place (`crossing("inp")` between two rows), the
+library draws the crossing above that channel's other tracks, `finish`
+checks from the drawn cell that each pair crosses there, and the spec
+after layout sees the wiring that a crossing next to its nets saves (see
+[layout.md](layout.md#where-a-pair-crosses)). What a cross-coupled quad,
+whose nets cross, buys over a plain pair is another matter: its reward
+is the offset under gradients, which no model has yet.
 
 Intent and technique are to stay apart: the schematic says what must
 hold, and the layout's techniques say how. Symmetric pairs are intent: a

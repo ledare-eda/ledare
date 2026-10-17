@@ -326,19 +326,22 @@ def inverter_layout(p: InverterParams, layout: Layout) -> None:
 * Each row string names the schematic's devices in a row, left to right;
   sizes come from the schematic. `tap("vdd")` rows tie the transistors'
   bulks. `|` makes a symmetric layout whose two halves are mirror images,
-  as in `ic/blocks/strongarm/strongarm_layout.py`. `tap` and `row` come
-  from `ic.ledare.layout.layout`, and the rest is Python: comments, and
-  helpers that return rows.
+  as in `ic/blocks/strongarm/strongarm_layout.py`. `tap`, `row` and
+  `crossing` come from `ic.ledare.layout.layout`, and the rest is Python:
+  comments, and helpers that return rows.
 * Rows place and route everything by net and give every port a pin. A
   layout error names the nets of a short or an open, and shows the rows'
   description; see [When a layout fails](layout.md#when-a-layout-fails).
 * Where the rows engine decides something otherwise than the block needs,
   the layout generator states it: which way a row is turned in its item
-  (`row("M1 | M2", sd="up")`), the rest (the order of a channel's tracks,
-  which net of a pair that crosses the axis has its pin on which side, how
-  far a port's pin reaches) by editing the plan that the engine completes
-  from the items (`layout.plan_rows`), or in a plan of its own, drawn with
-  `layout.rows(plan)`; see [Plans](layout.md#plans).
+  (`row("M1 | M2", sd="up")`), and in which channel a pair of nets crosses
+  the axis by a `crossing("inp")` item between two rows (see
+  [Where a pair crosses](layout.md#where-a-pair-crosses)); the rest (the
+  order of a channel's tracks, which net of a pair that crosses the axis
+  has its pin on which side, how far a port's pin reaches) by editing the
+  plan that the engine completes from the items (`layout.plan_rows`), or
+  in a plan of its own, drawn with `layout.rows(plan)`; see
+  [Plans](layout.md#plans).
 * A port's pin spans the cell's height unless the schematic says at which
   edge a parent joins the port (`out("y", edge="top")`) and the plan
   makes the pin reach only that edge, from what its column joins; see

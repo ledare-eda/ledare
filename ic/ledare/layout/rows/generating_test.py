@@ -8,6 +8,7 @@ a block's items state, with their turnings stated or open."""
 from __future__ import annotations
 
 import dataclasses
+import inspect
 import random
 import re
 import unittest
@@ -25,6 +26,7 @@ from ic.ledare.layout.rows.dimensions import dimensions
 from ic.ledare.layout.rows.plan import (
     Crossing,
     Item,
+    PartialRow,
     Port,
     Row,
     RowsPlan,
@@ -32,6 +34,7 @@ from ic.ledare.layout.rows.plan import (
     Taps,
     Transistors,
     Twins,
+    crossing,
     from_proto,
     rows_of,
     segs,
@@ -380,6 +383,136 @@ class CompleteTest(unittest.TestCase):
                     RowsError, f"^channel \\d: .*{re.escape(tried)}{advice}"
                 ):
                     generating.complete(tech, partial, devices, [])
+
+
+def _placed(
+    name: str, *places: tuple[int, PartialRow]
+) -> tuple[list[PartialRow], RowsPlan]:
+    """`testing.QUAD`'s rows on PDK `name`, with `places` inserted, each at
+    its index among the rows (those at one index in the order given), and
+    the generator's plan of the picture."""
+    tech = testing.tech(name)
+    text, devices, ports = testing.pictures(tech.pdk)["quad"]
+    rows: list[PartialRow] = list(testing.rows_of(text))
+    for k, place in reversed(sorted(places, key=lambda p: p[0])):
+        rows.insert(k, place)
+    return rows, generating.generate(tech, text, devices, ports)
+
+
+class PlacesTest(unittest.TestCase):
+    """Crossings placed among a partial plan's rows (`crossing` items):
+    each pair that a place names crosses in the channel where it stands,
+    with what it states, and the generator decides the rest."""
+
+    maxDiff = None
+
+    def _complete(self, name: str, rows: list[PartialRow]) -> RowsPlan:
+        """The completion of `rows`, of `testing.QUAD`'s devices, which
+        validates and draws."""
+        tech = testing.tech(name)
+        _, devices, ports = testing.pictures(tech.pdk)["quad"]
+        plan = generating.complete(tech, rows, devices, ports)
+        self.assertEqual(validate(tech, plan, devices, ports), [])
+        drawing.draw(tech, plan, devices, ports)
+        return plan
+
+    def test_a_pair_crosses_where_its_place_stands(self) -> None:
+        """The inputs' place in each channel, above, between and below the
+        rows: the inputs cross there, first listed if they are lower than
+        the outputs, which cross above the rows; the rows are the plan's,
+        without the place, and the crossing has the place's line."""
+        for name in testing.PDKS:
+            for k in range(7):
+                with self.subTest(name, channel=k):
+                    place = crossing("i2")
+                    rows, generated = _placed(name, (k, place))
+                    plan = self._complete(name, rows)
+                    self.assertEqual(plan.rows, generated.rows)
+                    inputs = Crossing(
+                        "i1", "i2", style="four_tracks", pins="one", channel=k
+                    )
+                    outputs = Crossing("o1", "o2", style="four_tracks", pins="one")
+                    self.assertEqual(
+                        plan.crossings,
+                        (inputs, outputs) if k else (outputs, inputs),
+                    )
+                    self.assertEqual(plan.crossings[0 if k else 1].source, place.source)
+
+    def test_a_place_that_states_the_generators_crossing_changes_nothing(
+        self,
+    ) -> None:
+        """The outputs' place above the rows, where the generator puts them
+        above the inputs: the generator's plan, sources aside."""
+        for name in testing.PDKS:
+            with self.subTest(name):
+                rows, generated = _placed(name, (0, crossing("o1")))
+                self.assertEqual(self._complete(name, rows), generated)
+
+    def test_places_in_one_channel_cross_as_they_stand(self) -> None:
+        """Both pairs between the quad's rows: the higher place's pair
+        crosses above the other's, either way round."""
+        for first, second, lowest_up in (
+            ("o1", "i1", ["i1", "o1"]),
+            ("i2", "o2", ["o1", "i1"]),
+        ):
+            with self.subTest(first=first):
+                rows, _ = _placed(
+                    "sky130A", (3, crossing(first)), (3, crossing(second))
+                )
+                plan = self._complete("sky130A", rows)
+                self.assertEqual(
+                    [(c.rising, c.channel) for c in plan.crossings],
+                    [(net, 3) for net in lowest_up],
+                )
+
+    def test_a_place_states_what_it_gives(self) -> None:
+        """Which net rises, and the pins; the style it leaves is the
+        generator's."""
+        rows, _ = _placed("gf180mcuD", (3, crossing("i1", rising="i2", pins="both")))
+        plan = self._complete("gf180mcuD", rows)
+        self.assertEqual(
+            plan.crossings[0],
+            Crossing("i2", "i1", style="four_tracks", pins="both", channel=3),
+        )
+
+    def test_places_that_name_no_pair_or_one_twice_are_errors(self) -> None:
+        """After the place's line, before any way of turning the rows is
+        tried."""
+        tech = testing.tech("sky130A")
+        _, devices, ports = testing.pictures(tech.pdk)["quad"]
+        pairs = "the nets that cross the axis here are i1/i2 and o1/o2"
+        own, here = crossing("t"), _line()
+        twice, again = crossing("i2"), _line()
+        wrong, rising = crossing("o1", rising="i1"), _line()
+        cases = [
+            (
+                [(3, own)],
+                f'generating_test.py:{here}: crossing("t"): t crosses nothing; {pairs}',
+            ),
+            (
+                [(3, crossing("i1")), (5, twice)],
+                f'generating_test.py:{again}: crossing("i2"): i1/i2 crosses where '
+                'crossing("i1") stands too; place each pair\'s crossing once',
+            ),
+            (
+                [(3, wrong)],
+                f'generating_test.py:{rising}: crossing("o1", rising="i1"): i1 '
+                "isn't in o1's pair, o1/o2; the net that rises is o1 or o2",
+            ),
+        ]
+        for places, message in cases:
+            with self.subTest(message):
+                rows, _ = _placed("sky130A", *places)
+                with self.assertRaises(RowsError) as raised:
+                    generating.complete(tech, rows, devices, ports)
+                self.assertEqual(str(raised.exception), message)
+
+
+def _line() -> int:
+    """The line of the call."""
+    frame = inspect.currentframe()
+    assert frame is not None and frame.f_back is not None
+    return frame.f_back.f_lineno
 
 
 class ValidTest(unittest.TestCase):

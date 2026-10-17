@@ -267,11 +267,15 @@ tap vdd
 
 ### What the rows drew of it
 
-The rows can't say three things of it: dummies, where nets cross the axis,
-and where pins are. Without the dummies, it lays out on both PDKs and
-passes DRC, LVS and the symmetry test (scratch picture `p1`, below), but
-the rows cross every pair of nets above the top row, the latch's tail, and
-give every port a column over the whole height of the cell, its pin:
+The rows couldn't say three things of it when it was drawn: dummies, where
+nets cross the axis, and where pins are. A plan now says where a pair
+crosses, which the parameters offer (see "The quad, crossing next to it"),
+and how far a port's pins reach toward an edge that the schematic declares
+(this block's declares none yet); the rows still draw no dummies. Without
+the dummies, it lays out on both PDKs and passes DRC, LVS and the symmetry
+test (scratch picture `p1`, below), but the rows crossed every pair of
+nets above the top row, the latch's tail, and gave every port a column
+over the whole height of the cell, its pin:
 
 * The quad's inputs and drains (`inp`/`inn`, `fn`/`fp`) cross the axis
   above the latch, eight of the twelve tracks of crossings there, so the
@@ -305,24 +309,28 @@ M3 | M4
 tap vdd
 ```
 
-The input pair is a plain mirrored pair, each device's four fingers on
-its side of the axis. The common-centroid quad was bent away: the rows
-can't cross its nets in the input stage, and crossed above the latch they
-cost more than the quad gains here. The quad cancels the offset of a
-linear gradient across the pair, which with the pair's centroids 6.96 µm
-apart (gf180mcuD) is the gradient times 6.96 µm: a threshold gradient of
-1 mV/mm, which is large, gives 7 µV, against a random 3-sigma offset of
-20 mV. Against the same picture with a plain pair (`p3`, finding 1), its
-crossings, as the rows draw them, make the cell 1.9 times as large,
-decisions after layout 16 % slower (751 rather than 646 ps), and the
-kickback until the latch commits larger (291 rather than 181 µV). They
+The input pair is a plain mirrored pair, each device's four fingers on its
+side of the axis. The common-centroid quad was bent away: the rows
+couldn't cross its nets in the input stage then, and crossed above the
+latch they cost more than the quad gains here. The quad cancels the offset
+of a linear gradient across the pair, which with the pair's centroids
+6.96 µm apart (gf180mcuD) is the gradient times 6.96 µm: a threshold
+gradient of 1 mV/mm, which is large, gives 7 µV, against a random 3-sigma
+offset of 20 mV. Against the same picture with a plain pair (`p3`, finding
+1), its crossings, as the rows draw them, make the cell 1.9 times as
+large, decisions after layout 16 % slower (751 rather than 646 ps), and
+the kickback until the latch commits larger (291 rather than 181 µV). They
 also put 3.7 fF between `fn` and `fp`, and removing that from `p1`'s
 extracted netlist lowers the 3-sigma offset from 18.2 to 16.0 mV over the
 same samples (finding 2); the offsets of `p1` and `p3` weren't compared.
-The simulations don't see gradients, so the spec can't show what the
-quad gains; this is a judgement, and with crossings in the input stage,
-or a larger pair whose random offset is small, it would go the other
-way.
+The simulations don't see gradients, so the spec can't show what the quad
+gains; this is a judgement, and with a larger pair whose random offset is
+small it would go the other way. Crossings in the input stage don't turn
+it: since then a plan states the channel where a pair crosses, and the
+parameters offer the quad crossing next to it, which decides in 698 rather
+than 730 ps on gf180mcuD, against 628 ps for the plain pair, kicks back
+308 µV rather than 181 µV, and is 2.2 times the area (see "The quad,
+crossing next to it").
 
 The input pair is at the ends of its row, and its tail M0 in the middle.
 With the pair in the middle and M0 at the ends (`p9`, with the same
@@ -362,6 +370,114 @@ so their crossing is next to the transistors that use them. The input
 stage is upside down below the ground's tap row, the pair and its tail
 first and the precharge switches below them, so that `fn` and `fp` reach
 the switches across one tap row.
+
+### The quad, crossing next to it
+
+The parameters offer the input pair as the cross-coupled quad of the
+picture wanted (`input_pair: CROSS_COUPLED_QUAD`): in two rows below its
+tail M0, `M1 M2 | M1 M2` over `M2 M1 | M2 M1`, with a substrate tap row
+below them. They also choose where the quad's two pairs of nets, its
+inputs and its drains `fn` and `fp`, cross the axis (`quad_crossings`):
+above the rows, above the latch, where the rows engine crosses every
+pair (`ABOVE_ROWS`); between the quad's rows (`BETWEEN_QUAD_ROWS`); or
+below them, above the tap row (`BELOW_QUAD`), where `crossing("inp")`
+and `crossing("fn")` items put them (see "Where a pair crosses" in
+[layout.md](../../ledare/docs/layout.md#where-a-pair-crosses)). The
+parameter files leave both unset, so the layout is the plain pair's
+above.
+
+Only the crossings between the quad's rows on sky130A need the tap row
+below the quad: without it, the quad's lower row is 18.6 µm from the
+nearest substrate tap, the row above M0, where SKY130 allows 15 µm.
+Crossing above the rows or below the quad, it is 14.9 µm away, and on
+gf180mcuD, which allows 20 µm, 15.0 µm, or 19.9 µm crossing between the
+quad's rows. Every variant draws the row, 0.5 µm of the cell's height on
+sky130A and 0.6 µm on gf180mcuD, so that the three compare alike, and so
+that the lower row isn't left at the edge of SKY130's distance.
+
+A sweep compared them with the plain pair, through layout and the spec's
+decision and systematic-offset tests: the worst decision and kickback
+over the 60 conditions after layout; each net's wiring capacitance,
+summed from the extracted netlist (every capacitor on any node of its
+resistor network, the mean of the net's and its mirror image's); the
+capacitance between `fn` and `fp`, and from `inp` to `outn`, one path of
+the outputs' kickback; and the rules of its level that the input pair
+falls short of, by the matching test. On gf180mcuD:
+
+| Input pair | Cell | Decision | Kickback | `fn` | `fn` to `fp` | `inp` | `inp` to `outn` | The pair falls short of |
+|---|---|---|---|---|---|---|---|---|
+| Plain, as drawn | 12.3 × 21.9 µm | 628 ps | 181 µV | 3.30 fF | 0.04 fF | 3.35 fF | 0.03 fF | interdigitation, common centroid (6.96 µm apart), dummies, compactness, no unrelated metal |
+| Quad, crossing above the rows | 16.2 × 39.1 µm | 730 ps | 347 µV | 11.23 fF | 3.27 fF | 8.74 fF | 1.38 fF | dummies, no unrelated metal |
+| Quad, crossing between its rows | 15.1 × 39.1 µm | 697 ps | 304 µV | 9.55 fF | 2.32 fF | 8.08 fF | 1.08 fF | dummies, compactness (its rows 8.23 µm apart), no unrelated metal |
+| Quad, crossing below it | 15.1 × 39.1 µm | 698 ps | 308 µV | 10.05 fF | 2.58 fF | 8.28 fF | 1.10 fF | dummies, no unrelated metal |
+
+Next to the quad, its crossings take 32 ps (4.4 %) off the worst
+decision on gf180mcuD, against the crossings above the latch: `fn`'s and
+`fp`'s columns, and the inputs', no longer run up through the latch
+stage to them, beside the outputs and `clkb`, so `fn` has 1.2 to 1.7 fF
+less wiring and each output 1.2 fF less (7.9 rather than 9.2 fF), and
+the cell is 1.1 µm narrower. Where next to it matters little to the
+decision: scratch layouts with the inputs crossing above the quad and
+its drains below it, both above it, or the inputs between its rows and
+its drains below it, decided in 697 to 698 ps too; both above it, next
+to the tail's straps, the offset without mismatch was 0.34 mV rather
+than 0.14 mV. Between the quad's rows, the two crossings' eight tracks,
+with the channel's own, put the rows 8.23 µm apart, past the 5 µm that
+the matching test's compactness allows a precise pair; below it, as
+fast, the rows stay 3.35 µm apart.
+
+The two places that the parameters offer kick back 304 and 308 µV, 39 to
+43 µV (11 to 12 %) less than above the rows, but not because they are
+next to the quad: the scratch layouts above, also next to it, kicked
+back 298 to 359 µV, against 347 µV above the rows. The kickback
+follows which columns the inputs' columns and pins end up beside, and
+so how each input couples to the two outputs: `inp`'s coupling to
+`outn` less its coupling to `outp` is 1.03 fF above the rows, and 0.68
+and 0.70 fF between the quad's rows and below them (from the extracted
+netlists; the plain pair's is -0.10 fF). The inputs' pins, over the
+cell's height, run through the latch stage wherever the inputs cross.
+
+The quad still costs more than its crossings' place: against the plain
+pair, it decides 70 ps (11 %) later on gf180mcuD and kicks back 127 µV
+(70 %) more, in 2.2 times the area. Its cell has ten rows rather than
+seven (the quad's two, its tail's own row, and the tap row below the quad,
+0.6 µm of the height, which only the crossings between the quad's rows on
+sky130A need) and twelve tracks of crossings rather than four, wherever
+they are, 39.1 rather than 21.9 µm tall; `fn` and `fp` run side by side on
+all four tracks of their crossing, 2.6 fF between them rather than
+0.04 fF, which counts twice for the input stage (finding 2); and the
+inputs' pins, over the cell's height as the schematic declares no edge for
+them, are at ±0.89 µm, beside the outputs' columns (1.1 fF from `inp` to
+`outn`), where the plain pair's are outside `fn`'s and `fp`'s. What the
+quad buys, the matching test shows and the spec doesn't: the pair's
+centroids coincide, where the plain pair's are 6.96 µm apart, which a
+threshold gradient of 1 mV/mm turns into 7 µV of offset, against a random
+3-sigma offset of 18 mV (see "The picture used"). The simulations have no
+gradients, so the spec can't weigh the two; the assumed-gradient measure
+(ic/ledare/docs/gradient_proposal.md), being built, is to, and the
+parameter files keep the plain pair until both sides are measured.
+
+On sky130A, where the plain pair's decisions after layout are already
+too slow at 6 of the 60 conditions (see Results):
+
+| Input pair | Cell | Decisions | Kickback | `fn` | `fn` to `fp` | `inp` | `inp` to `outn` | The pair falls short of |
+|---|---|---|---|---|---|---|---|---|
+| Plain, as drawn | 10.8 × 20.7 µm | 877 ps, over 500 ps at 6 conditions | 436 µV | 5.39 fF | 0.10 fF | 3.40 fF | 0.30 fF | interdigitation, common centroid (3.92 µm apart), dummies, compactness |
+| Quad, crossing above the rows | 17.1 × 35.4 µm | over 500 ps at 17, none at 2; wrong at 2 | 686 µV | 15.18 fF | 4.04 fF | 10.77 fF | 1.44 fF | dummies, no unrelated metal |
+| Quad, crossing between its rows | 15.8 × 35.4 µm | over 500 ps at 12, none at 1; wrong at 1 | 649 µV | 13.41 fF | 3.13 fF | 9.80 fF | 1.23 fF | dummies, compactness (its rows 6.71 µm apart), no unrelated metal |
+| Quad, crossing below it | 15.8 × 35.4 µm | over 500 ps at 12, none at 2; wrong at 1 | 644 µV | 13.95 fF | 3.42 fF | 10.02 fF | 1.22 fF | dummies, no unrelated metal |
+
+("None" is a decision not made within the evaluation phase.) There the
+quad fails more of the spec than the plain pair, wherever its pairs
+cross: besides decisions over 500 ps at twice as many conditions or
+more, at ss and fs, -40 °C, 0.9 of the supply and a common mode of 0.8,
+its `fn` and `fp`, with 13 to 15 fF of wiring rather than 5.4 fF, are
+precharged to only 1.39 to 1.45 V in the reset phase (95 % of the
+supply, 1.54 V, is the limit), and decisions there are wrong at both
+corners crossing above the rows, and at one of them crossing next to
+the quad. Next to the quad, its crossings still take 5 to 6 % off the
+kickback and decide within 500 ps at 5 more conditions than above the
+rows.
 
 ### The finished layout
 
@@ -641,9 +757,16 @@ The pair is the plain mirrored pair of the picture used, for the reasons
 "The picture used" gives: the quad's nets, crossed above the latch, made
 the cell 1.9 times as large and decisions 16 % slower after layout on
 gf180mcuD, against an offset of 7 µV from a threshold gradient of
-1 mV/mm. Its tail M0 is between its halves, so that the inputs' columns
-are outside `fn`'s and `fp`'s, and compactness counts M0's fingers in the
-pair's array (its gaps, 3.4 / 2.48 µm, are within the 5 µm allowed).
+1 mV/mm. The parameters offer the quad, crossing next to it, which meets
+interdigitation and common centroid, and compactness crossing below it
+(between its rows, the crossings put them 8.23 µm apart on gf180mcuD, past
+the 5 µm allowed), but decides 11 % later than the plain pair on
+gf180mcuD, and on sky130A doesn't precharge `fn` and `fp` at the slow
+corners at 0.9 of the supply, and decides wrongly at one of them (see "The
+quad, crossing next to it"). Its tail M0 is between its halves, so that
+the inputs' columns are outside `fn`'s and `fp`'s, and compactness counts
+M0's fingers in the pair's array (its gaps, 3.4 / 2.48 µm, are within the
+5 µm allowed).
 Each half's run of diffusion ends at the row's end and beside M0, whose
 narrower fingers share none of it (finding 7), so dummies at the row's
 ends, which the rows don't draw yet (step 6 of
@@ -719,7 +842,11 @@ into the inputs best, and comes back as the comparator resets.
    *Picture-vocabulary*: the picture can't say where a pair crosses; the
    right channel depends on the block (above the rows suits a one-stage
    preamplifier, per stage suits this one; decisions.md weighed the
-   preamplifier only).
+   preamplifier only). Since then a plan states the channel and a
+   `crossing(...)` item places it, and the parameters offer the quad
+   crossing next to it: 698 rather than 730 ps with the sizes of the
+   parameter file, against 628 ps for the plain pair (see "The quad,
+   crossing next to it").
 
 2. **A crossing couples a pair's two nets to each other.** Both nets of a
    pair run side by side on all four tracks of its crossing, so in `p1`

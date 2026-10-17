@@ -30,6 +30,9 @@ A block lists its rows from the top of the layout down, as items
   well share a bulk net, as do those outside wells, on the substrate.
 * `row("M1 | M2", sd="up")` is a row of transistors with its turning
   stated, which a row string leaves open.
+* `crossing("inp")`, between two rows, is no row: it says that the pair
+  of nets that `inp` is in (below) crosses the axis in the channel where
+  it stands, rather than above the rows.
 
 The tests write rows as pictures, a line per row, with `tap <net>` for a
 row of taps and "#" before a comment (`picture`), which
@@ -50,17 +53,17 @@ bottom edge, where the schematic says that a parent joins the port.
 In a symmetric layout, each net is routed as its mirror image is. A net
 with terminals on both sides of the axis whose image is another net (the
 outputs of a cross-coupled latch) is routed on each side apart, to a
-column on that side, and the two nets cross in the channel above the
-rows, on four "m2" tracks: one steps up from the lowest to the next just
-short of the axis and crosses it there, the other does the same turned
-half a turn, down from the highest. Each side's column meets the tracks
-its image's does, and the lowest and highest tracks are mirror images. If
-the net is a port, only one of its columns is its pin, reaching as its
-plan says (over the whole height of the cell, unless the plan makes it
-reach one edge): the left one of the net whose name comes first, and
-the right one of its image, so that the pins are mirror images too, as
-the two reach alike; the other spans the places it joins, unless a plan
-makes both columns pins.
+column on that side, and the two nets cross in the channel above the rows,
+or in another that the plan names, above its other tracks, on four "m2"
+tracks: one steps up from the lowest to the next just short of the axis
+and crosses it there, the other does the same turned half a turn, down
+from the highest. Each side's column meets the tracks its image's does,
+and the lowest and highest tracks are mirror images. If the net is a port,
+only one of its columns is its pin, reaching as its plan says (over the
+whole height of the cell, unless the plan makes it reach one edge): the
+left one of the net whose name comes first, and the right one of its
+image, so that the pins are mirror images too, as the two reach alike; the
+other spans the places it joins, unless a plan makes both columns pins.
 
 A net whose terminals mirror to more than one net (the gates of a
 current-mirror load whose diode is on one side) has no image, nor have
@@ -79,11 +82,12 @@ tracks of nets with images, as far as the straps allow (see
 
 The engine is in two parts, which meet at a plan (`plan.RowsPlan`): the
 decisions that the layout depends on beyond the library's rules (which way
-each row is turned, the twins, the crossings, how far each port's pins
-reach, the order in which columns are placed, and each channel's track
-order), as data. The generator (`generating.complete`) completes a partial
-plan, the rows that a block's items state, each turning stated or open, by
-the heuristics above; the library (`drawing.draw`) draws any plan that
+each row is turned, the twins, the crossings and their channels, how far
+each port's pins reach, the order in which columns are placed, and each
+channel's track order), as data. The generator (`generating.complete`)
+completes a partial plan, the rows that a block's items state, each
+turning stated or open, and the places where pairs cross, by the
+heuristics above; the library (`drawing.draw`) draws any plan that
 validates (`validating.validate`), by its rules, the same whoever made it:
 the generator, a block that edits a completed plan or writes its own, or
 later a solver. `Layout.rows` draws items as
@@ -130,8 +134,9 @@ four as far as placing the columns, and `draw` continues from there:
    each terminal's strap goes, the nets it splits at the axis, the
    columns' x, placed in the plan's order, and each channel's tracks on
    indices, packed in the plan's order (`channels`), with the plan's
-   crossings above the rows (`crossing`): the `Routes`. It is `place`,
-   whose steps validation runs, then `routed`, which `draw` runs.
+   crossings, each above its channel's other tracks (`crossing`): the
+   `Routes`. It is `place`, whose steps validation runs, then `routed`,
+   which `draw` runs.
 5. `stacking`: `stack` gives each turned row its y, as near the row below
    as the channel between them and the rules between their shapes allow;
    once the rows are placed, `implants_and_wells` draws their implants
@@ -152,18 +157,18 @@ uses the library's stages up to routing, and `drawing` uses it.
 The module `plan` is the format of a plan (plan.proto, and its Python
 types), and the items that blocks write. It has the package's errors,
 `RowsError` among them, so that the format imports no other module of the
-package, not even `picture`, the tests' input; every module may import
-it. The description that
-`drawing` makes for people (`DrawnRows.description`, which
-`Layout.describe()` shows) isn't a plan: it lists the rows as drawn, each
-channel's tracks index by index from the top.
+package, not even `picture`, the tests' input; every module may import it.
+The description that `drawing` makes for people (`DrawnRows.description`,
+which `Layout.describe()` shows) isn't a plan: it lists the rows as drawn,
+each channel's tracks index by index from the top.
 
 Throughout, lengths are integer nm, on the PDK's grid, and the axis of a
 symmetric layout is x = 0. The stages number rows from the bottom up, the
 reverse of the items' order; channel i is below row i, so that channel 0
-is below the bottom row, and channel len(rows) is above the top row,
-where nets cross the axis. A plan lists rows and channels from the top,
-as items do: its channel k is the stages' channel len(rows) - k.
+is below the bottom row, and channel len(rows) is above the top row, where
+nets cross the axis unless their plan says otherwise. A plan lists rows
+and channels from the top, as items do: its channel k is the stages'
+channel len(rows) - k.
 Each module's docstring says what it relies on and what it guarantees.
 """
 
@@ -175,6 +180,7 @@ from ic.ledare.layout.rows.mirroring import images
 from ic.ledare.layout.rows.picture import Line, parse
 from ic.ledare.layout.rows.plan import (
     Item,
+    PartialRow,
     PlanError,
     Problem,
     Row,
@@ -188,6 +194,7 @@ __all__ = [
     "DrawnRows",
     "Item",
     "Line",
+    "PartialRow",
     "PlanError",
     "Problem",
     "Row",
