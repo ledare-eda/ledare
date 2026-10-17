@@ -191,9 +191,17 @@ the fraction of their gate area under other nets' metal, against a
 tolerance (see "Checks" in [layout.md](layout.md#checks)). It measures
 the groups of the blocks that a layout places too, where it places them,
 and leaves to a placed block's own test what that test sees in the same
-cell. A block whose layout falls short of a rule on purpose lists it,
-group by group, with why. Groups of resistors, capacitors and instances
-aren't checked yet.
+cell. The symmetry test checks the rules that the extracted netlist
+shows, of the block's own groups: from moderate up, the same drops in the
+members' wiring, with each device's current at a typical operating point
+that the block's spec names, within a tenth of the random spread of the
+members' gate voltages' difference (two units' spread, scaled by the
+members' numbers of fingers); at precise, the same coupling of each
+member's drain to the nets that they share, per finger. A block whose
+layout falls short of a rule on purpose lists it, group by group, with
+why, as it lists a rule that it leaves unchecked, such as the drops
+without an operating point (`known_mismatches`, which both tests read).
+Groups of resistors, capacitors and instances aren't checked yet.
 Where the rules and their tolerances come from is in
 [matching_proposal.md](matching_proposal.md).
 
@@ -307,8 +315,9 @@ sides of a comparator) also gets a test that the layout gives the mirror
 images of nets the same parasitics, and so does one whose schematic isn't
 symmetric, but declares matched pairs that its layout mirrors (an OTA's
 input pair and current-mirror load), for the nets that they give a mirror
-image; and a block whose schematic declares matched groups, a test that
-the drawn cell does what their levels ask of it (see
+image, and compares the members of matched groups by the parasitic rules
+of their levels; and a block whose schematic declares matched groups, a
+test that the drawn cell does what their levels ask of it (see
 [Symmetry and matching](#symmetry-and-matching)). To look at a layout,
 each block has a target per PDK that renders it as an image
 (`:<block>_<pdk>_render`; see

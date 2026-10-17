@@ -843,7 +843,8 @@ class ReportTest(unittest.TestCase):
                 "MA/MB meets distance, which known_mismatches lists as a shortfall",
                 "known_mismatches: MA/MB: compactness isn't measured, as a rule of "
                 "precise groups up, and it is moderate",
-                "known_mismatches: MA/MB: no rule 'x' (see matching.RULES)",
+                "known_mismatches: MA/MB: no rule 'x' (see matching.RULES, and "
+                "mirror.RULES for the symmetry test's)",
                 "known_mismatches: MA/MC: no such group",
             ],
         )

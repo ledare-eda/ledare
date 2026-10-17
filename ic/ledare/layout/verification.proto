@@ -45,13 +45,14 @@ message LvsReport {
   string gds_sha256 = 6;
 }
 
-// Whether the mirror images of nets have the same parasitics after layout
-// (see ic/ledare/layout/mirror.py).
+// Whether the mirror images of nets have the same parasitics after layout,
+// and the members of matched groups what their levels ask for (see
+// ic/ledare/layout/mirror.py).
 message SymmetryReport {
   string cell = 1;
   string pdk = 2;
-  // Whether the schematic has symmetric or matched pairs; without, nothing
-  // is compared.
+  // Whether the schematic has symmetric or matched pairs; without, no
+  // mirror images are compared.
   bool symmetric = 3;
   // How many capacitances and resistances were compared with their mirror
   // images'.
@@ -64,6 +65,70 @@ message SymmetryReport {
   // With symmetric pairs too, their symmetry compares them (see
   // ic/ledare/layout/mirror.py). Sorted.
   repeated string unmirrored = 6;
+  // The matched groups of the top module (`MatchGroup` in
+  // ic/ledare/circuit/circuit.proto), each compared by the parasitic rules
+  // that its level asks for, also in a module without pairs (see
+  // ic/ledare/layout/mirror.py), in the schematic's order.
+  repeated GroupParasitics groups = 7;
+}
+
+// A matched group's parasitic rules.
+message GroupParasitics {
+  // Its members joined by "/", e.g. "M1/M2", as `known_mismatches` in
+  // `ledare_block` names it.
+  string group = 1;
+  // "minimal", "moderate" or "precise".
+  string level = 2;
+  // Why its rules weren't measured, e.g. "groups of resistors aren't
+  // compared yet"; empty if they were.
+  string not_checked = 3;
+  // The rules that its level asks for: none at minimal.
+  repeated ParasiticRule rules = 4;
+}
+
+// A parasitic rule that a group's level asks for.
+message ParasiticRule {
+  // "same drops" or "same coupling".
+  string rule = 1;
+  // Why it wasn't measured, e.g. the drops without an operating point;
+  // empty if it was. Unless `known` gives why, the symmetry test fails.
+  string not_checked = 2;
+  // How many comparisons of two members on a net it made. Only the values
+  // of the worst and of the shortfalls are kept.
+  int64 compared = 3;
+  // How many it left to the pairs, which compare those members as each
+  // other's mirror image (the coupling only).
+  int64 covered = 9;
+  // The comparison furthest over its limit, or nearest it; unset if none
+  // was made.
+  MemberComparison worst = 4;
+  // The comparisons over their limits: the group falls short of the rule
+  // if there are any.
+  repeated MemberComparison shortfalls = 5;
+  // Why the layout is known to fall short of the rule, or to leave it
+  // unchecked, from `known_mismatches` in `ledare_block`; empty if it isn't
+  // listed.
+  string known = 6;
+  // For the drops: the current per unit finger at which the members were
+  // compared, in amperes, and the standard deviation of the difference of
+  // two units' gate voltages there, in volts.
+  double finger_current = 7;
+  double unit_sigma = 8;
+}
+
+// Two members of a matched group compared on a net that they share.
+message MemberComparison {
+  string net = 1;
+  string member = 2;
+  double value = 3;
+  string other = 4;
+  double other_value = 5;
+  // The most by which the two values may differ.
+  double limit = 6;
+  // "V" for the drops (each member's mean potential on the net), "fF" for
+  // the coupling (each member's drain's capacitance to the net, per unit
+  // finger).
+  string unit = 7;
 }
 
 // A parasitic that differs from its mirror image's by more than the

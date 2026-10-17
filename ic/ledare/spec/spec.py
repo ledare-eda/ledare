@@ -91,6 +91,29 @@ class Spec(Generic[P]):
             )
         return self._layout_size()
 
+    def operating_point(self, condition: Condition) -> Block | None:
+        """A testbench of the block at a typical DC operating point, which
+        places `dut` once, as a bench of the spec's tests does at the
+        inputs that they use; or None, if the block has none to name (a
+        clocked comparator). The symmetry test simulates it at the nominal
+        `condition`, with the block's schematic as `dut`, for each device's
+        current, at which it compares the drops in the wiring of the
+        block's matched groups (see ic/ledare/layout/mirror.py). A spec
+        whose block has matched groups of MOSFETs at moderate or above
+        names one, e.g. with a method of the bench that builds the
+        testbench that one of its measurements simulates:
+
+            def operating_point(self, condition: Condition) -> Block:
+                # 10 uA in and the output at half the supply, as
+                # test_mismatch simulates the mirror.
+                bench = CurrentMirrorBench(self.dut, condition)
+                return bench.testbench(10e-6, condition.vdd / 2)
+
+        Without one, the symmetry test fails unless the block's
+        `known_mismatches` lists the drops of each such group, with why.
+        """
+        return None
+
 
 def params_type(spec_class: type) -> type[Message] | None:
     """The parameter type a Spec subclass declares, e.g. InverterParams for

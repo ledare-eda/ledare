@@ -31,15 +31,18 @@ fails_to_build_test(
 )
 
 # A block whose layout falls short of its matched group's level on purpose:
-# its `mismatched_gf180mcuD_matching` test passes only if the rules that
-# fall short are those listed, with the group named with its members in
-# either order. known_mismatches_test checks that each reason reaches the
-# test whole.
+# its `mismatched_gf180mcuD_matching` and `mismatched_gf180mcuD_symmetry`
+# tests pass only if the rules that fall short are those listed, each test
+# reading its own (the symmetry test the parasitic rules), with the group
+# named with its members in either order. known_mismatches_test checks
+# that each reason reaches the tests whole.
 _MISMATCHES = {"M2/M1": {
     "common centroid": "a test of known mismatches: the pair's halves side by side",
     "current direction": "the pair shares its source, between its halves",
     "dummies": "nothing beside the row's ends",
     "interdigitation": "the same as common centroid, with $ and | and ' in its reason",
+    "same coupling": "side by side, the halves' drains couple unalike to the source they share",
+    "same drops": "unchecked: a test block, whose spec names no operating point",
 }}
 
 ledare_block(
@@ -55,8 +58,8 @@ ledare_block(
     spec = "mismatched_spec:MismatchedSpec",
 )
 
-# The arguments that the matching test gets for _MISMATCHES, which must
-# parse to the reasons as written.
+# The arguments that the matching and symmetry tests get for _MISMATCHES,
+# each those of its own rules, which must parse to the reasons as written.
 py_test(
     name = "known_mismatches_test",
     size = "small",

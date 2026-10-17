@@ -1,17 +1,23 @@
 # Proposal: declaring how well devices must match, and checking layouts against it
 
-Status: steps 1 to 3 are implemented: matched groups have levels in the
-schematic (`matching=`, `netlist.match(..., level=)`), which validation
-checks; `ic/ledare/layout/fingers.py` recognises a cell's transistor
-fingers from its shapes; and `ic/ledare/layout/matching.py` measures the
-geometric rules of each group from them, in a test per block and PDK,
-`:<block>_<pdk>_matching`, with `known_mismatches` and a sweep column.
-Their decisions are in decisions.md ("Matched groups say which parts must
-match, and how well, by a level", "A cell's transistor fingers are
-recognised from its shapes", "A layout's matched groups are measured by a
-test per block and PDK, from the drawn cell", and the two after it). The
-rest is a proposal; [Steps](#steps) says where the implementation differs
-from it.
+Status: steps 1, 2, 3 and 5 are implemented: matched groups have levels
+in the schematic (`matching=`, `netlist.match(..., level=)`), which
+validation checks; `ic/ledare/layout/fingers.py` recognises a cell's
+transistor fingers from its shapes; `ic/ledare/layout/matching.py`
+measures the geometric rules of each group from them, in a test per
+block and PDK, `:<block>_<pdk>_matching`, with a sweep column; and the
+symmetry test compares the members of groups of MOSFETs by the parasitic
+rules, at the operating point that the spec names. `known_mismatches`
+lists the rules of either kind that a block's groups fall short of.
+Their decisions are in decisions.md ("Matched groups say which parts
+must match, and how well, by a level", "A cell's transistor fingers are
+recognised from its shapes", "A layout's matched groups are measured by
+a test per block and PDK, from the drawn cell", and the two after it; "A
+spec names its block's operating point", "The symmetry test compares the
+members of matched groups, by their wiring at the block's operating
+point", "The symmetry test reads the parasitic rules of
+`known_mismatches`, and the matching test the others"). The rest is a
+proposal; [Steps](#steps) says where the implementation differs from it.
 
 It builds on [layout_coverage.md](layout_coverage.md) (MR !39) and on the
 rows plan of [rows_scaffolding.md](rows_scaffolding.md) (!28), whose steps
@@ -22,7 +28,9 @@ of `main` at 7d00ab1 and of the folded cascode of the open MR !40, made by
 scratch probes that the [appendix](#appendix-the-probes) describes. The
 code that the Summary and the Background describe as today's is `main`
 at 7d00ab1, before step 1: since step 1, groups have a level that
-validation checks, and `netlist.match` needs it.
+validation checks, and `netlist.match` needs it; since step 5, the
+symmetry test compares the members of groups of MOSFETs by their
+parasitics.
 
 ## Summary
 
@@ -99,10 +107,10 @@ the PDKs):
   its row; and the mirror bank's end-unit outputs by −1880 ppm against the
   reference, about six times the most that its wiring moves an output
   post-layout on SKY130 (+304 ppm, !34/1).
-- The wiring's drops in the mirrors, at their currents, are at most a
-  quarter of the drops rule's limit, a tenth of the random spread of the
-  members' gate voltages (the mirror bank's sources on SKY130: 21.6 µV
-  against 88 µV).
+- The wiring's drops in the mirrors, at their currents, are at most 28 %
+  of the drops rule's limit, a tenth of the random spread of the
+  members' gate voltages (the mirror bank's sources on SKY130: 21.4 µV
+  against 76.3 µV, as step 5 measures them).
 
 ## Background
 
@@ -696,9 +704,11 @@ limit for the two members furthest apart, a tenth of their σ:
 | current mirror, GF180MCU | `vss`, sources | M1 61.6, M2 60.7 Ω | 0.9 Ω | 4.5 µV | 317 µV |
 | current mirror, SKY130 | `vss`, sources | M1 124.8, M2 135.9 Ω | 11.1 Ω | 55 µV | 293 µV |
 
-All pass, the closest at a quarter of its limit. The symmetry test's
-1 Ω plus 2 % of the larger would have failed all but the current mirror
-on GF180MCU. On the OTAs' load gate net `x`, which the pairs give no
+All pass, the closest at 28 % of its limit: the mirror bank's sources on
+SKY130, 21.4 µV against 76.3 µV as step 5 measures them (the limits
+above count M3's and M4's fingers short; see [Steps](#steps)). The
+symmetry test's 1 Ω plus 2 % of the larger would have failed all but the
+current mirror on GF180MCU. On the OTAs' load gate net `x`, which the pairs give no
 mirror image, with the current flowing from the diode M3's drains to
 M1's (10 µA a side), the load's gates are within 0.001 µV of each other,
 in both OTAs on both PDKs.
@@ -760,7 +770,7 @@ no longer does. Listing rules rather than groups keeps a group's other
 rules checked: the low-offset OTA lists its quads for dummies and
 unrelated metal, and a change that drew its pair side by side would still
 fail it, on common centroid. The symmetry test reads the same entries for
-the parasitic rules (`"the same coupling"` for the mirror bank's bank).
+the parasitic rules (`"same coupling"` for the mirror bank's bank).
 That differs from `known_asymmetries`, which tags the whole test manual
 until the layout is fixed: a shortfall of matching is often a trade-off
 that lasts, and the block's other groups and rules must stay checked
@@ -894,8 +904,8 @@ area under `m3`, none of M1's), which the table of pictures left out and
 now has. It differs from the proposal in these ways:
 
 - **Names.** The rules are named as in the table, in lower case:
-  `same diffusion lengths`, `same metal` and `same well edges`, so step
-  5's would be `same drops` and `same coupling` rather than "the same
+  `same diffusion lengths`, `same metal` and `same well edges`, and step
+  5's are `same drops` and `same coupling` rather than "the same
   coupling" as in [The checks](#the-checks). A group's members are joined
   in the order of their letters and numbers (`M9/M10`, not the proto's
   `M10/M9`), and `known_mismatches` may name them in any order.
@@ -939,6 +949,68 @@ now has. It differs from the proposal in these ways:
   whole; `mismatched_parent` places it under a wire across its gates and
   lists only what the wire adds, so that `bazel test //...` checks the
   path end to end.
+
+Step 5 came before step 4, so no block of `ic/blocks` has declared a
+group of MOSFETs yet, no spec names an operating point, and none lists a
+parasitic rule as a shortfall: the capacitor array's and the divider's
+groups are of capacitors and resistors, which aren't compared. The
+mirrors' step 4 is to declare their groups, name their operating points
+and list the mirror bank's bank for the same coupling. With those
+groups added to their circuits by a scratch probe, the symmetry test
+gives the measurements above on both PDKs (decisions.md has the
+numbers). Of the framework's test blocks, `mismatched` lists the same
+coupling beside its geometric shortfalls, and the same drops, which its
+spec, naming no operating point, leaves unchecked. The symmetry test
+differs from the table in these ways:
+
+- Two members are compared on a net where both have their gate, or both
+  a source or drain, so that a cross-coupled pair's drain isn't compared
+  with its partner's gate on the same net. The drops compare every two
+  members, those that are each other's mirror image too ("Measurements"
+  above has them as compared by the pairs): the net that they share is
+  then its own image, whose pin the pairs leave out, so they never
+  compare the members' drops to it. With the groups of pairs that the
+  table assumes, the drops are far within their limits: the OTA's load's
+  sources 0.06 and 1.6 µV apart on `vdd` (GF180MCU, SKY130; limits 170
+  and 215 µV), its input pair's 0.13 and 0.53 µV on the tail, and the
+  low-offset OTA's, the preamplifier's, the folded cascode's and the
+  mirror bank's unit outputs' at most 0.14 µV. The coupling leaves two
+  members that are each other's mirror image to the pairs, which compare
+  the same capacitances, unless the matched pairs give one of their
+  drains' nets no image; there it finds the low-offset OTA's input pair
+  short (its drains, `x` and `out`, 0.133 and 0.211 fF per finger to the
+  tail on GF180MCU, 0.123 and 0.594 fF on SKY130) and the folded
+  cascode's load M9, M10 (0.520 and 0.252 fF per finger to `x`).
+- The coupling leaves out a member whose drain is on any net that the
+  members share, not only on the gates' net: a diode's drain is the
+  gates' net, whose capacitance to the sources' net is every member's
+  gate's (18.5 fF per finger in the mirror bank on GF180MCU). On `vss`,
+  the bank's outputs fall short too, per finger 0.76 to 0.28 fF on
+  GF180MCU, as `outd`'s 16 fingers have little more wiring than `outa`'s
+  4.
+- The bank's limits for the drops are 74.6 µV (M0 against M3, 4 and 8
+  fingers) and 68.1 µV (M0 against M4, 16 fingers) on GF180MCU, 76.3 and
+  69.7 µV on SKY130. The table above has 86 and 75 µV, and 88 and 76 µV,
+  which count M3 as 4 fingers and M4 as 8. All pass either way.
+- Each device's current comes from a copy of it held at its nets'
+  voltages at the operating point, rather than from ngspice's own
+  vectors of the devices inside the PDKs' subcircuits.
+- A block whose spec names no operating point (a clocked comparator), or
+  whose operating point leaves a group's members off, fails its symmetry
+  test unless `known_mismatches` lists the drops of each such group with
+  why, where the table has the report say only that they weren't
+  checked: a spec that forgot to name one would pass. And `ledare_block`
+  gives the symmetry test only the parasitic rules' entries, and the
+  matching test of step 3 the others, which names a rule of neither
+  test's.
+- Sweeps count the rules that groups fall short of in their `sym` column
+  (`1 short`), beside the parasitics that differ from their mirror
+  images', and those that a block leaves unchecked (`1 unchecked`); the
+  `match` column of step 3 counts the geometric rules.
+- The symmetry test is medium rather than small: with groups, it
+  simulates the operating point and a Monte Carlo of two units for each
+  unit and current per finger, up to about 80 s on SKY130 for the
+  mirrors.
 
 ## Rejected
 
@@ -1048,12 +1120,16 @@ SKY130 (84 × 15 µm) for nothing that a gradient along either reaches.
   would fail every precise PMOS group in a well (the folded cascode's
   input pair, the low-offset OTA's load) until the library leaves a
   margin.
-- **Where the drops' operating point and σ come from.** Proposed: a bench
-  and inputs that each spec with groups names, and a Monte Carlo of two
-  units in the symmetry test. A mismatch coefficient per device cell in
-  the PDK descriptor (about 7 mV·µm for both PDKs' core NMOS, as the probe
-  measured it) would spare the Monte Carlo, but the spread of a gate
-  voltage depends on the bias as well as the device.
+- **Where the drops' operating point and σ come from.** Decided with
+  step 5: a testbench of a typical operating point that each spec with
+  groups of MOSFETs names (`Spec.operating_point`), and a Monte Carlo of
+  two units in the symmetry test (decisions.md, "A spec names its block's
+  operating point", which rejects a bench and inputs named beside the spec
+  in `ledare_block`, and "The symmetry test compares the members of
+  matched groups", which rejects a mismatch coefficient per device cell
+  in the PDK descriptor, about 7 mV·µm for both PDKs' core NMOS as the
+  probe measured it: the spread of a gate voltage depends on the bias as
+  well as the device).
 - **Dummies drawn by the rows and LVS.** The framework could add the
   layout's dummies, as the layout reports them, to the netlist that LVS
   compares, and to nothing else: post-layout simulation has them from
@@ -1066,10 +1142,14 @@ SKY130 (84 × 15 µm) for nothing that a gradient along either reaches.
   change the members' differences, but where the current that a net's
   terminals don't exchange among themselves leaves it does: at the
   block's pin when it is drawn alone, where a parent connects the net in
-  the parent (!34/1 measured both). Proposed: the pin, which stands in for
-  the parent's connection; a parent's symmetry test could compare its
-  children's groups again with its own wiring, as its matching test does
-  their geometric rules.
+  the parent (!34/1 measured both). Decided with step 5: the pin, which
+  stands in for the parent's connection (decisions.md, "The symmetry test
+  compares the members of matched groups"); a parent's symmetry test
+  doesn't compare its children's groups again with its own wiring, and
+  rejects a `known_mismatches` entry for one (decisions.md, "The symmetry
+  test reads the parasitic rules of `known_mismatches`"). It could, as its
+  matching test does their geometric rules, once a block places one with
+  groups of MOSFETs.
 - **The cross term of dispersion, and odd terms in one row.** No quad of
   two rows cancels a gradient's xy term, and a one-row ABBA BAAB leaves a
   cubic one along its row (its members' mean third moments −6 and +6

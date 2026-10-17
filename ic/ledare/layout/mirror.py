@@ -39,13 +39,49 @@ resistances by 2 % (0.65 ohms on the tail, GF180MCU) and 1.3 % (19 of 1500
 ohms on vdd, SKY130).
 The capacitance tolerance still finds the 0.3 fF (2.5 %) by which a shared
 tie ring made the StrongARM's outputs differ.
+
+Matched groups of MOSFETs (`Netlist.match`) are compared too, member with
+member, by the parasitic rules of their level, also in a module without
+pairs (`compare_groups`), on the nets that the members share: every
+member's gate, and one of every member's source and drain.
+
+* The same drops (moderate and precise): each member's mean, over its
+  copies in the extracted netlist (a finger each), of the potential of its
+  terminal on the net, with each device's current at the block's
+  operating point flowing into the net at its terminals and out at the
+  net's pin, which stands in for where a parent connects it (on a net
+  without a pin, the currents add up to zero, and any node will do). Two
+  members of n_a and n_b unit fingers may differ by a tenth of the random
+  spread of their gate voltages' difference, sigma * sqrt((1 / n_a + 1 /
+  n_b) / 2) / 10, where sigma is that of two units at the members' current
+  per finger, from a Monte Carlo (see operating_point.py): an offset a
+  tenth of the random one widens the spread by half a percent. A limit in
+  ohms, as the pairs', would fail a mirror at microamperes a finger for
+  microvolts, and pass one at a milliampere for millivolts. Every two
+  members are compared, also two that are each other's mirror image: the
+  net that they share is then its own image, whose pin the pairs leave
+  out, so they never compare the members' drops to it (an OTA load's
+  sources' to the supply's pin).
+* The same coupling (precise): each member's drain's capacitance to the
+  net, per unit finger, within the capacitances' tolerance. A member whose
+  drain is on a net that the members share is left out: a diode's is on
+  the gates' net, whose capacitance is every member's gate's. Two members
+  that are each other's mirror image are left to the pairs, which compare
+  the capacitance between their drains' nets and the net with the same
+  tolerance, unless the matched pairs give one of those nets no mirror
+  image (an OTA load's gates' net).
+
+Groups of resistors, capacitors and instances aren't compared yet.
 """
 
 from __future__ import annotations
 
-from collections import defaultdict
-from collections.abc import Callable, Collection, Mapping
-from dataclasses import dataclass
+import itertools
+import math
+import re
+from collections import Counter, defaultdict
+from collections.abc import Callable, Collection, Iterable, Mapping
+from dataclasses import dataclass, field
 
 import numpy as np
 from scipy import sparse
@@ -188,6 +224,32 @@ def _resistances(
     zero. Only G's columns of `nodes` are needed, which a sparse
     factorization gives in about linear time: an extracted net can have
     thousands of resistors, one per contact."""
+    grounded = _grounded(net, resistors, nodes)
+    inverse = np.zeros((len(nodes), len(nodes)))
+    if grounded is not None:
+        index, factor = grounded
+        wanted = sorted({index[node] for node in nodes if node in index})
+        unit = np.zeros((len(index), len(wanted)))
+        unit[wanted, np.arange(len(wanted))] = 1
+        solved = factor.solve(unit)
+        column = {k: c for c, k in enumerate(wanted)}
+        at = [index.get(node) for node in nodes]
+        for p, k in enumerate(at):
+            for q, m in enumerate(at):
+                if k is not None and m is not None:
+                    inverse[p, q] = solved[k, column[m]]
+    diagonal = np.diag(inverse)
+    return diagonal[:, None] + diagonal[None, :] - 2 * inverse
+
+
+def _grounded(
+    net: str, resistors: list[tuple[str, str, float]], nodes: list[str]
+) -> tuple[dict[str, int], sparse_linalg.SuperLU] | None:
+    """The part of the resistor network of `net` that `nodes` are in, with
+    nodes[0] grounded: an index of its other nodes, and a sparse LU
+    factorization of its Laplacian over them, which is invertible; None if
+    nodes[0] is its only node. Raises MirrorError if `nodes` aren't all
+    connected by it."""
     neighbours: dict[str, set[str]] = defaultdict(set)
     for a, b, _ in resistors:
         neighbours[a].add(b)
@@ -202,60 +264,75 @@ def _resistances(
         raise MirrorError(
             f"{', '.join(apart)} and {nodes[0]} aren't connected in the network of {net}"
         )
-    # The part of the network that `nodes` are in, nodes[0] grounded.
     index: dict[str, int] = {}
     for a, b, _ in resistors:
         for node in (a, b):
             if node in reached and node != nodes[0]:
                 index.setdefault(node, len(index))
-    inverse = np.zeros((len(nodes), len(nodes)))
-    if index:
-        # Entries of the Laplacian, summed where they repeat.
-        rows: list[int] = []
-        columns: list[int] = []
-        values: list[float] = []
-        for a, b, ohms in resistors:
-            if a not in reached:
-                continue
-            i, j = index.get(a), index.get(b)
-            for k in (i, j):
-                if k is not None:
-                    rows.append(k)
-                    columns.append(k)
-                    values.append(1 / ohms)
-            if i is not None and j is not None:
-                rows += [i, j]
-                columns += [j, i]
-                values += [-1 / ohms, -1 / ohms]
-        size = len(index)
-        laplacian = sparse.csc_matrix((values, (rows, columns)), shape=(size, size))
-        wanted = sorted({index[node] for node in nodes if node in index})
-        unit = np.zeros((size, len(wanted)))
-        unit[wanted, np.arange(len(wanted))] = 1
-        solved = sparse_linalg.splu(laplacian).solve(unit)
-        column = {k: c for c, k in enumerate(wanted)}
-        at = [index.get(node) for node in nodes]
-        for p, k in enumerate(at):
-            for q, m in enumerate(at):
-                if k is not None and m is not None:
-                    inverse[p, q] = solved[k, column[m]]
-    diagonal = np.diag(inverse)
-    return diagonal[:, None] + diagonal[None, :] - 2 * inverse
+    if not index:
+        return None
+    # Entries of the Laplacian, summed where they repeat.
+    rows: list[int] = []
+    columns: list[int] = []
+    values: list[float] = []
+    for a, b, ohms in resistors:
+        if a not in reached:
+            continue
+        i, j = index.get(a), index.get(b)
+        for k in (i, j):
+            if k is not None:
+                rows.append(k)
+                columns.append(k)
+                values.append(1 / ohms)
+        if i is not None and j is not None:
+            rows += [i, j]
+            columns += [j, i]
+            values += [-1 / ohms, -1 / ohms]
+    size = len(index)
+    laplacian = sparse.csc_matrix((values, (rows, columns)), shape=(size, size))
+    return index, sparse_linalg.splu(laplacian)
 
 
-def _terminals(
+def _potentials(
+    net: str,
+    resistors: list[tuple[str, str, float]],
+    reference: str,
+    currents: Mapping[str, float],
+) -> dict[str, float]:
+    """The potential of each node of `currents` in the resistor network of
+    `net`, in volts, with `currents` flowing into the net at its nodes, in
+    amperes, and out of it at `reference`, which is at 0 V. Raises
+    MirrorError if the nodes aren't all connected to `reference`."""
+    nodes = [reference, *currents]
+    grounded = _grounded(net, resistors, nodes)
+    if grounded is None:
+        return dict.fromkeys(currents, 0.0)
+    index, factor = grounded
+    injected = np.zeros(len(index))
+    for node, amperes in currents.items():
+        if node in index:
+            injected[index[node]] += amperes
+    potentials = factor.solve(injected)
+    return {
+        node: float(potentials[index[node]]) if node in index else 0.0
+        for node in currents
+    }
+
+
+def _extracted_terminals(
     spice: str, package: circuit_pb2.Package, cells: Mapping[str, str]
-) -> dict[str, list[tuple[tuple[str, str], str]]]:
-    """The terminals on each net: the schematic device's name and terminal,
-    and the node of the netlist. Devices in parallel, which can't be told
-    apart, are one, named `M1a+M1b`. `cells` are as for `names.check`."""
+) -> list[tuple[str, list[tuple[str, str, str]]]]:
+    """Each device of the extracted netlist that is a schematic device: the
+    schematic device's name, and each of its terminals' label, node and
+    net, but a MOSFET's bulk, through which no current flows. Devices in
+    parallel, which can't be told apart, are one, named `M1a+M1b`. `cells`
+    are as for `names.check`."""
     mosfets = names.mosfet_cells(package)
-    terminals: dict[str, list[tuple[tuple[str, str], str]]] = defaultdict(list)
+    found: list[tuple[str, list[tuple[str, str, str]]]] = []
     for extracted, devices in names.matched(spice, package, cells):
         device = devices[0]
         name = "+".join(sorted(d.name for d in devices))
         if device.cell in mosfets and len(device.nets) == 4:
-            # Not the bulk: no current flows through it.
             labels, ends = ["d", "g", "s", ""], (0, 2)
         else:
             labels, ends = ["a", "b", "body"][: len(device.nets)], (0, 1)
@@ -263,15 +340,55 @@ def _terminals(
         first, second = ends
         if extracted.nets[first] != device.nets[first]:
             labels[first], labels[second] = labels[second], labels[first]
-        for label, node, net in zip(labels, extracted.nodes, extracted.nets):
-            if label:
-                terminals[net].append(((name, label), node))
+        found.append(
+            (
+                name,
+                [
+                    (label, node, net)
+                    for label, node, net in zip(labels, extracted.nodes, extracted.nets)
+                    if label
+                ],
+            )
+        )
+    return found
+
+
+def _terminals(
+    spice: str, package: circuit_pb2.Package, cells: Mapping[str, str]
+) -> dict[str, list[tuple[tuple[str, str], str]]]:
+    """The terminals on each net: the schematic device's name and terminal,
+    and the node of the netlist (see `_extracted_terminals`)."""
+    terminals: dict[str, list[tuple[tuple[str, str], str]]] = defaultdict(list)
+    for name, on_nets in _extracted_terminals(spice, package, cells):
+        for label, node, net in on_nets:
+            terminals[net].append(((name, label), node))
     return terminals
 
 
 # The terminals that are compared with their mirror images as one: a part's
 # two ends, which may be either way round in its mirror image.
 _ENDS = {"d": "d/s", "s": "d/s", "a": "a/b", "b": "a/b"}
+
+
+def _mirrors(
+    package: circuit_pb2.Package,
+) -> tuple[FlatMirror, Callable[[Collection[str]], FlatMirror | None]]:
+    """The mirror images of the symmetric and the matched pairs, and a
+    function that gives the mirror images through which a parasitic of some
+    nets is compared: those, unless they give one of the nets none, and
+    then the symmetric pairs' symmetry, if there are symmetric pairs; None
+    if there is none."""
+    flat = flat_mirror(package)
+    symmetric = (
+        flat_mirror(package, matched=False)
+        if flat.unmirrored and symmetry.pairs(_top(package))
+        else None
+    )
+
+    def through(nets: Collection[str]) -> FlatMirror | None:
+        return symmetric if any(net in flat.unmirrored for net in nets) else flat
+
+    return flat, through
 
 
 def compare(
@@ -281,20 +398,7 @@ def compare(
     `package`'s top module with those of their mirror images, where they
     have one. `cells` maps the cells Magic extracts devices as to the
     schematic's, as for `names.check`."""
-    flat = flat_mirror(package)
-    symmetric = (
-        flat_mirror(package, matched=False)
-        if flat.unmirrored and symmetry.pairs(_top(package))
-        else None
-    )
-
-    def through(nets: Collection[str]) -> FlatMirror | None:
-        """The mirror images through which a parasitic of `nets` is
-        compared: those of the symmetric and the matched pairs, unless they
-        give one of the nets none, and then the symmetric pairs' symmetry,
-        if there are symmetric pairs; None if there is none."""
-        return symmetric if any(net in flat.unmirrored for net in nets) else flat
-
+    flat, through = _mirrors(package)
     known = names.flat_nets(package)
     mismatches: list[Mismatch] = []
     compared = 0
@@ -412,6 +516,400 @@ def compare(
                 RESISTANCE_TOLERANCE,
             )
     return Comparison(compared, mismatches, sorted(flat.unmirrored))
+
+
+# The parasitic rules of matched groups, by the name that reports and
+# `known_mismatches` give them, with the level from which each applies.
+DROPS = "same drops"
+COUPLING = "same coupling"
+RULES = {
+    DROPS: circuit_pb2.MatchGroup.MODERATE,
+    COUPLING: circuit_pb2.MatchGroup.PRECISE,
+}
+
+# Two members' drops may differ by this fraction of the random spread of
+# their gate voltages' difference.
+DROPS_FRACTION = 0.1
+
+# Below this current per unit finger, in amperes, a group's members are off
+# at the operating point, and their drops aren't compared: they are then
+# differences of potentials that no current sets. The symmetry test fails
+# unless the block lists the drops as known (see check.py).
+_OFF_AMPERES = 1e-9
+
+NO_OPERATING_POINT = "the block's spec names no operating point (Spec.operating_point)"
+
+
+@dataclass(frozen=True)
+class OperatingPoint:
+    """What the drops of matched groups are computed with: each device's
+    current at the block's operating point, and the random spread of two
+    units' gate voltages (see ic/ledare/layout/operating_point.py)."""
+
+    # The current into each terminal of each device, in amperes, by the
+    # device's name in the flat netlist (see `names.inside`) and terminal:
+    # "d", "g", "s" and "b" of a MOSFET, "a", "b" and "body" of a resistor.
+    currents: Mapping[str, Mapping[str, float]]
+    # The standard deviation, in volts, of the difference of the gate
+    # voltages of two units, each a finger of the given MOSFET's cell,
+    # finger width and length, diode-connected and carrying the given
+    # amperes.
+    unit_sigma: Callable[[circuit_pb2.Mosfet, float], float]
+
+
+@dataclass(frozen=True)
+class MemberComparison:
+    """Two members of a matched group compared on a net that they share:
+    each one's value, and the most by which the two may differ."""
+
+    net: str
+    member: str
+    value: float
+    other: str
+    other_value: float
+    limit: float
+    # "V" for the drops, "fF" for the coupling.
+    unit: str
+
+    @property
+    def difference(self) -> float:
+        return abs(self.value - self.other_value)
+
+    @property
+    def short(self) -> bool:
+        """Whether the values differ by more than the limit."""
+        return self.difference > self.limit
+
+    @property
+    def excess(self) -> float:
+        """The difference over the limit."""
+        if self.limit > 0:
+            return self.difference / self.limit
+        return math.inf if self.difference else 0.0
+
+
+@dataclass(frozen=True)
+class RuleComparison:
+    """A parasitic rule of a group's level: the comparisons of its members,
+    or why it wasn't measured."""
+
+    rule: str
+    comparisons: list[MemberComparison] = field(default_factory=list)
+    not_checked: str = ""
+    # How many comparisons of two members it leaves to the pairs, which
+    # compare them as each other's mirror image.
+    covered: int = 0
+    # For the drops: the current per unit finger at which the members were
+    # compared, in amperes, and the standard deviation of the difference of
+    # two units' gate voltages there, in volts.
+    finger_current: float = 0.0
+    unit_sigma: float = 0.0
+
+    @property
+    def shortfalls(self) -> list[MemberComparison]:
+        return [c for c in self.comparisons if c.short]
+
+    @property
+    def worst(self) -> MemberComparison | None:
+        """The comparison furthest over its limit, or nearest it."""
+        if not self.comparisons:
+            return None
+        return max(self.comparisons, key=lambda c: c.excess)
+
+
+@dataclass(frozen=True)
+class GroupComparison:
+    """A matched group of the top module, and the parasitic rules that its
+    level asks for."""
+
+    # Its members joined by "/", e.g. "M1/M2", as `known_mismatches` names
+    # it.
+    group: str
+    # "minimal", "moderate" or "precise".
+    level: str
+    rules: list[RuleComparison]
+    # Why its rules weren't measured, e.g. for a group of resistors.
+    not_checked: str = ""
+
+
+def group_name(members: Iterable[str]) -> str:
+    """A matched group's name: its members joined by "/", in the order of
+    their names' letters and numbers (M9 before M10), whatever the order
+    they come in: `M6/M5` is `M5/M6`."""
+    return "/".join(sorted(members, key=_natural))
+
+
+def _natural(name: str) -> list[tuple[int, str]]:
+    """A key that orders names by their letters and numbers: M9 before
+    M10."""
+    return [
+        (int(part), "") if part.isdigit() else (-1, part)
+        for part in re.split(r"(\d+)", name)
+        if part
+    ]
+
+
+def groups(package: circuit_pb2.Package) -> list[circuit_pb2.MatchGroup]:
+    """The matched groups of `package`'s top module."""
+    return [
+        constraint.match
+        for constraint in _top(package).netlist.constraints
+        if constraint.WhichOneof("kind") == "match"
+    ]
+
+
+def _mosfets(
+    group: circuit_pb2.MatchGroup, devices: Mapping[str, circuit_pb2.Device]
+) -> list[circuit_pb2.Device] | None:
+    """The members of `group`, if they are MOSFETs."""
+    members = [devices.get(member) for member in group.members]
+    found = [m for m in members if m is not None and m.WhichOneof("kind") == "mosfet"]
+    return found if len(found) == len(members) else None
+
+
+def needs_operating_point(package: circuit_pb2.Package) -> bool:
+    """Whether a matched group of `package`'s top module asks for the same
+    drops, which are computed at the block's operating point: a group of
+    MOSFETs at moderate or above."""
+    devices = {d.name: d for d in _top(package).netlist.devices}
+    return any(
+        group.level >= RULES[DROPS] and _mosfets(group, devices) is not None
+        for group in groups(package)
+    )
+
+
+def _shared(members: list[circuit_pb2.Device]) -> list[tuple[str, dict[str, str]]]:
+    """The nets that the members share: every member's gate, and those that
+    are one of every member's source and drain; with each member's terminal
+    on each ("g", "s" or "d")."""
+    shared: list[tuple[str, dict[str, str]]] = []
+    gates = {m.mosfet.g for m in members}
+    if len(gates) == 1:
+        shared.append((gates.pop(), {m.name: "g" for m in members}))
+    ends = set.intersection(*({m.mosfet.d, m.mosfet.s} for m in members))
+    for net in sorted(ends - {net for net, _ in shared}):
+        shared.append(
+            (net, {m.name: "s" if m.mosfet.s == net else "d" for m in members})
+        )
+    return shared
+
+
+def _drain(member: circuit_pb2.Device, label: str, sources: set[str]) -> str:
+    """The net of `member`'s drain, as the same coupling compares it on a
+    net where its terminal is `label`: on a net that is one of its ends
+    (its source's), its other end; on its gate's, its end that isn't on a
+    net that is one of every member's ends (`sources`), or else the
+    schematic's drain."""
+    d, s = member.mosfet.d, member.mosfet.s
+    if label == "s":
+        return d
+    if label == "d":
+        return s
+    return s if d in sources and s not in sources else d
+
+
+def compare_groups(
+    spice: str,
+    package: circuit_pb2.Package,
+    cells: Mapping[str, str] | None = None,
+    operating: OperatingPoint | None = None,
+) -> list[GroupComparison]:
+    """Compares the members of each matched group of `package`'s top
+    module by the parasitic rules that the group's level asks for, in the
+    extracted netlist `spice`, on the nets that they share; the coupling
+    only where the symmetry of the pairs doesn't compare them (see the
+    module's docstring). The drops are computed at `operating`, and aren't
+    without it. `cells` are as for `compare`."""
+    found = groups(package)
+    if not found:
+        return []
+    top = _top(package)
+    devices = {d.name: d for d in top.netlist.devices}
+    instances = {i.name for i in top.netlist.instances}
+    ports = {port.name for port in top.ports}
+    _, through = _mirrors(package)
+    known = names.flat_nets(package)
+    extracted = _extracted_terminals(spice, package, cells or {})
+    copies = Counter(name for name, _ in extracted)
+    terminals: dict[str, list[tuple[str, str, str]]] = defaultdict(list)
+    for name, on_nets in extracted:
+        for label, node, net in on_nets:
+            terminals[net].append((name, label, node))
+    capacitances = _capacitances(spice, known)
+    networks = _networks(spice, known)
+
+    def covered(a: str, b: str, nets: Collection[str]) -> bool:
+        """Whether the pairs' comparison compares the capacitances between
+        `nets` of members `a` and `b`: whether they are each other's
+        mirror image through it."""
+        mirrored = through(nets)
+        return mirrored is not None and mirrored.devices.get(a) == b
+
+    def drops(members: list[circuit_pb2.Device]) -> RuleComparison:
+        if operating is None:
+            return RuleComparison(DROPS, not_checked=NO_OPERATING_POINT)
+        units = {m.name: m.mosfet.fingers * m.mosfet.multiplier for m in members}
+        current = sum(
+            abs(operating.currents.get(m.name, {}).get("d", 0.0)) for m in members
+        ) / sum(units.values())
+        if current < _OFF_AMPERES:
+            return RuleComparison(
+                DROPS,
+                not_checked=(
+                    f"the members carry {current:.3g} A per finger at the operating "
+                    "point, less than 1 nA: they are off"
+                ),
+            )
+        first = members[0].mosfet
+        unit = circuit_pb2.Mosfet(
+            cell=first.cell,
+            device_class=first.device_class,
+            polarity=first.polarity,
+            finger_width_nm=first.finger_width_nm,
+            length_nm=first.length_nm,
+            fingers=1,
+            multiplier=1,
+        )
+        sigma = operating.unit_sigma(unit, current)
+        comparisons: list[MemberComparison] = []
+        for net, labels in _shared(members):
+            on_net = terminals.get(net, [])
+            if not on_net:
+                raise MirrorError(f"{net} has no terminals in the extracted netlist")
+            # The current into the net at each node: what the devices'
+            # terminals there draw from it, each copy of a device (a finger,
+            # or a multiplier) its share.
+            injected: dict[str, float] = defaultdict(float)
+            for name, label, node in on_net:
+                amperes = sum(
+                    operating.currents.get(device, {}).get(label, 0.0)
+                    for device in name.split("+")
+                )
+                injected[node] -= amperes / copies[name]
+            # What the terminals don't exchange flows out of the net at its
+            # pin, which stands in for where a parent connects it. A net
+            # without a pin draws what it is fed, so any node will do.
+            reference = net if net in ports else on_net[0][2]
+            potentials = _potentials(net, networks.get(net, []), reference, injected)
+            means: dict[str, float] = {}
+            for member in members:
+                nodes = [
+                    node
+                    for name, label, node in on_net
+                    if name == member.name and label == labels[member.name]
+                ]
+                if not nodes:
+                    raise MirrorError(
+                        f"{member.name} has no terminal on {net} in the extracted "
+                        "netlist"
+                    )
+                means[member.name] = float(np.mean([potentials[n] for n in nodes]))
+            # Also members that are each other's mirror image: the net is
+            # then its own, and the pairs leave its pin out.
+            for a, b in itertools.combinations([m.name for m in members], 2):
+                spread = math.sqrt((1 / units[a] + 1 / units[b]) / 2)
+                comparisons.append(
+                    MemberComparison(
+                        net,
+                        a,
+                        means[a],
+                        b,
+                        means[b],
+                        DROPS_FRACTION * sigma * spread,
+                        "V",
+                    )
+                )
+        return RuleComparison(
+            DROPS, comparisons, finger_current=current, unit_sigma=sigma
+        )
+
+    def coupling(members: list[circuit_pb2.Device]) -> RuleComparison:
+        shared = _shared(members)
+        nets = {net for net, _ in shared}
+        sources = {net for net, labels in shared if "g" not in labels.values()}
+        absolute, relative = CAPACITANCE_TOLERANCE
+        comparisons: list[MemberComparison] = []
+        covered_by_pairs = 0
+        for net, labels in shared:
+            drains: dict[str, str] = {}
+            for member in members:
+                drain = _drain(member, labels[member.name], sources)
+                # A diode's drain is on the gates' net, which every member
+                # shares: its capacitance is every member's gate's.
+                if drain not in nets:
+                    drains[member.name] = drain
+            values = {
+                name: capacitances.get(frozenset((drain, net)), 0.0)
+                / (devices[name].mosfet.fingers * devices[name].mosfet.multiplier)
+                for name, drain in drains.items()
+            }
+            for a, b in itertools.combinations(values, 2):
+                if covered(a, b, [net, drains[a], drains[b]]):
+                    covered_by_pairs += 1
+                    continue
+                comparisons.append(
+                    MemberComparison(
+                        net,
+                        a,
+                        values[a],
+                        b,
+                        values[b],
+                        absolute + relative * max(values[a], values[b]),
+                        "fF",
+                    )
+                )
+        return RuleComparison(COUPLING, comparisons, covered=covered_by_pairs)
+
+    measure = {DROPS: drops, COUPLING: coupling}
+    results: list[GroupComparison] = []
+    for group in found:
+        label = group_name(group.members)
+        level = circuit_pb2.MatchGroup.Level.Name(group.level).lower()
+        members = _mosfets(group, devices)
+        if members is None:
+            first = group.members[0]
+            kind = (
+                "instance" if first in instances else devices[first].WhichOneof("kind")
+            )
+            what = {
+                "instance": "instances",
+                "pdk_resistor": "resistors",
+                "pdk_capacitor": "capacitors",
+            }.get(kind or "", "parts")
+            results.append(
+                GroupComparison(
+                    label, level, [], f"groups of {what} aren't compared yet"
+                )
+            )
+            continue
+        parallel = sorted(
+            name
+            for name in copies
+            if "+" in name and set(name.split("+")) & set(group.members)
+        )
+        if parallel:
+            results.append(
+                GroupComparison(
+                    label,
+                    level,
+                    [],
+                    f"{parallel[0].replace('+', ' and ')} are in parallel, on the "
+                    "same nets, which the extracted netlist can't tell apart",
+                )
+            )
+            continue
+        results.append(
+            GroupComparison(
+                label,
+                level,
+                [
+                    measure[rule](members)
+                    for rule, lowest in RULES.items()
+                    if group.level >= lowest
+                ],
+            )
+        )
+    return results
 
 
 def _end(terminal: tuple[str, str]) -> tuple[str, str]:

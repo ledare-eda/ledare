@@ -1,8 +1,8 @@
-"""Tests that `known_mismatches`' reasons reach the matching test whole:
-its arguments are those that `known_mismatches_args` in ledare.bzl makes
-for the mismatched block's entries in BUILD.bazel, which Bazel expands and
-splits as it does the matching test's, and must parse to the entries as
-written there."""
+"""Tests that `known_mismatches`' reasons reach the matching and symmetry
+tests whole: its arguments are those that `known_mismatches_args` in
+ledare.bzl makes for the mismatched block's entries in BUILD.bazel, which
+Bazel expands and splits as it does those tests', and must parse to the
+entries as written there."""
 
 from __future__ import annotations
 
@@ -21,6 +21,10 @@ EXPECTED = {
         "interdigitation": (
             "the same as common centroid, with $ and | and ' in its reason"
         ),
+        "same coupling": (
+            "side by side, the halves' drains couple unalike to the source they share"
+        ),
+        "same drops": "unchecked: a test block, whose spec names no operating point",
     }
 }
 

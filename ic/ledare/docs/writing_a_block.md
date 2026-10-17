@@ -132,8 +132,11 @@ def inverter(p: InverterParams, pdk: Pdk) -> dict[str, Part]:
   low offset, set them in their parameters, with `matching=` a function
   from the parameters to the groups. See `ic/blocks/cdac/cdac.py`. The
   layout's matching test checks each group of transistors against the
-  rules of its level (see [Checks](layout.md#checks)); groups of resistors
-  and capacitors aren't checked yet.
+  rules of its level that the drawn geometry shows (see
+  [Checks](layout.md#checks)), and after layout, the symmetry test
+  compares the members of groups of MOSFETs by those that extraction
+  shows, the drops in their wiring and the coupling to their drains (see
+  [BUILD](#build)); groups of resistors and capacitors aren't checked yet.
 * A port whose parent joins it at the cell's top or bottom edge says so:
   `out("y", edge="top")`, `inp("a", edge="bottom")`. That is intent, like
   the pairs: the layout's pins must reach that edge (`finish` checks), and
@@ -201,6 +204,28 @@ class InverterSpec(Spec):
   between PDKs go in a dict keyed by `self.pdk.name`.
 * For statistics over Monte Carlo samples, measure them with
   `evaluate(measure, condition.monte_carlo(n))`.
+* A block with matched groups of MOSFETs at moderate or above names a
+  typical DC operating point, a testbench of one of its benches at the
+  inputs its tests use, by overriding `operating_point`. A bench that
+  builds its testbench inside the method that simulates it, as the
+  current mirror's `CurrentMirrorBench.output_current` does, gets a method
+  that builds it, which both call:
+
+  ```python
+  def operating_point(self, condition: Condition) -> Block:
+      # 10 uA in and the output at half the supply, as test_mismatch
+      # simulates the mirror.
+      bench = CurrentMirrorBench(self.dut, condition)
+      return bench.testbench(10e-6, condition.vdd / 2)
+  ```
+
+  The symmetry test simulates it at the nominal condition, with the
+  schematic under test, for each device's current, and compares the drops
+  in the groups' wiring at those currents. A block that has no DC
+  operating point, such as a clocked comparator, leaves it out, and lists
+  the drops of each such group in `known_mismatches` with why (see
+  [BUILD](#build)); otherwise its symmetry test fails, as it does when the
+  operating point leaves a group's members off.
 
 ### What the block costs
 
@@ -366,19 +391,32 @@ DRC and LVS tests
 from the layout with its wiring's capacitance and resistance
 (`:inverter_sky130A_extraction`), the spec test with that
 netlist as the block under test (`:inverter_sky130A_postlayout`), which
-fails without simulating if the layout doesn't pass LVS, a test that the
-mirror images of nets have the same parasitics (`:inverter_sky130A_symmetry`;
-it passes trivially without symmetric or matched pairs, and lists each
-capacitance or resistance that differs from its mirror image's, and the nets
-that the matched pairs give no mirror image; `known_asymmetries` records why
-a layout is known to fail it, and tags it manual), a test that the layout
-does what the levels of the schematic's matched groups ask of it
+fails without simulating if the layout doesn't pass LVS, a symmetry test
+(`:inverter_sky130A_symmetry`, below), a test that the layout does what
+the levels of the schematic's matched groups ask of it
 (`:inverter_sky130A_matching`; it passes trivially without groups; see
 [Checks](layout.md#checks)), and an image of the layout
 (`:inverter_sky130A_render`, tagged manual; see
-[Looking at a layout](#looking-at-a-layout)). Once for all PDKs,
-`:inverter_layout_golden` checks that what the layout generator draws from
-the parameters has the hashes in `inverter_layout_golden.textproto`; for a
+[Looking at a layout](#looking-at-a-layout)).
+
+The symmetry test checks that the mirror images of nets have the same
+parasitics: it lists each capacitance or resistance that differs from
+its mirror image's, and the nets that the matched pairs give no mirror
+image. `known_asymmetries` records why a layout is known to fail it, and
+tags it manual. The test also compares the members of each matched group
+of MOSFETs by the parasitic rules of the group's level: the drops in
+their wiring at the operating point that the spec names (see
+[Spec](#spec)), from moderate up, and their drains' coupling to the nets
+that they share, at precise. It passes if the groups fall short of, or
+leave unchecked, exactly the parasitic rules that `known_mismatches`
+lists (below), by PDK, group and rule, each with why:
+`known_mismatches = {"sky130A": {"M0/M1/M2": {"same coupling": "why"}}}`.
+Without symmetric or matched pairs, or matched groups, it passes
+trivially.
+
+Once for all PDKs, `:inverter_layout_golden` checks that what the layout
+generator draws from the parameters has the hashes in
+`inverter_layout_golden.textproto`; for a
 block whose parameters have `ledare.MosfetSize` fields, such as the OTA, it
 checks variants of those sizes too (the inverter's sizes are
 `ledare.Length`s, so it has none). It also recognises the transistors'
@@ -415,12 +453,17 @@ and rule, with why:
 
 A group is named by its members joined by `/`, in any order, and a group
 of a block placed in this one by its instance's path, `X1:M1/M2`; the rules
-are those of `RULES` in `ic/ledare/layout/matching.py`, and every rule
-needs a reason. The matching test then passes if the rules that fall
-short are exactly those listed, and names any other one that does, and
-any listed one that doesn't. Unlike `known_asymmetries`, it isn't tagged
-manual: the group's other rules, and the other groups, stay checked, so
-that a change that draws the pair otherwise is still caught.
+are those of `RULES` in `ic/ledare/layout/matching.py`, which the matching
+test reads, and the parasitic rules, `same drops` and `same coupling`
+(`RULES` in `ic/ledare/layout/mirror.py`), which the symmetry test reads,
+of the block's own groups; every rule needs a reason. Each test then
+passes if the rules that it reads that fall short (or, for the symmetry
+test, that the block leaves unchecked, such as the drops without an
+operating point) are exactly those listed, and names any other one that
+does, and any listed one that doesn't. Unlike `known_asymmetries`, they
+aren't tagged manual: the group's other rules, and the other groups,
+stay checked, so that a change that draws the pair otherwise is still
+caught.
 
 A placed block's group falls short in this block's test of what its cell
 falls short of by itself, unless the cell is the one that the placed

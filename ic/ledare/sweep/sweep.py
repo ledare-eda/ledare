@@ -34,7 +34,14 @@ from google.protobuf.message import Message
 from python.runfiles import runfiles
 
 from ic.ledare import parameters
-from ic.ledare.layout import check, extracted, matching, verification_pb2
+from ic.ledare.layout import (
+    check,
+    extracted,
+    matching,
+    mirror,
+    operating_point,
+    verification_pb2,
+)
 from ic.ledare.layout import gds as gds_lib
 from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import pdk as pdk_lib
@@ -203,8 +210,15 @@ def _check_variant(
     report.extracted.pdk = pdk.name
     report.extracted.module = dut.name
     report.extracted.netlist = spec_report_pb2.SpecReport.EXTRACTED
+    operating = (
+        operating_point.measure(spec_class(schematic, pdk, params))
+        if mirror.needs_operating_point(schematic.package)
+        else None
+    )
     report.symmetry.CopyFrom(
-        check.symmetry_report(pdk, post_layout.netlist.read_text(), schematic.package)
+        check.symmetry_report(
+            pdk, post_layout.netlist.read_text(), schematic.package, operating
+        )
     )
 
 
@@ -377,11 +391,29 @@ def _cell(report: spec_report_pb2.SpecReport, test: str, label: str) -> str:
 
 
 def _symmetry(report: verification_pb2.SymmetryReport) -> str:
-    """Whether the mirror images of nets have the same parasitics: "ok", or
-    how many parasitics differ; "-" without symmetric or matched pairs."""
-    if not report.symmetric:
+    """Whether the mirror images of nets have the same parasitics, and the
+    matched groups' members what their levels ask for: "ok", or how many
+    parasitics differ ("2 off"), how many rules the groups fall short of,
+    counted over all groups ("1 short", the block's known shortfalls too),
+    and how many rules the block leaves unchecked ("1 unchecked", the drops
+    without an operating point); "-" if nothing was compared: no symmetric
+    or matched pairs, and no rule of a group compared two members (groups
+    of resistors and capacitors aren't compared yet)."""
+    measured = [rule for group in report.groups for rule in check.measured_rules(group)]
+    unchecked = sum(
+        1
+        for group in report.groups
+        if not group.not_checked
+        for rule in group.rules
+        if rule.not_checked
+    )
+    if not report.symmetric and not unchecked and not any(r.compared for r in measured):
         return "-"
-    return f"{len(report.mismatches)} off" if report.mismatches else "ok"
+    short = sum(1 for rule in measured if rule.shortfalls)
+    parts = [f"{len(report.mismatches)} off"] if report.mismatches else []
+    parts += [f"{short} short"] if short else []
+    parts += [f"{unchecked} unchecked"] if unchecked else []
+    return ", ".join(parts) or "ok"
 
 
 def _matching(report: verification_pb2.MatchingReport) -> str:

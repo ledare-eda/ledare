@@ -559,6 +559,47 @@ that a block's use gives, and a search would read them as requirements
 that nothing requires; `ota_fast`'s unity-gain frequency is such a limit,
 and its spec says so).
 
+**A spec names its block's operating point.** `Spec.operating_point`
+returns a testbench that places the block under test once, at a typical
+DC operating point, as one of the spec's benches does at the inputs that
+its tests use (a current mirror's 10 µA in, as its mismatch test runs);
+or None, the default, for a block that has none to name, such as a
+clocked comparator. The symmetry test, and a sweep, simulate it at the
+nominal condition with the block's schematic under test, for each
+device's current, at which they compare the drops in the wiring of the
+block's matched groups (see "The symmetry test compares the members of
+matched groups" below). The spec knows which inputs are typical, and its
+benches build the testbench already. ngspice gives the voltages of the
+block's nets, as probes, but currents only of the testbench's voltage
+sources, and both PDKs write their MOSFETs as subcircuits, whose inner
+devices they name each their own way. So each device's current is that of
+a copy of it in a testbench of its own, each terminal held by a voltage
+source at the voltage that the operating point gives its net: a device
+draws the same current at the same voltages, and the sources' currents
+are its terminals'. Of the current mirror, the diode's drain current is
+the 10 µA fed in, to the nanoampere. A block whose groups ask for the
+drops and whose spec names no operating point fails its symmetry test,
+unless `known_mismatches` lists the drops for each such group with why
+(a clocked comparator's latch, which has no DC operating point; see "The
+symmetry test reads the parasitic rules of `known_mismatches`"), and so
+does one whose operating point leaves a group's members off (below 1 nA
+a finger, where no current sets their drops): the drops are then never
+computed, and a change to the members' wiring would go unnoticed.
+*Rejected:* reading a device's current inside its subcircuit
+(`@m.xdut.xm1.msky130_fd_pr__nfet_01v8[id]`), which depends on each PDK's
+subcircuits and on how ngspice applies a multiplier there; ammeters in
+series with the block's devices (ideal elements in a manufacturable
+module, and the simulator saves only the testbench's sources' currents);
+a bench and inputs named beside the spec in `ledare_block` (they are the
+spec's, whose benches build them); the operating point at every
+condition of the spec (the drops are held against the random spread at
+one, the nominal); passing a block whose spec names none, with its
+groups' drops reported as not checked (a spec that forgot to override
+`operating_point` would pass, with nothing but a line in the test's
+output to show it); failing it with no way out (a clocked comparator has
+no DC operating point to name, and its groups' pairs compare their
+wiring but for the pins of nets on the axis).
+
 ## PDKs and tools
 
 **Devices by role.** Blocks ask the PDK for a device class (`core`,
@@ -3151,8 +3192,11 @@ the network doesn't connect are an error. With matched pairs, the map is
 partial (see above), and a net without a mirror image is left out, its
 capacitances and its resistances, unless the module has symmetric pairs too,
 whose symmetry compares it. Only a block whose own module has symmetric or
-matched pairs is compared: a parent without pairs needn't use a symmetric
-block symmetrically, and the block's own test checks it. Magic's extraction
+matched pairs is compared through a mirror map: a parent without pairs
+needn't use a symmetric block symmetrically, and the block's own test
+checks it. (The members of the block's own matched groups are compared
+too, also without pairs; see "The symmetry test compares the members of
+matched groups".) Magic's extraction
 of a symmetric layout is not exactly symmetric: the first StrongARM layout's
 capacitances differed by up to 0.035 fF, 0.6 % (GF180MCU) and 0.012 fF,
 1.1 % (SKY130), and its resistances by up to 2 % (0.65 ohms on the tail,
@@ -3162,9 +3206,10 @@ shared tie ring made the StrongARM's outputs differ, and resistances by 1 ohm
 plus 2 %. A test extracts a matched pair and finds no difference, and one
 with a 5 µm wire on one drain and finds it. The test runs for every block
 with a layout, also one that is known to fail post-layout, and passes
-trivially without symmetric or matched pairs. Sweeps report it too, in
-column `sym`. The StrongARM drawn with rows failed it at first: its latch's
-outputs crossed once, on two tracks at different distances from the vdd
+trivially without symmetric or matched pairs, or matched groups, which it
+compares too. Sweeps report it too, in column `sym`. The StrongARM drawn
+with rows failed it at first: its latch's outputs crossed once, on two
+tracks at different distances from the vdd
 rail, which gave them up to 16 % different capacitances to vdd and to vss
 (all else matched within 0.011 fF and 0.17 %). With the outputs crossing on
 four tracks (see "Nets that cross the axis"), it passes, as do the
@@ -3420,6 +3465,155 @@ test needs to know as drawn by their own tests come in a file only
 because an aspect gathers them, which a macro can't); the entries as JSON
 in one argument (Ledare has no JSON formats, and the argument would still
 need quoting).
+
+**The symmetry test compares the members of matched groups, by their
+wiring at the block's operating point.** For each matched group of
+MOSFETs in the block's own module, the symmetry test compares its members
+by the parasitic rules of the group's level (matching_proposal.md, "From
+the extracted parasitics"), also in a block without pairs, where it used
+to compare nothing (the current mirror). It compares two members on each
+net that they share, every member's gate or one of every member's source
+and drain. From moderate up, the same drops: each member's mean, over
+its fingers in the extracted netlist, of the potential of its terminal
+on the net, with every device's current at the block's operating point
+(above) flowing into the net at its terminals and out at the net's pin,
+which stands in for where a parent connects it (a net without a pin has
+currents that add up to zero, so any node will do). Two members of n_a
+and n_b unit fingers may differ
+by sigma * sqrt((1 / n_a + 1 / n_b) / 2) / 10, a tenth of the random
+spread of their gate voltages' difference, where sigma is that of two
+unit fingers, each diode-connected and fed the members' current per
+finger, over 100 Monte Carlo samples of mismatch at the nominal
+condition: an offset a tenth of the random one widens the offset's spread
+by half a percent. The drops compare members that are each other's
+mirror image too. The net that they share is then its own image, whose
+pin the pairs leave out, as it is on one side where a parent connects
+it; so the pairs compare the resistances between the members' terminals
+and other devices' on it, but never the members' drops to the pin, where
+the current that a mirror load's sources draw from the supply comes in.
+With 300 ohms to one of an OTA load's sources and 3 to the other, the
+pairs find nothing, and the drops find the sources 3 mV apart at 10 µA.
+At precise, the same coupling too: each member's drain's capacitance to
+the net per unit finger, within the capacitances' 0.01 fF plus 1 %; a
+member whose drain is on a net that the members share is left out, as a
+diode's is, on the gates' net, whose capacitance is every member's
+gate's; and two members that are each other's mirror image are left to
+the pairs, which compare the capacitances between their drains' nets and
+the net within the same tolerance, unless the matched pairs give one of
+those nets no image (`x` and `out` of an OTA). Groups of resistors,
+capacitors and instances are reported as not compared, as is a group
+whose members are in parallel, which the extracted netlist can't tell
+apart. The drops aren't computed without an operating point, or with the
+members off at it, below 1 nA a finger, where no current sets them: the
+test then fails unless `known_mismatches` lists them (see "A spec names
+its block's operating point"). The report lists every group, with each
+rule's number of comparisons, the worst of them and those over their
+limits, and sweeps count, in their `sym` column, the rules that groups
+fall short of (`1 short`) and those that a block leaves unchecked
+(`1 unchecked`), and show `-` where nothing was compared. With the groups
+that the blocks' authors would declare (step 4 of the proposal is
+theirs), it gives the proposal's measurements on both PDKs: the current
+mirror's members' sources 4.3 and 58 µV apart at 5 µA a finger
+(GF180MCU, SKY130), within 317 and 293 µV, two units being 5.18 and
+4.78 mV apart at one sigma; the mirror bank's reference's sources 10.4
+and 21.4 µV above `outc`'s, within 74.6 and 76.3 µV, and `outd`'s gates
+6.0 and 2.3 µV above the reference's; and its outputs' drains 0.282,
+0.281, 0.317 and 0.391 fF per finger to `ibias` on GF180MCU, 0.596,
+0.595, 0.619 and 0.598 fF on SKY130, which fall short of the same
+coupling, as their capacitances to `vss` per finger do (0.76 to 0.28 fF
+on GF180MCU, as `outd`'s 16 fingers have little more wiring than
+`outa`'s 4). The groups of mirror images that the proposal assumes are
+far within the drops' limits: the OTA's load's sources 0.06 and 1.6 µV
+apart on `vdd`, within
+170 and 215 µV, and its input pair's 0.13 and 0.53 µV on the tail; the
+low-offset OTA's, the preamplifier's, the folded cascode's and the mirror
+bank's unit outputs' at most 0.14 µV. The same coupling finds two of
+them short where the matched pairs give a drain's net no image: the
+low-offset OTA's input pair, its drains 0.133 and 0.211 fF per finger to
+the tail on GF180MCU (`x`, `out`), 0.123 and 0.594 fF on SKY130, and the
+folded cascode's load M9, M10, its drains 0.520 and 0.252 fF per finger
+to its gates' net `x`. With groups, the test takes seconds on GF180MCU
+and up to about 80 s on SKY130 (2 to 13 s, and 29 to 78 s, for the two
+mirrors on a shared machine), most of it the Monte Carlo, one for each
+unit and current per finger, so it is medium.
+*Rejected:* a limit in ohms, as the pairs' 1 ohm plus 2 % (a pair's mirror
+images can be wired alike, so that a difference beyond the extraction's
+asymmetry is a layout to fix, but a ratioed group's members can't be:
+the current mirror's 11.1 ohms on SKY130 would fail at 55 µV, a fiftieth
+of its members' random offset, and a group at 1 mA a finger would pass at
+1 mV); leaving the drops of members that are each other's mirror image
+to the pairs (they never compare those members' drops to the pin, so an
+OTA load's sources could be any distance from the supply's pin; what
+they do compare, the resistances to the other terminals, is part of the
+drops, so a difference there may be reported by both, each under its own
+limit); another reference than the pin for such members, such as a point
+on the axis (the extracted netlist has no coordinates, the pin is what a
+parent connects, and today's pins put the members within 1.6 µV of each
+other); comparing a placed block's groups again in its parent's test,
+with the parent's wiring (the block's own test compares them, with its
+pins standing in for the parent's connections, and no block places one
+with groups of MOSFETs yet); comparing a member's terminals on a net
+whichever they are (a cross-coupled latch's drain against its partner's
+gate says nothing about how they match); leaving a diode out of its
+gates' net only (on the sources' net, its drain's capacitance is that of
+every member's gate: 18.5 fF per finger in the mirror bank on GF180MCU,
+against its outputs' 0.28 to 0.76 fF); a mismatch coefficient per
+device cell in the PDK's descriptor instead of the Monte Carlo (the
+spread of a gate voltage
+depends on the bias as well as on the device); the extracted netlist's
+operating point (no easier to read, and the random spread that the drops
+are held against is the schematic's); a test of their own for the
+groups' parasitics (the symmetry test has the extracted netlist, the
+networks and their factorization).
+
+**The symmetry test reads the parasitic rules of `known_mismatches`, and
+the matching test the others.** `known_mismatches` lists the parasitic
+rules as it lists the geometric ones (see "Shortfalls are listed by PDK,
+group and rule" above), and with them what the block leaves unchecked
+(the drops, without an operating point): `{"sky130A": {"M1/M2":
+{"same coupling": "why"}}}`; a group is named by its members in any order
+(`M6/M5` is `M5/M6`, M9 before M10). `ledare_block` gives its entries
+for the parasitic rules, "same drops" and "same coupling" (named as the
+matching test names its rules, in lower case: "same metal"), to the
+symmetry test, and every other entry to the matching test, each as
+`--known=<group>|<rule>|<why>` (`known_mismatches_args`); so a misspelt
+rule reaches the matching test, which names it as no rule of either
+test's. The symmetry test passes if the groups fall short of, or leave
+unchecked, exactly those: it fails, naming them, on a rule that falls
+short or isn't checked and isn't listed, and on a listed one that the
+group meets, that its level doesn't ask for, or of a group that isn't
+compared (of resistors), that the block doesn't have, or of a placed
+block's group (`X1:M1/M2`), which its own block's test compares. Its
+output gives each listed rule's reason. A shortfall of matching is often
+a trade-off that lasts, so the test keeps running, and the block's other
+groups and rules stay checked. No block of `ic/blocks` lists a parasitic
+rule yet: the capacitor array's and the divider's groups are of
+capacitors and resistors, which aren't compared, and the mirrors declare
+their groups in step 4, when the mirror bank's bank is to list the same
+coupling on both PDKs. `ic/ledare/known_failure_test`'s `mismatched`
+block, a precise pair whose halves, side by side, couple their drains
+unalike to the source that they share, lists the same coupling with its
+four geometric shortfalls, and the same drops, which it leaves
+unchecked, as its spec names no operating point; so `bazel test //...`
+checks that each test gets its own entries from one dict. A temporary
+group on the current mirror, listed as falling short of the same drops
+with a reason holding `'` and `$`, failed its GF180MCU test as it
+should, naming the rule that it meets, with the reason intact;
+`check_test` runs the test so, with a spec that names an operating point
+and one that names none.
+*Rejected:* `known_asymmetries`' form, by PDK only, with the test tagged
+manual (a block that accepts a shortfall would leave its other groups
+unchecked for as long as it keeps it); by group only (a listed group's
+other rules would go unchecked); every entry passed to both tests, each
+ignoring the other's rules (neither could then tell a misspelt rule from
+the other test's); a dict of its own for the parasitic rules (a block
+would list one group's shortfalls in two places, under two forms, though
+both tests hold the group to the same level); the proposal's names, "the
+same drops" and "the same coupling" (one dict would name rules in two
+forms, and the matching test's departures from the proposal had already
+named these two `same drops` and `same coupling`); rejecting a listed
+rule that isn't checked (a clocked comparator could then neither name an
+operating point nor pass).
 
 ## Deferred
 

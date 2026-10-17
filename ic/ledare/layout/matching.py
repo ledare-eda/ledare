@@ -1078,7 +1078,12 @@ def _known(
         measured = {r.rule: r for r in entry.rules}
         for rule, why in sorted(rules.items()):
             if rule not in RULES:
-                out.unknown.append(f"{name}: no rule {rule!r} (see matching.RULES)")
+                # The symmetry test's rules don't reach this test (see
+                # ledare.bzl), so a rule of neither test's is misspelt.
+                out.unknown.append(
+                    f"{name}: no rule {rule!r} (see matching.RULES, and "
+                    "mirror.RULES for the symmetry test's)"
+                )
             elif rule not in measured:
                 out.unknown.append(
                     f"{name}: {rule} isn't measured, as a rule of {RULES[rule]} "

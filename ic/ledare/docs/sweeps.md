@@ -43,8 +43,18 @@ Each cell is the expectation's worst value over all the spec's conditions,
 before and after layout (schematic / post-layout). `!2` means it fails at two
 conditions. DRC is the number of violations; LVS must say `ok` for a
 post-layout result to appear. `sym` says whether the mirror images of nets
-have the same parasitics (`ok`, or how many differ; `-` if the schematic has
-no symmetric or matched pairs); `report.textproto` lists what differs.
+have the same parasitics and the members of matched groups what their
+levels' parasitic rules ask for (`ok`, or how many parasitics differ,
+`2 off`, how many rules the groups fall short of, `1 short`, and how many
+the block leaves unchecked, `1 unchecked`, such as the drops when its
+spec names no operating point; `-` if nothing was compared or left
+unchecked: the schematic has no symmetric or matched pairs, and its
+groups' rules compared no members, as for groups of capacitors or
+resistors, which aren't compared yet). A sweep doesn't read the block's
+`known_mismatches`, so `short` counts the shortfalls that the block lists
+too, which its symmetry test accepts. `report.textproto` lists what
+differs, and for each group's rule the worst comparison and those over
+their limits, with their values and limits.
 `match` says whether the layout does what the levels of the schematic's
 matched groups ask of it (see [Checks](layout.md#checks)): `ok`, or how
 many rules the groups fall short of, counted over all groups, with those
@@ -129,7 +139,11 @@ bazel run //<package>:<block>_sweep -- <sweep file> [--out DIR] [--jobs N] [--wo
   eight at a time, before the extraction kept every net's capacitance
   (which made simulating them about twice as slow). Leaving out slow tests
   (e.g. `tests: "test_decisions"`, without the offset test) makes a first,
-  broad sweep faster.
+  broad sweep faster. A block with matched groups of MOSFETs also
+  simulates, for `sym`, the operating point that its spec names and a
+  Monte Carlo of two units for each unit and current per finger of its
+  groups: seconds on GF180MCU, and up to about 80 s for the mirrors on
+  SKY130.
 
 ## Results
 
