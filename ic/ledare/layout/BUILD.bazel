@@ -181,6 +181,7 @@ py_library(
     name = "block_golden",
     srcs = ["block_golden.py"],
     deps = [
+        ":fingers",
         ":golden",
         ":layout",
         "//ic/ledare:parameters",
@@ -237,6 +238,7 @@ py_test(
         ":layout",
         "//ic/ledare:parameters_py_pb2",
         "//ic/ledare:units_py_pb2",
+        "//ic/ledare/circuit:circuit_py_pb2",
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:sky130A_descriptor",
         "//tools/python:protobuf",
@@ -447,6 +449,67 @@ proto_library(
 py_proto_library(
     name = "verification_py_pb2",
     deps = [":verification_proto"],
+)
+
+# The MOSFET fingers of a cell, recognised from its shapes, for the checks
+# of matching.
+py_library(
+    name = "fingers",
+    srcs = ["fingers.py"],
+    deps = [
+        ":cells",
+        "//ic/ledare/circuit:circuit_py_pb2",
+    ],
+)
+
+# The cases of rows_check_test.py as a library, for fingers_test to
+# recognise the fingers of their layouts without running the tools. Each
+# rows_check_test target compiles the file already, so this one doesn't.
+py_library(
+    name = "rows_check_cases",
+    testonly = True,
+    srcs = ["rows_check_test.py"],
+    precompile = "disabled",
+    deps = [
+        ":cells",
+        ":check",
+        ":eda",
+        ":gds",
+        ":layout",
+        ":verification_py_pb2",
+        "//ic/ledare:parameters_py_pb2",
+        "//ic/ledare:units",
+        "//ic/ledare:units_py_pb2",
+        "//ic/ledare/circuit",
+        "//ic/ledare/layout/rows",
+        "//ic/ledare/pdk",
+        "//ic/ledare/schematic",
+        "//ic/ledare/schematic:parts",
+        "//ic/ledare/sim:netlister",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+# Recognises the fingers of the rows engine's pictures and of
+# rows_check_test's layouts, and of transistors drawn with shapes.
+py_test(
+    name = "fingers_test",
+    size = "small",
+    srcs = ["fingers_test.py"],
+    deps = [
+        ":cells",
+        ":fingers",
+        ":layout",
+        ":rows_check_cases",
+        "//ic/ledare:parameters_py_pb2",
+        "//ic/ledare/circuit:circuit_py_pb2",
+        "//ic/ledare/layout/rows",
+        "//ic/ledare/layout/rows:testing",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:gf180mcuD_descriptor",
+        "//ic/ledare/pdk:sky130A_descriptor",
+        "//ic/ledare/schematic",
+    ],
 )
 
 py_test(

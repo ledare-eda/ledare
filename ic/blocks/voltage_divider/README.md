@@ -4,7 +4,9 @@ A resistive divider from chains of identical poly unit resistors, so that the
 ratio does not depend on the sheet resistance. An example of a generator
 written as code: the chains follow from the parameters.
 
-* `voltage_divider.py`: the generator.
+* `voltage_divider.py`: the generator. The unit resistors are a matched
+  group at the moderate level, as resistors that set a ratio are (see
+  "Symmetry and matching" in `ic/ledare/docs/concepts.md`).
 * `voltage_divider_bench.py`: measures the ratio and the total resistance.
 * `voltage_divider_layout.py`: the layout: the matched unit resistors in one
   row, in the order of the chain, every other one turned over so that each

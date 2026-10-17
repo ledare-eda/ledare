@@ -15,6 +15,7 @@ from ic.ledare.schematic import parts
 from ic.ledare.schematic.parts import Part
 from ic.ledare.schematic.schematic import (
     Block,
+    Matching,
     Netlist,
     PortSpec,
     SchematicError,
@@ -770,9 +771,119 @@ class MatchedTest(unittest.TestCase):
         for members in (("M1", "M2"), ("M0", "M1", "M2")):
             with self.subTest(members=members):
                 netlist = _diff_pair(self.pdk)
-                netlist.match(*members)
+                netlist.match(*members, level="precise")
                 images = self._partial(netlist.build("pair", _PAIR_PORTS))
                 self.assertEqual(images["i1"], "i1")
+
+
+# A current mirror with two outputs: MA its diode, MB and MC its outputs.
+_MIRRORS = """
+      [vdd]                 [vdd]                 [vdd]
+       |                     |                     |
+       s                     s                     s
+[a]---gMAb---[vdd]   [a]---gMBb---[vdd]   [a]---gMCb---[vdd]
+       d                     d                     d
+       |                     |                     |
+      [a]                   [y]                   [z]
+"""
+
+_MIRRORS_PORTS = [inp("a"), out("y"), out("z"), supply("vdd")]
+
+
+def _groups(block: Block) -> dict[tuple[str, ...], str]:
+    """The block's matched groups, by members, with their levels' names."""
+    return {
+        tuple(c.match.members): circuit_pb2.MatchGroup.Level.Name(c.match.level)
+        for c in block.module.netlist.constraints
+        if c.WhichOneof("kind") == "match"
+    }
+
+
+class MatchingTest(unittest.TestCase):
+    """Matched groups: parts that must match, at a level."""
+
+    def setUp(self) -> None:
+        self.pdk = pdk_lib.load("gf180mcuD")
+
+    def test_drawings_declare_groups(self) -> None:
+        """MB is two of MA's units, so the mirror is a ratio; MA is also in
+        a group with both outputs, at another level."""
+
+        @schematic(
+            params=parameters_pb2.NoParameters,
+            ports=_MIRRORS_PORTS,
+            drawing=_MIRRORS,
+            matching={("MA", "MB"): "moderate", ("MC", "MB", "MA"): "minimal"},
+        )
+        def mirrors(p: parameters_pb2.NoParameters, pdk: Pdk) -> dict[str, Part]:
+            core = pdk.device_class("core")
+            unit = core.pmos(w=units.um(1), l=units.um(0.5))
+            two = core.pmos(w=units.um(1), l=units.um(0.5), multiplier=2)
+            return {"MA": unit, "MB": two, "MC": unit}
+
+        block = mirrors(parameters_pb2.NoParameters(), self.pdk)
+        self.assertEqual(
+            _groups(block),
+            {("MA", "MB"): "MODERATE", ("MA", "MB", "MC"): "MINIMAL"},
+        )
+
+    def test_levels_from_the_parameters(self) -> None:
+        """Variants of one schematic set their levels in their parameters
+        (here a Length stands in for a block's parameters); a level is part
+        of the module's content, and so of its name."""
+
+        def levels(p: units_pb2.Length) -> Matching:
+            return {("MA", "MB"): "precise" if units.length_nm(p) > 500 else "minimal"}
+
+        @schematic(
+            params=units_pb2.Length,
+            ports=_MIRRORS_PORTS,
+            drawing=_MIRRORS,
+            matching=levels,
+        )
+        def mirrors(p: units_pb2.Length, pdk: Pdk) -> dict[str, Part]:
+            # The same circuit, whatever the parameter.
+            unit = pdk.device_class("core").pmos(w=units.um(1), l=units.um(0.5))
+            return {"MA": unit, "MB": unit, "MC": unit}
+
+        low = mirrors(units.nm(100), self.pdk)
+        high = mirrors(units.nm(1000), self.pdk)
+        self.assertEqual(_groups(low), {("MA", "MB"): "MINIMAL"})
+        self.assertEqual(_groups(high), {("MA", "MB"): "PRECISE"})
+        self.assertNotEqual(low.name, high.name)
+
+    def test_no_such_level(self) -> None:
+        netlist = _diff_pair(self.pdk)
+        exact = cast(Any, "exact")
+        with self.assertRaisesRegex(
+            SchematicError,
+            "M1/M2: no matching level 'exact' \\(minimal, moderate or precise\\)",
+        ):
+            netlist.match("M1", "M2", level=exact)
+
+    def test_members_of_one_unit(self) -> None:
+        """Members of a group are a whole number of one unit: fingers of
+        two widths are no unit."""
+        netlist = _diff_pair(self.pdk)
+        wide = self.pdk.device_class("core").nmos(w=units.um(2), l=units.um(0.5))
+        netlist.add("M3", wide, d="o1", g="bias", s="vss", b="vss")
+        netlist.match("M0", "M3", level="minimal")
+        with self.assertRaisesRegex(
+            CircuitError,
+            "matched group M0/M3 isn't made of one unit: finger width 1000 nm "
+            "\\(M0\\) and 2000 nm \\(M3\\)",
+        ):
+            netlist.build("pair", _PAIR_PORTS)
+
+    def test_one_group_of_the_same_members(self) -> None:
+        netlist = _diff_pair(self.pdk)
+        netlist.match("M1", "M2", level="minimal")
+        netlist.match("M2", "M1", level="precise")
+        with self.assertRaisesRegex(
+            CircuitError,
+            "two matched groups have the members M1/M2; a group has one level",
+        ):
+            netlist.build("pair", _PAIR_PORTS)
 
 
 if __name__ == "__main__":

@@ -211,10 +211,258 @@ class ValidateTest(unittest.TestCase):
     def test_constraint_member_must_exist(self) -> None:
         def mutate(package: circuit_pb2.Package) -> None:
             _module(package, "inverter").netlist.constraints.add(
-                match=circuit_pb2.MatchGroup(members=["MN", "MX"])
+                match=circuit_pb2.MatchGroup(
+                    members=["MN", "MX"], level=circuit_pb2.MatchGroup.MINIMAL
+                )
             )
 
         self.assert_problem(mutate, "constraint refers to unknown 'MX'")
+
+    def _group(
+        self,
+        package: circuit_pb2.Package,
+        module: str,
+        *members: str,
+        level: circuit_pb2.MatchGroup.Level = circuit_pb2.MatchGroup.MODERATE,
+    ) -> None:
+        _module(package, module).netlist.constraints.add(
+            match=circuit_pb2.MatchGroup(members=members, level=level)
+        )
+
+    def _wider(self, package: circuit_pb2.Package) -> None:
+        """Adds MW, an NMOS like MN with fingers twice as wide."""
+        netlist = _module(package, "inverter").netlist
+        wide = netlist.devices.add()
+        wide.CopyFrom(_device(_module(package, "inverter"), "MN"))
+        wide.name = "MW"
+        wide.mosfet.finger_width_nm *= 2
+
+    def test_match_group_has_a_level(self) -> None:
+        def mutate(package: circuit_pb2.Package) -> None:
+            self._group(
+                package,
+                "inverter",
+                "MN",
+                "MP",
+                level=circuit_pb2.MatchGroup.LEVEL_UNSPECIFIED,
+            )
+
+        self.assert_problem(
+            mutate,
+            "inverter: matched group MN/MP has no level (minimal, moderate or precise)",
+        )
+
+    def test_match_group_of_one_kind(self) -> None:
+        def resistor(package: circuit_pb2.Package) -> None:
+            _module(package, "inverter").netlist.devices.add(
+                name="R1",
+                pdk_resistor=circuit_pb2.PdkResistor(
+                    a="a",
+                    b="y",
+                    body="vss",
+                    cell="sky130_fd_pr__res_high_po_0p35",
+                    device_class="poly_high",
+                    width_nm=350,
+                    length_nm=5000,
+                    multiplier=1,
+                ),
+            )
+            self._group(package, "inverter", "MN", "R1")
+
+        self.assert_problem(
+            resistor,
+            "inverter: matched group MN/R1 has members of 2 kinds: MN a MOSFET, R1 a "
+            "PDK resistor; a group's members are of one kind, or instances of one "
+            "module",
+        )
+
+        def sources(package: circuit_pb2.Package) -> None:
+            self._group(package, "inverter_tb", "VDD", "VIN")
+
+        self.assert_problem(
+            sources,
+            "inverter_tb: matched group VDD/VIN: VDD is a voltage source; a group's "
+            "members are MOSFETs, PDK resistors, PDK capacitors or instances",
+        )
+
+    def test_match_group_of_one_unit(self) -> None:
+        def widths(package: circuit_pb2.Package) -> None:
+            self._wider(package)
+            self._group(package, "inverter", "MN", "MW")
+
+        self.assert_problem(
+            widths,
+            "inverter: matched group MN/MW isn't made of one unit: finger width "
+            "420 nm (MN) and 840 nm (MW)",
+        )
+
+        def polarities(package: circuit_pb2.Package) -> None:
+            self._group(package, "inverter", "MN", "MP")
+
+        self.assert_problem(
+            polarities,
+            "inverter: matched group MN/MP isn't made of one unit: polarity NMOS (MN) "
+            "and PMOS (MP); cell sky130_fd_pr__nfet_01v8 (MN) and "
+            "sky130_fd_pr__pfet_01v8 (MP); finger width 420 nm (MN) and 1260 nm (MP)",
+        )
+
+    def test_match_group_of_ratioed_members(self) -> None:
+        """A member is a whole number of units: a group needn't be of one
+        size."""
+        package = _load_inverter()
+        mn = _device(_module(package, "inverter"), "MN")
+        self._wider(package)
+        mw = _device(_module(package, "inverter"), "MW")
+        mw.mosfet.finger_width_nm = mn.mosfet.finger_width_nm
+        mw.mosfet.fingers = 2
+        mw.mosfet.multiplier = 3
+        self._group(package, "inverter", "MN", "MW")
+        self.assertEqual(validate.problems(package), [])
+
+    def _resistor(
+        self,
+        package: circuit_pb2.Package,
+        module: str,
+        name: str,
+        width: int = 350,
+        multiplier: int = 1,
+    ) -> None:
+        """Adds `name` to `module`: a SKY130 high-resistance poly resistor
+        `width` nm wide (of the cell for that width) and 5 um long, from a
+        net of `module` to another."""
+        nets = _module(package, module).netlist.nets
+        _module(package, module).netlist.devices.add(
+            name=name,
+            pdk_resistor=circuit_pb2.PdkResistor(
+                a=nets[0],
+                b=nets[1],
+                body=nets[0],
+                cell=f"sky130_fd_pr__res_high_po_0p{width // 10}",
+                device_class="poly_high",
+                width_nm=width,
+                length_nm=5000,
+                multiplier=multiplier,
+            ),
+        )
+
+    def _capacitor(self, package: circuit_pb2.Package, name: str, length: int) -> None:
+        """Adds `name` to `inverter`: a SKY130 MIM capacitor 10 um wide and
+        `length` nm long, from y to vss."""
+        _module(package, "inverter").netlist.devices.add(
+            name=name,
+            pdk_capacitor=circuit_pb2.PdkCapacitor(
+                a="y",
+                b="vss",
+                cell="sky130_fd_pr__cap_mim_m3_1",
+                device_class="mim",
+                width_nm=10000,
+                length_nm=length,
+                multiplier=1,
+            ),
+        )
+
+    def test_match_group_of_passives(self) -> None:
+        """Resistors or capacitors of one cell, width and length are one
+        unit, so a group of them states a ratio by their multipliers; of
+        another cell, width or length they aren't."""
+        package = _load_inverter()
+        self._resistor(package, "inverter", "R1")
+        self._resistor(package, "inverter", "R2", multiplier=3)
+        self._group(package, "inverter", "R1", "R2")
+        self.assertEqual(validate.problems(package), [])
+
+        def resistors(package: circuit_pb2.Package) -> None:
+            self._resistor(package, "inverter", "R1")
+            self._resistor(package, "inverter", "R2", width=690)
+            self._group(package, "inverter", "R1", "R2")
+
+        self.assert_problem(
+            resistors,
+            "inverter: matched group R1/R2 isn't made of one unit: cell "
+            "sky130_fd_pr__res_high_po_0p35 (R1) and sky130_fd_pr__res_high_po_0p69 "
+            "(R2); width 350 nm (R1) and 690 nm (R2)",
+        )
+
+        def capacitors(package: circuit_pb2.Package) -> None:
+            self._capacitor(package, "C1", 10000)
+            self._capacitor(package, "C2", 20000)
+            self._group(package, "inverter", "C1", "C2")
+
+        self.assert_problem(
+            capacitors,
+            "inverter: matched group C1/C2 isn't made of one unit: length "
+            "10000 nm (C1) and 20000 nm (C2)",
+        )
+
+    def _instance(
+        self, package: circuit_pb2.Package, name: str, module: str = "inverter"
+    ) -> None:
+        """Adds `name` to the testbench: an instance of `module`, connected
+        as its `dut` is."""
+        netlist = _module(package, "inverter_tb").netlist
+        dut = next(i for i in netlist.instances if i.name == "dut")
+        added = netlist.instances.add()
+        added.CopyFrom(dut)
+        added.name = name
+        added.module = module
+
+    def test_match_group_of_instances(self) -> None:
+        """Instances of one module are of one kind; of two modules, or
+        beside a device, they aren't."""
+        package = _load_inverter()
+        self._instance(package, "dut2")
+        self._group(package, "inverter_tb", "dut", "dut2")
+        self.assertEqual(validate.problems(package), [])
+
+        def modules(package: circuit_pb2.Package) -> None:
+            other = package.modules.add()
+            other.CopyFrom(_module(package, "inverter"))
+            other.name = "buffer"
+            self._instance(package, "dut2", module="buffer")
+            self._group(package, "inverter_tb", "dut", "dut2")
+
+        self.assert_problem(
+            modules,
+            "inverter_tb: matched group dut/dut2 has members of 2 kinds: dut an "
+            "instance of inverter, dut2 an instance of buffer; a group's members "
+            "are of one kind, or instances of one module",
+        )
+
+        def device(package: circuit_pb2.Package) -> None:
+            self._resistor(package, "inverter_tb", "R1")
+            self._group(package, "inverter_tb", "dut", "R1")
+
+        self.assert_problem(
+            device,
+            "inverter_tb: matched group dut/R1 has members of 2 kinds: dut an "
+            "instance of inverter, R1 a PDK resistor",
+        )
+
+    def test_match_groups_with_the_same_members(self) -> None:
+        def mutate(package: circuit_pb2.Package) -> None:
+            self._wider(package)
+            mw = _device(_module(package, "inverter"), "MW")
+            mw.mosfet.finger_width_nm //= 2
+            self._group(package, "inverter", "MN", "MW")
+            self._group(
+                package, "inverter", "MW", "MN", level=circuit_pb2.MatchGroup.PRECISE
+            )
+
+        self.assert_problem(
+            mutate,
+            "inverter: two matched groups have the members MW/MN; a group has one level",
+        )
+
+    def test_match_group_names_its_members_once(self) -> None:
+        def mutate(package: circuit_pb2.Package) -> None:
+            self._group(package, "inverter", "MN", "MN")
+
+        self.assert_problem(
+            mutate, "inverter: matched group MN/MN names MN more than once"
+        )
+        self.assert_problem(
+            mutate, "inverter: a matched group needs at least two members"
+        )
 
     def test_matched_pair_member_must_exist(self) -> None:
         def mutate(package: circuit_pb2.Package) -> None:

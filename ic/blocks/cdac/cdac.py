@@ -46,7 +46,9 @@ def cdac(p: CdacParams, pdk: Pdk, netlist: Netlist) -> None:
     for name, net, count in zip(devices(p.bits), bottom_plates(p.bits), counts):
         part = mim.capacitor(w=p.unit_width, l=p.unit_length, multiplier=count)
         netlist.add(name, part, a="top", b=net)
-    netlist.match(*devices(p.bits))
+    # Precise: the units' ratios set the DAC's linearity, and the layout
+    # places them as a common centroid.
+    netlist.match(*devices(p.bits), level="precise")
     # Only a port: MIM capacitors have no substrate terminal, and the
     # layout ties the substrate to vss with a tap.
     netlist.net("vss")

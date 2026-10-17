@@ -1,6 +1,8 @@
 # Proposal: gradients across a block, to measure what common centroids buy
 
-Status: proposal. Nothing in it is implemented. It takes up the gradient
+Status: proposal. Its step 1, the fingers recognised in the drawn cell,
+is implemented as matching_proposal.md's step 2
+(`ic/ledare/layout/fingers.py`); the rest isn't. It takes up the gradient
 model that [matching_proposal.md](matching_proposal.md#not-yet-at-all)
 leaves for later, and reuses that proposal's fingers recognised in the
 drawn cell (its step 2). When a step below is merged, its decision goes

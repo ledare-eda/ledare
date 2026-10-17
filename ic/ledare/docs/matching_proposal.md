@@ -1,13 +1,23 @@
 # Proposal: declaring how well devices must match, and checking layouts against it
 
-Status: proposal. Nothing in it is implemented. It builds on
-[layout_coverage.md](layout_coverage.md) (MR !39) and on the rows plan of
-[rows_scaffolding.md](rows_scaffolding.md) (!28), whose steps 1a and 1b
-are merged (!37, !41) and whose step 1c, plans that blocks can edit, is to
-come. When a step below is merged, its decision goes into
+Status: steps 1 and 2 are implemented: matched groups have levels in the
+schematic (`matching=`, `netlist.match(..., level=)`), which validation
+checks, and `ic/ledare/layout/fingers.py` recognises a cell's transistor
+fingers from its shapes; their decisions are in decisions.md ("Matched
+groups say which parts must match, and how well, by a level", "A cell's
+transistor fingers are recognised from its shapes"). The rest is a
+proposal.
+
+It builds on [layout_coverage.md](layout_coverage.md) (MR !39) and on the
+rows plan of [rows_scaffolding.md](rows_scaffolding.md) (!28), whose steps
+1a and 1b are merged (!37, !41) and whose step 1c, plans that blocks can
+edit, is to come. When a step below is merged, its decision goes into
 [decisions.md](decisions.md) and this file is updated. The measurements are
 of `main` at 7d00ab1 and of the folded cascode of the open MR !40, made by
-scratch probes that the [appendix](#appendix-the-probes) describes.
+scratch probes that the [appendix](#appendix-the-probes) describes. The
+code that the Summary and the Background describe as today's is `main`
+at 7d00ab1, before step 1: since step 1, groups have a level that
+validation checks, and `netlist.match` needs it.
 
 ## Summary
 
@@ -230,7 +240,8 @@ where the others' are moderate: a low offset is its target (!38). So
 for the OTA, a level for the pair and one for the load in `OtaParams`, set
 to precise in `params/ota_low_offset/`. Levels in the parameters are part
 of the module's content, as its sizes are. Giving them beside the spec in
-`ledare_block` instead is an open question.
+`ledare_block` instead was rejected with step 1 (decisions.md, "Matched
+groups say which parts must match, and how well, by a level").
 
 ### Levels
 
@@ -337,11 +348,11 @@ shapes that abut it on the other two sides; and its device is the
 schematic MOSFET with that gate and those two nets, or, once the rows
 draw dummies of their own, a dummy that the layout reports (see
 [the rows engine](#the-rows-engines-generator-and-plans)). Two parallel
-devices on the same three nets can't be told apart (LVS merges them too),
-and the check says so rather than guess. The probe found every finger of
-every block and alternative picture below, as many per device as the
-layout drew, in at most 7 ms per layout (the folded cascode's 178 fingers
-among 5300 shapes).
+devices on the same three nets can't be told apart (LVS merges those of
+one cell and length too), and the check says so rather than guess. The
+probe found every finger of every block and alternative picture below, as
+many per device as the layout drew, in at most 7 ms per layout (the
+folded cascode's 178 fingers among 5300 shapes).
 
 From the fingers: a member's **centroid** is the mean of its fingers'
 centres, weighted by their gate area; its **diffusion** is the run of
@@ -851,6 +862,18 @@ finger in the netlists that SKY130's simulations use; a gradient model;
 rules for groups of resistors and capacitors (the capacitor array's
 placement test becoming its matching test) and of instances.
 
+Steps 1 and 2 were done in one MR. Step 1's validation also reports a
+member named twice in a group, and an ideal element (a source, say) as a
+member, beside what the Validation section lists. Step 2 differs from
+the table in two ways: a device with other than its fingers times its
+multiplier in the cell is an error too, so that no rule measures a
+member with fingers missing; and "every block" is each block's golden
+test, which recognises the fingers of every layout it draws, of the
+block's parameters and their variants, and checks their number per
+device. It can't check their sources and runs of diffusion against the
+rows' plan, as a `Layout` doesn't keep the plans it drew; the rows
+engine's test pictures and `rows_check_test`'s layouts check those.
+
 ## Rejected
 
 **A matching target per group, in millivolts or percent**, instead of a
@@ -935,12 +958,12 @@ SKY130 (84 × 15 µm) for nothing that a gradient along either reaches.
   "matched pairs" (mirrored without a symmetry of the circuit) reads like
   a level's group. A rename would be mechanical (the OTA, the folded
   cascode, the docs; `MatchedPair`'s field numbers kept).
-- **Where variants that share a schematic set their levels.** Proposed:
-  in their parameters, with `matching=` a function of them. The
-  alternative is levels beside the spec in `ledare_block`
-  (`matching = {"M1/M2": "precise"}`), which keeps the parameters to
-  sizes but says a group's level in two places, and leaves the module
-  without it. The OTA's three variants are the case.
+- **Where variants that share a schematic set their levels.** Decided
+  with step 1: in their parameters, with `matching=` a function of them
+  (decisions.md, "Matched groups say which parts must match, and how well,
+  by a level"), which rejects levels beside the spec in `ledare_block`
+  (`matching = {"M1/M2": "precise"}`): they would say a group's level
+  in two places, and leave the module without it.
 - **The tolerances**: 0.4 of the extent, 10 nm, 5 % of the moments, 5 µm
   of empty gap, 2 % of the diffusion-length sum, 0.01 plus 2 % of the
   well sums, 1 % of the gate area, 20 µm between nearest fingers, a tenth

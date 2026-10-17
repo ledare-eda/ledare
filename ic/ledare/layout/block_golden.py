@@ -29,6 +29,16 @@ can't be split evenly between a device's places) is pinned by its error.
 Blocks without MosfetSize fields have no variants: a `ledare.Length` or a
 number may be a width, a spacing or a ratio, which a change made without
 knowing the block can't tell apart.
+
+The test also recognises the MOSFET fingers in each layout it draws (see
+fingers.py), the cells of the blocks it places included, and fails if
+they aren't the schematic's: a channel that is no finger of one device, or
+a device with other than its fingers times its multiplier. So the
+recognition that the checks of matching rely on is tried on every block's
+layout and its variants. `--update` writes the golden file all the same,
+and names those layouts without failing, so that golden_update goes on to
+the other blocks' files; the test fails until their fingers are the
+schematic's.
 """
 
 from __future__ import annotations
@@ -37,14 +47,14 @@ import copy
 import functools
 import importlib
 import sys
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Sequence
 from pathlib import Path
 
 from google.protobuf.message import Message
 from python.runfiles import runfiles
 
 from ic.ledare import parameters, units
-from ic.ledare.layout import golden
+from ic.ledare.layout import fingers, golden
 from ic.ledare.layout.layout import LayoutGenerator
 from ic.ledare.parameters_pb2 import MosfetSize
 from ic.ledare.pdk import pdk as pdk_lib
@@ -132,24 +142,36 @@ def variants(params: Message, grid: int) -> Iterator[tuple[str, Callable[[], Mes
 
 
 def _entry(
-    name: str, generator: LayoutGenerator[Message], params: Message, pdk: pdk_lib.Pdk
+    name: str,
+    generator: LayoutGenerator[Message],
+    params: Message,
+    pdk: pdk_lib.Pdk,
+    unrecognised: list[str],
 ) -> golden.Entry:
     try:
         layout = generator.draw(params, pdk)
     except ValueError as error:
         return golden.failed(name, error)
+    try:
+        fingers.fingers(layout.cell, layout.schematic.package)
+    except fingers.FingerError as error:
+        unrecognised.append(f"{name}: {error}")
     drawing = golden.cell_drawing(layout.cell, layout.drawn, layout.describe())
     return golden.drawn(name, drawing)
 
 
 def entries(
-    generator: LayoutGenerator[Message], params: dict[str, Message]
+    generator: LayoutGenerator[Message],
+    params: dict[str, Message],
+    unrecognised: list[str] | None = None,
 ) -> Iterator[golden.Entry]:
     """What `generator` draws on each PDK from its `params`, by the PDK's
-    name, and from their variants."""
+    name, and from their variants. The fingers of a layout that aren't
+    the schematic's go into `unrecognised`, by entry (see fingers.py)."""
+    found = [] if unrecognised is None else unrecognised
     for pdk_name, p in params.items():
         pdk = pdk_lib.load(pdk_name)
-        yield _entry(pdk.name, generator, p, pdk)
+        yield _entry(pdk.name, generator, p, pdk, found)
         for variant, make in variants(p, pdk.grid_nm):
             name = f"{pdk.name} {variant}"
             try:
@@ -157,7 +179,7 @@ def entries(
             except ValueError as error:
                 yield golden.failed(name, error)
                 continue
-            yield _entry(name, generator, varied, pdk)
+            yield _entry(name, generator, varied, pdk, found)
 
 
 def _runfile(rlocation: str) -> Path:
@@ -183,7 +205,26 @@ def main() -> None:
         params[name] = parameters.parse(
             _runfile(rlocation).read_text(), generator.schematic.params_type, rlocation
         )
-    sys.exit(golden.run(args, entries(generator, params)))
+    unrecognised: list[str] = []
+    status = golden.run(args, entries(generator, params, unrecognised))
+    sys.exit(report(status, unrecognised, args.update))
+
+
+def report(status: int, unrecognised: Sequence[str], update: bool) -> int:
+    """The test's exit status, from `golden.run`'s `status` and the
+    layouts whose fingers aren't the schematic's (`unrecognised`), which it
+    prints. They fail the test; with `--update`, which has written the
+    golden file all the same (or said why it can't), they don't, so that
+    golden_update goes on to the other blocks' files."""
+    if not unrecognised:
+        return status
+    print(f"The fingers of {len(unrecognised)} layouts aren't the schematic's:")
+    for problem in unrecognised:
+        print(problem)
+    if update:
+        print("The test fails until they are.")
+        return status
+    return status or 1
 
 
 if __name__ == "__main__":

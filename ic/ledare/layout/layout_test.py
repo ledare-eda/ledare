@@ -620,8 +620,8 @@ def _differential(
         netlist.matched("M1", "M2")
         netlist.matched("M3", "M4")
     if grouped:
-        netlist.match("M1", "M2")
-        netlist.match("M3", "M4")
+        netlist.match("M1", "M2", level="precise")
+        netlist.match("M3", "M4", level="moderate")
     ports = [inp("inp"), inp("inn"), inp("bias"), out("y"), ground("vss")]
     return netlist.build("differential", ports + ([] if load else [out("x")]))
 

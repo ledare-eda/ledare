@@ -89,6 +89,101 @@ def _check_device(where: str, device: circuit_pb2.Device, problems: list[str]) -
                 problems.append(f"{where}: PWL times must be non-empty and sorted")
 
 
+def _label(members: Iterable[str]) -> str:
+    """A matched group's name: its members joined by "/", e.g. "M1/M2"."""
+    return "/".join(members)
+
+
+# What a matched group's members may be, by device kind, as problems name
+# them; or instances, of one module.
+_MATCHABLE = {
+    "mosfet": "a MOSFET",
+    "pdk_resistor": "a PDK resistor",
+    "pdk_capacitor": "a PDK capacitor",
+}
+
+
+def _unit(device: circuit_pb2.Device) -> dict[str, str]:
+    """What the members of a matched group share, as problems name it: one
+    unit, so that a member is a whole number of them (a MOSFET's fingers
+    times its multiplier, a resistor's or capacitor's multiplier)."""
+    if device.WhichOneof("kind") == "mosfet":
+        m = device.mosfet
+        return {
+            "polarity": circuit_pb2.Polarity.Name(m.polarity),
+            "cell": m.cell,
+            "finger width": f"{m.finger_width_nm} nm",
+            "length": f"{m.length_nm} nm",
+        }
+    passive = getattr(device, devices.kind(device))
+    return {
+        "cell": passive.cell,
+        "width": f"{passive.width_nm} nm",
+        "length": f"{passive.length_nm} nm",
+    }
+
+
+def _check_group(
+    module: circuit_pb2.Module, group: circuit_pb2.MatchGroup, problems: list[str]
+) -> None:
+    """The problems of a matched group of `module`: fewer than two members,
+    a member named twice, no level, members of more than one kind (MOSFETs,
+    PDK resistors, PDK capacitors, or instances of one module), or of more
+    than one unit. Unknown members are left to the caller."""
+    name = module.name
+    label = _label(group.members)
+    where = f"{name}: matched group {label}"
+    for member in _duplicates(group.members):
+        problems.append(f"{where} names {member} more than once")
+    if len(set(group.members)) < 2:
+        problems.append(f"{name}: a matched group needs at least two members")
+    if group.level == circuit_pb2.MatchGroup.LEVEL_UNSPECIFIED:
+        problems.append(f"{where} has no level (minimal, moderate or precise)")
+    found = {d.name: d for d in module.netlist.devices}
+    instances = {i.name: i.module for i in module.netlist.instances}
+    # Each member's kind, as problems name it, and the first member of each.
+    kinds: dict[str, str] = {}
+    parts: list[circuit_pb2.Device] = []
+    for member in dict.fromkeys(group.members):
+        if member in instances:
+            kinds.setdefault(f"an instance of {instances[member]}", member)
+            continue
+        device = found.get(member)
+        if device is None or device.WhichOneof("kind") is None:
+            continue
+        kind = devices.kind(device)
+        if kind not in _MATCHABLE:
+            what = kind.replace("_", " ")
+            article = "an" if what[0] in "aeiou" else "a"
+            problems.append(
+                f"{where}: {member} is {article} {what}; a group's members are "
+                "MOSFETs, PDK resistors, PDK capacitors or instances"
+            )
+            continue
+        kinds.setdefault(_MATCHABLE[kind], member)
+        parts.append(device)
+    if len(kinds) > 1:
+        each = ", ".join(f"{member} {kind}" for kind, member in kinds.items())
+        problems.append(
+            f"{where} has members of {len(kinds)} kinds: {each}; a group's "
+            "members are of one kind, or instances of one module"
+        )
+        return
+    # Each property of the unit, with the first member of each value.
+    values: dict[str, dict[str, str]] = {}
+    for device in parts:
+        for field, value in _unit(device).items():
+            values.setdefault(field, {}).setdefault(value, device.name)
+    differences = [
+        f"{field} "
+        + " and ".join(f"{value} ({member})" for value, member in by.items())
+        for field, by in values.items()
+        if len(by) > 1
+    ]
+    if differences:
+        problems.append(f"{where} isn't made of one unit: {'; '.join(differences)}")
+
+
 def _check_netlist(
     module: circuit_pb2.Module,
     modules: dict[str, circuit_pb2.Module],
@@ -163,12 +258,18 @@ def _check_netlist(
         _check_device(where, device, problems)
 
     members = set(element_names)
+    grouped: set[frozenset[str]] = set()
     for constraint in netlist.constraints:
         kind = constraint.WhichOneof("kind")
         if kind == "match":
             referenced = list(constraint.match.members)
-            if len(referenced) < 2:
-                problems.append(f"{name}: a match group needs at least two members")
+            if frozenset(referenced) in grouped:
+                problems.append(
+                    f"{name}: two matched groups have the members "
+                    f"{_label(referenced)}; a group has one level"
+                )
+            grouped.add(frozenset(referenced))
+            _check_group(module, constraint.match, problems)
         elif kind == "symmetry":
             referenced = [constraint.symmetry.a, constraint.symmetry.b]
         elif kind == "matched":

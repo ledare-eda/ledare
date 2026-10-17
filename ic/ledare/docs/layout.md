@@ -829,6 +829,21 @@ checked with it, their own nets named by their path (`X1/n3`). These checks
 take milliseconds; DRC and LVS (`:<block>_<pdk>_drc`, `_lvs`) are what
 decides.
 
+`ic/ledare/layout/fingers.py` recognises every transistor finger of a
+finished cell from its shapes, the blocks placed in it included: a `diff`
+shape without a net is a channel, the `poly` across it its gate, and the
+`diff` on either side its source and drain, whose nets, with the gate's,
+name its device. Each finger comes with which way its gate runs, which
+side its source is on, the run of diffusion it is in, and the n-wells'
+edges within 20 um. A channel that is no device's, or that could be either
+of two parallel devices on the same nets (whatever their polarity or cell;
+LVS merges those of one cell and length), is an error, and so is a device
+with other than its fingers times its multiplier in the cell. Each block's
+golden test recognises the fingers of every layout it draws (see
+[Changing what layout code draws](#changing-what-layout-code-draws)); the
+checks of matched groups are to measure their rules from them (see
+[matching_proposal.md](matching_proposal.md)).
+
 ## When a layout fails
 
 `bazel build //ic/blocks/<block>:<block>_<pdk>_layout` runs the generator
@@ -915,6 +930,14 @@ changed and how: which of those facts changed, or that the drawing or only
 the description differs, or how the error changed. It also writes the
 golden file that `--update` would write, with every error in full, to
 `bazel-testlogs/<package>/<test>/test.outputs/`.
+
+A block's golden test also recognises the transistor fingers of each
+layout it draws (`ic/ledare/layout/fingers.py`; see [Checks](#checks)),
+and fails, naming the entries, if they aren't the schematic's devices'.
+That isn't in the golden file, so `--update` doesn't clear it: it writes
+the file, names those entries and doesn't fail for them, so that
+`golden_update` goes on to the other blocks' files, and the test fails
+until the layout draws the schematic's fingers.
 
 After a change to what is drawn, or to a block's parameters (such as
 adopting a sweep's variant), update every golden file and commit them with

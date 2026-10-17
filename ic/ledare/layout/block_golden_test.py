@@ -1,15 +1,19 @@
 """Tests block_golden.py: which sizes of a block's parameters are varied,
-by what path, how each change varies a size, and that a variant changes
-that size and nothing else."""
+by what path, how each change varies a size, that a variant changes that
+size and nothing else, and that layouts whose fingers aren't the
+schematic's are reported and fail the test."""
 
 from __future__ import annotations
 
+import contextlib
 import copy
+import io
 import unittest
 from typing import cast
 
 from google.protobuf.message import Message
 
+from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout import block_golden
 from ic.ledare.layout.block_golden_test_pb2 import Params, Stage
 from ic.ledare.layout.cell import Cell
@@ -137,12 +141,25 @@ class VariantsTest(unittest.TestCase):
         self.assertEqual(params.SerializeToString(deterministic=True), before)
 
 
+class _Schematic:
+    """Stands in for the schematic of what `_Generator` draws: a module "x"
+    without devices."""
+
+    package = circuit_pb2.Package(
+        modules=[circuit_pb2.Module(name="x", netlist=circuit_pb2.Netlist())]
+    )
+
+
 class _Drawn:
-    """What `_Generator` draws: a cell as wide as the input's width."""
+    """What `_Generator` draws: a cell as wide as the input's width, with a
+    channel under no gate if the input has more than one multiplier."""
 
     def __init__(self, params: Params) -> None:
+        self.schematic = _Schematic()
         self.cell = Cell("x")
         self.cell.add("m1", Rect(0, 0, params.input.w.nm, 100), "a")
+        if params.input.multiplier > 1:
+            self.cell.add("diff", Rect(0, 0, 100, 100))
         self.cell.freeze()
         self.drawn = {"M1": params.input.fingers}
 
@@ -176,6 +193,42 @@ class EntriesTest(unittest.TestCase):
         assert drawing is not None
         self.assertEqual(drawing.bbox.x1, 1500)
         self.assertEqual(drawing.description, "M1 2")
+
+    def test_fingers_that_arent_the_schematics(self) -> None:
+        """A layout whose fingers aren't the schematic's is still pinned,
+        and reported."""
+        generator = cast(LayoutGenerator[Message], _Generator())
+        params: dict[str, Message] = {"sky130A": Params(input=_size(1000))}
+        unrecognised: list[str] = []
+        entries = {
+            e.name: e for e in block_golden.entries(generator, params, unrecognised)
+        }
+        self.assertIsNotNone(entries["sky130A input multiplier*2"].drawing)
+        self.assertEqual(
+            unrecognised,
+            [
+                "sky130A input multiplier*2: x: its fingers aren't the schematic's "
+                "MOSFETs':\n  x: channel at (0, 0)-(0.1, 0.1) um has no gate over it"
+            ],
+        )
+
+    def test_unrecognised_fingers_fail_the_test(self) -> None:
+        """The test fails if a layout's fingers aren't the schematic's, and
+        names it; with `--update`, after the golden file is written, it
+        names it but keeps the status, so that golden_update goes on. The
+        status of a test that fails for its entries stays as it is."""
+        problem = "sky130A input multiplier*2: x: its fingers aren't ..."
+        for status, update, want in ((0, False, 1), (1, False, 1), (0, True, 0)):
+            with self.subTest(status=status, update=update):
+                with contextlib.redirect_stdout(io.StringIO()) as printed:
+                    self.assertEqual(
+                        block_golden.report(status, [problem], update), want
+                    )
+                self.assertIn(problem, printed.getvalue())
+        for status in (0, 1, 2):
+            with contextlib.redirect_stdout(io.StringIO()) as printed:
+                self.assertEqual(block_golden.report(status, [], False), status)
+            self.assertEqual(printed.getvalue(), "")
 
     def test_a_variant_that_cant_be_made_is_pinned_by_its_error(self) -> None:
         # 0.1500005 um isn't a whole number of nm, so twice it can't be made

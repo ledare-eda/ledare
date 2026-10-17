@@ -97,9 +97,11 @@ def ledare_block(
     * `name_layout_golden`: a test that what the layout generator draws, on
       each PDK, from the parameters and from variants of their
       `ledare.MosfetSize` fields, has the hashes in
-      `name_layout_golden.textproto`; `bazel run` it with
-      `-- --update` to write the file. See "Changing what layout code
-      draws" in ic/ledare/docs/layout.md.
+      `name_layout_golden.textproto`, and that the transistors' fingers
+      recognised in each layout are the schematic's (see
+      ic/ledare/layout/fingers.py); `bazel run` it with `-- --update` to
+      write the file (which leaves a failure for fingers as it is). See
+      "Changing what layout code draws" in ic/ledare/docs/layout.md.
 
     Args:
       name: Name of the block.
