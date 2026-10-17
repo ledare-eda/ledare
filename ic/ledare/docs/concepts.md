@@ -118,6 +118,77 @@ Schematics come in two forms, which produce the same circuit representation:
 Sizes are never in the drawing. A generator maps element names in the drawing
 to devices sized from the block's parameters.
 
+### Symmetry and matching
+
+A schematic also states intent that layout and its checks act on, beside
+the circuit:
+
+* **Symmetric pairs** (`symmetric=`): parts that are each other's mirror
+  image in a symmetry of the circuit, which validation checks; after
+  layout, the mirror images of nets must have the same parasitics.
+* **Matched pairs** (`matched=`): two alike parts that a layout draws as
+  each other's mirror image to match them, in a circuit that isn't
+  symmetric about them, such as an OTA's current-mirror load, whose diode
+  is on one side; their nets with a mirror image are compared the same
+  way.
+* **Matched groups** (`matching=`): two or more parts that must match, and
+  how well, however a layout arranges them.
+
+A matched group's members are parts of one kind, each a whole number of
+one unit: MOSFETs of one polarity, cell, finger width and length (a
+member is its fingers times its multiplier, in units); PDK resistors or
+capacitors of one cell and size; or instances of one module. So a group
+states a ratio as well as a match: an OTA's tail is `tail_ratio` units of
+its bias diode, and a mirror bank's reference diode and four outputs are
+2 : 2 : 2 : 4 : 8 units. A part may be in more than one group, at
+different levels.
+
+A group's level says how well: minimal, moderate or precise, the grades
+by which Hastings (*The Art of Analog Layout*) sorts matching. Here a
+level is a set of layout techniques rather than a mismatch, each asking
+for everything the one below it does, because a layout can be checked for
+the techniques it uses but not against a mismatch without a model of what
+the layout does to it:
+
+| Level | For | Asks of the layout |
+|---|---|---|
+| minimal | Devices whose mismatch is a small part of the block's error: bias and tail mirrors, cascodes, switches | Unit devices drawn alike, gates in one direction, next to each other |
+| moderate | Mirrors that set ratios, loads, latches, switches whose mismatch is a fair part of an offset | Also: interdigitated or common centroid, the same current direction, dummies at the ends, the same diffusion lengths, the same metal over each member |
+| precise | Input pairs of comparators and low-offset amplifiers, references, a DAC's current sources and capacitors | Also: a common centroid whose members have equal second moments (a quad, or ABBA BAAB in one row; a one-row ABBA is moderate's), a compact array, the same well edges, no unrelated metal over the gates |
+
+```python
+@schematic(
+    ...,
+    matched=[("M1", "M2"), ("M3", "M4")],
+    matching={
+        ("M1", "M2"): "moderate",  # the input pair
+        ("M3", "M4"): "moderate",  # the load
+        ("M6", "M5"): "minimal",  # the tail mirror, 1 : tail_ratio
+    },
+)
+```
+
+or `netlist.match("M1", "M2", level="precise")` in code. Variants of one
+schematic that differ in target, such as the OTA's for a low offset, can
+set their levels through their parameters: `matching=` may be a function
+of them. Validation checks that a group has a level, two members or more of
+one kind and one unit, and that no two groups have the same members.
+Groups are part of a module's content, so they change its hash and name.
+
+The pairs and the groups say different things, and a block may need
+both: a pair says which parts the layout draws as mirror images, which
+the symmetry test needs to know which nets to compare; a group says how
+well its members must match. A ratioed mirror is a group that no row
+mirrors, and a mirrored pair needn't be in a group.
+
+What each level asks of the layout, and how a test is to check it from
+the drawn cell, is in [matching_proposal.md](matching_proposal.md). Its
+first part is in place: `ic/ledare/layout/fingers.py` recognises every
+transistor finger of a cell from its shapes, with its device, gate
+direction, source side, diffusion and the n-wells' edges near it, which
+the rules are measured from. The test that checks the rules is to come;
+until then, nothing checks a group against its level.
+
 ## The circuit representation
 
 Everything downstream of a generator (netlisting, simulation, LVS, layout,
@@ -360,9 +431,9 @@ matching_proposal.md's `known_mismatches`, is for the plan's step that
 lets a block choose a crossing (rows_scaffolding.md, step 4) to decide.
 Matched pairs still mix the two, as they say that the layout mirrors two
 parts, so a search that draws those parts another way must change the
-schematic too. The matching levels that
-[matching_proposal.md](matching_proposal.md) proposes are intent: each
-asks for properties of the layout, such as dummies at a row's ends from
+schematic too. Matched groups' levels (see
+[Symmetry and matching](#symmetry-and-matching)) are intent: each asks
+for properties of the layout, such as dummies at a row's ends from
 moderate up, or a common centroid at precise, which more than one
 arrangement meets (a quad, or ABBA BAAB in one row). A search varies the
 techniques, and the intent bounds it, so that it can't settle on layouts

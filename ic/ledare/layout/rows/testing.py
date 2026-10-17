@@ -2,7 +2,8 @@
 rules (`tech`, and `varied` for rules of one's own); schematics' MOSFETs as
 layouts get them (`devices`), with pictures of them, gathered with their
 ports in `pictures`, and pictures that can't be laid out (`faulty`); random
-pictures (`random_picture`); a picture's rows, as items for `Layout.rows`
+pictures (`random_picture`), and those that the rows engine's golden test
+pins (`random_pictures`); a picture's rows, as items for `Layout.rows`
 (`rows_of`); pictures drawn as `Layout.rows` draws their rows (`draw`); a
 picture's rows planned by the generator one way of turning them or
 another, and routed as `draw` routes the plan (`Picture`); and the
@@ -22,7 +23,7 @@ import functools
 import itertools
 import random
 from collections import defaultdict
-from collections.abc import Callable, Collection, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
 
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout.cell import Shape
@@ -415,6 +416,28 @@ def random_picture(
     lines.append("tap vss")
     used = sorted({net for device in devices for net in device[1:4]})
     return "\n".join(lines), devices, [n for n in used if rng.random() < 0.3]
+
+
+# The families of random pictures that the rows engine's golden test pins
+# on each PDK: their name, how many, their seed ("{pdk}" is the PDK's
+# name), and `random_picture`'s `most` and `tap_above`.
+RANDOM_FAMILIES = (
+    ("random", 300, "{pdk}", 4, False),
+    ("tall", 100, "{pdk} tall", 6, True),
+)
+
+
+def random_pictures(
+    tech: Tech,
+) -> Iterator[tuple[str, str, dict[str, circuit_pb2.Mosfet], list[str]]]:
+    """The random pictures of `RANDOM_FAMILIES` on `tech`'s PDK, by name
+    ("random 17", "tall 4"): each picture with its transistors, as `nmos`
+    makes them, and its ports."""
+    for family, count, seed, most, tap_above in RANDOM_FAMILIES:
+        rng = random.Random(seed.format(pdk=tech.pdk.name))
+        for k in range(count):
+            picture, transistors, ports = random_picture(rng, most, tap_above)
+            yield f"{family} {k}", picture, nmos(tech.pdk, *transistors), ports
 
 
 def rows_of(picture: str) -> tuple[Row, ...]:

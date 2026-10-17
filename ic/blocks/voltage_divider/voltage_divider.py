@@ -24,4 +24,5 @@ def voltage_divider(p: VoltageDividerParams, pdk: Pdk, netlist: Netlist) -> None
     )
     for index, (a, b) in enumerate(zip(chain, chain[1:])):
         netlist.add(f"R{index}", unit, a=a, b=b, body="vss")
-    netlist.match(*[f"R{index}" for index in range(len(chain) - 1)])
+    # Moderate: the units set the ratio, which the spec holds within 0.1 %.
+    netlist.match(*[f"R{index}" for index in range(len(chain) - 1)], level="moderate")

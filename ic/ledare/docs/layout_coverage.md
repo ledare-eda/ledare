@@ -101,10 +101,12 @@ the design's step 2 is to add.
   layout is geometry (a centroid, the spread of a device's units, the
   gates' orientation, which side the sources face, the distances from a
   gate to its diffusion's and its well's edges), which a test could
-  compute from where the rows put each finger, as `cdac_placement_test.py`
-  does for the capacitor array; and a gradient could be put into an
-  extracted netlist as an offset per finger in proportion to its place.
-  Such a check needs to be told which devices form a group (intent).
+  compute from each finger's place in the drawn cell, as
+  `cdac_placement_test.py` does for the capacitor array; and a gradient
+  could be put into an extracted netlist as an offset per finger in
+  proportion to its place. `fingers.py` recognises the fingers, and
+  matched groups tell such a check which devices form a group and how
+  well; the check itself is matching_proposal.md's step 3.
 
 **Findings** are cited by MR and number: !33/4 is finding 4 under "Layout
 findings" in the README of the block of !33. They are those of the first
@@ -131,15 +133,15 @@ Files are under `ic/ledare/layout/` unless the path says otherwise.
 | Unit devices | Ratios made of whole numbers of one unit transistor, so that edges, contacts and junctions scale with the ratio | Schematic: `nmos(w=, l=, fingers=, multiplier=)` of a device class, or `nmos_of` of a `ledare.MosfetSize` (`ic/ledare/pdk/pdk.py`); a device's fingers × multiplier are split evenly between all its places in the picture, in one row or several (the quad's M1 and M2 are in two rows, the mirror bank's M4 in four) | yes | LVS (sizes); MC; post | !34/10 |
 | Dummies | Unused fingers at the ends of a matched row, so that the end fingers have the neighbours (poly, diffusion, etch) that the inner ones have | Only as schematic devices that the picture places: the mirror bank's `MD`, all its terminals on `vss`, sized by a parameter that only the layout needs (!34). Its gate is a net that the rows route and count when they turn rows, not tied to its own source in place | partly: picture, library | LVS (as devices); none for what they do (not modelled: see diffusion length and well proximity below; and no check that every matched finger has the same neighbours) | !33/8, !34/2, !34/11, !36/8, !38/7 |
 | Same gate orientation | Matched gates all in one direction, so that orientation-dependent mobility, stress and lithography don't tell them apart | By rule: every gate that rows draw runs along y (`mos.py`) | yes | none (by construction; not modelled) | |
-| Same current direction | Matched devices conducting the same way, source on the same side, so that source-drain asymmetries (an angled implant's shadow) don't tell them apart | Not stated: each finger group is turned to share diffusion with its neighbours (`rows/planning.py`), and mirroring reverses each finger, so a mirrored pair of one finger each conducts in opposite directions; an even number of fingers per device has as many each way. Plan (!28): flips are left out, as they change with finger counts; its open question `joins=` would state shared diffusion on a row | no: picture, plan option | none (not modelled: the models have no source-drain asymmetry; and no check, though the rows know which side each finger's source is on) | !33/8 |
+| Same current direction | Matched devices conducting the same way, source on the same side, so that source-drain asymmetries (an angled implant's shadow) don't tell them apart | Not stated: each finger group is turned to share diffusion with its neighbours (`rows/planning.py`), and mirroring reverses each finger, so a mirrored pair of one finger each conducts in opposite directions; an even number of fingers per device has as many each way. Plan (!28): flips are left out, as they change with finger counts; its open question `joins=` would state shared diffusion on a row | no: picture, plan option | none (not modelled: the models have no source-drain asymmetry; and no check, though `fingers.py` gives the side that each finger's source is on, from the drawn cell) | !33/8 |
 | Proximity | Matched devices as close together as they can be, so that a gradient between them is small | Picture: neighbouring places in a row, neighbouring rows. One stack of rows per cell, each across it, with a channel of tracks between rows (`rows/stacking.py`): the StrongARM's pair halves are 4.6 µm apart, centroid to centroid, in its drawn picture on SKY130 (6.1 µm on GF180MCU), and 7.1 µm with its NMOS in one row, `M0 M1 M3 \| M4 M2 M0` (!33 README); its quad puts them on one centroid | partly: picture | none (gradients not modelled; and no check of the distance) | !33/9, !38/8 |
 | Gate pitch and poly neighbours | Every matched gate with poly neighbours at the same spacing, so that lithography and poly density treat them alike | By rule within a run of shared diffusion: fingers at one pitch, and a gap where neighbours don't share (`mos.py`, `rows/planning.py`). End gates get neighbours only from dummies, as schematic devices | partly: picture, library | none (lithography isn't modelled; and no check of the neighbours) | !33/8, !36/8 |
-| Diffusion length (LOD) | Every matched finger the same distance from its gate to the diffusion's edges, as STI stress shifts threshold and mobility by it | Partly by the picture: a row's places share diffusion where they can, and dummies extend it; nothing states it per finger. In the mirror bank on GF180MCU, an end unit's outer finger has 9.0 µm of diffusion beyond its gate, its inner one 17.5 µm and a centre unit's 26.0 µm (8.5, 16.8 and 25.1 µm on SKY130; !34/7) | partly: picture | none (not modelled, no check). On SKY130 the models have stress terms (`ku0` and `kvth0` of the NMOS, the PMOS's `ku0_diff` and `kvth0_diff`, relative to `saref` and `sbref`), but no transistor gets an SA or SB: the netlister gives it its junctions' areas and perimeters besides its size, and Magic, as the PDKs' tech files set it up, extracts `l`, `w` and the same. On GF180MCU the terms are zero (`ku0`, `kvth0` and `kvsat` in every card of `sm141064.ngspice`), so SA and SB would change nothing. A finger's SA and SB follow from where the rows put it, but nothing computes them | !34/7, !34/11, !38/7 |
-| Well proximity | Matched devices far from well edges, and equally far, as implant scattered from the well's edge shifts thresholds | A picture can put a tap row between a well and an NMOS row (the low-offset OTA keeps its pair away from the load's well so, !38). A well spans its rows across the cell (`rows/stacking.py`), so a row's end fingers are nearer its edge than its middle ones, alike on both sides of an axis, with no margin to choose | partly: library | none (not modelled, no check). Neither PDK's models have well proximity (SKY130's have no WPE parameters; GF180MCU's set `wpemod` and its coefficients to 0), so well distances in the extracted netlist would change nothing. The distances follow from where the rows put each finger, but nothing computes them | !38/6, !38/7 |
+| Diffusion length (LOD) | Every matched finger the same distance from its gate to the diffusion's edges, as STI stress shifts threshold and mobility by it | Partly by the picture: a row's places share diffusion where they can, and dummies extend it; nothing states it per finger. In the mirror bank on GF180MCU, an end unit's outer finger has 9.0 µm of diffusion beyond its gate, its inner one 17.5 µm and a centre unit's 26.0 µm (8.5, 16.8 and 25.1 µm on SKY130; !34/7) | partly: picture | none (not modelled, no check). On SKY130 the models have stress terms (`ku0` and `kvth0` of the NMOS, the PMOS's `ku0_diff` and `kvth0_diff`, relative to `saref` and `sbref`), but no transistor gets an SA or SB: the netlister gives it its junctions' areas and perimeters besides its size, and Magic, as the PDKs' tech files set it up, extracts `l`, `w` and the same. On GF180MCU the terms are zero (`ku0`, `kvth0` and `kvsat` in every card of `sm141064.ngspice`), so SA and SB would change nothing. `fingers.py` computes each finger's SA and SB from the drawn cell (the run of diffusion it is in), but no check compares them | !34/7, !34/11, !38/7 |
+| Well proximity | Matched devices far from well edges, and equally far, as implant scattered from the well's edge shifts thresholds | A picture can put a tap row between a well and an NMOS row (the low-offset OTA keeps its pair away from the load's well so, !38). A well spans its rows across the cell (`rows/stacking.py`), so a row's end fingers are nearer its edge than its middle ones, alike on both sides of an axis, with no margin to choose | partly: library | none (not modelled, no check). Neither PDK's models have well proximity (SKY130's have no WPE parameters; GF180MCU's set `wpemod` and its coefficients to 0), so well distances in the extracted netlist would change nothing. `fingers.py` gives each finger the n-wells' edges within 20 µm, from the drawn cell, but no check compares them | !38/6, !38/7 |
 | Metal over matched devices | No unrelated metal over matched gates, or the same metal over each, as metal above a channel changes its stress and hydrogen passivation and couples to its gate | Rows: every net in more than one place has an `m3` column joining its tracks, and every port's spans the cell (`rows/routing.py`), so columns cross the transistor rows between. With an axis, columns are at x and -x and cross a mirrored pair alike, but not devices that are each their own image and match each other (the mirror bank's outputs); without one, a common centroid's columns all go right of its middle (!34/6), so its devices' fingers have different metal over them. Nothing keeps a column off a group, or asks for the same over each member | partly: intent, library | sym (coupling, between mirror images); post (coupling, where the spec measures it); none for stress and passivation (not modelled) or for which columns cross which devices (no check) | !34/6 |
 | Mechanical stress across the die | Matched devices away from stress (die edges and corners, pads, the package), on a common centroid that cancels a stress gradient | Nothing at a block's level beyond common centroid and orientation (above); where a block is on the die is the chip's | no: out of scope (the chip's floorplan) | none (not modelled) | |
 | Thermal symmetry | Matched devices on one isotherm of the heat sources (output stages, power devices), or about them in common centroid | Nothing knows which devices dissipate; a heat source on a picture's axis is symmetric by construction, one elsewhere isn't | no: intent, out of scope (heat sources in other blocks are the chip's) | none (not modelled: simulations are at one temperature, and no thermal model computes self-heating or coupling) | |
-| What must match, and how well | Tell the layout and its checks which devices form a matched group, of what ratio, and how closely they must match | Pairs only: `symmetric=` and `matched=`, which a picture with an axis must mirror and sym compares. `netlist.match(*members)` records a `MatchGroup` (`ic/ledare/circuit/circuit.proto`), as the capacitor array does, but nothing in the layout or the checks reads it | partly: intent | sym (pairs); MC (random mismatch, against the spec's limits); none for groups (no check reads a `MatchGroup`) or gradients (not modelled) | !34/7, !36/4, !38/10 |
+| What must match, and how well | Tell the layout and its checks which devices form a matched group, of what ratio, and how closely they must match | Schematic: `matching=` or `netlist.match(*members, level=)` declares a matched group (`MatchGroup` in `ic/ledare/circuit/circuit.proto`) at a level, minimal, moderate or precise, of parts of one kind and one unit, whose numbers of units state a ratio; validation checks the level, the kind, the unit and that no two groups have the same members (`ic/ledare/circuit/validate.py`). The capacitor array's group is precise, the divider's moderate. Pairs: `symmetric=` and `matched=`, which a picture with an axis must mirror and sym compares. Nothing in the layout reads a group | yes | sym (pairs); MC (random mismatch, against the spec's limits); none for groups (no check measures a group against its level yet, matching_proposal.md's step 3, though `fingers.py` recognises the fingers that it is to measure) or gradients (not modelled) | !34/7, !36/4, !38/10 |
 
 ## MOSFETs: building the devices
 
@@ -229,7 +231,7 @@ besides, which analog blocks use.
 
 | | Techniques | yes | partly | plan | no |
 |---|---|---|---|---|---|
-| MOSFETs: matching | 17 | 5 | 9 | 0 | 3 |
+| MOSFETs: matching | 17 | 6 | 8 | 0 | 3 |
 | MOSFETs: building the devices | 4 | 1 | 3 | 0 | 0 |
 | Routing | 13 | 1 | 10 | 0 | 2 |
 | Isolation | 5 | 1 | 2 | 0 | 2 |
@@ -237,10 +239,10 @@ besides, which analog blocks use.
 | Resistors | 5 | 2 | 3 | 0 | 0 |
 | MIM capacitors | 6 | 5 | 1 | 0 | 0 |
 | Other devices | 4 | 0 | 1 | 0 | 3 |
-| All | 62 | 16 | 35 | 0 | 11 |
+| All | 62 | 17 | 34 | 0 | 11 |
 
-The 46 techniques that aren't a plain yes have gaps: library in 30 of
-them, intent in 12, picture in 10, out of scope in 6 and plan option in 5
+The 45 techniques that aren't a plain yes have gaps: library in 30 of
+them, intent in 11, picture in 10, out of scope in 6 and plan option in 5
 (a technique can have more than one).
 Five of the library gaps are devices that the descriptors have no class
 for: the four other devices, and the diodes that antenna protection needs.
@@ -257,15 +259,15 @@ shows what these techniques gain. And no check of the layouts' geometry
 has been written for transistors, though whether a layout is a common
 centroid, how a device's units are spread, which way its gates and
 sources face and how far each finger is from its diffusion's and its
-well's edges can all be computed from where the rows put each finger,
-once a check is told which devices form a group (intent); a gradient
-could also be put into an extracted netlist as an offset per finger in
-proportion to its place. The capacitor array has such a check of its
-placement (`cdac_placement_test.py`); for transistors, nothing in Ledare
-tells a common-centroid layout from a plain pair. Outside matching, a
-gate's resistance along its fingers is in neither the extraction nor the
-models, so nothing checks what contacting wide fingers at both ends is
-for.
+well's edges can all be computed from each finger's place in the drawn
+cell, which `fingers.py` recognises, and matched groups now say which
+devices form a group and how well; a gradient could also be put into an
+extracted netlist as an offset per finger in proportion to its place.
+The capacitor array has such a check of its placement
+(`cdac_placement_test.py`); for transistors, nothing in Ledare tells a
+common-centroid layout from a plain pair. Outside matching, a gate's
+resistance along its fingers is in neither the extraction nor the models,
+so nothing checks what contacting wide fingers at both ends is for.
 
 The gaps that the 41 findings hit most often, and what each cost there:
 

@@ -33,6 +33,19 @@ _EDGES: Mapping[Edge, circuit_pb2.Port.Edge] = {
     "bottom": circuit_pb2.Port.BOTTOM,
 }
 
+# How well the members of a matched group must match, from the least to the
+# most that a level asks of the layout (see `Netlist.match`).
+Level = Literal["minimal", "moderate", "precise"]
+_LEVELS: dict[str, circuit_pb2.MatchGroup.Level] = {
+    "minimal": circuit_pb2.MatchGroup.MINIMAL,
+    "moderate": circuit_pb2.MatchGroup.MODERATE,
+    "precise": circuit_pb2.MatchGroup.PRECISE,
+}
+
+# Matched groups, as `@schematic` takes them: each group's members, and its
+# level.
+Matching = Mapping[tuple[str, ...], Level]
+
 
 class SchematicError(ValueError):
     """A schematic is malformed: unknown parts, unconnected pins, ..."""
@@ -227,10 +240,31 @@ class Netlist:
         self._instances.append(instance)
         self._blocks[name] = block
 
-    def match(self, *members: str) -> None:
-        """Declares that parts must be matched, e.g. a differential pair."""
+    def match(self, *members: str, level: Level) -> None:
+        """Declares that parts must match, at `level`: "minimal",
+        "moderate" or "precise", each a set of layout techniques that asks
+        for everything the one below it does (see "Symmetry and matching" in
+        ic/ledare/docs/concepts.md). The members are two or more parts of
+        one kind, each a whole number of one unit: MOSFETs of one polarity,
+        cell, finger width and length; PDK resistors or capacitors of one
+        cell, width and length; or instances of one module. A member is as
+        many units as its fingers times its multiplier (a resistor's or
+        capacitor's multiplier), so members of different numbers state a
+        ratio, such as a current mirror's 1 : 2. A part may be in more than
+        one group, at different levels, but no two groups have the same
+        members. A group says how well its members match however a layout
+        arranges them; parts that a layout draws as each other's mirror
+        image are pairs (see `symmetric` and `matched`), whether or not
+        they are in a group."""
+        if level not in _LEVELS:
+            raise SchematicError(
+                f"{'/'.join(members)}: no matching level {level!r} (minimal, "
+                "moderate or precise)"
+            )
         self._constraints.append(
-            circuit_pb2.Constraint(match=circuit_pb2.MatchGroup(members=members))
+            circuit_pb2.Constraint(
+                match=circuit_pb2.MatchGroup(members=members, level=_LEVELS[level])
+            )
         )
 
     def symmetric(self, a: str, b: str) -> None:
@@ -407,6 +441,7 @@ def schematic(
     drawing: str,
     symmetric: Sequence[tuple[str, str]] = (),
     matched: Sequence[tuple[str, str]] = (),
+    matching: Matching | Callable[[P], Matching] | None = None,
 ) -> Callable[[Callable[[P, Pdk], Mapping[str, Part]]], Generator[P]]:
     """Declares a schematic generator drawn as ASCII art.
 
@@ -415,7 +450,11 @@ def schematic(
     ports are labeled nets in the drawing. `symmetric` are pairs of parts
     that are each other's mirror image (see `Netlist.symmetric`), and
     `matched` pairs that a layout mirrors to match them, though they are no
-    symmetry of the circuit (see `Netlist.matched`).
+    symmetry of the circuit (see `Netlist.matched`). `matching` are the
+    matched groups, each group's members with its level
+    (`{("M1", "M2"): "precise"}`; see `Netlist.match`), or a function from
+    the parameters to them, for variants of one schematic that set their
+    levels in their parameters.
     """
 
     def decorator(function: Callable[[P, Pdk], Mapping[str, Part]]) -> Generator[P]:
@@ -427,6 +466,14 @@ def schematic(
                 netlist.symmetric(a, b)
             for a, b in matched:
                 netlist.matched(a, b)
+            if matching is None:
+                groups: Matching = {}
+            elif isinstance(matching, Mapping):
+                groups = matching
+            else:
+                groups = matching(params)
+            for members, level in groups.items():
+                netlist.match(*members, level=level)
             return netlist.build(name, ports)
 
         return Generator(name, params, build)

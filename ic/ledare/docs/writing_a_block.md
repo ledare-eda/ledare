@@ -115,6 +115,24 @@ def inverter(p: InverterParams, pdk: Pdk) -> dict[str, Part]:
   that the rows mirror: as symmetric pairs if they are a symmetry of the
   circuit, with those of parts drawn elsewhere that the symmetry needs, and
   otherwise as matched pairs (the error says which, and names them).
+* Parts that must match, and how well, are matched groups:
+  `matching={("M1", "M2"): "precise", ("M6", "M5"): "minimal"}` in
+  `@schematic`, or `netlist.match("M1", "M2", level="precise")`. A group
+  is two or more parts of one kind and one unit (MOSFETs of one polarity,
+  cell, finger width and length; resistors or capacitors of one cell and
+  size; instances of one module), so members of different multipliers or
+  numbers of fingers state a ratio, as a current mirror's do; and a level,
+  minimal, moderate or precise, chosen by how much the group's mismatch
+  matters to the block (see
+  [Symmetry and matching](concepts.md#symmetry-and-matching) for what each
+  level is for and asks of the layout). A part may be in several groups.
+  Groups say nothing about which parts are mirror images, so a pair that
+  the rows mirror is still declared as a pair, and may be in a group too.
+  Variants of one schematic that need other levels, such as the OTA's for a
+  low offset, set them in their parameters, with `matching=` a function
+  from the parameters to the groups. See `ic/blocks/cdac/cdac.py`. Nothing
+  checks a layout against its groups' levels yet (see
+  [matching_proposal.md](matching_proposal.md)).
 * A port whose parent joins it at the cell's top or bottom edge says so:
   `out("y", edge="top")`, `inp("a", edge="bottom")`. That is intent, like
   the pairs: the layout's pins must reach that edge (`finish` checks), and
@@ -359,7 +377,10 @@ layout (`:inverter_sky130A_render`, tagged manual; see
 the parameters has the hashes in `inverter_layout_golden.textproto`; for a
 block whose parameters have `ledare.MosfetSize` fields, such as the OTA, it
 checks variants of those sizes too (the inverter's sizes are
-`ledare.Length`s, so it has none). A new block writes that file with
+`ledare.Length`s, so it has none). It also recognises the transistors'
+fingers in each layout it draws, from the shapes
+(`ic/ledare/layout/fingers.py`), and fails if they aren't the schematic's
+devices'. A new block writes that file with
 `bazel run //ic/blocks/inverter:inverter_layout_golden -- --update`, and a
 change that draws something else updates it (see
 [Changing what layout code draws](layout.md#changing-what-layout-code-draws)).

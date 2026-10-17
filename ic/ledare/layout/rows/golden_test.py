@@ -6,8 +6,9 @@ by their errors too. golden.textproto has an entry per picture and PDK,
 e.g. "sky130A quad", "sky130A quad without ports", "sky130A unknown_device",
 "sky130A random 17" and "sky130A tall 4".
 
-The random pictures are `testing.random_picture`'s: the first 100 of a PDK
-are those that routing_test checks, from the same seed, and "tall" ones
+The random pictures are `testing.random_pictures`, which fingers_test
+checks too, of `testing.random_picture`: the first 100 of a PDK are those
+that routing_test checks, from the same seed, and "tall" ones
 have up to 6 rows of transistors between two tap rows, so that more of them
 are routed turned another way than the cheapest, or not at all. The
 pictures that the stages' tests draw inline aren't pinned, nor are the
@@ -21,17 +22,12 @@ see "The rows engine's golden test" in ic/ledare/docs/decisions.md.
 
 from __future__ import annotations
 
-import random
 from collections.abc import Iterator, Mapping, Sequence
 
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout import golden, rows
 from ic.ledare.layout.rows import RowsError, testing
 from ic.ledare.layout.tech import Tech
-
-# Random pictures per PDK: of two to four rows, and tall ones.
-RANDOM = 300
-TALL = 100
 
 
 def _entry(
@@ -60,17 +56,8 @@ def entries() -> Iterator[golden.Entry]:
             yield _entry(f"{pdk} {name} without ports", tech, picture, devices, [])
         for name, (picture, devices, ports) in testing.faulty(tech.pdk).items():
             yield _entry(f"{pdk} {name}", tech, picture, devices, ports)
-        for family, count, seed, most, tap_above in (
-            ("random", RANDOM, pdk, 4, False),
-            ("tall", TALL, f"{pdk} tall", 6, True),
-        ):
-            rng = random.Random(seed)
-            for k in range(count):
-                picture, transistors, ports = testing.random_picture(
-                    rng, most, tap_above
-                )
-                devices = testing.nmos(tech.pdk, *transistors)
-                yield _entry(f"{pdk} {family} {k}", tech, picture, devices, ports)
+        for name, picture, devices, ports in testing.random_pictures(tech):
+            yield _entry(f"{pdk} {name}", tech, picture, devices, ports)
 
 
 if __name__ == "__main__":

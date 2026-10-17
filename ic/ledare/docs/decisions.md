@@ -376,6 +376,68 @@ without its resistor loads passed, and its outputs went uncompared) or
 that lets every other part be paired (a pair whose cascodes are a common
 centroid row could be declared neither way).
 
+**Matched groups say which parts must match, and how well, by a level.**
+A `MatchGroup` (`Netlist.match(*members, level=)`, or `matching=` in
+`@schematic`) has a level: minimal, moderate or precise, the names of
+Hastings's grades of matching, each here a set of layout techniques that
+asks for everything the one below it does, not a mismatch (see "Symmetry
+and matching" in [concepts.md](concepts.md); what each level asks of a
+layout, and how it is to be checked, is in
+[matching_proposal.md](matching_proposal.md)). The level is required
+(`LEVEL_UNSPECIFIED` is invalid), as a group without one says nothing that
+a check can act on. `MatchGroup` keeps its meaning, parts that must match
+however a layout arranges them, and only gains the level; the pairs keep
+theirs, which parts a layout mirrors, and a block may declare both. A part
+may be in several groups at different levels: a folded cascode's sinks
+match each other precisely, and their diode matches them moderately.
+Variants of one schematic that differ in target, as the OTA's three do,
+need levels of their own, so `matching=` may also be a function of the
+parameters, as `@generator`'s `ports=` may, and such a family states its
+levels in its parameters, which are part of the module's content as its
+sizes are. Groups are constraints, part of the content hash, so a block
+that declares or changes one gets a new module name, and its golden
+entries new hashes with the same shapes: the capacitor array's group is
+precise (a DAC's capacitors, whose ratios set its linearity) and the
+divider's moderate (the resistors that set its ratio), and both blocks'
+entries changed so. Nothing checks a layout against its groups' levels
+yet; that is matching_proposal.md's step 3.
+*Rejected:* a target per group in millivolts or percent (a layout can't be
+checked against one without a model of what the layout does to the
+mismatch, and neither PDK has one: no gradients, no well proximity, and
+stress only on SKY130, whose SA and SB no netlist gives; the random part
+is the spec's, by Monte Carlo); techniques chosen one by one per group
+(`common_centroid=True, dummies=True`, as constraint-driven flows do:
+every block would restate the same combinations, and one that leaves a
+technique out is the shortfall that a level is there to report); levels
+on the symmetric and matched pairs (pairs can't say a ratioed mirror, a
+bank or a group of three, and they say what is whose mirror image, which
+isn't how well parts match); a new message beside `MatchGroup` (two ways
+to say that parts match); an optional level (a group that no check can
+act on); inferring groups from the circuit (the StrongARM's reset
+switches share `clk` and `vdd` without having to match, and no level can
+be inferred) or from the rows that a block writes (they are what is to be
+checked); levels beside the spec in `ledare_block` rather than in the
+parameters (a group's level in two places, and the module without it).
+
+**A matched group is two or more parts of one kind and one unit.**
+Validation checks that a group has a level and two members or more, none
+named twice, each a part of the module; that they are all MOSFETs, all
+PDK resistors, all PDK capacitors, or instances of one module; that
+MOSFET members have one polarity, cell, finger width and length, and
+resistors and capacitors one cell, width and length; and that no two
+groups have the same members, in any order, so that a group's members
+name it (`M1/M2`), as the matching test's report and its list of known
+shortfalls are to. Members needn't be of one size: a member is a whole
+number of units (a MOSFET's fingers times its multiplier, a resistor's or
+capacitor's multiplier), so members of different numbers state a ratio
+as well as a match (a current mirror's 1 : 2, the mirror bank's
+2 : 2 : 2 : 4 : 8), and the checks are to compare members per unit.
+*Rejected:* members of one size (a ratioed mirror, which a ratio is what
+makes, couldn't be a group); members of any kind (a MOSFET and a resistor
+have no unit to compare, and an ideal element matches by definition); two
+groups of the same members at two levels (which one holds would be
+unclear, and the lower says nothing that the higher doesn't).
+
 **Source locations are excluded from the content hash.** Editing whitespace in
 a drawing shouldn't invalidate cached simulations.
 
@@ -2289,8 +2351,8 @@ sizes and techniques together (see
 Each technique comes with a way to state it; the library's rule that
 draws it; a check, made from the drawn cell, that the layout does it; and
 something that rewards it: a model in simulation, or until there is one,
-intent in the schematic that asks for it, as the matching levels that
-matching_proposal.md proposes ask for dummies. A search keeps only what
+intent in the schematic that asks for it, as matched groups' levels ask
+for dummies (matching_proposal.md). A search keeps only what
 something rewards: on GF180MCU, the low-offset OTA's spec and Monte Carlo
 pass a plain pair as well as its quads, since no model has the gradients
 that the quads cancel (`ic/blocks/ota/README.md`, finding 10). A technique
@@ -3149,6 +3211,72 @@ of the grounded Laplacian (still cubic, and 128 MB for a net of 4,000
 nodes); merging resistors in parallel, as a contact array's, before
 comparing (fewer nodes, but a pass over the netlist that the comparison
 doesn't need, and long wires would still be many nodes).
+
+**A cell's transistor fingers are recognised from its shapes.** The checks
+of matched groups (matching_proposal.md) measure fingers: where each
+member's are, which way their current flows, how much diffusion is
+beyond them, which wells are near. `fingers.py` finds every MOSFET finger
+of a finished cell and of the cells placed in it from what `cell.proto`
+already says: a `diff` shape without a net is a channel, the `poly` that
+crosses it, past it on two opposite sides, is its gate and says which way
+it runs, and the `diff` shapes that touch its other two sides are its
+source and drain; the MOSFET of the cell's module with that gate and
+those two nets is its device. With each finger come the side its source
+is on (left or right of a gate along y, below or above one along x; none
+for a device whose source and drain are one net), the run of diffusion it
+is in (diffusion as wide as the channel, joined along its length, which
+gives its SA and SB), whether it is in an n-well, and the pieces of the
+n-wells' outline within 20 µm, nearest first. A placed block's fingers
+are found among its own cell's shapes, with its module's nets, and named
+by their path (`X1/M1`); their diffusion and wells are anyone's, as a
+parent's shapes beside a block's rows change them. A channel whose gate
+and nets are no device's, or two devices' (parallel devices on the same
+nets, whatever their polarity or cell; LVS merges those of one cell and
+length), is an error, and so is a device with other than its fingers
+times its multiplier: the matching rules would otherwise measure members
+with fingers missing. The rows' own dummies,
+when a plan can draw them (matching_proposal.md's step 6), are to be
+reported by the layout, and taken as such. Its tests check, on
+`testing`'s pictures, on the 800 random pictures of the rows engine's
+golden test that can be laid out (`testing.random_pictures`, which both
+tests draw), and on `rows_check_test`'s layouts, that each device has
+the fingers that the rows drew, with their sources where the rows' flips
+put them and their runs of diffusion where the rows share it or leave a
+gap, each run ending as far beyond its outer gates as the rows draw it;
+or, where two devices are on the same nets, that the error names them.
+They also check transistors drawn with shapes, gates both ways, and
+blocks placed mirrored and turned by quarters, and beside a parent's
+diffusion and wells.
+*Rejected:* the rows engine's own account of what it drew (`DrawnRows`,
+`Layout.drawn`), which would trust the code that the checks check, and
+miss transistors drawn with shapes and what a parent draws over or
+beside its blocks; finding each finger's gate and nets among the shapes
+of every cell at once, with nets named as in the top cell, as `finish`
+checks connections (a finger's device is its own module's, which its own
+cell's nets name); telling parallel devices apart by order (a guess
+that would put a ratio's fingers in the wrong member without saying so),
+or by implant and well (which tell apart only devices of different
+polarity or cell, which no block has on the same three nets, and no
+group may hold together); the n-wells' rectangles for their outline (a
+well drawn as several rectangles has edges inside it that are none).
+
+**Every block's golden test recognises its layouts' fingers.**
+`block_golden` runs `fingers` on each layout that it draws, of the
+block's parameters and of their variants, the blocks it places included,
+and fails, naming the entries, if they aren't the schematic's; the
+entries are pinned as before. `--update` writes the golden file all the
+same, and names those entries without failing, so that `golden_update`
+goes on to the other blocks' files; the test fails until they are fixed.
+So the recognition that the matching checks are to rely on is tried on
+every block's layout, at sizes that change the fingers' parity and
+widths, before the matching test brings a test of its own per block
+(matching_proposal.md's step 3). Every block and variant passes.
+*Rejected:* a test per block for the fingers alone (a target in every
+block's package, which the matching test would replace); the rows
+engine's test pictures only (blocks place blocks, put passives beside
+rows and draw rows that no test picture has); `--update` failing for
+fingers that aren't the schematic's too (`golden_update` would stop at
+the first such block, and leave the later blocks' files as they were).
 
 ## Deferred
 

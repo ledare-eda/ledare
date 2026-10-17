@@ -292,6 +292,8 @@ message Vccs {
 }
 
 // Intent that layout and lints act on. Has no effect on simulation.
+// Constraints are part of a module's content, so they change its hash and
+// name.
 message Constraint {
   oneof kind {
     MatchGroup match = 1;
@@ -300,10 +302,26 @@ message Constraint {
   }
 }
 
-// Devices or instances that must be matched, e.g. a differential pair.
+// Devices or instances that must match, at a level: two or more parts of one
+// kind, each a whole number of one unit (see "Symmetry and matching" in
+// ic/ledare/docs/concepts.md). Members of different numbers of units state
+// a ratio, such as a current mirror's 1 : 2. A part may be in more than one
+// group; no two groups have the same members.
 message MatchGroup {
   // Sorted.
   repeated string members = 1;
+  Level level = 2;
+
+  // How well the members must match: each level a set of layout
+  // techniques, which asks for everything the one below it does (see
+  // ic/ledare/docs/matching_proposal.md).
+  enum Level {
+    // Invalid: a group says how well its members must match.
+    LEVEL_UNSPECIFIED = 0;
+    MINIMAL = 1;
+    MODERATE = 2;
+    PRECISE = 3;
+  }
 }
 
 // Two devices or instances that are each other's mirror image (see
