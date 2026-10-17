@@ -1696,6 +1696,12 @@ folded-cascode OTA, a double-tail comparator, a mirror bank, and OTA and
 StrongARM variants. What their layouts need decides which options come
 after the first two.
 
+**Groups of rows.** [groups_proposal.md](groups_proposal.md) proposes a
+unit above the row, a group of rows to which guard rings, wells as wide
+as their rows, dummies and named patterns attach, starting with rows
+written in Python as a partial plan, which the generator completes (the
+completion of partial plans above).
+
 ## Rejected
 
 **Overrides with a re-solve** (`plan.column("out", x=...)`, the engine

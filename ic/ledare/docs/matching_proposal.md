@@ -95,7 +95,8 @@ the PDKs):
 - What falls short is the same few things: no dummies at the ends of the
   matched rows (in every block but the mirror bank); other nets' metal over
   the gates in 15 of the 16 precise cases, 1.7 to 28 % of the gate area,
-  as the rows run columns, and every port's pin, across every row; no
+  as the rows ran columns, and every port's pin, across every row, when
+  these were measured (before !49 let pins stop at an edge); no
   common centroid for the plain pairs that the StrongARM and the double
   tail draw instead of quads (4.6 and 3.9 µm apart on SKY130); opposite
   current directions in mirrored pairs of single fingers; and unequal
@@ -839,14 +840,17 @@ The measurements point at two options of the plan (after !28's step 1c):
   aren't the schematic's. How LVS should take them is an open question.
 - **Gates clear of columns**: a row whose gates no `m3` column crosses but
   its own nets' (the library placing crossing columns over its source and
-  drain regions, or beside it). Every port's column spans the cell today,
-  as its pin, by a library rule that a parent's `Layout.connect` relies
-  on: it joins a placed block's pins anywhere along them. !28's `Pins`
-  chooses which columns are pins only for a crossing pair's nets. So the
-  option also needs a plan statement for which ports' columns span the
-  cell, and a `connect` that reaches a shorter pin, with the deferred
-  "denser layouts" of decisions.md. All but one of the precise cases
-  today have 1.7 to 28 % of their gates under other nets' columns.
+  drain regions, or beside it). When this was written, every port's column
+  spanned the cell as its pin, by a library rule that a parent's
+  `Layout.connect` relied on. Since !49, how far a port's pin reaches is a
+  plan statement (`Port(net, reach=)`), bounded by the edge that the
+  schematic declares on the port, and `connect` joins pins where they
+  overlap, so this option needs only the keep-out itself. All but one of
+  the precise cases had 1.7 to 28 % of their gates under other nets'
+  columns before !49; [groups_proposal.md](groups_proposal.md) gives the
+  figures since, and proposes this keep-out on a group of rows instead
+  (its step 10, `clear`), so that there is one keep-out; if that is built,
+  step 7 below isn't.
 
 The generator can also say more where it already refuses a picture: when
 a matched pair is put at its own mirrored places (`M9 M10 | M10 M9`), its
@@ -879,7 +883,7 @@ decisions.md.
 | 4 | Blocks declare their groups, one MR per block, each README saying which level and why, and what its layout meets; the OTA's levels in its parameters | Module names only | Each block's `_matching` passes, or lists the rules its groups are known to fall short of |
 | 5 | The parasitic rules for groups, in the symmetry test: groups compared in blocks with no pairs, and on the nets that matched pairs give no mirror image; the operating point that each spec with groups names; σ of two units by Monte Carlo; `known_mismatches` read by the symmetry test; in the same MR, the shortfalls of the blocks that have declared their groups by then (the mirror bank's bank, the same coupling on both PDKs) | no | `mirror_test`: synthetic networks where a member's sources are farther from the pin, where a net without a pin feeds a diode, where a non-member's current flows, and where a drain couples more per finger, and a diode member left out; the mirror bank's and the current mirror's numbers above as cases |
 | 6 | Dummies at a row's ends as a plan option, unused, which the layout reports; `names.check`, the fingers and LVS taking them; then the mirror bank choosing them in place of `MD`, through its parameters, with a sweep | no; then the mirror bank | `rows_check_test` cases through DRC and LVS on both PDKs, a row ending on its bulk and one ending on another net; `names.check` and the fingers with reported dummies and with a device that is no schematic device or dummy; the matching test on them |
-| 7 | Gates clear of columns as a plan option, unused, with a plan statement for which ports' columns are full-height pins; then a block with a precise pair choosing it | no; then that block | as 6, and a parent connecting to a block's shorter pin |
+| 7 | Gates clear of columns as a plan option, unused (the plan statement for how far pins reach came with !49); then a block with a precise pair choosing it. groups_proposal.md's step 10 would take its place | no; then that block | as 6, and a parent connecting to a block's shorter pin |
 
 1 comes first; 2 can go beside it; 3 needs both; 4 needs 3; 5 needs 1,
 and the blocks that have declared groups by then list its shortfalls in

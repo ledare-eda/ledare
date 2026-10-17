@@ -434,14 +434,18 @@ edges (see "Pins" for what that changed).
   layer allows, whatever it carries (on sky130A, `li` 0.17 µm, `m1`
   0.26 µm, `m2` 0.26 to 0.28 µm and `m3` 0.33 µm), as rows draw them
   (finding 7).
-* **Area.** 12.0 × 15.7 µm on sky130A (188 µm²; 224 µm² with the earlier
-  picture and sizes) and 13.5 × 19.1 µm on gf180mcuD (257 µm²; 307 µm² with
-  the earlier picture). On gf180mcuD the pair's row sets the width; on
-  sky130A, the tail's and vss's columns outside it make the cell 2.5 µm
-  wider (findings 5 and 12). The PMOS row uses a third of the pair's row on
-  sky130A (half on gf180mcuD) and the NMOS latch's a fifth or less, and the
-  rest of their rows is empty. Nine of the cell's columns are pins over its
-  whole height, four of them the supplies'.
+* **Area.** 9.9 × 15.7 µm on sky130A (155 µm²; 188 µm² with every pin
+  over the cell's height, 224 µm² with the earlier picture and sizes) and
+  13.5 × 19.1 µm on gf180mcuD (257 µm²; 307 µm² with the earlier
+  picture). The pair's row sets the width on both. On sky130A the tail's
+  and vss's columns stood outside it while every pin spanned the cell,
+  and made the cell 2.5 µm wider (findings 5 and 12); with the inputs'
+  pins reaching only the bottom, they are 1.26 µm nearer the axis,
+  inside it (see "Pins"). The PMOS row uses a third of the pair's row on
+  sky130A (half on gf180mcuD) and the NMOS latch's a fifth or less, and
+  the rest of their rows is empty. Of the cell's nine pins, five span its
+  height, the supplies' four and the clock's; the outputs' reach the top
+  and the inputs' the bottom.
 * **Pins.** Every pin was an `m3` column over the whole height, so a
   block above (the SAR logic) or below (the DAC) could reach any of them,
   at the cost of the pins' columns beyond the rows that use them (see the

@@ -492,6 +492,12 @@ proposed on its own, as the plan was
   each across the cell"). So a plan needs a group of rows, placed beside
   other groups in one cell, for such techniques to attach to. Dummies at
   the ends of a row's diffusion stay the row's.
+  [groups_proposal.md](groups_proposal.md) proposes groups one above the
+  other, after rows written in Python as a partial plan that the
+  generator completes; it gates rows beside rows, rings, common
+  centroids in two dimensions and keep-outs on the blocks and measures
+  that would show what they buy, and leaves groups beside groups until
+  those have been measured.
 * **Techniques by name.** A block's rows state a common centroid as an
   order of places, which a search would vary place by place, mostly among
   orders that are no common centroid, and nothing says which order is

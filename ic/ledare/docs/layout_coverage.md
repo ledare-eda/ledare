@@ -331,7 +331,9 @@ The gaps that the 41 findings hit most often, and what each cost there:
   current, went round through columns near the cell's edges, 13.0 Ω from
   the tail to the latch (0.8 Ω in the picture used, where they share
   diffusion); the StrongARM's tail, split over two channels, cost 4 ps and
-  1.26 µm, 10 % of the cell's width. A block states it in its items,
+  1.26 µm, 10 % of the cell's width while every pin spanned the cell
+  (since !49 its inputs' pins reach only the bottom, and the tail's
+  columns stand inside the pair's row). A block states it in its items,
   `row(..., sd="up")`, and the engine decides the columns and the tracks
   for it (!50), which is why the table has it as yes; for the engine to
   choose it alone, it would have to be told which net's path matters
@@ -347,10 +349,11 @@ The gaps that the 41 findings hit most often, and what each cost there:
   and at the units' length they are 25 % of each row's diffusion
   (picture, library).
 * **One stack of rows, each across the cell** (4: !33/9, !34/11, !38/6,
-  !38/8). The StrongARM is 188 µm² for 28 µm² of diffusion; about half of
-  the fast OTA is empty; and the low-offset OTA needs four tap rows across
-  the cell on SKY130, about 2 µm of height each, where rings around its
-  quads were wanted (picture).
+  !38/8). The StrongARM is 155 µm² for 28 µm² of diffusion on SKY130
+  (188 µm² while every pin spanned the cell); about half of the fast OTA
+  is empty; and the low-offset OTA needs four tap rows across the cell on
+  SKY130, about 2 µm of height each, where rings around its quads were
+  wanted (picture).
 * **Current-carrying nets at minimum width** (3: !33/7, !34/1, !36/9). The
   double-tail's wanted picture drops 20 mV on its latch's tail at 1.5 mA;
   the mirror bank's source drops move its ratios by up to +165 ppm, and
