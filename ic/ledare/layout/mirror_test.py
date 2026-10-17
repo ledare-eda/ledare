@@ -6,9 +6,21 @@ import unittest
 import numpy as np
 
 from ic.ledare import units
+from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout import check, mirror
 from ic.ledare.pdk import pdk as pdk_lib
-from ic.ledare.schematic.schematic import Block, Netlist, ground, inp, out, supply
+from ic.ledare.schematic import parts
+from ic.ledare.schematic.schematic import (
+    Block,
+    Level,
+    Netlist,
+    bias,
+    ground,
+    inout,
+    inp,
+    out,
+    supply,
+)
 
 
 def _pair(pdk: pdk_lib.Pdk) -> Block:
@@ -139,12 +151,14 @@ class FlatMirrorTest(unittest.TestCase):
         self.assertEqual(flat.unmirrored, frozenset())
 
 
-def _ota(pdk: pdk_lib.Pdk) -> Block:
+def _ota(pdk: pdk_lib.Pdk, load: Level | None = None) -> Block:
     """A five-transistor OTA: input pair M1, M2 and current-mirror load
     M3, M4 (M3 its diode) matched pairs, on tail M5. x and out have no
     mirror image: the pair maps one to the other, the load's gates x to
-    itself."""
+    itself. With `load`, the load is a matched group at that level."""
     netlist = Netlist()
+    if load is not None:
+        netlist.match("M3", "M4", level=load)
     core = pdk.device_class("core")
     nmos = core.nmos(w=units.um(1), l=units.um(0.5))
     pmos = core.pmos(w=units.um(1), l=units.um(0.5))
@@ -435,6 +449,821 @@ class SymmetryReportTest(unittest.TestCase):
                 "on tail between M2.s and M5.d: 20 ohm",
             ],
         )
+
+
+class _Extracted:
+    """An extracted netlist of a block, as Magic writes one: a device per
+    finger, its terminals on nodes of their nets' resistor networks."""
+
+    def __init__(self, block: Block) -> None:
+        self.block = block
+        self.lines: list[str] = []
+        self.counts = {"X": 0, "R": 0, "C": 0}
+
+    def _add(self, kind: str, text: str) -> None:
+        self.lines.append(f"{kind}{self.counts[kind]} {text}")
+        self.counts[kind] += 1
+
+    def device(self, name: str, d: str, g: str, s: str, b: str) -> None:
+        """A finger of schematic device `name`, on nodes `d`, `g`, `s`, `b`."""
+        cell = next(
+            x.mosfet.cell for x in self.block.module.netlist.devices if x.name == name
+        )
+        self._add("X", f"{d} {g} {s} {b} {cell}")
+
+    def resistor(self, a: str, b: str, ohms: float) -> None:
+        self._add("R", f"{a} {b} {ohms!r}")
+
+    def capacitor(self, a: str, b: str, femtofarads: float) -> None:
+        self._add("C", f"{a} {b} {femtofarads!r}f")
+
+    def text(self) -> str:
+        return "\n".join(
+            [f".subckt {self.block.name} {' '.join(self.block.pins)}"]
+            + self.lines
+            + [".ends", ""]
+        )
+
+
+def _operating(
+    currents: dict[str, float], sigma: float = 5e-3
+) -> mirror.OperatingPoint:
+    """An operating point at which each MOSFET of `currents` carries its
+    current from its drain to its source, in amperes, and two units' gate
+    voltages are `sigma` volts apart at one sigma."""
+    return mirror.OperatingPoint(
+        {name: {"d": i, "g": 0.0, "s": -i, "b": 0.0} for name, i in currents.items()},
+        lambda unit, amperes: sigma,
+    )
+
+
+def _mirror(
+    pdk: pdk_lib.Pdk,
+    multipliers: tuple[int, int] = (1, 2),
+    fingers: int = 1,
+    level: Level = "moderate",
+    sink: bool = False,
+) -> Block:
+    """A current mirror of units of `fingers` fingers: the diode M1 on iin,
+    and M2, which sinks iout, of `multipliers` units; a matched group at
+    `level`, without pairs. With `sink`, M5, a unit outside the group,
+    sinks ix from the same gate and vss."""
+    netlist = Netlist()
+    core = pdk.device_class("core")
+
+    def nmos(multiplier: int) -> parts.Mosfet:
+        return core.nmos(
+            w=units.um(fingers), l=units.um(1), fingers=fingers, multiplier=multiplier
+        )
+
+    netlist.add("M1", nmos(multipliers[0]), d="iin", g="iin", s="vss", b="vss")
+    netlist.add("M2", nmos(multipliers[1]), d="iout", g="iin", s="vss", b="vss")
+    ports = [inout("iin"), inout("iout"), ground("vss")]
+    if sink:
+        netlist.add("M5", nmos(1), d="ix", g="iin", s="vss", b="vss")
+        ports.append(inout("ix"))
+    netlist.match("M1", "M2", level=level)
+    return netlist.build("mirror", ports)
+
+
+def _mirror_netlist(
+    block: Block, m1_ohms: list[float], m2_ohms: list[float], shared_ohms: float = 1e-3
+) -> str:
+    """An extracted netlist of `_mirror`, a device per finger: M1's sources
+    joined to vss's pin through `m1_ohms`, one each; M2's to a node that is
+    `shared_ohms` from the pin, through `m2_ohms`, and so is M5's, through
+    1 ohm. M1's drains are on iin's pin through 10 ohms, every gate through
+    1 ohm, and the other drains on their pins through 1 ohm."""
+    spice = _Extracted(block)
+    for k, ohms in enumerate(m1_ohms):
+        spice.device("M1", f"iin.d{k}", f"iin.g{k}", f"vss.a{k}", "vss")
+        spice.resistor("vss", f"vss.a{k}", ohms)
+        spice.resistor("iin", f"iin.d{k}", 10)
+        spice.resistor("iin", f"iin.g{k}", 1)
+    for k, ohms in enumerate(m2_ohms):
+        spice.device("M2", f"iout.d{k}", f"iin.h{k}", f"vss.b{k}", "vss")
+        spice.resistor("vss.n0", f"vss.b{k}", ohms)
+        spice.resistor("iout", f"iout.d{k}", 1)
+        spice.resistor("iin", f"iin.h{k}", 1)
+    spice.resistor("vss", "vss.n0", shared_ohms)
+    if "ix" in block.pins:
+        spice.device("M5", "ix.d0", "iin.x0", "vss.c0", "vss")
+        spice.resistor("vss.n0", "vss.c0", 1)
+        spice.resistor("ix", "ix.d0", 1)
+        spice.resistor("iin", "iin.x0", 1)
+    return spice.text()
+
+
+def _bank(
+    pdk: pdk_lib.Pdk,
+    multipliers: tuple[int, ...] = (1, 1, 1, 2),
+    fingers: int = 1,
+    symmetric: bool = True,
+) -> Block:
+    """A bank of current sinks of units of `fingers` fingers: the diode M0
+    on ibias, and M1, M2, ... sinking o1, o2, ..., of `multipliers` units;
+    M1 and M2 each other's mirror image if `symmetric`. The bank is a
+    precise group, and M1 and M2 are one of their own."""
+    netlist = Netlist()
+    core = pdk.device_class("core")
+    for k, multiplier in enumerate(multipliers):
+        netlist.add(
+            f"M{k}",
+            core.nmos(
+                w=units.um(fingers),
+                l=units.um(1),
+                fingers=fingers,
+                multiplier=multiplier,
+            ),
+            d=f"o{k}" if k else "ibias",
+            g="ibias",
+            s="vss",
+            b="vss",
+        )
+    if symmetric:
+        netlist.symmetric("M1", "M2")
+    netlist.match(*(f"M{k}" for k in range(len(multipliers))), level="precise")
+    netlist.match("M1", "M2", level="precise")
+    outputs = [out(f"o{k}") for k in range(1, len(multipliers))]
+    return netlist.build("bank", [bias("ibias"), *outputs, ground("vss")])
+
+
+def _bank_netlist(
+    block: Block,
+    source_ohms: list[float],
+    gate_ff: list[float],
+    vss_ff: list[float] | None = None,
+    gate_taps: list[float] | None = None,
+) -> str:
+    """An extracted netlist of `_bank`, a device per finger: member k's
+    sources joined to vss's pin through `source_ohms[k]` each, and its
+    gates to ibias's pin through 1 ohm; M0's drains on ibias's pin through
+    2 ohms, and the other drains on their pins through 1 ohm. Each
+    output's net has `gate_ff[k]` to ibias, and each drain's net
+    `vss_ff[k]` to vss, by default 1 fF per finger. With `gate_taps`, M0's
+    drains are at the end of a wire from ibias's pin, which carries their
+    current, and member k's gates tap it `gate_taps[k]` ohms from the
+    pin."""
+    spice = _Extracted(block)
+    taps = {0.0: "ibias"}
+    end = "ibias"
+    for i, ohms in enumerate(sorted(set(gate_taps or []) - {0.0})):
+        taps[ohms] = f"ibias.w{i}"
+        spice.resistor(end, taps[ohms], ohms - max(t for t in taps if t < ohms))
+        end = taps[ohms]
+    mosfets = {d.name: d.mosfet for d in block.module.netlist.devices}
+    for k in range(len(mosfets)):
+        member = mosfets[f"M{k}"]
+        copies = member.fingers * member.multiplier
+        letter = "abcdefgh"[k]
+        drain = f"o{k}" if k else "ibias"
+        tap = taps[gate_taps[k]] if gate_taps else "ibias"
+        for c in range(copies):
+            node = f"{drain}.{'d' if k else 'z'}{c}"
+            spice.device(f"M{k}", node, f"ibias.{letter}{c}", f"vss.{letter}{c}", "vss")
+            spice.resistor(drain if k else end, node, 1 if k else 2)
+            spice.resistor(tap, f"ibias.{letter}{c}", 1)
+            spice.resistor("vss", f"vss.{letter}{c}", source_ohms[k])
+        if k:
+            spice.capacitor(drain, "ibias", gate_ff[k])
+        spice.capacitor(drain, "vss", vss_ff[k] if vss_ff else float(copies))
+    return spice.text()
+
+
+def _rule(group: mirror.GroupComparison, rule: str) -> mirror.RuleComparison:
+    return next(r for r in group.rules if r.rule == rule)
+
+
+# The banks' groups of all their members, of `_bank`'s default multipliers
+# and of the mirror bank's.
+_BANK = "M0/M1/M2/M3"
+_BANK5 = "M0/M1/M2/M3/M4"
+
+
+def _groups(
+    spice: str, block: Block, operating: mirror.OperatingPoint | None = None
+) -> dict[str, mirror.GroupComparison]:
+    """`block`'s matched groups compared in `spice`, by name."""
+    return {
+        group.group: group
+        for group in mirror.compare_groups(spice, block.package, None, operating)
+    }
+
+
+class GroupDropsTest(unittest.TestCase):
+    """The same drops, on synthetic networks and on the numbers measured on
+    the mirrors' extracted netlists (matching_proposal.md, "The same drops
+    and coupling")."""
+
+    def setUp(self) -> None:
+        self.pdk = pdk_lib.load("gf180mcuD")
+
+    def _drops(
+        self, block: Block, spice: str, currents: dict[str, float], sigma: float = 5e-3
+    ) -> mirror.RuleComparison:
+        (group,) = mirror.compare_groups(
+            spice, block.package, operating=_operating(currents, sigma)
+        )
+        return _rule(group, mirror.DROPS)
+
+    def test_sources_farther_from_the_pin(self) -> None:
+        """The output's sources are farther from vss's pin than the diode's:
+        at 10 uA a finger, 0.9 mV above them, beyond a tenth of the 5 mV by
+        which two units' gate voltages differ at one sigma."""
+        block = _mirror(self.pdk)
+        currents = {"M1": 10e-6, "M2": 20e-6}
+        alike = self._drops(block, _mirror_netlist(block, [10], [10, 10]), currents)
+        self.assertEqual(alike.shortfalls, [])
+        # The gates' net and the sources'.
+        self.assertEqual([c.net for c in alike.comparisons], ["iin", "vss"])
+        self.assertAlmostEqual(alike.finger_current, 10e-6)
+        far = self._drops(block, _mirror_netlist(block, [10], [100, 100]), currents)
+        (shortfall,) = far.shortfalls
+        self.assertEqual(
+            (shortfall.net, shortfall.member, shortfall.other), ("vss", "M1", "M2")
+        )
+        self.assertAlmostEqual(shortfall.value, 100e-6)
+        self.assertAlmostEqual(shortfall.other_value, 1e-3)
+        # A tenth of 5 mV, for members of one unit and two.
+        self.assertAlmostEqual(shortfall.limit, 0.1 * 5e-3 * math.sqrt(0.75))
+
+    def test_the_mean_over_a_members_fingers(self) -> None:
+        """M2's two fingers' sources are 10 and 190 ohms from vss's pin, at
+        10 uA each: 100 and 1900 uV. Its value is their mean, 1000 uV, not
+        its first finger's or its highest."""
+        block = _mirror(self.pdk)
+        spice = _mirror_netlist(block, [10], [10, 190])
+        drops = self._drops(block, spice, {"M1": 10e-6, "M2": 20e-6})
+        (sources,) = [c for c in drops.comparisons if c.net == "vss"]
+        self.assertEqual((sources.member, sources.other), ("M1", "M2"))
+        self.assertAlmostEqual(sources.value, 100e-6)
+        # And the 1 milliohm that both fingers' 20 uA share.
+        self.assertAlmostEqual(sources.other_value, 1000e-6 + 20e-9)
+
+    def test_a_unit_at_the_current_per_finger(self) -> None:
+        """The spread is that of two units of one finger each, at the
+        members' current per finger."""
+        block = _mirror(self.pdk, multipliers=(1, 3), fingers=2)
+        asked: list[tuple[circuit_pb2.Mosfet, float]] = []
+
+        def sigma(unit: circuit_pb2.Mosfet, amperes: float) -> float:
+            asked.append((unit, amperes))
+            return 5e-3
+
+        operating = mirror.OperatingPoint(
+            {"M1": {"d": 10e-6, "s": -10e-6}, "M2": {"d": 30e-6, "s": -30e-6}},
+            sigma,
+        )
+        spice = _mirror_netlist(block, [10] * 2, [10] * 6)
+        mirror.compare_groups(spice, block.package, operating=operating)
+        ((unit, amperes),) = asked
+        self.assertEqual((unit.fingers, unit.multiplier), (1, 1))
+        self.assertEqual((unit.finger_width_nm, unit.length_nm), (1000, 1000))
+        self.assertAlmostEqual(amperes, 5e-6)
+
+    def test_a_non_members_current(self) -> None:
+        """M5, outside the group, draws its current through the wire that
+        M2's sources share, which raises them above M1's."""
+        block = _mirror(self.pdk, multipliers=(1, 1), sink=True)
+        # M1's sources 20 ohms from the pin; M2's 10, and 10 more shared.
+        spice = _mirror_netlist(block, [20], [10], shared_ohms=10)
+        alone = self._drops(block, spice, {"M1": 10e-6, "M2": 10e-6, "M5": 0.0})
+        self.assertEqual(alone.shortfalls, [])
+        loaded = self._drops(block, spice, {"M1": 10e-6, "M2": 10e-6, "M5": 100e-6})
+        (shortfall,) = loaded.shortfalls
+        self.assertAlmostEqual(shortfall.other_value - shortfall.value, 1e-3)
+        # M5's current isn't the members'.
+        self.assertAlmostEqual(loaded.finger_current, 10e-6)
+
+    def _ota_netlist(
+        self, ota: Block, m4_gate: str = "x.t2", m4_source_ohms: float = 3
+    ) -> str:
+        """An extracted netlist of `_ota`: M4's gate taps x at `m4_gate`,
+        and its source reaches vdd's pin through `m4_source_ohms`, M3's
+        through 3 ohms."""
+        spice = _Extracted(ota)
+        spice.device("M1", "x.t0", "inp", "tail.t1", "vss")
+        spice.device("M2", "out.t0", "inn", "tail.t2", "vss")
+        spice.device("M3", "x.t2", "x.t3", "vdd.t0", "vdd")
+        spice.device("M4", "out.t1", "x.t4", "vdd.t1", "vdd")
+        spice.device("M5", "tail.t0", "bias", "vss", "vss")
+        spice.resistor("tail.t0", "tail.t1", 10)
+        spice.resistor("tail.t0", "tail.t2", 10)
+        spice.resistor("x.t0", "x.t1", 100)
+        spice.resistor("x.t1", "x.t2", 100)
+        spice.resistor("x.t2", "x.t3", 1)
+        spice.resistor(m4_gate, "x.t4", 1)
+        spice.resistor("out", "out.t0", 50)
+        spice.resistor("out.t0", "out.t1", 20)
+        spice.resistor("vdd", "vdd.t0", 3)
+        spice.resistor("vdd", "vdd.t1", m4_source_ohms)
+        return spice.text()
+
+    # The OTA's currents: a PMOS's flows from its source to its drain.
+    _OTA_CURRENTS = {
+        "M1": 10e-6,
+        "M2": 10e-6,
+        "M3": -10e-6,
+        "M4": -10e-6,
+        "M5": 20e-6,
+    }
+
+    def test_a_net_without_a_pin_feeds_a_diode(self) -> None:
+        """The OTA's load gate net x has no pin and no mirror image: its
+        current flows from the diode M3's drain to M1's, past M4's gate,
+        which is then 1 mV below M3's."""
+        ota = _ota(self.pdk, load="moderate")
+        currents = self._OTA_CURRENTS
+        midway = self._drops(ota, self._ota_netlist(ota, m4_gate="x.t1"), currents)
+        (shortfall,) = midway.shortfalls
+        self.assertEqual(shortfall.net, "x")
+        self.assertAlmostEqual(shortfall.value - shortfall.other_value, 1e-3)
+        # The gates' net and the sources'.
+        self.assertEqual([c.net for c in midway.comparisons], ["x", "vdd"])
+        beside = self._drops(ota, self._ota_netlist(ota), currents)
+        self.assertEqual(beside.shortfalls, [])
+
+    def test_mirror_images_on_a_net_that_is_its_own(self) -> None:
+        """The OTA's load M3 and M4 are each other's mirror image, and vdd
+        its own, whose pin the pairs leave out: their resistance between
+        the two sources is its own image, so the pairs compare nothing on
+        vdd, however far M4's source is from the pin. The drops compare
+        the two: with 300 ohms to M4's source and 3 to M3's, at 10 uA, M4's
+        is 2.97 mV below M3's."""
+        ota = _ota(self.pdk, load="moderate")
+        far = self._ota_netlist(ota, m4_source_ohms=300)
+        self.assertEqual(mirror.compare(far, ota.package).mismatches, [])
+        drops = self._drops(ota, far, self._OTA_CURRENTS)
+        (shortfall,) = drops.shortfalls
+        self.assertEqual(
+            (shortfall.net, shortfall.member, shortfall.other), ("vdd", "M3", "M4")
+        )
+        # The supply's current flows into vdd at its pin, and out at the
+        # sources.
+        self.assertAlmostEqual(shortfall.value, -30e-6)
+        self.assertAlmostEqual(shortfall.other_value, -3e-3)
+
+    def test_the_current_mirrors_numbers(self) -> None:
+        """The current mirror's sources as extracted: M1's 61.6 ohms per
+        ampere of a finger's current above vss's pin and M2's 60.7 on
+        GF180MCU, 124.8 and 135.9 on SKY130. At 5 uA a finger, with two
+        units' gate voltages 5.2 and 4.8 mV apart at one sigma, they are
+        4.5 uV apart within 318 uV, and 55.5 uV within 294 uV. The pairs'
+        1 ohm plus 2 % would have failed the second."""
+        block = _mirror(self.pdk, multipliers=(1, 2), fingers=2)
+        currents = {"M1": 10e-6, "M2": 20e-6}
+        cases = [(61.6, 60.7, 5.2e-3, 4.5e-6, 318e-6)]
+        cases += [(124.8, 135.9, 4.8e-3, 55.5e-6, 294e-6)]
+        for m1, m2, sigma, apart, limit in cases:
+            spice = _mirror_netlist(block, [m1] * 2, [m2] * 4)
+            rule = self._drops(block, spice, currents, sigma)
+            (sources,) = [c for c in rule.comparisons if c.net == "vss"]
+            self.assertAlmostEqual(sources.difference, apart, delta=0.05e-6)
+            self.assertAlmostEqual(sources.limit, limit, delta=0.5e-6)
+            self.assertEqual(rule.shortfalls, [])
+        absolute, relative = mirror.RESISTANCE_TOLERANCE
+        self.assertGreater(135.9 - 124.8, absolute + relative * 135.9)
+
+    def test_the_mirror_banks_numbers(self) -> None:
+        """The mirror bank's sources as extracted, per ampere of a finger's
+        current above vss's pin: 99.2 (M0), 99.0 (M1, M2), 90.8 (M3) and
+        90.9 ohms (M4) on GF180MCU, 136.4, 122.6, 119.1 and 126.0 on
+        SKY130. At 1.25 uA a finger, with two units 1.723 and 1.763 mV
+        apart at one sigma, the reference's are 10.5 and 21.6 uV above
+        M3's, within the 74.6 and 76.3 uV for members of 4 and 8 fingers.
+        Its gates, on ibias, which carries the reference current from the
+        pin to M0's drains: M4's 4.8 and 1.8 ohms per ampere of a finger's
+        current above M0's, 6.0 and 2.25 uV, within the 68.1 and 69.7 uV for
+        members of 4 and 16 fingers."""
+        block = _bank(self.pdk, multipliers=(2, 2, 2, 4, 8), fingers=2)
+        fingers = [4, 4, 4, 8, 16]
+        currents = {f"M{k}": 1.25e-6 * n for k, n in enumerate(fingers)}
+        # The sources' ohms, M4's gates' above M0's, two units' sigma, and
+        # M0's sources above M3's, M4's gates above M0's, and their limits.
+        cases = [
+            ([99.2, 99.0, 99.0, 90.8, 90.9], 4.8, 1.723e-3, 10.5, 6.0, 74.6, 68.1),
+            (
+                [136.4, 122.6, 122.6, 119.1, 126.0],
+                1.8,
+                1.763e-3,
+                21.6,
+                2.25,
+                76.3,
+                69.7,
+            ),
+        ]
+        for ohms, gates, sigma, sources_apart, gates_apart, limit3, limit4 in cases:
+            # M0's four fingers draw 5 uA through the wire that the other
+            # gates tap, M4's at the pin.
+            taps = [gates / 4] * 4 + [0.0]
+            spice = _bank_netlist(block, ohms, [0.0] * 5, gate_taps=taps)
+            bank = _groups(spice, block, _operating(currents, sigma))[_BANK5]
+            drops = _rule(bank, mirror.DROPS)
+            self.assertEqual(drops.shortfalls, [])
+            found = {(c.net, c.member, c.other): c for c in drops.comparisons}
+            m0_m3, m0_m4 = found["vss", "M0", "M3"], found["ibias", "M0", "M4"]
+            self.assertAlmostEqual(
+                m0_m3.value - m0_m3.other_value, sources_apart * 1e-6, delta=0.05e-6
+            )
+            self.assertAlmostEqual(m0_m3.limit, limit3 * 1e-6, delta=0.05e-6)
+            self.assertAlmostEqual(m0_m3.limit, 0.1 * sigma * math.sqrt(0.375 / 2))
+            self.assertAlmostEqual(
+                m0_m4.other_value - m0_m4.value, gates_apart * 1e-6, delta=0.05e-6
+            )
+            self.assertAlmostEqual(m0_m4.limit, limit4 * 1e-6, delta=0.05e-6)
+
+
+class GroupCouplingTest(unittest.TestCase):
+    """The same coupling, and which members the groups' rules compare."""
+
+    def setUp(self) -> None:
+        self.pdk = pdk_lib.load("gf180mcuD")
+
+    def test_a_drain_couples_more_per_finger(self) -> None:
+        """M3, of two units, has 1.5 fF per finger to the gates' net, where
+        the unit outputs have 1 fF."""
+        block = _bank(self.pdk)
+        operating = _operating({"M0": 1e-5, "M1": 1e-5, "M2": 1e-5, "M3": 2e-5})
+        alike = _bank_netlist(block, [10] * 4, [0, 1.0, 1.0, 2.0])
+        bank = _groups(alike, block, operating)[_BANK]
+        self.assertEqual(_rule(bank, mirror.COUPLING).shortfalls, [])
+        more = _bank_netlist(block, [10] * 4, [0, 1.0, 1.0, 3.0])
+        bank = _groups(more, block, operating)[_BANK]
+        shortfalls = _rule(bank, mirror.COUPLING).shortfalls
+        self.assertEqual(
+            [(c.net, c.member, c.value, c.other, c.other_value) for c in shortfalls],
+            [("ibias", "M1", 1.0, "M3", 1.5), ("ibias", "M2", 1.0, "M3", 1.5)],
+        )
+        self.assertAlmostEqual(shortfalls[0].limit, 0.01 + 0.01 * 1.5)
+
+    def test_a_diode_member_is_left_out(self) -> None:
+        """The diode M0's drain is on the gates' net, whose capacitance is
+        every member's gate's: it is in no comparison of the coupling,
+        though its drops are compared."""
+        block = _bank(self.pdk)
+        spice = _bank_netlist(block, [10] * 4, [0, 1.0, 1.0, 2.0], [50, 1, 1, 2])
+        operating = _operating({f"M{k}": 1e-5 for k in range(4)})
+        bank = _groups(spice, block, operating)[_BANK]
+        coupling = _rule(bank, mirror.COUPLING)
+        self.assertEqual(coupling.shortfalls, [])
+        self.assertNotIn("M0", {c.member for c in coupling.comparisons})
+        self.assertIn("M0", {c.member for c in _rule(bank, mirror.DROPS).comparisons})
+
+    def test_the_pairs_compare_mirror_images(self) -> None:
+        """M1 and M2 are each other's mirror image, so the pairs compare
+        their drains' coupling, and the groups don't; without the pair, the
+        groups do. The drops compare them either way, on the gates' net and
+        the sources', each its own image, whose pins the pairs leave out."""
+        operating = _operating({f"M{k}": 1e-5 for k in range(4)})
+        for symmetric, unit_outputs in ((True, 0), (False, 2)):
+            block = _bank(self.pdk, symmetric=symmetric)
+            spice = _bank_netlist(block, [10] * 4, [0, 1.0, 1.0, 2.0])
+            found = _groups(spice, block, operating)
+            bank, pair = found[_BANK], found["M1/M2"]
+            drops = _rule(bank, mirror.DROPS).comparisons
+            self.assertEqual(
+                sum(1 for c in drops if {c.member, c.other} == {"M1", "M2"}), 2
+            )
+            self.assertEqual(len(_rule(pair, mirror.DROPS).comparisons), 2)
+            coupling = _rule(pair, mirror.COUPLING)
+            self.assertEqual(len(coupling.comparisons), unit_outputs)
+            self.assertEqual(coupling.covered, 2 - unit_outputs)
+
+    def test_the_mirror_banks_numbers(self) -> None:
+        """The mirror bank's outputs' drains per finger to the gates' net
+        ibias, as extracted: 0.282, 0.281, 0.317 and 0.391 fF on GF180MCU
+        (outd's 6.26 fF over its 16 fingers), 0.596, 0.595, 0.619 and
+        0.598 fF on SKY130. The bank falls short on both."""
+        block = _bank(self.pdk, multipliers=(2, 2, 2, 4, 8), fingers=2)
+        fingers = [4, 4, 4, 8, 16]
+        operating = _operating({f"M{k}": 1.25e-6 * n for k, n in enumerate(fingers)})
+        cases = [
+            ([0, 0.282, 0.281, 0.317, 0.391], [(1, 3), (1, 4), (2, 3), (2, 4), (3, 4)]),
+            ([0, 0.596, 0.595, 0.619, 0.598], [(1, 3), (2, 3), (3, 4)]),
+        ]
+        for per_finger, short in cases:
+            gate_ff = [c * n for c, n in zip(per_finger, fingers)]
+            spice = _bank_netlist(block, [10] * 5, gate_ff)
+            found = _groups(spice, block, operating)
+            bank, pair = found[_BANK5], found["M1/M2"]
+            shortfalls = _rule(bank, mirror.COUPLING).shortfalls
+            self.assertEqual(
+                [(c.member, c.other) for c in shortfalls],
+                [(f"M{a}", f"M{b}") for a, b in short],
+            )
+            self.assertEqual({c.net for c in shortfalls}, {"ibias"})
+            self.assertEqual(_rule(pair, mirror.COUPLING).comparisons, [])
+
+
+class GroupsTest(unittest.TestCase):
+    """Which groups and rules are compared."""
+
+    def setUp(self) -> None:
+        self.pdk = pdk_lib.load("gf180mcuD")
+
+    def test_without_an_operating_point(self) -> None:
+        """The drops aren't computed, and the coupling is."""
+        block = _bank(self.pdk)
+        spice = _bank_netlist(block, [10] * 4, [0, 1.0, 1.0, 2.0])
+        bank = _groups(spice, block)[_BANK]
+        drops, coupling = bank.rules
+        self.assertEqual(drops.not_checked, mirror.NO_OPERATING_POINT)
+        self.assertEqual(drops.comparisons, [])
+        self.assertGreater(len(coupling.comparisons), 0)
+        self.assertTrue(mirror.needs_operating_point(block.package))
+
+    def test_members_that_are_off(self) -> None:
+        block = _mirror(self.pdk)
+        (group,) = mirror.compare_groups(
+            _mirror_netlist(block, [10], [10, 10]),
+            block.package,
+            operating=_operating({"M1": 1e-12, "M2": 2e-12}),
+        )
+        self.assertIn("they are off", _rule(group, mirror.DROPS).not_checked)
+
+    def test_levels(self) -> None:
+        """Minimal asks for no parasitic rule, moderate for the drops, and
+        precise for the coupling too."""
+        operating = _operating({"M1": 10e-6, "M2": 20e-6})
+        found: dict[str, list[str]] = {}
+        levels: tuple[Level, ...] = ("minimal", "moderate", "precise")
+        for level in levels:
+            block = _mirror(self.pdk, level=level)
+            spice = _mirror_netlist(block, [10], [10, 10])
+            (group,) = mirror.compare_groups(spice, block.package, None, operating)
+            found[level] = [rule.rule for rule in group.rules]
+        self.assertEqual(
+            found,
+            {
+                "minimal": [],
+                "moderate": [mirror.DROPS],
+                "precise": [mirror.DROPS, mirror.COUPLING],
+            },
+        )
+        minimal = _mirror(self.pdk, level="minimal")
+        self.assertFalse(mirror.needs_operating_point(minimal.package))
+
+    def test_groups_that_arent_compared(self) -> None:
+        """Groups of resistors aren't compared yet, nor members in
+        parallel, which the extracted netlist can't tell apart."""
+        netlist = Netlist()
+        resistor = self.pdk.resistor_class("poly_high").resistor(l=units.um(5))
+        netlist.add("R1", resistor, a="a", b="m", body="vss")
+        netlist.add("R2", resistor, a="m", b="vss", body="vss")
+        netlist.match("R1", "R2", level="moderate")
+        nmos = self.pdk.device_class("core").nmos(w=units.um(1), l=units.um(1))
+        netlist.add("M1", nmos, d="m", g="g", s="vss", b="vss")
+        netlist.add("M2", nmos, d="m", g="g", s="vss", b="vss")
+        netlist.match("M1", "M2", level="moderate")
+        block = netlist.build("divider", [inp("a"), inp("g"), out("m"), ground("vss")])
+        spice = _Extracted(block)
+        spice.device("M1", "m", "g", "vss", "vss")
+        spice.device("M2", "m", "g", "vss", "vss")
+        found = _groups(spice.text(), block)
+        transistors, resistors = found["M1/M2"], found["R1/R2"]
+        self.assertEqual(resistors.group, "R1/R2")
+        self.assertEqual(
+            resistors.not_checked, "groups of resistors aren't compared yet"
+        )
+        self.assertEqual(transistors.group, "M1/M2")
+        self.assertIn("M1 and M2 are in parallel", transistors.not_checked)
+
+
+class PotentialsTest(unittest.TestCase):
+    def test_as_a_dense_solve_gives_them(self) -> None:
+        """Random networks with currents into some of their nodes: the
+        potentials are those of the Laplacian, grounded at the reference,
+        solved densely."""
+        rng = np.random.default_rng(2)
+        for _ in range(20):
+            count = int(rng.integers(3, 30))
+            nodes = [f"n.t{i}" for i in range(count)]
+            resistors = [
+                (nodes[i], nodes[int(rng.integers(0, i))], float(rng.uniform(0.1, 100)))
+                for i in range(1, count)
+            ]
+            for _ in range(int(rng.integers(0, count))):
+                a, b = rng.choice(count, 2, replace=False)
+                resistors.append((nodes[a], nodes[b], float(rng.uniform(0.1, 100))))
+            currents = {
+                nodes[int(i)]: float(rng.uniform(-1, 1))
+                for i in rng.choice(count, 3, replace=False)
+            }
+            laplacian = np.zeros((count, count))
+            for a, b, ohms in resistors:
+                i, j = nodes.index(a), nodes.index(b)
+                laplacian[[i, j], [i, j]] += 1 / ohms
+                laplacian[[i, j], [j, i]] -= 1 / ohms
+            injected = np.zeros(count)
+            for node, amperes in currents.items():
+                injected[nodes.index(node)] += amperes
+            # Grounded at the first node.
+            solved = np.linalg.solve(laplacian[1:, 1:], injected[1:])
+            found = mirror._potentials("n", resistors, nodes[0], currents)
+            for node in currents:
+                k = nodes.index(node)
+                self.assertAlmostEqual(
+                    found[node], float(solved[k - 1]) if k else 0.0, places=9
+                )
+
+
+class GroupReportTest(unittest.TestCase):
+    """The groups in the symmetry test's report and summary, and the
+    shortfalls that a block lists as known."""
+
+    def setUp(self) -> None:
+        self.pdk = pdk_lib.load("gf180mcuD")
+        self.block = _mirror(self.pdk)
+        self.spice = _mirror_netlist(self.block, [10], [100, 100])
+        self.operating = _operating({"M1": 10e-6, "M2": 20e-6})
+
+    def test_report_and_summary(self) -> None:
+        """A block without pairs compares its groups."""
+        report = check.symmetry_report(
+            self.pdk,
+            self.spice,
+            self.block.package,
+            self.operating,
+            {("M2/M1", "same drops"): "the output is far from the pin"},
+        )
+        self.assertFalse(report.symmetric)
+        (group,) = report.groups
+        (rule,) = group.rules
+        self.assertEqual(
+            (group.group, group.level, rule.rule),
+            ("M1/M2", "moderate", "same drops"),
+        )
+        self.assertEqual((rule.compared, len(rule.shortfalls)), (2, 1))
+        self.assertEqual(rule.known, "the output is far from the pin")
+        self.assertEqual(rule.worst, rule.shortfalls[0])
+        self.assertAlmostEqual(rule.unit_sigma, 5e-3)
+        name = self.block.name
+        self.assertEqual(
+            check.symmetry_summary(report).splitlines(),
+            [
+                f"{name} has no symmetric or matched pairs, so no mirror images to "
+                "compare",
+                f"Matched groups of {name} on gf180mcuD: 1 of the 1 compared fall "
+                "short of their levels' parasitic rules",
+                "  M1/M2 (moderate):",
+                "    same drops: falls short in 1 of 2 comparisons; the worst, M1 "
+                "at 100 uV and M2 at 1000 uV on vss, 900 uV apart (limit 433 uV); at "
+                "10 uA per finger, two units 5 mV apart at one sigma; known: the "
+                "output is far from the pin",
+            ],
+        )
+
+    def test_what_the_summary_says_of_each_rule(self) -> None:
+        """A rule met, with what it leaves to the pairs; a rule left to the
+        pairs entirely; and one with nothing to compare, the coupling of a
+        mirror of two whose diode is left out."""
+        bank = _bank(self.pdk)
+        operating = _operating({f"M{k}": 1e-5 for k in range(4)})
+        spice = _bank_netlist(bank, [10] * 4, [0, 1.0, 1.0, 2.0])
+        report = check.symmetry_report(self.pdk, spice, bank.package, operating)
+        lines = check.symmetry_summary(report).splitlines()
+        self.assertIn(
+            f"Matched groups of {bank.name} on gf180mcuD: 0 of the 2 compared fall "
+            "short of their levels' parasitic rules",
+            lines,
+        )
+        # Each group's heading, then its drops and its coupling.
+        at = lines.index(f"  {_BANK} (precise):")
+        self.assertRegex(
+            lines[at + 2],
+            r"^    same coupling: met in 4 comparisons; the nearest its limit, "
+            r"M\d's drain .* fF apart \(limit .* fF\); 2 more left to the pairs$",
+        )
+        at = lines.index("  M1/M2 (precise):")
+        pair_drops, pair_coupling = lines[at + 1], lines[at + 2]
+        self.assertRegex(
+            pair_drops,
+            r"^    same drops: met in 2 comparisons; the nearest its limit, M1 "
+            r"at .* uV and M2 at .* uV on (ibias|vss), .* uV apart \(limit 500 uV\); "
+            r"at 10 uA per finger, two units 5 mV apart at one sigma$",
+        )
+        self.assertEqual(
+            pair_coupling,
+            "    same coupling: left to the pairs, which compare the members as "
+            "each other's mirror images (2 comparisons)",
+        )
+        current_mirror = _mirror(self.pdk, level="precise")
+        report = check.symmetry_report(
+            self.pdk,
+            _mirror_netlist(current_mirror, [10], [10, 10]),
+            current_mirror.package,
+            _operating({"M1": 10e-6, "M2": 20e-6}),
+        )
+        self.assertEqual(
+            check.symmetry_summary(report).splitlines()[-1],
+            "    same coupling: nothing to compare, no net that the members "
+            "share has two that it compares",
+        )
+
+    def test_known_mismatches(self) -> None:
+        """The comparison passes if the groups fall short of exactly the
+        rules listed, by group in any order of its members."""
+        report = check.symmetry_report(
+            self.pdk, self.spice, self.block.package, self.operating
+        )
+        problems = check.known_mismatch_problems
+        self.assertEqual(problems(report, {("M2/M1", "same drops"): ""}), [])
+        self.assertEqual(
+            problems(report, {}),
+            ["M1/M2 falls short of same drops, which known_mismatches doesn't list"],
+        )
+        listed = {
+            ("M1/M2", "same drops"): "",
+            ("M1/M2", "same coupling"): "",
+            ("M1/M3", "same drops"): "",
+        }
+        self.assertEqual(
+            problems(report, listed),
+            [
+                "known_mismatches lists same coupling for M1/M2, which isn't "
+                "checked: a moderate group isn't held to it",
+                "known_mismatches lists M1/M3, which is no matched group of "
+                f"{self.block.name}",
+            ],
+        )
+        alike = check.symmetry_report(
+            self.pdk,
+            _mirror_netlist(self.block, [10], [10, 10]),
+            self.block.package,
+            self.operating,
+        )
+        self.assertEqual(
+            problems(alike, {("M1/M2", "same drops"): ""}),
+            [
+                "known_mismatches lists same drops for M1/M2, which it meets: "
+                "remove it from the list"
+            ],
+        )
+        # Without an operating point, the drops aren't checked: the block
+        # is to list them, with why, as it would a shortfall.
+        unchecked = check.symmetry_report(self.pdk, self.spice, self.block.package)
+        self.assertEqual(
+            problems(unchecked, {}),
+            [
+                "M1/M2 isn't checked for same drops, which known_mismatches "
+                f"doesn't list: {mirror.NO_OPERATING_POINT}"
+            ],
+        )
+        self.assertEqual(problems(unchecked, {("M1/M2", "same drops"): ""}), [])
+        listed_unchecked = check.symmetry_report(
+            self.pdk,
+            self.spice,
+            self.block.package,
+            known={("M1/M2", "same drops"): "it is clocked"},
+        )
+        self.assertEqual(
+            check.symmetry_summary(listed_unchecked).splitlines()[1:],
+            [
+                f"Matched groups of {self.block.name} on gf180mcuD: none of 1 compared",
+                "  M1/M2 (moderate):",
+                f"    same drops: not checked, {mirror.NO_OPERATING_POINT}; "
+                "known: it is clocked",
+            ],
+        )
+        # And so are members that are off at the operating point.
+        off = check.symmetry_report(
+            self.pdk,
+            self.spice,
+            self.block.package,
+            _operating({"M1": 1e-12, "M2": 2e-12}),
+        )
+        (problem,) = problems(off, {})
+        self.assertIn("M1/M2 isn't checked for same drops", problem)
+        self.assertIn("they are off", problem)
+        self.assertEqual(
+            problems(
+                report,
+                {("M1/M2", "same drops"): "", ("X1:M4/M3", "same drops"): ""},
+            ),
+            [
+                "known_mismatches lists same drops for X1:M3/M4, a group of a "
+                "placed block, whose own block's symmetry test compares it"
+            ],
+        )
+
+    def test_the_arguments(self) -> None:
+        """`--known` arguments, `<group>|<rule>|<why>`: of the parasitic
+        rules only, the others being the matching test's, by group in any
+        order of its members, M9 before M10."""
+        self.assertEqual(
+            check.known_mismatches(
+                [
+                    "M10/M9|same coupling|the reference is centre units | all",
+                    "X1:M2/M1|same drops|it's $ wired",
+                    "M1/M2|dummies|a picture can't say them",
+                ]
+            ),
+            {
+                ("M9/M10", "same coupling"): "the reference is centre units | all",
+                ("X1:M1/M2", "same drops"): "it's $ wired",
+            },
+        )
+        self.assertEqual(mirror.group_name(["M10", "M2", "M9"]), "M2/M9/M10")
 
 
 if __name__ == "__main__":

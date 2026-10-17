@@ -330,9 +330,11 @@ py_test(
         ":check",
         ":mirror",
         "//ic/ledare:units",
+        "//ic/ledare/circuit:circuit_py_pb2",
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:gf180mcuD_descriptor",
         "//ic/ledare/schematic",
+        "//ic/ledare/schematic:parts",
         "@pypi//numpy",
     ],
 )
@@ -419,13 +421,51 @@ py_library(
         ":eda",
         ":extracted",
         ":mirror",
+        ":operating_point",
         ":verification_py_pb2",
+        "//ic/ledare:parameters",
         "//ic/ledare/circuit:circuit_py_pb2",
         "//ic/ledare/pdk",
         "//ic/ledare/schematic",
         "//ic/ledare/sim:netlister",
+        "//ic/ledare/spec",
         "//tools/python:protobuf",
         "@rules_python//python/runfiles",
+    ],
+)
+
+# The operating point at which the symmetry test compares the drops of
+# matched groups; see operating_point.py.
+py_library(
+    name = "operating_point",
+    srcs = ["operating_point.py"],
+    deps = [
+        ":mirror",
+        ":names",
+        "//ic/ledare/circuit",
+        "//ic/ledare/circuit:circuit_py_pb2",
+        "//ic/ledare/schematic",
+        "//ic/ledare/schematic:parts",
+        "//ic/ledare/spec",
+        "@pypi//numpy",
+    ],
+)
+
+py_test(
+    name = "operating_point_test",
+    size = "small",
+    srcs = ["operating_point_test.py"],
+    deps = [
+        ":operating_point",
+        "//ic/ledare:parameters_py_pb2",
+        "//ic/ledare:units",
+        "//ic/ledare/circuit:circuit_py_pb2",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:gf180mcuD",
+        "//ic/ledare/pdk:sky130A",
+        "//ic/ledare/schematic",
+        "//ic/ledare/schematic:parts",
+        "//ic/ledare/spec",
     ],
 )
 
@@ -616,6 +656,8 @@ py_test(
             ":layout",
             ":mirror",
             ":names",
+            ":operating_point",
+            ":verification_py_pb2",
             "//ic/ledare:parameters_py_pb2",
             "//ic/ledare:units",
             "//ic/ledare:units_py_pb2",
@@ -628,6 +670,7 @@ py_test(
             "//ic/ledare/schematic:parts",
             "//ic/ledare/sim:netlister",
             "//ic/ledare/spec",
+            "//tools/python:protobuf",
             "@pypi//gdstk",
             "@pypi//numpy",
             "@rules_python//python/runfiles",

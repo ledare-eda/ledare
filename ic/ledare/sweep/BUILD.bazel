@@ -32,6 +32,8 @@ py_library(
         "//ic/ledare/layout:extracted",
         "//ic/ledare/layout:gds",
         "//ic/ledare/layout:matching",
+        "//ic/ledare/layout:mirror",
+        "//ic/ledare/layout:operating_point",
         "//ic/ledare/layout:verification_py_pb2",
         "//ic/ledare/pdk",
         "//ic/ledare/schematic",

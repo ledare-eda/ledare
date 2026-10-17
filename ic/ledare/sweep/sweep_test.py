@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import unittest
+from collections.abc import Mapping, Sequence
 
 from google.protobuf import text_format
 
@@ -167,6 +168,32 @@ class TableTest(unittest.TestCase):
                         ]
                     },
                 ),
+                # A block without pairs, whose matched group falls short of
+                # a rule.
+                sweep_pb2.VariantReport(
+                    name="grouped",
+                    schematic=spec(1e-9, True),
+                    width_um=4,
+                    height_um=15,
+                    drc=sweep_pb2.VariantReport().drc,
+                    lvs={"netlists_match": True, "properties_match": True},
+                    extracted=spec(1e-9, True),
+                    symmetry={
+                        "groups": [
+                            {
+                                "group": "M1/M2",
+                                "level": "moderate",
+                                "rules": [
+                                    {
+                                        "rule": "same drops",
+                                        "compared": 2,
+                                        "shortfalls": [{"net": "vss"}],
+                                    }
+                                ],
+                            }
+                        ]
+                    },
+                ),
                 sweep_pb2.VariantReport(
                     name="broken", error="Traceback\nValueError: no"
                 ),
@@ -182,8 +209,12 @@ class TableTest(unittest.TestCase):
             lines[1].split(),
             ["fast", "4.0x15.0", "2", "ok", "1", "off", "2", "1ns", "/", "2ns!3"],
         )
-        self.assertEqual(lines[2].split()[:2], ["broken", "error:"])
-        self.assertIn("ValueError: no", lines[2])
+        self.assertEqual(
+            lines[2].split(),
+            ["grouped", "4.0x15.0", "0", "ok", "1", "short", "-", "1ns", "/", "1ns"],
+        )
+        self.assertEqual(lines[3].split()[:2], ["broken", "error:"])
+        self.assertIn("ValueError: no", lines[3])
 
     def test_matching_column(self) -> None:
         """`ok` if the groups fall short of no rule; `-` if no group's rules
@@ -204,6 +235,62 @@ class TableTest(unittest.TestCase):
         self.assertEqual(column(verification_pb2.MatchingReport()), "-")
         self.assertEqual(
             column(verification_pb2.MatchingReport(error="fingers")), "error"
+        )
+
+    def test_symmetry_counts_rules_compared(self) -> None:
+        """`sym` counts the rules that the groups fall short of, not their
+        comparisons or the groups, and those left unchecked; it says `-`
+        if nothing was compared, as for a group of capacitors."""
+
+        def symmetry(
+            groups: Sequence[Mapping[str, object]],
+            symmetric: bool = False,
+            mismatches: int = 0,
+        ) -> str:
+            report = verification_pb2.SymmetryReport(
+                symmetric=symmetric,
+                mismatches=[{"quantity": "q"}] * mismatches,
+                groups=groups,
+            )
+            return sweep._symmetry(report)
+
+        drops_short = {
+            "rule": "same drops",
+            "compared": 4,
+            "shortfalls": [{"net": "vss"}, {"net": "ibias"}],
+        }
+        coupling_short = {
+            "rule": "same coupling",
+            "compared": 2,
+            "shortfalls": [{"net": "ibias"}],
+        }
+        met = {"rule": "same drops", "compared": 2}
+        unchecked = {"rule": "same drops", "not_checked": "no operating point"}
+        nothing = {"rule": "same coupling", "compared": 0}
+        capacitors = {"group": "C1/C2", "not_checked": "not compared yet"}
+        self.assertEqual(symmetry([capacitors]), "-")
+        self.assertEqual(symmetry([{"group": "M1/M2", "rules": [nothing]}]), "-")
+        self.assertEqual(symmetry([capacitors], symmetric=True), "ok")
+        self.assertEqual(symmetry([{"group": "M1/M2", "rules": [met]}]), "ok")
+        self.assertEqual(
+            symmetry(
+                [
+                    {"group": "M0/M1/M2", "rules": [drops_short, coupling_short]},
+                    {"group": "M1/M2", "rules": [met, nothing]},
+                ]
+            ),
+            "2 short",
+        )
+        self.assertEqual(
+            symmetry([{"group": "M1/M2", "rules": [unchecked]}]), "1 unchecked"
+        )
+        self.assertEqual(
+            symmetry(
+                [{"group": "M1/M2", "rules": [unchecked, coupling_short]}],
+                symmetric=True,
+                mismatches=3,
+            ),
+            "3 off, 1 short, 1 unchecked",
         )
 
 

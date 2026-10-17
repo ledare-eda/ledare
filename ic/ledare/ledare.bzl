@@ -164,8 +164,12 @@ def ledare_block(
       net names, `name_<pdk>_extracted.spice`. It runs at the same time as
       LVS.
     * `name_<pdk>_symmetry`: a test that the mirror images of nets (by the
-      schematic's symmetric and matched pairs) have the same parasitics. It
-      writes a SymmetryReport textproto to the test's undeclared outputs.
+      schematic's symmetric and matched pairs) have the same parasitics,
+      and that the members of the schematic's matched groups meet the
+      parasitic rules of their levels, the drops at the operating point
+      that the spec names (see ic/ledare/layout/mirror.py), but for the
+      rules that `known_mismatches` lists. It writes a SymmetryReport
+      textproto to the test's undeclared outputs.
     * `name_<pdk>_matching`: a test that the layout does what the levels of
       the schematic's matched groups ask of it, and of the blocks it places,
       measured from the drawn cell's transistor fingers (see
@@ -220,14 +224,22 @@ def ledare_block(
         `bazel test //...` skips it until the layout is fixed; it can still be
         run by name.
       known_mismatches: Dict from PDK name to the rules of matching that the
-        block's layout falls short of on purpose on that PDK: a dict from a
-        matched group, named by its members joined by "/" in any order
-        ("M1/M2"; "X1:M1/M2" for a group of the block placed as X1), to a
-        dict from each rule (e.g. "dummies"; see RULES in
-        ic/ledare/layout/matching.py) to why, which mustn't be empty. Its
-        `name_<pdk>_matching` test passes if the rules that fall short are
-        exactly these, and fails, naming them, if another one does or a
-        listed one doesn't.
+        block's layout falls short of on purpose on that PDK, or that the
+        block leaves unchecked (the drops, if its spec names no operating
+        point): a dict from a matched group, named by its members joined by
+        "/" in any order ("M1/M2"; "X1:M1/M2" for a group of the block
+        placed as X1), to a dict from each rule to why, which mustn't be
+        empty. Its `name_<pdk>_symmetry` test reads the parasitic rules,
+        "same drops" and "same coupling", of the block's own groups (see
+        RULES in ic/ledare/layout/mirror.py), and its `name_<pdk>_matching`
+        test the others (e.g. "dummies"; see RULES in
+        ic/ledare/layout/matching.py), which fails on a rule of neither
+        test's. Each passes if the rules that it reads that fall short (or,
+        for the symmetry test, aren't checked) are exactly these, and fails,
+        naming them, if another one does or a listed one doesn't. Unlike
+        `known_asymmetries`, this keeps the tests running: a shortfall of
+        matching is often a trade-off that lasts, and the block's other
+        groups and rules stay checked.
       params: Dict from PDK name (e.g. "sky130A") to the textproto with the
         block's parameters for that PDK.
       deps: Further dependencies, e.g. the block's params proto library and
@@ -298,7 +310,18 @@ def ledare_block(
     native.exports_files(srcs, visibility = ["//visibility:private"])
 
     if layout:
-        _layout(name, library, package, layout, params, known_postlayout_failures, known_asymmetries, known_mismatches)
+        _layout(
+            name,
+            library,
+            package,
+            layout,
+            params,
+            known_postlayout_failures,
+            known_asymmetries,
+            known_mismatches,
+            generator,
+            spec,
+        )
 
     for pdk, params_file in params.items():
         runner_args = [
@@ -378,6 +401,10 @@ def ledare_block(
         deps = ["//ic/ledare/lint:purity"],
     )
 
+# The rules of matched groups that the symmetry test checks (see
+# ic/ledare/layout/mirror.py); the matching test checks the others.
+_PARASITIC_RULES = ["same drops", "same coupling"]
+
 def _quoted(text):
     """`text` as one argument of a test's `args`.
 
@@ -387,7 +414,7 @@ def _quoted(text):
     return "'" + text.replace("$", "$$").replace("'", "'\\''") + "'"
 
 def known_mismatches_args(known_mismatches):
-    """The matching test's `args` for the `known_mismatches` of one PDK.
+    """The matching or symmetry test's `args` for `known_mismatches`.
 
     Each is `--known=<group>|<rule>|<why>`, quoted so that the test gets it
     whole. ic/ledare/known_failure_test checks that it does.
@@ -405,7 +432,32 @@ def known_mismatches_args(known_mismatches):
         for rule, why in sorted(rules.items())
     ]
 
-def _layout(name, library, package, layout, params, known_postlayout_failures, known_asymmetries, known_mismatches):
+def _read_by(test, known_mismatches):
+    """The entries of one PDK's `known_mismatches` that `test` reads.
+
+    The symmetry test ("symmetry") reads the parasitic rules, and the
+    matching test ("matching") the others.
+    """
+    return {
+        group: {
+            rule: why
+            for rule, why in rules.items()
+            if (rule in _PARASITIC_RULES) == (test == "symmetry")
+        }
+        for group, rules in known_mismatches.items()
+    }
+
+def _layout(
+        name,
+        library,
+        package,
+        layout,
+        params,
+        known_postlayout_failures,
+        known_asymmetries,
+        known_mismatches,
+        generator,
+        spec):
     # The layout's targets are private to the package: elsewhere, a layout is
     # only used through name_<pdk>_gds, which exists only if the block passes
     # its spec post-layout.
@@ -581,21 +633,30 @@ def _layout(name, library, package, layout, params, known_postlayout_failures, k
             deps = ["//ic/ledare/layout:check"],
         )
 
-        # The mirror images of nets must have the same parasitics; see
+        # The mirror images of nets must have the same parasitics, and the
+        # members of matched groups what their levels ask for; see
         # ic/ledare/layout/mirror.py.
         extracted = name + "_" + pdk + "_extracted.spice"
+        generator_module, _, generator_function = generator.partition(":")
+        spec_module, _, spec_class = spec.partition(":")
         py_test(
             name = name + "_" + pdk + "_symmetry",
-            size = "small",
+            # With matched groups, it simulates the operating point that
+            # the spec names, and a Monte Carlo of two units of each group.
+            size = "medium",
             main_module = "ic.ledare.layout.check",
             args = [
                 "symmetry",
                 "--extracted=$(rlocationpath " + extracted + ")",
                 "--circuit=$(rlocationpath " + circuit + ")",
                 "--pdk=" + pdk,
-            ],
-            data = [extracted, circuit],
+                "--generator=" + _module(package, generator_module) + ":" + generator_function,
+                "--spec=" + _module(package, spec_module) + ":" + spec_class,
+                "--params=$(rlocationpath " + params_file + ")",
+            ] + known_mismatches_args(_read_by("symmetry", known_mismatches.get(pdk, {}))),
+            data = [extracted, circuit, params_file],
             deps = [
+                ":" + library,
                 "//ic/ledare/layout:check",
                 "//ic/ledare/pdk:" + pdk,
             ],
@@ -623,7 +684,7 @@ def _layout(name, library, package, layout, params, known_postlayout_failures, k
                 "--params=$(rlocationpath " + params_file + ")",
                 "--pdk=" + pdk,
                 "@$(rlocationpath :" + tested + ")",
-            ] + known_mismatches_args(known_mismatches.get(pdk, {})),
+            ] + known_mismatches_args(_read_by("matching", known_mismatches.get(pdk, {}))),
             data = [params_file, ":" + tested],
             deps = [
                 ":" + library,

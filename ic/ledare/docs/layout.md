@@ -903,8 +903,14 @@ because a quad is too slow, lists the rules in its block's BUILD file, by
 PDK and group, with why (`known_mismatches`; see
 [writing_a_block.md](writing_a_block.md#build)); the test passes if the
 rules that fall short are exactly those, so a group's other rules stay
-checked. Where the rules and their tolerances come from is in
-[matching_proposal.md](matching_proposal.md).
+checked. The levels' parasitic rules are the symmetry test's
+(`:<block>_<pdk>_symmetry`, `ic/ledare/layout/mirror.py`): in the
+extracted netlist, the members' drops in the wiring at the operating
+point that the spec names, from moderate up, and at precise their
+drains' coupling to the nets that they share, where the pairs don't
+compare it; `known_mismatches` lists those as it lists the others, and
+the symmetry test reads them. Where the rules and their tolerances come
+from is in [matching_proposal.md](matching_proposal.md).
 
 ## When a layout fails
 

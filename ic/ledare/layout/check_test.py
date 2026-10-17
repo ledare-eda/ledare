@@ -5,6 +5,8 @@ Usage: check_test.py <pdk> <magic rlocation> <netgen rlocation> <strmrun rlocati
 
 from __future__ import annotations
 
+import contextlib
+import io
 import os
 import re
 import sys
@@ -15,6 +17,7 @@ from unittest import mock
 
 import gdstk
 import numpy as np
+from google.protobuf import text_format
 from python.runfiles import runfiles
 
 from ic.ledare import units, units_pb2
@@ -27,7 +30,9 @@ from ic.ledare.layout import (
     gds,
     mirror,
     names,
+    operating_point,
     rows,
+    verification_pb2,
 )
 from ic.ledare.layout.cell import Cell
 from ic.ledare.layout.geometry import Rect
@@ -47,7 +52,8 @@ from ic.ledare.schematic.schematic import (
     out,
 )
 from ic.ledare.sim import netlister
-from ic.ledare.spec.conditions import nominal
+from ic.ledare.spec.conditions import Condition, nominal
+from ic.ledare.spec.spec import Spec
 
 PDK = ""
 MAGIC = ""
@@ -88,6 +94,40 @@ def _pair(pdk: pdk_lib.Pdk) -> Block:
         "pair",
         [inout("d1"), inout("d2"), inp("g1"), inp("g2"), inout("s"), ground("b")],
     )
+
+
+@generator(params=NoParameters, ports=[inout("iin"), inout("iout"), ground("vss")])
+def grouped_mirror(p: NoParameters, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
+    """A 1 : 2 current mirror of 2 x 1 um fingers, the diode M1 on iin, its
+    members a moderate group, as the current mirror block's."""
+    core = pdk.device_class("core")
+    for name, drain, multiplier in (("M1", "iin", 1), ("M2", "iout", 2)):
+        nmos = core.nmos(w=units.um(4), l=units.um(1), fingers=2, multiplier=multiplier)
+        netlist.add(name, nmos, d=drain, g="iin", s="vss", b="vss")
+    netlist.match("M1", "M2", level="moderate")
+
+
+def _mirror_bench(dut: Block, condition: Condition) -> Block:
+    """`grouped_mirror` at 10 uA into the diode, its output at half the
+    supply."""
+    bench = Netlist(kind=circuit_pb2.Module.TESTBENCH)
+    bench.add("VDD", parts.vsource(condition.vdd), p="vdd", n="gnd")
+    bench.add("IIN", parts.isource(10e-6), p="vdd", n="iin")
+    bench.add("VOUT", parts.vsource(condition.vdd / 2), p="iout", n="gnd")
+    bench.add("DUT", dut, iin="iin", iout="iout", vss="gnd")
+    return bench.build("bench", [ground("gnd")])
+
+
+class _MirrorSpec(Spec[NoParameters]):
+    """A spec of `grouped_mirror` without tests, which names the operating
+    point of `_mirror_bench`."""
+
+    def operating_point(self, condition: Condition) -> Block:
+        return _mirror_bench(self.dut, condition)
+
+
+class _MirrorSpecWithoutPoint(Spec[NoParameters]):
+    """A spec of `grouped_mirror` that names no operating point."""
 
 
 def _pair_layout(block: Block, pdk: pdk_lib.Pdk, stub_nm: int = 0) -> Cell:
@@ -724,6 +764,125 @@ ext2spice -o {netlist}
         self.assertGreater(comparison.compared, 10)
         # The drains are loaded, so the comparison means something.
         self.assertGreater(_capacitances(spice).get(frozenset({"d1", "b"}), 0.0), 0.1)
+
+    def test_a_mirrors_group_at_its_operating_point(self) -> None:
+        """A mirror drawn as `M2 M1 M2`, compared in its extracted netlist
+        at its operating point, 10 uA into the diode and the output at half
+        the supply: the members' gates and sources are microvolts apart,
+        far within a tenth of the millivolts of two units' mismatch."""
+        block = grouped_mirror(NoParameters(), self.pdk)
+        spice = self._mirror_extracted(block).read_text()
+        (condition,) = nominal.resolve(self.pdk)
+        currents = operating_point.device_currents(
+            _mirror_bench(block, condition), block, condition
+        )
+        operating = mirror.OperatingPoint(currents, lambda unit, amperes: 5e-3)
+        report = check.symmetry_report(self.pdk, spice, block.package, operating)
+        summary = check.symmetry_summary(report)
+        (group,) = report.groups
+        (drops,) = group.rules
+        # On the gates' net and the sources'.
+        self.assertEqual(drops.compared, 2, summary)
+        self.assertEqual(list(drops.shortfalls), [], summary)
+        self.assertAlmostEqual(drops.finger_current, 5e-6, delta=0.3e-6, msg=summary)
+        worst = drops.worst
+        self.assertEqual(worst.net, "vss", summary)
+        self.assertGreater(worst.value, 0, summary)
+        self.assertLess(abs(worst.value - worst.other_value), 100e-6, summary)
+
+    def _mirror_extracted(self, block: Block) -> Path:
+        """`block`, a `grouped_mirror`, drawn as `M2 M1 M2` and extracted
+        with its parasitics."""
+        gds = self._write(_rows(block, self.pdk, "M2 M1 M2\ntap vss"), "mirror.gds")
+        return eda.extract_parasitics(
+            self.magic, self.pdk, gds, self.directory / "pex", block.package
+        )
+
+    def test_the_symmetry_test_at_the_specs_operating_point(self) -> None:
+        """`check symmetry` as `ledare_block` runs it, with the block's
+        generator, spec and parameters: it builds the spec, measures the
+        operating point that the spec names, with a Monte Carlo of two
+        units, and passes if the groups fall short of, or leave unchecked,
+        exactly the rules that `--known` lists."""
+        block = grouped_mirror(NoParameters(), self.pdk)
+        extracted = self._mirror_extracted(block)
+        circuit = self.directory / "circuit.binarypb"
+        params = self.directory / "params.textproto"
+        params.write_text("")
+        outputs = self.directory / "outputs"
+        outputs.mkdir()
+        measure = operating_point.measure
+
+        def fewer_samples(spec: Spec) -> mirror.OperatingPoint | None:
+            # Fewer than the symmetry test's 100: on SKY130, a hundred take
+            # most of a minute.
+            return measure(spec, samples=10)
+
+        def symmetry(
+            spec: str, *known: str, package: circuit_pb2.Package = block.package
+        ) -> tuple[int, str, verification_pb2.SymmetryReport]:
+            circuit.write_bytes(package.SerializeToString())
+            printed = io.StringIO()
+            with (
+                mock.patch.dict(
+                    os.environ, {"TEST_UNDECLARED_OUTPUTS_DIR": str(outputs)}
+                ),
+                mock.patch.object(operating_point, "measure", fewer_samples),
+                contextlib.redirect_stdout(printed),
+            ):
+                code = check.main(
+                    [
+                        "symmetry",
+                        f"--pdk={self.pdk.name}",
+                        f"--extracted={extracted}",
+                        f"--circuit={circuit}",
+                        f"--generator={__name__}:grouped_mirror",
+                        f"--spec={__name__}:{spec}",
+                        f"--params={params}",
+                        *(f"--known={entry}" for entry in known),
+                    ]
+                )
+            report = text_format.Parse(
+                (outputs / "symmetry_report.textproto").read_text(),
+                verification_pb2.SymmetryReport(),
+            )
+            return code, printed.getvalue(), report
+
+        code, printed, report = symmetry("_MirrorSpec")
+        self.assertEqual(code, 0, printed)
+        ((drops,),) = [group.rules for group in report.groups]
+        self.assertEqual((drops.compared, len(drops.shortfalls)), (2, 0), printed)
+        self.assertAlmostEqual(drops.finger_current, 5e-6, delta=0.3e-6, msg=printed)
+        # Two units of 2 x 1 um at 5 uA are millivolts apart at one sigma.
+        self.assertGreater(drops.unit_sigma, 1e-3, printed)
+        self.assertLess(drops.unit_sigma, 20e-3, printed)
+        code, printed, _ = symmetry("_MirrorSpec", "M2/M1|same drops|why")
+        self.assertEqual(code, 1, printed)
+        self.assertIn(
+            "known_mismatches lists same drops for M1/M2, which it meets", printed
+        )
+        # Without an operating point, the drops aren't checked, which fails
+        # unless known_mismatches lists them.
+        code, printed, _ = symmetry("_MirrorSpecWithoutPoint")
+        self.assertEqual(code, 1, printed)
+        self.assertIn(
+            "M1/M2 isn't checked for same drops, which known_mismatches doesn't "
+            f"list: {mirror.NO_OPERATING_POINT}",
+            printed,
+        )
+        code, printed, report = symmetry(
+            "_MirrorSpecWithoutPoint", "M1/M2|same drops|it's clocked, $0"
+        )
+        self.assertEqual(code, 0, printed)
+        self.assertEqual(report.groups[0].rules[0].known, "it's clocked, $0")
+        # The generator must build the circuit that was laid out.
+        precise = circuit_pb2.Package()
+        precise.CopyFrom(block.package)
+        for module in precise.modules:
+            for constraint in module.netlist.constraints:
+                constraint.match.level = circuit_pb2.MatchGroup.PRECISE
+        with self.assertRaisesRegex(ValueError, "doesn't build the circuit"):
+            symmetry("_MirrorSpec", package=precise)
 
     def test_net_labels_change_no_parasitics(self) -> None:
         """Magic builds a net's resistor network around its labels, so the
