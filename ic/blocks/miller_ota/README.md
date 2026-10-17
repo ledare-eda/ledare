@@ -1,0 +1,1013 @@
+# Two-stage Miller OTA
+
+A two-stage operational transconductance amplifier with Miller
+compensation, for the amplifier of a switched-capacitor stage that
+drives a SAR ADC's capacitor array. The first stage is a PMOS
+differential pair (M1, M2) with an NMOS current-mirror load (M3, M4),
+whose diode M3 is on M1's side (`x`), so that its output `y`, the drains
+of M2 and M4, is single-ended. The second stage is an NMOS common-source
+transistor (M6), its gate on `y`, with a PMOS current source (M7). The
+Miller capacitor CC, a MIM capacitor, feeds the output back to `y`
+through the nulling resistor RZ, a poly resistor: `y`, RZ, `n`, CC,
+`out`. The bias current flows out of `ibias` through the diode-connected
+PMOS M8, whose copies are the tail M5 (`tail_ratio` of them) and M7
+(`source_ratio`). The second stage inverts, so `inp` is on M2, on the
+output's side: `out` rises when `inp` rises above `inn`. The ports are
+`inp`, `inn`, `out`, `ibias`, `vdd` and `vss`.
+
+It is the first block written in the rows' Python items from the start,
+and the block that the groups proposal's rows beside rows (step 5) waits
+for: its second stage, its compensation and its bias have no mirror image
+in the circuit, so the layout says where they want to stand beside the
+mirrored first stage, and what standing across the cell instead costs (see
+[Layout](#layout) and [Layout findings](#layout-findings)).
+
+* `miller_ota.py`: the schematic. The mirror's diode is on one side, so
+  the circuit isn't symmetric, but the input pair and the mirror are
+  matched pairs, which the layout mirrors; and its matched groups say how
+  well each must match (see [Matching](#matching)). The parent joins the
+  inputs and the bias at the cell's top edge, and the output both above
+  it, to the stage's feedback capacitor, and below it, to the array, so
+  the output's port names no edge (see [Spec](#spec)).
+* `miller_ota_bench.py`: two testbenches, as for
+  [the folded-cascode OTA](../folded_cascode). A follower whose feedback
+  has a level shift, closed at DC through a large inductor and open for AC
+  through a large capacitor, holds the output at a chosen level with the
+  inputs at their own common mode: the offset and supply current
+  (operating point) and the open-loop gain, unity-gain frequency and phase
+  margin (AC) in one simulation. And the switched-capacitor stage itself,
+  in its amplifying phase, stepped across the output's range and back:
+  each step's slew rate, the output's fastest slope over a tenth of the
+  step between 10 and 90 % of it, and the time it takes to settle.
+* `miller_ota_layout.py`: the layout (see below).
+* `miller_ota_spec.py`: the requirements below, over corners,
+  temperatures (-40, 27 and 125 °C) and supplies (0.9, 1 and 1.1 of the
+  nominal one), the 3-sigma offset from mismatch over 50 Monte Carlo
+  samples at the nominal condition, and the layout's area.
+
+Both PDKs have parameters; the parameter files say why each size is what
+it is, with the numbers measured.
+
+## Spec
+
+The context is the folded-cascode OTA's ([its README](../folded_cascode)):
+the amplifier of a sample-and-hold in front of the SAR ADC that the
+[StrongARM](../strongarm), the [preamp](../preamp) and the capacitor array
+([cdac](../cdac)) are for, made of the amplifier, a sampling capacitor and
+a feedback capacitor of 0.5 pF each, so that the feedback factor β is
+about one half; its output drives the array, which samples it. The
+converter resolves 8 bits at 10 MS/s: a conversion takes two phases of
+50 ns, and in one of them the stage amplifies and the array samples its
+output. A two-stage amplifier is the folded cascode's alternative where
+the supply is low: it leaves the output one transistor from each supply
+rather than two, so its output range can be wider. On sky130A, where the
+folded cascode's four transistors left it 0.3 to 0.7 of the supply, and no
+sizes tried met its spec after layout, this OTA's range is 0.2 to 0.8; on
+gf180mcuD it is the folded cascode's, 0.25 to 0.75, so that the two
+amplifiers can be compared for one stage (see [Results](#results)).
+
+The stage's switched-capacitor network, the sampling and feedback
+capacitors and their switches, stands above the amplifier, with the sink
+that draws its bias current, and the array below it. So a parent joins
+the inputs and `ibias` at the amplifier's top edge, and `out` both above
+it, to the feedback capacitor, whose other plate is on `inn`, and below
+it, to the array.
+
+* **Load: 2 pF on both PDKs**, the array with its wiring: gf180mcuD's
+  5-bit array is 1.74 pF, as the folded cascode takes it; sky130A's is
+  0.64 pF, so 2 pF leaves room for a larger array there (6 bits of the
+  same units are 1.28 pF).
+* **DC gain, at least 54.2 dB, also at the ends of the output's range.**
+  As for the folded cascode: the stage's static error is 1/(Aβ) of the
+  output's distance from where the amplifier idles, at most half the full
+  scale, so it is within half an LSB, 2^-9 of the full scale, if the gain
+  is at least 2^8/β everywhere in the range.
+* **Slew rate, at least the full scale over 20 ns, and unity-gain
+  frequency, at least 66.2 MHz.** The stage settles within its 50 ns
+  phase: 40 % of it, 20 ns, for slewing across the full scale (0.6 of the
+  supply on sky130A, 0.5 on gf180mcuD: 59.4 V/µs and 90.8 V/µs at 1.1 of
+  the supply), and the rest, 30 ns, for settling linearly to 2^-9, which
+  takes ln(2^9) = 6.2 time constants of the closed loop, 1/(2π β f_u). The
+  folded cascode's spec gives all 50 ns to settling linearly, so it asks
+  for 39.7 MHz and no slew rate: this one asks for more speed of the same
+  stage. The split is an allocation, not a requirement of the stage, so
+  the spec also measures what the two stand for, as the folded cascode's
+  does:
+* **Settling within 50 ns**, each way across the full scale, to half an
+  LSB, in the switched-capacitor stage itself.
+* **Phase margin, at least 60°**, at unity feedback, where it is the
+  least; the stage, at β = 0.5, has more.
+* **Offset: at most 1 % of the full scale at 3 sigma** (10.8 mV on
+  sky130A, 16.5 mV on gf180mcuD), and a tenth of that without mismatch.
+  An offset shifts every sample alike, an offset of the converter. The
+  samples' mean is held to the limit without mismatch plus three times
+  the most spread that the 3-sigma limit allows, over √50, as for the
+  folded cascode.
+* **Supply current: the bias current times 1 + `tail_ratio` +
+  `source_ratio`, within 20 %**, which checks that the copies of M8 are
+  current sources; **and at most 560 µA**, what the folded cascode draws
+  for the same stage on gf180mcuD (557 µA at most), so that there this
+  amplifier can't buy its speed with current that its alternative doesn't
+  need. sky130A has no such figure: the folded cascode has no sizes that
+  pass its spec there, and its closest sizes are for another stage, a
+  1 pF load and an output range of 0.3 to 0.7 of the supply, with the
+  inputs at 0.15 of it, drawing 200 µA with 10 µA of bias (300 µA with
+  15 µA). So on sky130A the budget is gf180mcuD's, for want of one of its
+  own; this amplifier draws up to 439 µA there. Nothing gives the
+  converter a power budget yet
+  ([ic/blocks/README.md](../README.md#area-and-power)).
+* **Area: at most 3500 µm²**, the room that the folded cascode takes for
+  the same stage on gf180mcuD (3469 µm²), for the same reason: no
+  floorplan gives the stage its room. On sky130A it is gf180mcuD's figure
+  too, for want of one of its own; the folded cascode's closest sizes
+  there, for its 1 pF stage, take about as much (3527 µm²).
+
+The inputs sit at the stage's virtual ground: 0.1 of the supply on
+sky130A and 0.3 of it on gf180mcuD, low, where the PMOS pair's tail has
+room. On sky130A at fs, -40 °C and 0.9 of the supply, the pair's
+source-gate voltage is 1.31 V, so with the inputs at 0.1 of 1.62 V the
+tail M5 is left 0.15 V, at the edge of its saturation region: it carries
+0.88 of what it would with 0.5 V across it, and the supply current is
+7.5 % below its nominal 440 µA, the most of any condition. Half the
+bias's density buys little of that back, 0.92 of it, for 25 % more area
+(`params/sky130A.textproto`). With the inputs at 0.2 of the supply, in an
+earlier sizing, M5 was left 0.06 V, in its linear region, and the falling
+step took 58 ns to settle. On gf180mcuD at the same corner the tail has
+0.72 V.
+
+## Design
+
+* **A PMOS input pair, an NMOS second stage.** The inputs sit near ground,
+  at the stage's virtual ground, where NMOS switches conduct well and a
+  PMOS pair's tail has room. Its bias is a PMOS diode, which a current
+  sink feeds: an output of the [mirror bank](../mirror_bank), whose
+  outputs sink current, can bias it directly, where an NMOS diode, as the
+  other OTAs have, needs a PMOS mirror between them. The second stage's
+  driver is then NMOS, whose gate is the first stage's output `y`: for the
+  transconductance that sets the second pole, an NMOS is narrower than a
+  PMOS, so it loads `y` less. The pair's bulk is the supply, so it shares
+  the supply's well with the tail, the bias and M7: its sources sit a few
+  tenths of a volt below the supply (0.15 V on sky130A at fs, -40 °C and
+  0.9 of it), so a well of its own, on `tail`, would take little off the
+  pair's threshold, and would cost the well's capacitance on `tail` and a
+  row outside wells to keep it apart (the folded cascode's 68.4 fF,
+  finding 3 of its README).
+* **The driver at the mirror's length.** M6's gate-source voltage is the
+  mirror's diode voltage, `x`, when it carries `source_ratio` /
+  `tail_ratio` × 2 times the mirror's current at the same density, which
+  keeps the offset without mismatch small. On sky130A, M6 0.5 µm long
+  (30 µm wide) against the mirror's 1 µm put it -0.70 to -1.73 mV over
+  the conditions, more than the 0.97 to 1.19 mV allowed; 1 µm long and
+  60 µm wide, as the balance asks, -0.30 to +0.17 mV. Both 0.5 µm long,
+  in balance, keep the offset small (-0.27 to +0.24 mV) but leave the
+  gain at the output's low end 51.4 dB at sf, 125 °C and 0.9 of the
+  supply, against 54.2 dB, as M6, shorter, holds the output less well
+  where it leaves its saturation region (M6 alone 0.5 µm long, 51.7 dB);
+  the mirror alone 0.5 µm long keeps that gain (55.5 dB) but puts the
+  offset without mismatch at up to 2.0 mV. So both are 1 µm long. On
+  gf180mcuD the gain has 23 dB to spare, and M6 0.5 µm long keeps the
+  offset within 0.25 mV before layout (0.28 mV after).
+* **A nulling resistor larger than 1/gm6.** With RZ = 1/gm6 the zero
+  would be at infinity; larger, it is a zero in the left half-plane near
+  the second pole, which adds phase. RZ is a poly resistor rather than a
+  MOSFET in its linear region, which would track gm6 over corners but
+  needs a bias of its own: over the spec's conditions the phase margin
+  is at least 67.8° on sky130A and 68.2° on gf180mcuD (66.9° and 66.6°
+  after layout), and at most about 77° and 80°. That margin doesn't
+  cover much of the resistor's and the capacitor's spread (below), which
+  the spec doesn't vary, as the PDKs' corners vary transistors only
+  (`STATUS.md`, "Passive corners").
+* **The second stage's current sets the rising slew rate.** As the output
+  rises, M7 charges the load and CC, and the stage's feedback network, so
+  `source_ratio` sets how fast; as it falls, M6, whose gate the first
+  stage pulls up, has more than it needs. On gf180mcuD, whose full scale
+  is 1.82 V at 1.1 of the supply, `source_ratio` 15, 16, 18 and 20 slew
+  rising at 0.91, 0.94, 1.08 and 1.23 of the limit at the worst
+  condition, and draw at most 458, 479, 521 and 563 µA: 18 is the
+  ratio that meets both the slew rate and the 560 µA budget.
+
+RZ's and CC's spread is a risk that nothing checks. The block's sweep,
+before layout, with RZ's length set for 10 or 20 % less or more
+resistance (its sheet resistance over its squares, plus its heads) and
+CC's area 10 or 20 % less or more, gives the least phase margin over the
+spec's conditions:
+
+| RZ, CC | sky130A | gf180mcuD |
+|---|---|---|
+| as drawn | 67.8° | 68.2° |
+| RZ 20 % less | 67.0° | 63.2° |
+| RZ 20 % more | 58.1° | 65.0° |
+| CC 20 % less | 59.4° | 59.5° |
+| both 10 % less | 64.6° | 61.8° |
+| RZ 10 % more, CC 10 % less | 60.2° | 66.2° |
+| both 20 % less | 57.6° | 55.1° |
+| RZ 20 % more, CC 20 % less | 53.2° | 60.6° |
+| RZ 20 % less, CC 20 % more | 74.4° | 69.5° |
+| both 20 % more | 61.0° | 67.8° |
+
+So CC 20 % small, or on sky130A RZ 20 % large, fails the 60° before
+layout, which takes 0.9° (sky130A) and 1.6° (gf180mcuD) more; 10 % each
+the wrong way leaves 60.2° on sky130A, which layout would take below
+60°. CC 20 % large with RZ 20 % small keeps the phase margin but leaves
+the unity-gain frequency 65.5 MHz on sky130A, below 66.2 MHz. How far
+they spread is the PDKs' to say; RZ and CC were chosen at their nominal
+values only.
+
+## Results
+
+Before and after layout, the worst case over each test's conditions:
+
+| | sky130A | post-layout | gf180mcuD | post-layout | Limit |
+|---|---|---|---|---|---|
+| DC gain, output at half the supply | 63.72 dB | 63.66 dB | 79.33 dB | 79.43 dB | 54.2 dB |
+| DC gain, output at its low end | 55.81 dB | 55.51 dB | 77.59 dB | 77.65 dB | 54.2 dB |
+| DC gain, output at its high end | 58.77 dB | 58.52 dB | 77.89 dB | 77.37 dB | 54.2 dB |
+| Unity-gain frequency (2 pF) | 80.1 MHz | 75.7 MHz | 96.2 MHz | 94.6 MHz | 66.2 MHz |
+| Phase margin | 67.8° | 66.9° | 68.2° | 66.6° | 60° |
+| Slew rate, rising | 92.1 V/µs | 86.7 V/µs | 98.3 V/µs | 94.2 V/µs | 59.4, 90.8 V/µs at 1.1 of the supply |
+| Slew rate, falling | 173.6 V/µs | 162.8 V/µs | 215.8 V/µs | 220.7 V/µs | as rising |
+| Settling, rising step | 33.9 ns | 35.6 ns | 37.4 ns | 38.8 ns | 50 ns |
+| Settling, falling step | 25.3 ns | 26.2 ns | 25.8 ns | 26.9 ns | 50 ns |
+| Supply current, highest | 439.0 µA | 436.4 µA | 521.2 µA | 518.3 µA | 560 µA, and within 20 % of 440 and 500 µA |
+| Offset without mismatch | -0.30 mV | -0.30 mV | 0.23 mV | 0.27 mV | ±0.97 to ±1.19 mV, ±1.49 to ±1.82 mV |
+| 3-sigma offset (50 samples) | 8.78 mV | 9.40 mV | 7.85 mV | 7.91 mV | 10.8 mV, 16.5 mV |
+| Mean offset | 0.72 mV | 0.03 mV | 0.04 mV | 0.14 mV | 2.61 mV, 3.98 mV |
+| Area | 1544 µm² | | 2930 µm² | | 3500 µm² |
+
+The phase margin is least at ff, -40 °C and 1.1 of the supply on sky130A,
+and at sf, 125 °C and 0.9 of it on gf180mcuD; the unity-gain frequency at
+ss, 125 °C and 0.9 of the supply on both; the rising slew rate, which M7's
+current sets, at -40 °C and 1.1 of the supply (sf on sky130A, ss on
+gf180mcuD), where the full scale is largest. The tightest margins are the
+gain at sky130A's output's low end, 2.4 % after layout (at sf, 125 °C
+and 0.9 of the supply, where M6 leaves its saturation region first), and
+the rising slew rate on gf180mcuD, 3.8 % after layout, with the supply
+current's budget, 7.4 %: they pull against each other (see Design).
+About half of what layout takes off the rising slew rate, though, is
+`out`'s coupling to `ibias` in M7's row, which no current buys back
+(finding 10). As for the other blocks, the 3-sigma offsets differ after
+layout because extraction gives every finger a device of its own, which
+draws other random values than the schematic's devices; each has a
+standard error of 10 % over 50 samples.
+
+Against the folded cascode on gf180mcuD, for the same stage, before
+layout: this amplifier draws 521 rather than 557 µA and takes 2930
+rather than 3469 µm², and the stage settles in 37.4 and 25.8 ns (rising
+and falling) rather than 36.7 and 38.9 ns, while its spec asks for a
+unity-gain frequency of 66.2 rather than 39.7 MHz, and a slew rate,
+which the folded cascode's doesn't. Its gain is 77.6 rather than
+64.6 dB at the output's ends, and its 3-sigma offset 7.85 rather than
+7.31 mV.
+
+## Layout
+
+### The layout wanted
+
+Before drawing, from layout principles (Hastings, *The Art of Analog
+Layout*), as a floorplan:
+
+```text
++--------------------------------------+-----------------+----------------+
+| tap vdd                              |                 |                |
+| D M5 M8 | M8 M5 D   the tail, M8 at  | M7, all of it   |                |
+|                     its centroid     |   (one side)    |  CC: bottom    |
+| D M1 M2 | M1 M2 D   the pair, gates  |                 |  plate on out, |
+|                     up               |                 |  towards the   |
+| tap vdd   (the well ends here)       |                 |  second stage  |
+| tap vss                              |                 |                |
+| D M3 M4 | M3 M4 D   the mirror       | M6, all of it   |  RZ beside M6's|
+| tap vss                              |   (one side)    |  gate, on y    |
++--------------------------------------+-----------------+----------------+
+  inputs' and ibias's pins: top, near     out's pin: the cell's height, at
+  the axis                                the second stage's outer edge
+```
+
+`D` is a dummy. The reasons:
+
+* **The first stage is the matched core.** The input pair and the mirror
+  set the offset, so each is a matched pair mirrored about the axis and
+  interdigitated (their level is precise, see [Matching](#matching)),
+  with dummies at its rows' ends, and the tail has its diode M8 at its
+  centroid. Compact, so that `x` and `y` are short.
+* **`y` is the high-impedance node.** The first stage's output, M6's gate
+  and RZ's head: its capacitance, with M6's gate's, sets the second pole,
+  so its wiring is short, and `out` keeps away from it but through CC.
+* **The second stage is the aggressor, and has no mirror image.** It
+  carries 300 µA (sky130A) to 360 µA (gf180mcuD), and its output steps by
+  the full scale, 1.08 and 1.65 V. Nothing in it matches anything across
+  the axis, so it stands beside the core, on one side, rather than split
+  around it: M7 beside the tail, in the supply's well, M6 beside the
+  mirror, and `out` between them, in a column at the cell's edge, away
+  from the inputs at the top of the core.
+* **The compensation beside the second stage.** RZ next to M6's gate, on
+  `y`; CC between RZ and `out`, its bottom plate, whose capacitance to the
+  substrate adds to the load, on `out`, and its top plate on `n`.
+* **The bias with the tail.** M8 at the tail's centroid, and its gates'
+  net `ibias` beside M7's gates.
+* **Pins where the parent joins.** The switched-capacitor network, with
+  the feedback capacitor, and the bias sink above the amplifier, the
+  array below it (see [Spec](#spec)): the inputs and `ibias` at the top
+  edge; `out` over the cell's height, at its right, where the parent
+  joins it at the bottom to the array and at the top to the feedback
+  capacitor. The wire from `out` to that capacitor, whose other plate is
+  on `inn`, the virtual ground, carries the full-scale step: the
+  aggressor's coupling to the inputs, which the layout keeps low in the
+  cell (findings 1 to 4), becomes the parent's to keep low there. Where
+  the capacitor stands is the parent's choice; `out`'s pin at the cell's
+  outer edge, away from the inputs' near the axis, lets the wire on
+  `out` reach it without passing them.
+
+In the groups proposal's vocabulary, the rows would be:
+
+```python
+layout.rows(
+    tap("vdd"),
+    beside(row("M5 M8 | M8 M5", dummies=1), "M7"),  # step 5; dummies, matching's step 6
+    row("M1 M2 | M1 M2", sd="down", dummies=1),
+    tap("vdd"),
+    tap("vss"),
+    beside(row("M3 M4 | M3 M4", dummies=1), "M6"),
+    tap("vss"),
+)
+```
+
+with RZ and CC drawn beside the parts off the axis, as they are drawn
+beside the rows today.
+
+### The rows drawn
+
+```python
+pair = row("M1 M2 | M1 M2", sd="down")
+plan = layout.plan_rows(
+    tap("vdd"),
+    "M7 | M7",
+    "M5 M8 | M8 M5",
+    pair,
+    tap("vdd"),
+    tap("vss"),
+    "M3 M4 | M3 M4",
+    "M6 | M6",
+    tap("vss"),
+)
+for net in ("inp", "inn", "ibias"):
+    plan = plan.port(net, reach="top")
+_compensation(layout, layout.rows(plan))
+```
+
+`_compensation` places CC and RZ to the right of the rows, low, CC over
+RZ, and joins them to the rows' columns, by where `layout.rows` returns
+them (`DrawnRows`): RZ's head on `y` to `y`'s column at the height of the
+nearest of `y`'s tracks above `vss`'s wire, in a channel, where the wire
+covers no gate; CC's bottom plate to `out`'s column over the tap rows
+between the pair and the mirror; and RZ's substrate tap to `vss`'s column.
+Each wire is on the metal of CC's terminals, the one above its bottom
+plate (`m4` on sky130A, `m5` on gf180mcuD), which the rows leave free;
+RZ's other head joins CC's top plate on `n` directly. RZ stands under the
+right edge of CC's top plate, which the layout doesn't need: under its
+left edge, nearer the rows, `y`'s wire would be 18.4 µm shorter on sky130A
+(16.0 µm on gf180mcuD), its wiring 23.63 rather than 24.71 fF (15.38
+rather than 17.31 fF), and the phase margin at the condition where it is
+least after layout 67.06° rather than 66.93° (66.68° rather than 66.60°),
+as a variant extracted in scratch code measures. A block parameter,
+`second_stage`, puts M7 and M6 at the ends of the tail's and the mirror's
+rows instead (`"M7 M5 M8 | M8 M5 M7"`, `"M6 M3 M4 | M3 M4 M6"`), which
+[finding 1](#layout-findings) compares.
+
+Where the rows drawn differ from those wanted, and why:
+
+* **The second stage is split across the axis, in rows of its own.**
+  Rows can't stand beside rows, and a device in a mirrored row is split
+  either side of the axis, so M7 is a row of the cell, `M7 | M7`, above
+  the tail, and M6 another, `M6 | M6`, below the mirror, each its own
+  mirror image. `out`, their drains, is then its own image too, with a
+  column each side of the axis over the cell's height, between the
+  inputs' columns. (At the first stage's rows' ends instead, they are
+  split the same way.) This is the cost that the groups proposal's step 5
+  is to measure: see finding 1.
+* **The compensation is beside the rows, but its nets' columns are in
+  the core.** RZ and CC can stand beside the rows, as resistors and
+  capacitors are drawn apart from them, but the columns they join are
+  where the rows put them: `y`'s at -0.32 µm (sky130A) and -0.33 µm
+  (gf180mcuD), beside the axis, as `x` and `y` are twins, and `out`'s at
+  ±2.67 and ±1.02 µm. So their wires cross half the core (finding 2).
+* **The input pair is turned with its gates up**, `row("M1 M2 | M1 M2",
+  sd="down")`. The rows engine turns it the other way, its gates towards
+  the mirror, which takes the inputs' columns down beside `out`'s wire
+  (finding 3).
+* **The inputs' and `ibias`'s pins reach the top edge only**, as the
+  schematic says that the parent joins them there: over the cell's height,
+  as the engine plans every pin, the inputs' pins run beside `out`'s wire
+  too (finding 4).
+* **Tap rows for the latch-up distance.** Without the `tap("vdd")` row
+  below the pair, the pair is 15.5 µm from its tap on sky130A (15 µm
+  allowed) and 27.84 µm on gf180mcuD (20 µm allowed).
+* **No dummies**, as the rows draw none yet (matching_proposal.md, step
+  6).
+
+### Critique
+
+The layout is 47.93 × 32.22 µm (1544 µm²) on sky130A and 60.48 ×
+48.44 µm (2930 µm²) on gf180mcuD, and passes DRC, LVS, the symmetry test
+and the matching test on both, but for the shortfalls that
+`known_mismatches` lists (see [Matching](#matching)). Its rows on sky130A
+(`layout.describe()`, the channels' tracks left out but those of the top
+channel, above the top tap row, where the inputs cross the axis):
+
+```text
+    tracks: inn(X) inp(X) | inn(X) inp(X) | inn(X) inp(X) | inn(X) inp(X)
+ntap vdd
+pmos M7x15 | mirrored (sources and drains up)
+pmos M5x6 M8x1 | mirrored (sources and drains up)
+pmos M1x4 M2x4 | mirrored (sources and drains down)
+ntap vdd
+ptap vss
+nmos M3x2 M4x2 | mirrored (sources and drains up)
+nmos M6x6 | mirrored (sources and drains down)
+ptap vss
+column ibias at x = 0 um, reaching the top edge
+column inn(L) at x = -4.68 um, reaching the top edge
+column inn(R) at x = 1.56 um
+column inp(L) at x = -1.56 um
+column inp(R) at x = 4.68 um, reaching the top edge
+column out at x = -2.67, 2.67 um
+column tail at x = -6.3, 6.3 um
+column vdd at x = -3.78, 3.78 um
+column vss at x = -5.67, 5.67 um
+column x at x = 0.315 um
+column y at x = -0.315 um
+not mirrored: x, y; twins: x and y
+```
+
+The same on gf180mcuD, at its sizes; its columns are within ±6.12 µm of
+the axis. The input pair's row, `M1 M2 | M1 M2`, puts `inn` and `inp` on
+both sides of the axis, so they cross it, and the rows put a crossing in
+the cell's top channel: the inputs' columns that aren't pins, `inn(R)`
+and `inp(L)`, climb from the pair's gates past the tail's and M7's rows
+to it, beside `out`'s columns (finding 9).
+
+**Symmetry.** None of the 223 parasitics that the symmetry test compares
+differs from its mirror image's on either PDK. The nearest to the
+tolerance (0.01 fF plus 1 % of the larger) are the inputs' couplings to
+`out`, on sky130A 1.020 fF for `inp` and 1.004 fF for `inn`, 0.77 of it,
+which the compensation's wire to `out`, on the right only, makes differ
+(findings 2 to 4), and to `vss`, 0.42 of it (0.38 on gf180mcuD). The
+pairs don't compare `x` and `y`, which have no mirror image; the input
+pair's level compares its drains', `x`'s and `y`'s, coupling to `tail`,
+which differs (see [Matching](#matching)). Without mismatch, the offset
+is within 9 µV of the schematic's at sky130A's worst condition and within
+32 µV on gf180mcuD.
+
+**Matching.** The pair and the mirror are interdigitated, each in one
+mirrored row, two places per member, their centroids 0.27 and 0.29 of
+the group's extent apart, with the same current directions, diffusion
+lengths and metal (other nets' `m3` over 17.8 % of each member's gate
+area in the pair on sky130A, 9 % on gf180mcuD); each row's end fingers
+have no dummy. Precise, they fall short of a common centroid and of no
+unrelated metal too. The bias mirror's members are within 2.1 µm
+(sky130A) and 2.75 µm (gf180mcuD) of each other. See
+[Matching](#matching).
+
+**Critical nets.** `y` and `x` set the second pole and the mirror's
+doublet, `n` and `out` carry CC, and the inputs are the stage's virtual
+ground and reference. Each net's wiring (the extracted capacitors on any
+node of its network, to other nets), and the phase margin and the
+unity-gain frequency with that net's wiring taken out of the extracted
+netlist, at the condition where the phase margin is least after layout
+(ff, -40 °C and 1.1 of the supply on sky130A; sf, 125 °C and 0.9 of it
+on gf180mcuD):
+
+| Net | sky130A | Phase margin, frequency without it | gf180mcuD | Phase margin, frequency without it |
+|---|---|---|---|---|
+| `y` | 24.71 fF, 12.12 fF of it to `vss`, 4.88 fF to `out` | +1.33°, +2.6 % | 17.31 fF | +1.34°, +0.9 % |
+| `x` | 13.21 fF | +0.72°, +0.7 % | 11.80 fF | +0.81°, +0.4 % |
+| `out` | 77.08 fF, 35.08 fF of it to `n` | -2.37°, +4.0 % | 37.31 fF | +0.07°, +1.6 % |
+| `n` | 37.82 fF | -1.41°, +0.4 % | 6.64 fF | -0.15°, +0.2 % |
+| `tail` | 18.27 fF | +0.16°, +0.3 % | 19.41 fF | +0.24°, +0.2 % |
+| `inp`, `inn` | 8.77, 8.75 fF | +0.32°, +0.1 % | 8.73 fF each | +0.22°, +0.1 % |
+| `ibias` | 27.61 fF | -0.54°, +1.3 % | 28.81 fF | -0.09°, +0.6 % |
+| every net's | | -0.37°, +5.7 % | | +1.69°, +2.3 % |
+
+`y`'s wiring costs the most phase, 1.3° on both PDKs. Capacitance on
+`out` and between `n` and `out` adds to the load and to CC, which helps
+the phase margin and costs bandwidth. On sky130A, 35.08 fF between `n`
+and `out` beside CC itself is an artefact of the extraction (finding 5).
+`out`'s row counts that and the rest of `out`'s wiring: without its
+5.51 fF to `ibias` alone, the phase margin is 0.82° lower and the
+unity-gain frequency 1.4 % higher (see Aggressors), and its capacitance
+to the supplies adds to the load.
+
+**Aggressors.** `out` steps by the full scale, 1.08 V (sky130A) and 1.65 V
+(gf180mcuD), and its columns run over the cell's height between the
+inputs' columns, so that it couples 1.02 and 1.00 fF to `inp` and `inn` on
+sky130A (1.12 fF each on gf180mcuD), about half of it or more through the
+inputs' columns that climb to their crossing (finding 9). In the stage,
+the bench holds `inp` with an ideal source; a reference sampled on 1 pF
+would move by 1.1 mV on sky130A, 0.10 % of the step, which the stage
+doubles (1/β), a gain error, as it scales with the step. On `inn` the
+coupling is in parallel with the 0.5 pF feedback capacitor, a fixed 0.2 %
+of the stage's gain. `out` also couples 4.88 fF to `y` on sky130A (2.16 fF
+on gf180mcuD), in parallel with CC, and 5.51 fF to `ibias` (6.72 fF), the
+net of M7's gates, whose row is `out`'s. That coupling costs slew rate: as
+`out` rises at about 90 V/µs, 6.72 fF carry 0.6 µA into `ibias`, the
+gates' node of a 20 µA diode, and turn M8's current down by about 3 %, and
+M7's with it. Without it in the extracted netlist, the rising slew rate at
+its worst condition is 88.9 rather than 86.7 V/µs on sky130A (+2.6 %) and
+96.2 rather than 94.2 V/µs on gf180mcuD (+2.1 %): 42 % and 48 % of what
+layout takes off it (finding 10).
+
+**Current.** M7 sources 300 µA (sky130A) and 360 µA (gf180mcuD) into
+`out`, and M6 sinks it, through straps, tracks and columns of the minimum
+width, as everywhere in the rows; the supply current falls by 0.6 % after
+layout on both PDKs. Neither DRC nor the spec checks a wire's current.
+
+**Area.** M7's row is the widest, 23.65 µm of diffusion on sky130A
+(37.08 µm on gf180mcuD) against 10.49 to 12.73 µm (12.52 to 16.68 µm) for
+the first stage's rows, and sets the rows' width; the supply's well spans
+it, 428.5 µm² (1172.7 µm²) over the three PMOS rows. Diffusion covers
+18.6 % of the cell (21.4 %), CC 27 % on sky130A (20.8 × 20.3 µm) and
+13 % on gf180mcuD. On sky130A the cell is as tall as the rows, 32.2 µm,
+and CC over RZ takes 27.6 µm of it, so rows shorter than 27.6 µm would
+leave the cell that tall. Aspect ratio 1.5 and 1.2.
+
+**Pins.** The inputs' and `ibias`'s pins reach the top edge from the
+pair's and the tail's gates; `out`'s, `vdd`'s and `vss`'s span the cell,
+in pairs either side of the axis. All are within 5.67 µm of the axis on
+sky130A (6.12 µm on gf180mcuD), so a parent joins `out`, at the bottom
+edge to the array and at the top to the feedback capacitor, under the
+cell's middle, among the first stage's columns, and not at its right,
+beside CC, where the wanted layout puts it: at the top, `out`'s pins end
+2 µm from the inputs' (±2.67 against ±4.68 µm on sky130A), where the
+parent's wire to the feedback capacitor starts.
+
+## Matching
+
+The schematic's matched groups (`matching=` in `miller_ota.py`; see
+"Symmetry and matching" in [concepts.md](../../ledare/docs/concepts.md)):
+
+* the input pair M1 and M2, and the mirror M3 and M4, precise: the
+  offset from mismatch is theirs, and the spec holds it to 1 % of the
+  full scale at 3 sigma. The Monte Carlo measures only its random part,
+  which the devices' sizes set, whatever the level: on sky130A 8.78 mV
+  against 10.8 mV before layout, and 9.40 mV after, 13 % to spare, about
+  one standard error of a 50-sample estimate. That leaves little for what
+  a level is for, the offset from gradients, metal over the gates and
+  wells' edges, which this block's spec doesn't measure
+  (matching_proposal.md). The
+  folded cascode, which serves the same stage with the same limit,
+  declares its pair, sinks and mirror precise too. gf180mcuD has more
+  room (7.91 against 16.5 mV after layout), but the level is the
+  circuit's;
+* the bias mirror, M8 with its copies M5 (`tail_ratio` of them) and M7
+  (`source_ratio`), minimal: its ratios set the tail's and the second
+  stage's currents, whose errors move both sides of the first stage
+  alike; M7's against M5's moves the offset without mismatch only through
+  the first stage's gain.
+
+M6 isn't in a group with the mirror, though its density against the
+mirror's sets the offset without mismatch (Design): on gf180mcuD it is
+0.5 µm long where the mirror is 1 µm, so they aren't of one unit.
+
+What the layout meets (`:miller_ota_<pdk>_matching`; the rules that each
+group falls short of are those that `known_mismatches` in `BUILD.bazel`
+lists):
+
+| Group | Level | Meets | Falls short of |
+|---|---|---|---|
+| M1, M2 | precise | minimal | dummies, common centroid (centroids 3.12 µm apart along x on sky130A, 4.08 µm on gf180mcuD), no unrelated metal (14.1 % of each one's gate area under `out`'s and `vss`'s `m3` on sky130A, 4.5 % under `vss`'s on gf180mcuD) |
+| M3, M4 | precise | minimal | dummies, common centroid (2.56 and 3.04 µm), no unrelated metal (5.5 % and 10 %, under `out`'s and `vdd`'s `m3`) |
+| M8, M5, M7 | minimal | minimal | |
+
+The pair and the mirror meet every rule of moderate but dummies, on both
+PDKs: two places per member in one mirrored row (`M1 M2 | M1 M2`), whose
+centroids are 3.12 and 2.56 µm apart on sky130A (0.27 and 0.29 of the
+group's extent), half of each member's fingers with their source on the
+left, and other nets' `m3` over 17.8 % and 13.8 % of each member's gate
+area alike (9 % and 20.2 % on gf180mcuD). A wire of the compensation's
+that ran over the mirror's row broke "same metal": `m4` over 4.59 % of
+M4's gate area and none of M3's on sky130A (`m5` over 5.5 % and 1.98 %
+on gf180mcuD), until it ran over the tap rows instead (finding 2). Of
+precise's rules they meet dispersion, compactness and the same well
+edges, but not a common centroid, which two places per member in one
+mirrored row can't give (ABBA BAAB, four places per member, as the
+folded cascode's mirror, would; the block doesn't try it, as every
+measurement after layout here is of these rows), nor no unrelated
+metal: the rows put `vss`'s and `out`'s columns over the pair's gates,
+and `out`'s and `vdd`'s over the mirror's, and keep none off a group's
+gates yet (the groups proposal's step 10, keep-outs).
+
+After layout, the symmetry test compares the drops in the pair's and the
+mirror's wiring at the operating point that the spec names (the output
+where it idles, as `test_operating_point` and `test_offset` simulate the
+stage): the pair's sources' mean potentials on `tail` are 0.33 µV apart
+on sky130A (limit 239 µV), the mirror's on `vss` 0.07 µV (limit 186 µV).
+At precise it compares the coupling of each member's drain to the nets
+that the members share, per finger: the pair's drains, `x` and `y`, are
+twins with a track each in the channel below the pair, `x`'s between
+`y`'s and `tail`'s, so `x` couples 0.29 fF per finger to `tail` and `y`
+0.23 fF on sky130A (0.35 and 0.27 fF on gf180mcuD), against a tolerance
+of 0.013 fF, a shortfall that `known_mismatches` lists too. The mirror
+has nothing to compare: M3's drain is on the gates' net, `x`, which the
+rule leaves out, so M4's has none to be compared with.
+
+## Layout findings
+
+Each finding says what the layout does, what it costs, which decision
+causes it, and whether a different decision would be better for every
+block (engine-bug), depends on the block's target (trade-off), depends on
+something the engine isn't told (intent), or can't be said in the rows'
+vocabulary (picture-vocabulary). Costs come from the drawn cell, from
+extracting variants of the layout in scratch code (the block's rows and
+compensation, changed as each finding says), from the extracted netlist
+with a net's capacitors taken out, at the condition where the phase margin
+(for finding 10, the rising slew rate) is least after layout, and from the
+block's sweep through the spec before and after layout (`second_stage`).
+The rows engine is `main`'s at 1803ba2, the merge of the groups proposal's
+train.
+
+### 1. The second stage has no place beside the first stage's rows
+
+*Picture-vocabulary: one stack of rows, each centred on the axis, a
+device in a mirrored row split either side of it. What the groups
+proposal's step 5, rows beside rows, is to state.*
+
+M7 and M6 have no mirror image in the circuit. Rows can only put them
+across the cell, each its own mirror image, split either side of the
+axis: in rows of their own above and below the first stage (`OWN_ROWS`,
+drawn), or at the ends of the first stage's rows (`ROW_ENDS`). Either way
+`out`, their drains, is its own image, with a column each side of the
+axis over the cell's height.
+
+In rows of their own, M7's row is the widest, 23.65 µm of diffusion on
+sky130A and 37.08 µm on gf180mcuD, against 10.49 to 12.73 µm and 12.52 to
+16.68 µm for the first stage's rows, and sets the rows' width, which the
+supply's well spans (428.5 and 1172.7 µm²). `out`'s columns, at ±2.67 µm
+(sky130A) and ±1.02 µm (gf180mcuD), run between the inputs' and through
+the first stage, beside `x`'s, `y`'s and `ibias`'s: `out` couples 1.02
+and 1.00 fF to `inp` and `inn` on sky130A (1.12 fF to each on
+gf180mcuD), about half of it or more through the inputs' columns that
+climb past `out`'s to their crossing at the top (finding 9), 4.88 fF to
+`y` (2.16 fF) and 5.51 fF to `ibias` (6.72 fF).
+
+At the row ends, `out`'s columns move out to ±6.24 µm (sky130A) and
+±7.74 µm (gf180mcuD), near the pair's row's ends and outside the
+inputs', and couple 0.40 fF to each input on sky130A and 0.43 fF on
+gf180mcuD, 61 % less. The cell is two rows shorter: on gf180mcuD 74.8 ×
+34.0 µm, 2542 µm² rather than 2930 µm² (13 % less), its tail's row now
+51.36 µm of diffusion. But M6 at both ends of the mirror's row draws
+`y`'s track across it to its gates, and the mirror's `x` with it, as
+twins: `y` has 20.33 rather than 17.31 fF of wiring and `x` 14.54 rather
+than 11.80 fF on gf180mcuD (27.43 and 17.13 fF on sky130A, against 25.16
+and 13.21 fF with CC as below), and after layout the phase margin is
+65.6° rather than 66.6°, the unity-gain frequency 92.9 rather than 94.6
+MHz, the rising slew rate 92.5 rather than 94.2 V/µs, and the gain at
+the output's high end 74.1 rather than 77.4 dB (the block's sweep,
+`second_stage`, through the whole spec; both pass it). On sky130A the
+row ends' rows are 23.3 µm tall, too short for CC (20 × 20 µm) over RZ,
+so the comparison there takes CC 28 × 14 µm, 392 µm² rather than 400
+µm², for both: at the row ends the cell is 66.8 × 23.3 µm, 1558 rather
+than 1802 µm² (14 % less), and after layout the phase margin is 66.24°
+rather than 66.16°, the unity-gain frequency 76.4 rather than 76.7 MHz
+and the rising slew rate 87.3 rather than 86.8 V/µs, so on sky130A the
+longer `y` and `x` cost nothing that the spec sees. There the mirror's
+row is the lowest, and RZ's wire joins `y`'s column at `y`'s track in
+the channel above the mirror, 7.65 µm high, where it covers no gate; the
+mirror meets same metal (`m3` over 13.8 % of each member's gate area).
+(An earlier `_compensation` kept the resistor's height, 2.36 µm, which
+was within the span of `y`'s tracks there, so the wire ran over the
+mirror's row and covered 6.49 % of M4's gate area and 5 % of M3's: the
+block's routing, not the rows.)
+
+Beside the first stage, on `y`'s side, the second stage would have both
+of these: `out`'s column at the second stage's outer edge, beside CC, as
+far from the inputs as at the row ends or further, and `y`'s track only
+from the first stage's drains to M6's gates on one side, not across a
+row to both ends. The cell would be two rows shorter, as at the row ends,
+and as wide as the tail's row and M7 side by side: about 36 µm on
+sky130A (11.17 µm and 23.65 µm of diffusion and a gap) and 53 µm on
+gf180mcuD (14.64 and 37.08 µm), as wide as the row ends' 34.6 and
+51.4 µm. On sky130A the height is then CC's over RZ (27.6 µm), unless CC
+is made flatter, as the row ends needed; on gf180mcuD the area would
+shrink about as the row ends' does, 13 %.
+
+Three things the block shows that step 5's design (groups_proposal.md,
+"The library", rule 7) doesn't cover; its outline now marks the first
+open:
+
+* **The first stage's output is a twin with a terminal off the axis.**
+  `y` is lost in the mirrored rows (the mirror's gates map `x` to itself
+  and its drains to `y`), so `x` and `y` are twins, whose columns are
+  mirror images beside the axis (±0.32 µm). Beside the core, M6's gate
+  and RZ would put `y`'s terminals in a part off the axis too. Rule 7
+  places by its terminals off the axis a net that is its own image in the
+  mirrored rows (a bias net), or that has no terminal in them, but not a
+  twin: either `y`'s column stays beside the axis, its twin's image, and
+  the wire to M6 and RZ crosses half the core as today (finding 2), or it
+  goes beside M6 and `x`'s, its image, has nowhere to go. Every
+  two-stage amplifier with a mirror load has this net.
+* **`out` and `ibias` are rule 7's other two cases, and need them.**
+  `out`, all of whose terminals would be off the axis, gets a column by
+  them (the third case); `ibias`, its own image in the tail's row and on
+  M7's gates beside it, a column beside M7 (the second). Today `ibias`'s
+  column is on the axis, from the tail's gates up, and M7's gates reach it
+  through a track across M7's row.
+* **Resistors and capacitors stand beside parts too.** CC and RZ belong
+  beside the second stage, joined to `y`, `n` and `out`; a part's extent
+  and its nets' columns are what a block needs from `DrawnRows` to put
+  them there, as today it needs the rows' (finding 6).
+
+### 2. The compensation stands beside the rows, but its nets' columns are in the core
+
+*Picture-vocabulary, as 1: the compensation's nets' columns are where
+the rows put them.*
+
+RZ and CC stand beside the rows, on the right, but the columns that they
+join are where the rows' terminals put them: `y`'s beside the axis (it is
+`x`'s twin), `out`'s at ±2.67 µm, `vss`'s at ±5.67 µm (sky130A). So the
+compensation's wires cross the core's right half on the metal above CC's
+bottom plate: RZ to `y`'s column, 40.8 µm of `m4` on sky130A (47.6 µm of
+`m5` on gf180mcuD); CC to `out`'s column, 12.9 µm (21.8 µm). Of `y`'s
+wire, 26.9 µm (26.75 µm) run beside the rows, from RZ under CC's far
+edge to the lane between CC and the rows and up it, which is the block's
+placing of RZ (see [The rows drawn](#the-rows-drawn): under CC's near
+edge it would be 18.4 µm (16.0 µm) shorter, for 1.1 fF (1.9 fF) and
+0.12° (0.08°)); the rest, 13.9 µm (20.9 µm) along `y`'s track to its
+column, 12.5 µm (19.5 µm) of it over the rows, is the rows' placing of
+the column. `y`'s wiring, 24.71 fF (17.31 fF), is worth 1.33° (1.34°) of
+phase margin at the worst condition, the most of any net (Critique).
+
+What runs over one half of a mirrored core couples to one half: drawn
+first over the mirror's row, CC's wire to `out` covered 4.59 % of M4's
+gate area and none of M3's on sky130A (5.5 and 1.98 % on gf180mcuD), and
+the mirror fell short of moderate's same metal. Over the tap rows between
+the pair and the mirror, where it covers no gate, it passes, but the
+block finds those rows' height from the tracks of the channels beside
+them (`_over_taps`), as `DrawnRows` doesn't give the rows' extents. The
+wire still couples to the inputs on one side: `inp`'s and `inn`'s
+couplings to `out` differ by 0.77 of the symmetry test's tolerance on
+sky130A, the nearest of its 223 comparisons to it, and more in findings
+3 and 4. *Decision:* where the rows put the columns that a block's own
+devices join. With the compensation beside the second stage, beside the
+core, the wires would be short and on one side of nothing mirrored.
+
+### 3. The rows engine turns the input pair with its gates towards the second stage's wiring
+
+*Intent: the engine isn't told that the block draws an aggressor's wire
+below the pair, and turns rows by their channels' nets alone.*
+
+The engine turns the pair's row with its sources and drains up, towards
+the tail, and its gates down, towards the mirror, so that `tail` stays in
+one channel. The inputs' tracks are then in the channel below the pair,
+0.7 µm above the tap rows over which CC's wire to `out` runs, and their
+columns come down to it. On sky130A `inp` couples 1.187 fF to `out` and
+`inn` 1.150 fF, 1.67 times the symmetry test's tolerance apart, and the
+test fails (on gf180mcuD, 1.681 and 1.665 fF, within it). Turned the other
+way, `row("M1 M2 | M1 M2", sd="down")`, the gates face the tail's row and
+the inputs' columns stay above the pair: 1.020 and 1.004 fF (1.116 and
+1.115 fF), 0.77 of the tolerance (0.06), and the inputs have 8.77 and 8.75
+fF of wiring rather than 9.58 and 9.54 fF (8.73 fF each rather than 10.05
+and 10.03 fF). The cost is `tail`'s: the pair's sources face the channel
+below it and the tail's drains the one above, so `tail` has two columns,
+18.27 rather than 14.19 fF of wiring (19.41 rather than 15.10 fF); the
+phase margin is within 0.2° either way (66.93° and 67.01° on sky130A,
+66.60° and 66.40° on gf180mcuD). The block states the turning in its item:
+a partial plan that the engine completes (step 1 of the groups proposal)
+made it one keyword.
+
+### 4. Pins over the cell's height pass the compensation's wire too
+
+*Engine-bug: the schematic says that the parent joins the inputs and
+`ibias` at the top edge, and the engine is told so (`Layout.rows` gets
+the ports' edges and refuses a plan whose pins don't reach them), but it
+plans every pin over the cell's height whatever edge the port names.
+decisions.md keeps "full" as the generator's default so that the golden
+hashes stay unchanged, a reason of migration, not of design; pins that
+reach the edge the schematic names would be better for every block that
+names one, as !33/2, !38/2, !36/3 and !40/4 measured too. The plan's
+`Port` states the reach.*
+
+The engine plans every pin over the cell's height. The inputs' pins,
+`inn(L)` at -4.68 µm and `inp(R)` at 4.68 µm on sky130A, then run past
+CC's wire to `out` too, which crosses `inp`'s on the right and not
+`inn`'s on the left: `inp` couples 1.527 fF to `out` and `inn` 1.444 fF,
+3.3 times the symmetry test's tolerance apart, and each input has 10.90
+and 10.75 fF of wiring rather than 8.77 and 8.75 fF; `ibias` 34.84
+rather than 27.61 fF (on gf180mcuD, 1.380 and 1.343 fF, 1.53 times the
+tolerance, 10.56 rather than 8.73 fF, and 32.67 rather than 28.81 fF).
+Reaching the top edge, from the pair's and the tail's gates, as
+`plan.port(net, reach="top")` states, they pass the test. Findings 3 and
+4 together are what a part on one side costs the mirrored pairs beside
+it, which step 5 means to measure ("how far from the mirrored pairs a
+part off the axis must stand"): here a wire 0.7 µm from the inputs'
+tracks, or crossing one input's pin, is too near on sky130A, and one over
+the tap rows, 5.8 µm below their lowest track, is far enough. But the
+test's tolerance grows with the coupling, 1 % of the larger, and much of
+the inputs' coupling to `out` is their crossing's (finding 9), alike on
+both sides: so "far enough" here is partly the crossing's share
+widening what the test allows. Without the crossing (the pair as
+`M1 | M2`, its columns in another order), the inputs couple 0.46 and
+0.42 fF to `out` on sky130A, 2.7 times the tolerance apart.
+
+### 5. On sky130A, extraction counts the MIM capacitor's top-plate metal as coupling to its bottom plate
+
+*Engine-bug, in the extraction rather than the rows: every MIM capacitor
+on sky130A.*
+
+Besides CC itself (813 fF), the extracted netlist has 35.08 fF between
+`n` and `out` on sky130A, and 2.28 fF on gf180mcuD. The rc_lowpass's
+capacitor, of CC's size on sky130A (20 × 20 µm), has 39.07 fF between
+its plates' nets beside the device there (8.55 fF on gf180mcuD, where it
+is 20 × 20 µm against CC's 18 × 18 µm, its wiring included). On sky130A
+the terminal of the top plate is `m4` over the whole top plate, above
+the bottom plate's `m3`, and the top plate (`capm`) lies between them,
+on the same net as the `m4`, so the field from the `m4` ends on it. But
+Magic's sky130A rules (`sky130A.tech`) put the MIM layers on planes of
+their own, `cap1` and `cap2`, after `metal5` in the plane order ("MiM cap
+layers have been purposely put out of order"), so they don't stand
+between `m3` and `m4`, and charge `m4` over `m3` at 84.03 aF/µm²
+(`defaultoverlap allm4 metal4 allm3 metal3`): over the top plate's
+381 µm² of `m4`, 32.0 fF of the 35.08 fF, on top of the device's own
+capacitance. It is 4.3 % of CC. With the 35.08 fF between `n` and `out`
+taken out of the extracted netlist, the phase margin at sky130A's worst
+condition is 65.39° rather than 66.93°, and the unity-gain frequency
+0.46 % higher: the extraction flatters the phase margin by 1.5°, and
+understates the unity-gain frequency by 0.5 %. Not checked here: what
+the PDK's own extraction gives.
+
+### 6. The rows tell a block too little to draw beside them
+
+*Engine-bug: what `DrawnRows` reports, for every block that draws beside
+its rows.*
+
+The block is the first to draw resistors and capacitors around its rows,
+from `DrawnRows`' column positions, as layout.md describes. It needed
+three things that `DrawnRows` doesn't give, and worked them out:
+
+* **A column's extent.** `column(net)` gives a column's x; a port's pin
+  spans the rows (or reaches an edge, as `reach` says), but another
+  net's column spans only its places, which the block takes from its
+  tracks' heights (`_heights`): a wire that joins `y`'s column elsewhere
+  would end on nothing, which only `finish` would say.
+* **The rows' extents, and where the gates are.** To keep CC's wire off
+  the mirror's gates (finding 2) the block takes the height of the tap
+  rows between the pair and the mirror from the tracks of the channels
+  around them (`_over_taps`), which fails for a channel without tracks.
+  And it joins `y`'s column at one of `y`'s tracks, in a channel, rather
+  than at any height between them: at first it kept the resistor's
+  height wherever that was within their span, which at sky130A's row
+  ends ran the wire over the mirror's gates (finding 1); nothing but the
+  matching test said so.
+* **Which metals are free, and where a parent's wires go.** The rows use
+  `m1` to `m3`, a parent's `connect` `m4` (layout.md, "Blocks of
+  blocks"), and CC's terminals are on `m4` (sky130A) or `m5`
+  (gf180mcuD). The block joins its compensation on those, so on sky130A
+  its `m4` wires at four heights across the cell's right half (0.72,
+  2.36, 6.73 and 12.54 µm) are where a parent's `m4` can't pass; nothing
+  tells a parent so but `connect`'s search for a free height.
+
+And `Layout.route`, which joins a terminal to a column, draws its wire on
+the terminal's own layer, `m1` for a resistor, which would cross the
+rows' straps; the block draws its vias and wires itself.
+
+### 7. Every wire is of the minimum width
+
+*Intent: the engine isn't told the currents.*
+
+The second stage's 300 µA (sky130A) and 360 µA (gf180mcuD) reach `out`
+through straps, tracks and columns of the minimum width, from `vdd`'s
+pins, like every other current. The supply current is 0.6 % lower after
+layout on both PDKs; the spec sees nothing else of it, and nothing checks
+a wire's current.
+
+### 8. No dummies
+
+*Picture-vocabulary: the rows draw no dummies (matching_proposal.md,
+step 6).*
+
+The pair's and the mirror's rows end in one finger of each member, where
+the wanted layout has dummies, and both groups fall short of the dummies
+that moderate and precise ask for, on both PDKs (`known_mismatches`).
+The extracted transistors carry no stress or well-proximity parameters,
+so the spec can't see what they would buy.
+
+### 9. The inputs cross the axis at the top of the cell, beside `out`'s columns
+
+*Picture-vocabulary when measured: the rows put every crossing in the
+channel above the top row. Since !56 a block's items can place it
+(`crossing("inp")`, the groups proposal's step 2), which this block
+doesn't try; not rows beside rows.*
+
+The pair's row, `M1 M2 | M1 M2`, puts each input on both sides of the
+axis, so the inputs cross it, and the rows put the crossing in the top
+channel, above the top tap row (30.55 to 31.93 µm on sky130A). The
+inputs' columns that aren't pins, `inp(L)` at -1.56 µm and `inn(R)` at
+1.56 µm, climb to it from the pair's gates' track at 18.18 µm, past the
+tail's row, M7's row and `out`'s track above M7 (29.63 µm, 0.92 µm below
+the crossing's lowest track): 13.46 µm beside `out`'s columns at
+∓2.67 µm, 0.78 µm from them with no column between (on gf180mcuD,
+23.0 µm beside them at ±1.02 µm, 0.74 µm apart).
+
+A variant with no crossing, the pair as `M1 | M2` and otherwise the
+block's code, bounds what the crossing costs rather than isolating it,
+as its columns are in another order: on sky130A the inputs couple 0.46
+and 0.42 fF to `out` rather than 1.02 and 1.00 fF, and have 5.67 and
+5.63 fF of wiring rather than 8.77 and 8.75 fF (on gf180mcuD 0.21 and
+0.17 fF rather than 1.12 fF each, and 5.41 and 5.37 fF rather than
+8.73 fF). So about half of the inputs' coupling to `out` on sky130A, and
+four fifths of it on gf180mcuD, comes from where the inputs cross, not
+from where the second stage stands, which findings 1 and 4 count it
+with. The crossing's share is alike on both sides, so it doesn't make
+the inputs differ, but it widens the symmetry test's tolerance (1 % of
+the larger coupling): without it, the inputs' couplings to `out` differ
+by 0.039 fF on sky130A, 2.7 times the tolerance, as the other order puts
+all of `inp`'s columns on the compensation's side. *Decision:* the
+crossing stays above the top row, where the rows put a pair that no item
+places; decisions.md rejected the channel nearest the rows as the
+engine's rule on other blocks' measurements
+(a quad's row pushed past the latch-up distance, outputs coupled more
+next to their own tracks). Here a crossing in the
+channel at the pair's gates would leave above the pair only the inputs'
+pins, which on sky130A have `vdd`'s columns between them and `out`'s.
+
+### 10. `out` couples to `ibias` in M7's row
+
+*Trade-off: M7's gates are on `ibias` and its drains on `out`, in one
+row, so its own wiring couples them; a capacitor from `ibias` to `vdd`
+would take the coupling's current, for its area.*
+
+`out` couples 5.51 fF to `ibias` on sky130A and 6.72 fF on gf180mcuD,
+and 5.51 and 5.72 fF at the row ends: the coupling is M7's row's, not
+the floorplan's. As `out` rises at about 90 V/µs, 6.72 fF carry 0.6 µA
+into `ibias`, the gates' node of the 20 µA diode M8, which turns M8's
+current down by about 3 %, and M7's and the tail's with it. Taken out of
+the extracted netlist, the rising slew rate at its worst condition is
+88.9 rather than 86.7 V/µs on sky130A (sf, -40 °C and 1.1 of the supply)
+and 96.2 rather than 94.2 V/µs on gf180mcuD (ss, -40 °C and 1.1 of it):
+42 % and 48 % of what layout takes off it (92.1 and 98.3 V/µs before
+layout), on gf180mcuD's tightest margin, which Design trades against
+the supply current. Its 17.8 fF to `vdd` already damps it a little:
+without it, the rising slew rate on gf180mcuD is 0.26 % lower. With
+1 pF from `ibias` to `vdd` added to the extracted netlist it is
+100.9 V/µs, more than before layout (likely as M7's gate-drain
+capacitance, which the schematic has too, couples them as well), but
+the rising step settles in
+39.5 rather than 38.8 ns, and the falling step slews at 246 rather than
+259 V/µs. The coupling also moves the phase margin at sky130A's worst
+condition: without it, 0.82° lower.
+
+## Writing the layout in the DSL
+
+This block's rows were written as Python items from the start. What was
+clear:
+
+* **The rows read as the layout.** A row string per row, top to bottom,
+  `tap(...)` between them: the nine lines of the plan are the floorplan's
+  rows, and a reviewer reads which devices share a row and which pairs
+  are mirrored without docs. Choosing between two arrangements by a
+  parameter (`second_stage`) is a Python `if` around two calls; the
+  shared row, the turned pair, is a variable (`pair = row(...)`), which
+  keeps its own line in messages.
+* **Stating one decision costs one keyword.** The pair's turning
+  (finding 3) is `row(..., sd="down")`, and the engine decides the rest
+  for it; the pins' reach (finding 4) is a loop of `plan.port(net,
+  reach="top")` over the completed plan. Before step 1, the turning would
+  have been an edit of the completed plan, `with_row`, and a restatement
+  of its columns and tracks.
+* **Messages point at the line.** The pair too far from its tap named
+  the line of its `row(...)` (`miller_ota_layout.py:42` today), and the
+  distance against the PDK's;
+  a short between the compensation's wires named both nets and where they
+  touch, in µm, with the rows' description after it. Each took one run to
+  fix. The golden file pins those lines: moving the code moved one error
+  entry's line (`gf180mcuD bias width*3/2`), which `--update` rewrote.
+* **`describe()` gives the columns' x**, which is what drawing beside the
+  rows needs first.
+
+What was not:
+
+* **`sd` names the sources' and drains' side, not the gates'.** The
+  intent was "the pair's gates up, towards the tail", which is
+  `sd="down"`; it read as the opposite, and took a `describe()` to check.
+  A designer turns a pair by where its gates go as often as by where its
+  drains go.
+* **Drawing beside the rows needs what `DrawnRows` doesn't give**: a
+  column's extent, the rows' extents and where the gates are (finding 6).
+  The two helpers that work them out from the tracks are the block's
+  most fragile code, and a change to how the engine spaces channels could
+  break them where no test of the engine looks.
+* **Which metals are free over the rows is the block's to know.** The
+  rows use `m1` to `m3` and a parent's wires `m4`, and nothing states
+  either: the block takes its metal from the capacitor's terminal
+  (`cc.terminal("CC", "a").layer`, the metal above the bottom plate,
+  `m4` or `m5` by PDK), and only `connect`'s search for a free height
+  finds where a parent's wires can't pass (finding 6).
+* **Via pads are found by `finish`.** RZ's heads and its tap are about
+  1 µm apart, and on gf180mcuD the default upright pads of a via stack
+  from `m1` to `m5` (1.28 µm tall) touched; `horizontal=` turns them, but
+  only `finish`'s short said so.
+* **`Layout.route` routes on the terminal's layer** (finding 6), so a
+  wire from a resistor beside rows is `m1` across their straps; the
+  block draws vias and wires itself.
+* **The rows have no word for what the block wanted most**: a device
+  beside the core, on one side (finding 1). The DSL made writing what it
+  can say easy; what it can't say had to be drawn across the cell, and
+  the cost measured.

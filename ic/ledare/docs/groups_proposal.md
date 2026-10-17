@@ -188,12 +188,12 @@ block or the measure that would show what it buys:
 | | Steps | Evidence | Measure, or what it waits for |
 |---|---|---|---|
 | Done (!50) | 1. Rows in Python, completed by the generator | a picture syntax that every technique would grow, starting with the crossings and groups that come now | the golden hashes: each block's rows in Python draw what its picture drew, and every drawn hash held |
-| Done (!56) | 2. Where a pair crosses the axis (`Crossing.channel`, a `crossing` item) | three blocks: the double tail (!36/1), the folded cascode (!40/1) and the mirror bank (!34/4) | speed and parasitics, by extraction and the spec after layout: the StrongARM's quad, crossing next to its rows rather than above them, decides in 405 rather than 588 ps on SKY130, within its limit (its plain pair: 386 ps); the double tail's in 698 rather than 730 ps on GF180MCU, and kicks back 308 rather than 347 µV (its plain pair: 628 ps and 181 µV). Offered, not adopted ([Step 2 as built](#step-2-as-built)) |
-| Now | 3, 4. Groups that share; own extent | in 11 of the 13 layouts with wells, a well as wide as its rows would be 32 to 86 % narrower, though all are on `vdd`; the folded cascode's input pair's well, on `tail` (!40/3) | each well's area, from the drawn cell, and on a signal net its capacitance, by extraction and the spec after layout. What it finds is small: no cell narrows before step 5, no spec limits area, and all of `tail`'s wiring is worth 0.28° of phase margin. So own extent comes for blocks to choose by hand |
-| Gated | 5. Rows beside rows | one finding (!40/7) | a two-stage Miller OTA, the block planned next |
+| Done (!56) | 2. Where a pair crosses the axis (`Crossing.channel`, a `crossing` item) | three blocks: the double tail (!36/1), the folded cascode (!40/1) and the mirror bank (!34/4); and the Miller OTA, whose inputs' crossing at the cell's top runs two of their columns beside its output's (!58/9) | speed and parasitics, by extraction and the spec after layout: the StrongARM's quad, crossing next to its rows rather than above them, decides in 405 rather than 588 ps on SKY130, within its limit (its plain pair: 386 ps); the double tail's in 698 rather than 730 ps on GF180MCU, and kicks back 308 rather than 347 µV (its plain pair: 628 ps and 181 µV). Offered, not adopted ([Step 2 as built](#step-2-as-built)) |
+| Now | 3, 4. Groups that share; own extent | in 11 of the 13 layouts with wells, a well as wide as its rows would be 32 to 86 % narrower, though all are on `vdd`; the folded cascode's input pair's well, on `tail` (!40/3) | each well's area, from the drawn cell, and on a signal net its capacitance, by extraction and the spec after layout. What it finds is small: no cell narrows before step 5, the specs' area limits (!57) are mostly what the blocks took, with a quarter more, and all of `tail`'s wiring is worth 0.28° of phase margin. So own extent comes for blocks to choose by hand |
+| Gate open | 5. Rows beside rows | !40/7, and the Miller OTA's findings (!58/1 to !58/4) | the Miller OTA (!58), whose sweep of where its second stage stands, symmetry test and spec after layout measure what standing across the cell costs: built (!58), so step 5 waits on its design against it, which revises rule 7's outline where the block shows it aims wrong (its twin, !58/1) |
 | Gated | 6 to 8. A common centroid in two dimensions, with dummies and claims | one block, the mirror bank (!34/2, !34/4, !34/7, !34/11) | a current-steering DAC array block, and the assumed-gradient measure that gradient_proposal.md proposes (!47), which isn't built |
 | Gated | 9. Guard rings | !38/6, !40/8 | a measure of substrate coupling, which nothing has |
-| Gate open | 10. Keep-outs (`clear`) | other nets' metal over the gates of 15 of the blocks' 16 precise groups and PDKs (!55) | matching_proposal's matching test, whose "no unrelated metal" is the rule that `clear` serves: built (!53), so step 10 waits only on step 4, and its case of a ringed group on step 9 |
+| Gate open | 10. Keep-outs (`clear`) | other nets' metal over the gates of 15 of the blocks' 16 precise groups and PDKs (!55), and of all 4 of the Miller OTA's (!58) | matching_proposal's matching test, whose "no unrelated metal" is the rule that `clear` serves: built (!53), so step 10 waits only on step 4, and its case of a ringed group on step 9 |
 
 A gated step's design is kept here as an outline, for its gate's block
 to test, and to change where the block shows it aims wrong. Nothing of a
@@ -1689,6 +1689,16 @@ Like the rules there, they change only for a DRC fix, a new PDK or a bug.
      isn't centred. Its column goes by its terminals, as a lost net's
      does, and its tracks span their own reach, as a track balanced
      across the axis would be as long as the core is wide.
+   - Open (!58/1): a net that is a twin in the mirrored rows and also has
+     terminals in a part off the axis, such as a mirror load's output,
+     the Miller OTA's `y` (its twin `x` is the load's gates' net), with
+     the second stage's gate and the nulling resistor's head beside the
+     core. Its column is its twin's mirror image, so it can't go by its
+     terminals off the axis as the cases above do: either it stays beside
+     the axis and a track joins it to the part across half the core, as
+     the Miller OTA's wire does today (!58/2), or it goes beside the part
+     and its twin's column loses its image. The design against the Miller
+     OTA chooses, and measures what each costs.
 
    (Today a net only in rows that aren't mirrored is taken for its own
    image, with columns on the axis or in pairs either side
@@ -1934,14 +1944,15 @@ as !45 asks, and what it waits for if it is gated.
   by hand and a sweep to compare. A search has nothing to choose it for
   until a spec rewards it: a block whose well is on a signal net that its
   spec sees, or a spec that limits area, with step 5 to use the room. It
-  isn't gated as step 5 is, on a block that would test its design,
+  isn't gated as step 5 was, on a block that would test its design,
   because its design doesn't wait on what the measure would show: the
   well's edge is the PDK's enclosure from its rows, and its taps and
   implants are today's rules over a narrower extent. What a block's sweep
   would show is whether it pays, not how to draw it. And a ring (step 9)
   needs an own extent, so the island is in place when that gate opens.
 
-**A device on one side only: step 5, gated on a two-stage Miller OTA.**
+**A device on one side only: step 5, its gate open: a two-stage Miller
+OTA (!58).**
 
 - *Statement:* `beside("M7 | M8", "MB7 MB9")`.
 - *Rules:* the library's rules 1 and 7.
@@ -1959,15 +1970,48 @@ as !45 asks, and what it waits for if it is gated.
   folded cascode's to its cell's 3469 µm² when the limit was set, with a
   quarter more, as no README gives it a floorplan (`ic/blocks/README.md`,
   "Area and power").
+  The Miller OTA's limits it to 3500 µm², its alternative's room for
+  the same stage on GF180MCU (and on SKY130 for want of its own). It
+  leaves 56 % of that unused on SKY130 (1544 µm² drawn) and 16 % on
+  GF180MCU (2930 µm²), so the 13 % that standing beside the core would
+  save on GF180MCU (!58/1) is room that the spec doesn't reward yet.
 - *Why it waits:* the evidence is one finding, whose coupling the
   folded cascode's spec doesn't see (`bnc` couples alike to both inputs,
   so to their common mode only), and rule 7 and the mirror pre-check are
   guesses about what symmetry costs until a block measures them. A
-  two-stage Miller OTA, the block planned next, has devices with no
-  mirror image in its circuit, its second stage and its bias, so its
-  spec after layout and its symmetry test would measure what standing
-  beside the core costs and saves. Step 5 is designed against that block
-  when it comes.
+  two-stage Miller OTA has devices with no mirror image in its circuit,
+  its second stage and its bias, so its spec after layout and its
+  symmetry test measure what standing beside the core costs and saves.
+  !58 adds it, which opens the gate: step 5 is designed against it.
+- *What the Miller OTA measured* (!58, `ic/blocks/miller_ota`, its
+  README's findings 1 to 6, 9 and 10): with the rows of one stack, its
+  second stage is split across the axis, in rows of its own or at the ends
+  of the first stage's, and its compensation stands beside the rows but
+  joins columns in the core. In rows of their own, M7's row sets the rows'
+  width (23.65 against 10.49 to 12.73 µm of diffusion on SKY130) and
+  `out`'s columns run between the inputs', 1.02 and 1.00 fF from them,
+  about half of it through the inputs' columns that climb past them to the
+  inputs' crossing at the cell's top, which is step 2's (!58/9); at the
+  row ends, 0.40 fF (61 % less) and 13 % less area on GF180MCU, but M6 at
+  both ends of the mirror's row stretches the first stage's output `y`'s
+  track across it, 3.0 fF more, for 1.0° less phase margin after layout
+  (on SKY130, where CC had to be made flatter to fit, 14 % less area and
+  nothing that the spec sees). The compensation's wire from beside the
+  rows to `out`'s column couples to one input more than the other, on
+  SKY130: 0.77 of the symmetry test's tolerance over the tap rows, 1.67
+  times it with the input pair turned as the generator turns it (its gates
+  towards the wire), 3.3 times with the inputs' pins over the cell's
+  height; the tolerance grows with the coupling, so the crossing's share,
+  alike on both inputs, widens what passes (without the crossing, 2.7
+  times it, with the pair's columns in another order). `out`'s coupling to
+  `ibias`, M7's own row's, takes about half of the rising slew rate that
+  layout costs (!58/10), which no floorplan changes. And it shows a case
+  that rule 7's outline marks open: `y` is a twin in the mirrored rows
+  (the mirror load's gates map `x` to itself and its drains to `y`) and
+  would have terminals in a part off the axis, M6's gate and the nulling
+  resistor's head; rule 7 places nets that are their own image or have no
+  terminal in the mirrored rows, but a twin's column is its twin's mirror
+  image. Every two-stage amplifier with a mirror load has such a net.
 
 **A pattern stated by name, and a common centroid in two dimensions with
 dummies around: steps 6 to 8, gated on a current-steering DAC array and
@@ -2334,13 +2378,13 @@ matching_proposal's matching test, is built (!53).
 | 1, rest | Statements' `__repr__` and `describe` in the items' form, as [Listing a plan](#listing-a-plan) has them (`tap("vdd")`, `row("M3 \| M4", sd="up")`, an open turning as `row("M3 \| M4")`), so that every listing evaluates back to its plan; plan_test's listings and about 40 of validating_test's expected messages change with them | as 1: messages that show a statement as the block writes it | no (no golden entry is built from a `repr`, and the rows' description doesn't change) |
 | 2 (!56; see [Step 2 as built](#step-2-as-built)) | Where a pair crosses: `Crossing.channel`, the `crossing` item (`CrossingPlace`, in `PartialRow`, which step 1 as built leaves to this step, made a `Crossing` by `complete`; validation and `to_proto` refusing one left in a plan), the edit's `channel=`, the crossings' order across channels, the rule for straps past a crossing; cases: a quad crossing between its rows, through DRC, LVS and the symmetry test on both PDKs. Then the double tail, the folded cascode and the mirror bank compare channels, each by a parameter and a sweep | three blocks (!36/1, !40/1, !34/4); measured by speed (the double tail's decision time and kickback) and parasitics (the folding nodes', the unit outputs'), by extraction and the spec after layout | no; then those blocks, if adopted |
 | 3 | Groups that share: `group(...)` with a shared extent; `Group` in the proto and Python, conversion, `describe`, nested paths, the edits and `row_of`, `cell_rows`, validation of names and nesting, `DrawnRows.groups`; every stage on `cell_rows()`; the shared-group oracle | the first half of own extent; measured by drawing the same | no (golden gate, inline pictures compared) |
-| 4 | Own extent: spans, regions and insides; taps, implants and wells per extent; rails' bounds for columns, and straps to a rail only within its x; taps' reach by coverage, on the built rows; the own-well rule; the plans that a `Layout` drew; `techniques.py` with the own well's check from the cell's shapes. `rows_check_test` cases through DRC and LVS on both PDKs: an NMOS island, a PMOS island in its own well, an island between shared rows, an island in an island, a row wider than an island beside the island's tap row with terminals on the tap's net. Its decision records why the shielding of decisions.md's "Taps are rows of the picture" holds only for rows outside own groups. Then the folded cascode's input pair in its own well, by a parameter and a sweep | in 11 of 13 layouts, wells as wide as their rows would be 32 to 86 % narrower, all on `vdd`; the folded cascode's `tail` (!40/3). Measured by area (each well's, from the cell) and, on `tail`, its capacitance and the phase margin. What it finds is small (no spec limits area, and `tail`'s wiring is worth 0.28°), so own extent comes for blocks to choose by hand, and its decision says so | no; then the folded cascode, if adopted |
+| 4 | Own extent: spans, regions and insides; taps, implants and wells per extent; rails' bounds for columns, and straps to a rail only within its x; taps' reach by coverage, on the built rows; the own-well rule; the plans that a `Layout` drew; `techniques.py` with the own well's check from the cell's shapes. `rows_check_test` cases through DRC and LVS on both PDKs: an NMOS island, a PMOS island in its own well, an island between shared rows, an island in an island, a row wider than an island beside the island's tap row with terminals on the tap's net. Its decision records why the shielding of decisions.md's "Taps are rows of the picture" holds only for rows outside own groups. Then the folded cascode's input pair in its own well, by a parameter and a sweep | in 11 of 13 layouts, wells as wide as their rows would be 32 to 86 % narrower, all on `vdd`; the folded cascode's `tail` (!40/3). Measured by area (each well's, from the cell) and, on `tail`, its capacitance and the phase margin. What it finds is small (the specs' area limits, !57, are mostly what the blocks took, with a quarter more, and `tail`'s wiring is worth 0.28°), so own extent comes for blocks to choose by hand, and its decision says so | no; then the folded cascode, if adopted |
 
 ### Gated
 
 | MR | What | Gated on | Until then |
 |---|---|---|---|
-| 5 | Rows beside rows: first the library's stages on rows of the cell made of parts, every row one part (golden gate, inline pictures compared); then `beside`, `Beside`, rules 1 and 7, the mirror pre-check in `techniques.py`, and cases: parts off the axis on one side and on both, in PMOS and NMOS rows, with terminals on bias nets and on the supplies, through DRC, LVS, the mirror pre-check and the symmetry test, at distances that find how far from the mirrored pairs a part must stand, the supplies' pins staying where they are; then the Miller OTA's devices without an image beside its core, and the folded cascode's bias beside its core, each by a parameter and a sweep | a two-stage Miller OTA, the block planned next: devices with no image in its circuit, and a spec after layout and a symmetry test to measure what standing beside the core costs | nothing; the folded cascode's finding (!40/7) alone |
+| 5 | Rows beside rows: first the library's stages on rows of the cell made of parts, every row one part (golden gate, inline pictures compared); then `beside`, `Beside`, rules 1 and 7, the mirror pre-check in `techniques.py`, and cases: parts off the axis on one side and on both, in PMOS and NMOS rows, with terminals on bias nets and on the supplies, through DRC, LVS, the mirror pre-check and the symmetry test, at distances that find how far from the mirrored pairs a part must stand, the supplies' pins staying where they are; then the Miller OTA's devices without an image beside its core, and the folded cascode's bias beside its core, each by a parameter and a sweep | a two-stage Miller OTA: devices with no image in its circuit, and a spec after layout and a symmetry test to measure what standing beside the core costs; !58 adds it, with what standing across the cell costs (its README, findings 1 to 6 and 9) | blocks put parts off the axis across the cell, split either side of it, as the Miller OTA's second stage (!58/1), and draw resistors and capacitors beside the rows by hand, joined to the rows' columns (!58/2, !58/6) |
 | 6 | Claims: a class per pattern in `plan.py` (`Mirrored`, `Interdigitated`, `Abba`, `AbbaBaab`, `CrossCoupledQuad`, and `CommonCentroid2d` with its members and `row_count`), their union `Claim`, and in `plan.proto` a `Claim` message with a `oneof` of a message per pattern; `group`'s and `with_group`'s `claim=`, conversion, `describe`, and validation of a claim's devices; plan_test's walks over every class and message. Each pattern's check from the cell in `techniques.py`, beside the matching test, whose finger recognition they share; cases that each class's check passes and fails | a current-steering DAC array block, and the assumed-gradient measure that gradient_proposal.md proposes (!47), which isn't built; it needs matching_proposal's steps 2 and 3 too, which are built (!52, !53) | nothing |
 | 7 | Helpers: `cross_coupled_quad`, `abba_baab` and `common_centroid_2d`, each returning its rows and its claim as a `Claimed`, which `group` and `ringed` take as their `rows=` or among their items; `group`'s overloads, and `ringed` with its own, none of which takes `claim=` beside a `Claimed`; the rows turned by the helpers' rule when `sd` is given; `Arrangement` in `rows/patterns.proto`, with a `oneof` of a message per pattern; `Layout.arrange`. Messages for a `Claimed` beside `claim=`, two in one group, and one among `layout.rows`'s items in code that ty doesn't check. A file of calls that the overloads must refuse, each with a `# ty: ignore[...]` comment, beside calls that they must accept, which the repository's ty checks as it checks all code: if an overload stops refusing a call, its comment matches nothing, which ty reports as `unused-ignore-comment`, a warning and so an error here. A test that walks `Arrangement`'s `pattern` `oneof`: for each field, `Layout.arrange` gives a group whose claim is the class whose message is the field of the same name in `Claim`'s `oneof`, and each function of `patterns.py` that returns a `Claimed` is one of the fields, so that a helper added without its message, or a message without its helper, fails, as plan_test fails a pattern with a class and no message in `Claim`'s `oneof`, or the reverse. A test that the quads and ABBA BAAB, among the rest of their picture's rows, give the generator's plan of the picture they stand for but for the group, and its shapes and pins (the preamplifier's and the low-offset OTA's quads, and the folded cascode's mirror row, `M9 M10 M10 M9 \| M10 M9 M9 M10`); and that `common_centroid_2d`'s arrays, the mirror bank's included, pass their claims' checks (the bank's dispersion stays a known shortfall of its level, which no dealing of its units meets). Then the low-offset OTA states its quads by arrangement: its shapes and pins as today, its description with the groups' lines | as 6 | a block writes its own functions of row strings, and states their pattern by its class (step 6) |
 | 8 | Dummy rows: `dummies(...)` and `Dummies` rows; the helpers' `dummies`, `dummy_rows` and `like`, and the arrangements' `dummies` and `dummy_rows`, `Layout.arrange` giving `like` as the first of the members; `CommonCentroid2d`'s `dummies` and `dummy_rows`, in its class, its message and its check; the dummy rows' check from the cell. On matching_proposal's step 6, which adds `Transistors.dummies` and decides how LVS and `names.check` take dummies. Then the DAC array, and the mirror bank, whose `MD` matching_proposal's step 6 has replaced with dummies at the rows' ends, offered a ringed array with dummies around, by a parameter and a sweep | as 6, and matching_proposal's step 6, which isn't built | dummies at a row's ends, matching_proposal's step 6 |
@@ -2844,7 +2888,12 @@ distance in two dimensions, and the conservative rule comes first.
   one-sided net's tracks be kept in a band apart from those of nets with
   images, as lost nets' are kept by tiers? And how far from the core's
   mirrored pairs must a part off the axis stand? Step 5's cases answer
-  both, on the Miller OTA.
+  both, on the Miller OTA, whose layout today puts a wire 5.8 µm below the
+  inputs' lowest track within the symmetry test's tolerance on SKY130, and
+  one 0.7 µm from it at 1.67 times it (its README, findings 3 and 4), a
+  tolerance that the inputs' crossing's share of their coupling widens
+  (finding 9). And where does a twin go, one of whose nets has terminals
+  in a part off the axis (its `y`, finding 1)?
 - **More of Hastings's rules in the two-dimensional claim** (step 6). Its
   check asks only that the centroids coincide. `common_centroid_2d` also
   puts each member's units in pairs about the centre and spreads them
