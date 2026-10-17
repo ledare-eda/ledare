@@ -27,7 +27,25 @@ capacitance is to.
   at the code where it is largest over 50 Monte Carlo samples, at most
   0.25 LSB. Only at the nominal condition: the PDKs' corners vary only
   transistors, and the capacitors' temperature coefficients scale every
-  unit alike.
+  unit alike. And what the array costs: it has no supply, so its cost is
+  its capacitance, which the switched-capacitor stage in front of the
+  converter charges every sample and the SAR's switches every
+  conversion. The stage's spec ([folded_cascode](../folded_cascode))
+  drives the array and the wiring between them as one load, 1 pF on
+  sky130A and 2 pF on gf180mcuD, so the array's capacitance, with its
+  top plate's to `vss`, may be at most that load less 100 fF for the
+  wiring, 0.9 pF and 1.9 pF; larger units, which match better, pay for
+  their capacitance. Its area may be at most a quarter more than the
+  cell's when the limit was set (below), as no floorplan gives it room,
+  and the cell is at least as wide as the column that it gives the
+  comparator and the preamplifier.
+* `sar_adc.py`: what the SAR ADC states about the blocks around the
+  array, which their specs share, so that the two sides of each
+  statement can't drift apart: the width of the array's column, which
+  the comparators' and the preamplifier's specs hold them to at most and
+  this spec the array to at least, and the stage's load, which the
+  folded cascode's spec settles into and this spec holds the array
+  below.
 * `cdac_placement.py`: which unit goes where (`cdac_placement_test.py`
   checks it).
 * `cdac_layout.py`: the layout (see below).
@@ -69,7 +87,12 @@ mostly channels: a row of units is 3.3 µm high on sky130A, its channel
 larger than 40 µm without diffusion. There are no dummy units around the
 array: a top plate over a bottom plate is a capacitor to LVS (and on
 gf180mcuD one without CAP_MK fails MIMTM.7), which the schematic would
-need too.
+need too. The cell, 1790 µm² on sky130A and 3995 µm² on gf180mcuD, may
+grow by a quarter, the spec's limit. Its width, 37.575 µm and 57.58 µm,
+is the column of the comparator and the preamplifier, which stand on
+its top edge (`sar_adc.py`): the spec holds the cell to at least that
+width, so a change that makes the array narrower fails it until the
+column, and with it their limits, changes too.
 
 Before and after layout:
 
@@ -82,6 +105,9 @@ Before and after layout:
 | 3-sigma INL (50 samples) | 0.083 LSB | 0.078 LSB | 0 | 0 | 0.25 LSB |
 | Array capacitance | 639 fF | 669 fF | 1745 fF | 1756 fF | |
 | Top plate to `vss` | 0 | 12.9 fF | 0 | 25.9 fF | |
+| Both, against the stage's load | 639 fF | 682 fF | 1745 fF | 1782 fF | 0.9 pF, 1.9 pF |
+| Width | 37.575 µm | | 57.58 µm | | at least 37.575 µm, 57.58 µm |
+| Area | 1790 µm² | | 3995 µm² | | 2238 µm², 4994 µm² |
 
 The worst DNL is where the MSB switches. Post-layout, a unit's share of
 the array differs from bit to bit by at most 0.3 %. The array is 5 %

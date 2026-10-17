@@ -26,8 +26,10 @@ diode-connected M6, `tail_ratio` times. `out` rises when `inp` rises above
   margin, supply current (within 20 % of the 30 µA that the bias current
   sets, and at most 33 µA, what the OTA may cost), the offset without
   mismatch, and the output range where the gain is at least half its
-  peak; and the 3-sigma offset from mismatch over 50 Monte Carlo samples
-  at the nominal condition.
+  peak; the 3-sigma offset from mismatch over 50 Monte Carlo samples
+  at the nominal condition; and the cell's area, at most a quarter more
+  than it was when the limit was set, as no use gives the OTA room (see
+  "Area and power" in [the blocks' README](../README.md#area-and-power)).
 * `ota_fast_spec.py`, `params/ota_fast/`: the [`ota_fast`](#ota_fast)
   block's spec and parameters.
 * `ota_low_offset_spec.py`, `ota_low_offset_layout.py`,
@@ -106,6 +108,7 @@ Before and after layout, the worst case over each test's conditions:
 | Offset without mismatch | 3.31 mV | 3.32 mV | -1.70 mV | -1.70 mV | ±5 mV |
 | Output range | 0.553 to 1.390 V | 0.553 to 1.389 V | 1.140 to 2.687 V | 1.140 to 2.686 V | 0.4 to 0.7 of the supply |
 | 3-sigma offset (50 samples) | 6.84 mV | 4.66 mV | 5.40 mV | 4.21 mV | 10 mV |
+| Area | 332 µm² | | 430 µm² | | 415 µm², 538 µm² |
 
 The 3-sigma offsets differ after layout because extraction gives every
 finger a device of its own, which draw other random values than the
@@ -149,6 +152,7 @@ blocks, in this package: `//ic/blocks/ota:ota_fast_sweep`,
 | Load, sky130A / gf180mcuD | 8 × 2 µm | 3 × 0.3 / 3 × 0.4 µm | 100 × 5 / 6 × 6 µm |
 | Picture | `M3 \| M4` over `M1 \| M2` | the same | the pair and the load as cross-coupled quads |
 | Pair's and load's matching level | moderate | minimal | precise |
+| Area limit, sky130A / gf180mcuD | 415 / 538 µm² | 230 / 356 µm² | 4420 / 1291 µm² |
 
 ## ota_fast
 
@@ -191,6 +195,10 @@ says why each limit is what it is:
   short, small devices gain less and match worse, and a sampled system
   calibrates static errors. The output range is the base OTA's, measured
   over ±200 mV of input rather than ±50 mV, as the gain is lower.
+* The cell's area is at most a quarter more than it was when the limit
+  was set, 184 µm² (sky130A) and 285 µm² (gf180mcuD), as no use gives the
+  OTA room: a variant that buys bandwidth with wider devices pays for
+  their area.
 
 ### Sizes
 
@@ -307,6 +315,7 @@ Before and after layout, the worst case over each test's conditions:
 | Offset without mismatch | 7.16 mV | 7.20 mV | -12.99 mV | -12.99 mV | ±15 mV |
 | Output range | 0.461 to 1.501 V | 0.460 to 1.498 V | 1.150 to 2.881 V | 1.150 to 2.881 V | 0.4 to 0.7 of the supply |
 | 3-sigma offset (50 samples) | 23.8 mV | 21.9 mV | 16.3 mV | 16.6 mV | 30 mV |
+| Area | 184 µm² | | 285 µm² | | 230 µm², 356 µm² |
 
 At tt and 27 °C, the unity-gain frequency of the loop is 314.9 MHz
 (291.1 MHz after layout) on sky130A and 274.8 MHz (257.0 MHz) on
@@ -352,6 +361,11 @@ says why each limit is what it is:
 * The supply current is the base OTA's 30 µA (at most 33 µA at any
   condition), as `ota_fast`'s is, so that the offset comes from sizing,
   not from current.
+* The cell's area is at most a quarter more than it was when the limit
+  was set, 3536 µm² (sky130A) and 1033 µm² (gf180mcuD): the ADC's
+  reference is described, but not where the buffer goes, so no use gives
+  it room. The offset falls with the pair's area, so a search for a lower
+  offset pays for it.
 
 ### Sizes
 
@@ -531,6 +545,7 @@ operating point's include 0.9 and 1.1 of the supply):
 | Its drift from the nominal offset, scaled with the supply | 1.33 mV | 1.33 mV | 0.83 mV | 0.83 mV | 1/512 of the reference: 1.58 mV, 2.90 mV at 0.9 of the supply |
 | Output range | 0.576 to 1.538 V | 0.576 to 1.538 V | 1.137 to 2.367 V | 1.137 to 2.367 V | the reference ±10 % |
 | 3-sigma offset (100 samples) | 1.46 mV | 1.51 mV | 2.26 mV | 2.03 mV | 1.76 mV, 3.22 mV |
+| Area | 3536 µm² | | 1033 µm² | | 4420 µm², 1291 µm² |
 
 The offset without mismatch moves most at 0.9 of the supply, at fs and
 -40 °C on sky130A and at ss and 125 °C on gf180mcuD; at tt and 27 °C,

@@ -28,6 +28,12 @@ _MAX_SYSTEMATIC_OFFSET = 5e-3
 # that raise the bias would otherwise pass.
 _MAX_SUPPLY_CURRENT = 33e-6
 
+# No use gives the OTA room. The limit is its cell's area when the limit
+# was set, 27.97 x 11.87 um on sky130A and 31.46 x 13.68 um on gf180mcuD,
+# with a quarter more: a search pays for the area that it adds, and a
+# change of the rows engine that makes cells a little larger passes.
+_MAX_AREA_M2 = {"sky130A": 1.25 * 332e-12, "gf180mcuD": 1.25 * 430e-12}
+
 
 class OtaSpec(Spec[OtaParams]):
     def _bench(self, condition: Condition) -> OtaBench:
@@ -83,6 +89,13 @@ class OtaSpec(Spec[OtaParams]):
         vdd = condition.vdd
         expect(curve.high, "output_high", "V").at_least(0.7 * vdd)
         expect(curve.low, "output_low", "V").at_most(0.4 * vdd)
+
+    @spec()
+    def test_area(self, condition: Condition) -> None:
+        """The area of the layout that the layout generator draws."""
+        expect(self.layout_size().area, "area", "m^2").at_most(
+            _MAX_AREA_M2[self.pdk.name]
+        )
 
     @spec()
     def test_offset(self, condition: Condition) -> None:

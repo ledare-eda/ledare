@@ -93,6 +93,13 @@ class Cycle:
     # leaves on the DAC's top plates for the next decision. None where the
     # sources change the difference in between, and for the last cycle.
     residual: float | None
+    # The energy that the cycle takes, in joules: the supply's charge over
+    # the cycle, which resets the nodes that the decision before discharged
+    # and makes this one, and the charge that the clocks' sources drive into
+    # `clk` and `clkb` (where they drive it in: a driver takes that from its
+    # supply, and returns it to ground), at the supply's voltage. The first
+    # cycle starts from the reset operating point, so it has no reset's.
+    energy: float
 
 
 class DoubleTailBench:
@@ -189,6 +196,11 @@ class DoubleTailBench:
         inputs = np.real(result.v("inp")) - np.real(result.v("inn"))
         separation = np.abs(outp - outn)
         at_edges = [analysis.value_at(t, inputs, start) for start in rising]
+        # ngspice's current of a source flows from p through it to n: the
+        # supply's and the clocks' into the circuit are their negatives.
+        drawn = -np.real(result.i("VDD")) + sum(
+            np.maximum(-np.real(result.i(clock)), 0.0) for clock in ("VCLK", "VCLKB")
+        )
         cycles: list[Cycle] = []
         for k, (difference, start) in enumerate(zip(differences, rising)):
             end = start + self.period / 2 * (1 - 2 * _EDGE_FRACTION)
@@ -216,6 +228,8 @@ class DoubleTailBench:
             )
             held = k + 1 < len(differences) and differences[k + 1] == difference
             reset_end = start - self.period * _EDGE_FRACTION
+            cycle_start = start - self.period / 2
+            cycle_end = cycle_start + self.period
             cycles.append(
                 Cycle(
                     input_difference=difference,
@@ -232,6 +246,7 @@ class DoubleTailBench:
                     ),
                     kickback=kickback,
                     residual=at_edges[k + 1] - at_edges[k] if held else None,
+                    energy=vdd * analysis.integral(t, drawn, cycle_start, cycle_end),
                 )
             )
         return cycles

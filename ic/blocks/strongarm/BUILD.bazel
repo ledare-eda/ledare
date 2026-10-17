@@ -82,5 +82,8 @@ ledare_block(
         "sky130A": "params/sky130A.textproto",
     },
     spec = "strongarm_spec:StrongArmSpec",
-    deps = [":strongarm_py_pb2"],
+    deps = [
+        ":strongarm_py_pb2",
+        "//ic/blocks/cdac:sar_adc",
+    ],
 )

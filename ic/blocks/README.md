@@ -29,50 +29,95 @@ block's files.
 
 ## Area and power
 
-A sweep or a search ranks variants by the spec alone, so a block's spec
-should bound its area and its power, from the context that its README
-describes, like its other limits (see "What the block costs" in
+A sweep or a search ranks variants by the spec alone, so every block's
+spec bounds its area and its power (see "What the block costs" in
 [writing_a_block.md](../ledare/docs/writing_a_block.md#what-the-block-costs)).
-Today the OTAs' specs bound their supply current, and no spec bounds its
-area: no README gives a block a floorplan, or the room it has in one.
+Each limit comes from the first of these that the block has:
+
+* **A budget that its use gives.** The SAR ADC that the comparators, the
+  preamplifier, the capacitor array and the folded-cascode OTA are for
+  gives two. The comparator stands on the capacitor array's top edge: the
+  array joins its inputs at its bottom edge, and the SAR logic its
+  outputs at the top ([strongarm](strongarm#pins)); on gf180mcuD the
+  preamplifier stands between them. So each is no wider than the array's
+  column, 37.575 µm on sky130A and 57.58 µm on gf180mcuD. And the array
+  is the load of the switched-capacitor stage in front of the converter,
+  whose spec drives 1 pF on sky130A and 2 pF on gf180mcuD, the array and
+  the wiring between them, so the array's capacitance, with its top
+  plate's to `vss`, is at most that load less 100 fF for the wiring.
+  Both are constants in [cdac/sar_adc.py](cdac/sar_adc.py), which the
+  specs on both sides read, and the array's spec holds its side too: its
+  cell is at least as wide as the column, so that a narrower array fails
+  rather than leaving the blocks above it room that it no longer has.
+  The inverter's and the buffer's loads give a third: a cycle of the
+  input may take twice the load's C V² from the supply, the load's and
+  as much again for the block's own capacitance, the current through
+  both transistors at each edge and the wiring. That is a budget, not a
+  rule of fanout: after layout it holds the inverter to a fanout of at
+  least about 1.2 on sky130A and 1.3 on gf180mcuD
+  ([inverter](inverter#what-it-costs)), and a chain such as the buffer
+  has more capacitance of its own than a gate
+  ([buffer](buffer#what-it-costs)).
+* **The current that the design is for**, as its README or parameter
+  file gives it, with 10 % more: the OTAs' 30 µA, at which their README
+  compares them, is held to 33 µA, and the preamplifier's 168 µA, the
+  folded-cascode OTA's 560 µA and the mirror bank's 45 µA likewise.
+* **Otherwise, what the block took when the limit was set**, the worst
+  over its spec's conditions before and after layout, with a quarter
+  more. No README gives a block the room it has in a floorplan, or the
+  converter a power budget: the converter's READMEs give its clock, its
+  resolution and its rate, but not what it may cost. A quarter more
+  bounds what a variant may add: within the quarter it passes as the
+  block does (twice the inverter's NMOS passes on gf180mcuD), beyond it
+  it fails. It also lets a change of layout code that makes a cell a
+  little larger pass without a new limit: since the golden files came
+  (6fd9f52), no change of the rows engine has moved a block's cell, and
+  the StrongARM's own changes moved its cell by 16 % (its new layout) and
+  18 % (its pins, !49), both smaller. The spec's comment says that the
+  limit is what the block took, so that a change that needs more raises
+  it, with its reason.
+
 The areas are the cells' bounding boxes, as `Spec.layout_size` measures
-them (a dash where a block has no parameters for the PDK), and the power
-limits are on the supply current. Nothing checks the areas: a change that
-moves a cell's bounding box (the `bbox` of its entry in the block's
-`<block>_layout_golden.textproto`) updates them.
+them, and the power is the worst over the spec's conditions, before or
+after layout, whichever is more (a dash where a block has no parameters
+for the PDK). Energies are a cycle's, or a decision's, from the supply,
+and for the comparators from the clocks' drivers too. The gates' and
+the comparators' energies and the RC filter's capacitance are bounded
+from below too, by what physics gives (the load's C V², the capacitor's
+plates), so that a measurement with the wrong sign, or a window that
+misses the load's charge, fails rather than passing its budget. The
+specs check the blocks against their limits, but nothing checks this
+table: a change that moves a cell's bounding box (the `bbox` of its
+entry in the block's `<block>_layout_golden.textproto`) updates it.
 
-| Block | Area, sky130A / gf180mcuD | Area limit | Power limit | Context, or what a limit needs |
-|---|---|---|---|---|
-| inverter | 24 / 31 µm² | none | none | None: the reference block for checking Ledare. Its power is its energy per transition, which grows with its size; the bench measures no supply current. |
-| current_mirror | 37 / 52 µm² | none | none of its own | None. It has no supply port: its currents are the input current that its bench forces (5 to 20 µA) and `ratio`, a parameter, times it. |
-| rc_lowpass | 696 / 599 µm² | none | none of its own | None: its cutoff is a parameter, and no use is described. It is passive and has no supply. |
-| voltage_divider | 55 / 54 µm² | none | none | None. It draws its input's voltage over its total resistance from what drives `vin`; a power limit would be a lowest resistance, from that source. |
-| ota | 332 / 430 µm² | none | at most 33 µA | Power: the 30 µA that the README gives the three OTAs, within 10 %. Area: none. |
-| ota_fast | 184 / 285 µm² | none | at most 33 µA | The base OTA's current, so that its bandwidth comes from sizing. Area: none. |
-| ota_low_offset | 3536 / 1033 µm² | none | at most 33 µA | The base OTA's current. Area: none; the README weighs the cell's width, but gives it no room. |
-| strongarm | 155 / 257 µm² | none | none | A SAR ADC's comparator, with the converter's clock and DAC but no budget for its power or room. A power limit would need the bench to measure the supply's charge per cycle. |
-| buffer | 108 / 134 µm² | none | none | None: it drives 100 fF, at no rate. As for the inverter. |
-| cdac | 1790 / 3995 µm² | none | none of its own | A SAR ADC's DAC, with no floorplan; the units' size comes from matching (sky130A) and the PDK's smallest unit (gf180mcuD). It has no supply: switching it takes its drivers' energy, in proportion to its capacitance. |
-| preamp | - / 638 µm² | none | within 10 % of its bias | Its limits follow from the StrongARM's, "but for the supply current's", which nothing gives. The check is that the tail is a current source: a larger bias passes it. |
-| mirror_bank | 1792 / 2167 µm² | none | none of its own | It biases other blocks from one reference current, which is theirs to choose; it has no supply port. Area: none. |
-| double_tail | 223 / 271 µm² | none | none | The StrongARM's alternative: the README compares their energies per decision and areas, but gives neither a budget. As for the StrongARM. |
-| folded_cascode | - / 3469 µm² | none | within 20 % of its bias | The stage of a 10 MS/s 8-bit SAR ADC, whose current is what settling and slewing need, with no budget for the converter's power or room. The check is that the copies of the bias are current sources. |
+| Block | Area, sky130A / gf180mcuD | Area limit | Power, sky130A / gf180mcuD | Power limit | Where the limits come from |
+|---|---|---|---|---|---|
+| inverter | 24 / 31 µm² | 30.5 / 38.3 µm² | 49.3 / 188 fJ a cycle, driving 10 fF | 64.8 / 218 fJ | Power: its load, twice its C V², a budget that holds it to a fanout of about 1.2 (sky130A) and 1.3 (gf180mcuD) after layout, 2.3 and 1.5 times its width. Area: what it took; it is the reference block for checking Ledare, and the buffer's stages. |
+| current_mirror | 37 / 52 µm² | 45.8 / 65.5 µm² | 40.6 / 40.9 µA out, at 20 µA in | 50.8 / 51.1 µA | What it took. It has no supply: what it costs is its output's current, `ratio` times its input's, which the output's load draws from its supply. |
+| rc_lowpass | 696 / 599 µm² | 870 / 749 µm² | 858 / 826 fF at its input | 1.07 / 1.03 pF | What it took. It is passive: what it costs its driver is the capacitance that the driver charges. |
+| voltage_divider | 55 / 54 µm² | 68.4 / 67.0 µm² | 99.6 / 224 µA from `vin` | 124.5 / 280 µA | What it took; no use is described. |
+| ota | 332 / 430 µm² | 415 / 538 µm² | 28.7 / 30.1 µA | 33 µA | Power: the 30 µA that the README gives the three OTAs. Area: what it took. |
+| ota_fast | 184 / 285 µm² | 230 / 356 µm² | 28.3 / 31.1 µA | 33 µA | As the base OTA. |
+| ota_low_offset | 3536 / 1033 µm² | 4420 / 1291 µm² | 29.4 / 30.2 µA | 33 µA | As the base OTA; the README weighs the cell's width, but gives it no room. |
+| strongarm | 155 / 257 µm² | 194 / 321 µm², 37.575 / 57.58 µm wide | 0.403 / 1.51 pJ a decision | 0.504 / 1.89 pJ | Width: the array's column. Area and energy: what it took. |
+| buffer | 108 / 134 µm² | 135 / 168 µm² | 436 / 1608 fJ a cycle, driving 100 fF | 648 / 2178 fJ | As the inverter; no use is described. |
+| cdac | 1790 / 3995 µm² | 2238 / 4994 µm², at least 37.575 / 57.58 µm wide | 682 / 1782 fF, the array's with its top plate's to `vss` | 0.9 / 1.9 pF | Capacitance: the folded-cascode stage's load, less 100 fF for the wiring. Width: the column that it gives the comparator. Area: what it took. It has no supply: switching it takes its drivers' energy, in proportion to its capacitance. |
+| preamp | - / 638 µm² | - / 798 µm², 57.58 µm wide | - / 168.9 µA | - / 184.8 µA | Width: the array's column. Power: the 168 µA of its parameter file. Area: what it took. |
+| mirror_bank | 1792 / 2167 µm² | 2240 / 2709 µm² | 45.3 / 45.3 µA, the reference's and the outputs' | 49.5 µA | Power: the 45 µA of its parameter file. It has no supply: what it costs is the current that its parent's supply feeds it. Area: what it took. |
+| double_tail | 223 / 271 µm² | 279 / 339 µm², 37.575 / 57.58 µm wide | 1.01 / 2.95 pJ a decision | 1.26 / 3.69 pJ | As the StrongARM, whose place in the converter it can take. |
+| folded_cascode | - / 3469 µm² | - / 4336 µm² | - / 557.3 µA | - / 616 µA | Power: the 560 µA of its parameter file, what settling and slewing need. Area: what it took. |
 
-So three things are missing:
+So most limits are what the blocks took, and two things would replace
+them with budgets:
 
-* **Floorplans.** An area limit needs the room that a block has: the
-  pitch of the capacitor array beside a comparator, say, or the
-  converter's area divided among its blocks. No README gives one.
-* **Power budgets.** The preamplifier's and the folded-cascode OTA's
-  specs check their supply currents against their parameters' bias
-  current, which says that the bias works but not what it may cost; a
-  budget needs the converter's power, divided among its blocks.
-* **Measurements of switching blocks' power.** The inverter's, the
-  buffer's and the comparators' benches measure no supply current. Their
-  power is the charge drawn from the supply per transition or clock
-  cycle, at a rate that a context gives, which a bench integrates from
-  the supply's current (`Result.i`) over the cycles that it runs.
+* **A floorplan of the converter**, the room that it gives each block:
+  only the comparators' and the preamplifier's widths come from where a
+  block stands, and only the array's capacitance from what its neighbour
+  needs.
+* **A power budget for the converter**, divided among its blocks: the
+  comparators' energy per decision, the preamplifier's and the
+  folded-cascode OTA's currents, and the bank's, are what the blocks
+  took or were sized for, not what the converter may spend on them.
 
-Blocks without a supply (the mirrors, the passives) take their current
-from what drives them, so a parent's spec would bound it; no block uses
-them yet.
+The divider, the RC filter and the current mirror have no use at all;
+their limits bound what a search may add, and nothing more.

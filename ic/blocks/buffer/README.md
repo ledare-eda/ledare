@@ -19,9 +19,42 @@ sized by the buffer's parameters.
 * `buffer_bench.py`: measures the DC transfer curve and the rising and
   falling delays driving a capacitive load.
 * `buffer_spec.py`: output levels, switching threshold and gain over corners,
-  temperatures and supply; delays driving 100 fF over corners.
+  temperatures and supply; delays driving 100 fF over corners, and the
+  energy that a cycle of the input takes from the supply; and the cell's
+  area.
 
 | Worst over corners, driving 100 fF | sky130A schematic | sky130A post-layout | gf180mcuD schematic | gf180mcuD post-layout |
 |---|---|---|---|---|
 | Rising delay | 190 ps | 284 ps (limit 400) | 253 ps | 289 ps (limit 500) |
 | Falling delay | 182 ps | 246 ps (limit 400) | 266 ps | 297 ps (limit 500) |
+| Energy per cycle of the input | 401 fJ | 436 fJ (limit 648) | 1509 fJ | 1608 fJ (limit 2178) |
+| Area (the same after layout) | 108 µm² (limit 135) | | 134 µm² (limit 168) | |
+
+## What it costs
+
+As the inverter's: a cycle of the input may take twice the load's C V²
+from the supply, 648 fJ on SKY130 and 2178 fJ on GF180MCU, the load's and
+as much again for the buffer's own capacitance (the second inverter's
+gates, both inverters' drains), the current through each inverter at
+each edge and the wiring. At the worst corner a cycle takes 401 fJ
+before layout and 436 fJ after on SKY130, 1.24 and 1.35 times the load's
+C V², and 1509 and 1608 fJ on GF180MCU, 1.39 and 1.48 times. It takes at
+least the load's C V², which the spec checks too, so that a measurement
+with the wrong sign or window fails.
+
+A chain has more capacitance of its own than a gate: were each
+inverter's drains to have its input's capacitance, the second
+inverter's gates and both inverters' drains would be
+C (2/f₂ + 1/(f₁ f₂)) for a load C and stages of fanouts f₁ and f₂,
+within C only where each stage has a fanout of at least 1 + √2, about
+2.4, if the two are alike. By the charge that an input's source drives
+in over an edge, at tt and 27 °C before layout (in scratch code), the
+buffer's input is 3.67 fF on SKY130 and 5.26 fF on GF180MCU, and the
+second inverter's, driving 100 fF, 10.9 and 15.8 fF. So the first
+inverter has a fanout of 3.0, and the second 9.2 on SKY130 and 6.3 on
+GF180MCU, and by that sum the buffer's own capacitance is about 0.25 and
+0.37 of its load's.
+
+No use gives the buffer room, so its area may be at most a quarter more
+than the cell's when the limit was set: 8.55 × 12.59 µm (108 µm²) on
+SKY130 and 8.64 × 15.46 µm (134 µm²) on GF180MCU.

@@ -6,6 +6,7 @@ import numpy as np
 
 from ic.blocks.cdac.cdac_bench import CdacBench, Weights
 from ic.blocks.cdac.cdac_pb2 import CdacParams
+from ic.blocks.cdac.sar_adc import COLUMN_WIDTH_M, STAGE_LOAD_FARADS
 from ic.ledare.spec.conditions import Condition
 from ic.ledare.spec.spec import Spec, evaluate, expect, spec
 
@@ -19,6 +20,30 @@ _MAX_MISMATCH_LSB = 0.25
 _MIN_GAIN = 0.97
 _SAMPLES = 50
 
+# The array has no supply: what it costs is its capacitance, which the
+# switched-capacitor stage in front of the converter charges every sample,
+# and the SAR's switches every conversion, C V^2 for a full-scale step.
+# The stage (ic/blocks/folded_cascode) drives the array and the wiring
+# between them as one load (sar_adc.STAGE_LOAD_FARADS: 1 pF on sky130A,
+# 2 pF on gf180mcuD). So the array's capacitance, with its top plate's to
+# vss, which comes with it, may be at most that load less this much for
+# the wiring: about 1.2 mm of m3 at the 0.081 fF per um that the folded
+# cascode's README measures on gf180mcuD, between blocks that are each
+# less than 90 um on a side. Larger units, which match better, pay for
+# their capacitance.
+_WIRING_FARADS = 100e-15
+
+# No floorplan gives the array room: it is the converter's largest block,
+# and the comparator stands in its column (see ic/blocks/README.md, "Area
+# and power"). The limit is its cell's area when the limit was set, 37.575
+# x 47.63 um on sky130A and 57.58 x 69.38 um on gf180mcuD, with a quarter
+# more: a search pays for the area that it adds beside the capacitors, and
+# a change of the layout that makes the cell a little larger passes. The
+# cell is at least as wide as the column that it gives the comparator and
+# the preamplifier (sar_adc.COLUMN_WIDTH_M), which a narrower array would
+# take from them.
+_MAX_AREA_M2 = {"sky130A": 1.25 * 1790e-12, "gf180mcuD": 1.25 * 3995e-12}
+
 
 class CdacSpec(Spec[CdacParams]):
     def _weights(self, condition: Condition) -> Weights:
@@ -26,10 +51,11 @@ class CdacSpec(Spec[CdacParams]):
 
     @spec()
     def test_linearity(self, condition: Condition) -> None:
-        """DNL and INL from the bits' weights, and the gain, without
-        mismatch. Corners and temperature don't change the ratios: the
-        PDKs' corners vary only transistors, and the capacitors' temperature
-        coefficients scale every unit alike."""
+        """DNL and INL from the bits' weights, the gain, and the array's
+        capacitance with its top plate's, without mismatch. Corners and
+        temperature don't change the ratios: the PDKs' corners vary only
+        transistors, and the capacitors' temperature coefficients scale
+        every unit alike."""
         weights = self._weights(condition)
         expect(float(np.abs(weights.dnl()).max()), "dnl", "LSB").at_most(
             _MAX_SYSTEMATIC_LSB
@@ -38,6 +64,19 @@ class CdacSpec(Spec[CdacParams]):
             _MAX_SYSTEMATIC_LSB
         )
         expect(weights.gain, "gain").at_least(_MIN_GAIN)
+        capacitance = weights.array + weights.parasitic
+        expect(capacitance, "capacitance_budget", "F").at_most(
+            STAGE_LOAD_FARADS[self.pdk.name] - _WIRING_FARADS
+        )
+
+    @spec()
+    def test_area(self, condition: Condition) -> None:
+        """The width and area of the layout that the layout generator
+        draws: at least the width of the column that the array gives the
+        blocks on its top edge."""
+        size = self.layout_size()
+        expect(size.width, "width", "m").at_least(COLUMN_WIDTH_M[self.pdk.name])
+        expect(size.area, "area", "m^2").at_most(_MAX_AREA_M2[self.pdk.name])
 
     @spec()
     def test_mismatch(self, condition: Condition) -> None:

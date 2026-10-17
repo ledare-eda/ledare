@@ -15,10 +15,11 @@ nodes while the clock is low. `outp` ends high when `inp` is above `inn`.
   same parasitics; the symmetry tests (`:strongarm_<pdk>_symmetry`) check
   that they do. Its plan's pins reach as the parameters choose, toward the
   edges where the schematic says that a SAR ADC joins the ports. See below.
-* `strongarm_spec.py`: correct decisions for ±5 mV inputs, decision time and
-  reset level over corners, temperatures and common-mode levels; the 3-sigma
-  offset from mismatch over 30 Monte Carlo samples, with the inputs at half
-  the supply.
+* `strongarm_spec.py`: correct decisions for ±5 mV inputs, decision time,
+  reset level and the energy of a decision over corners, temperatures and
+  common-mode levels; the 3-sigma offset from mismatch over 30 Monte Carlo
+  samples, with the inputs at half the supply; and the cell's width and
+  area.
 
 ## Spec
 
@@ -43,6 +44,25 @@ is low and deciding while it is high.
   the phase, 0.5 ns and 1 ns, is left for the SAR logic to latch the
   decision before the clock falls and resets the comparator.
 * Its outputs are back to 0.95 of the supply at the end of each reset.
+* A decision takes at most 0.504 pJ on sky130A and 1.89 pJ on gf180mcuD
+  from the supply and the clock's driver (the charge that the clock's
+  source drives into `clk`), a quarter more than the most that a
+  decision took when the limit was set, after layout at the decision
+  test's worst condition: the converter's READMEs give its clock, but no
+  budget for its power. A variant that decides sooner, or with less
+  offset, from larger devices pays for their charge. At the nominal
+  condition and a common mode of half the supply a decision takes
+  0.275 pJ after layout on sky130A and 1.10 pJ on gf180mcuD, which the
+  double tail's README splits into the supply's and the clock's (see its
+  "Compared with the StrongARM"). And a decision takes more than the
+  C V² of the output's 5 fF load, which the reset recharges: a floor
+  that checks the measurement.
+* The cell is no wider than the capacitor array's column, 37.575 µm on
+  sky130A and 57.58 µm on gf180mcuD (`ic/blocks/cdac/sar_adc.py`, which
+  the array's spec holds the array to at least), as it stands on the
+  array's top edge (see "Pins"); and no floorplan gives it more room than
+  that, so its area is at most a quarter more than it was when the limit
+  was set, 155 µm² and 257 µm².
 * The 3-sigma offset from mismatch is at most 30 mV, about half an LSB on
   sky130A, and the mean at most 5 mV, over 30 Monte Carlo samples at tt,
   27 °C and a common mode of half the supply, where the comparator
@@ -472,6 +492,9 @@ Before and after layout, the worst case over each test's conditions:
 | 3-sigma offset | 18.5 mV | 16.3 mV | 10.6 mV | 8.2 mV | 30 mV |
 | Mean offset | 1.08 mV | 0.75 mV | 1.02 mV | 0.07 mV | 5 mV |
 | Reset level, of the supply | 1.00 | 1.00 | 1.00 | 1.00 | 0.95 |
+| Energy per decision | 1.27 pJ | 1.51 pJ | 0.356 pJ | 0.403 pJ | 1.89 pJ, 0.504 pJ |
+| Width | 13.46 µm | | 9.89 µm | | 57.58 µm, 37.575 µm |
+| Area | 257 µm² | | 155 µm² | | 321 µm², 194 µm² |
 
 The worst decisions are at ss and 125 °C on both PDKs, with a common mode
 of 0.8 of the supply on gf180mcuD and 0.5 on sky130A. The offsets are at

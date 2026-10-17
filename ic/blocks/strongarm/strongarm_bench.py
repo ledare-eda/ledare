@@ -49,6 +49,13 @@ class Cycle:
     decision_time: float
     # The lower of the two outputs at the end of the reset phase, in volts.
     reset_level: float
+    # The energy that the cycle takes, in joules: the supply's charge over
+    # the cycle, which resets the nodes that the decision before discharged
+    # and makes this one, and the charge that the clock's source drives
+    # into `clk` (where it drives it in: a driver takes that from its
+    # supply, and returns it to ground), at the supply's voltage. The first
+    # cycle starts from the reset operating point, so it has no reset's.
+    energy: float
 
 
 class StrongArmBench:
@@ -123,6 +130,10 @@ class StrongArmBench:
         outp = np.real(result.v("outp"))
         outn = np.real(result.v("outn"))
         separation = np.abs(outp - outn)
+        # ngspice's current of a source flows from p through it to n: the
+        # supply's and the clock's into the circuit are their negatives.
+        supply = -np.real(result.i("VDD"))
+        clock = np.maximum(-np.real(result.i("VCLK")), 0.0)
         cycles: list[Cycle] = []
         for difference, start in zip(differences, rising):
             end = start + self.period / 2 * (1 - 2 * _EDGE_FRACTION)
@@ -141,7 +152,15 @@ class StrongArmBench:
                 analysis.value_at(t, outp, reset_end),
                 analysis.value_at(t, outn, reset_end),
             )
-            cycles.append(Cycle(difference, decision, decision_time, reset_level))
+            cycle_start = start - self.period / 2
+            cycle_end = cycle_start + self.period
+            energy = vdd * (
+                analysis.integral(t, supply, cycle_start, cycle_end)
+                + analysis.integral(t, clock, cycle_start, cycle_end)
+            )
+            cycles.append(
+                Cycle(difference, decision, decision_time, reset_level, energy)
+            )
         return cycles
 
     def offset(self, common_mode: float, span: float, steps: int) -> float:

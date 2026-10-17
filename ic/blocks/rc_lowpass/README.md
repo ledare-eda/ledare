@@ -17,4 +17,13 @@ capacitor.
 * `rc_lowpass_spec.py`: the cutoff frequency is within 15 % of the target the
   dimensions were chosen for, over corners and temperatures, and the passband
   gain is 0 dB. Corners vary only the transistors, so the spread is that of
-  temperature.
+  temperature. The filter is passive: what it costs what drives it is the
+  capacitance that its input presents, which a driver charges every time
+  it moves the input. No use gives it a budget, so that capacitance may be
+  at most a quarter more than it was when the limit was set, 816 fF before
+  layout and 858 fF after on SKY130, 817 and 826 fF on GF180MCU, and the
+  cell's area at most a quarter more than its 696 µm² on SKY130 and 599 µm²
+  on GF180MCU. The capacitance is at least that of the capacitor's plates
+  alone at the PDK's 2 fF/µm², 800 fF, without their edges or the
+  wiring: a floor that checks the measurement (the sign of the source's
+  current, the frequency) rather than a requirement.

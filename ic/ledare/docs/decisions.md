@@ -536,48 +536,160 @@ is in SI units, and the reports' prefixes would apply to µm again: a
 block 2000 µm wide is not 2 kµm wide).
 
 **A spec bounds power with a fixed limit on what its bench measures.** A
-block's power is its supply current where it idles, or for a clocked
-block the charge that it draws per cycle, which only its bench knows how
+block's power is its supply current where it idles, or for a block that
+switches the energy that a cycle takes, which only its bench knows how
 to set up: the OTA's bench reads the current of its testbench's `VDD`
 source, which also feeds the bias current, and a comparator's depends on
-its clock and on each cycle's inputs. So the framework adds nothing for
-power: a bench measures it, and the spec limits it, as `ota_fast`'s
-`supply_current_budget` does. A limit relative to the parameters, such as
-the OTA's supply current within 20 % of its bias current times
-1 + `tail_ratio`, checks that the bias works, not what it costs: a
-variant that doubles the bias current passes it. A spec keeps such a
-check for what it checks, and bounds the supply current besides.
+its clock and on each cycle's inputs. A bench integrates a switching
+block's supply current over a cycle of a transient
+(`analysis.integral`), and a clocked block's clocks' too: the charge that
+a clock's source drives into the block, which a driver takes from its
+supply and returns to ground. The clocks take a sixth to a quarter of the
+comparators' energy per decision, and a larger tail would move more of
+it there. A block without a supply costs what drives it: the current
+that it draws through its ports (the mirrors, the divider), or the
+capacitance that it presents (the capacitor array, the RC filter). So
+the framework adds nothing for power but the integral: a bench measures
+it, and the spec limits it, as `ota_fast`'s `supply_current_budget`
+does. A limit relative to the parameters, such as the OTA's supply
+current within 20 % of its bias current times 1 + `tail_ratio`, checks
+that the bias works, not what it costs: a variant that doubles the bias
+current passes it. A spec keeps such a check for what it checks, and
+bounds the supply current besides. A budget bounds a measurement from
+above only, so a measurement that a bench gets wrong, with the sign of
+a source's current flipped or an integral's window cut short, passes
+it, and silently disables the limit; so where a bench's cost
+measurement has no other check, the spec bounds it from below too, by
+what physics gives: a gate's cycle takes at least its load's C V², as
+the supply charges the load once; a comparator's decision more than its
+output's load's C V², which it charges or recharges; the RC filter's
+input at least its capacitor's plates' capacitance at the PDK's
+density. A floor catches a flipped sign, and a window that loses the
+load's charge, as a gate's cut short does; the comparators' floor is
+less than a tenth of a decision's energy, so a window that misses one
+of their phases can still clear it.
 *Rejected:* the framework measuring the current into the block's supply
 ports in every simulation (it would need a source in series with every
 supply port of every testbench, and a clocked block's power is over
 cycles that only its bench knows); a power limit relative to the
-parameters (it moves with the variant it should bound).
+parameters (it moves with the variant it should bound); a clocked
+block's energy from its supply alone (a variant would move its cost onto
+its clocks' drivers, which nothing bounds); a charge per cycle rather
+than an energy (the supply's and the clocks' charges add only where
+both swing to one voltage, and an energy reads alike for an inverter and
+a comparator); for the floors, a unit test of each bench against an
+ideal device (a gate or a comparator has no ideal stand-in that its
+bench's netlist accepts, and the spec's floor checks the measurement at
+every condition, after layout too), or a two-sided limit on the
+budget's label (a value's margin is to the nearer end, so where a block
+takes little its margin would be to the floor, and a search would read
+less energy as less margin).
 
 **A block's costs are found by their labels.** A spec labels the limit on
-its layout's area `area`, and the fixed limit on its supply current
-`supply_current_budget` ([writing_a_block.md](writing_a_block.md#what-the-block-costs)),
-so that reports, sweeps' tables and a scorecard of what blocks cost find
-them alike in every block; labels are already the keys by which reports
-are compared over time. *Rejected:* a field on the expectation that marks
+its layout's area `area`, and on its width `width` where a floorplan
+gives it room; the fixed limit on its supply current
+`supply_current_budget`, and on the energy that a cycle takes
+`energy_budget`; and for a block without a supply, the limit on the
+current that it draws through its ports `current_budget`, and on the
+capacitance that it presents `capacitance_budget`
+([writing_a_block.md](writing_a_block.md#what-the-block-costs)), so that
+reports, sweeps' tables and a scorecard of what blocks cost find them
+alike in every block; labels are already the keys by which reports are
+compared over time. A floor that checks a cost's measurement has the
+measurement's plain name, `energy` or `capacitance`, as `supply_current`
+is the OTAs' check that their bias works: it is not a cost, and a
+search shouldn't read its margin as one. The capacitor array's `width`
+is at least the column that it gives the blocks above it, the one width
+limit that is a floor. *Rejected:* a field on the expectation that marks
 it as a cost rather than a performance (nothing reads it yet, and while
 specs keep to the labels it says no more than they do; it can be added
 when a reader, such as a search that weighs costs against performance,
 needs more than the label).
 
-**Limits on area and power follow from where the block is used.** Like a
-spec's other limits, they come from the context that the block's README
-describes: the OTAs' supply current is the base OTA's 30 µA, which
-`ota_fast` and `ota_low_offset` are compared at, so all three may draw at
-most 33 µA. Where a README gives no context, the spec has no limit, and
-[ic/blocks/README.md](../../blocks/README.md#area-and-power) lists the
-block, and what a limit would need. No README gives one for area yet: the
-blocks are described on their own or beside the blocks that they drive,
-but no floorplan says how much room a block has. *Rejected:* limits that
-freeze what each block takes now, with a margin (they would fail a change
-of the rows engine that makes every cell a little larger, for no reason
-that a block's use gives, and a search would read them as requirements
-that nothing requires; `ota_fast`'s unity-gain frequency is such a limit,
-and its spec says so).
+**Every block's spec bounds its area and power: from its use, its design,
+or what it took.** A search ranks the variants that a block's intent
+allows by its spec alone, and without limits on what a variant costs the
+biggest tend to win, so every block's spec has them, though no README
+gives a block the room that it has in a floorplan, or the converter a
+power budget. A limit comes from the first of these that the block has:
+
+* A budget that its use gives. The capacitor array's column bounds the
+  widths of the comparators and the preamplifier, which stand in it; the
+  folded-cascode stage's load bounds the array's capacitance, with its
+  top plate's to `vss`, at the load less 100 fF for the wiring between
+  them. Each is one constant (`ic/blocks/cdac/sar_adc.py`) that the
+  specs on both sides read, and the giver's spec holds its side too: the
+  array's cell is at least as wide as the column, so that a narrower
+  array fails rather than leaving the blocks above it a column that it
+  no longer has. And a gate's load bounds the energy of its cycle at
+  twice the load's C V²: the load's, and as much again for the gate's
+  own capacitance, the current through both transistors at each edge
+  and its wiring. That is a budget, not a rule of fanout. Were a gate's
+  drains to have its input's capacitance, one that drives at least that
+  much would have no more of its own than its load; but the current and
+  the wiring come on top, and the PDKs' devices differ. After layout the
+  limit is reached at a fanout of about 1.2 on SKY130 and 1.3 on
+  GF180MCU, by the charge that the input's source drives in: 2.3 and 1.5
+  times the inverter's widths (ic/blocks/inverter, "What it costs"). A
+  chain has more capacitance of its own than a gate: a buffer's is the
+  second inverter's gates and both inverters' drains, within its load's
+  only where each stage has a fanout of at least 1 + √2, about 2.4 (the
+  buffer's first has 3.0, and its second 9.2 on SKY130 and 6.3 on
+  GF180MCU).
+* The current that its design is for, as its README or parameter file
+  gives it, with 10 % more: the OTAs' 30 µA, at which their README
+  compares them, is held to 33 µA, and the preamplifier's 168 µA, the
+  folded-cascode OTA's 560 µA and the mirror bank's 45 µA likewise.
+* Otherwise, what it took when the limit was set, the worst over the
+  spec's conditions before and after layout, with a quarter more. That
+  bounds what a variant may add: within the quarter it passes as the
+  block does (twice the inverter's NMOS passes on GF180MCU, at 34.2
+  against 38.3 µm²), beyond it it fails. It also lets a change of layout
+  code that makes a cell a little larger pass without a new limit: since
+  the golden files came (6fd9f52), no change of the rows engine has
+  moved a block's cell, and the StrongARM's own changes moved its cell
+  by 16 % (its new layout, 5fb7514) and 18 % (its pins, !49), both
+  smaller. The spec's comment says that the limit is what the block
+  took, so that a search reads it as a budget, not as what a use
+  requires, and a change that needs more raises it, with its reason.
+
+[ic/blocks/README.md](../../blocks/README.md#area-and-power) lists each
+block's limits and where they come from. This replaces the rule that a
+block whose README gives no context has no limit, under which only the
+OTAs' supply currents were bounded.
+*Rejected:* no limit where no use gives one (a search over such a block,
+most of them, lets the biggest variant win, which is what the limits are
+for; the objection to limits near what a block takes, that they fail a
+change of layout code for no reason that its use gives, is met by the
+quarter's room and by the comment that says what the limit is); a copy
+of the array's width in each spec of a block in its column (nothing
+would notice when the array got narrower, and the copies would still
+read as the array's width); a power budget for the converter from a
+figure of merit, divided among its blocks (no README gives one, and
+dividing it is as much a choice as the quarter, and harder to see as
+one: the folded-cascode stage alone draws 1.85 mW, 0.72 pJ per
+conversion step of an 8-bit converter at 10 MS/s); a floorplan made up
+for the converter, such as a quarter of the array's area for the
+comparator (likewise); the comparator's energy
+over a conversion against switching the array once, the array's C V²
+over its five decisions (0.415 pJ on sky130A at its nominal supply: the
+StrongARM takes 0.403 pJ at its worst condition, and the double tail,
+its alternative, half as much again as the limit at the nominal
+condition and 2.4 times as much at its worst, so the limit would rank
+the two by a rule of thumb that no use states); a tenth's room rather
+than a quarter (a single change of a block's own layout has moved its
+cell by 16 and 18 %, and one that grew a cell as much would fail a
+tenth; a quarter is as much a choice, with room for such a change);
+for a gate's energy, what it took with a quarter more, as for blocks
+without a budget (61.6 fJ on SKY130 and 235 fJ on GF180MCU, against
+the 64.8 and 218 fJ of twice the load's C V²: about as much, but it
+would follow the gate's size rather than what its load asks of it); a
+factor that states a fanout, such as what an inverter of fanout 1 takes
+after layout (about 2.1 times its load's C V² on SKY130 and 2.2 times on
+GF180MCU: a number per PDK from one inverter's layout and models, which
+would move with them and still read as a rule; twice the load's C V² is
+one round budget, and the inverter's README gives the fanout that it
+asks on each PDK).
 
 **A spec names its block's operating point.** `Spec.operating_point`
 returns a testbench that places the block under test once, at a typical

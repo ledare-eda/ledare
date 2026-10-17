@@ -12,8 +12,22 @@ transistor `ratio` times as large.
   transistor's (`M2 M1 M2`), so that both have their centre in the middle
   of the row and a gradient along it changes both alike.
 * `current_mirror_spec.py`: the current ratio over corners, temperatures and
-  input currents, with the output at half the supply; and the 3-sigma spread of
-  the ratio from device mismatch, over 40 Monte Carlo samples.
+  input currents, with the output at half the supply; the 3-sigma spread of
+  the ratio from device mismatch, over 40 Monte Carlo samples; and what
+  the mirror costs (see below).
+
+## What it costs
+
+The mirror has no supply: what it costs is its output's current,
+`ratio` times its input's, which the output's load draws from its
+supply. No use gives it a budget, so at the highest input of the ratio
+test, 20 µA, its output may sink at most a quarter more than it sank
+when the limit was set, at worst over corners and temperatures: 40.6 µA
+on sky130A (40.5 µA after layout) and 40.9 µA on gf180mcuD (the same
+after layout). A variant with a larger ratio, whose ratio spreads less
+relative to its target, pays for its current. Its area may be at most a
+quarter more than the cell's when the limit was set, 8.18 × 4.48 µm
+(36.6 µm²) on sky130A and 9.94 × 5.27 µm (52.4 µm²) on gf180mcuD.
 
 ## Post-layout
 
@@ -23,6 +37,8 @@ layout (the worst case over each test's conditions):
 | | sky130A | sky130A post-layout | gf180mcuD | gf180mcuD post-layout |
 |---|---|---|---|---|
 | Current ratio (target 2) | 2.060 | 2.059 | 2.081 | 2.081 |
+| Output current at 20 µA in (at most 50.8 µA, 51.1 µA) | 40.6 µA | 40.5 µA | 40.9 µA | 40.9 µA |
+| Area (at most 45.8 µm², 65.5 µm²) | 36.6 µm² | | 52.4 µm² | |
 | 3-sigma ratio spread | 11.7 % | 10.0 % | 8.7 % | 9.7 % |
 
 The spread differs after layout although the wiring hardly changes the

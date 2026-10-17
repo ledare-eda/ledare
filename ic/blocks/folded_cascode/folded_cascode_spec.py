@@ -7,6 +7,7 @@ import math
 
 import numpy as np
 
+from ic.blocks.cdac.sar_adc import STAGE_LOAD_FARADS
 from ic.blocks.folded_cascode.folded_cascode_bench import FoldedCascodeBench
 from ic.blocks.folded_cascode.folded_cascode_pb2 import FoldedCascodeParams
 from ic.ledare.schematic.schematic import Block
@@ -38,9 +39,11 @@ _FEEDBACK_FARADS = 0.5e-12
 _FEEDBACK_FACTOR = 0.5
 
 # The load: the SAR's capacitor array, which samples the stage's output,
-# with its wiring (ic/blocks/cdac: 0.64 pF on sky130A, 1.74 pF on
-# gf180mcuD).
-_LOAD_FARADS = {"sky130A": 1e-12, "gf180mcuD": 2e-12}
+# with its wiring, 1 pF on sky130A and 2 pF on gf180mcuD
+# (ic/blocks/cdac/sar_adc.py). The array is 0.64 pF and 1.74 pF, and its
+# spec holds its capacitance, with its top plate's to vss, 100 fF below
+# the load, for the wiring.
+_LOAD_FARADS = STAGE_LOAD_FARADS
 
 # A conversion takes two phases of this time. In one, the stage amplifies
 # and the array, its load, samples its output; in the other, the SAR
@@ -74,6 +77,22 @@ _MIN_PHASE_MARGIN_DEG = 60.0
 # The sinks and the bias branches set the supply current, as copies of the
 # bias current's diode, unless one is starved of voltage.
 _SUPPLY_CURRENT_TOLERANCE = 0.2
+# The supply current that the amplifier may draw, in amperes: the 560 uA
+# that settling and slewing need at these sizes (two sinks of 240 uA, from
+# 20 uA of bias, and the bias branches; with 160 uA sinks the stage settled
+# too slowly, see the parameter file), within 10 %, as the OTAs' 30 uA is
+# held to 33 uA: it draws 542.8 to 557.3 uA over the conditions, before
+# and after layout. The check above says that the copies are current
+# sources; this limit is what the amplifier may cost, which a larger bias
+# would otherwise pass. The block has sizes for gf180mcuD only.
+_MAX_SUPPLY_CURRENT = {"gf180mcuD": 1.1 * 560e-6}
+
+# No floorplan gives the stage's amplifier room: it is in front of the
+# converter, but the READMEs don't place it. The limit is its cell's area
+# when the limit was set, 40.74 x 85.16 um, with a quarter more: a search
+# pays for the area that it adds, and a change of the rows engine that
+# makes cells a little larger passes.
+_MAX_AREA_M2 = {"gf180mcuD": 1.25 * 3469e-12}
 
 # The offset shifts every sample alike, an offset of the converter: at most
 # 1 % of the full scale, 2.6 LSB, at 3 sigma, from mismatch; without it, at
@@ -127,8 +146,18 @@ class FoldedCascodeSpec(Spec[FoldedCascodeParams]):
         expect(measured.supply_current, "supply_current", "A").within_relative(
             expected, _SUPPLY_CURRENT_TOLERANCE
         )
+        expect(measured.supply_current, "supply_current_budget", "A").at_most(
+            _MAX_SUPPLY_CURRENT[self.pdk.name]
+        )
         expect(measured.offset, "systematic_offset", "V").within(
             0, _MAX_SYSTEMATIC_OFFSET * self._full_scale(condition)
+        )
+
+    @spec()
+    def test_area(self, condition: Condition) -> None:
+        """The area of the layout that the layout generator draws."""
+        expect(self.layout_size().area, "area", "m^2").at_most(
+            _MAX_AREA_M2[self.pdk.name]
         )
 
     @spec(pvt)

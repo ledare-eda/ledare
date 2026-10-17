@@ -24,6 +24,8 @@ class DividerMeasurement:
     ratio: float
     # Resistance between the input and ground, in ohms.
     total_resistance: float
+    # The current that the divider draws from its input, in amperes.
+    current: float
 
 
 class VoltageDividerBench:
@@ -37,5 +39,7 @@ class VoltageDividerBench:
         result = self.condition.simulator.op(bench)
         current = -result.scalar_i("VIN")
         return DividerMeasurement(
-            ratio=result.scalar_v("out") / vin, total_resistance=vin / current
+            ratio=result.scalar_v("out") / vin,
+            total_resistance=vin / current,
+            current=current,
         )

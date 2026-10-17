@@ -1,5 +1,6 @@
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//ic/ledare:ledare.bzl", "ledare_block")
 
@@ -32,7 +33,17 @@ ledare_block(
         "sky130A": "params/sky130A.textproto",
     },
     spec = "cdac_spec:CdacSpec",
-    deps = [":cdac_py_pb2"],
+    deps = [
+        ":cdac_py_pb2",
+        ":sar_adc",
+    ],
+)
+
+# What the converter states about the blocks around the array, which their
+# specs share: a library of its own, so that they don't depend on the array.
+py_library(
+    name = "sar_adc",
+    srcs = ["sar_adc.py"],
 )
 
 py_test(

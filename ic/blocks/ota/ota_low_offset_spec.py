@@ -70,6 +70,14 @@ _MIN_PHASE_MARGIN_DEG = 60.0
 # for the reference's tolerance and the buffer's offset.
 _OUTPUT_RANGE = 0.1
 
+# No use gives the buffer room: the ADC's reference is described, but not
+# where it goes. The limit is its cell's area when the limit was set,
+# 85.09 x 41.56 um on sky130A and 27.96 x 36.93 um on gf180mcuD, with a
+# quarter more: a search pays for the area that it adds, which a lower
+# offset tends to want, and a change of the rows engine that makes cells
+# a little larger passes.
+_MAX_AREA_M2 = {"sky130A": 1.25 * 3536e-12, "gf180mcuD": 1.25 * 1033e-12}
+
 
 class OtaLowOffsetSpec(Spec[OtaParams]):
     def _reference(self, condition: Condition) -> float:
@@ -141,6 +149,13 @@ class OtaLowOffsetSpec(Spec[OtaParams]):
         reference = self._reference(condition)
         expect(curve.high, "output_high", "V").at_least((1 + _OUTPUT_RANGE) * reference)
         expect(curve.low, "output_low", "V").at_most((1 - _OUTPUT_RANGE) * reference)
+
+    @spec()
+    def test_area(self, condition: Condition) -> None:
+        """The area of the layout that the layout generator draws."""
+        expect(self.layout_size().area, "area", "m^2").at_most(
+            _MAX_AREA_M2[self.pdk.name]
+        )
 
     @spec()
     def test_offset(self, condition: Condition) -> None:

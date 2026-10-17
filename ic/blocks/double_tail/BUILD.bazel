@@ -96,5 +96,8 @@ ledare_block(
     # One shard per test method: the Monte Carlo offset takes longest.
     shard_count = 4,
     spec = "double_tail_spec:DoubleTailSpec",
-    deps = [":double_tail_py_pb2"],
+    deps = [
+        ":double_tail_py_pb2",
+        "//ic/blocks/cdac:sar_adc",
+    ],
 )

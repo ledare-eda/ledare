@@ -66,5 +66,8 @@ ledare_block(
         "gf180mcuD": "params/gf180mcuD.textproto",
     },
     spec = "folded_cascode_spec:FoldedCascodeSpec",
-    deps = [":folded_cascode_py_pb2"],
+    deps = [
+        ":folded_cascode_py_pb2",
+        "//ic/blocks/cdac:sar_adc",
+    ],
 )

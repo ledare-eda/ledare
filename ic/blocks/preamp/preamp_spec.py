@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import numpy as np
 
+from ic.blocks.cdac.sar_adc import COLUMN_WIDTH_M
 from ic.blocks.preamp.preamp_bench import PreampBench
 from ic.blocks.preamp.preamp_pb2 import PreampParams
 from ic.ledare.schematic.schematic import Block
@@ -69,6 +70,27 @@ _MAX_SYSTEMATIC_OFFSET = 1e-3
 _MAX_MEAN_OFFSET = 3e-3
 _SAMPLES = 50
 
+# The supply current that the preamplifier may draw, in amperes: the
+# 168 uA that the parameter file chose for gain and recovery (a 144 uA
+# tail from 24 uA of bias), within the 10 % that its check against the
+# parameters' bias allows, as the OTAs' 30 uA is held to 33 uA. That check
+# says that the tail is a current source; this limit is what the
+# preamplifier may cost, which a larger bias would otherwise pass. The
+# block has sizes for gf180mcuD only.
+_MAX_SUPPLY_CURRENT = {"gf180mcuD": 1.1 * 168e-6}
+
+# In a SAR ADC, the capacitor array's top plates join the preamplifier's
+# inputs, and its outputs the comparator's, which stands on the array's
+# top edge (ic/blocks/strongarm, "Pins"): so the preamplifier stands
+# between them, in the array's column, no wider than the column
+# (ic/blocks/cdac/sar_adc.py: 57.58 um on gf180mcuD), which the array's
+# spec holds the array to at least. No floorplan gives the preamplifier
+# more room than that. The limit on its area is its cell's area when the
+# limit was set, 22.50 x 28.37 um, with a quarter more: a search pays for
+# the area that it adds, and a change of the rows engine that makes cells
+# a little larger passes.
+_MAX_AREA_M2 = {"gf180mcuD": 1.25 * 638e-12}
+
 
 class PreampSpec(Spec[PreampParams]):
     def _bench(self, condition: Condition) -> PreampBench:
@@ -110,9 +132,20 @@ class PreampSpec(Spec[PreampParams]):
         expect(measured.supply_current, "supply_current", "A").within_relative(
             bias * (1 + self.params.tail_ratio), _SUPPLY_CURRENT_TOLERANCE
         )
+        expect(measured.supply_current, "supply_current_budget", "A").at_most(
+            _MAX_SUPPLY_CURRENT[self.pdk.name]
+        )
         expect(measured.offset, "systematic_offset", "V").within(
             0, _MAX_SYSTEMATIC_OFFSET
         )
+
+    @spec()
+    def test_area(self, condition: Condition) -> None:
+        """The width and area of the layout that the layout generator
+        draws."""
+        size = self.layout_size()
+        expect(size.width, "width", "m").at_most(COLUMN_WIDTH_M[self.pdk.name])
+        expect(size.area, "area", "m^2").at_most(_MAX_AREA_M2[self.pdk.name])
 
     @spec(pvt)
     def test_recovery(self, condition: Condition) -> None:

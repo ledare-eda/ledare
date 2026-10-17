@@ -1012,8 +1012,14 @@ adopting a sweep's variant), update every golden file and commit them with
 the change, so that its diff shows which layouts changed. Where an entry's
 `bbox` changes, so does the size that the block's README gives, and its
 area in the table of [ic/blocks/README.md](../../blocks/README.md#area-and-power):
-update them too, as nothing checks them. A change that
-rewords the description and draws the same changes only the entries'
+update them too, as nothing checks them (the block's spec checks the
+cell against its area limit, which stays where it was set). The
+capacitor array's width is also the column of the comparators and the
+preamplifier above it (`COLUMN_WIDTH_M` in `ic/blocks/cdac/sar_adc.py`,
+which their specs hold them to at most): the array's spec fails a cell
+narrower than that, so a change that makes the array narrower changes
+`COLUMN_WIDTH_M` too, and with it their room. A change that rewords the
+description and draws the same changes only the entries'
 `description_sha256`, so its diff shows that nothing drawn changed (but for
 an entry that `Layout.finish` fails, whose error ends with the
 description; none does yet):

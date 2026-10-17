@@ -126,6 +126,21 @@ the double tail is for:
   sources' difference). The schematic is symmetric, and reads zero to
   within a step; an offset of more than a step after layout would be the
   layout's asymmetry.
+* A decision takes at most 1.26 pJ on sky130A and 3.69 pJ on gf180mcuD
+  from the supply and the clocks' drivers (the charge that the clocks'
+  sources drive into `clk` and `clkb`), a quarter more than the most that
+  a decision took when the limit was set, after layout at the decision
+  test's worst condition (1.01 pJ at sf, 125 °C and 1.1 of the supply on
+  sky130A; 2.95 pJ at ff, 125 °C and 1.1 of the supply on gf180mcuD): as
+  for the StrongARM, the converter has a clock but no power budget. A
+  larger latch, which decides sooner (see "Results"), pays for its charge.
+  And a decision takes more than the C V² of the output's 5 fF load,
+  which it pulls up from ground: a floor that checks the measurement.
+* The cell is no wider than the capacitor array's column, 37.575 µm on
+  sky130A and 57.58 µm on gf180mcuD (`ic/blocks/cdac/sar_adc.py`, which
+  the array's spec holds the array to at least), as it stands where the
+  StrongARM does, on the array's top edge; and its area is at most a
+  quarter more than it was when the limit was set, 223 µm² and 271 µm².
 
 ## Compared with the StrongARM
 
@@ -193,10 +208,11 @@ wrongly, within the evaluation phase:
 * It needs two clock phases, whose timing it depends on (see above), and
   more transistors (12 rather than 11), and as the rows draw it, its
   layout is larger: 12.3 × 21.9 µm against 13.5 × 19.1 µm on gf180mcuD
-  (5 % more area), and 10.8 × 20.7 µm against 12.0 × 15.7 µm on sky130A
-  (18 % more). The rows' area is mostly routing; both comparators' pictures
-  have four rows of transistors, the double tail's between three tap rows
-  rather than two.
+  (5 % more area), and 10.8 × 20.7 µm against 9.9 × 15.7 µm on sky130A
+  (44 % more; the StrongARM's pins took 18 % off its cell there, !49).
+  The rows' area is mostly routing; both comparators' pictures have four
+  rows of transistors, the double tail's between three tap rows rather
+  than two.
 * Its offset is smaller than the StrongARM's on gf180mcuD, with an input
   pair of the same area (18.0 mV against 25.2 mV at 3 sigma, in the
   schematic), and about twice the StrongARM's on sky130A, whose pair there
@@ -479,7 +495,7 @@ than below), and so are the columns: the inputs' are inside `fn`'s and
   the rows through their tap rows' rails and minimum-width columns. No
   route is wider than the minimum (finding 9).
 * **Area.** 12.3 × 21.9 µm on gf180mcuD and 10.8 × 20.7 µm on sky130A,
-  against 13.5 × 19.1 µm and 12.0 × 15.7 µm for the StrongARM. The
+  against 13.5 × 19.1 µm and 9.9 × 15.7 µm for the StrongARM. The
   transistors' diffusion is 21 % of it on gf180mcuD and 15 % on sky130A
   (25 % and 18 % with the taps'); the 15 `m3` columns take 8.4 µm of the
   12.3 µm width (gf180mcuD) and 9.5 µm of 10.8 µm (sky130A), and the
@@ -510,6 +526,9 @@ after layout, the worst case over each test's conditions:
 | Offset without mismatch | -0.03 mV | 0.16 mV | 0.08 mV | 0.06 mV | ±1 mV |
 | 3-sigma offset (30 samples) | 18.0 mV | 20.3 mV | 24.6 mV | 26.3 mV | 30 mV |
 | Mean offset (magnitude) | 0.29 mV | 2.84 mV | 2.14 mV | 0.89 mV | 5 mV |
+| Energy per decision | 2.48 pJ | 2.95 pJ | 0.860 pJ | 1.01 pJ | 3.69 pJ, 1.26 pJ |
+| Width | 12.34 µm | | 10.77 µm | | 57.58 µm, 37.575 µm |
+| Area | 271 µm² | | 223 µm² | | 339 µm², 279 µm² |
 
 (The reset levels are at 0.9 of the supply, the worst.) On sky130A, the
 decisions after layout take longer than 500 ps at 6 of the 60 conditions:
