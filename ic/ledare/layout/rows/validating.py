@@ -23,10 +23,15 @@ any, all of them but those of checks that wait within the stage (below):
    transistor row's bulk that reaches it, outside wells for NMOS and in
    its well for PMOS; and, once the taps are as they must be, every port
    on a transistor or tap of the rows.
-2. The twins and the crossings: twins are two nets without an image, each
-   in one pair; a crossing is two nets that cross the axis and are each
-   other's image, each net in one crossing, with a style and pins of the
-   plan's choices; and every such pair is in a crossing.
+2. The twins, the crossings and the ports: twins are two nets without an
+   image, each in one pair; a crossing is two nets that cross the axis and
+   are each other's image, each net in one crossing, with a style and pins
+   of the plan's choices; every such pair is in a crossing; and each port
+   of the rows is in one `Port`, whose reach is one of the plan's choices,
+   its mirror image's or its twin's if that is a port too, and keeps the
+   edge where the schematic says that a parent joins the port (`edges`):
+   "top" only that a parent joins at the top edge, "bottom" only the
+   bottom edge, and "full" any.
 3. The columns: each a segment of the rows, a split net's by its side;
    each segment that needs a column placed once, by itself or by its
    mirror image or twin; no column for a segment that needs none.
@@ -87,9 +92,12 @@ from ic.ledare.layout.rows.channels import (
 from ic.ledare.layout.rows.dimensions import Dimensions, dimensions
 from ic.ledare.layout.rows.plan import (
     Crossing,
+    Edge,
     Pins,
     PlanError,
+    Port,
     Problem,
+    Reach,
     Row,
     RowsError,
     RowsPlan,
@@ -137,12 +145,15 @@ def validate(
     plan: RowsPlan,
     devices: Mapping[str, circuit_pb2.Mosfet],
     ports: Sequence[str],
+    edges: Mapping[str, Edge] | None = None,
 ) -> list[Problem]:
     """Every problem of `plan` with `devices`, the schematic's MOSFETs by
-    name, and `ports` on this PDK, by stage (see the module's docstring):
-    the rows, then the twins and crossings, then the columns, then the
-    channels; a stage runs only if those before it have none."""
-    problems, _ = _validated(tech, plan, devices, ports)
+    name, and `ports` on this PDK, of which those in `edges` are joined by
+    a parent at the cell's top or bottom edge, by stage (see the module's
+    docstring): the rows, then the twins, crossings and ports, then the
+    columns, then the channels; a stage runs only if those before it have
+    none."""
+    problems, _ = _validated(tech, plan, devices, ports, edges or {})
     return problems
 
 
@@ -151,11 +162,12 @@ def checked(
     plan: RowsPlan,
     devices: Mapping[str, circuit_pb2.Mosfet],
     ports: Sequence[str],
+    edges: Mapping[str, Edge] | None = None,
 ) -> Checked:
     """`plan`'s rows, planned, built and routed up to packing their
     channels, if the plan is valid; a PlanError with its problems (see
     `validate`) if it isn't."""
-    problems, result = _validated(tech, plan, devices, ports)
+    problems, result = _validated(tech, plan, devices, ports, edges or {})
     if result is None:
         raise PlanError.invalid(plan, problems)
     return result
@@ -166,6 +178,7 @@ def _validated(
     plan: RowsPlan,
     devices: Mapping[str, circuit_pb2.Mosfet],
     ports: Sequence[str],
+    edges: Mapping[str, Edge],
 ) -> tuple[list[Problem], Checked | None]:
     problems = _rows(plan, devices, ports)
     if problems:
@@ -180,6 +193,7 @@ def _validated(
     nets = _nets(rows)
     problems = _twins(plan, image, lost, nets, _nets(rows, mirrored=True))
     problems += _crossings(plan, image, lost, segmented, nets)
+    problems += _pins(plan, ports, edges, image)
     if problems:
         return problems, None
     twins = twin_map(plan.twins)
@@ -869,6 +883,102 @@ def _uncrossed(
     return (
         f"{net}'s image, {image[net]}, has terminals on one side of the axis only, "
         f"so the two don't cross: a track of its own ({net}(X)) joins {net}'s sides"
+    )
+
+
+def _pins(
+    plan: RowsPlan,
+    ports: Sequence[str],
+    edges: Mapping[str, Edge],
+    image: Mapping[str, str],
+) -> list[Problem]:
+    """The problems of the plan's ports: a net that isn't a port of the
+    rows, a port in two of them, a reach that isn't one of the plan's
+    choices or that doesn't keep the edge where the schematic says that a
+    parent joins the port, mirror images (`image`) or twins that are both
+    ports reaching otherwise; and ports of the rows that none names."""
+    known = list(dict.fromkeys(ports))
+    problems: list[Problem] = []
+    named: dict[str, int] = {}
+    for k, port in enumerate(plan.ports):
+        path = f"ports[{k}]"
+        if port.net not in known:
+            are = (
+                f"the rows' ports are {_and(known)}"
+                if known
+                else "the rows have no ports, so leave it out"
+            )
+            problems.append(Problem(path, f"{port.net} is no port of the rows", are))
+        elif port.net in named:
+            problems.append(
+                Problem(
+                    path,
+                    f"{port.net} is in ports[{named[port.net]}] too",
+                    "state how far each port's pins reach once",
+                )
+            )
+        else:
+            named[port.net] = k
+        if port.reach not in get_args(Reach):
+            choices = _or([_literal(r) for r in get_args(Reach)])
+            problems.append(
+                Problem(
+                    path,
+                    f"reach is {_literal(port.reach)}",
+                    f"a port's pins reach {choices}",
+                )
+            )
+        elif port.net in known and port.reach != "full":
+            edge = edges.get(port.net)
+            if edge != port.reach:
+                problems.append(Problem(path, *_unkept(port, edge)))
+    # A net's columns mirror its image's, and twins' columns are mirror
+    # images too, so mirror images and twins that are both ports reach
+    # alike: their pins are mirror images, as a symmetric layout's nets are.
+    reaches = {net: plan.ports[k].reach for net, k in named.items()}
+    imaged = {(min(net, other), max(net, other)) for net, other in image.items()}
+    pairs = [("mirror image", a, b) for a, b in sorted(imaged) if a != b]
+    pairs += [("twin", pair.first, pair.second) for pair in plan.twins]
+    for mate, first, second in pairs:
+        a, b = sorted((first, second), key=lambda n: named.get(n, -1))
+        if a in reaches and b in reaches and reaches[a] != reaches[b]:
+            problems.append(
+                Problem(
+                    f"ports[{named[b]}]",
+                    f"{b}'s {mate}, {a}, is a port whose pins reach "
+                    f"{_literal(reaches[a])}, and {mate}s' columns are mirror images",
+                    f"give it reach={_literal(reaches[a])} too",
+                )
+            )
+    for net in known:
+        if net not in named:
+            add = Port(net, reach="full", source=None)
+            problems.append(
+                Problem(
+                    "",
+                    f"port {net} is in no Port, which says how far its pins reach",
+                    f"add {add!r}",
+                )
+            )
+    return problems
+
+
+def _unkept(port: Port, edge: Edge | None) -> tuple[str, str]:
+    """What is wrong with `port`'s reach, "top" or "bottom", where the
+    schematic says that a parent joins it at `edge`, or anywhere (None), and
+    what would be valid."""
+    net, reach = port.net, port.reach
+    pins = f"{net}'s pins reach only the cell's {reach} edge"
+    if edge is None:
+        return (
+            f"{pins}, but the schematic declares no edge for {net}, so a parent "
+            "may join it anywhere along the cell's height",
+            f'give it reach="full", or declare edge="{reach}" on the port in the '
+            "schematic, if a parent joins it there",
+        )
+    return (
+        f"{pins}, but the schematic says that a parent joins {net} at the {edge} edge",
+        f'give it reach="{edge}" or reach="full"',
     )
 
 

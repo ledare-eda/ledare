@@ -2,6 +2,7 @@ edition = "2023";
 
 package ic.blocks.strongarm;
 
+import "ic/ledare/layout/rows/plan.proto";
 import "ic/ledare/parameters.proto";
 
 message StrongArmParams {
@@ -14,4 +15,18 @@ message StrongArmParams {
   ledare.MosfetSize latch_p = 4 [features.field_presence = LEGACY_REQUIRED];
   // The PMOS switches that reset the outputs and internal nodes, M7 to M10.
   ledare.MosfetSize reset = 5 [features.field_presence = LEGACY_REQUIRED];
+
+  // How far the outputs' pins reach, which the schematic says the SAR
+  // logic joins at the cell's top edge: over the cell's height (FULL), or
+  // from the lowest track that each joins up to the top edge (TOP). Unset:
+  // as the rows engine plans them, over the cell's height.
+  ledare.RowsPlan.Port.Reach outputs_reach = 6;
+  // How far the inputs' pins reach, which the DAC joins at the bottom edge:
+  // FULL, or from the pair's gates down to the bottom edge (BOTTOM). Unset:
+  // over the cell's height.
+  ledare.RowsPlan.Port.Reach inputs_reach = 7;
+  // Which of the outputs' columns are pins, as they cross the axis: one of
+  // each output's two (ONE), or both (BOTH). Unset: as the rows engine
+  // plans it, one.
+  ledare.RowsPlan.Crossing.Pins outputs_pins = 8;
 }

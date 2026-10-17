@@ -30,12 +30,15 @@ from ic.ledare.schematic.schematic import (
     # The two sides of the comparator are mirror images; the tail and the
     # clock are on the axis.
     symmetric=[("M1", "M2"), ("M3", "M4"), ("M5", "M6"), ("M7", "M8"), ("M9", "M10")],
+    # In a SAR ADC, the capacitor DAC below the comparator joins its inputs
+    # at its bottom edge, and the SAR logic above it its outputs and its
+    # clock at its top; the supplies anywhere.
     ports=[
-        inp("inp"),
-        inp("inn"),
-        clock("clk"),
-        out("outp"),
-        out("outn"),
+        inp("inp", edge="bottom"),
+        inp("inn", edge="bottom"),
+        clock("clk", edge="top"),
+        out("outp", edge="top"),
+        out("outn", edge="top"),
         supply("vdd"),
         ground("vss"),
     ],

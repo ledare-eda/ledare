@@ -2,12 +2,16 @@
 
 Status: step 1 is merged: 1a, the plan format (!37); 1b, the split (!41);
 and 1c, which makes plans usable by blocks (!44), with what it changed of
-this design in [Step 1c as built](#step-1c-as-built). It follows decisions
-agreed on 2026-10-15, and the answers to four of its open questions agreed
-for step 1 (see [Open questions](#open-questions)). When a step below is
-merged, its decision goes into [decisions.md](decisions.md) and this file
-is updated. The code it describes as today's is `main` before step 1a,
-with MR !32 (`t3code/rows-tier-rank`, which changes how
+this design in [Step 1c as built](#step-1c-as-built). Steps 3 and 5, pins
+on both sides of a crossing and a block that chooses them, are !49
+(branch `t3code/pins`), with a choice that this design didn't have, how
+far each port's pins reach, the intent it keeps and a check of both from
+the drawn cell: see [Pins as built](#pins-as-built). It follows decisions
+agreed on 2026-10-15, and the answers to four of its open questions
+agreed for step 1 (see [Open questions](#open-questions)). When a step
+below is merged, its decision goes into [decisions.md](decisions.md) and
+this file is updated. The code it describes as today's is `main` before
+step 1a, with MR !32 (`t3code/rows-tier-rank`, which changes how
 `channels.assign_tracks` ranks tiered tracks) and the golden hashes (!35,
 `t3code/layout-golden`) merged, on which the work is based.
 
@@ -532,8 +536,9 @@ message RowsPlan {
 }
 ```
 
-MRs 2 and 3 add `Style.TWO_TRACKS` and `Pins.BOTH` (see
-[The first options](#the-first-options)).
+MR 2 adds `Style.TWO_TRACKS` (see [The first options](#the-first-options));
+MR 3 (!49) added `Pins.BOTH`, and `Port`, how far each port's pins reach,
+in `RowsPlan.ports` (see [Pins as built](#pins-as-built)).
 
 ### The Python types (`plan.py`)
 
@@ -559,7 +564,8 @@ plan does, and draws the same whatever the generator chooses.
 Part = Literal["", "L", "R", "X"]  # whole, left, right, across
 Sd = Literal["up", "down"]  # sources and drains up or down
 Style = Literal["four_tracks"]  # MR 2 adds "two_tracks"
-Pins = Literal["one"]  # MR 3 adds "both"
+Pins = Literal["one", "both"]  # "both" from MR 3 (!49)
+Reach = Literal["full", "top", "bottom"]  # MR 3 (!49), with Port
 
 
 class Seg(NamedTuple):
@@ -1489,7 +1495,7 @@ import "ic/ledare/layout/rows/plan.proto";
 message StrongArmParams {
   ...
   // How the latch's outputs cross; unset: as the rows engine plans it.
-  ledare.RowsPlan.Crossing.Style outputs_crossing = 6;
+  ledare.RowsPlan.Crossing.Style outputs_crossing = 9;
 }
 ```
 
@@ -1539,6 +1545,71 @@ variant, and tests would still fail); cells named after their layout as
 well, which "A module has one layout" rejects, as they would no longer
 pair with subcircuits by name in LVS.
 
+### Pins as built
+
+!49 is steps 3 and 5 of the table below, changed: `Pins.BOTH` as designed,
+and a second choice, how far each port's pins reach, which the
+stress-test blocks asked for (layout_coverage.md, "Pins": seven findings,
+among them the StrongARM's !33/2, the fast OTA's !38/2 and the double
+tail's !36/3; and the folded cascode's !40/4 and !40/5, which
+layout_coverage.md doesn't count yet), with the intent that it must
+keep. It is the first technique with all four things that
+concepts.md asks of one ("Where layout is going"):
+
+- **The statement.** `Port(net, reach=...)` in a new field of the plan,
+  `RowsPlan.ports`, each port of the rows once: `"full"`, over the
+  cell's height, as the engine has always drawn every pin; `"top"`,
+  from the lowest place that the column joins up to the cell's top
+  edge; `"bottom"`, from the highest down to its bottom. The generator
+  states `"full"` for every port, so every generated plan draws as
+  before, and every golden hash was unchanged. `Crossing.pins="both"`
+  makes both columns of each net of a pair pins, each reaching as its
+  port's `Port` says. Edits: `plan.port("outp", reach="top")`, and
+  `crossing(..., pins="both")` as designed; `reach_from_proto` for a
+  block's parameter.
+- **The intent.** Where a parent joins a port is the schematic's, on
+  the port: `out("outp", edge="top")` (`Port.edge` in circuit.proto). A
+  port without an edge may be joined anywhere along the cell's height.
+  Validation refuses a reach that doesn't keep the edge, naming both: a
+  pin that reaches only the top keeps only `edge="top"`, `"bottom"` only
+  `edge="bottom"`, and `"full"` any. decisions.md says why the schematic
+  ("Where a parent joins a port is the schematic's").
+- **The rule.** A pin's column spans its places and on to its edge, so
+  columns placed after it may take its x beyond its places (above its
+  inputs' pins reaching the bottom, the StrongARM's internal nodes'
+  columns took the inputs' x, and on SKY130 the tail's and the supplies'
+  columns, placed after them, followed them inwards, so that the cell
+  became 18 % narrower); a twin's column reaches as its twin port's pin
+  does, as their columns are mirror images, and mirror images or twins
+  that are both ports must reach alike. The generator's order of the
+  columns still ranks every port as spanning every row, so that a plan
+  whose reaches are edited places its columns in the generator's order.
+- **The check.** `finish` checks, from the drawn cell, that each port
+  with an edge has a pin that reaches it, whoever drew the pin, and that
+  the rows' pins are what their plan states (`ic/ledare/layout/pinning.py`):
+  over the rows' height, or reaching their edge and ending exactly where
+  the column's last cut to the metal below has its pad (a twin's cuts, on
+  the mirrored column, count too), and on the sides that each crossing
+  pins. `plans_test` draws its random plans with random reaches and pins,
+  and checks each with it; `pinning_test` breaks each rule.
+- **What rewards it.** The extraction: a pin beyond the places its
+  column joins is wiring capacitance that the post-layout spec sees. The
+  StrongARM offers the choices in its parameters, and a sweep compared
+  them (its README, "Pins"); the edges it declares bound them.
+
+`rows_check_test` checks, with DRC, LVS and the symmetry test, a quad
+whose inputs reach the bottom and whose outputs the top with pins on
+both sides, a latch with pins on both sides, a five-transistor OTA whose
+output and its twin reach the top, and a chain of two inverters whose
+pins reach their edges, joined by `connect` where they overlap.
+
+The preamplifier, which step 5 named, doesn't choose yet. The StrongARM
+does: finding !33/2 measured on its outputs what a pin over the whole
+cell costs, and its README says where a SAR ADC joins its ports (the
+DAC its inputs below it, the SAR logic its outputs and clock above). The
+preamplifier can offer the same parameters when a block that places it
+says where it joins them.
+
 ## Steps
 
 Each MR records its decision in decisions.md.
@@ -1551,17 +1622,17 @@ Each MR records its decision in decisions.md.
 | 1b (merged, !41) | the split: `generating.py`; `planning`, `routing`, `channels`, `crossing`, `wiring` and `drawing` on the plan, their stages on plain data; `channels.Channel` renamed `PackedChannel`; `validating.py` with the checks that the generator raises on a picture (bulks and taps, ports, the cycles message), with today's text; `draw(plan) -> DrawnRows`; `Layout.rows(picture)` returns `DrawnRows`, which `layout.py` re-exports, and `_vias` and `layout_test`'s bbox test read `.bbox`; `testing.py` on the stages; `assign_tracks` replaced by `order_tracks` and `pack_tracks` | no (the golden gate) |
 | 1c (merged, !44) | `validate`, every rule as `Problem`s; `Layout.plan_rows`, `Layout.rows(plan)`, with the plan's pair check; `layout.py` re-exports the plan's types and helpers for block code; layout.md's section on plans, with the library's rules as the contract; `validating_test`, `plans_test` (see [Step 1c as built](#step-1c-as-built)) | no (the golden gate) |
 | 2 | `Style.TWO_TRACKS`, unused; `rows_check_test` cases | no |
-| 3 | `Pins.BOTH`, unused; `rows_check_test` cases | no |
+| 3 (!49) | `Pins.BOTH`, and `Port`'s reach, unused; ports' `edge` in the schematic, which validation keeps a reach to; `pinning`'s checks in `finish`; `rows_check_test` cases (see [Pins as built](#pins-as-built)) | no (the golden gate) |
 | 4 | the StrongARM chooses its outputs' crossing style in its parameters (`outputs_crossing`), and a sweep compares `FOUR_TRACKS` with `TWO_TRACKS`; one layout per module checked per hierarchy, not per process; decisions.md records what it measured, the layout-only parameter, and how a block adopts an asymmetry on purpose | the StrongARM, if it adopts `TWO_TRACKS` |
-| 5 | the preamplifier chooses its crossing ports' pins in its parameters, and a sweep compares `ONE` with `BOTH`; decisions.md records what it measured | the preamplifier, if it adopts `BOTH` |
+| 5 (!49) | the StrongARM, rather than the preamplifier, declares its ports' edges and chooses its pins' reach and its outputs' pins in its parameters, and a sweep compares them; its README and decisions.md record what it measured | the StrongARM, which adopts what the sweep favours |
 | 6 | the SKY130 resistor-load preamplifier on `DrawnRows`, once its circuit meets its spec | a new block |
 
 Step 1 is 1a to 1c: plans become usable in 1c, which is why validation
 comes with them. Each option is added unused (2, 3), then chosen by a
 block (4, 5): `TWO_TRACKS` by the StrongARM, whose outputs it was measured
-on, and `BOTH` by the preamplifier, whose ports it was measured on. 2 and
-3 can go in either order after 1c, and each of 4 and 5 after its
-option.
+on, and `BOTH`, with the pins' reach, by the StrongARM too (see
+[Pins as built](#pins-as-built)). 2 and 3 can go in either order after
+1c, and each of 4 and 5 after its option.
 
 ## Later
 
@@ -1615,9 +1686,10 @@ the plan and two strings, which Python renders with the statement and its
 - a model of process gradients, so that matching can be measured, not
   only symmetry;
 - a solver that writes plans, stored as protos;
-- intent declared in the schematic, as `symmetric=` and `matched=`
-  already are (which nets must be short, which must stay apart), which
-  doesn't depend on the engine.
+- intent declared in the schematic, as `symmetric=`, `matched=` and,
+  from !49, the edges where a parent joins ports already are (which nets
+  must be short, which must stay apart), which doesn't depend on the
+  engine.
 
 **Stress-test blocks** are being built with the engine frozen: a
 folded-cascode OTA, a double-tail comparator, a mirror bank, and OTA and

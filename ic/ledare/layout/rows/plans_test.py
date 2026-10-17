@@ -10,25 +10,32 @@ each of the first `WAYS` ways of turning their rows, those of them that
 route (through `testing.Picture`, which runs the generator's steps for a
 given way), and the plan is changed at random within the library's
 rules: the columns' placing order permuted and the other of a pair
-listed, the crossings reordered and the other net of a pair rising, the
-nets without an image paired as twins otherwise, and each channel's
-tracks in another order that keeps the straps apart, cut into other
-bands that keep a segment with its mirror image or twin where their
-tracks don't overlap, a pair's second track anywhere after its first in
-their band, and twins that may be listed where only their columns would
-give them a track listed or not. Each such plan must validate, and its
+listed, the crossings reordered, the other net of a pair rising and pins
+on one side or both, each port's pins reaching over the cell's height or
+to its top or bottom edge (where the ports' edges, given to validation,
+say that a parent joins them), as its mirror image's or twin's do if that
+is a port too, the nets without an image paired as twins otherwise, and
+each channel's tracks in another order that keeps the straps apart, cut
+into other bands that keep a segment with its mirror image or twin where
+their tracks don't overlap, a pair's second track anywhere after its
+first in their band, and twins that may be listed where only their
+columns would give them a track listed or not. Each such plan must validate, and its
 drawing must keep the library's rules: mirror images' and twins' columns
 at x and -x, on the side of their terminals off the axis, a segment that
 is its own image on the axis or as a pair either side of it, each side of
 a split net on its side; mirror images' and twins' tracks on one index
-where they don't overlap; each net connected, and only to itself; the
+where they don't overlap; each pin, and each port's twin's column,
+reaching as its port's statement says, which `pinning.unplanned` finds
+from the drawn shapes too; each net connected, and only to itself; the
 taps' checks passed; and what `DrawnRows` says agrees with the shapes.
 And validation's copy of `routing.place`'s steps, which `draw` routes
 from, must give what `place` gives.
 
 Then plans that may break a rule, each a plan of the generator's with one
 change at random (a statement dropped, added, moved, turned or doubled, a
-port added): each that doesn't validate must be a PlanError from `draw`
+port's pins reaching an edge that no edge of the ports' asks for, a
+crossing's pins on both sides, a port added): each that doesn't validate
+must be a PlanError from `draw`
 with validation's problems, never another exception; each that does must
 draw, as above, or be a row too far from its tap, which shows only once
 the rows are stacked (a row drawn twice moves the others away).
@@ -43,7 +50,7 @@ from collections.abc import Mapping, Sequence
 from typing import cast
 
 from ic.ledare.circuit import circuit_pb2
-from ic.ledare.layout import connectivity
+from ic.ledare.layout import connectivity, pinning
 from ic.ledare.layout.cell import Shape
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.rows import (
@@ -60,7 +67,11 @@ from ic.ledare.layout.rows.drawing import DrawnRows
 from ic.ledare.layout.rows.plan import (
     Channel,
     Crossing,
+    Edge,
     Part,
+    Pins,
+    Port,
+    Reach,
     Row,
     RowsPlan,
     Sd,
@@ -96,6 +107,18 @@ def _drawables(tech: Tech, rng: random.Random) -> list[tuple[str, testing.Drawab
     return found
 
 
+def _edges(plan: RowsPlan) -> dict[str, Edge]:
+    """The edges where a parent joins the ports of `plan` whose pins reach
+    one edge only: the edge they reach, which their reach keeps."""
+    edges: dict[str, Edge] = {}
+    for port in plan.ports:
+        if port.reach == "top":
+            edges[port.net] = "top"
+        elif port.reach == "bottom":
+            edges[port.net] = "bottom"
+    return edges
+
+
 def _ways(picture: testing.Picture) -> list[tuple[tuple[bool, ...], RowsPlan]]:
     """The generator's plans of the first `WAYS` ways of turning the rows
     of `picture`, those of them that route."""
@@ -129,8 +152,12 @@ class _Planner:
         """A plan at random, or None if its twins leave a channel whose
         straps can't be ordered."""
         try:
+            twins = self._twins()
             plan = self.picture.plan(
-                self.ups, twins=self._twins(), crossings=self._crossings()
+                self.ups,
+                twins=twins,
+                crossings=self._crossings(),
+                reaches=self._reaches(twins),
             )
         except RowsError:
             return None
@@ -162,15 +189,28 @@ class _Planner:
 
     def _crossings(self) -> tuple[Crossing, ...]:
         """The generator's crossings in an order at random, each with its
-        other net rising or not."""
+        other net rising or not, and its pins on one side or both."""
         found = list(self.base.crossings)
         self.rng.shuffle(found)
-        return tuple(
-            dataclasses.replace(c, rising=c.falling, falling=c.rising)
-            if self.rng.random() < 0.5
-            else c
-            for c in found
-        )
+        changed: list[Crossing] = []
+        for c in found:
+            if self.rng.random() < 0.5:
+                c = dataclasses.replace(c, rising=c.falling, falling=c.rising)
+            pins: Pins = self.rng.choice(["one", "both"])
+            changed.append(dataclasses.replace(c, pins=pins))
+        return tuple(changed)
+
+    def _reaches(self, twins: Mapping[str, str]) -> dict[str, Reach]:
+        """Each port's pins reaching at random: over the cell's height, or
+        to its top or bottom edge; a port's as its mirror image's or its
+        twin's, if that is a port too (see `twins`, each twin's twin)."""
+        choices: list[Reach] = ["full", "top", "bottom"]
+        image = self.picture.image
+        reaches: dict[str, Reach] = {}
+        for port in self.picture.ports:
+            mate = image.get(port, twins.get(port, ""))
+            reaches[port] = reaches.get(mate, self.rng.choice(choices))
+        return reaches
 
     def _columns(self, plan: RowsPlan, placed: routing.Placed) -> tuple[Seg, ...]:
         """`plan`'s columns, permuted or not, each pair's other listed or
@@ -249,7 +289,7 @@ def _broken(
     seg = Seg(rng.choice([*nets, "nowhere"]), rng.choice(parts))
     k = rng.randrange(len(channels))
     r = rng.randrange(len(rows))
-    change = rng.randrange(16)
+    change = rng.randrange(19)
     if change == 0 and plan.columns:
         columns = list(plan.columns)
         columns.pop(rng.randrange(len(columns)))
@@ -344,6 +384,25 @@ def _broken(
         bands.insert(rng.randint(0, len(bands)), () if rng.random() < 0.5 else (seg,))
         channels[k] = Channel(tuple(bands), source=None)
         return dataclasses.replace(plan, channels=tuple(channels)), list(ports)
+    if change == 15 and plan.ports:
+        # A port's pins reaching one edge, which no edge asks for.
+        reach: Reach = rng.choice(["top", "bottom"])
+        changed_ports = list(plan.ports)
+        p = rng.randrange(len(changed_ports))
+        changed_ports[p] = dataclasses.replace(changed_ports[p], reach=reach)
+        return dataclasses.replace(plan, ports=tuple(changed_ports)), list(ports)
+    if change == 16 and plan.ports:
+        changed_ports = list(plan.ports)
+        changed_ports.pop(rng.randrange(len(changed_ports)))
+        return dataclasses.replace(plan, ports=tuple(changed_ports)), list(ports)
+    if change == 17:
+        port = Port(rng.choice([*nets, "nowhere"]), reach="full", source=None)
+        return dataclasses.replace(plan, ports=(*plan.ports, port)), list(ports)
+    if change == 18 and plan.crossings:
+        crossings = list(plan.crossings)
+        c = rng.randrange(len(crossings))
+        crossings[c] = dataclasses.replace(crossings[c], pins="both")
+        return dataclasses.replace(plan, crossings=tuple(crossings)), list(ports)
     return plan, [*ports, rng.choice([*nets, "nowhere"])]
 
 
@@ -360,7 +419,7 @@ class PlansTest(unittest.TestCase):
     ) -> None:
         """Checks that `drawn`, drawn from `plan`, keeps the library's rules
         and agrees with its shapes."""
-        valid = validating.checked(tech, plan, devices, ports)
+        valid = validating.checked(tech, plan, devices, ports, _edges(plan))
         placed = valid.placed
         # Validation's copy of `routing.place`'s steps, which `draw` routes
         # from, gives what `place` gives.
@@ -390,14 +449,38 @@ class PlansTest(unittest.TestCase):
             {n: devices[n].fingers * devices[n].multiplier for n in drawn_devices},
         )
         self.assertEqual(drawn.bbox, Rect.bounding(s.rect for s in drawn.shapes))
-        # Pins on full-height "m3" columns, of every port, and the columns
-        # of ports' twins over the whole height too.
+        # Pins on "m3" columns, of every port, and the columns of ports'
+        # twins, reaching as their ports' statements say: over the whole
+        # height, or from the column's lowest "m3" to the top, or from its
+        # highest to the bottom, as the rows' wiring drew them: the shapes
+        # before the pins and the twins' columns, which are drawn last.
         self.assertEqual({pin.net for pin in drawn.pins}, set(ports))
+        reaches = {p.net: p.reach for p in plan.ports}
+        self.assertEqual(drawn.full, {s for s, r in drawn.reach.items() if r == "full"})
+        wired = len(drawn.shapes) - sum(len(drawn.columns[s]) for s in drawn.reach)
         half = dimensions(tech).column // 2
-        for s in drawn.full:
+        box = drawn.bbox
+        columns: list[Shape] = []
+        for s, reach in drawn.reach.items():
+            port = s.net if s.net in reaches else placed.twins[s.net]
+            self.assertEqual(reach, reaches[port], s)
             for x in drawn.columns[s]:
-                rect = Rect(x - half, drawn.bbox.y0, x + half, drawn.bbox.y1)
-                self.assertIn(Shape("m3", rect, s.net), drawn.shapes)
+                m3 = [
+                    t.rect
+                    for t in drawn.shapes[:wired]
+                    if t.layer == "m3" and t.net == s.net and t.rect.x0 <= x < t.rect.x1
+                ]
+                y0 = box.y0 if reach != "top" else min(r.y0 for r in m3)
+                y1 = box.y1 if reach != "bottom" else max(r.y1 for r in m3)
+                columns.append(Shape("m3", Rect(x - half, y0, x + half, y1), s.net))
+        self.assertCountEqual(drawn.shapes[wired:], columns)
+        self.assertEqual(
+            drawn.shapes[wired : wired + len(drawn.pins)],
+            tuple(Shape("m3", pin.rect, pin.net) for pin in drawn.pins),
+        )
+        self.assertEqual(
+            pinning.unplanned(tech, drawn.pins, drawn.shapes, drawn.bbox, plan), []
+        )
         # Columns: mirror images' and twins' at x and -x, on the side of
         # their terminals off the axis where those are all on one side; a
         # segment that is its own image in a symmetric layout on the axis
@@ -470,9 +553,12 @@ class PlansTest(unittest.TestCase):
                         if plan is None:
                             continue
                         with self.subTest(name, picture=title, ups=ups, trial=trial):
-                            problems = validating.validate(tech, plan, devices, ports)
+                            edges = _edges(plan)
+                            problems = validating.validate(
+                                tech, plan, devices, ports, edges
+                            )
                             self.assertEqual(problems, [], plan)
-                            drawn = drawing.draw(tech, plan, devices, ports)
+                            drawn = drawing.draw(tech, plan, devices, ports, edges)
                             self._check(tech, drawn, plan, devices, ports)
                             drawn_count += 1
                             other += drawn.shapes != generated.shapes

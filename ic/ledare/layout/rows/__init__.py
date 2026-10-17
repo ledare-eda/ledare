@@ -42,8 +42,10 @@ ordered. Between rows are channels of horizontal "m2" tracks; each net's
 straps run on "m1" from its terminals to its track, or straight to the
 rail of a tap row next to the channel. A net in more than one place, and
 every port, gets a vertical "m3" column joining its tracks and rails; a
-port's column runs over the whole height of the cell and is its pin, so
-that a block placing this one can reach it from "m4" anywhere along it.
+port's column is its pin, which runs over the whole height of the cell,
+so that a block placing this one can reach it from "m4" anywhere along
+it, or, as a plan may say, from what it joins to the cell's top or
+bottom edge, where the schematic says that a parent joins the port.
 
 In a symmetric layout, each net is routed as its mirror image is. A net
 with terminals on both sides of the axis whose image is another net (the
@@ -53,10 +55,12 @@ rows, on four "m2" tracks: one steps up from the lowest to the next just
 short of the axis and crosses it there, the other does the same turned
 half a turn, down from the highest. Each side's column meets the tracks
 its image's does, and the lowest and highest tracks are mirror images. If
-the net is a port, only one of its columns is its pin, over the whole
-height of the cell: the left one of the net whose name comes first, and
-the right one of its image, so that the pins are mirror images too; the
-other spans the places it joins.
+the net is a port, only one of its columns is its pin, reaching as its
+plan says (over the whole height of the cell, unless the plan makes it
+reach one edge): the left one of the net whose name comes first, and
+the right one of its image, so that the pins are mirror images too, as
+the two reach alike; the other spans the places it joins, unless a plan
+makes both columns pins.
 
 A net whose terminals mirror to more than one net (the gates of a
 current-mirror load whose diode is on one side) has no image, nor have
@@ -75,13 +79,13 @@ tracks of nets with images, as far as the straps allow (see
 
 The engine is in two parts, which meet at a plan (`plan.RowsPlan`): the
 decisions that the layout depends on beyond the library's rules (which way
-each row is turned, the twins, the crossings, the order in which columns
-are placed, and each channel's track order), as data. The generator
-(`generating.complete`) completes a partial plan, the rows that a block's
-items state, each turning stated or open, by the heuristics above; the
-library (`drawing.draw`) draws any plan that validates
-(`validating.validate`), by its rules, the same whoever made it: the
-generator, a block that edits a completed plan or writes its own, or
+each row is turned, the twins, the crossings, how far each port's pins
+reach, the order in which columns are placed, and each channel's track
+order), as data. The generator (`generating.complete`) completes a partial
+plan, the rows that a block's items state, each turning stated or open, by
+the heuristics above; the library (`drawing.draw`) draws any plan that
+validates (`validating.validate`), by its rules, the same whoever made it:
+the generator, a block that edits a completed plan or writes its own, or
 later a solver. `Layout.rows` draws items as
 `draw(complete(rows_of(items)))`, and a plan as `draw(plan)`;
 `Layout.plan_rows` gives the items' completed plan.
@@ -105,8 +109,8 @@ their errors itself and decides from the geometry that will be drawn:
    channel's track order (`generating.order_tracks`), which fails if a
    channel's straps can't be ordered (`validating.check_straps`).
 
-`draw` validates a plan (`validating`: the rows, then the twins and
-crossings, then the columns, then the channels, each stage checked before
+`draw` validates a plan (`validating`: the rows, then the twins, crossings
+and ports, then the columns, then the channels, each stage checked before
 the next runs) and lays it out in stages, each in a module of this
 package, which pass plain data on to the next; validation runs the first
 four as far as placing the columns, and `draw` continues from there:

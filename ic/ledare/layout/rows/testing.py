@@ -38,7 +38,7 @@ from ic.ledare.layout.rows import (
 from ic.ledare.layout.rows.dimensions import dimensions
 from ic.ledare.layout.rows.drawing import DrawnRows
 from ic.ledare.layout.rows.picture import parse
-from ic.ledare.layout.rows.plan import Crossing, Row, RowsError, RowsPlan
+from ic.ledare.layout.rows.plan import Crossing, Reach, Row, RowsError, RowsPlan
 from ic.ledare.layout.rows.routing import Routes
 from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import pdk as pdk_lib
@@ -499,12 +499,20 @@ class Picture:
         *,
         twins: Mapping[str, str] | None = None,
         crossings: Sequence[Crossing] | None = None,
+        reaches: Mapping[str, Reach] | None = None,
     ) -> RowsPlan:
         """The generator's plan of the rows turned as `ups` says; with
-        `twins` (each twin's twin, both ways) and `crossings` as given, if
-        they are, and the generator's columns and tracks for them."""
+        `twins` (each twin's twin, both ways), `crossings` and `reaches` (by
+        port) as given, if they are, and the generator's columns and tracks
+        for them."""
         return generating.plan_way(
-            self.tech, self.draft, ups, self.ports, twins=twins, crossings=crossings
+            self.tech,
+            self.draft,
+            ups,
+            self.ports,
+            twins=twins,
+            crossings=crossings,
+            reaches=reaches,
         )
 
     def resolved(self, plan: RowsPlan) -> tuple[list[planning.Row], Routes]:

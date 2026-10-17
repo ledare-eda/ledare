@@ -12,8 +12,9 @@ are closer together than `Dimensions.landing` land on one via at their
 middle, rounded towards the axis so that it is its mirror image's image,
 with an "m1" bridge between them. A column reaches from its lowest via to
 its highest, and a twin's (see `mirroring`) as far as its twin's vias too,
-so that the two are alike; the pins of ports, over the whole height of the
-cell, are `drawing`'s.
+so that the two are alike. The pins of ports, and the columns of ports'
+twins, which reach beyond those vias as each port's `Port` says (over the
+cell's height, or on to its top or bottom edge), are `drawing`'s.
 """
 
 from __future__ import annotations

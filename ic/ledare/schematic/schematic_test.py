@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import dataclasses
 import unittest
+from typing import Any, cast
 
 from ic.ledare import parameters_pb2, units, units_pb2
 from ic.ledare.circuit import circuit_pb2, devices, symmetry
@@ -151,6 +152,40 @@ class SchematicTest(unittest.TestCase):
         self.assertEqual(
             [port.name for port in block.module.ports], ["a0", "a1", "a2", "vss"]
         )
+
+    def test_ports_declare_where_a_parent_joins_them(self) -> None:
+        """An edge is part of the port, and so of the circuit and its name;
+        a port without one, which a parent joins anywhere, leaves the
+        circuit as it was."""
+        pdk = pdk_lib.load("sky130A")
+        mosfets = {
+            "MP": pdk.device_class("core").pmos(w=2000, l=150),
+            "MN": pdk.device_class("core").nmos(w=1000, l=150),
+        }
+        plain = draw(_INVERTER, mosfets).build("inverter", _PORTS)
+        edged = draw(_INVERTER, mosfets).build(
+            "inverter",
+            [
+                inp("a", edge="bottom"),
+                out("y", edge="top"),
+                supply("vdd"),
+                ground("vss"),
+            ],
+        )
+        self.assertEqual(plain.edges, {})
+        self.assertEqual(edged.edges, {"a": "bottom", "y": "top"})
+        self.assertEqual(
+            [port.edge for port in edged.module.ports],
+            [
+                circuit_pb2.Port.BOTTOM,
+                circuit_pb2.Port.TOP,
+                circuit_pb2.Port.EDGE_UNSPECIFIED,
+                circuit_pb2.Port.EDGE_UNSPECIFIED,
+            ],
+        )
+        self.assertNotEqual(plain.name, edged.name)
+        with self.assertRaisesRegex(SchematicError, "port a's edge is 'left'"):
+            PortSpec("a", edge=cast(Any, "left")).proto()
 
     def test_drawn_hierarchy_with_nets_in_pin_lists(self) -> None:
         sky130 = pdk_lib.load("sky130A")

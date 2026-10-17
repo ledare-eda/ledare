@@ -12,11 +12,14 @@ end less than 1 um right of the axis is widened there to x = 1 um.
 drawn, so it is left for a change of its own.) The channels between rows
 are centred in the gaps that `stacking` left for them, and those below the
 bottom row and above the top are as tall as their tracks need. A port's
-pin is an "m3" column over the whole height of the finished cell, at each
-of its columns' x (of a net that crosses its image, which has a column on
-each side, at the side that its crossing pins only; see `routing.pins`),
-and so is the column of a port's twin (see `mirroring`), though it isn't
-a pin.
+pin is an "m3" column at each of its columns' x (of a net that crosses
+its image, which has a column on each side, at the sides that its
+crossing pins; see `routing.pins`), which reaches as the port's `Port`
+says: over the whole height of the finished cell ("full"), or from the
+column's lowest end as `wiring` draws it up to the cell's top ("top"),
+or from its highest end down to the bottom ("bottom"). The column of a
+port's twin (see `mirroring`) reaches as the port's pins do, though it
+isn't a pin.
 
 A plan that the generator made from a picture draws what the engine drew
 from the picture before it was split into a generator and this library.
@@ -41,7 +44,7 @@ from ic.ledare.layout.rows import validating
 from ic.ledare.layout.rows.building import shifted
 from ic.ledare.layout.rows.channels import PackedChannel
 from ic.ledare.layout.rows.dimensions import Dimensions
-from ic.ledare.layout.rows.plan import Part, RowsError, RowsPlan, Seg
+from ic.ledare.layout.rows.plan import Edge, Part, Reach, RowsError, RowsPlan, Seg
 from ic.ledare.layout.rows.planning import Row, TapRow
 from ic.ledare.layout.rows.routing import routed
 from ic.ledare.layout.rows.stacking import implants_and_wells, stack
@@ -61,10 +64,11 @@ class DrawnRows:
     bbox: Rect
     # The x of each segment's "m3" columns' centres, from the left.
     columns: Mapping[Seg, tuple[int, ...]]
-    # The segments whose columns span the cell's height: ports' pins (of a
-    # port that crosses its image, the pinned side's) and ports' twins. The
-    # others span only the channels and rails they join.
-    full: frozenset[Seg]
+    # The segments whose columns reach an edge of the cell, and how far:
+    # ports' pins (of a port that crosses its image, the pinned sides')
+    # and ports' twins' columns, as their ports' `Port`s say. The others
+    # span only the channels and rails they join.
+    reach: Mapping[Seg, Reach]
     # The y of each segment's track's centre, by channel (from the top, as
     # in the plan) and segment: the tracks of the plan's channels' bands
     # only. A crossing's tracks carry no one segment (each of the
@@ -76,10 +80,19 @@ class DrawnRows:
     channels: tuple[tuple[int, ...], ...]
     # What `Layout.describe()` shows.
     description: str
+    # The rows' shapes, their wiring's, and last the "m3" shapes of the
+    # columns in `reach` that reach an edge: the pins', in the order of
+    # `pins`, and then the columns of ports' twins.
     shapes: tuple[Shape, ...]
     pins: tuple[Pin, ...]
     # Fingers drawn of each device.
     fingers: Mapping[str, int]
+
+    @property
+    def full(self) -> frozenset[Seg]:
+        """The segments whose columns span the cell's height: those that
+        `reach` says reach "full"."""
+        return frozenset(s for s, r in self.reach.items() if r == "full")
 
     def column(self, net: str, part: Part = "") -> tuple[int, ...]:
         """The x of the columns of `net`'s segment `part` (see `Seg`). A
@@ -101,15 +114,17 @@ def draw(
     plan: RowsPlan,
     devices: Mapping[str, circuit_pb2.Mosfet],
     ports: Sequence[str],
+    edges: Mapping[str, Edge] | None = None,
 ) -> DrawnRows:
     """Draws `plan` (see the package's docstring) with `devices`, the
-    schematic's MOSFETs by name. Every net in `ports` gets a column over
-    the whole height of the cell, its pin. Raises a PlanError if the plan
-    doesn't validate (see `validating`), and a RowsError, after the row's
-    source, if a row is too far from its tap, which shows only once the
-    rows are stacked."""
+    schematic's MOSFETs by name. Every net in `ports` gets a column, its
+    pin, which reaches as the plan's `Port` says; those in `edges` a parent
+    joins at the cell's top or bottom edge, which the reach must keep.
+    Raises a PlanError if the plan doesn't validate (see `validating`), and
+    a RowsError, after the row's source, if a row is too far from its tap,
+    which shows only once the rows are stacked."""
     try:
-        return _draw(tech, plan, devices, ports)
+        return _draw(tech, plan, devices, ports, edges)
     except (TechError, mos.MosError) as error:
         raise RowsError(str(error)) from error
 
@@ -119,11 +134,12 @@ def _draw(
     plan: RowsPlan,
     devices: Mapping[str, circuit_pb2.Mosfet],
     ports: Sequence[str],
+    edges: Mapping[str, Edge] | None,
 ) -> DrawnRows:
     # The rows planned, drawn each in its own coordinates and turned as the
     # plan turns them, their columns placed and their tracks' extents taken,
     # if the plan is valid.
-    valid = validating.checked(tech, plan, devices, ports)
+    valid = validating.checked(tech, plan, devices, ports, edges)
     rows, built, routing = valid.rows, valid.built, valid.routing
     lost, twins = valid.lost, valid.placed.twins
     routes = routed(plan, built, valid.placed, routing)
@@ -152,18 +168,25 @@ def _draw(
         )
     )
     shapes.extend(implants_and_wells(tech, placed))
-    # The cell's extent, port pins on full-height columns (of a net that
-    # crosses its image, one side's), and the columns of ports' twins over
-    # the whole height too, as the pins they mirror.
+    # The cell's extent; ports' pins on their columns (of a net that
+    # crosses its image, the pinned sides'), each reaching as its port's
+    # `Port` says; and the columns of ports' twins reaching as the pins
+    # they mirror.
     bbox = Rect.bounding(s.rect for s in shapes)
-    pinned = [s for net in ports for s in sorted(routes.full) if s.net == net]
+    ordered = sorted(routes.pinned)
+    pinned = {s: routes.pinned[s] for net in ports for s in ordered if s.net == net}
     pins = [
         Pin(s.net, s.layer, s.rect)
-        for s in _full_height(pinned, columns, bbox, routing)
+        for s in _reaching(pinned, columns, shapes, bbox, routing)
     ]
     shapes.extend(Shape("m3", pin.rect, pin.net) for pin in pins)
-    port_twins = sorted(Seg(n) for n in twins if twins[n] in ports and n not in ports)
-    shapes.extend(_full_height(port_twins, columns, bbox, routing))
+    port_twins = {
+        Seg(n): routes.pinned.get(Seg(twins[n]), "full")
+        for n in sorted(twins)
+        if twins[n] in ports and n not in ports
+    }
+    shapes.extend(_reaching(port_twins, columns, shapes, bbox, routing))
+    reach = {**pinned, **port_twins}
     check_distances(tech, rows, placed)
     fingers: dict[str, int] = defaultdict(int)
     for r in placed:
@@ -174,7 +197,7 @@ def _draw(
         plan=plan,
         bbox=Rect.bounding(s.rect for s in shapes),
         columns={s: tuple(sorted(xs)) for s, xs in columns.items()},
-        full=routes.full | frozenset(port_twins),
+        reach=reach,
         tracks={
             (top - c, track.seg): channel.y0 + track.index * routing.pitch
             for c, channel in channels.items()
@@ -184,7 +207,7 @@ def _draw(
             tuple(channels[c].y0 + k * routing.pitch for k in range(channels[c].count))
             for c in reversed(range(top + 1))
         ),
-        description=_describe(rows, placed, channels, columns, lost, twins),
+        description=_describe(rows, placed, channels, columns, reach, lost, twins),
         shapes=tuple(shapes),
         pins=tuple(pins),
         fingers=dict(fingers),
@@ -238,20 +261,28 @@ def _place_channels(
         channel.y0 = tech.snap_down((low + high - span) // 2)
 
 
-def _full_height(
-    segments: Sequence[Seg],
+def _reaching(
+    segments: Mapping[Seg, Reach],
     columns: Mapping[Seg, list[int]],
+    wired: Sequence[Shape],
     bbox: Rect,
     routing: Dimensions,
 ) -> list[Shape]:
-    """The "m3" shapes of `segments` at each of their columns, over the
-    height of `bbox`."""
+    """The "m3" shapes of `segments` at each of their columns, reaching as
+    each says: over the height of `bbox` ("full"), or from the column's
+    lowest end up to its top ("top"), or from its highest end down to its
+    bottom ("bottom"). A column's ends are those of the "m3" of its net
+    that `wiring` drew across its x (`wired`): the column, and its vias'
+    pads, which may pass the column's own ends."""
+    m3 = [s for s in wired if s.layer == "m3"]
     shapes: list[Shape] = []
-    for s in segments:
+    for s, reach in segments.items():
         for x in columns.get(s, []):
+            mine = [t.rect for t in m3 if t.net == s.net and t.rect.x0 <= x < t.rect.x1]
+            y0 = bbox.y0 if reach != "top" else min(r.y0 for r in mine)
+            y1 = bbox.y1 if reach != "bottom" else max(r.y1 for r in mine)
             left = x - routing.column // 2
-            rect = Rect(left, bbox.y0, left + routing.column, bbox.y1)
-            shapes.append(Shape("m3", rect, s.net))
+            shapes.append(Shape("m3", Rect(left, y0, left + routing.column, y1), s.net))
     return shapes
 
 
@@ -260,12 +291,14 @@ def _describe(
     placed: Sequence[mos.Row],
     channels: Mapping[int, PackedChannel],
     columns: Mapping[Seg, list[int]],
+    reach: Mapping[Seg, Reach],
     lost: Collection[str],
     twins: Mapping[str, str],
 ) -> str:
     """The rows' description, for people: rows from the top, with the nets
-    of the tracks between them from the top, the columns, and the nets
-    without an image, with the twins among them."""
+    of the tracks between them from the top, the columns, with the edge
+    that each reaches if it reaches only one (`reach`: a pin's, or a port's
+    twin's), and the nets without an image, with the twins among them."""
     lines: list[str] = []
 
     def tracks(c: int) -> None:
@@ -299,7 +332,9 @@ def _describe(
     tracks(0)
     for s in sorted(columns):
         xs = ", ".join(f"{x / 1000:g}" for x in columns[s])
-        lines.append(f"column {s} at x = {xs} um")
+        edge = reach.get(s, "full")
+        reaching = f", reaching the {edge} edge" if edge != "full" else ""
+        lines.append(f"column {s} at x = {xs} um{reaching}")
     if lost:
         pairs = sorted(f"{a} and {b}" for a, b in twins.items() if a < b)
         named = f"; twins: {', '.join(pairs)}" if pairs else ""

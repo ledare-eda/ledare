@@ -62,8 +62,8 @@ as data, `RowsPlan`, which a block's layout generator can edit before the
 rows are drawn, or write in full. Its types are in
 `ic/ledare/layout/rows/plan.py` (!37), and blocks draw plans from step 1c
 (!44; see "Plans" in [layout.md](layout.md#plans)). A plan field named
-below is one that a block can state, but for `Style.TWO_TRACKS` and
-`Pins.BOTH`, which the design's steps 2 and 3 are to add.
+below is one that a block can state, but for `Style.TWO_TRACKS`, which
+the design's step 2 is to add.
 
 **Checks:**
 
@@ -86,6 +86,10 @@ below is one that a block can state, but for `Style.TWO_TRACKS` and
   one (`ic/blocks/cdac/cdac_placement_test.py`), which checks that each
   capacitor's centroid is at the array's centre and that its units are
   spread to the edges in proportion.
+* pins: `Layout.finish`'s check of a cell's pins (`pinning.py`, !49), from
+  the drawn cell: that each port's pins reach the edge where its
+  schematic says that a parent joins it, and that the rows' pins are what
+  their plan states.
 * none: nothing in Ledare checks it, for one of two reasons, or both,
   which the rows give in brackets. *Not modelled*: no simulation can show
   the effect, as the models don't have it or the netlists don't give them
@@ -152,9 +156,9 @@ Files are under `ic/ledare/layout/` unless the path says otherwise.
 |---|---|---|---|---|---|
 | Symmetric and matched wiring | A net and its mirror image with wiring of the same length, layers, vias and surroundings, so that the layout adds no systematic offset | By rule, for nets that the schematic's pairs give an image: each is routed as its image, columns at x and -x, tracks on one index (`rows/routing.py`, `rows/wiring.py`). A net that is its own image (a mirror's `vss`) is routed symmetrically about the axis, but its branches to different units aren't made alike | yes | sym; post | !34/1, !34/7 |
 | Balancing wiring where the circuit isn't symmetric (dummy wiring) | Where the circuit isn't symmetric (a mirror load's diode on one side), wiring added so that the symmetric nets still see the same on both sides | By rule: two nets that the picture mirrors only to each other are twins (`twin_nets` in `rows/generating.py`), whose columns and tracks are mirror images (the OTA's `x` gets a column over the whole cell, as `out`'s pin is); other nets without an image get tracks across both sides, each its own mirror image, kept beyond the others where their straps all come from one row, as far as the straps allow (`_lost_tracks` in `rows/routing.py`; `_tiers` and `order_tracks` in `rows/generating.py`; `pack_tracks` in `rows/channels.py`). Plan (!28): `twins`. A lost net's column without a twin can still stand beside one net of a pair and not the other (24.8 times sym's tolerance in a test picture, decisions.md) | partly: library | sym (it lists the nets it can't compare) | !38/1, !38/3 |
-| Crossovers of differential nets | Two nets that swap sides (a latch's outputs, a quad's nets) cross so that both see the same | By rule: each pair on four `m2` tracks of its own above the top row, pairs one above the other (`rows/crossing.py`); one pin each, the left column of the net whose name comes first. Plan (!28): the pairs' order (`crossings_from_bottom`), which net rises (`Crossing.rising`, which moves the pins too), `style` (`FOUR_TRACKS`; `TWO_TRACKS` in its MR 2) and `pins` (`ONE`; `BOTH` in its MR 3); not the channel | partly: plan option | sym; post | !33/1, !33/3, !34/4, !36/1, !38/5 |
+| Crossovers of differential nets | Two nets that swap sides (a latch's outputs, a quad's nets) cross so that both see the same | By rule: each pair on four `m2` tracks of its own above the top row, pairs one above the other (`rows/crossing.py`); one pin each, the left column of the net whose name comes first. Plan (!28): the pairs' order (`crossings_from_bottom`), which net rises (`Crossing.rising`, which moves the pins too), `style` (`FOUR_TRACKS`; `TWO_TRACKS` in its MR 2) and `pins` (`ONE`, or `BOTH` from !49, both columns of each net); not the channel | partly: plan option | sym; post | !33/1, !33/3, !34/4, !36/1, !38/5 |
 | Coupling between a pair's two nets | Little capacitance between the two nets of a pair where it counts twice, as between a comparator's integrating nodes or a latch's outputs | Not stated: a crossing runs both nets side by side on all four tracks, and a pair's columns are packed next to each other | no: intent | post, where the spec measures it (!36/2: in the wanted picture, a 3-sigma offset of 18.5 mV, 16.2 mV without the 3.7 fF between `fn` and `fp`); sym can't, as both nets have the same | !33/1, !36/2, !38/3 |
-| Short critical nets | The nets whose capacitance or resistance sets speed, gain or noise kept short | Picture: a net's devices next to each other, in neighbouring rows. The engine joins nets in as few places as it can, every net alike, and gives every port a column over the cell's height. Plan (!28): the turning (`sd`), the columns' order and the tracks' order | partly: intent | post | !33/1, !33/2, !33/5, !36/5, !38/1, !38/2 |
+| Short critical nets | The nets whose capacitance or resistance sets speed, gain or noise kept short | Picture: a net's devices next to each other, in neighbouring rows. The engine joins nets in as few places as it can, every net alike, and gives every port a column over the cell's height. Plan (!28): the turning (`sd`), the columns' order and the tracks' order; since !49, how far each port's pins reach (`Port`), to the edge where the schematic says that a parent joins it | partly: intent | post | !33/1, !33/2, !33/5, !36/5, !38/1, !38/2 |
 | Aggressors away from sensitive nets | Switching nets (clocks, outputs, a DAC's switches) kept away from high-impedance and input nets, to limit coupling and kickback | Indirectly: the picture moves a net's terminals, and so its column (the double-tail's input pair at the ends of its row, away from the outputs' columns, !36). Columns are placed in an order by kind, reach and name (`_columns` in `rows/generating.py`; `place_columns` in `rows/routing.py` places them in it), which decides who is beside whom. Plan (!28): the columns' placing order and the tracks' order state neighbours, not distances | partly: intent, library | post, where the spec measures the effect (the double-tail's kickback; the mirror bank has no settling test); sym doesn't see a net coupling unequally to a pair's two nets (!36/4) | !33/2, !33/6, !34/3, !36/3, !36/4, !36/6, !36/10 |
 | Shielding | A grounded wire between an aggressor and a victim, or a grounded plane under a sensitive net | Raw shapes: the capacitor array's `vss` tracks at the edges of each channel (`ic/blocks/cdac/cdac_layout.py`). In rows, tap rows across the cell shield rows from each other, but no shield track or column can be asked for | partly: intent, library | post (the capacitor array's DNL: 0.06 LSB without its shields, 0.005 with them, on SKY130) | !33/6, !36/10 |
 | Kelvin connections | A voltage sensed at a device's terminal on a wire that carries no current, apart from the wire that does (a mirror's sources, a sense resistor) | Raw shapes: a second wire of a net from a passive's terminal (`route`, `wire` in `layout.py`). None in rows, which route each net as one tree and don't give out their terminals | partly: intent, library | post (extraction has the wiring's resistance, so a drop shows where the spec measures it) | !34/1 |
@@ -178,7 +182,7 @@ Files are under `ic/ledare/layout/` unless the path says otherwise.
 
 | Technique | For | Ledare today | Status | Checked by | Findings |
 |---|---|---|---|---|---|
-| Pin placement for a parent | Pins where the parent joins them, on the edge facing it and in a consistent order, so that the parent's wiring is short and doesn't cross the block | Rows: every port's pin is an `m3` column over the whole height of the cell, at the x the routing chose; a port that crosses its image has one, on the side its name decides. A parent's `connect` joins a pin at any height. Raw shapes put pins anywhere (`pin`, `column` in `layout.py`). Plan (!28): `Crossing.rising` picks the side of a crossing port's pin, and `Pins.BOTH` (its MR 3) gives it two | partly: intent, plan option | post (a pin's capacitance is the block's); the parent's own post for its wiring | !33/2, !34/5, !34/8, !36/3, !36/11, !38/2, !38/5 |
+| Pin placement for a parent | Pins where the parent joins them, on the edge facing it and in a consistent order, so that the parent's wiring is short and doesn't cross the block | Schematic (!49): a port's `edge` (`out("y", edge="top")`) says that a parent joins it at the cell's top or bottom edge; without one, anywhere. Plan (!49): each port's `Port(net, reach=)`, over the cell's height (`"full"`, the engine's choice) or from what its column joins to the top or the bottom edge, which validation keeps to the port's edge; `Crossing.pins`, one of a crossing port's columns (on the side `Crossing.rising` picks) or both. Rows' pins are `m3` columns at the x the routing chose, so where along an edge, the pins' order and the left and right edges can't be said. A parent's `connect` joins pins where they overlap. Raw shapes put pins anywhere (`pin`, `column` in `layout.py`). The StrongARM chooses through its parameters, and adopts its outputs' pins reaching the top and its inputs' the bottom | partly: plan option | pins (`finish`, from the drawn cell: each port's pins reach its edge, and the rows' pins are what the plan states); post (a pin's capacitance is the block's: the StrongARM's sweep, !49); the parent's own post for its wiring | !33/2, !34/5, !34/8, !36/3, !36/11, !38/2, !38/5 |
 | Aspect ratio | A cell of the shape its parent's floorplan needs, without empty area | Picture: the number of rows, and a device's places spread over rows; finger counts in the schematic set the rows' widths. Each row spans the cell, the widest sets its width, and every port and every net in more than one place adds an `m3` column (`rows/stacking.py`, `rows/routing.py`) | partly: picture | none (no spec limits area; a sweep reports each variant's size) | !33/9, !34/11, !36/11, !38/6, !38/8 |
 | Floorplan of several groups | Groups beside each other as well as above (a bias beside a pair, two stages each with its own axis), each where its nets want it | One set of rows per cell, items or a plan, a single stack of rows about one axis (`Layout.rows`). Groups side by side need a block each (hierarchy, below). `Layout.rows` returns `DrawnRows` (!41), with the rows' columns' x and tracks' y, so that a block can draw resistors or capacitors around its rows | partly: picture, out of scope (the hierarchy) | post | !33/9, !36/1, !36/3, !38/8 |
 | Decoupling of supplies and bias nets | Capacitance from a block's supply to its ground, or from a bias net to the rail it is referred to, beside the circuits that draw current from them, often in area that the layout leaves empty | Schematic devices only, which no block has: a MIM capacitor, drawn with `capacitor` and placed by the generator outside the rows, or a transistor with its gate on one net and its source, drain and body on the other, which a picture places as any other (the PDKs' own MOS capacitors aren't in the descriptors, below). A MIM capacitor can't go in a picture, so not into the area beside a short row (about half of the fast OTA is empty, !38/8) | partly: picture | post for a bias net, where the spec measures it; none for the supplies (the benches' supplies are ideal sources, `parts.vsource`) | |
@@ -236,7 +240,7 @@ besides, which analog blocks use.
 | All | 62 | 16 | 35 | 0 | 11 |
 
 The 46 techniques that aren't a plain yes have gaps: library in 30 of
-them, intent in 13, picture in 10, out of scope in 6 and plan option in 5
+them, intent in 12, picture in 10, out of scope in 6 and plan option in 5
 (a technique can have more than one).
 Five of the library gaps are devices that the descriptors have no class
 for: the four other devices, and the diodes that antenna protection needs.
@@ -277,8 +281,15 @@ The gaps that the 41 findings hit most often, and what each cost there:
   in two other pictures tried with earlier sizes; the same picture's 23
   `m3` columns, pins and others, take 14.5 µm of its 15.8 µm width on
   SKY130; a second full-height pin costs a mirror-bank output about
-  2.7 fF. A parent can't say where it joins (intent), and a pin's extent
-  isn't a choice of the plan (plan option).
+  2.7 fF. Since !49 a schematic says where a parent joins a port (its
+  edge), and a plan how far its pins reach, to that edge, and whether a
+  crossing port has a pin on both sides: the StrongARM, which adopts its
+  outputs' pins reaching the top and its inputs' the bottom, decides in
+  386 rather than 398 ps on SKY130 and 695 rather than 715 ps on
+  GF180MCU, its inputs have 22 % and 31 % less capacitance on the DAC,
+  `inn` couples 0.010 rather than 0.303 fF to `outp` on SKY130, and the
+  cell there is 18 % narrower. Where along an edge a pin goes, and the
+  left and right edges, a plan can't say (plan option).
 * **Aggressors and sensitive nets that the engine isn't told** (7: !33/2,
   !33/6, !34/3, !36/3, !36/4, !36/6, !36/10). The mirror bank's `outd`
   columns run 0.56 µm from `ibias`'s over 31 µm, and a 1 V step on `outd`
@@ -335,7 +346,8 @@ The gaps that the 41 findings hit most often, and what each cost there:
   as well as its quads do, in 918 against 1033 µm² (intent).
 
 Of these, a block's items state the rows' orientation, and a plan, of
-the pins, only which side a crossing port's is on and (from the design's
-step 3) a second one. The crossing's channel, the pins' extent,
+the pins, which side a crossing port's is on, whether it has a second
+one, and how far each reaches toward the edge that the schematic declares
+(!49). The crossing's channel, where along an edge a pin goes,
 aggressors, dummies, rows side by side, widths and matching need plan
 options beyond it, intent or library work.

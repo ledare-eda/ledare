@@ -65,11 +65,25 @@ message Port {
     CLOCK = 5;
   }
 
+  // Where a parent joins the port in a layout: intent, which the module's
+  // layout must keep and a parent may rely on. Edges are the cell's own,
+  // before a parent turns it. Has no effect on simulation.
+  enum Edge {
+    // Not declared: a parent may join the port anywhere along the cell's
+    // height, as a pin over the whole height allows.
+    EDGE_UNSPECIFIED = 0;
+    // At the cell's top edge.
+    TOP = 1;
+    // At the cell's bottom edge.
+    BOTTOM = 2;
+  }
+
   // The port's name, which is also the name of the net it connects to inside
   // the module.
   string name = 1;
   Direction direction = 2;
   Role role = 3;
+  Edge edge = 4;
 }
 
 message Netlist {

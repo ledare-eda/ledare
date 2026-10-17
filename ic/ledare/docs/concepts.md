@@ -236,12 +236,13 @@ Designers lay out a block by known techniques: mirror symmetry about an
 axis, common centroid, interdigitation, dummies, the way two nets cross,
 where the pins go, guard rings. Today a block states some of them (a
 row's axis and its order of places, which way a row is turned, in its
-items or in a plan, and in a plan how a pair of nets crosses), draws
-others with shapes, and can't do others at all
-([layout_coverage.md](layout_coverage.md) lists them). A plan is the rows
-engine's decisions as data: the engine's generator completes one from the
-rows that a block writes, a block may edit it or write its own, and the
-library draws it by fixed rules (see [layout.md](layout.md#plans)).
+items or in a plan, and in a plan how a pair of nets crosses and how far
+each port's pins reach), draws others with shapes, and can't do others at
+all ([layout_coverage.md](layout_coverage.md) lists them). A plan is the
+rows engine's decisions as data: the engine's generator completes one
+from the rows that a block writes, a block may edit it or write its own,
+and the library draws it by fixed rules (see
+[layout.md](layout.md#plans)).
 
 The direction is a layout vocabulary, above all in the rows' plans, in
 which a block states which techniques it uses instead of drawing shapes
@@ -250,16 +251,16 @@ that are useful in practice, though not everything that shapes can draw;
 shapes stay available for the rest.
 
 The aim is design led by agents. A block offers its alternatives as
-choices in its parameters, as layout.md shows for a plan's crossing
-style, and a sweep compares them after layout. An agent can then explore
-a block's design space by making those choices, sizes and techniques
-together, perhaps with a solver that writes plans. This is how Ledare
-means to reach automated analog design. ALIGN and MAGICAL instead infer
-constraints from a netlist and leave placement and routing to an
+choices in its parameters, as layout.md shows for how far the StrongARM's
+pins reach, and a sweep compares them after layout. An agent can then
+explore a block's design space by making those choices, sizes and
+techniques together, perhaps with a solver that writes plans. This is how
+Ledare means to reach automated analog design. ALIGN and MAGICAL instead
+infer constraints from a netlist and leave placement and routing to an
 algorithm, so that a designer's constraints mean something only relative
-to the algorithm's other choices. In BAG, each generator places and
-routes by its own code, a technique that other blocks can't choose and
-that nothing but the spec checks.
+to the algorithm's other choices. In BAG, each generator places and routes
+by its own code, a technique that other blocks can't choose and that
+nothing but the spec checks.
 
 So every technique that the vocabulary gains comes with four things:
 
@@ -312,7 +313,13 @@ the wider sense of the bullet on cheap and expensive checks below.
 A technique may come in with fewer of the four, for blocks to choose by
 hand, as the plan's options do: unused at first, then chosen by a block
 and compared by a sweep. A search should choose it only once it has all
-four.
+four. The first to have all four is where the pins go: a plan's `Port`
+states how far a port's pins reach, the library draws each column from
+what it joins to that edge, `finish` checks from the drawn cell that the
+pins are what the plan states, and the extraction gives the spec the
+capacitance that a shorter pin saves; the schematic declares the edge
+where a parent joins each port, which bounds the choice (see
+[layout.md](layout.md#pins-and-the-edges-a-parent-joins)).
 
 Intent and technique are to stay apart: the schematic says what must
 hold, and the layout's techniques say how. Symmetric pairs are intent: a

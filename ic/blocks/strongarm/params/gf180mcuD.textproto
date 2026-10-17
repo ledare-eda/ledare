@@ -4,9 +4,9 @@
 # Post-layout times below are of the earlier, glayout-based layout, whose
 # wiring loaded the outputs more, and the offsets are at a common mode of
 # 0.6 of the supply, where the spec measured them then. The current layout
-# decides in 715 ps at worst (ss, 125 C, a common mode of 0.8 of the
+# decides in 695 ps at worst (ss, 125 C, a common mode of 0.8 of the
 # supply), against the 1.5 ns limit. At half the supply, where the spec
-# measures it now, the 3-sigma offset is 18.5 mV (16.5 mV after layout),
+# measures it now, the 3-sigma offset is 18.5 mV (16.3 mV after layout),
 # against 30 mV: a standard deviation from 30 samples is within 0.80 to
 # 1.34 times the estimate at 95 % confidence, so at most 24.8 mV, and these
 # sizes stay. At 0.8 of the supply it is 45 mV (50 samples); with a 2 um
@@ -34,3 +34,13 @@ latch_p { w { um: 2 } l { um: 0.28 } }
 # depended on the one before (post-layout, at 125 C and a common mode of 0.8
 # vdd).
 reset { w { um: 1 } l { um: 0.28 } }
+# The outputs' pins reach the cell's top edge, where the SAR logic joins
+# them, from the NMOS latch's drains (in the channel between the pair and
+# the NMOS latch), and the inputs' its bottom edge, where the DAC joins
+# them, from the pair's gates, rather than both spanning the cell: the
+# worst decision takes 695 rather than 715 ps, each output has 3.57 rather
+# than 4.26 fF of capacitance and each input 2.48 rather than 3.60 fF. A
+# second pin on each output's other column costs 4 ps (see README.md,
+# "Pins").
+outputs_reach: TOP
+inputs_reach: BOTTOM

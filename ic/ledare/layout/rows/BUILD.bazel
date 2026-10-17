@@ -116,6 +116,7 @@ py_test(
         ":testing",
         "//ic/ledare/circuit:circuit_py_pb2",
         "//ic/ledare/layout:cells",
+        "//ic/ledare/layout:pinning",
     ],
 )
 

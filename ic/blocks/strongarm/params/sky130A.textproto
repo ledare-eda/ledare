@@ -3,9 +3,12 @@
 #
 # Decision times below are the worst over the spec's 20 conditions, before
 # and after layout (with the layout's picture of README.md, unless said
-# otherwise). Post-layout, each output has about 4.8 fF of wiring, as much
-# as its 5 fF load, so sizes that look fast enough before layout aren't:
-# these were chosen by post-layout sweeps.
+# otherwise), and were measured with every pin over the cell's height, as
+# the layout drew them then. Post-layout, each output then had about 4.8 fF
+# of wiring, as much as its 5 fF load, so sizes that look fast enough
+# before layout aren't: these were chosen by post-layout sweeps. With the
+# pins reaching the edges where a parent joins them (below), each output
+# has 3.9 fF.
 
 # Eight multipliers of 2 um rather than two: the pair's current, which
 # discharges the internal nodes and then the outputs, sets the decision
@@ -47,3 +50,15 @@ latch_p { w { um: 1 } l { um: 0.15 } }
 # 125 C, with a common mode of 0.8 of the supply), as 0.5 um did with the
 # earlier sizes.
 reset { w { um: 1 } l { um: 0.15 } }
+# The outputs' pins reach the cell's top edge, where the SAR logic joins
+# them, from the NMOS latch's drains (in the channel between the pair and
+# the NMOS latch), and the inputs' its bottom edge, where the DAC joins
+# them, from the pair's gates, rather than both spanning the cell: the
+# worst decision takes 386 rather than 398 ps, each output has 3.86 rather
+# than 4.78 fF of capacitance and each input 3.11 rather than 4.01 fF, and
+# the cell is 9.9 rather than 12.0 um wide: the internal nodes' columns
+# take x above the inputs' shorter pins, and the tail's and the supplies'
+# columns follow them towards the axis. A second pin on each output's
+# other column costs 2 ps (see README.md, "Pins").
+outputs_reach: TOP
+inputs_reach: BOTTOM

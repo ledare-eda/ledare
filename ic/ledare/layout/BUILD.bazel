@@ -11,12 +11,25 @@ py_library(
     srcs = ["layout.py"],
     deps = [
         ":cells",
+        ":pinning",
         "//ic/ledare/circuit",
         "//ic/ledare/circuit:circuit_py_pb2",
         "//ic/ledare/layout/rows",
         "//ic/ledare/pdk",
         "//ic/ledare/schematic",
         "//tools/python:protobuf",
+    ],
+)
+
+# Checks of a cell's pins, from what was drawn: the edges where the
+# schematic says that a parent joins its ports, and what the rows' plan
+# states of their pins.
+py_library(
+    name = "pinning",
+    srcs = ["pinning.py"],
+    deps = [
+        ":cells",
+        "//ic/ledare/layout/rows",
     ],
 )
 
@@ -447,6 +460,25 @@ py_test(
         "//ic/ledare:units",
         "//ic/ledare:units_py_pb2",
         "//ic/ledare/layout/rows",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:gf180mcuD_descriptor",
+        "//ic/ledare/pdk:sky130A_descriptor",
+        "//ic/ledare/schematic",
+    ],
+)
+
+py_test(
+    name = "pinning_test",
+    size = "small",
+    srcs = ["pinning_test.py"],
+    deps = [
+        ":cells",
+        ":layout",
+        ":pinning",
+        "//ic/ledare:units",
+        "//ic/ledare:units_py_pb2",
+        "//ic/ledare/layout/rows",
+        "//ic/ledare/layout/rows:testing",
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:gf180mcuD_descriptor",
         "//ic/ledare/pdk:sky130A_descriptor",

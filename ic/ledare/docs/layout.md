@@ -112,8 +112,13 @@ and any of them in a [plan](#plans). Between rows are channels of
 horizontal `m2` tracks; straps on `m1` join each terminal to its net's
 track, or straight to the rail of a neighbouring tap row. A net that is in
 more than one place gets a vertical `m3` column joining its tracks and
-rails. Every port gets a column over the whole height of the cell, which
-is its pin (one, if the net crosses the axis; see below).
+rails. Every port gets a column, which is its pin: over the whole height
+of the cell, so that a parent can join it anywhere, or, as a plan can say,
+from what it joins to the cell's top or bottom edge, where the schematic
+says that a parent joins it (see
+[Pins and the edges a parent joins](#pins-and-the-edges-a-parent-joins));
+one, if the net crosses the axis, unless its plan pins both of its
+columns (see below).
 
 `layout.describe()` describes the rows as drawn, and the errors `finish`
 raises end with the description. For the StrongARM on GF180MCU (some
@@ -132,14 +137,15 @@ nmos M1x6 | mirrored (sources and drains up)
 nmos M0x1 | mirrored (sources and drains down)
     tracks: tail
 ptap vss
-column M1.d at x = -2.48 um
-column M10.d at x = 2.48 um
+column M1.d at x = -3.04 um
+column M10.d at x = 3.04 um
 column clk at x = 0 um
 ...
-column outn(L) at x = -0.89 um
+column inp at x = -3.06 um, reaching the bottom edge
+column outn(L) at x = -0.89 um, reaching the top edge
 column outn(R) at x = 1.45 um
 ...
-column vdd at x = -3.92, 3.92 um
+column vdd at x = -2.24, 2.24 um
 ```
 
 Rows are listed from the top. A transistor row shows its places (`M1x6`:
@@ -147,7 +153,9 @@ six fingers of M1 in one place), only the left half's if it is mirrored,
 and which way it is turned. A `tracks:` line is the channel between the
 rows above and below it (the first, above the top row): the nets on its
 `m2` tracks from the top track down, `|` between tracks, and nets on one
-track side by side. A `column` line gives the x of a net's `m3` columns.
+track side by side. A `column` line gives the x of a net's `m3` columns,
+and the edge that they reach if they reach only one (a pin's, or a
+port's twin's, see [Pins and the edges a parent joins](#pins-and-the-edges-a-parent-joins)).
 Nets without a name in the schematic are named after a terminal on them
 (`M1.d`).
 
@@ -168,14 +176,15 @@ half a turn, so the two get the same parasitics (see
 [decisions.md](decisions.md)); apart from nets with no image (see below),
 the crossings are the only place where the layout isn't symmetric. Each
 pair of such nets has four tracks of its own, the pairs one above the
-other. If the net is a port, only one of its two columns is its pin, over
-the whole height of the cell: the left one of the net whose name comes
-first (`outn(L)`), and the right one of its image (`outp(R)`), so that the
-pins are mirror images; the other column reaches only from the channels
-it joins to the crossing. A net on both sides whose image is on one side
-only, because its other terminals are in a row that isn't mirrored, has
-nothing to cross: one track (`net(X)`) joins its two columns, both pins if
-it is a port.
+other. If the net is a port, only one of its two columns is its pin:
+the left one of the net whose name comes first (`outn(L)`), and the right
+one of its image (`outp(R)`), so that the pins are mirror images; the
+other column reaches only from the channels it joins to the crossing. A
+plan can make both columns of each net pins (`pins="both"`), so that a
+parent can join either side without passing through the crossing. A net
+on both sides whose image is on one side only, because its other
+terminals are in a row that isn't mirrored, has nothing to cross: one
+track (`net(X)`) joins its two columns, both pins if it is a port.
 
 `layout.rows` returns what it drew, and where (`DrawnRows`), in nm in the
 cell's coordinates, so that a block can draw beside its rows without
@@ -185,10 +194,12 @@ reading their pins back out of the cell:
 * `column(net)`: the x of the net's `m3` columns, from the left;
   `column("outn", "L")` for one side of a net routed on each side of the
   axis. `columns` has every segment's.
-* `full`: the segments whose columns span the cell's height, the ports'
-  pins (of a port that crosses its image, the pinned side's) and the
-  columns of ports' twins. The others span only the channels and rails
-  they join.
+* `reach`: the segments whose columns reach an edge of the cell, the
+  ports' pins (of a port that crosses its image, the pinned sides') and
+  the columns of ports' twins, with how far each reaches: `"full"`, over
+  the cell's height, or `"top"` or `"bottom"`, from what it joins to that
+  edge. `full` has those that span the cell's height. The others span
+  only the channels and rails they join.
 * `tracks`: the y of each segment's `m2` track centre, by channel, from 0
   above the top row down, and segment. A crossing's tracks are left out.
 * `channels`: by channel, numbered as in `tracks`, the y of its track
@@ -215,7 +226,8 @@ Limits, for now:
   still have the same around them on both sides, two such nets that the
   rows mirror only to each other (and to themselves) are twins, which
   `describe()` names (the OTA's `x` and `out`): their columns are mirror
-  images, both as tall as either needs, or as the cell if one is a port, and
+  images, both as tall as either needs and, if one is a port, as far as
+  its pin reaches (the cell's height, unless a plan says otherwise), and
   so are their tracks, each reaching as far as the other's image, and in a
   channel where only one has terminals, the other has a track there from its
   column. Where twins' tracks in a channel would overlap (each has a
@@ -239,13 +251,13 @@ Limits, for now:
   (with a mirrored pair at the ends of `no_twins`' row, `x`'s column beside
   `m`'s and not `o`'s made their capacitances to `x` differ by 25 times the
   tolerance on GF180MCU). Keeping columns a few pitches apart barely helps:
-  a port's column runs the whole height, as its pin, and its field reaches
-  far (see `decisions.md`). Make nets with images whose columns would pass
-  such nets' columns or tracks internal where they can be, so that their
-  columns stay in their rows (in `rows_check_test`'s `above_no_twins`,
-  making `c` and `e` internal took the worst difference from 0.38 and 0.47
-  of the tolerance to 0.12 and 0.06, on SKY130 and GF180MCU), and check the
-  layout's symmetry.
+  a port's column runs as far as its pin, the whole height unless a plan makes
+  it reach one edge, and its field reaches far (see `decisions.md`). Make nets
+  with images whose columns would pass such nets' columns or tracks internal
+  where they can be, so that their columns stay in their rows (in
+  `rows_check_test`'s `above_no_twins`, making `c` and `e` internal took the
+  worst difference from 0.38 and 0.47 of the tolerance to 0.12 and 0.06, on
+  SKY130 and GF180MCU), and check the layout's symmetry.
 * `rows` draws one set of rows, or one plan, per cell, centred on x = 0.
 * A channel whose straps from above and below must cross each other's tracks
   both ways round, however the rows are turned, is an error; reorder the
@@ -253,8 +265,8 @@ Limits, for now:
 
 ## Plans
 
-Beyond its rules, the rows engine decides five things for a block's
-rows, and a **plan** (`RowsPlan`) states them as data:
+Beyond its rules, the rows engine decides six things for a block's rows,
+and a **plan** (`RowsPlan`) states them as data:
 
 * which way each row of transistors is turned: sources and drains up and
   gates down (`sd="up"`), or the other way round;
@@ -263,7 +275,11 @@ rows, and a **plan** (`RowsPlan`) states them as data:
   `out`, above);
 * for each pair of nets that cross the axis: which pair crosses lower,
   which net of the pair rises, and so which of each net's two columns is
-  its pin, and the crossing's style and pins;
+  its pin, and the crossing's style and pins (one column of each net, or
+  both);
+* how far each port's pins reach: over the cell's height (`"full"`), or
+  from what they join to the cell's top or bottom edge (`"top"`,
+  `"bottom"`);
 * the order in which the `m3` columns are placed: each goes to the free x
   nearest its terminals, so a column placed earlier stays nearer them;
 * each channel's `m2` tracks from the bottom up, in *bands*: a band's
@@ -283,21 +299,22 @@ A block draws its rows in one of three ways, all drawn by the same rules:
 Block code imports the plan's names from `ic.ledare.layout.layout`, the
 only module of the layout packages that it may import: the items `tap`
 and `row`, and `Item`; `RowsPlan`, its statements `Taps`, `Transistors`,
-`Twins`, `Crossing` and `Channel`, `Seg`, `segs` and `tracks`, the
-choices' types (`Sd`, `Style`, `Pins`), a segment's side (`Part`) and
-`Row`, `PlanError`, and `style_from_proto` and `pins_from_proto` for a
-block parameter that holds one of the plan's choices. `print(plan)`, or
-`plan.describe()`, lists a plan as the code that makes it, and
-`drawn.plan` is the plan that `rows` drew, so a plan written in full can
-start from the engine's.
+`Twins`, `Crossing`, `Port` and `Channel`, `Seg`, `segs` and `tracks`, the
+choices' types (`Sd`, `Style`, `Pins`, `Reach`), a segment's side (`Part`)
+and `Row`, `PlanError`, and `style_from_proto`, `pins_from_proto` and
+`reach_from_proto` for a block parameter that holds one of the plan's
+choices. `print(plan)`, or `plan.describe()`, lists a plan as the code
+that makes it, and `drawn.plan` is the plan that `rows` drew, so a plan
+written in full can start from the engine's.
 
 ### Completing a partial plan
 
 Items are a partial plan: the plan's rows, each row's turning stated or
 open, and nothing else. A row string leaves its row's turning open, and
-`row(..., sd=...)` states it; the twins, the crossings, the columns'
-order and each channel's tracks are open. The rows engine completes the
-plan: it keeps what the items state and decides the rest.
+`row(..., sd=...)` states it; the twins, the crossings, how far each
+port's pins reach, the columns' order and each channel's tracks are open.
+The rows engine completes the plan: it keeps what the items state and
+decides the rest.
 
 * **The turnings.** It tries the ways of turning the open rows, those
   that join nets in the fewest places first, each stated row turned as
@@ -307,7 +324,9 @@ plan: it keeps what the items state and decides the rest.
   row otherwise, so stating a row as the engine would turn it changes
   nothing. The 12 rows that it can turn count only the open ones.
 * **The rest.** The twins, the crossings, the columns' order and each
-  channel's tracks, decided for those turnings as for any rows.
+  channel's tracks, decided for those turnings as for any rows, and every
+  port's pins over the cell's height, whatever edge the schematic
+  declares.
 
 So a block that wants a row turned otherwise states its turning, and gets
 the columns and the tracks decided for it. The preamplifier's tail row
@@ -360,12 +379,16 @@ From the plan, the schematic and the PDK's rules, the library decides:
   too; if not, a track of its own above the rows (`outn(X)`) joins its
   two sides. A segment in more than one place (a channel, or a tap row's
   rail) gets a column, and so do each side of a split net, each port and
-  the twin of a net that gets one. A port's column spans the cell's
-  height, as its pin, and so does a port's twin's; of a port that crosses
-  its image, only the side that its crossing pins does (with
-  `pins="one"`, the rising net's left side and the falling net's right),
-  and its other side spans only its places. Other columns span the places
-  they join, and twins' the places that either of them joins.
+  the twin of a net that gets one. A port's column is its pin, which
+  reaches as the port's `Port` says: over the cell's height (`"full"`),
+  or from the lowest place that the column joins up to the cell's top
+  edge (`"top"`), or from the highest down to its bottom (`"bottom"`); a
+  port's twin's column reaches as the port's pin does. Of a port that
+  crosses its image, only the sides that its crossing pins are pins (with
+  `pins="one"`, the rising net's left side and the falling net's right;
+  with `"both"`, both sides of each), and another side spans only its
+  places. Other columns span the places they join, and twins' the places
+  that either of them joins.
 * **The columns' x.** In the plan's order, each column takes the free x
   nearest the middle of its terminals, in steps of a column pitch from
   where it would meet another: mirror images, and twins, at x and -x on
@@ -420,10 +443,17 @@ The stages:
    substrate's. A tap row of each transistor row's bulk that reaches it,
    with no well between them for NMOS and in its well for PMOS. Then every
    port on a transistor or tap of the rows.
-2. **The twins and crossings.** Twins are two nets without an image, each
-   in one pair: any two, not only those that the engine pairs. A crossing
-   is two nets that cross the axis and are each other's image, each net in
-   one crossing, and every pair that crosses is in one.
+2. **The twins, crossings and ports.** Twins are two nets without an
+   image, each in one pair: any two, not only those that the engine
+   pairs. A crossing is two nets that cross the axis and are each other's
+   image, each net in one crossing, and every pair that crosses is in one.
+   Each port of the rows is in one `Port`, whose reach keeps the edge where
+   the schematic says that a parent joins the port: `"top"` only the top
+   edge, `"bottom"` only the bottom, and `"full"` any; a port whose
+   schematic declares no edge may be joined anywhere, so its pins span the
+   cell (see [Pins and the edges a parent joins](#pins-and-the-edges-a-parent-joins)).
+   Mirror images that are both ports (`inp` and `inn`) reach alike, and
+   so do twins that are both ports, as their columns are mirror images.
 3. **The columns.** Each a segment of the rows, a split net's by its side;
    each segment that needs a column placed once, by itself or by its
    mirror image or twin; none for a segment that needs none.
@@ -491,6 +521,7 @@ way, so the edited plan is valid. The edits:
   rising net, so this puts them on the other columns;
 * `crossings_from_bottom("outn", "inn")` orders every crossing, each named
   by one of its nets;
+* `port("outn", reach="top")` changes how far a port's pins reach;
 * `with_columns("outn(L) outn(R) inn(L) inn(R) ibias vdd vss tail")`
   gives the columns' order;
 * `with_tracks(4, "inn(L) inp(R) inp(L) inn(R) / ibias")` gives channel
@@ -540,6 +571,12 @@ layout.rows(
         ),
         twins=(),
         crossings=(),
+        ports=(
+            Port("a", reach="full"),
+            Port("y", reach="full"),
+            Port("vdd", reach="full"),
+            Port("vss", reach="full"),
+        ),
         columns=segs("a vdd vss y"),
         channels=(
             tracks(),  # above vdd's taps
@@ -555,9 +592,10 @@ layout.rows(
 A mirrored row is `Transistors(("M5", "M6"), ("M6", "M5"), sd="down")`,
 its left half and its right; a pair of twins `Twins("out", "x")`; a
 crossing `Crossing("outn", "outp", style="four_tracks", pins="one")`; a
-segment's label is its net's name, with its side if the net is split,
-`outn(L)`. Every choice is stated, as a keyword, so that a plan draws the
-same if the engine's defaults change.
+port's pins `Port("outp", reach="top")`; a segment's label is its net's
+name, with its side if the net is split, `outn(L)`. Every choice is
+stated, as a keyword, so that a plan draws the same if the engine's
+defaults change.
 
 A plan states relations, not positions, so it draws at other sizes too,
 with the columns and tracks where those sizes put them. A channel's order
@@ -573,15 +611,19 @@ sweeps try, which a sweep over those sizes shows.
 A block that offers one of the plan's choices in its parameters declares
 the field with the plan's enum, so that a sweep names the choice as a
 stored plan does, and turns it into the plan's choice with
-`style_from_proto` or `pins_from_proto`:
+`style_from_proto`, `pins_from_proto` or `reach_from_proto`. The
+StrongARM's (`ic/blocks/strongarm`):
 
 ```proto
 import "ic/ledare/layout/rows/plan.proto";
 
 message StrongArmParams {
   ...
-  // How the latch's outputs cross; unset: as the rows engine plans it.
-  ledare.RowsPlan.Crossing.Style outputs_crossing = 6;
+  // How far the outputs' pins reach; unset: as the rows engine plans them.
+  ledare.RowsPlan.Port.Reach outputs_reach = 6;
+  ...
+  // Which of the outputs' columns are pins; unset: one, as the engine plans.
+  ledare.RowsPlan.Crossing.Pins outputs_pins = 8;
 }
 ```
 
@@ -594,10 +636,67 @@ plan = layout.plan_rows(
     "M0       | M0",
     tap("vss"),
 )
-if p.HasField("outputs_crossing"):
-    plan = plan.crossing("outn", style=style_from_proto(p.outputs_crossing))
+if p.HasField("outputs_reach"):
+    reach = reach_from_proto(p.outputs_reach)
+    plan = plan.port("outp", reach=reach).port("outn", reach=reach)
+if p.HasField("outputs_pins"):
+    plan = plan.crossing("outn", pins=pins_from_proto(p.outputs_pins))
 layout.rows(plan)
 ```
+
+### Pins and the edges a parent joins
+
+Where a parent joins a port is intent, which the schematic declares on
+the port: `out("outp", edge="top")` says that a parent joins `outp` at
+the cell's top edge, and `edge="bottom"` at its bottom; a port that
+declares no edge may be joined anywhere along the cell's height. The
+edges are the cell's own, before a parent turns it. A port's `edge` is
+part of the circuit, so a block that declares one is another module than
+one that doesn't, with a cell of its own.
+
+How far a port's pins reach is technique, which the plan states, and
+which a block may choose through its parameters: `Port("outp",
+reach="full")`, over the cell's height, as the engine plans every pin;
+`"top"`, from the lowest place that its column joins up to the top edge;
+`"bottom"`, from the highest down to the bottom edge. The column beyond
+the places it joins is only pin, which a parent joins at one height: the
+rest of it adds capacitance, and couples to the columns beside it. A
+crossing's `pins` say which of the columns of a pair that crosses the axis
+are pins: one of each net (`"one"`), or both (`"both"`), so that a parent
+can join either side without passing through the crossing.
+
+Validation keeps the technique to the intent, and to the layout's
+symmetry: a pin that reaches only the top edge where the schematic says
+that a parent joins the port at the bottom, or declares no edge, is
+refused, naming both; so are a port and its mirror image (`inp` and
+`inn`), or twins, that reach differently, as their pins would no longer be
+mirror images. The StrongARM's outputs reaching the top, were its
+schematic to declare no edge for them:
+
+```text
+strongarm_layout.py:42: Port("outp", reach="top"): outp's pins reach only
+the cell's top edge, but the schematic declares no edge for outp, so a
+parent may join it anywhere along the cell's height; give it reach="full",
+or declare edge="top" on the port in the schematic, if a parent joins it
+there
+```
+
+`finish` checks both from the drawn cell (`ic/ledare/layout/pinning.py`):
+that each port with an edge has a pin that reaches that edge of the
+cell, whoever drew it (rows, `column`, `pin` or `connect`); and that the
+rows' pins are what their plan states, each reaching its edge and ending
+at the other end exactly where its column's last cut to the metal below
+has its pad, and on the sides of the axis that its crossing pins.
+`describe()` names the edge that a column reaches if it reaches only one:
+`column outn(L) at x = -0.89 um, reaching the top edge`.
+
+A parent's `connect` joins pins that reach an edge where they overlap:
+side by side, bottoms level, an output's pin that reaches the top from
+below the gates and an input's that reaches the bottom from the gates
+overlap between them (`hierarchy_test`'s `stages`). It refuses pins that
+don't overlap, naming where each runs: an output's pin that reaches the
+top and an input's that reaches the bottom may not overlap if one cell
+is raised beside the other, where pins that reach the same edge would.
 
 ## Blocks of blocks
 
@@ -624,10 +723,12 @@ def buffer_layout(p: BufferParams, layout: Layout) -> None:
   and is its pin. Connect after placing every block and device.
 
 The contract between levels: cells drawn with rows use `m1` to `m3`, with
-pins on vertical `m3` columns over their height; `connect` uses `m4` over
-them. A cell placed in another is drawn once however often it is used, and
-LVS compares each cell with its own subcircuit. A block whose pins are
-`connect`'s `m4` wires can't be joined by `connect` one level up yet.
+pins on vertical `m3` columns over their height, or reaching the edge
+where the schematic says that a parent joins them; `connect` uses `m4`
+over them, at a height that every pin it joins reaches. A cell placed in
+another is drawn once however often it is used, and LVS compares each
+cell with its own subcircuit. A block whose pins are `connect`'s `m4`
+wires can't be joined by `connect` one level up yet.
 
 ## Resistors and capacitors
 
@@ -715,14 +816,18 @@ foundry's fill out of a large area without diffusion with
 ## Checks
 
 `finish` (called after the generator returns) checks that every port has a
-pin on a shape of its net, every schematic device is drawn with all its
-fingers, every instance is placed, shapes and placements are on the PDK's
-grid, and that the shapes connect as their nets say: a short names both nets
-and where they touch, an open names the net and its pieces, and taps of two
-nets in one n-well or in the substrate short the nets through it. Blocks
-placed in the cell are checked with it, their own nets named by their path
-(`X1/n3`). These checks take milliseconds; DRC and LVS
-(`:<block>_<pdk>_drc`, `_lvs`) are what decides.
+pin on a shape of its net, that a port's pins reach the edge where the
+schematic says that a parent joins it and the rows' pins are what their
+plan states (see
+[Pins and the edges a parent joins](#pins-and-the-edges-a-parent-joins)),
+every schematic device is drawn with all its fingers, every instance is
+placed, shapes and placements are on the PDK's grid, and that the shapes
+connect as their nets say: a short names both nets and where they touch, an
+open names the net and its pieces, and taps of two nets in one n-well or in
+the substrate short the nets through it. Blocks placed in the cell are
+checked with it, their own nets named by their path (`X1/n3`). These checks
+take milliseconds; DRC and LVS (`:<block>_<pdk>_drc`, `_lvs`) are what
+decides.
 
 ## When a layout fails
 

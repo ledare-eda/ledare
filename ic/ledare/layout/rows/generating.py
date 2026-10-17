@@ -31,7 +31,9 @@ plan, draws what the engine drew before it was split:
 * The crossings: each pair of split nets that are each other's image, in
   the order of their names, the first name rising (so the left column of
   the net whose name comes first is its pin, and the right one of its
-  image), on four tracks.
+  image), on four tracks, with one pin each.
+* The ports' pins: each port's over the cell's height ("full"), so that a
+  parent may join it anywhere, whatever edge the schematic declares.
 * The columns' placing order: mirror images and twins first, then by how
   far a column spans (a port's every row, so that a side of a net that
   crosses its image is placed among the ports' columns, whether its column
@@ -84,6 +86,8 @@ from ic.ledare.layout.rows.picture import Line, parse
 from ic.ledare.layout.rows.plan import (
     Channel,
     Crossing,
+    Port,
+    Reach,
     Row,
     RowsError,
     RowsPlan,
@@ -124,10 +128,11 @@ def complete(
     turned as it states or, if its turning is open, the first way of up
     to 256 whose channels' tracks can be ordered; as twins, lost nets that
     the rows map only to each other; the crossings in name order, the
-    first name rising, one pin each, on four tracks; the columns in the
-    engine's placing order; and each channel's tracks in its order, cut
-    into bands where the ranks change. Its rows' sources are those of
-    `rows`, and its other statements have none."""
+    first name rising, one pin each, on four tracks; each port's pins over
+    the cell's height; the columns in the engine's placing order; and each
+    channel's tracks in its order, cut into bands where the ranks change.
+    Its rows' sources are those of `rows`, and its other statements have
+    none."""
     if not rows:
         raise RowsError("there are no rows; give them from the top down")
     try:
@@ -268,14 +273,16 @@ def plan_way(
     *,
     twins: Mapping[str, str] | None = None,
     crossings: Sequence[Crossing] | None = None,
+    reaches: Mapping[str, Reach] | None = None,
 ) -> RowsPlan:
     """The plan of the rows turned as `ups` says (sources and drains up or
-    down, bottom up), with the generator's other choices: its twins and
-    crossings, unless `twins` (each twin's twin, both ways) or `crossings`
-    are given, and the columns' order and each channel's tracks for them.
-    Raises a RowsError if a channel's tracks can't be ordered, or a column
-    has no room. (The tests give other twins and crossings, to draw plans
-    that the generator doesn't make.)"""
+    down, bottom up), with the generator's other choices: its twins,
+    crossings and pins over the cell's height, unless `twins` (each twin's
+    twin, both ways), `crossings` or `reaches` (by port; "full" for one
+    left out) are given, and the columns' order and each channel's tracks
+    for them. Raises a RowsError if a channel's tracks can't be ordered, or
+    a column has no room. (The tests give other twins, crossings and
+    reaches, to draw plans that the generator doesn't make.)"""
     routing = drafted.routing
     image, lost = drafted.image, drafted.lost
     twins = drafted.twins if twins is None else dict(twins)
@@ -289,10 +296,14 @@ def plan_way(
         crossings = _crossings(segmented.twisted, image)
     else:
         crossings = tuple(crossings)
-    full = pins(segmented.places, ports, segmented.twisted, crossings)
-    order = _columns(segmented, ports, full, mates, twins)
+    reached = tuple(
+        Port(net, reach=(reaches or {}).get(net, "full"), source=None)
+        for net in dict.fromkeys(ports)
+    )
+    pinned = pins(segmented.places, ports, segmented.twisted, crossings, reached)
+    order = _columns(segmented, ports, pinned, mates, twins)
     columns = place_columns(
-        tech, segmented, order, ports, full, mates, twins, centred, routing
+        tech, segmented, order, ports, pinned, mates, twins, centred, routing
     )
     # Bottom up, as the engine has always ordered them, so that the error
     # is the lowest channel's that can't be ordered.
@@ -313,6 +324,7 @@ def plan_way(
             if net < other
         ),
         crossings=crossings,
+        ports=reached,
         columns=order,
         # The plan lists channels from the top.
         channels=tuple(reversed(channels)),
@@ -356,7 +368,7 @@ def _crossings(
 def _columns(
     segmented: Segments,
     ports: Collection[str],
-    full: Collection[Seg],
+    pinned: Mapping[Seg, Reach],
     mates: Mapping[Seg, Seg],
     twins: Mapping[str, str],
 ) -> tuple[Seg, ...]:
@@ -373,7 +385,7 @@ def _columns(
         its column is its pin or not."""
         if s.net in ports:
             return 2 * count
-        low, high = column_extent(s, places, full, mates, twins, count)
+        low, high = column_extent(s, places, pinned, mates, twins, count)
         return high - low
 
     order: list[Seg] = []
