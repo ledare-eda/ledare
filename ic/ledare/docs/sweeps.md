@@ -33,10 +33,10 @@ It prints progress, then a table with one row per variant (this one took
 about three minutes):
 
 ```
-variant  size µm    DRC  LVS  sym  match  correct_decisions  decision_time  reset_level  offset_3sigma    offset_mean
-base     34.2x58.2  0    ok   ok   -      1 / 1              591ps / 928ps  3.3V / 3.3V  23.6mV / 19.3mV  1.49mV / 1.76mV
-tail3    34.2x57.7  0    ok   ok   -      1 / 1              639ps / 992ps  3.3V / 3.3V  20.3mV / 18.2mV  1.49mV / 1.76mV
-tail6    34.2x59.2  0    ok   ok   -      1 / 1              550ps / 928ps  3.3V / 3.3V  27.9mV / 21.4mV  2.24mV / 1.83mV
+variant  size µm    DRC  LVS  sym          match  correct_decisions  decision_time  reset_level  offset_3sigma    offset_mean
+base     13.5x19.1  0    ok   3 unchecked  10     1 / 1              526ps / 695ps  3.3V / 3.3V  18.5mV / 16.3mV  1.08mV / 746µV
+tail3    13.5x18.6  0    ok   3 unchecked  10     1 / 1              553ps / 713ps  3.3V / 3.3V  16.7mV / 14.7mV  1.02mV / 1.9mV
+tail6    13.5x20.1  0    ok   3 unchecked  10     1 / 1              505ps / 682ps  3.3V / 3.3V  21.4mV / 15.2mV  1.56mV / 1.15mV
 ```
 
 Each cell is the expectation's worst value over all the spec's conditions,
@@ -52,24 +52,31 @@ unchecked: the schematic has no symmetric or matched pairs, and its
 groups' rules compared no members, as for groups of capacitors or
 resistors, which aren't compared yet). A sweep doesn't read the block's
 `known_mismatches`, so `short` counts the shortfalls that the block lists
-too, which its symmetry test accepts. `report.textproto` lists what
-differs, and for each group's rule the worst comparison and those over
-their limits, with their values and limits.
+too, which its symmetry test accepts. Here the 3 are the drops of the
+StrongARM's input pair and latches, which a clocked comparator, with no
+operating point to name, leaves unchecked, and its `known_mismatches`
+lists; every parasitic of a mirror image is alike. `report.textproto`
+lists what differs, and for each group's rule the worst comparison and
+those over their limits, with their values and limits.
 `match` says whether the layout does what the levels of the schematic's
 matched groups ask of it (see [Checks](layout.md#checks)): `ok`, or how
 many rules the groups fall short of, counted over all groups, with those
 that `known_mismatches` lists (a sweep doesn't read them), and those of
 the blocks that the variant places, which their own tests' cells may
 fall short of too (a sweep doesn't know those cells); `-` if no group of
-transistors is checked, as here, where the StrongARM declares none;
-`error` if the layout's fingers aren't the schematic's, which
-`report.textproto` explains (a variant's sizes can draw what no test
-has).
-`report.textproto` has each rule's value, so a sweep over pictures, chosen
-by a parameter, shows what each one buys: how far apart a pair's
-centroids are, how much of its gate area is under other nets' metal. Here
-a 6 µm tail is no faster than the 4 µm one after layout, and costs offset,
-while a 3 µm one has less offset and is still well within the 1.5 ns limit.
+transistors is checked; `error` if the layout's fingers aren't the
+schematic's, which `report.textproto` explains (a variant's sizes can
+draw what no test has). Here the 10 are the rules that the StrongARM's
+`known_mismatches` lists on gf180mcuD, four of its input pair's and three
+of each latch's, whatever the tail. `report.textproto` has each rule's
+value, so a sweep over pictures, chosen by a parameter, shows what each
+one buys: how far apart a pair's centroids are, how much of its gate area
+is under other nets' metal. Here a 6 µm tail decides 13 ps sooner than
+the 4 µm one after layout, and a 3 µm one 18 ps later, still well within
+the 1.5 ns limit. Their 3-sigma offsets differ by less than the spec's
+30 samples can tell apart (a standard deviation from 30 samples is
+within 0.80 to 1.34 times the estimate), and not in the same order
+before and after layout.
 
 ## Sweep files
 

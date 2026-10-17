@@ -19,6 +19,8 @@ py_proto_library(
     deps = [":preamp_proto"],
 )
 
+_DUMMIES = "the rows draw no dummies yet (matching_proposal.md, step 6)"
+
 ledare_block(
     name = "preamp",
     srcs = [
@@ -28,6 +30,17 @@ ledare_block(
         "preamp_spec.py",
     ],
     generator = "preamp:preamp",
+    # See README.md, "Matching".
+    known_mismatches = {"gf180mcuD": {
+        "M1/M2": {
+            "dummies": _DUMMIES,
+            "no unrelated metal": "the outputs' columns run over the quad, outp's over M1's gates and outn's over M2's; the rows can't keep columns off gates yet (matching_proposal.md, step 7)",
+        },
+        "M3/M4": {
+            "dummies": _DUMMIES,
+            "interdigitation": "a plain mirrored pair: with two fingers each, M3 M4 | M3 M4 would have one a place, which falls short of current direction instead",
+        },
+    }},
     layout = "preamp_layout:preamp_layout",
     params = {
         "gf180mcuD": "params/gf180mcuD.textproto",

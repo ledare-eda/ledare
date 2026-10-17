@@ -22,7 +22,9 @@ drains (or the mirror's) sit from their supply (`nb`, `pb`). The ports are
 
 * `folded_cascode.py`: the schematic. The mirror's diode is on one side,
   so the circuit isn't symmetric, but the input pair, the sinks, the
-  cascodes and the mirror are matched pairs, which the layout mirrors.
+  cascodes and the mirror are matched pairs, which the layout mirrors;
+  and its matched groups say how well each must match (see
+  [Matching](#matching)).
 * `folded_cascode_bench.py`: two testbenches. A follower whose feedback
   has a level shift, closed at DC through a large inductor and open for AC
   through a large capacitor, holds the output at a chosen level with the
@@ -513,10 +515,12 @@ half of the mirror one at an end of its row (M9 the left, M10 the
 right), and each half of the sinks one at an end of the upper sink row,
 as MB1 stands at the lower one's ends. Each half has two places on each
 side of the axis, so the two sides' mirrored orientation is shared alike
-too. There are no dummies (finding 8). The cascodes are only mirrored,
-which costs little: on sky130A their mismatch gives less than 0.3 mV of
-the 7.84 mV 3-sigma offset. On gf180mcuD the 3-sigma offset over the
-spec's 50 samples is 7.31 mV before layout and 5.54 mV after:
+too. There are no dummies (finding 8). (The matching test measures
+each of these, by each group's level: see [Matching](#matching).) The
+cascodes are only mirrored, which costs little: on sky130A their
+mismatch gives less than 0.3 mV of the 7.84 mV 3-sigma offset. On
+gf180mcuD the 3-sigma offset over the spec's 50 samples is 7.31 mV
+before layout and 5.54 mV after:
 extraction gives every finger a device of its own, which draws other
 random values than the schematic's devices. Each estimate has a standard
 error of 10 %, so the two are 1.9 combined standard errors apart; over
@@ -566,6 +570,113 @@ diffusion covers 36 %, and the crossings take 5.6 µm. See findings 1
 and 3; finding 7 explains why the bias devices aren't the cause.
 
 **Pins.** All within 4 µm of the axis on gf180mcuD (finding 5).
+
+## Matching
+
+The schematic's matched groups (`matching=` in `folded_cascode.py`; see
+"Symmetry and matching" in [concepts.md](../../ledare/docs/concepts.md)):
+
+* the input pair M1 and M2, the sinks M3 and M4 and the mirror M9 and
+  M10, precise: the offset is theirs (on sky130A, at 3 sigma, the input
+  pair's mismatch gives 5.2 mV, the mirror's 4.6 mV and the sinks'
+  3.3 mV; see "The picture wanted"), and the spec holds it to 1 % of the
+  full scale;
+* the sinks with their diode, MB1, M3 and M4, moderate: each sink is
+  `sink_ratio` units of MB1, a ratio that sets the sinks' current against
+  the tail's (see Design, "Tail and sinks of the same current"), and the
+  picture puts MB1 at the sinks' centroid along x, in the same
+  orientation, at the ends of the lower sink row, where the sinks'
+  dummies would be;
+* the tail's side of that balance, MB1 and MB2, and MB3 and M0, moderate
+  too: MB2, a copy of MB1, feeds the tail's diode MB3, and M0 is
+  `tail_ratio` units of MB3, so the tail's current is `ibias` times MB2's
+  ratio to MB1 times M0's to MB3, and an error in either ratio moves it
+  against the sinks' as an error between MB1 and the sinks does;
+* the cascodes M5 and M6, and M7 and M8, minimal: their mismatch gives
+  less than 0.3 mV of the offset on sky130A;
+* the cascodes' bias mirrors, MB1 and MB6 (MB6 feeds the PMOS cascodes'
+  bias, `bpc`) and MB3 and MB4 (MB4 feeds the NMOS cascodes', `bnc`),
+  minimal: each sets a bias that both sides' cascodes share, so its error
+  moves both sides alike.
+
+The sinks are in two groups, at two levels: they match each other
+precisely, and their diode moderately. MB1 is in three groups and MB3
+in two: moderately with what sets the sinks' and the tail's currents
+(MB1 with the sinks and with MB2, MB3 with M0), and minimally with the
+cascodes' bias (MB1 with MB6, MB3 with MB4).
+
+What the layout meets (`:folded_cascode_gf180mcuD_matching`; the rules
+each group falls short of are those that `known_mismatches` in
+`BUILD.bazel` lists):
+
+| Group | Level | Meets | Falls short of |
+|---|---|---|---|
+| M1, M2 | precise | minimal | dummies, no unrelated metal (14.7 % of each one's gate area) |
+| M3, M4 | precise | minimal | dummies, no unrelated metal (8.5 %) |
+| M9, M10 | precise | minimal | dummies, no unrelated metal (7.25 %) |
+| MB1, M3, M4 | moderate | minimal | interdigitation (centroids 3.67 µm apart along y, 0.50 of the group's extent there), dummies, same diffusion lengths (174 % apart), same metal (12 % of each sink's gate area, none of MB1's) |
+| MB1, MB2 | moderate | minimal | interdigitation (centroids 13.8 µm apart along y, all of the group's extent there), dummies, same diffusion lengths (29.8 % apart), same metal (19 % of MB2's gate area, none of MB1's) |
+| MB3, M0 | moderate | minimal | dummies, same diffusion lengths (139 % apart), same metal (12.3 % of M0's gate area, none of MB3's) |
+| M5, M6; M7, M8 | minimal | minimal | |
+| MB1, MB6; MB3, MB4 | minimal | minimal | |
+
+The three precise groups meet common centroid, dispersion, compactness
+and the same well edges: the quads and the mirror's ABBA BAAB (finding
+2) do what they are drawn for. Their rows' end fingers have no dummies
+(finding 8; the rows don't draw them yet, step 6 of
+[matching_proposal.md](../../ledare/docs/matching_proposal.md)), and
+other nets' columns run over their gates: `bnc`'s, `bp`'s, `vdd`'s,
+`out`'s, `x`'s and the other side's folding node's over the input pair's
+and the sinks' (`out` is the aggressor, finding 4), and mostly the other
+side's folding node's over the mirror's. Every port's pin is a column
+over the whole cell, and the rows can't keep columns off gates yet
+(step 7).
+
+MB1's two fingers stand at the ends of the lower sink row, where the
+picture wanted puts them, as the sinks' dummies and at their centroid
+along x. But both are in one of the sinks' two rows, so MB1's centroid
+is 3.67 µm from the sinks' along y, half the group's extent there; they
+end the row's diffusion, so their stress term, 1/(SA + L/2) +
+1/(SB + L/2), is 1.09 per µm against the sinks' 0.212; the columns over
+the sinks' array cover 12 % of the sinks' gate area and miss MB1; and
+nothing stands at the upper sink row's ends.
+
+MB2 is in the NMOS cascodes' row with MB6, above the upper sink row and
+the tap row over MB1's: at the lower sink row's ends beside MB1 they made
+the cell 48.1 µm wide rather than 40.7 µm (see "The picture drawn"). So
+the two are drawn alike but placed apart: MB2's fingers share a run of
+diffusion with MB6's only, 3.4 µm long, which ends at MB2's drain beside
+MB8's narrower fingers (a stress term of 1.47 per µm against MB1's
+1.09); and the inputs' routing columns, `inn`'s at 9.18 µm and `inp`'s
+at -9.18 µm, which run from the input pair up to the crossing above the
+top row (finding 1), cover 19 % of MB2's gate area, a finger each, and
+none of MB1's (the inputs' pins, at ±3.06 µm, run over neither). The
+tail's diode MB3 is at M0's centroid, a finger at each end of the tail's
+row, in the same orientation, so the two meet interdigitation and the
+current direction. But MB3's fingers share runs of 2.4 µm with MB4's at
+the row's ends, which end at MB3's drain beside M0's source (2.03 per
+µm against M0's 0.366), and the columns near the axis, `vdd`'s, `bp`'s
+and `bnc`'s among them, cover 12.3 % of M0's gate area and none of
+MB3's.
+
+After layout, the symmetry test (`:folded_cascode_gf180mcuD_symmetry`)
+compares the groups' members by the parasitic rules of their levels, at
+the operating point that the spec names (`operating_point` in
+`folded_cascode_spec.py`: the output where it idles, as
+`test_operating_point` and `test_offset` simulate the stage). The same
+drops are within their limits, a tenth of two units' random offset
+scaled to the members' fingers, the mirrors that set the currents
+nearest them: MB1's and MB2's sources' mean potentials on `vss` are
+199 µV apart (limit 262 µV), MB3's and M0's on `vdd` 102 µV (203 µV),
+and the sinks' and MB1's 59.3 µV (193 µV); the input pair's, the sinks'
+and the mirror's at most 0.074 µV. The mirror M9, M10 falls short of the
+same coupling, which `known_mismatches` lists: `x`, the mirror's diode,
+is M7's drain, on M9's side, and has no mirror image (M8's drain is
+`out`), so in the channel between the cascodes and the mirror `x`'s
+track runs beside `p1`'s, M9's drain, and `out`'s beside `p2`'s: M9's
+drain couples 0.520 fF per finger to `x`, M10's 0.252 fF (limit
+0.015 fF). The input pair's and the sinks' coupling is left to the
+symmetry test's pairs, which find them alike.
 
 ## Layout findings
 

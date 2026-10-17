@@ -43,6 +43,17 @@ from ic.ledare.schematic.schematic import (
     # The two sides of each stage are mirror images; the tails and the
     # clocks are on the axis.
     symmetric=[("M1", "M2"), ("M3", "M4"), ("M5", "M6"), ("M7", "M8"), ("M9", "M10")],
+    # The input pair precise, as a comparator's is; the switches and the
+    # latch moderate, as their mismatch, divided by the input stage's gain,
+    # is a fair part of the offset; the precharge switches, off while it
+    # decides, minimal (see README.md, "Matching").
+    matching={
+        ("M1", "M2"): "precise",
+        ("M5", "M6"): "moderate",
+        ("M7", "M8"): "moderate",
+        ("M9", "M10"): "moderate",
+        ("M3", "M4"): "minimal",
+    },
     ports=[
         inp("inp"),
         inp("inn"),

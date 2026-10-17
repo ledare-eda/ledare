@@ -9,7 +9,10 @@ diode-connected M6, `tail_ratio` times. `out` rises when `inp` rises above
 
 * `ota.py`: the schematic. The load's diode is on one side, so the OTA
   isn't symmetric, but the input pair and the load are matched pairs,
-  which the layout mirrors to match them.
+  which the layout mirrors to match them. They are matched groups too,
+  at levels that each block's parameters set (see
+  [Matching](#matching)); `ota_test.py` checks that each of the two
+  fields sets its own group's level.
 * `ota_bench.py`: the OTA as a unity-gain follower, closed at DC through a
   large inductor and open for AC through a large capacitor: its offset and
   supply current (operating point) and its open-loop gain, unity-gain
@@ -130,7 +133,9 @@ its own layout generator; no file is in two blocks' `srcs` (see "A block
 sized for another target is another block" in
 [decisions.md](../../ledare/docs/decisions.md)). The schematic's matched
 pairs come with it, so both variants' pictures mirror the input pair and
-the load, whatever their targets need. Their targets are named after the
+the load, whatever their targets need; its matched groups come with it
+too, but the pair's and the load's levels are in each block's parameters
+(see [Matching](#matching)). Their targets are named after the
 blocks, in this package: `//ic/blocks/ota:ota_fast_sweep`,
 `//ic/blocks/ota:ota_low_offset_sky130A_render`, and so on.
 
@@ -143,6 +148,7 @@ blocks, in this package: `//ic/blocks/ota:ota_fast_sweep`,
 | Pair, sky130A / gf180mcuD | 12 × 2 µm | 12 × 0.3 / 12 × 0.4 µm | 96 × 5 / 48 × 2 µm |
 | Load, sky130A / gf180mcuD | 8 × 2 µm | 3 × 0.3 / 3 × 0.4 µm | 100 × 5 / 6 × 6 µm |
 | Picture | `M3 \| M4` over `M1 \| M2` | the same | the pair and the load as cross-coupled quads |
+| Pair's and load's matching level | moderate | minimal | precise |
 
 ## ota_fast
 
@@ -574,9 +580,122 @@ much, which the low-offset OTA's 10 pF hides and a faster OTA with a quad
 couldn't (finding 3), and couples the inputs to each other 80 and 300
 times as much (finding 11). The engine's own choice, where it had one
 (the load's turning, finding 9), was the better one, though by the order
-in which it tries them. What none of the checks see is whether a picture
-matches the way the target needs (finding 10): the spec, the Monte Carlo
-samples and the symmetry test pass the plain pair as well as the quad.
+in which it tries them. Whether a picture matches the way the target
+needs (finding 10), the spec, the Monte Carlo samples and the symmetry
+test don't see: they pass the plain pair as well as the quad. The
+matching test sees it, since the matched groups have levels: it fails
+the plain pair for the low-offset OTA (see Matching).
+
+## Matching
+
+The three blocks share the schematic's matched groups (`matching=` in
+`ota.py`; see "Symmetry and matching" in
+[concepts.md](../../ledare/docs/concepts.md)): the input pair M1 and M2,
+the load M3 and M4, and the tail mirror, M6 and the `tail_ratio` units of
+it that M5 is. The tail mirror is minimal in all three: it sets only the
+tail current, and moves both sides' currents alike. The pair's and the
+load's levels are each block's own, in its parameters (`input_matching`
+and `load_matching`), as their targets differ:
+
+* `ota`: moderate, as an amplifier's whose offset from mismatch is one of
+  its targets: the spec limits it to 10 mV at 3 sigma, beside the gain
+  and the bandwidth, and the pair's and the load's mismatch make it.
+* `ota_fast`: moderate, as the base OTA's. The bandwidth is the target,
+  but the spec limits the offset from mismatch too, three times as
+  loosely as the base OTA's (a sampled system calibrates static errors),
+  and the pair's and the load's mismatch make it: 23.8 mV of the 30 mV
+  on sky130A, 16.3 mV on gf180mcuD (see its Results).
+* `ota_low_offset`: precise. A low offset from mismatch is the target.
+  On sky130A the load is about a third of its variance (see its Sizes);
+  on gf180mcuD it is long so that its part is small, about 6 % if that
+  part scales with its area (its parameter file: 8 × 8 µm rather than
+  6 × 6 µm took the offset from 2.26 to 2.23 mV), but a gradient across
+  it moves it more the larger it is. The layout draws both as
+  cross-coupled quads.
+
+What each layout meets (`:<block>_<pdk>_matching`), alike on both PDKs
+but for the numbers (gf180mcuD / sky130A); the rules each group falls
+short of are those that `known_mismatches` in `BUILD.bazel` lists:
+
+| Block | Group | Level | Meets | Falls short of |
+|---|---|---|---|---|
+| `ota` | M1, M2 | moderate | minimal | interdigitation (centroids 15.1 / 13.7 µm apart, 0.55 of the group's extent), dummies |
+| `ota` | M3, M4 | moderate | minimal | interdigitation (10.1 / 9.12 µm, 0.57), dummies |
+| `ota_fast` | M1, M2 | moderate | minimal | interdigitation (3.68 / 2.32 µm, 0.57), dummies |
+| `ota_fast` | M3, M4 | moderate | minimal | interdigitation (1.84 / 1.16 µm, 0.67), dummies |
+| `ota_low_offset` | M1, M2 | precise | minimal | dummies, no unrelated metal (8.31 / 2.12 % of M1's gate area) |
+| `ota_low_offset` | M3, M4 | precise | minimal | dummies, no unrelated metal (9.33 / 2.31 %) |
+| all three | M6, M5 | minimal | minimal | |
+
+The base OTA's pair and load are plain mirrored pairs (`M1 | M2`,
+`M3 | M4`), each transistor on its own side of the axis, so a gradient
+across the axis is an offset. Interdigitated in one mirrored row of two
+places a side (`M1 M2 | M1 M2`), the pair's six fingers would be three a
+place, whose mirrored halves face opposite ways: a third of M1's sources
+on the left and two thirds of M2's, so it would meet interdigitation,
+its centroids 7.6 / 6.8 µm apart, and fall short of the current
+direction instead (matching_proposal.md, "Pictures compared"). In three
+places a side, `M1 M2 M1 | M2 M1 M2`, they are two a place, which meets
+both: drawn by the rows in scratch code and measured by the matching
+rules, its centroids are 5.04 / 4.56 µm apart, 0.18 of the group's
+extent, with half of each member's sources on the left, in a cell
+3.5 / 2.7 µm taller. The load's four fingers in `M3 M4 | M3 M4` are two
+a place, which meets both too (0.29 of its extent). Neither picture has
+been through DRC, LVS and the spec. No row's ends have dummies: the rows
+don't draw them yet (step 6 of
+[matching_proposal.md](../../ledare/docs/matching_proposal.md)).
+
+The fast OTA's picture is the base OTA's, and falls short of moderate in
+the same ways, but its plain pairs are what its target asks for: they
+keep `x`'s drains left of the axis and `out`'s right of it, and their
+wiring is what layout costs its bandwidth (see its Layout). Its pair's
+four fingers in `M1 M2 | M1 M2` would be two a place, which meets
+interdigitation (0.29 of the extent) and the current direction, in a
+cell 2.9 / 2.2 µm taller, but puts both nets' drains on both sides of the
+axis; its load's two fingers in `M3 M4 | M3 M4` would be one a place,
+which falls short of the current direction instead. Neither has been
+through DRC, LVS and the spec, so what it would cost the bandwidth isn't
+known.
+
+The low-offset OTA's quads meet every rule of their level but dummies
+and no unrelated metal: common centroid (0 nm apart), dispersion,
+compactness and the same well edges pass. The rows' end fingers have no
+dummies, and on gf180mcuD, where the
+load has one finger a place, each half of the load's rows is a run of
+diffusion of its own, which also ends at the axis, where `x`'s drains
+face `out`'s: there every one of the load's fingers is at a diffusion's
+end, and dummies at the rows' ends would leave half of them so. And
+other nets' columns run over the gates: on gf180mcuD, `ibias`'s, `vdd`'s
+and the other side's drain's (`out`'s over M1, `x`'s over M2) over 8.31 %
+of each half of the pair's gate area, and `ibias`'s, the inputs' and
+`vss`'s over 9.33 % of each half of the load's; on sky130A, whose quads
+are 85 µm wide, 2.12 and 2.31 %. Every port's pin is a column over the
+whole cell, and the rows can't keep columns off gates yet (step 7).
+Drawn as the base OTA's plain pair at its sizes, the pair would fall
+short of interdigitation and common centroid too, its centroids 20.2 /
+84.5 µm apart (finding 10).
+
+After layout, the symmetry test (`:<block>_<pdk>_symmetry`) compares
+each group's members by the parasitic rules of its level, at the
+operating point that each spec names (`operating_point`: the follower
+that `test_operating_point` measures): the same drops from moderate up,
+and at precise the same coupling of each member's drain to the nets that
+the members share. The pairs' and the loads' drops are far within their
+limits, a tenth of two units' random offset scaled to their fingers: at
+most 1.55 µV apart in the base OTA (the load's sources on `vdd` on
+sky130A, limit 215 µV), 19.9 µV in the fast one (the same, limit 1.1 mV)
+and 0.14 µV in the low-offset one (limits 37.8 to 117 µV). The
+low-offset OTA's pair falls short of the same coupling, which
+`known_mismatches` lists. Its drains are `x` and `out`, which have no
+mirror image, so the symmetry test's pairs don't compare them, and the
+rows put `out`'s track beside the tail's across the quad, `x`'s further
+from it: on gf180mcuD in the channel between the tail mirror and
+the pair, where M2's drain couples 0.211 fF per finger to the tail and
+M1's 0.133, and on sky130A in both channels that the tail runs in, below
+the pair and between its rows, 0.594 and 0.123 fF (limits 0.012 and
+0.016 fF). The load's drains are `x` and `out` too, but M3's is its
+gates' net, which leaves M4 alone to compare, so the coupling compares
+nothing there.
 
 ## Layout findings
 
@@ -756,7 +875,8 @@ is unchanged.
    which nets are critical, would have broken the tie the same way for a
    reason, and among ways that join nets in as few places, fewer tracks
    and a lower cell are what any block would rather have.
-10. **No check sees whether a picture matches as the target needs.** The
+10. **Until matched groups had levels, no check saw whether a picture
+    matches as the target needs.** The
     low-offset spec, its Monte Carlo samples and the symmetry test pass
     the plain `M1 | M2` with these sizes (53.38 × 17.25 µm on gf180mcuD,
     921 µm² against the quads' 1033 µm², with 44 % less wiring on the
@@ -768,7 +888,12 @@ is unchanged.
     image. What the quads buy, immunity to gradients across the die, is
     in no model the tests run. Decision: none of the engine's; the
     engine and the checks aren't told how well the pairs must match, or
-    against what. Intent.
+    against what. Intent. Since the schematic's matched groups have
+    levels, the checks are told: the low-offset OTA's pair and load are
+    precise (see Matching), and drawn as the plain pair its matching test
+    fails on interdigitation and common centroid, the centroids 20.2 µm
+    (gf180mcuD) and 84.5 µm (sky130A) apart, where the quads' are 0 nm
+    apart. The engine still isn't told.
 11. **The quad's inputs couple to each other.** `inn` and `inp` couple
     1.37 fF (gf180mcuD) and 9.49 fF (sky130A) in the low-offset OTA,
     against 0.02 and 0.03 fF in the base OTA, and in the plain pair at

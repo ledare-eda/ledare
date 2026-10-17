@@ -11,6 +11,7 @@ import numpy as np
 from ic.blocks.mirror_bank.mirror_bank import OUTPUTS
 from ic.blocks.mirror_bank.mirror_bank_bench import MirrorBankBench
 from ic.blocks.mirror_bank.mirror_bank_pb2 import MirrorBankParams
+from ic.ledare.schematic.schematic import Block
 from ic.ledare.spec.conditions import Condition, corners, pvt, temperatures
 from ic.ledare.spec.spec import Spec, evaluate, expect, spec
 
@@ -69,6 +70,12 @@ class MirrorBankSpec(Spec[MirrorBankParams]):
         return MirrorBankBench(
             self.dut, condition, self.params.reference_current.amperes
         )
+
+    def operating_point(self, condition: Condition) -> Block:
+        """The reference current in and the outputs at half the supply, as
+        test_ratios and test_matching simulate the bank: where the
+        symmetry test compares the drops in the bank's wiring."""
+        return self._bench(condition).testbench(_NOMINAL_OUTPUT * condition.vdd)
 
     @spec(pvt)
     def test_ratios(self, condition: Condition) -> None:

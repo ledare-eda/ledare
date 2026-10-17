@@ -30,6 +30,17 @@ from ic.ledare.schematic.schematic import (
     # The two sides of the comparator are mirror images; the tail and the
     # clock are on the axis.
     symmetric=[("M1", "M2"), ("M3", "M4"), ("M5", "M6"), ("M7", "M8"), ("M9", "M10")],
+    # The input pair precise, as a comparator's is; the latch moderate, as
+    # its mismatch is a fair part of the offset at a high common mode; the
+    # reset switches, off while it decides, minimal (see README.md,
+    # "Matching").
+    matching={
+        ("M1", "M2"): "precise",
+        ("M3", "M4"): "moderate",
+        ("M5", "M6"): "moderate",
+        ("M7", "M8"): "minimal",
+        ("M9", "M10"): "minimal",
+    },
     # In a SAR ADC, the capacitor DAC below the comparator joins its inputs
     # at its bottom edge, and the SAR logic above it its outputs and its
     # clock at its top; the supplies anywhere.

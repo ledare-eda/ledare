@@ -18,6 +18,23 @@ py_proto_library(
     deps = [":mirror_bank_proto"],
 )
 
+_COLUMNS = "the rows can't keep columns off gates yet (matching_proposal.md, step 7)"
+
+_UNIT_OUTPUTS = {"no unrelated metal": "the other outputs' columns run over the unit outputs' gates; " + _COLUMNS}
+
+# The bank, in rows of three units: a row's centre unit straddles the axis
+# and is its own image, so the unit outputs, each other's images, can only
+# be end units (README.md, finding 7).
+_DISPERSION = "with three units a row, a row's centre unit straddles the axis and is its own image, so M1 and M2, each other's images, can only be end units, and the members that have the centre units have smaller second moments along x, wherever the reference is; another arrangement of the units in the rows, not of the reference, would be needed"
+
+_DIFFUSION = "the reference is centre units only and outa, outb and outc end units only, which have less diffusion beyond their outer gates; with three units a row, M1 and M2 can only be end units"
+
+_REFERENCE_METAL = "outd's columns run over the reference's gates; " + _COLUMNS
+
+# The outputs' drains, of 4, 4, 8 and 16 fingers, with wiring of about one
+# length each.
+_COUPLING = "each output's drain wiring is about as long whatever its number of fingers, so per finger the outputs couple unalike to vss and ibias, which a ratioed group's members can't be wired alike for short of lengthening the smaller outputs' wiring (README.md, Matching)"
+
 ledare_block(
     name = "mirror_bank",
     # On each PDK the spec simulates 15 sweeps of the outputs (one for the
@@ -32,6 +49,28 @@ ledare_block(
         "mirror_bank_spec.py",
     ],
     generator = "mirror_bank:mirror_bank",
+    # See README.md, "Matching".
+    known_mismatches = {
+        "gf180mcuD": {
+            "M0/M1/M2/M3/M4": {
+                "dispersion": _DISPERSION,
+                "no unrelated metal": _REFERENCE_METAL,
+                "same coupling": _COUPLING,
+                "same diffusion lengths": _DIFFUSION,
+            },
+            "M1/M2": _UNIT_OUTPUTS,
+        },
+        "sky130A": {
+            "M0/M1/M2/M3/M4": {
+                "dispersion": _DISPERSION,
+                "no unrelated metal": _REFERENCE_METAL,
+                "same coupling": _COUPLING,
+                "same diffusion lengths": _DIFFUSION,
+                "same metal": "the columns over the array cover 3.56 to 4.75 % of the members' gate areas; " + _COLUMNS,
+            },
+            "M1/M2": _UNIT_OUTPUTS,
+        },
+    },
     layout = "mirror_bank_layout:mirror_bank_layout",
     params = {
         "gf180mcuD": "params/gf180mcuD.textproto",

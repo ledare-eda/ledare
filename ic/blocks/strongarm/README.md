@@ -5,7 +5,8 @@ a cross-coupled latch, and PMOS switches that reset the outputs and internal
 nodes while the clock is low. `outp` ends high when `inp` is above `inn`.
 
 * `strongarm.py`: the schematic. The latch's cross-coupled gates are drawn
-  with net labels rather than crossing wires.
+  with net labels rather than crossing wires. Its matched groups say how
+  well each pair must match (see [Matching](#matching)).
 * `strongarm_bench.py`: runs sequences of clock cycles with given input
   differences in one transient simulation, and finds the input-referred
   offset by stepping the input difference.
@@ -373,7 +374,8 @@ edges (see "Pins" for what that changed).
   eight and six fingers per side, has as many of each); nor that the
   outermost fingers of the pair face the cell's edge and the innermost each
   other, alike on both sides.
-* **Matching.** No dummies, and no common centroid (see above). Without
+* **Matching.** No dummies, and no common centroid (see above; the
+  matching test measures both, see [Matching](#matching)). Without
   mismatch, stepping the input up by 0.1 mV a cycle at tt and 27 °C, the
   offset is within 0.05 mV of zero before layout on both PDKs, and after
   layout 0.05 and 0.25 mV on sky130A, and 0.25 and 0.85 mV on gf180mcuD,
@@ -473,6 +475,78 @@ tt, 27 °C and half the supply (see "Spec" for other common modes). With
 every pin over the cell's height, as the critique and the findings below
 measure it, the worst decisions took 715 and 398 ps after layout (see
 "Pins").
+
+## Matching
+
+The schematic's matched groups (`matching=` in `strongarm.py`; see
+"Symmetry and matching" in [concepts.md](../../ledare/docs/concepts.md)):
+
+* the input pair M1 and M2, precise, as a comparator's input pair is: its
+  mismatch is most of the offset at half the supply (four times the
+  pair's area halved the 3-sigma offset on sky130A, from 20.2 to 10.6 mV;
+  see Sizes);
+* the NMOS latch M3 and M4 and the PMOS latch M5 and M6, moderate, as a
+  latch is: its mismatch is a fair part of the offset at a high common
+  mode, where the decision waits on its regeneration (on gf180mcuD, a
+  2 µm NMOS latch rather than 1 µm took the offset at 0.8 of the supply
+  from 45.2 to 26.3 mV; see Sizes);
+* the reset switches M7 and M8, and M9 and M10, minimal: they are off
+  while the comparator decides, and only bring the nodes back to the
+  supply in between.
+
+What the layout meets (`:strongarm_<pdk>_matching`, gf180mcuD /
+sky130A; the rules each group falls short of are those that
+`known_mismatches` in `BUILD.bazel` lists):
+
+| Group | Level | Meets | Falls short of |
+|---|---|---|---|
+| M1, M2 | precise | minimal | interdigitation and common centroid (centroids 6.12 / 4.64 µm apart, 0.55 / 0.53 of the group's extent), dummies, no unrelated metal (2.67 / 12.5 % of each one's gate area) |
+| M3, M4 | moderate | minimal | current direction, interdigitation, dummies |
+| M5, M6 | moderate | minimal | current direction, interdigitation; dummies on gf180mcuD |
+| M7, M8; M9, M10 | minimal | minimal | |
+
+The pair is the plain mirrored pair of the drawn picture: the quad
+wanted decides in 880 ps on sky130A, too slow at 5 of the 20 conditions
+(see Layout), and on gf180mcuD the pair's six fingers each can't be
+split between a quad's four places. Its outermost fingers end the row's
+diffusion, as the rows draw no dummies yet (step 6 of
+[matching_proposal.md](../../ledare/docs/matching_proposal.md)). Other
+nets' columns run over its gates: on sky130A the clock's and `vdd`'s,
+over 12.5 % of each one's gate area (the clock's, an aggressor beside
+the inputs, over 1.04 %), and on gf180mcuD `vdd`'s, over 2.67 %. The
+outputs' pins reach only from the NMOS latch's drains to the top edge
+(see "Pins"), so their columns no longer cross the pair, as they did
+when every pin spanned the cell, over 16.7 % and 1.67 %; on gf180mcuD
+`vdd`'s columns took the room beside them, nearer the axis. The clock's
+and `vdd`'s pins span the cell, and the rows can't keep columns off
+gates yet (step 7).
+
+The latch has a single finger each side of the axis, which mirroring
+turns to face the other way from its twin (finding 8): their sources are
+on opposite sides, and a finger each can't be interdigitated. The NMOS
+latch's runs of diffusion end at the row's ends and at the axis, where
+M3's nets and M4's differ; on gf180mcuD the PMOS latch's 2 µm fingers
+share no diffusion with the reset switches' 1 µm ones beside them
+(finding 4), and on sky130A they share it with the switches and across
+the axis, with a gate beside them on both sides.
+
+The test tells the pictures above apart as the spec can't
+(matching_proposal.md, "Pictures compared"): the pair interdigitated in
+one row, `M1 M2 | M1 M2`, meets interdigitation, its centroids 3.1 /
+2.3 µm apart, but on gf180mcuD, with three fingers a place, falls short
+of the current direction instead; `M0 M1 M3 | M4 M2 M0` has them 9.7 /
+7.1 µm apart, with the latch in the pair's array, which compactness
+counts; and the quad on sky130A has them 0 µm apart, falling short of
+dummies and no unrelated metal only.
+
+After layout, the symmetry test (`:strongarm_<pdk>_symmetry`) would
+compare the members of the pair and the latches by the same drops, at
+the operating point that the spec names; but a clocked comparator has
+none, its latch regenerating from a reset, so the drops go unchecked,
+which `known_mismatches` lists. The symmetry test's pairs still compare
+the members' resistances as mirror images, as they did before groups had
+levels, and find every parasitic alike; the pair's same coupling is
+theirs too.
 
 ## Layout findings
 

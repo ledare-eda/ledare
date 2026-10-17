@@ -11,7 +11,7 @@ ends of its rows.
 
 * `mirror_bank.py`: the schematic, with (M1, M2) as symmetric pairs:
   swapping the two unit outputs, with their ports, maps the circuit to
-  itself.
+  itself; and its matched groups (see [Matching](#matching)).
 * `mirror_bank_bench.py`: an ideal current source into `ibias`, and every
   output held at one voltage through a 0 V source of its own that measures
   its current: the operating point, and a DC sweep of the outputs from 0
@@ -301,6 +301,81 @@ currents are small, 45 µA in all through `vss`, on tracks and columns as
 narrow as the rules and vias allow: the rows don't widen a net for its
 current.
 
+## Matching
+
+The schematic's matched groups (`matching=` in `mirror_bank.py`; see
+"Symmetry and matching" in [concepts.md](../../ledare/docs/concepts.md)):
+
+* the bank, M0 to M4, 2 : 2 : 2 : 4 : 8 units, precise, as a DAC's
+  current sources are: the picture was drawn for the bank as a
+  current-steering DAC's unit sources too (see "The picture wanted"),
+  though the spec, which holds each ratio's spread to 3 % at 3 sigma for
+  the bias use, would ask for less;
+* the unit outputs M1 and M2, `outa` and `outb`, precise too, between
+  themselves: a DAC's LSB and its dummy LSB, which a group of their own
+  keeps checked by the rules that the bank falls short of.
+
+What the layout meets (`:mirror_bank_<pdk>_matching`, gf180mcuD /
+sky130A; the rules each group falls short of are those that
+`known_mismatches` in `BUILD.bazel` lists):
+
+| Group | Level | Meets | Falls short of |
+|---|---|---|---|
+| M0 to M4 | precise | minimal | same diffusion lengths (29.7 / 29.8 % apart), dispersion (105 / 110 % of the group's mean squared distance from its centroid), no unrelated metal (3.5 / 4.12 % of M0's gate area); same metal on sky130A (3.56 to 4.75 % of the members' gate areas) |
+| M1, M2 | precise | moderate | no unrelated metal (2.62 / 3.25 % of each one's gate area) |
+
+The array meets common centroid (every member's centroid within 10 nm of
+the others'), interdigitation, the current direction, compactness and
+the same well edges, and the schematic's dummies MD, which compactness
+lets into the array, put a gate beside every unit's fingers on both
+sides. What it falls short of is what finding 7 describes, which the
+matching test now measures. The reference is the centre units of the two
+middle rows and `outa`, `outb` and `outc` end units only, which have
+9.0 µm of diffusion beyond their outer gates against the centre units'
+26.0 µm on gf180mcuD, so their stress terms are 29.7 % apart; on
+sky130A, 8.54 against 25.11 µm, 29.8 % apart, which SKY130's models,
+given those SA and SB, turn into a move of `outa`'s, `outb`'s and
+`outc`'s ratios by −1880 ppm at tt against the reference, about six
+times the +304 ppm that the wiring moves them post-layout
+([matching_proposal.md](../../ledare/docs/matching_proposal.md), "STI
+stress (LOD) on SKY130"). GF180MCU's models leave the effect out. And
+the reference's fingers are all near the array's middle and the
+outputs' around them, so the reference's second moments along x are
+18.1 µm² on gf180mcuD, against 163 to 309 µm² of the outputs': a
+gradient's quadratic term moves the reference against the outputs. That
+isn't the reference's place but the rows': with three units a row, a
+row's centre unit straddles the axis and is its own image, so M1 and M2,
+each other's images, can only be end units (309 µm²), and whichever
+members have the six centre units have smaller moments, wherever the
+reference is; another arrangement of the units in the rows, not of the
+reference, would be needed (finding 7). `outd`'s columns run over the
+reference's gates, and
+on sky130A the columns over the array cover the members' gates
+unequally; the rows can't keep columns off gates yet (step 7 of
+matching_proposal.md). The unit outputs meet moderate, and every precise
+rule between themselves but one: `outb`'s and `outc`'s columns run over
+M1's gates, and `outa`'s and `outc`'s over M2's.
+
+After layout, the symmetry test (`:mirror_bank_<pdk>_symmetry`)
+compares the members by precise's parasitic rules, at the operating
+point that the spec names (`operating_point` in `mirror_bank_spec.py`:
+the reference current in and the outputs at half the supply, as
+`test_ratios` and `test_matching` simulate the bank). The same drops are
+within their limits, a tenth of two units' random offset scaled to the
+members' fingers: the reference's sources' mean potential on `vss` and
+`outd`'s are 10.3 µV apart on gf180mcuD (limit 68.1 µV), and the
+reference's and `outc`'s 21.4 µV on sky130A (76.3 µV); the unit outputs'
+are alike. The bank falls short of the same coupling, which
+`known_mismatches` lists: each output's drain wiring is about as long
+whatever its number of fingers, so per finger `outa`'s and `outb`'s 4
+couple 0.76 fF to `vss`, `outc`'s 8 0.52 fF and `outd`'s 16 0.28 fF on
+gf180mcuD (1.00, 0.65 and 0.37 fF on sky130A), and to `ibias` 0.28, 0.28,
+0.32 and 0.39 fF (0.60 to 0.62 fF), where the limit is 0.01 fF and 1 %.
+A ratioed group's drains can't be wired alike per finger short of
+lengthening the smaller outputs' wiring. The reference, whose drain is
+on `ibias`, is left out, as a diode is, and the unit outputs' coupling
+is left to the symmetry test's pairs, which find them alike.
+
 ## Layout findings
 
 Measured on gf180mcuD unless an entry says otherwise. A "scratch copy" is
@@ -543,11 +618,12 @@ something the engine isn't told (intent), or can't be said in a picture
    common-centroid row the same way, and the middle keeps a net's two
    sides alike but crowds the tracks at the axis.
 
-7. **Nothing checks the matching.** The engine has no notion of a common
-   centroid. The drains' centroids are at the middle here because the
-   picture is point-symmetric and the channels above and below the middle
-   happen to have the same tracks, so that the rows' heights are symmetric
-   too; a picture whose channels differ would move them, and no test
+7. **Until matched groups had levels, nothing checked the matching.** The
+   engine has no notion of a common centroid. The drains' centroids are
+   at the middle here because the picture is point-symmetric and the
+   channels above and below the middle happen to have the same tracks, so
+   that the rows' heights are symmetric too; a picture whose channels
+   differ would move them, and until the matching test (below) no test
    would say. The tracks' order isn't symmetric: from the bottom, the
    upper channel has `vss`, `outc` and `outd`, the lower one `vss`, `outd`
    and `outc`, so `vss`'s track is beside the sources of rows 2 and 6
@@ -559,10 +635,14 @@ something the engine isn't told (intent), or can't be said in a picture
    of diffusion beyond its gate, to the row's end past the dummy, its
    inner finger 17.5 µm, and a centre unit's fingers 26.0 µm (8.5, 16.8
    and 25.1 µm on sky130A). The reference M0 is centre units only, `outa`,
-   `outb` and `outc` are end units only, and `outd` is half of each; the
-   picture leaves little choice, as M1 and M2, each other's images, can't
-   be on the axis, and M0, its own image with two units, is either the
-   centre units of the two middle rows or the end units of one row, which
+   `outb` and `outc` are end units only, and `outd` is half of each. With
+   three units a row, no arrangement of the units makes the members'
+   places alike: a row's centre unit straddles the axis and is its own
+   image, so M1 and M2, each other's images, can only be end units, and
+   the centre units go to the others. Where the reference is doesn't
+   change that: M0, its own image with two units, could be the centre
+   units of rows 1 and 6, or 2 and 5, as well as of the two middle rows,
+   its centroid at the middle in each, or the end units of one row, which
    would move its centroid off the middle. The stress that the diffusion's
    edge puts on a channel then moves `outa`'s, `outb`'s and `outc`'s
    ratios by the whole difference between the two kinds of place, and
@@ -574,11 +654,15 @@ something the engine isn't told (intent), or can't be said in a picture
    compares their units with each other (the 48 µV of finding 1), or the
    reference's surroundings with an output's. Simulation has no
    gradients, so the spec can't show what the common centroid gains
-   either. Cost: none that can be measured here, as nothing measures it.
+   either. Cost: none that a simulation here can measure.
    Decision: the rows know which devices are mirror images (the picture's
    axis, the schematic's symmetric pairs) and nothing else about which
    must match. Classification: intent (which devices must match, and how
    well) and picture-vocabulary (a picture can say pairs, not groups).
+   Since the schematic's matched groups have levels, the matching test
+   checks the array: the centroids, the diffusion lengths (29.7 % apart
+   on gf180mcuD) and the members' second moments (see
+   [Matching](#matching)). The rows are still told nothing.
 
 8. **Pins are where the routing puts them.** Every port's pin is an
    `m3` column over the whole height, at the x the routing chose (on

@@ -22,6 +22,8 @@ from ic.ledare.schematic.schematic import ground, inout, schematic
          |              |
        [vss]          [vss]
 """,
+    # Moderate, as a mirror that sets a ratio is (see README.md, "Matching").
+    matching={("M1", "M2"): "moderate"},
 )
 def current_mirror(p: CurrentMirrorParams, pdk: Pdk) -> dict[str, Part]:
     core = pdk.device_class("core")

@@ -9,6 +9,7 @@ import numpy as np
 
 from ic.blocks.folded_cascode.folded_cascode_bench import FoldedCascodeBench
 from ic.blocks.folded_cascode.folded_cascode_pb2 import FoldedCascodeParams
+from ic.ledare.schematic.schematic import Block
 from ic.ledare.spec.conditions import Condition, pvt
 from ic.ledare.spec.spec import Spec, evaluate, expect, spec
 
@@ -91,6 +92,12 @@ class FoldedCascodeSpec(Spec[FoldedCascodeParams]):
             _INPUT_LEVEL[self.pdk.name] * condition.vdd,
             _LOAD_FARADS[self.pdk.name],
         )
+
+    def operating_point(self, condition: Condition) -> Block:
+        """The output where it idles, as test_operating_point and
+        test_offset simulate the stage: where the symmetry test compares
+        the drops in the wiring of its matched groups."""
+        return self._bench(condition).follower_testbench(_OUTPUT_IDLE * condition.vdd)
 
     def _full_scale(self, condition: Condition) -> float:
         """The output's full scale at `condition`, in volts."""

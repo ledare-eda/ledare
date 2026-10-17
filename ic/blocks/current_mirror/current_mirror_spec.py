@@ -6,11 +6,22 @@ import numpy as np
 
 from ic.blocks.current_mirror.current_mirror_bench import CurrentMirrorBench
 from ic.blocks.current_mirror.current_mirror_pb2 import CurrentMirrorParams
+from ic.ledare.schematic.schematic import Block
 from ic.ledare.spec.conditions import Condition, corners, sweep, temperatures
 from ic.ledare.spec.spec import Spec, evaluate, expect, spec
 
+# The input current at which test_mismatch simulates the mirror, in amperes.
+_TYPICAL_INPUT = 10e-6
+
 
 class CurrentMirrorSpec(Spec[CurrentMirrorParams]):
+    def operating_point(self, condition: Condition) -> Block:
+        """10 uA in and the output at half the supply, as test_mismatch
+        simulates the mirror: where the symmetry test compares the drops
+        in M1's and M2's wiring."""
+        bench = CurrentMirrorBench(self.dut, condition)
+        return bench.testbench(_TYPICAL_INPUT, condition.vdd / 2)
+
     @spec(corners() * temperatures(-40, 27, 125) * sweep("iin", 5e-6, 20e-6))
     def test_ratio(self, condition: Condition) -> None:
         input_current = condition["iin"]
@@ -24,7 +35,7 @@ class CurrentMirrorSpec(Spec[CurrentMirrorParams]):
     def test_mismatch(self, condition: Condition) -> None:
         """The spread of the current ratio from device mismatch, over Monte
         Carlo samples at the nominal condition."""
-        input_current = 10e-6
+        input_current = _TYPICAL_INPUT
         target = self.params.ratio
 
         def ratio(sample: Condition) -> float:

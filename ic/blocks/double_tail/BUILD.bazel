@@ -15,6 +15,32 @@ py_proto_library(
     deps = [":double_tail_proto"],
 )
 
+_DUMMIES = "the rows draw no dummies yet (matching_proposal.md, step 6)"
+
+# The input pair, drawn side by side, its tail between its halves.
+_SIDE_BY_SIDE = "a plain mirrored pair: the quad's nets, crossed above the latch, made the cell 1.9 times as large and decisions 16 % slower after layout on gf180mcuD, against an offset of 7 uV from a gradient of 1 mV/mm (README.md, The picture used)"
+
+_PAIR = {
+    "common centroid": _SIDE_BY_SIDE,
+    "compactness": "the tail M0 is between the pair's halves, so that the inputs' columns are outside fn's and fp's (README.md, The picture used)",
+    "dummies": "each half's run of diffusion ends at the row's end and beside the tail M0, whose narrower fingers share none of it; " + _DUMMIES,
+    "interdigitation": _SIDE_BY_SIDE,
+}
+
+# The switches and the latch, each side's on its own side of the axis.
+_MIRRORED = "a single finger each side of the axis, mirrored, so that the two face opposite ways"
+
+_APART = "a single finger each side of the axis can't be interdigitated"
+
+_TWO_FINGERS = "two fingers each: interdigitated in their mirrored row, they would have one a place, which falls short of current direction instead"
+
+# On sky130A the switches' fingers are 3 um wide and the NMOS latch's 1 um.
+_WIDTHS = "on sky130A the switches' 3 um fingers share no diffusion with the NMOS latch's 1 um ones beside them, as the rows share it only between fingers of one width"
+
+# The drops of every group from moderate up, which the symmetry test
+# leaves unchecked without an operating point.
+_CLOCKED = {"same drops": "unchecked: a clocked comparator has no DC operating point for its spec to name (the symmetry test's pairs still compare the members' resistances as mirror images)"}
+
 ledare_block(
     name = "double_tail",
     size = "large",
@@ -25,6 +51,33 @@ ledare_block(
         "double_tail_spec.py",
     ],
     generator = "double_tail:double_tail",
+    # See README.md, "Matching".
+    known_mismatches = {
+        "gf180mcuD": {
+            "M1/M2": _PAIR | _CLOCKED | {"no unrelated metal": "clkb's and vdd's columns run over the pair's gates; the rows can't keep columns off gates yet (matching_proposal.md, step 7)"},
+            "M5/M6": _CLOCKED | {"interdigitation": _TWO_FINGERS},
+            "M7/M8": _CLOCKED | {
+                "current direction": _MIRRORED,
+                "dummies": _DUMMIES,
+                "interdigitation": _APART,
+            },
+            "M9/M10": _CLOCKED | {"interdigitation": _TWO_FINGERS},
+        },
+        "sky130A": {
+            "M1/M2": _PAIR | _CLOCKED,
+            "M5/M6": _CLOCKED | {
+                "current direction": _MIRRORED,
+                "dummies": _WIDTHS,
+                "interdigitation": _APART,
+            },
+            "M7/M8": _CLOCKED | {
+                "current direction": _MIRRORED,
+                "dummies": _WIDTHS + "; " + _DUMMIES,
+                "interdigitation": _APART,
+            },
+            "M9/M10": _CLOCKED | {"interdigitation": _TWO_FINGERS},
+        },
+    },
     known_postlayout_failures = {
         # Post-layout, decisions are too slow for the 500 ps limit at 6 of
         # the 60 conditions: at 0.9 of the supply at 5 (ss, fs and sf), up

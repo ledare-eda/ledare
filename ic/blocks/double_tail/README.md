@@ -15,7 +15,7 @@ The switches are the latch stage's reset: no other device holds the
 outputs.
 
 * `double_tail.py`: the schematic, with the two sides of both stages as
-  symmetric pairs.
+  symmetric pairs, and its matched groups (see [Matching](#matching)).
 * `double_tail_bench.py`: sequences of clock cycles in one transient
   simulation, with each input on a capacitor DAC's top plate (a capacitor
   driven from its bottom plate, otherwise floating), so that the charge the
@@ -590,6 +590,70 @@ sky130A: less than before the latch commits, but more after layout than
 in the schematic, through the wiring between the inputs' and the
 outputs' columns (finding 3). It comes back as the comparator resets, as
 the residual shows.
+
+## Matching
+
+The schematic's matched groups (`matching=` in `double_tail.py`; see
+"Symmetry and matching" in [concepts.md](../../ledare/docs/concepts.md)):
+
+* the input pair M1 and M2, precise, as a comparator's input pair is:
+  its mismatch reaches the offset undivided;
+* the switches M5 and M6, the NMOS latch M7 and M8 and the PMOS latch M9
+  and M10, moderate: their mismatch reaches it divided by the input
+  stage's gain, and is still a fair part of it: the switches' sets much
+  of it (finding 12), and it grows with the latch (see Results);
+* the precharge switches M3 and M4, minimal: they are off while the
+  comparator decides, and only bring `fn` and `fp` back to the supply in
+  between.
+
+What the layout meets (`:double_tail_<pdk>_matching`, gf180mcuD /
+sky130A; the rules each group falls short of are those that
+`known_mismatches` in `BUILD.bazel` lists):
+
+| Group | Level | Meets | Falls short of |
+|---|---|---|---|
+| M1, M2 | precise | minimal | interdigitation and common centroid (centroids 6.96 / 3.92 µm apart, 0.69 / 0.75 of the group's extent), dummies, compactness; no unrelated metal on gf180mcuD (28 % of each one's gate area) |
+| M5, M6 | moderate | minimal | interdigitation; current direction and dummies on sky130A |
+| M7, M8 | moderate | minimal | current direction, interdigitation, dummies |
+| M9, M10 | moderate | minimal | interdigitation |
+| M3, M4 | minimal | minimal | |
+
+The pair is the plain mirrored pair of the picture used, for the reasons
+"The picture used" gives: the quad's nets, crossed above the latch, made
+the cell 1.9 times as large and decisions 16 % slower after layout on
+gf180mcuD, against an offset of 7 µV from a threshold gradient of
+1 mV/mm. Its tail M0 is between its halves, so that the inputs' columns
+are outside `fn`'s and `fp`'s, and compactness counts M0's fingers in the
+pair's array (its gaps, 3.4 / 2.48 µm, are within the 5 µm allowed).
+Each half's run of diffusion ends at the row's end and beside M0, whose
+narrower fingers share none of it (finding 7), so dummies at the row's
+ends, which the rows don't draw yet (step 6 of
+[matching_proposal.md](../../ledare/docs/matching_proposal.md)), would
+leave the inner ends. On gf180mcuD `clkb`'s and `vdd`'s columns run over
+the pair's gates, 28 % of each one's gate area (`clkb`'s pins are the
+inputs' neighbours there, finding 6), and the rows can't keep columns off
+gates yet (step 7); on sky130A only the inputs' own columns cross them.
+
+The switches and the latches are each side's on its own side of the
+axis. A single finger each side (the NMOS latch, and on sky130A the
+switches) faces the other way from its mirror image (finding 12), and
+can't be interdigitated; on sky130A the switches' 3 µm fingers share no
+diffusion with the NMOS latch's 1 µm ones beside them, by the rule of
+finding 7, so both end their runs there. (Finding 12 found the switches
+in two 1.5 µm fingers on sky130A to cost nothing that the spec measures;
+they would meet the current direction.) Two fingers each (the PMOS
+latch, and on gf180mcuD the switches), interdigitated in their mirrored
+row, would have one a place, whose mirrored halves face opposite ways,
+and fall short of the current direction instead.
+
+After layout, the symmetry test (`:double_tail_<pdk>_symmetry`) would
+compare the members of the input pair, the switches and the latches by
+the same drops, at the operating point that the spec names; but a
+clocked comparator has none, so the drops go unchecked, which
+`known_mismatches` lists. The symmetry test's pairs still compare the
+members' resistances as mirror images, as they did before groups had
+levels, and find every parasitic alike; the input pair's same coupling
+is theirs too.
 
 ## Layout findings
 

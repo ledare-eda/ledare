@@ -2,6 +2,7 @@ edition = "2023";
 
 package ic.blocks.ota;
 
+import "ic/ledare/circuit/circuit.proto";
 import "ic/ledare/parameters.proto";
 import "ic/ledare/units.proto";
 
@@ -17,4 +18,10 @@ message OtaParams {
   int32 tail_ratio = 4 [default = 1];
   // The bias current the OTA is sized for, which the spec feeds it.
   ledare.Current bias_current = 5 [features.field_presence = LEGACY_REQUIRED];
+  // How well the input pair M1 and M2 must match, a matched group's level
+  // (see "Symmetry and matching" in ic/ledare/docs/concepts.md), which each
+  // variant sets for its target.
+  ledare.MatchGroup.Level input_matching = 6 [features.field_presence = LEGACY_REQUIRED];
+  // How well the load M3 and M4 must match.
+  ledare.MatchGroup.Level load_matching = 7 [features.field_presence = LEGACY_REQUIRED];
 }

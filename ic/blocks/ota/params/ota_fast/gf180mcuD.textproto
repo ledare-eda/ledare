@@ -26,3 +26,9 @@ load { w { um: 3 } l { um: 0.4 } fingers: 2 }
 bias { w { um: 2 } l { um: 0.5 } fingers: 2 }
 tail_ratio: 9
 bias_current { amperes: 3e-6 }
+# Moderate, as the base OTA's: the bandwidth is the target, but the spec
+# limits the offset from mismatch too, and the pair's and the load's
+# mismatch make it, 16.3 mV of its 30 mV at 3 sigma (see README.md,
+# "Matching").
+input_matching: MODERATE
+load_matching: MODERATE

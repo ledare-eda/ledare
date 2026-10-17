@@ -88,7 +88,7 @@ class PreampBench:
         """The operating point, the differential frequency response and the
         offset, in one simulation."""
         op, ac, dc = self.condition.simulator.run(
-            self._bench(), [Op(), Ac(_AC_START_HZ, _AC_STOP_HZ, 20), self._sweep()]
+            self.testbench(), [Op(), Ac(_AC_START_HZ, _AC_STOP_HZ, 20), self._sweep()]
         )
         response = np.asarray(ac.v("outp")) - np.asarray(ac.v("outn"))
         return Measurements(
@@ -104,7 +104,7 @@ class PreampBench:
     def offset(self) -> float:
         """The input-referred offset, from the sweep alone: for Monte Carlo
         samples, which need nothing else."""
-        (dc,) = self.condition.simulator.run(self._bench(), [self._sweep()])
+        (dc,) = self.condition.simulator.run(self.testbench(), [self._sweep()])
         return self._offset(dc)
 
     def recovery(self, period_s: float, large: float, small: float) -> float:
@@ -126,7 +126,7 @@ class PreampBench:
             times += [k * period_s, k * period_s + edge]
             levels += [differences[k - 1], differences[k]]
         result = self.condition.simulator.tran(
-            self._bench(list(zip(times, levels))),
+            self.testbench(list(zip(times, levels))),
             period_s / 400,
             len(differences) * period_s,
             max_step_s=period_s / 400,
@@ -138,7 +138,7 @@ class PreampBench:
             for k in (2, len(differences) - 1)
         )
 
-    def _bench(self, differences: Sequence[tuple[float, float]] = ()) -> Block:
+    def testbench(self, differences: Sequence[tuple[float, float]] = ()) -> Block:
         """The testbench, with the inputs' difference stepping through
         `differences`, (time, inp - inn) points, if any."""
         cm = self.common_mode
