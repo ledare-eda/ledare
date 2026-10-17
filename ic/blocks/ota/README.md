@@ -20,9 +20,11 @@ diode-connected M6, `tail_ratio` times. `out` rises when `inp` rises above
 * `ota_spec.py`: with the bias current of the parameters (10 µA), a
   1 pF load and the inputs at half the supply, over corners and
   temperatures (-40, 27 and 125 °C): DC gain, unity-gain frequency, phase
-  margin, supply current, the offset without mismatch, and the output
-  range where the gain is at least half its peak; and the 3-sigma offset
-  from mismatch over 50 Monte Carlo samples at the nominal condition.
+  margin, supply current (within 20 % of the 30 µA that the bias current
+  sets, and at most 33 µA, what the OTA may cost), the offset without
+  mismatch, and the output range where the gain is at least half its
+  peak; and the 3-sigma offset from mismatch over 50 Monte Carlo samples
+  at the nominal condition.
 * `ota_fast_spec.py`, `params/ota_fast/`: the [`ota_fast`](#ota_fast)
   block's spec and parameters.
 * `ota_low_offset_spec.py`, `ota_low_offset_layout.py`,
@@ -97,6 +99,7 @@ Before and after layout, the worst case over each test's conditions:
 | Unity-gain frequency (1 pF) | 16.70 MHz | 16.46 MHz | 12.83 MHz | 12.71 MHz | 10 MHz |
 | Phase margin | 76.9° | 76.2° | 80.3° | 79.7° | 60° |
 | Supply current (target 30 µA) | 27.05 µA | 27.02 µA | 29.59 µA | 29.59 µA | ±20 % |
+| Supply current, highest | 28.68 µA | 28.66 µA | 30.08 µA | 30.08 µA | 33 µA |
 | Offset without mismatch | 3.31 mV | 3.32 mV | -1.70 mV | -1.70 mV | ±5 mV |
 | Output range | 0.553 to 1.390 V | 0.553 to 1.389 V | 1.140 to 2.687 V | 1.140 to 2.686 V | 0.4 to 0.7 of the supply |
 | 3-sigma offset (50 samples) | 6.84 mV | 4.66 mV | 5.40 mV | 4.21 mV | 10 mV |
@@ -340,6 +343,9 @@ says why each limit is what it is:
   offset keep the base OTA's transconductance. Gain at least the base
   OTA's 40 and 45 dB: the systematic offset, above, bounds the follower's
   error from it. The output range must include the reference ±10 %.
+* The supply current is the base OTA's 30 µA (at most 33 µA at any
+  condition), as `ota_fast`'s is, so that the offset comes from sizing,
+  not from current.
 
 ### Sizes
 
@@ -514,6 +520,7 @@ operating point's include 0.9 and 1.1 of the supply):
 | Unity-gain frequency (10 pF) | 2.16 MHz | 2.13 MHz | 2.08 MHz | 2.07 MHz | 1 MHz |
 | Phase margin | 69.1° | 68.9° | 83.4° | 82.7° | 60° |
 | Supply current (target 30 µA) | 27.00 µA | 26.97 µA | 29.53 µA | 29.54 µA | ±20 % |
+| Supply current, highest | 29.42 µA | 29.40 µA | 30.22 µA | 30.22 µA | 33 µA |
 | Offset without mismatch | 2.21 mV | 2.22 mV | 0.88 mV | 0.88 mV | ±5 mV |
 | Its drift from the nominal offset, scaled with the supply | 1.33 mV | 1.33 mV | 0.83 mV | 0.83 mV | 1/512 of the reference: 1.58 mV, 2.90 mV at 0.9 of the supply |
 | Output range | 0.576 to 1.538 V | 0.576 to 1.538 V | 1.137 to 2.367 V | 1.137 to 2.367 V | the reference ±10 % |

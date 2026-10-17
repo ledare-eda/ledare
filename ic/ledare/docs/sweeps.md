@@ -68,7 +68,10 @@ A sweep file is a textproto of `ledare.Sweep`
 * `tests`: the spec's test methods to run, e.g. `"test_decisions"`; all of
   them if empty. Leaving out slow tests (e.g. Monte Carlo offsets) makes a
   first, broad sweep much faster.
-* `schematic_only: true`: skip layout, for quick screening.
+* `schematic_only: true`: check only the schematics, for quick screening:
+  no GDS, DRC, LVS, extraction or post-layout spec tests. A spec that
+  measures the layout (`Spec.layout_size`) still draws it, so its area
+  limit is checked.
 
 A grid of 3 × 3 tail and input sizes, each with two reset widths, is three
 axes:
@@ -173,4 +176,8 @@ bazel run //ic/blocks/strongarm:strongarm_layout_golden -- --update
   make it faster.
 * A sweep optimizes what the spec measures, and only that. If the spec has
   no limit on power or area, the best variants tend to be the biggest; weigh
-  that before adopting one, or add the limit to the spec.
+  that before adopting one, or add the limit to the spec (see "What the
+  block costs" in [writing_a_block.md](writing_a_block.md#what-the-block-costs)).
+  A limit on area is then a column of the table like any other, and a
+  `schematic_only` sweep checks it too, as the spec draws the layout to
+  measure it.

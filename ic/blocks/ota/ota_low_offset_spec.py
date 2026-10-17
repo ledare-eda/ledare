@@ -51,6 +51,11 @@ _MAX_SYSTEMATIC_OFFSET = 5e-3
 # Enough samples to know the 3-sigma offset to about 7 %.
 _SAMPLES = 100
 
+# The supply current the OTA may draw, in amperes: the base OTA's 30 uA,
+# within the 10 % by which its tail and bias currents vary, so that the
+# offset comes from sizing, not from current.
+_MAX_SUPPLY_CURRENT = 33e-6
+
 # The base OTA's limits: the follower's static error from the finite gain
 # is part of its systematic offset, which the limits above bound.
 _MIN_DC_GAIN_DB = {"sky130A": 40.0, "gf180mcuD": 45.0}
@@ -107,6 +112,9 @@ class OtaLowOffsetSpec(Spec[OtaParams]):
         expected = bias * (1 + self.params.tail_ratio)
         expect(follower.supply_current, "supply_current", "A").within_relative(
             expected, 0.2
+        )
+        expect(follower.supply_current, "supply_current_budget", "A").at_most(
+            _MAX_SUPPLY_CURRENT
         )
         expect(follower.offset, "systematic_offset", "V").within(
             0, _MAX_SYSTEMATIC_OFFSET

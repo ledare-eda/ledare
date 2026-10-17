@@ -67,6 +67,16 @@ class DatasheetTest(unittest.TestCase):
         self.assertEqual(datasheet._quantity(8.6e6, "Hz"), "8.6 MHz")
         self.assertEqual(datasheet._quantity(0.0278, "V"), "27.8 mV")
         self.assertEqual(datasheet._quantity(2.04, ""), "2.04")
+        # A prefix of a unit with a power is raised to it, and the value
+        # keeps its digits before the point.
+        self.assertEqual(datasheet._quantity(4.302e-10, "m^2"), "430.2 µm^2")
+        self.assertEqual(datasheet._quantity(3.5362e-9, "m^2"), "3536 µm^2")
+        self.assertEqual(datasheet._quantity(1.2345e-8, "m^2"), "12345 µm^2")
+        self.assertEqual(datasheet._quantity(2.5e-7, "m^2"), "250000 µm^2")
+        self.assertEqual(datasheet._quantity(1.2e-6, "m^2"), "1.2 mm^2")
+        # The power is the first symbol's, which the prefix belongs to.
+        self.assertEqual(datasheet._quantity(1e-4, "A/V^2"), "100 µA/V^2")
+        self.assertEqual(datasheet._quantity(1e-16, "V^2/Hz"), "100 nV^2/Hz")
 
 
 if __name__ == "__main__":

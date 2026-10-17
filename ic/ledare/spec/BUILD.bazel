@@ -28,6 +28,7 @@ py_library(
         ":spec",
         "//ic/ledare:parameters",
         "//ic/ledare/circuit",
+        "//ic/ledare/layout",
         "//ic/ledare/layout:extracted",
         "//ic/ledare/layout:verification_py_pb2",
         "//ic/ledare/pdk",
@@ -48,6 +49,7 @@ py_test(
         ":spec",
         "//ic/ledare:parameters_py_pb2",
         "//ic/ledare:units",
+        "//ic/ledare/layout",
         "//ic/ledare/layout:verification_py_pb2",
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:sky130A",
@@ -73,10 +75,17 @@ py_test(
     ],
 )
 
+# SI prefixes of measurements' units, for the datasheet and sweeps' tables.
+py_library(
+    name = "prefixes",
+    srcs = ["prefixes.py"],
+)
+
 py_binary(
     name = "datasheet",
     srcs = ["datasheet.py"],
     deps = [
+        ":prefixes",
         "//ic/ledare/spec:spec_report_py_pb2",
         "//tools/python:protobuf",
     ],

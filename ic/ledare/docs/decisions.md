@@ -406,6 +406,96 @@ with its own conditions or figures of merit, which would drift from the
 spec; a Bazel target per variant, which builds one at a time and can't be
 generated from a grid.
 
+**A spec bounds the area of the layout that the block's layout generator
+draws.** A sweep or a search ranks the variants that a block's intent
+allows by its spec alone, so the spec states what a variant may cost as
+well as what it must do: without a limit on area, the biggest variants
+tend to win ([sweeps.md](sweeps.md)). A spec test measures the layout
+with `self.layout_size()`: the width, height and area of the cell that
+the block's layout generator draws from the spec's parameters, its
+bounding box over every shape, pin and placed block, which is what a
+parent places and what a sweep's table gives as its size. It limits them
+with `expect` like any other measurement, in SI units:
+`expect(size.area, "area", "m^2").at_most(400e-12)`. The margin is then
+in the report, the sweep's table and the datasheet, where a search sees
+it as it sees the others. The runner draws the layout in the test's
+process, once, the first time a test asks, with the layout generator
+that `ledare_block` or the sweep names, after checking that it lays out
+the block's schematic; layout generators are pure and take
+milliseconds, and tests that don't measure the layout don't draw it. The
+tests before and after layout both measure it, as their layout is the
+same cell, so a block whose layout outgrows its limit fails its spec test
+without waiting for DRC, LVS and extraction, and a sweep with
+`schematic_only` screens area too. The cost is that the spec test before
+layout depends on the layout generator as well: a layout that can't be
+drawn (a `LayoutError`, or a picture that doesn't fit a sweep variant's
+sizes) fails the tests there that measure it, as it fails the layout.
+`ic/ledare/layout_size_test` checks that `ledare_block` passes the layout
+generator to both tests. The
+datasheet and the sweep's table raise a prefix to the power of its unit's
+first symbol, which the prefix belongs to, so that 4.3e-10 m^2 reads
+430 µm^2 and 1e-4 A/V^2 reads 100 µA/V^2.
+*Rejected:* measuring area only after layout, from the drawn cell (a
+layout that outgrows its limit would be found only after DRC, LVS and
+extraction, and a `schematic_only` sweep couldn't screen area; a layout
+that can't be drawn already fails the block's layout and everything after
+it, so failing its area test before layout as well hides nothing);
+reading the cell's size from the GDS after layout (only the
+post-layout test has the GDS, and it holds the same cell); a limit
+declared as data on the spec, which the framework checks (an area is a
+measurement like any other, and specs are tests that record
+expectations; see "Arrange-Act-Assert specs"); the area of the devices'
+gates or diffusion (a parent places the cell, and the devices' area
+follows from their sizes, which the schematic has); the cell itself for
+specs (they need only its size, and would depend on the layout library's
+types); area in µm², as layouts are discussed (every other measurement
+is in SI units, and the reports' prefixes would apply to µm again: a
+block 2000 µm wide is not 2 kµm wide).
+
+**A spec bounds power with a fixed limit on what its bench measures.** A
+block's power is its supply current where it idles, or for a clocked
+block the charge that it draws per cycle, which only its bench knows how
+to set up: the OTA's bench reads the current of its testbench's `VDD`
+source, which also feeds the bias current, and a comparator's depends on
+its clock and on each cycle's inputs. So the framework adds nothing for
+power: a bench measures it, and the spec limits it, as `ota_fast`'s
+`supply_current_budget` does. A limit relative to the parameters, such as
+the OTA's supply current within 20 % of its bias current times
+1 + `tail_ratio`, checks that the bias works, not what it costs: a
+variant that doubles the bias current passes it. A spec keeps such a
+check for what it checks, and bounds the supply current besides.
+*Rejected:* the framework measuring the current into the block's supply
+ports in every simulation (it would need a source in series with every
+supply port of every testbench, and a clocked block's power is over
+cycles that only its bench knows); a power limit relative to the
+parameters (it moves with the variant it should bound).
+
+**A block's costs are found by their labels.** A spec labels the limit on
+its layout's area `area`, and the fixed limit on its supply current
+`supply_current_budget` ([writing_a_block.md](writing_a_block.md#what-the-block-costs)),
+so that reports, sweeps' tables and a scorecard of what blocks cost find
+them alike in every block; labels are already the keys by which reports
+are compared over time. *Rejected:* a field on the expectation that marks
+it as a cost rather than a performance (nothing reads it yet, and while
+specs keep to the labels it says no more than they do; it can be added
+when a reader, such as a search that weighs costs against performance,
+needs more than the label).
+
+**Limits on area and power follow from where the block is used.** Like a
+spec's other limits, they come from the context that the block's README
+describes: the OTAs' supply current is the base OTA's 30 µA, which
+`ota_fast` and `ota_low_offset` are compared at, so all three may draw at
+most 33 µA. Where a README gives no context, the spec has no limit, and
+[ic/blocks/README.md](../../blocks/README.md#area-and-power) lists the
+block, and what a limit would need. No README gives one for area yet: the
+blocks are described on their own or beside the blocks that they drive,
+but no floorplan says how much room a block has. *Rejected:* limits that
+freeze what each block takes now, with a margin (they would fail a change
+of the rows engine that makes every cell a little larger, for no reason
+that a block's use gives, and a search would read them as requirements
+that nothing requires; `ota_fast`'s unity-gain frequency is such a limit,
+and its spec says so).
+
 ## PDKs and tools
 
 **Devices by role.** Blocks ask the PDK for a device class (`core`,

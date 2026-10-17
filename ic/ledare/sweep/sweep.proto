@@ -27,7 +27,9 @@ message Sweep {
   // them if empty.
   repeated string tests = 4;
 
-  // Check only the schematics, without layout.
+  // Check only the schematics: no GDS, DRC, LVS, extraction or post-layout
+  // spec tests. A spec that measures the layout (Spec.layout_size) still
+  // draws it.
   bool schematic_only = 5;
 }
 

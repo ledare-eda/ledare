@@ -16,7 +16,13 @@ from unittest import mock
 from google.protobuf import text_format
 from python.runfiles import runfiles
 
+from ic.blocks.inverter.inverter_layout import inverter_layout
+from ic.blocks.inverter.inverter_pb2 import InverterParams
+from ic.blocks.inverter.inverter_spec import InverterSpec
+from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.spec import spec_report_pb2
+from ic.ledare.spec.conditions import Condition
+from ic.ledare.spec.spec import expect, spec
 from ic.ledare.sweep import sweep, sweep_pb2
 
 PARAMS = ""
@@ -41,12 +47,29 @@ def _check_or_die(block: sweep.Block, plan: bytes, variant: bytes, _: Path) -> b
     return sweep_pb2.VariantReport(name=name).SerializeToString()
 
 
+class InverterAreaSpec(InverterSpec):
+    """The inverter's spec with a limit on its layout's area, which the
+    sweep must give the layout generator to measure."""
+
+    @spec()
+    def test_area(self, condition: Condition) -> None:
+        expect(self.layout_size().area, "area", "m^2").at_most(1e-9)
+
+
+def _area(variant: sweep_pb2.VariantReport) -> float:
+    """The area of the cell that the inverter's layout generator draws from
+    the variant's parameters, in square meters."""
+    params = text_format.Parse(variant.params, InverterParams())
+    box = inverter_layout(params, pdk_lib.load("gf180mcuD")).bbox
+    return box.width * box.height * 1e-18
+
+
 class SweepInverterTest(unittest.TestCase):
     def test_sweep(self) -> None:
         block = sweep.Block(
             label="//ic/blocks/inverter:inverter",
             generator="ic.blocks.inverter.inverter:inverter",
-            spec="ic.blocks.inverter.inverter_spec:InverterSpec",
+            spec=f"{__name__}:InverterAreaSpec",
             layout="ic.blocks.inverter.inverter_layout:inverter_layout",
             params={"gf180mcuD": _runfile(PARAMS)},
             magic=_runfile(MAGIC),
@@ -57,6 +80,7 @@ class SweepInverterTest(unittest.TestCase):
             """
             pdk: "gf180mcuD"
             tests: "test_delay"
+            tests: "test_area"
             variants { name: "wide" params: "wn { um: 2 }" }
             variants { name: "bad" params: "wn { um: 0.001 }" }
             """,
@@ -72,22 +96,56 @@ class SweepInverterTest(unittest.TestCase):
         self.assertTrue(wide.lvs.netlists_match and wide.lvs.properties_match)
         self.assertEqual(wide.extracted.netlist, spec_report_pb2.SpecReport.EXTRACTED)
         self.assertEqual(wide.extracted.lvs, wide.lvs)
-        # Only the named test ran, before and after layout.
+        # Only the named tests ran, before and after layout.
         for spec_report in (wide.schematic, wide.extracted):
             self.assertEqual(
                 [(e.test, e.label, e.passed) for e in spec_report.expectations],
-                [("test_delay", "delay_10ff", True)],
+                [("test_area", "area", True), ("test_delay", "delay_10ff", True)],
             )
+        (schematic_area, schematic_delay) = wide.schematic.expectations
+        (extracted_area, extracted_delay) = wide.extracted.expectations
         # Wiring makes the extracted inverter slower.
-        self.assertGreater(
-            wide.extracted.expectations[0].worst.value,
-            wide.schematic.expectations[0].worst.value,
+        self.assertGreater(extracted_delay.worst.value, schematic_delay.worst.value)
+        # Both measured the cell that the sweep laid out.
+        self.assertEqual(extracted_area.worst.value, schematic_area.worst.value)
+        self.assertAlmostEqual(
+            schematic_area.worst.value / (wide.width_um * wide.height_um * 1e-12), 1
         )
         for name in ("params.textproto", "layout.gds", "extracted.spice", "log.txt"):
             self.assertTrue((output / "wide" / name).exists(), name)
         # A variant that can't be built is reported, not raised.
         self.assertIn("Error", bad.error)
         self.assertIn("bad", sweep.table(report))
+
+    def test_schematic_only_measures_the_layout(self) -> None:
+        block = sweep.Block(
+            label="//ic/blocks/inverter:inverter",
+            generator="ic.blocks.inverter.inverter:inverter",
+            spec=f"{__name__}:InverterAreaSpec",
+            layout="ic.blocks.inverter.inverter_layout:inverter_layout",
+            params={"gf180mcuD": _runfile(PARAMS)},
+            magic=None,
+            netgen=None,
+            klayout=None,
+        )
+        plan = sweep_pb2.Sweep(
+            pdk="gf180mcuD", tests=["test_area"], schematic_only=True
+        )
+        variant = sweep.check_variant(
+            block,
+            plan,
+            sweep_pb2.Variant(name="wide", params="wn { um: 2 }"),
+            Path(tempfile.mkdtemp()),
+        )
+        self.assertEqual(variant.error, "")
+        (area,) = variant.schematic.expectations
+        self.assertEqual(
+            (area.label, area.worst.unit, area.passed), ("area", "m^2", True)
+        )
+        self.assertAlmostEqual(area.worst.value / _area(variant), 1)
+        # Without the GDS, DRC, LVS and the post-layout spec tests.
+        self.assertFalse(variant.HasField("drc"))
+        self.assertFalse(variant.HasField("extracted"))
 
     def test_dead_workers_are_retried_then_reported(self) -> None:
         block = sweep.Block(

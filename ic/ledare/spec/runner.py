@@ -10,8 +10,11 @@ Usage (see ic/ledare/ledare.bzl):
 
     runner --generator=module:function --spec=module:Class --params=<rlocation>
            --pdk=sky130A --block=//ic/blocks/inverter:inverter
+           [--layout=module:function]
            [--extracted=<rlocation> --lvs=<rlocation>]
 
+With --layout, the block's layout generator, the spec's tests can measure
+the block's layout (`Spec.layout_size`), which it draws when a test asks.
 With --extracted, the block under test is the netlist extracted from its
 layout instead of its schematic (see ic/ledare/layout/extracted.py), and
 --lvs is the binary LvsReport of the layout: if the layout doesn't pass LVS,
@@ -26,11 +29,13 @@ import importlib
 import math
 import os
 import sys
+import threading
 import traceback
 import unittest
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from typing import TypeVar
 
 from google.protobuf import text_format
 from google.protobuf.message import Message
@@ -39,6 +44,7 @@ from python.runfiles import runfiles
 from ic.ledare import parameters
 from ic.ledare.circuit import canonical
 from ic.ledare.layout import extracted, verification_pb2
+from ic.ledare.layout.layout import LayoutGenerator
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.schematic.schematic import Block, Generator
 from ic.ledare.spec import spec as spec_lib
@@ -164,18 +170,54 @@ def summarize(report: spec_report_pb2.SpecReport) -> None:
         )
 
 
+_M_PER_NM = 1e-9
+
+P = TypeVar("P", bound=Message)
+
+
+def layout_size(
+    layout: LayoutGenerator[P] | None, params: P, pdk: pdk_lib.Pdk
+) -> Callable[[], spec_lib.LayoutSize] | None:
+    """How a spec measures the layout that `layout` draws from `params`, or
+    None without a layout generator. It draws the layout when a test first
+    asks, once, also for tests at many conditions at once, so that specs
+    that don't measure it don't draw it."""
+    if layout is None:
+        return None
+    generator = layout
+    lock = threading.Lock()
+    drawn: list[spec_lib.LayoutSize] = []
+
+    def size() -> spec_lib.LayoutSize:
+        with lock:
+            if not drawn:
+                box = generator(params, pdk).bbox
+                drawn.append(
+                    spec_lib.LayoutSize(
+                        width=box.width * _M_PER_NM, height=box.height * _M_PER_NM
+                    )
+                )
+            return drawn[0]
+
+    return size
+
+
 def run_spec(
     spec_class: type[spec_lib.Spec],
     dut: Block,
     pdk: pdk_lib.Pdk,
-    params: Message,
+    params: P,
     report: spec_report_pb2.SpecReport,
     tests: Sequence[str] = (),
+    layout: LayoutGenerator[P] | None = None,
 ) -> spec_report_pb2.SpecReport:
     """Runs the spec's tests (all, or those named in `tests`) on `dut` at all
     their conditions, recording into `report`, which it returns summarized.
-    Failures are in the report rather than raised."""
-    run = SpecRun(spec_class(dut, pdk, params), report)
+    Failures are in the report rather than raised. `layout` is the block's
+    layout generator, if it has one, for tests that measure its layout."""
+    run = SpecRun(
+        spec_class(dut, pdk, params, layout_size(layout, params, pdk)), report
+    )
     names = run.tests()
     unknown = sorted(set(tests) - set(names))
     if unknown:
@@ -234,6 +276,24 @@ def _load_params(generator: Generator[Message], path: str) -> Message:
     return parameters.parse(text, generator.params_type, path)
 
 
+def layout_generator(
+    reference: str, generator: Generator[Message]
+) -> LayoutGenerator[Message]:
+    """The layout generator that `reference` ("module:attribute") names,
+    after checking that it lays out the block's schematic, `generator`, so
+    that a spec measures the layout of the block that it checks."""
+    imported = _import(reference)
+    if not isinstance(imported, LayoutGenerator):
+        raise TypeError(f"{reference} is not a layout generator")
+    if imported.schematic is not generator:
+        raise TypeError(
+            f"{reference} lays out {imported.schematic.name}, not the block's "
+            f"schematic, {generator.name}"
+        )
+    layout: LayoutGenerator[Message] = imported
+    return layout
+
+
 def main(argv: Sequence[str]) -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--generator", required=True)
@@ -241,6 +301,7 @@ def main(argv: Sequence[str]) -> int:
     parser.add_argument("--params", required=True)
     parser.add_argument("--pdk", required=True)
     parser.add_argument("--block", required=True)
+    parser.add_argument("--layout")
     parser.add_argument("--extracted")
     parser.add_argument("--lvs")
     args = parser.parse_args(argv)
@@ -254,6 +315,7 @@ def main(argv: Sequence[str]) -> int:
     spec_class = _import(args.spec)
     if not (isinstance(spec_class, type) and issubclass(spec_class, spec_lib.Spec)):
         raise TypeError(f"{args.spec} is not a Spec")
+    layout = layout_generator(args.layout, generator) if args.layout else None
 
     pdk = pdk_lib.load(args.pdk)
     params = _load_params(generator, args.params)
@@ -296,7 +358,9 @@ def main(argv: Sequence[str]) -> int:
             f"{args.spec} checks {declared.__name__} parameters, but the generator "
             f"takes {type(params).__name__}"
         )
-    run = SpecRun(spec_class(dut, pdk, params), report)
+    run = SpecRun(
+        spec_class(dut, pdk, params, layout_size(layout, params, pdk)), report
+    )
 
     suite = unittest.TestSuite()
 
