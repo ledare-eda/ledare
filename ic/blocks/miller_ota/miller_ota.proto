@@ -1,0 +1,49 @@
+edition = "2023";
+
+package ic.blocks.miller_ota;
+
+import "ic/ledare/parameters.proto";
+import "ic/ledare/units.proto";
+
+message MillerOtaParams {
+  // The PMOS input pair, M1 and M2.
+  ledare.MosfetSize input = 1 [features.field_presence = LEGACY_REQUIRED];
+  // The NMOS current-mirror load, M3 (the diode) and M4.
+  ledare.MosfetSize load = 2 [features.field_presence = LEGACY_REQUIRED];
+  // The diode-connected PMOS M8 that the bias current flows out of, into
+  // a sink at `ibias`.
+  ledare.MosfetSize bias = 3 [features.field_presence = LEGACY_REQUIRED];
+  // The tail M5 is `tail_ratio` copies of M8, so the tail current is
+  // `tail_ratio` times the bias current.
+  int32 tail_ratio = 4 [default = 1];
+  // The second stage's current source M7 is `source_ratio` copies of M8.
+  int32 source_ratio = 5 [default = 1];
+  // The second stage's NMOS common-source transistor M6.
+  ledare.MosfetSize driver = 6 [features.field_presence = LEGACY_REQUIRED];
+  // The Miller capacitor CC, a MIM capacitor.
+  ledare.Length cc_width = 7 [features.field_presence = LEGACY_REQUIRED];
+  ledare.Length cc_length = 8 [features.field_presence = LEGACY_REQUIRED];
+  // The nulling resistor RZ in series with it, a poly resistor; its width
+  // is the PDK's minimum (or its only one) unless given.
+  ledare.Length rz_length = 9 [features.field_presence = LEGACY_REQUIRED];
+  ledare.Length rz_width = 10;
+  // The bias current the amplifier is sized for, which the spec draws from
+  // `ibias`.
+  ledare.Current bias_current = 11 [features.field_presence = LEGACY_REQUIRED];
+
+  // Where the layout puts the second stage's transistors, M7 and M6, which
+  // have no mirror image, in rows that mirror the first stage about an
+  // axis (see README.md, "Layout"). Neither can stand beside the first
+  // stage's rows, as the rows draw no rows beside rows yet.
+  enum SecondStage {
+    // As OWN_ROWS.
+    SECOND_STAGE_UNSPECIFIED = 0;
+    // Each in a row of its own across the cell, split either side of the
+    // axis: M7 above the tail, M6 below the mirror.
+    OWN_ROWS = 1;
+    // At the ends of the first stage's rows, split either side of the
+    // axis: M7 at the tail's row's, M6 at the mirror's.
+    ROW_ENDS = 2;
+  }
+  SecondStage second_stage = 12;
+}

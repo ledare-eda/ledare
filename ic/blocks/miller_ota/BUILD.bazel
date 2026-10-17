@@ -1,0 +1,74 @@
+load("@protobuf//bazel:proto_library.bzl", "proto_library")
+load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+load("//ic/ledare:ledare.bzl", "ledare_block")
+
+package(default_visibility = ["//visibility:public"])
+
+proto_library(
+    name = "miller_ota_proto",
+    srcs = ["miller_ota.proto"],
+    deps = [
+        "//ic/ledare:parameters_proto",
+        "//ic/ledare:units_proto",
+    ],
+)
+
+py_proto_library(
+    name = "miller_ota_py_pb2",
+    deps = [":miller_ota_proto"],
+)
+
+_DUMMIES = "the rows draw no dummies yet (matching_proposal.md, step 6): each interdigitated row's end fingers, one of each member, end its diffusion"
+
+_CENTROID = "interdigitated in one mirrored row, two places per member (M1 M2 | M1 M2, M3 M4 | M3 M4), whose centroids are apart along it, 0.27 to 0.29 of the group's extent; four places per member, as ABBA BAAB, would put them together, which the block doesn't try, as every post-layout measurement of README.md is of these rows"
+
+_COUPLING = "the pair's drains, x and y, are twins, which the rows give a track each in the channel below the pair, x's between y's and tail's, so x couples more to tail than y (0.29 against 0.23 fF per finger on sky130A)"
+
+_METAL = "the rows put other nets' columns where their terminals are, over the members' gates (vss's over the pair, and out's on sky130A; out's and vdd's over the mirror), and keep none off a group's gates yet (groups_proposal.md, step 10, keep-outs)"
+
+# The input pair and the mirror, precise, interdigitated in mirrored rows,
+# without dummies, a common centroid or a keep-out, and the pair's drains
+# unlike to its sources (see README.md, "Matching").
+_MISMATCHES = {
+    "M1/M2": {
+        "common centroid": _CENTROID,
+        "dummies": _DUMMIES,
+        "no unrelated metal": _METAL,
+        "same coupling": _COUPLING,
+    },
+    "M3/M4": {
+        "common centroid": _CENTROID,
+        "dummies": _DUMMIES,
+        "no unrelated metal": _METAL,
+    },
+}
+
+ledare_block(
+    name = "miller_ota",
+    # On sky130A, 45 conditions of an open loop at three output levels and
+    # of a step each way, and 50 Monte Carlo samples: the spec took longer
+    # than medium's 300 s, and in 4 shards its shards after layout took up
+    # to 775 s on a loaded machine (205 s on an idle one), too near large's
+    # 900 s.
+    size = "enormous",
+    srcs = [
+        "miller_ota.py",
+        "miller_ota_bench.py",
+        "miller_ota_layout.py",
+        "miller_ota_spec.py",
+    ],
+    generator = "miller_ota:miller_ota",
+    # See README.md, "Matching".
+    known_mismatches = {
+        "gf180mcuD": _MISMATCHES,
+        "sky130A": _MISMATCHES,
+    },
+    layout = "miller_ota_layout:miller_ota_layout",
+    params = {
+        "gf180mcuD": "params/gf180mcuD.textproto",
+        "sky130A": "params/sky130A.textproto",
+    },
+    shard_count = 4,
+    spec = "miller_ota_spec:MillerOtaSpec",
+    deps = [":miller_ota_py_pb2"],
+)

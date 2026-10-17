@@ -23,6 +23,7 @@ too slowly after layout on sky130A, and other blocks can't use it.
 | [mirror_bank](mirror_bank) | Binary-weighted NMOS current sinks from one reference: ratios, compliance and output impedance as an output range, matching over Monte Carlo; a two-dimensional common-centroid array of unit transistors with dummies, drawn with rows, and what the rows engine decides for it |
 | [double_tail](double_tail) | A double-tail latched comparator, the StrongARM's alternative: two clock phases, kickback into a capacitor DAC's floating top plates; a symmetric layout of two stages whose latch outputs cross the axis, and what the rows' crossings cost a common-centroid input pair |
 | [folded_cascode](folded_cascode) | A folded-cascode OTA for a switched-capacitor stage in front of the SAR ADC: a spec derived from settling accuracy (gain at the ends of the output's range, settling of the stage itself); bias voltages from one current, with low-voltage cascode biases; a mirrored layout with three common centroids (the mirror load's in one row, ABBA BAAB), the load's nets twins, and an input pair in a well of its own |
+| [miller_ota](miller_ota) | A two-stage Miller-compensated OTA for the same switched-capacitor stage as the folded cascode, with a wider output range on sky130A: a MIM capacitor and a nulling resistor drawn beside the rows and joined to their columns (`DrawnRows`); a spec that bounds its area and power by its alternative's on gf180mcuD; what a second stage, a compensation and a bias with no mirror image cost when the rows can only put them across the cell, the evidence that rows beside rows (the groups proposal's step 5) waits on |
 
 [docs/writing_a_block.md](../ledare/docs/writing_a_block.md) walks through a
 block's files.
@@ -57,7 +58,11 @@ Each limit comes from the first of these that the block has:
   least about 1.2 on sky130A and 1.3 on gf180mcuD
   ([inverter](inverter#what-it-costs)), and a chain such as the buffer
   has more capacitance of its own than a gate
-  ([buffer](buffer#what-it-costs)).
+  ([buffer](buffer#what-it-costs)). And an alternative for a use gives a
+  fourth: the Miller OTA, the folded cascode's alternative for the same
+  stage, may take no more area or current than the folded cascode takes
+  for it on gf180mcuD (3469 µm², 557 µA), and on sky130A, where the
+  folded cascode has no sizes, the same, for want of its own.
 * **The current that the design is for**, as its README or parameter
   file gives it, with 10 % more: the OTAs' 30 µA, at which their README
   compares them, is held to 33 µA, and the preamplifier's 168 µA, the
@@ -106,6 +111,7 @@ entry in the block's `<block>_layout_golden.textproto`) updates it.
 | mirror_bank | 1792 / 2167 µm² | 2240 / 2709 µm² | 45.3 / 45.3 µA, the reference's and the outputs' | 49.5 µA | Power: the 45 µA of its parameter file. It has no supply: what it costs is the current that its parent's supply feeds it. Area: what it took. |
 | double_tail | 223 / 271 µm² | 279 / 339 µm², 37.575 / 57.58 µm wide | 1.01 / 2.95 pJ a decision | 1.26 / 3.69 pJ | As the StrongARM, whose place in the converter it can take. |
 | folded_cascode | - / 3469 µm² | - / 4336 µm² | - / 557.3 µA | - / 616 µA | Power: the 560 µA of its parameter file, what settling and slewing need. Area: what it took. |
+| miller_ota | 1544 / 2930 µm² | 3500 µm² | 439 / 521 µA | 560 µA, and within 20 % of its bias | The folded cascode's stage: on gf180mcuD, no more area or current than the folded cascode takes for it (3469 µm², 557 µA), as neither has a floorplan or a budget of its own. On sky130A, where the folded cascode has no sizes for this stage, gf180mcuD's figures, for want of its own. |
 
 So most limits are what the blocks took, and two things would replace
 them with budgets:
@@ -115,8 +121,9 @@ them with budgets:
   block stands, and only the array's capacitance from what its neighbour
   needs.
 * **A power budget for the converter**, divided among its blocks: the
-  comparators' energy per decision, the preamplifier's and the
-  folded-cascode OTA's currents, and the bank's, are what the blocks
+  comparators' energy per decision, the preamplifier's, the
+  folded-cascode OTA's and the Miller OTA's currents, and the bank's, are
+  what the blocks
   took or were sized for, not what the converter may spend on them.
 
 The divider, the RC filter and the current mirror have no use at all;

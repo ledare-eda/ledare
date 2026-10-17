@@ -1,0 +1,66 @@
+# proto-file: ic/blocks/miller_ota/miller_ota.proto
+# proto-message: ic.blocks.miller_ota.MillerOtaParams
+
+# Worst cases over the spec's conditions, before layout, unless said;
+# alternatives were measured at the corners, -40 and 125 C and 0.9 and 1.1
+# of the supply.
+
+# 60 uA per side. With CC below, the unity-gain frequency is at least
+# 80.1 MHz (at ss, 125 C and 0.9 of the supply), against 66.2 MHz, and the
+# 3-sigma offset 8.78 mV against 10.8 mV. 0.5 um long: 1 um long (48 um
+# wide, the same W/L) takes the 3-sigma offset to 6.23 mV, but its
+# capacitance on x and y leaves the phase margin 56.9 deg at ff, -40 C and
+# 1.1 of the supply, against 60 deg; 0.25 um long (12 um wide) puts the
+# offset at 20.3 mV and the gain at the output's low end at 46.8 dB.
+# Eight fingers, four in each of the pair's places in its row,
+# M1 M2 | M1 M2.
+input { w { um: 24 } l { um: 0.5 } fingers: 8 }
+# 1 um long, as M6, whose density balances the mirror's (see driver):
+# the mirror alone 0.5 um long (6 um wide, the same W/L) keeps the gain
+# at the output's low end, 55.5 dB at sf, 125 C and 0.9 of the supply,
+# but puts the offset without mismatch at up to 2.0 mV; both 0.5 um long
+# leave that gain 51.4 dB, against 54.2 dB. W/L 12, with M6 at the same
+# density, five times as wide: W/L 6 (M6 30 um wide) leaves M6 too little
+# room at the output's low end, 34.4 dB there; W/L 24 (M6 120 um wide)
+# loads y with M6's gate, and the phase margin is 51.3 deg at ff, -40 C
+# and 1.1 of the supply.
+load { w { um: 12 } l { um: 1 } fingers: 4 }
+# 20 uA, an output of four of ic/blocks/mirror_bank's 5 uA units, at
+# 2.5 uA per um of width. The tail M5 is 6 copies and M7 15. Where the
+# tail has least room, at fs, -40 C and 0.9 of the supply, the pair leaves
+# M5 0.15 V whatever the density, and M5 carries 0.88 of what it would
+# with 0.5 V across it, at the edge of its saturation region; the supply
+# current is 407 uA there, 7.5 % below 440 uA. 16 um wide (1.25 uA/um),
+# M5 carries 0.92 of it, and the gain at the output's high end is 60.7
+# rather than 58.8 dB, but M7's taller row takes the cell from 1544 to
+# 1928 um^2, and the rising slew rate falls from 92.1 to 87.4 V/us; 6 um
+# wide (3.3 uA/um), 0.85, 57.0 dB and 1448 um^2. Two fingers, one each
+# side of the axis, as M8 is split in the tail's row.
+bias { w { um: 8 } l { um: 0.5 } fingers: 2 }
+# The tail, 120 uA.
+tail_ratio: 6
+# M7, 300 uA: the output rises at 92.1 V/us at least (at sf, -40 C and
+# 1.1 of the supply), against 59.4 V/us, and M6 carries as much, for the
+# second pole. Not the least that would do: a sweep of this ratio, with
+# M6's width in proportion, would find the least supply current that
+# meets the phase margin and the slew rate.
+source_ratio: 15
+# At the mirror's length, and the mirror's density at 2 x 15 / 6 = 5
+# times its current, so that M6's gate-source voltage is the mirror's
+# diode voltage: the offset without mismatch is -0.30 to +0.17 mV. 0.5 um
+# long and 30 um wide put it at -0.70 to -1.73 mV, against limits of 0.97
+# to 1.19 mV, and left the gain at the output's low end 51.7 dB at sf,
+# 125 C and 0.9 of the supply, against 54.2 dB.
+driver { w { um: 60 } l { um: 1 } fingers: 12 }
+# 0.81 pF, with RZ below: the phase margin is at least 67.8 deg (at ff,
+# -40 C and 1.1 of the supply). 18 x 18 um (0.66 pF) with RZ 0.51 um long
+# left it 55.8 deg at sf, 125 C and 1.1 of the supply; 20 x 20 um with RZ
+# 0.51 um long, 64.2 deg there.
+cc_width { um: 20 }
+cc_length { um: 20 }
+# About 1.7 kohm (387 ohm/sq at 0.35 um wide, plus 610 ohm of heads), well
+# above 1/gm6, which puts the zero in the left half-plane near the second
+# pole. 1.5 um long (2.3 kohm) with CC 18 x 18 um left the phase margin
+# 48.9 deg at ff, -40 C and 1.1 of the supply.
+rz_length { um: 1 }
+bias_current { amperes: 20e-6 }

@@ -635,7 +635,10 @@ power budget. A limit comes from the first of these that the block has:
   second inverter's gates and both inverters' drains, within its load's
   only where each stage has a fanout of at least 1 + √2, about 2.4 (the
   buffer's first has 3.0, and its second 9.2 on SKY130 and 6.3 on
-  GF180MCU).
+  GF180MCU). And an alternative for a use is bounded by what the block it
+  stands in for takes: the Miller OTA by the folded cascode's area and
+  current for the same stage on GF180MCU, and on SKY130, where the folded
+  cascode has no sizes, by the same, for want of its own.
 * The current that its design is for, as its README or parameter file
   gives it, with 10 % more: the OTAs' 30 µA, at which their README
   compares them, is held to 33 µA, and the preamplifier's 168 µA, the

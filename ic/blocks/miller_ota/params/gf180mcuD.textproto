@@ -1,0 +1,43 @@
+# proto-file: ic/blocks/miller_ota/miller_ota.proto
+# proto-message: ic.blocks.miller_ota.MillerOtaParams
+
+# Worst cases over the spec's conditions, before layout, unless said;
+# alternatives were measured at the corners, -40 and 125 C and 0.9 and 1.1
+# of the supply.
+
+# 60 uA per side. With CC below, the unity-gain frequency is at least
+# 96.2 MHz (at ss, 125 C and 0.9 of the supply), against 66.2 MHz, and the
+# 3-sigma offset 7.85 mV against 16.5 mV. Eight fingers, four in each of
+# the pair's places in its row.
+input { w { um: 48 } l { um: 0.5 } fingers: 8 }
+# 1 um long, as on sky130A; the gain has 23 dB to spare here.
+load { w { um: 16 } l { um: 1 } fingers: 4 }
+# 20 uA, an output of four of ic/blocks/mirror_bank's 5 uA units, at the
+# density of the folded-cascode OTA's PMOS bias diode. Two fingers, one
+# each side of the axis.
+bias { w { um: 16 } l { um: 0.5 } fingers: 2 }
+# The tail, 120 uA.
+tail_ratio: 6
+# M7, 360 uA. The output's full scale is 1.82 V at 1.1 of the supply, and
+# M7's current sets how fast it rises: with 15, 16, 18 and 20 copies the
+# rising slew rate is 0.91, 0.94, 1.08 and 1.23 of the limit at ss, -40 C
+# and 1.1 of the supply, and the supply current at most 458, 479, 521 and
+# 563 uA, against 560 uA: 18 meets both, with 3.8 % (slew rate) and 7.4 %
+# (current) to spare after layout.
+source_ratio: 18
+# 0.5 um long, where the mirror is 1 um: the offset without mismatch is
+# 0.25 mV at most (at ff, 125 C and 1.1 of the supply, against 1.82 mV;
+# 0.23 mV against 1.49 mV at 0.9 of it), and the gain has 23 dB to spare.
+driver { w { um: 60 } l { um: 0.5 } fingers: 12 }
+# 0.66 pF, with RZ below: the phase margin is at least 68.2 deg (at sf,
+# 125 C and 0.9 of the supply). 20 x 20 um (0.81 pF) gave 75.7 deg, but the
+# unity-gain frequency fell to 83.1 MHz and the rising step settled in
+# 40.8 ns rather than 37.4 ns.
+cc_width { um: 18 }
+cc_length { um: 18 }
+# About 1.7 kohm (1029 ohm/sq, plus 170 ohm of heads). 1 um long
+# (1.2 kohm) left the phase margin 60.4 deg at sf, 125 C and 0.9 of the
+# supply.
+rz_length { um: 1.5 }
+rz_width { um: 1 }
+bias_current { amperes: 20e-6 }
