@@ -28,3 +28,8 @@ load { w { um: 100 } l { um: 5 } fingers: 16 }
 bias { w { um: 4 } l { um: 1 } fingers: 2 }
 tail_ratio: 2
 bias_current { amperes: 10e-6 }
+# Precise: the offset from mismatch is the target, and the load is about a
+# third of its variance on sky130A; the layout draws both as cross-coupled
+# quads (see README.md, "Matching").
+input_matching: PRECISE
+load_matching: PRECISE

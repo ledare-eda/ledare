@@ -90,7 +90,9 @@ class MirrorBankBench:
         self.condition = condition
         self.reference = reference
 
-    def _bench(self, output_voltage: float) -> Block:
+    def testbench(self, output_voltage: float) -> Block:
+        """The bank fed the reference current, with every output at
+        `output_voltage`."""
         sources = {name: parts.vsource(0.0) for name in _AMMETERS.values()}
         return testbench(
             _BENCH,
@@ -104,7 +106,7 @@ class MirrorBankBench:
 
     def operating_point(self, output_voltage: float) -> OperatingPoint:
         """The outputs' currents with every output at `output_voltage`."""
-        (result,) = self.condition.simulator.run(self._bench(output_voltage), [Op()])
+        (result,) = self.condition.simulator.run(self.testbench(output_voltage), [Op()])
         return OperatingPoint(
             currents={
                 net: result.scalar_i(source) for net, source in _AMMETERS.items()
@@ -120,7 +122,7 @@ class MirrorBankBench:
         once."""
         vdd = self.condition.vdd
         (result,) = self.condition.simulator.run(
-            self._bench(0.0), [Dc("VOUT", 0.0, max(vdd, stop or vdd), _SWEEP_STEP)]
+            self.testbench(0.0), [Dc("VOUT", 0.0, max(vdd, stop or vdd), _SWEEP_STEP)]
         )
         # The points up to the supply, which are a whole number of steps.
         kept = result.x <= vdd + _SWEEP_STEP / 2

@@ -18,6 +18,7 @@ import numpy as np
 
 from ic.blocks.ota.ota_bench import OtaBench
 from ic.blocks.ota.ota_pb2 import OtaParams
+from ic.ledare.schematic.schematic import Block
 from ic.ledare.spec.conditions import Condition, corners, supplies, temperatures
 from ic.ledare.spec.spec import Spec, evaluate, expect, spec
 
@@ -82,6 +83,12 @@ class OtaLowOffsetSpec(Spec[OtaParams]):
             self._reference(condition),
             _LOAD_FARADS,
         )
+
+    def operating_point(self, condition: Condition) -> Block:
+        """The follower of the reference that test_operating_point measures:
+        where the symmetry test compares the drops in the wiring of the
+        pair and the load."""
+        return self._bench(condition).follower_testbench()
 
     @spec(corners() * temperatures(-40, 27, 125))
     def test_frequency_response(self, condition: Condition) -> None:

@@ -22,3 +22,10 @@ load { w { um: 6 } l { um: 6 } fingers: 4 }
 bias { w { um: 4 } l { um: 1 } fingers: 2 }
 tail_ratio: 2
 bias_current { amperes: 10e-6 }
+# Precise: the offset from mismatch is the target. The load is long so
+# that its part is small, about 6 % of the variance if that part scales
+# with its area (8 x 8 um against 6 x 6 um, above), but a gradient across
+# it moves it more the larger it is. The layout draws both as
+# cross-coupled quads (see README.md, "Matching").
+input_matching: PRECISE
+load_matching: PRECISE

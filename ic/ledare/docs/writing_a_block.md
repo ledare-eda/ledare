@@ -129,14 +129,18 @@ def inverter(p: InverterParams, pdk: Pdk) -> dict[str, Part]:
   Groups say nothing about which parts are mirror images, so a pair that
   the rows mirror is still declared as a pair, and may be in a group too.
   Variants of one schematic that need other levels, such as the OTA's for a
-  low offset, set them in their parameters, with `matching=` a function
-  from the parameters to the groups. See `ic/blocks/cdac/cdac.py`. The
-  layout's matching test checks each group of transistors against the
-  rules of its level that the drawn geometry shows (see
-  [Checks](layout.md#checks)), and after layout, the symmetry test
-  compares the members of groups of MOSFETs by those that extraction
+  low offset, set them in their parameters, as fields of type
+  `ledare.MatchGroup.Level`, with `matching=` a function from the
+  parameters to the groups that turns each field into a level with
+  `level` (see `ic/blocks/ota/ota.py`); `ic/blocks/cdac/cdac.py` declares
+  a group in code. The layout's matching test checks each group of
+  transistors against the rules of its level that the drawn geometry
+  shows (see [Checks](layout.md#checks)), and after layout, the symmetry
+  test compares the members of groups of MOSFETs by those that extraction
   shows, the drops in their wiring and the coupling to their drains (see
   [BUILD](#build)); groups of resistors and capacitors aren't checked yet.
+  Say in the block's README which level each group has and why, and what
+  its layout meets, as the blocks' "Matching" sections do.
 * A port whose parent joins it at the cell's top or bottom edge says so:
   `out("y", edge="top")`, `inp("a", edge="bottom")`. That is intent, like
   the pairs: the layout's pins must reach that edge (`finish` checks), and
@@ -207,9 +211,9 @@ class InverterSpec(Spec):
 * A block with matched groups of MOSFETs at moderate or above names a
   typical DC operating point, a testbench of one of its benches at the
   inputs its tests use, by overriding `operating_point`. A bench that
-  builds its testbench inside the method that simulates it, as the
-  current mirror's `CurrentMirrorBench.output_current` does, gets a method
-  that builds it, which both call:
+  builds its testbench inside the method that simulates it gets a method
+  that builds it, which both call, as the current mirror's
+  `CurrentMirrorBench.testbench` is for its `output_current`:
 
   ```python
   def operating_point(self, condition: Condition) -> Block:
@@ -447,7 +451,7 @@ and rule, with why:
         "interdigitation": "a plain pair: the quad decides too slowly (README.md)",
         "common centroid": "a plain pair, as for interdigitation",
         "dummies": "the rows don't draw dummies yet",
-        "no unrelated metal": "the rows run columns of clk, the outputs and vdd over it",
+        "no unrelated metal": "the clock's and vdd's columns run over the pair's gates",
     }}},
 ```
 
@@ -463,7 +467,10 @@ operating point) are exactly those listed, and names any other one that
 does, and any listed one that doesn't. Unlike `known_asymmetries`, they
 aren't tagged manual: the group's other rules, and the other groups,
 stay checked, so that a change that draws the pair otherwise is still
-caught.
+caught. A reason says why this group falls short of this rule, as the
+StrongARM's and the double tail's `BUILD.bazel` do: a missing dummy at a
+row's end, which the rows don't draw yet, or one at the axis, where the
+two sides' nets differ, is fixed differently.
 
 A placed block's group falls short in this block's test of what its cell
 falls short of by itself, unless the cell is the one that the placed

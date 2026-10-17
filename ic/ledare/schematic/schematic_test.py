@@ -23,6 +23,7 @@ from ic.ledare.schematic.schematic import (
     generator,
     ground,
     inp,
+    level,
     out,
     schematic,
     supply,
@@ -860,6 +861,18 @@ class MatchingTest(unittest.TestCase):
             "M1/M2: no matching level 'exact' \\(minimal, moderate or precise\\)",
         ):
             netlist.match("M1", "M2", level=exact)
+
+    def test_levels_of_parameters(self) -> None:
+        """A family's parameters give levels as `MatchGroup.Level` fields
+        (the OTA's `input_matching`); one that isn't set is no level."""
+        self.assertEqual(level(circuit_pb2.MatchGroup.MINIMAL), "minimal")
+        self.assertEqual(level(circuit_pb2.MatchGroup.MODERATE), "moderate")
+        self.assertEqual(level(circuit_pb2.MatchGroup.PRECISE), "precise")
+        with self.assertRaisesRegex(
+            SchematicError,
+            "no matching level LEVEL_UNSPECIFIED \\(MINIMAL, MODERATE or PRECISE\\)",
+        ):
+            level(circuit_pb2.MatchGroup.LEVEL_UNSPECIFIED)
 
     def test_members_of_one_unit(self) -> None:
         """Members of a group are a whole number of one unit: fingers of

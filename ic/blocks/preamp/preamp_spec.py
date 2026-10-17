@@ -7,6 +7,7 @@ import numpy as np
 
 from ic.blocks.preamp.preamp_bench import PreampBench
 from ic.blocks.preamp.preamp_pb2 import PreampParams
+from ic.ledare.schematic.schematic import Block
 from ic.ledare.spec.conditions import Condition, corners, pvt, temperatures
 from ic.ledare.spec.spec import Spec, evaluate, expect, spec
 
@@ -80,6 +81,12 @@ class PreampSpec(Spec[PreampParams]):
             condition.vdd / 2,
             _LOAD_FARADS[self.pdk.name],
         )
+
+    def operating_point(self, condition: Condition) -> Block:
+        """The inputs equal, at half the supply, as test_operating_point
+        simulates the preamplifier: where the symmetry test compares the
+        drops in the wiring of its pair and loads."""
+        return self._bench(condition).testbench()
 
     @spec(pvt)
     def test_frequency_response(self, condition: Condition) -> None:

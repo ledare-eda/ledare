@@ -99,3 +99,26 @@ multiplier, so the spread is the same.
 The simulations don't see gradients across the die or edge effects in
 etching, which the common centroid is for; nor the plates' settling, only
 their capacitance at 1 MHz.
+
+## Matching
+
+The capacitors are a matched group at the precise level (`cdac.py`), as
+a DAC's are. The matching test (`:cdac_<pdk>_matching`) lists the group
+as not checked, as its rules are for transistors so far (see "Checks" in
+[layout.md](../../ledare/docs/layout.md#checks)), and the symmetry test
+reports it as not compared, as its parasitic rules are for MOSFETs;
+`cdac_placement_test.py` checks the grid of names above, not the drawn
+cell. Of precise's techniques, the layout draws units of one size, and a
+common centroid for every bit, C0 to C4, at the array's centre. The
+dummy LSB, CD, is a member of the group too, and its one unit is in a
+corner, so the group as declared has no common centroid: a gradient
+changes CD against the bits, which changes the array's total and so
+every bit's weight alike, a gain error, which the DNL and INL from the
+line through the end points don't see. The units of each bit from C2 up
+are dispersed ring by ring, half of them at the array's edges; C0's one
+unit is at the centre and C1's two at the edges, so the members of one
+and two units can't be spread as the larger bits are. Nor are there
+dummy units around the array, which LVS would take for capacitors (see
+Layout). So once groups of capacitors have rules, the group would fall
+short of common centroid and dispersion by its smallest members, and of
+dummies.

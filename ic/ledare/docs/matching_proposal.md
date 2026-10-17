@@ -1,23 +1,28 @@
 # Proposal: declaring how well devices must match, and checking layouts against it
 
-Status: steps 1, 2, 3 and 5 are implemented: matched groups have levels
-in the schematic (`matching=`, `netlist.match(..., level=)`), which
-validation checks; `ic/ledare/layout/fingers.py` recognises a cell's
-transistor fingers from its shapes; `ic/ledare/layout/matching.py`
-measures the geometric rules of each group from them, in a test per
-block and PDK, `:<block>_<pdk>_matching`, with a sweep column; and the
-symmetry test compares the members of groups of MOSFETs by the parasitic
-rules, at the operating point that the spec names. `known_mismatches`
-lists the rules of either kind that a block's groups fall short of.
-Their decisions are in decisions.md ("Matched groups say which parts
-must match, and how well, by a level", "A cell's transistor fingers are
-recognised from its shapes", "A layout's matched groups are measured by
-a test per block and PDK, from the drawn cell", and the two after it; "A
-spec names its block's operating point", "The symmetry test compares the
-members of matched groups, by their wiring at the block's operating
-point", "The symmetry test reads the parasitic rules of
-`known_mismatches`, and the matching test the others"). The rest is a
-proposal; [Steps](#steps) says where the implementation differs from it.
+Status: steps 1 to 5 are implemented: matched groups have levels in the
+schematic (`matching=`, `netlist.match(..., level=)`), which validation
+checks; `ic/ledare/layout/fingers.py` recognises a cell's transistor
+fingers from its shapes; `ic/ledare/layout/matching.py` measures the
+geometric rules of each group from them, in a test per block and PDK,
+`:<block>_<pdk>_matching`, with a sweep column; every block whose
+transistors must match declares its groups, says in its README why each
+has its level and what its layout meets, and lists what the layout falls
+short of; and the symmetry test compares the members of groups of
+MOSFETs by the parasitic rules, at the operating point that the spec
+names. `known_mismatches` lists the rules of either kind that a block's
+groups fall short of. Their decisions are in decisions.md ("Matched
+groups say which parts must match, and how well, by a level", the two
+after it, "A cell's transistor fingers are recognised from its shapes",
+"A layout's matched groups are measured by a test per block and PDK,
+from the drawn cell", and the two after it; "A spec names its block's
+operating point", "The symmetry test compares the members of matched
+groups, by their wiring at the block's operating point", "The symmetry
+test reads the parasitic rules of `known_mismatches`, and the matching
+test the others"; and "Blocks declare their groups at the levels their
+targets ask for, and list what their layouts fall short of, each with
+why"). The rest is a proposal; [Steps](#steps) says where the
+implementation differs from it.
 
 It builds on [layout_coverage.md](layout_coverage.md) (MR !39) and on the
 rows plan of [rows_scaffolding.md](rows_scaffolding.md) (!28), whose steps
@@ -254,7 +259,9 @@ for the OTA, a level for the pair and one for the load in `OtaParams`, set
 to precise in `params/ota_low_offset/`. Levels in the parameters are part
 of the module's content, as its sizes are. Giving them beside the spec in
 `ledare_block` instead was rejected with step 1 (decisions.md, "Matched
-groups say which parts must match, and how well, by a level").
+groups say which parts must match, and how well, by a level"), and step 4
+made the OTA's fields of `ledare.MatchGroup.Level` (decisions.md, "A
+family's levels are fields of its parameters").
 
 ### Levels
 
@@ -550,16 +557,17 @@ shortfalls are listed with the geometric rules' (`known_mismatches`,
 ### The groups of today's blocks
 
 Each group at the level a designer would likely declare for its role
-(the blocks' authors choose in step 4), on both PDKs where the block has
+(the levels that the blocks chose in step 4, but for the differences
+that [Steps](#steps) lists), on both PDKs where the block has
 parameters. "Meets" is the highest level whose every rule passes: the
 geometric rules of every group, and the parasitic ones where they were
 measured, on the two mirrors and on the OTAs' load gate net `x`
 ([below](#the-same-drops-and-coupling)). There they pass, but for the
-mirror bank's coupling at precise. The folded cascode, a scratch copy,
-has no extraction; the other blocks' moderate and precise groups are
-pairs whose nets the symmetry test compares. Centroids apart are the
-larger of the x and y distances between members' centroids, on
-GF180MCU / SKY130.
+mirror bank's coupling at precise. The folded cascode was measured as a
+scratch copy, before it was a block, without extraction; the other
+blocks' moderate and precise groups are pairs whose nets the symmetry
+test compares. Centroids apart are the larger of the x and y distances
+between members' centroids, on GF180MCU / SKY130.
 
 | Block | Group | Role | Level | Centroids apart, µm | Meets | Falls short on |
 |---|---|---|---|---|---|---|
@@ -898,7 +906,7 @@ Step 3's test gives the probe's verdicts (see the
 the probe measures on today's blocks and pictures, and the numbers of the
 tables above for the folded cascode, now a block, too, in 1 to 85 ms per
 layout, with the groups added to a copy of each block's module (the
-blocks declare none until step 4). Both find the current mirror drawn
+blocks declared none before step 4). Both find the current mirror drawn
 `M1 M2` short of the same metal on SKY130 as well (3.75 % of M2's gate
 area under `m3`, none of M1's), which the table of pictures left out and
 now has. It differs from the proposal in these ways:
@@ -950,18 +958,18 @@ now has. It differs from the proposal in these ways:
   lists only what the wire adds, so that `bazel test //...` checks the
   path end to end.
 
-Step 5 came before step 4, so no block of `ic/blocks` has declared a
-group of MOSFETs yet, no spec names an operating point, and none lists a
-parasitic rule as a shortfall: the capacitor array's and the divider's
-groups are of capacitors and resistors, which aren't compared. The
-mirrors' step 4 is to declare their groups, name their operating points
-and list the mirror bank's bank for the same coupling. With those
-groups added to their circuits by a scratch probe, the symmetry test
-gives the measurements above on both PDKs (decisions.md has the
-numbers). Of the framework's test blocks, `mismatched` lists the same
-coupling beside its geometric shortfalls, and the same drops, which its
-spec, naming no operating point, leaves unchecked. The symmetry test
-differs from the table in these ways:
+Step 5 came before step 4, so when it was done no block of `ic/blocks`
+had declared a group of MOSFETs, no spec named an operating point, and
+none listed a parasitic rule as a shortfall: the capacitor array's and
+the divider's groups are of capacitors and resistors, which aren't
+compared. The mirrors' step 4 was to declare their groups, name their
+operating points and list the mirror bank's bank for the same coupling
+(see below). With those groups added to their circuits by a scratch
+probe, the symmetry test gave the measurements above on both PDKs
+(decisions.md has the numbers). Of the framework's test blocks,
+`mismatched` lists the same coupling beside its geometric shortfalls, and
+the same drops, which its spec, naming no operating point, leaves
+unchecked. The symmetry test differs from the table in these ways:
 
 - Two members are compared on a net where both have their gate, or both
   a source or drain, so that a cross-coupled pair's drain isn't compared
@@ -1011,6 +1019,64 @@ differs from the table in these ways:
   simulates the operating point and a Monte Carlo of two units for each
   unit and current per finger, up to about 80 s on SKY130 for the
   mirrors.
+
+Step 4 was done in one MR for every block, rather than one per block.
+The blocks chose the levels of the table in
+[Measurements](#the-groups-of-todays-blocks), but for the differences
+below. Each README has a section, "Matching", that says why each group
+has its level and what the layout meets; every block's
+`known_mismatches` lists what it falls short of, rule by rule, with why,
+and its matching tests pass. As step 5 came first, step 4 also holds the
+groups to their parasitic rules: the specs of the blocks with a DC
+operating point name the one that their tests simulate (the current
+mirror's, the three OTAs', the preamplifier's, the mirror bank's and the
+folded cascode's), at which every group's drops are within their limits;
+the clocked comparators, which have none, list their groups' drops as
+unchecked; and `known_mismatches` lists the same coupling where step 5
+found it short, the mirror bank's bank and the low-offset OTA's pair on
+both PDKs and the folded cascode's mirror M9, M10, with the measurements
+above. Every symmetry test passes. Nothing that a layout draws changed;
+the blocks' module names did, and so their golden entries' hashes and the
+module names in their pinned errors. Of the 57 groups and PDKs, the 17
+minimal ones meet their level and none of the 24 moderate or 16 precise
+ones does; all meet minimal, and the mirror bank's unit outputs
+moderate. On the table's cases, at the table's levels, the verdicts and
+the rules that fall short are the table's. It differs from the table in
+these ways:
+
+- **The fast OTA** (`ota_fast`), which the table leaves out, has its pair
+  and load moderate, as the base OTA has: its target is the bandwidth,
+  but its spec limits the offset from mismatch too, which their mismatch
+  makes (23.8 mV of the 30 mV allowed at 3 sigma on SKY130). Its plain
+  pairs keep `x` and `out` each on one side of the axis, for the
+  bandwidth, so it falls short of interdigitation and dummies, as the
+  base OTA does.
+- **The folded cascode's tail mirror**, MB3 and M0, is moderate, with
+  MB1 and MB2, the tail's copy of the sinks' diode, a group the table
+  leaves out: the tail's current, through both, is set against the
+  sinks' as the sinks' is through MB1, M3 and M4, which the table makes
+  moderate for it. The cascodes' bias mirrors, MB1 and MB6 and MB3 and
+  MB4, are minimal groups the table leaves out too. MB1 and MB2 fall
+  short of interdigitation, dummies, diffusion lengths (29.8 %) and same
+  metal, MB2 being in the NMOS cascodes' row, above the sinks' rows; MB3
+  and M0 of dummies, diffusion lengths (139 %) and same metal.
+- **Levels in the parameters** are fields of the circuit format's enum,
+  `ledare.MatchGroup.Level` (the OTA's `input_matching` and
+  `load_matching`), required, which `matching=` turns into levels with
+  `schematic.level` (decisions.md, "A family's levels are fields of its
+  parameters").
+- **Dummies aren't only missing at the rows' ends.** Some of the fingers
+  that the dummies rule finds at a diffusion's end are inside a row,
+  where step 6's dummies at a row's ends wouldn't reach them: the
+  StrongARM's NMOS latch, a finger each side, whose runs of diffusion also
+  end at the axis, where the two sides' nets differ; the low-offset OTA's
+  load on GF180MCU, one finger a place, whose half rows' runs end at the
+  axis, where `x`'s drains face `out`'s; the double tail's input pair,
+  whose runs end beside its tail M0, of narrower fingers; and fingers
+  beside another device's of another width, with which the rows share no
+  diffusion (`ic/ledare/layout/mos.py`): the StrongARM's PMOS latch on
+  GF180MCU, the double tail's switches and NMOS latch on SKY130. Step 6
+  is to say what a plan does about these, or leave them listed.
 
 ## Rejected
 
@@ -1091,7 +1157,9 @@ SKY130 (84 × 15 µm) for nothing that a gradient along either reaches.
   A validation error would make every block state a level for every pair
   it mirrors; without it, a pair outside groups is checked for its
   parasitics only. Proposed: not required at first; reconsidered once the
-  blocks have declared theirs (step 4).
+  blocks have declared theirs (step 4). Since step 4, every symmetric and
+  matched pair of transistors in the blocks is in a group, so requiring it
+  would change no block today.
 - **Rename `matched=` to `mirrored=`?** With `matching=` beside it,
   "matched pairs" (mirrored without a symmetry of the circuit) reads like
   a level's group. A rename would be mechanical (the OTA, the folded
@@ -1101,7 +1169,9 @@ SKY130 (84 × 15 µm) for nothing that a gradient along either reaches.
   (decisions.md, "Matched groups say which parts must match, and how well,
   by a level"), which rejects levels beside the spec in `ledare_block`
   (`matching = {"M1/M2": "precise"}`): they would say a group's level
-  in two places, and leave the module without it.
+  in two places, and leave the module without it. Step 4 made them
+  fields of `ledare.MatchGroup.Level` (decisions.md, "A family's levels
+  are fields of its parameters"); the OTA's three variants are the case.
 - **The tolerances**: 0.4 of the extent, 10 nm, 5 % of the moments, 5 µm
   of empty gap, 2 % of the diffusion-length sum, 0.01 plus 2 % of the
   well sums, 1 % of the gate area, 20 µm between nearest fingers, a tenth

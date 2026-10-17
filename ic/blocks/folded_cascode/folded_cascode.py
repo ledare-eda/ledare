@@ -119,6 +119,24 @@ def _copies(core: DeviceClass, size: MosfetSize, ratio: int, pmos: bool) -> Mosf
               [vss]
 """,
     matched=[("M1", "M2"), ("M3", "M4"), ("M5", "M6"), ("M7", "M8"), ("M9", "M10")],
+    # The input pair, the sinks and the mirror precise, as the offset is
+    # theirs; the mirrors that set the sinks' current against the tail's
+    # moderate: the sinks with their diode, and the tail's, which copies
+    # the diode's current (MB2) into its own (MB3); the cascodes and their
+    # bias mirrors minimal, as their mismatch hardly counts (see README.md,
+    # "Matching").
+    matching={
+        ("M1", "M2"): "precise",
+        ("M3", "M4"): "precise",
+        ("M9", "M10"): "precise",
+        ("MB1", "M3", "M4"): "moderate",
+        ("MB1", "MB2"): "moderate",
+        ("MB3", "M0"): "moderate",
+        ("M5", "M6"): "minimal",
+        ("M7", "M8"): "minimal",
+        ("MB1", "MB6"): "minimal",
+        ("MB3", "MB4"): "minimal",
+    },
 )
 def folded_cascode(p: FoldedCascodeParams, pdk: Pdk) -> dict[str, Part]:
     core = pdk.device_class("core")

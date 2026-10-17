@@ -459,7 +459,9 @@ moderate up, or a common centroid at precise, which more than one
 arrangement meets (a quad, or ABBA BAAB in one row). A search varies the
 techniques, and the intent bounds it, so that it can't settle on layouts
 that are good only by what the spec happens to measure, as the plain pair
-above is. Within those bounds, the spec is all that ranks the variants,
+above is: the low-offset OTA's pair and load are precise, and its
+matching test fails the plain pair on its centroids, 20.2 µm apart on
+GF180MCU. Within those bounds, the spec is all that ranks the variants,
 so it must state everything else that a search has to respect, area and
 power among them: without a limit, the biggest variants tend to win
 ([sweeps.md](sweeps.md)). A spec limits area by measuring the layout

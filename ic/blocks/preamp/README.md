@@ -11,7 +11,7 @@ its gain, and is meant to keep the comparator's kickback off the capacitor
 DAC, which the spec doesn't measure (see below).
 
 * `preamp.py`: the schematic, with (M1, M2) and (M3, M4) as symmetric
-  pairs.
+  pairs, and its matched groups (see [Matching](#matching)).
 * `preamp_bench.py`: in one simulation, with the inputs at a common mode
   and a capacitor on each output: the operating point (the outputs' common
   mode and the supply current), the differential AC response (the gain at
@@ -243,3 +243,54 @@ wiring's capacitance on the outputs. The 3-sigma offsets differ after
 layout because extraction gives every finger a device of its own, which
 draw other random values than the schematic's devices; layout doesn't
 change the spread.
+
+## Matching
+
+The schematic's matched groups (`matching=` in `preamp.py`; see
+"Symmetry and matching" in [concepts.md](../../ledare/docs/concepts.md)):
+
+* the input pair M1 and M2, precise, as a comparator's input pair is: in
+  front of the StrongARM, the preamplifier's offset is the comparator's
+  input-referred offset, undivided, and the quad above is drawn for it;
+* the loads M3 and M4, moderate, as loads are: their mismatch reaches
+  the offset divided by the pair's transconductance over theirs, a fair
+  part of it (on sky130A, at the sizes tried there, most of it; see
+  above);
+* the tail mirror, M5 and the `tail_ratio` units of it that M0 is,
+  minimal: it sets only the tail current, and moves both sides alike.
+
+What the layout meets, by `:preamp_gf180mcuD_matching` (the rules each
+group falls short of are those that `known_mismatches` in `BUILD.bazel`
+lists):
+
+| Group | Level | Meets | Falls short of |
+|---|---|---|---|
+| M1, M2 | precise | minimal | dummies, no unrelated metal (9.06 % of each one's gate area) |
+| M3, M4 | moderate | minimal | interdigitation (centroids 1.6 µm apart, 0.67 of the group's extent), dummies |
+| M5, M0 | minimal | minimal | |
+
+The quad meets common centroid (0 nm apart), dispersion, compactness
+and the same well edges: what it is drawn for. Two of each member's
+eight fingers are at its rows' ends, with no gate beyond them, as the
+rows draw no dummies yet (step 6 of
+[matching_proposal.md](../../ledare/docs/matching_proposal.md)). And
+the other side's output's columns run over it, 9.06 % of each member's
+gate area: over M1's, `outp`'s routing column left of the axis, from
+between the quad's rows up to the loads, which covers 60 % of one of
+M1's eight fingers, in the upper row (7.50 %), and `outp`'s pin, a
+column over the whole cell right of the axis (1.56 %); over M2's,
+`outn`'s, their mirror images. Every port's pin spans the cell, and the
+rows can't keep columns off gates yet (step 7). The loads are a plain
+mirrored pair, `M3 | M4`: with two fingers each, interdigitated in their
+mirrored row they would have one a place, whose mirrored halves face
+opposite ways, and fall short of the current direction instead.
+
+After layout, the symmetry test (`:preamp_gf180mcuD_symmetry`) compares
+the pair's and the loads' members by the parasitic rules of their
+levels, at the operating point that the spec names (`operating_point` in
+`preamp_spec.py`: the inputs equal, at half the supply, as
+`test_operating_point` simulates the preamplifier). Their drops are
+alike to well within a microvolt, the pair's sources on the tail (limit
+239 µV) and the loads' on `vdd` (938 µV). The pair's members are each
+other's mirror images, as are their drains' nets, so the same coupling
+is left to the symmetry test's pairs, which find every parasitic alike.

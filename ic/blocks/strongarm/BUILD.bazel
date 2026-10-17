@@ -18,6 +18,34 @@ py_proto_library(
     deps = [":strongarm_proto"],
 )
 
+_DUMMIES = "the rows draw no dummies yet (matching_proposal.md, step 6)"
+
+_COLUMNS = "the rows can't keep columns off gates yet (matching_proposal.md, step 7)"
+
+# The input pair, drawn side by side.
+_SIDE_BY_SIDE = "a plain mirrored pair: the quad wanted decided in 880 ps on sky130A, too slow at 5 of the 20 conditions, and on gf180mcuD the pair's six fingers each can't be split between a quad's four places (README.md, Layout)"
+
+_PAIR = {
+    "common centroid": _SIDE_BY_SIDE,
+    "dummies": _DUMMIES,
+    "interdigitation": _SIDE_BY_SIDE,
+}
+
+# The latch, a single finger each side of the axis.
+_MIRRORED = "a single finger each side of the axis, mirrored, so that the two face opposite ways (README.md, finding 8)"
+
+_APART = "a single finger each side of the axis can't be interdigitated"
+
+# The drops of every group from moderate up, which the symmetry test
+# leaves unchecked without an operating point.
+_CLOCKED = {"same drops": "unchecked: a clocked comparator has no DC operating point for its spec to name (the symmetry test's pairs still compare the members' resistances as mirror images)"}
+
+_NMOS_LATCH = {
+    "current direction": _MIRRORED,
+    "dummies": "a single finger each side of the axis, whose runs of diffusion end at the row's ends and at the axis, where M3's and M4's nets differ; " + _DUMMIES,
+    "interdigitation": _APART,
+}
+
 ledare_block(
     name = "strongarm",
     size = "large",
@@ -28,6 +56,26 @@ ledare_block(
         "strongarm_spec.py",
     ],
     generator = "strongarm:strongarm",
+    # See README.md, "Matching".
+    known_mismatches = {
+        "gf180mcuD": {
+            "M1/M2": _PAIR | _CLOCKED | {"no unrelated metal": "vdd's columns run over the pair's gates; " + _COLUMNS},
+            "M3/M4": _NMOS_LATCH | _CLOCKED,
+            "M5/M6": _CLOCKED | {
+                "current direction": _MIRRORED,
+                "dummies": "the PMOS latch's 2 um fingers share no diffusion with the reset switches' 1 um ones beside them (README.md, finding 4)",
+                "interdigitation": _APART,
+            },
+        },
+        "sky130A": {
+            "M1/M2": _PAIR | _CLOCKED | {"no unrelated metal": "the clock's and vdd's columns run over the pair's gates; " + _COLUMNS},
+            "M3/M4": _NMOS_LATCH | _CLOCKED,
+            "M5/M6": _CLOCKED | {
+                "current direction": _MIRRORED,
+                "interdigitation": _APART,
+            },
+        },
+    },
     layout = "strongarm_layout:strongarm_layout",
     params = {
         "gf180mcuD": "params/gf180mcuD.textproto",

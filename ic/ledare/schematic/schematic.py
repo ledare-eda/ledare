@@ -36,7 +36,7 @@ _EDGES: Mapping[Edge, circuit_pb2.Port.Edge] = {
 # How well the members of a matched group must match, from the least to the
 # most that a level asks of the layout (see `Netlist.match`).
 Level = Literal["minimal", "moderate", "precise"]
-_LEVELS: dict[str, circuit_pb2.MatchGroup.Level] = {
+_LEVELS: dict[Level, circuit_pb2.MatchGroup.Level] = {
     "minimal": circuit_pb2.MatchGroup.MINIMAL,
     "moderate": circuit_pb2.MatchGroup.MODERATE,
     "precise": circuit_pb2.MatchGroup.PRECISE,
@@ -49,6 +49,22 @@ Matching = Mapping[tuple[str, ...], Level]
 
 class SchematicError(ValueError):
     """A schematic is malformed: unknown parts, unconnected pins, ..."""
+
+
+def level(value: circuit_pb2.MatchGroup.Level) -> Level:
+    """The level that a `MatchGroup.Level` field of a block's parameters
+    gives, for variants of one schematic that set their groups' levels in
+    their parameters, with `matching=` a function of them (as the OTA's
+    do). A level that isn't set is an error, as a group without one says
+    nothing that a check can act on.
+    """
+    for name, number in _LEVELS.items():
+        if number == value:
+            return name
+    raise SchematicError(
+        f"no matching level {circuit_pb2.MatchGroup.Level.Name(value)} (MINIMAL, "
+        "MODERATE or PRECISE)"
+    )
 
 
 @dataclass(frozen=True)

@@ -25,6 +25,11 @@ OUTPUTS = {"M1": ("outa", 1), "M2": ("outb", 1), "M3": ("outc", 2), "M4": ("outd
     # The two unit outputs are each other's mirror image: swapping them,
     # with their ports, maps the circuit to itself.
     symmetric=[("M1", "M2")],
+    # The bank, 2 : 2 : 2 : 4 : 8 units, precise, as a DAC's current
+    # sources are; the unit outputs, a DAC's LSB and its dummy LSB, precise
+    # between themselves too, so that what they meet stays checked where
+    # the bank falls short (see README.md, "Matching").
+    matching={("M0", "M1", "M2", "M3", "M4"): "precise", ("M1", "M2"): "precise"},
     ports=[
         bias("ibias"),
         out("outa"),

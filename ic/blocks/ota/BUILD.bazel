@@ -1,5 +1,6 @@
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+load("@rules_python//python:py_test.bzl", "py_test")
 load("//ic/ledare:ledare.bzl", "ledare_block")
 
 package(default_visibility = ["//visibility:public"])
@@ -10,6 +11,7 @@ proto_library(
     deps = [
         "//ic/ledare:parameters_proto",
         "//ic/ledare:units_proto",
+        "//ic/ledare/circuit:circuit_proto",
     ],
 )
 
@@ -17,6 +19,45 @@ py_proto_library(
     name = "ota_py_pb2",
     deps = [":ota_proto"],
 )
+
+_DUMMIES = "the rows draw no dummies yet (matching_proposal.md, step 6)"
+
+# The base OTA's moderate pair and load, drawn as plain mirrored pairs.
+_OTA_MISMATCHES = {
+    "M1/M2": {
+        "dummies": _DUMMIES,
+        "interdigitation": "a plain mirrored pair: M1 M2 | M1 M2, three fingers a place, would fall short of current direction instead, and M1 M2 M1 | M2 M1 M2, two a place, meets both in the matching test but hasn't been through DRC, LVS and the spec (README.md, Matching)",
+    },
+    "M3/M4": {
+        "dummies": _DUMMIES,
+        "interdigitation": "a plain mirrored pair, as the input pair is; M3 M4 | M3 M4, two fingers a place, meets interdigitation and current direction in the matching test but hasn't been through DRC, LVS and the spec (README.md, Matching)",
+    },
+}
+
+# The fast OTA's moderate pair and load, plain mirrored pairs for the
+# bandwidth.
+_OTA_FAST_MISMATCHES = {
+    "M1/M2": {
+        "dummies": _DUMMIES,
+        "interdigitation": "a plain mirrored pair, which keeps x's drains left of the axis and out's right of it; M1 M2 | M1 M2, two fingers a place, meets interdigitation and current direction in the matching test, but puts both nets' drains on both sides, and their wiring costs the bandwidth that is the target; it hasn't been through DRC, LVS and the spec (README.md, Matching)",
+    },
+    "M3/M4": {
+        "dummies": _DUMMIES,
+        "interdigitation": "a plain mirrored pair: with two fingers each, M3 M4 | M3 M4 would have one a place, which falls short of current direction instead, and would put x's and out's drains on both sides of the axis",
+    },
+}
+
+# The low-offset OTA's precise quads.
+_COLUMNS = "the rows run other nets' columns over the quad's gates, ports' pins among them; they can't keep columns off gates yet (matching_proposal.md, step 7)"
+
+_QUAD = {
+    "dummies": _DUMMIES,
+    "no unrelated metal": _COLUMNS,
+}
+
+# The pair's drains are x and out, which the matched pairs give no mirror
+# image, so the symmetry test's pairs don't compare their coupling.
+_DRAINS = "x and out, the pair's drains, have no mirror image (the load's gates map x to itself), and the rows put out's track beside the tail's "
 
 ledare_block(
     name = "ota",
@@ -27,6 +68,11 @@ ledare_block(
         "ota_spec.py",
     ],
     generator = "ota:ota",
+    # See README.md, "Matching".
+    known_mismatches = {
+        "gf180mcuD": _OTA_MISMATCHES,
+        "sky130A": _OTA_MISMATCHES,
+    },
     layout = "ota_layout:ota_layout",
     params = {
         "gf180mcuD": "params/gf180mcuD.textproto",
@@ -45,6 +91,11 @@ ledare_block(
     size = "large",
     srcs = ["ota_fast_spec.py"],
     generator = "ota:ota",
+    # See README.md, "Matching".
+    known_mismatches = {
+        "gf180mcuD": _OTA_FAST_MISMATCHES,
+        "sky130A": _OTA_FAST_MISMATCHES,
+    },
     layout = "ota_layout:ota_layout",
     params = {
         "gf180mcuD": "params/ota_fast/gf180mcuD.textproto",
@@ -73,6 +124,17 @@ ledare_block(
         "ota_low_offset_spec.py",
     ],
     generator = "ota:ota",
+    # See README.md, "Matching".
+    known_mismatches = {
+        "gf180mcuD": {
+            "M1/M2": _QUAD | {"same coupling": _DRAINS + "across the quad in the channel between the tail mirror and the pair, x's further from it: M2's drain couples 0.211 fF per finger to the tail, M1's 0.133 (README.md, Matching)"},
+            "M3/M4": _QUAD | {"dummies": "one finger a place: each half of the load's rows is a run of diffusion of its own, which ends at the row's end and at the axis, where x's drains face out's; " + _DUMMIES},
+        },
+        "sky130A": {
+            "M1/M2": _QUAD | {"same coupling": _DRAINS + "across the quad in both channels that the tail runs in, below the pair and between its rows, x's further from it: M2's drain couples 0.594 fF per finger to the tail, M1's 0.123 (README.md, Matching)"},
+            "M3/M4": _QUAD,
+        },
+    },
     layout = "ota_low_offset_layout:ota_low_offset_layout",
     params = {
         "gf180mcuD": "params/ota_low_offset/gf180mcuD.textproto",
@@ -83,5 +145,21 @@ ledare_block(
     deps = [
         ":ota",
         ":ota_py_pb2",
+    ],
+)
+
+py_test(
+    name = "ota_test",
+    size = "small",
+    srcs = ["ota_test.py"],
+    data = ["params/gf180mcuD.textproto"],
+    deps = [
+        ":ota",
+        ":ota_py_pb2",
+        "//ic/ledare:parameters",
+        "//ic/ledare/circuit:circuit_py_pb2",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:gf180mcuD_descriptor",
+        "@rules_python//python/runfiles",
     ],
 )

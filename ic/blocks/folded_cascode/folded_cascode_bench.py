@@ -149,7 +149,8 @@ class FoldedCascodeBench:
         """The operating point and open-loop frequency response with the
         output held at `output_level`, in one simulation."""
         op, ac = self.condition.simulator.run(
-            self._follower(output_level), [Op(), Ac(_AC_START_HZ, _AC_STOP_HZ, 20)]
+            self.follower_testbench(output_level),
+            [Op(), Ac(_AC_START_HZ, _AC_STOP_HZ, 20)],
         )
         response = np.asarray(ac.v("out"))
         frequency = ac.x
@@ -175,7 +176,7 @@ class FoldedCascodeBench:
         """The input-referred offset with the output held at
         `output_level`, from the operating point alone: for Monte Carlo
         samples, which need nothing else."""
-        op = self.condition.simulator.op(self._follower(output_level))
+        op = self.condition.simulator.op(self.follower_testbench(output_level))
         return op.scalar_v("inp") - op.scalar_v("inn")
 
     def settling(
@@ -244,7 +245,10 @@ class FoldedCascodeBench:
             "VSHIFT": parts.vsource(output_level - self.input_level),
         }
 
-    def _follower(self, output_level: float) -> Block:
+    def follower_testbench(self, output_level: float) -> Block:
+        """The stage with its output fed back to `inn`, shifted so that it
+        is held at `output_level`: closed at DC and open at the frequencies
+        that `open_loop` analyses."""
         return testbench(
             _FOLLOWER,
             {

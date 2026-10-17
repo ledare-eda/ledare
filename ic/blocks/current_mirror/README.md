@@ -3,7 +3,8 @@
 A simple NMOS current mirror: a diode-connected input transistor and an output
 transistor `ratio` times as large.
 
-* `current_mirror.py`: the schematic.
+* `current_mirror.py`: the schematic, with M1 and M2 a matched group
+  (see [Matching](#matching)).
 * `current_mirror_bench.py`: measures the output current for a given input
   current and output voltage.
 * `current_mirror_layout.py`: the layout, one row above a substrate tap, with
@@ -29,3 +30,51 @@ currents: extraction gives every finger a device of its own, which draw
 other random values than the schematic's devices with multipliers (whose
 mismatch the PDK scales by the multiplier), and a standard deviation from
 40 samples is only known to about 11 %.
+
+## Matching
+
+M1 and M2 are a matched group at the moderate level (`matching=` in
+`current_mirror.py`; see "Symmetry and matching" in
+[concepts.md](../../ledare/docs/concepts.md)), as a mirror that sets a
+ratio is: the ratio is what the block is for, and the spec holds it
+within 10 % and its spread from mismatch within 15 % at 3 sigma. M2 is
+`ratio` units of M1's size, so the group states the ratio too, and the
+matching test (`:current_mirror_<pdk>_matching`) compares the two finger
+for finger.
+
+The layout meets minimal on both PDKs, and of moderate's rules the
+current direction (half of each member's sources on the left),
+interdigitation (`M2 M1 M2` puts both centroids in the middle of the
+row) and, on gf180mcuD, the same metal. It falls short of two on
+gf180mcuD and three on sky130A, which `known_mismatches` in
+`BUILD.bazel` lists:
+
+* **Dummies.** M2's two outer fingers end the row's diffusion: the rows
+  draw no dummies yet (step 6 of
+  [matching_proposal.md](../../ledare/docs/matching_proposal.md)).
+* **Same diffusion lengths.** M2's outer fingers are at the diffusion's
+  ends and M1's in its middle, so BSIM4's stress term, 1/(SA + L/2) +
+  1/(SB + L/2), averages 0.865 per µm over M2's fingers and 0.433 over
+  M1's on gf180mcuD (66.5 % apart, against a limit of 2 %), and 1.05 and
+  0.518 on sky130A (68.1 %). GF180MCU's models leave the effect out;
+  SKY130's have it, but no netlist gives them SA and SB, so the spec
+  doesn't see it. Given those of this layout, they would move the ratio
+  by −5.8 % at tt, against the limit of 10 %, and with a dummy at each end
+  of the row by −1.5 %, at 30 % apart (matching_proposal.md, "STI stress
+  (LOD) on SKY130"): dummies bring a ratioed mirror's members closer, not
+  together.
+* **Same metal, on sky130A.** `iin`'s and `vss`'s columns run over the
+  middle of the row, where M1 is, and cover 3.75 % of its gate area,
+  against 1.88 % of M2's under `iout`'s and `vss`'s; on gf180mcuD no
+  column crosses the gates. The rows can't keep columns off gates yet
+  (step 7).
+
+After layout, the symmetry test (`:current_mirror_<pdk>_symmetry`)
+compares M1's and M2's wiring by moderate's parasitic rule, the same
+drops, at the operating point that the spec names (`operating_point` in
+`current_mirror_spec.py`: 10 µA in and the output at half the supply, as
+`test_mismatch` simulates the mirror). Their sources' mean potentials on
+`vss` are 4.31 µV apart on gf180mcuD and 58.4 µV on sky130A, at about
+5.1 µA a finger, within a tenth of two units' random offset scaled to
+their fingers (317 and 293 µV; two units are 5.18 and 4.78 mV apart at
+one sigma); their gates' are within it too.

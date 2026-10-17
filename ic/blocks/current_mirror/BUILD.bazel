@@ -15,6 +15,10 @@ py_proto_library(
     deps = [":current_mirror_proto"],
 )
 
+_DUMMIES = "the rows draw no dummies yet (matching_proposal.md, step 6)"
+
+_DIFFUSION = "M2's outer fingers end the row's diffusion and M1's are in its middle; dummies at the row's ends would bring them closer, not make them equal"
+
 ledare_block(
     name = "current_mirror",
     srcs = [
@@ -24,6 +28,18 @@ ledare_block(
         "current_mirror_spec.py",
     ],
     generator = "current_mirror:current_mirror",
+    # See README.md, "Matching".
+    known_mismatches = {
+        "gf180mcuD": {"M1/M2": {
+            "dummies": _DUMMIES,
+            "same diffusion lengths": _DIFFUSION,
+        }},
+        "sky130A": {"M1/M2": {
+            "dummies": _DUMMIES,
+            "same diffusion lengths": _DIFFUSION,
+            "same metal": "the pins' columns run over the middle of the row, where M1 is, and cover more of its gates than of M2's; the rows can't keep columns off gates yet (matching_proposal.md, step 7)",
+        }},
+    },
     layout = "current_mirror_layout:current_mirror_layout",
     params = {
         "gf180mcuD": "params/gf180mcuD.textproto",

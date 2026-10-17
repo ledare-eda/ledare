@@ -439,6 +439,26 @@ have no unit to compare, and an ideal element matches by definition); two
 groups of the same members at two levels (which one holds would be
 unclear, and the lower says nothing that the higher doesn't).
 
+**A family's levels are fields of its parameters, of the circuit's own
+enum.** The OTA's three blocks share a schematic whose input pair and
+load must match moderately in the base OTA and the fast one, and
+precisely in the low-offset one, so `OtaParams` has `input_matching`
+and `load_matching`, of type `ledare.MatchGroup.Level`, required, and
+each parameter file sets them, with why, beside the sizes. `matching=` is
+a function of the parameters that turns each into a level with
+`schematic.level`, which fails for `LEVEL_UNSPECIFIED`; the tail mirror,
+minimal in all three, is a level in the function. A misspelt level fails
+as the file is parsed, as an unknown field does.
+*Rejected:* strings (`"precise"`, which only the generator would find
+misspelt); an enum of the parameters' own, in `parameters.proto` (two
+enums for one thing, as a message beside `MatchGroup` would be two ways
+to say that parts match); defaults that only the variants that differ
+override (a parameter file wouldn't say how well its pair must match, and
+a new variant would inherit a level that its target never asked for);
+groups in the parameters (`groups { members: "M1" members: "M2" level:
+PRECISE }`: every variant would restate which parts are groups, which is
+the schematic's, and could leave one out).
+
 **Source locations are excluded from the content hash.** Editing whitespace in
 a drawing shouldn't invalidate cached simulations.
 
@@ -3586,12 +3606,13 @@ compared (of resistors), that the block doesn't have, or of a placed
 block's group (`X1:M1/M2`), which its own block's test compares. Its
 output gives each listed rule's reason. A shortfall of matching is often
 a trade-off that lasts, so the test keeps running, and the block's other
-groups and rules stay checked. No block of `ic/blocks` lists a parasitic
-rule yet: the capacitor array's and the divider's groups are of
-capacitors and resistors, which aren't compared, and the mirrors declare
-their groups in step 4, when the mirror bank's bank is to list the same
-coupling on both PDKs. `ic/ledare/known_failure_test`'s `mismatched`
-block, a precise pair whose halves, side by side, couple their drains
+groups and rules stay checked. The blocks of `ic/blocks` list theirs
+since they declared their groups (see "Blocks declare their groups at the
+levels their targets ask for" below): the mirror bank's bank, the
+low-offset OTA's pair and the folded cascode's mirror the same coupling,
+and the clocked comparators their groups' drops, unchecked.
+`ic/ledare/known_failure_test`'s `mismatched` block, a
+precise pair whose halves, side by side, couple their drains
 unalike to the source that they share, lists the same coupling with its
 four geometric shortfalls, and the same drops, which it leaves
 unchecked, as its spec names no operating point; so `bazel test //...`
@@ -3614,6 +3635,71 @@ forms, and the matching test's departures from the proposal had already
 named these two `same drops` and `same coupling`); rejecting a listed
 rule that isn't checked (a clocked comparator could then neither name an
 operating point nor pass).
+
+**Blocks declare their groups at the levels their targets ask for, and
+list what their layouts fall short of, each with why.** Every block whose
+transistors must match declares them (the current mirror, the three OTAs,
+the preamplifier, the StrongARM, the double tail, the mirror bank and the
+folded cascode; the capacitor array and the divider have declared
+theirs since groups got levels), at the level that the group's role
+and the block's target ask for, the spec's limits or a use the block is
+drawn for: precise for comparators' input pairs, the low-offset OTA's
+pair and load, the folded cascode's pairs that make its offset, and the
+mirror bank's array, drawn for a DAC's sources as well as for the bias
+that its spec covers; moderate for the input pairs and loads of
+amplifiers whose spec limits the offset that their mismatch makes (the
+base and the fast OTA's), latches, loads, ratioed mirrors (among them
+the folded cascode's that set its sinks' current against its tail's)
+and switches whose mismatch is a fair part of an offset; minimal for
+tail and bias mirrors that set only a current, cascodes and reset
+switches. Each README's "Matching" says why each group has its level and
+what its layout meets. The layouts are as they were: what they fall
+short of is in `known_mismatches`, rule by rule, with a reason of its own
+(which nets' columns, which end of which run of diffusion, which picture
+would meet the rule and what it cost), and every matching test passes.
+The parasitic rules of step 5, which came before this step, hold the
+groups too: the spec of each block with a DC operating point names the
+one that its tests simulate (`operating_point`: the current mirror at
+10 µA in, the OTAs as the followers that `test_operating_point`
+measures, the preamplifier with its inputs equal, the mirror bank at its
+reference current, the folded cascode with its output where it idles),
+at which every group's drops are within their limits, the folded
+cascode's MB1 and MB2 nearest (199 of 262 µV); the clocked comparators,
+which have none, list their groups' drops as unchecked; and three groups
+fall short of the same coupling, as step 5 measured them: the mirror
+bank's bank, whose outputs' drain wiring is about as long whatever their
+fingers, the low-offset OTA's pair, whose drains `x` and `out` the rows
+put at different distances from the tail, and the folded cascode's
+mirror M9, M10, with `x` beside one's drain and `out` beside the
+other's. Every symmetry test passes.
+Of the 57 groups and PDKs, the 17 minimal ones meet their level and none
+of the 24 moderate or 16 precise ones does: dummies are missing in every
+block but the mirror bank, whose dummies are the schematic's, and some
+not only at a row's end; other nets' columns cross 15 of the 16 precise
+cases' gates; the OTAs' moderate pairs and loads and the StrongARM's and
+the double tail's input pairs are plain pairs; mirrored single fingers
+face opposite ways; and a ratioed mirror's ends have shorter diffusion.
+matching_proposal.md's steps 6 and 7, dummies and gates clear of
+columns, are what most of the entries wait on.
+*Rejected:* levels lowered to what the layouts meet (the tests would pass
+and say nothing of what a layout lacks, and steps 6 and 7 would have
+nothing to show), such as the fast OTA's pair and load minimal because
+its plain pairs keep `x` and `out` short for its bandwidth (its spec
+limits the offset that their mismatch makes, 23.8 of 30 mV on SKY130,
+and the reason why its layout falls short belongs in `known_mismatches`);
+changing the pictures in the same change (what is drawn, the post-layout
+results and the READMEs' measurements would change with it, and a
+picture is a trade-off that a sweep compares, as the StrongARM's and the
+double tail's were); one reason per rule for every block (a rule falls
+short for different reasons in different groups, a missing dummy at a
+row's end, at the axis or beside fingers of another width, and the
+reason is what tells a reader what would fix it); one change per block,
+as matching_proposal.md planned (the same declarations and reasons nine
+times over, reviewed more easily together); the drops listed as
+unchecked in the blocks that have a DC operating point, rather than
+named (a spec that could name one and doesn't is what the symmetry test
+fails, so that a forgotten one shows, and the benches build the
+testbenches already).
 
 ## Deferred
 

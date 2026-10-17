@@ -145,10 +145,10 @@ class OtaBench:
         self.common_mode = common_mode
         self.load_farads = load_farads
 
-    def follower(self) -> Follower:
-        """The operating point and open-loop frequency response of the OTA
-        as a follower of the common-mode level, in one simulation."""
-        bench = testbench(
+    def follower_testbench(self) -> Block:
+        """The OTA as a follower of the common-mode level, closed at DC and
+        open at the frequencies that `follower` analyses."""
+        return testbench(
             _FOLLOWER,
             {
                 "DUT": self.dut,
@@ -160,8 +160,12 @@ class OtaBench:
                 "CF": parts.capacitor(_FEEDBACK_FARADS),
             },
         )
+
+    def follower(self) -> Follower:
+        """The operating point and open-loop frequency response of the OTA
+        as a follower of the common-mode level, in one simulation."""
         op, ac = self.condition.simulator.run(
-            bench, [Op(), Ac(_AC_START_HZ, _AC_STOP_HZ, 20)]
+            self.follower_testbench(), [Op(), Ac(_AC_START_HZ, _AC_STOP_HZ, 20)]
         )
         response = np.asarray(ac.v("out"))
         unity_gain_hz, phase_margin_deg = _unity_gain(ac.x, response)

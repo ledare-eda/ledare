@@ -21,6 +21,14 @@ from ic.ledare.schematic.schematic import bias, ground, inp, out, schematic, sup
     params=PreampParams,
     # The two sides are mirror images; the tail and the bias are on the axis.
     symmetric=[("M1", "M2"), ("M3", "M4")],
+    # The input pair precise, as a comparator's is; the loads moderate; the
+    # tail mirror, M5 and `tail_ratio` units of it in M0, minimal, as it
+    # sets only the current (see README.md, "Matching").
+    matching={
+        ("M1", "M2"): "precise",
+        ("M3", "M4"): "moderate",
+        ("M5", "M0"): "minimal",
+    },
     ports=[
         inp("inp"),
         inp("inn"),
