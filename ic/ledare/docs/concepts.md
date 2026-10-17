@@ -205,6 +205,16 @@ Groups of resistors, capacitors and instances aren't checked yet.
 Where the rules and their tolerances come from is in
 [matching_proposal.md](matching_proposal.md).
 
+A level bounds the members' difference under a gradient across the die,
+in the form a group allows: for unit fingers, their difference of
+threshold or current factor per unit of gradient is the distance between
+their centroids, which precise's common centroid bounds at 0.014 µm and
+moderate's interdigitation at 0.4 of the group's extent. What that
+difference does to the block depends on the circuit (an OTA's load
+counts a tenth to two thirds of its distance in the offset, for the
+threshold), so a bound on the block's offset per unit of gradient is
+its spec's (see [Specs](#specs)).
+
 ## The circuit representation
 
 Everything downstream of a generator (netlisting, simulation, LVS, layout,
@@ -255,6 +265,24 @@ expect(3 * np.std(offsets), "offset_3sigma", "V").at_most(5e-3)
 
 Sample k always gets the same random values, so Monte Carlo results are
 reproducible and cacheable like everything else.
+
+Monte Carlo mismatch doesn't depend on where a device is, so it can't
+show what a common centroid buys. A gradient across the die can: a
+condition may carry one, of threshold voltage or of current factor, of
+NMOS or PMOS fingers, along a direction, and the simulation shifts each
+finger of the block under test by its place in the block's layout,
+before layout from the cell that its layout generator draws, after it
+from the extraction. Neither PDK publishes a gradient, but the offset
+that a small one causes is in proportion to it, so a spec measures the
+change per unit of gradient, worst over the direction, and bounds it for
+the gradient that it assumes:
+
+```python
+gradient = per_gradient(offset, condition)
+expect(gradient.threshold.worst, "offset_per_threshold_gradient", "m").at_most(
+    32e-6
+)
+```
 
 A spec states what the block may cost as well as what it must do, as a
 sweep or a search ranks variants by the spec alone: without limits on
@@ -399,20 +427,28 @@ rewards. Dummies cost area, and nothing here models what they even out at
 a row's ends: the etch around the end gates, and the stress that depends
 on the diffusion's length (SKY130's models have it, but no netlist gives
 them the SA and SB it depends on; GF180MCU's don't have it). A
-cross-coupled quad costs wiring, and no model has the gradients that it
-cancels: on GF180MCU the low-offset OTA's spec and Monte Carlo pass a
-plain pair as well as its quads, and so does the symmetry test, which
-compares mirror images' parasitics, alike in both
-(`ic/blocks/ota/README.md`, finding 10). A designer adds such techniques
-from experience; an agent keeps what something rewards. A layout's
-sensitivity to gradients needs no data from the PDK to be measured, only
-an assumption: a threshold shift on each finger in proportion to its
-position along a direction. For gradients small beside the devices'
+cross-coupled quad costs wiring, and until gradients were conditions of
+a spec, no model had the gradients that it cancels: on GF180MCU the
+low-offset OTA's spec couldn't tell a plain pair from its quads, and its
+Monte Carlo samples and the symmetry test, which compares mirror images'
+parasitics, alike in both, still can't (`ic/blocks/ota/README.md`,
+finding 10). A designer adds such techniques from experience; an agent
+keeps what something rewards. A layout's sensitivity to gradients needs
+no data from the PDK to be measured, only an assumption: a threshold
+shift on each finger, or a change of its current factor, in proportion
+to its position along a direction. For gradients small beside the devices'
 overdrive, the offset it causes is linear in the gradient, so the offset
 per unit of gradient, over directions, compares a plain pair with a quad
-without knowing the real gradient's size. For a common centroid that
-first-order term is zero, and what is left depends on how the fingers
-are spread, which a second-order measure would have to rank.
+without knowing the real gradient's size ([Specs](#specs)): at the
+low-offset OTA's sizes, its quads take 0.025 µm (GF180MCU) and 0.056 µm
+(SKY130), in µV of offset per mV/mm of threshold gradient, and the plain
+pair 23.4 and 139 µm. Its spec bounds the figure at the gradients that
+it assumes, which the quads pass and the plain pair fails on SKY130; on
+GF180MCU the plain pair passes it too, and only the figures, a thousand
+times the quads', tell the two apart. For a common centroid that
+first-order term is about zero, and what is left depends on how the
+fingers are spread and where the cell's centre is, which a second-order
+measure would have to rank.
 
 In the sense of the four things, each word has one role, here and in
 the proposals that follow from this section: a *technique* is what
@@ -442,7 +478,12 @@ checks from the drawn cell that each pair crosses there, and the spec
 after layout sees the wiring that a crossing next to its nets saves (see
 [layout.md](layout.md#where-a-pair-crosses)). What a cross-coupled quad,
 whose nets cross, buys over a plain pair is another matter: its reward
-is the offset under gradients, which no model has yet.
+is the offset under gradients, which a spec measures with `per_gradient`
+(see [Specs](#specs)). Common centroids and cross-coupled quads have a
+rule, a check (the matching test's common centroid) and, where a spec
+measures gradients, something that rewards them; but they are stated
+only as orders of places, which a search would vary place by place (see
+"Techniques by name" below).
 
 Intent and technique are to stay apart: the schematic says what must
 hold, and the layout's techniques say how. Symmetric pairs are intent: a
@@ -530,10 +571,12 @@ proposed on its own, as the plan was
   spec's sensitivities to each net's parasitics, which rows_scaffolding.md
   lists among its later directions.
 * **Models of what techniques buy.** SA and SB for each finger in
-  SKY130's netlists (matching_proposal.md, "Not yet at all"), and
-  gradients across a block as conditions of its spec
-  ([gradient_proposal.md](gradient_proposal.md)), so that a search sees
-  what dummies and common centroids gain, not only what they cost.
+  SKY130's netlists (matching_proposal.md, "Not yet at all"), so that a
+  search sees what dummies gain, not only what they cost. Linear
+  gradients across a block are conditions of its spec
+  ([gradient_proposal.md](gradient_proposal.md)), which the low-offset
+  OTA's spec bounds; second-order profiles, temperature gradients and
+  gradients of resistors and capacitors are not yet.
 
 ## Simulation
 

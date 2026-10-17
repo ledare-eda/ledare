@@ -799,7 +799,10 @@ the StrongARM's quad decides in 405 rather than 588 ps on SKY130, within
 its limit where above the rows it isn't, and the double tail's in 698
 rather than 730 ps on GF180MCU. Neither adopts the quad: a plain pair is
 faster still, in half the area, and what the quad buys, offset under a
-gradient, no model measures yet.
+gradient, is small: at the 10 mV/mm that the low-offset OTA's spec
+assumes, a scratch probe with `per_gradient` finds the plain pair's
+offset from it a fraction of a percent of its random offset (their
+READMEs' "Gradients").
 
 ## Blocks of blocks
 
@@ -1016,6 +1019,15 @@ drains' coupling to the nets that they share, where the pairs don't
 compare it; `known_mismatches` lists those as it lists the others, and
 the symmetry test reads them. Where the rules and their tolerances come
 from is in [matching_proposal.md](matching_proposal.md).
+
+The fingers also give a spec the places that a gradient across the die
+shifts (`ic/ledare/layout/places.py`; see "Gradients across the die" in
+[writing_a_block.md](writing_a_block.md#gradients-across-the-die)). After
+layout, the extraction says where Magic found a point of each
+transistor's channel, and every block's post-layout spec test checks,
+in its `Places` case, that each extracted transistor is in one drawn
+channel, of the schematic device on its nets, and each channel holds
+one.
 
 ## When a layout fails
 

@@ -735,6 +735,182 @@ output to show it); failing it with no way out (a clocked comparator has
 no DC operating point to name, and its groups' pairs compare their
 wiring but for the pins of nets on the axis).
 
+**Gradients across a block are conditions of its spec, which measures what
+changes per unit of gradient.** Common centroids, interdigitation and
+cross-coupled quads cancel gradients across the die, of threshold voltage
+and of current factor, which no model had, so the low-offset OTA's spec
+and Monte Carlo passed a plain pair as well as its quads (finding 10 of
+`ic/blocks/ota/README.md`), and a search would drop the quads, which cost
+wiring. Neither PDK publishes a gradient, but a small one moves a
+measurement in proportion to it, so a figure per unit of gradient
+compares layouts whatever its real size (gradient_proposal.md). A
+`Condition` may carry a `Gradient` (ic/ledare/sim/gradient.py): a
+parameter, threshold or current factor; a polarity; a direction; and a
+size, in V/m or a fraction per metre, about the centre of the block's
+cell. `per_gradient(measure, condition)` measures at sixteen conditions,
+in parallel as `evaluate` does, each parameter and polarity along x and
+along y at ±10 µV/µm or ±1 %/mm, and returns the parts odd in the
+gradient, per V/m for the threshold (a measurement in volts gives a
+length, 1 µm being 1 µV per mV/mm) and per %/mm for the current factor,
+with each parameter's `worst`: the sum of the two polarities' lengths
+of (x, y), the most that two gradients of size one, one per polarity,
+each in its own direction, move it by. A spec bounds the worst with
+`expect`, from its budget and the gradients that it assumes, and the
+figures are in its report, its datasheet and a sweep's table like any
+other measurement, before and after layout. Of the low-offset OTA at its
+sizes, the base OTA's plain pair gives 23.4 µm (gf180mcuD) and
+139.1 µm (sky130A) after layout, the quads 0.025 and 0.056 µm; per %/mm,
+27.6 and 82.5 µV against 0.11 and 0.04 µV, as the proposal's spike
+measured them. `ic/ledare/spec/gradient_test.py` checks the sixteen
+conditions on made-up measurements: linear, with a common shift and a
+second order, which the odd part leaves out, and with polarities whose
+parts cancel under one gradient, which `worst` adds.
+*Rejected:* a gradient of threshold alone (it counts an OTA load's
+difference by its transconductance over the pair's, 0.12 on gf180mcuD,
+where a gradient of current factor counts it as the pair's; and stress
+from the package acts mostly on the current factor); one gradient for
+NMOS and PMOS (the pair's part and the load's cancel by the sign
+convention's accident: SKY130's plain pair gives 139.1 µm per polarity
+and 28.9 µm with one gradient, and the polarities' dopings, wells and
+responses to stress differ); gradients as random variables in Monte Carlo
+(it mixes an assumed distribution of gradients into the random offset,
+and needs many samples for what sixteen simulations show); a gradient
+size per PDK in its descriptor (the PDKs publish none, and the figure per
+unit of gradient needs none: a spec that assumes a size states it beside
+its limit); gradients after layout only (the test before layout would
+have nothing to measure; and the drawn cell gives the low-offset OTA's
+plain pair the extracted netlist's figures within 0.1 %, and its quads,
+a thousand times smaller, figures 2 to 10 % below the extracted
+netlist's, which adds the wiring's mismatch: both rank the pictures
+alike); a gradient over matched groups only (a real gradient shifts
+every device; the OTA's tail and bias add at most 0.0005 µm on the axis,
+but a block's other devices needn't be so small a part); measuring at
+one sign of the gradient (the part even in it is a fifth of what the
+quads leave at 10 µV/µm); a larger reference gradient (at 100 µV/µm
+SKY130's one-row common centroid's figure along a 170 µm row reaches the
+third order, 0.052 rather than 0.021 µm).
+
+**A finger's threshold is shifted by a source at its gate, and its
+current factor by its instance multiplier.** Under a threshold gradient,
+the netlist gives each finger of its polarity a voltage source in series
+with its gate, of the finger's shift s: an NMOS finger's gate voltage
+lowered by s, a PMOS finger's raised, which acts on its current as a rise
+of |Vth| by s does, in a transient as at DC. Under a current-factor
+gradient, it scales the finger's instance multiplier `m` by 1 - b: at the
+same terminal voltages its current falls by b, with its transconductance
+and output conductance, and so do its charges, as they would with its
+width or its gate oxide's capacitance, though not with a gradient of
+mobility, which stress gives and which leaves the charges as they are;
+but it adds no path between the finger's terminals, which the
+current-controlled source did (below). A positive shift weakens a finger
+of either polarity. Neither names anything inside a PDK's subcircuits:
+GF180MCU's pass `m` to their BSIM4 instance, and ngspice multiplies
+SKY130's, whose subcircuits don't declare it, by the instance's; and
+neither changes the parameter that counts parallel devices for the
+mismatch (`par`, `mult`), so a finger keeps the mismatch that it draws
+in a Monte Carlo sample. That keeps a sample's mismatch as it was in an
+extracted netlist, whose fingers are devices already, and in a schematic
+whose MOSFETs have a finger each. A schematic's MOSFET of several
+fingers or a multiplier, which a gradient has written a finger at a time
+(see "A block under test carries the places of its fingers" below),
+draws a mismatch per finger instead of one for the whole device: of the
+same statistics, as parallel devices vary like one of their area (the
+conformance test's mismatch scaling), but other values. And ngspice
+draws a sample's values in the order of the instances' names, so the
+devices named after its fingers draw other values too (a scratch probe
+on gf180mcuD: a four-finger NMOS split under a gradient left a
+one-finger NMOS named before it as it was, to the last digit, and moved
+a PMOS named after it by 0.4 to 0.6 %; named after both, it left both as
+they were). So for such a block, a sample under a gradient
+is another sample than without one, and what a gradient does to the
+samples is to be compared over samples, not sample by sample. Each
+PDK's conformance test checks, at two fingers 100 µm apart, that one
+current at one drain voltage needs gate voltages 1 mV apart at 10 mV/mm
+(the NMOS's further along higher, the PMOS's lower) and that the other
+polarity's gradient moves neither; that at the same terminal voltages
+their currents differ by 0.05 % either way at 1 %/mm; and that sources of
+0 V leave a Monte Carlo sample's currents of one-finger devices within
+1e-9, and 1 %/mm scales them as it scales the nominal ones.
+*Rejected:* a current-controlled source across the channel, which takes
+b of the current that a source of 0 V in series with the drain senses,
+as gradient_proposal.md proposed (at DC it gives the multiplier's figures,
+the OTA's within 0.0001 µV per %/mm, but in a transient the drain's
+current includes its charging current, of which it takes b too, from the
+drain to the source: the
+StrongARM's and the double tail's figures per %/mm on gf180mcuD, before
+layout, were 7.4 and 5.3 µV for their NMOS sensed at the drain, 23.9 and
+27.8 µV at the source, and 6.9 and 3.7 µV with the multiplier); `delvto`
+on the instance line (both PDKs wrap their models in subcircuits, which
+take only the parameters that they declare, and ignore it without a
+warning); `alter` of each BSIM4 instance's `delvto` (it is the models'
+own threshold shift and works, but on GF180MCU it replaces the mismatch
+that the subcircuit draws as the same parameter, so that gradients and
+Monte Carlo can't be combined, and it names the instance inside each
+PDK's subcircuit; on the OTA's figures it differs from the gate source by
+0.8 to 3.6 %, which ranks no layout differently); copies of the PDKs'
+subcircuits with a threshold parameter (copies of PDK code that changes
+with the PDK, and SKY130's subcircuit holds its model cards); `mulu0` by
+`alter` for the current factor (it replaces GF180MCU's mismatch of the
+current factor likewise); a finger's `w` (it moves the narrow-width
+effects too, and SKY130's models are binned by width).
+
+**A block under test carries the places of its fingers, from its drawn
+cell.** A gradient shifts each finger by where it is, which neither
+netlist says. So a block under test that has a layout generator carries
+its fingers' places (`Block.places`): for each, its device, its polarity
+and its channel's centre from the cell's centre, in nm, and in an
+extracted netlist its SPICE instance. They aren't part of the circuit, as
+`Block.origin` isn't, so a module's name, its hash and the golden files
+don't change, and the circuit doesn't depend on its layout. The runner,
+and a sweep through it, gives them to the block under test before layout
+from the fingers that `fingers.py` recognises in the cell that the layout
+generator draws in process, and after layout from the extracted
+netlist's devices found in the same cell (see "An extracted netlist says
+where each transistor is" below), both when a simulation first needs
+them, once, so that a spec without a gradient test doesn't draw the
+layout for them. Under a gradient, the netlister writes a schematic's
+MOSFETs a finger at a time, each with its share of the junctions and
+shifted (above), and the blocks that a placed block places in a
+subcircuit per instance (`<module>__X1`), as their fingers are at
+different places; in an extracted netlist, which has a device per
+finger, it shifts each finger on its line. A block without places can't
+be simulated under a gradient, which says so. Without a gradient,
+netlists are as they were. Written a finger at a time, a device carries
+its current written whole within 1e-6 on both PDKs (the conformance
+test), and costs no time that shows: the low-offset OTA's operating
+point on sky130A took 11 to 13 s split into its 70 fingers or whole,
+mostly loading the models, and 0.07 to 0.10 s on gf180mcuD. At the
+low-offset OTA's sizes, the plain pair's figures before layout are within
+0.1 % of those after; the quads', a thousand times smaller, are 2 to 10 %
+below them, as the extraction adds the wiring's mismatch.
+*Rejected:* places as part of the circuit (every layout change would
+rename the modules, and the schematic would depend on its layout);
+drawing the layout whenever a block under test is made (a spec without
+a gradient test would draw it for nothing); the places of matched groups
+only (see above); devices written whole, each with one shift at its
+centroid (a device's fingers are at different places, and a quad's
+members' fingers on both sides would get its centroid's shift, which a
+gradient across it doesn't give them).
+
+**The matching levels keep their geometric checks; a spec bounds the
+block's offset per unit of gradient.** For a group of unit fingers, the
+members' difference of threshold or current factor per unit of gradient,
+in the worst direction, is the distance between their centroids, which
+the matching test measures already: precise's common centroid, within
+10 nm along x and along y, bounds it at 0.014 µm, and moderate's
+interdigitation at 0.4 of the group's extent along each axis. What that
+difference does to the block's measurement depends on the circuit: the
+OTA's load counts 0.12 of its distance in the offset for the threshold on
+gf180mcuD and 0.65 on sky130A, but as much as the pair's for the current
+factor, and common shifts of its thresholds, which the quads leave,
+move the systematic offset (0.02 to 0.05 µm). A level is declared in the
+schematic, which has no bench, so that bound is the spec's.
+*Rejected:* a level's bound on the block's offset per unit of gradient
+(a level can't name a bench); validation that a block with a precise
+group has a spec with `per_gradient` (only the low-offset OTA's has one
+yet; whether a level should ask for it is open, as is a bound relative to
+the members' random σ, as the drops' rule is).
+
 ## PDKs and tools
 
 **Devices by role.** Blocks ask the PDK for a device class (`core`,
@@ -2524,10 +2700,14 @@ condition, where above the rows it takes 588 ps, too slow at one of its
 20 conditions, as the inputs' and internal nodes' columns no longer run
 up beside the outputs (4.2 rather than 6.6 fF of wiring on each); the
 plain pair takes 386 ps in half the area. No block adopts the
-quad: what it buys, offset under process gradients, no model has, and
+quad: what it buys, offset under process gradients, no model had, and
 the assumed-gradient measure (gradient_proposal.md, built in parallel)
-is to measure it; the choice is to be made with both sides measured, so
-the parameter files leave the options unset.
+was to measure it; the choice is to be made with both sides measured, so
+the parameter files leave the options unset. That measure has since
+been built, and a scratch probe of each comparator's gradients finds the
+plain pair's offset from them a fraction of a percent of its random
+offset at the 10 mV/mm that the low-offset OTA's spec assumes (their
+READMEs' "Gradients"), so the options stay unset: the plain pairs.
 *Rejected:* a validation rule refusing straps that pass a crossing near
 the axis, as the groups proposal had it (what the straps touch differs by
 at most 0.22 of the tolerance on SKY130 and 0.38 on GF180MCU, and it would
@@ -2688,9 +2868,11 @@ draws it; a check, made from the drawn cell, that the layout does it; and
 something that rewards it: a model in simulation, or until there is one,
 intent in the schematic that asks for it, as matched groups' levels ask
 for dummies (matching_proposal.md). A search keeps only what
-something rewards: on GF180MCU, the low-offset OTA's spec and Monte Carlo
-pass a plain pair as well as its quads, since no model has the gradients
-that the quads cancel (`ic/blocks/ota/README.md`, finding 10). A technique
+something rewards: on GF180MCU, the low-offset OTA's Monte Carlo passes a
+plain pair as well as its quads, since it has none of the gradients that
+the quads cancel (`ic/blocks/ota/README.md`, finding 10), which its spec
+has measured since gradients became conditions (see "Gradients across a
+block are conditions of its spec"). A technique
 may come in with fewer of the four, for blocks to choose by hand; a search
 chooses it only once it has all four. Intent stays in the schematic and
 techniques in the layout; matched pairs, which say that the layout mirrors
@@ -3359,6 +3541,44 @@ after the top cell, which is the schematic module's name, so a netlist with
 both (e.g. a testbench comparing them, or a block using another block's
 schematic and layout) would define it twice. The netlister also rejects two
 modules with the same subcircuit name.
+
+**An extracted netlist says where each transistor is.** Magic's
+extraction keeps every finger as a device of its own, one per drawn
+channel, but its netlist says nothing of where they are. Its `.res.ext`
+file does: a `device` line per transistor, with a point of its channel
+(the lower left corner, in Magic's units, which `cif scale out` gives in
+micrometres) and its substrate, gate and other terminals as the nodes
+that the netlist's devices are on, before the nets are named. So
+`extract_parasitics` finds each of the netlist's transistors among them,
+by its model and its nodes (devices on the same four nodes, in parallel,
+are paired in order), and writes its point in nm as a comment line after
+the GDS's hash: `* ledare: device X4 at -9820 17420`
+(`eda.device_points`). `places.extracted` finds each device's channel in
+the drawn cell, the finger whose channel holds its point, and takes that
+finger's place, after checking that the finger is of the schematic
+device on the device's nets. A device in no channel, two devices in one,
+a device of other nets than its channel's device, a device without a
+point and a channel without a device are errors that name them. The
+post-layout spec test of every block with a layout generator has a test
+case, `Places`, that finds them, whether or not the spec simulates a
+gradient, so every extraction that a post-layout test makes is checked:
+on both PDKs for the blocks that have parameters for both, on gf180mcuD
+only for the folded cascode and the preamplifier, and for the double
+tail on sky130A, whose post-layout test is a known failure and so
+manual, only when that test is run by name. It takes
+under a second: 0.7 s for the folded cascode's 178 fingers on
+gf180mcuD, drawing the cell included, and 0.1 s or less for most blocks.
+*Rejected:* the places in a file of their own beside the netlist (one
+more output of the extraction, input of every post-layout test and
+sweep, which would have to be tied to the netlist as the LVS report is);
+matching the devices to the drawn cell in the extraction's action (it
+has the GDS, not the cell or the schematic's devices, which the spec's
+process draws anyway); Magic's points as the places (a corner of the
+channel, half a finger's width from its centre, whichever way the gate
+runs); the order of the netlist's devices (it is neither the `.ext`
+file's nor the `.res.ext` file's); LVS's netlists (netgen merges
+parallel fingers into one device, and the netlist extracted for it has
+no places either).
 
 **Layouts are rendered to PNG by KLayout's view, with the PDK's layer
 properties.** Looking at a layout is how to see why it is large or where a

@@ -232,8 +232,8 @@ from their mirror images', resistances by up to 22 % (53 against 43 ohms
 between the drains and the loads' gates) and capacitances by up to a
 factor of 2.9, and the offset without mismatch is 31 µV after layout. The
 crossings cost 2.2 % of the plain pair's bandwidth (3.6 % while each net
-that crosses had a pin on each side, at 398 MHz). The simulations don't
-see gradients across the die, so the spec can't show what the quad gains.
+that crosses had a pin on each side, at 398 MHz). The spec doesn't
+simulate gradients across the die, so it can't show what the quad gains.
 
 Before and after layout, the worst case over each test's conditions:
 

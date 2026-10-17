@@ -323,8 +323,12 @@ the kickback until the latch commits larger (291 rather than 181 µV). They
 also put 3.7 fF between `fn` and `fp`, and removing that from `p1`'s
 extracted netlist lowers the 3-sigma offset from 18.2 to 16.0 mV over the
 same samples (finding 2); the offsets of `p1` and `p3` weren't compared.
-The simulations don't see gradients, so the spec can't show what the quad
-gains; this is a judgement, and with a larger pair whose random offset is
+The spec doesn't simulate gradients, so it can't show what the quad
+gains; a scratch probe has measured it since gradients can be simulated
+(see Matching, "Gradients"): the plain pair takes 6.9 µm (µV of offset
+per mV/mm of threshold gradient) on gf180mcuD, the quad 1.1 µm, the rest
+being the latch's and the switches', which are each on their own side.
+This is still a judgement, and with a larger pair whose random offset is
 small it would go the other way. Crossings in the input stage don't turn
 it: since then a plan states the channel where a pair crosses, and the
 parameters offer the quad crossing next to it, which decides in 698 rather
@@ -452,10 +456,11 @@ them, are at ±0.89 µm, beside the outputs' columns (1.1 fF from `inp` to
 quad buys, the matching test shows and the spec doesn't: the pair's
 centroids coincide, where the plain pair's are 6.96 µm apart, which a
 threshold gradient of 1 mV/mm turns into 7 µV of offset, against a random
-3-sigma offset of 18 mV (see "The picture used"). The simulations have no
-gradients, so the spec can't weigh the two; the assumed-gradient measure
-(ic/ledare/docs/gradient_proposal.md), being built, is to, and the
-parameter files keep the plain pair until both sides are measured.
+3-sigma offset of 18 mV (see "The picture used"). The spec doesn't
+simulate gradients; a scratch probe has measured them since (see
+Gradients): at the gradient that the low-offset OTA's spec assumes, the
+plain pair's offset from them is 0.3 % of its random offset or less, so
+the parameter files keep the plain pair.
 
 On sky130A, where the plain pair's decisions after layout are already
 too slow at 6 of the 60 conditions (see Results):
@@ -576,7 +581,7 @@ than below), and so are the columns: the inputs' are inside `fn`'s and
   and on sky130A the switches M5 and M6 too, whose mismatch sets much of
   the offset, so their currents flow in opposite directions, which a
   process asymmetry between source and drain (an angled implant's shadow)
-  would turn into offset (finding 12). The simulations see neither
+  would turn into offset (finding 12). The spec simulates neither
   gradients nor that.
 * **Critical nets.** `fn` and `fp` carry the input stage's difference to
   the switches; their capacitance sets how long the input stage
@@ -796,6 +801,56 @@ clocked comparator has none, so the drops go unchecked, which
 members' resistances as mirror images, as they did before groups had
 levels, and find every parasitic alike; the input pair's same coupling
 is theirs too.
+
+### Gradients
+
+What the quad of `p1` is drawn for, a gradient across the die that
+changes the pair's halves alike, no test of this block measures: its
+spec's Monte Carlo mismatch doesn't depend on where a finger is, and its
+offset, from a step search, is good to 2 mV. A scratch probe measured it
+as the low-offset OTA's spec does (`per_gradient`; see "As built" in
+[gradient_proposal.md](../../ledare/docs/gradient_proposal.md)): the
+offset per unit of a linear gradient of threshold and of current factor,
+each polarity's own, at tt, 27 °C, the nominal supply and a common mode
+of 0.6 of it, of the picture used and of `p1`, both with their fingers
+where the rows draw them, before layout and after it (both pass LVS;
+`p1` is 16.2 × 42.0 µm on gf180mcuD and 15.8 × 38.2 µm on sky130A). It
+found the offset from the regeneration's start, which resolves
+nanovolts: three cycles at input differences of -1, 0 and 1 mV, the
+outputs' difference in each at the time when the 1 mV cycle's reaches a
+twentieth of the supply, and where a line through them, against the
+inputs' difference at clk's rising edge, crosses zero. Along x,
+schematic / extracted; along y, every figure is under 0.003 µm and
+0.03 µV per %/mm.
+
+| Picture | PDK | Threshold: NMOS | PMOS | Worst (µm, µV per mV/mm) | Current factor: NMOS | PMOS | Worst (µV per %/mm) |
+|---|---|---|---|---|---|---|---|
+| Used | gf180mcuD | -6.40 / -6.28 | -0.54 / -0.63 | 6.94 / 6.92 | -3.75 / -4.11 | -4.74 / -5.53 | 8.49 / 9.63 |
+| `p1`, the quad | gf180mcuD | +0.56 / +0.75 | -0.54 / -0.71 | 1.09 / 1.46 | +5.81 / +5.99 | -4.74 / -6.27 | 10.55 / 12.26 |
+| Used | sky130A | -3.86 / -3.83 | -0.11 / -0.16 | 3.97 / 3.99 | -0.61 / -0.38 | -0.47 / -0.64 | 1.08 / 1.02 |
+| `p1`, the quad | sky130A | +0.06 / +0.10 | -0.11 / -0.18 | 0.17 / 0.28 | +0.35 / +0.38 | -0.47 / -0.64 | 0.82 / 1.02 |
+
+* The pair's part of the threshold's figure is its centroids' distance,
+  6.96 µm (gf180mcuD) and 3.92 µm (sky130A); the quad cancels it, and
+  leaves the NMOS latch's and the switches', each device on its own side
+  of the axis, and the PMOS latch's and the precharge switches'.
+* For the current factor, the quad buys little or nothing: the
+  switches' and the NMOS latch's parts, of the other sign from the
+  pair's, are 0.6 (gf180mcuD) and 0.4 (sky130A) of it, and under one
+  NMOS gradient the plain pair's part cancels some of theirs, which the
+  quad leaves whole. On gf180mcuD the quad's worst is 10.55 against
+  8.49 µV per %/mm before layout; on sky130A 0.82 against 1.08, and the
+  same 1.02 after layout.
+* At 10 mV/mm, the threshold gradient that the low-offset OTA's spec
+  assumes, ten times what "The picture used" calls large, the plain
+  pair's offset is at most 69 µV on gf180mcuD and 40 µV on sky130A,
+  against 3-sigma random offsets after layout of 20.3 and 26.3 mV: 0.3 %
+  and 0.15 % of them. For it to take a tenth of the 30 mV budget, a spec
+  would have to assume 430 mV/mm (gf180mcuD) or 760 mV/mm (sky130A). So
+  the judgement of "The picture used" holds by a wide margin: the quad's
+  crossings cost a cell 1.9 times as large and decisions 16 % slower, for
+  microvolts (crossing next to it, 11 % slower and 2.2 times the area:
+  see "The quad, crossing next to it").
 
 ## Layout findings
 

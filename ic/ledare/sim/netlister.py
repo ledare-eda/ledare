@@ -7,10 +7,15 @@ GROUND port becomes SPICE node 0.
 
 from __future__ import annotations
 
+from collections import defaultdict
+from collections.abc import Mapping, Sequence
+from dataclasses import replace
 from fractions import Fraction
 
 from ic.ledare.circuit import circuit_pb2, devices
 from ic.ledare.pdk import pdk_pb2
+from ic.ledare.sim import gradient as gradient_lib
+from ic.ledare.sim.gradient import Gradient, Place
 
 
 class NetlistError(ValueError):
@@ -139,6 +144,90 @@ def spice_name(device: circuit_pb2.Device, pdk: pdk_pb2.Pdk | None) -> str:
     return _PREFIXES[kind] + device.name
 
 
+def _mosfet_line(
+    name: str,
+    nets: str,
+    m: circuit_pb2.Mosfet,
+    pdk: pdk_pb2.Pdk,
+    one_finger: bool,
+    scale: float = 1.0,
+) -> str:
+    """The line of MOSFET `m` as SPICE instance `name` on `nets`: the whole
+    device, or with `one_finger`, one of its fingers, which has its share
+    of the device's junctions (see `_source_drain`), and its instance
+    multiplier times `scale`."""
+    simulation = pdk.simulation
+    if one_finger:
+        width, fingers, multiplier = m.finger_width_nm, 1, 1
+        share = m.fingers * m.multiplier
+    elif simulation.fingers_as_devices:
+        width, fingers, multiplier = m.finger_width_nm, 1, m.fingers * m.multiplier
+        share = multiplier
+    else:
+        width, fingers, multiplier = (
+            m.finger_width_nm * m.fingers,
+            m.fingers,
+            m.multiplier,
+        )
+        share = multiplier
+    count = str(multiplier) if scale == 1 else _number(multiplier * scale)
+    line = (
+        f"{name} {nets} {m.cell} "
+        f"w={_length(width, simulation)} l={_length(m.length_nm, simulation)} "
+        f"nf={fingers} m={count}"
+    )
+    # Per device: the row's diffusion is shared by the `multiplier` devices
+    # (a finger each, with fingers_as_devices or one finger at a time).
+    for terminal, (area, perimeter) in _source_drain(m, pdk.source_drain).items():
+        line += (
+            f" a{terminal}={_area(Fraction(area, share), simulation)}"
+            f" p{terminal}="
+            f"{_length(round(Fraction(perimeter, share)), simulation)}"
+        )
+    if simulation.mosfet_parallel_param:
+        line += f" {simulation.mosfet_parallel_param}={multiplier}"
+    return line
+
+
+def _finger_lines(
+    device: circuit_pb2.Device,
+    net: dict[str, str],
+    pdk: pdk_pb2.Pdk,
+    places: Sequence[Place],
+    gradient: Gradient,
+) -> list[str]:
+    """MOSFET `device` written a finger at a time, `XM1_f0` to `XM1_f<n-1>`,
+    each at one of `places`, shifted by `gradient` (see `gradient.shifted`)."""
+    m = device.mosfet
+    count = m.fingers * m.multiplier
+    if len(places) != count:
+        raise NetlistError(
+            f"{device.name} has {count} fingers in the schematic, but {len(places)} "
+            "places"
+        )
+    polarity = "pmos" if m.polarity == circuit_pb2.PMOS else "nmos"
+    if any(place.polarity != polarity for place in places):
+        raise NetlistError(f"{device.name} is {polarity.upper()}, but not its places")
+    name = spice_name(device, pdk)
+    nodes = (net[m.d], net[m.g], net[m.s], net[m.b])
+    lines: list[str] = []
+    for index, place in enumerate(sorted(places, key=lambda p: (p.y, p.x))):
+        finger = f"{name}_f{index}"
+        shifted = gradient_lib.shifted(gradient, place, finger, nodes)
+        lines.append(
+            _mosfet_line(
+                finger,
+                " ".join(shifted.nodes),
+                m,
+                pdk,
+                one_finger=True,
+                scale=shifted.scale,
+            )
+        )
+        lines += shifted.lines
+    return lines
+
+
 def _device_line(
     device: circuit_pb2.Device,
     net: dict[str, str],
@@ -152,37 +241,7 @@ def _device_line(
             raise NetlistError(f"device {device.name} needs a PDK")
         simulation = pdk.simulation
         if kind == "mosfet":
-            m = device.mosfet
-            if simulation.fingers_as_devices:
-                width, fingers, multiplier = (
-                    m.finger_width_nm,
-                    1,
-                    m.fingers * m.multiplier,
-                )
-            else:
-                width, fingers, multiplier = (
-                    m.finger_width_nm * m.fingers,
-                    m.fingers,
-                    m.multiplier,
-                )
-            line = (
-                f"{name} {nets} {m.cell} "
-                f"w={_length(width, simulation)} l={_length(m.length_nm, simulation)} "
-                f"nf={fingers} m={multiplier}"
-            )
-            # Per device: the row's diffusion is shared by the `multiplier`
-            # devices (a finger each, with fingers_as_devices).
-            for terminal, (area, perimeter) in _source_drain(
-                m, pdk.source_drain
-            ).items():
-                line += (
-                    f" a{terminal}={_area(Fraction(area, multiplier), simulation)}"
-                    f" p{terminal}="
-                    f"{_length(round(Fraction(perimeter, multiplier)), simulation)}"
-                )
-            if simulation.mosfet_parallel_param:
-                line += f" {simulation.mosfet_parallel_param}={multiplier}"
-            return line
+            return _mosfet_line(name, nets, device.mosfet, pdk, one_finger=False)
         message = getattr(device, kind)
         classes = (
             pdk.resistor_classes if kind == "pdk_resistor" else pdk.capacitor_classes
@@ -256,11 +315,18 @@ def _module_lines(
     ports: dict[str, list[str]],
     subckts: dict[str, str],
     top: bool,
+    fingers: Sequence[Place] | None = None,
+    gradient: Gradient | None = None,
 ) -> list[str]:
+    """The lines of `module`; with `fingers` and a `gradient`, the places
+    of its MOSFETs' fingers, which it shifts (see `circuit`)."""
     if module.WhichOneof("body") == "external_spice":
         if top:
             raise NetlistError("the top module cannot be external SPICE")
-        return [module.external_spice.spice.rstrip()]
+        spice = module.external_spice.spice.rstrip()
+        if fingers is not None and gradient is not None:
+            spice = _shifted_spice(module.name, spice, fingers, gradient)
+        return [spice]
     netlist = module.netlist
     _check_case_insensitive(module.name, list(netlist.nets))
     _check_case_insensitive(
@@ -290,19 +356,167 @@ def _module_lines(
         connections = {c.port: c.net for c in instance.connections}
         nets = " ".join(net[connections[port]] for port in ports[instance.module])
         lines.append(f"X{instance.name} {nets} {subckts[instance.module]}")
+    by_device: dict[str, list[Place]] = defaultdict(list)
+    for place in fingers or ():
+        by_device[place.device].append(place)
     for device in netlist.devices:
-        lines.append(_device_line(device, net, pdk))
+        if fingers is not None and gradient is not None and device.HasField("mosfet"):
+            if pdk is None:
+                raise NetlistError(f"device {device.name} needs a PDK")
+            lines += _finger_lines(
+                device, net, pdk, by_device.pop(device.name, []), gradient
+            )
+        else:
+            lines.append(_device_line(device, net, pdk))
+    if by_device:
+        raise NetlistError(
+            f"{module.name} has no MOSFET {', '.join(sorted(by_device))}, which "
+            "have places"
+        )
     if not top:
         lines.append(f".ends {module.name}")
     return lines
 
 
-def circuit(package: circuit_pb2.Package, pdk: pdk_pb2.Pdk | None) -> str:
+def _shifted_spice(
+    module: str, spice: str, fingers: Sequence[Place], gradient: Gradient
+) -> str:
+    """The SPICE text of an extracted module, whose every finger is a
+    device of its own, with each finger's line (`Place.instance`) shifted
+    by `gradient` (see `gradient.shifted`): on its nodes, with its instance
+    multiplier, and followed by its sources."""
+    by_instance = {place.instance: place for place in fingers}
+    lines: list[str] = []
+    for line in spice.splitlines():
+        words = line.split()
+        place = by_instance.pop(words[0], None) if words else None
+        if place is None:
+            lines.append(line)
+            continue
+        if len(words) < 6:
+            raise NetlistError(f"{module}: {words[0]} is no MOSFET: {line}")
+        d, g, s, b = words[1:5]
+        shifted = gradient_lib.shifted(gradient, place, words[0], (d, g, s, b))
+        params = words[5:]
+        if shifted.scale != 1:
+            multiplier = next((p for p in params if p.lower().startswith("m=")), None)
+            scale = shifted.scale * (float(multiplier[2:]) if multiplier else 1.0)
+            params = [p for p in params if p is not multiplier]
+            params.append(f"m={_number(scale)}")
+        lines.append(" ".join([words[0], *shifted.nodes, *params]))
+        lines += shifted.lines
+    if by_instance:
+        raise NetlistError(
+            f"{module} has no device {', '.join(sorted(by_instance))}, which have "
+            "places"
+        )
+    return "\n".join(lines)
+
+
+def _has_mosfets(
+    module: circuit_pb2.Module, modules: Mapping[str, circuit_pb2.Module]
+) -> bool:
+    """Whether `module`, or a module it places, has MOSFETs, as far as its
+    netlist says (a module of SPICE text says nothing)."""
+    if module.WhichOneof("body") != "netlist":
+        return False
+    return any(d.HasField("mosfet") for d in module.netlist.devices) or any(
+        _has_mosfets(modules[i.module], modules) for i in module.netlist.instances
+    )
+
+
+def _placed(
+    package: circuit_pb2.Package, places: Mapping[str, Sequence[Place]]
+) -> tuple[circuit_pb2.Package, dict[str, list[Place]]]:
+    """`package` with the modules of the blocks that a placed module places
+    written once per instance, as their fingers are at different places
+    (`<module>__X1`, `<module>__X1_X3`), and the places of each placed
+    module's own fingers, by module, with the devices' paths taken off
+    (`Place.device` "X1/M1" is M1 of `<module>__X1`). Two copies of one
+    name, as of two placed modules that place a module at the same path,
+    are an error."""
+    modules = {m.name: m for m in package.modules}
+    fingers: dict[str, list[Place]] = {}
+    written: dict[str, circuit_pb2.Module] = {}
+    # The placed module and the path of each copy, by its name.
+    copied: dict[str, tuple[str, str]] = {}
+    for name, placed in places.items():
+        module = modules.get(name)
+        if module is None:
+            raise NetlistError(f"the circuit has no module {name}, which has places")
+        if module.WhichOneof("body") != "netlist":
+            fingers[name] = list(placed)
+            continue
+        by_path: dict[str, list[Place]] = defaultdict(list)
+        for place in placed:
+            path, _, device = place.device.rpartition("/")
+            by_path[path].append(replace(place, device=device))
+
+        def unshared(module: circuit_pb2.Module, path: str) -> circuit_pb2.Module:
+            copy = circuit_pb2.Module()
+            copy.CopyFrom(module)
+            for instance in copy.netlist.instances:
+                inner = f"{path}/{instance.name}" if path else instance.name
+                block = modules[instance.module]
+                if not _has_mosfets(block, modules):
+                    continue
+                own = unshared(block, inner)
+                own.name = f"{block.name}__{inner.replace('/', '_')}"
+                if own.name in copied:
+                    other, other_path = copied[own.name]
+                    raise NetlistError(
+                        f"{name} places {block.name} as {inner}, and {other} as "
+                        f"{other_path}: under a gradient both would be {own.name}"
+                    )
+                if own.name in modules:
+                    raise NetlistError(
+                        f"{name} places {block.name} as {inner}, which under a "
+                        f"gradient would be {own.name}, a module of the circuit"
+                    )
+                copied[own.name] = (name, inner)
+                written[own.name] = own
+                fingers[own.name] = by_path.pop(inner, [])
+                instance.module = own.name
+            return copy
+
+        written[name] = unshared(module, "")
+        fingers[name] = by_path.pop("", [])
+        if by_path:
+            raise NetlistError(
+                f"{name} places no block {', '.join(sorted(by_path))} with MOSFETs, "
+                "whose fingers have places"
+            )
+    result = circuit_pb2.Package(top=package.top)
+    for module in package.modules:
+        result.modules.append(written.pop(module.name, module))
+    result.modules.extend(written.values())
+    return result, fingers
+
+
+def circuit(
+    package: circuit_pb2.Package,
+    pdk: pdk_pb2.Pdk | None,
+    gradient: Gradient | None = None,
+    places: Mapping[str, Sequence[Place]] | None = None,
+) -> str:
     """The SPICE text of a package's circuit: subcircuits, then the top module.
 
     The result has no title line, analyses or model includes; see
     `ic/ledare/sim/simulator.py`.
+
+    With a `gradient`, the fingers of the modules that `places` names (the
+    places of the fingers of each module's MOSFETs and of the blocks it
+    places, from its cell's centre) are shifted by it (see
+    ic/ledare/sim/gradient.py). A schematic module's MOSFETs are written a
+    finger at a time, `XM1_f0` to `XM1_f<n-1>`, each shifted, and so are
+    those of the blocks it places, in a subcircuit for each instance, as
+    their fingers are at different places. A module of extracted SPICE has
+    a device per finger, which `Place.instance` names, and each is shifted
+    on its line.
     """
+    fingers: dict[str, list[Place]] = {}
+    if gradient is not None:
+        package, fingers = _placed(package, places or {})
     ports = {m.name: [p.name for p in m.ports] for m in package.modules}
     subckts = _subckt_names(package)
     top = next((m for m in package.modules if m.name == package.top), None)
@@ -313,9 +527,29 @@ def circuit(package: circuit_pb2.Package, pdk: pdk_pb2.Pdk | None) -> str:
     lines: list[str] = []
     for module in package.modules:
         if module.name != package.top:
-            lines.extend(_module_lines(module, pdk, ports, subckts, top=False))
+            lines.extend(
+                _module_lines(
+                    module,
+                    pdk,
+                    ports,
+                    subckts,
+                    top=False,
+                    fingers=fingers.get(module.name),
+                    gradient=gradient,
+                )
+            )
             lines.append("")
-    lines.extend(_module_lines(top, pdk, ports, subckts, top=True))
+    lines.extend(
+        _module_lines(
+            top,
+            pdk,
+            ports,
+            subckts,
+            top=True,
+            fingers=fingers.get(top.name),
+            gradient=gradient,
+        )
+    )
     return "\n".join(lines) + "\n"
 
 

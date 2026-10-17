@@ -43,7 +43,8 @@ from python.runfiles import runfiles
 
 from ic.ledare import parameters
 from ic.ledare.circuit import canonical
-from ic.ledare.layout import extracted, verification_pb2
+from ic.ledare.layout import extracted, places, verification_pb2
+from ic.ledare.layout.fingers import FingerError
 from ic.ledare.layout.layout import LayoutGenerator
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.schematic.schematic import Block, Generator
@@ -202,6 +203,17 @@ def layout_size(
     return size
 
 
+def with_places(
+    dut: Block, layout: LayoutGenerator[P] | None, params: P, pdk: pdk_lib.Pdk
+) -> Block:
+    """`dut`, with the places of its fingers if the block has a layout
+    generator, `layout`: from the cell that it draws from `params`, and if
+    `dut` is the extracted netlist, from the points of its devices there
+    too (see ic/ledare/layout/places.py). They are found when a test first
+    simulates under a gradient."""
+    return dut if layout is None else places.attach(dut, layout, params, pdk)
+
+
 def run_spec(
     spec_class: type[spec_lib.Spec],
     dut: Block,
@@ -214,9 +226,16 @@ def run_spec(
     """Runs the spec's tests (all, or those named in `tests`) on `dut` at all
     their conditions, recording into `report`, which it returns summarized.
     Failures are in the report rather than raised. `layout` is the block's
-    layout generator, if it has one, for tests that measure its layout."""
+    layout generator, if it has one, for tests that measure its layout or
+    simulate it under a gradient (see `with_places`)."""
     run = SpecRun(
-        spec_class(dut, pdk, params, layout_size(layout, params, pdk)), report
+        spec_class(
+            with_places(dut, layout, params, pdk),
+            pdk,
+            params,
+            layout_size(layout, params, pdk),
+        ),
+        report,
     )
     names = run.tests()
     unknown = sorted(set(tests) - set(names))
@@ -358,6 +377,7 @@ def main(argv: Sequence[str]) -> int:
             f"{args.spec} checks {declared.__name__} parameters, but the generator "
             f"takes {type(params).__name__}"
         )
+    dut = with_places(dut, layout, params, pdk)
     run = SpecRun(
         spec_class(dut, pdk, params, layout_size(layout, params, pdk)), report
     )
@@ -380,6 +400,19 @@ def main(argv: Sequence[str]) -> int:
         "Determinism", (unittest.TestCase,), {"runTest": check_determinism}
     )
     suite.addTest(determinism())
+
+    def check_places(case: unittest.TestCase) -> None:
+        assert dut.places is not None
+        try:
+            dut.places()
+        except (places.PlacesError, FingerError) as error:
+            case.fail(f"a gradient can't place the fingers of {dut.name}: {error}")
+
+    if args.extracted and dut.places is not None:
+        # Every extracted device is a drawn finger, with its nets, so that
+        # a gradient shifts each where it is, whether or not a test uses
+        # one.
+        suite.addTest(type("Places", (unittest.TestCase,), {"runTest": check_places})())
     for test in run.tests():
 
         def check(case: unittest.TestCase, test: str = test) -> None:
@@ -390,7 +423,7 @@ def main(argv: Sequence[str]) -> int:
         case_class = type(test, (unittest.TestCase,), {"runTest": check})
         case_class.__qualname__ = f"{spec_class.__name__}.{test}"
         suite.addTest(case_class())
-    if suite.countTestCases() == 1:
+    if not run.tests():
         print(f"{args.spec} has no tests (methods decorated with @spec)")
         return 1
 

@@ -1,14 +1,140 @@
 # Proposal: gradients across a block, to measure what common centroids buy
 
-Status: proposal. Its step 1, the fingers recognised in the drawn cell,
-is implemented as matching_proposal.md's step 2
-(`ic/ledare/layout/fingers.py`); the rest isn't. It takes up the gradient
-model that [matching_proposal.md](matching_proposal.md#not-yet-at-all)
-leaves for later, and reuses that proposal's fingers recognised in the
-drawn cell (its step 2). When a step below is merged, its decision goes
-into [decisions.md](decisions.md) and this file is updated. The
-measurements are of `main` at e3aa89c, made by a scratch spike that the
+Status: steps 1 to 5 are implemented, step 5 for the low-offset OTA,
+whose spec has a gradient test; [As built](#as-built) says where the code
+departs from this proposal and what it measured, the StrongARM's and the
+double tail's quads among it. Step 1, the fingers recognised in the drawn
+cell, is matching_proposal.md's step 2 (`ic/ledare/layout/fingers.py`).
+It takes up the gradient model that
+[matching_proposal.md](matching_proposal.md#not-yet-at-all) leaves for
+later. The decisions are in [decisions.md](decisions.md): "Gradients
+across a block are conditions of its spec, which measures what changes
+per unit of gradient" and the three after it, and "An extracted netlist
+says where each transistor is". The measurements below, but for As
+built's, are of `main` at e3aa89c, made by a scratch spike that the
 [appendix](#appendix-the-spike) describes.
+
+## As built
+
+- **Places** (step 2) are `Block.places`, which the runner gives the
+  block under test, a sweep's included, when a simulation first asks:
+  before layout from the drawn cell (`places.drawn`), after it from the
+  extracted netlist (`places.extracted`). The extraction writes each
+  transistor's point from Magic's `.res.ext` file into the netlist, as a
+  comment line (`* ledare: device X4 at -9820 17420`), not in a file
+  beside it, and the spec's process, which draws the cell anyway, finds
+  each point's channel. A device in no channel, two in one, one of other
+  nets than its channel's, one without a point and a channel without a
+  device are errors; every block's post-layout spec test checks them
+  (its `Places` case), and `check_test` on extractions of fingers,
+  multipliers and placed blocks.
+- **The gradient in the netlist** (step 3) is as proposed for the
+  threshold, a source in series with each finger's gate. For the current
+  factor it departs: the finger's instance multiplier `m` is scaled by
+  1 - b, rather than a source of 0 V at its drain and a current-controlled
+  source across its channel. At DC the two agree, the OTA's figures
+  within 0.0001 µV per %/mm. But in a transient the drain's current that
+  the source senses includes its charging current, of which the
+  current-controlled source takes b too, from the drain to the source:
+  before layout on gf180mcuD, the StrongARM's and the double tail's NMOS
+  figures per %/mm were 7.4 and 5.3 µV sensed at the drain, 23.9 and
+  27.8 µV at the source, and are 6.9 and 3.7 µV with the multiplier. The
+  multiplier scales the finger's charges with its current, as its width
+  or its oxide's capacitance would, a mobility's gradient would not; but
+  it adds no path between the finger's terminals. Neither PDK's mismatch
+  counts `m` (GF180MCU counts `par`, SKY130 `mult`), so a finger keeps
+  the mismatch that it draws in a Monte Carlo sample, and an extracted
+  netlist's samples keep theirs. But a schematic's device of several
+  fingers, written a finger at a time under a gradient, draws a mismatch
+  per finger, of the same statistics but other values, and so do the
+  devices named after it, as ngspice draws them in the order of the
+  instances' names: under a gradient, such a schematic's sample is
+  another sample. Each PDK's conformance test checks the gate sources,
+  the multiplier at the same terminal voltages, Monte Carlo samples of
+  one-finger devices with both, and a device written a finger at a time
+  against it written whole (within 1e-6).
+- **`per_gradient`** (step 4) is as proposed, in `ic/ledare/spec/spec.py`,
+  with `Sensitivity` per parameter: each polarity's (x, y) and `worst`,
+  the sum of the polarities' lengths.
+- **The low-offset OTA** (step 5) assumes 10 mV/mm of threshold and
+  1 %/mm of current factor, and gives the offset from each a tenth of its
+  budget for mismatch, so both together a fifth: the example limits of
+  "`per_gradient`" below,
+  32.2 µm and 322 µV per %/mm on GF180MCU, 17.6 µm and 176 µV per %/mm on
+  SKY130. Its README compares the quads with the plain pair, as measured
+  by the spec's test, which match the spike's figures: the plain pair
+  23.37 µm (GF180MCU) and 139.20 µm (SKY130) before layout, 23.36 and
+  139.11 µm after; the quads 0.023 and 0.050 µm before layout, 0.025 and
+  0.056 µm after. `ota_gradient_test` checks that the plain picture's
+  figures before layout are at least 100 times the quads': they are 1000
+  and 2800 times for the threshold, 260 and 2350 for the current factor.
+  The other pictures of the spike, and the other blocks' specs, have no
+  gradient test yet.
+
+### The comparators' quads
+
+The StrongARM's and the double tail's READMEs record the quads that
+their pairs would be drawn as by hand, and why their layouts draw plain
+pairs instead. A scratch probe drew both pictures of each at their
+parameters' sizes, extracted them (both pass LVS), and measured the
+offset per unit of gradient, as `per_gradient` measures it, at tt, 27 °C
+and the nominal supply, at the common mode at which each spec measures
+its offset (0.5 and 0.6 of the supply). A comparator's offset by its
+specs' step search is good to 2 mV; the probe found it from the
+regeneration's start instead, three cycles at input differences of -1, 0
+and 1 mV, and the outputs' difference in each at the time when the
++1 mV cycle's reaches a twentieth of the supply, through which a line
+crosses zero at the offset. The StrongARM's quad can't be drawn on
+GF180MCU, whose pair has 6 fingers a side, which four places can't
+split evenly.
+
+Worst over the direction, the sum of the polarities' worsts, before /
+after layout:
+
+| Block and picture | PDK | Cell | Threshold (µm) | Current factor (µV per %/mm) |
+|---|---|---|---|---|
+| StrongARM, drawn: a plain pair | GF180MCU | 13.5 × 19.1 µm | 6.38 / 6.34 | 9.76 / 10.01 |
+| StrongARM, drawn | SKY130 | 9.9 × 15.7 µm | 4.72 / 4.70 | 1.74 / 2.10 |
+| StrongARM, the quad | SKY130 | 13.3 × 26.7 µm | 0.087 / 0.105 | 0.32 / 0.26 |
+| Double tail, used: a plain pair | GF180MCU | 12.3 × 21.9 µm | 6.94 / 6.92 | 8.49 / 9.63 |
+| Double tail, `p1`: the quad | GF180MCU | 16.2 × 42.0 µm | 1.09 / 1.46 | 10.55 / 12.26 |
+| Double tail, used | SKY130 | 10.8 × 20.7 µm | 3.97 / 3.99 | 1.08 / 1.02 |
+| Double tail, `p1` | SKY130 | 15.8 × 38.2 µm | 0.17 / 0.28 | 0.82 / 1.02 |
+
+- The plain pairs' parts are their centroids' distances, as in the OTA.
+  What the quads leave is the latches' and the switches', single devices
+  each on its own side of the axis, which their levels (moderate) and
+  their pictures leave plain. So the quads' threshold figures are 2 %
+  (the StrongARM) and 4 to 16 % before layout, 7 to 21 % after it (the
+  double tail) of the plain pictures', not the OTA's thousandth.
+- For the current factor, a clocked comparator's latch and switches
+  count about as much as its pair: the double tail's NMOS switches and
+  latch are 0.4 to 0.6 of its pair's part, of the other sign, so its
+  quad, which leaves them whole, buys little or nothing: on GF180MCU it
+  gives more than the plain pair (10.55 against 8.49 µV per %/mm before
+  layout, 12.26 against 9.63 after), on SKY130 a little less before
+  layout (0.82 against 1.08) and as much after (1.02).
+- At 10 mV/mm, as the low-offset OTA's spec assumes, the plain pairs give
+  at most 69 µV, under 0.6 % of their 3-sigma random offsets after
+  layout (8.2 to 26.3 mV); for a tenth of their 30 mV budget, a spec would
+  have to assume 430 to 760 mV/mm. So their READMEs' judgements hold: the
+  quads' crossings cost a larger cell and slower decisions (on SKY130,
+  with every pin over the cell's height, the StrongARM's quad decided in
+  880 ps against its drawn picture's 398 ps) for microvolts. Their specs
+  get no gradient test here (see Steps).
+- The offset from the regeneration's start resolves what a step search
+  can't: the schematics' offsets without mismatch were within 0.03 µV of
+  zero, and the extracted netlists' 23 to 253 µV, which the specs' step
+  searches see to 2 mV. Linear in the gradient as the OTA's offset is, it
+  gives each figure along y within 0.03 µV per %/mm of zero, where only
+  common shifts act.
+- The current factor's multiplier gives the same figures before and
+  after layout, within the wiring's part (the StrongARM's drawn pair's
+  NMOS figure on GF180MCU, -6.87 and -7.60 µV per %/mm); the
+  current-controlled source of the spike gave the double tail's quad
+  8.06 µV per %/mm along y after layout, where the multiplier gives
+  0.006, from charging currents that the source carries between the
+  fingers' terminals.
 
 ## Summary
 
@@ -95,7 +221,9 @@ each as a common centroid in one row (ABBA BAAB); and the quads:
   0.0001 µm, from 1 to 100 mV/mm the pairs' threshold figures change by
   0.09 % at most, and from 0.1 to 10 %/mm the current factor's by
   0.0001 µV per %/mm. Places from the drawn cell, on the schematic split
-  into fingers, give the extracted netlist's figures within 0.8 %.
+  into fingers, give the plain and interdigitated pairs' figures within
+  0.8 % of the extracted netlist's (see "Places from the drawn cell"
+  below; as built, the OTA's quads' are 2 to 10 % below them).
 - With one gradient for both polarities, the load's part cancels part of
   the pair's: on SKY130 the plain pair's 84.0 µm and the load's 55.1 µm
   leave 28.9 µm, and of the current factor's 41.2 and 41.3 µV per %/mm,
@@ -258,7 +386,10 @@ weakens NMOS and PMOS alike.
   were the same within 1 nV with gate and channel sources of 0 V and
   gains of 0.
 
-The spike uses the current-controlled source. A positive b weakens, as a
+The spike uses the current-controlled source; as built, Ledare scales
+the finger's instance multiplier instead (see [As built](#as-built)),
+which gives the same figures at DC and none of the source's error in a
+transient. A positive b weakens, as a
 positive threshold shift does.
 
 ### Measuring
@@ -490,7 +621,9 @@ finger of that polarity, for the threshold, a source in series with its
 gate, of the size times its place's distance from the centre along the
 direction (lowering an NMOS gate, raising a PMOS one); for the current
 factor, a source of 0 V in series with its channel and an F source
-across it, of gain minus the size times that distance. In an extracted
+across it, of gain minus the size times that distance (as built, the
+finger's instance multiplier times one minus that; see
+[As built](#as-built)). In an extracted
 module it edits the device lines, as the spike does; in a schematic
 module it writes each MOSFET as one device per finger (the finger's
 width, `nf=1`, the junctions shared evenly), each with its sources.
@@ -673,10 +806,32 @@ needs 3; 5 needs 4. Later, each when a block needs it: second-order
 profiles, gradients of resistors and capacitors, and temperature
 gradients with each device's coefficient.
 
+Steps 1 to 4 are built, 2 to 4 in one MR with step 5's first part, the
+low-offset OTA's gradient test, its README's comparison of the quads
+with the plain pair (not of the spike's three other pictures), and
+`ota_gradient_test`. Step 3's conformance test departs as the current
+factor's netlist does (see [As built](#as-built)): the fingers' drains are
+held at one voltage while their gates find one current, so the gain of
+a diode doesn't enter, and the current factor is checked at the same
+terminal voltages, and in Monte Carlo samples at 1 %/mm as well as at 0.
+Step 5's other blocks are left: the StrongARM's and the double tail's
+quads are measured (above), but their specs have no gradient test, as
+their offsets come from a step search that can't resolve microvolts, and
+the probe's measurement from the regeneration's start isn't in their
+benches.
+
 ## Rejected
 
 **`delvto` on the instance line.** Ignored without a warning on both
 PDKs, whose subcircuits declare their parameters.
+
+**A current-controlled source across the channel, for the current
+factor** (as built; this proposal had it). In a transient, the current
+that the source of 0 V at the drain senses includes the drain's charging
+current, b of which the current-controlled source then carries from the
+drain to the source: a clocked comparator's figures moved by a factor of
+three to five with the terminal sensed. The instance multiplier, scaled
+by 1 - b, gives the same figures at DC.
 
 **`alter` of each BSIM4 instance's `delvto`.** It works, and is the
 models' own threshold shift, but on GF180MCU replaces the mismatch that

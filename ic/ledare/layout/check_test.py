@@ -31,6 +31,7 @@ from ic.ledare.layout import (
     mirror,
     names,
     operating_point,
+    places,
     rows,
     verification_pb2,
 )
@@ -705,6 +706,45 @@ ext2spice -o {netlist}
             self.assertEqual(sorted(run), sorted(runs[0]))
             for name, contents in run.items():
                 self.assertEqual(contents, runs[0][name], msg=name)
+
+    def test_extracted_devices_are_the_drawn_fingers(self) -> None:
+        """Each transistor of the extracted netlist is a drawn finger, with
+        its nets, and has its place: of transistors of several fingers and
+        multipliers, and of the blocks that a parent places side by side,
+        named by their paths."""
+        transistors = _transistors(self.pdk)
+        layouts = [
+            (transistors, _rows(transistors, self.pdk, _TRANSISTORS)),
+            (chains(NoParameters(), self.pdk), chains_layout(NoParameters(), self.pdk)),
+        ]
+        for block, cell in layouts:
+            with self.subTest(block=block.name):
+                gds = self._write(cell, f"{block.name}.gds")
+                post_layout = check.extract_verified(
+                    self.magic,
+                    self.netgen,
+                    self.pdk,
+                    gds,
+                    block,
+                    self.directory / block.name,
+                )
+                spice = post_layout.netlist.read_text()
+                found = places.extracted(spice, cell, block.package)
+                drawn = places.drawn(cell, block.package)
+                self.assertEqual(
+                    sorted((p.device, p.x, p.y) for p in found),
+                    sorted((p.device, p.x, p.y) for p in drawn),
+                )
+                devices = {
+                    line.split()[0]
+                    for line in spice.splitlines()
+                    if line.startswith("X")
+                }
+                self.assertEqual({p.instance for p in found}, devices)
+                if block.name.startswith("chains"):
+                    self.assertEqual(
+                        {p.device for p in found}, {"X1/M1", "X1/M2", "X2/M1", "X2/M2"}
+                    )
 
     def test_nets_inside_blocks_keep_their_names(self) -> None:
         """Flat, the nets inside blocks are named with their instances, and

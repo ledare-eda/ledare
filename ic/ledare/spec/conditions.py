@@ -16,6 +16,7 @@ from collections.abc import Iterator
 from dataclasses import dataclass, field, replace
 
 from ic.ledare.pdk.pdk import Pdk
+from ic.ledare.sim.gradient import Gradient
 from ic.ledare.sim.simulator import Simulator
 from ic.ledare.spec import spec_report_pb2
 
@@ -46,6 +47,9 @@ class Condition:
     mismatch: bool = False
     process: bool = False
     values: tuple[tuple[str, float], ...] = field(default=())
+    # A gradient across the block under test, which shifts its fingers in
+    # proportion to where they are (see `spec.per_gradient`).
+    gradient: Gradient | None = None
 
     @property
     def vdd(self) -> float:
@@ -65,7 +69,13 @@ class Condition:
         if self.process:
             params += [(p.name, p.value) for p in simulation.process_params]
         if not self.sample:
-            return Simulator(self.pdk, self.corner, self.temperature_c, tuple(params))
+            return Simulator(
+                self.pdk,
+                self.corner,
+                self.temperature_c,
+                tuple(params),
+                gradient=self.gradient,
+            )
         session, _ = self.monte_carlo_session
         size = self._session_size
         return Simulator(
@@ -75,6 +85,7 @@ class Condition:
             tuple(params),
             seed=self.sample,
             session_seeds=tuple(range(session * size + 1, (session + 1) * size + 1)),
+            gradient=self.gradient,
         )
 
     @property
@@ -121,6 +132,8 @@ class Condition:
                 if on
             ]
             parts.append(f"{' and '.join(kinds)} sample {self.sample}")
+        if self.gradient is not None:
+            parts.append(self.gradient.describe())
         return ", ".join(parts)
 
     def proto(self) -> spec_report_pb2.Condition:

@@ -71,7 +71,8 @@ This proposal adds:
   today (members that aren't each other's mirror image, and the nets that
   matched pairs give no mirror image); and effects that no simulation here
   shows (gradients across the die, STI stress, well proximity), for which
-  the geometric rules stand in, and for gradients later a gradient model.
+  the geometric rules stand in, and for linear gradients now a spec's
+  offset per unit of gradient too (gradient_proposal.md).
 - **A test per block and PDK**, `:<block>_<pdk>_matching`, beside
   `_symmetry`. It recognises every finger of every MOSFET in the cell from
   its shapes, measures each group's rules, and those rules of its placed
@@ -539,7 +540,10 @@ shortfalls are listed with the geometric rules' (`known_mismatches`,
   so that step must either match extracted fingers to recognised ones or
   apply the offsets to the schematic's netlist, finger by finger.
   [gradient_proposal.md](gradient_proposal.md) proposes the model, with
-  a spike that does both.
+  a spike that does both; its steps 2 to 5 built it, for linear
+  gradients of threshold and current factor, with both: a spec measures
+  its offset per unit of gradient (`per_gradient`), and the low-offset
+  OTA's bounds it.
 - **STI stress (the LOD effect).** GF180MCU's models have it set to
   zero. SKY130's have it (`kvth0` = 9.8e-9 V·m and `ku0` = −2.7e-8 m in
   every bin of `nfet_01v8`, relative to `saref` and `sbref` of 1.04 to
@@ -889,9 +893,11 @@ decisions.md.
 and the blocks that have declared groups by then list its shortfalls in
 its MR; 6 needs 2 and !28's step 1c; 7 needs !28's step 1c; and both
 need 3 for their tests. Later, each when a block needs it: SA and SB per
-finger in the netlists that SKY130's simulations use; a gradient model;
-rules for groups of resistors and capacitors (the capacitor array's
-placement test becoming its matching test) and of instances.
+finger in the netlists that SKY130's simulations use; rules for groups
+of resistors and capacitors (the capacitor array's placement test
+becoming its matching test) and of instances. The gradient model came
+with gradient_proposal.md's steps 2 to 5, for linear gradients of
+MOSFETs.
 
 Steps 1 and 2 were done in one MR. Step 1's validation also reports a
 member named twice in a group, and an ideal element (a source, say) as a

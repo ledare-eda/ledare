@@ -179,6 +179,13 @@ class OtaBench:
             phase_margin_deg=phase_margin_deg,
         )
 
+    def offset(self) -> float:
+        """The follower's input-referred offset, as `follower` measures it,
+        from its operating point alone: what a measurement that only needs
+        the offset, such as one under gradients, simulates."""
+        op = self.condition.simulator.op(self.follower_testbench())
+        return op.scalar_v("inp") - op.scalar_v("out")
+
     def loop(self) -> Loop:
         """The loop gain of the OTA as the unity-gain follower it is in use,
         `inn` joined to `out`, so that what `inn` adds to the output's load

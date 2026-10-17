@@ -35,6 +35,7 @@ py_library(
         "//ic/ledare/circuit",
         "//ic/ledare/circuit:circuit_py_pb2",
         "//ic/ledare/pdk",
+        "//ic/ledare/sim:gradient",
         "//tools/python:protobuf",
     ],
 )

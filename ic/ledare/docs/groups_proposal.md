@@ -191,7 +191,7 @@ block or the measure that would show what it buys:
 | Done (!56) | 2. Where a pair crosses the axis (`Crossing.channel`, a `crossing` item) | three blocks: the double tail (!36/1), the folded cascode (!40/1) and the mirror bank (!34/4); and the Miller OTA, whose inputs' crossing at the cell's top runs two of their columns beside its output's (!58/9) | speed and parasitics, by extraction and the spec after layout: the StrongARM's quad, crossing next to its rows rather than above them, decides in 405 rather than 588 ps on SKY130, within its limit (its plain pair: 386 ps); the double tail's in 698 rather than 730 ps on GF180MCU, and kicks back 308 rather than 347 µV (its plain pair: 628 ps and 181 µV). Offered, not adopted ([Step 2 as built](#step-2-as-built)) |
 | Now | 3, 4. Groups that share; own extent | in 11 of the 13 layouts with wells, a well as wide as its rows would be 32 to 86 % narrower, though all are on `vdd`; the folded cascode's input pair's well, on `tail` (!40/3) | each well's area, from the drawn cell, and on a signal net its capacitance, by extraction and the spec after layout. What it finds is small: no cell narrows before step 5, the specs' area limits (!57) are mostly what the blocks took, with a quarter more, and all of `tail`'s wiring is worth 0.28° of phase margin. So own extent comes for blocks to choose by hand |
 | Gate open | 5. Rows beside rows | !40/7, and the Miller OTA's findings (!58/1 to !58/4) | the Miller OTA (!58), whose sweep of where its second stage stands, symmetry test and spec after layout measure what standing across the cell costs: built (!58), so step 5 waits on its design against it, which revises rule 7's outline where the block shows it aims wrong (its twin, !58/1) |
-| Gated | 6 to 8. A common centroid in two dimensions, with dummies and claims | one block, the mirror bank (!34/2, !34/4, !34/7, !34/11) | a current-steering DAC array block, and the assumed-gradient measure that gradient_proposal.md proposes (!47), which isn't built |
+| Gated | 6 to 8. A common centroid in two dimensions, with dummies and claims | one block, the mirror bank (!34/2, !34/4, !34/7, !34/11) | a current-steering DAC array block, whose spec would bound what gradients do to it with the assumed-gradient measure, which is built (gradient_proposal.md's steps 2 to 5) for linear gradients of MOSFETs |
 | Gated | 9. Guard rings | !38/6, !40/8 | a measure of substrate coupling, which nothing has |
 | Gate open | 10. Keep-outs (`clear`) | other nets' metal over the gates of 15 of the blocks' 16 precise groups and PDKs (!55), and of all 4 of the Miller OTA's (!58) | matching_proposal's matching test, whose "no unrelated metal" is the rule that `clear` serves: built (!53), so step 10 waits only on step 4, and its case of a ringed group on step 9 |
 
@@ -2014,8 +2014,9 @@ OTA (!58).**
   image. Every two-stage amplifier with a mirror load has such a net.
 
 **A pattern stated by name, and a common centroid in two dimensions with
-dummies around: steps 6 to 8, gated on a current-steering DAC array and
-the assumed-gradient measure.**
+dummies around: steps 6 to 8, gated on a current-steering DAC array, and
+until gradient_proposal.md's steps 2 to 5, on the assumed-gradient
+measure.**
 
 - *Statement:* a pattern's helper among a group's rows, whose call
   states the rows and their claim
@@ -2082,29 +2083,31 @@ the assumed-gradient measure.**
 - *Reward:* the matching level that the pattern meets (intent); SKY130's
   LOD terms for dummies, once netlists carry SA and SB (the current
   mirror's ratio moves by −5.8 % at tt, and by −1.5 % with a dummy at
-  each end, matching_proposal); and a gradient model later. Their cost
-  is area: the mirror bank's dummies are 25 % of each row's diffusion
-  (!34/11).
-- *Why they wait:* nothing measures what a common centroid buys. On
-  GF180MCU the low-offset OTA's spec and Monte Carlo pass a plain pair as
-  well as its quads, and so does the symmetry test (concepts.md); its
-  matching test fails the plain pair on its centroids since the pair is
-  declared precise (!55), which is intent asking for the quads, not a
-  measure of what they buy. The assumed-gradient measure that
-  gradient_proposal.md proposes (!47), of which only the fingers
-  (its step 1, matching_proposal's step 2) are built, would: a threshold
-  shift on each finger in proportion to its
-  position along a direction, whose offset per unit of gradient compares
-  layouts without the real gradient's size, and whose first-order term a
-  common centroid cancels, leaving a second-order term that ranks how
-  the fingers are spread. And one block, the mirror bank, is too little
-  evidence for the two-dimensional helper's dealing, the dummy rows and
-  the claim's tolerances. A current-steering DAC array, whose unit
-  sources' spread sets its linearity, is the block where they would be
-  tried and measured. Steps 6 to 8 are designed against both when they
-  come; they also need matching_proposal's steps 2 and 3, which are
-  built (`fingers.py`, `matching.py`; !52, !53), and its step 6, which
-  isn't.
+  each end, matching_proposal); and a spec's offset per unit of a
+  linear gradient (gradient_proposal.md), where the block's spec
+  measures it. Their cost is area: the mirror bank's dummies are 25 % of
+  each row's diffusion (!34/11).
+- *Why they wait:* until gradient_proposal.md's steps 2 to 5, nothing
+  measured what a common centroid buys. On GF180MCU the low-offset OTA's
+  Monte Carlo passes a plain pair as well as its quads, and so does the
+  symmetry test (concepts.md); its matching test fails the plain pair on
+  its centroids since the pair is declared precise (!55), which is
+  intent asking for the quads, not a measure of what they buy. The
+  assumed-gradient measure is built now: a spec measures its offset per
+  unit of a linear gradient of threshold or current factor, each finger
+  shifted in proportion to its position along a direction
+  (`per_gradient`), which compares layouts without the real gradient's
+  size, and the low-offset OTA's spec bounds it (its quads 0.025 and
+  0.056 µm, in µV of offset per mV/mm, the plain pair 23.4 and 139 µm).
+  Its first-order term a common centroid cancels; the second-order term
+  that would rank how the fingers are spread isn't built. And one block,
+  the mirror bank, is too little evidence for the two-dimensional
+  helper's dealing, the dummy rows and the claim's tolerances. A
+  current-steering DAC array, whose unit sources' spread sets its
+  linearity, is the block where they would be tried and measured. Steps
+  6 to 8 are designed against it when it comes; they also need
+  matching_proposal's steps 2 and 3, which are built (`fingers.py`,
+  `matching.py`; !52, !53), and its step 6, which isn't.
 
 **A guard ring around one group (!38/6, !40/8): step 9, gated on a
 measure of substrate coupling.**
@@ -2223,8 +2226,10 @@ its rows changes only taps, implants, wells and where some columns may
 stand, not how a row is drawn or routed. The rest is gated. Parts beside
 each other change how a row of the cell is built and routed, and put
 symmetry at risk, on one finding. Claims, helpers and dummy rows need
-matching_proposal's fingers and test, which are built (!52, !53), and
-its dummies, which aren't, and a measure of gradients to reward them.
+matching_proposal's fingers and test, which are built (!52, !53), its
+dummies, which aren't, and a measure of gradients to reward them, which
+is built for linear gradients of MOSFETs (gradient_proposal.md's steps 2
+to 5) and which only the low-offset OTA's spec uses yet.
 Rings have findings, but nothing yet that measures what they buy.
 Keep-outs have their measure now, the matching test (!53), and wait only
 for own extent, and for rings in one of their cases.
@@ -2385,7 +2390,7 @@ matching_proposal's matching test, is built (!53).
 | MR | What | Gated on | Until then |
 |---|---|---|---|
 | 5 | Rows beside rows: first the library's stages on rows of the cell made of parts, every row one part (golden gate, inline pictures compared); then `beside`, `Beside`, rules 1 and 7, the mirror pre-check in `techniques.py`, and cases: parts off the axis on one side and on both, in PMOS and NMOS rows, with terminals on bias nets and on the supplies, through DRC, LVS, the mirror pre-check and the symmetry test, at distances that find how far from the mirrored pairs a part must stand, the supplies' pins staying where they are; then the Miller OTA's devices without an image beside its core, and the folded cascode's bias beside its core, each by a parameter and a sweep | a two-stage Miller OTA: devices with no image in its circuit, and a spec after layout and a symmetry test to measure what standing beside the core costs; !58 adds it, with what standing across the cell costs (its README, findings 1 to 6 and 9) | blocks put parts off the axis across the cell, split either side of it, as the Miller OTA's second stage (!58/1), and draw resistors and capacitors beside the rows by hand, joined to the rows' columns (!58/2, !58/6) |
-| 6 | Claims: a class per pattern in `plan.py` (`Mirrored`, `Interdigitated`, `Abba`, `AbbaBaab`, `CrossCoupledQuad`, and `CommonCentroid2d` with its members and `row_count`), their union `Claim`, and in `plan.proto` a `Claim` message with a `oneof` of a message per pattern; `group`'s and `with_group`'s `claim=`, conversion, `describe`, and validation of a claim's devices; plan_test's walks over every class and message. Each pattern's check from the cell in `techniques.py`, beside the matching test, whose finger recognition they share; cases that each class's check passes and fails | a current-steering DAC array block, and the assumed-gradient measure that gradient_proposal.md proposes (!47), which isn't built; it needs matching_proposal's steps 2 and 3 too, which are built (!52, !53) | nothing |
+| 6 | Claims: a class per pattern in `plan.py` (`Mirrored`, `Interdigitated`, `Abba`, `AbbaBaab`, `CrossCoupledQuad`, and `CommonCentroid2d` with its members and `row_count`), their union `Claim`, and in `plan.proto` a `Claim` message with a `oneof` of a message per pattern; `group`'s and `with_group`'s `claim=`, conversion, `describe`, and validation of a claim's devices; plan_test's walks over every class and message. Each pattern's check from the cell in `techniques.py`, beside the matching test, whose finger recognition they share; cases that each class's check passes and fails | a current-steering DAC array block, whose spec would bound what gradients do to it with the assumed-gradient measure, which is built (gradient_proposal.md's steps 2 to 5) for linear gradients of MOSFETs; it needs matching_proposal's steps 2 and 3 too, which are built (!52, !53) | nothing |
 | 7 | Helpers: `cross_coupled_quad`, `abba_baab` and `common_centroid_2d`, each returning its rows and its claim as a `Claimed`, which `group` and `ringed` take as their `rows=` or among their items; `group`'s overloads, and `ringed` with its own, none of which takes `claim=` beside a `Claimed`; the rows turned by the helpers' rule when `sd` is given; `Arrangement` in `rows/patterns.proto`, with a `oneof` of a message per pattern; `Layout.arrange`. Messages for a `Claimed` beside `claim=`, two in one group, and one among `layout.rows`'s items in code that ty doesn't check. A file of calls that the overloads must refuse, each with a `# ty: ignore[...]` comment, beside calls that they must accept, which the repository's ty checks as it checks all code: if an overload stops refusing a call, its comment matches nothing, which ty reports as `unused-ignore-comment`, a warning and so an error here. A test that walks `Arrangement`'s `pattern` `oneof`: for each field, `Layout.arrange` gives a group whose claim is the class whose message is the field of the same name in `Claim`'s `oneof`, and each function of `patterns.py` that returns a `Claimed` is one of the fields, so that a helper added without its message, or a message without its helper, fails, as plan_test fails a pattern with a class and no message in `Claim`'s `oneof`, or the reverse. A test that the quads and ABBA BAAB, among the rest of their picture's rows, give the generator's plan of the picture they stand for but for the group, and its shapes and pins (the preamplifier's and the low-offset OTA's quads, and the folded cascode's mirror row, `M9 M10 M10 M9 \| M10 M9 M9 M10`); and that `common_centroid_2d`'s arrays, the mirror bank's included, pass their claims' checks (the bank's dispersion stays a known shortfall of its level, which no dealing of its units meets). Then the low-offset OTA states its quads by arrangement: its shapes and pins as today, its description with the groups' lines | as 6 | a block writes its own functions of row strings, and states their pattern by its class (step 6) |
 | 8 | Dummy rows: `dummies(...)` and `Dummies` rows; the helpers' `dummies`, `dummy_rows` and `like`, and the arrangements' `dummies` and `dummy_rows`, `Layout.arrange` giving `like` as the first of the members; `CommonCentroid2d`'s `dummies` and `dummy_rows`, in its class, its message and its check; the dummy rows' check from the cell. On matching_proposal's step 6, which adds `Transistors.dummies` and decides how LVS and `names.check` take dummies. Then the DAC array, and the mirror bank, whose `MD` matching_proposal's step 6 has replaced with dummies at the rows' ends, offered a ringed array with dummies around, by a parameter and a sweep | as 6, and matching_proposal's step 6, which isn't built | dummies at a row's ends, matching_proposal's step 6 |
 | 9 | Rings: `ring=`, in `group`'s overloads for a tuple of rows and not in its overload for a `Claimed`, which holds no tap rows (in code that ty doesn't check, `group` refuses it there with a message naming `ringed` and tap rows around the helper's value, and step 7's file of refused calls gains the call); `mos.tap_column`, `rings.py`, the ring's rules and its sides' implants, rungs, `ringed`'s ring; the ring's check from the cell. Cases: a substrate ring around NMOS rows, a well ring around PMOS rows inside a substrate ring, a ring with a rung, a quad crossing inside its ring, through DRC and LVS on both PDKs. Then the low-offset OTA's quads and the folded cascode's input pair in rings, each by a parameter and a sweep | a measure of substrate coupling, which nothing has (Magic's substrate is no model of isolation, !34/1) | nothing: tap rows across the cell, as the low-offset OTA's four are today |
@@ -2543,8 +2548,10 @@ ways:
   wherever it crosses. Between the quad's rows the crossings spread them
   8.23 µm apart, past the matching test's compactness; below the quad they
   keep it compact, as fast. No block adopts the quad: what it buys, offset
-  under process gradients, is what the assumed-gradient measure is to show
-  (gradient_proposal.md), and the choice waits for both sides measured.
+  under process gradients, the assumed-gradient measure has since shown to
+  be a fraction of a percent of the plain pair's random offset at
+  10 mV/mm (gradient_proposal.md, "The comparators' quads"), so the plain
+  pairs stay.
 - **Random plans** with crossings off channel 0 may put a row out of its
   tap's reach, which shows only once the rows are stacked; `plans_test`
   takes that error for such plans, as for a row drawn twice.

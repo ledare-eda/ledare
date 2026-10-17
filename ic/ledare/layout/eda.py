@@ -8,6 +8,7 @@ import os
 import re
 import subprocess
 import xml.etree.ElementTree as ElementTree
+from collections import defaultdict
 from collections.abc import Collection, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -33,6 +34,9 @@ _EXTRACTED_FROM = "* ledare: extracted from the GDS with sha256 "
 # The lines of the problem with an extracted netlist's names, after
 # _EXTRACTED_FROM's (see `naming_error`).
 _UNNAMED = "* ledare: not named as the schematic: "
+# A line per transistor of an extracted netlist, with a point of its
+# channel (see `device_points`): "* ledare: device X4 at -9820 17420".
+_DEVICE = "* ledare: device "
 
 
 class ToolError(RuntimeError):
@@ -80,6 +84,61 @@ def naming_error(spice: str) -> str | None:
         if line.startswith(_UNNAMED)
     ]
     return "\n".join(problem) if problem else None
+
+
+def device_points(spice: str) -> dict[str, tuple[int, int]]:
+    """A point of each transistor's channel in the netlist `spice` from
+    `extract_parasitics`, in nm in the layout's cell, by the device's name
+    ("X4"): where Magic says it is (see `_points`). Every finger is a
+    device of the extracted netlist, so the points say where its fingers
+    are, which ic/ledare/layout/places.py finds in the drawn cell."""
+    found: dict[str, tuple[int, int]] = {}
+    for line in spice.splitlines():
+        if line.startswith(_DEVICE):
+            name, at, x, y = line.removeprefix(_DEVICE).split()
+            if at != "at":
+                raise ValueError(f"not a device's point: {line}")
+            found[name] = (int(x), int(y))
+    return found
+
+
+def _points(spice: str, res_ext: str, um_per_unit: float) -> list[tuple[str, int, int]]:
+    """The transistors of `spice`, the netlist that Magic extracted with
+    resistance, before its nets are named, with a point of each one's
+    channel, in nm: from the `device` lines of the cell's .res.ext file
+    (see Magic's ext(5)), each with a point of its channel, in Magic's
+    units (`um_per_unit`), and its substrate, gate and other terminals as
+    the nodes that the netlist's devices are on. A transistor of the
+    netlist is the device of the .res.ext file of its model on the same
+    nodes; devices on the same nodes, which are in parallel, are paired
+    in the order of their names and points."""
+    by_nodes: dict[tuple[object, ...], list[tuple[int, int]]] = defaultdict(list)
+    for line in res_ext.splitlines():
+        words = line.split()
+        if len(words) < 7 or words[0] != "device":
+            continue
+        terminals = [node.rstrip("#") for node in re.findall(r'"([^"]*)"', line)]
+        if len(terminals) != 4:
+            continue
+        substrate, gate, one, other = terminals
+        point = (
+            round(float(words[3]) * um_per_unit * 1000),
+            round(float(words[4]) * um_per_unit * 1000),
+        )
+        by_nodes[(words[2], gate, substrate, frozenset((one, other)))].append(point)
+    by_device: dict[tuple[object, ...], list[str]] = defaultdict(list)
+    for line in spice.splitlines():
+        words = [word.rstrip("#") for word in line.split() if "=" not in word]
+        if len(words) != 6 or words[0][0].upper() not in "XM":
+            continue
+        name, d, g, s, b, model = words
+        by_device[(model, g, b, frozenset((d, s)))].append(name)
+    found: list[tuple[str, int, int]] = []
+    for key, devices in by_device.items():
+        points = sorted(by_nodes.get(key, []))
+        for name, (x, y) in zip(sorted(devices), points):
+            found.append((name, x, y))
+    return sorted(found)
 
 
 def _tcl_string(value: str) -> str:
@@ -630,6 +689,12 @@ def extract_parasitics(
     (`naming_error`), rather than this failing: a layout that doesn't pass
     LVS rarely has the schematic's nets, and its post-layout test reports
     LVS first.
+
+    Every finger is a transistor of its own in the netlist, and a comment
+    line after the GDS's hash says where a point of each one's channel is
+    (`device_points`), from Magic's .res.ext file, so that a gradient
+    across the layout can shift each finger by its place (see
+    ic/ledare/layout/places.py).
     """
     gds_hash = gds_sha256(gds)
     netlist = workdir / "extracted.spice"
@@ -666,11 +731,22 @@ ext2spice scale off
 ext2spice subcircuit top on
 ext2spice cthresh 0
 ext2spice -o {_tcl_string(str(netlist))}
+# Micrometres per unit of Magic's coordinates, as in the .res.ext file.
+puts "{_MARK} SCALE [cif scale out]"
 """
     )
-    cell = _cell(run_magic(magic, pdk, script, workdir), gds)
+    lines = run_magic(magic, pdk, script, workdir)
+    cell = _cell(lines, gds)
     if not netlist.exists():
         raise ToolError(f"magic did not extract {gds}; see {workdir / 'magic.log'}")
+    scale = next((float(s[6:]) for s in lines if s.startswith("SCALE ")), None)
+    res_ext = workdir / f"{cell}.res.ext"
+    if scale is None or not res_ext.exists():
+        raise ToolError(f"magic did not extract {gds}; see {workdir / 'magic.log'}")
+    points = "".join(
+        f"{_DEVICE}{name} at {x} {y}\n"
+        for name, x, y in _points(netlist.read_text(), res_ext.read_text(), scale)
+    )
     named = workdir / "names"
     _cell(
         run_magic(
@@ -697,7 +773,7 @@ ext2spice -o {_tcl_string(str(netlist))}
             names.check(spice, schematic, extracted_cells(pdk))
     except names.NamesError as error:
         problem = "".join(f"{_UNNAMED}{line}\n" for line in str(error).splitlines())
-    netlist.write_text(f"{_EXTRACTED_FROM}{gds_hash}\n{problem}" + spice)
+    netlist.write_text(f"{_EXTRACTED_FROM}{gds_hash}\n{problem}{points}" + spice)
     unconnected = _unconnected_pins(netlist.read_text())
     if unconnected:
         raise ToolError(

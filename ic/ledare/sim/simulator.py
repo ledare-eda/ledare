@@ -15,6 +15,10 @@ A probe is the path of instances to a net, `DUT.X1.mid`, the same before and
 after layout: an extracted netlist names the nets inside the blocks of the
 layout as ngspice does when it flattens the schematic (`XX1.mid`; see
 ic/ledare/layout/names.py).
+
+A simulator may have a gradient across the die (`Simulator.gradient`),
+which shifts each finger of the testbench's blocks that have the places of
+their fingers (`Block.places`) by where it is (see gradient.py).
 """
 
 from __future__ import annotations
@@ -36,6 +40,7 @@ from ic.ledare.circuit import circuit_pb2
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.schematic.schematic import Block
 from ic.ledare.sim import netlister, rawfile
+from ic.ledare.sim.gradient import Gradient, Place
 
 _NGSPICE = "_main/tools/ngspice/ngspice"
 
@@ -203,6 +208,9 @@ class Simulator:
     # values do not depend on the other seeds of its session.
     seed: int = 0
     session_seeds: tuple[int, ...] = ()
+    # A gradient across the blocks with places, which shifts their fingers
+    # (see ic/ledare/sim/gradient.py).
+    gradient: Gradient | None = None
 
     def deck(
         self,
@@ -233,7 +241,10 @@ class Simulator:
         lines.append(f".temp {_number(self.temperature_c)}")
         lines.append("")
         descriptor = self.pdk.descriptor if self.pdk is not None else None
-        lines.append(netlister.circuit(bench.package, descriptor))
+        places = _places(bench) if self.gradient is not None else None
+        lines.append(
+            netlister.circuit(bench.package, descriptor, self.gradient, places)
+        )
         lines.append(".control")
         lines.append("set filetype=binary")
         save = "save " + " ".join(_saved(bench, probes))
@@ -374,6 +385,37 @@ class Simulator:
         probes: Sequence[str] = (),
     ) -> Result:
         return self.run(bench, [Tran(step_s, stop_s, max_step_s)], probes)[0]
+
+
+def _places(bench: Block) -> dict[str, tuple[Place, ...]]:
+    """The places of the fingers of `bench` and of the blocks placed in it,
+    by module, for a simulation under a gradient: of each block that has
+    them (`Block.places`), whose own blocks' fingers are among its own.
+    Blocks of one module must have the same places, as a netlist has one
+    subcircuit of the module, which a gradient shifts by them."""
+    found: dict[str, tuple[Place, ...]] = {}
+
+    def walk(block: Block) -> None:
+        if block.places is not None:
+            own = block.places()
+            if found.setdefault(block.name, own) != own:
+                raise SimulationError(
+                    f"{bench.name} has blocks of module {block.name} whose fingers "
+                    "are at different places, which a gradient can't shift each by "
+                    "its own: the netlist has one subcircuit of the module"
+                )
+            return
+        for inner in block.blocks.values():
+            walk(inner)
+
+    walk(bench)
+    if not found:
+        raise SimulationError(
+            f"{bench.name} is simulated under a gradient, but no block in it has "
+            "the places of its fingers: they come from a block's layout "
+            "generator, before and after layout"
+        )
+    return found
 
 
 def _saved(bench: Block, probes: Sequence[str]) -> list[str]:
