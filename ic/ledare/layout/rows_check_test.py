@@ -34,13 +34,14 @@ from ic.ledare.layout import check, eda, gds, mos, verification_pb2
 from ic.ledare.layout import rows as rows_lib
 from ic.ledare.layout.cell import Cell
 from ic.ledare.layout.geometry import Rect
-from ic.ledare.layout.layout import Layout, LayoutError, layout, tap
+from ic.ledare.layout.layout import Layout, LayoutError, RowsPlan, layout, tap
 from ic.ledare.layout.tech import Tech
 from ic.ledare.parameters_pb2 import NoParameters
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.schematic import parts
 from ic.ledare.schematic.schematic import (
     Block,
+    Edge,
     Netlist,
     PortSpec,
     generator,
@@ -107,9 +108,11 @@ def _block(
     internal: tuple[str, ...] = (),
     pairs: tuple[tuple[str, str], ...] = (),
     matched: tuple[tuple[str, str], ...] = (),
+    edges: Mapping[str, Edge] | None = None,
 ) -> Block:
     """A block of `devices`, whose nets are all ports except `internal`:
-    "vdd" a supply, "vss" ground; with symmetric `pairs` and `matched`
+    "vdd" a supply, "vss" ground, and a parent joins those in `edges` at the
+    cell's top or bottom edge; with symmetric `pairs` and `matched`
     pairs."""
     netlist = Netlist()
     nets: set[str] = set()
@@ -122,22 +125,28 @@ def _block(
         netlist.matched(a, b)
     ports: list[PortSpec] = []
     for net in sorted(nets - set(internal)):
-        ports.append(
-            supply(net) if net == "vdd" else ground(net) if net == "vss" else inout(net)
-        )
+        edge = (edges or {}).get(net)
+        if net == "vdd":
+            ports.append(supply(net, edge=edge))
+        elif net == "vss":
+            ports.append(ground(net, edge=edge))
+        else:
+            ports.append(inout(net, edge=edge))
     return netlist.build(name, ports)
 
 
 @dataclass(frozen=True)
 class _Rows:
-    """A block to lay out as a picture of rows. If it has symmetric or
-    matched pairs, its parasitics are compared with their mirror images',
-    as a block's symmetry test compares them, unless `asymmetric` says why
-    its layout gives them different ones on purpose."""
+    """A block to lay out as a picture of rows, or as the picture's plan
+    changed by `edit`. If it has symmetric or matched pairs, its parasitics
+    are compared with their mirror images', as a block's symmetry test
+    compares them, unless `asymmetric` says why its layout gives them
+    different ones on purpose."""
 
     block: Block
     picture: str
     asymmetric: str = ""
+    edit: Callable[[RowsPlan], RowsPlan] | None = None
 
 
 @dataclass(frozen=True)
@@ -395,6 +404,52 @@ def _quad(n: _Kind, p: _Kind) -> _Rows:
     return _Rows(block, picture)
 
 
+def _quad_at_edges(n: _Kind, p: _Kind) -> _Rows:
+    """The quad, whose parent joins its inputs and bias at the bottom edge
+    and its outputs at the top: the inputs' pins reach the bottom from the
+    quad's gates, the bias's from the tail's, and both columns of each
+    output are pins, reaching the top from the quad's drains."""
+    quad = _quad(n, p)
+    edges: dict[str, Edge] = {"i1": "bottom", "i2": "bottom", "bias": "bottom"}
+    edges.update({"o1": "top", "o2": "top"})
+    pair = n(1000, fingers=2, multiplier=4)
+    devices = {
+        "M0": (n(1000, fingers=2), "t", "bias", "vss", "vss"),
+        "M1": (pair, "o1", "i1", "t", "vss"),
+        "M2": (pair, "o2", "i2", "t", "vss"),
+        "M3": (p(1000), "o1", "b", "vdd", "vdd"),
+        "M4": (p(1000), "o2", "b", "vdd", "vdd"),
+    }
+    pairs = (("M1", "M2"), ("M3", "M4"))
+    block = _block("quad_at_edges", devices, ("t",), pairs, edges=edges)
+
+    def edit(plan: RowsPlan) -> RowsPlan:
+        for net, edge in edges.items():
+            plan = plan.port(net, reach=edge)
+        return plan.crossing("o1", pins="both")
+
+    return _Rows(block, quad.picture, edit=edit)
+
+
+def _latch_with_both_pins(n: _Kind, p: _Kind) -> _Rows:
+    """The latch with both columns of each output pins, over the cell's
+    height, as before one pin per crossing net."""
+    latch = _latch(n, p)
+    block = _block(
+        "latch_with_both_pins",
+        {
+            "M1": (n(1000), "q", "qb", "vss", "vss"),
+            "M2": (n(1000), "qb", "q", "vss", "vss"),
+            "M3": (p(2000), "q", "qb", "vdd", "vdd"),
+            "M4": (p(2000), "qb", "q", "vdd", "vdd"),
+        },
+        pairs=(("M1", "M2"), ("M3", "M4")),
+    )
+    return _Rows(
+        block, latch.picture, edit=lambda plan: plan.crossing("q", pins="both")
+    )
+
+
 def _latch_below_resets(n: _Kind, p: _Kind) -> _Rows:
     """A latch with its resets on top, a row of transistors: the clock's
     track, which crosses the axis, is just below where q and qb cross."""
@@ -567,6 +622,39 @@ def _above_no_twins(n: _Kind, p: _Kind) -> _Rows:
     return _Rows(block, picture)
 
 
+def _mirror_load_at_edges(n: _Kind, p: _Kind) -> _Rows:
+    """The five-transistor OTA, whose parent joins its inputs at the
+    bottom edge and its output at the top: the output's pin reaches the top
+    from the load's drains, and x's column, its twin, as far, as its mirror
+    image."""
+    load = _mirror_load(n, p)
+    edges: dict[str, Edge] = {"inp": "bottom", "inn": "bottom", "out": "top"}
+    pair = n(2000, 2 * n.length, fingers=4)
+    mirror = p(2000, 2 * p.length)
+    devices = {
+        "M0": (n(1000, fingers=2), "t", "bias", "vss", "vss"),
+        "M1": (pair, "x", "inp", "t", "vss"),
+        "M2": (pair, "out", "inn", "t", "vss"),
+        "M3": (mirror, "x", "x", "vdd", "vdd"),
+        "M4": (mirror, "out", "x", "vdd", "vdd"),
+    }
+    matched = (("M1", "M2"), ("M3", "M4"))
+    block = _block(
+        "mirror_load_at_edges",
+        devices,
+        internal=("t", "x"),
+        matched=matched,
+        edges=edges,
+    )
+
+    def edit(plan: RowsPlan) -> RowsPlan:
+        for net, edge in edges.items():
+            plan = plan.port(net, reach=edge)
+        return plan
+
+    return _Rows(block, load.picture, edit=edit)
+
+
 def _diodes(n: _Kind, p: _Kind) -> _Rows:
     """Diode-connected transistors (gate on drain) mirrored, in one row
     with their mirrors."""
@@ -689,6 +777,52 @@ def chain_layout(p: NoParameters, layout: Layout) -> None:
         layout.connect(net)
 
 
+_EDGE_PORTS = [
+    inp("a", edge="bottom"),
+    out("y", edge="top"),
+    supply("vdd"),
+    ground("vss"),
+]
+
+
+@generator(params=units_pb2.Length, ports=_EDGE_PORTS)
+def edge_stage(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
+    """`stage`, whose parent joins its input at the bottom edge and its
+    output at the top."""
+    n, pmos = _Kind(pdk, nmos=True), _Kind(pdk, nmos=False)
+    width = units.length_nm(p)
+    netlist.add("MP", pmos(2 * width), d="y", g="a", s="vdd", b="vdd")
+    netlist.add("MN", n(width), d="y", g="a", s="vss", b="vss")
+
+
+@layout(schematic=edge_stage)
+def edge_stage_layout(p: units_pb2.Length, layout: Layout) -> None:
+    """The input's pin from the bottom edge to the gates, and the
+    output's from the NMOS drain to the top edge."""
+    plan = layout.plan_rows(tap("vdd"), "MP", "MN", tap("vss"))
+    layout.rows(plan.port("a", reach="bottom").port("y", reach="top"))
+
+
+@generator(params=NoParameters, ports=_STAGE_PORTS)
+def edge_chain(p: NoParameters, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
+    """Two `edge_stage`s, one driving the other."""
+    block = edge_stage(units.um(1), pdk)
+    netlist.add("X1", block, a="a", y="mid", vdd="vdd", vss="vss")
+    netlist.add("X2", block, a="mid", y="y", vdd="vdd", vss="vss")
+
+
+@layout(schematic=edge_chain)
+def edge_chain_layout(p: NoParameters, layout: Layout) -> None:
+    """The stages side by side, their wells apart, joined by "m4" wires at
+    heights that their pins reach: mid's between X1's NMOS drain and X2's
+    gates."""
+    x1 = layout.instance("X1", edge_stage_layout)
+    x2 = layout.instance("X2", edge_stage_layout)
+    x2.place(left=x1.bbox.x1 + layout.tech.space("nwell"), bottom=x1.bbox.y0)
+    for net in ("a", "mid", "y", "vdd", "vss"):
+        layout.connect(net)
+
+
 # --- Running the cases -----------------------------------------------------
 
 # Cases of one polarity, each checked with NMOS ("<name>_n") and PMOS
@@ -711,9 +845,12 @@ _BOTH: dict[str, Callable[[_Kind, _Kind], _Rows]] = {
     "latch": _latch,
     "latch_in_a_row": _latch_in_a_row,
     "latch_below_resets": _latch_below_resets,
+    "latch_with_both_pins": _latch_with_both_pins,
     "quad": _quad,
+    "quad_at_edges": _quad_at_edges,
     "two_quads": _two_quads,
     "mirror_load": _mirror_load,
+    "mirror_load_at_edges": _mirror_load_at_edges,
     "two_stages": _two_stages,
     "cascode": _cascode,
     "crossed_gates": _crossed_gates,
@@ -732,7 +869,11 @@ def _cases(pdk: pdk_lib.Pdk) -> dict[str, Callable[[], _Case]]:
         def lay_out() -> _Case:
             case = make()
             layout = Layout(case.block, pdk)
-            layout.rows(*rows_lib.picture_rows(rows_lib.parse(case.picture)))
+            rows = rows_lib.picture_rows(rows_lib.parse(case.picture))
+            if case.edit is None:
+                layout.rows(*rows)
+            else:
+                layout.rows(case.edit(layout.plan_rows(*rows)))
             module = case.block.module
             pairs = symmetry.pairs(module) or symmetry.matched(module)
             return _Case(
@@ -744,6 +885,11 @@ def _cases(pdk: pdk_lib.Pdk) -> dict[str, Callable[[], _Case]]:
     def chained() -> _Case:
         return _Case(chain(NoParameters(), pdk), chain_layout(NoParameters(), pdk))
 
+    def edge_chained() -> _Case:
+        return _Case(
+            edge_chain(NoParameters(), pdk), edge_chain_layout(NoParameters(), pdk)
+        )
+
     cases: dict[str, Callable[[], _Case]] = {}
     for name, one in _ONE.items():
         for t in (n, p):
@@ -752,6 +898,7 @@ def _cases(pdk: pdk_lib.Pdk) -> dict[str, Callable[[], _Case]]:
         cases[name] = rows(functools.partial(both, n, p))
     cases["vias"] = functools.partial(_vias, pdk)
     cases["chain"] = chained
+    cases["chain_at_edges"] = edge_chained
     return cases
 
 
@@ -917,6 +1064,18 @@ class RowsCheckTest(unittest.TestCase):
 
     def test_wires_between_blocks(self) -> None:
         self._passes("chain")
+
+    def test_pins_that_reach_an_edge(self) -> None:
+        """Pins from what their columns join to the edge where a parent
+        joins their ports, twins' columns reaching as far, crossing ports
+        with pins on both sides, and blocks whose such pins a parent
+        joins."""
+        self._passes(
+            "quad_at_edges",
+            "latch_with_both_pins",
+            "mirror_load_at_edges",
+            "chain_at_edges",
+        )
 
     def test_nitride_poly_cuts_are_apart(self) -> None:
         """SKY130's npc, which Magic's DRC ignores, is merged or apart

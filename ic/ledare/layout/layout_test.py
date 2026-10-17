@@ -17,6 +17,7 @@ from ic.ledare.layout.layout import (
     LayoutGenerator,
     Pin,
     PlanError,
+    Port,
     Rect,
     RowsPlan,
     Shape,
@@ -246,6 +247,12 @@ class PlansTest(unittest.TestCase):
             ),
             twins=(),
             crossings=(),
+            ports=(
+                Port("a", reach="full"),
+                Port("y", reach="full"),
+                Port("vdd", reach="full"),
+                Port("vss", reach="full"),
+            ),
             columns=segs("a vdd vss y"),
             channels=(
                 tracks(),  # above vdd's taps

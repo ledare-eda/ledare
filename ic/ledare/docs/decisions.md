@@ -897,17 +897,20 @@ That is why pairs no longer nest (see the previous entry).
 not the cell's (each output of the preamplifier 8.0 fF on GF180MCU, and
 410 MHz, and 716 MHz on SKY130; but `connect` needs a height where all the
 pins it joins are, which only full-height pins guarantee, and only the
-block's author or its parent knows where it will be joined); the crossing
-in the channel nearest the rows that use its nets, rather than above the
-rows (between the quad's rows, it pushed the upper row past the latch-up
-distance from its tap, 21.85 µm on GF180MCU, and 18.6 µm on SKY130 with
-only the inputs' crossing there; between the quad and the loads, the
-outputs' crossing next to their own tracks coupled them more, 1.6 fF
-rather than 0.9 fF between the outputs, for the same bandwidth; just
-below the top tap row, 9.1 fF as above it: with one full-height pin per
-net, the crossing's channel changes only how far the other column
-reaches); the other side's column as the pin (9.4 fF rather than 9.1 on
-GF180MCU, 12.2 rather than 12.3 on SKY130: neither is better on both).
+block's author or its parent knows where it will be joined; since !49 the
+schematic says where, and a plan may make a pin reach only that edge, see
+"A port's pins reach over the cell's height, or from what they join to one
+edge"); the crossing in the channel nearest the rows that use its nets,
+rather than above the rows (between the quad's rows, it pushed the upper
+row past the latch-up distance from its tap, 21.85 µm on GF180MCU, and
+18.6 µm on SKY130 with only the inputs' crossing there; between the quad
+and the loads, the outputs' crossing next to their own tracks coupled them
+more, 1.6 fF rather than 0.9 fF between the outputs, for the same
+bandwidth; just below the top tap row, 9.1 fF as above it: with one
+full-height pin per net, the crossing's channel changes only how far the
+other column reaches); the other side's column as the pin (9.4 fF rather
+than 9.1 on GF180MCU, 12.2 rather than 12.3 on SKY130: neither is better
+on both).
 
 **Nets whose terminals mirror to more than one net are routed as they
 come.** A current-mirror load with the diode on one side, such as a
@@ -1612,43 +1615,44 @@ not the order in which a picture and the plan's listing give the rows).
 
 **A plan's Python types are frozen dataclasses beside its proto, kept in
 step by tests.** The statements are frozen dataclasses (`Taps`,
-`Transistors`, `Twins`, `Crossing`, `Channel` and `RowsPlan`) and a
-`NamedTuple`, `Seg`, with `Literal` choices, as `cell.py`'s `Shape` and
-`Pin` are beside cell.proto, rather than the generated messages: the
-engine keys dicts and sets by segment, and a plan is shared by the
-generator's result, an edited copy and what was drawn, which needs values
-that hash and don't change, where messages are mutable and unhashable;
-`Taps | Transistors` narrows with `isinstance`, where both fields of a
-`oneof` read, with defaults; a mirrored row is `right` set, not a repeated
-field that happens not to be empty; `Transistors(("M1",), ("M2",),
-sd="up")` is less than half as long as its message; and where a statement
-was written, its `source`, stays out of equality and out of the proto. The
-cost is two definitions to keep in step: `to_proto` and `from_proto`
-convert all but sources without loss, and `plan_test` checks that its
-plans set every field and enum value of the proto and every field and
-`Literal` value of the Python types, and survive the round trip, so that a
-field or value added to only one of them fails. The round trip passes a
-change of meaning that `to_proto` and `from_proto` make alike, such as a
-row's halves swapped in both, so `plan_test` also pins each test plan's
-message as text, checked by hand against plan.proto. Text names fields and
-enum values, and the binary form names them by number, so `plan_test`
-pins every field's and value's number too: swapping `SD_UP`'s and
-`SD_DOWN`'s would turn every row of every binary plan the other way, and
-pass the rest. It pins what plan.proto reserves too, none yet: a removed
-field's or value's name and number, reserved so that protoc refuses a
-later field or value that takes them, which would read old plans' values
-as its own. Removing one fails the pinned numbers, with a message that
-says to reserve it. Choices that a producer might make otherwise (`sd`,
-`style`, `pins`) are required keywords, and the proto's enums have invalid
-zero values, so that a plan states each choice, and draws the same if a
-default changes. For the same reason, `from_proto` refuses what it can't
-read whole: an enum value that plan.py doesn't know, which a proto3
-message keeps as a number, as proto3 enums are open, and a field that
-plan.proto doesn't have, which a binary message keeps as an unknown field
-(text refuses it when parsed). A plan read without either would draw
-something its writer didn't plan. `to_proto` refuses a mirrored row with
-an empty right side, which the message can't hold, and a choice outside
-its `Literal`, which only code that ty doesn't check can make.
+`Transistors`, `Twins`, `Crossing`, `Channel` and `RowsPlan`, and `Port`
+since !49) and a `NamedTuple`, `Seg`, with `Literal` choices, as
+`cell.py`'s `Shape` and `Pin` are beside cell.proto, rather than the
+generated messages: the engine keys dicts and sets by segment, and a
+plan is shared by the generator's result, an edited copy and what was
+drawn, which needs values that hash and don't change, where messages are
+mutable and unhashable; `Taps | Transistors` narrows with `isinstance`,
+where both fields of a `oneof` read, with defaults; a mirrored row is
+`right` set, not a repeated field that happens not to be empty;
+`Transistors(("M1",), ("M2",), sd="up")` is less than half as long as its
+message; and where a statement was written, its `source`, stays out of
+equality and out of the proto. The cost is two definitions to keep in
+step: `to_proto` and `from_proto` convert all but sources without loss,
+and `plan_test` checks that its plans set every field and enum value of
+the proto and every field and `Literal` value of the Python types, and
+survive the round trip, so that a field or value added to only one of them
+fails. The round trip passes a change of meaning that `to_proto` and
+`from_proto` make alike, such as a row's halves swapped in both, so
+`plan_test` also pins each test plan's message as text, checked by hand
+against plan.proto. Text names fields and enum values, and the binary form
+names them by number, so `plan_test` pins every field's and value's number
+too: swapping `SD_UP`'s and `SD_DOWN`'s would turn every row of every
+binary plan the other way, and pass the rest. It pins what plan.proto
+reserves too, none yet: a removed field's or value's name and number,
+reserved so that protoc refuses a later field or value that takes them,
+which would read old plans' values as its own. Removing one fails the
+pinned numbers, with a message that says to reserve it. Choices that a
+producer might make otherwise (`sd`, `style`, `pins`, and `reach` since
+!49) are required keywords, and the proto's enums have invalid zero
+values, so that a plan states each choice, and draws the same if a default
+changes. For the same reason, `from_proto` refuses what it can't read
+whole: an enum value that plan.py doesn't know, which a proto3 message
+keeps as a number, as proto3 enums are open, and a field that plan.proto
+doesn't have, which a binary message keeps as an unknown field (text
+refuses it when parsed). A plan read without either would draw something
+its writer didn't plan. `to_proto` refuses a mirrored row with an empty
+right side, which the message can't hold, and a choice outside its
+`Literal`, which only code that ty doesn't check can make.
 *Rejected:* the generated messages as the working types (above); defaults
 for `sd`, `style` and `pins` (a plan written in code would leave the
 choice to the default, which a later change could move); the round trip
@@ -1679,11 +1683,11 @@ surely a slip; a `Channel` with an empty band can still be made directly,
 and validation decides about it. A block that offers one of the plan's
 choices as a parameter, such as how its outputs cross, declares it with
 the plan's enum (`ledare.RowsPlan.Crossing.Style`, from plan.proto), so
-that a sweep names the choice as a stored plan does; `style_from_proto`
-and `pins_from_proto` give the plan's choice for the parameter's value,
-an int at run time, and refuse the unspecified value and one that plan.py
-doesn't know. So a block neither hard-codes enum numbers nor keeps a
-table of them.
+that a sweep names the choice as a stored plan does; `style_from_proto`,
+`pins_from_proto` and `reach_from_proto` give the plan's choice for the
+parameter's value, an int at run time, and refuse the unspecified value
+and one that plan.py doesn't know. So a block neither hard-codes enum
+numbers nor keeps a table of them.
 *Rejected:* a band per argument of `tracks` (above); `Sequence[Seg | str]`
 for several segments (above); a block's own enum of the plan's choices,
 or ints read through a table in its code (another list of the choices to
@@ -1892,8 +1896,9 @@ what a block needs to write or read a plan: `RowsPlan`, `Taps`,
 `PlanError` (which an edit raises at once), `style_from_proto` and
 `pins_from_proto`, and also the choices' types (`Sd`, `Style`, `Pins`), a
 segment's side (`Part`) and `Row`, so that a block's helpers can name what
-they take and return. A plan's mirrored pairs are checked as a picture's
-are (`_check_pairs`, on its rows), but once it is drawn, as drawing
+they take and return; since !49, `Port`, `Reach` and `reach_from_proto`
+too. A plan's mirrored pairs are checked as a picture's are
+(`_check_pairs`, on its rows), but once it is drawn, as drawing
 validates it first, so that the check reads the images only of rows that
 validation has passed (as many devices on each side of the axis, each
 mirrored to one), and before anything is added to the cell, so that a plan
@@ -2220,6 +2225,183 @@ but the spec checks); shapes as the space that agents explore (too large
 to search, and nothing checks what a shape is for); techniques that
 nothing rewards (a search drops them).
 
+**A port's pins reach over the cell's height, or from what they join to
+one edge, as the plan states.** Every port's pin was a column over the
+whole height of the cell, so that a parent's `connect` could join it at
+any height; "A net that crosses the axis has one pin" rejected pins over
+their columns' own extent because nothing said where a parent joins. The
+stress-test blocks measured what a pin over the whole cell costs: the
+StrongARM's outputs' pins below the rows that use them are 19 % of each
+output's wiring (!33/2), the fast OTA's output pin 28 % of its own
+(!38/2), the double tail's pins pass the other stage, where they carry
+its outputs' swing to its inputs (!36/3), and the folded cascode's output
+and its twin run 53 µm below their terminals, beside the inputs (!40/4).
+So a plan states how far each port's pins reach: `Port(net, reach=...)`
+in `RowsPlan.ports`, each port of the rows once, `"full"` over the cell's
+height, `"top"` from the lowest place that its column joins up to the
+cell's top edge, `"bottom"` from the highest down to its bottom. The
+generator states `"full"` for every port, so every plan that it makes
+draws what it drew before: the golden hashes, the rows engine's 852
+entries and the blocks' with their size variants, are unchanged. A
+pinned column's extent, which the columns placed after it keep a pitch
+from, is its places and on to its edge, so that a later column may take
+its x beyond them; a port's twin's column reaches as the port's pin does,
+as twins' columns are mirror images. Mirror images that are both ports
+(`inp` and `inn`, `outp` and `outn`) must reach alike, and so must twins
+that are both ports, which validation checks: in a symmetric layout each
+net is routed as its mirror image is, and its pins are part of that. A
+pin is drawn from its column's end as wired (its lowest or highest `m3`,
+the pad of a via where that passes the column's end) to the edge. The
+generator's order of the columns still ranks every port as spanning every
+row, so that a plan whose reaches a block edits places its columns in the
+generator's order. A `Port` is a statement of its own, as twins and
+crossings are, not a choice on a column or a crossing: ports that cross
+nothing need it too, and a plan lists the ports, which the schematic
+names, not the columns of each, which the routing finds. Like every choice
+of the plan it is required, so that a stored plan draws the same if the
+generator's choice changes; plan.proto's field is `ports = 6`, and
+`Reach`'s zero value chooses nothing. The rows' description names the edge
+that a column reaches if it reaches only one (`column outn(L) at x = -0.89
+um, reaching the top edge`), so that an edited reach shows in
+`describe()`, in `finish`'s errors and in the golden files' description
+hashes; a column over the cell's height is described as before, so the
+generator's plans keep their descriptions.
+*Rejected:* pins over their columns' own extent, reaching no edge (a
+parent can't reach such a pin without passing over the cell, and blocks
+side by side may have no height where their pins all are, which `connect`
+needs; pins that reach one edge overlap near it); a stub at the edge
+only (the column runs from its places to the edge already, and the stub
+would add nothing to it); the reach on the crossing, as its `pins` are
+(ports that cross nothing need it too); a default for ports that a plan
+leaves out (the plan would draw otherwise if the default changed);
+ranking a column in the generator's order by its reach (a block that
+edits a reach would then have columns in an order that the generator
+doesn't make); left and right edges (rows' pins are vertical columns,
+which `connect`'s horizontal wires join; where along the cell a column
+stands is the columns' order, not their reach); mirror images that reach
+differently (a plan could then make a symmetric pair's pins asymmetric
+by editing one of the two, which only the symmetry test after extraction
+would catch; a schematic that declares different edges on two images
+still gets pins that keep both, over the cell's height).
+
+**Where a parent joins a port is the schematic's, on the port, and a
+plan's pins must keep it.** A port declares the edge where a parent
+joins it, `out("outp", edge="top")` (`Port.edge` in circuit.proto, `TOP`
+or `BOTTOM`); a port that declares none may be joined anywhere along the
+cell's height. The edges are the cell's own, before a parent turns it.
+That is intent, which the layout's technique must keep, so it is in the
+schematic, as symmetric and matched pairs are ("the schematic says what
+must hold, and the layout's techniques say how", concepts.md): a search
+varies how far pins reach within the edges that the schematic declares,
+and can't settle on pins that serve no parent. A parent reads it from
+the module of the block it places (`Block.edges`), as it reads the
+ports. It is part of the circuit and its hash, so a block that declares
+other edges is another module, with a cell of its own: two parents that
+join one block at different edges get two cells, as "A module has one
+layout" requires. Validation refuses a reach that doesn't keep the
+edge, naming both (stage 2, with the twins and crossings): `"top"` keeps
+only `edge="top"`, `"bottom"` only `edge="bottom"`, and `"full"`, which
+reaches both, any, an undeclared one included. `finish` checks from the
+drawn cell that each port with an edge has a pin that reaches it,
+whoever drew the pins (rows, `column`, `pin` or `connect`), so a block
+that draws above its rows, or a block of blocks whose port is a
+`connect` wire across it, can't declare an edge that its pins don't
+reach. `connect` already put its wire at a height that all the pins it
+joins reach; `hierarchy_test` joins two inverters whose outputs' pins
+reach the top and inputs' the bottom, side by side, the first's output
+and the second's input between the first's NMOS drain and the second's
+gates, and `rows_check_test`'s `chain_at_edges` checks such a chain with
+DRC and LVS. Pins that don't overlap are refused as before, with where
+each runs (`hierarchy_test` raises one inverter beside the other, so that
+its output's pin, reaching the top, starts above the other's input's).
+*Rejected:* the edge in the layout generator, as an argument of `@layout`
+or a call of `Layout` (one module could then have two layouts, which one
+GDS can't hold, and a parent would ask the child's layout generator
+rather than its module); the block's parameters (a sweep would vary the
+intent that is to bound it); the parent saying where it joins each
+instance (a block's cell is drawn once, from its own module, for every
+instance); a `Constraint`, as pairs are (a port has one edge, and on the
+port nothing needs checking: no second declaration, no port that
+doesn't exist); a port without a declared edge as one that a plan may
+shorten to either edge (a search would then cut every block's pins
+toward edges that no parent asked for, and pins that reach opposite
+edges may leave a parent no height where `connect` can join them; a
+block whose parent is known declares the edge in one word).
+
+**`finish` checks the pins from the drawn cell.** `pinning.unreached`
+checks that each port with an edge has a pin that reaches that edge of
+the cell's bounding box. `pinning.unplanned` checks that the pins that
+the rows drew are what their plan states: a `"full"` pin spans the rows'
+height; a `"top"` pin reaches their top, and its other end is exactly
+where its column ends at its lowest cut to the metal below, half the
+pin's width or the cut's pad on the pin's layer past the cut's centre,
+as `primitives.via` draws the pad from the PDK's rules, a twin's cuts on
+the mirrored column counting with half the width (`"bottom"` likewise);
+and a crossing port's pins are on the sides that its `pins` say. It
+reads the pins and the cell's cuts and the plan's statements, not the
+routing's data, so that it holds whoever chose the technique, and takes
+milliseconds, so it runs on every cell. Writing it found that a twin
+port's pin runs past its own last cut, to its twin's, as twins' columns
+reach as far as each other's vias; the check counts the twin's. On
+`plans_test`'s random plans, now with random reaches (mirror images' and
+twins' alike) and pins on one side or both, it finds nothing, and the
+rows' pins and twins' columns end where the `m3` drawn before them does;
+`pinning_test` changes pins to break each rule (a pin short of its edge,
+or past or short of its column's end, by one grid step too, a twin
+port's pin short of its twin's cut, a pin over no cut, a crossing port's
+pins on the wrong sides) and it finds each, and adds a via stack under a
+pin's column below its end, joined to the column and its track, which
+`finish` refuses for the pin alone.
+*Rejected:* checking in `draw` (the library would check what it just
+drew from its own data, which a check from the cell is meant not to
+trust); a Bazel test per block (the check needs the plan, which isn't
+stored, and takes milliseconds); the reach that `DrawnRows.reach` reports
+(what the routing says, not what the cell has); a grid step of slack at
+a pin's end (no layout drawn needs it, and it would pass a pin one step
+too long or too short).
+
+**The StrongARM's pins reach the edges where a SAR ADC joins them, one
+per output.** The first block to choose its pins: its schematic declares
+that the DAC joins its inputs at its bottom edge and the SAR logic its
+outputs and clock at its top, and three parameters choose how far the
+outputs' and the inputs' pins reach and whether each output has a pin on
+one of its columns or both. A sweep on both PDKs (its README, "Pins"):
+the outputs' pins reaching the top take a fifth of each output's
+capacitance (0.93 fF on SKY130, 0.75 fF on GF180MCU) and 3.0 % and 2.9 %
+off the worst decision (398 to 386 ps, 715 to 694 ps); the inputs'
+reaching the bottom take 22 % and 31 % off each input's (0.89 and
+1.11 fF), which is on the DAC's top plates, and with the outputs', `inn`
+and `outp` couple 0.010 rather than 0.303 fF on SKY130 (0.005 rather
+than 0.049 fF on GF180MCU); on SKY130 the cell is 9.9 rather than
+12.0 µm wide, 18 % less, as the internal nodes' columns take x above the
+inputs' shorter pins and the tail's and the supplies' columns, placed
+after them, follow them towards the axis. Both columns of each output as
+pins, over the cell's height as before !27, add about as much to each
+output as the second pin did to the preamplifier's then (1.54 fF on
+SKY130 and 1.30 fF on GF180MCU, against 1.45 fF), but here most of it is
+between the outputs, which regenerate against each other: each output's
+second pin runs beside the other output's first over the whole cell, so
+they couple 2.53 rather than 1.37 fF on SKY130, and the worst decision
+takes 504 ps, too slow at one of the 20 conditions (788 ps on GF180MCU).
+Reaching the top, they add 0.06 to 0.07 fF to each output and 2 to
+4 ps, and make the outputs' resistances from the latch's gates to a pin
+alike (to 0.01 of the symmetry test's tolerance, rather than 0.39 on
+GF180MCU and 0.03 on SKY130), which the spec doesn't see. Each net's
+capacitance here is every capacitor on any node of its resistor network,
+its terminals' included, as the README's critique sums it. The block
+adopts the outputs' pins reaching the top and the inputs' the bottom,
+one per output, on both PDKs. Every entry of its golden file changes, as
+the edges are part of the circuit and so of its cells' names; all but
+the two that can't be drawn change their pins and columns too.
+*Rejected:* pins on both of each output's columns (2 to 4 ps slower, for
+alike resistances that the symmetry test passes without and the spec
+doesn't measure); the outputs' pins alone reaching the top (as fast, but
+the inputs keep their capacitance on the DAC and their coupling to the
+outputs, and on SKY130 the wider cell); the clock's pin reaching the top
+(not tried: its column runs from the tail's gates, above the bottom tap
+row, to the PMOS row's, so only the stretch below the tail's gates would
+go).
+
 **A layout is a cell per module: flat, except for the blocks it
 instantiates.** A layout is one cell named after its schematic module,
 `inverter_<hash>`, which is also the name of the LVS reference subcircuit, so
@@ -2286,7 +2468,11 @@ height of the cell, on `m3`, and leave `m4` and above free, so a block
 placing cells side by side can join any of their pins with one `m4` wire
 across them (`Layout.connect`), which is in turn a pin of its own cell. A
 net that crosses the axis has a column on each side, and one pin (see
-"A net that crosses the axis has one pin").
+"A net that crosses the axis has one pin"). A plan may make a pin reach
+only the top or the bottom edge, where the schematic says that a parent
+joins its port, and both of a crossing port's columns pins (see "A
+port's pins reach over the cell's height, or from what they join to one
+edge, as the plan states").
 `finish` checks that every pin is on a shape of its net.
 *Rejected:* pins at points (a parent's wire must then go to that point,
 around whatever is in the way); a general router for blocks of blocks (not
@@ -2876,14 +3062,16 @@ doesn't need, and long wires would still be many nodes).
 
 ## Deferred
 
-* **Denser layouts.** Rows put every port on its own full-height column,
-  and every channel between rows has a track per net in it. Tracks over the
-  transistors, shared columns for supplies, and pins only where a parent
-  needs them would make cells smaller and their nets lighter: the
-  StrongARM's outputs on SKY130 have about 4.8 fF of wiring each, as much
-  as their 5 fF load, a fifth of it on the pins' columns below the rows
-  that use them, so it meets its 0.5 ns limit post-layout only with a
-  larger input pair and latch than its schematic needs (see its README).
+* **Denser layouts.** Rows put every port on its own column, and every
+  channel between rows has a track per net in it. Tracks over the
+  transistors and shared columns for supplies would make cells smaller and
+  their nets lighter. Pins only where a parent needs them came with !49
+  (see "A port's pins reach over the cell's height, or from what they
+  join to one edge"): the StrongARM's outputs on SKY130 had about 4.8 fF
+  of wiring each, as much as their 5 fF load, a fifth of it on the pins'
+  columns below the rows that use them, so it met its 0.5 ns limit
+  post-layout only with a larger input pair and latch than its schematic
+  needs (see its README).
 * **Optimizer and gm/Id characterization.**
 * **Low-threshold devices.** The PDKs' descriptors have core and
   thick-oxide devices only, and rows draw core ones. SKY130's core PMOS

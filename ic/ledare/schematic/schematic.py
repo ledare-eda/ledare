@@ -13,7 +13,7 @@ import dataclasses
 import re
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
-from typing import Any, Generic, TypeVar
+from typing import Any, Generic, Literal, TypeVar
 
 from google.protobuf.message import Message
 
@@ -24,8 +24,14 @@ from ic.ledare.schematic.parts import DevicePart, Part
 
 Direction = circuit_pb2.Port.Direction
 Role = circuit_pb2.Port.Role
+# Where a parent joins a port in a layout (see `PortSpec`).
+Edge = Literal["top", "bottom"]
 
 _NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+_EDGES: Mapping[Edge, circuit_pb2.Port.Edge] = {
+    "top": circuit_pb2.Port.TOP,
+    "bottom": circuit_pb2.Port.BOTTOM,
+}
 
 
 class SchematicError(ValueError):
@@ -34,45 +40,60 @@ class SchematicError(ValueError):
 
 @dataclass(frozen=True)
 class PortSpec:
+    """A port: its name, direction and role, and where a parent joins it in
+    a layout (`edge`): at the cell's top or bottom edge, or, if None,
+    anywhere along the cell's height. The edge is intent, which the block's
+    layout must keep (its rows' pins must reach it) and a parent may rely
+    on; it has no effect on simulation."""
+
     name: str
     direction: Direction = circuit_pb2.Port.INOUT
     role: Role = circuit_pb2.Port.SIGNAL
+    edge: Edge | None = None
 
     def proto(self) -> circuit_pb2.Port:
-        return circuit_pb2.Port(
+        port = circuit_pb2.Port(
             name=self.name, direction=self.direction, role=self.role
         )
+        if self.edge is not None:
+            if self.edge not in _EDGES:
+                raise SchematicError(
+                    f"port {self.name}'s edge is {self.edge!r}; a port's edge is "
+                    '"top" or "bottom", or None for anywhere'
+                )
+            port.edge = _EDGES[self.edge]
+        return port
 
 
-def inp(name: str) -> PortSpec:
+def inp(name: str, *, edge: Edge | None = None) -> PortSpec:
     """An input signal port."""
-    return PortSpec(name, circuit_pb2.Port.INPUT, circuit_pb2.Port.SIGNAL)
+    return PortSpec(name, circuit_pb2.Port.INPUT, circuit_pb2.Port.SIGNAL, edge)
 
 
-def out(name: str) -> PortSpec:
+def out(name: str, *, edge: Edge | None = None) -> PortSpec:
     """An output signal port."""
-    return PortSpec(name, circuit_pb2.Port.OUTPUT, circuit_pb2.Port.SIGNAL)
+    return PortSpec(name, circuit_pb2.Port.OUTPUT, circuit_pb2.Port.SIGNAL, edge)
 
 
-def inout(name: str) -> PortSpec:
+def inout(name: str, *, edge: Edge | None = None) -> PortSpec:
     """A bidirectional signal port."""
-    return PortSpec(name, circuit_pb2.Port.INOUT, circuit_pb2.Port.SIGNAL)
+    return PortSpec(name, circuit_pb2.Port.INOUT, circuit_pb2.Port.SIGNAL, edge)
 
 
-def supply(name: str) -> PortSpec:
-    return PortSpec(name, circuit_pb2.Port.INOUT, circuit_pb2.Port.SUPPLY)
+def supply(name: str, *, edge: Edge | None = None) -> PortSpec:
+    return PortSpec(name, circuit_pb2.Port.INOUT, circuit_pb2.Port.SUPPLY, edge)
 
 
-def ground(name: str) -> PortSpec:
-    return PortSpec(name, circuit_pb2.Port.INOUT, circuit_pb2.Port.GROUND)
+def ground(name: str, *, edge: Edge | None = None) -> PortSpec:
+    return PortSpec(name, circuit_pb2.Port.INOUT, circuit_pb2.Port.GROUND, edge)
 
 
-def bias(name: str) -> PortSpec:
-    return PortSpec(name, circuit_pb2.Port.INPUT, circuit_pb2.Port.BIAS)
+def bias(name: str, *, edge: Edge | None = None) -> PortSpec:
+    return PortSpec(name, circuit_pb2.Port.INPUT, circuit_pb2.Port.BIAS, edge)
 
 
-def clock(name: str) -> PortSpec:
-    return PortSpec(name, circuit_pb2.Port.INPUT, circuit_pb2.Port.CLOCK)
+def clock(name: str, *, edge: Edge | None = None) -> PortSpec:
+    return PortSpec(name, circuit_pb2.Port.INPUT, circuit_pb2.Port.CLOCK, edge)
 
 
 @dataclass(frozen=True)
@@ -123,6 +144,18 @@ class Block(Part):
     @property
     def pins(self) -> tuple[str, ...]:
         return tuple(port.name for port in self.module.ports)
+
+    @property
+    def edges(self) -> dict[str, Edge]:
+        """The edges that the ports declare, by port: where a parent joins
+        them in a layout (see `PortSpec`). Ports that declare none, which a
+        parent may join anywhere, are left out."""
+        named = {value: edge for edge, value in _EDGES.items()}
+        return {
+            port.name: named[port.edge]
+            for port in self.module.ports
+            if port.edge in named
+        }
 
     @property
     def ideal(self) -> bool:

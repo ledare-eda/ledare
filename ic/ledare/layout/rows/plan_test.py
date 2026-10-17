@@ -27,6 +27,7 @@ from ic.ledare.layout.rows.plan import (
     Crossing,
     Item,
     PlanError,
+    Port,
     Problem,
     Row,
     RowsPlan,
@@ -36,6 +37,7 @@ from ic.ledare.layout.rows.plan import (
     Twins,
     from_proto,
     pins_from_proto,
+    reach_from_proto,
     row,
     rows_of,
     segs,
@@ -64,6 +66,12 @@ INVERTER = RowsPlan(
     ),
     twins=(),
     crossings=(),
+    ports=(
+        Port("a", reach="full"),
+        Port("y", reach="full"),
+        Port("vdd", reach="full"),
+        Port("vss", reach="full"),
+    ),
     columns=segs("a vdd vss y"),
     channels=(
         tracks(),  # above vdd's taps
@@ -86,6 +94,14 @@ OTA = RowsPlan(
     ),
     twins=(Twins("out", "x"),),
     crossings=(),
+    ports=(
+        Port("inp", reach="full"),
+        Port("inn", reach="full"),
+        Port("out", reach="full"),
+        Port("ibias", reach="full"),
+        Port("vdd", reach="full"),
+        Port("vss", reach="full"),
+    ),
     columns=segs("inn out ibias vdd vss tail"),
     channels=(
         tracks(),
@@ -99,8 +115,8 @@ OTA = RowsPlan(
 
 # A plan of testing.QUAD, whose pair's drains (o1, o2) and gates (i1, i2)
 # cross the axis: its turning and tracks as the rows engine draws it on
-# GF180MCU, with bands and a placing order of the columns chosen for the
-# test.
+# GF180MCU, with bands, a placing order of the columns, the outputs' pins on
+# both sides and the ports' reaches chosen for the test.
 QUAD = RowsPlan(
     rows=(
         Taps("vdd"),
@@ -113,7 +129,17 @@ QUAD = RowsPlan(
     twins=(),
     crossings=(
         Crossing("i1", "i2", style="four_tracks", pins="one"),
-        Crossing("o1", "o2", style="four_tracks", pins="one"),
+        Crossing("o1", "o2", style="four_tracks", pins="both"),
+    ),
+    ports=(
+        Port("i1", reach="bottom"),
+        Port("i2", reach="bottom"),
+        Port("o1", reach="top"),
+        Port("o2", reach="top"),
+        Port("b", reach="full"),
+        Port("bias", reach="full"),
+        Port("vdd", reach="full"),
+        Port("vss", reach="full"),
     ),
     columns=segs("i1(L) i1(R) o1(L) o1(R) t vdd vss bias b"),
     channels=(
@@ -130,7 +156,8 @@ QUAD = RowsPlan(
 # A plan that the types allow but that no rows could have: a row without
 # devices, nets without names, devices whose names have a line break, a
 # carriage return and a NUL, a channel too many, segments that labels can't
-# name, an empty band, and columns of tracks across the axis.
+# name, an empty band, columns of tracks across the axis, and a port
+# without a name.
 ODD = RowsPlan(
     rows=(
         Taps(""),
@@ -139,6 +166,7 @@ ODD = RowsPlan(
     ),
     twins=(Twins("", ""),),
     crossings=(Crossing("", "", style="four_tracks", pins="one"),),
+    ports=(Port("", reach="full"),),
     columns=(Seg("a b"), Seg("", "X"), Seg("q", "X")),
     channels=(
         Channel(((), (Seg("q", "X"),))),
@@ -154,7 +182,8 @@ PLANS = {"inverter": INVERTER, "ota": OTA, "quad": QUAD, "odd": ODD}
 
 # Each test plan as a message holds it, in text, a statement per line,
 # checked by hand against plan.proto: rows and channels from the top down,
-# crossings from the lowest up, columns in placing order, each channel's
+# crossings from the lowest up, ports as listed, columns in placing order,
+# each channel's
 # bands from the bottom up, a segment's part by name. So that a change of
 # what a stored plan means fails, even one that to_proto and from_proto
 # make alike. Text names fields and enum values; NUMBERS pins the numbers
@@ -165,6 +194,10 @@ STORED = {
         rows { transistors { left: "MP" sd: SD_UP } }
         rows { transistors { left: "MN" sd: SD_DOWN } }
         rows { tap: "vss" }
+        ports { net: "a" reach: FULL }
+        ports { net: "y" reach: FULL }
+        ports { net: "vdd" reach: FULL }
+        ports { net: "vss" reach: FULL }
         columns { net: "a" part: WHOLE }
         columns { net: "vdd" part: WHOLE }
         columns { net: "vss" part: WHOLE }
@@ -184,6 +217,12 @@ STORED = {
         }
         rows { tap: "vss" }
         twins { first: "out" second: "x" }
+        ports { net: "inp" reach: FULL }
+        ports { net: "inn" reach: FULL }
+        ports { net: "out" reach: FULL }
+        ports { net: "ibias" reach: FULL }
+        ports { net: "vdd" reach: FULL }
+        ports { net: "vss" reach: FULL }
         columns { net: "inn" part: WHOLE }
         columns { net: "out" part: WHOLE }
         columns { net: "ibias" part: WHOLE }
@@ -227,7 +266,15 @@ STORED = {
         rows { transistors { left: "M0" right: "M0" sd: SD_DOWN } }
         rows { tap: "vss" }
         crossings { rising: "i1" falling: "i2" style: FOUR_TRACKS pins: ONE }
-        crossings { rising: "o1" falling: "o2" style: FOUR_TRACKS pins: ONE }
+        crossings { rising: "o1" falling: "o2" style: FOUR_TRACKS pins: BOTH }
+        ports { net: "i1" reach: BOTTOM }
+        ports { net: "i2" reach: BOTTOM }
+        ports { net: "o1" reach: TOP }
+        ports { net: "o2" reach: TOP }
+        ports { net: "b" reach: FULL }
+        ports { net: "bias" reach: FULL }
+        ports { net: "vdd" reach: FULL }
+        ports { net: "vss" reach: FULL }
         columns { net: "i1" part: LEFT }
         columns { net: "i1" part: RIGHT }
         columns { net: "o1" part: LEFT }
@@ -282,6 +329,7 @@ STORED = {
         rows { transistors { right: "M1\n" right: "M2\r\000" sd: SD_DOWN } }
         twins { }
         crossings { style: FOUR_TRACKS pins: ONE }
+        ports { reach: FULL }
         columns { net: "a b" part: WHOLE }
         columns { part: ACROSS }
         columns { net: "q" part: ACROSS }
@@ -308,6 +356,7 @@ NUMBERS = {
         "crossings": 3,
         "columns": 4,
         "channels": 5,
+        "ports": 6,
     },
     "ledare.RowsPlan.Row": {"tap": 1, "transistors": 2},
     "ledare.RowsPlan.Transistors": {"left": 1, "right": 2, "sd": 3},
@@ -315,7 +364,14 @@ NUMBERS = {
     "ledare.RowsPlan.Twins": {"first": 1, "second": 2},
     "ledare.RowsPlan.Crossing": {"rising": 1, "falling": 2, "style": 3, "pins": 4},
     "ledare.RowsPlan.Crossing.Style": {"STYLE_UNSPECIFIED": 0, "FOUR_TRACKS": 1},
-    "ledare.RowsPlan.Crossing.Pins": {"PINS_UNSPECIFIED": 0, "ONE": 1},
+    "ledare.RowsPlan.Crossing.Pins": {"PINS_UNSPECIFIED": 0, "ONE": 1, "BOTH": 2},
+    "ledare.RowsPlan.Port": {"net": 1, "reach": 2},
+    "ledare.RowsPlan.Port.Reach": {
+        "REACH_UNSPECIFIED": 0,
+        "FULL": 1,
+        "TOP": 2,
+        "BOTTOM": 3,
+    },
     "ledare.RowsPlan.Segment": {"net": 1, "part": 2},
     "ledare.RowsPlan.Part": {
         "PART_UNSPECIFIED": 0,
@@ -639,7 +695,14 @@ class ProtoTest(unittest.TestCase):
                     QUAD,
                     crossings=(Crossing("i1", "i2", style="four_tracks", pins=wrong),),
                 ),
-                'crossings[0].pins is "sideways"; the only choice is "one"',
+                'crossings[0].pins is "sideways"; the choices are "one" and "both"',
+            ),
+            (
+                dataclasses.replace(
+                    QUAD, ports=(QUAD.ports[0], Port("i2", reach=wrong))
+                ),
+                'ports[1].reach is "sideways"; the choices are "full", "top" and '
+                '"bottom"',
             ),
             (
                 dataclasses.replace(OTA, columns=(Seg("a"), Seg("a", wrong))),
@@ -686,6 +749,7 @@ class ProtoTest(unittest.TestCase):
                 "crossings[1].style",
             ),
             "ledare.RowsPlan.Crossing.pins": ("crossings[0].pins", "crossings[1].pins"),
+            "ledare.RowsPlan.Port.reach": ("ports[0].reach", "ports[7].reach"),
             "ledare.RowsPlan.Segment.part": (
                 "columns[0].part",
                 "channels[5].bands[0].tracks[0].part",
@@ -695,7 +759,8 @@ class ProtoTest(unittest.TestCase):
             "Sd": "the choices are SD_UP and SD_DOWN",
             "Part": "the choices are WHOLE, LEFT, RIGHT and ACROSS",
             "Style": "the only choice is FOUR_TRACKS",
-            "Pins": "the only choice is ONE",
+            "Pins": "the choices are ONE and BOTH",
+            "Reach": "the choices are FULL, TOP and BOTTOM",
         }
         self.assertEqual({f.full_name for _, f in enums}, paths.keys())
         for message_type, f in enums:
@@ -754,8 +819,8 @@ class ProtoTest(unittest.TestCase):
             "ledare.RowsPlan": (
                 "the plan",
                 "the plan",
-                "its fields are rows = 1, twins = 2, crossings = 3, columns = 4 "
-                "and channels = 5",
+                "its fields are rows = 1, twins = 2, crossings = 3, ports = 6, "
+                "columns = 4 and channels = 5",
             ),
             "ledare.RowsPlan.Row": (
                 "rows[0]",
@@ -776,6 +841,11 @@ class ProtoTest(unittest.TestCase):
                 "crossings[0]",
                 "crossings[1]",
                 "its fields are rising = 1, falling = 2, style = 3 and pins = 4",
+            ),
+            "ledare.RowsPlan.Port": (
+                "ports[0]",
+                "ports[7]",
+                "its fields are net = 1 and reach = 2",
             ),
             "ledare.RowsPlan.Segment": (
                 "columns[0]",
@@ -827,6 +897,7 @@ class ProtoTest(unittest.TestCase):
             "ledare.RowsPlan.Transistors": ("rows[1].transistors", "left"),
             "ledare.RowsPlan.Twins": ("twins[0]", "first"),
             "ledare.RowsPlan.Crossing": ("crossings[0]", "rising"),
+            "ledare.RowsPlan.Port": ("ports[0]", "net"),
             "ledare.RowsPlan.Segment": ("columns[0]", "net"),
             "ledare.RowsPlan.Channel": ("channels[0]", "bands"),
             "ledare.RowsPlan.Band": ("channels[1].bands[0]", "tracks"),
@@ -886,7 +957,16 @@ class ProtoTest(unittest.TestCase):
         types = _types(RowsPlan)
         self.assertEqual(
             {t.__name__ for t in types},
-            {"RowsPlan", "Taps", "Transistors", "Twins", "Crossing", "Channel", "Seg"},
+            {
+                "RowsPlan",
+                "Taps",
+                "Transistors",
+                "Twins",
+                "Crossing",
+                "Port",
+                "Channel",
+                "Seg",
+            },
         )
         statements = [s for p in PLANS.values() for s in _statements(p)]
         for t in types:
@@ -907,8 +987,13 @@ class ProtoTest(unittest.TestCase):
     def test_choices_of_block_parameters(self) -> None:
         style = plan_pb2.RowsPlan.Crossing.Style
         pins = plan_pb2.RowsPlan.Crossing.Pins
+        reach = plan_pb2.RowsPlan.Port.Reach
         self.assertEqual(style_from_proto(style.Value("FOUR_TRACKS")), "four_tracks")
         self.assertEqual(pins_from_proto(pins.Value("ONE")), "one")
+        self.assertEqual(pins_from_proto(pins.Value("BOTH")), "both")
+        self.assertEqual(reach_from_proto(reach.Value("FULL")), "full")
+        self.assertEqual(reach_from_proto(reach.Value("TOP")), "top")
+        self.assertEqual(reach_from_proto(reach.Value("BOTTOM")), "bottom")
         # Every value but the unspecified one has a choice.
         for value in style.values():
             if value:
@@ -916,15 +1001,22 @@ class ProtoTest(unittest.TestCase):
         for value in pins.values():
             if value:
                 self.assertIn(pins_from_proto(value), typing.get_args(plan.Pins))
+        for value in reach.values():
+            if value:
+                self.assertIn(reach_from_proto(value), typing.get_args(plan.Reach))
         cases = {
             lambda: style_from_proto(0): "style_from_proto(0): STYLE_UNSPECIFIED is no "
             "style; give FOUR_TRACKS",
             lambda: style_from_proto(7): "style_from_proto(7): 7 is a style that "
             "plan.py doesn't know; give FOUR_TRACKS",
             lambda: pins_from_proto(0): "pins_from_proto(0): PINS_UNSPECIFIED is no "
-            "choice of pins; give ONE",
+            "choice of pins; give ONE or BOTH",
             lambda: pins_from_proto(7): "pins_from_proto(7): 7 is a choice of pins "
-            "that plan.py doesn't know; give ONE",
+            "that plan.py doesn't know; give ONE or BOTH",
+            lambda: reach_from_proto(0): "reach_from_proto(0): REACH_UNSPECIFIED is no "
+            "reach; give FULL, TOP or BOTTOM",
+            lambda: reach_from_proto(7): "reach_from_proto(7): 7 is a reach that "
+            "plan.py doesn't know; give FULL, TOP or BOTTOM",
         }
         for call, message in cases.items():
             with self.subTest(message):
@@ -957,6 +1049,7 @@ class DescribeTest(unittest.TestCase):
             Crossing("outn", "outp", style="four_tracks", pins="one"): (
                 'Crossing("outn", "outp", style="four_tracks", pins="one")'
             ),
+            Port("outp", reach="top"): 'Port("outp", reach="top")',
             tracks("tail out x / vdd"): 'tracks("tail out x / vdd")',
             tracks(): "tracks()",
             Channel(((Seg("a"),), ())): 'Channel((segs("a"), ()))',
@@ -984,6 +1077,14 @@ RowsPlan(
         Twins("out", "x"),
     ),
     crossings=(),
+    ports=(
+        Port("inp", reach="full"),
+        Port("inn", reach="full"),
+        Port("out", reach="full"),
+        Port("ibias", reach="full"),
+        Port("vdd", reach="full"),
+        Port("vss", reach="full"),
+    ),
     columns=segs("inn out ibias vdd vss tail"),
     channels=(
         tracks(),  # channels[0], above tap("vdd")
@@ -1010,6 +1111,9 @@ RowsPlan(
     ),
     crossings=(
         Crossing("", "", style="four_tracks", pins="one"),
+    ),
+    ports=(
+        Port("", reach="full"),
     ),
     columns=(Seg("a b"), Seg("", "X"), Seg("q", "X")),
     channels=(
@@ -1042,11 +1146,12 @@ class SourceTest(unittest.TestCase):
             rows=(Taps("vss"),),
             twins=(),
             crossings=(),
+            ports=(),
             columns=(),
             channels=(tracks(), tracks()),
         )
         self.assertEqual(p.source, here)
-        self.assertEqual(p.rows[0].source, _here(-7))
+        self.assertEqual(p.rows[0].source, _here(-8))
         self.assertEqual(p.channels[1].source, _here(-4))
 
     def test_a_helper_names_its_own_line(self) -> None:
@@ -1084,6 +1189,10 @@ class SourceTest(unittest.TestCase):
         self.assertEqual(edited.twins[0].source, here)
         edited, here = OTA.with_columns("inn"), _here()
         self.assertEqual(edited.source, here)
+        edited, here = QUAD.port("o1", reach="full"), _here()
+        self.assertEqual(edited.source, here)
+        self.assertEqual(edited.ports[2].source, here)
+        self.assertEqual(edited.ports[3].source, QUAD.ports[3].source)
 
 
 class EditTest(unittest.TestCase):
@@ -1147,7 +1256,11 @@ class EditTest(unittest.TestCase):
         edited = QUAD.crossing("o2", rising="o2")
         self.assertEqual(
             edited.crossings,
-            (QUAD.crossings[0], Crossing("o2", "o1", style="four_tracks", pins="one")),
+            (QUAD.crossings[0], Crossing("o2", "o1", style="four_tracks", pins="both")),
+        )
+        self.assertEqual(
+            QUAD.crossing("o1", pins="one").crossings[1],
+            Crossing("o1", "o2", style="four_tracks", pins="one"),
         )
         self.assertEqual(QUAD.crossing("i1", rising="i1").crossings, QUAD.crossings)
         self.assertEqual(QUAD.crossing("i2").crossings, QUAD.crossings)
@@ -1206,6 +1319,30 @@ class EditTest(unittest.TestCase):
         ):
             QUAD.crossings_from_bottom("out", "inn")
 
+    def test_port_changes_a_reach(self) -> None:
+        edited = QUAD.port("o2", reach="full")
+        self.assertEqual(edited.ports[3], Port("o2", reach="full"))
+        self.assertEqual(dataclasses.replace(edited, ports=QUAD.ports), QUAD)
+        self.assertEqual(QUAD.port("i1", reach="bottom"), QUAD)
+        with self.assertFails(
+            'port("out", reach="top"): no Port names out; the plan\'s ports are i1, '
+            "i2, o1, o2, b, bias, vdd and vss"
+        ):
+            QUAD.port("out", reach="top")
+        none = dataclasses.replace(QUAD, ports=())
+        with self.assertFails(
+            'port("o1", reach="top"): no Port names o1; the plan has no ports'
+        ):
+            none.port("o1", reach="top")
+        twice = dataclasses.replace(
+            QUAD, ports=QUAD.ports + (Port("o1", reach="full"),)
+        )
+        with self.assertFails(
+            'port("o1", reach="full"): o1 is in ports[2] and ports[8]; a port is in '
+            "one Port at most"
+        ):
+            twice.port("o1", reach="full")
+
     def test_with_columns_gives_a_new_order(self) -> None:
         order = (Seg("i2", "R"), Seg("o1", "L"), Seg("b"))
         self.assertEqual(QUAD.with_columns("i2(R) o1(L) b").columns, order)
@@ -1262,6 +1399,7 @@ class EditTest(unittest.TestCase):
             "with_twins": OTA.with_twins("a b"),
             "with_columns": OTA.with_columns("tail"),
             "with_tracks": OTA.with_tracks(0, "a"),
+            "port": OTA.port("out", reach="top"),
         }
         for name, edited in edits.items():
             with self.subTest(name):
@@ -1287,6 +1425,7 @@ class ErrorTest(unittest.TestCase):
             crossings=(
                 Crossing("outn", "inp", style="four_tracks", pins="one", source=None),
             ),
+            ports=(Port("inp", reach="top", source="ota_layout.py:40"),),
             columns=segs("inn t"),
             channels=(
                 Channel((), source="ota_layout.py:50"),
@@ -1313,6 +1452,7 @@ class ErrorTest(unittest.TestCase):
                 "the nets without an image here are out and x",
             ),
             Problem("crossings[0]", "inp isn't outn's image", "outn's image is outp"),
+            Problem("ports[0]", "wrong", "valid"),
             Problem(
                 "columns[1]",
                 "t is in one place and isn't a port, so it has no column",
@@ -1341,6 +1481,7 @@ class ErrorTest(unittest.TestCase):
                     "can't be a twin; the nets without an image here are out and x",
                     'Crossing("outn", "inp", style="four_tracks", pins="one"): inp '
                     "isn't outn's image; outn's image is outp",
+                    'ota_layout.py:40: Port("inp", reach="top"): wrong; valid',
                     "columns[1] t: t is in one place and isn't a port, so it has no "
                     "column; leave it out",
                     'ota_layout.py:50: channels[0] (above tap("vdd")): wrong; valid',

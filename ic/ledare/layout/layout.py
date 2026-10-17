@@ -11,8 +11,10 @@ at the level that suits the block:
   decisions the rows engine completes; or from a plan of the rows'
   decisions (`RowsPlan`), which `plan_rows` completes from items for a
   block to edit, or which a block writes. Ports get pins on vertical "m3"
-  columns over the whole height of the cell. It returns what it drew, and
-  where (`DrawnRows`), so that a block can draw beside the rows.
+  columns, over the whole height of the cell or, as a plan's `Port` may
+  say, from what they join to its top or bottom edge, where the schematic
+  says that a parent joins them. It returns what it drew, and where
+  (`DrawnRows`), so that a block can draw beside the rows.
 * `instance`, `side_by_side` and `connect`: the layouts of the blocks the
   schematic instantiates, made from their own parameters, placed side by
   side, and wires joining their pins by net on "m4".
@@ -27,19 +29,23 @@ at the level that suits the block:
 
 Sizes come from the schematic, and every shape has the net it belongs to,
 so `finish` checks the connections (shorts and opens, by net name) before
-DRC and LVS run. A finished layout is a `Cell` named after the schematic's
-module, with the cells of the blocks it instantiates placed in it.
+DRC and LVS run, and the pins (see ic/ledare/layout/pinning.py): that each
+reaches the edge where the schematic says that a parent joins its port,
+and that the rows' pins are what their plan states. A finished layout is
+a `Cell` named after the schematic's module, with the cells of the blocks
+it instantiates placed in it.
 
 Block code may import only this module of the layout packages, so it
 re-exports what a block needs to write its rows and to write or read a
 plan: the items `tap` and `row`, and `Item`; `RowsPlan` and its
-statements (`Taps`, `Transistors`, `Twins`, `Crossing`, `Channel`), `Seg`,
-`segs` and `tracks`, the choices' types (`Sd`, `Style`, `Pins`), a
-segment's side (`Part`) and `Row`, `PlanError`, which edits, `row(...)`
-and the plan's other functions raise, and `style_from_proto` and
-`pins_from_proto`, which turn a block parameter's enum into the plan's
-choice. Within `rows` and `plan_rows`, an error of the rows, a row
-string's among them, is a `LayoutError` that names the block.
+statements (`Taps`, `Transistors`, `Twins`, `Crossing`, `Port`,
+`Channel`), `Seg`, `segs` and `tracks`, the choices' types (`Sd`, `Style`,
+`Pins`, `Reach`), a segment's side (`Part`) and `Row`, `PlanError`, which
+edits, `row(...)` and the plan's other functions raise, and
+`style_from_proto`, `pins_from_proto` and `reach_from_proto`, which turn a
+block parameter's enum into the plan's choice. Within `rows` and
+`plan_rows`, an error of the rows, a row string's among them, is a
+`LayoutError` that names the block.
 
 See ic/ledare/docs/layout.md.
 """
@@ -55,7 +61,7 @@ from typing import Any, Generic, TypeVar, cast, overload
 from google.protobuf.message import Message
 
 from ic.ledare.circuit import circuit_pb2, symmetry
-from ic.ledare.layout import connectivity, mos, passives, primitives
+from ic.ledare.layout import connectivity, mos, passives, pinning, primitives
 from ic.ledare.layout import rows as rows_lib
 from ic.ledare.layout.cell import Cell, CellError, Instance, Pin, Shape
 from ic.ledare.layout.geometry import Rect, Transform
@@ -67,6 +73,8 @@ from ic.ledare.layout.rows.plan import (
     Part,
     Pins,
     PlanError,
+    Port,
+    Reach,
     Row,
     RowsPlan,
     Sd,
@@ -77,6 +85,7 @@ from ic.ledare.layout.rows.plan import (
     Twins,
     located,
     pins_from_proto,
+    reach_from_proto,
     row,
     segs,
     style_from_proto,
@@ -102,6 +111,8 @@ __all__ = [
     "Pin",
     "Pins",
     "PlanError",
+    "Port",
+    "Reach",
     "Rect",
     "Row",
     "RowsPlan",
@@ -115,6 +126,7 @@ __all__ = [
     "Twins",
     "layout",
     "pins_from_proto",
+    "reach_from_proto",
     "row",
     "segs",
     "style_from_proto",
@@ -145,6 +157,8 @@ class Layout:
         # Fingers drawn of each device; 1 for a drawn passive device.
         self._drawn: dict[str, int] = {}
         self._descriptions: list[str] = []
+        # The rows, once drawn, whose pins `finish` checks against their plan.
+        self._rows: DrawnRows | None = None
         # Resistors and capacitors, added to the cell where they are when
         # it is finished, and columns: (net, layer, x, width).
         self._devices: list[Devices] = []
@@ -161,9 +175,10 @@ class Layout:
         engine turns it, and the engine's twins, crossings, order in which
         the columns are placed and each channel's tracks for those
         turnings; to edit and draw with `rows` (see "Plans" in
-        ic/ledare/docs/layout.md). Checks the rows' mirrored pairs first,
-        as `rows` does. Draws nothing, so a block may plan as many rows as
-        it likes."""
+        ic/ledare/docs/layout.md). Its ports' pins span the cell's height,
+        whatever edge the schematic declares. Checks the rows' mirrored
+        pairs first, as `rows` does. Draws nothing, so a block may plan as
+        many rows as it likes."""
         devices = self._mosfets()
         try:
             rows = rows_lib.rows_of(items, _caller(inspect.currentframe()))
@@ -189,11 +204,13 @@ class Layout:
         M5"`: device names from left to right, and `|` the axis of a
         mirrored row; `tap("vdd")`, a row of taps; or `row("M5 M6 | M6
         M5", sd="up")`, a row of transistors with options. Every port on
-        the rows' transistors and taps gets a pin. Returns what it drew,
-        and where (`DrawnRows`, in the cell's coordinates): the rows'
-        bounding box (`bbox`), the x of their columns, the y of their
-        tracks, the description, and the plan it drew (`plan`). A cell has
-        one set of rows.
+        the rows' transistors and taps gets a pin, which reaches as the
+        plan's `Port` says; a plan whose pin breaks the edge where the
+        schematic says that a parent joins the port is refused. Returns
+        what it drew, and where (`DrawnRows`, in the cell's coordinates):
+        the rows' bounding box (`bbox`), the x of their columns, the y of
+        their tracks, the description, and the plan it drew (`plan`). A
+        cell has one set of rows.
 
         Rows with an axis mirror the schematic's symmetric and matched
         pairs, so that the parasitics checked as mirror images are of
@@ -210,10 +227,11 @@ class Layout:
             )
         devices = self._mosfets()
         try:
+            edges = self.schematic.edges
             if len(items) == 1 and isinstance(items[0], RowsPlan):
                 plan = items[0]
                 ports = self._rows_ports(plan.rows, devices)
-                drawn = rows_lib.draw(self.tech, plan, devices, ports)
+                drawn = rows_lib.draw(self.tech, plan, devices, ports, edges)
                 self._check_pairs(plan.rows, planned=True)
             else:
                 # rows_of refuses a plan among items, after the call's line.
@@ -222,7 +240,7 @@ class Layout:
                 self._check_pairs(rows)
                 ports = self._rows_ports(rows, devices)
                 plan = rows_lib.complete(self.tech, rows, devices, ports)
-                drawn = rows_lib.draw(self.tech, plan, devices, ports)
+                drawn = rows_lib.draw(self.tech, plan, devices, ports, edges)
         except rows_lib.RowsError as error:
             raise LayoutError(f"{self.schematic.name}: {error}") from error
         for shape in drawn.shapes:
@@ -232,6 +250,7 @@ class Layout:
         for device, fingers in drawn.fingers.items():
             self._drawn[device] = self._drawn.get(device, 0) + fingers
         self._descriptions.append(drawn.description)
+        self._rows = drawn
         return drawn
 
     def _mosfets(self) -> dict[str, circuit_pb2.Mosfet]:
@@ -579,10 +598,13 @@ class Layout:
         is a port of this block, the wire spans the whole cell and is its
         pin. Returns the wire's y.
 
-        The blocks' pins are vertical: rows' columns on "m3" span their
-        cell's height, so blocks side by side can be joined anywhere along
-        them. `width` defaults to the minimum. Connect a port's pins after
-        placing every block, so that its wire spans them all.
+        The blocks' pins are vertical: rows' columns on "m3", over their
+        cell's height, so that blocks side by side can be joined anywhere
+        along them, or reaching their cell's top or bottom edge from what
+        they join, where their schematic says that a parent joins them; the
+        wire is then at a height that all the pins it joins reach.
+        `width` defaults to the minimum. Connect a port's pins after placing
+        every block, so that its wire spans them all.
         """
         pins = [
             pin
@@ -638,9 +660,14 @@ class Layout:
             for pin in pins
         )
         if low > high:
+            spans = ", ".join(
+                f"y = {pin.rect.y0 / 1000:g} to {pin.rect.y1 / 1000:g} um"
+                for pin in pins
+            )
             raise LayoutError(
                 f"the pins of {net} don't overlap vertically, so one wire across "
-                "can't join them; place the blocks side by side"
+                f"can't join them ({spans}); place the blocks side by side, with "
+                "pins that reach the same edge"
             )
         if y is None:
             y = self._free_y(net, at_zero, low, high)
@@ -943,6 +970,17 @@ class Layout:
                     "its net"
                 )
         problems += self._off_grid()
+        problems += pinning.unreached(
+            self.cell.pins, self.cell.bbox, self.schematic.edges
+        )
+        if self._rows is not None:
+            problems += pinning.unplanned(
+                self.tech,
+                self._rows.pins,
+                self.cell.shapes,
+                self._rows.bbox,
+                self._rows.plan,
+            )
         if not problems:
             shapes = list(_flat(self.cell, self.schematic, "", {}))
             problems += [p.message for p in connectivity.check(shapes, self.tech)]

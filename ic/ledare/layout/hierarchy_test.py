@@ -3,6 +3,7 @@ joining their pins by net."""
 
 from __future__ import annotations
 
+import re
 import unittest
 
 from ic.ledare import units, units_pb2
@@ -66,6 +67,54 @@ def chain_layout(p: units_pb2.Length, layout: Layout) -> None:
     for net in ("vss", "a", "mid", "y"):
         layout.connect(net)
     layout.connect("vdd", width=1000)
+
+
+@generator(
+    params=units_pb2.Length,
+    ports=[inp("a", edge="bottom"), out("y", edge="top"), supply("vdd"), ground("vss")],
+)
+def stage(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
+    """The inverter, whose parent joins its input at its bottom edge and
+    its output at its top."""
+    core = pdk.device_class("core")
+    width, length = units.length_nm(p), core.min_length_nm
+    netlist.add("MP", core.pmos(w=2 * width, l=length), d="y", g="a", s="vdd", b="vdd")
+    netlist.add("MN", core.nmos(w=width, l=length), d="y", g="a", s="vss", b="vss")
+
+
+@layout(schematic=stage)
+def stage_layout(p: units_pb2.Length, layout: Layout) -> None:
+    """The input's pin from the bottom edge up to the gates, and the
+    output's from the NMOS drain down below them up to the top edge."""
+    plan = layout.plan_rows(tap("vdd"), "MP", "MN", tap("vss"))
+    layout.rows(plan.port("a", reach="bottom").port("y", reach="top"))
+
+
+@generator(params=units_pb2.Length, ports=_PORTS)
+def stages(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
+    """Two stages in a chain, the first 1 um wide and the second `p`."""
+    netlist.add("X1", stage(units.um(1), pdk), a="a", y="mid", vdd="vdd", vss="vss")
+    netlist.add("X2", stage(p, pdk), a="mid", y="y", vdd="vdd", vss="vss")
+
+
+@generator(
+    params=units_pb2.Length, ports=[out("q"), out("qb"), supply("vdd"), ground("vss")]
+)
+def loop(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
+    """Two stages in a loop, the first 1 um wide and the second `p`: q is
+    the first's input, whose pin reaches the bottom, and the second's
+    output, whose pin reaches the top."""
+    netlist.add("X1", stage(units.um(1), pdk), a="q", y="qb", vdd="vdd", vss="vss")
+    netlist.add("X2", stage(p, pdk), a="qb", y="q", vdd="vdd", vss="vss")
+
+
+@layout(schematic=stages)
+def stages_layout(p: units_pb2.Length, layout: Layout) -> None:
+    layout.side_by_side(
+        layout.instance("X1", stage_layout), layout.instance("X2", stage_layout)
+    )
+    for net in ("vss", "a", "mid", "y", "vdd"):
+        layout.connect(net)
 
 
 @generator(params=units_pb2.Length, ports=[*_PORTS, inout("top"), inout("bottom")])
@@ -292,12 +341,67 @@ class ConnectTest(unittest.TestCase):
         with self.assertRaisesRegex(LayoutError, "would leave its pins"):
             layout.connect("mid", y=first.bbox.y1 + 1000)
 
+    def test_joins_pins_that_reach_an_edge_where_they_overlap(self) -> None:
+        """The stages' inputs' pins reach their bottom edge and their
+        outputs' their top, so mid joins X1's output and X2's input where
+        both reach, between X1's NMOS drain and X2's gates; a and y, which
+        their pins reach from one edge each, at heights that those reach."""
+        for name in _PDKS:
+            with self.subTest(pdk=name):
+                pdk = pdk_lib.load(name)
+                layout = Layout(stages(units.um(3), pdk), pdk)
+                first = layout.instance("X1", stage_layout)
+                second = layout.instance("X2", stage_layout)
+                layout.side_by_side(first, second)
+                box = first.bbox.union(second.bbox)
+                pins = {
+                    (instance.name, pin.net): pin.rect
+                    for instance in (first, second)
+                    for pin in instance.pins()
+                }
+                y1, a2 = pins[("X1", "y")], pins[("X2", "a")]
+                self.assertGreater(y1.y0, box.y0)
+                self.assertLess(a2.y1, box.y1)
+                for net, joined in (
+                    ("mid", (y1, a2)),
+                    ("a", (pins[("X1", "a")],)),
+                    ("y", (pins[("X2", "y")],)),
+                ):
+                    y = layout.connect(net)
+                    for rect in joined:
+                        self.assertTrue(rect.y0 < y < rect.y1, (net, rect, y))
+                layout.connect("vdd")
+                layout.connect("vss")
+                layout.finish()
+
     def test_needs_the_pins_side_by_side(self) -> None:
         layout = Layout(chain(units.um(3), self.pdk), self.pdk)
         first, second = _place(layout)
         second.place(bottom=first.bbox.y1 + 1000)
         with self.assertRaisesRegex(LayoutError, "don't overlap vertically"):
             layout.connect("mid")
+
+    def test_says_where_pins_that_dont_overlap_run(self) -> None:
+        """The second stage raised beside the first, so that its output's
+        pin, reaching the top, starts above the first's input's, reaching
+        the bottom: pins that reach the same edge would overlap."""
+        layout = Layout(loop(units.um(3), self.pdk), self.pdk)
+        first = layout.instance("X1", stage_layout)
+        second = layout.instance("X2", stage_layout)
+        layout.side_by_side(first, second)
+        a, y = first.pin("a").rect, second.pin("y").rect
+        second.move(0, a.y1 - y.y0 + 1000)
+        y = second.pin("y").rect
+        with self.assertRaisesRegex(
+            LayoutError,
+            re.escape(
+                "the pins of q don't overlap vertically, so one wire across can't "
+                f"join them (y = {a.y0 / 1000:g} to {a.y1 / 1000:g} um, y = "
+                f"{y.y0 / 1000:g} to {y.y1 / 1000:g} um); place the blocks side by "
+                "side, with pins that reach the same edge"
+            ),
+        ):
+            layout.connect("q")
 
 
 if __name__ == "__main__":

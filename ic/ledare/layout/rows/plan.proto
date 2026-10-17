@@ -30,6 +30,8 @@ message RowsPlan {
   repeated Twins twins = 2;
   // The pairs of nets that cross the axis, from the lowest crossing up.
   repeated Crossing crossings = 3;
+  // Each port of the rows once, with how far its pins reach.
+  repeated Port ports = 6;
   // The segments whose columns the library places, in the order it places
   // them. Each places its own column and, if its mirror image or twin has
   // one, that one at the mirrored x. The listed segment's terminals (for
@@ -117,11 +119,33 @@ message RowsPlan {
     enum Pins {
       PINS_UNSPECIFIED = 0;
       // If the nets are ports, one pin each, mirror images: the rising
-      // net's left column and the falling net's right one, over the cell's
-      // height. The other columns span what they join. The pins follow
-      // `rising`: a plan in which the other net rises has its pins on the
-      // other columns.
+      // net's left column and the falling net's right one. The other
+      // columns span what they join. The pins follow `rising`: a plan in
+      // which the other net rises has its pins on the other columns.
       ONE = 1;
+      // If the nets are ports, both columns of each are pins, so that a
+      // parent can join either side without passing through the crossing.
+      BOTH = 2;
+    }
+  }
+
+  // A port of the rows, and how far its pins reach: each of its columns
+  // that is a pin (of a net that crosses the axis, those that its
+  // crossing's `pins` choose), and its twin's column, if it has a twin.
+  message Port {
+    string net = 1;
+    Reach reach = 2;
+
+    enum Reach {
+      REACH_UNSPECIFIED = 0;
+      // Over the cell's height, so that a parent may join it anywhere.
+      FULL = 1;
+      // From the lowest place that the column joins up to the cell's top
+      // edge, where the schematic says that a parent joins the port.
+      TOP = 2;
+      // From the highest place that the column joins down to the cell's
+      // bottom edge.
+      BOTTOM = 3;
     }
   }
 

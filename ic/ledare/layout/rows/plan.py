@@ -4,9 +4,10 @@ errors.
 
 A plan (`RowsPlan`) states relations, not positions: which way each row is
 turned (`Transistors.sd`), which nets without an image are twins
-(`Twins`), which pair of nets that cross the axis crosses lower and which
-net of a pair rises (`Crossing`), the order in which the columns are
-placed (`columns`), and each channel's tracks from the bottom up, in bands
+(`Twins`), which pair of nets that cross the axis crosses lower, which net
+of a pair rises and which of their columns are pins (`Crossing`), how far
+each port's pins reach (`Port`), the order in which the columns are placed
+(`columns`), and each channel's tracks from the bottom up, in bands
 (`Channel`). The library computes the rest from the schematic and the
 PDK's rules: the fingers of each place, the flips, the columns' x, the
 tracks' indices and every shape. Rows and channels are listed from the top
@@ -15,14 +16,17 @@ is below the bottom row.
 
 The statements are frozen dataclasses, and their choices `Literal`s. A
 choice that a producer might make otherwise is a required keyword (`sd`,
-`style`, `pins`), so that a plan written in code states it, as a stored
-plan does. `to_proto` and `from_proto` convert a plan to the message and
-back without loss, but for where its statements were written; and
+`style`, `pins`, `reach`), so that a plan written in code states it, as a
+stored plan does. `to_proto` and `from_proto` convert a plan to the message
+and back without loss, but for where its statements were written; and
 `from_proto` refuses a message that states what this module doesn't know
 (an unknown enum value or field), rather than drop it.
 
-Each statement (a row, a pair of twins, a crossing, a channel, and the plan
-itself) has a `source`, which doesn't take part in equality and isn't
+Where the schematic says that a parent joins a port (`Edge`) is intent,
+not part of the plan: validation checks that a port's `reach` keeps it.
+
+Each statement (a row, a pair of twins, a crossing, a port, a channel, and
+the plan itself) has a `source`, which doesn't take part in equality and isn't
 stored: where it was written, for messages. A statement made outside this
 package gets the file and line of the call that made it
 (`"ota_layout.py:31"`), from the stack: the first caller whose module isn't
@@ -35,15 +39,16 @@ none, so messages name a column by its index. The rows' messages put a
 statement's source before what they say of it (`located`).
 
 The edits (`with_row`, `with_twins`, `crossing`, `crossings_from_bottom`,
-`with_columns`, `with_tracks`) return a new plan, with the edit's line on
-what they change and on the plan. An edit raises a `PlanError` at once
-for what is wrong whatever the schematic, which the plan doesn't hold:
+`port`, `with_columns`, `with_tracks`) return a new plan, with the edit's
+line on what they change and on the plan. An edit raises a `PlanError` at
+once for what is wrong whatever the schematic, which the plan doesn't hold:
 something the plan doesn't have (a row or channel past the last, a tap
-row to turn, a net that crosses nothing), a net in two crossings, which
-names no one pair, a crossing named twice or left out of a new order, a
-segment listed twice, and a pair of twins that isn't two names, pairs a
-net with itself or shares a name with another pair. Whether the result
-is a valid plan, validation decides. Wherever an edit or a helper takes
+row to turn, a net that crosses nothing, a port that no `Port` names), a
+net in two crossings or a port in two `Port`s, which names no one pair, a
+crossing named twice or left out of a new order, a segment listed twice,
+and a pair of twins that isn't two names, pairs a net with itself or
+shares a name with another pair. Whether the result is a valid plan,
+validation decides. Wherever an edit or a helper takes
 several segments, a string is labels separated by spaces
 (`segs("inn out(L)")`), and a channel's bands are separated by "/"
 (`tracks("tail out x / vdd")`); a label that names no segment is a
@@ -100,11 +105,14 @@ from ic.ledare.layout.rows import plan_pb2
 __all__ = [
     "Channel",
     "Crossing",
+    "Edge",
     "Item",
     "Part",
     "Pins",
     "PlanError",
+    "Port",
     "Problem",
+    "Reach",
     "Row",
     "RowsError",
     "RowsPlan",
@@ -117,6 +125,7 @@ __all__ = [
     "Twins",
     "from_proto",
     "pins_from_proto",
+    "reach_from_proto",
     "row",
     "rows_of",
     "segs",
@@ -136,12 +145,12 @@ class Problem:
     """What is wrong with one statement of a plan: plain data, which
     `PlanError.invalid` renders."""
 
-    # The statement: "rows[2]", "twins[0]", "crossings[1]", "columns[5]",
-    # "channels[3]"; "" for the plan as a whole. Any other path, such as
-    # one past the last statement or one into a statement ("rows[2].sd"),
-    # names no statement, and is printed as it is, without a source; so
-    # a problem of part of a statement has the statement's path, and says
-    # in `wrong` which part is wrong.
+    # The statement: "rows[2]", "twins[0]", "crossings[1]", "ports[0]",
+    # "columns[5]", "channels[3]"; "" for the plan as a whole. Any other
+    # path, such as one past the last statement or one into a statement
+    # ("rows[2].sd"), names no statement, and is printed as it is, without
+    # a source; so a problem of part of a statement has the statement's
+    # path, and says in `wrong` which part is wrong.
     path: str
     wrong: str  # what is wrong
     valid: str  # what would be valid; "" if there is nothing to add
@@ -171,7 +180,13 @@ class PlanError(RowsError):
 Part = Literal["", "L", "R", "X"]  # whole, left, right, across
 Sd = Literal["up", "down"]  # sources and drains up or down
 Style = Literal["four_tracks"]
-Pins = Literal["one"]
+Pins = Literal["one", "both"]  # a crossing port's pins: one side's, or both
+# How far a port's pins reach: over the cell's height, or from what the
+# column joins to the top or the bottom edge.
+Reach = Literal["full", "top", "bottom"]
+# Where the schematic says that a parent joins a port, at the cell's top or
+# bottom edge: intent, not the plan's, which a port's `reach` must keep.
+Edge = Literal["top", "bottom"]
 
 # Where a statement was written: "" until `__post_init__` sets it from the
 # caller, None for nowhere that a message can name.
@@ -286,7 +301,10 @@ class Crossing(_Statement):
     `falling` is its image. `style` is how they cross, "four_tracks" on
     four tracks of their own; `pins`, if they are ports, which of their
     columns are pins: "one", the rising net's left column and the falling
-    net's right one, so that the pins follow `rising`."""
+    net's right one, so that the pins follow `rising`; or "both", both
+    columns of each net, so that a parent can join either side without
+    passing through the crossing. How far the pins reach is each port's
+    `Port`."""
 
     rising: str
     falling: str
@@ -298,6 +316,25 @@ class Crossing(_Statement):
             f"Crossing({_quote(self.rising)}, {_quote(self.falling)}, "
             f"style={_quote(self.style)}, pins={_quote(self.pins)})"
         )
+
+
+@dataclass(frozen=True, repr=False)
+class Port(_Statement):
+    """A port of the rows, `net`, and how far its pins reach: "full", over
+    the cell's height, so that a parent may join it anywhere; "top", from
+    the lowest place that its column joins up to the cell's top edge; or
+    "bottom", from the highest place down to the bottom edge. The pins are
+    its columns that are pins (of a net that crosses the axis, those that
+    its `Crossing` chooses), and the column of its twin, if it has one,
+    reaches as they do. The schematic says where a parent joins the port
+    (`Edge`): "top" and "bottom" each keep only their own edge, and "full"
+    keeps any."""
+
+    net: str
+    reach: Reach = field(kw_only=True)
+
+    def __repr__(self) -> str:
+        return f"Port({_quote(self.net)}, reach={_quote(self.reach)})"
 
 
 @dataclass(frozen=True, repr=False)
@@ -322,6 +359,7 @@ class RowsPlan(_Statement):
     rows: tuple[Row, ...]  # from the top down
     twins: tuple[Twins, ...]
     crossings: tuple[Crossing, ...]  # from the lowest up
+    ports: tuple[Port, ...]  # each port of the rows once
     columns: tuple[Seg, ...]  # in placing order
     channels: tuple[Channel, ...]  # from the top down, len(rows) + 1
 
@@ -457,6 +495,29 @@ class RowsPlan(_Statement):
         crossings = tuple(self.crossings[k] for k in order)
         return replace(self, crossings=crossings, source=source)
 
+    def port(self, net: str, *, reach: Reach) -> RowsPlan:
+        """Port `net`'s pins reaching as `reach` says. Whether the schematic
+        lets them (see `Port`), validation decides."""
+        source = _caller()
+        call = _call("port", net, reach=reach)
+        found = [k for k, p in enumerate(self.ports) if p.net == net]
+        if not found:
+            has = (
+                f"the plan's ports are {_and([p.net for p in self.ports])}"
+                if self.ports
+                else "the plan has no ports"
+            )
+            raise _failed(source, call, f"no Port names {net}; {has}")
+        if len(found) > 1:
+            named = _and([f"ports[{k}]" for k in found])
+            raise _failed(
+                source, call, f"{net} is in {named}; a port is in one Port at most"
+            )
+        k = found[0]
+        new = replace(self.ports[k], reach=reach, source=source)
+        ports = self.ports[:k] + (new,) + self.ports[k + 1 :]
+        return replace(self, ports=ports, source=source)
+
     def with_columns(self, columns: str | Sequence[Seg]) -> RowsPlan:
         """A new placing order for the columns: labels separated by spaces,
         as `segs` reads them, or segments. Which segment of a pair is listed
@@ -515,6 +576,7 @@ class RowsPlan(_Statement):
         lines += _listed("rows", rows)
         lines += _listed("twins", [f"{twins!r}," for twins in self.twins])
         lines += _listed("crossings", [f"{c!r}," for c in self.crossings])
+        lines += _listed("ports", [f"{p!r}," for p in self.ports])
         lines.append(f"    columns={_segs_code(self.columns)},")
         lines += _listed("channels", channels)
         lines.append(")")
@@ -817,7 +879,15 @@ _PARTS: Mapping[Part, plan_pb2.RowsPlan.Part] = {
 _STYLES: Mapping[Style, plan_pb2.RowsPlan.Crossing.Style] = {
     "four_tracks": _P.Crossing.FOUR_TRACKS
 }
-_PINS: Mapping[Pins, plan_pb2.RowsPlan.Crossing.Pins] = {"one": _P.Crossing.ONE}
+_PINS: Mapping[Pins, plan_pb2.RowsPlan.Crossing.Pins] = {
+    "one": _P.Crossing.ONE,
+    "both": _P.Crossing.BOTH,
+}
+_REACHES: Mapping[Reach, plan_pb2.RowsPlan.Port.Reach] = {
+    "full": _P.Port.FULL,
+    "top": _P.Port.TOP,
+    "bottom": _P.Port.BOTTOM,
+}
 
 # A choice of the plan's, and the enum value that stores it.
 _Choice = TypeVar("_Choice", bound=str)
@@ -866,6 +936,15 @@ def pins_from_proto(value: int) -> Pins:
         raise _failed(_caller(), _call("pins_from_proto", value), wrong) from None
 
 
+def reach_from_proto(value: int) -> Reach:
+    """A block parameter's `RowsPlan.Port.Reach` (an int at run time) as the
+    plan's choice."""
+    try:
+        return _from_enum(_P.Port.Reach.DESCRIPTOR, _REACHES, value, "reach")
+    except _Wrong as wrong:
+        raise _failed(_caller(), _call("reach_from_proto", value), wrong) from None
+
+
 def _message(plan: RowsPlan) -> plan_pb2.RowsPlan:
     message = _P()
     for k, row in enumerate(plan.rows):
@@ -899,6 +978,10 @@ def _message(plan: RowsPlan) -> plan_pb2.RowsPlan:
             falling=c.falling,
             style=_to_enum(_STYLES, c.style, f"crossings[{k}].style"),
             pins=_to_enum(_PINS, c.pins, f"crossings[{k}].pins"),
+        )
+    for k, p in enumerate(plan.ports):
+        message.ports.add(
+            net=p.net, reach=_to_enum(_REACHES, p.reach, f"ports[{k}].reach")
         )
     for k, s in enumerate(plan.columns):
         message.columns.append(_segment(s, f"columns[{k}]"))
@@ -955,6 +1038,13 @@ def _plan(message: plan_pb2.RowsPlan) -> RowsPlan:
         crossings.append(
             Crossing(c.rising, c.falling, style=style, pins=pins, source=None)
         )
+    ports: list[Port] = []
+    for k, p in enumerate(message.ports):
+        _known(p, f"ports[{k}]")
+        reach = _choice(
+            _P.Port.Reach.DESCRIPTOR, _REACHES, p.reach, f"ports[{k}].reach"
+        )
+        ports.append(Port(p.net, reach=reach, source=None))
     columns = tuple(_seg(s, f"columns[{k}]") for k, s in enumerate(message.columns))
     channels: list[Channel] = []
     for c, channel in enumerate(message.channels):
@@ -973,6 +1063,7 @@ def _plan(message: plan_pb2.RowsPlan) -> RowsPlan:
         rows=tuple(rows),
         twins=tuple(twins),
         crossings=tuple(crossings),
+        ports=tuple(ports),
         columns=columns,
         channels=tuple(channels),
         source=None,
@@ -1240,7 +1331,7 @@ def channel_name(rows: Sequence[Row], k: int) -> str:
     return f"channels[{k}] ({where})"
 
 
-_PATH = re.compile(r"(rows|twins|crossings|columns|channels)\[(\d+)\]")
+_PATH = re.compile(r"(rows|twins|crossings|ports|columns|channels)\[(\d+)\]")
 
 
 def _rendered(plan: RowsPlan, problem: Problem) -> str:
@@ -1266,6 +1357,8 @@ def _statement(plan: RowsPlan, path: str) -> tuple[Source, str]:
         return plan.twins[k].source, repr(plan.twins[k])
     if name == "crossings" and k < len(plan.crossings):
         return plan.crossings[k].source, repr(plan.crossings[k])
+    if name == "ports" and k < len(plan.ports):
+        return plan.ports[k].source, repr(plan.ports[k])
     if name == "columns" and k < len(plan.columns):
         return None, f"{path} {plan.columns[k]}"
     if name == "channels" and k < len(plan.channels):

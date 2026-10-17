@@ -25,6 +25,7 @@ from ic.ledare.layout.rows.dimensions import dimensions
 from ic.ledare.layout.rows.plan import (
     Crossing,
     Item,
+    Port,
     Row,
     RowsPlan,
     Seg,
@@ -40,6 +41,13 @@ from ic.ledare.layout.rows.plan import (
 )
 from ic.ledare.schematic.schematic import Netlist
 
+
+def _full(nets: str) -> tuple[Port, ...]:
+    """The ports `nets`, separated by spaces, with their pins over the cell's
+    height, as the generator states them."""
+    return tuple(Port(net, reach="full") for net in nets.split())
+
+
 # The inverter's plan (`testing.INVERTER`), on both PDKs: its rows turned
 # to put each source on its tap's rail.
 INVERTER = RowsPlan(
@@ -51,6 +59,7 @@ INVERTER = RowsPlan(
     ),
     twins=(),
     crossings=(),
+    ports=_full("a y vdd vss"),
     columns=segs("a vdd vss y"),
     channels=(
         tracks(),
@@ -74,6 +83,7 @@ MIRROR_LOAD = RowsPlan(
     ),
     twins=(Twins("out", "x"),),
     crossings=(),
+    ports=_full("inp inn out bias vdd vss"),
     columns=segs("inn out bias vdd vss t"),
     channels=(
         tracks(),
@@ -101,6 +111,7 @@ QUAD = RowsPlan(
         Crossing("i1", "i2", style="four_tracks", pins="one"),
         Crossing("o1", "o2", style="four_tracks", pins="one"),
     ),
+    ports=_full("i1 i2 o1 o2 b bias vdd vss"),
     columns=segs("i1(L) i1(R) o1(L) o1(R) b bias vdd vss t"),
     channels=(
         tracks(),

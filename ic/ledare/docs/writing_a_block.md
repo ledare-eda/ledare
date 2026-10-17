@@ -115,6 +115,15 @@ def inverter(p: InverterParams, pdk: Pdk) -> dict[str, Part]:
   that the rows mirror: as symmetric pairs if they are a symmetry of the
   circuit, with those of parts drawn elsewhere that the symmetry needs, and
   otherwise as matched pairs (the error says which, and names them).
+* A port whose parent joins it at the cell's top or bottom edge says so:
+  `out("y", edge="top")`, `inp("a", edge="bottom")`. That is intent, like
+  the pairs: the layout's pins must reach that edge (`finish` checks), and
+  only then may a plan make them reach no further than it (see
+  [Pins and the edges a parent joins](layout.md#pins-and-the-edges-a-parent-joins)).
+  A port without an edge may be joined anywhere along the cell's height.
+  The edge is part of the circuit, so declaring one changes the module's
+  hash, and so its cell's name: a block declared with other edges is
+  another module, with a cell of its own.
 * Nets that a drawing doesn't label are named after a device's terminal
   (`M1.d`). Label the ones benches probe or that you will read about in
   reports.
@@ -203,10 +212,14 @@ def inverter_layout(p: InverterParams, layout: Layout) -> None:
 * Where the rows engine decides something otherwise than the block needs,
   the layout generator states it: which way a row is turned in its item
   (`row("M1 | M2", sd="up")`), the rest (the order of a channel's tracks,
-  which net of a pair that crosses the axis has its pin on which side) by
-  editing the plan that the engine completes from the items
-  (`layout.plan_rows`), or in a plan of its own, drawn with
+  which net of a pair that crosses the axis has its pin on which side, how
+  far a port's pin reaches) by editing the plan that the engine completes
+  from the items (`layout.plan_rows`), or in a plan of its own, drawn with
   `layout.rows(plan)`; see [Plans](layout.md#plans).
+* A port's pin spans the cell's height unless the schematic says at which
+  edge a parent joins the port (`out("y", edge="top")`) and the plan
+  makes the pin reach only that edge, from what its column joins; see
+  [Pins and the edges a parent joins](layout.md#pins-and-the-edges-a-parent-joins).
 * `layout.instance` and `layout.connect` place and join other blocks' layouts
   (see [Blocks of blocks](#blocks-of-blocks)); `layout.resistors` and
   `layout.capacitor` draw PDK resistors and MIM capacitors (see
@@ -375,9 +388,10 @@ def buffer_layout(p: BufferParams, layout: Layout) -> None:
   horizontal "m4" wire and vias down to the pins, at the lowest height where
   it keeps clear of other nets (or at `y`; `width` widens it). A block's pins
   are the "m3" columns of its rows, which span its cell's height, so blocks
-  side by side can be joined anywhere along them. The wire of a port of the
-  block spans the whole cell and is its pin, so connect ports after placing
-  every block.
+  side by side can be joined anywhere along them, or reach the edge where its
+  schematic says that a parent joins them, so that they can be joined where
+  they overlap. The wire of a port of the block spans the whole cell and is
+  its pin, so connect ports after placing every block.
 * The GDS has a cell per module: the buffer's, with references to the
   inverters' cells (one cell, if both are the same size). LVS compares each
   cell with its subcircuit, so an error is reported in the block where it is.

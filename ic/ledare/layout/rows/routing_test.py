@@ -17,13 +17,14 @@ from ic.ledare.layout.rows.building import turned
 from ic.ledare.layout.rows.crossing import Twist
 from ic.ledare.layout.rows.dimensions import dimensions
 from ic.ledare.layout.rows.mirroring import mates, seg
-from ic.ledare.layout.rows.plan import Seg, Transistors
+from ic.ledare.layout.rows.plan import Crossing, Port, Reach, Seg, Transistors
 from ic.ledare.layout.rows.routing import (
     Routes,
     Segments,
     _intervals,
     _lost_tracks,
     _twin_tracks,
+    column_extent,
     pins,
     place_columns,
 )
@@ -227,7 +228,10 @@ class SplitTest(unittest.TestCase):
                 ports = ["q", "qb", "b"]
                 picture = testing.Picture(tech, "M1 | M2\nM3", devices, ports)
                 routes = picture.routed((True, True))
-                self.assertEqual(routes.full, {Seg("q", "L"), Seg("qb", "R"), Seg("b")})
+                self.assertEqual(
+                    routes.pinned,
+                    {Seg("q", "L"): "full", Seg("qb", "R"): "full", Seg("b"): "full"},
+                )
 
     def test_a_side_that_isnt_a_pin_leaves_room_below_and_above(self) -> None:
         """q and qb cross each other in channel 3. Their sides that aren't
@@ -702,13 +706,15 @@ def _placed_columns(
     count: int = 3,
     twins: Mapping[str, str] | None = None,
     twisted: Collection[str] = (),
+    reaches: Mapping[str, Reach] | None = None,
 ) -> dict[Seg, list[int]]:
     """The columns of the segments in `places`, with their terminals at
     `terminal_x`, between `count` rows, placed in the generator's order:
     nets are mapped to their images by `image`, lost nets to their twins by
     `twins`, those in `centred` are their own images in a symmetric layout,
     and those in `twisted` cross their images, in the generator's
-    crossings."""
+    crossings; ports' pins reach as `reaches` says, over every row for a
+    port that it leaves out."""
     segmented = Segments(
         ends=[],
         symmetric=bool(centred),
@@ -724,19 +730,70 @@ def _placed_columns(
     every = set(places) | set(mates(places, images).values())
     mated = mates(every, images)
     crossings = generating._crossings(twisted, image or {})
-    full = pins(places, ports, twisted, crossings)
-    order = generating._columns(segmented, ports, full, mated, twins or {})
+    stated = [Port(p, reach=(reaches or {}).get(p, "full")) for p in ports]
+    pinned = pins(places, ports, twisted, crossings, stated)
+    order = generating._columns(segmented, ports, pinned, mated, twins or {})
     return place_columns(
         tech,
         segmented,
         order,
         ports,
-        full,
+        pinned,
         mated,
         twins or {},
         frozenset(s for s in every if s.net in centred),
         dimensions(tech),
     )
+
+
+class PinsTest(unittest.TestCase):
+    def test_the_sides_of_a_crossing_port_that_are_pins(self) -> None:
+        """Under pins="one", the rising net's left side and the falling
+        net's right; under "both", both sides of each; each reaching as its
+        port's statement says. A port that crosses nothing has one pin, and
+        a net that isn't a port none."""
+        places = [
+            Seg("q", "L"),
+            Seg("q", "R"),
+            Seg("qb", "L"),
+            Seg("qb", "R"),
+            Seg("b"),
+            Seg("c"),
+        ]
+        reaches = [Port("q", reach="top"), Port("qb", reach="top")]
+        reaches.append(Port("b", reach="bottom"))
+        for kind, pinned in (
+            ("one", {Seg("q", "L"), Seg("qb", "R")}),
+            ("both", {Seg("q", "L"), Seg("q", "R"), Seg("qb", "L"), Seg("qb", "R")}),
+        ):
+            with self.subTest(kind):
+                crossing = Crossing("q", "qb", style="four_tracks", pins=kind)
+                self.assertEqual(
+                    pins(places, ["q", "qb", "b"], ["q", "qb"], [crossing], reaches),
+                    {**dict.fromkeys(pinned, "top"), Seg("b"): "bottom"},
+                )
+
+    def test_a_pin_spans_its_places_and_on_to_the_edge_it_reaches(self) -> None:
+        """Between 3 rows, from channel 1 to 2 (2 to 4 in row units), and
+        on to the top (6) or the bottom (0), or every row; a twin's as far
+        as its pinned twin's."""
+        places = {Seg("p"): [("channel", 1), ("channel", 2)], Seg("t"): [("rail", 0)]}
+        twins = {"p": "t", "t": "p"}
+        mated = {Seg("p"): Seg("t"), Seg("t"): Seg("p")}
+        for reach, extent, twin in (
+            ("full", (0, 6), (0, 6)),
+            ("top", (2, 6), (1, 6)),
+            ("bottom", (0, 4), (0, 4)),
+        ):
+            with self.subTest(reach):
+                pinned: dict[Seg, Reach] = {Seg("p"): reach}
+                self.assertEqual(
+                    column_extent(Seg("p"), places, pinned, {}, {}, 3), extent
+                )
+                self.assertEqual(
+                    column_extent(Seg("t"), places, pinned, mated, twins, 3), twin
+                )
+        self.assertEqual(column_extent(Seg("p"), places, {}, {}, {}, 3), (2, 4))
 
 
 class PlacedColumnsTest(unittest.TestCase):
@@ -1013,6 +1070,37 @@ class PlacedColumnsTest(unittest.TestCase):
                     (q,) = columns[Seg("q", "L")]
                     self.assertEqual(abs(p - q), pitch)
 
+    def test_a_pin_reaches_as_its_port_says(self) -> None:
+        """p is in channel 2 only, between 3 rows, and its pin reaches the
+        top (channel 3) or the bottom (channel 0) from there: a column in
+        the channel that it reaches keeps a column pitch from it, and one
+        in the channel at its other end takes its x."""
+        for name in testing.PDKS:
+            for reach, channel, apart in (
+                ("top", 3, True),
+                ("top", 0, False),
+                ("bottom", 0, True),
+                ("bottom", 3, False),
+                ("full", 0, True),
+            ):
+                with self.subTest(name, reach=reach, channel=channel):
+                    tech = testing.tech(name)
+                    pitch = dimensions(tech).column_pitch
+                    places = {
+                        Seg("p"): [("channel", 1)],
+                        Seg("q", "L"): [("channel", channel)],
+                    }
+                    columns = _placed_columns(
+                        tech,
+                        places,
+                        dict.fromkeys(places, [-1000]),
+                        ports=["p"],
+                        reaches={"p": reach},
+                    )
+                    (p,) = columns[Seg("p")]
+                    (q,) = columns[Seg("q", "L")]
+                    self.assertEqual(abs(p - q), pitch if apart else 0)
+
     def test_twins_are_at_x_and_minus_x_in_the_middle_of_both_terminals(
         self,
     ) -> None:
@@ -1103,6 +1191,37 @@ class PlacedColumnsTest(unittest.TestCase):
                 self.assertEqual(columns[Seg("t")], [-1000])
                 (q,) = columns[Seg("q", "L")]
                 self.assertEqual(abs(q + 1000), pitch)
+
+    def test_a_ports_twin_reaches_as_its_pin(self) -> None:
+        """p's pin reaches the top from channel 1, and its twin t's
+        column, in channel 2, reaches as far: from channel 1, where p is,
+        to the top. A column in channel 0 at t's x takes its x."""
+        for name in testing.PDKS:
+            with self.subTest(name):
+                tech = testing.tech(name)
+                pitch = dimensions(tech).column_pitch
+                columns = _placed_columns(
+                    tech,
+                    {
+                        Seg("p"): [("channel", 1)],
+                        Seg("t"): [("channel", 2)],
+                        Seg("q", "L"): [("channel", 0)],
+                        Seg("r", "L"): [("channel", 3)],
+                    },
+                    {
+                        Seg("p"): [1000],
+                        Seg("t"): [-1000],
+                        Seg("q", "L"): [-1000],
+                        Seg("r", "L"): [-1000],
+                    },
+                    ports=["p"],
+                    twins={"p": "t", "t": "p"},
+                    reaches={"p": "top"},
+                )
+                self.assertEqual(columns[Seg("t")], [-1000])
+                self.assertEqual(columns[Seg("q", "L")], [-1000])
+                (r,) = columns[Seg("r", "L")]
+                self.assertEqual(abs(r + 1000), pitch)
 
     def test_a_side_of_a_split_net_has_its_column_on_its_side(self) -> None:
         """a is split, but its image b is on one side only, so a's sides

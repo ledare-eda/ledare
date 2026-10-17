@@ -35,7 +35,10 @@ from ic.ledare.layout.rows.drawing import DrawnRows
 from ic.ledare.layout.rows.plan import (
     Channel,
     Crossing,
+    Edge,
     Pins,
+    Port,
+    Reach,
     Row,
     RowsPlan,
     Sd,
@@ -66,6 +69,12 @@ INVERTER = RowsPlan(
     ),
     twins=(),
     crossings=(),
+    ports=(
+        Port("a", reach="full", source="inverter_layout.py:26"),
+        Port("y", reach="full", source="inverter_layout.py:27"),
+        Port("vdd", reach="full", source="inverter_layout.py:28"),
+        Port("vss", reach="full", source="inverter_layout.py:29"),
+    ),
     columns=segs("a vdd vss y"),
     channels=(tracks(), tracks("y"), tracks("a"), tracks("y"), tracks()),
     source="inverter_layout.py:18",
@@ -102,6 +111,7 @@ def _rows(*rows: Row) -> RowsPlan:
         rows=sourced,
         twins=(),
         crossings=(),
+        ports=(),
         columns=(),
         channels=tuple(Channel(source=None) for _ in range(len(rows) + 1)),
         source="block_layout.py:28",
@@ -139,13 +149,15 @@ class _ValidationTest(unittest.TestCase):
         devices: Mapping[str, circuit_pb2.Mosfet],
         ports: Sequence[str],
         *lines: str,
+        edges: Mapping[str, Edge] | None = None,
     ) -> None:
         """Checks that `draw` refuses `plan` with a PlanError whose message
         is `lines`, a problem each, then the plan's listing, and whose
-        problems are `validate`'s."""
-        problems = validating.validate(TECH, plan, devices, ports)
+        problems are `validate`'s, with `ports`, of which a parent joins
+        those in `edges` at the cell's top or bottom edge."""
+        problems = validating.validate(TECH, plan, devices, ports, edges)
         with self.assertRaises(PlanError) as raised:
-            drawing.draw(TECH, plan, devices, ports)
+            drawing.draw(TECH, plan, devices, ports, edges)
         self.assertEqual(raised.exception.problems, tuple(problems))
         expected = "\n".join([*lines, "", "Plan:", plan.describe()])
         self.assertEqual(str(raised.exception), expected)
@@ -156,10 +168,11 @@ class _ValidationTest(unittest.TestCase):
         devices: Mapping[str, circuit_pb2.Mosfet],
         ports: Sequence[str],
         tech: Tech = TECH,
+        edges: Mapping[str, Edge] | None = None,
     ) -> DrawnRows:
         """Checks that `plan` validates, and draws it."""
-        self.assertEqual(validating.validate(tech, plan, devices, ports), [])
-        return drawing.draw(tech, plan, devices, ports)
+        self.assertEqual(validating.validate(tech, plan, devices, ports, edges), [])
+        return drawing.draw(tech, plan, devices, ports, edges)
 
 
 class RowsTest(_ValidationTest):
@@ -782,7 +795,7 @@ class CrossingsTest(_ValidationTest):
             "i1",
             "i2",
             style=cast(Style, "two_tracks"),
-            pins=cast(Pins, "both"),
+            pins=cast(Pins, "three"),
             source="quad_layout.py:40",
         )
         plan = dataclasses.replace(self.plan, crossings=(c, self.plan.crossings[1]))
@@ -792,7 +805,8 @@ class CrossingsTest(_ValidationTest):
             self.ports,
             f'quad_layout.py:40: {c!r}: style is "two_tracks"; a crossing\'s style '
             'is "four_tracks"',
-            f'quad_layout.py:40: {c!r}: pins is "both"; a crossing\'s pins are "one"',
+            f'quad_layout.py:40: {c!r}: pins is "three"; a crossing\'s pins are '
+            '"one" or "both"',
         )
 
     def test_every_pair_that_crosses_is_named(self) -> None:
@@ -817,6 +831,170 @@ class CrossingsTest(_ValidationTest):
         self.assertIn(Seg("i2", "L"), drawn.full)
         self.assertIn(Seg("i1", "R"), drawn.full)
         self.assertNotIn(Seg("i1", "L"), drawn.full)
+
+    def test_pins_on_both_sides_are_valid(self) -> None:
+        """Both columns of each output are pins, and only the inputs'
+        rising net's left and falling net's right."""
+        drawn = self.assertValid(
+            self.plan.crossing("o1", pins="both"), self.devices, self.ports
+        )
+        pinned = {Seg(n, p) for n in ("o1", "o2") for p in "LR"}
+        pinned |= {Seg("i1", "L"), Seg("i2", "R")}
+        self.assertEqual({s for s in drawn.full if s.part}, pinned)
+        self.assertEqual(
+            sorted((p.net, p.rect.cx) for p in drawn.pins if p.net in ("o1", "o2")),
+            sorted(
+                (s.net, x)
+                for s in pinned
+                if s.net in ("o1", "o2")
+                for x in drawn.columns[s]
+            ),
+        )
+
+
+class PinsTest(_ValidationTest):
+    """Each port of the rows is in one `Port`, whose reach is the plan's
+    choice and keeps the edge where the schematic says that a parent joins
+    the port."""
+
+    def setUp(self) -> None:
+        self.inverter = testing.inverter(PDK)
+
+    def test_every_port_is_in_one_port(self) -> None:
+        """vss left out, y named twice and q, no port of the rows, named."""
+        ports = (
+            *INVERTER.ports[:3],
+            Port("y", reach="full", source="inverter_layout.py:29"),
+            Port("q", reach="full", source="inverter_layout.py:30"),
+        )
+        self.assertInvalid(
+            dataclasses.replace(INVERTER, ports=ports),
+            self.inverter,
+            INVERTER_PORTS,
+            'inverter_layout.py:29: Port("y", reach="full"): y is in ports[1] too; '
+            "state how far each port's pins reach once",
+            'inverter_layout.py:30: Port("q", reach="full"): q is no port of the '
+            "rows; the rows' ports are a, y, vdd and vss",
+            "inverter_layout.py:18: RowsPlan(...): port vss is in no Port, which "
+            'says how far its pins reach; add Port("vss", reach="full")',
+        )
+
+    def test_a_reach_is_the_plans(self) -> None:
+        """A reach outside `Reach`, which only code that ty doesn't check
+        can give."""
+        port = Port("a", reach=cast(Reach, "left"), source="inverter_layout.py:26")
+        self.assertInvalid(
+            dataclasses.replace(INVERTER, ports=(port, *INVERTER.ports[1:])),
+            self.inverter,
+            INVERTER_PORTS,
+            'inverter_layout.py:26: Port("a", reach="left"): reach is "left"; a '
+            'port\'s pins reach "full", "top" or "bottom"',
+        )
+
+    def test_a_reach_keeps_the_edge_where_a_parent_joins_the_port(self) -> None:
+        """y's pin reaching the top only, and a's the bottom only, where
+        the schematic declares no edge for y and puts a at the top."""
+        ports = (
+            Port("a", reach="bottom", source="inverter_layout.py:26"),
+            Port("y", reach="top", source="inverter_layout.py:27"),
+            *INVERTER.ports[2:],
+        )
+        self.assertInvalid(
+            dataclasses.replace(INVERTER, ports=ports),
+            self.inverter,
+            INVERTER_PORTS,
+            'inverter_layout.py:26: Port("a", reach="bottom"): a\'s pins reach only '
+            "the cell's bottom edge, but the schematic says that a parent joins a "
+            'at the top edge; give it reach="top" or reach="full"',
+            'inverter_layout.py:27: Port("y", reach="top"): y\'s pins reach only the '
+            "cell's top "
+            "edge, but the schematic declares no edge for y, so a parent may join "
+            'it anywhere along the cell\'s height; give it reach="full", or '
+            'declare edge="top" on the port in the schematic, if a parent joins it '
+            "there",
+            edges={"a": "top"},
+        )
+
+    def test_reaches_that_keep_the_edges_are_valid(self) -> None:
+        """Each pin reaching the edge where a parent joins its port, or
+        over the cell's height, whatever the edge."""
+        edges: dict[str, Edge] = {"a": "bottom", "y": "top", "vdd": "top"}
+        plan = INVERTER.port("a", reach="bottom").port("y", reach="top")
+        drawn = self.assertValid(plan, self.inverter, INVERTER_PORTS, edges=edges)
+        self.assertEqual(
+            drawn.reach,
+            {
+                Seg("a"): "bottom",
+                Seg("y"): "top",
+                Seg("vdd"): "full",
+                Seg("vss"): "full",
+            },
+        )
+        self.assertEqual(drawn.full, {Seg("vdd"), Seg("vss")})
+        box = drawn.bbox
+        for pin in drawn.pins:
+            with self.subTest(pin.net):
+                reach = drawn.reach[Seg(pin.net)]
+                self.assertEqual(pin.rect.y0 == box.y0, reach != "top")
+                self.assertEqual(pin.rect.y1 == box.y1, reach != "bottom")
+
+    def _load(self, reaches: Mapping[str, Reach]) -> tuple[RowsPlan, list[str]]:
+        """The five-transistor OTA's plan, with x, out's twin, a port too,
+        and each port's pins reaching as `reaches` says, or over the
+        cell's height, each `Port` on a line of a block's file from 30 on;
+        and its ports."""
+        text, devices, ports = testing.pictures(PDK)["mirror_load"]
+        ports = [*ports, "x"]
+        plan = generating.generate(TECH, text, devices, ports)
+        listed = tuple(
+            Port(net, reach=reaches.get(net, "full"), source=f"ota_layout.py:{30 + k}")
+            for k, net in enumerate(ports)
+        )
+        return dataclasses.replace(plan, ports=listed), ports
+
+    def test_mirror_images_and_twins_that_are_ports_reach_alike(self) -> None:
+        """inp's pins reach the bottom but its mirror image's, inn's, the
+        cell's height; out's the top but its twin's, x's, the cell's
+        height. Their edges allow either."""
+        plan, ports = self._load({"inp": "bottom", "out": "top"})
+        self.assertInvalid(
+            plan,
+            _devices("mirror_load"),
+            ports,
+            'ota_layout.py:31: Port("inn", reach="full"): inn\'s mirror image, '
+            'inp, is a port whose pins reach "bottom", and mirror images\' '
+            'columns are mirror images; give it reach="bottom" too',
+            'ota_layout.py:36: Port("x", reach="full"): x\'s twin, out, is a port '
+            'whose pins reach "top", and twins\' columns are mirror images; give '
+            'it reach="top" too',
+            edges={"inp": "bottom", "inn": "bottom", "out": "top", "x": "top"},
+        )
+
+    def test_mirror_images_and_twins_that_reach_alike_are_valid(self) -> None:
+        """Their pins are mirror images."""
+        reaches: dict[str, Reach] = {
+            "inp": "bottom",
+            "inn": "bottom",
+            "out": "top",
+            "x": "top",
+        }
+        plan, ports = self._load(reaches)
+        edges: dict[str, Edge] = {
+            "inp": "bottom",
+            "inn": "bottom",
+            "out": "top",
+            "x": "top",
+        }
+        drawn = self.assertValid(plan, _devices("mirror_load"), ports, edges=edges)
+        self.assertEqual(
+            {s: r for s, r in drawn.reach.items() if r != "full"},
+            {Seg(net): reach for net, reach in reaches.items()},
+        )
+        pins = {pin.net: pin.rect for pin in drawn.pins}
+        for a, b in (("inp", "inn"), ("out", "x")):
+            with self.subTest(a=a, b=b):
+                r = pins[a]
+                self.assertEqual(pins[b], dataclasses.replace(r, x0=-r.x1, x1=-r.x0))
 
 
 class ColumnsTest(_ValidationTest):
