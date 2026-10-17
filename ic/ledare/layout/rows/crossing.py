@@ -1,16 +1,29 @@
 """The crossings of nets that are each other's mirror image and each on
-both sides of the axis (`mirroring.crossing_nets`), in the channel above
-the rows: the four tracks of its own that each pair a plan crosses
-(`plan.Crossing`) crosses on (`twists`), and the pair's shapes there, all
-on "m2" (`twist_shapes`; see decisions.md for why it crosses so).
+both sides of the axis (`mirroring.crossing_nets`), each in the channel
+that its plan's statement names (`plan.Crossing.channel`; by default the
+channel above the rows): the four tracks of its own that each pair a plan
+crosses crosses on (`twists`), and the pair's shapes there, all on "m2"
+(`twist_shapes`; see decisions.md for why it crosses so).
 
-A pair's tracks are indices in the channel above the rows, bottom up,
-above the channel's other tracks: `lower` and `lower + 1`, and `upper` and
+A pair's tracks are indices in its channel, bottom up, above the
+channel's other tracks: `lower` and `lower + 1`, and `upper` and
 `upper + 1`. `twists` makes them four consecutive tracks (`upper` is
-`lower + 2`) and puts the pairs one above the other, in the plan's order.
-The shapes rely on `routing` to put the columns of each side of the two
-nets, (net, "L") and (net, "R"), at least `Dimensions.twist` from the
-axis, and give `wiring` the y at which each column meets them.
+`lower + 2`) and puts a channel's pairs one above the other, in the
+plan's order. The shapes rely on `routing` to put the columns of each
+side of the two nets, (net, "L") and (net, "R"), at least
+`Dimensions.twist` from the axis, and give `wiring` the y at which each
+column meets them.
+
+In a channel between two rows, the straps from the row above, and those
+from the row below to the rail of a tap row above, pass the crossing on
+"m1", under its "m2", to their tracks or rails below it. Away from the
+axis, where both middle tracks carry one net, a strap passes that net
+twice and its mirror image the other net at the same heights, so the two
+see mirror images. Near the axis, within the steps, a strap passes the
+rising net on the second track and the falling one on the third, as its
+image does, which match only to first order; the symmetry test measures
+it (see decisions.md, "A pair crosses the axis in the channel that its
+plan names").
 """
 
 from __future__ import annotations

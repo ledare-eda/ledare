@@ -25,16 +25,18 @@ from ic.ledare.layout.rows import RowsError, plan, plan_pb2
 from ic.ledare.layout.rows.plan import (
     Channel,
     Crossing,
+    CrossingPlace,
     Item,
+    PartialRow,
     PlanError,
     Port,
     Problem,
-    Row,
     RowsPlan,
     Seg,
     Taps,
     Transistors,
     Twins,
+    crossing,
     from_proto,
     pins_from_proto,
     reach_from_proto,
@@ -115,8 +117,9 @@ OTA = RowsPlan(
 
 # A plan of testing.QUAD, whose pair's drains (o1, o2) and gates (i1, i2)
 # cross the axis: its turning and tracks as the rows engine draws it on
-# GF180MCU, with bands, a placing order of the columns, the outputs' pins on
-# both sides and the ports' reaches chosen for the test.
+# GF180MCU, with bands, a placing order of the columns, the inputs crossing
+# between the quad's rows, the outputs' pins on both sides and the ports'
+# reaches chosen for the test.
 QUAD = RowsPlan(
     rows=(
         Taps("vdd"),
@@ -128,7 +131,7 @@ QUAD = RowsPlan(
     ),
     twins=(),
     crossings=(
-        Crossing("i1", "i2", style="four_tracks", pins="one"),
+        Crossing("i1", "i2", style="four_tracks", pins="one", channel=3),
         Crossing("o1", "o2", style="four_tracks", pins="both"),
     ),
     ports=(
@@ -265,7 +268,9 @@ STORED = {
         }
         rows { transistors { left: "M0" right: "M0" sd: SD_DOWN } }
         rows { tap: "vss" }
-        crossings { rising: "i1" falling: "i2" style: FOUR_TRACKS pins: ONE }
+        crossings {
+          rising: "i1" falling: "i2" style: FOUR_TRACKS pins: ONE channel: 3
+        }
         crossings { rising: "o1" falling: "o2" style: FOUR_TRACKS pins: BOTH }
         ports { net: "i1" reach: BOTTOM }
         ports { net: "i2" reach: BOTTOM }
@@ -362,7 +367,13 @@ NUMBERS = {
     "ledare.RowsPlan.Transistors": {"left": 1, "right": 2, "sd": 3},
     "ledare.RowsPlan.Sd": {"SD_UNSPECIFIED": 0, "SD_UP": 1, "SD_DOWN": 2},
     "ledare.RowsPlan.Twins": {"first": 1, "second": 2},
-    "ledare.RowsPlan.Crossing": {"rising": 1, "falling": 2, "style": 3, "pins": 4},
+    "ledare.RowsPlan.Crossing": {
+        "rising": 1,
+        "falling": 2,
+        "style": 3,
+        "pins": 4,
+        "channel": 5,
+    },
     "ledare.RowsPlan.Crossing.Style": {"STYLE_UNSPECIFIED": 0, "FOUR_TRACKS": 1},
     "ledare.RowsPlan.Crossing.Pins": {"PINS_UNSPECIFIED": 0, "ONE": 1, "BOTH": 2},
     "ledare.RowsPlan.Port": {"net": 1, "reach": 2},
@@ -670,6 +681,45 @@ class ProtoTest(unittest.TestCase):
             "complete the plan first, as layout.plan_rows does",
         )
 
+    def test_to_proto_refuses_a_crossings_place(self) -> None:
+        """Which only a partial plan has, among its rows; and a crossing in
+        a channel below 0, which no plan has."""
+        place = CrossingPlace("i1", rising=None, style=None, pins=None)
+        p = dataclasses.replace(QUAD, rows=(*QUAD.rows[:3], place, *QUAD.rows[3:]))
+        with self.assertRaises(PlanError) as raised:
+            to_proto(p)
+        self.assertEqual(
+            str(raised.exception).split(": ", 1)[1],
+            'to_proto(plan): rows[3], crossing("i1"), is a crossing\'s place, which '
+            "only a partial plan has, and the proto can't hold, as a stored plan "
+            "is complete; complete the plan first, as layout.plan_rows does, which "
+            "makes it a Crossing with its channel",
+        )
+        below = Crossing("i1", "i2", style="four_tracks", pins="one", channel=-1)
+        p = dataclasses.replace(QUAD, crossings=(below, QUAD.crossings[1]))
+        with self.assertRaises(PlanError) as raised:
+            to_proto(p)
+        self.assertEqual(
+            str(raised.exception).split(": ", 1)[1],
+            "to_proto(plan): crossings[0].channel is -1; a channel is a number "
+            "from 0, the channel above the top row",
+        )
+
+    def test_a_crossing_in_channel_0_is_stored_as_before_channels(self) -> None:
+        """Proto3 leaves out a zero, so a plan whose crossings are all in
+        channel 0 has the bytes it had before crossings had channels, and
+        such bytes read as channel 0."""
+        top = dataclasses.replace(
+            QUAD,
+            crossings=tuple(dataclasses.replace(c, channel=0) for c in QUAD.crossings),
+        )
+        message = to_proto(top)
+        self.assertFalse(any(c.channel for c in message.crossings))
+        self.assertNotIn(
+            b"\x28", b"".join(c.SerializeToString() for c in message.crossings)
+        )
+        self.assertEqual(from_proto(message), top)
+
     def test_to_proto_refuses_choices_that_their_types_dont_have(self) -> None:
         wrong = cast(Any, "sideways")
         parts = 'the choices are "", "L", "R" and "X"'
@@ -840,7 +890,8 @@ class ProtoTest(unittest.TestCase):
             "ledare.RowsPlan.Crossing": (
                 "crossings[0]",
                 "crossings[1]",
-                "its fields are rising = 1, falling = 2, style = 3 and pins = 4",
+                "its fields are rising = 1, falling = 2, style = 3, pins = 4 and "
+                "channel = 5",
             ),
             "ledare.RowsPlan.Port": (
                 "ports[0]",
@@ -1049,6 +1100,13 @@ class DescribeTest(unittest.TestCase):
             Crossing("outn", "outp", style="four_tracks", pins="one"): (
                 'Crossing("outn", "outp", style="four_tracks", pins="one")'
             ),
+            Crossing("i1", "i2", style="four_tracks", pins="both", channel=3): (
+                'Crossing("i1", "i2", style="four_tracks", pins="both", channel=3)'
+            ),
+            crossing("inp"): 'crossing("inp")',
+            crossing("inp", rising="inn", style="four_tracks", pins="both"): (
+                'crossing("inp", rising="inn", style="four_tracks", pins="both")'
+            ),
             Port("outp", reach="top"): 'Port("outp", reach="top")',
             tracks("tail out x / vdd"): 'tracks("tail out x / vdd")',
             tracks(): "tracks()",
@@ -1181,9 +1239,10 @@ class SourceTest(unittest.TestCase):
         self.assertEqual(edited.source, here)
         self.assertEqual(edited.crossings[1].source, here)
         self.assertEqual(edited.crossings[0].source, QUAD.crossings[0].source)
-        edited, here = QUAD.crossings_from_bottom("o1", "i1"), _here()
+        top = QUAD.crossing("i1", channel=0)
+        edited, here = top.crossings_from_bottom("o1", "i1"), _here()
         self.assertEqual(edited.source, here)
-        self.assertEqual(edited.crossings[1].source, QUAD.crossings[0].source)
+        self.assertEqual(edited.crossings[1].source, top.crossings[0].source)
         edited, here = OTA.with_twins("out x"), _here()
         self.assertEqual(edited.source, here)
         self.assertEqual(edited.twins[0].source, here)
@@ -1293,11 +1352,54 @@ class EditTest(unittest.TestCase):
         ):
             twice.crossing("o1", rising="o2")
 
+    def test_crossing_moves_a_pair_to_another_channel(self) -> None:
+        """The crossings stay listed from the lowest up: one moved below
+        another goes before it, and one moved into a channel keeps its
+        place in the list among those there."""
+        outputs = QUAD.crossings[1]
+        edited = QUAD.crossing("o2", channel=5)
+        self.assertEqual(
+            edited.crossings,
+            (dataclasses.replace(outputs, channel=5), QUAD.crossings[0]),
+        )
+        self.assertEqual(edited.crossings[0].source, _here(-5))
+        self.assertEqual(
+            QUAD.crossing("i1", channel=0).crossings,
+            (dataclasses.replace(QUAD.crossings[0], channel=0), outputs),
+        )
+        self.assertEqual(
+            QUAD.crossing("o1", channel=3).crossings,
+            (QUAD.crossings[0], dataclasses.replace(outputs, channel=3)),
+        )
+        self.assertEqual(QUAD.crossing("i2", channel=3), QUAD)
+        with self.assertFails(
+            'crossing("i1", channel=7): the plan has no channels[7]; its channels '
+            "are channels[0] to channels[6]"
+        ):
+            QUAD.crossing("i1", channel=7)
+        with self.assertFails(
+            'crossing("i1", channel=-1): the plan has no channels[-1]; its channels '
+            "are channels[0] to channels[6]"
+        ):
+            QUAD.crossing("i1", channel=-1)
+
     def test_crossings_from_bottom_orders_every_pair(self) -> None:
-        edited = QUAD.crossings_from_bottom("o2", "i1")
-        self.assertEqual(edited.crossings, QUAD.crossings[::-1])
-        self.assertEqual(edited.crossings_from_bottom("i2", "o1"), QUAD)
+        """In any order within a channel, and across channels from the
+        lowest up, as the plan lists them: in QUAD, the inputs cross in
+        channel 3, below the outputs in channel 0."""
+        top = QUAD.crossing("i1", channel=0)
+        edited = top.crossings_from_bottom("o2", "i1")
+        self.assertEqual(edited.crossings, top.crossings[::-1])
+        self.assertEqual(edited.crossings_from_bottom("i2", "o1"), top)
+        self.assertEqual(QUAD.crossings_from_bottom("i2", "o1"), QUAD)
         self.assertEqual(OTA.crossings_from_bottom(), OTA)
+        with self.assertFails(
+            'crossings_from_bottom("o1", "i1"): i1/i2 crosses in channels[3], lower '
+            "than o1/o2, in channels[0], which is named before it; name the "
+            "crossings from the lowest up: those of lower channels, which have "
+            "higher numbers, first"
+        ):
+            QUAD.crossings_from_bottom("o1", "i1")
         with self.assertFails(
             'crossings_from_bottom("o1"): i1/i2 is left out; name every crossing once, '
             "by one of its nets"
@@ -1534,7 +1636,7 @@ class ErrorTest(unittest.TestCase):
         self.assertEqual(PlanError("edit").problems, ())
 
 
-def _held(*items: Item) -> tuple[Row, ...]:
+def _held(*items: Item) -> tuple[PartialRow, ...]:
     """The rows that `items` state, read as `Layout.rows` reads them: the
     row strings' sources from the call that holds them."""
     frame = inspect.currentframe()
@@ -1557,7 +1659,7 @@ def _cached(name: str, text: str) -> None:
 class _Holder:
     """Holds items in a method's call, as `Layout` does."""
 
-    def held(self, *items: Item) -> tuple[Row, ...]:
+    def held(self, *items: Item) -> tuple[PartialRow, ...]:
         """The rows that `items` state, as `_held` reads them."""
         frame = inspect.currentframe()
         assert frame is not None
@@ -1584,6 +1686,37 @@ class ItemsTest(unittest.TestCase):
         self.assertEqual(made.source, here)
         made, here = tap("vss"), _here()
         self.assertEqual(made.source, here)
+
+    def test_crossing_makes_a_place_among_the_rows(self) -> None:
+        """Which stands where it is among the items, with the line that
+        made it; what it doesn't give is left to the generator."""
+        place, here = crossing("inp"), _here()
+        self.assertEqual(
+            place, CrossingPlace("inp", rising=None, style=None, pins=None)
+        )
+        self.assertEqual(place.source, here)
+        self.assertEqual(
+            crossing("inp", rising="inn", pins="both"),
+            CrossingPlace("inp", rising="inn", style=None, pins="both"),
+        )
+        rows = rows_of([tap("vdd"), "M1 M2 | M1 M2", place, "M2 M1 | M2 M1"])
+        self.assertIs(rows[2], place)
+        self.assertEqual(len(rows), 4)
+        with self.assertRaises(PlanError) as raised:
+            crossing("inp", style=cast(Any, "two_tracks"))
+        self.assertEqual(
+            str(raised.exception),
+            f'{_here(-3)}: crossing("inp", style="two_tracks"): style is '
+            '"two_tracks"; the only choice is "four_tracks", or None leaves it to '
+            "the generator",
+        )
+        with self.assertRaises(PlanError) as raised:
+            crossing("inp", pins=cast(Any, "all"))
+        self.assertEqual(
+            str(raised.exception),
+            f'{_here(-3)}: crossing("inp", pins="all"): pins is "all"; the choices '
+            'are "one" and "both", or None leaves it to the generator',
+        )
 
     def test_a_row_string_is_a_row_whose_turning_is_open(self) -> None:
         """And statements are kept as they were made, sources and all."""
@@ -1793,7 +1926,8 @@ class ItemsTest(unittest.TestCase):
                 self.assertEqual(
                     str(raised.exception),
                     f"{_here(-3)}: {message}; an item is a row string, such as "
-                    '"M1 | M2", or a row that tap(...) or row(...) makes',
+                    '"M1 | M2", a row that tap(...) or row(...) makes, or a '
+                    "crossing(...)",
                 )
 
     def test_a_row_whose_turning_is_open_lists_as_code(self) -> None:

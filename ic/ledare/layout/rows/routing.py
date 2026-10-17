@@ -2,9 +2,10 @@
 each terminal's strap goes (`End`), the segments each net is routed as
 (see `mirroring`), the x of each segment's "m3" columns, placed in the
 plan's order, and each channel's tracks, packed in the plan's order
-(`channels`), with the plan's crossings above the rows (`crossing`): the
-`Routes`. The generator runs the same steps (`segments`, `place_columns`,
-`channel_extents`) to make its choices from the geometry that is drawn.
+(`channels`), with the plan's crossings, each above its channel's other
+tracks (`crossing`): the `Routes`. The generator runs the same steps
+(`segments`, `crossed`, `place_columns`, `channel_extents`) to make its
+choices from the geometry that is drawn.
 `resolve` is `place`, as far as the columns and the tracks' extents
 (`Placed`), then `routed`, which packs the tracks and places the
 crossings. `draw` doesn't call `resolve`: validation runs `place`'s steps
@@ -23,8 +24,10 @@ has tracks in and the rails it reaches, and a whole net's include the
 rails of its own tap rows; a column joins them, and spans them in row
 units: channel i at 2i, row i at 2i + 1. Segments in more than one place
 get columns (`wanted_columns`), as do each side of a split net, which its
-column joins to the channel above the rows (even if that is its only
-place), and ports, whose columns are their pins; and so does the twin of
+column joins to where the net crosses its image, in the channel that the
+plan's crossing names (`crossed`), or to the track that joins its sides
+in the channel above the rows (even if that is its only place), and
+ports, whose columns are their pins; and so does the twin of
 a lost net that gets one (see `mirroring`). A pin reaches as its port's
 `Port` says (`pins`): over every row ("full"), or from its places up to
 the top ("top") or down to the bottom ("bottom"). Of a port that crosses
@@ -76,7 +79,7 @@ from __future__ import annotations
 
 from collections import defaultdict
 from collections.abc import Callable, Collection, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from ic.ledare.layout import mos
 from ic.ledare.layout.rows import mirroring
@@ -218,11 +221,12 @@ def place(
 ) -> Placed:
     """The routing of `rows` as far as placing their columns in `plan`'s
     order and taking their channels' tracks' extents (see `Placed`): their
-    segments, each segment's mirror image or twin, then `place_segments`.
-    The plan must be valid as far as its columns; validation runs these
-    steps itself, checking the plan between them (`validating`)."""
+    segments, joined to their crossings' channels, each segment's mirror
+    image or twin, then `place_segments`. The plan must be valid as far as
+    its columns; validation runs these steps itself, checking the plan
+    between them (`validating`)."""
     rails = {i: row.net for i, row in enumerate(rows) if isinstance(row, TapRow)}
-    segmented = segments(rows, built, image, rails)
+    segmented = crossed(segments(rows, built, image, rails), plan.crossings)
     twins = twin_map(plan.twins)
     mates = mirroring.mates(segmented.every(), {**image, **twins})
     return place_segments(tech, segmented, plan, ports, lost, twins, mates, routing)
@@ -270,8 +274,8 @@ def routed(
     plan: RowsPlan, built: Sequence[mos.Row], placed: Placed, routing: Dimensions
 ) -> Routes:
     """The routing of rows as far as `placed`, finished: each channel's
-    tracks packed in the plan's order, and the plan's crossings above the
-    rows."""
+    tracks packed in the plan's order, and the plan's crossings, each above
+    its channel's other tracks."""
     segmented = placed.segmented
     channels: dict[int, PackedChannel] = {}
     count = segmented.count
@@ -285,12 +289,17 @@ def routed(
             placed.mates,
             routing,
         )
-    # The crossings of mirror images, above the channel's other tracks, so
-    # that no strap rises past them.
-    above = channels[count]
-    crossings = twists(above.count, plan.crossings)
-    above.twists.extend(crossings)
-    above.count += 4 * len(crossings)
+    # The crossings of mirror images, each above its channel's other tracks,
+    # so that no strap from the row below rises past them; those of a
+    # channel in the plan's order, from the lowest up. Straps from the row
+    # above, and those from below to the rail of a tap row above, pass them
+    # on "m1", under their "m2".
+    for c, channel in channels.items():
+        found = twists(
+            channel.count, [x for x in plan.crossings if count - x.channel == c]
+        )
+        channel.twists.extend(found)
+        channel.count += 4 * len(found)
     return Routes(
         list(built),
         segmented.ends,
@@ -319,17 +328,20 @@ def segments(
     """The segments of `rows`, bottom up, drawn turned as `built`, with the
     tap rows' nets by row (`rails`): where each terminal's strap goes, the
     nets split at the axis, and each segment's places, terminals and
-    straps by channel."""
+    straps by channel; but the sides of nets that cross their images
+    aren't yet joined to where they cross, which a plan's crossings say
+    (`crossed`)."""
     ends = _ends(rows, built, rails)
     # In a symmetric layout, a net with terminals on both sides of the axis
     # whose mirror image is another net (the outputs of a cross-coupled
     # latch) is routed on each side separately, to a column on that side,
-    # and the two columns are joined in the channel above the rows, where
+    # and the two columns are joined in the channel of its crossing, where
     # it crosses its image on four tracks (see `crossing`). Its shapes are
     # then mirror images of its image's, except where the two cross the
     # axis. One whose image is on one side only (the net's other terminals
     # are in a row that isn't mirrored) has nothing to cross: a track of
-    # its own there joins its two columns (see `mirroring`).
+    # its own in the channel above the rows joins its two columns (see
+    # `mirroring`).
     symmetric = any(isinstance(r, MosRow) and r.symmetric for r in rows)
     split = split_nets(
         ((end.terminal.net, end.terminal.strap.cx) for end in ends if end.rail < 0),
@@ -337,7 +349,8 @@ def segments(
         symmetric,
     )
     twisted = crossing_nets(split, image)
-    crossing = len(rows)
+    # The channel above the rows.
+    top = len(rows)
     # Terminals by channel (channel i is below row i), and where each
     # segment must be joined.
     lower: dict[int, dict[Seg, list[int]]] = {
@@ -359,9 +372,9 @@ def segments(
         (lower if end.facing_up else upper)[end.channel][s].append(t.strap.cx)
     for i, net in rails.items():
         places[Seg(net)].add(("rail", i))
-    for net in split:
+    for net in split - twisted:
         for part in ("L", "R"):
-            places[Seg(net, part)].add(("channel", crossing))
+            places[Seg(net, part)].add(("channel", top))
     return Segments(
         ends=ends,
         symmetric=symmetric,
@@ -373,6 +386,21 @@ def segments(
         upper={c: dict(straps) for c, straps in upper.items()},
         count=len(rows),
     )
+
+
+def crossed(segmented: Segments, crossings: Sequence[Crossing]) -> Segments:
+    """`segmented` with each side of the nets of `crossings` joined to its
+    crossing's channel (a plan's channel k, from the top, is channel
+    `count` - k here), where its column meets the crossing's tracks. The
+    crossings must name nets that cross, in channels of the rows (see
+    `validating`)."""
+    places = {s: set(p) for s, p in segmented.places.items()}
+    for c in crossings:
+        place: Place = ("channel", segmented.count - c.channel)
+        for net in (c.rising, c.falling):
+            for part in ("L", "R"):
+                places.setdefault(Seg(net, part), set()).add(place)
+    return replace(segmented, places=places)
 
 
 def centred_segments(

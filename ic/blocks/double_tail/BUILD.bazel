@@ -1,5 +1,6 @@
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+load("@rules_python//python:py_test.bzl", "py_test")
 load("//ic/ledare:ledare.bzl", "ledare_block")
 
 package(default_visibility = ["//visibility:public"])
@@ -18,7 +19,7 @@ py_proto_library(
 _DUMMIES = "the rows draw no dummies yet (matching_proposal.md, step 6)"
 
 # The input pair, drawn side by side, its tail between its halves.
-_SIDE_BY_SIDE = "a plain mirrored pair: the quad's nets, crossed above the latch, made the cell 1.9 times as large and decisions 16 % slower after layout on gf180mcuD, against an offset of 7 uV from a gradient of 1 mV/mm (README.md, The picture used)"
+_SIDE_BY_SIDE = "a plain mirrored pair: the quad that the parameters offer decides 11 % later after layout on gf180mcuD, its nets crossing next to it, and on sky130A doesn't precharge fn and fp at the slow corners at 0.9 of the supply and decides wrongly at one of them, against an offset of 7 uV from a gradient of 1 mV/mm, which no model has yet (README.md, The quad, crossing next to it)"
 
 _PAIR = {
     "common centroid": _SIDE_BY_SIDE,
@@ -97,4 +98,26 @@ ledare_block(
     shard_count = 4,
     spec = "double_tail_spec:DoubleTailSpec",
     deps = [":double_tail_py_pb2"],
+)
+
+# The input pair drawn as the parameters choose: a cross-coupled quad whose
+# pairs cross above the rows, between the quad's rows or below them.
+py_test(
+    name = "double_tail_layout_test",
+    size = "small",
+    srcs = ["double_tail_layout_test.py"],
+    data = [
+        "params/gf180mcuD.textproto",
+        "params/sky130A.textproto",
+    ],
+    deps = [
+        ":double_tail_library",
+        ":double_tail_py_pb2",
+        "//ic/ledare:parameters",
+        "//ic/ledare/layout",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:gf180mcuD",
+        "//ic/ledare/pdk:sky130A",
+        "@rules_python//python/runfiles",
+    ],
 )

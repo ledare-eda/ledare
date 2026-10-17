@@ -34,7 +34,15 @@ from ic.ledare.layout import check, eda, gds, mos, verification_pb2
 from ic.ledare.layout import rows as rows_lib
 from ic.ledare.layout.cell import Cell
 from ic.ledare.layout.geometry import Rect
-from ic.ledare.layout.layout import Layout, LayoutError, RowsPlan, layout, tap
+from ic.ledare.layout.layout import (
+    Item,
+    Layout,
+    LayoutError,
+    RowsPlan,
+    crossing,
+    layout,
+    tap,
+)
 from ic.ledare.layout.tech import Tech
 from ic.ledare.parameters_pb2 import NoParameters
 from ic.ledare.pdk import pdk as pdk_lib
@@ -138,15 +146,19 @@ def _block(
 @dataclass(frozen=True)
 class _Rows:
     """A block to lay out as a picture of rows, or as the picture's plan
-    changed by `edit`. If it has symmetric or matched pairs, its parasitics
-    are compared with their mirror images', as a block's symmetry test
-    compares them, unless `asymmetric` says why its layout gives them
-    different ones on purpose."""
+    changed by `edit`, or as the picture's rows with crossings' places
+    among them: `places`, each the index among the rows where a
+    `crossing(...)` of a net stands, those at one index in the order
+    given. If it has symmetric or matched pairs,
+    its parasitics are compared with their mirror images', as a block's
+    symmetry test compares them, unless `asymmetric` says why its layout
+    gives them different ones on purpose."""
 
     block: Block
     picture: str
     asymmetric: str = ""
     edit: Callable[[RowsPlan], RowsPlan] | None = None
+    places: tuple[tuple[int, str], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -429,6 +441,54 @@ def _quad_at_edges(n: _Kind, p: _Kind) -> _Rows:
         return plan.crossing("o1", pins="both")
 
     return _Rows(block, quad.picture, edit=edit)
+
+
+def _quad_block(n: _Kind, p: _Kind, name: str) -> Block:
+    """`_quad`'s block, named `name`."""
+    pair = n(1000, fingers=2, multiplier=4)
+    devices = {
+        "M0": (n(1000, fingers=2), "t", "bias", "vss", "vss"),
+        "M1": (pair, "o1", "i1", "t", "vss"),
+        "M2": (pair, "o2", "i2", "t", "vss"),
+        "M3": (p(1000), "o1", "b", "vdd", "vdd"),
+        "M4": (p(1000), "o2", "b", "vdd", "vdd"),
+    }
+    return _block(name, devices, internal=("t",), pairs=(("M1", "M2"), ("M3", "M4")))
+
+
+def _quad_crossing_between(n: _Kind, p: _Kind) -> _Rows:
+    """The quad, its inputs crossing between its rows, where the straps of
+    the upper row pass the crossing, and its outputs above the rows."""
+    block = _quad_block(n, p, "quad_crossing_between")
+    return _Rows(block, _quad(n, p).picture, places=((3, "i1"),))
+
+
+def _quad_crossing_beside(n: _Kind, p: _Kind) -> _Rows:
+    """The quad, both of its pairs crossing next to its rows: the inputs
+    between them, as an edit of the generator's plan, and the outputs
+    between the quad and the loads above it, which their drains join."""
+    block = _quad_block(n, p, "quad_crossing_beside")
+
+    def edit(plan: RowsPlan) -> RowsPlan:
+        return plan.crossing("i1", channel=3).crossing("o1", channel=2)
+
+    return _Rows(block, _quad(n, p).picture, edit=edit)
+
+
+def _quad_crossing_below_tail(n: _Kind, p: _Kind) -> _Rows:
+    """The quad, its inputs crossing between its tail and the ground's tap
+    row, where the tail's straps to the tap's rail, at the axis among
+    them, pass the crossing."""
+    block = _quad_block(n, p, "quad_crossing_below_tail")
+    return _Rows(block, _quad(n, p).picture, places=((5, "i1"),))
+
+
+def _quad_crossings_together(n: _Kind, p: _Kind) -> _Rows:
+    """The quad, both of its pairs crossing between its rows, in one
+    channel: the outputs' crossing above the inputs', as their places
+    stand."""
+    block = _quad_block(n, p, "quad_crossings_together")
+    return _Rows(block, _quad(n, p).picture, places=((3, "o1"), (3, "i1")))
 
 
 def _latch_with_both_pins(n: _Kind, p: _Kind) -> _Rows:
@@ -848,6 +908,10 @@ _BOTH: dict[str, Callable[[_Kind, _Kind], _Rows]] = {
     "latch_with_both_pins": _latch_with_both_pins,
     "quad": _quad,
     "quad_at_edges": _quad_at_edges,
+    "quad_crossing_between": _quad_crossing_between,
+    "quad_crossing_beside": _quad_crossing_beside,
+    "quad_crossing_below_tail": _quad_crossing_below_tail,
+    "quad_crossings_together": _quad_crossings_together,
     "two_quads": _two_quads,
     "mirror_load": _mirror_load,
     "mirror_load_at_edges": _mirror_load_at_edges,
@@ -870,10 +934,15 @@ def _cases(pdk: pdk_lib.Pdk) -> dict[str, Callable[[], _Case]]:
             case = make()
             layout = Layout(case.block, pdk)
             rows = rows_lib.picture_rows(rows_lib.parse(case.picture))
+            items: list[Item] = list(rows)
+            # From the last, so that each index is among the picture's rows,
+            # and places at one index stand in the order given.
+            for k, net in reversed(sorted(case.places, key=lambda place: place[0])):
+                items.insert(k, crossing(net))
             if case.edit is None:
-                layout.rows(*rows)
+                layout.rows(*items)
             else:
-                layout.rows(case.edit(layout.plan_rows(*rows)))
+                layout.rows(case.edit(layout.plan_rows(*items)))
             module = case.block.module
             pairs = symmetry.pairs(module) or symmetry.matched(module)
             return _Case(
@@ -1055,6 +1124,18 @@ class RowsCheckTest(unittest.TestCase):
 
     def test_nets_crossing_the_axis(self) -> None:
         self._passes("latch_below_resets", "quad", "two_quads")
+
+    def test_nets_crossing_the_axis_between_rows(self) -> None:
+        """Pairs that cross in a channel between rows, as their places
+        among the rows or an edit of the plan say: the straps of the row
+        above, at the axis among them, pass the crossing to their tracks or
+        rail below it."""
+        self._passes(
+            "quad_crossing_between",
+            "quad_crossing_beside",
+            "quad_crossing_below_tail",
+            "quad_crossings_together",
+        )
 
     def test_blocks(self) -> None:
         self._passes("current_mirror", "strongarm")

@@ -535,8 +535,8 @@ class ItemsTest(unittest.TestCase):
             str(raised.exception),
             f"{self.block.name}: layout_test.py:{_line(-3)}: item 0 is a RowsPlan; a "
             "plan is complete, so draw it alone, as layout.rows(plan); an item is "
-            'a row string, such as "M1 | M2", or a row that tap(...) or row(...) '
-            "makes",
+            'a row string, such as "M1 | M2", a row that tap(...) or row(...) '
+            "makes, or a crossing(...)",
         )
         with self.assertRaises(LayoutError) as raised:
             self.layout.rows()

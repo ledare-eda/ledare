@@ -4,12 +4,15 @@ partial plan, made by the engine's heuristics, which the library
 
 A partial plan is a plan's rows, from the top down, as a block's items
 state them (`plan.rows_of`): each row's devices or tap, and each row's
-turning, stated or open (`Transistors.sd` None); everything else is open.
-The generator keeps what the rows state and decides the rest. A picture,
-which the tests draw, is a partial plan whose turnings are all open:
-`generate` reads it (`picture.parse`), makes each line a row
-(`picture_rows`) with the line as its source ("line 4"), and completes
-those rows.
+turning, stated or open (`Transistors.sd` None); and among the rows, the
+places where pairs of nets cross the axis (`CrossingPlace`), each in the
+channel where it stands, after k of the rows: channel k, from the top.
+Everything else is open. The generator keeps what the rows state and
+decides the rest; the places leave the rows, as the plan's `Crossing`s in
+their channels. A picture, which the tests draw, is a partial plan whose
+turnings are all open: `generate` reads it (`picture.parse`), makes each
+line a row (`picture_rows`) with the line as its source ("line 4"), and
+completes those rows.
 
 The generator runs the library's steps on the rows, so it raises their
 errors itself, in the order and with the text that a picture's have
@@ -28,10 +31,14 @@ plan, draws what the engine drew before it was split:
   to each other, or to themselves, as they do a current-mirror load's
   diode node and output (`twin_nets`). Lost nets that map to more than one
   other have no twin.
-* The crossings: each pair of split nets that are each other's image, in
-  the order of their names, the first name rising (so the left column of
-  the net whose name comes first is its pin, and the right one of its
-  image), on four tracks, with one pin each.
+* The crossings: each pair of split nets that are each other's image, on
+  four tracks, with one pin each, the first name rising (so the left
+  column of the net whose name comes first is its pin, and the right one
+  of its image), unless a place states otherwise. A pair that a place
+  names crosses in the place's channel; the higher of two places in one
+  channel crosses above the other. The others cross in channel 0, above
+  the top row, in the order of their names, below any that a place puts
+  there.
 * The ports' pins: each port's over the cell's height ("full"), so that a
   parent may join it anywhere, whatever edge the schematic declares.
 * The columns' placing order: mirror images and twins first, then by how
@@ -86,6 +93,8 @@ from ic.ledare.layout.rows.picture import Line, parse
 from ic.ledare.layout.rows.plan import (
     Channel,
     Crossing,
+    CrossingPlace,
+    PartialRow,
     Port,
     Reach,
     Row,
@@ -95,6 +104,7 @@ from ic.ledare.layout.rows.plan import (
     Taps,
     Transistors,
     Twins,
+    located,
 )
 from ic.ledare.layout.rows.planning import MosRow, TapRow, lost_nets, sides
 from ic.ledare.layout.rows.routing import (
@@ -102,6 +112,7 @@ from ic.ledare.layout.rows.routing import (
     centred_segments,
     channel_extents,
     column_extent,
+    crossed,
     overlapping,
     pins,
     place_columns,
@@ -118,7 +129,7 @@ _TRIES = 256
 
 def complete(
     tech: Tech,
-    rows: Sequence[Row],
+    rows: Sequence[PartialRow],
     devices: Mapping[str, circuit_pb2.Mosfet],
     ports: Sequence[str],
 ) -> RowsPlan:
@@ -127,19 +138,50 @@ def complete(
     `ports`, the nets whose columns are pins: the rows as they are, each
     turned as it states or, if its turning is open, the first way of up
     to 256 whose channels' tracks can be ordered; as twins, lost nets that
-    the rows map only to each other; the crossings in name order, the
-    first name rising, one pin each, on four tracks; each port's pins over
-    the cell's height; the columns in the engine's placing order; and each
-    channel's tracks in its order, cut into bands where the ranks change.
-    Its rows' sources are those of `rows`, and its other statements have
-    none."""
-    if not rows:
+    the rows map only to each other; the crossings that places state in
+    their channels, and the others in channel 0 in name order, the first
+    name rising unless a place says otherwise, one pin each unless it
+    does, on four tracks; each port's pins over the cell's height; the
+    columns in the engine's placing order; and each channel's tracks in
+    its order, cut into bands where the ranks change. Its rows' sources are
+    those of `rows`, its crossings' those of their places, and its other
+    statements have none. A place whose net crosses nothing, whose pair
+    another place names too, or whose `rising` isn't in its pair, is a
+    RowsError, after the place's source."""
+    plain = tuple(row for row in rows if not isinstance(row, CrossingPlace))
+    if not plain:
         raise RowsError("there are no rows; give them from the top down")
     try:
-        drafted = draft(tech, rows, devices, ports)
-        return first_way(tech, drafted, drafted.ways, ports)
+        drafted = draft(tech, plain, devices, ports)
+        places = _places_of(rows)
+        if places:
+            # Which nets cross doesn't depend on how the rows are turned
+            # (only a terminal on its tap row's net goes to a rail, and no
+            # tap row's net crosses), so a place that names no pair is an
+            # error before any way is tried.
+            ups = drafted.ways[0]
+            _crossings(_segmented(drafted, ups).twisted, drafted.image, places)
+        return first_way(tech, drafted, drafted.ways, ports, places)
     except (TechError, mos.MosError) as error:
         raise RowsError(str(error)) from error
+
+
+# A crossing's place, and its channel (from the top) and position among a
+# partial plan's rows (its index among them).
+_Placed = tuple[CrossingPlace, int, int]
+
+
+def _places_of(rows: Sequence[PartialRow]) -> list[_Placed]:
+    """The crossings' places among `rows`, each with its channel, the
+    number of rows above it, and its index."""
+    found: list[_Placed] = []
+    above = 0
+    for k, row in enumerate(rows):
+        if isinstance(row, CrossingPlace):
+            found.append((row, above, k))
+        else:
+            above += 1
+    return found
 
 
 def generate(
@@ -233,15 +275,17 @@ def first_way(
     drafted: Draft,
     ways: Sequence[tuple[bool, ...]],
     ports: Sequence[str],
+    places: Sequence[_Placed] = (),
 ) -> RowsPlan:
     """The plan of the rows turned the first of `ways`, up to 256, whose
-    channels' tracks can be ordered. The error, if none can, is the first
-    way's, and says which rows were turned: all of them, those whose
-    turning is open, or none, as every turning is stated."""
+    channels' tracks can be ordered, with the crossings that `places`
+    state. The error, if none can, is the first way's, and says which rows
+    were turned: all of them, those whose turning is open, or none, as
+    every turning is stated."""
     errors: list[RowsError] = []
     for ups in ways[:_TRIES]:
         try:
-            return plan_way(tech, drafted, ups, ports)
+            return plan_way(tech, drafted, ups, ports, places=places)
         except RowsError as error:
             errors.append(error)
     turnings = stated(drafted.rows)
@@ -274,15 +318,17 @@ def plan_way(
     twins: Mapping[str, str] | None = None,
     crossings: Sequence[Crossing] | None = None,
     reaches: Mapping[str, Reach] | None = None,
+    places: Sequence[_Placed] = (),
 ) -> RowsPlan:
     """The plan of the rows turned as `ups` says (sources and drains up or
     down, bottom up), with the generator's other choices: its twins,
-    crossings and pins over the cell's height, unless `twins` (each twin's
-    twin, both ways), `crossings` or `reaches` (by port; "full" for one
-    left out) are given, and the columns' order and each channel's tracks
-    for them. Raises a RowsError if a channel's tracks can't be ordered, or
-    a column has no room. (The tests give other twins, crossings and
-    reaches, to draw plans that the generator doesn't make.)"""
+    crossings (with those that `places` state) and pins over the cell's
+    height, unless `twins` (each twin's twin, both ways), `crossings` or
+    `reaches` (by port; "full" for one left out) are given, and the
+    columns' order and each channel's tracks for them. Raises a RowsError
+    if a channel's tracks can't be ordered, or a column has no room. (The
+    tests give other twins, crossings and reaches, to draw plans that the
+    generator doesn't make.)"""
     routing = drafted.routing
     image, lost = drafted.image, drafted.lost
     twins = drafted.twins if twins is None else dict(twins)
@@ -290,12 +336,13 @@ def plan_way(
     built = facing(planned, drafted.upright)
     rails = {i: row.net for i, row in enumerate(planned) if isinstance(row, TapRow)}
     segmented = segments(planned, built, image, rails)
-    mates = mirroring.mates(segmented.every(), {**image, **twins})
-    centred = centred_segments(segmented, mates, lost)
     if crossings is None:
-        crossings = _crossings(segmented.twisted, image)
+        crossings = _crossings(segmented.twisted, image, places)
     else:
         crossings = tuple(crossings)
+    segmented = crossed(segmented, crossings)
+    mates = mirroring.mates(segmented.every(), {**image, **twins})
+    centred = centred_segments(segmented, mates, lost)
     reached = tuple(
         Port(net, reach=(reaches or {}).get(net, "full"), source=None)
         for net in dict.fromkeys(ports)
@@ -353,16 +400,85 @@ def _sds(rows: Sequence[Row], ups: Sequence[bool]) -> tuple[Row, ...]:
     return tuple(reversed(turned))
 
 
+def _segmented(drafted: Draft, ups: Sequence[bool]) -> Segments:
+    """The segments of the drafted rows turned as `ups` says, before they
+    are joined to their crossings."""
+    planned = _turned(drafted.planned, ups)
+    built = facing(planned, drafted.upright)
+    rails = {i: row.net for i, row in enumerate(planned) if isinstance(row, TapRow)}
+    return segments(planned, built, drafted.image, rails)
+
+
 def _crossings(
-    twisted: Collection[str], image: Mapping[str, str]
+    twisted: Collection[str],
+    image: Mapping[str, str],
+    places: Sequence[_Placed] = (),
 ) -> tuple[Crossing, ...]:
-    """The crossings of the `twisted` nets with their images, in the order
-    of their names: of each pair, the net whose name comes first rises."""
-    return tuple(
-        Crossing(net, image[net], style="four_tracks", pins="one", source=None)
-        for net in sorted(twisted)
-        if net < image[net]
-    )
+    """The crossings of the `twisted` nets with their images, from the
+    lowest up: each pair that one of `places` names in its channel, with
+    what the place states, the lower of two places in a channel crossing
+    lower; and the others in channel 0, in the order of their names, below
+    any place there. Of each pair, the net whose name comes first rises,
+    unless its place says otherwise, and each has one pin and four tracks,
+    unless its place says otherwise. Raises a RowsError, after a place's
+    source, for a place whose net crosses nothing, whose `rising` isn't in
+    its pair, or whose pair another place names too."""
+    pairs = sorted((net, image[net]) for net in twisted if net < image[net])
+    listed: list[tuple[tuple[int, int, int], Crossing]] = []
+    named: dict[str, CrossingPlace] = {}
+    for place, channel, k in places:
+        net = place.net
+        if net not in twisted:
+            labels = [f"{a}/{b}" for a, b in pairs]
+            which = (
+                "the nets that cross the axis here are "
+                + (
+                    labels[0]
+                    if len(labels) == 1
+                    else f"{', '.join(labels[:-1])} and {labels[-1]}"
+                )
+                if pairs
+                else "no net crosses the axis here"
+            )
+            raise RowsError(
+                located(place.source, f"{place!r}: {net} crosses nothing; {which}")
+            )
+        a, b = sorted((net, image[net]))
+        if a in named:
+            raise RowsError(
+                located(
+                    place.source,
+                    f"{place!r}: {a}/{b} crosses where {named[a]!r} stands too; "
+                    "place each pair's crossing once",
+                )
+            )
+        named[a] = place
+        rising = a if place.rising is None else place.rising
+        if rising not in (a, b):
+            raise RowsError(
+                located(
+                    place.source,
+                    f"{place!r}: {rising} isn't in {net}'s pair, {a}/{b}; the net "
+                    f"that rises is {a} or {b}",
+                )
+            )
+        falling = b if rising == a else a
+        crossing = Crossing(
+            rising,
+            falling,
+            style=place.style or "four_tracks",
+            pins=place.pins or "one",
+            channel=channel,
+            source=place.source,
+        )
+        # The lowest first: a lower channel's, then, in a channel, the
+        # lower place's, after the generator's in channel 0.
+        listed.append(((-channel, 1, -k), crossing))
+    for n, (a, b) in enumerate(pairs):
+        if a not in named:
+            crossing = Crossing(a, b, style="four_tracks", pins="one", source=None)
+            listed.append(((0, 0, n), crossing))
+    return tuple(c for _, c in sorted(listed, key=lambda item: item[0]))
 
 
 def _columns(

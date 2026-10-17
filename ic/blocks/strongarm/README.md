@@ -188,17 +188,21 @@ tap vss
 * The inputs' pins at the bottom edge, towards the DAC, the outputs' at the
   top, towards the SAR logic, and the clock away from the inputs.
 
-The rows engine draws that picture, but at the final sizes it decides in
-880 ps at worst on sky130A and fails at 5 of the 20 conditions. Crossing
-the quad's nets is what costs: the inputs and the internal nodes have
-terminals on both sides of the axis there, and each pair crosses on four
-tracks of its own in the channel above the top row, twelve tracks above
-the PMOS, which their columns reach from the quad over the whole cell;
-the cell is 14.6 × 26.7 µm, and each output has 8.7 fF of wiring (2.7 fF
-of it to the other), each internal node 11.6 fF. The picture can't say
-the rest either: dummies, which nets to keep apart (see the findings
+The rows engine draws that picture, but at the final sizes, with every pin
+over the cell's height, it decides in 880 ps at worst on sky130A and fails
+at 5 of the 20 conditions (with the pins at the edges that the parameter
+files choose, 588 ps, too slow at 1: see "The quad, crossing next to it").
+Crossing the quad's nets is what costs: the inputs and the internal nodes
+have terminals on both sides of the axis there, and each pair crosses on
+four tracks of its own in the channel above the top row, twelve tracks
+above the PMOS, which their columns reach from the quad over the whole
+cell; the cell is 14.6 × 26.7 µm, and each output has 8.7 fF of wiring
+(2.7 fF of it to the other), each internal node 11.6 fF. The picture can't
+say the rest either: dummies, which nets to keep apart (see the findings
 below); the pins at an edge, the schematic and the plan now say (see
-"Pins"). The picture drawn bends it to a plain mirrored pair:
+"Pins"), and where the quad's pairs cross, the rows' items (see "The quad,
+crossing next to it", which the parameters offer). The picture drawn bends
+it to a plain mirrored pair:
 
 ```text
 tap vdd
@@ -351,6 +355,65 @@ on sky130A and 0.47 to 0.49 on gf180mcuD, in every variant.
 The parameter files adopt the outputs' pins reaching the top and the
 inputs' the bottom, with one pin per output. The clock's pin spans the
 cell, as its column runs from the tail's gates to the PMOS row's anyway.
+
+### The quad, crossing next to it
+
+The parameters offer the input pair as the cross-coupled quad of the
+picture wanted (`input_pair: CROSS_COUPLED_QUAD`), below a substrate tap
+row under the NMOS latch, and they choose where its two pairs of nets,
+the inputs and its drains, the internal nodes `M1.d` and `M10.d`, cross
+the axis (`quad_crossings`): above the rows, where the rows engine
+crosses every pair (`ABOVE_ROWS`); between the quad's rows
+(`BETWEEN_QUAD_ROWS`); or below them, above the tail (`BELOW_QUAD`),
+where `crossing("inp")` and `crossing("M1.d")` items put them (see
+"Where a pair crosses" in
+[layout.md](../../ledare/docs/layout.md#where-a-pair-crosses)). The
+quad needs the pair's fingers to split between its four places, so it
+can be drawn on sky130A, whose pair has eight multipliers, and not on
+gf180mcuD, whose pair has six. The parameter files leave both unset.
+
+A sweep compared them on sky130A with the pins that the parameter files
+choose, through layout and the decision test (the worst decision over
+the 20 conditions after layout; each net's capacitance summed from the
+extracted netlist, as in "Pins"; and the rules of its level that the
+input pair falls short of, by the matching test). All pass DRC, LVS and
+the symmetry test.
+
+| Input pair | Cell | Decision | Each output | Between outputs | Each input | `inp` to `inn` | Each internal node | Between them | The pair falls short of |
+|---|---|---|---|---|---|---|---|---|---|
+| Plain, as drawn | 9.9 × 15.7 µm | 386 ps | 3.86 fF | 1.37 fF | 3.11 fF | 0.03 fF | 4.24 fF | 0.02 fF | interdigitation, common centroid (4.64 µm apart), dummies, no unrelated metal |
+| Quad, crossing above the rows | 13.3 × 26.7 µm | 588 ps, too slow at 1 of the 20 conditions | 6.63 fF | 2.23 fF | 9.01 fF | 1.93 fF | 11.25 fF | 2.88 fF | dummies, no unrelated metal |
+| Quad, crossing between its rows | 12.0 × 26.7 µm | 405 ps | 4.16 fF | 1.42 fF | 7.54 fF | 1.45 fF | 10.02 fF | 2.20 fF | dummies, compactness (its rows 6.71 µm apart), no unrelated metal |
+| Quad, crossing below it | 12.0 × 26.7 µm | 405 ps | 4.17 fF | 1.42 fF | 7.77 fF | 1.73 fF | 9.93 fF | 2.13 fF | dummies, no unrelated metal |
+
+Next to the quad, its crossings make it pass: the worst decision takes
+405 rather than 588 ps (31 % less), within the 500 ps limit at every
+condition. Above the rows, the inputs' and the internal nodes' columns
+ran from the quad up past the NMOS latch and the PMOS row to their
+crossings, beside the outputs: each output had 6.63 fF of wiring, 2.23 fF
+of it to the other, and `inn` 0.49 fF to `outp`; next to the quad, the
+outputs have 4.2 fF, 1.42 fF of it between them, and the inputs 0.025 fF
+to them, about as with the plain pair. Between the quad's rows or below
+them makes no difference to the decision; between them, the crossings'
+eight tracks put the quad's rows 6.71 µm apart, past the 5 µm that the
+matching test's compactness allows a precise pair.
+
+Against the plain pair, the quad next to it decides 19 ps (4.9 %) later
+in twice the area (320 rather than 155 µm²). Its internal nodes have
+9.9 to 10.0 fF of wiring rather than 4.24 fF, 2.1 to 2.2 fF of it
+between them, on their crossing's four tracks, where the plain pair's
+have 0.02 fF; and its inputs, on the DAC's top plates, have 7.5 to
+7.8 fF rather than 3.11 fF, 1.4 to 1.7 fF of it between them. Each input
+also couples 1.3 to 1.4 fF to the internal node on its side and 0.6 to
+0.7 fF to the other's, where the plain pair's couples 0.55 fF to its own
+side's only: the internal nodes swing from the supply to ground in every
+decision, so this is a path of kickback into the DAC, which the spec
+doesn't measure. What the quad buys, the matching test shows and the
+spec doesn't: the pair's centroids coincide, where the plain pair's are
+4.64 µm apart, so that a gradient across the axis is no offset. No model
+has gradients yet; the assumed-gradient measure
+(ic/ledare/docs/gradient_proposal.md), being built, is to weigh them, and
+the parameter files keep the plain pair until both sides are measured.
 
 ### Critique of the drawn layout
 
@@ -509,11 +572,16 @@ sky130A; the rules each group falls short of are those that
 | M5, M6 | moderate | minimal | current direction, interdigitation; dummies on gf180mcuD |
 | M7, M8; M9, M10 | minimal | minimal | |
 
-The pair is the plain mirrored pair of the drawn picture: the quad
-wanted decides in 880 ps on sky130A, too slow at 5 of the 20 conditions
-(see Layout), and on gf180mcuD the pair's six fingers each can't be
-split between a quad's four places. Its outermost fingers end the row's
-diffusion, as the rows draw no dummies yet (step 6 of
+The pair is the plain mirrored pair of the drawn picture. With the pins
+that the parameter files choose, the quad wanted decides in 588 ps on
+sky130A crossing above the rows, too slow at 1 of the 20 conditions
+(880 ps, too slow at 5, with every pin over the cell's height: see
+Layout), and in 405 ps crossing next to it, which the parameters offer,
+4.9 % later than the plain pair in twice the area; what it buys isn't
+measured yet (see "The quad, crossing next to it"). On gf180mcuD the
+pair's six fingers each can't be split between a quad's four places.
+Its outermost fingers end the row's diffusion, as the rows draw no
+dummies yet (step 6 of
 [matching_proposal.md](../../ledare/docs/matching_proposal.md)). Other
 nets' columns run over its gates: on sky130A the clock's and `vdd`'s,
 over 12.5 % of each one's gate area (the clock's, an aggressor beside
@@ -638,6 +706,10 @@ Distances between columns and pins are from centre to centre.
    whose crossing nets are in its upper rows, the channel above the rows
    did best (see decisions.md); here the nets that cross are in the bottom
    rows, and a crossing next to them would keep their columns short.
+   Since then a plan states the channel and a `crossing(...)` item places
+   it, and the parameters offer the quad crossing next to it: with the
+   pins at their edges, 405 rather than 588 ps (see "The quad, crossing
+   next to it").
 4. **Diffusion is shared only between neighbours of one finger width.**
    The stack of each side, M3, M1 and M0 in series, can be one row,
    sharing the internal node's and the tail's diffusion, but only between

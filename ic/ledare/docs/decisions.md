@@ -989,7 +989,9 @@ routed each net across both halves; the StrongARM on GF180MCU then had a
 systematic offset of 8 mV at a common mode of 0.8 of the supply, and
 decided wrongly with 5 mV inputs; with this, it measured 0 (to within the
 measurement's ±1 mV) at 0.5 and 2 mV at 0.8, and with its outputs' crossing
-below, 0 at both.
+below, 0 at both. Above the rows is where the generator still crosses
+every pair; a plan may name another channel (see "A pair crosses the axis
+in the channel that its plan names").
 
 **Nets that cross the axis cross on four `m2` tracks, between two that are
 mirror images.** Two nets that swap sides can't be mirror images of each
@@ -1107,24 +1109,26 @@ the sizes it first had there) and 0.03 in the StrongARM. With two pins,
 Magic's extraction made a net's pins one node, which hid the difference.
 That is why pairs no longer nest (see the previous entry).
 
-*Rejected:* both pins (above); pins only over the columns' own extent,
-not the cell's (each output of the preamplifier 8.0 fF on GF180MCU, and
+*Rejected:* both pins (above); pins only over the columns' own extent, not
+the cell's (each output of the preamplifier 8.0 fF on GF180MCU, and
 410 MHz, and 716 MHz on SKY130; but `connect` needs a height where all the
 pins it joins are, which only full-height pins guarantee, and only the
 block's author or its parent knows where it will be joined; since !49 the
 schematic says where, and a plan may make a pin reach only that edge, see
 "A port's pins reach over the cell's height, or from what they join to one
 edge"); the crossing in the channel nearest the rows that use its nets,
-rather than above the rows (between the quad's rows, it pushed the upper
-row past the latch-up distance from its tap, 21.85 µm on GF180MCU, and
-18.6 µm on SKY130 with only the inputs' crossing there; between the quad
-and the loads, the outputs' crossing next to their own tracks coupled them
-more, 1.6 fF rather than 0.9 fF between the outputs, for the same
-bandwidth; just below the top tap row, 9.1 fF as above it: with one
-full-height pin per net, the crossing's channel changes only how far the
-other column reaches); the other side's column as the pin (9.4 fF rather
-than 9.1 on GF180MCU, 12.2 rather than 12.3 on SKY130: neither is better
-on both).
+rather than above the rows, as the engine's rule (between the quad's rows,
+it pushed the upper row past the latch-up distance from its tap, 21.85 µm
+on GF180MCU, and 18.6 µm on SKY130 with only the inputs' crossing there;
+between the quad and the loads, the outputs' crossing next to their own
+tracks coupled them more, 1.6 fF rather than 0.9 fF between the outputs,
+for the same bandwidth; just below the top tap row, 9.1 fF as above it:
+with one full-height pin per net, the crossing's channel changes only how
+far the other column reaches; a plan may now name the channel, which a
+block chooses and a sweep measures: see "A pair crosses the axis in the
+channel that its plan names"); the other side's column as the pin (9.4 fF
+rather than 9.1 on GF180MCU, 12.2 rather than 12.3 on SKY130: neither is
+better on both).
 
 **Nets whose terminals mirror to more than one net are routed as they
 come.** A current-mirror load with the diode on one side, such as a
@@ -1694,33 +1698,36 @@ of up to six rows between two tap rows. Of the 300, 43 (GF180MCU) and 40
 (SKY130) route only turned another way than the cheapest, and of the 100,
 23 and 18 do; about half have nets without an image, a quarter twins and
 half nets routed on each side of the axis apart. That is 852 entries, 21 of
-them errors. It doesn't pin the pictures that the stages' tests draw
-inline, such as `rows_test`'s cross-coupled latch or `routing_test`'s
-`THREE_LOST` below another row; nor what the layout package's tests draw
-with `Layout`: the 37 cases per PDK of `layout/rows_check_test.py`, among
-them the corner cases of nets without an image and of crossings, and the
-layouts of `layout_test`, `hierarchy_test` and `check_test`. Some of
-those have arrangements of rows that no pinned picture has: tap rows
-between rows of transistors (`check_test`'s `_TRANSISTORS`,
-`rows_check_test`'s `taps_between`) and NMOS below their substrate tap
-with a well above it (`layout_test`'s `other_inverter_layout`). Nor are
-the resistors, capacitors and via stacks that `passives_test`,
-`passives_check_test`, `primitives_test` and `hierarchy_test` draw outside
-the blocks pinned: resistors and capacitors are pinned only as the CDAC,
-the RC lowpass and the voltage divider draw them. All of these are guarded
-only by their own tests' assertions, and those of `rows_check_test` and
-`passives_check_test` by DRC and LVS too; a change meant to draw the same
-compares what they draw before and after, as the split of the rows engine
-into a package did. Pinning them needs the inline pictures moved into
-`testing`, and the layout package's cases (blocks laid out with `Layout`,
-beside the code that checks them) moved where a golden test can draw
-them; that is left to a change of its own (see "Deferred"). An entry is
-known by its name, not by what it is drawn from: a change to `testing`'s
-pictures, transistors or ports, or to the numbers that Python's `random`
-gives for a seed (another Python version may give others from all its
-methods but `random()`), changes entries just as a change to the engine
-would, so such a change is made and its golden file updated on its own,
-not with one to the engine.
+them errors. Since !56 it also pins `testing`'s quad with its inputs'
+crossing placed in each of its seven channels, and both its pairs between
+its rows in either order, on each PDK: 18 entries more (see "A pair crosses
+the axis in the channel that its plan names"). It doesn't pin the pictures
+that the stages' tests draw inline, such as `rows_test`'s cross-coupled
+latch or `routing_test`'s `THREE_LOST` below another row; nor what the
+layout package's tests draw with `Layout`: the 37 cases per PDK of
+`layout/rows_check_test.py`, among them the corner cases of nets without an
+image and of crossings, and the layouts of `layout_test`, `hierarchy_test`
+and `check_test`. Some of those have arrangements of rows that no pinned
+picture has: tap rows between rows of transistors (`check_test`'s
+`_TRANSISTORS`, `rows_check_test`'s `taps_between`) and NMOS below their
+substrate tap with a well above it (`layout_test`'s
+`other_inverter_layout`). Nor are the resistors, capacitors and via stacks
+that `passives_test`, `passives_check_test`, `primitives_test` and
+`hierarchy_test` draw outside the blocks pinned: resistors and capacitors
+are pinned only as the CDAC, the RC lowpass and the voltage divider draw
+them. All of these are guarded only by their own tests' assertions, and
+those of `rows_check_test` and `passives_check_test` by DRC and LVS too; a
+change meant to draw the same compares what they draw before and after, as
+the split of the rows engine into a package did. Pinning them needs the
+inline pictures moved into `testing`, and the layout package's cases
+(blocks laid out with `Layout`, beside the code that checks them) moved
+where a golden test can draw them; that is left to a change of its own (see
+"Deferred"). An entry is known by its name, not by what it is drawn from: a
+change to `testing`'s pictures, transistors or ports, or to the numbers
+that Python's `random` gives for a seed (another Python version may give
+others from all its methods but `random()`), changes entries just as a
+change to the engine would, so such a change is made and its golden file
+updated on its own, not with one to the engine.
 *Rejected:* the blocks' hashes only (their layouts have no nets without an
 image but the OTA's twins, none turned another way by its sizes, and none
 that can't be routed however it is turned); random pictures only (NMOS rows
@@ -2276,6 +2283,157 @@ message of the rows); keeping the picture's words in messages where
 golden files pin them (`tap vss`, "in the picture": a block's author
 would meet two forms of one row, one of which `rows_of` refuses, and the
 golden files pin errors to show such changes, not to prevent them).
+
+**A pair crosses the axis in the channel that its plan names.** Every pair
+of nets that cross the axis crossed in the channel above the top row
+("Symmetric rows mirror nets, and nets that cross the axis cross above the
+rows"), which suits nets in the upper rows, as the preamplifier's outputs
+are, and costs nets in the lower rows a column on each side up past every
+row above them. It is one of the reasons that the StrongARM and the double
+tail gave for drawing plain pairs rather than the cross-coupled quads that
+their designers wanted (!33/3, !36/1); the sweep below measures how much
+of the quads' cost it was. Letting a plan name the channel is the groups
+proposal's step 2 (!46), which !56 builds. So a plan states each
+crossing's channel, `Crossing(..., channel=k)`, numbered from the top as a
+plan numbers channels (plan.proto's `uint32 channel = 5`), and a block's
+items place it: `crossing("inp")` between two rows is a `CrossingPlace`, a
+partial plan's row (`PartialRow`) but no row, which `generating.complete`
+makes the plan's `Crossing` of the pair that `inp` is in, in the channel
+where the item stands (after k rows, channel k), with the rising net,
+style and pins that the item gives, or the generator's; a completed plan's
+crossing moves with `plan.crossing(net, channel=k)`. The channel defaults
+to 0, where every crossing was, which the library's contract fixes, so
+that a plan that names no channel draws what it drew, and one whose
+crossings are all in channel 0 is stored in the bytes it was, as proto3
+leaves a zero out: every golden hash held, the blocks' and the rows
+engine's. A plan lists its crossings from the lowest up across channels,
+as a channel's crossings stand one above the other in the plan's order: a
+crossing in a lower channel (a higher number) before any in a higher one.
+Validation refuses a channel that the plan doesn't have and crossings out
+of that order (stage 2). The edit `crossing(net, channel=)` keeps the
+order by sorting the crossings by channel, each keeping its place among
+those of its channel, as it names one crossing and not its place among the
+others; `crossings_from_bottom`, which names every crossing's place,
+refuses at once, with its line, an order that names a crossing before one
+of a lower channel, as that is wrong whatever the schematic ("Edits check
+at once what they can without the schematic"), rather than sort it into an
+order other than the one it names. Of two places in one channel the higher
+one's pair crosses above; the generator puts the pairs that no item places
+in channel 0, in the order of their names, below any that an item puts
+there, and refuses, after the place's line and before it tries any
+turning, a place whose net crosses nothing, a second place for one pair
+and a rising net outside the pair. A place in channel 0 is an item written
+above the top row, and the items read from the top down, so it stands
+above what the generator adds to that channel; and the pairs that no item
+places keep the tracks next to the top row that they have without it, so
+placing one pair in channel 0 moves no other pair's crossing up. A place
+left among a plan's rows, which only code that ty doesn't check can leave
+there, is the rows stage's one problem, as every other rule would count it
+as a row, and `to_proto` refuses it.
+
+The library's rule: each pair on four tracks of its own above its
+channel's other tracks, as above the rows, with each side's column
+joining it there (`routing.crossed`), so that a pair that crosses next to
+its nets has columns as long as its places need. In a channel between two
+rows, the straps of the row above, and those of the row below to the rail
+of a tap row above, pass the crossing on `m1`, under its `m2`, to their
+tracks or rails below it. Away from the axis a strap passes one net on
+both middle tracks and its image passes the other at the same heights,
+which are mirror images; within the steps, about half a micron either
+side of the axis, a strap passes the rising net on the second track and
+the falling one on the third, as its image does, which agree only to
+first order. `rows_check_test`'s new cases, the quad's inputs crossing
+between its rows (by an item, and with its outputs between the quad and
+its loads, by an edit), both its pairs there, and its inputs below its
+tail, whose straps to the ground's rail pass the crossing at the axis,
+pass DRC, LVS and the symmetry test on both PDKs, their mirror images'
+parasitics within 0.37 of the tolerance on SKY130 and 0.61 on GF180MCU.
+The 0.61 is the coupling of the loads' gates, whose column is on the
+axis, to the outputs crossing above the rows, as the StrongARM's clock's
+to its outputs (its finding 10), not a strap; the parasitics that the
+passing straps touch differ by at most 0.22 on SKY130 and 0.38 on
+GF180MCU, both the inputs' coupling to the tail's net in the case whose
+inputs cross below the tail (0.10 and 0.17 where they cross between the
+quad's rows).
+
+`finish` checks from the drawn cell that each pair crosses where its plan
+says (`techniques.misplaced`, the first check of
+`ic/ledare/layout/techniques.py`, to which the groups proposal's later
+steps add theirs): the cell's bands of diffusion and taps, one per row of
+the plan, bound each channel, and each net of a pair has `m2` across the
+axis, x = 0, between the bands that bound its crossing's channel. It reads
+the cell's shapes, not the routing's data, so that it holds whoever chose
+the channel, and takes milliseconds, so it runs on every cell with rows.
+`plans_test` draws its random plans with crossings in random channels
+(half of them above the rows), and it finds nothing; `techniques_test`
+finds a crossing drawn above the rows against a plan that puts it between
+a quad's rows, and a pair without its `m2` across the axis. Such plans
+may also put a row out of its tap's reach, as a crossing's four tracks
+between a row and its tap move them apart, which the taps' distance check
+reports once the rows are stacked. `rows:golden_test` pins what the
+library draws for crossings outside channel 0, which no picture can
+place: `testing`'s quad with its inputs' crossing placed in each of its
+seven channels, and both its pairs between its rows in either order, on
+each PDK, so that a change to where a crossing's tracks or its sides'
+columns are drawn shows in the hashes, where the checks above find only a
+crossing in the wrong channel. The blocks' golden tests draw their
+parameter files, which leave the quads unset, so the blocks' quads are
+pinned only by their layout tests, which check their crossings' channels.
+
+The StrongARM and the double tail offer their input pairs as
+cross-coupled quads (`input_pair: CROSS_COUPLED_QUAD`), crossing above
+the rows, between the quad's rows or below them (`quad_crossings`), each
+block naming the places in its own terms and turning them into items.
+A sweep after layout compared them with the plain pairs (their READMEs,
+"The quad, crossing next to it"). On GF180MCU the double tail's quad,
+crossing next to it rather than above the latch, decides in 698 rather
+than 730 ps, as `fn`'s, `fp`'s and the inputs' columns no longer run up
+through the latch stage, and kicks back 308 rather than 347 µV; but its
+kickback follows which columns the inputs' columns and pins end up
+beside, not how near the quad they cross, as scratch layouts crossing
+elsewhere next to the quad kicked back 298 to 359 µV. The plain pair
+decides in 628 ps and kicks back 181 µV in 0.46 of the area,
+as the quad's rows, its twelve crossing tracks wherever they are, `fn`
+and `fp` side by side on all four of theirs and the inputs' pins beside
+the outputs' columns cost more than its crossings' place saves. On
+SKY130 the quad fails the spec at the slow corners at 0.9 of the supply
+wherever its pairs cross: its `fn` and `fp`, 13 to 15 fF of wiring
+rather than 5.4 fF, aren't precharged within the reset phase, and
+decisions there are wrong. Between the quad's rows, the crossings move
+its rows 8.23 µm apart on GF180MCU (6.71 µm on SKY130), past the 5 µm
+that the matching test's compactness allows a precise pair; below the
+quad they keep it compact, as fast. The StrongARM's quad (on SKY130: its
+pair's six multipliers on GF180MCU can't be split between four places)
+decides in 405 ps crossing next to it, within its 500 ps limit at every
+condition, where above the rows it takes 588 ps, too slow at one of its
+20 conditions, as the inputs' and internal nodes' columns no longer run
+up beside the outputs (4.2 rather than 6.6 fF of wiring on each); the
+plain pair takes 386 ps in half the area. No block adopts the
+quad: what it buys, offset under process gradients, no model has, and
+the assumed-gradient measure (gradient_proposal.md, built in parallel)
+is to measure it; the choice is to be made with both sides measured, so
+the parameter files leave the options unset.
+*Rejected:* a validation rule refusing straps that pass a crossing near
+the axis, as the groups proposal had it (what the straps touch differs by
+at most 0.22 of the tolerance on SKY130 and 0.38 on GF180MCU, and it would
+refuse a crossing between a quad's rows wherever a terminal of the row
+above is near the axis, as the innermost gates are; the symmetry test
+decides, as it does for a column on the axis); a place in channel 0
+crossing below the generator's crossings there (an item written above the
+rows would cross nearer them than pairs that no item places, and move
+those up by its four tracks); a check that nothing else of a pair crosses
+the axis outside its channel (a split net's side whose terminal is on the
+axis, in a row that isn't mirrored, has a track across it, as
+`plans_test`'s random pictures draw); the generator choosing the channel
+(above the rows stays its choice: which channel is better is the spec's to
+say after layout, as the comparators show, and a search over channels
+belongs to a solver that measures); a block parameter holding a channel's
+number (its meaning changes with the rows above it; a block names its
+places, as `BELOW_QUAD`); a crossing's place stored in the plan (a channel
+is a relation that a number states, which validation checks; a place among
+rows is a partial plan's, as an open turning is); the crossings by channel
+in a map rather than one list (a channel's crossings stand in the plan's
+order, which a map would have to state again).
 
 **A plan is validated before anything is drawn, in four stages, the first
 with problems reported.** `draw` validates every plan

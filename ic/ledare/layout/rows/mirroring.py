@@ -1,8 +1,8 @@
 """Mirror images in a symmetric layout: of devices (`images`) and nets
 (`mirror_map`), from a plan's rows; and the parts of nets that the router
 routes (`Seg`, from `plan`): on each side of the axis apart for nets in
-`split_nets`, which cross their images above the rows if those are split
-too (`crossing_nets`).
+`split_nets`, which cross their images if those are split too
+(`crossing_nets`), in the channel that the plan's crossing names.
 
 The axis is x = 0, and the mirror image of a point at x is at -x.
 
@@ -37,9 +37,10 @@ terminals on both sides of the axis whose image is another net (the
 outputs of a cross-coupled latch), is routed on each side apart, "L" from
 its terminals left of the axis and "R" from the others, each to a column
 on its side. If its image is split too, the two cross each other in the
-channel above the rows (see `crossing`); if not, because its image's
-terminals are on one side only, a track of its own there, "X", joins its
-two columns. A segment's mirror image (`mates`) is its net's image's
+channel that the plan's crossing names, by default the channel above the
+rows (see `crossing`); if not, because its image's terminals are on one
+side only, a track of its own in the channel above the rows, "X", joins
+its two columns. A segment's mirror image (`mates`) is its net's image's
 segment on the other side: "L" and "R" swap, and "" and "X" stay. The
 rows' description (`drawing`) also labels the four tracks on which two
 split nets cross each other with both nets' "X": there too, it is where a
@@ -54,6 +55,7 @@ from collections.abc import Collection, Iterable, Mapping, Sequence
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout.rows.plan import (
     Part,
+    PartialRow,
     Row,
     RowsError,
     Seg,
@@ -62,10 +64,11 @@ from ic.ledare.layout.rows.plan import (
 )
 
 
-def images(rows: Sequence[Row]) -> dict[str, tuple[str, int]]:
-    """Each device in a mirrored row of `rows`, its mirror image under the
-    axis (the device itself if it is on the axis), and the index in `rows`
-    of the first row that mirrors it. Halves of different lengths are an
+def images(rows: Sequence[PartialRow]) -> dict[str, tuple[str, int]]:
+    """Each device in a mirrored row of `rows` (a plan's, or a partial
+    plan's, whose crossings' places it passes over), its mirror image under
+    the axis (the device itself if it is on the axis), and the index in
+    `rows` of the first row that mirrors it. Halves of different lengths are an
     error, after the row's source, as a picture's are, not names left
     out."""
     found: dict[str, tuple[str, int]] = {}
@@ -143,7 +146,7 @@ def split_nets(
 
 def crossing_nets(split: Collection[str], image: Mapping[str, str]) -> set[str]:
     """The nets of `split` whose images are split too: each crosses its
-    image in the channel above the rows."""
+    image, in the channel that the plan's crossing names."""
     return {net for net in split if image[net] in split}
 
 

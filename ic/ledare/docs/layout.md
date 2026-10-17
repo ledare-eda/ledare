@@ -78,6 +78,10 @@ layout.rows(
 * `row("M1 | M2", sd="up")` is a row of transistors with options: here its
   turning, which a row string alone leaves to the rows engine (see
   [Completing a partial plan](#completing-a-partial-plan)).
+* `crossing("inp")`, between two rows, is no row: it says that the pair of
+  nets that `inp` is in, which cross the axis (below), cross it in the
+  channel where the item stands, rather than above the rows (see
+  [Where a pair crosses](#where-a-pair-crosses)).
 * A row string holds nothing else: a comment is Python's, after the
   string; each row is an item of its own; and a row of taps is
   `tap(...)`. A string that isn't a row (a second `|`, sides of different
@@ -96,11 +100,11 @@ layout.rows(
   file can't be read or no longer holds the call as it ran. So a helper
   makes its rows with `row(...)`.
 
-Block code imports `tap`, `row` and `Item`, the type of an item, from
-`ic.ledare.layout.layout`. The rows engine's tests keep their corpora of
-rows as pictures, a line per row with `tap <net>` for a row of taps and
-`#` before a comment, which `rows/testing.py` reads into items; blocks
-don't write pictures.
+Block code imports `tap`, `row`, `crossing` and `Item`, the type of an
+item, from `ic.ledare.layout.layout`. The rows engine's tests keep their
+corpora of rows as pictures, a line per row with `tap <net>` for a row of
+taps and `#` before a comment, which `rows/testing.py` reads into items;
+blocks don't write pictures.
 
 Each transistor row has its sources and drains on one side and its gates
 on the other, and the rows are turned so that each net is joined in as few
@@ -162,8 +166,9 @@ Nets without a name in the schematic are named after a terminal on them
 In a symmetric layout, a net with terminals on both sides of the axis whose
 mirror image is another net (the outputs of a cross-coupled latch) is routed
 on each side separately, `outn(L)` and `outn(R)`, and its two columns are
-joined in the channel above the rows, where it crosses its image (`outn(X)`
-and `outp(X)`) on four `m2` tracks, above any others there. One net runs on
+joined in the channel above the rows, or in the one where a `crossing` item
+or the plan puts it, where it crosses its image (`outn(X)` and `outp(X)`)
+on four `m2` tracks, above any others there. One net runs on
 the lowest track from its left column, steps up to the second just short
 of the axis and crosses it there to its right column; the other does the
 same turned half a turn, from its right column on the highest track down
@@ -273,10 +278,10 @@ and a **plan** (`RowsPlan`) states them as data:
 * which pairs of nets without a mirror image are *twins*, whose columns
   and tracks are placed as mirror images of each other (the OTA's `x` and
   `out`, above);
-* for each pair of nets that cross the axis: which pair crosses lower,
-  which net of the pair rises, and so which of each net's two columns is
-  its pin, and the crossing's style and pins (one column of each net, or
-  both);
+* for each pair of nets that cross the axis: in which channel it crosses,
+  which pair crosses lower, which net of the pair rises, and so which of
+  each net's two columns is its pin, and the crossing's style and pins
+  (one column of each net, or both);
 * how far each port's pins reach: over the cell's height (`"full"`), or
   from what they join to the cell's top or bottom edge (`"top"`,
   `"bottom"`);
@@ -297,8 +302,9 @@ A block draws its rows in one of three ways, all drawn by the same rules:
 3. a plan written in full: `layout.rows(RowsPlan(...))`.
 
 Block code imports the plan's names from `ic.ledare.layout.layout`, the
-only module of the layout packages that it may import: the items `tap`
-and `row`, and `Item`; `RowsPlan`, its statements `Taps`, `Transistors`,
+only module of the layout packages that it may import: the items `tap`,
+`row` and `crossing`, `Item`, and `CrossingPlace`, which `crossing` makes;
+`RowsPlan`, its statements `Taps`, `Transistors`,
 `Twins`, `Crossing`, `Port` and `Channel`, `Seg`, `segs` and `tracks`, the
 choices' types (`Sd`, `Style`, `Pins`, `Reach`), a segment's side (`Part`)
 and `Row`, `PlanError`, and `style_from_proto`, `pins_from_proto` and
@@ -310,11 +316,14 @@ written in full can start from the engine's.
 ### Completing a partial plan
 
 Items are a partial plan: the plan's rows, each row's turning stated or
-open, and nothing else. A row string leaves its row's turning open, and
-`row(..., sd=...)` states it; the twins, the crossings, how far each
-port's pins reach, the columns' order and each channel's tracks are open.
-The rows engine completes the plan: it keeps what the items state and
-decides the rest.
+open, and the places where pairs cross, and nothing else. A row string
+leaves its row's turning open, and `row(..., sd=...)` states it; a
+`crossing` item states the channel where a pair crosses, and may state
+which of its nets rises and its pins (`crossing("inp", rising="inn",
+pins="both")`); the twins, the other crossings, how far each port's pins
+reach, the columns' order and each channel's tracks are open. The rows
+engine completes the plan: it keeps what the items state and decides the
+rest.
 
 * **The turnings.** It tries the ways of turning the open rows, those
   that join nets in the fewest places first, each stated row turned as
@@ -323,8 +332,17 @@ decides the rest.
   turning every row, in the same order, less those that turn a stated
   row otherwise, so stating a row as the engine would turn it changes
   nothing. The 12 rows that it can turn count only the open ones.
-* **The rest.** The twins, the crossings, the columns' order and each
-  channel's tracks, decided for those turnings as for any rows, and every
+* **The crossings.** Each pair that a `crossing` item names crosses in
+  the channel where the item stands: after k rows, channel k. Of two
+  items in one channel, the higher one's pair crosses above the other's.
+  The other pairs cross in channel 0, above the top row, in the order of
+  their names, below any that an item puts there. Of each pair, the net
+  whose name comes first rises and has the left pin, unless the item says
+  otherwise. An item whose net crosses nothing, a second one for a
+  pair, or one whose `rising=` isn't in its pair, is an error after its
+  line, before any turning is tried.
+* **The rest.** The twins, the columns' order and each channel's tracks,
+  decided for those turnings and crossings as for any rows, and every
   port's pins over the cell's height, whatever edge the schematic
   declares.
 
@@ -354,9 +372,9 @@ longer fit (see [What a plan must state](#what-a-plan-must-state)).
 
 `layout.plan_rows(...)` takes the same items and returns the completed
 plan, which is also the `drawn.plan` of `layout.rows(...)`. A plan with a
-turning open (`Transistors(..., sd=None)`) is partial: `layout.rows`
-refuses to draw it, naming the row and the line that wrote it, and
-`to_proto` refuses to store it.
+turning open (`Transistors(..., sd=None)`), or with a crossing's place
+among its rows, is partial: `layout.rows` refuses to draw it, naming the
+row and the line that wrote it, and `to_proto` refuses to store it.
 
 ### What the library decides
 
@@ -375,9 +393,10 @@ From the plan, the schematic and the PDK's rules, the library decides:
 * **What is routed as what.** A net's mirror image follows from the
   mirrored rows. A net with terminals on both sides of the axis whose
   image is another net is routed on each side apart (`outn(L)` and
-  `outn(R)`), and crosses its image above the rows if the image is split
-  too; if not, a track of its own above the rows (`outn(X)`) joins its
-  two sides. A segment in more than one place (a channel, or a tap row's
+  `outn(R)`), and crosses its image in the channel that its crossing
+  names if the image is split too, each side's column reaching that
+  channel; if not, a track of its own above the rows (`outn(X)`) joins
+  its two sides. A segment in more than one place (a channel, or a tap row's
   rail) gets a column, and so do each side of a split net, each port and
   the twin of a net that gets one. A port's column is its pin, which
   reaches as the port's `Port` says: over the cell's height (`"full"`),
@@ -410,9 +429,13 @@ From the plan, the schematic and the PDK's rules, the library decides:
   above every earlier track whose straps from below would meet its straps
   from above; a track and its mirror image or twin share an index where
   they don't overlap.
-* **The rest.** The crossings, on four tracks of each pair's own above
-  the top channel's other tracks, the pairs one above the other in the
-  plan's order; the rows' heights, the wiring, the tap rows across the
+* **The crossings.** Each on four tracks of its pair's own, above the
+  other tracks of its channel, the pairs of a channel one above the other
+  in the plan's order. In a channel between two rows, the straps of the
+  row above, and those of the row below to the rail of a tap row above,
+  pass the crossing on `m1` to their tracks below it (see
+  [Where a pair crosses](#where-a-pair-crosses)).
+* **The rest.** The rows' heights, the wiring, the tap rows across the
   cell, the implants and wells, the pins, and each row's distance to its
   tap, which shows only once the rows are stacked.
 
@@ -431,7 +454,9 @@ until the taps are right; a channel's bands wait until it lists exactly
 its tracks, and its order against the straps until its bands are right.
 The stages:
 
-1. **The rows.** One channel above each row and one below the last. At
+1. **The rows.** No crossing's place among them, as a plan to draw is
+   complete (that problem alone, as the others would count it as a row).
+   One channel above each row and one below the last. At
    least one row of transistors; each names one or more, all core MOSFETs
    of the schematic, all NMOS or all PMOS, and a mirrored row as many on
    each side. Each device's fingers split evenly between its places, and
@@ -446,7 +471,9 @@ The stages:
 2. **The twins, crossings and ports.** Twins are two nets without an
    image, each in one pair: any two, not only those that the engine
    pairs. A crossing is two nets that cross the axis and are each other's
-   image, each net in one crossing, and every pair that crosses is in one.
+   image, each net in one crossing, in one of the plan's channels, and
+   every pair that crosses is in one; the crossings are listed from the
+   lowest up, those of lower channels (higher numbers) first.
    Each port of the rows is in one `Port`, whose reach keeps the edge where
    the schematic says that a parent joins the port: `"top"` only the top
    edge, `"bottom"` only the bottom, and `"full"` any; a port whose
@@ -517,10 +544,15 @@ way, so the edited plan is valid. The edits:
 * `with_twins("out x")` gives every pair of twins (the OTA's; the
   preamplifier has no nets without an image, so it has none);
 * `crossing("outn", rising="outp")` changes the crossing that `outn` is in
-  (and `style=`, `pins=`): with one pin per net, the pins follow the
-  rising net, so this puts them on the other columns;
+  (and `style=`, `pins=` and `channel=`): with one pin per net, the pins
+  follow the rising net, so this puts them on the other columns; a
+  crossing moved to another channel goes among that channel's crossings
+  where its place in the list puts it, so that they stay listed from the
+  lowest up;
 * `crossings_from_bottom("outn", "inn")` orders every crossing, each named
-  by one of its nets;
+  by one of its nets, from the lowest up: a crossing in a lower channel
+  (a higher number) can't be named before one in a higher channel, so
+  the order it chooses is that within each channel;
 * `port("outn", reach="top")` changes how far a port's pins reach;
 * `with_columns("outn(L) outn(R) inn(L) inn(R) ibias vdd vss tail")`
   gives the columns' order;
@@ -591,11 +623,13 @@ layout.rows(
 
 A mirrored row is `Transistors(("M5", "M6"), ("M6", "M5"), sd="down")`,
 its left half and its right; a pair of twins `Twins("out", "x")`; a
-crossing `Crossing("outn", "outp", style="four_tracks", pins="one")`; a
-port's pins `Port("outp", reach="top")`; a segment's label is its net's
-name, with its side if the net is split, `outn(L)`. Every choice is
-stated, as a keyword, so that a plan draws the same if the engine's
-defaults change.
+crossing `Crossing("outn", "outp", style="four_tracks", pins="one")`,
+with `channel=3` if it crosses in a channel other than 0; a port's pins
+`Port("outp", reach="top")`; a segment's label is its net's name, with
+its side if the net is split, `outn(L)`. Every choice is stated, as a
+keyword, so that a plan draws the same if the engine's defaults change;
+a crossing's channel defaults to 0, where every crossing was before plans
+had channels, which the library's contract fixes.
 
 A plan states relations, not positions, so it draws at other sizes too,
 with the columns and tracks where those sizes put them. A channel's order
@@ -697,6 +731,75 @@ overlap between them (`hierarchy_test`'s `stages`). It refuses pins that
 don't overlap, naming where each runs: an output's pin that reaches the
 top and an input's that reaches the bottom may not overlap if one cell
 is raised beside the other, where pins that reach the same edge would.
+
+### Where a pair crosses
+
+The rows engine crosses every pair of nets that cross the axis in the
+channel above the top row, which suits a crossing whose nets are in the
+upper rows, as the preamplifier's outputs are. A pair whose nets are in
+the lower rows, as a cross-coupled quad's inputs and drains are, then
+runs a column on each side from the quad up past every row above it.
+Where a pair crosses is technique, which the plan states
+(`Crossing(..., channel=k)`, from the top, 0 above the top row) and a
+block's items place: a `crossing` item between two rows says that the
+pair of nets that its net is in crosses in the channel where the item
+stands. The double tail's input pair as a quad, crossing below it:
+
+```python
+layout.rows(
+    tap("vdd"),
+    "M11 M9 | M10 M11",
+    "M7 M5 | M6 M8",
+    tap("vss"),
+    "M0    | M0",
+    "M1 M2 | M1 M2",
+    "M2 M1 | M2 M1",
+    crossing("inp"),  # the inputs cross here: channel 7
+    crossing("fn"),  # and the quad's drains, below the inputs
+    tap("vss"),
+    "M3 | M4",
+    tap("vdd"),
+)
+```
+
+A completed plan's crossing can be moved too, with
+`plan.crossing("inp", channel=7)`. The library draws each pair on its four
+tracks above its channel's other tracks, and each side's column reaches
+the crossing there rather than above the rows. In a channel between two
+rows, the straps of the row above, and those of the row below to the rail
+of a tap row above, pass the crossing on `m1`, under its `m2`. Away from
+the axis a strap passes one net on both middle tracks, as its image passes
+the other net at the same heights, so the two see mirror images; within
+the crossing's steps, about half a micron either side of the axis, a strap
+passes the rising net on one track and the falling net on another, which
+agree only to first order. In `rows_check_test`'s quads, whose upper row's
+gates or tail's straps pass a crossing so, the parasitics that those
+straps touch differ from their mirror images' by at most 0.22 of the
+symmetry test's tolerance on SKY130 and 0.38 on GF180MCU, and the cases
+pass the test on both PDKs. Moving a crossing moves its four tracks from
+one channel to another, so the cell is as tall as before; what it saves is
+the columns' length. A channel's crossings put the rows on either side
+further apart, which can take a row out of its tap's reach, as the taps'
+distance check reports, and spread a quad whose rows they are between: the
+double tail's, crossing between its rows, has them 8.23 µm apart on
+GF180MCU, past the 5 µm that the matching test's compactness allows a
+precise pair.
+
+`finish` checks from the drawn cell that each pair crosses where its
+plan says (`ic/ledare/layout/techniques.py`): each net of the pair has
+`m2` across the axis in its crossing's channel, between the rows above
+and below it, which the cell's bands of diffusion and taps give. So the
+check holds for a plan that a block edits or writes, as for the engine's.
+
+The StrongARM and the double tail offer their input pairs as quads in
+their parameters (`input_pair: CROSS_COUPLED_QUAD`), crossing above the
+rows, between the quad's rows or below them (`quad_crossings`), which
+their READMEs compare ("The quad, crossing next to it"). Next to it,
+the StrongARM's quad decides in 405 rather than 588 ps on SKY130, within
+its limit where above the rows it isn't, and the double tail's in 698
+rather than 730 ps on GF180MCU. Neither adopts the quad: a plain pair is
+faster still, in half the area, and what the quad buys, offset under a
+gradient, no model measures yet.
 
 ## Blocks of blocks
 
@@ -820,6 +923,8 @@ pin on a shape of its net, that a port's pins reach the edge where the
 schematic says that a parent joins it and the rows' pins are what their
 plan states (see
 [Pins and the edges a parent joins](#pins-and-the-edges-a-parent-joins)),
+the rows' pairs cross the axis in the channels that their plan states
+(see [Where a pair crosses](#where-a-pair-crosses)),
 every schematic device is drawn with all its fingers, every instance is
 placed, shapes and placements are on the PDK's grid, and that the shapes
 connect as their nets say: a short names both nets and where they touch, an
@@ -972,8 +1077,9 @@ layouts it changes:
 * `ic/ledare/layout/rows/golden.textproto`, checked by
   `//ic/ledare/layout/rows:golden_test`: on every PDK, the nine pictures of
   `rows/testing.py`, with their ports and without, the eight that can't be
-  laid out, and 400 random pictures from fixed seeds (see
-  `rows/golden_test.py`).
+  laid out, the quad with its inputs' crossing placed in each of its
+  channels and both its pairs between its rows, and 400 random pictures
+  from fixed seeds (see `rows/golden_test.py`).
 
 The tests' other pictures and layouts aren't pinned: the pictures that the
 rows engine's tests draw inline; the layouts of `rows_check_test.py`,

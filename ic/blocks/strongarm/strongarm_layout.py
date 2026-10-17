@@ -5,7 +5,10 @@ from __future__ import annotations
 from ic.blocks.strongarm.strongarm import strongarm
 from ic.blocks.strongarm.strongarm_pb2 import StrongArmParams
 from ic.ledare.layout.layout import (
+    CrossingPlace,
     Layout,
+    RowsPlan,
+    crossing,
     layout,
     pins_from_proto,
     reach_from_proto,
@@ -27,16 +30,14 @@ def strongarm_layout(p: StrongArmParams, layout: Layout) -> None:
     The parameters choose how far the outputs' and the inputs' pins reach,
     toward the edges where the schematic says that the SAR logic and the
     DAC join them, and whether each output has a pin on one side of the
-    axis or on both.
+    axis or on both. And they choose how the input pair is drawn: by
+    default a plain mirrored pair, or a cross-coupled quad, below a
+    substrate tap row that keeps the NMOS latch within the latch-up
+    distance of a tap, whose inputs and drains (the internal nodes, M1.d
+    and M10.d) cross the axis above the rows, as the rows engine crosses
+    every pair, between the quad's rows, or below them. See README.md.
     """
-    plan = layout.plan_rows(
-        tap("vdd"),
-        "M9 M7 M5 | M6 M8 M10",
-        "M3       | M4",
-        "M1       | M2",
-        "M0       | M0",
-        tap("vss"),
-    )
+    plan = _rows(p, layout)
     if p.HasField("outputs_reach"):
         reach = reach_from_proto(p.outputs_reach)
         plan = plan.port("outp", reach=reach).port("outn", reach=reach)
@@ -46,3 +47,37 @@ def strongarm_layout(p: StrongArmParams, layout: Layout) -> None:
     if p.HasField("outputs_pins"):
         plan = plan.crossing("outn", pins=pins_from_proto(p.outputs_pins))
     layout.rows(plan)
+
+
+def _rows(p: StrongArmParams, layout: Layout) -> RowsPlan:
+    """The rows' plan, with the input pair as the parameters choose."""
+    if p.input_pair != StrongArmParams.CROSS_COUPLED_QUAD:
+        return layout.plan_rows(
+            tap("vdd"),
+            "M9 M7 M5 | M6 M8 M10",
+            "M3       | M4",
+            "M1       | M2",
+            "M0       | M0",
+            tap("vss"),
+        )
+    # The inputs' and the drains' crossings, between the quad's rows or
+    # below them; above the rows, by the rows engine, if neither.
+    places = (crossing("inp"), crossing("M1.d"))
+    between: tuple[CrossingPlace, ...] = ()
+    below: tuple[CrossingPlace, ...] = ()
+    if p.quad_crossings == StrongArmParams.BETWEEN_QUAD_ROWS:
+        between = places
+    elif p.quad_crossings == StrongArmParams.BELOW_QUAD:
+        below = places
+    return layout.plan_rows(
+        tap("vdd"),
+        "M9 M7 M5 | M6 M8 M10",
+        "M3       | M4",
+        tap("vss"),
+        "M1 M2    | M1 M2",
+        *between,
+        "M2 M1    | M2 M1",
+        *below,
+        "M0       | M0",
+        tap("vss"),
+    )

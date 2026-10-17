@@ -1,5 +1,6 @@
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+load("@rules_python//python:py_test.bzl", "py_test")
 load("//ic/ledare:ledare.bzl", "ledare_block")
 
 package(default_visibility = ["//visibility:public"])
@@ -23,7 +24,7 @@ _DUMMIES = "the rows draw no dummies yet (matching_proposal.md, step 6)"
 _COLUMNS = "the rows can't keep columns off gates yet (matching_proposal.md, step 7)"
 
 # The input pair, drawn side by side.
-_SIDE_BY_SIDE = "a plain mirrored pair: the quad wanted decided in 880 ps on sky130A, too slow at 5 of the 20 conditions, and on gf180mcuD the pair's six fingers each can't be split between a quad's four places (README.md, Layout)"
+_SIDE_BY_SIDE = "a plain mirrored pair: the quad that the parameters offer, crossing next to it, decides 4.9 % later on sky130A in twice the area, for an offset under gradients that no model has yet, and on gf180mcuD the pair's six fingers each can't be split between a quad's four places (README.md, The quad, crossing next to it)"
 
 _PAIR = {
     "common centroid": _SIDE_BY_SIDE,
@@ -83,4 +84,26 @@ ledare_block(
     },
     spec = "strongarm_spec:StrongArmSpec",
     deps = [":strongarm_py_pb2"],
+)
+
+# The input pair drawn as the parameters choose: a cross-coupled quad whose
+# pairs cross above the rows, between the quad's rows or below them.
+py_test(
+    name = "strongarm_layout_test",
+    size = "small",
+    srcs = ["strongarm_layout_test.py"],
+    data = [
+        "params/gf180mcuD.textproto",
+        "params/sky130A.textproto",
+    ],
+    deps = [
+        ":strongarm",
+        ":strongarm_py_pb2",
+        "//ic/ledare:parameters",
+        "//ic/ledare/layout",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:gf180mcuD",
+        "//ic/ledare/pdk:sky130A",
+        "@rules_python//python/runfiles",
+    ],
 )

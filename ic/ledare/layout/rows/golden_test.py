@@ -1,10 +1,18 @@
 """Golden hashes of what the rows engine draws (see ic/ledare/layout/golden.py),
 on every PDK of the tests: the pictures of `testing` with their transistors,
 with their ports and without; the pictures that can't be laid out, by their
-errors; and random pictures from fixed seeds, those that can't be laid out
-by their errors too. golden.textproto has an entry per picture and PDK,
-e.g. "sky130A quad", "sky130A quad without ports", "sky130A unknown_device",
-"sky130A random 17" and "sky130A tall 4".
+errors; the quad of `testing` with its pairs crossing elsewhere than above
+the rows, as `crossing` items place them; and random pictures from fixed
+seeds, those that can't be laid out by their errors too. golden.textproto
+has an entry per picture and PDK, e.g. "sky130A quad", "sky130A quad
+without ports", "sky130A unknown_device", "sky130A quad, i1 crossing in
+channel 3", "sky130A random 17" and "sky130A tall 4".
+
+The quad's places are the inputs' in each of its seven channels, from
+above the rows (above the outputs, which the generator puts there) to
+below the bottom row, and both pairs between the quad's rows, in either
+order: a picture can't place a crossing, and every other pinned layout
+crosses its pairs above the rows.
 
 The random pictures are `testing.random_pictures`, which fingers_test
 checks too, of `testing.random_picture`: the first 100 of a PDK are those
@@ -26,19 +34,24 @@ from collections.abc import Iterator, Mapping, Sequence
 
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout import golden, rows
-from ic.ledare.layout.rows import RowsError, testing
+from ic.ledare.layout.rows import PartialRow, RowsError, testing
+from ic.ledare.layout.rows.plan import crossing
 from ic.ledare.layout.tech import Tech
 
 
 def _entry(
     name: str,
     tech: Tech,
-    picture: str,
+    picture: str | Sequence[PartialRow],
     devices: Mapping[str, circuit_pb2.Mosfet],
     ports: Sequence[str],
 ) -> golden.Entry:
+    """The entry of `picture`, or of a partial plan's rows, drawn."""
     try:
-        plan = rows.generate(tech, picture, devices, ports)
+        if isinstance(picture, str):
+            plan = rows.generate(tech, picture, devices, ports)
+        else:
+            plan = rows.complete(tech, picture, devices, ports)
         drawn = rows.draw(tech, plan, devices, ports)
     except RowsError as error:
         return golden.failed(name, error)
@@ -46,6 +59,21 @@ def _entry(
         drawn.shapes, drawn.pins, drawn.fingers, drawn.bbox, drawn.description
     )
     return golden.drawn(name, drawing)
+
+
+def _placed(picture: str) -> Iterator[tuple[str, list[PartialRow]]]:
+    """The quad's rows with its places, by the entry's name: its inputs'
+    crossing in each channel, and both pairs between the quad's rows, in
+    either order (the higher place's pair crosses above)."""
+    quad = list(testing.rows_of(picture))
+    for k in range(len(quad) + 1):
+        yield f"i1 crossing in channel {k}", [*quad[:k], crossing("i1"), *quad[k:]]
+    for upper, lower in (("i1", "o1"), ("o1", "i1")):
+        places = [crossing(upper), crossing(lower)]
+        yield (
+            f"{lower} crossing below {upper} in channel 3",
+            [*quad[:3], *places, *quad[3:]],
+        )
 
 
 def entries() -> Iterator[golden.Entry]:
@@ -56,6 +84,9 @@ def entries() -> Iterator[golden.Entry]:
             yield _entry(f"{pdk} {name} without ports", tech, picture, devices, [])
         for name, (picture, devices, ports) in testing.faulty(tech.pdk).items():
             yield _entry(f"{pdk} {name}", tech, picture, devices, ports)
+        picture, devices, ports = testing.pictures(tech.pdk)["quad"]
+        for name, placed in _placed(picture):
+            yield _entry(f"{pdk} quad, {name}", tech, placed, devices, ports)
         for name, picture, devices, ports in testing.random_pictures(tech):
             yield _entry(f"{pdk} {name}", tech, picture, devices, ports)
 

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from ic.blocks.double_tail.double_tail import double_tail
 from ic.blocks.double_tail.double_tail_pb2 import DoubleTailParams
-from ic.ledare.layout.layout import Layout, layout, tap
+from ic.ledare.layout.layout import CrossingPlace, Layout, crossing, layout, tap
 
 
 @layout(schematic=double_tail)
@@ -13,28 +13,56 @@ def double_tail_layout(p: DoubleTailParams, layout: Layout) -> None:
     vertical axis, with the ground's tap row between them: the latch stage
     at the top, its tail M11 at the ends of the PMOS latch's row so that
     they share tail2's diffusion, then the latch's NMOS and the switches;
-    below the tap, the input stage upside down, its tail M0 in the middle
-    of the input pair's row, and the precharge switches at the bottom,
-    next to a tap row of their own. Only the latch's outputs cross the
-    axis, in the channel above the top row, next to the latch.
+    below the tap, the input stage upside down, and the precharge switches
+    at the bottom, next to a tap row of their own. The latch's outputs
+    cross the axis in the channel above the top row, next to the latch.
 
-    The input pair is a plain mirrored pair, not the common-centroid quad
-    that it would be drawn as by hand: the rows would cross the quad's nets
-    above the latch, which costs more area, time and kickback than the quad
-    saves here. It is at the ends of its row, and M0 in the middle. On
-    gf180mcuD that puts the inputs' columns outside fn's and fp's, away
-    from the outputs' near the axis, which with the pair in the middle ran
-    beside them and coupled the outputs' swing into the inputs. On sky130A,
-    whose pair's row is shorter, the inputs' columns are still next to the
-    outputs', but to the other output's on each side, which halves the
-    difference between the two couplings. See README.md.
+    The parameters choose how the input pair is drawn. By default it is a
+    plain mirrored pair, at the ends of its row, with its tail M0 in the
+    middle: on gf180mcuD that puts the inputs' columns outside fn's and
+    fp's, away from the outputs' near the axis, which with the pair in the
+    middle ran beside them and coupled the outputs' swing into the inputs.
+    On sky130A, whose pair's row is shorter, the inputs' columns are still
+    next to the outputs', but to the other output's on each side, which
+    halves the difference between the two couplings. Or it is a
+    cross-coupled quad below its tail, whose inputs and drains cross the
+    axis above the rows, as the rows engine crosses every pair, between
+    the quad's rows, or below them; with a substrate tap row below it,
+    which only the crossings between its rows need on sky130A, to keep its
+    lower row within the latch-up distance, and which every variant draws
+    so that they compare alike. See README.md.
     """
+    if p.input_pair != DoubleTailParams.CROSS_COUPLED_QUAD:
+        layout.rows(
+            tap("vdd"),
+            "M11 M9 | M10 M11",
+            "M7 M5 | M6 M8",
+            tap("vss"),
+            "M1 M0 | M0 M2",
+            "M3 | M4",
+            tap("vdd"),
+        )
+        return
+    # The inputs' and the drains' crossings, between the quad's rows or
+    # below them; above the rows, by the rows engine, if neither.
+    places = (crossing("inp"), crossing("fn"))
+    between: tuple[CrossingPlace, ...] = ()
+    below: tuple[CrossingPlace, ...] = ()
+    if p.quad_crossings == DoubleTailParams.BETWEEN_QUAD_ROWS:
+        between = places
+    elif p.quad_crossings == DoubleTailParams.BELOW_QUAD:
+        below = places
     layout.rows(
         tap("vdd"),
         "M11 M9 | M10 M11",
         "M7 M5 | M6 M8",
         tap("vss"),
-        "M1 M0 | M0 M2",
+        "M0    | M0",
+        "M1 M2 | M1 M2",
+        *between,
+        "M2 M1 | M2 M1",
+        *below,
+        tap("vss"),
         "M3 | M4",
         tap("vdd"),
     )

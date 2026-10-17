@@ -10,9 +10,12 @@ Validation runs in stages, as each stage's checks assume the rules of
 those before it, and reports the problems of the first stage that has
 any, all of them but those of checks that wait within the stage (below):
 
-1. The rows: one channel more than there are rows, at least one row of
+1. The rows: a plan to draw is complete, so its rows are rows, none a
+   crossing's place, which only a partial plan has (checked before
+   anything else, as it would make every other rule wrong); one channel
+   more than there are rows, at least one row of
    transistors, each naming at least one and a mirrored row as many on
-   each side, turned up or down (a plan to draw is complete: no turning
+   each side, turned up or down (no turning
    is open); every name a core MOSFET of the schematic, a row's all NMOS
    or all PMOS; each device's fingers split evenly between its places,
    mirrored devices of one size and as many fingers per place, each
@@ -26,7 +29,9 @@ any, all of them but those of checks that wait within the stage (below):
 2. The twins, the crossings and the ports: twins are two nets without an
    image, each in one pair; a crossing is two nets that cross the axis and
    are each other's image, each net in one crossing, with a style and pins
-   of the plan's choices; every such pair is in a crossing; and each port
+   of the plan's choices, in one of the plan's channels; the crossings
+   are listed from the lowest up, a crossing in a lower channel before
+   any in a higher one; every such pair is in a crossing; and each port
    of the rows is in one `Port`, whose reach is one of the plan's choices,
    its mirror image's or its twin's if that is a port too, and keeps the
    edge where the schematic says that a parent joins the port (`edges`):
@@ -92,7 +97,9 @@ from ic.ledare.layout.rows.channels import (
 from ic.ledare.layout.rows.dimensions import Dimensions, dimensions
 from ic.ledare.layout.rows.plan import (
     Crossing,
+    CrossingPlace,
     Edge,
+    PartialRow,
     Pins,
     PlanError,
     Port,
@@ -116,6 +123,7 @@ from ic.ledare.layout.rows.routing import (
     Place,
     Placed,
     Segments,
+    crossed,
     place_segments,
     segments,
     twin_map,
@@ -196,6 +204,7 @@ def _validated(
     problems += _pins(plan, ports, edges, image)
     if problems:
         return problems, None
+    segmented = crossed(segmented, plan.crossings)
     twins = twin_map(plan.twins)
     mates = mirroring.mates(segmented.every(), {**image, **twins})
     problems = _columns(plan, segmented, ports, mates, twins, nets)
@@ -216,11 +225,26 @@ def _rows(
     devices: Mapping[str, circuit_pb2.Mosfet],
     ports: Sequence[str],
 ) -> list[Problem]:
-    """The problems of the plan's rows: their number against the
-    channels', each row's devices and turning, the devices' fingers and
-    mirror images, and, once the rows' devices are known, the taps, the
-    bulks and the ports."""
+    """The problems of the plan's rows: crossings' places among them,
+    alone, as every other rule would count them as rows; else their number
+    against the channels', each row's devices and turning, the devices'
+    fingers and mirror images, and, once the rows' devices are known, the
+    taps, the bulks and the ports."""
     rows = plan.rows
+    # A partial plan's rows, which code that isn't type-checked may give.
+    partial: Sequence[PartialRow] = rows
+    places = [
+        Problem(
+            f"rows[{k}]",
+            "a crossing's place is a partial plan's, not a row",
+            "layout.plan_rows completes a partial plan, which makes it a "
+            "Crossing with its channel, and layout.rows(plan) draws a complete one",
+        )
+        for k, row in enumerate(partial)
+        if isinstance(row, CrossingPlace)
+    ]
+    if places:
+        return places
     problems: list[Problem] = []
     if len(plan.channels) != len(rows) + 1:
         problems.append(
@@ -790,7 +814,9 @@ def _crossings(
 ) -> list[Problem]:
     """The problems of the plan's crossings: nets that don't cross the axis
     or aren't each other's image, a net in two crossings, choices that
-    aren't the plan's, and pairs that cross but that no crossing names."""
+    aren't the plan's, a channel that the plan doesn't have, crossings
+    that aren't listed from the lowest up, and pairs that cross but that no
+    crossing names."""
     twisted = segmented.twisted
     pairs = sorted((net, image[net]) for net in twisted if net < image[net])
     crossing = (
@@ -799,7 +825,36 @@ def _crossings(
         else "no net crosses the axis here, so leave the crossing out"
     )
     problems: list[Problem] = []
-    crossed: dict[str, int] = {}
+    crossing_of: dict[str, int] = {}
+    last = len(plan.rows)
+    # The crossing listed last before each, in a channel of the plan's, and
+    # its index.
+    before: tuple[int, Crossing] | None = None
+    for k, c in enumerate(plan.crossings):
+        path = f"crossings[{k}]"
+        if not isinstance(c.channel, int) or not 0 <= c.channel <= last:
+            problems.append(
+                Problem(
+                    path,
+                    f"channel is {_literal(c.channel)}",
+                    f"the plan has channels 0, above the top row, to {last}, below "
+                    "the bottom row",
+                )
+            )
+            continue
+        if before is not None and c.channel > before[1].channel:
+            j, under = before
+            problems.append(
+                Problem(
+                    path,
+                    f"it crosses in channels[{c.channel}], lower than crossings"
+                    f"[{j}], {under.rising}/{under.falling}, in channels"
+                    f"[{under.channel}], which is listed before it",
+                    "list the crossings from the lowest up: those of lower "
+                    "channels, which have higher numbers, first",
+                )
+            )
+        before = (k, c)
     for k, c in enumerate(plan.crossings):
         path = f"crossings[{k}]"
         names = list(dict.fromkeys((c.rising, c.falling)))
@@ -817,16 +872,16 @@ def _crossings(
                 )
             )
         for net in names:
-            if net in crossed:
+            if net in crossing_of:
                 problems.append(
                     Problem(
                         path,
-                        f"{net} is in crossings[{crossed[net]}] too",
+                        f"{net} is in crossings[{crossing_of[net]}] too",
                         "a net crosses its image once",
                     )
                 )
             else:
-                crossed[net] = k
+                crossing_of[net] = k
         if c.style not in get_args(Style):
             choices = _or([_literal(s) for s in get_args(Style)])
             problems.append(
@@ -846,7 +901,7 @@ def _crossings(
                 )
             )
     for a, b in pairs:
-        if a in crossed or b in crossed:
+        if a in crossing_of or b in crossing_of:
             continue
         add = Crossing(a, b, style="four_tracks", pins="one", source=None)
         problems.append(

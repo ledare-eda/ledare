@@ -12,6 +12,7 @@ py_library(
     deps = [
         ":cells",
         ":pinning",
+        ":techniques",
         "//ic/ledare/circuit",
         "//ic/ledare/circuit:circuit_py_pb2",
         "//ic/ledare/layout/rows",
@@ -27,6 +28,17 @@ py_library(
 py_library(
     name = "pinning",
     srcs = ["pinning.py"],
+    deps = [
+        ":cells",
+        "//ic/ledare/layout/rows",
+    ],
+)
+
+# Checks of the techniques that a cell's rows state in their plan, from
+# what was drawn: where each pair of nets that cross the axis crosses.
+py_library(
+    name = "techniques",
+    srcs = ["techniques.py"],
     deps = [
         ":cells",
         "//ic/ledare/layout/rows",
@@ -624,6 +636,21 @@ py_test(
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:gf180mcuD_descriptor",
         "//ic/ledare/pdk:sky130A_descriptor",
+        "//ic/ledare/schematic",
+    ],
+)
+
+py_test(
+    name = "techniques_test",
+    size = "small",
+    srcs = ["techniques_test.py"],
+    deps = [
+        ":cells",
+        ":layout",
+        ":techniques",
+        "//ic/ledare/layout/rows",
+        "//ic/ledare/layout/rows:testing",
+        "//ic/ledare/pdk",
         "//ic/ledare/schematic",
     ],
 )

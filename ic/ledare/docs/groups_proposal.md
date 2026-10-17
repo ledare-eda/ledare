@@ -7,7 +7,15 @@ rows in Python, as items that state a partial plan, which the generator
 completes"). Its statements and `describe` still print as the plan's
 constructors, which a change of its own is to finish, and
 [Step 1 as built](#step-1-as-built) says where else it differs from the
-design below. The rest is a proposal. It designs the first of
+design below. Step 2 is implemented too: a plan states the channel where
+each pair crosses the axis (`Crossing.channel`), a block places it with a
+`crossing(...)` item among its rows, `finish` checks it from the drawn
+cell, and the StrongARM and the double tail offer their input pairs as
+cross-coupled quads crossing next to them, which a sweep compared with
+their plain pairs and neither adopts yet (!56; decisions.md, "A
+pair crosses the axis in the channel that its plan names");
+[Step 2 as built](#step-2-as-built) says where it differs from the design
+and what the sweep found. The rest is a proposal. It designs the first of
 the needs that concepts.md lists under
 [Where layout is going](concepts.md#where-layout-is-going-techniques-stated-not-drawn)
 (!45), a unit above the row, before guard rings and dummies are added one
@@ -18,8 +26,9 @@ attaches to them are Python's nesting and keywords rather than more
 syntax. It meets the need in part: groups one above the other. Groups
 placed beside other groups, which the need also names, are outlined and
 left until these have been measured ([Later](#later)). Of its steps,
-three more come now (2 to 4), each with evidence and a measure that
-exist, though what own extent's measure finds in the merged blocks is
+three more come now (2 to 4, of which 2 is built), each with evidence
+and a measure that exist, though what own extent's measure finds in the
+merged blocks is
 small; the others are gated, each on the block or the measure that would
 supply what it lacks, and nothing of them is built before then. The
 measure that step 10's keep-outs were gated on, matching_proposal's
@@ -179,7 +188,7 @@ block or the measure that would show what it buys:
 | | Steps | Evidence | Measure, or what it waits for |
 |---|---|---|---|
 | Done (!50) | 1. Rows in Python, completed by the generator | a picture syntax that every technique would grow, starting with the crossings and groups that come now | the golden hashes: each block's rows in Python draw what its picture drew, and every drawn hash held |
-| Now | 2. Where a pair crosses the axis (`Crossing.channel`) | three blocks: the double tail (!36/1), the folded cascode (!40/1) and the mirror bank (!34/4) | speed and parasitics, by extraction and the spec after layout: the double tail's quad decides in 751 ps, its plain pair in 646 ps; the folding nodes' columns up to the crossing are about 5.8 of their 10.7 fF |
+| Done (!56) | 2. Where a pair crosses the axis (`Crossing.channel`, a `crossing` item) | three blocks: the double tail (!36/1), the folded cascode (!40/1) and the mirror bank (!34/4) | speed and parasitics, by extraction and the spec after layout: the StrongARM's quad, crossing next to its rows rather than above them, decides in 405 rather than 588 ps on SKY130, within its limit (its plain pair: 386 ps); the double tail's in 698 rather than 730 ps on GF180MCU, and kicks back 308 rather than 347 µV (its plain pair: 628 ps and 181 µV). Offered, not adopted ([Step 2 as built](#step-2-as-built)) |
 | Now | 3, 4. Groups that share; own extent | in 11 of the 13 layouts with wells, a well as wide as its rows would be 32 to 86 % narrower, though all are on `vdd`; the folded cascode's input pair's well, on `tail` (!40/3) | each well's area, from the drawn cell, and on a signal net its capacitance, by extraction and the spec after layout. What it finds is small: no cell narrows before step 5, no spec limits area, and all of `tail`'s wiring is worth 0.28° of phase margin. So own extent comes for blocks to choose by hand |
 | Gated | 5. Rows beside rows | one finding (!40/7) | a two-stage Miller OTA, the block planned next |
 | Gated | 6 to 8. A common centroid in two dimensions, with dummies and claims | one block, the mirror bank (!34/2, !34/4, !34/7, !34/11) | a current-steering DAC array block, and the assumed-gradient measure that gradient_proposal.md proposes (!47), which isn't built |
@@ -1854,13 +1863,14 @@ In the order the steps bring them, now and then gated. For each: the
 statement, the rule, the check from the drawn cell, and what rewards it,
 as !45 asks, and what it waits for if it is gated.
 
-**A crossing in a channel of its own: step 2, now.**
+**A crossing in a channel of its own: step 2, built (!56).**
 
 - *Statement:* a `crossing("inp")` item where the pair is to cross, or
   `Crossing(..., channel=k)`.
 - *Rule:* the library's rule 8.
 - *Check from the cell:* the pair's `m2` crossing at x = 0 lies in the
-  stated channel, between its rows.
+  stated channel, between its rows (`techniques.misplaced`, which
+  `finish` runs).
 - *Reward and measure:* the spec after layout, through the wiring it
   saves, and extraction for the wiring itself: the double tail's decision
   time and kickback, the folded cascode's folding nodes and phase margin,
@@ -2220,7 +2230,7 @@ and when it comes:
 
 | Technique | When | Statement | Rule | Check from the cell | Reward |
 |---|---|---|---|---|---|
-| Crossing's channel | now (2) | yes | yes | yes | spec after layout |
+| Crossing's channel | built (2) | yes | yes | yes | spec after layout |
 | Own well | now (3, 4) | yes | yes | yes, its width from the shapes, and the fingers in it, which `fingers.py` recognises | area, which no spec limits yet; spec after layout, on a signal net (0.28° at most in the one merged block) |
 | A device on one side | gated (5) | yes | yes | yes, and the symmetry test | spec after layout; area once a spec limits it |
 | Pattern by name | gated (6, 7) | yes | the rows' | yes | matching level; the assumed-gradient measure |
@@ -2322,7 +2332,7 @@ matching_proposal's matching test, is built (!53).
 |---|---|---|---|
 | 1 (merged, !50) | Rows in Python, completed by the generator: `tap`, `row` and bare strings, an open `Transistors.sd` in a partial plan (`PartialRow`), `generating.complete`, `Layout.rows(*items)` and `Layout.plan_rows(*items)`, bare strings' lines in messages, statements, `describe` and the engine's messages' tap rows in the items' form; the ten layout generators' pictures moved to items, `unfinished.py`'s among them; the tests' pictures through `testing.rows_of`; the docs that show pictures; its decision amending decisions.md's "Transistors are drawn in rows, from a picture". `generating_test`: `complete` of a picture's rows, every turning open, is `generate` of the picture; the property test that stating the generator's own turnings changes nothing; a turning stated otherwise kept, and the columns and tracks decided for it. `plan_test`: every listing evaluates back to its plan, open turnings, invalid groups and `Beside`s included. Messages naming a bare string's line: in a call over several lines; in a tuple in `rows=`; after a starred argument; from a block's helper, spread with `*` and given as `rows=`; held in a variable; between two starred arguments (the call's line and the item); in code given to `exec`; and a missing comma's hint. A statement made inside a `Layout` method names the block's line | the picture syntax that every technique would grow, starting with the crossing items and groups of steps 2 to 4; no block turns a row today, but an open turning is what lets a bare string mean what a picture's line means, and a stated one is the same field's other value. Measured by the golden hashes | no (golden gate: the drawn entries unchanged; the preamplifier's error entry, for its line and its tap row, and nine of the rows golden test's, for their tap rows; inline pictures compared) |
 | 1, rest | Statements' `__repr__` and `describe` in the items' form, as [Listing a plan](#listing-a-plan) has them (`tap("vdd")`, `row("M3 \| M4", sd="up")`, an open turning as `row("M3 \| M4")`), so that every listing evaluates back to its plan; plan_test's listings and about 40 of validating_test's expected messages change with them | as 1: messages that show a statement as the block writes it | no (no golden entry is built from a `repr`, and the rows' description doesn't change) |
-| 2 | Where a pair crosses: `Crossing.channel`, the `crossing` item (`CrossingPlace`, in `PartialRow`, which step 1 as built leaves to this step, made a `Crossing` by `complete`; validation and `to_proto` refusing one left in a plan), the edit's `channel=`, the crossings' order across channels, the rule for straps past a crossing; cases: a quad crossing between its rows, through DRC, LVS and the symmetry test on both PDKs. Then the double tail, the folded cascode and the mirror bank compare channels, each by a parameter and a sweep | three blocks (!36/1, !40/1, !34/4); measured by speed (the double tail's decision time and kickback) and parasitics (the folding nodes', the unit outputs'), by extraction and the spec after layout | no; then those blocks, if adopted |
+| 2 (!56; see [Step 2 as built](#step-2-as-built)) | Where a pair crosses: `Crossing.channel`, the `crossing` item (`CrossingPlace`, in `PartialRow`, which step 1 as built leaves to this step, made a `Crossing` by `complete`; validation and `to_proto` refusing one left in a plan), the edit's `channel=`, the crossings' order across channels, the rule for straps past a crossing; cases: a quad crossing between its rows, through DRC, LVS and the symmetry test on both PDKs. Then the double tail, the folded cascode and the mirror bank compare channels, each by a parameter and a sweep | three blocks (!36/1, !40/1, !34/4); measured by speed (the double tail's decision time and kickback) and parasitics (the folding nodes', the unit outputs'), by extraction and the spec after layout | no; then those blocks, if adopted |
 | 3 | Groups that share: `group(...)` with a shared extent; `Group` in the proto and Python, conversion, `describe`, nested paths, the edits and `row_of`, `cell_rows`, validation of names and nesting, `DrawnRows.groups`; every stage on `cell_rows()`; the shared-group oracle | the first half of own extent; measured by drawing the same | no (golden gate, inline pictures compared) |
 | 4 | Own extent: spans, regions and insides; taps, implants and wells per extent; rails' bounds for columns, and straps to a rail only within its x; taps' reach by coverage, on the built rows; the own-well rule; the plans that a `Layout` drew; `techniques.py` with the own well's check from the cell's shapes. `rows_check_test` cases through DRC and LVS on both PDKs: an NMOS island, a PMOS island in its own well, an island between shared rows, an island in an island, a row wider than an island beside the island's tap row with terminals on the tap's net. Its decision records why the shielding of decisions.md's "Taps are rows of the picture" holds only for rows outside own groups. Then the folded cascode's input pair in its own well, by a parameter and a sweep | in 11 of 13 layouts, wells as wide as their rows would be 32 to 86 % narrower, all on `vdd`; the folded cascode's `tail` (!40/3). Measured by area (each well's, from the cell) and, on `tail`, its capacitance and the phase margin. What it finds is small (no spec limits area, and `tail`'s wiring is worth 0.28°), so own extent comes for blocks to choose by hand, and its decision says so | no; then the folded cascode, if adopted |
 
@@ -2410,6 +2420,90 @@ table in these ways:
   `str | Taps | Transistors`, and `complete` takes `Sequence[Row]`.
 - `row(..., sd=...)` refuses at once a turning that is none of "up",
   "down" and None, which the generator would otherwise take for down.
+
+### Step 2 as built
+
+!56 is step 2, with its decision in decisions.md ("A pair crosses
+the axis in the channel that its plan names"). `Crossing.channel` is
+plan.proto's `uint32 channel = 5`; a `crossing(...)` item makes a
+`CrossingPlace`, a `PartialRow`, which `generating.complete` makes the
+plan's `Crossing` in the channel where it stands; `plan.crossing(net,
+channel=)` moves a crossing; validation checks each crossing's channel
+and the crossings' order across channels; the library draws each pair's
+four tracks above its channel's other tracks, and joins each side's
+column to them there; and `finish` checks from the drawn cell that each
+pair crosses where its plan says. Every golden hash held, the blocks'
+and the rows engine's, and `plans_test` draws its random plans with
+their crossings in random channels. It differs from the table in these
+ways:
+
+- **No rule for straps past a crossing.** The design had validation
+  refuse a strap from the row above, or from below to a tap row's rail,
+  within a crossing's middle tracks and steps, which aren't mirror
+  images. Away from the axis a strap passes one net on both middle
+  tracks and its image passes the other at the same heights, which are
+  mirror images; only within the steps, about 0.5 µm either side of the
+  axis, does a strap pass the rising net on the second track and the
+  falling one on the third, which agree to first order. Measured in
+  `rows_check_test`'s cases, the quad's inputs crossing between its
+  rows, where the upper row's gates pass the crossing, and below its
+  tail, whose straps to the ground's rail pass it at the axis, the
+  parasitics that the passing straps touch differ from their mirror
+  images' by at most 0.22 of the symmetry test's tolerance on SKY130
+  and 0.38 on GF180MCU, the inputs' coupling to the tail's net where
+  they cross below the tail. The largest, 0.37 on SKY130 and 0.61 on
+  GF180MCU, are of the loads' gate column on the axis beside the
+  outputs' crossing above the rows, as in the StrongARM's finding 10.
+  The rule would have refused the crossing between a quad's rows
+  wherever a terminal of the row above is near the axis, as the
+  innermost gates of a quad's row are, so the symmetry test decides, as
+  it does for a column on the axis.
+- **The check from the cell** finds each net of a pair as `m2` across the
+  axis in the channel that its crossing names, between the bands of
+  diffusion and taps that are the rows above and below it
+  (`techniques.misplaced`). It doesn't require that nothing else of the
+  pair cross the axis: a split net's side whose terminal is on the axis,
+  in a row that isn't mirrored, has a track across it, which
+  `plans_test`'s random pictures draw. `ic/ledare/layout/techniques.py`
+  begins here, rather than with step 4's own well.
+- **Places.** A place in channel 0 crosses above the crossings that the
+  generator puts there, as its item is written above the top row, and so
+  that the pairs that no item places keep the tracks next to the row that
+  they have without it; the generator refuses at once, after the place's
+  line, a place whose net crosses nothing, a second place for one pair,
+  and a `rising=` that isn't in the pair. `CrossingPlace` prints as its
+  item, `crossing("inp")`, ahead of "1, rest". `RowsPlan.rows` stays a
+  tuple of rows, with no groups yet to hold a place; a place among a
+  plan's rows, which only code that ty doesn't check can put there, is the
+  rows stage's one problem.
+- **The edits.** `crossing(net, channel=)` keeps the crossings listed
+  from the lowest up by sorting them by channel, each keeping its place
+  among those of its channel; `crossings_from_bottom`, which names every
+  crossing's place, refuses at once an order that names a crossing
+  before one of a lower channel.
+- **Blocks.** The double tail and the StrongARM offer their input pairs as
+  cross-coupled quads (`input_pair`), crossing above the rows, between the
+  quad's rows or below them (`quad_crossings`); the folded cascode and the
+  mirror bank don't offer a channel yet. A sweep after layout compared
+  them with each block's plain pair (each block's README, "The quad,
+  crossing next to it"). Next to the quad, the crossings make the
+  StrongARM's quad pass on SKY130, 405 rather than 588 ps (too slow at one
+  of 20 conditions above the rows), against 386 ps for its plain pair in
+  half the area; and they take 4.4 % off the double tail's decision time
+  on GF180MCU (698 rather than 730 ps). The double tail's kickback, 308
+  rather than 347 µV, follows which columns the inputs' end up beside more
+  than where they cross: scratch layouts crossing elsewhere next to the
+  quad kicked back 298 to 359 µV. Its plain pair still decides in 628 ps,
+  kicks back 181 µV rather than 308 µV, and is half the area, and on
+  SKY130 its quad fails the spec at the slow corners at 0.9 of the supply
+  wherever it crosses. Between the quad's rows the crossings spread them
+  8.23 µm apart, past the matching test's compactness; below the quad they
+  keep it compact, as fast. No block adopts the quad: what it buys, offset
+  under process gradients, is what the assumed-gradient measure is to show
+  (gradient_proposal.md), and the choice waits for both sides measured.
+- **Random plans** with crossings off channel 0 may put a row out of its
+  tap's reach, which shows only once the rows are stacked; `plans_test`
+  takes that error for such plans, as for a row drawn twice.
 
 ## Later
 

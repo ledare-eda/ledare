@@ -35,6 +35,7 @@ from ic.ledare.layout.rows.drawing import DrawnRows
 from ic.ledare.layout.rows.plan import (
     Channel,
     Crossing,
+    CrossingPlace,
     Edge,
     Pins,
     Port,
@@ -578,6 +579,24 @@ class RowsTest(_ValidationTest):
             "plan; give it a multiple of 2 fingers, or 1 place",
         )
 
+    def test_a_plan_to_draw_has_no_crossings_places(self) -> None:
+        """A place among the rows, which only a partial plan has: the only
+        problem, as it would make every other rule count it as a row."""
+        plan = _generated("quad")
+        place = CrossingPlace(
+            "i1", rising=None, style=None, pins=None, source="quad_layout.py:30"
+        )
+        rows = (*plan.rows[:3], cast(Row, place), *plan.rows[3:])
+        self.assertInvalid(
+            dataclasses.replace(plan, rows=rows),
+            _devices("quad"),
+            _ports("quad"),
+            'quad_layout.py:30: crossing("i1"): a crossing\'s place is a partial '
+            "plan's, not a row; layout.plan_rows completes a partial plan, which "
+            "makes it a Crossing with its channel, and layout.rows(plan) draws a "
+            "complete one",
+        )
+
 
 class TwinsTest(_ValidationTest):
     """Twins are two nets without an image, each in one pair; the library
@@ -808,6 +827,68 @@ class CrossingsTest(_ValidationTest):
             f'quad_layout.py:40: {c!r}: pins is "three"; a crossing\'s pins are '
             '"one" or "both"',
         )
+
+    def test_a_crossing_is_in_one_of_the_plans_channels(self) -> None:
+        """Past the channel below the bottom row, and below 0, which only
+        code that ty doesn't check can give: the plan's other problems are
+        found too."""
+        last = len(self.plan.rows)
+        for channel in (last + 1, -1):
+            with self.subTest(channel):
+                c = dataclasses.replace(
+                    self.plan.crossings[0], channel=channel, source="quad_layout.py:40"
+                )
+                plan = dataclasses.replace(
+                    self.plan, crossings=(c, self.plan.crossings[1])
+                )
+                self.assertInvalid(
+                    plan,
+                    self.devices,
+                    self.ports,
+                    f"quad_layout.py:40: {c!r}: channel is {channel}; the plan has "
+                    f"channels 0, above the top row, to {last}, below the bottom "
+                    "row",
+                )
+
+    def test_crossings_are_listed_from_the_lowest_up(self) -> None:
+        """The outputs in channel 3, below the inputs in channel 0, listed
+        after them."""
+        outputs = dataclasses.replace(self.plan.crossings[1], channel=3)
+        plan = dataclasses.replace(
+            self.plan, crossings=(self.plan.crossings[0], outputs)
+        )
+        self.assertInvalid(
+            plan,
+            self.devices,
+            self.ports,
+            f"{outputs!r}: it crosses in channels[3], lower than crossings[0], "
+            "i1/i2, in channels[0], which is listed before it; list the crossings "
+            "from the lowest up: those of lower channels, which have higher "
+            "numbers, first",
+        )
+        self.assertValid(
+            self.plan.crossings_from_bottom("o1", "i1").crossing("o1", channel=3),
+            self.devices,
+            self.ports,
+        )
+
+    def test_crossings_in_any_channel_are_valid(self) -> None:
+        """The inputs in each channel, above or below every row or between
+        two, as an edit of the generator's plan puts them, without
+        changing its tracks: four tracks more there, above the channel's
+        others, and four fewer above the rows, which the inputs' columns
+        no longer reach; the outputs still cross there."""
+        top = self.assertValid(self.plan, self.devices, self.ports)
+        for k in range(len(self.plan.rows) + 1):
+            with self.subTest(channel=k):
+                plan = self.plan.crossing("i2", channel=k)
+                self.assertEqual(plan.channels, self.plan.channels)
+                drawn = self.assertValid(plan, self.devices, self.ports)
+                counts = [len(c) for c in drawn.channels]
+                expected = [len(c) for c in top.channels]
+                expected[0] -= 4
+                expected[k] += 4
+                self.assertEqual(counts, expected)
 
     def test_every_pair_that_crosses_is_named(self) -> None:
         plan = dataclasses.replace(self.plan, crossings=(), source="quad_layout.py:24")
