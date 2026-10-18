@@ -7,6 +7,7 @@ import math
 
 import numpy as np
 
+from ic.blocks.cdac.sar_adc import STAGE_LOAD_FARADS
 from ic.blocks.miller_ota.miller_ota_bench import MillerOtaBench
 from ic.blocks.miller_ota.miller_ota_pb2 import MillerOtaParams
 from ic.ledare.schematic.schematic import Block
@@ -33,14 +34,13 @@ _INPUT_LEVEL = {"sky130A": 0.1, "gf180mcuD": 0.3}
 # The stage: a sampling capacitor into the virtual ground and a feedback
 # capacitor from it to the output, alike, so that the feedback factor is
 # about one half (less the input pair's capacitance). As in
-# ic/blocks/folded_cascode.
+# ic/blocks/folded_cascode. Its load is the SAR's capacitor array, which
+# samples the stage's output, with its wiring: STAGE_LOAD_FARADS, 1 pF on
+# sky130A and 2 pF on gf180mcuD (ic/blocks/cdac/sar_adc.py), which the
+# folded cascode's spec and the array's read too.
 _SAMPLING_FARADS = 0.5e-12
 _FEEDBACK_FARADS = 0.5e-12
 _FEEDBACK_FACTOR = 0.5
-
-# The load: the SAR's capacitor array, which samples the stage's output,
-# with its wiring: 2 pF on both PDKs (see README.md).
-_LOAD_FARADS = 2e-12
 
 # A conversion takes two phases of this time; in one the stage amplifies
 # and the array samples its output, so the stage settles within it. As in
@@ -94,7 +94,7 @@ class MillerOtaSpec(Spec[MillerOtaParams]):
             condition,
             self.params.bias_current.amperes,
             _INPUT_LEVEL[self.pdk.name] * condition.vdd,
-            _LOAD_FARADS,
+            STAGE_LOAD_FARADS[self.pdk.name],
         )
 
     def operating_point(self, condition: Condition) -> Block:

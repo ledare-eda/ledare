@@ -615,16 +615,18 @@ power budget. A limit comes from the first of these that the block has:
 
 * A budget that its use gives. The capacitor array's column bounds the
   widths of the comparators and the preamplifier, which stand in it; the
-  folded-cascode stage's load bounds the array's capacitance, with its
-  top plate's to `vss`, at the load less 100 fF for the wiring between
-  them. Each is one constant (`ic/blocks/cdac/sar_adc.py`) that the
-  specs on both sides read, and the giver's spec holds its side too: the
-  array's cell is at least as wide as the column, so that a narrower
+  switched-capacitor stage's load bounds the array's capacitance, with
+  its top plate's to `vss`, at the load less 100 fF for the wiring
+  between them. Each is one constant (`ic/blocks/cdac/sar_adc.py`) that
+  the specs on both sides read, and the giver's spec holds its side too:
+  the array's cell is at least as wide as the column, so that a narrower
   array fails rather than leaving the blocks above it a column that it
-  no longer has. And a gate's load bounds the energy of its cycle at
-  twice the load's C V²: the load's, and as much again for the gate's
-  own capacitance, the current through both transistors at each edge
-  and its wiring. That is a budget, not a rule of fanout. Were a gate's
+  no longer has. Every block on a side reads its constant: the folded
+  cascode's spec and its alternative's, the Miller OTA's, both drive the
+  stage's load. And a gate's load bounds the energy of its
+  cycle at twice the load's C V²: the load's, and as much again for the
+  gate's own capacitance, the current through both transistors at each
+  edge and its wiring. That is a budget, not a rule of fanout. Were a gate's
   drains to have its input's capacitance, one that drives at least that
   much would have no more of its own than its load; but the current and
   the wiring come on top, and the PDKs' devices differ. After layout the
@@ -638,7 +640,12 @@ power budget. A limit comes from the first of these that the block has:
   GF180MCU). And an alternative for a use is bounded by what the block it
   stands in for takes: the Miller OTA by the folded cascode's area and
   current for the same stage on GF180MCU, and on SKY130, where the folded
-  cascode has no sizes, by the same, for want of its own.
+  cascode has no sizes, by the same, for want of its own. *Rejected,*
+  for the stage's load: a load of the alternative's own, 2 pF on both
+  PDKs, as the Miller OTA first had, to leave room for a larger array on
+  sky130A, where the load is 1 pF: its spec then checked a load that the
+  array's spec doesn't hold the array to, and a change of the constant
+  would leave it behind.
 * The current that its design is for, as its README or parameter file
   gives it, with 10 % more: the OTAs' 30 µA, at which their README
   compares them, is held to 33 µA, and the preamplifier's 168 µA, the

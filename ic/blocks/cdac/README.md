@@ -30,22 +30,23 @@ capacitance is to.
   unit alike. And what the array costs: it has no supply, so its cost is
   its capacitance, which the switched-capacitor stage in front of the
   converter charges every sample and the SAR's switches every
-  conversion. The stage's spec ([folded_cascode](../folded_cascode))
-  drives the array and the wiring between them as one load, 1 pF on
-  sky130A and 2 pF on gf180mcuD, so the array's capacitance, with its
-  top plate's to `vss`, may be at most that load less 100 fF for the
-  wiring, 0.9 pF and 1.9 pF; larger units, which match better, pay for
-  their capacitance. Its area may be at most a quarter more than the
-  cell's when the limit was set (below), as no floorplan gives it room,
-  and the cell is at least as wide as the column that it gives the
-  comparator and the preamplifier.
+  conversion. The specs of the stage's amplifiers, the folded cascode
+  ([folded_cascode](../folded_cascode)) and its alternative, the Miller
+  OTA ([miller_ota](../miller_ota)), drive the array and the wiring
+  between them as one load, 1 pF on sky130A and 2 pF on gf180mcuD, so
+  the array's capacitance, with its top plate's to `vss`, may be at most
+  that load less 100 fF for the wiring, 0.9 pF and 1.9 pF; larger units,
+  which match better, pay for their capacitance. Its area may be at most
+  a quarter more than the cell's when the limit was set (below), as no
+  floorplan gives it room, and the cell is at least as wide as the column
+  that it gives the comparator and the preamplifier.
 * `sar_adc.py`: what the SAR ADC states about the blocks around the
   array, which their specs share, so that the two sides of each
   statement can't drift apart: the width of the array's column, which
   the comparators' and the preamplifier's specs hold them to at most and
   this spec the array to at least, and the stage's load, which the
-  folded cascode's spec settles into and this spec holds the array
-  below.
+  folded cascode's and the Miller OTA's specs settle into and this spec
+  holds the array below.
 * `cdac_placement.py`: which unit goes where (`cdac_placement_test.py`
   checks it).
 * `cdac_layout.py`: the layout (see below).

@@ -3,7 +3,8 @@
 
 # Worst cases over the spec's conditions, before layout, unless said;
 # alternatives were measured at the corners, -40 and 125 C and 0.9 and 1.1
-# of the supply.
+# of the supply. Every figure is of the 2 pF load that the spec drove when
+# these sizes were chosen; README.md gives them at the stage's 1 pF.
 
 # 60 uA per side. With CC below, the unity-gain frequency is at least
 # 80.1 MHz (at ss, 125 C and 0.9 of the supply), against 66.2 MHz, and the

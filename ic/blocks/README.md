@@ -36,16 +36,17 @@ spec bounds its area and its power (see "What the block costs" in
 Each limit comes from the first of these that the block has:
 
 * **A budget that its use gives.** The SAR ADC that the comparators, the
-  preamplifier, the capacitor array and the folded-cascode OTA are for
-  gives two. The comparator stands on the capacitor array's top edge: the
-  array joins its inputs at its bottom edge, and the SAR logic its
-  outputs at the top ([strongarm](strongarm#pins)); on gf180mcuD the
-  preamplifier stands between them. So each is no wider than the array's
-  column, 37.575 µm on sky130A and 57.58 µm on gf180mcuD. And the array
-  is the load of the switched-capacitor stage in front of the converter,
-  whose spec drives 1 pF on sky130A and 2 pF on gf180mcuD, the array and
-  the wiring between them, so the array's capacitance, with its top
-  plate's to `vss`, is at most that load less 100 fF for the wiring.
+  preamplifier, the capacitor array and the folded-cascode and Miller
+  OTAs are for gives two. The comparator stands on the capacitor array's
+  top edge: the array joins its inputs at its bottom edge, and the SAR
+  logic its outputs at the top ([strongarm](strongarm#pins)); on
+  gf180mcuD the preamplifier stands between them. So each is no wider than
+  the array's column, 37.575 µm on sky130A and 57.58 µm on gf180mcuD. And
+  the array is the load of the switched-capacitor stage in front of the
+  converter, whose amplifiers' specs, the folded cascode's and the Miller
+  OTA's, drive 1 pF on sky130A and 2 pF on gf180mcuD, the array and the
+  wiring between them, so the array's capacitance, with its top plate's to
+  `vss`, is at most that load less 100 fF for the wiring.
   Both are constants in [cdac/sar_adc.py](cdac/sar_adc.py), which the
   specs on both sides read, and the array's spec holds its side too: its
   cell is at least as wide as the column, so that a narrower array fails
@@ -106,7 +107,7 @@ entry in the block's `<block>_layout_golden.textproto`) updates it.
 | ota_low_offset | 3536 / 1033 µm² | 4420 / 1291 µm² | 29.4 / 30.2 µA | 33 µA | As the base OTA; the README weighs the cell's width, but gives it no room. |
 | strongarm | 155 / 257 µm² | 194 / 321 µm², 37.575 / 57.58 µm wide | 0.403 / 1.51 pJ a decision | 0.504 / 1.89 pJ | Width: the array's column. Area and energy: what it took. |
 | buffer | 108 / 134 µm² | 135 / 168 µm² | 436 / 1608 fJ a cycle, driving 100 fF | 648 / 2178 fJ | As the inverter; no use is described. |
-| cdac | 1790 / 3995 µm² | 2238 / 4994 µm², at least 37.575 / 57.58 µm wide | 682 / 1782 fF, the array's with its top plate's to `vss` | 0.9 / 1.9 pF | Capacitance: the folded-cascode stage's load, less 100 fF for the wiring. Width: the column that it gives the comparator. Area: what it took. It has no supply: switching it takes its drivers' energy, in proportion to its capacitance. |
+| cdac | 1790 / 3995 µm² | 2238 / 4994 µm², at least 37.575 / 57.58 µm wide | 682 / 1782 fF, the array's with its top plate's to `vss` | 0.9 / 1.9 pF | Capacitance: the switched-capacitor stage's load, less 100 fF for the wiring. Width: the column that it gives the comparator. Area: what it took. It has no supply: switching it takes its drivers' energy, in proportion to its capacitance. |
 | preamp | - / 638 µm² | - / 798 µm², 57.58 µm wide | - / 168.9 µA | - / 184.8 µA | Width: the array's column. Power: the 168 µA of its parameter file. Area: what it took. |
 | mirror_bank | 1792 / 2167 µm² | 2240 / 2709 µm² | 45.3 / 45.3 µA, the reference's and the outputs' | 49.5 µA | Power: the 45 µA of its parameter file. It has no supply: what it costs is the current that its parent's supply feeds it. Area: what it took. |
 | double_tail | 223 / 271 µm² | 279 / 339 µm², 37.575 / 57.58 µm wide | 1.01 / 2.95 pJ a decision | 1.26 / 3.69 pJ | As the StrongARM, whose place in the converter it can take. |
