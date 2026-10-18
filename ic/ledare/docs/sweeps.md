@@ -148,6 +148,11 @@ bazel run //<package>:<block>_sweep -- <sweep file> [--out DIR] [--jobs N] [--wo
   many as the CPUs and the available memory allow: an ngspice session with
   SKY130's models takes about 0.8 GB. If a worker process dies (usually for
   lack of memory), its variant reports it; lower `--jobs` or `--workers`.
+  Nested condition and sample evaluations share the worker limit, including
+  concurrent LVS and extraction when at least two workers are available.
+  A sweep runs outside Bazel's action scheduler: Bazel's `--jobs` and
+  `--local_resources` do not limit the binary after `bazel run` launches it.
+  On a busy machine, pass the sweep `--jobs=1 --workers=1` explicitly.
 * Results go to `--out`, by default `scratch/sweeps/<block>_<sweep file
   name>/` in the workspace. The report there is rewritten as each variant
   finishes, so a long sweep's results can be read before it ends.
@@ -214,8 +219,8 @@ bazel run //ic/blocks/strongarm:strongarm_layout_golden -- --update
   supply once made a StrongARM look 10 % faster than it was. So a variant
   that fails LVS isn't simulated after layout, and scratch code gets
   post-layout blocks from `check.extract_verified`, which runs LVS and
-  extraction together; `extracted.block` refuses a netlist without a
-  passing LVS report of the same GDS.
+  extraction within the shared worker budget; `extracted.block` refuses a
+  netlist without a passing LVS report of the same GDS.
 * The worst condition is often not the one you'd guess (for the StrongARM on
   GF180MCU, a common mode of 0.8 of the supply rather than 0.5). A sweep
   always runs the spec's own conditions; select tests, not conditions, to

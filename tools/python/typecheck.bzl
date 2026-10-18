@@ -58,6 +58,7 @@ def _ty_impl(target, ctx):
             ],
         ),
         tools = [ty],
+        env = {"TY_MAX_PARALLELISM": "1"},
         # A distribution without Python sources or stubs, such as one of only
         # native libraries, stages no directory, and ty rejects a missing path.
         command = """\

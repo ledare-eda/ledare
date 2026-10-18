@@ -3,6 +3,7 @@ load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
+load("//ic/ledare:parallel.bzl", "parallel_py_test")
 
 package(default_visibility = ["//visibility:public"])
 
@@ -13,6 +14,7 @@ py_library(
         "spec.py",
     ],
     deps = [
+        "//ic/ledare:parallel",
         "//ic/ledare/pdk",
         "//ic/ledare/schematic",
         "//ic/ledare/sim:gradient",
@@ -27,6 +29,7 @@ py_library(
     srcs = ["runner.py"],
     deps = [
         ":spec",
+        "//ic/ledare:parallel",
         "//ic/ledare:parameters",
         "//ic/ledare/circuit",
         "//ic/ledare/layout",
@@ -59,6 +62,7 @@ py_test(
         "//ic/ledare/schematic",
         "//ic/ledare/spec:spec_report_py_pb2",
         "//tools/python:protobuf",
+        "//tools/python:sharded_unittest",
     ],
 )
 
@@ -74,11 +78,12 @@ py_test(
     ],
 )
 
-py_test(
+parallel_py_test(
     name = "monte_carlo_test",
     # Simulates on SKY130, whose models take seconds to load.
     size = "medium",
     srcs = ["monte_carlo_test.py"],
+    workers = 4,
     deps = [
         ":spec",
         "//ic/ledare/pdk",

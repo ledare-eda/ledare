@@ -1,6 +1,6 @@
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
-load("//ic/ledare:ledare.bzl", "ledare_block")
+load("//ic/ledare:ledare.bzl", "ledare_block", "spec_test")
 
 package(default_visibility = ["//visibility:public"])
 
@@ -46,5 +46,9 @@ ledare_block(
         "sky130A": "params/sky130A.textproto",
     },
     spec = "current_mirror_spec:CurrentMirrorSpec",
+    symmetry_workers = 8,
+    test_schedule = {
+        "test_mismatch": spec_test(workers = 8),
+    },
     deps = [":current_mirror_py_pb2"],
 )

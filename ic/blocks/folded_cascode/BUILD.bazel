@@ -1,6 +1,6 @@
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
-load("//ic/ledare:ledare.bzl", "ledare_block")
+load("//ic/ledare:ledare.bzl", "ledare_block", "spec_test")
 
 package(default_visibility = ["//visibility:public"])
 
@@ -66,6 +66,11 @@ ledare_block(
         "gf180mcuD": "params/gf180mcuD.textproto",
     },
     spec = "folded_cascode_spec:FoldedCascodeSpec",
+    symmetry_workers = 8,
+    test_schedule = {
+        "test_gradient": spec_test(workers = 8),
+        "test_offset": spec_test(workers = 8),
+    },
     deps = [
         ":folded_cascode_py_pb2",
         "//ic/blocks:process",

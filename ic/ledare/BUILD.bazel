@@ -2,10 +2,27 @@ load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
+load(":parallel.bzl", "parallel_py_test")
 
 package(default_visibility = ["//visibility:public"])
 
-exports_files(["ledare.bzl"])
+exports_files([
+    "ledare.bzl",
+    "parallel.bzl",
+])
+
+py_library(
+    name = "parallel",
+    srcs = ["parallel.py"],
+)
+
+parallel_py_test(
+    name = "parallel_test",
+    size = "small",
+    srcs = ["parallel_test.py"],
+    workers = 2,
+    deps = [":parallel"],
+)
 
 py_library(
     name = "units",

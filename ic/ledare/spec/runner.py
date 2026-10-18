@@ -1,9 +1,9 @@
 """Checks a block against its spec: the main module of `ledare_block` tests.
 
 Builds the block from its generator, parameters and PDK, then runs each test
-of the spec at each of its conditions, in parallel. Each test method is a
-unittest test case (so Bazel can shard them); a test case fails if any
-expectation fails at any condition, or the test raises. The full report is
+of the spec at each of its conditions. Each method and condition is a
+unittest test case so Bazel can schedule them in separate shards. A case
+fails if an expectation fails or the test raises. The shard's report is
 written as a SpecReport textproto to Bazel's undeclared outputs.
 
 Usage (see ic/ledare/ledare.bzl):
@@ -12,6 +12,7 @@ Usage (see ic/ledare/ledare.bzl):
            --pdk=sky130A --block=//ic/blocks/inverter:inverter
            [--layout=module:function]
            [--extracted=<rlocation> --lvs=<rlocation>]
+           [--test=method ... | --skip-test=method ...]
 
 With --layout, the block's layout generator, the spec's tests can measure
 the block's layout (`Spec.layout_size`), which it draws when a test asks.
@@ -24,7 +25,6 @@ or the report is of another layout, the test fails without simulating.
 from __future__ import annotations
 
 import argparse
-import contextvars
 import importlib
 import math
 import os
@@ -33,7 +33,6 @@ import threading
 import traceback
 import unittest
 from collections.abc import Callable, Sequence
-from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import TypeVar
 
@@ -46,6 +45,7 @@ from ic.ledare.circuit import canonical
 from ic.ledare.layout import extracted, places, verification_pb2
 from ic.ledare.layout.fingers import FingerError
 from ic.ledare.layout.layout import LayoutGenerator
+from ic.ledare.parallel import map_conditions
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.schematic.schematic import Block, Generator
 from ic.ledare.spec import spec as spec_lib
@@ -59,13 +59,6 @@ def _import(reference: str) -> object:
     if not attribute:
         raise ValueError(f"expected module:attribute, got {reference!r}")
     return getattr(importlib.import_module(module_name), attribute)
-
-
-def _workers() -> int:
-    configured = os.environ.get("LEDARE_WORKERS")
-    if configured:
-        return max(1, int(configured))
-    return min(8, os.cpu_count() or 1)
 
 
 _Outcome = tuple[list[spec_report_pb2.Measurement], spec_report_pb2.TestError | None]
@@ -90,12 +83,16 @@ class SpecRun:
     def tests(self) -> list[str]:
         return self.test_names(type(self.spec))
 
-    def run_test(self, name: str) -> list[str]:
-        """Runs test `name` at all its conditions. Returns failure messages."""
+    def run_test(
+        self, name: str, conditions: Sequence[Condition] | None = None
+    ) -> list[str]:
+        """Runs test `name` at the given conditions, or all its declared ones.
+        Returns failure messages."""
         method = getattr(self.spec, name)
         declared = spec_lib.conditions_of(getattr(type(self.spec), name))
         assert declared is not None
-        conditions = list(declared.resolve(self.spec.pdk))
+        if conditions is None:
+            conditions = list(declared.resolve(self.spec.pdk))
 
         def evaluate(
             condition: Condition,
@@ -111,13 +108,7 @@ class SpecRun:
                 )
             return recording.measurements, None
 
-        def evaluate_in_context(condition: Condition) -> _Outcome:
-            # Each evaluation records into its own context.
-            outcome: _Outcome = contextvars.copy_context().run(evaluate, condition)
-            return outcome
-
-        with ThreadPoolExecutor(max_workers=_workers()) as pool:
-            outcomes: list[_Outcome] = list(pool.map(evaluate_in_context, conditions))
+        outcomes: list[_Outcome] = map_conditions(evaluate, conditions)
 
         failures: list[str] = []
         for condition, (measurements, error) in zip(conditions, outcomes):
@@ -135,6 +126,48 @@ class SpecRun:
             if not measurements and error is None:
                 failures.append(f"[{condition.describe()}] made no expectations")
         return failures
+
+    def condition_cases(
+        self, tests: Sequence[str] = (), skip: Sequence[str] = ()
+    ) -> unittest.TestSuite:
+        """Cases for the selected methods, to partition over Bazel shards.
+
+        BUILD scheduling overrides select individual methods; the default
+        group excludes them. Reject unknown names so a stale declaration
+        cannot silently skip a method or create an empty override target.
+        """
+        names = self.tests()
+        unknown = sorted((set(tests) | set(skip)) - set(names))
+        if unknown:
+            raise ValueError(
+                f"{type(self.spec).__name__} has no test {', '.join(unknown)}"
+            )
+        suite = unittest.TestSuite()
+        for name in names:
+            if (tests and name not in tests) or name in skip:
+                continue
+            declared = spec_lib.conditions_of(getattr(type(self.spec), name))
+            assert declared is not None
+            for index, condition in enumerate(declared.resolve(self.spec.pdk)):
+
+                def check(
+                    case: unittest.TestCase,
+                    name: str = name,
+                    condition: Condition = condition,
+                ) -> None:
+                    failures = self.run_test(name, [condition])
+                    if failures:
+                        case.fail(
+                            f"{len(failures)} failure(s):\n" + "\n".join(failures)
+                        )
+
+                case_class = type(name, (unittest.TestCase,), {"runTest": check})
+                case_class.__qualname__ = (
+                    f"{type(self.spec).__name__}.{name}"
+                    f"[{index:04d}: {condition.describe()}]"
+                )
+                suite.addTest(case_class())
+        return suite
 
 
 def describe_limit(limit: spec_report_pb2.Limit) -> str:
@@ -323,6 +356,9 @@ def main(argv: Sequence[str]) -> int:
     parser.add_argument("--layout")
     parser.add_argument("--extracted")
     parser.add_argument("--lvs")
+    selected = parser.add_mutually_exclusive_group()
+    selected.add_argument("--test", action="append", default=[])
+    selected.add_argument("--skip-test", action="append", default=[])
     args = parser.parse_args(argv)
     if bool(args.extracted) != bool(args.lvs):
         parser.error("--extracted and --lvs go together")
@@ -413,16 +449,7 @@ def main(argv: Sequence[str]) -> int:
         # a gradient shifts each where it is, whether or not a test uses
         # one.
         suite.addTest(type("Places", (unittest.TestCase,), {"runTest": check_places})())
-    for test in run.tests():
-
-        def check(case: unittest.TestCase, test: str = test) -> None:
-            failures = run.run_test(test)
-            if failures:
-                case.fail(f"{len(failures)} failure(s):\n" + "\n".join(failures))
-
-        case_class = type(test, (unittest.TestCase,), {"runTest": check})
-        case_class.__qualname__ = f"{spec_class.__name__}.{test}"
-        suite.addTest(case_class())
+    suite.addTests(run.condition_cases(args.test, args.skip_test))
     if not run.tests():
         print(f"{args.spec} has no tests (methods decorated with @spec)")
         return 1

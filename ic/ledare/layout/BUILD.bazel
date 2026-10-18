@@ -3,6 +3,7 @@ load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
+load("//ic/ledare:parallel.bzl", "parallel_py_test")
 
 package(default_visibility = ["//visibility:public"])
 
@@ -473,6 +474,7 @@ py_library(
         ":mirror",
         ":operating_point",
         ":verification_py_pb2",
+        "//ic/ledare:parallel",
         "//ic/ledare:parameters",
         "//ic/ledare/circuit:circuit_py_pb2",
         "//ic/ledare/pdk",
@@ -500,10 +502,11 @@ py_library(
     ],
 )
 
-py_test(
+parallel_py_test(
     name = "operating_point_test",
     size = "small",
     srcs = ["operating_point_test.py"],
+    workers = 8,
     deps = [
         ":operating_point",
         "//ic/ledare:parameters_py_pb2",
@@ -734,7 +737,7 @@ py_test(
 
 # Runs Magic, netgen and KLayout on known good and bad layouts, on each PDK.
 [
-    py_test(
+    parallel_py_test(
         name = "check_test_" + pdk,
         # Runs Magic and netgen about 30 times.
         size = "medium",
@@ -751,6 +754,7 @@ py_test(
             "@eda//:netgen",
         ],
         main = "check_test.py",
+        workers = 2,
         deps = [
             ":cells",
             ":check",

@@ -45,6 +45,7 @@ from ic.ledare.spec.spec import (
     record,
     spec,
 )
+from tools.python.sharded_unittest import shard_tests
 
 
 def _sky130() -> pdk_lib.Pdk:
@@ -150,6 +151,56 @@ class RunnerTest(unittest.TestCase):
     def test_finds_tests(self) -> None:
         run, _ = self._run()
         self.assertEqual(run.tests(), ["test_raises", "test_threshold"])
+
+    def test_scheduled_groups_partition_every_condition(self) -> None:
+        def ids(suite: unittest.TestSuite) -> list[str]:
+            result = []
+            for case in suite:
+                assert isinstance(case, unittest.TestCase)
+                result.append(case.id())
+            return result
+
+        run, _ = self._run()
+        default = ids(run.condition_cases(skip=["test_threshold"]))
+        scheduled = ids(run.condition_cases(tests=["test_threshold"]))
+        original = ids(run.condition_cases())
+        self.assertEqual(len(default), 2)
+        self.assertEqual(len(scheduled), 3)
+        self.assertEqual(
+            sorted(default + scheduled),
+            sorted(original),
+        )
+        self.assertTrue(set(default).isdisjoint(scheduled))
+
+    def test_stale_scheduling_names_fail(self) -> None:
+        run, _ = self._run()
+        for tests, skip in ((["test_missing"], []), ([], ["test_missing"])):
+            with self.subTest(tests=tests, skip=skip):
+                with self.assertRaisesRegex(ValueError, "has no test test_missing"):
+                    run.condition_cases(tests=tests, skip=skip)
+
+    def test_shards_partition_method_condition_cases(self) -> None:
+        seen: list[tuple[str, str, float]] = []
+        nonempty = 0
+        for index in range(4):
+            run, report = self._run()
+            suite = shard_tests(run.condition_cases(), shard_count=4, shard_index=index)
+            nonempty += bool(suite.countTestCases())
+            suite.run(unittest.TestResult())
+            seen.extend(
+                (m.test, m.condition.corner, m.condition.supply)
+                for m in report.measurements
+            )
+            seen.extend(
+                (e.test, e.condition.corner, e.condition.supply) for e in report.errors
+            )
+        self.assertEqual(nonempty, 4)
+        self.assertEqual(len(seen), 5)
+        self.assertEqual(len(set(seen)), 5)
+        self.assertEqual(
+            {corner for test, corner, _ in seen if test == "test_threshold"},
+            {"ss", "tt", "ff"},
+        )
 
     def test_failures_and_report(self) -> None:
         run, report = self._run()

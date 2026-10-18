@@ -771,7 +771,7 @@ compares layouts whatever its real size (gradient_proposal.md). A
 parameter, threshold or current factor; a polarity; a direction; and a
 size, in V/m or a fraction per metre, about the centre of the block's
 cell. `per_gradient(measure, condition)` measures at sixteen conditions,
-in parallel as `evaluate` does, each parameter and polarity along x and
+as `evaluate` does, each parameter and polarity along x and
 along y at ±10 µV/µm or ±1 %/mm, and returns the parts odd in the
 gradient, per V/m for the threshold (a measurement in volts gives a
 length, 1 µm being 1 µV per mV/mm) and per %/mm for the current factor,
@@ -3518,7 +3518,7 @@ another cell, or is of another GDS: the report and the netlist each record
 the SHA-256 of the GDS they were made from (the netlist in a comment on its
 first line), which catches a stale passing report from before a layout
 change, when the cell name, made from the schematic, stays the same.
-`check.extract_verified` runs LVS and extraction at the same time and
+`check.extract_verified` runs LVS and then extraction, on one CPU, and
 makes the block, for sweeps and scratch code. A post-layout `SpecReport`
 holds the LVS report, and datasheets mark one without a passing report
 **UNVERIFIED**. In Bazel, LVS is a build action, `name_<pdk>_lvs_report`,
@@ -4639,6 +4639,61 @@ on sky130A); keeping MD (a part and a parameter for the layout alone,
 which the same layout no longer needs); MD and `dummy_fingers` removed
 from the block (the comparison could not be repeated, and `SCHEMATIC`
 keeps its parameter in one place, unused by the parameter files).
+
+**Bazel schedules spec conditions; an action uses one CPU unless it declares
+more.** A spec test has one unittest case per method and condition, spread
+over eight single-CPU Bazel shards by default (`ledare_block.shard_count`).
+Blocks declare expensive methods in `test_schedule`, using
+`spec_test(shard_count=..., workers=..., size=...)`: each method gets its
+own target, with that many condition shards, each reserving `workers`
+CPUs. Other methods remain single-CPU actions. The public spec label is a
+test suite containing every group, before and after layout. Explicitly
+testing that label still checks every method; stale method names fail at
+runtime. This lets block writers balance PVT conditions independently and
+keep useful sample parallelism for Monte Carlo statistics and gradients,
+without charging their CPU budget to cheap conditions. A statistic still
+uses every sample, and a finite difference every paired measurement; their
+seeds, limits and reductions are unchanged. Each shard writes its own
+partial report, and the datasheet merges groups and shards by block, PDK,
+module and netlist, keeping the worst margin and summing counts.
+
+`parallel_py_test(workers=N)` sets `LEDARE_WORKERS=N` and `cpu:N` together;
+spec groups, standalone parallel tests and `symmetry_workers` use it.
+Nested evaluations share the budget: an inner evaluation runs in its
+caller's worker, unless the outer evaluation has only one condition, in
+which case the inner one can use the pool. Thus eight workers cannot turn
+into sixty-four simulators. PDK conformance keeps twelve gradient workers,
+comparator benches four bounded workers, and `check.extract_verified` runs
+LVS and PEX concurrently only within the same budget (two CPUs for its
+integration tests). Symmetry calibration and expensive statistics use
+eight workers where declared by the blocks. The rows checks keep their
+four workers and `cpu:4`, and the sweep integration test has two
+single-worker variants and `cpu:2`. Increasing a test's size changes its
+timeout and memory estimate, independently of its CPU reservation.
+CPU reservations inform Bazel's scheduler; they are not OS CPU quotas.
+The pinned Bazel resource manager deliberately allows some overallocation
+(it checks that 60 % of an incoming CPU request fits, then accounts for the
+full request). The action's worker bound still holds. Inflating CPU tags to
+compensate would misstate the resources and couple declarations to that
+scheduler heuristic, so the tags state the actual worker limit.
+Standalone sweeps explicitly choose their own `--jobs` and `--workers`,
+outside Bazel's action scheduler. `LEDARE_WORKERS` defaults to one in other
+Bazel tests. Each evaluation inherits and isolates its context,
+also when serial, so recording and the nested-worker marker stay local.
+Type checking, linting, Rust code generation and linking are also capped
+at one worker: `TY_MAX_PARALLELISM=1`, a Ruff launcher that sets
+`RAYON_NUM_THREADS=1`, `rules_rust`'s `codegen_units=1`, and LLD's
+`--threads=1` in both target and exec configurations. Rust's test harness
+gets `--test-threads=1`. The BLAS/OpenMP test limits remain in place.
+*Rejected:* serializing every sample (would make the large Monte Carlo and
+gradient cases substantially slower); sizing every spec action for eight
+CPUs (large reservations keep cheap conditions waiting); sharding whole
+methods only (a PVT test's conditions would still occupy one shard);
+automatically splitting arbitrary statistics across Bazel actions (Bazel
+cannot infer their reduction or capture a Python callback; it would need a
+new measurement and reduction protocol); changing timeout sizes to cover
+oversubscription (doesn't fix resource accounting); declaring extra CPUs
+without bounding nested pools (eight workers could still spawn eight each).
 
 ## Deferred
 

@@ -29,12 +29,12 @@ import statistics
 import sys
 import unittest
 from collections.abc import Callable, Sequence
-from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from functools import cache, partial
 
 from ic.ledare import units
 from ic.ledare.circuit import circuit_pb2
+from ic.ledare.parallel import map_conditions
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.schematic import parts
 from ic.ledare.schematic.parts import DevicePart, Part
@@ -214,9 +214,8 @@ _Run = tuple[str, str, int]
 
 @cache
 def _gradient_runs(pdk_name: str) -> dict[_Run, dict[str, float]]:
-    """Every simulation of the gradients' tests, all at once, as SKY130's
-    models take seconds to load in each and twelve in parallel take about as
-    long as one: the gate voltages and the drain currents of `_placed`,
+    """Every simulation of the gradients' tests, within the CPU budget: the gate
+    voltages and the drain currents of `_placed`,
     without a gradient and with each polarity's of threshold (10 mV/mm
     along x) or of current factor (1 %/mm along x); and A's and B's drain
     currents in Monte Carlo samples, without a gradient and with each of
@@ -246,9 +245,8 @@ def _gradient_runs(pdk_name: str) -> dict[_Run, dict[str, float]]:
             runs[("sample", name, k)] = partial(
                 _drain_currents, replace(sample, gradient=gradient), devices[:2]
             )
-    with ThreadPoolExecutor(max_workers=len(runs)) as pool:
-        results = list(pool.map(lambda run: run(), runs.values()))
-    return dict(zip(runs, results))
+    names = list(runs)
+    return dict(zip(names, map_conditions(lambda name: runs[name](), names)))
 
 
 class ConformanceTest(unittest.TestCase):

@@ -22,14 +22,13 @@ from __future__ import annotations
 
 import contextvars
 import math
-import os
 from collections.abc import Callable, Mapping, Sequence
-from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, replace
 from typing import Generic, TypeVar, get_args, get_origin
 
 from google.protobuf.message import Message
 
+from ic.ledare.parallel import map_conditions
 from ic.ledare.pdk.pdk import Pdk
 from ic.ledare.schematic.schematic import Block
 from ic.ledare.sim.gradient import Gradient, Parameter, Polarity
@@ -249,11 +248,15 @@ T = TypeVar("T")
 def evaluate(
     measure: Callable[[Condition], T], conditions: Sequence[Condition]
 ) -> list[T]:
-    """Measures at each of `conditions` in parallel, e.g. Monte Carlo samples:
+    """Measures at each of `conditions`, e.g. Monte Carlo samples:
 
     offsets = evaluate(bench_offset, condition.monte_carlo(100))
+
+    Uses the test's declared worker budget (one by default). For a spec
+    method with expensive samples, set spec_test(workers=...) in the block's
+    test_schedule; for other tests use parallel_py_test(workers=...). Nested
+    evaluations share that budget rather than creating additional pools.
     """
-    workers = int(os.environ.get("LEDARE_WORKERS", "0")) or min(8, os.cpu_count() or 1)
     # Start one sample of each simulator session before the second of any, so
     # that workers simulate different sessions instead of waiting for the
     # same one (see Condition.monte_carlo_session).
@@ -262,11 +265,10 @@ def evaluate(
         key=lambda i: tuple(reversed(conditions[i].monte_carlo_session)),
     )
     results: dict[int, T] = {}
-    with ThreadPoolExecutor(max_workers=workers) as pool:
-        for index, result in zip(
-            order, pool.map(measure, [conditions[i] for i in order])
-        ):
-            results[index] = result
+    for index, result in zip(
+        order, map_conditions(measure, [conditions[i] for i in order])
+    ):
+        results[index] = result
     return [results[i] for i in range(len(conditions))]
 
 
@@ -341,7 +343,7 @@ def per_gradient(
         expect(gradient.threshold.worst, "offset_per_threshold_gradient",
                "m").at_most(32e-6)
 
-    It measures at sixteen conditions, in parallel as `evaluate` does: each
+    It measures at sixteen conditions, as `evaluate` does: each
     parameter and polarity along x and along y, at plus and minus
     THRESHOLD_GRADIENT or CURRENT_FACTOR_GRADIENT about the centre of the
     block's cell, and takes the part odd in the gradient, which leaves out

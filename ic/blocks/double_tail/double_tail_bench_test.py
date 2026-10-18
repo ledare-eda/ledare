@@ -10,7 +10,6 @@ the spec's step search finds 0.2 mV at best."""
 from __future__ import annotations
 
 import unittest
-from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from pathlib import Path
 
@@ -24,6 +23,7 @@ from ic.blocks.double_tail.double_tail_pb2 import DoubleTailParams
 from ic.blocks.double_tail.double_tail_spec import DoubleTailSpec
 from ic.ledare import parameters
 from ic.ledare.circuit import circuit_pb2
+from ic.ledare.parallel import map_conditions
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.schematic import parts
 from ic.ledare.schematic.schematic import Block
@@ -205,8 +205,7 @@ class OffsetTest(_Case):
                 )._bench(condition)
                 for v in sources
             ]
-            with ThreadPoolExecutor(len(benches)) as pool:
-                results = list(pool.map(lambda b: _around(b, share), benches))
+            results = map_conditions(lambda bench: _around(bench, share), benches)
             for volts, (offset, around) in zip(sources, results):
                 self.check(around, pdk=pdk, gate_source=volts, found=offset)
                 with self.subTest(pdk=pdk, gate_source=volts, found=offset):

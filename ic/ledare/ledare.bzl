@@ -3,6 +3,7 @@
 load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
+load(":parallel.bzl", "parallel_py_test")
 
 _FRAMEWORK_DEPS = [
     "//ic/ledare:analysis",
@@ -116,6 +117,59 @@ _matching_tested = rule(
     },
 )
 
+def spec_test(shard_count = 1, workers = 1, size = None):
+    """Scheduling for one method in ledare_block's test_schedule.
+
+    Independent method/condition cases use `shard_count` Bazel actions.
+    A method's indivisible Monte Carlo or gradient calculation can use
+    `workers` CPUs, reserved per shard, without changing its statistic.
+
+    Args:
+      shard_count: Positive number of Bazel shards for this method's conditions.
+      workers: Positive worker limit and CPU reservation for each shard.
+      size: Optional test size, overriding the block's timeout and memory estimate.
+
+    Returns:
+      Scheduling options for one entry in ledare_block's test_schedule.
+    """
+    if type(shard_count) != "int" or shard_count < 1:
+        fail("spec_test.shard_count must be a positive integer")
+    if type(workers) != "int" or workers < 1:
+        fail("spec_test.workers must be a positive integer")
+    return struct(shard_count = shard_count, workers = workers, size = size)
+
+def _spec_tests(name, args, data, deps, size, shard_count, schedule, tags):
+    default = name + "_conditions" if schedule else name
+    parallel_py_test(
+        name = default,
+        size = size,
+        shard_count = shard_count,
+        main_module = "ic.ledare.spec.runner",
+        args = args + ["--skip-test=" + method for method in sorted(schedule)],
+        data = data,
+        deps = deps,
+        tags = tags,
+    )
+    tests = [":" + default]
+    for method, options in sorted(schedule.items()):
+        target = name + "_" + method
+        parallel_py_test(
+            name = target,
+            workers = options.workers,
+            size = options.size or size,
+            shard_count = options.shard_count,
+            main_module = "ic.ledare.spec.runner",
+            args = args + ["--test=" + method],
+            data = data,
+            deps = deps,
+            tags = tags,
+        )
+        tests.append(":" + target)
+    if schedule:
+        # Keep the public label checking every method, including the ones
+        # with separate CPU budgets, when it is explicitly requested.
+        native.test_suite(name = name, tests = tests, tags = tags)
+
 def ledare_block(
         name,
         srcs,
@@ -128,7 +182,9 @@ def ledare_block(
         known_mismatches = {},
         deps = [],
         size = "medium",
-        shard_count = None,
+        shard_count = 8,
+        test_schedule = {},
+        symmetry_workers = 1,
         visibility = None):
     """An IC block: its code, and tests that check it against its spec.
 
@@ -248,8 +304,14 @@ def ledare_block(
       deps: Further dependencies, e.g. the block's params proto library and
         other blocks.
       size: Size of the spec tests.
-      shard_count: Shards of each spec test; spec test methods are spread over
-        them.
+      shard_count: Shards of each spec test (default 8); method/condition cases
+        are spread over them, each shard running on one CPU.
+      test_schedule: Method name to spec_test(...) options. Each override
+        becomes a separate test target, so expensive statistics can reserve
+        workers without charging those CPUs to the other conditions. The
+        public spec label becomes a test_suite containing every group.
+      symmetry_workers: Workers and reserved CPUs for each symmetry test's
+        Monte Carlo calibration (default 1).
       visibility: Visibility of the library.
     """
     package = native.package_name()
@@ -257,6 +319,10 @@ def ledare_block(
     spec_module, _, spec_class = spec.partition(":")
     layout_module, _, layout_function = (layout or "").partition(":")
     layout_reference = _module(package, layout_module) + ":" + layout_function
+
+    for method in test_schedule:
+        if not method.startswith("test_") or not method.replace("_", "").isalnum():
+            fail("test_schedule keys must be test method names, got %r" % method)
 
     for pdk in known_postlayout_failures:
         if not layout or pdk not in params:
@@ -324,6 +390,7 @@ def ledare_block(
             known_mismatches,
             generator,
             spec,
+            symmetry_workers,
         )
 
     for pdk, params_file in params.items():
@@ -339,29 +406,30 @@ def ledare_block(
             "//ic/ledare/pdk:" + pdk,
             "//ic/ledare/spec:runner",
         ]
-        py_test(
+        _spec_tests(
             name = name + "_" + pdk,
-            size = size,
-            shard_count = shard_count,
-            main_module = "ic.ledare.spec.runner",
             args = runner_args,
             data = [params_file],
             deps = runner_deps,
+            size = size,
+            shard_count = shard_count,
+            schedule = test_schedule,
+            tags = [],
         )
         if layout:
             extracted = name + "_" + pdk + "_extracted.spice"
             lvs_report = name + "_" + pdk + "_lvs_report.binarypb"
-            py_test(
+            _spec_tests(
                 name = name + "_" + pdk + "_postlayout",
-                size = size,
-                shard_count = shard_count,
-                main_module = "ic.ledare.spec.runner",
                 args = runner_args + [
                     "--extracted=$(rlocationpath " + extracted + ")",
                     "--lvs=$(rlocationpath " + lvs_report + ")",
                 ],
                 data = [params_file, extracted, lvs_report],
                 deps = runner_deps,
+                size = size,
+                shard_count = shard_count,
+                schedule = test_schedule,
                 tags = ["manual"] if pdk in known_postlayout_failures else [],
             )
 
@@ -460,7 +528,8 @@ def _layout(
         known_asymmetries,
         known_mismatches,
         generator,
-        spec):
+        spec,
+        symmetry_workers):
     # The layout's targets are private to the package: elsewhere, a layout is
     # only used through name_<pdk>_gds, which exists only if the block passes
     # its spec post-layout.
@@ -645,8 +714,9 @@ def _layout(
         extracted = name + "_" + pdk + "_extracted.spice"
         generator_module, _, generator_function = generator.partition(":")
         spec_module, _, spec_class = spec.partition(":")
-        py_test(
+        parallel_py_test(
             name = name + "_" + pdk + "_symmetry",
+            workers = symmetry_workers,
             # With matched groups, it simulates the operating point that
             # the spec names, and a Monte Carlo of two units of each group.
             size = "medium",

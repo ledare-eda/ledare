@@ -79,6 +79,8 @@ py_test(
         "//tools/magic",
         "@eda//:netgen",
     ],
+    # Two variant processes, each running one simulation at a time.
+    tags = ["cpu:2"],
     deps = [
         ":sweep",
         ":sweep_py_pb2",

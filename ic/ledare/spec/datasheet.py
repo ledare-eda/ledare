@@ -1,14 +1,15 @@
-"""Renders spec reports as a Markdown datasheet, one column per report.
+"""Renders spec reports as a datasheet, combining method groups and shards.
 
     bazel run //ic/ledare/spec:datasheet -- \\
-        bazel-testlogs/ic/blocks/inverter/inverter_sky130A/test.outputs/spec_report.textproto \\
-        bazel-testlogs/ic/blocks/inverter/inverter_gf180mcuD/test.outputs/spec_report.textproto
+        bazel-testlogs/ic/blocks/inverter/inverter_sky130A/shard_*/test.outputs/spec_report*.textproto \\
+        bazel-testlogs/ic/blocks/inverter/inverter_gf180mcuD/shard_*/test.outputs/spec_report*.textproto
 
 Relative paths are taken from the directory `bazel run` was started in.
 """
 
 from __future__ import annotations
 
+import math
 import os
 import sys
 from collections.abc import Sequence
@@ -72,8 +73,42 @@ def _column(report: spec_report_pb2.SpecReport) -> str:
     return report.pdk
 
 
+def _merge_shards(
+    reports: Sequence[spec_report_pb2.SpecReport],
+) -> list[spec_report_pb2.SpecReport]:
+    """Combine partial summaries without losing any shard's worst case."""
+    merged: dict[tuple[str, str, str, int], spec_report_pb2.SpecReport] = {}
+    for report in reports:
+        key = (report.block, report.pdk, report.module, report.netlist)
+        if key not in merged:
+            merged[key] = spec_report_pb2.SpecReport()
+            merged[key].CopyFrom(report)
+            continue
+        target = merged[key]
+        if target.lvs != report.lvs:
+            raise ValueError("cannot combine shards with different LVS reports")
+        target.measurements.extend(report.measurements)
+        target.errors.extend(report.errors)
+        summaries = {(s.test, s.label): s for s in target.expectations}
+        for summary in report.expectations:
+            previous = summaries.get((summary.test, summary.label))
+            if previous is None:
+                added = target.expectations.add()
+                added.CopyFrom(summary)
+                summaries[(summary.test, summary.label)] = added
+                continue
+            previous.evaluations += summary.evaluations
+            previous.failures += summary.failures
+            previous.passed = previous.passed and summary.passed
+            margin = summary.worst.relative_margin
+            if math.isnan(margin) or margin < previous.worst.relative_margin:
+                previous.worst.CopyFrom(summary.worst)
+    return list(merged.values())
+
+
 def render(reports: Sequence[spec_report_pb2.SpecReport]) -> str:
     """The Markdown datasheet of `reports`, which are of one block."""
+    reports = _merge_shards(reports)
     blocks = sorted({report.block for report in reports})
     lines = [f"# {', '.join(blocks)}", ""]
     header = ["Test", "Expectation"]

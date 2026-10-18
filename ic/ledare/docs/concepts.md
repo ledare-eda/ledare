@@ -245,7 +245,13 @@ Two things make it more than a unit test:
 
 * **Conditions are declared, not looped over.** The framework runs each test
   once per condition (corner, temperature, supply, and block-specific
-  dimensions), in parallel, and knows the space of conditions.
+  dimensions), in parallel Bazel test shards, and knows the space of
+  conditions. Each shard uses one CPU by default. A block can assign methods
+  their own shard counts and bounded worker pools with `test_schedule` in
+  `BUILD.bazel`: Monte Carlo statistics and gradient measurements can keep
+  their sample parallelism, with Bazel reserving those CPUs per shard.
+  Nested evaluations share the same budget. See
+  [Running](writing_a_block.md#running).
 * **Expectations record instead of aborting.** Every `expect` records its value,
   limit and margin. The test still fails if any expectation fails, but the
   result is a structured report: for each expectation, the worst margin and the
@@ -362,7 +368,7 @@ shows the spec's results before and after layout:
 
 ```sh
 bazel run //ic/ledare/spec:datasheet -- \
-    bazel-testlogs/ic/blocks/inverter/inverter_sky130A{,_postlayout}/test.outputs/spec_report.textproto
+    bazel-testlogs/ic/blocks/inverter/inverter_sky130A{,_postlayout}/shard_*/test.outputs/spec_report*.textproto
 ```
 
 ## Sweeps
