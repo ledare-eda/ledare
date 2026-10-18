@@ -45,10 +45,10 @@ mirrored first stage, and what standing across the cell instead costs (see
   nominal one), the 3-sigma offset from mismatch over 50 Monte Carlo
   samples at the nominal condition, and the layout's area.
 
-Both PDKs have parameters; the parameter files say why each size is what
-it is, with the numbers measured. sky130A's sizes were chosen, and their
-file's numbers measured, at a 2 pF load, before the spec took the
-stage's 1 pF there (see [Spec](#spec) and [Results](#results)).
+Both PDKs have parameters. SKY130 is sized for the stage's 1 pF load;
+GF180 retains its 2 pF sizing. The parameter files explain the choices,
+and [Results](#results) records their validation. The original 2 pF
+SKY130 exploration is retained below as historical evidence.
 
 ## Spec
 
@@ -117,7 +117,7 @@ it, to the array.
   over a narrower output range, 0.3 to 0.7 of the supply, with the
   inputs at 0.15 of it, drawing 200 µA with 10 µA of bias (300 µA with
   15 µA). So on sky130A the budget is gf180mcuD's, for want of one of its
-  own; this amplifier draws up to 439 µA there, at sizes chosen for 2 pF
+  own; the 1 pF sizing draws up to about 318 µA there
   (see [Results](#results)). Nothing gives the converter a power budget
   yet ([ic/blocks/README.md](../README.md#area-and-power)).
 * **Area: at most 3500 µm²**, the room that the folded cascode takes for
@@ -133,14 +133,218 @@ room. On sky130A at fs, -40 °C and 0.9 of the supply, the pair's
 source-gate voltage is 1.31 V, so with the inputs at 0.1 of 1.62 V the
 tail M5 is left 0.15 V, at the edge of its saturation region: it carries
 0.88 of what it would with 0.5 V across it, and the supply current is
-7.5 % below its nominal 440 µA, the most of any condition. Half the
-bias's density buys little of that back, 0.92 of it, for 25 % more area
-(`params/sky130A.textproto`). With the inputs at 0.2 of the supply, in an
+7.5 % below its nominal 440 µA in the original 2 pF sizing. The 1 pF
+sizing keeps the input pair, bias and tail unchanged, and reduces the
+second stage; its nominal total is 320 µA. The original experiment with
+half the bias's density bought little headroom back, 0.92 of the tail's
+current, for 25 % more area. With the inputs at 0.2 of the supply, in an
 earlier sizing, M5 was left 0.06 V, in its linear region, and the falling
 step took 58 ns to settle (into 2 pF, the load then). On gf180mcuD at the
 same corner the tail has 0.72 V.
 
 ## Design
+
+SKY130's 1 pF sizing keeps the input pair, mirror load, 20 µA bias and
+120 µA first-stage tail. Their area provides the mismatch margin; reducing
+the first stage also changes its internal slew and mirror pole. The
+second stage and compensation were swept together over every ordinary
+spec condition, then the promising points over the independent SKY130
+passive model corners and through extraction.
+
+* M7 has nine copies of the bias device, 180 µA instead of 300 µA.
+  M6 stays 1 µm long and becomes 36 µm wide, eight 4.5 µm fingers. Its
+  W/L remains `2 * source_ratio / tail_ratio` times the mirror load's,
+  preserving the DC balance. Finger counts are even and unit widths legal;
+  finger width changes the device model as well as the drawing.
+* CC is 19.5 µm square, about 0.77 pF, against the original 20 µm square.
+  It balances phase margin at low capacitance against bandwidth at high
+  capacitance. Halving the load did not justify halving CC or current:
+  the first stage, its mirror pole and the feedback network still matter.
+* RZ is three parallel 4.3 µm poly strips, about 1.8 kΩ in total. The
+  model's head contribution gives short strips a larger relative global
+  resistance spread. Longer strips reduce that contribution; parallel
+  strips recover the desired total resistance. Their process variation
+  is correlated, so this is not statistical averaging. The existing
+  resistor multiplier and compensation layout draw and connect all three.
+* The compensation lane has 5 µm extra lateral clearance. Narrower rows
+  brought the compensation's output metal close enough to the input wiring
+  to fail extracted net symmetry: `inn`–`out` was 1.00538 fF versus
+  `inp`–`out` at 1.03953 fF. The [spacing sweep](sweeps/sky130A_spacing.textproto)
+  gives 1.00448 versus 1.02172 fF at 3 µm, 1.00448 versus 1.02007 fF at
+  5 µm, and the same coupling at 7 µm. Five reaches the observed plateau
+  with more margin than three; seven buys no further coupling reduction.
+  It takes the cell from 1208 to 1366 µm². The mirrored-net tolerance
+  remains 0.01 fF plus 1 % of the larger value; no waiver was added.
+
+A shorter single RZ in the original sizing improves nominal-passive
+midpoint phase margin from 66.5° to 81.3°, but its worst actual passive
+corner is 49.8°. The original sizing reaches only 38.5°. Reducing current with a
+short strip still spends too much passive-corner margin: the 338 µA,
+19.5 µm CC, 0.8 µm RZ control has only 60.4° before extraction. Two
+2.2 µm strips at that current improve it to 63.2°. The 3.9 µm three-strip
+control reached 62.6° midpoint phase margin and 71.5 MHz minimum bandwidth
+before extraction, but failed the conservative overlap check below. The
+final 4.3 µm choice keeps its current and CC, and retunes the zero. These
+are measured candidates, not a proof of a global optimum.
+
+The broader search included source ratios 6–15, CC squares 18–21 µm,
+and different RZ lengths and finger counts. Ratio 6 spent the phase margin;
+ratio 8 with 21 µm CC lost bandwidth at high capacitance. Reducing the
+tail to four copies improved DC gain and headroom, but the tested
+compromise still failed passive-corner phase margin. Shortening M6 spends
+the already limited low-output gain and systematic-offset margin. Keeping
+the first stage and the 1 µm mirror/driver lengths avoids those trades.
+The original input exploration
+also rejected 0.25 µm length for mismatch and low-output gain, and 1 µm
+for the extra capacitance on `x` and `y`.
+
+## Results
+
+The ordinary block spec uses nominal passive models. The independent
+passive characterization additionally uses `ll`, `lh`, `hl` and `hh`
+sections from the pinned SKY130 model library, retaining all five MOS
+corners, three temperatures and three supplies: 180 conditions before and
+after layout. It also checks at least 60° phase margin at both output
+endpoints, in addition to the ordinary midpoint check. Mismatch is measured
+at nominal passives, with the spec's 50 samples. These model corners and
+samples are evidence of margin, not a production-yield guarantee.
+
+The ordinary nominal-passive specification also passes before and after
+layout on both PDKs: 68 sharded reports, 543 measurements in each of the
+four schematic/extracted PDK columns. On SKY130, minimum midpoint phase
+margin is 74.18° before and 73.22° after layout, and minimum unity-gain
+frequency 84.74 and 80.16 MHz. The stronger passive-corner checks below
+use the same gain, speed, current and area limits.
+
+The fixed selected geometry passes all 5048 functional measurements across
+the four passive corners, before and after layout, with no simulation
+errors. The table gives each quantity's worst value over those 180 PVT
+conditions; offset statistics are the separate nominal-passive, 50-sample
+Monte Carlo check.
+
+| | Schematic | Extracted | Limit |
+|---|---|---|---|
+| DC gain, midpoint | 63.47 dB | 63.42 dB | 54.19 dB |
+| DC gain, low output | 55.15 dB | 54.91 dB | 54.19 dB |
+| DC gain, high output | 58.70 dB | 58.51 dB | 54.19 dB |
+| Unity-gain frequency, midpoint | 72.85 MHz | 69.29 MHz | 66.19 MHz |
+| Phase margin, midpoint | 64.74° | 64.18° | 60° |
+| Phase margin, low output | 65.13° | 64.54° | 60° |
+| Phase margin, high output | 64.08° | 63.57° | 60° |
+| Slew rate, rising | 88.70 V/µs | 83.92 V/µs | Full scale / 20 ns, up to 59.4 V/µs |
+| Slew rate, falling | 109.8 V/µs | 103.4 V/µs | As rising |
+| Settling, rising step | 40.075 ns | 42.025 ns | 50 ns |
+| Settling, falling step | 30.025 ns | 31.325 ns | 50 ns |
+| Supply current, highest | 318.2 µA | 317.4 µA | 560 µA; within 20 % of 320 µA |
+| Offset without mismatch | −0.280 mV | −0.280 mV | ±0.972 to ±1.188 mV |
+| 3-sigma offset, nominal passives | 8.78 mV | 7.36 mV | 10.8 mV |
+| Mean offset, nominal passives | 0.713 mV | 0.301 mV | 2.61 mV |
+| Area | 1366 µm² | | 3500 µm² |
+
+The lowest native phase margins are at `ll`, sf, 125 °C and 1.98 V;
+minimum bandwidth at `lh`, ss, 125 °C and 1.62 V. The longest extracted
+settling times are at `hh`: 42.025 ns rising at ss, 27 °C and 1.98 V,
+and 31.325 ns falling at fs, 125 °C and 1.62 V. The low-output gain remains
+the tightest gain margin. The current falls from the original 439.0 µA maximum schematic
+current to 318.2 µA, 27.5 % less, and the area from 1544 to 1366 µm²,
+11.5 % less. GF180's sizing and drawn geometry are unchanged. The lower
+extracted mismatch estimate is a result for these 50 samples, not evidence
+that moving the compensation improves device mismatch: device assignment
+and extraction's finger ordering affect the samples.
+
+The known MIM extraction artifact in [finding 5](#5-on-sky130a-extraction-counts-the-mim-capacitors-top-plate-metal-as-coupling-to-its-bottom-plate)
+matters to this choice. The final extraction adds 33.5817 fF between `n`
+and `out`, beside CC's explicit MIM model. Three 3.9 µm RZ strips passed
+the native extraction but, with that parasitic capacitance removed, the
+high-output phase margin was only 59.70° at `ll`, sf, 125 °C and 1.98 V.
+The 4.3 µm strips pass this conservative AC check over all four passive
+corners and all 45 PVT conditions at 0.2, 0.5 and 0.8 VDD: 540 operating
+points and 1260 passing expectations, without errors. The minima are
+62.26° at the midpoint, 62.64° at the low endpoint and 61.67° at the high
+endpoint (`ll`, sf, 125 °C, 1.98 V); minimum midpoint bandwidth is
+71.41 MHz (`lh`, ss, 125 °C, 1.62 V). These deliberately perturbed
+circuits are kept separate from the verified source extraction, as the
+reproduction instructions below describe.
+
+### Reproducing the re-sizing
+
+The checked-in [candidate sweep](sweeps/sky130A_1pf.textproto) retains the
+original sizing, its RZ-only control, the short-strip and two-strip
+controls, and the selected point. It runs the block's gain, operating-point,
+transient and area tests through layout. The
+[passive sweep](sweeps/sky130A_passives.textproto) checks only the fixed
+selected geometry. Run the ordinary block tests,
+including nominal-passive mismatch, with `bazel test //ic/blocks/miller_ota:all`.
+For example:
+
+```sh
+bazel run //ic/blocks/miller_ota:miller_ota_sweep -- ic/blocks/miller_ota/sweeps/sky130A_1pf.textproto --jobs=1 --workers=8
+bazel run //ic/blocks/miller_ota:sky130_passive_sweep -- --passives=ll ic/blocks/miller_ota/sweeps/sky130A_passives.textproto --jobs=1 --workers=8
+```
+
+Repeat the second command for `lh`, `hl` and `hh`. Limit jobs and workers
+to the available CPU and memory; sweeps run outside Bazel's scheduler.
+Each passive run has a separate default output directory and saves the
+exact selected PDK descriptor in `pdk.textproto`. MOS library sections are
+extended from the descriptor's sections, preserving its reversed SKY130
+`fs`/`sf` mapping, rather than inferred from Ledare's corner names.
+
+The conservative overlap check takes a completed physical sweep report and
+its named variant. For example, after the candidate sweep:
+
+```sh
+bazel run //ic/blocks/miller_ota:sky130_overlap_sensitivity -- scratch/sweeps/miller_ota_sky130A_1pf/report.textproto --variant=selected_three_strip --out=scratch/miller_overlap --workers=8
+```
+
+Use the report path printed by the sweep if its output directory differs.
+The output directory must be new. The tool checks the source GDS against
+its LVS report and the extracted netlist's origin, saves all three along
+with the parameters and exact model descriptors, and removes only parasitic
+capacitors between `n` and `out`, including their resistor-network nodes.
+It retains CC's explicit MIM model and all other parasitics. Removing all
+coupling between these nets also removes real fringe capacitance, so this
+is a conservative circuit perturbation, not a correction of the physical
+extraction. The derived circuit has a distinct name and no LVS claim.
+Its reports check the same gain, phase-margin and midpoint-bandwidth
+limits over all four passive corners, 45 PVT conditions and three output
+levels. The ordinary extracted tests remain the physical acceptance.
+
+The [sensitivity grid](sweeps/sky130A_sensitivity.textproto) separately
+varies RZ's resistance and CC's area by approximately −20, −10, 0, +10
+and +20 % at nominal passive models, over all MOS PVT. It is a schematic
+sensitivity study using geometry proxies, including the resistor heads; it does not
+represent a process distribution. Some enlarged proxies exceed the
+placement's height, so the fixed-layout model corners above are the
+physical validation.
+
+```sh
+bazel run //ic/blocks/miller_ota:miller_ota_sweep -- ic/blocks/miller_ota/sweeps/sky130A_sensitivity.textproto --jobs=2 --workers=4
+```
+
+Each entry below is the minimum midpoint phase margin in degrees / minimum
+unity-gain frequency in MHz over the 45 ordinary MOS PVT conditions. Those
+two minima can occur at different conditions. Rows vary resistance;
+columns vary capacitor area. All points meet the gain and bandwidth
+limits. The −20 %/−20 % point fails phase margin at two conditions
+(59.69° worst); every other point and the entire ±10 % grid passes these
+three AC checks. This diagnostic grid does not replace the fixed-layout
+passive-corner and transient checks.
+
+| RZ / CC | −20 % | −10 % | nominal | +10 % | +20 % |
+|---|---|---|---|---|---|
+| −20 % | **59.7 / 94.0** | 64.3 / 86.4 | 68.3 / 79.8 | 71.7 / 74.0 | 74.7 / 68.9 |
+| −10 % | 62.4 / 96.3 | 67.2 / 88.6 | 71.4 / 81.9 | 75.0 / 76.1 | 78.2 / 70.9 |
+| nominal | 64.7 / 99.2 | 69.8 / 91.5 | 74.2 / 84.7 | 78.0 / 78.8 | 81.3 / 73.5 |
+| +10 % | 66.6 / 102.8 | 71.9 / 95.1 | 76.5 / 88.3 | 80.5 / 82.3 | 84.1 / 77.0 |
+| +20 % | 65.2 / 107.1 | 69.6 / 99.6 | 73.4 / 92.9 | 76.6 / 86.9 | 79.4 / 81.4 |
+
+## Original sizing and passive sensitivity
+
+The following design measurements describe the original SKY130 sizing:
+M7 at 300 µA, M6 at 60 µm / 1 µm in twelve fingers, 20 µm square CC and
+a single 1 µm RZ. They explain the choices before the 1 pF re-sizing.
+GF180's sizing is unchanged. They are retained as historical measurements,
+not results for the selected SKY130 parameters.
 
 * **A PMOS input pair, an NMOS second stage.** The inputs sit near ground,
   at the stage's virtual ground, where NMOS switches conduct well and a
@@ -157,6 +361,15 @@ same corner the tail has 0.72 V.
   pair's threshold, and would cost the well's capacitance on `tail` and a
   row outside wells to keep it apart (the folded cascode's 68.4 fF,
   finding 3 of its README).
+* **The retained first-stage sizes.** In the original 2 pF exploration,
+  at the corner, temperature and supply extremes, a 1 µm input length
+  with the same W/L reduced 3-sigma offset to 6.23 mV, but phase margin
+  fell to 56.9°. A 0.25 µm input length gave 20.3 mV and 46.8 dB gain
+  at the low output endpoint. The mirror's W/L of 12 was also deliberate:
+  W/L 6, with the balanced original M6 at 30 µm width, left only 34.4 dB
+  at the low endpoint; W/L 24, with M6 at 120 µm, loaded `y` enough to
+  leave 51.3° phase margin. Those experiments explain the first stage
+  retained in the 1 pF search; they are not new measurements.
 * **The driver at the mirror's length.** M6's gate-source voltage is the
   mirror's diode voltage, `x`, when it carries `source_ratio` /
   `tail_ratio` × 2 times the mirror's current at the same density, which
@@ -194,7 +407,8 @@ same corner the tail has 0.72 V.
   which it was chosen for, and at 2.28 times into the stage's 1 pF
   (before layout; see [Results](#results)).
 
-RZ's and CC's spread is a risk that nothing checks. The block's sweep,
+In that original sizing, RZ's and CC's spread was a risk that the ordinary
+spec did not check. The later re-sizing uses the actual model corners above. The block's sweep,
 before layout, with RZ's length set for 10 or 20 % less or more
 resistance (its sheet resistance over its squares, plus its heads: 0.69,
 0.845, 1.155 and 1.31 µm on sky130A) and CC's area 10 or 20 % less or
@@ -230,9 +444,10 @@ more there. How far they spread is the PDKs' to say; RZ and CC were
 chosen at their nominal values only, and on sky130A at 2 pF (see
 [Results](#results)).
 
-## Results
+### Original results at 1 pF and 2 pF
 
-Before and after layout, the worst case over each test's conditions:
+For the original sizing, before and after layout, the worst case over each
+test's conditions:
 
 | | sky130A | post-layout | gf180mcuD | post-layout | Limit |
 |---|---|---|---|---|---|
@@ -288,19 +503,11 @@ against 11.6 %), with the current and CC chosen for 2 pF: up to
 which don't pass its spec, draw 200 to 300 µA (see [Spec](#spec)), and
 CC over 27 % of the cell.
 
-What the margins suggest, with the sizes kept: M7's 300 µA slews 1 pF at
-2.2 times the limit after layout, so the second stage's current, with
-M6's width in proportion, could fall as far as the second pole, which
-M6 sets, allows. And RZ, which put the zero near the second pole at
-2 pF, is larger than 1 pF wants: the resistor that puts the zero on the
-second pole is (1 + C_L/CC)/gm6 (Allen and Holberg), which halving the
-load lowers by about a third. At 1 pF, RZ 20 % smaller leaves the least
-phase margin 81.3° rather than 66.5°, and the steps settle in 24.2 and
-26.3 ns rather than 26.2 and 28.1 ns (rising and falling), before layout
-(the block's sweep; the table under Design). A sweep at 1 pF of
-`source_ratio`, M6's width, RZ and CC would say how much current and
-area the stage needs there; whether to re-size for 1 pF is a decision
-that this change doesn't take.
+Those margins motivated the 1 pF re-sizing above. The first-order
+nulling-resistor estimate `(1 + C_L/CC)/gm6` suggested a smaller RZ when
+halving the load, but nominal RZ tuning alone did not cover the model's
+passive spread. Joint current, CC and resistor-geometry exploration was
+needed.
 
 Against the folded cascode on gf180mcuD, for the same stage, before
 layout: this amplifier draws 521 rather than 557 µA and takes 2930
@@ -312,6 +519,17 @@ which the folded cascode's doesn't. Its gain is 77.6 rather than
 7.31 mV.
 
 ## Layout
+
+The selected SKY130 layout is 43.07 × 31.72 µm (1366 µm²), with the same
+rows, three RZ strips under CC and the extra compensation clearance. It was rendered and
+inspected after the size change. The detailed critique, matching numbers
+and extraction experiments below were measured on the original 1544 µm²
+SKY130 layout described above; they have not been repeated on the smaller
+cell. Some smaller MOS-size perturbations now leave insufficient height
+for the longer RZ and CC stack, or put the output track below CC; their
+layout goldens record those explicit fit errors. The selected geometry
+fits without changing the placement algorithm. GF180 is unchanged. The ordinary layout, symmetry and matching tests
+check the selected cell against the existing requirements and waivers.
 
 ### The layout wanted
 
@@ -403,7 +621,7 @@ plan = layout.plan_rows(
 )
 for net in ("inp", "inn", "ibias"):
     plan = plan.port(net, reach="top")
-_compensation(layout, layout.rows(plan))
+_compensation(p, layout, layout.rows(plan))
 ```
 
 `_compensation` places CC and RZ to the right of the rows, low, CC over
@@ -599,6 +817,9 @@ parent's wire to the feedback capacitor starts.
 
 ## Matching
 
+The measurements in this section are from the original SKY130 sizing.
+Current mismatch acceptance is reported in Results above.
+
 The schematic's matched groups (`matching=` in `miller_ota.py`; see
 "Symmetry and matching" in [concepts.md](../../ledare/docs/concepts.md)):
 
@@ -668,6 +889,9 @@ has nothing to compare: M3's drain is on the gates' net, `x`, which the
 rule leaves out, so M4's has none to be compared with.
 
 ## Layout findings
+
+These experiments used the original SKY130 sizing; their numerical deltas
+are historical evidence, not re-measurements of the selected smaller cell.
 
 Each finding says what the layout does, what it costs, which decision
 causes it, and whether a different decision would be better for every

@@ -1,0 +1,16 @@
+# proto-file: ic/ledare/sweep/sweep.proto
+# proto-message: ledare.Sweep
+
+# Fixed selected geometry. Run sky130_passive_sweep at ll, lh, hl and hh.
+# Includes extracted transients and endpoint gain/phase checks. Mismatch
+# stays in the ordinary block test at nominal passives (50 samples).
+pdk: "sky130A"
+tests: "test_frequency_response"
+tests: "test_operating_point"
+tests: "test_output_swing"
+tests: "test_slewing"
+tests: "test_area"
+variants {
+  name: "selected_three_strip"
+  params: "source_ratio: 9 driver { w { um: 36 } l { um: 1 } fingers: 8 } cc_width { um: 19.5 } cc_length { um: 19.5 } rz_length { um: 4.3 } rz_multiplier: 3 compensation_extra_gap { um: 5 }"
+}

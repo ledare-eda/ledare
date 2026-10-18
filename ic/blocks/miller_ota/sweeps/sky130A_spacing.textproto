@@ -1,0 +1,12 @@
+# proto-file: ic/ledare/sweep/sweep.proto
+# proto-message: ledare.Sweep
+
+# Isolate the physical coupling regression before the final RZ retune.
+# Keep its 3.9 um strips explicit so the experiment remains reproducible.
+# DRC/LVS, extraction, matching and symmetry run even with only area selected.
+pdk: "sky130A"
+tests: "test_area"
+variants { name: "gap0" params: "rz_length { um: 3.9 } compensation_extra_gap { um: 0 }" }
+variants { name: "gap3" params: "rz_length { um: 3.9 } compensation_extra_gap { um: 3 }" }
+variants { name: "gap5" params: "rz_length { um: 3.9 } compensation_extra_gap { um: 5 }" }
+variants { name: "gap7" params: "rz_length { um: 3.9 } compensation_extra_gap { um: 7 }" }
