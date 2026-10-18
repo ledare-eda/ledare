@@ -7,6 +7,8 @@ load("//ic/ledare:parallel.bzl", "parallel_py_test")
 
 package(default_visibility = ["//visibility:public"])
 
+exports_files(["measurement.bzl"])
+
 py_library(
     name = "spec",
     srcs = [
@@ -25,9 +27,21 @@ py_library(
 )
 
 py_library(
+    name = "measurements",
+    srcs = ["measurements.py"],
+    deps = [
+        ":measurement_py_pb2",
+        ":spec",
+        ":spec_report_py_pb2",
+    ],
+)
+
+py_library(
     name = "runner",
     srcs = ["runner.py"],
     deps = [
+        ":measurement_py_pb2",
+        ":measurements",
         ":spec",
         "//ic/ledare:parallel",
         "//ic/ledare:parameters",
@@ -63,6 +77,24 @@ py_test(
         "//ic/ledare/spec:spec_report_py_pb2",
         "//tools/python:protobuf",
         "//tools/python:sharded_unittest",
+    ],
+)
+
+py_test(
+    name = "measurements_test",
+    size = "small",
+    srcs = ["measurements_test.py"],
+    deps = [
+        ":measurement_py_pb2",
+        ":measurements",
+        ":runner",
+        ":spec",
+        ":spec_report_py_pb2",
+        "//ic/ledare:parameters_py_pb2",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:gf180mcuD_descriptor",
+        "//ic/ledare/pdk:sky130A_descriptor",
+        "//ic/ledare/schematic",
     ],
 )
 
@@ -131,4 +163,15 @@ proto_library(
 py_proto_library(
     name = "spec_report_py_pb2",
     deps = [":spec_report_proto"],
+)
+
+proto_library(
+    name = "measurement_proto",
+    srcs = ["measurement.proto"],
+    deps = [":spec_report_proto"],
+)
+
+py_proto_library(
+    name = "measurement_py_pb2",
+    deps = [":measurement_proto"],
 )

@@ -86,7 +86,7 @@ ledare_block(
     spec = "ota_spec:OtaSpec",
     symmetry_workers = 8,
     test_schedule = {
-        "test_offset": spec_test(workers = 8),
+        "test_offset": spec_test(batches = 16),
     },
     deps = [":ota_py_pb2"],
 )
@@ -113,7 +113,7 @@ ledare_block(
     spec = "ota_fast_spec:OtaFastSpec",
     symmetry_workers = 8,
     test_schedule = {
-        "test_offset": spec_test(workers = 8),
+        "test_offset": spec_test(batches = 16),
     },
     deps = [
         ":ota",
@@ -159,7 +159,7 @@ ledare_block(
     symmetry_workers = 8,
     test_schedule = {
         "test_gradient": spec_test(workers = 8),
-        "test_offset": spec_test(workers = 8),
+        "test_offset": spec_test(batches = 16),
         "test_output_swing": spec_test(shard_count = 8),
     },
     deps = [

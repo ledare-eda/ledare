@@ -13,6 +13,10 @@ ledare_block(
     test_schedule = {
         "test_conditions": spec_test(shard_count = 3),
         "test_gradient": spec_test(workers = 2),
-        "test_statistic": spec_test(workers = 2),
+        "test_keyed_statistic": spec_test(
+            batches = 16,
+            shard_count = 3,
+        ),
+        "test_statistic": spec_test(batches = 16),
     },
 )

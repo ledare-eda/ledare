@@ -1,5 +1,6 @@
 load("@protobuf//bazel/toolchains:proto_lang_toolchain.bzl", "proto_lang_toolchain")
 load("@pypi//:requirements.bzl", "requirement")
+load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 
@@ -39,4 +40,17 @@ py_test(
     size = "small",
     srcs = ["sharded_unittest_test.py"],
     deps = [":sharded_unittest"],
+)
+
+py_binary(
+    name = "timeout",
+    srcs = ["timeout.py"],
+    visibility = ["//visibility:public"],
+)
+
+py_test(
+    name = "timeout_test",
+    size = "small",
+    srcs = ["timeout_test.py"],
+    deps = [":timeout"],
 )

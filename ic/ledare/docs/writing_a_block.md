@@ -206,9 +206,12 @@ class InverterSpec(Spec):
   and its parameters, and `self.layout_size()` the size of its layout (see
   [What the block costs](#what-the-block-costs)). Limits that differ
   between PDKs go in a dict keyed by `self.pdk.name`.
-* For statistics over Monte Carlo samples, measure them with
-  `evaluate(measure, condition.monte_carlo(n))`; for what gradients across
-  the die change, with `per_gradient(measure, condition)` (see
+* For statistics over Monte Carlo samples, declare a named measurement with
+  `@spec(measurements=MonteCarlo("measure_offset", n))`, and take
+  `values: MeasuredValues` as the test's second argument (see
+  [Running](#running)). `evaluate(measure, condition.monte_carlo(n))`
+  also remains available for callbacks within a process. Measure the effect
+  of gradients across the die with `per_gradient(measure, condition)` (see
   [Gradients across the die](#gradients-across-the-die)).
 * A block with matched groups of MOSFETs at moderate or above names a
   typical DC operating point, a testbench of one of its benches at the
@@ -680,8 +683,9 @@ ledare_block(
     shard_count = 8,
     test_schedule = {
         "test_output_swing": spec_test(shard_count = 16),
-        "test_offset": spec_test(workers = 8),
-        "test_matching": spec_test(shard_count = 5, workers = 8),
+        "test_offset": spec_test(batches = 16),
+        "test_matching": spec_test(batches = 64, shard_count = 5),
+        "test_gradient": spec_test(workers = 8),
     },
     symmetry_workers = 8,
 )
@@ -689,16 +693,52 @@ ledare_block(
 
 Use `shard_count` for independent method/condition cases: the sixteen
 output-swing shards each use one CPU and can run concurrently with other
-Bazel actions. Use `workers` when a single condition needs many samples to
-compute one statistic: the offset test keeps its Monte Carlo samples in one
-case, using up to eight workers and reserving eight CPUs with Bazel. Matching
-combines both: five shards, each with an eight-CPU reservation, for a nominal
-forty-CPU request if all five run together. Bazel decides how many to admit
-from its resource budget. A shard runs its
-cases in order, and nested sample evaluations share its worker budget. A
-worker may run several samples of one ngspice session in order, so the
-limit is an upper bound on concurrency. The optional `size` in `spec_test`
-changes the timeout and memory estimate independently of the CPU count.
+Bazel actions. Use `batches` for Monte Carlo methods with an explicit plan:
+
+```python
+from ic.ledare.spec.spec import MeasuredValues, MonteCarlo, expect, spec
+
+def measure_offset(self, sample: Condition) -> float:
+    return self._bench(sample).offset()
+
+@spec(measurements=MonteCarlo("measure_offset", 100))
+def test_offset(self, condition: Condition, values: MeasuredValues) -> None:
+    offsets = np.array(values.scalars())
+    expect(3 * float(np.std(offsets, ddof=1)), "offset_3sigma", "V").at_most(5e-3)
+```
+
+The named method takes a sampled condition and returns a number, or a
+string-keyed mapping of numbers (read with `values.mappings()`). Keep
+expectations in the check, which receives all its samples in sample order.
+Every sample contributes to the original full statistic. The sample count,
+seeds and mismatch/process flags (`MonteCarlo(..., mismatch=True,
+process=False)`) are independent of the BUILD batch count.
+
+`batches=64` creates 64 single-CPU build actions across all of this method's
+outer conditions, followed by its single-CPU check shards. Bazel chooses how
+many actions run locally or remotely; the batch count has no eight-action
+limit. Keep samples that share an ngspice session in the same batch:
+SKY130's 100 samples have 13 sessions of eight (the final session also
+simulates its unused seeds), so at most 13 batches do useful work per outer
+condition. GF180MCU has one sample per session. Choose enough batches for the
+available workers without creating many empty actions. A batch is
+`:<block>_<pdk>_test_offset_samples_<index>`, with a declared `.binpb` output
+and a 512 MB memory estimate. Each has a finite timeout, defaulting to the
+test size's usual timeout; set `batch_timeout=600`, for example, to change
+it. Failed simulations fail their action, so they can be retried. The check
+rejects missing, duplicate and inconsistent samples or batches.
+
+These measurements are build dependencies of the check. Building that test
+also computes its samples; `--test_filter` filters the check after its inputs
+are built. Select the method's target to avoid building unrelated sample
+groups. Tests with `batches` require `workers=1`. Sweeps and other in-process
+callers run the same plan through their explicit worker budget.
+
+For calculations that still use callbacks within a process, such as
+gradients, `workers=8` bounds the worker pool and reserves eight CPUs per
+shard. Nested evaluations share its budget. The optional `size` in
+`spec_test` changes the check's timeout and memory estimate independently of
+the CPU count.
 `symmetry_workers` similarly bounds and reserves the symmetry test's Monte
 Carlo calibration; its default is one.
 

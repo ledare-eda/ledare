@@ -82,8 +82,8 @@ ledare_block(
     test_schedule = {
         "test_gradient": spec_test(workers = 8),
         "test_matching": spec_test(
+            batches = 64,
             shard_count = 5,
-            workers = 8,
         ),
     },
     deps = [
