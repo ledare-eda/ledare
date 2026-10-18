@@ -1,7 +1,8 @@
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_test.bzl", "py_test")
-load("//ic/ledare:ledare.bzl", "ledare_block")
+load("//ic/ledare:ledare.bzl", "ledare_block", "spec_test")
+load("//ic/ledare:parallel.bzl", "parallel_py_test")
 
 package(default_visibility = ["//visibility:public"])
 
@@ -83,6 +84,10 @@ ledare_block(
         "sky130A": "params/sky130A.textproto",
     },
     spec = "ota_spec:OtaSpec",
+    symmetry_workers = 8,
+    test_schedule = {
+        "test_offset": spec_test(workers = 8),
+    },
     deps = [":ota_py_pb2"],
 )
 
@@ -106,6 +111,10 @@ ledare_block(
         "sky130A": "params/ota_fast/sky130A.textproto",
     },
     spec = "ota_fast_spec:OtaFastSpec",
+    symmetry_workers = 8,
+    test_schedule = {
+        "test_offset": spec_test(workers = 8),
+    },
     deps = [
         ":ota",
         ":ota_py_pb2",
@@ -144,9 +153,15 @@ ledare_block(
         "gf180mcuD": "params/ota_low_offset/gf180mcuD.textproto",
         "sky130A": "params/ota_low_offset/sky130A.textproto",
     },
-    # A shard per test method of the spec.
+    # The expensive methods have separate scheduling below.
     shard_count = 6,
     spec = "ota_low_offset_spec:OtaLowOffsetSpec",
+    symmetry_workers = 8,
+    test_schedule = {
+        "test_gradient": spec_test(workers = 8),
+        "test_offset": spec_test(workers = 8),
+        "test_output_swing": spec_test(shard_count = 8),
+    },
     deps = [
         ":ota",
         ":ota_py_pb2",
@@ -156,7 +171,7 @@ ledare_block(
 
 # The low-offset OTA's quads against the base OTA's plain pair at the same
 # sizes, under the spec's gradients, before layout (finding 10).
-py_test(
+parallel_py_test(
     name = "ota_gradient_test",
     # 64 operating points, half of them on sky130A, whose models take
     # seconds to load.
@@ -166,6 +181,7 @@ py_test(
         "params/ota_low_offset/gf180mcuD.textproto",
         "params/ota_low_offset/sky130A.textproto",
     ],
+    workers = 8,
     deps = [
         ":ota",
         ":ota_low_offset",

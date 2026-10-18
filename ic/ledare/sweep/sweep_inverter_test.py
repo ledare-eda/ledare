@@ -89,7 +89,7 @@ class SweepInverterTest(unittest.TestCase):
             sweep_pb2.Sweep(),
         )
         output = Path(tempfile.mkdtemp())
-        report = sweep.run(block, plan, output, jobs=2)
+        report = sweep.run(block, plan, output, jobs=2, workers=1)
 
         wide, bad = report.variants
         self.assertEqual((wide.name, wide.error), ("wide", ""))

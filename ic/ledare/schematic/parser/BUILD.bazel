@@ -17,6 +17,7 @@ rust_library(
 rust_test(
     name = "parser_test",
     size = "small",
+    args = ["--test-threads=1"],
     crate = ":parser",
 )
 

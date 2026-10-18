@@ -1,0 +1,32 @@
+"""Tests whose Ledare worker budget is also reserved with Bazel."""
+
+load("@rules_python//python:py_test.bzl", "py_test")
+
+def parallel_py_test(name, workers = 1, env = {}, tags = [], **kwargs):
+    """Declare a test's worker limit and CPU reservation together.
+
+    The test must use `map_conditions` (or `spec.evaluate`) for its parallel
+    work. Nested evaluations share this budget. Each Bazel shard reserves
+    `workers` CPUs; use more single-worker shards for independent cases.
+
+    Args:
+      name: Test target name.
+      workers: Positive worker count, also the CPU reservation per shard.
+      env: Other test environment variables. LEDARE_WORKERS is owned here.
+      tags: Other test tags. CPU resource tags are owned here.
+      **kwargs: Other py_test attributes, including shard_count.
+    """
+    if type(workers) != "int" or workers < 1:
+        fail("workers must be a positive integer")
+    if "LEDARE_WORKERS" in env or "LEDARE_WORKERS" in kwargs.get("env_inherit", []):
+        fail("parallel_py_test owns LEDARE_WORKERS; set workers instead")
+    if any([tag.startswith("cpu:") or tag.startswith("resources:cpu:") for tag in tags]):
+        fail("parallel_py_test owns the CPU tag; set workers instead")
+    if any([key in ("cpu", "resources:cpu") for key in kwargs.get("exec_properties", {})]):
+        fail("parallel_py_test owns the CPU reservation; set workers instead")
+    py_test(
+        name = name,
+        env = dict(env, LEDARE_WORKERS = str(workers)),
+        tags = tags + ["cpu:" + str(workers)],
+        **kwargs
+    )

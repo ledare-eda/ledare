@@ -1,6 +1,6 @@
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
-load("//ic/ledare:ledare.bzl", "ledare_block")
+load("//ic/ledare:ledare.bzl", "ledare_block", "spec_test")
 
 package(default_visibility = ["//visibility:public"])
 
@@ -68,8 +68,13 @@ ledare_block(
         "gf180mcuD": "params/gf180mcuD.textproto",
         "sky130A": "params/sky130A.textproto",
     },
-    shard_count = 4,
+    # More independent PVT cases; each default shard still uses one CPU.
+    shard_count = 16,
     spec = "miller_ota_spec:MillerOtaSpec",
+    symmetry_workers = 8,
+    test_schedule = {
+        "test_offset": spec_test(workers = 8),
+    },
     deps = [
         ":miller_ota_py_pb2",
         "//ic/blocks/cdac:sar_adc",

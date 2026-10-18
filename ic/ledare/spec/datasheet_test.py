@@ -30,6 +30,33 @@ expectations {
 
 
 class DatasheetTest(unittest.TestCase):
+    def test_combines_condition_shards_and_keeps_the_worst(self) -> None:
+        first = text_format.Parse(_REPORT, spec_report_pb2.SpecReport())
+        second = spec_report_pb2.SpecReport()
+        second.CopyFrom(first)
+        first.expectations[0].worst.relative_margin = 0.5
+        second.expectations[0].worst.relative_margin = -0.2
+        second.expectations[0].worst.value = 1.2e-10
+        second.expectations[0].passed = False
+        second.expectations[0].failures = 2
+        text = datasheet.render([first, second])
+        self.assertIn("| Test | Expectation | sky130A |", text)
+        self.assertNotIn("sky130A | sky130A", text)
+        self.assertIn("120 ps (≤ 100 ps; **FAIL**, 10 conditions)", text)
+        combined = datasheet._merge_shards([second, first])[0]
+        self.assertEqual(combined.expectations[0].failures, 2)
+        self.assertEqual(combined.expectations[0].worst.value, 1.2e-10)
+        self.assertEqual(first.expectations[0].evaluations, 5)
+
+    def test_a_nan_margin_remains_the_worst_across_shards(self) -> None:
+        first = text_format.Parse(_REPORT, spec_report_pb2.SpecReport())
+        second = spec_report_pb2.SpecReport()
+        second.CopyFrom(first)
+        second.expectations[0].worst.relative_margin = float("nan")
+        second.expectations[0].worst.value = float("nan")
+        for reports in ([first, second], [second, first]):
+            self.assertIn("nan", datasheet.render(reports))
+
     def test_render(self) -> None:
         report = text_format.Parse(_REPORT, spec_report_pb2.SpecReport())
         text = datasheet.render([report])

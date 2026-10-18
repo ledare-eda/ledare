@@ -1,1 +1,22 @@
+load("@rules_python//python:py_binary.bzl", "py_binary")
+
 exports_files(["linters.bzl"])
+
+genrule(
+    name = "ruff_runfile",
+    srcs = ["@aspect_rules_lint//lint:ruff_bin"],
+    outs = ["ruff_runfile.py"],
+    cmd = "echo 'RUFF_RUNFILE = \"$(rlocationpath @aspect_rules_lint//lint:ruff_bin)\"' > $@",
+)
+
+py_binary(
+    name = "ruff",
+    srcs = [
+        "ruff.py",
+        ":ruff_runfile",
+    ],
+    data = ["@aspect_rules_lint//lint:ruff_bin"],
+    main = "ruff.py",
+    visibility = ["//visibility:public"],
+    deps = ["@rules_python//python/runfiles"],
+)

@@ -2,7 +2,7 @@ load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
-load("//ic/ledare:ledare.bzl", "ledare_block")
+load("//ic/ledare:ledare.bzl", "ledare_block", "spec_test")
 
 package(default_visibility = ["//visibility:public"])
 
@@ -33,6 +33,9 @@ ledare_block(
         "sky130A": "params/sky130A.textproto",
     },
     spec = "cdac_spec:CdacSpec",
+    test_schedule = {
+        "test_mismatch": spec_test(workers = 8),
+    },
     deps = [
         ":cdac_py_pb2",
         ":sar_adc",

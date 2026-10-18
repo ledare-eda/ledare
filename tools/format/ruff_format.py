@@ -12,7 +12,11 @@ from tools.format.ruff_runfile import RUFF_RUNFILE
 
 
 def _run(ruff: str, args: Sequence[str], files: Sequence[str]) -> int:
-    return subprocess.run([ruff, *args, *files], check=False).returncode
+    return subprocess.run(
+        [ruff, *args, *files],
+        env={**os.environ, "RAYON_NUM_THREADS": "1"},
+        check=False,
+    ).returncode
 
 
 def main(argv: Sequence[str]) -> int:

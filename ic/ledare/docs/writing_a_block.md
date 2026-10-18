@@ -660,11 +660,71 @@ def buffer_layout(p: BufferParams, layout: Layout) -> None:
 bazel test //ic/blocks/inverter:all
 ```
 
-Each spec test prints a summary of every expectation's worst value and margin,
-and writes the full report as `spec_report.textproto` to its undeclared outputs
-(`bazel-testlogs/ic/blocks/inverter/inverter_sky130A/test.outputs/`).
+Each spec test runs method/condition cases across eight Bazel shards by
+default (`ledare_block.shard_count`). Each shard uses one CPU by default,
+prints the worst value and margin among its conditions, and writes its partial report
+as `spec_report_<shard>.textproto` to its undeclared outputs under
+`bazel-testlogs/ic/blocks/inverter/inverter_sky130A/shard_<n>_of_8/`.
 Simulating on SKY130 takes seconds per ngspice session, mostly loading models;
 GF180MCU is much faster.
+
+If the default shards don't balance the work, declare the expensive methods
+in the block's `BUILD.bazel`:
+
+```starlark
+load("//ic/ledare:ledare.bzl", "ledare_block", "spec_test")
+
+ledare_block(
+    # ... generator, spec, parameters, layout and dependencies ...
+    name = "amplifier",
+    shard_count = 8,
+    test_schedule = {
+        "test_output_swing": spec_test(shard_count = 16),
+        "test_offset": spec_test(workers = 8),
+        "test_matching": spec_test(shard_count = 5, workers = 8),
+    },
+    symmetry_workers = 8,
+)
+```
+
+Use `shard_count` for independent method/condition cases: the sixteen
+output-swing shards each use one CPU and can run concurrently with other
+Bazel actions. Use `workers` when a single condition needs many samples to
+compute one statistic: the offset test keeps its Monte Carlo samples in one
+case, using up to eight workers and reserving eight CPUs with Bazel. Matching
+combines both: five shards, each with an eight-CPU reservation, for a nominal
+forty-CPU request if all five run together. Bazel decides how many to admit
+from its resource budget. A shard runs its
+cases in order, and nested sample evaluations share its worker budget. A
+worker may run several samples of one ngspice session in order, so the
+limit is an upper bound on concurrency. The optional `size` in `spec_test`
+changes the timeout and memory estimate independently of the CPU count.
+`symmetry_workers` similarly bounds and reserves the symmetry test's Monte
+Carlo calibration; its default is one.
+
+The CPU reservation is a scheduling estimate. The pinned
+[Bazel resource manager](https://github.com/bazelbuild/bazel/blob/9.3.0/src/main/java/com/google/devtools/build/lib/actions/ResourceManager.java#L647-L664)
+deliberately permits some overallocation: it admits a CPU request when 60 %
+of that request fits, then records the full amount. Thus
+`--local_resources=cpu=N` is a soft budget; each action's worker pool still
+has the declared bound. Choose worker counts that fit the machines and
+resource budgets where the tests run.
+
+The same schedule applies before and after layout, on every PDK. Scheduled
+methods get their own targets, e.g. `:amplifier_sky130A_test_offset`; other
+cases run in `:amplifier_sky130A_conditions`. The public
+`:amplifier_sky130A` label becomes a test suite containing all these groups,
+so testing it still checks every method. Misspelled or removed method names
+fail the runner rather than silently dropping coverage. Reports live under
+each group's target directory, with an extra `shard_*` directory for targets
+with multiple shards. Pass reports from all the groups to the datasheet;
+it merges groups and shards into one column per block, PDK and netlist.
+
+For a standalone Python test that uses `evaluate` or `map_conditions`, use
+`parallel_py_test` from `//ic/ledare:parallel.bzl` with `workers = N`. It sets
+the worker limit and Bazel's `cpu:N` tag together. Don't create a second
+pool inside a measurement: it would bypass the shared budget. Standalone
+sweep binaries choose their own limits; `test_schedule` controls Bazel tests.
 
 To explore changes to the parameters, sweep them: `:inverter_sweep` checks
 many variants at once, through layout and post-layout simulation, and
@@ -675,5 +735,8 @@ To compare a block across PDKs, render the reports as a datasheet:
 
 ```sh
 bazel run //ic/ledare/spec:datasheet -- \
-    bazel-testlogs/ic/blocks/inverter/inverter_{sky130A,gf180mcuD}/test.outputs/spec_report.textproto
+    bazel-testlogs/ic/blocks/inverter/inverter_{sky130A,gf180mcuD}/shard_*/test.outputs/spec_report*.textproto
 ```
+
+The datasheet combines a block's group and shard reports into one column,
+summing evaluation and failure counts and keeping the worst margin across them.

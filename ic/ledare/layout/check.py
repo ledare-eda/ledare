@@ -35,8 +35,7 @@ import os
 import shutil
 import sys
 import tempfile
-from collections.abc import Mapping, Sequence
-from concurrent.futures import ThreadPoolExecutor
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -54,6 +53,7 @@ from ic.ledare.layout import (
     operating_point,
     verification_pb2,
 )
+from ic.ledare.parallel import map_conditions
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.schematic.schematic import Block, Generator
 from ic.ledare.spec.spec import Spec
@@ -133,8 +133,8 @@ def extract_verified(
     workdir: Path,
     dummies: dummies_lib.ByModule | None = None,
 ) -> PostLayout:
-    """Runs LVS of `gds` against `schematic` and extracts its parasitics, at
-    the same time, in `workdir` (`schematic.spice`, `lvs/` and `pex/`), with
+    """Runs LVS of `gds` against `schematic` and extracts its parasitics,
+    within the worker budget, in `workdir` (`schematic.spice`, `lvs/`, `pex/`), with
     the `dummies` that the layout's cells report (by module, as
     `dummies.by_module` gives them), which LVS compares as devices of their
     modules and the extraction's names check takes as dummies. Raises
@@ -145,22 +145,22 @@ def extract_verified(
     spice.write_text(
         dummies_lib.netlist(schematic.package, dummies or {}, pdk.descriptor)
     )
-    with ThreadPoolExecutor(max_workers=2) as pool:
-        lvs = pool.submit(lvs_report, magic, netgen, pdk, gds, spice, workdir / "lvs")
-        netlist = pool.submit(
-            eda.extract_parasitics,
-            magic,
-            pdk,
-            gds,
-            workdir / "pex",
-            schematic.package,
-            dummies,
-        )
-        report = lvs.result()
-        # A layout that doesn't pass LVS is reported as that, even if
-        # extracting its parasitics fails too.
+
+    def run_lvs() -> verification_pb2.LvsReport:
+        report = lvs_report(magic, netgen, pdk, gds, spice, workdir / "lvs")
+        # Report an LVS failure before inspecting a PEX failure.
         extracted.require_lvs(report)
-        path = netlist.result()
+        return report
+
+    def run_pex() -> Path:
+        return eda.extract_parasitics(
+            magic, pdk, gds, workdir / "pex", schematic.package, dummies
+        )
+
+    tasks: list[Callable[[], verification_pb2.LvsReport | Path]] = [run_lvs, run_pex]
+    report, path = map_conditions(lambda task: task(), tasks)
+    assert isinstance(report, verification_pb2.LvsReport)
+    assert isinstance(path, Path)
     block = extracted.block(schematic, path.read_text(), report)
     return PostLayout(block=block, lvs=report, netlist=path)
 

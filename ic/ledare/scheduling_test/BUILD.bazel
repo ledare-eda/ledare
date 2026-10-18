@@ -1,0 +1,18 @@
+load("//ic/ledare:ledare.bzl", "ledare_block", "spec_test")
+
+# Exercises the public suite, selected-method runners, CPU budgets and
+# condition shards with synthetic measurements, without EDA simulations.
+ledare_block(
+    name = "scheduled",
+    size = "small",
+    srcs = ["scheduled.py"],
+    generator = "scheduled:scheduled",
+    params = {"gf180mcuD": "params.textproto"},
+    shard_count = 2,
+    spec = "scheduled:ScheduledSpec",
+    test_schedule = {
+        "test_conditions": spec_test(shard_count = 3),
+        "test_gradient": spec_test(workers = 2),
+        "test_statistic": spec_test(workers = 2),
+    },
+)

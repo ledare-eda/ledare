@@ -9,7 +9,6 @@ within a microvolt, where the spec's step search finds 2 mV."""
 from __future__ import annotations
 
 import unittest
-from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from pathlib import Path
 
@@ -23,6 +22,7 @@ from ic.blocks.strongarm.strongarm_pb2 import StrongArmParams
 from ic.blocks.strongarm.strongarm_spec import StrongArmSpec
 from ic.ledare import parameters
 from ic.ledare.circuit import circuit_pb2
+from ic.ledare.parallel import map_conditions
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.schematic import parts
 from ic.ledare.schematic.schematic import Block
@@ -174,8 +174,7 @@ class OffsetTest(_Case):
                 StrongArmBench(_with_gate_source(spec.dut, v), condition, period)
                 for v in sources
             ]
-            with ThreadPoolExecutor(len(benches)) as pool:
-                results = list(pool.map(_around, benches))
+            results = map_conditions(_around, benches)
             for volts, (offset, around) in zip(sources, results):
                 self.check(around, pdk=pdk, gate_source=volts, found=offset)
                 with self.subTest(pdk=pdk, gate_source=volts, found=offset):

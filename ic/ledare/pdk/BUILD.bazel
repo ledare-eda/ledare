@@ -2,6 +2,7 @@ load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
+load("//ic/ledare:parallel.bzl", "parallel_py_test")
 
 package(default_visibility = ["//visibility:public"])
 
@@ -96,21 +97,19 @@ py_proto_library(
 # Physical invariants every PDK must satisfy as described and simulated by
 # Ledare; see conformance_test.py. Add a target for each new PDK.
 [
-    py_test(
+    parallel_py_test(
         name = "conformance_" + pdk,
-        # SKY130's models take seconds to load in each simulation. The
-        # gradients' tests add 12 simulations, in one round: run at the
-        # same time at a load of about 65 from other jobs, sky130A took
-        # 223 s with them and 211 s without, and 270 s in a whole
-        # `bazel test //...` at a load of 60 to 70, too close to medium's
-        # 300 s.
+        # SKY130's models take seconds to load in each simulation. These
+        # reserve all twelve CPUs used by the gradient simulations.
         size = "large",
         srcs = ["conformance_test.py"],
         args = [pdk],
         main = "conformance_test.py",
+        workers = 12,
         deps = [
             ":" + pdk,
             ":pdk",
+            "//ic/ledare:parallel",
             "//ic/ledare:units",
             "//ic/ledare/circuit:circuit_py_pb2",
             "//ic/ledare/schematic",
