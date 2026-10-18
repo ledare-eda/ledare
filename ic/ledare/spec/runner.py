@@ -466,7 +466,7 @@ def main(argv: Sequence[str]) -> int:
     instance = spec_class(dut, pdk, params, layout_size(layout, params, pdk))
     measured = None
     if batching or args.measurement_input:
-        measurement_run = measurement_lib.MonteCarloRun(instance, report, args.test[0])
+        measurement_run = measurement_lib.MeasurementRun(instance, report, args.test[0])
         if batching:
             if os.environ.get("LEDARE_WORKERS", "1") != "1":
                 raise ValueError("measurement actions must use one CPU")

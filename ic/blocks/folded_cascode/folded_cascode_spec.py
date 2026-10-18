@@ -13,7 +13,7 @@ from ic.blocks.folded_cascode.folded_cascode_bench import FoldedCascodeBench
 from ic.blocks.folded_cascode.folded_cascode_pb2 import FoldedCascodeParams
 from ic.ledare.schematic.schematic import Block
 from ic.ledare.spec.conditions import Condition, pvt
-from ic.ledare.spec.spec import Spec, evaluate, expect, per_gradient, spec
+from ic.ledare.spec.spec import Gradients, MeasuredValues, Spec, evaluate, expect, spec
 
 # The converter's resolution: the stage must be accurate to half its LSB,
 # 2^-9 of the full scale.
@@ -221,8 +221,11 @@ class FoldedCascodeSpec(Spec[FoldedCascodeParams]):
             _MAX_SYSTEMATIC_OFFSET * full_scale + limit / math.sqrt(_SAMPLES)
         )
 
-    @spec()
-    def test_gradient(self, condition: Condition) -> None:
+    def measure_gradient(self, condition: Condition) -> float:
+        return self._bench(condition).offset(_OUTPUT_IDLE * condition.vdd)
+
+    @spec(measurements=Gradients("measure_gradient"))
+    def test_gradient(self, condition: Condition, values: MeasuredValues) -> None:
         """Offset per unit of a linear gradient across the die, of threshold
         and of current factor, worst over its direction, NMOS and PMOS each
         with its own (see `per_gradient`), with the output where it idles:
@@ -231,9 +234,7 @@ class FoldedCascodeSpec(Spec[FoldedCascodeParams]):
         common centroids give 0.21 um and 0.21 uV per %/mm; the three pairs
         drawn plain, 51 um and 54 uV per %/mm, which pass the limits by
         3.3 and 31 times (see README.md, "Gradients")."""
-        gradient = per_gradient(
-            lambda c: self._bench(c).offset(_OUTPUT_IDLE * c.vdd), condition
-        )
+        gradient = values.gradient()
         budget = _GRADIENT_SHARE * _MAX_OFFSET_3SIGMA * self._full_scale(condition)
         expect(gradient.threshold.worst, "offset_per_threshold_gradient", "m").at_most(
             budget / process.THRESHOLD_GRADIENT_V_PER_M[self.pdk.name]

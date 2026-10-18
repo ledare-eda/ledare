@@ -179,6 +179,15 @@ def unit_sigma(
     voltages of two units, each a finger of `unit`'s cell, finger width and
     length, diode-connected with its source on its bulk and fed `amperes`,
     over `samples` Monte Carlo samples of mismatch at `condition`."""
+    bench = unit_bench(unit, amperes)
+    differences = evaluate(
+        lambda sample: unit_difference(sample, bench), condition.monte_carlo(samples)
+    )
+    return float(np.std(differences, ddof=1))
+
+
+def unit_bench(unit: circuit_pb2.Mosfet, amperes: float) -> Block:
+    """The same pair of diode-connected unit fingers for every sample."""
     finger = parts.Mosfet(
         cell=unit.cell,
         device_class=unit.device_class,
@@ -194,14 +203,13 @@ def unit_sigma(
         # from p through it to n.
         feed = (GROUND, gate) if unit.polarity == circuit_pb2.NMOS else (gate, GROUND)
         netlist.add(f"I{k}", parts.isource(amperes), p=feed[0], n=feed[1])
-    bench = netlist.build("units", [ground(GROUND)])
+    return netlist.build("units", [ground(GROUND)])
 
-    def difference(sample: Condition) -> float:
-        point = sample.simulator.op(bench)
-        return point.scalar_v("g1") - point.scalar_v("g2")
 
-    differences = evaluate(difference, condition.monte_carlo(samples))
-    return float(np.std(differences, ddof=1))
+def unit_difference(condition: Condition, bench: Block) -> float:
+    """One mismatch sample's signed gate-voltage difference, in volts."""
+    point = condition.simulator.op(bench)
+    return point.scalar_v("g1") - point.scalar_v("g2")
 
 
 def measure(spec: Spec, samples: int = SAMPLES) -> mirror.OperatingPoint | None:

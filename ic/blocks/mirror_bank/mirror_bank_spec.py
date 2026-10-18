@@ -15,11 +15,11 @@ from ic.blocks.mirror_bank.mirror_bank_pb2 import MirrorBankParams
 from ic.ledare.schematic.schematic import Block
 from ic.ledare.spec.conditions import Condition, corners, pvt, temperatures
 from ic.ledare.spec.spec import (
+    Gradients,
     MeasuredValues,
     MonteCarlo,
     Spec,
     expect,
-    per_gradients,
     spec,
 )
 
@@ -176,8 +176,20 @@ class MirrorBankSpec(Spec[MirrorBankParams]):
             three_sigma = 3 * float(np.std(ratios, ddof=1)) / weight
             expect(three_sigma, f"ratio_3sigma_{net}").at_most(_MAX_RATIO_3SIGMA)
 
-    @spec()
-    def test_gradient(self, condition: Condition) -> None:
+    def measure_gradient(self, condition: Condition) -> dict[str, float]:
+        reference = self.params.reference_current.amperes
+        currents = (
+            self._bench(condition)
+            .operating_point(_NOMINAL_OUTPUT * condition.vdd)
+            .currents
+        )
+        return {
+            net: currents[net] / (weight * reference)
+            for net, weight in OUTPUTS.values()
+        }
+
+    @spec(measurements=Gradients("measure_gradient"))
+    def test_gradient(self, condition: Condition, values: MeasuredValues) -> None:
         """Each output's error of its ratio, as a fraction of its weight, per
         unit of a linear gradient across the die, of threshold and of
         current factor, worst over its direction (see `per_gradients`;
@@ -188,22 +200,14 @@ class MirrorBankSpec(Spec[MirrorBankParams]):
         transistor's units together, 155 ppm per mV/mm on sky130A and 110
         on gf180mcuD, half and a third of the limit, and 171 ppm per %/mm
         (see README.md, "Gradients")."""
-        reference = self.params.reference_current.amperes
-        nominal = _NOMINAL_OUTPUT * condition.vdd
-
-        def ratios(c: Condition) -> dict[str, float]:
-            currents = self._bench(c).operating_point(nominal).currents
-            return {
-                net: currents[net] / (weight * reference)
-                for net, weight in OUTPUTS.values()
-            }
-
         budget = _GRADIENT_SHARE * _MAX_RATIO_3SIGMA
         threshold = budget / process.THRESHOLD_GRADIENT_V_PER_M[self.pdk.name]
         current_factor = (
             budget / process.CURRENT_FACTOR_GRADIENT_PERCENT_PER_MM[self.pdk.name]
         )
-        for net, gradient in per_gradients(ratios, condition).items():
+        gradients = values.gradients()
+        for net, _ in OUTPUTS.values():
+            gradient = gradients[net]
             expect(
                 gradient.threshold.worst, f"ratio_per_threshold_gradient_{net}", "m/V"
             ).at_most(threshold)

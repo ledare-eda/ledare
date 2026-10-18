@@ -33,6 +33,7 @@ from ic.ledare.pdk.pdk import Pdk
 from ic.ledare.schematic.schematic import Block
 from ic.ledare.sim.gradient import Gradient, Parameter, Polarity
 from ic.ledare.spec import spec_report_pb2
+from ic.ledare.spec._gradient_cases import GRADIENT_CASES as _GRADIENT_CASES
 from ic.ledare.spec.conditions import Condition, Conditions, nominal
 
 P = TypeVar("P", bound=Message)
@@ -157,6 +158,14 @@ class MeasuredValues:
             raise TypeError("expected keyed measurements")
         return [value for value in self.values if isinstance(value, dict)]
 
+    def gradient(self) -> GradientSensitivity:
+        """Reduce the sixteen scalar gradient cases, including both signs."""
+        return gradient_sensitivity(self.scalars())
+
+    def gradients(self) -> dict[str, GradientSensitivity]:
+        """Reduce several keyed measurements from the same sixteen cases."""
+        return gradient_sensitivities(self.mappings())
+
 
 @dataclass(frozen=True)
 class MonteCarlo:
@@ -193,6 +202,36 @@ class MonteCarlo:
         )
 
 
+@dataclass(frozen=True)
+class Gradients:
+    """A named measurement at each framework-defined signed gradient case.
+
+    ``@spec(measurements=Gradients("measure_offset"))`` passes MeasuredValues
+    to the test, which calls ``values.gradient()`` or ``values.gradients()``.
+    The reference gradients, cases, units and reduction are the same as
+    ``per_gradient`` and ``per_gradients``. BUILD uses ``gradient_test()`` to
+    default to one case per action for a nominal-only method; an optional
+    ``batches=`` override changes scheduling, never the required cases.
+    """
+
+    measure: str
+
+    @property
+    def samples(self) -> int:
+        """Number of measurements; their IDs do not change Monte Carlo seeds."""
+        return len(_GRADIENT_CASES)
+
+    def __post_init__(self) -> None:
+        if not self.measure or self.measure.startswith("test_"):
+            raise ValueError("name a measurement method, separate from the test")
+
+    def conditions(self, condition: Condition) -> list[Condition]:
+        return gradient_conditions(condition)
+
+    def condition(self, condition: Condition, sample: int) -> Condition:
+        return _gradient_condition(condition, _GRADIENT_CASES[sample - 1])
+
+
 F = TypeVar("F", bound=Callable[..., None])
 
 _CONDITIONS_ATTRIBUTE = "_ledare_conditions"
@@ -200,7 +239,9 @@ _MEASUREMENTS_ATTRIBUTE = "_ledare_measurements"
 
 
 def spec(
-    conditions: Conditions = nominal, *, measurements: MonteCarlo | None = None
+    conditions: Conditions = nominal,
+    *,
+    measurements: MonteCarlo | Gradients | None = None,
 ) -> Callable[[F], F]:
     """Marks a method of a Spec as a test, run at each of `conditions`."""
 
@@ -219,10 +260,10 @@ def conditions_of(method: object) -> Conditions | None:
     return value if isinstance(value, Conditions) else None
 
 
-def measurements_of(method: object) -> MonteCarlo | None:
+def measurements_of(method: object) -> MonteCarlo | Gradients | None:
     """The test's explicit sampling plan, if it has one."""
     value = getattr(method, _MEASUREMENTS_ATTRIBUTE, None)
-    return value if isinstance(value, MonteCarlo) else None
+    return value if isinstance(value, (MonteCarlo, Gradients)) else None
 
 
 @dataclass
@@ -451,31 +492,47 @@ def per_gradients(
 
     Every condition's measurement has the same keys.
     """
-    sizes = {
-        "threshold": THRESHOLD_GRADIENT,
-        "current_factor": CURRENT_FACTOR_GRADIENT,
-    }
-    cases: list[tuple[Parameter, Polarity, str, float]] = [
-        (parameter, polarity, axis, sign)
-        for parameter in ("threshold", "current_factor")
-        for polarity in ("nmos", "pmos")
-        for axis in ("x", "y")
-        for sign in (1.0, -1.0)
-    ]
-    conditions = [
-        replace(
-            condition,
-            gradient=Gradient(
-                parameter,
-                polarity,
-                1.0 if axis == "x" else 0.0,
-                1.0 if axis == "y" else 0.0,
-                sign * sizes[parameter],
-            ),
+    return gradient_sensitivities(evaluate(measure, gradient_conditions(condition)))
+
+
+_GradientCase = tuple[Parameter, Polarity, str, float]
+
+
+def _gradient_condition(condition: Condition, case: _GradientCase) -> Condition:
+    parameter, polarity, axis, sign = case
+    size = THRESHOLD_GRADIENT if parameter == "threshold" else CURRENT_FACTOR_GRADIENT
+    return replace(
+        condition,
+        gradient=Gradient(
+            parameter,
+            polarity,
+            1.0 if axis == "x" else 0.0,
+            1.0 if axis == "y" else 0.0,
+            sign * size,
+        ),
+    )
+
+
+def gradient_conditions(condition: Condition) -> list[Condition]:
+    """The shared, stable case order of in-process and Bazel gradient runs."""
+    return [_gradient_condition(condition, case) for case in _GRADIENT_CASES]
+
+
+def gradient_sensitivity(values: Sequence[float]) -> GradientSensitivity:
+    """Combine all sixteen scalar measurements into the original sensitivity."""
+    return gradient_sensitivities([{"": value} for value in values])[""]
+
+
+def gradient_sensitivities(
+    measured_values: Sequence[Mapping[K, float]],
+) -> dict[K, GradientSensitivity]:
+    """Finite differences of complete, ordered keyed gradient measurements."""
+    cases = _GRADIENT_CASES
+    if len(measured_values) != len(cases):
+        raise ValueError(
+            f"a gradient needs {len(cases)} measurements, got {len(measured_values)}"
         )
-        for parameter, polarity, axis, sign in cases
-    ]
-    values = dict(zip(cases, evaluate(measure, conditions)))
+    values = dict(zip(cases, measured_values))
     keys = list(values[cases[0]])
     for case, measured in values.items():
         if set(measured) != set(keys):

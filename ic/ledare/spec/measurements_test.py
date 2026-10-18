@@ -11,7 +11,15 @@ from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.schematic.schematic import Netlist
 from ic.ledare.spec import measurement_pb2, measurements, runner, spec_report_pb2
 from ic.ledare.spec.conditions import Condition, temperatures
-from ic.ledare.spec.spec import MeasuredValues, MonteCarlo, Spec, expect, spec
+from ic.ledare.spec.spec import (
+    Gradients,
+    MeasuredValues,
+    MonteCarlo,
+    Spec,
+    expect,
+    per_gradient,
+    spec,
+)
 
 
 class SampleSpec(Spec[NoParameters]):
@@ -28,6 +36,15 @@ class SampleSpec(Spec[NoParameters]):
             sum((sample + condition.temperature_c) ** 2 for sample in range(1, 20)),
             0,
         )
+
+    def measure_gradient(self, condition: Condition) -> float:
+        assert condition.gradient is not None
+        g = condition.gradient
+        return 1 + g.size * (g.dx + 2 * g.dy) + 0.1 * g.size**2
+
+    @spec(temperatures(0, 10), measurements=Gradients("measure_gradient"))
+    def test_gradient(self, condition: Condition, values: MeasuredValues) -> None:
+        expect(values.gradient().threshold.nmos_x, "slope").within(1, 0)
 
 
 def _spec(pdk_name: str = "gf180mcuD") -> SampleSpec:
@@ -51,7 +68,7 @@ class MeasurementTest(unittest.TestCase):
     def setUp(self) -> None:
         self.instance = _spec()
         self.report = _report(self.instance)
-        self.measurement_run = measurements.MonteCarloRun(
+        self.measurement_run = measurements.MeasurementRun(
             self.instance, self.report, "test_samples"
         )
 
@@ -75,9 +92,41 @@ class MeasurementTest(unittest.TestCase):
         self.assertEqual(sum(bool(batch.samples) for batch in batches), 16)
         self.assertEqual(sum(len(batch.samples) for batch in batches), 38)
 
+    def test_gradient_batches_preserve_seeds_and_finite_differences(self) -> None:
+        run = measurements.MeasurementRun(self.instance, self.report, "test_gradient")
+        for count in (1, 3, 16, 32):
+            with self.subTest(count=count):
+                batches = [run.batch(index, count) for index in range(count)]
+                self.assertEqual(sum(len(batch.samples) for batch in batches), 32)
+                for index, values in run.collect(list(reversed(batches))).items():
+                    condition = run.conditions[index]
+                    self.assertEqual(
+                        values.gradient(),
+                        per_gradient(self.instance.measure_gradient, condition),
+                    )
+                self.assertEqual(
+                    runner.SpecRun(
+                        self.instance,
+                        _report(self.instance),
+                        {"test_gradient": run.collect(batches)},
+                    ).run_test("test_gradient"),
+                    [],
+                )
+        with mock.patch.object(
+            self.instance, "measure_gradient", wraps=self.instance.measure_gradient
+        ) as measured:
+            run.batch(0, 16)
+            self.assertTrue(
+                all(call.args[0].sample == 0 for call in measured.call_args_list)
+            )
+        batches = [run.batch(index, 16) for index in range(16)]
+        del batches[0].samples[0]
+        with self.assertRaisesRegex(ValueError, "missing measurements"):
+            run.collect(batches)
+
     def test_sky130_sessions_are_never_split_between_actions(self) -> None:
         instance = _spec("sky130A")
-        run = measurements.MonteCarloRun(instance, _report(instance), "test_samples")
+        run = measurements.MeasurementRun(instance, _report(instance), "test_samples")
         batches = [run.batch(index, 16) for index in range(16)]
         owners: dict[tuple[int, int], set[int]] = {}
         for batch in batches:
@@ -175,7 +224,7 @@ class MeasurementTest(unittest.TestCase):
         for field, value in (("block", "other"), ("module", "other"), ("netlist", 2)):
             report = _report(self.instance)
             setattr(report, field, value)
-            run = measurements.MonteCarloRun(self.instance, report, "test_samples")
+            run = measurements.MeasurementRun(self.instance, report, "test_samples")
             with self.assertRaisesRegex(ValueError, "another circuit or plan"):
                 run.collect(batches)
         method = type(self.instance).test_samples
@@ -184,7 +233,9 @@ class MeasurementTest(unittest.TestCase):
             "_ledare_measurements",
             replace(self.measurement_run.plan, samples=20),
         ):
-            run = measurements.MonteCarloRun(self.instance, self.report, "test_samples")
+            run = measurements.MeasurementRun(
+                self.instance, self.report, "test_samples"
+            )
             with self.assertRaises(ValueError):
                 run.collect(batches)
 

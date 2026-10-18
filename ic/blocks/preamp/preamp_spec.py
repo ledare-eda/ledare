@@ -11,7 +11,7 @@ from ic.blocks.preamp.preamp_bench import PreampBench
 from ic.blocks.preamp.preamp_pb2 import PreampParams
 from ic.ledare.schematic.schematic import Block
 from ic.ledare.spec.conditions import Condition, corners, pvt, temperatures
-from ic.ledare.spec.spec import Spec, evaluate, expect, per_gradient, spec
+from ic.ledare.spec.spec import Gradients, MeasuredValues, Spec, evaluate, expect, spec
 
 # The StrongARM's clock period, as its spec has it, in seconds.
 _CLOCK_PERIOD_S = {"sky130A": 2e-9, "gf180mcuD": 5e-9}
@@ -185,8 +185,11 @@ class PreampSpec(Spec[PreampParams]):
             _MAX_MEAN_OFFSET
         )
 
-    @spec()
-    def test_gradient(self, condition: Condition) -> None:
+    def measure_gradient(self, condition: Condition) -> float:
+        return self._bench(condition).offset()
+
+    @spec(measurements=Gradients("measure_gradient"))
+    def test_gradient(self, condition: Condition, values: MeasuredValues) -> None:
         """Offset per unit of a linear gradient across the die, of threshold
         and of current factor, worst over its direction, NMOS and PMOS each
         with its own (see `per_gradient`): what the input pair's quad
@@ -194,7 +197,7 @@ class PreampSpec(Spec[PreampParams]):
         the quad gives 0.40 um and 1.2 uV per %/mm, what the loads, a plain
         mirrored pair, leave; the pair drawn plain, 4.1 um and 3.9 uV per
         %/mm, a 37th of the limits or less (see README.md, "Gradients")."""
-        gradient = per_gradient(lambda c: self._bench(c).offset(), condition)
+        gradient = values.gradient()
         budget = _GRADIENT_SHARE * _MAX_OFFSET_3SIGMA
         expect(gradient.threshold.worst, "offset_per_threshold_gradient", "m").at_most(
             budget / process.THRESHOLD_GRADIENT_V_PER_M[self.pdk.name]

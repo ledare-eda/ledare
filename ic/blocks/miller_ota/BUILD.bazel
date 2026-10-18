@@ -73,7 +73,7 @@ ledare_block(
     # More independent PVT cases; each default shard still uses one CPU.
     shard_count = 16,
     spec = "miller_ota_spec:MillerOtaSpec",
-    symmetry_workers = 8,
+    symmetry_batches = 16,
     test_schedule = {
         "test_offset": spec_test(workers = 8),
     },

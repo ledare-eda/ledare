@@ -468,6 +468,8 @@ py_library(
     name = "check",
     srcs = ["check.py"],
     deps = [
+        ":calibration",
+        ":calibration_py_pb2",
         ":dummies",
         ":eda",
         ":extracted",
@@ -910,3 +912,52 @@ py_test(
         "sky130A",
     ]
 ]
+
+exports_files(["calibration.bzl"])
+
+proto_library(
+    name = "calibration_proto",
+    srcs = ["calibration.proto"],
+    deps = ["//ic/ledare/circuit:circuit_proto"],
+)
+
+py_proto_library(
+    name = "calibration_py_pb2",
+    deps = [":calibration_proto"],
+)
+
+py_library(
+    name = "calibration",
+    srcs = ["calibration.py"],
+    deps = [
+        ":calibration_py_pb2",
+        ":eda",
+        ":mirror",
+        ":operating_point",
+        "//ic/ledare/circuit:circuit_py_pb2",
+        "//ic/ledare/pdk",
+        "//ic/ledare/spec",
+        "@pypi//numpy",
+    ],
+)
+
+py_test(
+    name = "calibration_test",
+    size = "small",
+    srcs = ["calibration_test.py"],
+    deps = [
+        ":calibration",
+        ":calibration_py_pb2",
+        ":mirror",
+        ":names",
+        ":operating_point",
+        "//ic/ledare:parameters_py_pb2",
+        "//ic/ledare:units",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:gf180mcuD_descriptor",
+        "//ic/ledare/pdk:sky130A_descriptor",
+        "//ic/ledare/schematic",
+        "//ic/ledare/spec",
+        "@pypi//numpy",
+    ],
+)

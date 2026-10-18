@@ -5,11 +5,11 @@ from ic.ledare.pdk.pdk import Pdk
 from ic.ledare.schematic.schematic import Netlist, generator, inp, out
 from ic.ledare.spec.conditions import Condition, temperatures
 from ic.ledare.spec.spec import (
+    Gradients,
     MeasuredValues,
     MonteCarlo,
     Spec,
     expect,
-    per_gradient,
     spec,
 )
 
@@ -44,11 +44,17 @@ class ScheduledSpec(Spec[NoParameters]):
             expected, 0
         )
 
-    @spec()
-    def test_gradient(self, condition: Condition) -> None:
-        def measure(c: Condition) -> float:
-            assert c.gradient is not None
-            return c.gradient.size * c.gradient.dx * 1e-6
+    def measure_gradient(self, condition: Condition) -> dict[str, float]:
+        assert condition.gradient is not None
+        return {"value": condition.gradient.size * condition.gradient.dx * 1e-6}
 
-        gradient = per_gradient(measure, condition)
+    @spec(measurements=Gradients("measure_gradient"))
+    def test_gradient(self, condition: Condition, values: MeasuredValues) -> None:
+        gradient = values.gradients()["value"]
         expect(gradient.threshold.nmos_x, "threshold").within(1e-6, 1e-12)
+
+    @spec(temperatures(0, 1), measurements=Gradients("measure_gradient"))
+    def test_gradient_grouped(
+        self, condition: Condition, values: MeasuredValues
+    ) -> None:
+        self.test_gradient(condition, values)

@@ -248,8 +248,9 @@ Two things make it more than a unit test:
   dimensions), in parallel Bazel test shards, and knows the space of
   conditions. Each shard uses one CPU by default. A block can assign methods
   their own shard counts and bounded worker pools with `test_schedule` in
-  `BUILD.bazel`: Monte Carlo statistics and gradient measurements can keep
-  their sample parallelism, with Bazel reserving those CPUs per shard.
+  `BUILD.bazel`: declared Monte Carlo statistics and gradient measurements
+  distribute samples over single-CPU build actions, followed by their check.
+  Callback-based calculations can reserve a bounded worker pool per shard.
   Nested evaluations share the same budget. See
   [Running](writing_a_block.md#running).
 * **Expectations record instead of aborting.** Every `expect` records its value,
@@ -280,6 +281,19 @@ checking its statistics. The batch count can exceed eight to use remote
 workers; the simulator's samples that share a session stay together. Sweeps
 run the same sampling plan in their process with their explicit worker
 budget. Existing callback-based `evaluate` remains available.
+
+`@spec(measurements=Gradients("measure_offset"))` uses the same pipeline for
+sixteen signed gradient cases. BUILD identifies the method with
+`"test_gradient": gradient_test()`, whose default batch count comes from the
+same framework case definition as Python; no count is repeated in blocks.
+An optional `gradient_test(batches=N)` changes grouping without changing the
+required measurements. The check calls `values.gradient()` (or
+`values.gradients()` for keyed values) to compute the original finite
+differences. `symmetry_batches` similarly distributes the symmetry test's
+unit-mismatch calibrations after a single-CPU operating-point planning
+action. The final symmetry check combines all samples; every generated
+gradient and symmetry action uses one CPU. See
+[Running](writing_a_block.md#running) for BUILD declarations.
 
 Monte Carlo mismatch doesn't depend on where a device is, so it can't
 show what a common centroid buys. A gradient across the die can: a

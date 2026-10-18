@@ -10,11 +10,12 @@ from ic.blocks.strongarm.strongarm_bench import StrongArmBench
 from ic.blocks.strongarm.strongarm_pb2 import StrongArmParams
 from ic.ledare.spec.conditions import Condition, corners, sweep, temperatures
 from ic.ledare.spec.spec import (
+    Gradients,
+    MeasuredValues,
     Spec,
     evaluate,
     expect,
     expect_true,
-    per_gradient,
     spec,
 )
 
@@ -139,8 +140,13 @@ class StrongArmSpec(Spec[StrongArmParams]):
             _MAX_MEAN_OFFSET
         )
 
-    @spec()
-    def test_gradient(self, condition: Condition) -> None:
+    def measure_gradient(self, condition: Condition) -> float:
+        return self._bench(condition).regeneration_offset(
+            _OFFSET_COMMON_MODE * condition.vdd
+        )
+
+    @spec(measurements=Gradients("measure_gradient"))
+    def test_gradient(self, condition: Condition, values: MeasuredValues) -> None:
         """Offset per unit of a linear gradient across the die, of threshold
         and of current factor, worst over its direction, NMOS and PMOS each
         with its own (see `per_gradient`), at a common mode of half the
@@ -156,10 +162,7 @@ class StrongArmSpec(Spec[StrongArmParams]):
         less; the quad that the parameters offer, on sky130A only, 0.09 to
         0.10 um and 0.24 to 0.26 uV per %/mm, in twice the area (see
         README.md, "Gradients" and "Plain pair or quad")."""
-        gradient = per_gradient(
-            lambda c: self._bench(c).regeneration_offset(_OFFSET_COMMON_MODE * c.vdd),
-            condition,
-        )
+        gradient = values.gradient()
         budget = _GRADIENT_SHARE * _MAX_OFFSET_3SIGMA
         expect(gradient.threshold.worst, "offset_per_threshold_gradient", "m").at_most(
             budget / process.THRESHOLD_GRADIENT_V_PER_M[self.pdk.name]

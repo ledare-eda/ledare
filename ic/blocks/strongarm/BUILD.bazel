@@ -1,7 +1,7 @@
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_test.bzl", "py_test")
-load("//ic/ledare:ledare.bzl", "ledare_block", "spec_test")
+load("//ic/ledare:ledare.bzl", "gradient_test", "ledare_block", "spec_test")
 load("//ic/ledare:parallel.bzl", "parallel_py_test")
 
 package(default_visibility = ["//visibility:public"])
@@ -85,7 +85,7 @@ ledare_block(
     },
     spec = "strongarm_spec:StrongArmSpec",
     test_schedule = {
-        "test_gradient": spec_test(workers = 8),
+        "test_gradient": gradient_test(),
         "test_offset": spec_test(workers = 8),
     },
     deps = [

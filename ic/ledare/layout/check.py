@@ -45,14 +45,16 @@ from python.runfiles import runfiles
 
 from ic.ledare import parameters
 from ic.ledare.circuit import circuit_pb2
-from ic.ledare.layout import dummies as dummies_lib
 from ic.ledare.layout import (
+    calibration,
+    calibration_pb2,
     eda,
     extracted,
     mirror,
     operating_point,
     verification_pb2,
 )
+from ic.ledare.layout import dummies as dummies_lib
 from ic.ledare.parallel import map_conditions
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.schematic.schematic import Block, Generator
@@ -472,7 +474,10 @@ def _import(reference: str) -> object:
 
 
 def _spec(
-    args: argparse.Namespace, pdk: pdk_lib.Pdk, package: circuit_pb2.Package
+    args: argparse.Namespace,
+    pdk: pdk_lib.Pdk,
+    package: circuit_pb2.Package,
+    resolve: Callable[[str], Path] = _runfile,
 ) -> Spec:
     """The block's spec, with its schematic under test, built from its
     generator and parameters, which must give the circuit `package`."""
@@ -483,7 +488,7 @@ def _spec(
     if not (isinstance(spec_class, type) and issubclass(spec_class, Spec)):
         raise TypeError(f"{args.spec} is not a Spec")
     params = parameters.parse(
-        _runfile(args.params).read_text(), generator.params_type, args.params
+        resolve(args.params).read_text(), generator.params_type, args.params
     )
     schematic = generator(params, pdk)
     if schematic.package != package:
@@ -506,7 +511,18 @@ def check_symmetry(args: argparse.Namespace, outputs: Path) -> bool:
         return False
     package = circuit_pb2.Package.FromString(_runfile(args.circuit).read_bytes())
     operating = None
-    if args.spec and mirror.needs_operating_point(package):
+    if getattr(args, "calibration_plan", None):
+        if args.spec and mirror.needs_operating_point(package):
+            _spec(args, pdk, package)
+        planned = calibration_pb2.CalibrationPlan.FromString(
+            _runfile(args.calibration_plan).read_bytes()
+        )
+        batches = [
+            calibration_pb2.CalibrationBatch.FromString(_runfile(path).read_bytes())
+            for path in args.calibration_batch
+        ]
+        operating = calibration.collect(planned, batches, pdk, package, spice)
+    elif args.spec and mirror.needs_operating_point(package):
         operating = operating_point.measure(_spec(args, pdk, package))
     known = known_mismatches(args.known)
     report = symmetry_report(pdk, spice, package, operating, known)
@@ -518,32 +534,62 @@ def check_symmetry(args: argparse.Namespace, outputs: Path) -> bool:
     return not report.mismatches and not problems
 
 
+def plan_symmetry(args: argparse.Namespace, outputs: Path) -> bool:
+    """Materialize currents and calibration requests before measuring batches."""
+    if os.environ.get("LEDARE_WORKERS", "1") != "1":
+        raise ValueError("symmetry planning must use one CPU")
+    pdk = pdk_lib.load(args.pdk)
+    package = circuit_pb2.Package.FromString(Path(args.circuit).read_bytes())
+    spice = Path(args.extracted).read_text()
+    problem = eda.naming_error(spice)
+    if problem is not None:
+        raise ValueError(problem)
+    instance = (
+        _spec(args, pdk, package, Path)
+        if mirror.needs_operating_point(package)
+        else None
+    )
+    planned = calibration.plan(pdk, package, spice, instance)
+    Path(args.out).write_bytes(planned.SerializeToString(deterministic=True))
+    return True
+
+
 def main(argv: Sequence[str]) -> int:
     parser = argparse.ArgumentParser()
     commands = parser.add_subparsers(dest="command", required=True)
     drc = commands.add_parser("drc")
     lvs = commands.add_parser("lvs")
     symmetry = commands.add_parser("symmetry")
+    planning = commands.add_parser("symmetry-plan")
     drc.add_argument("--gds", required=True)
     drc.add_argument("--pdk", required=True)
     drc.add_argument("--magic", required=True)
     drc.add_argument("--klayout", required=True)
     lvs.add_argument("--report", required=True)
     lvs.add_argument("--netgen_report", required=True)
-    symmetry.add_argument("--pdk", required=True)
-    symmetry.add_argument("--extracted", required=True)
-    symmetry.add_argument("--circuit", required=True)
-    # The block's generator, spec and parameters, for the operating point
-    # that its spec names.
-    symmetry.add_argument("--generator")
-    symmetry.add_argument("--spec")
-    symmetry.add_argument("--params")
+    for command in (symmetry, planning):
+        command.add_argument("--pdk", required=True)
+        command.add_argument("--extracted", required=True)
+        command.add_argument("--circuit", required=True)
+        # The block's generator, spec and parameters, for the operating point
+        # that its spec names.
+        command.add_argument("--generator")
+        command.add_argument("--spec")
+        command.add_argument("--params")
+    planning.add_argument("--out", required=True)
+    symmetry.add_argument("--calibration-plan")
+    symmetry.add_argument("--calibration-batch", action="append", default=[])
     symmetry.add_argument(
         "--known", action="append", default=[], help="<group>|<rule>|<why>"
     )
     args = parser.parse_args(argv)
     outputs = _outputs()
-    check = {"drc": check_drc, "lvs": check_lvs, "symmetry": check_symmetry}
+    check = {
+        "drc": check_drc,
+        "lvs": check_lvs,
+        "symmetry": check_symmetry,
+        "symmetry-plan": plan_symmetry,
+    }
     return 0 if check[args.command](args, outputs) else 1
 
 

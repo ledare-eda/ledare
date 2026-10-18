@@ -22,11 +22,11 @@ from ic.blocks.ota.ota_pb2 import OtaParams
 from ic.ledare.schematic.schematic import Block
 from ic.ledare.spec.conditions import Condition, corners, supplies, temperatures
 from ic.ledare.spec.spec import (
+    Gradients,
     MeasuredValues,
     MonteCarlo,
     Spec,
     expect,
-    per_gradient,
     spec,
 )
 
@@ -192,15 +192,18 @@ class OtaLowOffsetSpec(Spec[OtaParams]):
             _MAX_SYSTEMATIC_OFFSET
         )
 
-    @spec()
-    def test_gradient(self, condition: Condition) -> None:
+    def measure_gradient(self, condition: Condition) -> float:
+        return self._bench(condition).offset()
+
+    @spec(measurements=Gradients("measure_gradient"))
+    def test_gradient(self, condition: Condition, values: MeasuredValues) -> None:
         """Offset per unit of a linear gradient across the die, of threshold
         and of current factor, worst over its direction, NMOS and PMOS each
         with its own (see `per_gradient`): what the pair's and the load's
         quads cancel, which Monte Carlo mismatch doesn't model. A plain
         pair at these sizes gives 139 um on sky130A, beyond its limit, and
         23.4 um on gf180mcuD, within it (see README.md)."""
-        gradient = per_gradient(lambda c: self._bench(c).offset(), condition)
+        gradient = values.gradient()
         budget = _GRADIENT_SHARE * _MAX_OFFSET_3SIGMA * self._reference(condition)
         expect(gradient.threshold.worst, "offset_per_threshold_gradient", "m").at_most(
             budget / process.THRESHOLD_GRADIENT_V_PER_M[self.pdk.name]

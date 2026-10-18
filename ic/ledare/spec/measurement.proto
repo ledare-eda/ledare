@@ -1,4 +1,4 @@
-// Declared outputs of single-CPU Monte Carlo actions. The final spec test
+// Declared outputs of single-CPU measurement actions. The final spec test
 // checks coverage and combines every sample before applying its limits.
 syntax = "proto3";
 
@@ -17,6 +17,15 @@ message MonteCarloPlan {
   repeated Condition conditions = 7;
 }
 
+message GradientPlan {
+  SpecReport identity = 1;
+  string test = 2;
+  string measure = 3;
+  repeated Condition conditions = 4;
+  double threshold_gradient = 5;
+  double current_factor_gradient = 6;
+}
+
 message MeasurementBatch {
   bytes plan_digest = 1;
   uint32 batch_index = 2;
@@ -25,7 +34,8 @@ message MeasurementBatch {
 
   message Sample {
     uint32 condition_index = 1;
-    // Sample k always uses seed k, independent of the batch count.
+    // One-based measurement ID in its plan's stable case order. For Monte
+    // Carlo this is also the seed; a gradient ID does not change the seed.
     uint32 sample = 2;
     oneof outcome {
       double scalar = 3;
