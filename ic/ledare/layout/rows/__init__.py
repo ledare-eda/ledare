@@ -29,7 +29,14 @@ A block lists its rows from the top of the layout down, as items
   if it is; and a well tap row needs a PMOS row in its well. The rows in a
   well share a bulk net, as do those outside wells, on the substrate.
 * `row("M1 | M2", sd="up")` is a row of transistors with its turning
-  stated, which a row string leaves open.
+  stated, which a row string leaves open; `row("M4 M4 | M4 M4",
+  dummies=1)` one with a dummy finger at each outer end of its diffusion
+  (each half's, if it is mirrored), of the end finger's width and length,
+  sharing its end region: its sources and drains on that region's net,
+  and its gate on the row's bulk, tied where it is if the region is on
+  the bulk, and otherwise routed to it (see `mos.mos_row`). The layout
+  reports its dummies (`DrawnRows.dummies`), which the schematic doesn't
+  have.
 * `crossing("inp")`, between two rows, is no row: it says that the pair
   of nets that `inp` is in (below) crosses the axis in the channel where
   it stands, rather than above the rows.
@@ -82,9 +89,9 @@ tracks of nets with images, as far as the straps allow (see
 
 The engine is in two parts, which meet at a plan (`plan.RowsPlan`): the
 decisions that the layout depends on beyond the library's rules (which way
-each row is turned, the twins, the crossings and their channels, how far
-each port's pins reach, the order in which columns are placed, and each
-channel's track order), as data. The generator (`generating.complete`)
+each row is turned, its dummies, the twins, the crossings and their
+channels, how far each port's pins reach, the order in which columns are
+placed, and each channel's track order), as data. The generator (`generating.complete`)
 completes a partial plan, the rows that a block's items state, each
 turning stated or open, and the places where pairs cross, by the
 heuristics above; the library (`drawing.draw`) draws any plan that

@@ -1,19 +1,23 @@
 """Tests the checks of the rows' techniques from the drawn cell
 (`techniques`): where each pair of nets that cross the axis crosses, on
 rows drawn with their crossings in each channel, and on plans and shapes
-changed to break it; and that `Layout.finish` runs it."""
+changed to break it; the dummies at the rows' ends, on rows drawn with
+them and without; and that `Layout.finish` runs them."""
 
 from __future__ import annotations
 
 import dataclasses
 import unittest
 
+from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout import techniques
 from ic.ledare.layout.layout import Layout, LayoutError, crossing
 from ic.ledare.layout.rows import drawing, generating, testing
 from ic.ledare.layout.rows.drawing import DrawnRows
-from ic.ledare.layout.rows.plan import Item, Taps
+from ic.ledare.layout.rows.plan import Item, Taps, Transistors
 from ic.ledare.layout.tech import Tech
+from ic.ledare.pdk.pdk import Pdk
+from ic.ledare.schematic.parts import Part
 from ic.ledare.schematic.schematic import Netlist, ground, inout, supply
 
 
@@ -137,6 +141,170 @@ class CrossingsTest(unittest.TestCase):
             LayoutError, r"i1 has no m2 across the axis, at x = 0, in channels\[3\]"
         ):
             layout.finish()
+
+
+def _quad_with_dummies(tech: Tech, count: int) -> DrawnRows:
+    """`testing.QUAD` drawn with `count` dummies at each end of each of its
+    rows of transistors: the loads' row ends on their drains, o1 and o2
+    (each load's source, vdd, is at the axis), the pair's rows on t and
+    the tail's on vss, its bulk."""
+    picture, devices, ports = testing.pictures(tech.pdk)["quad"]
+    rows = [
+        dataclasses.replace(r, dummies=count) if isinstance(r, Transistors) else r
+        for r in testing.rows_of(picture)
+    ]
+    plan = generating.complete(tech, rows, devices, ports)
+    return drawing.draw(tech, plan, devices, ports)
+
+
+class DummiesTest(unittest.TestCase):
+    """Each row has the dummies that the plan states at its ends."""
+
+    def test_rows_have_their_plans_dummies(self) -> None:
+        for name in testing.PDKS:
+            tech = testing.tech(name)
+            devices = testing.pictures(tech.pdk)["quad"][1]
+            for count in (1, 2):
+                with self.subTest(name, dummies=count):
+                    drawn = _quad_with_dummies(tech, count)
+                    self.assertEqual(
+                        techniques.undummied(
+                            drawn.shapes, drawn.bbox, drawn.plan, devices
+                        ),
+                        [],
+                    )
+
+    def test_rows_without_the_dummies_that_their_plan_states(self) -> None:
+        """Rows drawn without dummies, and with one at each end, against
+        their plans with two: the outermost finger is the pair's, whose
+        gate isn't the bulk, or the dummy's next one in, which is the end
+        finger, whose sources and drains aren't on one net; and a dummy
+        whose diffusion a gap parts from the end finger's."""
+        tech = testing.tech("sky130A")
+        devices = testing.pictures(tech.pdk)["quad"][1]
+        plain = _quad_with_dummies(tech, 0)
+        two = _quad_with_dummies(tech, 2)
+        found = techniques.undummied(plain.shapes, plain.bbox, two.plan, devices)
+        self.assertEqual(len(found), 8)
+        self.assertRegex(
+            found[2],
+            r'^rows\[2\], Transistors\(\("M1", "M2"\), \("M1", "M2"\), sd="\w+", '
+            r"dummies=2\): at its left end, the finger at x = -?[\d.]+ um has its "
+            r"gate on i1, not the bulk, vss$",
+        )
+        one = _quad_with_dummies(tech, 1)
+        found = techniques.undummied(one.shapes, one.bbox, two.plan, devices)
+        self.assertEqual(len(found), 8)
+        self.assertRegex(
+            found[2],
+            r"at its left end, the finger at x = -?[\d.]+ um has its gate on i1, "
+            "not the bulk, vss$",
+        )
+        # The left dummy of the pair's upper row a gap apart from its end
+        # finger: its diffusion, and the region it shared, moved left.
+        row = techniques.bands(two.shapes, two.bbox)[2]
+        channels = sorted(
+            s.rect.x0
+            for s in two.shapes
+            if s.layer == "diff" and not s.net and row[0] <= s.rect.y0 < row[1]
+        )
+        cut = channels[2] - 1
+        moved = [
+            dataclasses.replace(s, rect=s.rect.moved(-2000, 0))
+            if s.layer in ("diff", "poly")
+            and s.rect.x1 <= cut
+            and s.rect.y0 < row[1]
+            and s.rect.y1 > row[0]
+            else s
+            for s in two.shapes
+        ]
+        self.assertIn(
+            "shares no diffusion with the end finger",
+            " ".join(techniques.undummied(moved, two.bbox, two.plan, devices)),
+        )
+
+    def test_rows_with_more_dummies_than_their_plan_states(self) -> None:
+        """Rows drawn with two dummies at each end against their plans with
+        one, and with one against their plans without any: the finger next
+        in from the stated dummies, or the outer finger, is a dummy, whose
+        gate is the bulk, not the end device's."""
+        tech = testing.tech("sky130A")
+        devices = testing.pictures(tech.pdk)["quad"][1]
+        two = _quad_with_dummies(tech, 2)
+        one = _quad_with_dummies(tech, 1)
+        found = techniques.undummied(two.shapes, two.bbox, one.plan, devices)
+        self.assertEqual(len(found), 8)
+        self.assertRegex(
+            found[2],
+            r"^rows\[2\], .*dummies=1\): at its left end, the finger next in from "
+            r"its 1 dummy, at x = -?[\d.]+ um, has its gate on vss and diffusion of t "
+            r"beside it, so it isn't the end finger, M1's, with its gate on i1 and "
+            r"diffusion of o1 and t beside it: the row has other than 1 dummy at that "
+            r"end$",
+        )
+        plain = _quad_with_dummies(tech, 0)
+        found = techniques.undummied(one.shapes, one.bbox, plain.plan, devices)
+        self.assertEqual(len(found), 8)
+        self.assertRegex(
+            found[3],
+            r"^rows\[2\], .*sd=\"\w+\"\): at its right end, its outer finger, at "
+            r"x = -?[\d.]+ um, has its gate on vss and diffusion of t beside it, so it "
+            r"isn't the end finger, M2's, with its gate on i2 and diffusion of o2 and "
+            r"t beside it: the row has other than 0 dummies at that end$",
+        )
+        # Without dummies, drawn and stated: each row's outer fingers are
+        # its end devices'.
+        self.assertEqual(
+            techniques.undummied(plain.shapes, plain.bbox, plain.plan, devices), []
+        )
+
+    def test_finish_checks_the_dummies(self) -> None:
+        """A layout whose rows' plan says two dummies at each end, where
+        the rows drew one."""
+        pdk = testing.tech("gf180mcuD").pdk
+        devices = testing.pictures(pdk)["quad"][1]
+        netlist = Netlist()
+        for name, m in devices.items():
+            netlist.add(name, _part(pdk, m), d=m.d, g=m.g, s=m.s, b=m.b)
+        netlist.symmetric("M1", "M2")
+        netlist.symmetric("M3", "M4")
+        nets = ("i1", "i2", "o1", "o2", "b", "bias")
+        block = netlist.build(
+            "quad_dummies", [*(inout(n) for n in nets), supply("vdd"), ground("vss")]
+        )
+        picture = testing.pictures(pdk)["quad"][0]
+        rows: list[Item] = [
+            dataclasses.replace(r, dummies=1) if isinstance(r, Transistors) else r
+            for r in testing.rows_of(picture)
+        ]
+        layout = Layout(block, pdk)
+        drawn = layout.rows(*rows)
+        cell = layout.finish()
+        self.assertEqual(sum(d.mosfet.fingers for d in cell.dummies), 8)
+        self.assertEqual(
+            [d.name for d in cell.dummies], [f"dummy{k}" for k in range(1, 5)]
+        )
+        layout = Layout(block, pdk)
+        drawn = layout.rows(*rows)
+        twice = drawn.plan.with_row(2, dummies=2)
+        layout._rows = dataclasses.replace(drawn, plan=twice)
+        with self.assertRaisesRegex(
+            LayoutError, r"rows\[2\], .*dummies=2\): at its left end, the finger"
+        ):
+            layout.finish()
+
+
+def _part(pdk: Pdk, m: circuit_pb2.Mosfet) -> Part:
+    """A part of `m`'s size."""
+    make = pdk.device_class("core").nmos
+    if m.polarity == circuit_pb2.PMOS:
+        make = pdk.device_class("core").pmos
+    return make(
+        w=m.finger_width_nm * m.fingers,
+        l=m.length_nm,
+        fingers=m.fingers,
+        multiplier=m.multiplier,
+    )
 
 
 def _channel(drawn: DrawnRows, k: int) -> str:

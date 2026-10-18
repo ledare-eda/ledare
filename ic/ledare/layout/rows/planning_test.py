@@ -5,6 +5,7 @@ mirrored rows without an image."""
 
 from __future__ import annotations
 
+import dataclasses
 import unittest
 
 from ic.ledare.circuit import circuit_pb2
@@ -243,6 +244,49 @@ class PlanTest(unittest.TestCase):
         }
         row = _mos_row(self._plan("M3 | M4\ntap vss", devices)[1])
         self.assertEqual(row.groups[0].regions, ["x1", "o1", "x1"])
+
+    def test_a_row_with_dummies_ends_on_its_bulk_where_it_can(self) -> None:
+        """The mirror bank's top row, a finger a place: without dummies the
+        last group puts its source, vss, at the axis, and the row ends on
+        outd; with them, of the ways that share as often (the axis is
+        shared either way, outd being its own image too), the one whose
+        outer end is the bulk, which the dummy's terminals are then all on.
+        A row that isn't mirrored prefers it at both ends: M5's two
+        fingers, flipped, put its drain, vss, at both. And no end is worth
+        a share: M6 and M7 share vss between them, rather than end on it
+        at both ends of the row."""
+        devices = {"M4": testing.mosfet("vss", "outd", g="ibias", fingers=6)}
+        rows = (Transistors(("M4", "M4", "M4"), ("M4", "M4", "M4"), sd="up"),)
+        device_image, image = mirroring.mirror_map(rows, devices)
+        plain = _mos_row(planning.plan(rows, devices, image, device_image)[0])
+        self.assertEqual(
+            [g.regions for g in plain.groups],
+            [["outd", "vss"], ["vss", "outd"], ["outd", "vss"]],
+        )
+        dummied = (dataclasses.replace(rows[0], dummies=1),)
+        row = _mos_row(planning.plan(dummied, devices, image, device_image)[0])
+        self.assertEqual(
+            [g.regions for g in row.groups],
+            [["vss", "outd"], ["outd", "vss"], ["vss", "outd"]],
+        )
+        self.assertEqual(row.ends(), ["vss", "vss"])
+        self.assertEqual(planning.sides(row), ({"vss", "outd"}, {"ibias"}))
+        two = {"M5": testing.mosfet("a", "vss", g="g", fingers=2)}
+        for dummies, ends in ((0, ["a", "a"]), (1, ["vss", "vss"])):
+            with self.subTest(dummies=dummies):
+                single = (Transistors(("M5",), sd="up", dummies=dummies),)
+                row = _mos_row(planning.plan(single, two, {}, {})[0])
+                self.assertEqual(row.ends(), ends)
+                self.assertEqual(planning.sides(row), ({"a", "vss"}, {"g"}))
+        apart = {
+            "M6": testing.mosfet("vss", "a", g="g"),
+            "M7": testing.mosfet("vss", "b", g="g"),
+        }
+        both = (Transistors(("M6", "M7"), sd="up", dummies=1),)
+        row = _mos_row(planning.plan(both, apart, {}, {})[0])
+        self.assertEqual([g.regions for g in row.groups], [["a", "vss"], ["vss", "b"]])
+        # Its dummies' gates, on the bulk, are terminals at the ends a and b.
+        self.assertEqual(planning.sides(row), ({"a", "vss", "b"}, {"g", "vss"}))
 
     def test_tap_kinds_come_from_the_bulks(self) -> None:
         planned = self._plan(testing.INVERTER, testing.inverter(self.pdk))

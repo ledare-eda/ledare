@@ -118,15 +118,15 @@ OTA = RowsPlan(
 # A plan of testing.QUAD, whose pair's drains (o1, o2) and gates (i1, i2)
 # cross the axis: its turning and tracks as the rows engine draws it on
 # GF180MCU, with bands, a placing order of the columns, the inputs crossing
-# between the quad's rows, the outputs' pins on both sides and the ports'
-# reaches chosen for the test.
+# between the quad's rows, the outputs' pins on both sides, the ports'
+# reaches and a dummy at each end of the tail's row chosen for the test.
 QUAD = RowsPlan(
     rows=(
         Taps("vdd"),
         Transistors(("M3",), ("M4",), sd="down"),
         Transistors(("M1", "M2"), ("M1", "M2"), sd="up"),
         Transistors(("M2", "M1"), ("M2", "M1"), sd="up"),
-        Transistors(("M0",), ("M0",), sd="down"),
+        Transistors(("M0",), ("M0",), sd="down", dummies=1),
         Taps("vss"),
     ),
     twins=(),
@@ -266,7 +266,7 @@ STORED = {
         rows {
           transistors { left: "M2" left: "M1" right: "M2" right: "M1" sd: SD_UP }
         }
-        rows { transistors { left: "M0" right: "M0" sd: SD_DOWN } }
+        rows { transistors { left: "M0" right: "M0" sd: SD_DOWN dummies: 1 } }
         rows { tap: "vss" }
         crossings {
           rising: "i1" falling: "i2" style: FOUR_TRACKS pins: ONE channel: 3
@@ -364,7 +364,7 @@ NUMBERS = {
         "ports": 6,
     },
     "ledare.RowsPlan.Row": {"tap": 1, "transistors": 2},
-    "ledare.RowsPlan.Transistors": {"left": 1, "right": 2, "sd": 3},
+    "ledare.RowsPlan.Transistors": {"left": 1, "right": 2, "sd": 3, "dummies": 4},
     "ledare.RowsPlan.Sd": {"SD_UNSPECIFIED": 0, "SD_UP": 1, "SD_DOWN": 2},
     "ledare.RowsPlan.Twins": {"first": 1, "second": 2},
     "ledare.RowsPlan.Crossing": {
@@ -705,6 +705,43 @@ class ProtoTest(unittest.TestCase):
             "from 0, the channel above the top row",
         )
 
+    def test_to_proto_refuses_dummies_that_arent_a_whole_number(self) -> None:
+        """From 0, which the message's unsigned field can hold; as
+        validation refuses them in a plan to draw."""
+        cases: list[tuple[object, str]] = [
+            (-1, "-1"),
+            (2**32, "4294967296"),
+            (1.5, "1.5"),
+            (True, "True"),
+        ]
+        for dummies, shown in cases:
+            with self.subTest(shown):
+                tail = dataclasses.replace(QUAD.rows[4], dummies=cast(Any, dummies))
+                p = dataclasses.replace(
+                    QUAD, rows=(*QUAD.rows[:4], tail, *QUAD.rows[5:])
+                )
+                with self.assertRaises(PlanError) as raised:
+                    to_proto(p)
+                self.assertEqual(
+                    str(raised.exception).split(": ", 1)[1],
+                    f"to_proto(plan): rows[4].dummies is {shown}; a row's dummies "
+                    "are a whole number from 0, the dummy fingers at each of its "
+                    "ends",
+                )
+
+    def test_a_row_without_dummies_is_stored_as_before_dummies(self) -> None:
+        """Proto3 leaves out a zero, so a plan without dummies has the bytes
+        it had before rows had dummies, and such bytes read as none."""
+        tail = dataclasses.replace(QUAD.rows[4], dummies=0)
+        plain = dataclasses.replace(QUAD, rows=(*QUAD.rows[:4], tail, *QUAD.rows[5:]))
+        message = to_proto(plain)
+        self.assertFalse(any(r.transistors.dummies for r in message.rows))
+        self.assertNotIn(
+            b"\x20", b"".join(r.transistors.SerializeToString() for r in message.rows)
+        )
+        self.assertEqual(from_proto(message), plain)
+        self.assertEqual(from_proto(to_proto(QUAD)).rows[4], QUAD.rows[4])
+
     def test_a_crossing_in_channel_0_is_stored_as_before_channels(self) -> None:
         """Proto3 leaves out a zero, so a plan whose crossings are all in
         channel 0 has the bytes it had before crossings had channels, and
@@ -880,7 +917,7 @@ class ProtoTest(unittest.TestCase):
             "ledare.RowsPlan.Transistors": (
                 "rows[1].transistors",
                 "rows[4].transistors",
-                "its fields are left = 1, right = 2 and sd = 3",
+                "its fields are left = 1, right = 2, sd = 3 and dummies = 4",
             ),
             "ledare.RowsPlan.Twins": (
                 "twins[0]",
@@ -1096,6 +1133,12 @@ class DescribeTest(unittest.TestCase):
                 'Transistors(("M5", "M0"), ("M0", "M5"), sd="down")'
             ),
             Transistors(("M1",), (), sd="up"): 'Transistors(("M1",), (), sd="up")',
+            Transistors(("M4", "M4"), ("M4", "M4"), sd="up", dummies=1): (
+                'Transistors(("M4", "M4"), ("M4", "M4"), sd="up", dummies=1)'
+            ),
+            Transistors(("M5",), sd=None, dummies=2): (
+                'Transistors(("M5",), sd=None, dummies=2)'
+            ),
             Twins("out", "x"): 'Twins("out", "x")',
             Crossing("outn", "outp", style="four_tracks", pins="one"): (
                 'Crossing("outn", "outp", style="four_tracks", pins="one")'
@@ -1288,6 +1331,52 @@ class EditTest(unittest.TestCase):
             "drains to turn; the plan has no rows of transistors"
         ):
             taps.with_row(0, sd="up")
+
+    def test_with_row_puts_dummies_at_a_rows_ends(self) -> None:
+        """With the row's turning kept, or turned too; and refused at once,
+        with the edit's line, where it gives neither, or dummies that
+        aren't a whole number from 0, whatever the schematic."""
+        edited, here = OTA.with_row(2, dummies=1), _here()
+        self.assertEqual(
+            edited.rows[2], Transistors(("M1",), ("M2",), sd="up", dummies=1)
+        )
+        self.assertEqual(edited.rows[2].source, here)
+        self.assertEqual(edited.source, here)
+        both = OTA.with_row(3, sd="up", dummies=2)
+        self.assertEqual(
+            both.rows[3],
+            Transistors(("M5", "M6"), ("M6", "M5"), sd="up", dummies=2),
+        )
+        self.assertEqual(
+            edited.with_row(2, sd="down").rows[2],
+            Transistors(("M1",), ("M2",), sd="down", dummies=1),
+        )
+        self.assertEqual(edited.with_row(2, dummies=0).rows[2], OTA.rows[2])
+        with self.assertFails(
+            'with_row(2): give sd, the row\'s turning ("up" or "down"), dummies, the '
+            "dummy fingers at each of its ends, or both"
+        ):
+            OTA.with_row(2)
+        for wrong, shown in ((-1, "-1"), (1.5, "1.5"), (True, "True")):
+            with self.subTest(shown):
+                with self.assertFails(
+                    f"with_row(2, dummies={shown}): dummies is {shown}; a row's "
+                    "dummies are a whole number from 0, the dummy fingers at each of "
+                    "its ends"
+                ):
+                    OTA.with_row(2, dummies=cast(Any, wrong))
+        has = "the plan's rows of transistors are rows[1], rows[2] and rows[3]"
+        with self.assertFails(
+            'with_row(0, dummies=1): rows[0] is Taps("vdd"), which has no transistors '
+            f"to put dummies beside; {has}"
+        ):
+            OTA.with_row(0, dummies=1)
+        with self.assertFails(
+            'with_row(4, sd="up", dummies=1): rows[4] is Taps("vss"), which has no '
+            "sources and drains to turn or transistors to put dummies beside; "
+            f"{has}"
+        ):
+            OTA.with_row(4, sd="up", dummies=1)
 
     def test_with_twins_gives_every_pair(self) -> None:
         self.assertEqual(OTA.with_twins().twins, ())
@@ -1686,6 +1775,32 @@ class ItemsTest(unittest.TestCase):
         self.assertEqual(made.source, here)
         made, here = tap("vss"), _here()
         self.assertEqual(made.source, here)
+
+    def test_row_puts_dummies_at_its_ends(self) -> None:
+        """None by default, as a row string has none; and dummies that
+        aren't a whole number from 0 are an error at once, after the line
+        of the call of `row`, as validation would refuse them in a plan to
+        draw."""
+        self.assertEqual(row("M5").dummies, 0)
+        self.assertEqual(
+            row("M4 M4 | M4 M4", dummies=1),
+            Transistors(("M4", "M4"), ("M4", "M4"), sd=None, dummies=1),
+        )
+        self.assertEqual(
+            row("M1 | M2", sd="up", dummies=2),
+            Transistors(("M1",), ("M2",), sd="up", dummies=2),
+        )
+        for wrong, shown in ((-1, "-1"), (2.0, "2.0"), (False, "False")):
+            with self.subTest(shown):
+                with self.assertRaises(PlanError) as raised:
+                    row("M1 | M2", dummies=cast(Any, wrong))
+                given = "" if wrong is False else f", dummies={shown}"
+                self.assertEqual(
+                    str(raised.exception),
+                    f'{_here(-4)}: row("M1 | M2"{given}): dummies is {shown}; a '
+                    "row's dummies are a whole number from 0, the dummy fingers at "
+                    "each of its ends",
+                )
 
     def test_crossing_makes_a_place_among_the_rows(self) -> None:
         """Which stands where it is among the items, with the line that

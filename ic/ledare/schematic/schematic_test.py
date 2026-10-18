@@ -853,6 +853,52 @@ class MatchingTest(unittest.TestCase):
         self.assertEqual(_groups(high), {("MA", "MB"): "PRECISE"})
         self.assertNotEqual(low.name, high.name)
 
+    def test_a_drawing_from_the_parameters(self) -> None:
+        """Variants of one schematic with parts that others don't have
+        draw them in a drawing of their own, which a function of the
+        parameters gives; each variant's parts are its drawing's."""
+
+        base = """
+      [vdd]                 [vdd]
+       |                     |
+       s                     s
+[a]---gMAb---[vdd]   [a]---gMBb---[vdd]
+       d                     d
+       |                     |
+      [a]                   [y]
+"""
+        # MC beside MB, only for long devices.
+        beside = """
+      [vdd]
+       |
+       s
+[a]---gMCb---[vdd]
+       d
+       |
+      [y]
+"""
+
+        def drawn(p: units_pb2.Length) -> str:
+            return base + beside if units.length_nm(p) > 500 else base
+
+        @schematic(
+            params=units_pb2.Length,
+            ports=[inp("a"), out("y"), supply("vdd")],
+            drawing=drawn,
+        )
+        def mirrors(p: units_pb2.Length, pdk: Pdk) -> dict[str, Part]:
+            unit = pdk.device_class("core").pmos(w=units.um(1), l=units.um(0.5))
+            parts = {"MA": unit, "MB": unit}
+            if units.length_nm(p) > 500:
+                parts["MC"] = unit
+            return parts
+
+        def devices(block: Block) -> list[str]:
+            return sorted(d.name for d in block.module.netlist.devices)
+
+        self.assertEqual(devices(mirrors(units.nm(100), self.pdk)), ["MA", "MB"])
+        self.assertEqual(devices(mirrors(units.nm(1000), self.pdk)), ["MA", "MB", "MC"])
+
     def test_no_such_level(self) -> None:
         netlist = _diff_pair(self.pdk)
         exact = cast(Any, "exact")

@@ -431,9 +431,11 @@ tap vdd
 
 Where it differs from the one wanted, and why:
 
-* **No dummies.** A picture names the schematic's devices, and the
+* **No dummies.** A picture named the schematic's devices, and the
   schematic has none. MB1's fingers at the ends of the lower sink row are
-  the only ones that stand where dummies would.
+  the only ones that stand where dummies would. A row can now state
+  dummies at its ends (`row(..., dummies=1)`), which the layout doesn't
+  choose yet (Matching).
 * **No ring.** A picture has no taps beside rows: the input pair's well
   has its tap row below it and the lower sink row directly above it.
 * **The bias branches are in the core's rows.** A picture's rows are
@@ -640,14 +642,18 @@ each group falls short of are those that `known_mismatches` in
 The three precise groups meet common centroid, dispersion, compactness
 and the same well edges: the quads and the mirror's ABBA BAAB (finding
 2) do what they are drawn for. Their rows' end fingers have no dummies
-(finding 8; the rows don't draw them yet, step 6 of
-[matching_proposal.md](../../ledare/docs/matching_proposal.md)), and
-other nets' columns run over their gates: `bnc`'s, `bp`'s, `vdd`'s,
-`out`'s, `x`'s and the other side's folding node's over the input pair's
-and the sinks' (`out` is the aggressor, finding 4), and mostly the other
-side's folding node's over the mirror's. Every port's pin is a column
-over the whole cell, and the rows can't keep columns off gates yet
-(step 7).
+(finding 8): the layout doesn't put the rows' dummies there (`row(...,
+dummies=1)`, step 6 of
+[matching_proposal.md](../../ledare/docs/matching_proposal.md)). With a
+dummy at each end of every row, the input pair, the sinks, their diode's
+group and the mirror meet the dummies rule, but the cell is 8 % larger,
+and the rows that end on `bpc` and `ibias` need their dummies' gates
+routed to `vss`. And other nets' columns run over their gates: `bnc`'s,
+`bp`'s, `vdd`'s, `out`'s, `x`'s and the other side's folding node's over
+the input pair's and the sinks' (`out` is the aggressor, finding 4), and
+mostly the other side's folding node's over the mirror's. Every port's
+pin is a column over the whole cell, and the rows can't keep columns off
+gates yet (step 7).
 
 MB1's two fingers stand at the ends of the lower sink row, where the
 picture wanted puts them, as the sinks' dummies and at their centroid
@@ -1027,8 +1033,13 @@ has a tap row below it and none above, where a ring would close it. The
 cost isn't measurable here: the
 extracted transistors carry no stress or well-proximity parameters (no
 `sa` or `sb`), so the post-layout spec sees no edge effects either way.
-Dummies would have to be schematic devices, tied off, which LVS and the
-simulations would then see.
+Dummies had to be schematic devices, tied off, which LVS and the
+simulations would then see. Since step 6 of
+[matching_proposal.md](../../ledare/docs/matching_proposal.md) a row
+states dummies at its ends (`row(..., dummies=1)`), which the layout
+reports for LVS and the schematic doesn't have; what they would cost
+this layout is in [Matching](#matching), and it doesn't choose them
+yet.
 
 ## Results
 

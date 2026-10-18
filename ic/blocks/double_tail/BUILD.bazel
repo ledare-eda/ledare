@@ -16,7 +16,7 @@ py_proto_library(
     deps = [":double_tail_proto"],
 )
 
-_DUMMIES = "the rows draw no dummies yet (matching_proposal.md, step 6)"
+_DUMMIES = "the layout doesn't put the rows' dummies at its rows' ends yet (row(..., dummies=1), matching_proposal.md, step 6): with a dummy at each end of every row the NMOS latch meets this rule on gf180mcuD, but its row ends on the outputs, which the dummies would load, their gates routed to vss; rows turn the other way (three on gf180mcuD, two on sky130A), and the cell is 32 % larger on gf180mcuD (19 % on sky130A); a parameter and a sweep after layout would have to show that worth it"
 
 # The input pair, drawn side by side, its tail between its halves.
 _SIDE_BY_SIDE = "a plain mirrored pair: the quad that the parameters offer decides 11 % later after layout on gf180mcuD, its nets crossing next to it, and on sky130A doesn't precharge fn and fp at the slow corners at 0.9 of the supply and decides wrongly at one of them, against an offset from gradients of 0.3 % of its random offset or less at 10 mV/mm (README.md, The quad, crossing next to it; Gradients)"
@@ -24,7 +24,7 @@ _SIDE_BY_SIDE = "a plain mirrored pair: the quad that the parameters offer decid
 _PAIR = {
     "common centroid": _SIDE_BY_SIDE,
     "compactness": "the tail M0 is between the pair's halves, so that the inputs' columns are outside fn's and fp's (README.md, The picture used)",
-    "dummies": "each half's run of diffusion ends at the row's end and beside the tail M0, whose narrower fingers share none of it; " + _DUMMIES,
+    "dummies": "each half's run of diffusion ends at the row's end and beside the tail M0, whose narrower fingers share none of it: the rows' dummies at the row's ends, which the layout doesn't choose yet, wouldn't reach M0's side",
     "interdigitation": _SIDE_BY_SIDE,
 }
 
@@ -73,7 +73,7 @@ ledare_block(
             },
             "M7/M8": _CLOCKED | {
                 "current direction": _MIRRORED,
-                "dummies": _WIDTHS + "; " + _DUMMIES,
+                "dummies": _WIDTHS + ", which the rows' dummies at the row's ends wouldn't reach",
                 "interdigitation": _APART,
             },
             "M9/M10": _CLOCKED | {"interdigitation": _TWO_FINGERS},

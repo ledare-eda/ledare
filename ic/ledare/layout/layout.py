@@ -33,10 +33,14 @@ so `finish` checks the connections (shorts and opens, by net name) before
 DRC and LVS run, and the pins (see ic/ledare/layout/pinning.py): that each
 reaches the edge where the schematic says that a parent joins its port,
 and that the rows' pins are what their plan states; and that the rows'
-pairs cross the axis in the channels that their plan states (see
+pairs cross the axis in the channels that their plan states, and each
+row has the dummies at its ends that its plan states (see
 ic/ledare/layout/techniques.py). A finished layout is
 a `Cell` named after the schematic's module, with the cells of the blocks
-it instantiates placed in it.
+it instantiates placed in it, and the dummy transistors that its rows draw
+at their ends, which the schematic doesn't have, reported in it
+(`Cell.dummies`), for LVS and the checks that compare its devices with the
+schematic's.
 
 Block code may import only this module of the layout packages, so it
 re-exports what a block needs to write its rows and to write or read a
@@ -57,6 +61,7 @@ See ic/ledare/docs/layout.md.
 from __future__ import annotations
 
 import inspect
+import itertools
 from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from types import FrameType
@@ -175,6 +180,9 @@ class Layout:
         self._descriptions: list[str] = []
         # The rows, once drawn, whose pins `finish` checks against their plan.
         self._rows: DrawnRows | None = None
+        # The dummy transistors that the rows drew (`Transistors.dummies`),
+        # which `finish` names and reports in the cell.
+        self._dummies: list[circuit_pb2.Mosfet] = []
         # Resistors and capacitors, added to the cell where they are when
         # it is finished, and columns: (net, layer, x, width).
         self._devices: list[Devices] = []
@@ -220,7 +228,8 @@ class Layout:
         ic/ledare/docs/layout.md). An item is a row string, `"M5 M6 | M6
         M5"`: device names from left to right, and `|` the axis of a
         mirrored row; `tap("vdd")`, a row of taps; `row("M5 M6 | M6
-        M5", sd="up")`, a row of transistors with options; or, between two
+        M5", sd="up", dummies=1)`, a row of transistors with options, its
+        turning and the dummy fingers at its ends; or, between two
         rows, `crossing("inp")`, the channel where the pair of nets that
         `inp` is in crosses the axis. Every port on
         the rows' transistors and taps gets a pin, which reaches as the
@@ -268,6 +277,7 @@ class Layout:
             self.cell.pin(pin.net, pin.layer, pin.rect)
         for device, fingers in drawn.fingers.items():
             self._drawn[device] = self._drawn.get(device, 0) + fingers
+        self._dummies += drawn.dummies
         self._descriptions.append(drawn.description)
         self._rows = drawn
         return drawn
@@ -455,6 +465,21 @@ class Layout:
         """What has been drawn of each device, by name: fingers of a
         transistor, strips or plates of a resistor or capacitor."""
         return dict(self._drawn)
+
+    @property
+    def dummies(self) -> list[circuit_pb2.Mosfet]:
+        """The dummy transistors that have been drawn, which the schematic
+        doesn't have: the rows' (`Transistors.dummies`), those on one set
+        of nets and of one size as one MOSFET, `fingers` of them. `finish`
+        names them and reports them in the cell (`Cell.dummies`), for LVS
+        and the checks that compare the cell's devices with the
+        schematic's."""
+        copies: list[circuit_pb2.Mosfet] = []
+        for mosfet in self._dummies:
+            copy = circuit_pb2.Mosfet()
+            copy.CopyFrom(mosfet)
+            copies.append(copy)
+        return copies
 
     # --- Resistors and capacitors -----------------------------------------
 
@@ -946,7 +971,10 @@ class Layout:
     def finish(self) -> Cell:
         """The finished layout, after checking that it has every device,
         block and port of the schematic, and that its shapes connect as
-        their nets say."""
+        their nets say; with the dummies that its rows drew reported in
+        it (`Cell.dummies`), each named `dummy1`, `dummy2`, ..., by a
+        number that no device or instance of the module has as its
+        name."""
         name = self.schematic.name
         for devices in self._devices:
             for shape in devices.shapes:
@@ -1003,6 +1031,9 @@ class Layout:
             problems += techniques.misplaced(
                 self.cell.shapes, self._rows.bbox, self._rows.plan
             )
+            problems += techniques.undummied(
+                self.cell.shapes, self._rows.bbox, self._rows.plan, self._mosfets()
+            )
         if not problems:
             shapes = list(_flat(self.cell, self.schematic, "", {}))
             problems += [p.message for p in connectivity.check(shapes, self.tech)]
@@ -1013,8 +1044,22 @@ class Layout:
                 + "\n  ".join(problems)
                 + (f"\n\nRows:\n{description}" if description else "")
             )
+        for device in self._named_dummies():
+            self.cell.dummy(device)
         self.cell.freeze()
         return self.cell
+
+    def _named_dummies(self) -> list[circuit_pb2.Device]:
+        """The dummies that the rows drew, each named `dummy1`, `dummy2`,
+        ..., in turn, with the numbers that the module's devices and
+        instances don't have as names."""
+        netlist = self.schematic.module.netlist
+        taken = {d.name for d in netlist.devices} | {i.name for i in netlist.instances}
+        numbers = (k for k in itertools.count(1) if f"dummy{k}" not in taken)
+        return [
+            circuit_pb2.Device(name=f"dummy{next(numbers)}", mosfet=mosfet)
+            for mosfet in self._dummies
+        ]
 
     def _off_grid(self) -> list[str]:
         """The cell's shapes, pins and placements that are off the PDK's

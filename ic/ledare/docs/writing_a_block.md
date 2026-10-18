@@ -530,7 +530,7 @@ and rule, with why:
     known_mismatches = {"sky130A": {"M1/M2": {
         "interdigitation": "a plain pair: the quad decides too slowly (README.md)",
         "common centroid": "a plain pair, as for interdigitation",
-        "dummies": "the rows don't draw dummies yet",
+        "dummies": "the pair's row ends on the tail: its dummies' gates would be routed (README.md)",
         "no unrelated metal": "the clock's and vdd's columns run over the pair's gates",
     }}},
 ```
@@ -549,8 +549,10 @@ aren't tagged manual: the group's other rules, and the other groups,
 stay checked, so that a change that draws the pair otherwise is still
 caught. A reason says why this group falls short of this rule, as the
 StrongARM's and the double tail's `BUILD.bazel` do: a missing dummy at a
-row's end, which the rows don't draw yet, or one at the axis, where the
-two sides' nets differ, is fixed differently.
+row's end, which the block can put there with `row(..., dummies=1)` (see
+"Dummies" in [layout.md](layout.md#dummies)), or one at the axis, where
+the two sides' nets differ, which dummies at the row's ends don't reach,
+is fixed differently.
 
 A placed block's group falls short in this block's test of what its cell
 falls short of by itself, unless the cell is the one that the placed

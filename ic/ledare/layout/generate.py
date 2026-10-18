@@ -1,10 +1,13 @@
-"""Writes a block's layout, the netlist LVS compares it with, and its
+"""Writes a block's layout, as GDS and as data (a binary Library, whose
+cells report the dummy transistors they draw), the netlist LVS compares it
+with (the schematic's, with the cells' dummies: see `dummies.py`), and its
 circuit (a binary Package), with which extraction names the nets.
 
 Usage (see ic/ledare/ledare.bzl):
 
     generate --layout=module:generator --params=<path> --pdk=gf180mcuD
-             --gds=<out.gds> --spice=<out.spice> --circuit=<out.binpb>
+             --gds=<out.gds> --cells=<out.binpb> --spice=<out.spice>
+             --circuit=<out.binpb>
 """
 
 from __future__ import annotations
@@ -18,11 +21,10 @@ from pathlib import Path
 from google.protobuf.message import Message
 
 from ic.ledare import parameters
-from ic.ledare.layout import gds
+from ic.ledare.layout import dummies, gds
 from ic.ledare.layout.layout import LayoutGenerator
 from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import pdk as pdk_lib
-from ic.ledare.sim import netlister
 
 
 def _import(reference: str) -> object:
@@ -38,6 +40,7 @@ def main(argv: Sequence[str]) -> int:
     parser.add_argument("--params", required=True)
     parser.add_argument("--pdk", required=True)
     parser.add_argument("--gds", required=True)
+    parser.add_argument("--cells", required=True)
     parser.add_argument("--spice", required=True)
     parser.add_argument("--circuit", required=True)
     args = parser.parse_args(argv)
@@ -51,8 +54,13 @@ def main(argv: Sequence[str]) -> int:
         Path(args.params).read_text(), generator.schematic.params_type, args.params
     )
     block = generator.schematic(params, pdk)
-    gds.write(generator(params, pdk), Tech(pdk), args.gds)
-    Path(args.spice).write_text(netlister.subcircuits(block.package, pdk.descriptor))
+    cell = generator(params, pdk)
+    gds.write(cell, Tech(pdk), args.gds)
+    library = cell.library(pdk.name)
+    Path(args.cells).write_bytes(library.SerializeToString(deterministic=True))
+    Path(args.spice).write_text(
+        dummies.netlist(block.package, dummies.by_module(cell), pdk.descriptor)
+    )
     Path(args.circuit).write_bytes(block.package.SerializeToString(deterministic=True))
     return 0
 

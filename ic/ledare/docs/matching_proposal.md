@@ -1,6 +1,6 @@
 # Proposal: declaring how well devices must match, and checking layouts against it
 
-Status: steps 1 to 5 are implemented: matched groups have levels in the
+Status: steps 1 to 6 are implemented: matched groups have levels in the
 schematic (`matching=`, `netlist.match(..., level=)`), which validation
 checks; `ic/ledare/layout/fingers.py` recognises a cell's transistor
 fingers from its shapes; `ic/ledare/layout/matching.py` measures the
@@ -11,7 +11,13 @@ has its level and what its layout meets, and lists what the layout falls
 short of; and the symmetry test compares the members of groups of
 MOSFETs by the parasitic rules, at the operating point that the spec
 names. `known_mismatches` lists the rules of either kind that a block's
-groups fall short of. Their decisions are in decisions.md ("Matched
+groups fall short of. A plan states dummy fingers at a row's ends
+(`Transistors.dummies`, `row(..., dummies=1)`), which the library draws
+tied to the row's bulk and the layout reports in its cell, for LVS, the
+names check and the fingers; the mirror bank chooses them in place of
+its schematic dummy MD, and the other blocks' `known_mismatches` say
+what they would cost them ([Step 6 as built](#step-6-as-built)). Their
+decisions are in decisions.md ("Matched
 groups say which parts must match, and how well, by a level", the two
 after it, "A cell's transistor fingers are recognised from its shapes",
 "A layout's matched groups are measured by a test per block and PDK,
@@ -19,10 +25,11 @@ from the drawn cell", and the two after it; "A spec names its block's
 operating point", "The symmetry test compares the members of matched
 groups, by their wiring at the block's operating point", "The symmetry
 test reads the parasitic rules of `known_mismatches`, and the matching
-test the others"; and "Blocks declare their groups at the levels their
+test the others"; "Blocks declare their groups at the levels their
 targets ask for, and list what their layouts fall short of, each with
-why"). The rest is a proposal; [Steps](#steps) says where the
-implementation differs from it.
+why"; and "A row's dummies are a statement of its plan" and "The mirror
+bank's dummies are the rows'"). The rest is a proposal; [Steps](#steps)
+says where the implementation differs from it.
 
 It builds on [layout_coverage.md](layout_coverage.md) (MR !39) and on the
 rows plan of [rows_scaffolding.md](rows_scaffolding.md) (!28), whose steps
@@ -367,8 +374,8 @@ is a `diff` shape without a net; its gate is the net of the `poly` shape
 that crosses it, past the diffusion on two opposite sides, which gives
 the gate's direction; its source and drain are the nets of the `diff`
 shapes that abut it on the other two sides; and its device is the
-schematic MOSFET with that gate and those two nets, or, once the rows
-draw dummies of their own, a dummy that the layout reports (see
+schematic MOSFET with that gate and those two nets, or a dummy that the
+layout reports, as it reports the rows' own since step 6 (see
 [the rows engine](#the-rows-engines-generator-and-plans)). Two parallel
 devices on the same three nets can't be told apart (LVS merges those of
 one cell and length too), and the check says so rather than guess. The
@@ -932,10 +939,10 @@ now has. It differs from the proposal in these ways:
   the other half would otherwise pass. On today's blocks all of it is on
   `m3`, so the numbers above are the same. The metal is `li`, `m1` to `m5`
   and MIM capacitors' top plates (`capm`).
-- **Dummies.** Until the rows draw their own (step 6), a dummy that
-  compactness lets into a group's array is a MOSFET whose source and
-  drain are one net and whose gate is on its bulk, as the mirror bank's
-  `MD` is.
+- **Dummies.** A dummy that compactness lets into a group's array is a
+  MOSFET whose source and drain are one net and whose gate is on its
+  bulk, as the mirror bank's `MD` was, or one that the layout reports, as
+  the rows' own are since step 6.
 - **Placed blocks.** A placed block's groups are measured by every rule
   of their levels, not only by those that a parent's shapes change: a
   parent places a block at sizes of its own (the buffer's second
@@ -1086,7 +1093,82 @@ these ways:
   beside another device's of another width, with which the rows share no
   diffusion (`ic/ledare/layout/mos.py`): the StrongARM's PMOS latch on
   GF180MCU, the double tail's switches and NMOS latch on SKY130. Step 6
-  is to say what a plan does about these, or leave them listed.
+  is to say what a plan does about these, or leave them listed: it
+  leaves them listed (below).
+
+### Step 6 as built
+
+A plan states dummies at a row's ends, `Transistors(..., dummies=n)`
+(plan.proto's `uint32 dummies = 4`, 0 for none, so that a plan without
+them is stored as it was), which a block writes as `row(...,
+dummies=1)` and an edit as `plan.with_row(k, dummies=1)`; `row`,
+`with_row`, `to_proto` and validation refuse dummies that aren't a whole
+number from 0, validation with the row's line. The generator keeps them
+and adds none. Every golden hash held until the mirror bank chose them
+(below), which changed its own. It differs from the proposal in these
+ways:
+
+- **Where a dummy's gate is tied.** The proposal ties every dummy's gate
+  to the row's bulk "in place". The library ties it where it is only
+  where the row ends on its bulk: then every terminal of the dummy is on
+  the bulk, its gate joined to its outer region on `m1` round the row's
+  end, and it needs nothing routed. Where the row ends on another net,
+  nothing of the bulk is there to tie to, so the dummy's gate is a
+  terminal on the bulk, routed as a gate is, to the bulk's rail or track;
+  its regions are on the end region's net, joined to it on `m1`, as the
+  proposal has them. A row with dummies is flipped to end on its bulk
+  where it can, of the flips that share diffusion as often, which the
+  proposal didn't need: without it, the mirror bank's rows ended on their
+  outputs' drains, as the flips preferred a source at the axis.
+- **How far a dummy is from the end finger.** Their gates are on
+  different nets, so the region they share is as long as between any
+  two neighbouring groups on different gates: the row's pitch where the
+  heads allow it, as on gf180mcuD and for sky130A's gates of 300 nm and
+  more, but at sky130A's 150 nm, where a head reaches 90 nm past a single
+  gate, 300 nm beside an end group of two fingers or more and 390 nm
+  beside one of a single finger, against the row's 280 nm.
+- **How the layout reports them, and how LVS takes them**, the open
+  question below: the cell reports its dummies (`Cell.dummies`, each a
+  MOSFET of its nets and size, named `dummy1`, ...), so that a placed
+  block's come with its cell, and LVS compares the layout with the
+  schematic's netlist and each cell's dummies added to its module's
+  subcircuit. netgen matches them as it matches any device: those whose
+  terminals are all on one net (as MD's were) and those on two, in
+  `rows_check_test`'s new cases, which pass DRC, LVS and the names check
+  on both PDKs, and the mirrored ones the symmetry test. The names check
+  takes an extracted device on a dummy's nets as that dummy; the fingers
+  take a channel on a dummy's nets as a dummy finger, telling dummies of
+  one set of nets apart by size; and `finish` checks from the drawn cell
+  that each row has as many dummies at its ends as its plan states, none
+  where it states none.
+- **The diffusion ends inside rows** stay listed: dummies at a row's
+  ends don't reach them, and a dummy beside an axis or between fingers
+  of two widths would change the row's inner spacing, which no block has
+  measured.
+- **The mirror bank** chooses the rows' dummies by a parameter, with each
+  pair of rows turned to face each other by another, as MD's gates had
+  turned them: a sweep after layout on both PDKs found the same ratios,
+  within 1 ppm, the same spreads, drops, coupling and matching, in the
+  same cell, while the rows turned by the engine, which the dummies no
+  longer steer, were 3.4 to 3.9 % smaller and moved `outc` and `outd` 1.9
+  to 3.3 times as far, and with every row's sources turned to its tap
+  row, as its picture wanted, 6.9 to 7.8 % smaller, but moved `outd` 1.8
+  times as far on sky130A, and less on gf180mcuD only through the
+  extraction's tie of the tap rails through the substrate (its README's
+  "Dummies"). MD stays an option of its parameters, unused, so that the
+  comparison can be repeated, and `mirror_bank_layout_test` draws every
+  choice; the schematic's drawing has MD only when they choose it.
+- **The other blocks don't choose them yet.** With a dummy at each end
+  of every row (a scratch probe on their parameters), the current mirror
+  meets the dummies rule, and its diffusion lengths come from 67 and 68 %
+  apart to 30 %, but its cell is 31 % larger, past its area limit; the
+  OTAs', the Miller OTA's, the preamplifier's, the comparators' and the
+  folded cascode's groups meet it but where a diffusion ends inside a
+  row, and their rows end on tails, drains and bias nets, whose dummies'
+  gates are routed, which turns rows otherwise in all but the low-offset
+  OTA and the folded cascode, and the cells are 3.3 to 51 % larger (the
+  Miller OTA's 3.3 and 3.4 %, the others' 8 % or more). Each block's
+  `known_mismatches` now says that, for a sweep after layout to weigh.
 
 ## Rejected
 
@@ -1210,14 +1292,15 @@ SKY130 (84 × 15 µm) for nothing that a gradient along either reaches.
   in the PDK descriptor, about 7 mV·µm for both PDKs' core NMOS as the
   probe measured it: the spread of a gate voltage depends on the bias as
   well as the device).
-- **Dummies drawn by the rows and LVS.** The framework could add the
-  layout's dummies, as the layout reports them, to the netlist that LVS
-  compares, and to nothing else: post-layout simulation has them from
-  extraction, as devices that stay off and load the net of the region
-  they share. Or the PDKs' netgen setups could be told to ignore devices
-  whose gate is on the bulk and whose source and drain are on one net, if
-  they allow it. A dummy's terminals are on one net only where its row
-  ends on the bulk. The measurement to make first is netgen's.
+- **Dummies drawn by the rows and LVS.** Decided with step 6: the
+  framework adds the layout's dummies, as its cells report them, to the
+  netlist that LVS compares, and to nothing else; post-layout simulation
+  has them from extraction, as devices that stay off and load the net of
+  the region they share (decisions.md, "A row's dummies are a statement
+  of its plan", which rejects telling the PDKs' netgen setups to ignore
+  devices whose terminals are all on one net: a dummy's terminals are on
+  one net only where its row ends on the bulk, and netgen matches the
+  others when they are in the netlist that it compares).
 - **Where a net's current leaves it.** Which node is at 0 V doesn't
   change the members' differences, but where the current that a net's
   terminals don't exchange among themselves leaves it does: at the

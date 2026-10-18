@@ -6,7 +6,9 @@ the net of the `poly` that crosses the channel, past it on two opposite
 sides, which gives the gate's direction; its source and drain are the nets
 of the `diff` shapes that touch the channel on the other two sides; and its
 device is the MOSFET of the cell's module with that gate and those two
-nets. `fingers` finds every finger of a cell and of the cells placed in it,
+nets, or the dummy that the cell reports with them (`Cell.dummies`: the
+rows' dummy fingers at their ends, which the schematic doesn't have).
+`fingers` finds every finger of a cell and of the cells placed in it,
 flat, where it is in the cell: rows, transistors drawn with shapes and
 blocks placed in a cell alike. It reads the cell as drawn, not what the
 code that drew it says it drew, so that the matching test, which measures
@@ -18,19 +20,22 @@ of a placed block is found from its own cell's shapes, with its module's
 nets; its diffusion and wells are anyone's, as a parent's shapes beside a
 block's rows change them.
 
-A channel is an error if no device of its module has its gate and its two
-nets, or more than one does: parallel devices on the same nets can't be
-told apart, whatever their polarity or cell (LVS merges those of one cell
-and length). So is a device of which the cell has other than its fingers
-times its multiplier. The shapes of cells drawn
-elsewhere (external GDS) aren't known, so neither are their fingers.
+A channel is an error if no device of its module, and no dummy of its
+cell, has its gate and its two nets, or more than one does: parallel
+devices on the same nets can't be told apart, whatever their polarity or
+cell (LVS merges those of one cell and length), and nor can a dummy and a
+device on its nets; dummies on one set of nets are told apart by their
+size, as the cell reports one per size. So is a device or a dummy of
+which the cell has other than its fingers times its multiplier. The
+shapes of cells drawn elsewhere (external GDS) aren't known, so neither
+are their fingers.
 """
 
 from __future__ import annotations
 
 import math
 from collections import defaultdict
-from collections.abc import Iterable, Iterator, Mapping, Sequence
+from collections.abc import Collection, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Literal
 
@@ -88,7 +93,7 @@ class Finger:
     path: str
     # The module of the finger's cell, which the cell is named after.
     module: str
-    # The device, a MOSFET of `module`.
+    # The device, a MOSFET of `module`, or a dummy that the cell reports.
     device: str
     # Where the gate crosses the diffusion.
     channel: Rect
@@ -107,6 +112,9 @@ class Finger:
     # channel, nearest first: of the well that it is in, or of those
     # beside it.
     wells: tuple[Edge, ...]
+    # Whether `device` is a dummy that the cell reports, not a schematic
+    # device.
+    dummy: bool = False
 
     @property
     def name(self) -> str:
@@ -142,11 +150,12 @@ class Finger:
 
 def fingers(cell: Cell, package: circuit_pb2.Package) -> list[Finger]:
     """Every MOSFET finger of finished `cell` and of the cells placed in
-    it, flat, by path and then from the bottom left; `package` has the
-    modules of the circuit, which the cells are named after. Raises a
-    FingerError listing every channel that isn't a finger of exactly one
-    device, and every device of a cell whose fingers there are other than
-    its fingers times its multiplier."""
+    it, flat, by path and then from the bottom left, the dummies that the
+    cells report among them; `package` has the modules of the circuit,
+    which the cells are named after. Raises a FingerError listing every
+    channel that isn't a finger of exactly one device or dummy, and every
+    device and dummy of a cell whose fingers there are other than its
+    fingers times its multiplier."""
     modules = {module.name: module for module in package.modules}
     flat = list(cell.flat())
     diffusion = [s.rect for _, s in flat if s.layer == "diff"]
@@ -170,12 +179,15 @@ def fingers(cell: Cell, package: circuit_pb2.Package) -> list[Finger]:
             for d in module.netlist.devices
             if d.WhichOneof("kind") == "mosfet"
         }
+        dummies = {d.name: d.mosfet for d in placed.dummies}
         shapes = by_path[path]
         polys = [s for s in shapes if s.layer == "poly" and s.net]
         regions = [s for s in shapes if s.layer == "diff" and s.net]
         own: list[Finger] = []
         for channel in (s.rect for s in shapes if s.layer == "diff" and not s.net):
-            recognised = _finger(channel, polys, regions, mosfets)
+            recognised = _finger(
+                channel, polys, regions, mosfets | dummies, set(dummies)
+            )
             if isinstance(recognised, str):
                 problems.append(f"{where}: channel at {channel}{recognised}")
                 continue
@@ -194,6 +206,7 @@ def fingers(cell: Cell, package: circuit_pb2.Package) -> list[Finger]:
                     diffusion=run,
                     well=any(_inside(channel, well) for well in wells),
                     wells=tuple(within),
+                    dummy=device in dummies,
                 )
             )
         counts: dict[str, int] = defaultdict(int)
@@ -206,6 +219,14 @@ def fingers(cell: Cell, package: circuit_pb2.Package) -> list[Finger]:
                 problems.append(
                     f"{where}: {name} has {expected} {what} in the schematic but "
                     f"{counts[name]} in the cell"
+                )
+        for name, m in sorted(dummies.items()):
+            expected = m.fingers * m.multiplier
+            if counts[name] != expected:
+                what = "finger" if expected == 1 else "fingers"
+                problems.append(
+                    f"{where}: dummy {name} has {expected} {what} as the cell "
+                    f"reports it but {counts[name]} drawn"
                 )
         found += own
     if problems:
@@ -229,10 +250,14 @@ def _finger(
     polys: Sequence[Shape],
     regions: Sequence[Shape],
     mosfets: Mapping[str, circuit_pb2.Mosfet],
+    dummies: Collection[str] = (),
 ) -> tuple[str, Direction, Side | None] | str:
-    """The device of the finger whose channel is `channel`, which way its
-    gate runs and which side its source is on; or what is wrong with it,
-    to follow the channel's place in an error."""
+    """The device of the finger whose channel is `channel`, one of
+    `mosfets`, which way its gate runs and which side its source is on; or
+    what is wrong with it, to follow the channel's place in an error.
+    `dummies` are those of `mosfets` that are dummies that the cell
+    reports, which it reports apart by size where they are on the same
+    nets: of those, the channel is the one of its width and length."""
     over = [p for p in polys if p.rect.overlaps(channel)]
     if not over:
         return " has no gate over it"
@@ -274,7 +299,21 @@ def _finger(
     ]
     between = f" (gate {gate}, between {a} and {b})"
     if not candidates:
+        if dummies:
+            return f"{between} is no MOSFET of the module or dummy of the cell"
         return f"{between} is no MOSFET of the module"
+    if len(candidates) > 1 and set(candidates) <= set(dummies):
+        width, length = (
+            (channel.height, channel.width)
+            if direction == "y"
+            else (channel.width, channel.height)
+        )
+        candidates = [
+            name
+            for name in candidates
+            if (mosfets[name].finger_width_nm, mosfets[name].length_nm)
+            == (width, length)
+        ] or candidates
     if len(candidates) > 1:
         return (
             f"{between} is {' or '.join(candidates)}, which are on the same nets: "

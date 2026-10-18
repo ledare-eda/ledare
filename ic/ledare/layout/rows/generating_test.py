@@ -340,6 +340,66 @@ class CompleteTest(unittest.TestCase):
                     self.assertEqual(validate(tech, plan, devices, ports), [])
                     drawing.draw(tech, plan, devices, ports)
 
+    def test_a_rows_dummies_are_kept(self) -> None:
+        """Dummies at the ends of the tests' pictures' rows, stated in some
+        of them: the plan keeps them as stated. Where a row ends on its
+        bulk at both ends, its dummies are tied where they are and give
+        routing nothing, so the generator decides what it decides without
+        them; and the plans validate and draw, with the dummies that each
+        row states reported."""
+        rng = random.Random("dummies")
+        unchanged = 0
+        for name in testing.PDKS:
+            tech = testing.tech(name)
+            for picture, (text, devices, ports) in testing.pictures(tech.pdk).items():
+                try:
+                    plain = generating.generate(tech, text, devices, ports)
+                except RowsError:
+                    continue
+                planned, _ = testing.planned(text, devices)
+                # Bottom up, as planned; the rows from the top down.
+                mos_rows = [r for r in planned if isinstance(r, planning.MosRow)]
+                on_bulk = [
+                    all(net == row.bulk for net in row.ends())
+                    for row in reversed(mos_rows)
+                ]
+                rows = list(testing.rows_of(text))
+                stated: dict[int, int] = {}
+                transistors = [
+                    k for k, r in enumerate(rows) if isinstance(r, Transistors)
+                ]
+                for k in transistors:
+                    if rng.random() < 0.6:
+                        stated[k] = rng.choice((1, 2))
+                        rows[k] = dataclasses.replace(rows[k], dummies=stated[k])
+                with self.subTest(name, picture=picture, dummies=stated):
+                    plan = generating.complete(tech, rows, devices, ports)
+                    for k, row in enumerate(plan.rows):
+                        if isinstance(row, Transistors):
+                            self.assertEqual(row.dummies, stated.get(k, 0))
+                    if all(on_bulk[transistors.index(k)] for k in stated):
+                        self.assertEqual(
+                            dataclasses.replace(
+                                plan,
+                                rows=tuple(
+                                    dataclasses.replace(r, dummies=0)
+                                    if isinstance(r, Transistors)
+                                    else r
+                                    for r in plan.rows
+                                ),
+                            ),
+                            plain,
+                        )
+                        unchanged += 1
+                    self.assertEqual(validate(tech, plan, devices, ports), [])
+                    drawn = drawing.draw(tech, plan, devices, ports)
+                    # A row's two outer ends, each half's if it is mirrored.
+                    self.assertEqual(
+                        sum(m.fingers for m in drawn.dummies),
+                        2 * sum(stated.values()),
+                    )
+        self.assertGreater(unchanged, 3)
+
     def test_the_rows_sources_are_kept(self) -> None:
         """A partial plan's rows are the completed plan's, sources and all;
         its other statements have none."""
@@ -783,6 +843,30 @@ class OrientationsTest(unittest.TestCase):
             self._ways("MB\nMA", devices),
             [(True, True), (True, False), (False, True), (False, False)],
         )
+
+    def test_dummies_gates_count_where_a_row_ends_on_another_net(self) -> None:
+        """A row below a tap of its bulk, which ends on nets other than its
+        bulk: without dummies, each net is in one place however it is
+        turned, so its sources and drains face up, the first way; with
+        dummies, their gates are on the bulk, which they join at the tap's
+        rail if they face it, and in the channel below the row otherwise,
+        so its gates face up. A row that ends on its bulk ties its dummies'
+        gates where they are, and is turned as without them."""
+        devices = {"M1": testing.mosfet("a", "b", g="g")}
+        for dummies, first in ((0, (True,)), (1, (False,))):
+            with self.subTest(dummies=dummies):
+                planned, _ = testing.planned("tap vss\nM1", devices)
+                row = planned[0]
+                assert isinstance(row, planning.MosRow)
+                row.dummies = dummies
+                self.assertEqual(generating.orientations(planned)[0], first)
+        on_bulk = {"M1": testing.mosfet("vss", "b", g="g", fingers=2)}
+        planned, _ = testing.planned("tap vss\nM1", on_bulk)
+        row = planned[0]
+        assert isinstance(row, planning.MosRow)
+        plain = generating.orientations(planned)
+        row.dummies = 1
+        self.assertEqual(generating.orientations(planned), plain)
 
     def test_at_most_twelve_rows_of_transistors(self) -> None:
         """Every way of turning twelve rows is listed once; tap rows aren't

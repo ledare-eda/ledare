@@ -11,6 +11,7 @@ fingers of its layouts too (see block_golden.py)."""
 
 from __future__ import annotations
 
+import dataclasses
 import unittest
 from collections import defaultdict
 from collections.abc import Iterator, Mapping, Sequence
@@ -21,7 +22,7 @@ from ic.ledare.layout import mos, rows_check_test
 from ic.ledare.layout.cell import Cell
 from ic.ledare.layout.fingers import Edge, Finger, FingerError, Side
 from ic.ledare.layout.geometry import Rect, Transform
-from ic.ledare.layout.layout import Layout, layout, tap
+from ic.ledare.layout.layout import Item, Layout, Transistors, layout, tap
 from ic.ledare.layout.rows import RowsError, RowsPlan, mirroring, planning, testing
 from ic.ledare.layout.rows.drawing import DrawnRows
 from ic.ledare.layout.tech import Tech
@@ -106,7 +107,9 @@ def _flips(
 ) -> list[list[tuple[str, Side | None]]]:
     """The fingers of each transistor row of `plan`, bottom up, from left
     to right, with their sources' sides, as the rows' flips put them: a
-    mirrored row's right half is its images' groups, mirrored."""
+    mirrored row's right half is its images' groups, mirrored; and the
+    row's dummies at its outer ends, named "dummy", whose sources and
+    drains are on one net."""
     rows: list[list[tuple[str, Side | None]]] = []
     for row in _planned(plan, devices):
         places = [place for group in row.groups for place in _sides(group)]
@@ -115,7 +118,8 @@ def _flips(
                 places += [
                     (device, _ACROSS[side]) for device, side in reversed(_sides(group))
                 ]
-        rows.append(places)
+        dummies: list[tuple[str, Side | None]] = [("dummy", None)] * row.dummies
+        rows.append(dummies + places + dummies)
     return rows
 
 
@@ -151,6 +155,8 @@ def _runs(plan: RowsPlan, devices: Mapping[str, circuit_pb2.Mosfet]) -> list[lis
             across = last.regions[-1] == image.regions[-1] and last.width == image.width
             axis = runs[-1] if across else runs[-1] + 1
             runs += [axis + images[-1] - run for run in reversed(images)]
+        # The dummies share the runs at the row's ends.
+        runs = [runs[0]] * row.dummies + runs + [runs[-1]] * row.dummies
         rows.append(runs)
     return rows
 
@@ -169,14 +175,29 @@ def _clusters(found: list[Finger]) -> list[list[Finger]]:
 
 def _rows(found: list[Finger]) -> list[list[tuple[str, Side | None]]]:
     """The fingers of each row of transistors, bottom up, from left to
-    right, with their sources' sides."""
-    return [[(f.device, f.source) for f in row] for row in _clusters(found)]
+    right, with their sources' sides; the dummies that the cell reports
+    named "dummy"."""
+    return [
+        [("dummy" if f.dummy else f.device, f.source) for f in row]
+        for row in _clusters(found)
+    ]
 
 
 def _counts(found: list[Finger]) -> dict[str, int]:
+    """The fingers of each device, without the dummies."""
     counts: dict[str, int] = defaultdict(int)
     for finger in found:
-        counts[finger.name] += 1
+        if not finger.dummy:
+            counts[finger.name] += 1
+    return dict(counts)
+
+
+def _dummies(found: list[Finger]) -> dict[str, int]:
+    """The fingers of each dummy that the cells report."""
+    counts: dict[str, int] = defaultdict(int)
+    for finger in found:
+        if finger.dummy:
+            counts[finger.name] += 1
     return dict(counts)
 
 
@@ -205,6 +226,12 @@ class RowsTest(unittest.TestCase):
     ) -> list[Finger]:
         found = fingers_lib.fingers(cell, package)
         self.assertEqual(_counts(found), dict(drawn.fingers), name)
+        self.assertEqual(
+            sum(_dummies(found).values()), sum(m.fingers for m in drawn.dummies), name
+        )
+        self.assertEqual(
+            {d.name: d.mosfet.fingers for d in cell.dummies}, _dummies(found), name
+        )
         self.assertEqual({f.direction for f in found}, {"y"}, name)
         self.assertEqual(_rows(found), _flips(drawn.plan, devices), name)
         # The lengths of diffusion at a run's ends and between runs don't
@@ -298,11 +325,11 @@ class RowsTest(unittest.TestCase):
         for pdk_name in testing.PDKS:
             pdk = pdk_lib.load(pdk_name)
             checked: set[str] = set()
-            for name, block, picture in _rows_check(pdk):
+            for name, block, items in _rows_check(pdk):
                 checked.add(name)
                 with self.subTest(pdk=pdk_name, case=name):
                     layout_ = Layout(block, pdk)
-                    drawn = layout_.rows(*testing.rows_of(picture))
+                    drawn = layout_.rows(*items)
                     cell = layout_.finish()
                     found = self._check(
                         name, layout_.tech, cell, block.package, drawn, _mosfets(block)
@@ -357,6 +384,39 @@ class RowsTest(unittest.TestCase):
                 self.assertEqual((m5.sa, m5.sb, m6.sa, m6.sb), (d.end,) * 4)
                 self.assertGreaterEqual(m6.diffusion.x0 - m5.diffusion.x1, d.gap)
 
+    def test_dummies_lengthen_the_end_fingers_diffusion(self) -> None:
+        """In rows_check_test's `dummies_at_bulk`, the pair's run of
+        diffusion with two dummies at each end: every finger's run is the
+        row's, its ends `d.end` beyond the outer dummies' gates, so that
+        the pair's outer fingers have two gates and their regions beyond
+        them, where they would have `d.end` alone."""
+        for pdk_name in testing.PDKS:
+            pdk = pdk_lib.load(pdk_name)
+            n = rows_check_test._Kind(pdk, nmos=True)
+            d = mos.dimensions(Tech(pdk), n.length)
+            case = rows_check_test._dummies_at_bulk(n)
+            layout_ = Layout(case.block, pdk)
+            rows: list[Item] = list(testing.rows_of(case.picture))
+            for k, count in case.dummies:
+                row = rows[k]
+                assert isinstance(row, Transistors)
+                rows[k] = dataclasses.replace(row, dummies=count)
+            layout_.rows(*rows)
+            found = fingers_lib.fingers(layout_.finish(), case.block.package)
+            with self.subTest(pdk=pdk_name):
+                pair = [f for f in found if f.device in ("M3", "M4")]
+                dummies = [
+                    f for f in found if f.dummy and f.channel.y0 == pair[0].channel.y0
+                ]
+                self.assertEqual(len(dummies), 4)
+                self.assertEqual(
+                    {f.diffusion for f in pair + dummies}, {pair[0].diffusion}
+                )
+                outer = min(pair, key=lambda f: f.channel.x0)
+                self.assertGreaterEqual(outer.sa, d.end + 2 * (n.length + d.shared))
+                first = min(dummies, key=lambda f: f.channel.x0)
+                self.assertEqual(first.sa, d.end)
+
     def test_blocks_of_blocks(self) -> None:
         """rows_check_test's chain of two stages, each placed as it is:
         each stage's fingers, by its path."""
@@ -380,17 +440,27 @@ def _laid_out(pdk: Pdk, rows: rows_check_test._Rows) -> list[Finger]:
     return fingers_lib.fingers(layout_.finish(), rows.block.package)
 
 
-def _rows_check(pdk: Pdk) -> Iterator[tuple[str, Block, str]]:
-    """rows_check_test's pictures, by case: each block and picture."""
+def _rows_check(pdk: Pdk) -> Iterator[tuple[str, Block, list[Item]]]:
+    """rows_check_test's pictures, by case: each block and its picture's
+    rows, with the dummies that the case states."""
+
+    def items(rows: rows_check_test._Rows) -> list[Item]:
+        found: list[Item] = list(testing.rows_of(rows.picture))
+        for k, count in rows.dummies:
+            row = found[k]
+            assert isinstance(row, Transistors)
+            found[k] = dataclasses.replace(row, dummies=count)
+        return found
+
     n = rows_check_test._Kind(pdk, nmos=True)
     p = rows_check_test._Kind(pdk, nmos=False)
     for name, one in rows_check_test._ONE.items():
         for kind in (n, p):
             rows = one(kind)
-            yield f"{name}_{kind.name}", rows.block, rows.picture
+            yield f"{name}_{kind.name}", rows.block, items(rows)
     for name, both in rows_check_test._BOTH.items():
         rows = both(n, p)
-        yield name, rows.block, rows.picture
+        yield name, rows.block, items(rows)
 
 
 # --- Transistors drawn with shapes -----------------------------------------
@@ -591,6 +661,93 @@ class ErrorTest(unittest.TestCase):
                 f"{block.name}: MA has 1 finger in the schematic but 0 in the cell",
             ],
         )
+
+    def test_reported_dummies(self) -> None:
+        """A cell's dummies are its fingers on their nets: MA's beside a
+        dummy whose source and drain are on y and whose gate is on vss, as
+        many as the cell reports; a dummy of other than its fingers, a
+        channel that is neither the module's nor a dummy, and a dummy and a
+        device on the same nets are errors."""
+        block = _transistors(self.pdk, ("MA", "y", "a", "vss", False))
+        dummy = circuit_pb2.Device(
+            name="dummy1",
+            mosfet=circuit_pb2.Mosfet(
+                d="y", g="vss", s="y", b="vss", fingers=2, multiplier=1
+            ),
+        )
+        cell = Cell(block.name)
+        _along_y(cell, 0, "vss", "a", "y")
+        _along_y(cell, 3000, "y", "vss", "y")
+        _along_y(cell, 6000, "y", "vss", "y")
+        cell.dummy(dummy)
+        cell.freeze()
+        found = fingers_lib.fingers(cell, block.package)
+        self.assertEqual(
+            [(f.device, f.dummy, f.source) for f in found],
+            [("MA", False, "left"), ("dummy1", True, None), ("dummy1", True, None)],
+        )
+        cell = Cell(block.name)
+        _along_y(cell, 0, "vss", "a", "y")
+        _along_y(cell, 3000, "y", "vss", "y")
+        _along_y(cell, 6000, "y", "b", "y")
+        cell.dummy(dummy)
+        self.assertEqual(
+            self._problems(block, cell),
+            [
+                f"{block.name}: channel at (6.6, 0)-(7.1, 1) um (gate b, between y "
+                "and y) is no MOSFET of the module or dummy of the cell",
+                f"{block.name}: dummy dummy1 has 2 fingers as the cell reports it "
+                "but 1 drawn",
+            ],
+        )
+        on_vss = _transistors(self.pdk, ("MA", "vss", "a", "vss", False))
+        cell = Cell(on_vss.name)
+        _along_y(cell, 0, "vss", "a", "vss")
+        cell.dummy(
+            circuit_pb2.Device(
+                name="dummy1",
+                mosfet=circuit_pb2.Mosfet(
+                    d="vss", g="a", s="vss", b="vss", fingers=1, multiplier=1
+                ),
+            )
+        )
+        self.assertIn(
+            "is MA or dummy1, which are on the same nets",
+            self._problems(on_vss, cell)[0],
+        )
+
+    def test_dummies_on_one_set_of_nets_are_told_apart_by_size(self) -> None:
+        """A cell reports the dummies of each size apart, as beside rows of
+        two widths that end on one net: each channel is the one of its
+        width and length."""
+        block = _transistors(self.pdk, ("MA", "y", "a", "vss", False))
+        cell = Cell(block.name)
+        _along_y(cell, 0, "vss", "a", "y")
+        # 1 um wide, as _along_y draws them, and 2 um wide.
+        _along_y(cell, 3000, "y", "vss", "y")
+        cell.add("diff", Rect(6000, 0, 6600, 2000), "y")
+        cell.add("diff", Rect(6600, 0, 7100, 2000))
+        cell.add("diff", Rect(7100, 0, 7700, 2000), "y")
+        cell.add("poly", Rect(6600, -300, 7100, 2300), "vss")
+        for name, width in (("dummy1", 1000), ("dummy2", 2000)):
+            cell.dummy(
+                circuit_pb2.Device(
+                    name=name,
+                    mosfet=circuit_pb2.Mosfet(
+                        d="y",
+                        g="vss",
+                        s="y",
+                        b="vss",
+                        finger_width_nm=width,
+                        length_nm=500,
+                        fingers=1,
+                        multiplier=1,
+                    ),
+                )
+            )
+        cell.freeze()
+        found = fingers_lib.fingers(cell, block.package)
+        self.assertEqual([f.device for f in found], ["MA", "dummy1", "dummy2"])
 
     def test_channels_that_no_gate_crosses(self) -> None:
         block = _transistors(self.pdk, ("MA", "y", "a", "vss", False))

@@ -66,6 +66,14 @@ message RowsPlan {
     // device on the axis. Empty if the row isn't mirrored.
     repeated string right = 2;
     Sd sd = 3;
+    // Dummy fingers at each outer end of the row's diffusion (each half's,
+    // if it is mirrored): fingers of the end finger's width and length,
+    // sharing its end region, their sources and drains on that region's
+    // net and their gates on the row's bulk, so that they conduct nothing
+    // and stay off (see layout.md, "What the library decides"). 0, as
+    // before dummies, for none, which is what a plan stored without this
+    // field reads as.
+    uint32 dummies = 4;
   }
 
   enum Sd {

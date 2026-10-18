@@ -2,9 +2,20 @@
 
 from __future__ import annotations
 
-from ic.blocks.mirror_bank.mirror_bank import mirror_bank
+from ic.blocks.mirror_bank.mirror_bank import mirror_bank, schematic_dummy
 from ic.blocks.mirror_bank.mirror_bank_pb2 import MirrorBankParams
-from ic.ledare.layout.layout import Layout, layout, tap
+from ic.ledare.layout.layout import Item, Layout, Sd, layout, row, tap
+
+# The array's rows from the top, a name a finger, without the dummies at
+# their ends.
+_ARRAY = (
+    "M4 M4 M4 | M4 M4 M4",
+    "M3 M3 M4 | M4 M3 M3",
+    "M1 M1 M0 | M0 M2 M2",
+    "M2 M2 M0 | M0 M1 M1",
+    "M3 M3 M4 | M4 M3 M3",
+    "M4 M4 M4 | M4 M4 M4",
+)
 
 
 @layout(schematic=mirror_bank)
@@ -20,18 +31,31 @@ def mirror_bank_layout(p: MirrorBankParams, layout: Layout) -> None:
     reference M0 is in the middle of the array, the unit outputs M1 and M2
     on either side of it, crossed, and M3 and M4 around them. A dummy
     finger at each end of every row gives the units at the ends the same
-    neighbours as the others. A tap row between every two rows ties their
-    bulk, and gives each row a tap on one side and a row on the other.
+    neighbours as the others: the rows' own, or the schematic's MD, as the
+    parameters choose. A tap row between every two rows ties their bulk,
+    and gives each row a tap on one side and a row on the other.
     """
+    rows: list[Item] = []
+    for k, names in enumerate(_ARRAY):
+        # Facing each other in pairs: the upper row of a pair with its
+        # sources and drains down, the lower one up; or each row's towards
+        # its tap row, the other way round.
+        sd: Sd | None = None
+        if p.turning == MirrorBankParams.PAIRS_FACING:
+            sd = "down" if k % 2 == 0 else "up"
+        elif p.turning == MirrorBankParams.SOURCES_TO_TAPS:
+            sd = "up" if k % 2 == 0 else "down"
+        if schematic_dummy(p):
+            left, right = names.split(" | ")
+            rows.append(row(f"MD {left} | {right} MD", sd=sd))
+        else:
+            rows.append(row(names, sd=sd, dummies=1))
     layout.rows(
         tap("vss"),
-        "MD M4 M4 M4 | M4 M4 M4 MD",
-        "MD M3 M3 M4 | M4 M3 M3 MD",
+        *rows[0:2],
         tap("vss"),
-        "MD M1 M1 M0 | M0 M2 M2 MD",
-        "MD M2 M2 M0 | M0 M1 M1 MD",
+        *rows[2:4],
         tap("vss"),
-        "MD M3 M3 M4 | M4 M3 M3 MD",
-        "MD M4 M4 M4 | M4 M4 M4 MD",
+        *rows[4:6],
         tap("vss"),
     )

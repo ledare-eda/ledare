@@ -5,7 +5,9 @@ of ports' twins, the description, and what it says it drew
 
 from __future__ import annotations
 
+import dataclasses
 import unittest
+from collections.abc import Sequence
 
 from ic.ledare.layout import mos
 from ic.ledare.layout.cell import Shape
@@ -23,7 +25,7 @@ from ic.ledare.layout.rows.building import shifted
 from ic.ledare.layout.rows.channels import PackedChannel, Track
 from ic.ledare.layout.rows.crossing import Twist
 from ic.ledare.layout.rows.dimensions import dimensions
-from ic.ledare.layout.rows.plan import Edge, Reach, Seg
+from ic.ledare.layout.rows.plan import Edge, Reach, Seg, Transistors
 from ic.ledare.layout.tech import Tech, TechError
 from ic.ledare.pdk import pdk_pb2
 from ic.ledare.schematic.schematic import Netlist
@@ -616,6 +618,138 @@ class DescriptionTest(unittest.TestCase):
             drawing._describe(planned, placed, {}, {}, {}, set(), {}).splitlines(),
             ["nmos M1x1 M2x2 (sources and drains up)", "ptap vss"],
         )
+
+    def test_a_rows_dummies_are_described_after_its_groups(self) -> None:
+        """At each end of a row that isn't mirrored, as at each end of a
+        mirrored one; one dummy or more."""
+        tech = testing.tech("sky130A")
+        planned, _ = testing.planned(testing.MIRROR, testing.mirror(tech.pdk))
+        placed = [_extent("ptap", 0, 300), _extent("nmos", 1000, 2000)]
+        row = planned[1]
+        assert isinstance(row, planning.MosRow)
+        lines = []
+        for count in (1, 2):
+            row.dummies = count
+            lines.append(
+                drawing._describe(planned, placed, {}, {}, {}, set(), {}).splitlines()[
+                    0
+                ]
+            )
+        self.assertEqual(
+            lines,
+            [
+                "nmos M1x1 M2x2, a dummy at each end (sources and drains up)",
+                "nmos M1x1 M2x2, 2 dummies at each end (sources and drains up)",
+            ],
+        )
+        pair, _ = testing.planned(testing.PAIR, testing.pair(tech.pdk))
+        row = pair[2]
+        assert isinstance(row, planning.MosRow)
+        row.dummies = 1
+        placed = [
+            _extent("ptap", 0, 300),
+            _extent("nmos", 1000, 2000),
+            _extent("nmos", 3000, 4000),
+        ]
+        self.assertEqual(
+            drawing._describe(pair, placed, {}, {}, {}, set(), {}).splitlines()[0],
+            "nmos M1x2 | mirrored, a dummy at each end (sources and drains up)",
+        )
+
+
+class DummiesTest(unittest.TestCase):
+    """The dummies that rows draw, as `DrawnRows` reports them."""
+
+    def test_dummies_of_one_size_on_one_set_of_nets_are_one(self) -> None:
+        """The quad's rows with a dummy at each end: the tail's row ends on
+        vss, its bulk, at both ends, which its dummies' terminals are all
+        on, two fingers of one MOSFET; the pair's rows on t, the two rows'
+        four dummies' gates on vss; and the loads' row on their drains, o1
+        and o2, as each load puts vdd, its source and bulk, at the axis,
+        whose diffusion they share there, rather than at the row's end.
+        Each of its row's size."""
+        tech = testing.tech("gf180mcuD")
+        picture, devices, ports = testing.pictures(tech.pdk)["quad"]
+        rows = [
+            dataclasses.replace(r, dummies=1) if isinstance(r, Transistors) else r
+            for r in testing.rows_of(picture)
+        ]
+        drawn = drawing.draw(
+            tech, generating.complete(tech, rows, devices, ports), devices, ports
+        )
+        found = {
+            (m.d, m.g, m.s, m.b, m.finger_width_nm, m.length_nm): m.fingers
+            for m in drawn.dummies
+        }
+        l = devices["M0"].length_nm
+        self.assertEqual(
+            found,
+            {
+                ("o1", "vdd", "o1", "vdd", 1000, l): 1,
+                ("o2", "vdd", "o2", "vdd", 1000, l): 1,
+                ("t", "vss", "t", "vss", 1000, 2 * l): 4,
+                ("vss", "vss", "vss", "vss", 1000, l): 2,
+            },
+        )
+        self.assertEqual(
+            drawn.fingers,
+            drawing.draw(
+                tech, generating.generate(tech, picture, devices, ports), devices, ports
+            ).fingers,
+        )
+        self.assertEqual(len(drawing.gathered([*drawn.dummies, *drawn.dummies])), 4)
+        self.assertEqual(
+            [m.fingers for m in drawing.gathered([*drawn.dummies, *drawn.dummies])],
+            [2 * m.fingers for m in drawn.dummies],
+        )
+
+    def test_how_far_the_dummies_are_from_the_end_fingers(self) -> None:
+        """A dummy shares the end finger's outer region as a neighbouring
+        group on another gate would: at the row's pitch where their heads
+        allow it, and as far apart as two such groups are where a head
+        reaches past its gates. On gf180mcuD a head never does, nor on
+        sky130A over the pair's 300 nm gates; at sky130A's 150 nm, a head
+        reaches 90 nm past one gate, so the inverter's one-finger rows have
+        their dummies 390 nm from the end finger with one at each end and
+        300 nm with two, whose head spans both, against the 280 nm between
+        a group's own gates; and the mirror's are 390 nm from M1's one
+        finger and 300 nm from M2's two."""
+        cases = {
+            ("gf180mcuD", "inverter", 1): [[520, 520], [520, 520]],
+            ("gf180mcuD", "mirror", 1): [[520, 520, 520, 520]],
+            ("sky130A", "pair", 1): [[280] * 5, [280] * 3],
+            ("sky130A", "inverter", 1): [[390, 390], [390, 390]],
+            ("sky130A", "inverter", 2): [[280, 300, 300, 280]] * 2,
+            ("sky130A", "mirror", 1): [[390, 280, 280, 300]],
+        }
+        for (name, picture_name, count), gaps in cases.items():
+            with self.subTest(name, picture=picture_name, dummies=count):
+                tech = testing.tech(name)
+                picture, devices, ports = testing.pictures(tech.pdk)[picture_name]
+                rows = [
+                    dataclasses.replace(r, dummies=count)
+                    if isinstance(r, Transistors)
+                    else r
+                    for r in testing.rows_of(picture)
+                ]
+                plan = generating.complete(tech, rows, devices, ports)
+                drawn = drawing.draw(tech, plan, devices, ports)
+                self.assertEqual(_gaps(drawn.shapes), gaps)
+
+
+def _gaps(shapes: Sequence[Shape]) -> list[list[int]]:
+    """The space between each two neighbouring gates of each row, from the
+    top down, in nm: between their channels, which in each of these rows
+    are of one width."""
+    rows: dict[tuple[int, int], list[Rect]] = {}
+    for s in shapes:
+        if s.layer == "diff" and not s.net:
+            rows.setdefault((s.rect.y0, s.rect.y1), []).append(s.rect)
+    gaps: list[list[int]] = []
+    for key in sorted(rows, reverse=True):
+        channels = sorted(rows[key], key=lambda r: r.x0)
+        gaps.append([b.x0 - a.x1 for a, b in zip(channels, channels[1:])])
+    return gaps
 
 
 if __name__ == "__main__":

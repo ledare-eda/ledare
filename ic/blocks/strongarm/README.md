@@ -606,9 +606,16 @@ probe measures as under 0.6 % of the plain pair's random offset at the
 10 mV/mm that the low-offset OTA's spec assumes (see "The quad, crossing
 next to it" and Gradients). On gf180mcuD the
 pair's six fingers each can't be split between a quad's four places.
-Its outermost fingers end the row's diffusion, as the rows draw no
-dummies yet (step 6 of
-[matching_proposal.md](../../ledare/docs/matching_proposal.md)). Other
+Its outermost fingers end the row's diffusion: the layout doesn't put
+the rows' dummies there (`row(..., dummies=1)`, step 6 of
+[matching_proposal.md](../../ledare/docs/matching_proposal.md)). With a
+dummy at each end of every row the pair meets the dummies rule, but its
+row ends on `tail` and the latches' rows on the internal nodes `M1.d`
+and `M10.d`, so the dummies' gates are routed to the supplies, their
+diffusion loads those nodes, every row turns the other way, and the
+cell is 22 % larger on sky130A (26 % on gf180mcuD), for a decision that
+the spec times; the NMOS latch's single fingers would still end their
+runs at the axis. Other
 nets' columns run over its gates: on sky130A the clock's and `vdd`'s,
 over 12.5 % of each one's gate area (the clock's, an aggressor beside
 the inputs, over 1.04 %), and on gf180mcuD `vdd`'s, over 2.67 %. The
@@ -882,7 +889,11 @@ Distances between columns and pins are from centre to centre.
    has a cost the spec can measure. *Decision:* a picture's rows hold
    only the schematic's devices and taps, and its axis mirrors one half
    onto the other (see "A picture's axis mirrors the schematic's pairs"
-   in decisions.md). *Classification:* picture-vocabulary.
+   in decisions.md). *Classification:* picture-vocabulary. Since step 6
+   of [matching_proposal.md](../../ledare/docs/matching_proposal.md) a
+   row states dummies at its ends (`row(..., dummies=1)`), which the
+   layout reports for LVS; what they would cost this layout is in
+   Matching.
 9. **Each row spans the cell; narrow rows leave it empty.** The pair's row,
    16 fingers on sky130A, sets the width with the columns outside it (5,
    12); the PMOS row uses a third of it on sky130A (half on gf180mcuD) and

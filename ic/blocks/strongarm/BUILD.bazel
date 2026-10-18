@@ -19,7 +19,7 @@ py_proto_library(
     deps = [":strongarm_proto"],
 )
 
-_DUMMIES = "the rows draw no dummies yet (matching_proposal.md, step 6)"
+_DUMMIES = "the layout doesn't put the rows' dummies at its rows' ends yet (row(..., dummies=1), matching_proposal.md, step 6): with a dummy at each end of every row the pair meets this rule, but its row ends on the tail and the latches' rows on the internal nodes M1.d and M10.d, so the dummies' gates are routed to the supplies, their diffusion loads those nodes, every row turns the other way, and the cell is 22 % larger on sky130A and 26 % on gf180mcuD, for a decision that the spec times; a parameter and a sweep after layout would have to show that worth it"
 
 _COLUMNS = "the rows can't keep columns off gates yet (matching_proposal.md, step 7)"
 
@@ -43,7 +43,7 @@ _CLOCKED = {"same drops": "unchecked: a clocked comparator has no DC operating p
 
 _NMOS_LATCH = {
     "current direction": _MIRRORED,
-    "dummies": "a single finger each side of the axis, whose runs of diffusion end at the row's ends and at the axis, where M3's and M4's nets differ; " + _DUMMIES,
+    "dummies": "a single finger each side of the axis, whose runs of diffusion end at the row's ends and at the axis, where M3's and M4's nets differ: the rows' dummies at the row's ends, which the layout doesn't choose yet, wouldn't reach the axis",
     "interdigitation": _APART,
 }
 

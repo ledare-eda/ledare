@@ -14,8 +14,20 @@ unit { w { um: 4 } l { um: 8 } fingers: 2 }
 # Two units, so that every output has an even number of units, which the
 # layout's common-centroid array places in pairs about its middle.
 reference_units: 2
-# A dummy finger at each end of the layout's six rows.
-dummy_fingers: 12
+# A dummy finger at each end of the layout's six rows: the rows' own, all
+# its terminals on vss and tied where it is, with each pair of rows turned
+# to face each other, as the rows turned them when the dummies were the
+# schematic's MD. A sweep after layout gave the same ratios, spreads,
+# compliance and matching as MD's, in the same cell, without a schematic
+# device or a parameter that only the layout needs; the rows turned by the
+# engine make the cell 3.4 to 3.9 % smaller but put the reference's
+# sources above the outputs', which moves outc and outd 1.9 to 3.3 times
+# as far after layout; turning every row's sources to its tap row makes
+# it 6.9 to 7.8 % smaller, but moves outd 1.8 times as far on sky130A,
+# and less on gf180mcuD only through the extraction's tie of the tap
+# rails through the substrate (README.md, Dummies).
+dummies: ROWS
+turning: PAIRS_FACING
 # 2.5 uA per unit, an overdrive of about 0.2 V: more current would match
 # better and need more room below the outputs.
 reference_current { amperes: 5e-6 }

@@ -17,6 +17,7 @@ from unittest import mock
 
 from google.protobuf import text_format
 
+from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout import cell_pb2, golden, golden_pb2
 from ic.ledare.layout.cell import Cell, Pin, Shape
 from ic.ledare.layout.geometry import Rect
@@ -130,6 +131,39 @@ class CanonicalFormTest(unittest.TestCase):
         self.assertEqual(pins, sorted(pins))
         self.assertEqual([d.device for d in drawing.devices], ["M1", "M2", "R1"])
 
+    def test_dummies_are_sorted_and_hashed(self) -> None:
+        """A cell's dummies are part of what was drawn, sorted by name, so
+        that the order in which they were reported doesn't matter and a
+        dummy reported otherwise changes the hash; a cell without them
+        draws what it drew before cells reported them."""
+
+        def reporting(*names: str) -> Cell:
+            child = Cell("child")
+            child.add("m1", Rect(0, 0, 100, 50), "a")
+            for name in names:
+                child.dummy(
+                    circuit_pb2.Device(
+                        name=name,
+                        mosfet=circuit_pb2.Mosfet(d="a", g="g", s="a", b="g"),
+                    )
+                )
+            child.freeze()
+            return _top(child=child)
+
+        drawing = golden.cell_drawing(reporting("dummy2", "dummy1"), DEVICES, "plan")
+        child = drawing.cells[0].geometry
+        self.assertEqual([d.name for d in child.dummies], ["dummy1", "dummy2"])
+        self.assertEqual(
+            _hashed(reporting("dummy2", "dummy1")),
+            _hashed(reporting("dummy1", "dummy2")),
+        )
+        self.assertNotEqual(
+            _hashed(reporting("dummy1")).drawn.sha256,
+            _hashed(reporting("dummy1", "dummy2")).drawn.sha256,
+        )
+        plain = golden.cell_drawing(_top(), DEVICES, "plan")
+        self.assertFalse(any(c.geometry.dummies for c in plain.cells))
+
     def test_rows_drawn_on_their_own_dont_depend_on_the_order(self) -> None:
         def hashed(
             shapes: Sequence[ShapeSpec], pins: Sequence[PinSpec]
@@ -155,6 +189,44 @@ class CanonicalFormTest(unittest.TestCase):
         self.assertNotEqual(hashed(SHAPES, pin_moved).drawn.sha256, want.drawn.sha256)
         other_net = [("c", PINS[0][1], PINS[0][2]), *PINS[1:]]
         self.assertNotEqual(hashed(SHAPES, other_net).drawn.sha256, want.drawn.sha256)
+
+    def test_the_dummies_that_rows_drawn_on_their_own_report(self) -> None:
+        """Rows drawn on their own with the dummies that they report, named
+        in turn as `Layout.finish` names them: a dummy of another size
+        changes the hash, and rows without dummies draw what they drew
+        before the dummies were hashed."""
+
+        def hashed(*dummies: circuit_pb2.Mosfet) -> golden_pb2.Golden:
+            drawing = golden.shapes_drawing(
+                [Shape(layer, rect, net) for layer, rect, net in SHAPES],
+                [Pin(net, layer, rect) for net, layer, rect in PINS],
+                DEVICES,
+                Rect(-50, -50, 200, 200),
+                "plan",
+                dummies,
+            )
+            geometry = drawing.cells[0].geometry
+            self.assertEqual(
+                [d.name for d in geometry.dummies],
+                [f"dummy{k}" for k in range(1, len(dummies) + 1)],
+            )
+            return golden.golden(golden.drawn("x", drawing))
+
+        def dummy(fingers: int) -> circuit_pb2.Mosfet:
+            return circuit_pb2.Mosfet(d="a", g="b", s="a", b="b", fingers=fingers)
+
+        plain = golden.shapes_drawing(
+            [Shape(layer, rect, net) for layer, rect, net in SHAPES],
+            [Pin(net, layer, rect) for net, layer, rect in PINS],
+            DEVICES,
+            Rect(-50, -50, 200, 200),
+            "plan",
+        )
+        self.assertEqual(hashed(), golden.golden(golden.drawn("x", plain)))
+        self.assertNotEqual(hashed(dummy(1)).drawn.sha256, hashed().drawn.sha256)
+        self.assertNotEqual(
+            hashed(dummy(1)).drawn.sha256, hashed(dummy(2)).drawn.sha256
+        )
 
     def test_the_pins_of_a_cell_drawn_elsewhere_are_sorted(self) -> None:
         def hashed(pins: Sequence[PinSpec]) -> golden_pb2.Golden:

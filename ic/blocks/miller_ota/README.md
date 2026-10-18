@@ -453,8 +453,9 @@ Where the rows drawn differ from those wanted, and why:
 * **Tap rows for the latch-up distance.** Without the `tap("vdd")` row
   below the pair, the pair is 15.5 µm from its tap on sky130A (15 µm
   allowed) and 27.84 µm on gf180mcuD (20 µm allowed).
-* **No dummies**, as the rows draw none yet (matching_proposal.md, step
-  6).
+* **No dummies.** The rows draw them where a row states them
+  (`row(..., dummies=1)`, matching_proposal.md's step 6), but this
+  layout doesn't yet (finding 8).
 
 ### Critique
 
@@ -514,9 +515,10 @@ mirrored row, two places per member, their centroids 0.27 and 0.29 of
 the group's extent apart, with the same current directions, diffusion
 lengths and metal (other nets' `m3` over 17.8 % of each member's gate
 area in the pair on sky130A, 9 % on gf180mcuD); each row's end fingers
-have no dummy. Precise, they fall short of a common centroid and of no
-unrelated metal too. The bias mirror's members are within 2.1 µm
-(sky130A) and 2.75 µm (gf180mcuD) of each other. See
+have no dummy (the rows' dummies, which the layout doesn't choose yet,
+would give them one: finding 8). Precise, they fall short of a common
+centroid and of no unrelated metal too. The bias mirror's members are
+within 2.1 µm (sky130A) and 2.75 µm (gf180mcuD) of each other. See
 [Matching](#matching).
 
 **Critical nets.** `y` and `x` set the second pole and the mirror's
@@ -941,14 +943,24 @@ a wire's current.
 
 ### 8. No dummies
 
-*Picture-vocabulary: the rows draw no dummies (matching_proposal.md,
-step 6).*
+*Picture-vocabulary when measured: the rows drew no dummies. Since
+matching_proposal.md's step 6 a row states them (`row(..., dummies=1)`),
+which this layout doesn't yet: a trade-off.*
 
 The pair's and the mirror's rows end in one finger of each member, where
 the wanted layout has dummies, and both groups fall short of the dummies
 that moderate and precise ask for, on both PDKs (`known_mismatches`).
 The extracted transistors carry no stress or well-proximity parameters,
-so the spec can't see what they would buy.
+so the spec can't see what they would buy. With a dummy at each end of
+every row (a scratch probe on the parameter files), both groups meet the
+dummies rule on both PDKs. The mirror's, the tail's and the second
+stage's rows end on their bulk, so their dummies are tied where they
+are; but the pair's row ends on `tail`, so its dummies' gates, on `vdd`,
+are routed, they load `tail` with their junctions and gate overlap, and
+the tail's row turns the other way, its sources and drains down. The
+cell is 2.04 µm (3.4 %) wider on gf180mcuD and 1.56 µm (3.3 %) on
+sky130A, as tall. What they buy against that, a parameter and a sweep
+after layout would have to show, as the mirror bank's did.
 
 ### 9. The inputs cross the axis at the top of the cell, beside `out`'s columns
 

@@ -36,6 +36,7 @@ from python.runfiles import runfiles
 from ic.ledare import parameters
 from ic.ledare.layout import (
     check,
+    dummies,
     extracted,
     matching,
     mirror,
@@ -196,7 +197,13 @@ def _check_variant(
     )
     try:
         post_layout = check.extract_verified(
-            block.magic, block.netgen, pdk, gds, schematic, directory
+            block.magic,
+            block.netgen,
+            pdk,
+            gds,
+            schematic,
+            directory,
+            dummies.by_module(cell),
         )
     except extracted.UnverifiedError as error:
         report.lvs.CopyFrom(error.lvs)

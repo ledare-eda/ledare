@@ -65,9 +65,18 @@ row) and, on gf180mcuD, the same metal. It falls short of two on
 gf180mcuD and three on sky130A, which `known_mismatches` in
 `BUILD.bazel` lists:
 
-* **Dummies.** M2's two outer fingers end the row's diffusion: the rows
-  draw no dummies yet (step 6 of
-  [matching_proposal.md](../../ledare/docs/matching_proposal.md)).
+* **Dummies.** M2's two outer fingers end the row's diffusion. The rows
+  can draw a dummy at each end (`row("M2 M1 M2", dummies=1)`; step 6 of
+  [matching_proposal.md](../../ledare/docs/matching_proposal.md)), and
+  the row ends on `vss`, so they would be tied where they are, all their
+  terminals on `vss`, routing nothing: they meet this rule and bring the
+  diffusion lengths below to 29.6 % apart on gf180mcuD and 30.0 % on
+  sky130A. But each is a finger 1 µm long beside the 1 µm gap to the
+  next, and the cell grows from 9.94 to 12.98 µm wide on gf180mcuD
+  (8.18 to 10.74 µm on sky130A), 31 % in area, past the spec's limit of
+  a quarter more than the cell drawn without them. So the layout doesn't
+  choose them; a use that gave the mirror more room, or a ratio error
+  that the spec could see (it can't: below), would.
 * **Same diffusion lengths.** M2's outer fingers are at the diffusion's
   ends and M1's in its middle, so BSIM4's stress term, 1/(SA + L/2) +
   1/(SB + L/2), averages 0.865 per µm over M2's fingers and 0.433 over

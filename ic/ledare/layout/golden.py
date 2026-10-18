@@ -34,6 +34,7 @@ from google.protobuf import text_format
 from google.protobuf.message import Message
 from python.runfiles import runfiles
 
+from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout import cell_pb2, golden_pb2
 from ic.ledare.layout.cell import Cell, Pin, Shape
 from ic.ledare.layout.geometry import Rect
@@ -82,9 +83,13 @@ def shapes_drawing(
     devices: Mapping[str, int],
     bbox: Rect,
     description: str,
+    dummies: Sequence[circuit_pb2.Mosfet] = (),
 ) -> golden_pb2.Drawing:
     """The canonical form of rows drawn on their own, as one cell without a
-    name."""
+    name, with the `dummies` that they report named in turn as
+    `Layout.finish` names them in a cell, `dummy1`, `dummy2`, ...; rows
+    without dummies give the bytes that they gave before rows reported
+    them."""
     geometry = cell_pb2.Geometry(
         shapes=[
             cell_pb2.Shape(layer=s.layer, net=s.net, rect=s.rect.proto())
@@ -92,6 +97,10 @@ def shapes_drawing(
         ],
         pins=[
             cell_pb2.Pin(net=p.net, layer=p.layer, rect=p.rect.proto()) for p in pins
+        ],
+        dummies=[
+            circuit_pb2.Device(name=f"dummy{k}", mosfet=m)
+            for k, m in enumerate(dummies, 1)
         ],
     )
     return golden_pb2.Drawing(
@@ -111,7 +120,7 @@ def _pins(pins: Iterable[cell_pb2.Pin]) -> list[cell_pb2.Pin]:
 
 
 def _canonical(cell: cell_pb2.Cell) -> cell_pb2.Cell:
-    """`cell` with its shapes, placements and pins sorted."""
+    """`cell` with its shapes, placements, pins and dummies sorted."""
     body = cell.WhichOneof("body")
     if body == "external_gds":
         external = cell.external_gds
@@ -126,10 +135,14 @@ def _canonical(cell: cell_pb2.Cell) -> cell_pb2.Cell:
     geometry = cell.geometry
     shapes = sorted(geometry.shapes, key=lambda s: (s.layer, s.net, *_rect(s.rect)))
     placements = sorted(geometry.placements, key=lambda p: p.name)
+    dummies = sorted(geometry.dummies, key=lambda d: d.name)
     return cell_pb2.Cell(
         name=cell.name,
         geometry=cell_pb2.Geometry(
-            shapes=shapes, placements=placements, pins=_pins(geometry.pins)
+            shapes=shapes,
+            placements=placements,
+            pins=_pins(geometry.pins),
+            dummies=dummies,
         ),
     )
 

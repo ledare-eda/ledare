@@ -6,7 +6,9 @@ Each case is a block laid out on its own and checked with the PDK's DRC
 deck and with LVS against its schematic, and, if it has symmetric or
 matched pairs, extracted and compared with its mirror image, as blocks'
 layout and symmetry tests do, unless its mirrored halves are drawn unalike
-on purpose. The cases run in parallel; their GDS files are in the
+on purpose; a case with dummies at its rows' ends is extracted all the
+same, so that the extraction's names are checked against the dummies
+that its cell reports. The cases run in parallel; their GDS files are in the
 test's outputs, and the tools' reports too for a case that fails.
 
 Usage: rows_check_test.py <pdk> <magic rlocation> <netgen rlocation>
@@ -15,6 +17,7 @@ Usage: rows_check_test.py <pdk> <magic rlocation> <netgen rlocation>
 
 from __future__ import annotations
 
+import dataclasses
 import functools
 import os
 import shutil
@@ -30,7 +33,7 @@ from python.runfiles import runfiles
 
 from ic.ledare import units, units_pb2
 from ic.ledare.circuit import symmetry
-from ic.ledare.layout import check, eda, gds, mos, verification_pb2
+from ic.ledare.layout import check, dummies, eda, gds, mos, verification_pb2
 from ic.ledare.layout import rows as rows_lib
 from ic.ledare.layout.cell import Cell
 from ic.ledare.layout.geometry import Rect
@@ -59,7 +62,6 @@ from ic.ledare.schematic.schematic import (
     out,
     supply,
 )
-from ic.ledare.sim import netlister
 
 PDK = ""
 MAGIC = ""
@@ -149,26 +151,33 @@ class _Rows:
     changed by `edit`, or as the picture's rows with crossings' places
     among them: `places`, each the index among the rows where a
     `crossing(...)` of a net stands, those at one index in the order
-    given. If it has symmetric or matched pairs,
-    its parasitics are compared with their mirror images', as a block's
-    symmetry test compares them, unless `asymmetric` says why its layout
-    gives them different ones on purpose."""
+    given; and with `dummies` at the ends of some rows, each the index of
+    a row of the picture and its dummies (`Transistors.dummies`). If it has
+    symmetric or matched pairs, its parasitics are compared with their
+    mirror images', as a block's symmetry test compares them, unless
+    `asymmetric` says why its layout gives them different ones on
+    purpose."""
 
     block: Block
     picture: str
     asymmetric: str = ""
     edit: Callable[[RowsPlan], RowsPlan] | None = None
     places: tuple[tuple[int, str], ...] = ()
+    dummies: tuple[tuple[int, int], ...] = ()
 
 
 @dataclass(frozen=True)
 class _Case:
-    """A case's block and layout, and whether its parasitics are compared
-    with their mirror images'."""
+    """A case's block and layout, whether its parasitics are compared with
+    their mirror images', and whether it is extracted even if they aren't,
+    which checks that the extraction names its nets and devices as its
+    schematic and the dummies that its cell reports do (`names.check`), as
+    every compared case's is."""
 
     block: Block
     cell: Cell
     compared: bool = False
+    extracted: bool = False
 
 
 # --- Cases of one polarity -------------------------------------------------
@@ -341,6 +350,90 @@ def _mixed(t: _Kind) -> _Rows:
     }
     picture = f"tap {t.bulk}\nM1 M2\nM3 M4 M5\ntap {t.bulk}"
     return _Rows(_block(f"mixed_{t.name}", devices, internal=("k", "e")), picture)
+
+
+def _dummies_at_bulk(t: _Kind) -> _Rows:
+    """Dummies at the ends of mirrored rows that end on their bulk: all
+    their terminals on it, tied where they are, so that nothing is routed
+    to them. A device that is its own image, its sources on the bulk at the
+    row's ends, with a dummy at each, and a pair whose halves share the
+    bulk across the axis, with two at each end."""
+    b = t.bulk
+    devices = {
+        "M1": (t(1000, fingers=4), "a", "g", b, b),
+        "M3": (t(1000, fingers=2), "x1", "h1", b, b),
+        "M4": (t(1000, fingers=2), "x2", "h2", b, b),
+    }
+    picture = f"tap {b}\nM1 | M1\nM3 | M4\ntap {b}"
+    block = _block(f"dummies_at_bulk_{t.name}", devices, pairs=(("M3", "M4"),))
+    return _Rows(block, picture, dummies=((1, 1), (2, 2)))
+
+
+def _dummies_at_net(t: _Kind) -> _Rows:
+    """Dummies at the ends of a mirrored row that ends on a net other than
+    its bulk: their sources and drains on the end region's net, and their
+    gates on the bulk, which routing joins to its rail or track. A
+    differential pair whose halves end on the tail, with a dummy at each
+    end, above its tail, whose row ends on the bulk."""
+    b = t.bulk
+    devices = {
+        "M0": (t(1000, fingers=2), "t", "bias", b, b),
+        "M1": (t(1000, fingers=2), "o1", "i1", "t", b),
+        "M2": (t(1000, fingers=2), "o2", "i2", "t", b),
+    }
+    picture = f"tap {b}\nM1 | M2\nM0 | M0\ntap {b}"
+    pairs = (("M1", "M2"),)
+    block = _block(f"dummies_at_net_{t.name}", devices, internal=("t",), pairs=pairs)
+    return _Rows(block, picture, dummies=((1, 1),))
+
+
+def _dummies_unmirrored(t: _Kind) -> _Rows:
+    """Dummies at the ends of rows that aren't mirrored: one that ends on a
+    source at one end and a drain at the other, with two at each, whose
+    gates are routed to the bulk, and one whose devices' sources are the
+    bulk at both ends, with one at each, tied where they are."""
+    b = t.bulk
+    devices = {
+        "M5": (t(1000, fingers=3), "d5", "g5", "s5", b),
+        "M6": (t(1000, fingers=2), "a", "g", b, b),
+        "M7": (t(1000, fingers=2), "c", "g", b, b),
+    }
+    picture = f"tap {b}\nM5\nM6 M7\ntap {b}"
+    block = _block(f"dummies_unmirrored_{t.name}", devices)
+    return _Rows(block, picture, dummies=((1, 2), (2, 1)))
+
+
+def _dummies_one_finger(t: _Kind) -> _Rows:
+    """Dummies beside end fingers of one finger of the minimum length,
+    whose heads reach past their gates on sky130A, so that the region a
+    dummy shares with the end finger is wider than the row's pitch: rows
+    of one finger, as an inverter's, ending on the bulk at one end, where
+    the dummies are tied where they are, and on a drain at the other,
+    where their gates are routed to the bulk, with one and two at each
+    end."""
+    b = t.bulk
+    devices = {
+        "M1": (t(1000), "y1", "a1", b, b),
+        "M2": (t(1000), "y2", "a2", b, b),
+    }
+    picture = f"tap {b}\nM1\nM2\ntap {b}"
+    block = _block(f"dummies_one_finger_{t.name}", devices)
+    return _Rows(block, picture, dummies=((1, 1), (2, 2)))
+
+
+def _dummies_one_finger_pair(t: _Kind) -> _Rows:
+    """A mirror's outputs, a finger of the minimum length each side of the
+    axis, whose row ends on their drains, with a dummy at each end, its
+    gate routed to the bulk: on sky130A, 390 nm from the end finger, whose
+    head reaches past its gate as the dummy's does."""
+    b = t.bulk
+    devices = {
+        "M1": (t(1000), "x1", "h", b, b),
+        "M2": (t(1000), "x2", "h", b, b),
+    }
+    picture = f"tap {b}\nM1 | M2\ntap {b}"
+    block = _block(f"dummies_one_finger_pair_{t.name}", devices, pairs=(("M1", "M2"),))
+    return _Rows(block, picture, dummies=((1, 1),))
 
 
 # --- Cases of both polarities ----------------------------------------------
@@ -898,6 +991,11 @@ _ONE: dict[str, Callable[[_Kind], _Rows]] = {
     "no_twins": _no_twins,
     "gap": _gap,
     "mixed": _mixed,
+    "dummies_at_bulk": _dummies_at_bulk,
+    "dummies_at_net": _dummies_at_net,
+    "dummies_unmirrored": _dummies_unmirrored,
+    "dummies_one_finger": _dummies_one_finger,
+    "dummies_one_finger_pair": _dummies_one_finger_pair,
 }
 _BOTH: dict[str, Callable[[_Kind, _Kind], _Rows]] = {
     "stack": _stack,
@@ -933,7 +1031,9 @@ def _cases(pdk: pdk_lib.Pdk) -> dict[str, Callable[[], _Case]]:
         def lay_out() -> _Case:
             case = make()
             layout = Layout(case.block, pdk)
-            rows = rows_lib.picture_rows(rows_lib.parse(case.picture))
+            rows = list(rows_lib.picture_rows(rows_lib.parse(case.picture)))
+            for k, count in case.dummies:
+                rows[k] = dataclasses.replace(rows[k], dummies=count)
             items: list[Item] = list(rows)
             # From the last, so that each index is among the picture's rows,
             # and places at one index stand in the order given.
@@ -946,7 +1046,11 @@ def _cases(pdk: pdk_lib.Pdk) -> dict[str, Callable[[], _Case]]:
             module = case.block.module
             pairs = symmetry.pairs(module) or symmetry.matched(module)
             return _Case(
-                case.block, layout.finish(), bool(pairs) and not case.asymmetric
+                case.block,
+                layout.finish(),
+                bool(pairs) and not case.asymmetric,
+                # The names check takes the dummies that the cell reports.
+                extracted=bool(case.dummies),
             )
 
         return lay_out
@@ -994,9 +1098,9 @@ def _check(
     outputs: Path,
 ) -> _Result:
     """Lays out case `name`, runs DRC and LVS on it in `workdir` and, if
-    its parasitics are compared, extracts it and compares its mirror
-    images, with its GDS, and the tools' reports if it fails, in
-    `outputs`."""
+    it is extracted or its parasitics are compared, extracts it, which
+    checks its names, and compares its mirror images if they are, with its
+    GDS, and the tools' reports if it fails, in `outputs`."""
     try:
         case = make()
     except LayoutError as error:
@@ -1009,14 +1113,17 @@ def _check(
     magic = _runfile(MAGIC)
     drc = check.drc_report(pdk, path, workdir / "drc", magic, _runfile(STRMRUN))
     spice = workdir / "schematic.spice"
-    spice.write_text(netlister.subcircuits(block.package, pdk.descriptor))
+    drawn = dummies.by_module(cell)
+    spice.write_text(dummies.netlist(block.package, drawn, pdk.descriptor))
     lvs = check.lvs_report(magic, _runfile(NETGEN), pdk, path, spice, workdir / "lvs")
     result = _Result(cell=cell, drc=drc, lvs=lvs)
-    if case.compared:
-        pex = eda.extract_parasitics(magic, pdk, path, workdir / "pex", block.package)
+    if case.compared or case.extracted:
+        pex = eda.extract_parasitics(
+            magic, pdk, path, workdir / "pex", block.package, drawn
+        )
         extracted = pex.read_text()
         result.unnamed = eda.naming_error(extracted) or ""
-        if not result.unnamed:
+        if case.compared and not result.unnamed:
             result.symmetry = check.symmetry_report(pdk, extracted, block.package)
     if (
         drc.violations
@@ -1102,6 +1209,27 @@ class RowsCheckTest(unittest.TestCase):
 
     def test_symmetric(self) -> None:
         self._passes("symmetric_n", "symmetric_p", "unalike_n", "unalike_p")
+
+    def test_dummies_at_the_rows_ends(self) -> None:
+        """Dummy fingers at the ends of rows that end on their bulk, tied
+        where they are, of rows that end on other nets, whose gates are
+        routed to the bulk, and of rows that end on one at one end and on
+        another net at the other, beside end fingers of one finger: LVS
+        compares them with the schematic's devices and the dummies that the
+        cell reports, and the extraction names them as those dummies, with
+        mirror images or without."""
+        self._passes(
+            "dummies_at_bulk_n",
+            "dummies_at_bulk_p",
+            "dummies_at_net_n",
+            "dummies_at_net_p",
+            "dummies_unmirrored_n",
+            "dummies_unmirrored_p",
+            "dummies_one_finger_n",
+            "dummies_one_finger_p",
+            "dummies_one_finger_pair_n",
+            "dummies_one_finger_pair_p",
+        )
 
     def test_mixed_widths_and_lengths(self) -> None:
         self._passes("mixed_n", "mixed_p")

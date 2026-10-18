@@ -19,6 +19,8 @@ syntax = "proto3";
 
 package ledare;
 
+import "ic/ledare/circuit/circuit.proto";
+
 message Library {
   // Sorted by name; names are unique.
   repeated Cell cells = 1;
@@ -48,6 +50,17 @@ message Geometry {
   // Where the module's ports are, for LVS and for the cells that place this
   // one.
   repeated Pin pins = 3;
+  // Transistor fingers that the cell draws and its module's netlist
+  // doesn't have: dummies, which stand beside a row's end fingers so that
+  // those have the neighbours that the others have. Each is a MOSFET of the
+  // module's nets, its source and drain on one net and its gate on its
+  // bulk, so that it conducts nothing and stays off; `fingers` of one
+  // size and on one set of nets, multiplier 1, named by the layout
+  // (`dummy1`, ...; no device of the module has the name). LVS compares
+  // the cell with its module's subcircuit and these devices added to it,
+  // and the checks that compare the cell's devices with the schematic's
+  // take a device on a dummy's nets as one (see layout.md, "Checks").
+  repeated Device dummies = 4;
 }
 
 // An axis-aligned rectangle, x0 < x1 and y0 < y1, in nm.

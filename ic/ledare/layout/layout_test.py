@@ -845,6 +845,33 @@ class FinishTest(unittest.TestCase):
                 ):
                     self.layout.rows(*again)
 
+    def test_dummies_are_reported_in_the_cell(self) -> None:
+        """The rows' dummies, as `dummies` gives them, each named in the
+        cell by a number that the module's devices and instances don't
+        have as a name; a block without them reports none. The inverter's
+        rows end on their bulks (MP's source, vdd) and on y."""
+        layout = Layout(inverter(units.um(1), self.pdk), self.pdk)
+        layout.rows(tap("vdd"), row("MP", dummies=1), "MN", tap("vss"))
+        self.assertEqual(
+            sorted((m.d, m.g, m.fingers) for m in layout.dummies),
+            [("vdd", "vdd", 1), ("y", "vdd", 1)],
+        )
+        cell = layout.finish()
+        self.assertEqual([d.name for d in cell.dummies], ["dummy1", "dummy2"])
+        self.assertEqual([d.mosfet for d in cell.dummies], layout.dummies)
+        netlist = Netlist()
+        core = self.pdk.device_class("core")
+        nmos = core.nmos(w=1000, l=core.min_length_nm)
+        netlist.add("dummy1", nmos, d="y", g="a", s="vss", b="vss")
+        netlist.add("dummy3", nmos, d="y", g="a", s="vss", b="vss")
+        named = netlist.build("named", [inp("a"), out("y"), ground("vss")])
+        layout = Layout(named, self.pdk)
+        layout.rows(row("dummy1 dummy3", dummies=1), tap("vss"))
+        # The row ends on y at both ends, so its two dummies are one entry.
+        self.assertEqual([d.name for d in layout.finish().dummies], ["dummy2"])
+        self.layout.rows(*_rows(_INVERTER))
+        self.assertFalse(self.layout.finish().dummies)
+
     def test_short(self) -> None:
         self.layout.rows(*_rows(_INVERTER))
         self.layout.add("m2", Rect(100_000, 0, 101_000, 1000), "a")

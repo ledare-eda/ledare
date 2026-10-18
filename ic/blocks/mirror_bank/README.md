@@ -6,12 +6,16 @@ and M1 to M4 mirror it, `outa` and `outb` once, `outc` twice and `outd`
 four times. Every transistor is a whole number of copies of one unit
 transistor, so that the ratios don't depend on the unit's size or edges:
 the reference is two units, and the outputs two, two, four and eight.
-MD is a dummy, all its terminals on `vss`, which the layout puts at the
-ends of its rows.
+The layout puts a dummy finger at each end of its rows, the rows' own,
+all its terminals on `vss`, which the schematic doesn't have (see
+[Dummies](#dummies)); its parameters can still choose MD instead, a
+schematic dummy, which it replaced.
 
 * `mirror_bank.py`: the schematic, with (M1, M2) as symmetric pairs:
   swapping the two unit outputs, with their ports, maps the circuit to
-  itself; and its matched groups (see [Matching](#matching)).
+  itself; its matched groups (see [Matching](#matching)); and MD, only if
+  the parameters choose the schematic's dummies over the rows'
+  (`dummies`).
 * `mirror_bank_bench.py`: an ideal current source into `ibias`, and every
   output held at one voltage through a 0 V source of its own that measures
   its current: the operating point, and a DC sweep of the outputs from 0
@@ -203,33 +207,45 @@ way round, so the picture mirrors M1 to M2 and every other device to
 itself. The rows drew this picture without a change to it, but not as
 the list above has it: they turned every row's sources away from its tap
 row, against item 4 (finding 1, which also shows that item 4 alone
-wouldn't make the sources alike here), and a dummy's gate can't be tied
-to its own source as item 3 would by hand (finding 2). The other findings
-are about what they decided around it.
+wouldn't make the sources alike here), and a dummy's gate, as MD's, a
+schematic device, couldn't be tied to its own source as item 3 would by
+hand (finding 2), which the rows' own dummies now are. The layout now
+states its rows' turning, and item 4's is one of the parameters'
+choices, which [Dummies](#dummies) measures and doesn't take. The other
+findings are about what the rows decided around it.
 
 ### The layout drawn
 
-The plan on gf180mcuD (`Layout.describe()`), rows from the top:
+The layout writes the rows of the picture above without MD, each with
+a dummy at each end and turned so that the rows of each pair face each
+other (`mirror_bank_layout.py`):
+
+```python
+row("M4 M4 M4 | M4 M4 M4", sd="down", dummies=1)
+```
+
+and so on. The plan on gf180mcuD (`Layout.describe()`), rows from the
+top:
 
 ```text
     tracks: outa(X) outb(X) | outa(X) outb(X) | outa(X) outb(X) | outa(X) outb(X)
 ptap vss
     tracks: ibias
-nmos MDx1 M4x1 M4x1 M4x1 | mirrored (sources and drains down)
+nmos M4x1 M4x1 M4x1 | mirrored, a dummy at each end (sources and drains down)
     tracks: outd | outc | vss
-nmos MDx1 M3x1 M3x1 M4x1 | mirrored (sources and drains up)
+nmos M3x1 M3x1 M4x1 | mirrored, a dummy at each end (sources and drains up)
     tracks: ibias
 ptap vss
     tracks: ibias
-nmos MDx1 M1x1 M1x1 M0x1 | mirrored (sources and drains down)
+nmos M1x1 M1x1 M0x1 | mirrored, a dummy at each end (sources and drains down)
     tracks: outa(L) outb(R) | ibias outa(R) outb(L) | vss
-nmos MDx1 M2x1 M2x1 M0x1 | mirrored (sources and drains up)
+nmos M2x1 M2x1 M0x1 | mirrored, a dummy at each end (sources and drains up)
     tracks: ibias
 ptap vss
     tracks: ibias
-nmos MDx1 M3x1 M3x1 M4x1 | mirrored (sources and drains down)
+nmos M3x1 M3x1 M4x1 | mirrored, a dummy at each end (sources and drains down)
     tracks: outc | outd | vss
-nmos MDx1 M4x1 M4x1 M4x1 | mirrored (sources and drains up)
+nmos M4x1 M4x1 M4x1 | mirrored, a dummy at each end (sources and drains up)
     tracks: ibias
 ptap vss
 column ibias at x = 0 um
@@ -242,18 +258,23 @@ column outd at x = -0.56, 0.56 um
 column vss at x = -8.52, 8.52 um
 ```
 
-The rows turned each pair of rows to face each other: their drains, and
-a `vss` track for their sources, share the channel between them, and the
-gates' `ibias` tracks run beside the tap rows, which the dummies' gates
-reach directly. `outa` and `outb` have terminals on both sides of the
-axis and are each other's mirror image, so they are routed on each side
-apart and cross above the top tap row, on four tracks. The layout is
-69.0 × 31.4 µm on gf180mcuD and 66.7 × 26.8 µm on sky130A, and passes DRC
-and LVS on both. Every device's drains have their centroid at the middle
-of the transistors' diffusion, to the nanometre, in both directions
-(measured on the drawn diffusion of each drain net). The symmetry test
-compares 410 parasitics with their mirror images' (by the symmetric pair,
-`outa`'s with `outb`'s), and none differ, on gf180mcuD or sky130A.
+Each pair of rows faces each other: their drains, and a `vss` track for
+their sources, share the channel between them, and the gates' `ibias`
+tracks run beside the tap rows. That is how the rows turned them when the
+dummies were MD, whose gates on `vss` then reached the tap rows' rails
+(finding 1); the rows' own dummies are tied where they are and steer
+nothing, so the layout states the turning (see [Dummies](#dummies)).
+`outa` and `outb` have terminals on both sides of the axis and are each
+other's mirror image, so they are routed on each side apart and cross
+above the top tap row, on four tracks. The layout is 69.0 × 31.4 µm on
+gf180mcuD and 66.7 × 26.8 µm on sky130A, and passes DRC and LVS on
+both, LVS comparing it with the schematic and the dummies that its cell
+reports. Every device's drains have their centroid at the middle of the
+transistors' diffusion, to the nanometre, in both directions (measured on
+the drawn diffusion of each drain net). The symmetry test compares 266
+parasitics with their mirror images' (by the symmetric pair, `outa`'s
+with `outb`'s; 410 with MD, whose gates' straps and tracks it compared
+too), and none differ, on gf180mcuD or sky130A.
 
 Before and after layout, the range over each test's conditions:
 
@@ -292,7 +313,7 @@ which 100 samples can't tell apart.
 
 Condition by condition, layout moves the ratios by +1 to +165 ppm of their
 weights on gf180mcuD (`outa` and `outb` by at most 2 ppm) and by +132 to
-+304 ppm on sky130A, the compliance by less than 0.7 mV (0.25 mV on
++305 ppm on sky130A, the compliance by less than 0.7 mV (0.25 mV on
 gf180mcuD), the highest output by up to 18 mV down (11 mV on sky130A) and
 the input by 0.2 mV. (A ratio's move in ppm of its weight is the change
 of the ratio over its weight, the measure of the 2 % tolerance; as a
@@ -315,6 +336,88 @@ unit, and the outputs are aggressors (finding 3); their wiring has 10.6,
 currents are small, 45 µA in all through `vss`, on tracks and columns as
 narrow as the rules and vias allow: the rows don't widen a net for its
 current.
+
+### Dummies
+
+A dummy finger at each end of every row gives the end units the gate
+beside them that the others have (item 3). The rows draw their own
+(`row(..., dummies=1)`, step 6 of
+[matching_proposal.md](../../ledare/docs/matching_proposal.md)): a
+finger of the units' width and length beside each row's end unit,
+sharing its source region on `vss`, its outer region joined to that one
+and its gate tied to its outer region, all on `m1` where it is, so that
+it is off, conducts nothing and needs nothing routed. The cell reports
+them, and LVS compares them with the schematic's devices and these. The
+parameters choose them (`dummies: ROWS`, the parameter files) or MD, a
+schematic transistor of `dummy_fingers` fingers, all its terminals on
+`vss`, which the rows' items name at their ends (`dummies: SCHEMATIC`,
+the default), and how the rows are turned (`turning`: `OPEN`, as the
+rows engine turns them; `PAIRS_FACING`, each pair of rows between two
+tap rows facing each other; or `SOURCES_TO_TAPS`, each row's sources
+and drains towards its tap row, as item 4 of the picture wanted). A
+sweep through layout, DRC, LVS, the matching test and the spec after
+layout compared four on both PDKs: MD, as the layout was drawn; and the
+rows' dummies with the rows turned by the engine, with each pair of
+rows facing, as the engine turned them for MD, whose gates on `vss`
+then reached the tap rows' rails (finding 2), and with every row's
+sources towards its tap row. Each output's move after layout, in ppm of
+its weight, over the spec's conditions, and the bank's dispersion (the
+matching test's, of M0 to M4: the spread of their second moments over
+the group's mean squared distance from its centroid):
+
+| | MD | rows' dummies, turned by the engine | rows' dummies, pairs facing | rows' dummies, sources to the taps |
+|---|---|---|---|---|
+| Cell, gf180mcuD | 68.98 × 31.41 µm, 2167 µm² | 68.98 × 30.19 µm, 2083 µm² | 68.98 × 31.41 µm, 2167 µm² | 68.98 × 28.97 µm, 1998 µm² |
+| `outa`, `outb` | +1 to +2 | +1 to +2 | +1 to +2 | −42 to −25 |
+| `outc` | +77 to +126 | +251 to +414 | +77 to +126 | −11 to −6 |
+| `outd` | +100 to +165 | +276 to +454 | +100 to +165 | +65 to +109 |
+| Dispersion | 104.9 % | 105.3 % | 104.9 % | 108.5 % |
+| Cell, sky130A | 66.74 × 26.84 µm, 1792 µm² | 66.74 × 25.93 µm, 1730 µm² | 66.74 × 26.84 µm, 1792 µm² | 66.74 × 25.00 µm, 1669 µm² |
+| `outa`, `outb` | +155 to +241 | +164 to +252 | +156 to +242 | +140 to +215 |
+| `outc` | +198 to +304 | +369 to +569 | +198 to +305 | +148 to +228 |
+| `outd` | +132 to +203 | +321 to +495 | +132 to +203 | +236 to +364 |
+| Dispersion | 110.4 % | 110.5 % | 110.4 % | 112.8 % |
+
+All four pass DRC, LVS and the spec on both PDKs, and fall short of the
+same matching rules (Matching, below). The dummies are of the units'
+length in all four, so the diffusion lengths are the same, 29.7 % apart
+on gf180mcuD and 29.8 % on sky130A; the dispersion grows as the rows
+come closer together, as the group's mean squared distance from its
+centroid, along y too, shrinks. With each pair of rows facing, the
+rows' dummies draw MD's layout but for the dummies' ties: every net's
+shapes but `vss`'s are MD's (`mirror_bank_layout_test` checks it), and
+the ratios move as MD's do, within 1 ppm, with the same dispersion, the
+same 3-sigma spreads after layout (the extraction's devices are the
+same) and the same drops and coupling in the symmetry test: their ties
+on `m1` replace MD's gate straps to the rails, which carry no current.
+Turned by the engine, the rows' dummies leave the turning to the units,
+which put the outer pairs' sources on the tap rows' rails and the middle
+pair, the reference's, facing each other, as MD's gates on `ibias` did
+in finding 2's scratch copy: the cell is 1.22 µm lower on gf180mcuD
+(3.9 % of its area) and 0.91 µm on sky130A (3.4 %), but the reference's
+sources are above the outputs' (M0's and `outd`'s 36.7 µV apart on
+gf180mcuD, rather than 10.3 µV), and `outc` and `outd` move 1.9 to 3.3
+times as far, up to +454 ppm on gf180mcuD and +569 ppm on sky130A, still
+far within the 2 % tolerance. Turned with every row's sources towards
+its tap row, as the picture wanted, the cell is the lowest, 2.44 µm
+lower than with the pairs facing on gf180mcuD (7.8 % of its area) and
+1.84 µm on sky130A (6.9 %), and on gf180mcuD the ratios move least,
+`outd` by up to +109 ppm. That rests on the extraction's tie of the four
+tap rails' middles to one substrate node, through 0.072 Ω each, which
+carries the sources' current from the upper rails to the bottom one:
+finding 1's scratch copy of this turning, with MD, whose ratios at tt
+are within 3 ppm of these, moved `outd` by up to +513 ppm with those
+resistors at 1 kΩ, the order of the substrate between two rails, where
+the pairs facing move it by up to +178 ppm. sky130A's extraction has no
+such tie, and there `outd` moves by up to +364 ppm, 1.8 times as far as
+with the pairs facing and further than any output does with them
+(+305 ppm). The layout uses the rows' dummies with each pair of rows
+facing: the same layout as MD's but for the dummies' ties, without a
+schematic device that only the layout needs, its parameter, or its
+gates steering the turning, which the layout now states, and with the
+ratios that depend least on how the substrate ties the rails. What 3.4
+to 7.8 % of the area would buy a bank whose ratios matter more, the
+parameters keep open.
 
 ## Matching
 
@@ -341,17 +444,17 @@ sky130A; the rules each group falls short of are those that
 
 The array meets common centroid (every member's centroid within 10 nm of
 the others'), interdigitation, the current direction, compactness and
-the same well edges, and the schematic's dummies MD, which compactness
-lets into the array, put a gate beside every unit's fingers on both
-sides. What it falls short of is what finding 7 describes, which the
-matching test now measures. The reference is the centre units of the two
-middle rows and `outa`, `outb` and `outc` end units only, which have
-9.0 µm of diffusion beyond their outer gates against the centre units'
-26.0 µm on gf180mcuD, so their stress terms are 29.7 % apart; on
-sky130A, 8.54 against 25.11 µm, 29.8 % apart, which SKY130's models,
-given those SA and SB, turn into a move of `outa`'s, `outb`'s and
-`outc`'s ratios by −1880 ppm at tt against the reference, about six
-times the +304 ppm that the wiring moves them post-layout
+the same well edges, and the rows' dummies, which the cell reports and
+compactness lets into the array, put a gate beside every unit's fingers
+on both sides, as MD did. What it falls short of is what finding 7
+describes, which the matching test now measures. The reference is the
+centre units of the two middle rows and `outa`, `outb` and `outc` end
+units only, which have 9.0 µm of diffusion beyond their outer gates
+against the centre units' 26.0 µm on gf180mcuD, so their stress terms
+are 29.7 % apart; on sky130A, 8.54 against 25.11 µm, 29.8 % apart, which
+SKY130's models, given those SA and SB, turn into a move of `outa`'s,
+`outb`'s and `outc`'s ratios by −1880 ppm at tt against the reference,
+about six times the +305 ppm that the wiring moves them post-layout
 ([matching_proposal.md](../../ledare/docs/matching_proposal.md), "STI
 stress (LOD) on SKY130"). GF180MCU's models leave the effect out. And
 the reference's fingers are all near the array's middle and the
@@ -473,26 +576,34 @@ something the engine isn't told (intent), or can't be said in a picture
    sources alike: that takes `vss` columns and vias sized for the current
    they carry. On sky130A, whose contacts and `li` are more resistive and
    whose extraction has no substrate tie, the reference's sources are 13
-   to 22 µV above every output's, and the ratios move by +132 to +304 ppm
+   to 22 µV above every output's, and the ratios move by +132 to +305 ppm
    over the spec's conditions, `outa` and `outb` too (+113 to +297 ppm
    with `vss`'s drops alone). The drawn layout's moves are at least 65
-   times inside the 2 % tolerance at 2.5 µA per unit (sky130A's +304 ppm;
+   times inside the 2 % tolerance at 2.5 µA per unit (sky130A's +305 ppm;
    120 times on gf180mcuD), but a drop is the current times the
    resistance: the same layout at 100 µA per unit would drop 40 times as
    much. Decision: the turning of rows, to join nets in as few places as
    possible: facing each other, each pair's drains share one channel and
    the dummies' gates, on `vss`, reach the rails, 14 places; with the
-   sources on the rails, 16. And every net's columns are of the minimum
+   sources on the rails, 16. (So the engine turned them, with MD. The
+   rows' own dummies are tied where they are and steer nothing, and the
+   engine would turn the outer pairs' sources to the rails instead, so
+   the layout now states this turning, `turning: PAIRS_FACING`; every
+   row's sources on the rails is `SOURCES_TO_TAPS`. See
+   [Dummies](#dummies).) And every net's columns are of the minimum
    width, with a single via of each level to each track and rail; `vss`,
    its own image, has a pair, one either side of the axis (`ibias` has
    one, on it). Classification: intent: the engine isn't told that the
    sources carry the current that sets the ratios, and a track of the
    tap's own net costs it as much as any other net's.
 
-2. **Dummies are schematic devices, and their gates can't be tied where
-   they are.** A picture has no dummy, so MD is in the schematic, with a
-   parameter that only the layout needs (`dummy_fingers`, a multiple of
-   the picture's 12 places), and its gate on `vss` is a net that the rows
+2. **Dummies were schematic devices, and their gates couldn't be tied
+   where they are.** (So it was, with MD; since matching_proposal.md's
+   step 6, the rows' own dummies are tied where they are, and the
+   layout uses them: see [Dummies](#dummies).) A picture had no dummy,
+   so MD was in the schematic, with a parameter that only the layout
+   needs (`dummy_fingers`, a multiple of the picture's 12 places), and
+   its gate on `vss` is a net that the rows
    route as any other: to a rail where the gate faces a tap row, or else
    to a `vss` track and the columns. That is what steers the turning of
    finding 1. With the dummies' gates on `ibias` instead (their source and
@@ -664,8 +775,9 @@ something the engine isn't told (intent), or can't be said in a picture
    `outd`'s by half of it. Neither PDK's extracted transistors carry the
    distances from their gates to the diffusion's edges (`sa`, `sb`) that
    the models' stress terms would need, so no simulation here shows it.
-   The symmetry test compares `outa` with `outb` (410 parasitics), both
-   end units, but `outc` and `outd` are their own images, so nothing
+   The symmetry test compares `outa` with `outb` (266 parasitics; 410
+   with MD, whose gates' straps and tracks it compared too), both end
+   units, but `outc` and `outd` are their own images, so nothing
    compares their units with each other (the 48 µV of finding 1), or the
    reference's surroundings with an output's. Simulation has no
    gradients, so the spec can't show what the common centroid gains
@@ -697,16 +809,18 @@ something the engine isn't told (intent), or can't be said in a picture
    resistor of every contact.** The poly head that joins a row's units'
    gates, 49.4 µm long on sky130A (50.6 µm on gf180mcuD), has contacts
    all along it, and so have the four tap rows (66.5 µm). On sky130A the
-   extracted netlist has 10,172 resistors (4,279 on `ibias` and 5,823 on
+   extracted netlist has 11,072 resistors (4,279 on `ibias` and 6,723 on
    `vss`, mostly contacts of 152 and 585 ohms in parallel), against 322
-   on gf180mcuD. The symmetry test's dense pseudo-inverse of each net's
-   network took 689 s, eleven times its limit; it now solves the network
-   sparsely, in 1.0 s ("Resistances between terminals come from a sparse
-   factorization of the net's network" in decisions.md). Simulating it is
-   slow: one at a time, a sweep of the outputs takes 16 s against 7 s
-   before layout, an operating point 10 s against 7 s, and 100 Monte Carlo
-   samples 156 s against 99 s, so that the sky130A post-layout spec
-   simulates 1.6 times as long as the schematic's (its test took 420 s
+   on gf180mcuD; with MD it had 10,172, 5,823 on `vss`, and the contacts
+   of the rows' dummies' heads and ties, all on `vss`, add the other 900.
+   The symmetry test's dense pseudo-inverse of each net's network took
+   689 s, eleven times its limit; it now solves the network sparsely, in
+   1.0 s ("Resistances between terminals come from a sparse factorization
+   of the net's network" in decisions.md). Simulating it is slow: with
+   MD's netlist, one at a time, a sweep of the outputs took 16 s against
+   7 s before layout, an operating point 10 s against 7 s, and 100 Monte
+   Carlo samples 156 s against 99 s, so that the sky130A post-layout spec
+   simulated 1.6 times as long as the schematic's (its test took 420 s
    with 4 workers, on a machine with a load average of 20 to 40).
    Decision: the contacts of poly heads and taps, along all their length.
    Classification: trade-off: fewer contacts would make gates slower to
@@ -726,20 +840,26 @@ something the engine isn't told (intent), or can't be said in a picture
     only, so the cell's top corners, 2 × 17 µm wide, are empty. The
     two-row picture of the same array would be 171 × 13.7 µm (12.5 : 1):
     long units need a picture of several rows, and so a tap row every two
-    rows (four in all). The dummies, as long as the units, take two of
-    each row's eight places, 2 × 8.6 µm of its 68.5 µm of diffusion
-    (25 %). They needn't be as long: the rows also draw dummies 1 µm long
-    beside the units, sharing their diffusion, which would make the array
-    14 µm (20 %) narrower, 54.5 µm (MD's length is the units' in the
-    schematic). The units' length is kept for the stress that the
-    diffusion's edge puts on a channel: with it, an end unit's outer
-    finger has 9.0 µm of diffusion beyond its gate, against 2.0 µm with
-    1 µm dummies, though still less than its inner finger's 17.5 µm and a
-    centre unit's 26.0 µm (finding 7). Decision: none of the rows
-    engine's but the crossing's channel (finding 4): the rest of the
-    cell's size follows from the picture (six rows, a tap row every two)
-    and the schematic (the dummies' length). Classification: trade-off:
-    the dummies' area against the stress at the end units.
+    rows (four in all). The dummies, as long as the units, a finger at
+    each end of each row, take 2 × 8.6 µm of each row's 68.5 µm of
+    diffusion (25 %). They needn't be as long: dummies 1 µm long beside
+    the units, sharing their diffusion, would make the array 14 µm (20 %)
+    narrower, 54.5 µm. The rows would draw those as MD, a schematic
+    device of whatever length the schematic gave it (the units', so far);
+    the rows' own dummies are always of the end finger's length, and a
+    shorter one would need an option that the rows library hasn't
+    (decisions.md, "A row's dummies are a statement of its plan", leaves
+    it for later), or MD (`dummies: SCHEMATIC`) of a length of its own,
+    which the schematic doesn't offer. The units' length is kept for the
+    stress that the diffusion's edge puts on a channel: with it, an end
+    unit's outer finger has 9.0 µm of diffusion beyond its gate, against
+    2.0 µm with 1 µm dummies, though still less than its inner finger's
+    17.5 µm and a centre unit's 26.0 µm (finding 7). Decision: the
+    crossing's channel (finding 4), and the dummies' length, which the
+    rows library makes the end finger's, the units'; the rest of the
+    cell's size follows from the picture (six rows, a tap row every two).
+    Classification: trade-off: the dummies' area against the stress at
+    the end units.
 
 12. **The reference current flows to M0's drains along the column that
     every unit's gate is tapped from.** M0 is diode-connected, so `ibias`

@@ -18,7 +18,7 @@ py_proto_library(
     deps = [":folded_cascode_proto"],
 )
 
-_DUMMIES = "the rows draw no dummies yet (matching_proposal.md, step 6)"
+_DUMMIES = "the layout doesn't put the rows' dummies at its rows' ends yet (row(..., dummies=1), matching_proposal.md, step 6): with a dummy at each end of every row the input pair, the sinks, their diode's group and the mirror meet this rule, but the cell is 8 % larger, and the rows that end on bpc and ibias need their dummies' gates routed to vss; a parameter and a sweep after layout would have to show that worth it"
 
 _COLUMNS = "the rows can't keep columns off gates yet (matching_proposal.md, step 7)"
 
@@ -50,13 +50,13 @@ ledare_block(
             "same metal": "the columns over the sinks' array cover their gates but not MB1's, at its ends; " + _COLUMNS,
         },
         "MB1/MB2": {
-            "dummies": "MB1's fingers end the lower sink row, and MB2's share a run of diffusion only with MB6's, which ends at MB2's drain, beside MB8's narrower fingers; " + _DUMMIES,
+            "dummies": "MB1's fingers end the lower sink row, and MB2's share a run of diffusion only with MB6's, which ends at MB2's drain, beside MB8's narrower fingers: the rows' dummies at the rows' ends, which the layout doesn't choose yet, would reach MB1's, not MB2's",
             "interdigitation": "MB2 is in the NMOS cascodes' row with MB6, above the upper sink row and the tap row over MB1's: at the lower sink row's ends beside MB1 the two made the cell 48.1 um wide rather than 40.7 um (README.md, The picture drawn)",
             "same diffusion lengths": "MB1's fingers end the lower sink row's diffusion, 39.9 um long, and MB2's a run of 3.4 um that it shares with MB6",
             "same metal": "the inputs' routing columns, inn's at 9.18 um and inp's at -9.18 um, from the input pair up to the crossing above the top row, run over MB2's gates, and no column over MB1's, at the lower sink row's ends; " + _COLUMNS,
         },
         "MB3/M0": {
-            "dummies": "MB3's fingers share a run of diffusion with MB4's at each end of the tail's row, which ends at MB3's drain, beside M0's source; M0's outermost fingers end its run; " + _DUMMIES,
+            "dummies": "MB3's fingers share a run of diffusion with MB4's at each end of the tail's row, which ends at MB3's drain, beside M0's source; M0's outermost fingers end its run: the rows' dummies at the row's ends, which the layout doesn't choose yet, would leave MB3's two fingers at the ends of their runs",
             "same diffusion lengths": "MB3's fingers are in runs of 2.4 um with MB4's, at the row's ends, and M0's in one of 24.8 um",
             "same metal": "the columns near the axis cover M0's gates but not MB3's, at the row's ends; " + _COLUMNS,
         },
