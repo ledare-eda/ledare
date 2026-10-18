@@ -32,7 +32,7 @@ import sys
 import threading
 import traceback
 import unittest
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import TypeVar
 
@@ -48,8 +48,9 @@ from ic.ledare.layout.layout import LayoutGenerator
 from ic.ledare.parallel import map_conditions
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.schematic.schematic import Block, Generator
+from ic.ledare.spec import measurement_pb2, spec_report_pb2
+from ic.ledare.spec import measurements as measurement_lib
 from ic.ledare.spec import spec as spec_lib
-from ic.ledare.spec import spec_report_pb2
 from ic.ledare.spec.conditions import Condition
 from tools.python.sharded_unittest import shard_tests
 
@@ -67,9 +68,15 @@ _Outcome = tuple[list[spec_report_pb2.Measurement], spec_report_pb2.TestError | 
 class SpecRun:
     """Runs a spec's tests and collects the report."""
 
-    def __init__(self, spec: spec_lib.Spec, report: spec_report_pb2.SpecReport) -> None:
+    def __init__(
+        self,
+        spec: spec_lib.Spec,
+        report: spec_report_pb2.SpecReport,
+        measured: Mapping[str, Mapping[int, spec_lib.MeasuredValues]] | None = None,
+    ) -> None:
         self.spec = spec
         self.report = report
+        self.measured = measured
 
     @staticmethod
     def test_names(spec_class: type[spec_lib.Spec]) -> list[str]:
@@ -99,7 +106,25 @@ class SpecRun:
         ) -> tuple[list[spec_report_pb2.Measurement], spec_report_pb2.TestError | None]:
             recording = spec_lib.record(name, condition)
             try:
-                method(condition)
+                plan = spec_lib.measurements_of(method)
+                if plan is None:
+                    method(condition)
+                else:
+                    if self.measured is None:
+                        values = spec_lib.MeasuredValues(
+                            tuple(
+                                spec_lib.evaluate(
+                                    lambda sample: measurement_lib.measure(
+                                        self.spec, plan, sample
+                                    ),
+                                    plan.conditions(condition),
+                                )
+                            )
+                        )
+                    else:
+                        index = list(declared.resolve(self.spec.pdk)).index(condition)
+                        values = self.measured[name][index]
+                    method(condition, values)
             except Exception:  # noqa: BLE001 - reported as a test error.
                 return recording.measurements, spec_report_pb2.TestError(
                     test=name,
@@ -323,8 +348,10 @@ def _runfile(path: str) -> Path:
     return Path(located)
 
 
-def _load_params(generator: Generator[Message], path: str) -> Message:
-    text = _runfile(path).read_text()
+def _load_params(
+    generator: Generator[Message], path: str, direct: bool = False
+) -> Message:
+    text = (Path(path) if direct else _runfile(path)).read_text()
     return parameters.parse(text, generator.params_type, path)
 
 
@@ -356,12 +383,30 @@ def main(argv: Sequence[str]) -> int:
     parser.add_argument("--layout")
     parser.add_argument("--extracted")
     parser.add_argument("--lvs")
+    parser.add_argument("--input-paths", action="store_true")
+    parser.add_argument("--measurement-batch-index", type=int)
+    parser.add_argument("--measurement-batch-count", type=int)
+    parser.add_argument("--measurement-output")
+    parser.add_argument("--measurement-input", action="append", default=[])
     selected = parser.add_mutually_exclusive_group()
     selected.add_argument("--test", action="append", default=[])
     selected.add_argument("--skip-test", action="append", default=[])
     args = parser.parse_args(argv)
     if bool(args.extracted) != bool(args.lvs):
         parser.error("--extracted and --lvs go together")
+    batch_options = (
+        args.measurement_batch_index,
+        args.measurement_batch_count,
+        args.measurement_output,
+    )
+    batching = any(option is not None for option in batch_options)
+    if batching and not all(option is not None for option in batch_options):
+        parser.error("measurement batch index, count and output go together")
+    if batching or args.measurement_input:
+        if len(args.test) != 1 or args.skip_test:
+            parser.error("measurement batches require exactly one --test")
+    if batching and args.measurement_input:
+        parser.error("a measurement action cannot consume measurement batches")
 
     imported = _import(args.generator)
     if not isinstance(imported, Generator):
@@ -373,13 +418,17 @@ def main(argv: Sequence[str]) -> int:
     layout = layout_generator(args.layout, generator) if args.layout else None
 
     pdk = pdk_lib.load(args.pdk)
-    params = _load_params(generator, args.params)
+    params = _load_params(generator, args.params, direct=args.input_paths)
     schematic = generator(params, pdk)
     lvs = None
     if args.extracted:
-        lvs = verification_pb2.LvsReport.FromString(_runfile(args.lvs).read_bytes())
+        lvs_file = Path(args.lvs) if args.input_paths else _runfile(args.lvs)
+        extracted_file = (
+            Path(args.extracted) if args.input_paths else _runfile(args.extracted)
+        )
+        lvs = verification_pb2.LvsReport.FromString(lvs_file.read_bytes())
         try:
-            dut = extracted.block(schematic, _runfile(args.extracted).read_text(), lvs)
+            dut = extracted.block(schematic, extracted_file.read_text(), lvs)
         except extracted.UnverifiedError as error:
             message = (
                 f"Not simulated: {error}. See {args.block}_{pdk.name}_lvs for "
@@ -414,9 +463,26 @@ def main(argv: Sequence[str]) -> int:
             f"takes {type(params).__name__}"
         )
     dut = with_places(dut, layout, params, pdk)
-    run = SpecRun(
-        spec_class(dut, pdk, params, layout_size(layout, params, pdk)), report
-    )
+    instance = spec_class(dut, pdk, params, layout_size(layout, params, pdk))
+    measured = None
+    if batching or args.measurement_input:
+        measurement_run = measurement_lib.MonteCarloRun(instance, report, args.test[0])
+        if batching:
+            if os.environ.get("LEDARE_WORKERS", "1") != "1":
+                raise ValueError("measurement actions must use one CPU")
+            batch = measurement_run.batch(
+                args.measurement_batch_index, args.measurement_batch_count
+            )
+            Path(args.measurement_output).write_bytes(
+                batch.SerializeToString(deterministic=True)
+            )
+            return 0
+        batches = [
+            measurement_pb2.MeasurementBatch.FromString(_runfile(path).read_bytes())
+            for path in args.measurement_input
+        ]
+        measured = {args.test[0]: measurement_run.collect(batches)}
+    run = SpecRun(instance, report, measured)
 
     suite = unittest.TestSuite()
 

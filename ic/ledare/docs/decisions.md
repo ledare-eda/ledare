@@ -4695,6 +4695,52 @@ new measurement and reduction protocol); changing timeout sizes to cover
 oversubscription (doesn't fix resource accounting); declaring extra CPUs
 without bounding nested pools (eight workers could still spawn eight each).
 
+**Monte Carlo measurements can be declared build actions, with the complete
+statistic checked by a test.** `@spec(measurements=MonteCarlo("measure", n))`
+names a pure measurement method and its sampling plan; the test receives
+`MeasuredValues`, every sample in sample-number order. A measurement returns
+a scalar or a string-keyed mapping of numbers. `spec_test(batches=N)` creates
+N independent single-CPU actions with declared binary protobuf outputs,
+followed by the method's one-CPU check shards. N is a BUILD choice, not a
+worker limit of eight, so local scheduling and future remote execution can
+distribute much larger sample populations. Each action constructs only its
+own samples. Sessions, rather than individual samples, are distributed
+round-robin across batches over all outer conditions: SKY130 loads its
+models once per eight seeds, and splitting those seeds between actions
+would repeat the whole session. Sample k still has seed k, with no change
+to limits, sample counts, ddof or aggregation. The final check validates the
+plan/circuit identity, batch coordinates, session ownership, and complete,
+unique sample coverage before applying the original statistic. Expectations
+inside measurement methods are errors: only checks record expectations.
+Simulation exceptions fail their build action, allowing retries instead of
+caching an error as a successful sample artifact. A hermetic timeout launcher
+bounds each batch, killing its process group on expiry or cancellation;
+Bazel filters `timeout` out of Starlark execution requirements, so declaring
+that key does not bound an action. The launcher waits while the runner does
+the work. Each action reserves one CPU and an estimated 512 MB locally.
+Runfiles carry the hermetic Python/simulator/PDK tools, and parameters,
+extraction and LVS reports are explicit action inputs in the target
+configuration. The executable uses the execution configuration. Post-layout
+measurements verify LVS before simulating, as the previous runner did.
+
+The OTA variants and mirror bank use this path first, exercising scalar
+and keyed results and multiple PVT conditions. Other worker pools keep their
+correct CPU accounting pending migration, including gradients and symmetry
+calibration. Sweeps evaluate the declared plan in process under their own
+worker budget. The cost is that sample simulations are build dependencies:
+`bazel build` of the test computes them, and test filters apply afterwards.
+The method targets retain useful selection granularity. More batches can
+also add startup overhead and empty actions once there are fewer sessions
+than batches, so BUILD files choose the granularity.
+*Rejected:* serializing all samples (loses useful parallelism); more
+in-process workers as the only scaling mechanism (one action cannot span
+remote workers); averaging per-batch deviations or checking batches
+separately (changes the statistical claim); passing test undeclared outputs
+between shards (they are not declared build dependencies); capturing arbitrary
+Python callbacks (Bazel's action graph is declared before tests execute,
+and callbacks do not declare their reduction); one action per sample without
+respecting simulator sessions (duplicates model loading and simulations).
+
 ## Deferred
 
 * **Denser layouts.** Rows put every port on its own column, and every

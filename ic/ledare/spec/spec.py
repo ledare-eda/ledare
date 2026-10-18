@@ -127,16 +127,86 @@ def params_type(spec_class: type) -> type[Message] | None:
     return None
 
 
+MeasurementValue = float | dict[str, float]
+
+
+def measurement_value(value: object) -> MeasurementValue:
+    """The numeric values that a measurement can transfer between actions."""
+    if isinstance(value, Mapping):
+        if not all(isinstance(key, str) for key in value):
+            raise TypeError("measurement keys must be strings")
+        return {key: float(item) for key, item in value.items()}
+    if not isinstance(value, (int, float)):
+        raise TypeError("a measurement must return a number or a mapping of numbers")
+    return float(value)
+
+
+@dataclass(frozen=True)
+class MeasuredValues:
+    """All samples of one condition, in sample order, ready for its check."""
+
+    values: tuple[MeasurementValue, ...]
+
+    def scalars(self) -> list[float]:
+        if not all(isinstance(value, float) for value in self.values):
+            raise TypeError("expected scalar measurements")
+        return [value for value in self.values if isinstance(value, float)]
+
+    def mappings(self) -> list[dict[str, float]]:
+        if not all(isinstance(value, dict) for value in self.values):
+            raise TypeError("expected keyed measurements")
+        return [value for value in self.values if isinstance(value, dict)]
+
+
+@dataclass(frozen=True)
+class MonteCarlo:
+    """A named measurement, separated from the check that combines its samples.
+
+    Use as ``@spec(measurements=MonteCarlo("measure_offset", 100))``. The
+    measurement method takes a sampled Condition and returns a number or a
+    string-keyed mapping of numbers. The test takes ``(condition, values)``,
+    where values is MeasuredValues. BUILD's ``spec_test(batches=N)`` runs the
+    measurements in N single-CPU actions; sweeps evaluate the same plan in
+    their process, using their explicit worker budget.
+    """
+
+    measure: str
+    samples: int
+    mismatch: bool = True
+    process: bool = False
+
+    def __post_init__(self) -> None:
+        if not self.measure or self.measure.startswith("test_"):
+            raise ValueError("name a measurement method, separate from the test")
+        if type(self.samples) is not int or self.samples < 1:
+            raise ValueError("MonteCarlo.samples must be a positive integer")
+
+    def conditions(self, condition: Condition) -> list[Condition]:
+        return condition.monte_carlo(
+            self.samples, mismatch=self.mismatch, process=self.process
+        )
+
+    def condition(self, condition: Condition, sample: int) -> Condition:
+        """One sample without materializing the other actions' work."""
+        return replace(
+            condition, sample=sample, mismatch=self.mismatch, process=self.process
+        )
+
+
 F = TypeVar("F", bound=Callable[..., None])
 
 _CONDITIONS_ATTRIBUTE = "_ledare_conditions"
+_MEASUREMENTS_ATTRIBUTE = "_ledare_measurements"
 
 
-def spec(conditions: Conditions = nominal) -> Callable[[F], F]:
+def spec(
+    conditions: Conditions = nominal, *, measurements: MonteCarlo | None = None
+) -> Callable[[F], F]:
     """Marks a method of a Spec as a test, run at each of `conditions`."""
 
     def decorator(method: F) -> F:
         setattr(method, _CONDITIONS_ATTRIBUTE, conditions)
+        setattr(method, _MEASUREMENTS_ATTRIBUTE, measurements)
         return method
 
     return decorator
@@ -147,6 +217,12 @@ def conditions_of(method: object) -> Conditions | None:
     test."""
     value = getattr(method, _CONDITIONS_ATTRIBUTE, None)
     return value if isinstance(value, Conditions) else None
+
+
+def measurements_of(method: object) -> MonteCarlo | None:
+    """The test's explicit sampling plan, if it has one."""
+    value = getattr(method, _MEASUREMENTS_ATTRIBUTE, None)
+    return value if isinstance(value, MonteCarlo) else None
 
 
 @dataclass

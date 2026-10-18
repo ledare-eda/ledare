@@ -8,7 +8,7 @@ from ic.blocks.ota.ota_bench import OtaBench
 from ic.blocks.ota.ota_pb2 import OtaParams
 from ic.ledare.schematic.schematic import Block
 from ic.ledare.spec.conditions import Condition, corners, temperatures
-from ic.ledare.spec.spec import Spec, evaluate, expect, spec
+from ic.ledare.spec.spec import MeasuredValues, MonteCarlo, Spec, expect, spec
 
 # The load the OTA drives, in farads.
 _LOAD_FARADS = 1e-12
@@ -97,15 +97,15 @@ class OtaSpec(Spec[OtaParams]):
             _MAX_AREA_M2[self.pdk.name]
         )
 
-    @spec()
-    def test_offset(self, condition: Condition) -> None:
+    def measure_offset(self, condition: Condition) -> float:
+        return self._bench(condition).follower().offset
+
+    @spec(measurements=MonteCarlo("measure_offset", 50))
+    def test_offset(self, condition: Condition, values: MeasuredValues) -> None:
         """Input-referred offset from device mismatch, over Monte Carlo
         samples at the nominal condition."""
 
-        def offset(sample: Condition) -> float:
-            return self._bench(sample).follower().offset
-
-        offsets = np.array(evaluate(offset, condition.monte_carlo(50)))
+        offsets = np.array(values.scalars())
         expect(3 * float(np.std(offsets, ddof=1)), "offset_3sigma", "V").at_most(
             _MAX_OFFSET_3SIGMA[self.pdk.name]
         )

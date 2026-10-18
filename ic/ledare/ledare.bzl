@@ -3,6 +3,7 @@
 load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
+load("//ic/ledare/spec:measurement.bzl", "measurement_batch")
 load(":parallel.bzl", "parallel_py_test")
 
 _FRAMEWORK_DEPS = [
@@ -117,7 +118,7 @@ _matching_tested = rule(
     },
 )
 
-def spec_test(shard_count = 1, workers = 1, size = None):
+def spec_test(shard_count = 1, workers = 1, size = None, batches = None, batch_timeout = None):
     """Scheduling for one method in ledare_block's test_schedule.
 
     Independent method/condition cases use `shard_count` Bazel actions.
@@ -128,6 +129,11 @@ def spec_test(shard_count = 1, workers = 1, size = None):
       shard_count: Positive number of Bazel shards for this method's conditions.
       workers: Positive worker limit and CPU reservation for each shard.
       size: Optional test size, overriding the block's timeout and memory estimate.
+      batches: Optional number of single-CPU Monte Carlo measurement actions,
+        across all this method's conditions. Requires an explicit MonteCarlo
+        plan on the method and workers=1. No upper limit of eight.
+      batch_timeout: Seconds per measurement action; defaults to the test size's
+        usual timeout. Independent of the final check's timeout.
 
     Returns:
       Scheduling options for one entry in ledare_block's test_schedule.
@@ -136,9 +142,16 @@ def spec_test(shard_count = 1, workers = 1, size = None):
         fail("spec_test.shard_count must be a positive integer")
     if type(workers) != "int" or workers < 1:
         fail("spec_test.workers must be a positive integer")
-    return struct(shard_count = shard_count, workers = workers, size = size)
+    if batches != None:
+        if type(batches) != "int" or batches < 1:
+            fail("spec_test.batches must be a positive integer")
+        if workers != 1:
+            fail("measurement batches and their check each use one CPU; set workers=1")
+    if batch_timeout != None and (type(batch_timeout) != "int" or batch_timeout < 1 or batches == None):
+        fail("batch_timeout needs batches and a positive number of seconds")
+    return struct(shard_count = shard_count, workers = workers, size = size, batches = batches, batch_timeout = batch_timeout)
 
-def _spec_tests(name, args, data, deps, size, shard_count, schedule, tags):
+def _spec_tests(name, args, data, deps, size, shard_count, schedule, tags, measurement_args, params, extracted = None, lvs = None):
     default = name + "_conditions" if schedule else name
     parallel_py_test(
         name = default,
@@ -153,14 +166,40 @@ def _spec_tests(name, args, data, deps, size, shard_count, schedule, tags):
     tests = [":" + default]
     for method, options in sorted(schedule.items()):
         target = name + "_" + method
+        batch_labels = []
+        if options.batches != None:
+            tool = target + "_measure"
+            py_binary(
+                name = tool,
+                testonly = True,
+                main_module = "ic.ledare.spec.runner",
+                deps = deps,
+                tags = tags + ["manual"],
+            )
+            for index in range(options.batches):
+                batch = target + "_samples_" + str(index)
+                measurement_batch(
+                    name = batch,
+                    testonly = True,
+                    runner = ":" + tool,
+                    args = measurement_args + ["--test=" + method],
+                    params = params,
+                    extracted = extracted,
+                    lvs = lvs,
+                    index = index,
+                    count = options.batches,
+                    timeout = options.batch_timeout or {"enormous": 3600, "large": 900, "medium": 300, "small": 60}[options.size or size],
+                    tags = tags + ["manual"],
+                )
+                batch_labels.append(":" + batch)
         parallel_py_test(
             name = target,
             workers = options.workers,
             size = options.size or size,
             shard_count = options.shard_count,
             main_module = "ic.ledare.spec.runner",
-            args = args + ["--test=" + method],
-            data = data,
+            args = args + ["--test=" + method] + ["--measurement-input=$(rlocationpath " + batch + ")" for batch in batch_labels],
+            data = data + batch_labels,
             deps = deps,
             tags = tags,
         )
@@ -415,6 +454,8 @@ def ledare_block(
             shard_count = shard_count,
             schedule = test_schedule,
             tags = [],
+            measurement_args = [arg for arg in runner_args if not arg.startswith("--params=")],
+            params = params_file,
         )
         if layout:
             extracted = name + "_" + pdk + "_extracted.spice"
@@ -431,6 +472,10 @@ def ledare_block(
                 shard_count = shard_count,
                 schedule = test_schedule,
                 tags = ["manual"] if pdk in known_postlayout_failures else [],
+                measurement_args = [arg for arg in runner_args if not arg.startswith("--params=")],
+                params = params_file,
+                extracted = extracted,
+                lvs = lvs_report,
             )
 
     # Checks variants of the parameters; see ic/ledare/docs/sweeps.md.

@@ -1,0 +1,39 @@
+// Declared outputs of single-CPU Monte Carlo actions. The final spec test
+// checks coverage and combines every sample before applying its limits.
+syntax = "proto3";
+
+package ledare;
+
+import "ic/ledare/spec/spec_report.proto";
+
+// Hashed to identify the circuit, sampling plan and outer conditions.
+message MonteCarloPlan {
+  SpecReport identity = 1;
+  string test = 2;
+  string measure = 3;
+  uint32 samples = 4;
+  bool mismatch = 5;
+  bool process = 6;
+  repeated Condition conditions = 7;
+}
+
+message MeasurementBatch {
+  bytes plan_digest = 1;
+  uint32 batch_index = 2;
+  uint32 batch_count = 3;
+  repeated Sample samples = 4;
+
+  message Sample {
+    uint32 condition_index = 1;
+    // Sample k always uses seed k, independent of the batch count.
+    uint32 sample = 2;
+    oneof outcome {
+      double scalar = 3;
+      KeyedValues keyed = 4;
+    }
+  }
+
+  message KeyedValues {
+    map<string, double> values = 1;
+  }
+}

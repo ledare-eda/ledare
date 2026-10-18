@@ -14,7 +14,14 @@ from ic.blocks.mirror_bank.mirror_bank_bench import MirrorBankBench
 from ic.blocks.mirror_bank.mirror_bank_pb2 import MirrorBankParams
 from ic.ledare.schematic.schematic import Block
 from ic.ledare.spec.conditions import Condition, corners, pvt, temperatures
-from ic.ledare.spec.spec import Spec, evaluate, expect, per_gradients, spec
+from ic.ledare.spec.spec import (
+    MeasuredValues,
+    MonteCarlo,
+    Spec,
+    expect,
+    per_gradients,
+    spec,
+)
 
 # The outputs' nominal voltage, as a fraction of the supply: the middle of
 # the range below.
@@ -151,17 +158,19 @@ class MirrorBankSpec(Spec[MirrorBankParams]):
                 _HIGHEST_OUTPUT * condition.vdd
             )
 
-    @spec(_MATCHING_CONDITIONS)
-    def test_matching(self, condition: Condition) -> None:
+    def measure_currents(self, condition: Condition) -> dict[str, float]:
+        return (
+            self._bench(condition)
+            .operating_point(_NOMINAL_OUTPUT * condition.vdd)
+            .currents
+        )
+
+    @spec(_MATCHING_CONDITIONS, measurements=MonteCarlo("measure_currents", _SAMPLES))
+    def test_matching(self, condition: Condition, values: MeasuredValues) -> None:
         """The spread of each output's ratio from mismatch, over Monte Carlo
         samples at each condition, with the outputs at half the supply."""
         reference = self.params.reference_current.amperes
-        nominal = _NOMINAL_OUTPUT * condition.vdd
-
-        def currents(sample: Condition) -> dict[str, float]:
-            return self._bench(sample).operating_point(nominal).currents
-
-        samples = evaluate(currents, condition.monte_carlo(_SAMPLES))
+        samples = values.mappings()
         for net, weight in OUTPUTS.values():
             ratios = np.array([s[net] for s in samples]) / reference
             three_sigma = 3 * float(np.std(ratios, ddof=1)) / weight

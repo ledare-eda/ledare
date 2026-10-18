@@ -4,7 +4,14 @@ from ic.ledare.parameters_pb2 import NoParameters
 from ic.ledare.pdk.pdk import Pdk
 from ic.ledare.schematic.schematic import Netlist, generator, inp, out
 from ic.ledare.spec.conditions import Condition, temperatures
-from ic.ledare.spec.spec import Spec, evaluate, expect, per_gradient, spec
+from ic.ledare.spec.spec import (
+    MeasuredValues,
+    MonteCarlo,
+    Spec,
+    expect,
+    per_gradient,
+    spec,
+)
 
 
 @generator(params=NoParameters, ports=[inp("a"), out("y")])
@@ -18,10 +25,24 @@ class ScheduledSpec(Spec[NoParameters]):
     def test_conditions(self, condition: Condition) -> None:
         expect(condition.temperature_c, "temperature").between(0, 5)
 
-    @spec()
-    def test_statistic(self, condition: Condition) -> None:
-        samples = evaluate(lambda c: c.sample, condition.monte_carlo(12))
-        expect(float(sum(samples)), "sum").between(78, 78)
+    def measure_sample(self, condition: Condition) -> float:
+        return float(condition.sample)
+
+    @spec(measurements=MonteCarlo("measure_sample", 12))
+    def test_statistic(self, condition: Condition, values: MeasuredValues) -> None:
+        expect(sum(values.scalars()), "sum").between(78, 78)
+
+    def measure_keyed(self, condition: Condition) -> dict[str, float]:
+        return {"value": condition.sample + condition.temperature_c}
+
+    @spec(temperatures(0, 1, 2), measurements=MonteCarlo("measure_keyed", 5))
+    def test_keyed_statistic(
+        self, condition: Condition, values: MeasuredValues
+    ) -> None:
+        expected = 15 + 5 * condition.temperature_c
+        expect(sum(value["value"] for value in values.mappings()), "sum").within(
+            expected, 0
+        )
 
     @spec()
     def test_gradient(self, condition: Condition) -> None:

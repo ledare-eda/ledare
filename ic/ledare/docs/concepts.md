@@ -259,18 +259,27 @@ Two things make it more than a unit test:
 
 Monte Carlo variation works the same way. `monte_carlo(100)` as conditions
 makes every sample a condition that must pass, which is a yield check. For
-statistics such as a 3σ offset, a test measures many samples itself:
+statistics such as a 3σ offset, a spec can name a measurement separately
+from the check that combines its samples:
 
 ```python
-def offset(sample: Condition) -> float:
+def measure_offset(self, sample: Condition) -> float:
     return ComparatorBench(self.dut, sample).offset()
 
-offsets = evaluate(offset, condition.monte_carlo(100))
-expect(3 * np.std(offsets), "offset_3sigma", "V").at_most(5e-3)
+@spec(measurements=MonteCarlo("measure_offset", 100))
+def test_offset(self, condition: Condition, values: MeasuredValues) -> None:
+    offsets = np.array(values.scalars())
+    expect(3 * np.std(offsets, ddof=1), "offset_3sigma", "V").at_most(5e-3)
 ```
 
 Sample k always gets the same random values, so Monte Carlo results are
-reproducible and cacheable like everything else.
+reproducible and cacheable like everything else. With `spec_test(batches=N)`
+in BUILD, Bazel schedules N single-CPU measurement actions, each writing a
+declared protobuf output. The final test combines every sample before
+checking its statistics. The batch count can exceed eight to use remote
+workers; the simulator's samples that share a session stay together. Sweeps
+run the same sampling plan in their process with their explicit worker
+budget. Existing callback-based `evaluate` remains available.
 
 Monte Carlo mismatch doesn't depend on where a device is, so it can't
 show what a common centroid buys. A gradient across the die can: a
@@ -285,7 +294,7 @@ the gradients that every spec assumes, an assumption about the process
 that `ic/blocks/process.py` states once:
 
 ```python
-gradient = per_gradient(offset, condition)
+gradient = per_gradient(self.measure_offset, condition)
 expect(gradient.threshold.worst, "offset_per_threshold_gradient", "m").at_most(
     budget / process.THRESHOLD_GRADIENT_V_PER_M[self.pdk.name]
 )

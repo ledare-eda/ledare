@@ -21,7 +21,14 @@ from ic.blocks.ota.ota_bench import OtaBench
 from ic.blocks.ota.ota_pb2 import OtaParams
 from ic.ledare.schematic.schematic import Block
 from ic.ledare.spec.conditions import Condition, corners, supplies, temperatures
-from ic.ledare.spec.spec import Spec, evaluate, expect, per_gradient, spec
+from ic.ledare.spec.spec import (
+    MeasuredValues,
+    MonteCarlo,
+    Spec,
+    expect,
+    per_gradient,
+    spec,
+)
 
 # The load, in farads: 10 pF on the reference node (about 5000 um^2 of
 # MIM capacitor on either PDK), chosen for the phase margin: at 1 pF,
@@ -168,15 +175,15 @@ class OtaLowOffsetSpec(Spec[OtaParams]):
             _MAX_AREA_M2[self.pdk.name]
         )
 
-    @spec()
-    def test_offset(self, condition: Condition) -> None:
+    def measure_offset(self, condition: Condition) -> float:
+        return self._bench(condition).follower().offset
+
+    @spec(measurements=MonteCarlo("measure_offset", _SAMPLES))
+    def test_offset(self, condition: Condition, values: MeasuredValues) -> None:
         """Input-referred offset from device mismatch, over Monte Carlo
         samples at the nominal condition."""
 
-        def offset(sample: Condition) -> float:
-            return self._bench(sample).follower().offset
-
-        offsets = np.array(evaluate(offset, condition.monte_carlo(_SAMPLES)))
+        offsets = np.array(values.scalars())
         reference = self._reference(condition)
         expect(3 * float(np.std(offsets, ddof=1)), "offset_3sigma", "V").at_most(
             _MAX_OFFSET_3SIGMA * reference
