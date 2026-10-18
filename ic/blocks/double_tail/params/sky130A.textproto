@@ -58,3 +58,16 @@ latch_n { w { um: 1 } l { um: 0.15 } }
 # layout shares their diffusion.
 latch_p { w { um: 4 } l { um: 0.15 } fingers: 2 }
 tail2 { w { um: 16 } l { um: 0.15 } fingers: 8 }
+# The input pair is a plain mirrored pair rather than the cross-coupled
+# quad that the layout offers: after layout, the quad fails more of the
+# spec than the plain pair, wherever its pairs cross (decisions over
+# 500 ps or not made at 12 of the 60 conditions rather than 6, fn and fp
+# not precharged and a decision wrong at the slow corners at 0.9 of the
+# supply, 27 % more energy a decision, over the limit), kicks back 1.5
+# times as much and is 2.5 times the area, over the limit, for an offset
+# under the gradients that the specs assume that the plain pair keeps to
+# 1.3 % of its limit (4.0 um, uV of offset per mV/mm, against 300 um). The
+# choice would turn only at about 750 mV/mm of threshold gradient or more,
+# with the quad's decisions mended and its area allowed (see README.md,
+# "Plain pair or quad").
+input_pair: PLAIN

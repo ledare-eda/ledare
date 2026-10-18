@@ -275,12 +275,13 @@ before layout from the cell that its layout generator draws, after it
 from the extraction. Neither PDK publishes a gradient, but the offset
 that a small one causes is in proportion to it, so a spec measures the
 change per unit of gradient, worst over the direction, and bounds it for
-the gradient that it assumes:
+the gradients that every spec assumes, an assumption about the process
+that `ic/blocks/process.py` states once:
 
 ```python
 gradient = per_gradient(offset, condition)
 expect(gradient.threshold.worst, "offset_per_threshold_gradient", "m").at_most(
-    32e-6
+    budget / process.THRESHOLD_GRADIENT_V_PER_M[self.pdk.name]
 )
 ```
 
@@ -448,7 +449,13 @@ GF180MCU the plain pair passes it too, and only the figures, a thousand
 times the quads', tell the two apart. For a common centroid that
 first-order term is about zero, and what is left depends on how the
 fingers are spread and where the cell's centre is, which a second-order
-measure would have to rank.
+measure would have to rank. The blocks drawn with common centroids or
+quads, or with plain pairs by choice, that gradient_proposal.md's step 5
+lists have such a test, and the reward can fall short of the cost: the
+comparators' specs find their plain pairs' offset from the gradients
+assumed a fortieth of their limits or less, where their quads cost
+decision time, energy and area, and the double tail's kickback too, so
+they keep the plain pairs (their READMEs' "Plain pair or quad").
 
 In the sense of the four things, each word has one role, here and in
 the proposals that follow from this section: a *technique* is what
@@ -574,9 +581,10 @@ proposed on its own, as the plan was
   SKY130's netlists (matching_proposal.md, "Not yet at all"), so that a
   search sees what dummies gain, not only what they cost. Linear
   gradients across a block are conditions of its spec
-  ([gradient_proposal.md](gradient_proposal.md)), which the low-offset
-  OTA's spec bounds; second-order profiles, temperature gradients and
-  gradients of resistors and capacitors are not yet.
+  ([gradient_proposal.md](gradient_proposal.md)), which the specs of the
+  blocks that its step 5 lists, drawn with common centroids and quads, or
+  with plain pairs by choice, bound; second-order profiles, temperature
+  gradients and gradients of resistors and capacitors are not yet.
 
 ## Simulation
 

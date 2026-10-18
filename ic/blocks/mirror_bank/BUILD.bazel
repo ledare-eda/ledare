@@ -78,7 +78,10 @@ ledare_block(
         "sky130A": "params/sky130A.textproto",
     },
     spec = "mirror_bank_spec:MirrorBankSpec",
-    deps = [":mirror_bank_py_pb2"],
+    deps = [
+        ":mirror_bank_py_pb2",
+        "//ic/blocks:process",
+    ],
 )
 
 # The bank drawn with each choice of dummies and turning, which the

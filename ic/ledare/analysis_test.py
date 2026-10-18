@@ -42,6 +42,50 @@ class AnalysisTest(unittest.TestCase):
         self.assertAlmostEqual(analysis.integral([0, 1, 2], [0, 2, 4], 0.5, 1.5), 2)
         self.assertAlmostEqual(analysis.integral([0, 1], [3, 3], 0.25, 0.75), 1.5)
 
+    def test_regeneration_offset(self) -> None:
+        # A latch that regenerates from its input less its offset, with a
+        # gain of 3 ahead of it, in cycles of 1 ns that start at 0.5 ns: the
+        # difference grows as exp(t / 20 ps) until it saturates at 1 V, and
+        # the cycles' inputs are -1, 0 and 1 mV.
+        starts = [0.5e-9, 1.5e-9, 2.5e-9]
+        inputs = [-1e-3, 0.0, 1e-3]
+        t = np.linspace(0, 3e-9, 30001)
+
+        def outputs(offset: float) -> np.ndarray:
+            difference = np.zeros_like(t)
+            for start, x in zip(starts, inputs):
+                inside = (t >= start) & (t < start + 0.5e-9)
+                grown = 3 * (x - offset) * np.exp((t[inside] - start) / 20e-12)
+                difference[inside] = np.clip(grown, -1, 1)
+            return difference
+
+        for offset in (37e-6, -0.6e-3):
+            found = analysis.regeneration_offset(
+                t, outputs(offset), starts, inputs, 0.05, 0.5e-9
+            )
+            self.assertAlmostEqual(found, offset, delta=1e-9)
+            # Two cycles give the same line.
+            found = analysis.regeneration_offset(
+                t, outputs(offset), starts[::2], inputs[::2], 0.05, 0.5e-9
+            )
+            self.assertAlmostEqual(found, offset, delta=1e-9)
+        # The time is the earliest at which a cycle's difference reaches the
+        # level: at 0.8 mV, the -1 mV cycle's, when the 1 mV cycle's is a
+        # ninth of it. At the time when the 1 mV cycle's reached 0.2 V, the
+        # -1 mV cycle's would have been 1.8 V, beyond the latch's 1 V.
+        found = analysis.regeneration_offset(
+            t, outputs(0.8e-3), starts, inputs, 0.2, 0.5e-9
+        )
+        self.assertAlmostEqual(found, 0.8e-3, delta=1e-9)
+        # An offset outside the inputs would be extrapolated.
+        with self.assertRaises(ValueError):
+            analysis.regeneration_offset(
+                t, outputs(1.5e-3), starts, inputs, 0.05, 0.5e-9
+            )
+        # No cycle's difference reaches 2 V.
+        with self.assertRaises(ValueError):
+            analysis.regeneration_offset(t, outputs(0.0), starts, inputs, 2.0, 0.5e-9)
+
     def test_value_at_and_db(self) -> None:
         self.assertAlmostEqual(analysis.value_at([0, 1], [0, 10], 0.25), 2.5)
         np.testing.assert_allclose(analysis.db([10, 0.1]), [20, -20])

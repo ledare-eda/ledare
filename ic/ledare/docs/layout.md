@@ -863,12 +863,13 @@ rows, between the quad's rows or below them (`quad_crossings`), which
 their READMEs compare ("The quad, crossing next to it"). Next to it,
 the StrongARM's quad decides in 405 rather than 588 ps on SKY130, within
 its limit where above the rows it isn't, and the double tail's in 698
-rather than 730 ps on GF180MCU. Neither adopts the quad: a plain pair is
-faster still, in half the area, and what the quad buys, offset under a
-gradient, is small: at the 10 mV/mm that the low-offset OTA's spec
-assumes, a scratch probe with `per_gradient` finds the plain pair's
-offset from it a fraction of a percent of its random offset (their
-READMEs' "Gradients").
+rather than 730 ps on GF180MCU. Neither adopts the quad, and their
+parameter files say so (`input_pair: PLAIN`): a plain pair is faster
+still, in half the area, and what the quad buys, offset under a
+gradient, is small: at the gradients that every spec assumes
+(`ic/blocks/process.py`, 10 mV/mm and 1 %/mm), the specs' gradient
+tests find the plain pair's offset from them a fortieth of its limit or
+less (their READMEs' "Plain pair or quad").
 
 ## Blocks of blocks
 

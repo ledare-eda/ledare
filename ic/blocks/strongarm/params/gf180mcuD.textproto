@@ -44,3 +44,13 @@ reset { w { um: 1 } l { um: 0.28 } }
 # "Pins").
 outputs_reach: TOP
 inputs_reach: BOTTOM
+# The input pair is a plain mirrored pair: the cross-coupled quad that the
+# layout offers needs a pair that its four places split, which six
+# multipliers aren't. At eight, after layout, the quad crossing next to it
+# decides 22 to 27 ps later than this pair (717 to 722 rather than
+# 695 ps), takes 20 % more energy a decision and is 363 um^2, over the
+# area limit, for an offset under the gradients that the specs assume
+# that this pair keeps to 2.1 % of its limit (6.3 um, uV of offset per
+# mV/mm, against 300 um). The choice would turn only at about 470 mV/mm
+# of threshold gradient or more (see README.md, "Plain pair or quad").
+input_pair: PLAIN

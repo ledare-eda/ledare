@@ -23,7 +23,7 @@ from __future__ import annotations
 import contextvars
 import math
 import os
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, replace
 from typing import Generic, TypeVar, get_args, get_origin
@@ -352,6 +352,27 @@ def per_gradient(
     a spec can bound the change per unit of gradient whatever its real
     size, or the change at a size that it assumes.
     """
+    return per_gradients(lambda c: {"": measure(c)}, condition)[""]
+
+
+K = TypeVar("K")
+
+
+def per_gradients(
+    measure: Callable[[Condition], Mapping[K, float]], condition: Condition
+) -> dict[K, GradientSensitivity]:
+    """`per_gradient` of several measurements that one simulation gives,
+    by key, from the same sixteen simulations: each output's ratio of a
+    mirror bank, say.
+
+        def ratios(c: Condition) -> dict[str, float]:
+            currents = self._bench(c).operating_point(v).currents
+            return {net: currents[net] / reference for net in outputs}
+
+        for net, gradient in per_gradients(ratios, condition).items(): ...
+
+    Every condition's measurement has the same keys.
+    """
     sizes = {
         "threshold": THRESHOLD_GRADIENT,
         "current_factor": CURRENT_FACTOR_GRADIENT,
@@ -377,29 +398,39 @@ def per_gradient(
         for parameter, polarity, axis, sign in cases
     ]
     values = dict(zip(cases, evaluate(measure, conditions)))
+    keys = list(values[cases[0]])
+    for case, measured in values.items():
+        if set(measured) != set(keys):
+            raise ValueError(
+                f"the measurement's keys under a gradient differ: {sorted(map(str, keys))} "
+                f"and {sorted(map(str, measured))} ({case})"
+            )
     # Per V/m for the threshold, per %/mm for the current factor.
     units = {
         "threshold": THRESHOLD_GRADIENT,
         "current_factor": CURRENT_FACTOR_GRADIENT / PERCENT_PER_MM,
     }
 
-    def odd(parameter: Parameter, polarity: Polarity, axis: str) -> float:
-        rise = values[(parameter, polarity, axis, 1.0)]
-        fall = values[(parameter, polarity, axis, -1.0)]
+    def odd(key: K, parameter: Parameter, polarity: Polarity, axis: str) -> float:
+        rise = values[(parameter, polarity, axis, 1.0)][key]
+        fall = values[(parameter, polarity, axis, -1.0)][key]
         return (rise - fall) / (2 * units[parameter])
 
-    def sensitivity(parameter: Parameter) -> Sensitivity:
+    def sensitivity(key: K, parameter: Parameter) -> Sensitivity:
         return Sensitivity(
-            nmos_x=odd(parameter, "nmos", "x"),
-            nmos_y=odd(parameter, "nmos", "y"),
-            pmos_x=odd(parameter, "pmos", "x"),
-            pmos_y=odd(parameter, "pmos", "y"),
+            nmos_x=odd(key, parameter, "nmos", "x"),
+            nmos_y=odd(key, parameter, "nmos", "y"),
+            pmos_x=odd(key, parameter, "pmos", "x"),
+            pmos_y=odd(key, parameter, "pmos", "y"),
         )
 
-    return GradientSensitivity(
-        threshold=sensitivity("threshold"),
-        current_factor=sensitivity("current_factor"),
-    )
+    return {
+        key: GradientSensitivity(
+            threshold=sensitivity(key, "threshold"),
+            current_factor=sensitivity(key, "current_factor"),
+        )
+        for key in keys
+    }
 
 
 def expect_true(condition: bool, label: str) -> bool:

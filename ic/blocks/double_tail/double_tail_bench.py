@@ -64,6 +64,25 @@ _DAC_LEAK_OHMS = 100e6
 # fraction of the supply: from there it regenerates whatever its inputs do.
 _COMMIT_FRACTION = 0.1
 
+# The offset from the regeneration's start (`regeneration_offset`), as the
+# StrongARM's bench finds it: first from cycles whose sources' differences
+# are _SPAN apart, which find an offset within about _SPAN of zero, the
+# 1 mV that the spec allows without mismatch and the 3 mV that a gradient
+# at its limit adds, with room to spare; then from cycles _STEP apart about
+# that, again about what they find until it is within _CENTRED of their
+# middle, _CENTRINGS times at most. The outputs' difference, as a fraction
+# of the supply, at which the first cycle's to reach it sets the time when
+# all are read, before the latch commits. Read later, at a fifth of the
+# supply, the NMOS figures under a gradient fell 1.3 % (gf180mcuD) and
+# 0.9 % (sky130A) short of the decisions', found by bisection to 0.12 uV
+# (a scratch probe), as the latch saturates; with steps of 0.3 mV, they
+# were the same within 0.3 %.
+_SPAN = 10e-3
+_STEP = 1e-3
+_CENTRED = 50e-6
+_CENTRINGS = 3
+_REGENERATION_FRACTION = 0.05
+
 
 @dataclass(frozen=True)
 class Cycle:
@@ -270,3 +289,59 @@ class DoubleTailBench:
         raise ValueError(
             f"the decisions never change from -1 to +1 within +-{span} V: {decisions}"
         )
+
+    def regeneration_offset(self, common_mode: float) -> float:
+        """The input-referred offset from where the latch's regeneration
+        starts, for what a small change, such as a gradient across the die,
+        does to the offset without mismatch, which `offset` resolves only
+        to its step: in the inputs' difference at clk's rising edge, as
+        measured. Three cycles at the sources' differences of -10, 0 and
+        10 mV find it within about 10 mV of zero; then three cycles a
+        millivolt apart about it, and again about what they find until it
+        is within 50 uV of their middle (see `_regeneration`). Under the
+        threshold and current-factor gradients of `per_gradient` along x,
+        and with a source of 5 mV at an input's gate, the decisions change
+        within a microvolt of it (double_tail_bench_test.py); bisection
+        over them put its figures within 0.3 % and 0.08 uV per %/mm of
+        theirs. It is no Monte Carlo sample's offset: the latches' own
+        mismatch acts later than it reads, and the decisions of four
+        samples tried, two on each PDK, changed 5 to 124 uV from it. Raises
+        ValueError if the offset is more than about 10 mV from zero."""
+        found, middle = self._regeneration(common_mode, 0.0, _SPAN)
+        for _ in range(_CENTRINGS):
+            found, middle = self._regeneration(common_mode, found, _STEP)
+            if abs(found - middle) <= _CENTRED:
+                break
+        return found
+
+    def _regeneration(
+        self, common_mode: float, middle: float, step: float
+    ) -> tuple[float, float]:
+        """The offset from the regeneration's start, from three cycles at
+        the sources' differences of `middle` less `step`, `middle` and
+        `middle` plus `step`, after one at `middle`, which starts from the
+        initial operating point, where the DAC's top plates are at the
+        sources: so the inputs' differences at clk's rising edge are about
+        `middle` and the DAC's share of a step either side of it. The
+        outputs' difference in each at one time after clk's rising edge,
+        when the first one's to do so has reached a twentieth of the
+        supply, against the inputs' difference at the edge, is a line that
+        crosses zero at the offset (see `analysis.regeneration_offset`).
+        Returns the offset, and the middle cycle's inputs' difference at
+        the edge. Raises ValueError if the offset is outside the cycles'
+        inputs' differences."""
+        differences = [middle, middle - step, middle, middle + step]
+        result, rising = self._simulate(differences, common_mode)
+        t = result.x
+        inputs = np.real(result.v("inp")) - np.real(result.v("inn"))
+        outputs = np.real(result.v("outp")) - np.real(result.v("outn"))
+        at_edges = [analysis.value_at(t, inputs, start) for start in rising[1:]]
+        offset = analysis.regeneration_offset(
+            t,
+            outputs,
+            rising[1:],
+            at_edges,
+            _REGENERATION_FRACTION * self.condition.vdd,
+            self.period / 2,
+        )
+        return offset, at_edges[1]

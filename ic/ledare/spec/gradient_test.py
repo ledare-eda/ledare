@@ -10,7 +10,7 @@ import unittest
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.sim.gradient import Gradient
 from ic.ledare.spec.conditions import Condition, nominal
-from ic.ledare.spec.spec import per_gradient
+from ic.ledare.spec.spec import per_gradient, per_gradients
 
 
 def _condition() -> Condition:
@@ -92,6 +92,35 @@ class PerGradientTest(unittest.TestCase):
         self.assertAlmostEqual(result.threshold.nmos_x, 30e-6, delta=1e-15)
         self.assertAlmostEqual(result.threshold.pmos_x, -30e-6, delta=1e-15)
         self.assertAlmostEqual(result.threshold.worst, 60e-6, delta=1e-15)
+
+    def test_several_measurements_from_the_same_simulations(self) -> None:
+        calls: list[Condition] = []
+        lock = threading.Lock()
+
+        def measure(c: Condition) -> dict[str, float]:
+            assert c.gradient is not None
+            with lock:
+                calls.append(c)
+            return {"a": _linear(c.gradient), "b": -2 * _linear(c.gradient)}
+
+        result = per_gradients(measure, _condition())
+        self.assertEqual(len(calls), 16)
+        self.assertEqual(set(result), {"a", "b"})
+        self.assertAlmostEqual(result["a"].threshold.nmos_x, -20e-6, delta=1e-15)
+        self.assertAlmostEqual(result["b"].threshold.nmos_x, 40e-6, delta=1e-15)
+        self.assertAlmostEqual(
+            result["b"].current_factor.worst,
+            2 * result["a"].current_factor.worst,
+            delta=1e-15,
+        )
+
+    def test_several_measurements_have_the_same_keys(self) -> None:
+        def measure(c: Condition) -> dict[str, float]:
+            assert c.gradient is not None
+            return {"a": 0.0} if c.gradient.size > 0 else {"b": 0.0}
+
+        with self.assertRaises(ValueError):
+            per_gradients(measure, _condition())
 
     def test_the_conditions_are_the_given_one_with_a_gradient(self) -> None:
         condition = _condition()

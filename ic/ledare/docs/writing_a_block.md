@@ -246,14 +246,15 @@ would move, measures its offset under gradients with `per_gradient`:
 @spec()
 def test_gradient(self, condition: Condition) -> None:
     gradient = per_gradient(lambda c: self._bench(c).offset(), condition)
+    budget = _GRADIENT_SHARE * _MAX_OFFSET_3SIGMA
     expect(gradient.threshold.worst, "offset_per_threshold_gradient", "m").at_most(
-        32e-6
+        budget / process.THRESHOLD_GRADIENT_V_PER_M[self.pdk.name]
     )
     expect(
         gradient.current_factor.worst,
         "offset_per_current_factor_gradient",
         "V/(%/mm)",
-    ).at_most(320e-6)
+    ).at_most(budget / process.CURRENT_FACTOR_GRADIENT_PERCENT_PER_MM[self.pdk.name])
 ```
 
 `per_gradient(measure, condition)` measures at sixteen conditions, each
@@ -262,13 +263,26 @@ fingers, along x or y, both ways, about the centre of the block's cell,
 and returns the measurement's change per V/m of threshold gradient (a
 measurement in volts gives metres: 1 µm is 1 µV per mV/mm) and per %/mm
 of current factor, for each polarity along x and along y. `worst` adds
-the two polarities' worst directions. Neither PDK publishes a gradient,
-so the limit is the spec's: the budget it gives gradients over the
-gradient it assumes, both stated beside it, as
-`ic/blocks/ota/ota_low_offset_spec.py` states 10 mV/mm and 1 %/mm, and a
-tenth of its offset budget for each. The measurement should be cheap and
-precise to well below the effect: the OTA's offset from an operating
-point (`OtaBench.offset`), not a step search.
+the two polarities' worst directions. `per_gradients` does the same for
+several measurements that one simulation gives, by key, such as the
+mirror bank's four outputs' ratios. Neither PDK publishes a gradient, so
+the size is an assumption about the process, which every spec reads from
+`ic/blocks/process.py`, per PDK (10 mV/mm and 1 %/mm), so that the blocks
+of one die assume one process. The limit is the spec's: the share of its
+budget that it gives each gradient over the gradient assumed, a tenth of
+its budget for the random offset at 3 sigma in every spec so far, said
+beside it ([the blocks' table](../../blocks/README.md#gradients) lists
+each block's). The measurement should be cheap and precise to well below
+the effect: the OTA's offset from an operating point (`OtaBench.offset`),
+not a step search. A clocked comparator has no operating point to give
+it, and its step search over decisions is good to its step, 2 mV, where
+a gradient moves its offset by microvolts: its bench finds the offset
+from where the latch's regeneration starts instead
+(`StrongArmBench.regeneration_offset`, from
+`analysis.regeneration_offset`), with cycles centred on it, and a test
+of the bench checks that under gradients, and with an offset 5 mV from
+zero, the decisions change within a microvolt of it
+(`strongarm_bench_test.py`).
 
 The block needs a layout generator: the framework draws its layout in the
 test's process and recognises its fingers (`fingers.py`), and after layout

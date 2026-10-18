@@ -68,6 +68,7 @@ ledare_block(
     spec = "folded_cascode_spec:FoldedCascodeSpec",
     deps = [
         ":folded_cascode_py_pb2",
+        "//ic/blocks:process",
         "//ic/blocks/cdac:sar_adc",
     ],
 )

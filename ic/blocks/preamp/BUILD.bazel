@@ -48,6 +48,7 @@ ledare_block(
     spec = "preamp_spec:PreampSpec",
     deps = [
         ":preamp_py_pb2",
+        "//ic/blocks:process",
         "//ic/blocks/cdac:sar_adc",
     ],
 )

@@ -16,7 +16,7 @@ too slowly after layout on sky130A, and other blocks can't use it.
 | [ota](ota) | A five-transistor OTA: AC gain, unity-gain frequency and phase margin; offset over Monte Carlo; a mirror-symmetric layout of a circuit that isn't symmetric, with matched pairs |
 | [ota_fast](ota#ota_fast) | The OTA sized for bandwidth into 100 fF from the same current: a variant declared in the base block's package, with its own spec and parameters, and the base's schematic, bench and layout |
 | [ota_low_offset](ota#ota_low_offset) | The OTA sized for a low offset from mismatch, as a reference buffer: 100 Monte Carlo samples, a limit on the systematic offset's drift over the supply, corners and temperatures, and on the offset per unit of a gradient across the die; the input pair and the load as cross-coupled quads |
-| [strongarm](strongarm) | A clocked comparator: transient sequences, offset over Monte Carlo; a symmetric layout with symmetric pairs; sizes found by sweeps through layout, and what the layout's wiring costs |
+| [strongarm](strongarm) | A clocked comparator: transient sequences, offset over Monte Carlo, and per unit of a gradient across the die from where the latch's regeneration starts; a symmetric layout with symmetric pairs; sizes found by sweeps through layout, and what the layout's wiring costs; a plain input pair chosen over a quad by a sweep that weighs both |
 | [buffer](buffer) | A block built from other blocks: two inverters, with the inverter block's parameters, schematic and layout |
 | [cdac](cdac) | A SAR ADC's binary-weighted capacitor array: ports that follow from parameters; DNL and INL from AC weights, with Monte Carlo; a common-centroid layout of unit capacitors |
 | [preamp](preamp) | A fully differential preamplifier for the StrongARM: differential gain and bandwidth into the comparator's input capacitance, recovery from a large input in a SAR's sequence of inputs, the outputs' common mode, offset over Monte Carlo; a cross-coupled quad input pair in a mirror-symmetric layout, with two pairs of nets crossing its axis |
@@ -129,3 +129,68 @@ them with budgets:
 
 The divider, the RC filter and the current mirror have no use at all;
 their limits bound what a search may add, and nothing more.
+
+## Gradients
+
+Common centroids, interdigitation and cross-coupled quads are drawn to
+cancel gradients across the die, of threshold voltage and of current
+factor, which Monte Carlo mismatch doesn't model. So the blocks whose
+pairs or arrays are drawn so, or plain by choice, that
+[gradient_proposal.md](../ledare/docs/gradient_proposal.md)'s step 5
+lists have a gradient test, `test_gradient` (see "Gradients across the
+die" in
+[writing_a_block.md](../ledare/docs/writing_a_block.md#gradients-across-the-die)):
+the offset, or the mirror bank's ratios, per unit of a linear gradient
+of each, each polarity's own, worst over the direction, at the nominal
+condition, before and after layout. The Miller OTA, which came after
+the step, has none yet; nor has the current mirror, whose `M2 M1 M2`
+puts both transistors' centroids in the middle of its row, but which
+the step didn't list: it has no use, so its limits bound only what a
+search may add (see "Area and power"), and a gradient test, as cheap as
+the mirror bank's, waits for a use that gives its ratio a budget.
+Neither PDK publishes a gradient, and the size is an assumption about
+the process, not about a block, so [process.py](process.py) states it
+once, per PDK, and every spec reads it there: 10 mV/mm of threshold and
+1 %/mm of current factor on both. Each spec lets the change that each
+gradient causes be a tenth of its budget for the random change at 3 sigma.
+That change adds to the random one, which the spec's Monte Carlo test
+still bounds by the whole budget, so that at worst, both gradients in
+their worst directions add a fifth to it.
+
+The limits, and the figures after layout of the picture that the
+parameter files draw and of the other one (the plain picture where the
+block draws common centroids, the quad where it draws a plain pair),
+sky130A / gf180mcuD; a µm is a µV of offset per mV/mm, and the mirror
+bank's figures are in ppm of a ratio's weight. Each block's README has
+the figures before layout, each polarity's part and what each picture
+costs.
+
+| Block | Picture drawn | Budget, 3 sigma | Limits: threshold; current factor | Drawn | The other picture | The plain picture fails above |
+|---|---|---|---|---|---|---|
+| ota_low_offset | Quads of the pair and the load | 1.76 / 3.22 mV | 17.6 / 32.2 µm; 176 / 322 µV per %/mm | 0.056 / 0.025 µm; 0.036 / 0.108 µV per %/mm | Plain: 139 / 23.4 µm; 82.5 / 27.6 µV per %/mm | 1.3 / 14 mV/mm |
+| preamp | A quad of the pair, plain loads | - / 15 mV | - / 150 µm; - / 1.5 mV per %/mm | - / 0.398 µm; - / 1.18 µV per %/mm | Plain pair: - / 4.08 µm; - / 3.89 µV per %/mm | - / 370 mV/mm |
+| strongarm | A plain pair | 30 mV | 300 µm; 3 mV per %/mm | 4.71 / 6.34 µm; 2.10 / 10.0 µV per %/mm | Quad, crossing below it: 0.088 µm; 0.24 µV per %/mm / can't be drawn (six multipliers) | 637 / 473 mV/mm |
+| double_tail | A plain pair | 30 mV | 300 µm; 3 mV per %/mm | 4.00 / 6.92 µm; 1.02 / 9.64 µV per %/mm | Quad, crossing below it: 0.238 / 1.34 µm; 0.94 / 11.7 µV per %/mm | 751 / 434 mV/mm |
+| folded_cascode | Common centroids of the pair, the sinks and the mirror | - / 16.5 mV | - / 165 µm; - / 1.65 mV per %/mm | - / 0.211 µm; - / 0.206 µV per %/mm | Plain pairs: - / 50.7 µm; - / 54.1 µV per %/mm | - / 32.5 mV/mm |
+| mirror_bank | A common-centroid array | 3 % of a ratio | 300 ppm per mV/mm; 3000 ppm per %/mm | 0.027 / 0.018 ppm per mV/mm; 0.049 / 0.061 ppm per %/mm | Each transistor's units together: 155 / 110 ppm per mV/mm; 166 / 171 ppm per %/mm | 19.4 / 27.3 mV/mm |
+
+So at the gradients assumed, only the low-offset OTA's spec needs its
+common centroids, on sky130A: its budget, half an LSB of the ADC's
+reference, 1.76 mV there, is the smallest, and its plain pair's
+centroids are the furthest apart, 84.5 µm, against 3.7 to 7 µm of the
+preamplifier's and the comparators'. Every other plain picture passes:
+the comparators' and the preamplifier's by 37 to 75 times, the folded
+cascode's and the mirror bank's by 1.9 to 3.3 times, the only ones whose
+plain picture's offset at 10 mV/mm (0.51 mV, and 0.15 % of a ratio) is
+near a tenth of their random change. The blocks that draw common
+centroids keep them, as their groups are precise, which the matching
+test holds them to; the comparators keep their plain pairs, as their
+quads would cost decision time, energy and 1.4 to 2.5 times the area,
+and the double tail's kickback, for microvolts (see "Plain pair or quad"
+in their READMEs, and decisions.md). A gradient test costs sixteen
+simulations of its measurement, the comparators' two transients each:
+with four at once, under 10 s on gf180mcuD before and after layout, and
+22 to 31 s on sky130A for the mirror bank, where the models take
+seconds to load (the low-offset OTA's extracted netlist, of 12,950
+resistors, about 150 s); the comparators', with three at once, 80 to
+95 s.

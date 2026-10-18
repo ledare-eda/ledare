@@ -9,7 +9,9 @@ nodes while the clock is low. `outp` ends high when `inp` is above `inn`.
   well each pair must match (see [Matching](#matching)).
 * `strongarm_bench.py`: runs sequences of clock cycles with given input
   differences in one transient simulation, and finds the input-referred
-  offset by stepping the input difference.
+  offset by stepping the input difference, or, for what a gradient
+  across the die changes it by, from where the latch's regeneration
+  starts.
 * `strongarm_layout.py`: the layout, rows of transistors whose two halves
   are mirror images (`"M1 | M2"`, ...), so that the two sides' nets get the
   same parasitics; the symmetry tests (`:strongarm_<pdk>_symmetry`) check
@@ -18,8 +20,8 @@ nodes while the clock is low. `outp` ends high when `inp` is above `inn`.
 * `strongarm_spec.py`: correct decisions for ±5 mV inputs, decision time,
   reset level and the energy of a decision over corners, temperatures and
   common-mode levels; the 3-sigma offset from mismatch over 30 Monte Carlo
-  samples, with the inputs at half the supply; and the cell's width and
-  area.
+  samples, with the inputs at half the supply; the offset per unit of a
+  gradient across the die; and the cell's width and area.
 
 ## Spec
 
@@ -68,6 +70,16 @@ is low and deciding while it is high.
   27 °C and a common mode of half the supply, where the comparator
   decides on a capacitor DAC's top plates. An offset shifts every code of
   the ADC alike.
+* The offset per unit of a linear gradient across the die, of threshold
+  and of current factor, worst over its direction, each polarity's own
+  (`per_gradient`), at the same condition and common mode, which a
+  cross-coupled quad of the input pair would cancel and Monte Carlo
+  mismatch doesn't model: at the gradients that every spec assumes
+  ([process.py](../process.py), 10 mV/mm and 1 %/mm), the offset from
+  each may be a tenth of the 30 mV budget for the offset from mismatch,
+  on top of the random offset, so both together add at most a fifth to
+  it, as in every spec. The limits are 300 µm (µV of offset per mV/mm)
+  and 3 mV per %/mm on both PDKs (see [Gradients](#gradients)).
 
 On sky130A, the decision time is the hard limit, and what the ADC's clock
 leaves for the SAR logic gives no reason to relax it.
@@ -257,27 +269,30 @@ wiring from 5.32 to 4.26 fF (2.03 to 1.37 fF between them) and the worst
 decision from 765 to 715 ps.
 
 The NMOS in one row with the latch nearest the axis, `M0 M1 M3 | M4 M2 M0`,
-does better than the drawn picture by everything the spec measures. On
-sky130A it decides in 383 ps rather than 398 ps, its 3-sigma offset is
-10.6 mV before layout and 9.3 mV after (8.2 mV for the drawn picture,
-within what 30 samples tell apart), its offset without mismatch after
-layout is within 0.05 mV of zero at common modes of 0.5 and 0.8 (0.05 and
-0.25 mV for the drawn picture), and it is 139 µm² rather than 188 µm². On
-gf180mcuD it decides in 704 ps rather than 715 ps, in 18.6 × 13.1 µm
-(244 µm² rather than 257 µm²), and passes DRC, LVS and the symmetry test
-there too. The outputs' drains are next to the axis in both latch rows, so
-their wiring is short; M0 shares the tail's diffusion with the pair, so the
-tail has 7.0 Ω rather than 32 Ω; and the inputs' pins are far from the
-outputs' (0.04 fF between `inp` and `outn` rather than 0.30 fF). What it
-costs, the spec doesn't see: the pair's halves are 7.1 µm apart, centroid
-to centroid, rather than 4.6 µm, so that a gradient across the axis makes
-1.5 times the offset; and the clock's gates (M0) are beside the inputs'
+does better than the drawn picture by everything the spec measures but
+its gradient test. On sky130A it decides in 383 ps rather than 398 ps, its
+3-sigma offset is 10.6 mV before layout and 9.3 mV after (8.2 mV for the
+drawn picture, within what 30 samples tell apart), its offset without
+mismatch after layout is within 0.05 mV of zero at common modes of 0.5 and
+0.8 (0.05 and 0.25 mV for the drawn picture), and it is 139 µm² rather
+than 188 µm². On gf180mcuD it decides in 704 ps rather than 715 ps, in
+18.6 × 13.1 µm (244 µm² rather than 257 µm²), and passes DRC, LVS and the
+symmetry test there too. The outputs' drains are next to the axis in both
+latch rows, so their wiring is short; M0 shares the tail's diffusion with
+the pair, so the tail has 7.0 Ω rather than 32 Ω; and the inputs' pins are
+far from the outputs' (0.04 fF between `inp` and `outn` rather than
+0.30 fF). What it costs: the pair's halves are 7.1 µm apart, centroid to
+centroid, rather than 4.6 µm, so that a gradient across the axis makes
+1.5 times the offset, which the spec's gradient test would see, though at
+about 1.5 times the drawn pair's 4.71 µm it would still be a fortieth of
+the 300 µm limit (not measured for this picture; see "Gradients"); and,
+which the spec doesn't see, the clock's gates (M0) are beside the inputs'
 (0.34 fF from `clk` to each input rather than 0.06 fF, alike on both). The
 block keeps the drawn picture, which its sizes were chosen with and which
 the critique and the findings below measure; drawing this one is left to a
 later change, which should sweep the sizes again with it: with a 2 µm NMOS
-latch it decides in 378 ps, and with 2 µm fingers throughout (finding 4) in
-363 ps.
+latch it decides in 378 ps, and with 2 µm fingers throughout (finding 4)
+in 363 ps.
 
 ### Pins
 
@@ -390,7 +405,9 @@ where `crossing("inp")` and `crossing("M1.d")` items put them (see
 [layout.md](../../ledare/docs/layout.md#where-a-pair-crosses)). The
 quad needs the pair's fingers to split between its four places, so it
 can be drawn on sky130A, whose pair has eight multipliers, and not on
-gf180mcuD, whose pair has six. The parameter files leave both unset.
+gf180mcuD, whose pair has six. The parameter files state the plain pair
+(`input_pair: PLAIN`) and leave `quad_crossings` unset, which a plain
+pair doesn't use (see "Plain pair or quad").
 
 A sweep compared them on sky130A with the pins that the parameter files
 choose, through layout and the decision test (the worst decision over
@@ -428,13 +445,12 @@ also couples 1.3 to 1.4 fF to the internal node on its side and 0.6 to
 0.7 fF to the other's, where the plain pair's couples 0.55 fF to its own
 side's only: the internal nodes swing from the supply to ground in every
 decision, so this is a path of kickback into the DAC, which the spec
-doesn't measure. What the quad buys, the matching test shows and the
-spec doesn't: the pair's centroids coincide, where the plain pair's are
-4.64 µm apart, so that a gradient across the axis is no offset. What
-that is worth, a scratch probe has measured since (see Gradients): at the
-gradient that the low-offset OTA's spec assumes, the plain pair's offset
-from it is under 0.6 % of its random offset, so the parameter files keep
-the plain pair.
+doesn't measure. What the quad buys, the matching test shows: the
+pair's centroids coincide, where the plain pair's are 4.64 µm apart, so
+that a gradient across the axis is no offset. What that is worth, the
+spec's gradient test measures (see Gradients): at the gradients that
+the specs assume, the plain pair's offset is 1.6 % of its limit, and the
+parameter files state the plain pair (see "Plain pair or quad").
 
 ### Critique of the drawn layout
 
@@ -557,6 +573,8 @@ Before and after layout, the worst case over each test's conditions:
 | Mean offset | 1.08 mV | 0.75 mV | 1.02 mV | 0.07 mV | 5 mV |
 | Reset level, of the supply | 1.00 | 1.00 | 1.00 | 1.00 | 0.95 |
 | Energy per decision | 1.27 pJ | 1.51 pJ | 0.356 pJ | 0.403 pJ | 1.89 pJ, 0.504 pJ |
+| Offset per threshold gradient | 6.38 µm | 6.34 µm | 4.73 µm | 4.71 µm | 300 µm |
+| Offset per current-factor gradient | 9.76 µV per %/mm | 10.0 µV per %/mm | 1.74 µV per %/mm | 2.10 µV per %/mm | 3 mV per %/mm |
 | Width | 13.46 µm | | 9.89 µm | | 57.58 µm, 37.575 µm |
 | Area | 257 µm² | | 155 µm² | | 321 µm², 194 µm² |
 
@@ -596,18 +614,18 @@ sky130A; the rules each group falls short of are those that
 | M5, M6 | moderate | minimal | current direction, interdigitation; dummies on gf180mcuD |
 | M7, M8; M9, M10 | minimal | minimal | |
 
-The pair is the plain mirrored pair of the drawn picture. With the pins
-that the parameter files choose, the quad wanted decides in 588 ps on
-sky130A crossing above the rows, too slow at 1 of the 20 conditions
-(880 ps, too slow at 5, with every pin over the cell's height: see
-Layout), and in 405 ps crossing next to it, which the parameters offer,
-4.9 % later than the plain pair in twice the area, for what a scratch
-probe measures as under 0.6 % of the plain pair's random offset at the
-10 mV/mm that the low-offset OTA's spec assumes (see "The quad, crossing
-next to it" and Gradients). On gf180mcuD the
-pair's six fingers each can't be split between a quad's four places.
-Its outermost fingers end the row's diffusion: the layout doesn't put
-the rows' dummies there (`row(..., dummies=1)`, step 6 of
+The pair is the plain mirrored pair of the drawn picture, which the
+parameter files state. With the pins that they choose, the quad wanted
+decides in 588 ps on sky130A crossing above the rows, too slow at 1 of
+the 20 conditions (880 ps, too slow at 5, with every pin over the cell's
+height: see Layout), and in 405 ps crossing next to it, which the
+parameters offer, 4.9 % later than the plain pair in twice the area,
+over the area limit, for an offset under the gradients that the specs
+assume that the plain pair keeps to 1.6 % of its limit (see "The quad,
+crossing next to it", Gradients and "Plain pair or quad"). On gf180mcuD
+the pair's six fingers each can't be split between a quad's four
+places. Its outermost fingers end the row's diffusion: the layout
+doesn't put the rows' dummies there (`row(..., dummies=1)`, step 6 of
 [matching_proposal.md](../../ledare/docs/matching_proposal.md)). With a
 dummy at each end of every row the pair meets the dummies rule, but its
 row ends on `tail` and the latches' rows on the internal nodes `M1.d`
@@ -615,16 +633,15 @@ and `M10.d`, so the dummies' gates are routed to the supplies, their
 diffusion loads those nodes, every row turns the other way, and the
 cell is 22 % larger on sky130A (26 % on gf180mcuD), for a decision that
 the spec times; the NMOS latch's single fingers would still end their
-runs at the axis. Other
-nets' columns run over its gates: on sky130A the clock's and `vdd`'s,
-over 12.5 % of each one's gate area (the clock's, an aggressor beside
-the inputs, over 1.04 %), and on gf180mcuD `vdd`'s, over 2.67 %. The
-outputs' pins reach only from the NMOS latch's drains to the top edge
-(see "Pins"), so their columns no longer cross the pair, as they did
-when every pin spanned the cell, over 16.7 % and 1.67 %; on gf180mcuD
-`vdd`'s columns took the room beside them, nearer the axis. The clock's
-and `vdd`'s pins span the cell, and the rows can't keep columns off
-gates yet (step 7).
+runs at the axis. Other nets' columns run over its gates: on sky130A the
+clock's and `vdd`'s, over 12.5 % of each one's gate area (the clock's,
+an aggressor beside the inputs, over 1.04 %), and on gf180mcuD `vdd`'s,
+over 2.67 %. The outputs' pins reach only from the NMOS latch's drains
+to the top edge (see "Pins"), so their columns no longer cross the pair,
+as they did when every pin spanned the cell, over 16.7 % and 1.67 %; on
+gf180mcuD `vdd`'s columns took the room beside them, nearer the axis.
+The clock's and `vdd`'s pins span the cell, and the rows can't keep
+columns off gates yet (step 7).
 
 The latch has a single finger each side of the axis, which mirroring
 turns to face the other way from its twin (finding 8): their sources are
@@ -656,54 +673,144 @@ theirs too.
 ### Gradients
 
 What the quad is drawn for, a gradient across the die that changes the
-pair's halves alike, no test of this block measures: its spec's Monte
-Carlo mismatch doesn't depend on where a finger is, and its offset, from
-a step search, is good to 2 mV. A scratch probe measured it as the
-low-offset OTA's spec does (`per_gradient`; see "As built" in
-[gradient_proposal.md](../../ledare/docs/gradient_proposal.md)): the
+pair's halves alike, the spec's gradient test measures (see Spec): the
 offset per unit of a linear gradient of threshold and of current factor,
-each polarity's own, at tt, 27 °C, the nominal supply and a common mode
-of half of it, of the drawn picture and of the quad wanted, without its
-dummies, which the rows don't draw, and with the drawn picture's pins
-(13.3 × 26.7 µm), both with their fingers where the rows draw them,
-before layout and after it (both pass LVS). It found the offset from the regeneration's start, which
-resolves nanovolts: three cycles at input differences of -1, 0 and 1 mV,
-the outputs' difference in each at the time when the 1 mV cycle's
-reaches a twentieth of the supply, and where a line through them crosses
-zero. The quad can't be drawn on gf180mcuD, where the pair's six fingers
-a side can't be split between four places. Along x, schematic /
-extracted; along y, every figure is under 0.002 µm and 0.01 µV per %/mm.
+each polarity's own, worst over the direction, at tt, 27 °C, the nominal
+supply and a common mode of half of it, each finger shifted by its place
+in the cell (see "Gradients across the die" in
+[writing_a_block.md](../../ledare/docs/writing_a_block.md#gradients-across-the-die)).
+Monte Carlo mismatch doesn't depend on where a finger is, and the step
+search of the offset test is good to 2 mV, where a gradient moves the
+offset by microvolts. So the bench finds the offset from where the
+regeneration starts (`regeneration_offset`): three cycles, after one
+that starts from the initial operating point; the outputs' difference
+in each at the time when the first of them to do so reaches a twentieth
+of the supply; and where a line through them crosses zero. The cycles
+are first 10 mV apart about zero, which finds an offset within 10 mV of
+it, past the 5 mV that the offset test allows the mean offset and the
+3 mV that a gradient at the limit adds; then a millivolt apart about
+what they found, and again until the offset is within 50 µV of their
+middle, so that the cycles either side of it are read alike. Further
+than 10 mV from zero, the gradient test is an error rather than a
+figure. Under ±10 mV/mm of threshold gradient and ±1 %/mm of current
+factor, each polarity's along x, it moves as the input at which the
+decisions change does, which a scratch probe found by bisection to
+0.03 µV: the threshold's NMOS figure within 0.07 % on gf180mcuD and
+0.17 % on sky130A, the PMOS's within 0.002 µm, and the current factor's
+within 0.05 µV per %/mm; with a source of ±5 mV at an input's gate, it
+is that source's within 0.08 µV. The cycles 10 mV apart alone were
+0.05 µm and 0.46 µV per %/mm off on gf180mcuD. `strongarm_bench_test`
+checks on the schematic that without mismatch it is within 0.1 µV of
+zero; that with that source it is the source's within 0.2 µV; and
+that under those gradients, and with that source, the decisions change
+within a microvolt of it, in one transient more a condition, which
+bounds a threshold figure's error by 0.1 µm and a current factor's by
+1 µV per %/mm, so that the bisection's agreement, not the test, resolves
+the current factor's figures on sky130A, of 0.2 to 2.1 µV per %/mm; and
+that the NMOS's threshold gradient moves it by 20 µV or more either
+way, so that the test can't pass with nothing shifted. It is no Monte
+Carlo sample's offset: the latch's own mismatch acts later than it
+reads, and the decisions of four samples changed 6 to 108 µV from it.
+Reading later, at a fifth of the supply, the figures were 1.1 and 3.5 %
+short of the decisions', as the latch saturates.
 
-| Picture | PDK | Threshold: NMOS | PMOS | Worst (µm, µV per mV/mm) | Current factor: NMOS | PMOS | Worst (µV per %/mm) |
+Of the plain pair drawn and of the quad that the parameters offer
+(sky130A: on gf180mcuD the pair's six multipliers can't be split between
+four places), each polarity's part along x, before / after layout; along
+y every part is under 0.003 µm and 0.008 µV per %/mm:
+
+| Input pair | PDK | Threshold: NMOS | PMOS | Worst (µm) | Current factor: NMOS | PMOS | Worst (µV per %/mm) |
 |---|---|---|---|---|---|---|---|
-| Drawn | gf180mcuD | -6.34 / -6.30 | +0.05 / +0.04 | 6.38 / 6.34 | -6.87 / -7.60 | +2.89 / +2.41 | 9.76 / 10.01 |
-| Drawn | sky130A | -4.71 / -4.69 | +0.01 / +0.01 | 4.72 / 4.70 | -1.42 / -1.88 | +0.32 / +0.22 | 1.74 / 2.10 |
-| Quad | sky130A | -0.077 / -0.096 | +0.010 / +0.009 | 0.087 / 0.105 | -0.008 / -0.052 | +0.32 / +0.21 | 0.32 / 0.26 |
+| Plain (drawn) | gf180mcuD | -6.34 / -6.30 | +0.05 / +0.04 | 6.38 / 6.34 | -6.87 / -7.60 | +2.89 / +2.40 | 9.76 / 10.00 |
+| Plain (drawn) | sky130A | -4.72 / -4.70 | +0.01 / +0.01 | 4.73 / 4.71 | -1.42 / -1.88 | +0.32 / +0.22 | 1.74 / 2.10 |
+| Quad, crossing below it | sky130A | -0.077 / -0.083 | +0.010 / +0.006 | 0.087 / 0.088 | -0.008 / -0.033 | +0.32 / +0.21 | 0.32 / 0.24 |
+| Quad, crossing between its rows | sky130A | -0.077 / -0.083 | +0.010 / +0.006 | 0.087 / 0.089 | -0.008 / -0.034 | +0.32 / +0.21 | 0.32 / 0.24 |
+| Quad, crossing above the rows | sky130A | -0.077 / -0.095 | +0.010 / +0.008 | 0.087 / 0.104 | -0.008 / -0.051 | +0.32 / +0.21 | 0.32 / 0.26 |
 
-* The drawn pair's NMOS part is its centroids' distance, 6.12 µm
+* The plain pair's NMOS part is its centroids' distance, 6.12 µm
   (gf180mcuD) and 4.64 µm (sky130A), and a little more from the NMOS
   latch, whose single fingers, M3 and M4, are each on its own side of the
   axis. The quad cancels the pair's part; what is left is the latch's,
   0.08 to 0.1 µm, and the PMOS's, which stay each on its own side.
-* At 10 mV/mm, the threshold gradient that the low-offset OTA's spec
-  assumes, ten times what the double tail's README calls large, the
-  drawn pair's offset is at most 64 µV on gf180mcuD and 47 µV on
+  Before layout the three crossings give the same figures, as the
+  fingers are where they are; after it, the crossing above the rows adds
+  a sixth to the threshold's, from its columns' wiring.
+* Against the limits, 300 µm and 3 mV per %/mm, the plain pair takes
+  2.1 % (gf180mcuD) and 1.6 % (sky130A) of the threshold's and 0.33 % and
+  0.07 % of the current factor's; the quad 0.03 % and 0.008 %. At
+  10 mV/mm the plain pair's offset is 63 µV on gf180mcuD and 47 µV on
   sky130A, against 3-sigma random offsets after layout of 16.3 and
-  8.2 mV, and a limit of 30 mV: under 0.6 % of the random offset. The
-  quad would take it to 1 µV, and with every pin over the cell's height
-  it decided in 880 ps on sky130A against the drawn picture's 398 ps, too
-  slow at 5 of the 20 conditions (see Layout); with the parameter files'
-  pins and its inputs crossing next to it, 405 ps against the plain
-  pair's 386 ps, in twice the area (see "The quad, crossing next to
-  it"). The plain pair is the better trade-off for this spec at any
-  gradient a die is likely to have: for the drawn pair's offset to take a
-  tenth of the
-  offset budget, a spec would have to assume 470 mV/mm (gf180mcuD) or
-  640 mV/mm (sky130A).
-* Before and after layout, the drawn picture's threshold figures agree
+  8.2 mV; the quad's, 1 µV.
+* Before and after layout, the plain pair's threshold figures agree
   within 1 %; the current factor's NMOS part grows by 11 % (gf180mcuD)
-  and 32 % (sky130A) with the wiring, and the quad's figures, a fiftieth
-  of the drawn pair's for the threshold, move by a fifth.
+  and 32 % (sky130A) with the wiring.
+* The test takes thirty-two transients of four cycles, two a
+  condition: 1 to 4 s on gf180mcuD, and 84 to 92 s on sky130A before
+  and after layout with three at once, 107 to 180 s with two.
+
+### Plain pair or quad
+
+The parameter files state the plain pair (`input_pair: PLAIN`), by a
+sweep of the input pair's pictures through layout and the spec after it,
+the gradient test included (worst over each test's conditions, after
+layout). The kickback, which the spec doesn't measure, is a scratch
+probe's: the inputs on the DAC's top plates, 640 fF on sky130A and
+1.74 pF on gf180mcuD, as the double tail's bench drives them, and how
+far the inputs' difference moves from the clock's edge until the outputs
+differ by a tenth of the supply, with the double tail's sequence of
+inputs, over the decision test's 20 conditions. On sky130A:
+
+| Input pair | Cell | Area | Decision | Kickback | Energy | Offset per threshold gradient | Per current-factor gradient | 3-sigma offset |
+|---|---|---|---|---|---|---|---|---|
+| Plain (drawn) | 9.9 × 15.7 µm | 155 µm² | 386 ps | 643 µV | 0.403 pJ | 4.71 µm | 2.10 µV per %/mm | 8.25 mV |
+| Quad, crossing below it | 12.0 × 26.7 µm | 321 µm², over the limit | 405 ps | 459 µV | 0.434 pJ | 0.088 µm | 0.24 µV per %/mm | 10.5 mV |
+| Quad, crossing between its rows | 12.0 × 26.7 µm | 321 µm², over the limit | 405 ps | 463 µV | 0.433 pJ | 0.089 µm | 0.24 µV per %/mm | 10.1 mV |
+| Quad, crossing above the rows | 13.3 × 26.7 µm | 354 µm², over the limit | 588 ps, over the limit at 1 of the 20 conditions | 520 µV | 0.444 pJ | 0.104 µm | 0.26 µV per %/mm | 7.5 mV |
+| Limit | 37.575 µm wide | 194 µm² | 500 ps | - | 0.504 pJ | 300 µm | 3 mV per %/mm | 30 mV |
+
+On gf180mcuD, the pair's six multipliers can't be split between the
+quad's four places, so the sweep drew the quad at eight, beside the
+plain pair at eight:
+
+| Input pair | Cell | Area | Decision | Kickback | Energy | Offset per threshold gradient | Per current-factor gradient | 3-sigma offset |
+|---|---|---|---|---|---|---|---|---|
+| Plain, six multipliers (drawn) | 13.5 × 19.1 µm | 257 µm² | 695 ps | 160 µV | 1.51 pJ | 6.34 µm | 10.0 µV per %/mm | 16.3 mV |
+| Plain, eight | 17.5 × 19.1 µm | 335 µm², over the limit | 697 ps | 162 µV | 1.72 pJ | 8.29 µm | 8.72 µV per %/mm | 12.0 mV |
+| Quad, eight, crossing below it | 11.2 × 32.4 µm | 363 µm², over the limit | 717 ps | 153 µV | 1.81 pJ | 0.246 µm | 2.81 µV per %/mm | 14.0 mV |
+| Quad, eight, crossing between its rows | 11.2 × 32.4 µm | 363 µm², over the limit | 722 ps | 157 µV | 1.81 pJ | 0.249 µm | 2.86 µV per %/mm | 10.8 mV |
+| Quad, eight, crossing above the rows | 14.6 × 33.0 µm | 481 µm², over the limit | 760 ps | 271 µV | 1.84 pJ | 0.287 µm | 3.14 µV per %/mm | 16.3 mV |
+| Limit | 57.58 µm wide | 321 µm² | 1.5 ns | - | 1.89 pJ | 300 µm | 3 mV per %/mm | 30 mV |
+
+* On sky130A, next to the quad, its crossings decide within the limit,
+  19 ps (4.9 %) later than the plain pair, and take 7.5 % more energy a
+  decision. They kick back less, 459 to 463 rather than 643 µV: each
+  input's wiring couples to the other side's internal node too (0.6 to
+  0.7 fF, against 1.3 to 1.4 fF to its own side's; see "The quad,
+  crossing next to it"), and what the internal nodes' difference moves
+  the inputs apart by is an input's coupling to its own side's node less
+  that to the other's, which the cross coupling makes smaller, as a
+  neutralising capacitor does. But the quad's cell is 2.1 times the
+  plain pair's, 321 against 155 µm², over the area limit, a quarter more
+  than the plain pair's cell when it was set. Its random offsets after
+  layout differ from the plain pair's by what 30 samples can't tell
+  apart.
+* On gf180mcuD the quad needs a pair that four places split. At eight
+  multipliers, next to it, its cell is narrower than the plain pair's at
+  eight and taller, 363 µm², 41 % more than the plain pair drawn at six,
+  over the area limit; it decides 22 to 27 ps (3.2 to 3.9 %) later than
+  the plain pair drawn, takes 20 % more energy, and kicks back about as
+  much (153 to 157 against 160 µV, on the larger DAC). Its current
+  factor's figure, 2.8 µV per %/mm, is the latches' and the switches',
+  which stay each on its own side. The plain pair at eight is no faster
+  than at six and over the area limit too, so the block keeps six.
+* What the quad buys is microvolts: at the gradients that the specs
+  assume, the plain pair's offset is 1.6 % of its limit on sky130A and
+  2.1 % on gf180mcuD. The choice would turn only if a spec assumed about
+  640 mV/mm (sky130A) or 470 mV/mm (gf180mcuD) of threshold gradient or
+  more, or about 1400 and 300 %/mm of current factor, where the plain pair
+  fails the limit and the quad passes it; and then only with 1.4 to
+  2.1 times the area allowed, and on gf180mcuD with a pair that four
+  places can split.
 
 ## Layout findings
 

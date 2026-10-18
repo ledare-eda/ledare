@@ -36,6 +36,25 @@ _BENCH = """
 
 _EDGE_FRACTION = 0.02
 
+# The offset from the regeneration's start (`regeneration_offset`). It is
+# found first from cycles at input differences _SPAN apart, which find an
+# offset within _SPAN of zero: the 5 mV that the spec allows the mean
+# offset over Monte Carlo samples, about the offset without mismatch, and
+# the 3 mV that a gradient at the spec's limit adds. Then from cycles
+# _STEP apart about that, again about what they find until it is within
+# _CENTRED of their middle, _CENTRINGS times at most. The outputs'
+# difference, as a fraction of the supply, at which the first cycle's to
+# reach it sets the time when all are read. Read later, at a fifth of the
+# supply, the NMOS figures under a gradient fell 1.1 % (gf180mcuD) and
+# 3.5 % (sky130A) short of the decisions', found by bisection to 0.12 uV
+# (a scratch probe), as the latch saturates; with steps of 0.3 mV, they
+# were the same within 0.05 %.
+_SPAN = 10e-3
+_STEP = 1e-3
+_CENTRED = 50e-6
+_CENTRINGS = 3
+_REGENERATION_FRACTION = 0.05
+
 
 @dataclass(frozen=True)
 class Cycle:
@@ -179,4 +198,50 @@ class StrongArmBench:
                 return (differences[last_negative] + differences[k]) / 2
         raise ValueError(
             f"the decisions never change from -1 to +1 within +-{span} V: {decisions}"
+        )
+
+    def regeneration_offset(self, common_mode: float) -> float:
+        """The input-referred offset from where the latch's regeneration
+        starts, for what a small change, such as a gradient across the die,
+        does to the offset without mismatch, which `offset` resolves only
+        to its step. Three cycles at input differences of -10, 0 and
+        10 mV find it within 10 mV of zero; then three cycles a millivolt
+        apart about it, and again about what they find until it is within
+        50 uV of their middle (see `_regeneration`). Under the threshold
+        and current-factor gradients of `per_gradient` along x, and with a
+        source of 5 mV at an input's gate, the decisions change within a
+        microvolt of it (strongarm_bench_test.py); bisection over them put
+        its figures within 0.2 % and 0.05 uV per %/mm of theirs. It is no
+        Monte Carlo sample's offset: the latch's own mismatch acts later
+        than it reads, and the decisions of four samples tried, two on each
+        PDK, changed 6 to 108 uV from it. Raises ValueError if the offset
+        is more than 10 mV from zero."""
+        found = self._regeneration(common_mode, 0.0, _SPAN)
+        for _ in range(_CENTRINGS):
+            middle = found
+            found = self._regeneration(common_mode, middle, _STEP)
+            if abs(found - middle) <= _CENTRED:
+                break
+        return found
+
+    def _regeneration(self, common_mode: float, middle: float, step: float) -> float:
+        """The offset from the regeneration's start, from three cycles at
+        input differences of `middle` less `step`, `middle` and `middle`
+        plus `step`, after one at the last's, which starts from the initial
+        operating point rather than from a cycle's reset: the outputs'
+        difference in each at one time after the clock's rising edge, when
+        the first one's to do so has reached a twentieth of the supply,
+        through which a line crosses zero at the offset (see
+        `analysis.regeneration_offset`). Raises ValueError if the offset is
+        further than `step` from `middle`."""
+        differences = [middle + step, middle - step, middle, middle + step]
+        result, rising = self._simulate(differences, common_mode)
+        outputs = np.real(result.v("outp")) - np.real(result.v("outn"))
+        return analysis.regeneration_offset(
+            result.x,
+            outputs,
+            rising[1:],
+            differences[1:],
+            _REGENERATION_FRACTION * self.condition.vdd,
+            self.period / 2,
         )

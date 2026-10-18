@@ -28,7 +28,8 @@ DAC, which the spec doesn't measure (see below).
   gain, bandwidth, the outputs' common mode, the supply current, the offset
   without mismatch, and how the outputs recover from a large input; the
   3-sigma offset from mismatch over 50 Monte Carlo samples at each corner
-  and temperature; and the cell's width and area.
+  and temperature; the offset per unit of a gradient across the die; and
+  the cell's width and area.
 
 The block has parameters for gf180mcuD only: on sky130A, its loads can't
 meet the spec (see below). The parameter file says why the sizes are what
@@ -82,6 +83,16 @@ the area's:
   together are at most 18.9 mV. With the gain and the preamplifier's
   offset at their worst corners (10.6 dB and 11.7 mV), they are 15.9 mV,
   against 36.3 mV for the StrongARM alone.
+* The offset per unit of a linear gradient across the die, of threshold
+  and of current factor, worst over its direction, each polarity's own
+  (`per_gradient`), at tt, 27 °C and the nominal supply, which the quad
+  is drawn to cancel and Monte Carlo mismatch doesn't model: at the
+  gradients that every spec assumes ([process.py](../process.py),
+  10 mV/mm and 1 %/mm), the offset from each may be a tenth of the
+  15 mV budget for the offset from mismatch, on top of the random
+  offset, so both together add at most a fifth to it, as in every spec.
+  The limits are 150 µm (µV of offset per mV/mm) and 1.5 mV per %/mm
+  (see [Gradients](#gradients)).
 * The supply current is the bias current times 1 + `tail_ratio`, within
   10 %: the tail is a current source only while it has enough voltage
   across it, which the inputs' common mode sets. That says that the bias
@@ -232,8 +243,10 @@ from their mirror images', resistances by up to 22 % (53 against 43 ohms
 between the drains and the loads' gates) and capacitances by up to a
 factor of 2.9, and the offset without mismatch is 31 µV after layout. The
 crossings cost 2.2 % of the plain pair's bandwidth (3.6 % while each net
-that crosses had a pin on each side, at 398 MHz). The spec doesn't
-simulate gradients across the die, so it can't show what the quad gains.
+that crosses had a pin on each side, at 398 MHz). What the quad gains,
+the spec's gradient test measures (see [Gradients](#gradients)): at the
+gradients that the specs assume, the plain pair's offset from them is
+2.7 % of its limit, and the quad's 0.27 %.
 
 Before and after layout, the worst case over each test's conditions:
 
@@ -250,6 +263,8 @@ Before and after layout, the worst case over each test's conditions:
 | Offset without mismatch | 0 | 0.18 µV | ±1 mV |
 | 3-sigma offset (50 samples) | 11.7 mV | 11.3 mV | 15 mV |
 | Mean offset | 0.35 mV | 0.63 mV | 3 mV |
+| Offset per threshold gradient | 0.396 µm | 0.398 µm | 150 µm |
+| Offset per current-factor gradient | 1.18 µV per %/mm | 1.18 µV per %/mm | 1.5 mV per %/mm |
 
 At tt, 27 °C and the nominal supply, the gain is 11.46 dB, the bandwidth
 600 MHz (522 MHz after layout) and the outputs' common mode 2.08 V (0.63
@@ -313,3 +328,39 @@ alike to well within a microvolt, the pair's sources on the tail (limit
 239 µV) and the loads' on `vdd` (938 µV). The pair's members are each
 other's mirror images, as are their drains' nets, so the same coupling
 is left to the symmetry test's pairs, which find every parasitic alike.
+
+### Gradients
+
+The spec's gradient test measures the offset, from the bench's sweep, at
+tt, 27 °C and the nominal supply, with the inputs at half of it, under
+linear gradients across the die, each finger shifted by its place in the
+cell (see "Gradients across the die" in
+[writing_a_block.md](../../ledare/docs/writing_a_block.md#gradients-across-the-die)).
+Of the quad drawn, and of a plain mirrored pair, `M1 | M2` in the quad's
+two rows (scratch code; 22.50 × 22.42 µm rather than 22.50 × 28.37 µm),
+each polarity's part along x, before / after layout; along y every part
+is under 0.0001 µm and µV per %/mm:
+
+| Pair | Threshold: NMOS | PMOS | Worst (µm) | Current factor: NMOS | PMOS | Worst (µV per %/mm) |
+|---|---|---|---|---|---|---|
+| The quad (drawn) | 0.000 / +0.002 | +0.396 / +0.396 | 0.396 / 0.398 | 0.000 / +0.002 | +1.178 / +1.178 | 1.178 / 1.180 |
+| Plain | -3.680 / -3.682 | +0.396 / +0.396 | 4.08 / 4.08 | -2.709 / -2.713 | +1.178 / +1.180 | 3.89 / 3.89 |
+
+* The plain pair's NMOS part is its centroids' distance, 3.7 µm, as a
+  shift of either half's threshold is an offset at the input. The quad
+  cancels it; what both leave is the loads', a plain mirrored pair
+  (`M3 | M4`, centroids 1.6 µm apart), a quarter of their distance for
+  the threshold, their transconductance over the pair's, and for the
+  current factor their distance times the pair's I_D/g_m.
+* Against the limits, 150 µm and 1.5 mV per %/mm, the quad takes 0.27 %
+  and 0.08 %, the plain pair 2.7 % and 0.26 %. At 10 mV/mm the plain
+  pair's offset is 41 µV and the quad's 4 µV, against 11.3 mV of random
+  offset at 3 sigma after layout. For the plain pair to fail, a spec
+  would have to assume 370 mV/mm.
+* So the spec doesn't need the quad at the gradients that it assumes, and
+  the plain pair would cost it nothing that it measures (2.2 % of the
+  bandwidth the other way, see Layout). The quad stays: the input pair is
+  precise (see Matching), which asks for a common centroid, and the
+  matching test checks it; the plain pair would fall short of it.
+* The test takes about a second before layout, sixteen DC sweeps, and
+  7 s on the extracted netlist.

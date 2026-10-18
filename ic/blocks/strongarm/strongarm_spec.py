@@ -4,11 +4,19 @@ from __future__ import annotations
 
 import numpy as np
 
+from ic.blocks import process
 from ic.blocks.cdac.sar_adc import COLUMN_WIDTH_M
 from ic.blocks.strongarm.strongarm_bench import StrongArmBench
 from ic.blocks.strongarm.strongarm_pb2 import StrongArmParams
 from ic.ledare.spec.conditions import Condition, corners, sweep, temperatures
-from ic.ledare.spec.spec import Spec, evaluate, expect, expect_true, spec
+from ic.ledare.spec.spec import (
+    Spec,
+    evaluate,
+    expect,
+    expect_true,
+    per_gradient,
+    spec,
+)
 
 # Clock period, and the longest allowed decision time for a 5 mV input, per
 # PDK.
@@ -39,6 +47,27 @@ _MAX_ENERGY_J = {"sky130A": 1.25 * 0.403e-12, "gf180mcuD": 1.25 * 1.51e-12}
 # that it adds, and a change of the rows engine that makes cells a little
 # larger passes.
 _MAX_AREA_M2 = {"sky130A": 1.25 * 155e-12, "gf180mcuD": 1.25 * 257e-12}
+
+# The offset from mismatch, at 3 sigma, and the mean over the samples: an
+# offset shifts every code of the ADC alike, and 30 mV is about half an LSB
+# on sky130A (see README.md, "Spec").
+_MAX_OFFSET_3SIGMA = 30e-3
+_MAX_MEAN_OFFSET = 5e-3
+
+# The common mode at which test_offset and test_gradient measure the
+# offset, as a fraction of the supply: where a capacitor DAC's top plates
+# hold the inputs.
+_OFFSET_COMMON_MODE = 0.5
+
+# The offset that each of the gradients across the die that the specs
+# assume (ic/blocks/process.py) may cause: a tenth of the budget for the
+# offset from mismatch, as the low-offset OTA's spec gives it. A gradient's
+# offset adds to the random offset at each place on the die, which
+# test_offset still bounds by the whole budget, so that at worst, both
+# gradients in their worst directions add a fifth to it. At 10 mV/mm and
+# 1 %/mm, the limits are 300 um (a uV of offset per mV/mm) and 3 mV per
+# %/mm, on both PDKs.
+_GRADIENT_SHARE = 0.1
 
 
 class StrongArmSpec(Spec[StrongArmParams]):
@@ -97,11 +126,48 @@ class StrongArmSpec(Spec[StrongArmParams]):
         The offset grows with the common mode, beyond the limit at 0.8 of
         the supply; a preamplifier, which alone drives the inputs that high,
         divides it by its gain (see README.md)."""
-        common_mode = 0.5 * condition.vdd
+        common_mode = _OFFSET_COMMON_MODE * condition.vdd
 
         def offset(sample: Condition) -> float:
             return self._bench(sample).offset(common_mode, span=60e-3, steps=60)
 
         offsets = np.array(evaluate(offset, condition.monte_carlo(30)))
-        expect(3 * float(np.std(offsets, ddof=1)), "offset_3sigma", "V").at_most(30e-3)
-        expect(abs(float(np.mean(offsets))), "offset_mean", "V").at_most(5e-3)
+        expect(3 * float(np.std(offsets, ddof=1)), "offset_3sigma", "V").at_most(
+            _MAX_OFFSET_3SIGMA
+        )
+        expect(abs(float(np.mean(offsets))), "offset_mean", "V").at_most(
+            _MAX_MEAN_OFFSET
+        )
+
+    @spec()
+    def test_gradient(self, condition: Condition) -> None:
+        """Offset per unit of a linear gradient across the die, of threshold
+        and of current factor, worst over its direction, NMOS and PMOS each
+        with its own (see `per_gradient`), at a common mode of half the
+        supply, as test_offset: what a cross-coupled quad of the input pair
+        cancels, which Monte Carlo mismatch doesn't model. The offset is
+        found from the regeneration's start, which resolves what a step
+        search over decisions can't, within 10 mV of zero, past the 5 mV
+        that test_offset allows the mean offset and the 3 mV that a
+        gradient at the limit adds; further, it is an error rather than a
+        figure (`regeneration_offset`). After layout, the plain pair of the
+        parameter files gives 6.3 um and 10 uV per %/mm on gf180mcuD,
+        4.7 um and 2.1 uV per %/mm on sky130A, a fortieth of the limits or
+        less; the quad that the parameters offer, on sky130A only, 0.09 to
+        0.10 um and 0.24 to 0.26 uV per %/mm, in twice the area (see
+        README.md, "Gradients" and "Plain pair or quad")."""
+        gradient = per_gradient(
+            lambda c: self._bench(c).regeneration_offset(_OFFSET_COMMON_MODE * c.vdd),
+            condition,
+        )
+        budget = _GRADIENT_SHARE * _MAX_OFFSET_3SIGMA
+        expect(gradient.threshold.worst, "offset_per_threshold_gradient", "m").at_most(
+            budget / process.THRESHOLD_GRADIENT_V_PER_M[self.pdk.name]
+        )
+        expect(
+            gradient.current_factor.worst,
+            "offset_per_current_factor_gradient",
+            "V/(%/mm)",
+        ).at_most(
+            budget / process.CURRENT_FACTOR_GRADIENT_PERCENT_PER_MM[self.pdk.name]
+        )

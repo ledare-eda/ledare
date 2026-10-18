@@ -38,7 +38,8 @@ drains (or the mirror's) sit from their supply (`nb`, `pb`). The ports are
 * `folded_cascode_spec.py`: the requirements below, over corners,
   temperatures (-40, 27 and 125 °C) and supplies (0.9, 1 and 1.1 of the
   nominal one), the 3-sigma offset from mismatch over 50 Monte Carlo
-  samples at the nominal condition, and the cell's area.
+  samples at the nominal condition, the offset per unit of a gradient
+  across the die, and the cell's area.
 
 The block has parameters for gf180mcuD only: on sky130A, no sizes that
 were tried pass both the offset limit, over the spec's 50 samples, and
@@ -112,6 +113,18 @@ without a smaller array (a split one, say) or more current.
   mismatch, known to their spread over √50, so it is at most the limit
   without mismatch plus three times the most spread that the 3-sigma
   limit allows, over √50: 4.0 mV on gf180mcuD.
+* **Offset per unit of a gradient across the die: at most 165 µm and
+  1.65 mV per %/mm.** The offset per unit of a linear gradient, of
+  threshold and of current factor, worst over its direction, each
+  polarity's own (`per_gradient`), with the output where it idles, at the
+  nominal condition: what the input pair's, the sinks' and the mirror's
+  common centroids cancel, which Monte Carlo mismatch doesn't model. At
+  the gradients that every spec assumes ([process.py](../process.py),
+  10 mV/mm and 1 %/mm), the offset from each may be a tenth of the
+  budget for the offset from mismatch, 16.5 mV on gf180mcuD, on top of
+  the random offset, so both together add at most a fifth to it, as in
+  every spec: 165 µm (µV of offset per mV/mm) and 1.65 mV per %/mm (see
+  [Gradients](#gradients)).
 * **Supply current: the bias current times 2 × `sink_ratio` + 4, within
   20 %**, which checks that the copies of the bias diode are current
   sources: the sinks carry all the current, the tail's included, the
@@ -522,8 +535,9 @@ doesn't compare `x` with `out`, which have no mirror images (the
 mirror's gates are `x` on both sides), nor what they couple to: as
 twins, their columns are mirror images, and `x` couples 3.05 fF to `inn`
 where `out` couples 2.98 fF to `inp` on gf180mcuD (1.06 and 0.86 fF on
-sky130A). It sees no gradient, which the common centroids are for, and
-no edges, which dummies would be for (finding 8). Without mismatch, the
+sky130A). It sees no gradient, which the common centroids are for (the
+spec's gradient test does: see [Gradients](#gradients)), and no edges,
+which dummies would be for (finding 8). Without mismatch, the
 offset after layout is within 2 µV of the schematic's at tt and 27 °C.
 
 **Matching.** The input pair, the sinks and the mirror each have each
@@ -544,7 +558,8 @@ extraction gives every finger a device of its own, which draws other
 random values than the schematic's devices. Each estimate has a standard
 error of 10 %, so the two are 1.9 combined standard errors apart; over
 800 samples they are 6.50 and 6.39 mV (±2.5 %), so layout doesn't change
-the spread that the simulations can see (they see no gradients).
+the spread that the simulations can see (Monte Carlo sees no gradients;
+the spec's gradient test does).
 
 **Critical nets.** The folding nodes set the second pole, `x` and `p1`
 the mirror's, the inputs the stage's feedback factor, and `out` carries
@@ -700,6 +715,45 @@ track runs beside `p1`'s, M9's drain, and `out`'s beside `p2`'s: M9's
 drain couples 0.520 fF per finger to `x`, M10's 0.252 fF (limit
 0.015 fF). The input pair's and the sinks' coupling is left to the
 symmetry test's pairs, which find them alike.
+
+### Gradients
+
+The spec's gradient test measures the offset, from the follower's
+operating point with the output where it idles, at tt, 27 °C and the
+nominal supply, under linear gradients across the die, each finger
+shifted by its place in the cell (see "Gradients across the die" in
+[writing_a_block.md](../../ledare/docs/writing_a_block.md#gradients-across-the-die)).
+Of the picture drawn, and of one with the mirror, the sinks and the
+input pair plain mirrored pairs in the rows that their common centroids
+take (`M9 M9 | M10 M10`; `M3 | M4` over `MB1 M3 | M4 MB1`; `M1 | M2`
+twice; scratch code, 40.74 × 74.33 µm rather than 40.74 × 85.16 µm),
+each polarity's part along x and along y, before / after layout:
+
+| Picture | Threshold: NMOS x, y | PMOS x, y | Worst (µm) | Current factor: NMOS x, y | PMOS x, y | Worst (µV per %/mm) |
+|---|---|---|---|---|---|---|
+| Drawn | -0.095, -0.041 / -0.114, -0.042 | +0.085, +0.008 / +0.089, +0.008 | 0.188 / 0.211 | -0.096, -0.039 / -0.097, -0.040 | +0.097, +0.018 / +0.099, +0.018 | 0.202 / 0.206 |
+| Plain | -32.51, -0.04 / -32.40, -0.04 | +18.36, +0.01 / +18.35, +0.01 | 50.9 / 50.7 | -34.48, -0.04 / -34.35, -0.04 | +19.75, +0.02 / +19.73, +0.02 | 54.2 / 54.1 |
+
+* In the plain picture, the NMOS part is mostly the sinks': for the
+  threshold, their centroids' distance times their transconductance over
+  the pair's, and for the current factor, their distance times their
+  current over the pair's transconductance, as for the low-offset OTA's
+  load. The PMOS part is the pair's, its centroids' distance, and the
+  mirror's, of the other sign. The common centroids cancel them to what
+  the cascodes and the bias devices, each on its own side of the axis or
+  on it, and the wiring leave: 0.2 µm, a 240th of the plain picture's.
+* Against the limits, 165 µm and 1.65 mV per %/mm, the picture drawn
+  takes 0.13 % and 0.012 %, the plain one 31 % and 3.3 %. At 10 mV/mm
+  the plain picture's offset is 0.51 mV, 9 % of the 5.54 mV of random
+  offset at 3 sigma after layout; the drawn picture's 2 µV. For the plain
+  picture to fail, a spec would have to assume more than 32 mV/mm.
+* So the spec doesn't need the common centroids at the gradients that it
+  assumes, though the plain picture comes nearest its limit of all the
+  blocks' plain pictures but the low-offset OTA's. They stay: the input
+  pair, the sinks and the mirror are precise (see Matching), which asks
+  for common centroids, and they cost 11 µm of the cell's height.
+* The test takes 1 s before layout, sixteen operating points, and 2 s on
+  the extracted netlist.
 
 ## Layout findings
 
@@ -1060,6 +1114,8 @@ conditions:
 | Offset without mismatch | -0.27 to -0.06 mV | -0.27 to -0.07 mV | ±1.65 mV |
 | 3-sigma offset (50 samples) | 7.31 mV | 5.54 mV | 16.5 mV |
 | Mean offset | 0.25 mV | 0.00 mV | 4.0 mV |
+| Offset per threshold gradient | 0.188 µm | 0.211 µm | 165 µm |
+| Offset per current-factor gradient | 0.202 µV per %/mm | 0.206 µV per %/mm | 1.65 mV per %/mm |
 
 At tt, 27 °C and the nominal supply, the gain is 75.3 dB, the unity-gain
 frequency 93.4 MHz (92.6 MHz after layout), the phase margin 76.1°

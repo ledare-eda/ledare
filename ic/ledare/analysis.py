@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+from collections.abc import Sequence
 from typing import Literal
 
 import numpy as np
@@ -66,6 +67,64 @@ def crossing(
     if not found:
         raise ValueError(f"the signal never crosses {level:g} ({direction})")
     return found[0]
+
+
+def regeneration_offset(
+    t: ArrayLike,
+    outputs: ArrayLike,
+    starts: Sequence[float],
+    inputs: Sequence[float],
+    level: float,
+    window: float,
+) -> float:
+    """A latch's input-referred offset from where its regeneration starts,
+    which resolves far smaller changes than a search over its decisions
+    can.
+
+    `outputs` is the difference between the latch's outputs over cycles
+    that start at `starts` (each at the clock's edge that starts the
+    latch), whose input differences are `inputs`. While the outputs'
+    difference is small, the latch grows it in proportion to where it
+    started, which is the input difference less the offset; so at one time
+    after each start, the differences are in proportion to the inputs less
+    the offset, and a line through them (a least-squares fit) crosses zero
+    at the offset. The time is the earliest at which a cycle's difference
+    reaches `level` in magnitude, within `window` after its start, so that
+    none is read beyond it: early in the regeneration, but well above what
+    the simulator's tolerances leave. Raises ValueError if no cycle's
+    difference reaches `level`, or if the zero isn't between the smallest
+    and the largest input, where the line would be extrapolated from a
+    latch that may already be beyond its linear start.
+    """
+    ts = np.asarray(t, dtype=float)
+    ys = np.real(np.asarray(outputs)).astype(float)
+    if len(starts) != len(inputs) or len(inputs) < 2:
+        raise ValueError(
+            f"{len(starts)} starts and {len(inputs)} inputs: a line needs two "
+            "cycles or more, each with its input"
+        )
+    delays = []
+    for start in starts:
+        inside = (ts >= start) & (ts <= start + window)
+        found = crossings(ts[inside], np.abs(ys[inside]), level, "rising")
+        if found:
+            delays.append(found[0] - start)
+    if not delays:
+        raise ValueError(
+            f"no cycle's outputs differ by {level:g} within {window:g} of its start"
+        )
+    delay = min(delays)
+    values = [value_at(ts, ys, start + delay) for start in starts]
+    slope, intercept = np.polyfit(np.asarray(inputs, dtype=float), values, 1)
+    if slope == 0:
+        raise ValueError("the outputs' difference doesn't change with the input")
+    offset = float(-intercept / slope)
+    if not min(inputs) <= offset <= max(inputs):
+        raise ValueError(
+            f"the offset, {offset:.4g} V, is outside the inputs "
+            f"[{min(inputs):.4g}, {max(inputs):.4g}] V that it is found from"
+        )
+    return offset
 
 
 def cutoff_frequency(
