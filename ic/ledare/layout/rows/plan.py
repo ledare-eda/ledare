@@ -66,8 +66,11 @@ constructors nothing at all: a plan made directly, even with
 is.
 
 `describe` lists a plan as code, a statement per line, each as its
-`__repr__` prints it: evaluated with this module's names in scope, the
-listing gives the plan back.
+`__repr__` prints it: rows as the items that make them (`tap("vdd")`,
+`row("M3 | M4", sd="up")`, an open turning as `row("M3 | M4")`), or as
+their constructors where an item can't make them. Evaluated with this
+module's names in scope, the listing gives the plan back, partial and
+invalid plans included.
 
 A block writes its rows as items (`Item`), from the top down, which
 `rows_of` reads into a partial plan's rows: a row string, "M5 M6 | M6 M5",
@@ -265,7 +268,7 @@ class Taps(_Statement):
     net: str
 
     def __repr__(self) -> str:
-        return f"Taps({_quote(self.net)})"
+        return tap_item(self.net)
 
 
 @dataclass(frozen=True, repr=False)
@@ -292,6 +295,16 @@ class Transistors(_Statement):
     dummies: int = field(default=0, kw_only=True)
 
     def __repr__(self) -> str:
+        try:
+            text = _row_text(self)
+            sides = _row(text)
+        except (_Wrong, TypeError):
+            pass
+        else:
+            if sides == (self.left, self.right) and (
+                self.sd is None or self.sd in get_args(Sd)
+            ):
+                return _call("row", text, sd=self.sd)
         right = "" if self.right is None else f", {_code(self.right)}"
         sd = "None" if self.sd is None else _quote(self.sd)
         dummies = f", dummies={self.dummies!r}" if self.dummies != 0 else ""
@@ -349,7 +362,8 @@ class CrossingPlace(_Statement):
     partial plan has (`crossing` makes one). The generator makes it the
     plan's `Crossing` in that channel (`generating.complete`), with
     `rising`, `style` and `pins` as given, and as it decides them where
-    they are None. `repr` gives the item that makes it."""
+    they are None. `repr` gives the item that makes it, or its constructor
+    for choices that the item refuses."""
 
     net: str
     rising: str | None = field(kw_only=True)
@@ -357,6 +371,13 @@ class CrossingPlace(_Statement):
     pins: Pins | None = field(kw_only=True)
 
     def __repr__(self) -> str:
+        if (self.style is not None and self.style not in get_args(Style)) or (
+            self.pins is not None and self.pins not in get_args(Pins)
+        ):
+            return (
+                f"CrossingPlace({_quote(self.net)}, rising={_code(self.rising)}, "
+                f"style={_code(self.style)}, pins={_code(self.pins)})"
+            )
         return _call(
             "crossing", self.net, rising=self.rising, style=self.style, pins=self.pins
         )
@@ -681,8 +702,10 @@ class RowsPlan(_Statement):
         none), and the channel is `Channel(...)`. Each row has a comment
         `# rows[k]`, and each channel one with its index and the rows it is
         above, between or below ("beyond the rows" past the last), whose
-        names are quoted as string literals. Evaluated with this module's
-        names in scope, the listing gives the plan back, whatever names it
+        names are quoted as string literals. Rows print as `tap(...)` and
+        `row(...)`, or their constructors where an item can't make them.
+        Evaluated with this module's names in scope, the listing gives the
+        plan back, partial and invalid plans included, whatever names it
         holds."""
         rows = [f"{row!r},  # rows[{k}]" for k, row in enumerate(self.rows)]
         channels = [
@@ -1492,6 +1515,14 @@ def tap_item(net: str) -> str:
     return _call("tap", net)
 
 
+def _row_text(row: Transistors) -> str:
+    """The names and axis of `row` joined as text, which may not read back."""
+    words = list(row.left)
+    if row.right is not None:
+        words += ["|", *row.right]
+    return " ".join(words)
+
+
 def pictured(row: PartialRow) -> str:
     """`row` as items write it, without its options: tap("vdd"), or a row
     string, "M5 M6 | M6 M5"; its names in string literals, so that a name
@@ -1503,10 +1534,7 @@ def pictured(row: PartialRow) -> str:
         return tap_item(row.net)
     if isinstance(row, CrossingPlace):
         return repr(row)
-    words = list(row.left)
-    if row.right is not None:
-        words += ["|", *row.right]
-    return _quote(" ".join(words))
+    return _quote(_row_text(row))
 
 
 def _between(rows: Sequence[PartialRow], k: int) -> str:

@@ -317,12 +317,12 @@ class RowsTest(_ValidationTest):
             plan,
             devices,
             [],
-            'block_layout.py:31: Transistors(("MP", "M9", "MN", "MT"), sd="up"): '
+            'block_layout.py:31: row("MP M9 MN MT", sd="up"): '
             "M9 is not a MOSFET of the schematic; the schematic's MOSFETs are MN, "
             "MP and MT",
-            'block_layout.py:31: Transistors(("MP", "M9", "MN", "MT"), sd="up"): '
+            'block_layout.py:31: row("MP M9 MN MT", sd="up"): '
             "MT is a thick device; rows only draw core devices",
-            'block_layout.py:31: Transistors(("MP", "M9", "MN", "MT"), sd="up"): '
+            'block_layout.py:31: row("MP M9 MN MT", sd="up"): '
             "MP is PMOS and MN NMOS; a row's transistors are all NMOS or all "
             "PMOS, so give them rows of their own",
         )
@@ -341,7 +341,7 @@ class RowsTest(_ValidationTest):
             plan,
             self.inverter,
             [],
-            'block_layout.py:31: Transistors(("MP", "MP"), sd="up"): MP has 1 '
+            'block_layout.py:31: row("MP MP", sd="up"): MP has 1 '
             "finger, which can't be split evenly between its 2 places in the "
             "plan; give it a multiple of 2 fingers, or 1 place",
         )
@@ -352,7 +352,7 @@ class RowsTest(_ValidationTest):
             _generated("pair"),
             devices,
             _ports("pair"),
-            'line 3: Transistors(("M0",), ("M0",), sd="up"): M0 has 3 fingers, '
+            'line 3: row("M0 | M0", sd="up"): M0 has 3 fingers, '
             "which can't be split evenly between its 2 places in the plan; as its "
             "own image in a mirrored row, it has an even number of places there, "
             "so give it an even number of fingers, or a third place in a row "
@@ -365,7 +365,7 @@ class RowsTest(_ValidationTest):
             _generated("pair"),
             testing.pair(PDK, w2=1000),
             _ports("pair"),
-            'line 2: Transistors(("M1",), ("M2",), sd="down"): M1 and M2 are '
+            'line 2: row("M1 | M2", sd="down"): M1 and M2 are '
             "mirror images but differ in size (fingers 1 and 0.5 um wide); "
             "mirrored places hold devices of one size, or one device on the axis",
         )
@@ -384,7 +384,7 @@ class RowsTest(_ValidationTest):
             plan,
             _devices("pair"),
             _ports("pair"),
-            'line 2: Transistors(("M1",), ("M2",), sd="down"): M1 and M2 are '
+            'line 2: row("M1 | M2", sd="down"): M1 and M2 are '
             "mirror images but have 2 and 1 places in the plan, so 1 and 2 "
             "fingers per place; give them as many places, so that mirrored "
             "places hold as many fingers",
@@ -404,13 +404,13 @@ class RowsTest(_ValidationTest):
             plan,
             _devices("pair"),
             [],
-            'block_layout.py:31: Transistors(("M2",), ("M0",), sd="up"): M2 is '
+            'block_layout.py:31: row("M2 | M0", sd="up"): M2 is '
             "mirrored to both M1 and M0; a device is mirrored to one other, or to "
             "itself on the axis",
-            'block_layout.py:32: Transistors(("M0",), ("M1",), sd="up"): M0 is '
+            'block_layout.py:32: row("M0 | M1", sd="up"): M0 is '
             "mirrored to both M2 and M1; a device is mirrored to one other, or to "
             "itself on the axis",
-            'block_layout.py:32: Transistors(("M0",), ("M1",), sd="up"): M1 is '
+            'block_layout.py:32: row("M0 | M1", sd="up"): M1 is '
             "mirrored to both M2 and M0; a device is mirrored to one other, or to "
             "itself on the axis",
         )
@@ -427,7 +427,7 @@ class RowsTest(_ValidationTest):
             plan,
             self.inverter,
             INVERTER_PORTS,
-            'inverter_layout.py:24: Taps("vcc"): vcc is the bulk of no transistor '
+            'inverter_layout.py:24: tap("vcc"): vcc is the bulk of no transistor '
             "in the rows; theirs are vdd (PMOS) and vss (NMOS)",
         )
         devices = dict(self.inverter)
@@ -437,9 +437,9 @@ class RowsTest(_ValidationTest):
             INVERTER,
             devices,
             INVERTER_PORTS,
-            'inverter_layout.py:20: Taps("vdd"): vdd is the bulk of no transistor '
+            'inverter_layout.py:20: tap("vdd"): vdd is the bulk of no transistor '
             "in the rows; theirs is vss (NMOS and PMOS)",
-            'inverter_layout.py:23: Taps("vss"): vss is the bulk of both NMOS and '
+            'inverter_layout.py:23: tap("vss"): vss is the bulk of both NMOS and '
             "PMOS transistors, so its taps would be both substrate and well taps; "
             "the substrate is NMOS transistors' bulk and a well PMOS "
             "transistors', so give them different bulk nets",
@@ -453,7 +453,7 @@ class RowsTest(_ValidationTest):
             plan,
             self.inverter,
             INVERTER_PORTS,
-            'inverter_layout.py:20: Taps("vdd"): vdd is the bulk of PMOS '
+            'inverter_layout.py:20: tap("vdd"): vdd is the bulk of PMOS '
             "transistors, so these are a well's taps, but no PMOS row is in "
             "their well; put the row next to a PMOS row, or to a well's taps next "
             "to one",
@@ -467,7 +467,7 @@ class RowsTest(_ValidationTest):
             _generated("pair"),
             devices,
             _ports("pair"),
-            'line 2: Transistors(("M1",), ("M2",), sd="down"): M1\'s bulk is vss '
+            'line 2: row("M1 | M2", sd="down"): M1\'s bulk is vss '
             "and M2's is x; a row's transistors share a bulk net, so give M2 a "
             "row of its own",
         )
@@ -489,10 +489,10 @@ class RowsTest(_ValidationTest):
             plan,
             devices,
             [],
-            'block_layout.py:32: Transistors(("MP2",), sd="up"): the rows in a '
+            'block_layout.py:32: row("MP2", sd="up"): the rows in a '
             "well share a bulk net, and this row's is s2 where the others' in its "
             "well are vdd; put a row that isn't in a well between them",
-            'block_layout.py:33: Transistors(("MP3",), sd="up"): the rows in a '
+            'block_layout.py:33: row("MP3", sd="up"): the rows in a '
             "well share a bulk net, and this row's is s2 where the others' in its "
             "well are vdd; put a row that isn't in a well between them",
         )
@@ -513,11 +513,11 @@ class RowsTest(_ValidationTest):
             plan,
             devices,
             [],
-            'block_layout.py:34: Transistors(("MN2",), sd="up"): the rows outside '
+            'block_layout.py:34: row("MN2", sd="up"): the rows outside '
             "wells are all on the substrate, so they share a bulk net, and this "
             "row's is s2 where the others' are vss; give its transistors the "
             "others' bulk",
-            'block_layout.py:35: Taps("s2"): the rows outside wells are all on '
+            'block_layout.py:35: tap("s2"): the rows outside wells are all on '
             "the substrate, so they share a bulk net, and this row's is s2 where "
             "the others' are vss; make it a row of the others' taps, or leave it "
             "out",
@@ -532,9 +532,9 @@ class RowsTest(_ValidationTest):
             ),
             self.inverter,
             INVERTER_PORTS,
-            'inverter_layout.py:22: Transistors(("MN",), sd="down"): no '
-            'Taps("vss") row reaches these NMOS transistors\' bulk without '
-            'crossing a well; add Taps("vss") with no row in a well between it '
+            'inverter_layout.py:22: row("MN", sd="down"): no '
+            'tap("vss") row reaches these NMOS transistors\' bulk without '
+            'crossing a well; add tap("vss") with no row in a well between it '
             "and this row",
         )
         self.assertInvalid(
@@ -543,9 +543,9 @@ class RowsTest(_ValidationTest):
             ),
             self.inverter,
             INVERTER_PORTS,
-            'inverter_layout.py:21: Transistors(("MP",), sd="up"): no Taps("vdd") '
+            'inverter_layout.py:21: row("MP", sd="up"): no tap("vdd") '
             "row reaches these PMOS transistors' bulk in their well; add "
-            'Taps("vdd") in their well, next to this row or to another in it',
+            'tap("vdd") in their well, next to this row or to another in it',
         )
 
     def test_a_tap_row_beyond_a_well_or_outside_one_reaches_no_row(self) -> None:
@@ -561,9 +561,9 @@ class RowsTest(_ValidationTest):
             ),
             self.inverter,
             [],
-            'block_layout.py:33: Transistors(("MN",), sd="up"): no Taps("vss") '
+            'block_layout.py:33: row("MN", sd="up"): no tap("vss") '
             "row reaches these NMOS transistors' bulk without crossing a well; "
-            'add Taps("vss") with no row in a well between it and this row',
+            'add tap("vss") with no row in a well between it and this row',
         )
         self.assertInvalid(
             _rows(
@@ -575,9 +575,9 @@ class RowsTest(_ValidationTest):
             ),
             _transistors({"MP1": "vdd", "MN": "vss", "MP2": "vdd"}),
             [],
-            'block_layout.py:34: Transistors(("MP2",), sd="up"): no Taps("vdd") '
+            'block_layout.py:34: row("MP2", sd="up"): no tap("vdd") '
             "row reaches these PMOS transistors' bulk in their well; add "
-            'Taps("vdd") in their well, next to this row or to another in it',
+            'tap("vdd") in their well, next to this row or to another in it',
         )
 
     def test_every_port_is_on_the_rows(self) -> None:
@@ -596,9 +596,9 @@ class RowsTest(_ValidationTest):
             _rows(Transistors(("MN",), sd="up")),
             _on_sub(PDK),
             ["sub"],
-            'block_layout.py:30: Transistors(("MN",), sd="up"): no Taps("sub") '
+            'block_layout.py:30: row("MN", sd="up"): no tap("sub") '
             "row reaches these NMOS transistors' bulk without crossing a well; add "
-            'Taps("sub") with no row in a well between it and this row',
+            'tap("sub") with no row in a well between it and this row',
         )
 
     def test_every_problem_of_the_rows_is_given(self) -> None:
@@ -621,9 +621,9 @@ class RowsTest(_ValidationTest):
             [],
             "block_layout.py:28: RowsPlan(...): 1 channel for 4 rows; a plan has "
             "one above each row and one below the last, 5",
-            'block_layout.py:32: Transistors(("M9",), sd="down"): M9 is not a '
+            'block_layout.py:32: row("M9", sd="down"): M9 is not a '
             "MOSFET of the schematic; the schematic's MOSFETs are MN and MP",
-            'block_layout.py:31: Transistors(("MP", "MP"), sd="up"): MP has 1 '
+            'block_layout.py:31: row("MP MP", sd="up"): MP has 1 '
             "finger, which can't be split evenly between its 2 places in the "
             "plan; give it a multiple of 2 fingers, or 1 place",
         )

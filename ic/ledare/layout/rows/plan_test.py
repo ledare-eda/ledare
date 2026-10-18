@@ -8,6 +8,7 @@ from __future__ import annotations
 import dataclasses
 import functools
 import inspect
+import itertools
 import linecache
 import pickle
 import re
@@ -676,7 +677,7 @@ class ProtoTest(unittest.TestCase):
             to_proto(p)
         self.assertEqual(
             str(raised.exception).split(": ", 1)[1],
-            'to_proto(plan): rows[1], Transistors(("M3",), sd=None), has its turning '
+            'to_proto(plan): rows[1], row("M3"), has its turning '
             "open, which the proto can't hold, as a stored plan is complete; "
             "complete the plan first, as layout.plan_rows does",
         )
@@ -1127,10 +1128,21 @@ class DescribeTest(unittest.TestCase):
 
     def test_statements_print_as_code_makes_them(self) -> None:
         cases = {
-            Taps("vdd"): 'Taps("vdd")',
-            Transistors(("MP",), sd="up"): 'Transistors(("MP",), sd="up")',
+            Taps("vdd"): 'tap("vdd")',
+            Transistors(("MP",), sd="up"): 'row("MP", sd="up")',
             Transistors(("M5", "M0"), ("M0", "M5"), sd="down"): (
-                'Transistors(("M5", "M0"), ("M0", "M5"), sd="down")'
+                'row("M5 M0 | M0 M5", sd="down")'
+            ),
+            Transistors(("M1",), sd=None): 'row("M1")',
+            Transistors(("M1",), ("M2",), sd=None): 'row("M1 | M2")',
+            Transistors(("M1 M2",), sd="up"): 'Transistors(("M1 M2",), sd="up")',
+            Transistors(("M1", "|", "M2"), sd="up"): (
+                'Transistors(("M1", "|", "M2"), sd="up")'
+            ),
+            Transistors(("M1",), sd=cast(Any, "UP")): ('Transistors(("M1",), sd="UP")'),
+            Transistors(cast(Any, (None,)), sd="up"): 'Transistors((None,), sd="up")',
+            Transistors(("M1",), cast(Any, (7,)), sd=None): (
+                'Transistors(("M1",), (7,), sd=None)'
             ),
             Transistors(("M1",), (), sd="up"): 'Transistors(("M1",), (), sd="up")',
             Transistors(("M4", "M4"), ("M4", "M4"), sd="up", dummies=1): (
@@ -1155,12 +1167,67 @@ class DescribeTest(unittest.TestCase):
             tracks(): "tracks()",
             Channel(((Seg("a"),), ())): 'Channel((segs("a"), ()))',
             Channel(((Seg("a b"),),)): 'Channel(((Seg("a b"),),))',
-            Taps('say "hi"'): "Taps('say \"hi\"')",
-            Taps("a\nb\x00"): 'Taps("a\\nb\\x00")',
+            Taps('say "hi"'): "tap('say \"hi\"')",
+            Taps("a\nb\x00"): 'tap("a\\nb\\x00")',
         }
+        names = {name: getattr(plan, name) for name in plan.__all__}
         for statement, code in cases.items():
             with self.subTest(code):
                 self.assertEqual(repr(statement), code)
+                self.assertEqual(eval(code, dict(names)), statement)
+
+    def test_row_listings_preserve_names_and_invalid_rows(self) -> None:
+        """A row string may refuse a name, split one into several, or read
+        an axis that was a device's name. Such rows still list and read
+        back, with either an open or a stated turning, even an invalid one."""
+        halves = (
+            (),
+            ("M1",),
+            ("M1", "M2"),
+            ("",),
+            ("M1 M2",),
+            ("M1", "|", "M2"),
+            ("M1|M2",),
+            ("|",),
+            ("tap",),
+            ("tap", "M1"),
+            ("M#1",),
+            ("M1\n",),
+            ("M1\r",),
+            ("M1\tM2",),
+            ("M1\u00a0M2",),
+            ("M1\x00",),
+            ('M"1', "M'2", "M\\3"),
+        )
+        names = {name: getattr(plan, name) for name in plan.__all__}
+        for left, right, sd in itertools.product(
+            halves, (None, *halves), (None, "up", "down", "UP")
+        ):
+            statement = Transistors(left, right, sd=cast(plan.Sd | None, sd))
+            with self.subTest(statement=statement):
+                self.assertEqual(eval(repr(statement), dict(names)), statement)
+                p = dataclasses.replace(OTA, rows=(statement,))
+                self.assertEqual(eval(p.describe(), dict(names)), p)
+
+    def test_invalid_crossing_places_fall_back_to_their_constructor(self) -> None:
+        """A place left in a complete plan is invalid, but its listing
+        still reads back, even with a choice that crossing(...) refuses."""
+        names = {name: getattr(plan, name) for name in plan.__all__}
+        for style, pins in itertools.product(
+            (None, "four_tracks", "unknown"), (None, "one", "both", "unknown")
+        ):
+            statement = CrossingPlace(
+                "inp",
+                rising=None,
+                style=cast(plan.Style | None, style),
+                pins=cast(plan.Pins | None, pins),
+            )
+            with self.subTest(style=style, pins=pins):
+                self.assertEqual(eval(repr(statement), dict(names)), statement)
+                p = dataclasses.replace(OTA, rows=cast(Any, (statement,)))
+                self.assertEqual(eval(p.describe(), dict(names)), p)
+                if "unknown" in (style, pins):
+                    self.assertTrue(repr(statement).startswith("CrossingPlace("))
 
     def test_describe_lists_the_plan(self) -> None:
         self.assertEqual(
@@ -1168,11 +1235,11 @@ class DescribeTest(unittest.TestCase):
             """\
 RowsPlan(
     rows=(
-        Taps("vdd"),  # rows[0]
-        Transistors(("M3",), ("M4",), sd="up"),  # rows[1]
-        Transistors(("M1",), ("M2",), sd="up"),  # rows[2]
-        Transistors(("M5", "M6"), ("M6", "M5"), sd="down"),  # rows[3]
-        Taps("vss"),  # rows[4]
+        tap("vdd"),  # rows[0]
+        row("M3 | M4", sd="up"),  # rows[1]
+        row("M1 | M2", sd="up"),  # rows[2]
+        row("M5 M6 | M6 M5", sd="down"),  # rows[3]
+        tap("vss"),  # rows[4]
     ),
     twins=(
         Twins("out", "x"),
@@ -1203,7 +1270,7 @@ RowsPlan(
             """\
 RowsPlan(
     rows=(
-        Taps(""),  # rows[0]
+        tap(""),  # rows[0]
         Transistors((), sd="up"),  # rows[1]
         Transistors((), ("M1\\n", "M2\\r\\x00"), sd="down"),  # rows[2]
     ),
@@ -1315,7 +1382,7 @@ class EditTest(unittest.TestCase):
         self.assertEqual(dataclasses.replace(edited, rows=OTA.rows), OTA)
         has = "the plan's rows of transistors are rows[1], rows[2] and rows[3]"
         with self.assertFails(
-            'with_row(0, sd="up"): rows[0] is Taps("vdd"), which has no sources and '
+            'with_row(0, sd="up"): rows[0] is tap("vdd"), which has no sources and '
             f"drains to turn; {has}"
         ):
             OTA.with_row(0, sd="up")
@@ -1327,7 +1394,7 @@ class EditTest(unittest.TestCase):
                     OTA.with_row(k, sd="up")
         taps = dataclasses.replace(OTA, rows=(Taps("vdd"),))
         with self.assertFails(
-            'with_row(0, sd="up"): rows[0] is Taps("vdd"), which has no sources and '
+            'with_row(0, sd="up"): rows[0] is tap("vdd"), which has no sources and '
             "drains to turn; the plan has no rows of transistors"
         ):
             taps.with_row(0, sd="up")
@@ -1665,9 +1732,9 @@ class ErrorTest(unittest.TestCase):
                 [
                     "ota_layout.py:24: RowsPlan(...): 3 channels for 3 rows; a plan "
                     "has one above each row and one below the last, 4",
-                    'ota_layout.py:29: Transistors(("M3",), ("M4",), sd="up"): M3 and '
+                    'ota_layout.py:29: row("M3 | M4", sd="up"): M3 and '
                     "M4 differ in size; mirrored places hold devices of one size",
-                    'Transistors(("M1",), ("M2",), sd="up"): wrong; valid',
+                    'row("M1 | M2", sd="up"): wrong; valid',
                     'ota_layout.py:34: Twins("x", "inp"): inp has an image, inn, so it '
                     "can't be a twin; the nets without an image here are out and x",
                     'Crossing("outn", "inp", style="four_tracks", pins="one"): inp '
@@ -2050,9 +2117,7 @@ class ItemsTest(unittest.TestCase):
         and the listing reads back."""
         rows = (*OTA.rows[:2], row("M1 | M2"), *OTA.rows[3:])
         p = dataclasses.replace(OTA, rows=rows)
-        self.assertIn(
-            'Transistors(("M1",), ("M2",), sd=None),  # rows[2]', p.describe()
-        )
+        self.assertIn('row("M1 | M2"),  # rows[2]', p.describe())
         names = {name: getattr(plan, name) for name in plan.__all__}
         self.assertEqual(eval(p.describe(), dict(names)), p)
 

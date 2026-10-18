@@ -518,7 +518,7 @@ class ItemsTest(unittest.TestCase):
         self.assertTrue(
             str(raised.exception).startswith(
                 f"{self.block.name}: layout_test.py:{line + 2}: "
-                'Transistors(("MP",), sd=None): its turning is open; a plan to draw '
+                'row("MP"): its turning is open; a plan to draw '
                 "states every turning: layout.plan_rows completes a partial plan, "
                 "and layout.rows(plan) draws a complete one\n\nPlan:\n"
             ),
