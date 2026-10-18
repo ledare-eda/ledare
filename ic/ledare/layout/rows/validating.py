@@ -1173,7 +1173,7 @@ def _mate(s: Seg, twins: Mapping[str, str]) -> str:
 
 def _where(rows: Sequence[Row], places: Collection[Place]) -> str:
     """Where `places` are, from the top, in the plan's terms: "the channel
-    below "M1 | M2"", "the rail of Taps("vss")"."""
+    below "M1 | M2"", "the rail of tap("vss")"."""
     count = len(rows)
     channels: list[str] = []
     rails: list[str] = []

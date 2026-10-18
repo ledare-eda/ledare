@@ -4,8 +4,8 @@ Status: step 1 is implemented. Blocks write their rows in Python, as
 items (`tap`, `row` and bare strings) that state a partial plan, which
 `generating.complete` completes (!50; decisions.md, "Blocks write their
 rows in Python, as items that state a partial plan, which the generator
-completes"). Its statements and `describe` still print as the plan's
-constructors, which a change of its own is to finish, and
+completes"). Its statements and `describe` now print in the items' form
+too ("1, rest" below), with constructors for what the items can't hold, and
 [Step 1 as built](#step-1-as-built) says where else it differs from the
 design below. Step 2 is implemented too: a plan states the channel where
 each pair crosses the axis (`Crossing.channel`), a block places it with a
@@ -2363,9 +2363,9 @@ compares it, as rows_scaffolding.md's first options do.
 The steps are in two sets. Steps 1 to 4 rest on evidence and a measure
 that exist now, and their designs don't wait on what those measures
 would show, so they can be built now: 1 first, then 2 beside 3 and 4
-(see the dependencies below). Step 1 is merged (!50), but for its
-statements printed in the items' form, which a change of its own is to
-finish ("1, rest" below; [Step 1 as built](#step-1-as-built)). Step 4's
+(see the dependencies below). Step 1 is merged (!50), and the separate
+change that prints its statements in the items' form is built too
+("1, rest" below; [Step 1 as built](#step-1-as-built)). Step 4's
 measure finds little in the
 merged blocks, so own extent comes for blocks to choose by hand (see
 [What each technique becomes](#what-each-technique-becomes)). Steps 5
@@ -2380,7 +2380,7 @@ matching_proposal's matching test, is built (!53).
 | MR | What | Evidence, and measure | Changes what is drawn |
 |---|---|---|---|
 | 1 (merged, !50) | Rows in Python, completed by the generator: `tap`, `row` and bare strings, an open `Transistors.sd` in a partial plan (`PartialRow`), `generating.complete`, `Layout.rows(*items)` and `Layout.plan_rows(*items)`, bare strings' lines in messages, statements, `describe` and the engine's messages' tap rows in the items' form; the ten layout generators' pictures moved to items, `unfinished.py`'s among them; the tests' pictures through `testing.rows_of`; the docs that show pictures; its decision amending decisions.md's "Transistors are drawn in rows, from a picture". `generating_test`: `complete` of a picture's rows, every turning open, is `generate` of the picture; the property test that stating the generator's own turnings changes nothing; a turning stated otherwise kept, and the columns and tracks decided for it. `plan_test`: every listing evaluates back to its plan, open turnings, invalid groups and `Beside`s included. Messages naming a bare string's line: in a call over several lines; in a tuple in `rows=`; after a starred argument; from a block's helper, spread with `*` and given as `rows=`; held in a variable; between two starred arguments (the call's line and the item); in code given to `exec`; and a missing comma's hint. A statement made inside a `Layout` method names the block's line | the picture syntax that every technique would grow, starting with the crossing items and groups of steps 2 to 4; no block turns a row today, but an open turning is what lets a bare string mean what a picture's line means, and a stated one is the same field's other value. Measured by the golden hashes | no (golden gate: the drawn entries unchanged; the preamplifier's error entry, for its line and its tap row, and nine of the rows golden test's, for their tap rows; inline pictures compared) |
-| 1, rest | Statements' `__repr__` and `describe` in the items' form, as [Listing a plan](#listing-a-plan) has them (`tap("vdd")`, `row("M3 \| M4", sd="up")`, an open turning as `row("M3 \| M4")`), so that every listing evaluates back to its plan; plan_test's listings and about 40 of validating_test's expected messages change with them | as 1: messages that show a statement as the block writes it | no (no golden entry is built from a `repr`, and the rows' description doesn't change) |
+| 1, rest (built) | Statements' `__repr__` and `describe` in the items' form, as [Listing a plan](#listing-a-plan) has them (`tap("vdd")`, `row("M3 \| M4", sd="up")`, an open turning as `row("M3 \| M4")`), so that every listing evaluates back to its plan; plan_test's listings and about 40 of validating_test's expected messages change with them | as 1: messages that show a statement as the block writes it | no (no golden entry is built from a `repr`, and the rows' description doesn't change) |
 | 2 (!56; see [Step 2 as built](#step-2-as-built)) | Where a pair crosses: `Crossing.channel`, the `crossing` item (`CrossingPlace`, in `PartialRow`, which step 1 as built leaves to this step, made a `Crossing` by `complete`; validation and `to_proto` refusing one left in a plan), the edit's `channel=`, the crossings' order across channels, the rule for straps past a crossing; cases: a quad crossing between its rows, through DRC, LVS and the symmetry test on both PDKs. Then the double tail, the folded cascode and the mirror bank compare channels, each by a parameter and a sweep | three blocks (!36/1, !40/1, !34/4); measured by speed (the double tail's decision time and kickback) and parasitics (the folding nodes', the unit outputs'), by extraction and the spec after layout | no; then those blocks, if adopted |
 | 3 | Groups that share: `group(...)` with a shared extent; `Group` in the proto and Python, conversion, `describe`, nested paths, the edits and `row_of`, `cell_rows`, validation of names and nesting, `DrawnRows.groups`; every stage on `cell_rows()`; the shared-group oracle | the first half of own extent; measured by drawing the same | no (golden gate, inline pictures compared) |
 | 4 | Own extent: spans, regions and insides; taps, implants and wells per extent; rails' bounds for columns, and straps to a rail only within its x; taps' reach by coverage, on the built rows; the own-well rule; the plans that a `Layout` drew; `techniques.py` with the own well's check from the cell's shapes. `rows_check_test` cases through DRC and LVS on both PDKs: an NMOS island, a PMOS island in its own well, an island between shared rows, an island in an island, a row wider than an island beside the island's tap row with terminals on the tap's net. Its decision records why the shielding of decisions.md's "Taps are rows of the picture" holds only for rows outside own groups. Then the folded cascode's input pair in its own well, by a parameter and a sweep | in 11 of 13 layouts, wells as wide as their rows would be 32 to 86 % narrower, all on `vdd`; the folded cascode's `tail` (!40/3). Measured by area (each well's, from the cell) and, on `tail`, its capacitance and the phase margin. What it finds is small (the specs' area limits, !57, are mostly what the blocks took, with a quarter more, and `tail`'s wiring is worth 0.28°), so own extent comes for blocks to choose by hand, and its decision says so | no; then the folded cascode, if adopted |
@@ -2398,9 +2398,9 @@ matching_proposal's matching test, is built (!53).
 
 Dependencies:
 
-- 1 needed nothing, and is merged (!50); the rest of 1 needs nothing
-  more. 2 needs 1, whose items its `crossing` joins, and 3 needs 1, as
-  `group` is an item, so both can start now; 4 needs 3.
+- 1 needed nothing, and is merged (!50); the rest of 1 needed nothing
+  more, and is built too. 2 needs 1, whose items its `crossing` joins, and
+  3 needs 1, as `group` is an item, so both can start now; 4 needs 3.
 - 5 needs 3 (nested paths, `cell_rows`) and 4, whose `techniques.py`
   its mirror pre-check joins.
 - 6 needs 4 and matching_proposal's steps 2 and 3, which are built (!52,
@@ -2434,13 +2434,15 @@ probe found the 3,099 drawings and 940 errors that `main` made in 24
 tests the same, before the messages were reworded. It differs from the
 table in these ways:
 
-- **Statements and `describe` aren't in the items' form yet.** They
-  still print as the plan's constructors (`Taps("vdd")`,
-  `Transistors(("M3",), ("M4",), sd="up")`, an open turning as
-  `sd=None`), so [Listing a plan](#listing-a-plan) isn't built. It moves
-  plan_test's listings and about 40 of validating_test's expected
-  messages, and !49 changed plan.py too, so it is left to a change of its
-  own, "1, rest" above.
+- **Statements and `describe` came in a change of their own, "1, rest".**
+  !50 left them printing as the plan's constructors. They now print in
+  the items' form, as [Listing a plan](#listing-a-plan) designs, with
+  constructors for what the items can't hold: a row's names, empty or
+  unequal sides, or an invalid turning, and a crossing's place with
+  choices that its item refuses. Tests evaluate statements and whole
+  plans back, partial and invalid ones included; the listing tests and
+  expected diagnostics change, and no drawing or golden entry does.
+  Groups and `Beside` still wait on their own steps.
 - **A bare string's line is found when the items are read,** at every
   call of `Layout.rows` and `plan_rows` with items, not when a message
   is rendered: a statement's source stays a plain string, which every

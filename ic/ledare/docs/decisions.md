@@ -2498,13 +2498,11 @@ test's, whose pictures still write `tap vss`; and the preamplifier's
 `input width*3/2`, which also named the picture's line (`line 4: the
 nearest tap vss row is 21.11 um away`) and names `preamp_layout.py:28`
 now, so lines added above a row string in a block's file can move that
-block's golden errors. Statements still print as their constructors in
-`describe` and in messages (`Taps("vdd")`, `Transistors(("M3",),
-("M4",), sd="up")`): printing them as items write them (`tap("vdd")`,
-`row("M3 | M4", sd="up")`), the rest of the groups proposal's step 1, is
-left to a change of its own, as it moves plan_test's listings and about
-40 of validating_test's expected messages, and the pins change (!49)
-changes plan.py too.
+block's golden errors. Printing statements as items write them, the rest
+of the groups proposal's step 1, was left to a change of its own, as it
+moves plan_test's listings and about 40 of validating_test's expected
+messages, and the pins change (!49) changes plan.py too. That change is
+built now (see "Statements list as the items that make them" below).
 
 A row string has no call of its own to take a line from. Its source is
 its line in the call that holds it: the call's position, which Python
@@ -2574,6 +2572,33 @@ message of the rows); keeping the picture's words in messages where
 golden files pin them (`tap vss`, "in the picture": a block's author
 would meet two forms of one row, one of which `rows_of` refuses, and the
 golden files pin errors to show such changes, not to prevent them).
+
+**Statements list as the items that make them, with constructors for what
+the items can't hold.** This finishes the groups proposal's step 1
+("1, rest"): a tap row's `repr` is `tap("vdd")`, a transistor row's
+`row("M3 | M4", sd="up")`, and an open turning's `row("M3 | M4")`.
+`RowsPlan.describe` lists those forms, and messages that name a statement
+use them too, so that an author sees the form that a block writes. A
+listing still evaluates back to its plan, partial and invalid plans
+included. A row lists as `row(...)` only when the row parser gives back
+its two sides exactly and its turning is one the item accepts; otherwise
+it lists as `Transistors(...)`. So empty rows, unequal sides, names with
+spaces or syntax in them, and invalid turnings can be shown without
+changing or refusing them. A crossing's place likewise falls back to
+`CrossingPlace(...)` when its style or pins are choices that
+`crossing(...)` refuses. Sources stay out of listings and equality, as
+before. `plan_test` evaluates statements and whole plans across open,
+stated and invalid turnings, names that the row syntax can't hold, and
+crossing places with invalid choices; the expected diagnostics change
+with them. No proto or drawing changes: `Layout.describe()` is the rows'
+description, whose golden hashes stay as they were.
+*Rejected:* constructors for every row (messages would show another form
+than the one blocks write); a bare string for an open turning (evaluating
+it gives a string, not a `Transistors`); compact row text without parsing
+it back (a name with a space becomes two devices, and a name of `|`
+becomes an axis); a second grammar to decide what can be listed (it could
+disagree with the item's parser); refusing invalid statements while
+listing them (the listing is part of the error that must show them).
 
 **A pair crosses the axis in the channel that its plan names.** Every pair
 of nets that cross the axis crossed in the channel above the top row
