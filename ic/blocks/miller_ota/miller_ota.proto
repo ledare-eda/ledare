@@ -46,4 +46,10 @@ message MillerOtaParams {
     ROW_ENDS = 2;
   }
   SecondStage second_stage = 12;
+  // Identical RZ strips in parallel. Longer strips can retain the same
+  // total resistance with less relative process spread from their heads.
+  int32 rz_multiplier = 13 [default = 1];
+  // Extra horizontal space between the rows and the compensation lane.
+  // Unset keeps the automatic two-column-pitch clearance.
+  ledare.Length compensation_extra_gap = 14;
 }

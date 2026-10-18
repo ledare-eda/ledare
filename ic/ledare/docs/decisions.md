@@ -490,6 +490,35 @@ data-only objects (too weak for conditions, statistics and functional checks).
 the parameters a block declares, using spec margins. Generators never simulate.
 *Rejected:* BAG-style design scripts encoding a designer's procedure.
 
+**The SKY130 Miller OTA is sized against independent passive model corners.**
+Its ordinary PDK corners vary MOSFETs only. Re-sizing for the stage's 1 pF
+load exposed phase margins below 40° in the original design at the model
+library's independent resistor/capacitor extremes. A block-local sweep tool
+selects those library sections, preserves the existing MOS corner mapping,
+saves its exact PDK descriptor and also checks endpoint phase margins. The
+selected geometry uses three longer parallel RZ strips: their smaller
+relative head contribution reduces global resistance spread at the desired
+total resistance; parallel strips do not average correlated process errors.
+A per-block extra compensation gap keeps the one-sided plate away from the
+matched input wiring after the second-stage rows shrink. Five micrometers
+clears the extracted mirrored-net comparison; moving it seven gives no
+further reduction in the measured coupling. The ordinary spec, PDK
+descriptor and matching waivers stay unchanged. The known SKY130 MIM
+overlap artifact also needs a conservative AC check: the explicit MIM
+model is retained while all extracted capacitance between its plates'
+nets is removed. Three 3.9 µm strips passed the ordinary extraction, but
+then had only 59.70° at the high output endpoint; 4.3 µm strips retain
+margin in this check. The block-local tool verifies and saves its source
+GDS/LVS/netlist, gives the perturbed circuit a different name and removes
+its extraction-origin marker; its reports deliberately make no LVS claim.
+*Rejected:* accepting the new input/output coupling mismatch under an
+existing group waiver (it is a different comparison); accepting only the
+uncorrected extraction despite its known overlap artifact; tuning only
+nominal RZ (still below 50° at a passive corner);
+reducing second-stage current alone (loses stability or high-capacitance
+bandwidth); treating arbitrary geometry percentages as process bounds;
+adding general passive-corner infrastructure before a second block needs it.
+
 **Sweeps run the block's own spec, through layout.** A sweep
 (`:<block>_sweep`, [sweeps.md](sweeps.md)) checks variants of a block's
 parameters with the spec's tests at all their conditions, before and after

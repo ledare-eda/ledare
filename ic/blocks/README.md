@@ -112,7 +112,7 @@ entry in the block's `<block>_layout_golden.textproto`) updates it.
 | mirror_bank | 1792 / 2167 µm² | 2240 / 2709 µm² | 45.3 / 45.3 µA, the reference's and the outputs' | 49.5 µA | Power: the 45 µA of its parameter file. It has no supply: what it costs is the current that its parent's supply feeds it. Area: what it took. |
 | double_tail | 223 / 271 µm² | 279 / 339 µm², 37.575 / 57.58 µm wide | 1.01 / 2.95 pJ a decision | 1.26 / 3.69 pJ | As the StrongARM, whose place in the converter it can take. |
 | folded_cascode | - / 3469 µm² | - / 4336 µm² | - / 557.3 µA | - / 616 µA | Power: the 560 µA of its parameter file, what settling and slewing need. Area: what it took. |
-| miller_ota | 1544 / 2930 µm² | 3500 µm² | 439 / 521 µA | 560 µA, and within 20 % of its bias | The folded cascode's stage: on gf180mcuD, no more area or current than the folded cascode takes for it (3469 µm², 557 µA), as neither has a floorplan or a budget of its own. On sky130A, where the folded cascode has no sizes for this stage, gf180mcuD's figures, for want of its own. |
+| miller_ota | 1366 / 2930 µm² | 3500 µm² | 318 / 521 µA | 560 µA, and within 20 % of its bias | The folded cascode's stage: on gf180mcuD, no more area or current than the folded cascode takes for it (3469 µm², 557 µA), as neither has a floorplan or a budget of its own. On sky130A, where the folded cascode has no sizes for this stage, gf180mcuD's figures, for want of its own. |
 
 So most limits are what the blocks took, and two things would replace
 them with budgets:

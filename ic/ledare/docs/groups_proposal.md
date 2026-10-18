@@ -1979,8 +1979,9 @@ OTA (!58).**
   "Area and power").
   The Miller OTA's limits it to 3500 µm², its alternative's room for
   the same stage on GF180MCU (and on SKY130 for want of its own). It
-  leaves 56 % of that unused on SKY130 (1544 µm² drawn) and 16 % on
-  GF180MCU (2930 µm²), so the 13 % that standing beside the core would
+  left 56 % of that unused on SKY130 in !58's original sizing (1544 µm²
+  drawn; the later 1 pF re-sizing takes 1366 µm²) and 16 % on GF180MCU
+  (2930 µm²), so the 13 % that standing beside the core would
   save on GF180MCU (!58/1) is room that the spec doesn't reward yet.
 - *Why it waits:* the evidence is one finding, whose coupling the
   folded cascode's spec doesn't see (`bnc` couples alike to both inputs,

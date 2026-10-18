@@ -115,7 +115,9 @@ def miller_ota(p: MillerOtaParams, pdk: Pdk) -> dict[str, Part]:
         "M7": _copies(core, p.bias, p.source_ratio),
         "M8": core.pmos_of(p.bias),
         "RZ": rz.resistor(
-            l=p.rz_length, w=p.rz_width if p.HasField("rz_width") else None
+            l=p.rz_length,
+            w=p.rz_width if p.HasField("rz_width") else None,
+            multiplier=p.rz_multiplier,
         ),
         "CC": pdk.capacitor_class("mim").capacitor(w=p.cc_width, l=p.cc_length),
     }

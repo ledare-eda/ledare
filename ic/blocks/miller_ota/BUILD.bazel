@@ -1,5 +1,7 @@
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+load("@rules_python//python:py_binary.bzl", "py_binary")
+load("@rules_python//python:py_test.bzl", "py_test")
 load("//ic/ledare:ledare.bzl", "ledare_block", "spec_test")
 
 package(default_visibility = ["//visibility:public"])
@@ -78,5 +80,81 @@ ledare_block(
     deps = [
         ":miller_ota_py_pb2",
         "//ic/blocks/cdac:sar_adc",
+    ],
+)
+
+# Additional characterization with SKY130's independent passive corners.
+# The block's ordinary spec continues to use the PDK's nominal passives.
+py_binary(
+    name = "sky130_passive_sweep",
+    srcs = ["sky130_passive_sweep.py"],
+    args = [
+        "--block=//ic/blocks/miller_ota:miller_ota",
+        "--generator=ic.blocks.miller_ota.miller_ota:miller_ota",
+        "--spec=ic.blocks.miller_ota.sky130_passive_sweep:Sky130PassiveSpec",
+        "--layout=ic.blocks.miller_ota.miller_ota_layout:miller_ota_layout",
+        "--params=sky130A=$(rlocationpath :params/sky130A.textproto)",
+        "--magic=$(rlocationpath //tools/magic)",
+        "--netgen=$(rlocationpath @eda//:netgen)",
+        "--klayout=$(rlocationpath //tools/klayout:strmrun)",
+    ],
+    data = [
+        "params/sky130A.textproto",
+        "//tools/klayout:strmrun",
+        "//tools/magic",
+        "@eda//:netgen",
+    ],
+    deps = [
+        ":miller_ota",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:pdk_py_pb2",
+        "//ic/ledare/pdk:sky130A",
+        "//ic/ledare/spec",
+        "//ic/ledare/sweep",
+        "//tools/python:protobuf",
+    ],
+)
+
+py_test(
+    name = "sky130_passive_sweep_test",
+    size = "small",
+    srcs = ["sky130_passive_sweep_test.py"],
+    deps = [
+        ":sky130_passive_sweep",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:pdk_py_pb2",
+        "//tools/python:protobuf",
+    ],
+)
+
+py_binary(
+    name = "sky130_overlap_sensitivity",
+    srcs = ["sky130_overlap_sensitivity.py"],
+    deps = [
+        ":miller_ota",
+        ":sky130_passive_sweep",
+        "//ic/ledare/circuit:circuit_py_pb2",
+        "//ic/ledare/layout:extracted",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:sky130A",
+        "//ic/ledare/schematic",
+        "//ic/ledare/spec",
+        "//ic/ledare/spec:runner",
+        "//ic/ledare/sweep:sweep_py_pb2",
+        "//tools/python:protobuf",
+    ],
+)
+
+py_test(
+    name = "sky130_overlap_sensitivity_test",
+    size = "small",
+    srcs = ["sky130_overlap_sensitivity_test.py"],
+    deps = [
+        ":sky130_overlap_sensitivity",
+        "//ic/ledare/layout:extracted",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:pdk_py_pb2",
+        "//ic/ledare/sweep:sweep_py_pb2",
+        "//tools/python:protobuf",
     ],
 )

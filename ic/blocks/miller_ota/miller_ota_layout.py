@@ -14,6 +14,7 @@ from ic.ledare.layout.layout import (
     row,
     tap,
 )
+from ic.ledare.units import length_nm
 
 
 @layout(schematic=miller_ota)
@@ -64,10 +65,10 @@ def miller_ota_layout(p: MillerOtaParams, layout: Layout) -> None:
         )
     for net in ("inp", "inn", "ibias"):
         plan = plan.port(net, reach="top")
-    _compensation(layout, layout.rows(plan))
+    _compensation(p, layout, layout.rows(plan))
 
 
-def _compensation(layout: Layout, rows: DrawnRows) -> None:
+def _compensation(p: MillerOtaParams, layout: Layout, rows: DrawnRows) -> None:
     """The Miller capacitor and the nulling resistor beside `rows`, on the
     right, low, joined to the rows' columns of `y`, `out` and `vss`."""
     tech = layout.tech
@@ -87,7 +88,14 @@ def _compensation(layout: Layout, rows: DrawnRows) -> None:
     step = tech.snap_up(wide + tech.space(metal))
     # Between the rows and the capacitor, a lane for y's wire, from the
     # resistor to the height of one of y's tracks.
-    lane = tech.snap_up(rows.bbox.x1 + 2 * pitch)
+    extra = (
+        length_nm(p.compensation_extra_gap)
+        if p.HasField("compensation_extra_gap")
+        else 0
+    )
+    if extra < 0:
+        raise LayoutError("the extra compensation gap must be nonnegative")
+    lane = tech.snap_up(rows.bbox.x1 + 2 * pitch + extra)
     cc.place(left=tech.snap_up(lane + pitch + cc.clearance), bottom=0)
     rz.place(right=cc.bbox.x1, bottom=tech.snap_up(rows.bbox.y0 + pitch))
     cc.place(bottom=tech.snap_up(rz.bbox.y1 + max(cc.clearance, rz.clearance)))
