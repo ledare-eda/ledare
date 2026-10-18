@@ -3,6 +3,8 @@
 load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
+load("//ic/ledare/layout:calibration.bzl", "calibration_batch", "calibration_plan")
+load("//ic/ledare/spec:gradient_cases.bzl", "GRADIENT_CASES")
 load("//ic/ledare/spec:measurement.bzl", "measurement_batch")
 load(":parallel.bzl", "parallel_py_test")
 
@@ -129,8 +131,8 @@ def spec_test(shard_count = 1, workers = 1, size = None, batches = None, batch_t
       shard_count: Positive number of Bazel shards for this method's conditions.
       workers: Positive worker limit and CPU reservation for each shard.
       size: Optional test size, overriding the block's timeout and memory estimate.
-      batches: Optional number of single-CPU Monte Carlo measurement actions,
-        across all this method's conditions. Requires an explicit MonteCarlo
+      batches: Optional number of single-CPU measurement actions,
+        across all this method's conditions. Requires an explicit MonteCarlo or Gradients
         plan on the method and workers=1. No upper limit of eight.
       batch_timeout: Seconds per measurement action; defaults to the test size's
         usual timeout. Independent of the final check's timeout.
@@ -150,6 +152,29 @@ def spec_test(shard_count = 1, workers = 1, size = None, batches = None, batch_t
     if batch_timeout != None and (type(batch_timeout) != "int" or batch_timeout < 1 or batches == None):
         fail("batch_timeout needs batches and a positive number of seconds")
     return struct(shard_count = shard_count, workers = workers, size = size, batches = batches, batch_timeout = batch_timeout)
+
+def gradient_test(shard_count = 1, size = None, batches = None, batch_timeout = None):
+    """Scheduling for a method declaring @spec(measurements=Gradients(...)).
+
+    Defaults to one batch per gradient case, from the same definition Python
+    uses. Across multiple outer conditions each batch can contain more work.
+    Batching never changes the cases required by the gradient check.
+
+    Args:
+      shard_count: Shards of the final check's outer conditions (default one).
+      size: Optional test size for the final check.
+      batches: Optional positive batch count overriding the framework default.
+      batch_timeout: Optional positive deadline in seconds per measurement action.
+
+    Returns:
+      Scheduling options for one entry in ledare_block's test_schedule.
+    """
+    return spec_test(
+        shard_count = shard_count,
+        size = size,
+        batches = len(GRADIENT_CASES) if batches == None else batches,
+        batch_timeout = batch_timeout,
+    )
 
 def _spec_tests(name, args, data, deps, size, shard_count, schedule, tags, measurement_args, params, extracted = None, lvs = None):
     default = name + "_conditions" if schedule else name
@@ -223,7 +248,8 @@ def ledare_block(
         size = "medium",
         shard_count = 8,
         test_schedule = {},
-        symmetry_workers = 1,
+        symmetry_batches = 1,
+        symmetry_batch_timeout = 300,
         visibility = None):
     """An IC block: its code, and tests that check it against its spec.
 
@@ -349,10 +375,16 @@ def ledare_block(
         becomes a separate test target, so expensive statistics can reserve
         workers without charging those CPUs to the other conditions. The
         public spec label becomes a test_suite containing every group.
-      symmetry_workers: Workers and reserved CPUs for each symmetry test's
-        Monte Carlo calibration (default 1).
+      symmetry_batches: Single-CPU measurement actions per symmetry calibration
+        (default 1), across all units and bias currents. Sessions stay together.
+      symmetry_batch_timeout: Seconds for planning and each calibration action
+        (default 300). The final symmetry check uses the medium test timeout.
       visibility: Visibility of the library.
     """
+    if type(symmetry_batches) != "int" or symmetry_batches < 1:
+        fail("symmetry_batches must be a positive integer")
+    if type(symmetry_batch_timeout) != "int" or symmetry_batch_timeout < 1:
+        fail("symmetry_batch_timeout must be a positive integer")
     package = native.package_name()
     generator_module, _, generator_function = generator.partition(":")
     spec_module, _, spec_class = spec.partition(":")
@@ -429,7 +461,8 @@ def ledare_block(
             known_mismatches,
             generator,
             spec,
-            symmetry_workers,
+            symmetry_batches,
+            symmetry_batch_timeout,
         )
 
     for pdk, params_file in params.items():
@@ -574,7 +607,8 @@ def _layout(
         known_mismatches,
         generator,
         spec,
-        symmetry_workers):
+        symmetry_batches,
+        symmetry_batch_timeout):
     # The layout's targets are private to the package: elsewhere, a layout is
     # only used through name_<pdk>_gds, which exists only if the block passes
     # its spec post-layout.
@@ -759,11 +793,63 @@ def _layout(
         extracted = name + "_" + pdk + "_extracted.spice"
         generator_module, _, generator_function = generator.partition(":")
         spec_module, _, spec_class = spec.partition(":")
+        symmetry_name = name + "_" + pdk + "_symmetry"
+        plan_tool = symmetry_name + "_plan_tool"
+        batch_tool = symmetry_name + "_batch_tool"
+        plan = symmetry_name + "_plan"
+        py_binary(
+            name = plan_tool,
+            testonly = True,
+            main_module = "ic.ledare.layout.check",
+            deps = [":" + library, "//ic/ledare/layout:check", "//ic/ledare/pdk:" + pdk],
+            tags = ["manual"],
+            visibility = private,
+        )
+        py_binary(
+            name = batch_tool,
+            testonly = True,
+            main_module = "ic.ledare.layout.calibration",
+            deps = ["//ic/ledare/layout:calibration", "//ic/ledare/pdk:" + pdk],
+            tags = ["manual"],
+            visibility = private,
+        )
+        calibration_plan(
+            name = plan,
+            testonly = True,
+            runner = ":" + plan_tool,
+            args = [
+                "symmetry-plan",
+                "--pdk=" + pdk,
+                "--generator=" + _module(package, generator_module) + ":" + generator_function,
+                "--spec=" + _module(package, spec_module) + ":" + spec_class,
+            ],
+            params = params_file,
+            circuit = circuit,
+            extracted = extracted,
+            timeout = symmetry_batch_timeout,
+            tags = ["manual"],
+            visibility = private,
+        )
+        batch_labels = []
+        for index in range(symmetry_batches):
+            batch = symmetry_name + "_batch_" + str(index)
+            calibration_batch(
+                name = batch,
+                testonly = True,
+                runner = ":" + batch_tool,
+                plan = ":" + plan,
+                pdk = pdk,
+                index = index,
+                count = symmetry_batches,
+                timeout = symmetry_batch_timeout,
+                tags = ["manual"],
+                visibility = private,
+            )
+            batch_labels.append(":" + batch)
         parallel_py_test(
-            name = name + "_" + pdk + "_symmetry",
-            workers = symmetry_workers,
-            # With matched groups, it simulates the operating point that
-            # the spec names, and a Monte Carlo of two units of each group.
+            name = symmetry_name,
+            # Simulations are declared dependencies; this one-CPU test
+            # combines the complete calibration and checks the parasitics.
             size = "medium",
             main_module = "ic.ledare.layout.check",
             args = [
@@ -774,8 +860,9 @@ def _layout(
                 "--generator=" + _module(package, generator_module) + ":" + generator_function,
                 "--spec=" + _module(package, spec_module) + ":" + spec_class,
                 "--params=$(rlocationpath " + params_file + ")",
-            ] + known_mismatches_args(_read_by("symmetry", known_mismatches.get(pdk, {}))),
-            data = [extracted, circuit, params_file],
+                "--calibration-plan=$(rlocationpath :" + plan + ")",
+            ] + ["--calibration-batch=$(rlocationpath " + batch + ")" for batch in batch_labels] + known_mismatches_args(_read_by("symmetry", known_mismatches.get(pdk, {}))),
+            data = [extracted, circuit, params_file, ":" + plan] + batch_labels,
             deps = [
                 ":" + library,
                 "//ic/ledare/layout:check",

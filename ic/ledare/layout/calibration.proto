@@ -1,0 +1,33 @@
+// Operating-point currents and mismatch calibration split across Bazel actions.
+syntax = "proto3";
+
+package ledare;
+
+import "ic/ledare/circuit/circuit.proto";
+
+message CalibrationPlan {
+  bytes identity_digest = 1;
+  uint32 samples = 2;
+  bool has_operating_point = 3;
+  map<string, TerminalCurrents> currents = 4;
+  repeated Calibration calibrations = 5;
+  message TerminalCurrents {
+    map<string, double> amperes = 1;
+  }
+  message Calibration {
+    Mosfet unit = 1;
+    double amperes = 2;
+  }
+}
+
+message CalibrationBatch {
+  bytes plan_digest = 1;
+  uint32 batch_index = 2;
+  uint32 batch_count = 3;
+  repeated Difference differences = 4;
+  message Difference {
+    uint32 calibration_index = 1;
+    uint32 sample = 2;
+    double volts = 3;
+  }
+}

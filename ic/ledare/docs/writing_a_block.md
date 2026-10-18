@@ -675,7 +675,7 @@ If the default shards don't balance the work, declare the expensive methods
 in the block's `BUILD.bazel`:
 
 ```starlark
-load("//ic/ledare:ledare.bzl", "ledare_block", "spec_test")
+load("//ic/ledare:ledare.bzl", "gradient_test", "ledare_block", "spec_test")
 
 ledare_block(
     # ... generator, spec, parameters, layout and dependencies ...
@@ -685,15 +685,15 @@ ledare_block(
         "test_output_swing": spec_test(shard_count = 16),
         "test_offset": spec_test(batches = 16),
         "test_matching": spec_test(batches = 64, shard_count = 5),
-        "test_gradient": spec_test(workers = 8),
+        "test_gradient": gradient_test(),
     },
-    symmetry_workers = 8,
+    symmetry_batches = 16,
 )
 ```
 
 Use `shard_count` for independent method/condition cases: the sixteen
 output-swing shards each use one CPU and can run concurrently with other
-Bazel actions. Use `batches` for Monte Carlo methods with an explicit plan:
+Bazel actions. Use `batches` for Monte Carlo or gradient methods with an explicit plan:
 
 ```python
 from ic.ledare.spec.spec import MeasuredValues, MonteCarlo, expect, spec
@@ -734,13 +734,52 @@ are built. Select the method's target to avoid building unrelated sample
 groups. Tests with `batches` require `workers=1`. Sweeps and other in-process
 callers run the same plan through their explicit worker budget.
 
-For calculations that still use callbacks within a process, such as
-gradients, `workers=8` bounds the worker pool and reserves eight CPUs per
-shard. Nested evaluations share its budget. The optional `size` in
-`spec_test` changes the check's timeout and memory estimate independently of
-the CPU count.
-`symmetry_workers` similarly bounds and reserves the symmetry test's Monte
-Carlo calibration; its default is one.
+For gradients, name the measurement and keep the original sensitivity check:
+
+```python
+from ic.ledare.spec.spec import Gradients, MeasuredValues, expect, spec
+
+def measure_gradient(self, condition: Condition) -> float:
+    return self._bench(condition).offset()
+
+@spec(measurements=Gradients("measure_gradient"))
+def test_gradient(self, condition: Condition, values: MeasuredValues) -> None:
+    gradient = values.gradient()
+    expect(gradient.threshold.worst, "offset_per_threshold_gradient", "m").at_most(32e-6)
+```
+
+`Gradients` measures threshold and current factor, NMOS and PMOS, x and y,
+positive and negative: sixteen cases per outer condition. Declare the method
+in BUILD with `"test_gradient": gradient_test()`. The helper derives its
+default batch count from the same case definition that Python uses, giving
+one case per action for a nominal-only method. Blocks do not repeat the case
+count. For more outer conditions or different startup costs, override the
+scheduling with `gradient_test(batches=N)`; it still measures every required
+case at every outer condition. This does not set the number of symmetry
+calibration samples or batches, which are a separate Monte Carlo plan.
+`values.gradient()` uses the same reference gradients, signed finite
+differences and units as `per_gradient`. For a keyed measurement, use
+`values.gradients()` to get one
+sensitivity per key. Seeds stay unchanged; case IDs are not Monte Carlo
+sample numbers. Within a case, adaptive simulation steps remain sequential.
+Sweeps also support these declarations using their explicit worker budget.
+
+`symmetry_batches` chooses the number of single-CPU calibration actions per
+symmetry target, across all its distinct unit geometries and bias currents;
+its default is one. Blocks that previously used eight workers use sixteen
+batches. One single-CPU planning action first computes the operating point
+and identifies the required calibrations. Each calibration keeps its original
+100 mismatch samples, with SKY130 sessions kept together. All batches then
+feed a single-CPU symmetry check that computes the full standard deviations
+and applies the original limits. Units that are off or not compared require
+no samples. Increase `symmetry_batches` to distribute more sessions over
+remote workers. `symmetry_batch_timeout` bounds both planning and each batch
+in seconds (default 300); the final check has the medium test timeout.
+
+For calculations that still use callbacks within a process, `workers=8`
+bounds the worker pool and reserves eight CPUs per shard. Nested evaluations
+share its budget. The optional `size` in `spec_test` changes the check's
+timeout and memory estimate independently of the CPU count.
 
 The CPU reservation is a scheduling estimate. The pinned
 [Bazel resource manager](https://github.com/bazelbuild/bazel/blob/9.3.0/src/main/java/com/google/devtools/build/lib/actions/ResourceManager.java#L647-L664)

@@ -1,37 +1,25 @@
 """One-CPU simulation batches with declared outputs, suitable for RBE."""
 
-def _resources(_os, _inputs):
-    return {"cpu": 1, "memory": 512}
+load("//ic/ledare:single_cpu.bzl", "single_cpu_action")
 
 def _measurement_batch_impl(ctx):
-    args = ctx.actions.args()
-    args.add("--seconds=" + str(ctx.attr.timeout))
-    args.add("--")
-    args.add(ctx.executable.runner)
-    args.add_all(ctx.attr.args)
-    args.add("--input-paths")
-    args.add("--params=" + ctx.file.params.path)
+    args = list(ctx.attr.args)
+    args.append("--input-paths")
+    args.append("--params=" + ctx.file.params.path)
     if ctx.file.extracted:
-        args.add("--extracted=" + ctx.file.extracted.path)
-        args.add("--lvs=" + ctx.file.lvs.path)
-    args.add("--measurement-batch-index=" + str(ctx.attr.index))
-    args.add("--measurement-batch-count=" + str(ctx.attr.count))
-    args.add("--measurement-output=" + ctx.outputs.out.path)
-    ctx.actions.run(
-        executable = ctx.attr._timeout[DefaultInfo].files_to_run,
-        tools = [ctx.attr.runner[DefaultInfo].files_to_run],
-        arguments = [args],
+        args.append("--extracted=" + ctx.file.extracted.path)
+        args.append("--lvs=" + ctx.file.lvs.path)
+    args.append("--measurement-batch-index=" + str(ctx.attr.index))
+    args.append("--measurement-batch-count=" + str(ctx.attr.count))
+    args.append("--measurement-output=" + ctx.outputs.out.path)
+    single_cpu_action(
+        ctx,
+        runner = ctx.attr.runner[DefaultInfo].files_to_run,
+        args = args,
         inputs = ctx.files.params + ctx.files.extracted + ctx.files.lvs,
         outputs = [ctx.outputs.out],
-        env = {
-            "LEDARE_WORKERS": "1",
-            "MKL_NUM_THREADS": "1",
-            "OMP_NUM_THREADS": "1",
-            "OPENBLAS_NUM_THREADS": "1",
-        },
-        resource_set = _resources,
-        mnemonic = "MonteCarlo",
-        progress_message = "Measuring %{label}",
+        timeout = ctx.attr.timeout,
+        mnemonic = "SpecMeasurement",
     )
     return [DefaultInfo(files = depset([ctx.outputs.out]))]
 

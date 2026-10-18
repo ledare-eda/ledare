@@ -1,4 +1,4 @@
-load("//ic/ledare:ledare.bzl", "ledare_block", "spec_test")
+load("//ic/ledare:ledare.bzl", "gradient_test", "ledare_block", "spec_test")
 
 # Exercises the public suite, selected-method runners, CPU budgets and
 # condition shards with synthetic measurements, without EDA simulations.
@@ -12,7 +12,11 @@ ledare_block(
     spec = "scheduled:ScheduledSpec",
     test_schedule = {
         "test_conditions": spec_test(shard_count = 3),
-        "test_gradient": spec_test(workers = 2),
+        "test_gradient": gradient_test(),
+        "test_gradient_grouped": gradient_test(
+            batches = 3,
+            shard_count = 2,
+        ),
         "test_keyed_statistic": spec_test(
             batches = 16,
             shard_count = 3,

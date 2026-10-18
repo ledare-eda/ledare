@@ -4753,9 +4753,8 @@ configuration. The executable uses the execution configuration. Post-layout
 measurements verify LVS before simulating, as the previous runner did.
 
 The OTA variants and mirror bank use this path first, exercising scalar
-and keyed results and multiple PVT conditions. Other worker pools keep their
-correct CPU accounting pending migration, including gradients and symmetry
-calibration. Sweeps evaluate the declared plan in process under their own
+and keyed results and multiple PVT conditions. Other worker pools retain their correct CPU accounting. Gradients and
+symmetry calibration move to build actions in the following decision. Sweeps evaluate the declared plan in process under their own
 worker budget. The cost is that sample simulations are build dependencies:
 `bazel build` of the test computes them, and test filters apply afterwards.
 The method targets retain useful selection granularity. More batches can
@@ -4769,6 +4768,72 @@ between shards (they are not declared build dependencies); capturing arbitrary
 Python callbacks (Bazel's action graph is declared before tests execute,
 and callbacks do not declare their reduction); one action per sample without
 respecting simulator sessions (duplicates model loading and simulations).
+
+**Gradient cases and symmetry calibration use single-CPU Bazel actions.**
+`Gradients("measure")` declares the sixteen cases that `per_gradient` already
+uses: both parameters and polarities, both axes and signs. The named method
+returns a scalar or keyed values, and the check reduces all cases with
+`MeasuredValues.gradient()` or `.gradients()`. These share the existing
+callback path's case construction and finite-difference reduction. Case IDs
+identify outputs without changing Monte Carlo seeds. The six block gradient
+methods use `gradient_test()` instead of eight in-process workers;
+outer conditions remain declared, budgets and reference gradients unchanged.
+Adaptive simulator calls within a measurement remain sequential. Sweeps
+execute the same plan under their explicit worker budget.
+
+Symmetry requires a run-time planning phase: each group's calibration depends
+on the currents at the operating point named by the block's spec. A declared
+single-CPU action computes those currents and records exactly the distinct
+(unit geometry, current per finger) requests that the existing group
+comparison makes. It runs that comparison with a collecting sigma callback;
+the provisional results are discarded. Request selection depends only on
+the devices, currents and extracted connectivity, never on sigma, so this
+reuses the existing rules for off and parallel-merged groups instead of
+maintaining a second selector. The plan is a binary protobuf bound to the
+PDK descriptor, circuit and extracted netlist. The generator/package equality
+and extraction naming checks remain in force.
+
+`symmetry_batches` (default one; sixteen for blocks previously using eight
+workers) distributes complete simulator sessions across all calibrations.
+Each action uses one worker and CPU, with a finite process-group deadline
+(`symmetry_batch_timeout`, default 300 seconds, also used for planning).
+The generic batch executable depends on the framework and PDK, not block
+code; target-configuration inputs and hermetic execution tools are declared.
+The final single-CPU symmetry test validates plan identity, batch ownership,
+and complete unique seed coverage, computes each full 100-sample standard
+deviation in seed order with ddof=1, and runs the original comparisons and
+known-shortfall checks. Missing samples and simulation failures cannot produce
+a passing or cached-error calibration. Blocks without an operating point or
+active calibration requests have empty batches. This adds planning/startup
+overhead, but allows different geometries and biases to run concurrently as
+well as samples within each calibration. Samples that share a SKY130 session
+stay together to avoid duplicated model loading.
+*Rejected:* serializing the gradient and calibration simulations (loses useful
+parallelism); retaining wide worker pools as the only scaling mechanism
+(cannot distribute one action across remote workers); declaring every
+possible unit/current in BUILD (currents are simulation results); a separate
+group-selection implementation (can drift from the actual symmetry checks);
+combining partial deviations or omitting samples (changes limits); splitting
+adaptive iterations between actions (later simulations depend on earlier
+results); generating Bazel targets after planning (the static batch actions
+can read a dynamic manifest without changing the action graph).
+
+**Gradient scheduling defaults come from the framework's case definition.**
+Blocks identify a gradient method with `"test_gradient": gradient_test()`;
+they need not repeat the number of gradient cases in BUILD. The shared
+`gradient_cases.bzl` defines their stable order once, exports it to the Bazel
+helper, and writes the typed Python constant consumed by both declared and
+callback measurements. The default is one batch per case (sixteen today),
+so a nominal-only method gets one case per action. For multiple outer
+conditions or different startup costs, `gradient_test(batches=N)` overrides
+the grouping while preserving all required cases. The required measurement
+population and the scheduling choice are separate. Symmetry calibration is
+a different Monte Carlo plan and retains its own batching controls.
+*Rejected:* repeating a fixed `batches=16` in every block (duplicates framework
+knowledge); a second independent case count in Starlark (can drift from
+Python); making all `spec_test` entries batched by default (ordinary methods
+have no measurement plan); discovering Python decorators during Bazel
+analysis (requires executing block code before its dependencies are built).
 
 ## Deferred
 

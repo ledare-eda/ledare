@@ -1,4 +1,4 @@
-"""Plan, execute and validate declared Monte Carlo measurement batches.
+"""Plan, execute and validate declared measurement batches.
 
 There is no cross-action coordination: each action knows its portion of the
 plan, writes a protobuf, and the final spec test validates all portions before
@@ -17,7 +17,9 @@ from ic.ledare.spec.conditions import Condition
 
 
 def measure(
-    spec: spec_lib.Spec, plan: spec_lib.MonteCarlo, condition: Condition
+    spec: spec_lib.Spec,
+    plan: spec_lib.MonteCarlo | spec_lib.Gradients,
+    condition: Condition,
 ) -> spec_lib.MeasurementValue:
     """Measure without allowing expectations to disappear into build outputs."""
 
@@ -31,7 +33,7 @@ def measure(
     return contextvars.copy_context().run(run)
 
 
-class MonteCarloRun:
+class MeasurementRun:
     """One method's measurements at every declared outer condition."""
 
     def __init__(
@@ -41,7 +43,7 @@ class MonteCarloRun:
         plan = spec_lib.measurements_of(method)
         declared = spec_lib.conditions_of(method)
         if plan is None or declared is None:
-            raise ValueError(f"{test} must declare @spec(measurements=MonteCarlo(...))")
+            raise ValueError(f"{test} must declare @spec(measurements=...)")
         if not callable(getattr(spec, plan.measure, None)):
             raise ValueError(f"{type(spec).__name__} has no measurement {plan.measure}")
         self.spec = spec
@@ -56,19 +58,28 @@ class MonteCarloRun:
             netlist=report.netlist,
             lvs=report.lvs if report.HasField("lvs") else None,
         )
-        description = measurement_pb2.MonteCarloPlan(
-            identity=identity,
-            test=test,
-            measure=plan.measure,
-            samples=plan.samples,
-            mismatch=plan.mismatch,
-            process=plan.process,
-            conditions=[condition.proto() for condition in self.conditions],
-        )
-        self.digest = hashlib.sha256(
-            description.SerializeToString(deterministic=True)
-        ).digest()
-        self._session_size = spec.pdk.descriptor.simulation.monte_carlo_session or 1
+        if isinstance(plan, spec_lib.MonteCarlo):
+            description = measurement_pb2.MonteCarloPlan(
+                identity=identity,
+                test=test,
+                measure=plan.measure,
+                samples=plan.samples,
+                mismatch=plan.mismatch,
+                process=plan.process,
+                conditions=[condition.proto() for condition in self.conditions],
+            ).SerializeToString(deterministic=True)
+            self._session_size = spec.pdk.descriptor.simulation.monte_carlo_session or 1
+        else:
+            description = b"gradients\0" + measurement_pb2.GradientPlan(
+                identity=identity,
+                test=test,
+                measure=plan.measure,
+                conditions=[condition.proto() for condition in self.conditions],
+                threshold_gradient=spec_lib.THRESHOLD_GRADIENT,
+                current_factor_gradient=spec_lib.CURRENT_FACTOR_GRADIENT,
+            ).SerializeToString(deterministic=True)
+            self._session_size = 1
+        self.digest = hashlib.sha256(description).digest()
         self._sessions_per_condition = (
             plan.samples + self._session_size - 1
         ) // self._session_size
@@ -92,7 +103,7 @@ class MonteCarloRun:
             for number in range(start, end):
                 sample = self.plan.condition(self.conditions[condition_index], number)
                 result = batch.samples.add(
-                    condition_index=condition_index, sample=sample.sample
+                    condition_index=condition_index, sample=number
                 )
                 try:
                     value = measure(self.spec, self.plan, sample)

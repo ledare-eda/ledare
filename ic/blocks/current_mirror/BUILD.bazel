@@ -46,7 +46,7 @@ ledare_block(
         "sky130A": "params/sky130A.textproto",
     },
     spec = "current_mirror_spec:CurrentMirrorSpec",
-    symmetry_workers = 8,
+    symmetry_batches = 16,
     test_schedule = {
         "test_mismatch": spec_test(workers = 8),
     },
