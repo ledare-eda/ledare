@@ -1,0 +1,214 @@
+"""Tests of the StrongARM bench's offset from the regeneration's start
+(`StrongArmBench.regeneration_offset`), which the spec's gradient test
+measures, on the schematic of the parameter files at tt, 27 C, the nominal
+supply and the common mode of that test: that it is zero without mismatch,
+that with an offset at the inputs millivolts from zero it is that offset,
+and that under gradients across the die it is where the decisions change,
+within a microvolt, where the spec's step search finds 2 mV."""
+
+from __future__ import annotations
+
+import unittest
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
+from pathlib import Path
+
+from python.runfiles import runfiles
+
+from ic.blocks.strongarm import strongarm_spec
+from ic.blocks.strongarm.strongarm import strongarm
+from ic.blocks.strongarm.strongarm_bench import StrongArmBench
+from ic.blocks.strongarm.strongarm_layout import strongarm_layout
+from ic.blocks.strongarm.strongarm_pb2 import StrongArmParams
+from ic.blocks.strongarm.strongarm_spec import StrongArmSpec
+from ic.ledare import parameters
+from ic.ledare.circuit import circuit_pb2
+from ic.ledare.pdk import pdk as pdk_lib
+from ic.ledare.schematic import parts
+from ic.ledare.schematic.schematic import Block
+from ic.ledare.sim.gradient import Gradient, Parameter, Polarity
+from ic.ledare.spec import runner
+from ic.ledare.spec.conditions import Condition, nominal
+from ic.ledare.spec.spec import CURRENT_FACTOR_GRADIENT, THRESHOLD_GRADIENT, evaluate
+from tools.python import sharded_unittest
+
+_PARAMS = "_main/ic/blocks/strongarm/params/{}.textproto"
+_PDKS = ("gf180mcuD", "sky130A")
+
+# The inputs, from the offset found, of the cycles that show where the
+# decisions change, after one that starts from the initial operating
+# point. A cycle less than a microvolt from where they change may not be
+# decided within the evaluation phase, so the decisions must change within
+# a microvolt of the offset found; a figure per unit of gradient, from the
+# offsets at plus and minus the gradient, is then within 0.1 um (a uV per
+# mV/mm) of the decisions' for the threshold, 2 % of the plain pair's NMOS
+# figure on sky130A, and within 1 uV per %/mm for the current factor.
+_AROUND = (-2e-6, -1e-6, -0.5e-6, 0.5e-6, 1e-6, 2e-6)
+_UNDECIDED_WITHIN = 1e-6
+
+# Under the NMOS threshold gradient that `per_gradient` applies, either
+# way, the offset found is at least this far from zero: the input pair's
+# centroids are 4.64 um apart (sky130A) and 6.12 um (gf180mcuD), which
+# alone move it by 46 and 61 uV, and the bench finds 47 and 63 uV; so a
+# gradient that moved nothing would fail, rather than pass with the
+# decisions changing at zero.
+_SHIFTED_AT_LEAST = 20e-6
+
+# A source in series with the gate of the input pair's inp half, either
+# way, which puts the offset 5 mV from zero, as far as the spec allows the
+# mean offset over Monte Carlo samples to be, past the millivolt that the
+# cycles a step apart reach about their middle.
+_GATE_SOURCE = 5e-3
+
+
+def _spec(pdk_name: str) -> tuple[StrongArmSpec, Condition]:
+    """The spec of the parameter files' schematic, with its fingers'
+    places, and the nominal condition."""
+    path = _PARAMS.format(pdk_name)
+    files = runfiles.Create()
+    located = files.Rlocation(path) if files is not None else None
+    if located is None:
+        raise FileNotFoundError(f"{path} is not in the runfiles")
+    params = parameters.parse(Path(located).read_text(), StrongArmParams, path)
+    pdk = pdk_lib.load(pdk_name)
+    dut = runner.with_places(strongarm(params, pdk), strongarm_layout, params, pdk)
+    (condition,) = nominal.resolve(pdk)
+    return StrongArmSpec(dut, pdk, params), condition
+
+
+def _common_mode(condition: Condition) -> float:
+    return strongarm_spec._OFFSET_COMMON_MODE * condition.vdd
+
+
+def _with_gate_source(dut: Block, volts: float) -> Block:
+    """`dut` with a source of `volts` in series with the gate of M1, the
+    inp half of its input pair, so that its offset is -`volts`, as a
+    layout's asymmetry may leave one at the inputs, without the part in the
+    latch that a gradient shifts too. Its module, which holds the source,
+    is a testbench's, named apart from the block's, and without its
+    symmetric pairs and groups, which the source breaks."""
+    package = circuit_pb2.Package()
+    package.CopyFrom(dut.package)
+    module = next(m for m in package.modules if m.name == package.top)
+    module.name = f"{module.name}_gate_source"
+    package.top = module.name
+    module.kind = circuit_pb2.Module.TESTBENCH
+    del module.netlist.constraints[:]
+    (pair,) = (d for d in module.netlist.devices if d.name == "M1")
+    if pair.mosfet.g != "inp":
+        raise ValueError(f"M1's gate is {pair.mosfet.g}, not inp")
+    pair.mosfet.g = "inp_gate"
+    module.netlist.nets.append("inp_gate")
+    source = parts.vsource(volts).device("VGATE", {"p": "inp_gate", "n": "inp"})
+    module.netlist.devices.append(source)
+    return Block(package)
+
+
+def _around(bench: StrongArmBench) -> tuple[float, list[tuple[float, int]]]:
+    """The offset from the regeneration's start, and the decisions of
+    cycles at inputs about it, in one transient: (each input less the
+    offset, its decision), from the lowest up."""
+    common_mode = _common_mode(bench.condition)
+    found = bench.regeneration_offset(common_mode)
+    inputs = [found + d for d in _AROUND]
+    cycles = bench.cycles([inputs[0], *inputs], common_mode)[1:]
+    return found, [(c.input_difference - found, c.decision) for c in cycles]
+
+
+def _gradients(
+    parameter: Parameter, polarities: tuple[Polarity, ...], size: float
+) -> list[Gradient]:
+    """Each polarity's gradient along x, either way."""
+    return [
+        Gradient(parameter, polarity, 1.0, 0.0, sign * size)
+        for polarity in polarities
+        for sign in (1.0, -1.0)
+    ]
+
+
+class _Case(unittest.TestCase):
+    def check(self, around: list[tuple[float, int]], **case: object) -> None:
+        """That the cycles a microvolt or more below the offset found
+        decide -1 and those above it +1, and the cycles nearer it either
+        that way or not at all."""
+        with self.subTest(**case):
+            for difference, decision in around:
+                allowed = {-1, 0} if difference < 0 else {1, 0}
+                if abs(difference) >= _UNDECIDED_WITHIN:
+                    allowed.discard(0)
+                self.assertIn(decision, allowed, around)
+
+    def check_gradients(
+        self, gradients: list[Gradient]
+    ) -> dict[tuple[str, Gradient], float]:
+        """`check` under each of `gradients`, on each PDK. Returns the
+        offsets found, by PDK and gradient."""
+        found: dict[tuple[str, Gradient], float] = {}
+        for pdk in _PDKS:
+            spec, condition = _spec(pdk)
+            conditions = [replace(condition, gradient=g) for g in gradients]
+            results = evaluate(lambda c: _around(spec._bench(c)), conditions)
+            for gradient, (offset, around) in zip(gradients, results):
+                found[(pdk, gradient)] = offset
+                self.check(around, pdk=pdk, gradient=gradient.describe(), found=offset)
+        return found
+
+
+class OffsetTest(_Case):
+    def test_the_symmetric_schematic_has_none(self) -> None:
+        for pdk in _PDKS:
+            spec, condition = _spec(pdk)
+            offset = spec._bench(condition).regeneration_offset(_common_mode(condition))
+            with self.subTest(pdk=pdk, offset=offset):
+                self.assertLess(abs(offset), 0.1e-6)
+
+    def test_millivolts_from_zero_it_is_where_the_decisions_change(self) -> None:
+        """With a source at an input's gate that puts the offset 5 mV from
+        zero, either way: it is that source's, within 0.2 uV, and the
+        decisions change within a microvolt of it."""
+        for pdk in _PDKS:
+            spec, condition = _spec(pdk)
+            period = spec._bench(condition).period
+            sources = (_GATE_SOURCE, -_GATE_SOURCE)
+            benches = [
+                StrongArmBench(_with_gate_source(spec.dut, v), condition, period)
+                for v in sources
+            ]
+            with ThreadPoolExecutor(len(benches)) as pool:
+                results = list(pool.map(_around, benches))
+            for volts, (offset, around) in zip(sources, results):
+                self.check(around, pdk=pdk, gate_source=volts, found=offset)
+                with self.subTest(pdk=pdk, gate_source=volts, found=offset):
+                    self.assertAlmostEqual(offset, -volts, delta=0.2e-6)
+
+
+class ThresholdGradientTest(_Case):
+    def test_it_is_where_the_decisions_change(self) -> None:
+        """Each polarity's threshold gradient along x, either way, which
+        moves the offset by up to 63 uV: and under the NMOS's, by at least
+        _SHIFTED_AT_LEAST, of the opposite sign either way."""
+        found = self.check_gradients(
+            _gradients("threshold", ("nmos", "pmos"), THRESHOLD_GRADIENT)
+        )
+        for pdk in _PDKS:
+            rise, fall = (
+                found[(pdk, g)]
+                for g in _gradients("threshold", ("nmos",), THRESHOLD_GRADIENT)
+            )
+            with self.subTest(pdk=pdk, rise=rise, fall=fall):
+                self.assertGreaterEqual(min(abs(rise), abs(fall)), _SHIFTED_AT_LEAST)
+                self.assertLess(rise * fall, 0)
+
+
+class CurrentFactorGradientTest(_Case):
+    def test_it_is_where_the_decisions_change(self) -> None:
+        """Each polarity's current-factor gradient along x, either way, of
+        1 %/mm, which moves the schematic's offset by up to 6.9 uV
+        (gf180mcuD) and 1.4 uV (sky130A)."""
+        self.check_gradients(
+            _gradients("current_factor", ("nmos", "pmos"), CURRENT_FACTOR_GRADIENT)
+        )
+
+
+if __name__ == "__main__":
+    sharded_unittest.main()

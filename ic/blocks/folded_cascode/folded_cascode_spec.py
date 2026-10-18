@@ -7,12 +7,13 @@ import math
 
 import numpy as np
 
+from ic.blocks import process
 from ic.blocks.cdac.sar_adc import STAGE_LOAD_FARADS
 from ic.blocks.folded_cascode.folded_cascode_bench import FoldedCascodeBench
 from ic.blocks.folded_cascode.folded_cascode_pb2 import FoldedCascodeParams
 from ic.ledare.schematic.schematic import Block
 from ic.ledare.spec.conditions import Condition, pvt
-from ic.ledare.spec.spec import Spec, evaluate, expect, spec
+from ic.ledare.spec.spec import Spec, evaluate, expect, per_gradient, spec
 
 # The converter's resolution: the stage must be accurate to half its LSB,
 # 2^-9 of the full scale.
@@ -100,6 +101,16 @@ _MAX_AREA_M2 = {"gf180mcuD": 1.25 * 3469e-12}
 _MAX_OFFSET_3SIGMA = 0.01
 _MAX_SYSTEMATIC_OFFSET = 0.001
 _SAMPLES = 50
+
+# The offset that each of the gradients across the die that the specs
+# assume (ic/blocks/process.py) may cause: a tenth of the budget for the
+# offset from mismatch, as the low-offset OTA's spec gives it. A gradient's
+# offset adds to the random offset at each place on the die, which
+# test_offset still bounds by the whole budget, so that at worst, both
+# gradients in their worst directions add a fifth to it. At 10 mV/mm and
+# 1 %/mm, and the nominal supply's full scale, 1.65 V, the limits are
+# 165 um (a uV of offset per mV/mm) and 1.65 mV per %/mm.
+_GRADIENT_SHARE = 0.1
 
 
 class FoldedCascodeSpec(Spec[FoldedCascodeParams]):
@@ -208,4 +219,29 @@ class FoldedCascodeSpec(Spec[FoldedCascodeParams]):
         # 3-sigma limit allows over that square root.
         expect(abs(float(np.mean(offsets))), "offset_mean", "V").at_most(
             _MAX_SYSTEMATIC_OFFSET * full_scale + limit / math.sqrt(_SAMPLES)
+        )
+
+    @spec()
+    def test_gradient(self, condition: Condition) -> None:
+        """Offset per unit of a linear gradient across the die, of threshold
+        and of current factor, worst over its direction, NMOS and PMOS each
+        with its own (see `per_gradient`), with the output where it idles:
+        what the input pair's, the sinks' and the mirror's common centroids
+        cancel, which Monte Carlo mismatch doesn't model. After layout, the
+        common centroids give 0.21 um and 0.21 uV per %/mm; the three pairs
+        drawn plain, 51 um and 54 uV per %/mm, which pass the limits by
+        3.3 and 31 times (see README.md, "Gradients")."""
+        gradient = per_gradient(
+            lambda c: self._bench(c).offset(_OUTPUT_IDLE * c.vdd), condition
+        )
+        budget = _GRADIENT_SHARE * _MAX_OFFSET_3SIGMA * self._full_scale(condition)
+        expect(gradient.threshold.worst, "offset_per_threshold_gradient", "m").at_most(
+            budget / process.THRESHOLD_GRADIENT_V_PER_M[self.pdk.name]
+        )
+        expect(
+            gradient.current_factor.worst,
+            "offset_per_current_factor_gradient",
+            "V/(%/mm)",
+        ).at_most(
+            budget / process.CURRENT_FACTOR_GRADIENT_PERCENT_PER_MM[self.pdk.name]
         )

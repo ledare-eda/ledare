@@ -5,12 +5,13 @@ from __future__ import annotations
 
 import numpy as np
 
+from ic.blocks import process
 from ic.blocks.cdac.sar_adc import COLUMN_WIDTH_M
 from ic.blocks.preamp.preamp_bench import PreampBench
 from ic.blocks.preamp.preamp_pb2 import PreampParams
 from ic.ledare.schematic.schematic import Block
 from ic.ledare.spec.conditions import Condition, corners, pvt, temperatures
-from ic.ledare.spec.spec import Spec, evaluate, expect, spec
+from ic.ledare.spec.spec import Spec, evaluate, expect, per_gradient, spec
 
 # The StrongARM's clock period, as its spec has it, in seconds.
 _CLOCK_PERIOD_S = {"sky130A": 2e-9, "gf180mcuD": 5e-9}
@@ -69,6 +70,16 @@ _MAX_SYSTEMATIC_OFFSET = 1e-3
 # deviation over the square root of their number, about 0.55 mV.
 _MAX_MEAN_OFFSET = 3e-3
 _SAMPLES = 50
+
+# The offset that each of the gradients across the die that the specs
+# assume (ic/blocks/process.py) may cause: a tenth of the budget for the
+# offset from mismatch, as the low-offset OTA's spec gives it. A gradient's
+# offset adds to the random offset at each place on the die, which
+# test_offset still bounds by the whole budget, so that at worst, both
+# gradients in their worst directions add a fifth to it. At 10 mV/mm and
+# 1 %/mm, the limits are 150 um (a uV of offset per mV/mm) and 1.5 mV per
+# %/mm.
+_GRADIENT_SHARE = 0.1
 
 # The supply current that the preamplifier may draw, in amperes: the
 # 168 uA that the parameter file chose for gain and recovery (a 144 uA
@@ -172,4 +183,26 @@ class PreampSpec(Spec[PreampParams]):
         )
         expect(abs(float(np.mean(offsets))), "offset_mean", "V").at_most(
             _MAX_MEAN_OFFSET
+        )
+
+    @spec()
+    def test_gradient(self, condition: Condition) -> None:
+        """Offset per unit of a linear gradient across the die, of threshold
+        and of current factor, worst over its direction, NMOS and PMOS each
+        with its own (see `per_gradient`): what the input pair's quad
+        cancels, which Monte Carlo mismatch doesn't model. After layout,
+        the quad gives 0.40 um and 1.2 uV per %/mm, what the loads, a plain
+        mirrored pair, leave; the pair drawn plain, 4.1 um and 3.9 uV per
+        %/mm, a 37th of the limits or less (see README.md, "Gradients")."""
+        gradient = per_gradient(lambda c: self._bench(c).offset(), condition)
+        budget = _GRADIENT_SHARE * _MAX_OFFSET_3SIGMA
+        expect(gradient.threshold.worst, "offset_per_threshold_gradient", "m").at_most(
+            budget / process.THRESHOLD_GRADIENT_V_PER_M[self.pdk.name]
+        )
+        expect(
+            gradient.current_factor.worst,
+            "offset_per_current_factor_gradient",
+            "V/(%/mm)",
+        ).at_most(
+            budget / process.CURRENT_FACTOR_GRADIENT_PERCENT_PER_MM[self.pdk.name]
         )

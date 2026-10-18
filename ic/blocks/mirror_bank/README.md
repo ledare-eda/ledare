@@ -28,8 +28,9 @@ schematic dummy, which it replaced.
   the same conditions, the range of output voltages over which each output
   stays within 3 % of its nominal current; the 3-sigma spread of each
   ratio from mismatch over 100 Monte Carlo samples at tt and each
-  temperature, and at ff and fs at -40 °C; the current that the bank
-  takes, the reference's and the outputs'; and the cell's area.
+  temperature, and at ff and fs at -40 °C; each ratio's error per unit
+  of a gradient across the die; the current that the bank takes, the
+  reference's and the outputs'; and the cell's area.
 
 The output ports are named by letters, not by their weights (`out1a`):
 a parent's drawing connects a block's pins by pin lists, whose labels are
@@ -116,6 +117,17 @@ not a PMOS diode, would set the output range it needs.
   same 100 samples at each corner), so the samples are at tt at the three
   temperatures, and at ff and fs at -40 °C. A standard deviation from 100
   samples is known to about 7 %.
+* **Gradients.** Each ratio's error, as a fraction of its weight, per
+  unit of a linear gradient across the die, of threshold and of current
+  factor, worst over its direction (`per_gradients`; the bank has no
+  PMOS), with the outputs at half the supply, at the nominal condition:
+  what the common-centroid array cancels, which Monte Carlo mismatch
+  doesn't model. At the gradients that every spec assumes
+  ([process.py](../process.py), 10 mV/mm and 1 %/mm), the error from
+  each may be a tenth of the 3 % that the spread may be, on top of the
+  spread, so both together add at most a fifth to it, as in every spec:
+  300 ppm of the weight per mV/mm (the spec's 300 µm/V) and 3000 ppm
+  per %/mm (see [Gradients](#gradients)).
 * **Current.** The bank has no supply: what it costs is the current that
   its parent's supply feeds it, the reference's and every output's,
   which the blocks that it biases draw. With the outputs at half the
@@ -494,6 +506,54 @@ lengthening the smaller outputs' wiring. The reference, whose drain is
 on `ibias`, is left out, as a diode is, and the unit outputs' coupling
 is left to the symmetry test's pairs, which find them alike.
 
+### Gradients
+
+The spec's gradient test measures each output's ratio, with the outputs
+at half the supply, at tt, 27 °C and the nominal supply, under linear
+gradients across the die, each finger shifted by its place in the cell
+(see "Gradients across the die" in
+[writing_a_block.md](../../ledare/docs/writing_a_block.md#gradients-across-the-die)),
+from one set of sixteen operating points for the four outputs
+(`per_gradients`). A ratio's error per unit of gradient is in ppm of its
+weight: per mV/mm of threshold gradient (the spec's µm/V) and per %/mm
+of current factor. Of the array drawn, and of one with each
+transistor's units together (scratch code: `M4` in the top two rows and
+one more, `M3` below them, and the reference and the unit outputs in the
+bottom two rows, `M1 M1 M0 | M0 M2 M2`; 68.98 × 27.90 µm on gf180mcuD
+and 66.74 × 24.13 µm on sky130A, against 31.41 and 26.84 µm tall),
+worst over the direction, before / after layout, gf180mcuD; sky130A:
+
+| Array | `outa`, `outb` | `outc` | `outd` | Of current factor: `outa`, `outb` | `outc` | `outd` |
+|---|---|---|---|---|---|---|
+| Common centroid (drawn) | 0.008 / 0.008; 0.019 / 0.019 | 0.008 / 0.014; 0.019 / 0.023 | 0.008 / 0.018; 0.019 / 0.027 | 0.031 / 0.032; 0.032 / 0.033 | 0.031 / 0.048; 0.032 / 0.042 | 0.031 / 0.061; 0.032 / 0.049 |
+| Each transistor's units together | 110 / 110; 155 / 155 | 52 / 52; 66 / 65 | 108 / 107; 135 / 135 | 171 / 171; 166 / 166 | 81 / 81; 70 / 70 | 167 / 167; 145 / 144 |
+
+* With each transistor's units together, a unit output's error is its
+  centroid's distance from the reference's along x, `outd`'s and
+  `outc`'s along y, times the units' g_m/I_D for the threshold (about
+  6/V on gf180mcuD and 9/V on sky130A, nearer weak inversion) and once
+  for the current factor; `outa` and `outb` err by as much in opposite
+  directions. The common centroid cancels them to a common shift along
+  y, the same for every output before layout, as the array's centre is
+  off the cell's, which moves the ratios by the outputs' drain voltage
+  against the diode's; after layout the wiring adds up to 0.01 ppm per
+  mV/mm.
+* Against the limits, 300 ppm per mV/mm and 3000 ppm per %/mm, the array
+  drawn takes at most 0.009 % and 0.002 %; the units together take
+  37 % (gf180mcuD) and 52 % (sky130A) of the threshold's, and 5.7 % and
+  5.5 % of the current factor's. At 10 mV/mm, `outa`'s ratio would be
+  off by 0.11 % and 0.15 %, against 2.1 and 2.2 % of random error at
+  3 sigma after layout. For the units together to fail, a spec would
+  have to assume more than 27 mV/mm (gf180mcuD) or 19 mV/mm (sky130A).
+* So the spec doesn't need the common centroid at the gradients that it
+  assumes, though it needs it within a factor of two on sky130A. It
+  stays: the bank is precise (see Matching), as a current-steering DAC's
+  sources would be, which asks for a common centroid, and the matching
+  test checks it.
+* The test takes under a second on gf180mcuD, and 22 s before layout
+  and 31 s after it on sky130A, with MD's extracted netlist of 10,172
+  resistors (11,072 since the rows' dummies replaced it; finding 9).
+
 ## Layout findings
 
 Measured on gf180mcuD unless an entry says otherwise. A "scratch copy" is
@@ -779,9 +839,10 @@ something the engine isn't told (intent), or can't be said in a picture
    with MD, whose gates' straps and tracks it compared too), both end
    units, but `outc` and `outd` are their own images, so nothing
    compares their units with each other (the 48 µV of finding 1), or the
-   reference's surroundings with an output's. Simulation has no
-   gradients, so the spec can't show what the common centroid gains
-   either. Cost: none that a simulation here can measure.
+   reference's surroundings with an output's. Simulation had no
+   gradients, so the spec couldn't show what the common centroid gains
+   either; its gradient test does now (see Gradients). Cost: none that a
+   simulation here can measure.
    Decision: the rows know which devices are mirror images (the picture's
    axis, the schematic's symmetric pairs) and nothing else about which
    must match. Classification: intent (which devices must match, and how

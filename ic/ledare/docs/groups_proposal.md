@@ -2105,8 +2105,9 @@ measure.**
   unit of a linear gradient of threshold or current factor, each finger
   shifted in proportion to its position along a direction
   (`per_gradient`), which compares layouts without the real gradient's
-  size, and the low-offset OTA's spec bounds it (its quads 0.025 and
-  0.056 µm, in µV of offset per mV/mm, the plain pair 23.4 and 139 µm).
+  size, and the specs of the blocks that gradient_proposal.md's step 5
+  lists bound it (the low-offset OTA's quads 0.025 and 0.056 µm, in
+  µV of offset per mV/mm, the plain pair 23.4 and 139 µm).
   Its first-order term a common centroid cancels; the second-order term
   that would rank how the fingers are spread isn't built. And one block,
   the mirror bank, is too little evidence for the two-dimensional
@@ -2235,10 +2236,12 @@ its rows changes only taps, implants, wells and where some columns may
 stand, not how a row is drawn or routed. The rest is gated. Parts beside
 each other change how a row of the cell is built and routed, and put
 symmetry at risk, on one finding. Claims, helpers and dummy rows need
-matching_proposal's fingers and test, which are built (!52, !53), its
-dummies, which aren't, and a measure of gradients to reward them, which
-is built for linear gradients of MOSFETs (gradient_proposal.md's steps 2
-to 5) and which only the low-offset OTA's spec uses yet.
+matching_proposal's fingers, test and dummies, which are built
+(!52, !53, !61), and a measure of gradients to reward them, which is
+built for linear gradients of MOSFETs (gradient_proposal.md's steps 2
+to 5) and which the specs of the six blocks that its step 5 lists, drawn
+with common centroids or quads, or with plain pairs by choice, use; the
+comparators' find that a quad buys microvolts at the gradients assumed.
 Rings have findings, but nothing yet that measures what they buy.
 Keep-outs have their measure now, the matching test (!53), and wait only
 for own extent, and for rings in one of their cases.

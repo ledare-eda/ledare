@@ -150,6 +150,7 @@ ledare_block(
     deps = [
         ":ota",
         ":ota_py_pb2",
+        "//ic/blocks:process",
     ],
 )
 

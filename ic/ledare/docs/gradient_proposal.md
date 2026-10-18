@@ -1,16 +1,21 @@
 # Proposal: gradients across a block, to measure what common centroids buy
 
-Status: steps 1 to 5 are implemented, step 5 for the low-offset OTA,
-whose spec has a gradient test; [As built](#as-built) says where the code
-departs from this proposal and what it measured, the StrongARM's and the
-double tail's quads among it. Step 1, the fingers recognised in the drawn
-cell, is matching_proposal.md's step 2 (`ic/ledare/layout/fingers.py`).
+Status: implemented, steps 1 to 5. Every block that step 5 lists has a
+gradient test: the low-offset OTA, the preamplifier, the StrongARM, the
+double tail, the folded cascode and the mirror bank, whose specs read
+the gradients that they assume from one statement, `ic/blocks/process.py`;
+the comparators find their offset from where their regeneration starts.
+[As built](#as-built) says where the code departs from this proposal and
+what it measured, and the comparators' choice of their plain pairs over
+their quads among it. Step 1, the fingers recognised in the drawn cell,
+is matching_proposal.md's step 2 (`ic/ledare/layout/fingers.py`).
 It takes up the gradient model that
 [matching_proposal.md](matching_proposal.md#not-yet-at-all) leaves for
 later. The decisions are in [decisions.md](decisions.md): "Gradients
 across a block are conditions of its spec, which measures what changes
-per unit of gradient" and the three after it, and "An extracted netlist
-says where each transistor is". The measurements below, but for As
+per unit of gradient" and the five after it, "An extracted netlist says
+where each transistor is", and "The comparators keep their plain input
+pairs, which their parameter files state". The measurements below, but for As
 built's, are of `main` at e3aa89c, made by a scratch spike that the
 [appendix](#appendix-the-spike) describes.
 
@@ -57,77 +62,140 @@ built's, are of `main` at e3aa89c, made by a scratch spike that the
   with `Sensitivity` per parameter: each polarity's (x, y) and `worst`,
   the sum of the polarities' lengths.
 - **The low-offset OTA** (step 5) assumes 10 mV/mm of threshold and
-  1 %/mm of current factor, and gives the offset from each a tenth of its
-  budget for mismatch, so both together a fifth: the example limits of
-  "`per_gradient`" below,
-  32.2 µm and 322 µV per %/mm on GF180MCU, 17.6 µm and 176 µV per %/mm on
-  SKY130. Its README compares the quads with the plain pair, as measured
-  by the spec's test, which match the spike's figures: the plain pair
-  23.37 µm (GF180MCU) and 139.20 µm (SKY130) before layout, 23.36 and
-  139.11 µm after; the quads 0.023 and 0.050 µm before layout, 0.025 and
-  0.056 µm after. `ota_gradient_test` checks that the plain picture's
-  figures before layout are at least 100 times the quads': they are 1000
-  and 2800 times for the threshold, 260 and 2350 for the current factor.
-  The other pictures of the spike, and the other blocks' specs, have no
-  gradient test yet.
+  1 %/mm of current factor, and lets the offset from each be a tenth of
+  its budget for mismatch, on top of the random offset, so both together
+  add at most a fifth to it: the example limits of "`per_gradient`"
+  below, 32.2 µm and 322 µV per %/mm on GF180MCU, 17.6 µm and 176 µV
+  per %/mm on SKY130. Its README compares the quads with the plain pair,
+  as measured by the spec's test, which match the spike's figures: the
+  plain pair 23.37 µm (GF180MCU) and 139.20 µm (SKY130) before layout,
+  23.36 and 139.11 µm after; the quads 0.023 and 0.050 µm before layout,
+  0.025 and 0.056 µm after. `ota_gradient_test` checks that the plain
+  picture's figures before layout are at least 100 times the quads':
+  they are 1000 and 2800 times for the threshold, 260 and 2350 for the
+  current factor. The other pictures of the spike have no test.
+- **The assumed gradients** (step 5) are one statement,
+  `ic/blocks/process.py`, per PDK, which every spec reads, the
+  low-offset OTA's too, rather than each spec's own beside its limit, as
+  this proposal had it: they are an assumption about the process, which
+  the blocks of one die share. Each spec lets each gradient's change be
+  a tenth of its budget for the random change at 3 sigma, as the
+  low-offset OTA's does, on top of the random change, which its Monte
+  Carlo test still bounds by the whole budget. `per_gradients` measures
+  several quantities from the same sixteen simulations: the mirror bank's
+  four outputs' ratios.
+- **The other blocks** (step 5): the preamplifier's offset from its sweep,
+  the folded cascode's from its follower's operating point, the
+  comparators' from where their regeneration starts (below), and each of
+  the mirror bank's ratios. With the picture drawn and the other one
+  (the plain picture where a block draws common centroids, scratch
+  layouts with each pair's halves on their own sides; the quad where it
+  draws a plain pair, which the comparators' parameters offer), after
+  layout, sky130A / gf180mcuD, a µm being a µV of offset per mV/mm:
 
-### The comparators' quads
+  | Block | Limits: threshold; current factor | Drawn | The other picture |
+  |---|---|---|---|
+  | Preamplifier (the quad) | - / 150 µm; 1.5 mV per %/mm | - / 0.398 µm; 1.18 µV per %/mm | Plain: - / 4.08 µm; 3.89 µV per %/mm |
+  | StrongARM (plain) | 300 µm; 3 mV per %/mm | 4.71 / 6.34 µm; 2.10 / 10.0 µV per %/mm | The quad: 0.088 µm; 0.24 µV per %/mm / can't be drawn |
+  | Double tail (plain) | 300 µm; 3 mV per %/mm | 4.00 / 6.92 µm; 1.02 / 9.64 µV per %/mm | The quad: 0.238 / 1.34 µm; 0.94 / 11.7 µV per %/mm |
+  | Folded cascode (common centroids) | - / 165 µm; 1.65 mV per %/mm | - / 0.211 µm; 0.206 µV per %/mm | Plain: - / 50.7 µm; 54.1 µV per %/mm |
+  | Mirror bank (common centroid), ppm of a ratio's weight | 300 ppm per mV/mm; 3000 ppm per %/mm | 0.027 / 0.018; 0.049 / 0.061 | Units together: 155 / 110; 166 / 171 |
 
-The StrongARM's and the double tail's READMEs record the quads that
-their pairs would be drawn as by hand, and why their layouts draw plain
-pairs instead. A scratch probe drew both pictures of each at their
-parameters' sizes, extracted them (both pass LVS), and measured the
-offset per unit of gradient, as `per_gradient` measures it, at tt, 27 °C
-and the nominal supply, at the common mode at which each spec measures
-its offset (0.5 and 0.6 of the supply). A comparator's offset by its
-specs' step search is good to 2 mV; the probe found it from the
-regeneration's start instead, three cycles at input differences of -1, 0
-and 1 mV, and the outputs' difference in each at the time when the
-+1 mV cycle's reaches a twentieth of the supply, through which a line
-crosses zero at the offset. The StrongARM's quad can't be drawn on
-GF180MCU, whose pair has 6 fingers a side, which four places can't
-split evenly.
+  Every limit passes for the parameter files' pictures, by a factor of
+  40 or more. Of the other pictures, only the low-offset OTA's plain pair
+  fails, on sky130A; the folded cascode's and the mirror bank's plain
+  pictures pass by 1.9 to 3.3 times, the preamplifier's and the
+  comparators' plain pairs by 37 to 75. So at the gradients assumed, only
+  the low-offset OTA's spec needs its common centroids; the others keep
+  theirs because their groups are precise, which the matching test holds
+  them to. Each block's README has the parts, before layout too.
+- **The comparators' offset** is found from where their regeneration
+  starts (`regeneration_offset` in their benches, from
+  `analysis.regeneration_offset`), as the probe below found it, rather
+  than by their specs' step search, good to 2 mV: from three cycles,
+  first 10 mV apart about zero, which find an offset within 10 mV of it,
+  then a millivolt apart about what they found, until it is within
+  50 µV of their middle, each read when the first of them reaches a
+  twentieth of the supply. Under each polarity's threshold and
+  current-factor gradients of `per_gradient` along x, it moves as the
+  input at which the decisions change does, which a scratch probe found by
+  bisection to 0.03 µV: within 0.3 % of the NMOS's threshold figure,
+  0.005 µm of the PMOS's and 0.08 µV per %/mm of the current factor's.
+  Each block's bench test checks that under those gradients, and with a
+  source of 5 mV at an input's gate, the decisions change within a
+  microvolt of it, which bounds a threshold figure's error by 0.1 µm, and
+  that the NMOS's threshold gradient moves it 20 µV or more. Read later,
+  at a fifth of the supply, the figures fell 0.9 to 3.5 % short, as the
+  latch saturates. It isn't a Monte Carlo sample's offset: the latches'
+  own mismatch acts later than it reads, and the decisions of eight
+  samples tried changed 5 to 124 µV from it.
 
-Worst over the direction, the sum of the polarities' worsts, before /
-after layout:
+### The comparators' quads, and their choice
+
+The StrongARM's and the double tail's specs measure their offset per unit
+of gradient (`test_gradient`) from where the regeneration starts (above),
+at tt, 27 °C and the nominal supply, at the common mode at which each
+spec measures its offset (0.5 and 0.6 of the supply), as the probe of
+!59 did before it was built into their benches. Their parameters offer
+the quads (`input_pair`, `quad_crossings`); the StrongARM's can't be
+drawn on GF180MCU at its six multipliers, which four places can't split
+evenly. Worst over the direction, the sum of the polarities' worsts,
+before / after layout, of the plain pairs drawn and the quads crossing
+below them (between the quad's rows, the same within 2 %; above the
+rows, up to a fifth more after layout):
 
 | Block and picture | PDK | Cell | Threshold (µm) | Current factor (µV per %/mm) |
 |---|---|---|---|---|
-| StrongARM, drawn: a plain pair | GF180MCU | 13.5 × 19.1 µm | 6.38 / 6.34 | 9.76 / 10.01 |
-| StrongARM, drawn | SKY130 | 9.9 × 15.7 µm | 4.72 / 4.70 | 1.74 / 2.10 |
-| StrongARM, the quad | SKY130 | 13.3 × 26.7 µm | 0.087 / 0.105 | 0.32 / 0.26 |
-| Double tail, used: a plain pair | GF180MCU | 12.3 × 21.9 µm | 6.94 / 6.92 | 8.49 / 9.63 |
-| Double tail, `p1`: the quad | GF180MCU | 16.2 × 42.0 µm | 1.09 / 1.46 | 10.55 / 12.26 |
-| Double tail, used | SKY130 | 10.8 × 20.7 µm | 3.97 / 3.99 | 1.08 / 1.02 |
-| Double tail, `p1` | SKY130 | 15.8 × 38.2 µm | 0.17 / 0.28 | 0.82 / 1.02 |
+| StrongARM, the plain pair | GF180MCU | 13.5 × 19.1 µm | 6.38 / 6.34 | 9.76 / 10.00 |
+| StrongARM, the plain pair | SKY130 | 9.9 × 15.7 µm | 4.73 / 4.71 | 1.74 / 2.10 |
+| StrongARM, the quad | SKY130 | 12.0 × 26.7 µm | 0.087 / 0.088 | 0.32 / 0.24 |
+| Double tail, the plain pair | GF180MCU | 12.3 × 21.9 µm | 6.94 / 6.92 | 8.49 / 9.64 |
+| Double tail, the quad | GF180MCU | 15.1 × 39.1 µm | 1.09 / 1.34 | 10.55 / 11.69 |
+| Double tail, the plain pair | SKY130 | 10.8 × 20.7 µm | 3.97 / 4.00 | 1.08 / 1.02 |
+| Double tail, the quad | SKY130 | 15.8 × 35.4 µm | 0.17 / 0.24 | 0.82 / 0.94 |
 
 - The plain pairs' parts are their centroids' distances, as in the OTA.
   What the quads leave is the latches' and the switches', single devices
   each on its own side of the axis, which their levels (moderate) and
   their pictures leave plain. So the quads' threshold figures are 2 %
-  (the StrongARM) and 4 to 16 % before layout, 7 to 21 % after it (the
+  (the StrongARM) and 4 to 16 % before layout, 6 to 19 % after it (the
   double tail) of the plain pictures', not the OTA's thousandth.
 - For the current factor, a clocked comparator's latch and switches
   count about as much as its pair: the double tail's NMOS switches and
   latch are 0.4 to 0.6 of its pair's part, of the other sign, so its
   quad, which leaves them whole, buys little or nothing: on GF180MCU it
   gives more than the plain pair (10.55 against 8.49 µV per %/mm before
-  layout, 12.26 against 9.63 after), on SKY130 a little less before
-  layout (0.82 against 1.08) and as much after (1.02).
-- At 10 mV/mm, as the low-offset OTA's spec assumes, the plain pairs give
-  at most 69 µV, under 0.6 % of their 3-sigma random offsets after
-  layout (8.2 to 26.3 mV); for a tenth of their 30 mV budget, a spec would
-  have to assume 430 to 760 mV/mm. So their READMEs' judgements hold: the
-  quads' crossings cost a larger cell and slower decisions (on SKY130,
-  with every pin over the cell's height, the StrongARM's quad decided in
-  880 ps against its drawn picture's 398 ps) for microvolts. Their specs
-  get no gradient test here (see Steps).
+  layout, 11.69 against 9.64 after), on SKY130 a little less (0.82
+  against 1.08 before layout, 0.94 against 1.02 after). That is as the
+  netlist models a current factor's gradient, by the fingers'
+  multipliers, which scale their charges with their currents, as a
+  gradient of width or of the oxide's capacitance would; a clocked
+  comparator's offset depends on its nodes' charges too, which a
+  gradient of mobility alone would leave as they are, so for one the
+  latches' and the switches' parts could weigh otherwise, which nothing
+  here measures.
+- At the gradients that every spec assumes (`ic/blocks/process.py`,
+  10 mV/mm and 1 %/mm), the plain pairs take at most 2.3 % of their
+  limits, 300 µm and 3 mV per %/mm, a tenth of their 30 mV budget each;
+  for them to fail, a spec would have to assume about 430 to 750 mV/mm.
+- A sweep of each over `input_pair` and `quad_crossings`, through layout
+  and the spec after it, weighed what the quads cost: next to them, they
+  decide 3 to 11 % later, take 7 to 27 % more energy, and are 1.4 to 2.5
+  times the plain pairs' cells, over the area limits (on GF180MCU the
+  StrongARM's at eight multipliers); on SKY130 the double tail's fails its
+  decisions at twice as many conditions as the plain pair, its precharge
+  and its energy limit. The StrongARM's kicks back less on SKY130 (460
+  rather than 643 µV), the double tail's 1.5 to 1.7 times as much. So
+  the parameter files state the plain pairs, and no quad wins on either
+  PDK: decisions.md, "The comparators keep their plain input pairs", and
+  the READMEs' "Plain pair or quad".
 - The offset from the regeneration's start resolves what a step search
-  can't: the schematics' offsets without mismatch were within 0.03 µV of
+  can't: the schematics' offsets without mismatch are within 0.1 µV of
   zero, and the extracted netlists' 23 to 253 µV, which the specs' step
-  searches see to 2 mV. Linear in the gradient as the OTA's offset is, it
-  gives each figure along y within 0.03 µV per %/mm of zero, where only
-  common shifts act.
+  searches see to 2 mV. Under a gradient it moves as the decisions'
+  threshold does, within 0.3 % (As built, above). Linear in the gradient
+  as the OTA's offset is, it gives each figure along y within 0.015 µV
+  per %/mm of zero, where only common shifts act.
 - The current factor's multiplier gives the same figures before and
   after layout, within the wiring's part (the StrongARM's drawn pair's
   NMOS figure on GF180MCU, -6.87 and -7.60 µV per %/mm); the
@@ -814,11 +882,14 @@ factor's netlist does (see [As built](#as-built)): the fingers' drains are
 held at one voltage while their gates find one current, so the gain of
 a diode doesn't enter, and the current factor is checked at the same
 terminal voltages, and in Monte Carlo samples at 1 %/mm as well as at 0.
-Step 5's other blocks are left: the StrongARM's and the double tail's
-quads are measured (above), but their specs have no gradient test, as
-their offsets come from a step search that can't resolve microvolts, and
-the probe's measurement from the regeneration's start isn't in their
-benches.
+Step 5's other blocks came in !62: the preamplifier's, the StrongARM's,
+the double tail's, the folded cascode's and the mirror bank's gradient
+tests, with the gradients that every spec assumes stated once
+(`ic/blocks/process.py`) and the comparators' offset from the
+regeneration's start in their benches, which their bench tests check
+against the decisions on either side of it. Each README compares the
+picture drawn with the other one, the plain picture or the quad, and the
+comparators choose their plain pairs (above).
 
 ## Rejected
 
@@ -890,11 +961,17 @@ devices outside groups needn't be so small a part.
 
 ## Open questions
 
-- **What gradients a spec assumes, and how their offset combines with the
-  random one.** Added to the 3-sigma offset, as above, or bounded
-  separately; and at what size: for the threshold 1 mV/mm, which the
-  double tail's README calls large, or more, near hot blocks; for the
-  current factor, which no PDK gives either.
+- **What gradients the specs assume, and how their offset combines with
+  the random one.** Every spec now assumes one size per PDK,
+  `ic/blocks/process.py`'s 10 mV/mm and 1 %/mm, and gives each gradient
+  a tenth of its budget for the random offset, a share that adds the two
+  in the worst case. Whether that size is right, for the threshold ten
+  times what the double tail's README calls large, more near hot blocks,
+  and for the current factor, which no PDK gives either; whether the two
+  should add or combine as random variables do; and whether a block on a
+  die's hot side or near its edge should assume more, stay open. At these
+  sizes only the low-offset OTA's spec needs its quads (ic/blocks/README.md,
+  "Gradients").
 - **Should a precise level ask for a gradient test?** Validation could
   require that a block with a precise group have a spec with
   `per_gradient`. Or a level could bound the group's difference at a

@@ -24,7 +24,7 @@ _DUMMIES = "the layout doesn't put the rows' dummies at its rows' ends yet (row(
 _COLUMNS = "the rows can't keep columns off gates yet (matching_proposal.md, step 7)"
 
 # The input pair, drawn side by side.
-_SIDE_BY_SIDE = "a plain mirrored pair: the quad that the parameters offer, crossing next to it, decides 4.9 % later on sky130A in twice the area, for an offset under gradients under 0.6 % of the plain pair's random offset at 10 mV/mm, and on gf180mcuD the pair's six fingers each can't be split between a quad's four places (README.md, The quad, crossing next to it)"
+_SIDE_BY_SIDE = "a plain mirrored pair, which the parameter files state: the quad that they offer, crossing next to it, decides 4.9 % later on sky130A in twice the area, over the area limit, for an offset under the gradients that the specs assume that the plain pair keeps to 1.6 % of its limit, and on gf180mcuD the pair's six fingers each can't be split between a quad's four places (README.md, Plain pair or quad)"
 
 _PAIR = {
     "common centroid": _SIDE_BY_SIDE,
@@ -85,7 +85,43 @@ ledare_block(
     spec = "strongarm_spec:StrongArmSpec",
     deps = [
         ":strongarm_py_pb2",
+        "//ic/blocks:process",
         "//ic/blocks/cdac:sar_adc",
+    ],
+)
+
+# The offset from the regeneration's start, which the gradient test
+# measures, against the decisions that it is the offset of, under
+# gradients and with an offset at the inputs. Large: each simulation on
+# sky130A loads its models, and the test took 46 to 60 s alone at a load
+# average of 60, but 214 to 240 s in a whole `bazel test //...` at 65,
+# near medium's 300 s, with a third of the cases. In three shards, one
+# per test class, they took 22 to 43 s at a load average of 15 and 27 to
+# 76 s at 50.
+py_test(
+    name = "strongarm_bench_test",
+    size = "large",
+    srcs = ["strongarm_bench_test.py"],
+    data = [
+        "params/gf180mcuD.textproto",
+        "params/sky130A.textproto",
+    ],
+    shard_count = 3,
+    deps = [
+        ":strongarm",
+        ":strongarm_py_pb2",
+        "//ic/ledare:parameters",
+        "//ic/ledare/circuit:circuit_py_pb2",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:gf180mcuD",
+        "//ic/ledare/pdk:sky130A",
+        "//ic/ledare/schematic",
+        "//ic/ledare/schematic:parts",
+        "//ic/ledare/sim:gradient",
+        "//ic/ledare/spec",
+        "//ic/ledare/spec:runner",
+        "//tools/python:sharded_unittest",
+        "@rules_python//python/runfiles",
     ],
 )
 
@@ -107,6 +143,7 @@ py_test(
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:gf180mcuD",
         "//ic/ledare/pdk:sky130A",
+        "//tools/python:protobuf",
         "@rules_python//python/runfiles",
     ],
 )

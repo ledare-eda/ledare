@@ -19,7 +19,7 @@ py_proto_library(
 _DUMMIES = "the layout doesn't put the rows' dummies at its rows' ends yet (row(..., dummies=1), matching_proposal.md, step 6): with a dummy at each end of every row the NMOS latch meets this rule on gf180mcuD, but its row ends on the outputs, which the dummies would load, their gates routed to vss; rows turn the other way (three on gf180mcuD, two on sky130A), and the cell is 32 % larger on gf180mcuD (19 % on sky130A); a parameter and a sweep after layout would have to show that worth it"
 
 # The input pair, drawn side by side, its tail between its halves.
-_SIDE_BY_SIDE = "a plain mirrored pair: the quad that the parameters offer decides 11 % later after layout on gf180mcuD, its nets crossing next to it, and on sky130A doesn't precharge fn and fp at the slow corners at 0.9 of the supply and decides wrongly at one of them, against an offset from gradients of 0.3 % of its random offset or less at 10 mV/mm (README.md, The quad, crossing next to it; Gradients)"
+_SIDE_BY_SIDE = "a plain mirrored pair, which the parameter files state: the quad that they offer decides 11 % later after layout on gf180mcuD, its nets crossing next to it, in twice the area, over the area limit, and on sky130A doesn't precharge fn and fp at the slow corners at 0.9 of the supply and decides wrongly at one of them, against an offset under the gradients that the specs assume that the plain pair keeps to 2.3 % of its limit or less (README.md, Plain pair or quad)"
 
 _PAIR = {
     "common centroid": _SIDE_BY_SIDE,
@@ -99,7 +99,43 @@ ledare_block(
     spec = "double_tail_spec:DoubleTailSpec",
     deps = [
         ":double_tail_py_pb2",
+        "//ic/blocks:process",
         "//ic/blocks/cdac:sar_adc",
+    ],
+)
+
+# The offset from the regeneration's start, which the gradient test
+# measures, against the decisions that it is the offset of, under
+# gradients and with an offset at the inputs. Large: each simulation on
+# sky130A loads its models, and the test took 46 to 60 s alone at a load
+# average of 60, but 214 to 240 s in a whole `bazel test //...` at 65,
+# near medium's 300 s, with a third of the cases. In three shards, one
+# per test class, they took 22 to 43 s at a load average of 15 and 27 to
+# 76 s at 50.
+py_test(
+    name = "double_tail_bench_test",
+    size = "large",
+    srcs = ["double_tail_bench_test.py"],
+    data = [
+        "params/gf180mcuD.textproto",
+        "params/sky130A.textproto",
+    ],
+    shard_count = 3,
+    deps = [
+        ":double_tail_library",
+        ":double_tail_py_pb2",
+        "//ic/ledare:parameters",
+        "//ic/ledare/circuit:circuit_py_pb2",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:gf180mcuD",
+        "//ic/ledare/pdk:sky130A",
+        "//ic/ledare/schematic",
+        "//ic/ledare/schematic:parts",
+        "//ic/ledare/sim:gradient",
+        "//ic/ledare/spec",
+        "//ic/ledare/spec:runner",
+        "//tools/python:sharded_unittest",
+        "@rules_python//python/runfiles",
     ],
 )
 
@@ -121,6 +157,7 @@ py_test(
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:gf180mcuD",
         "//ic/ledare/pdk:sky130A",
+        "//tools/python:protobuf",
         "@rules_python//python/runfiles",
     ],
 )

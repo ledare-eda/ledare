@@ -62,3 +62,13 @@ reset { w { um: 1 } l { um: 0.15 } }
 # other column costs 2 ps (see README.md, "Pins").
 outputs_reach: TOP
 inputs_reach: BOTTOM
+# The input pair is a plain mirrored pair rather than the cross-coupled
+# quad that the layout offers: after layout, the quad crossing next to it
+# decides 19 ps later (405 rather than 386 ps), takes 7.5 % more energy a
+# decision and is 2.1 times the area, 321 um^2, over the limit, for an
+# offset under the gradients that the specs assume that the plain pair
+# keeps to 1.6 % of its limit (4.7 um, uV of offset per mV/mm, against
+# 300 um). It kicks back less, 460 rather than 643 uV. The choice would
+# turn only at about 640 mV/mm of threshold gradient or more, with the
+# quad's area allowed (see README.md, "Plain pair or quad").
+input_pair: PLAIN

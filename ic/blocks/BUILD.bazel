@@ -1,0 +1,11 @@
+load("@rules_python//python:py_library.bzl", "py_library")
+
+package(default_visibility = ["//visibility:public"])
+
+# What the blocks' specs assume about the process beyond what its PDK
+# publishes: the gradients across the die, which every spec's gradient
+# test reads.
+py_library(
+    name = "process",
+    srcs = ["process.py"],
+)

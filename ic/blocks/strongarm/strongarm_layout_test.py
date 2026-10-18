@@ -9,6 +9,7 @@ from __future__ import annotations
 import unittest
 from pathlib import Path
 
+from google.protobuf import text_format
 from python.runfiles import runfiles
 
 from ic.blocks.strongarm.strongarm_layout import strongarm_layout
@@ -24,8 +25,11 @@ def _params(pdk: str, extra: str = "") -> StrongArmParams:
     located = files.Rlocation(path) if files is not None else None
     if located is None:
         raise FileNotFoundError(f"{path} is not in the runfiles")
-    text = Path(located).read_text() + "\n" + extra
-    return parameters.parse(text, StrongArmParams, path)
+    params = parameters.parse(Path(located).read_text(), StrongArmParams, path)
+    # Over the file's, as a sweep's variant is: the file states the input
+    # pair, which `extra` may choose again.
+    text_format.Merge(extra, params)
+    return params
 
 
 def _plan(pdk: str, extra: str) -> RowsPlan:

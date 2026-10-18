@@ -8,12 +8,13 @@ from __future__ import annotations
 
 import numpy as np
 
+from ic.blocks import process
 from ic.blocks.mirror_bank.mirror_bank import OUTPUTS
 from ic.blocks.mirror_bank.mirror_bank_bench import MirrorBankBench
 from ic.blocks.mirror_bank.mirror_bank_pb2 import MirrorBankParams
 from ic.ledare.schematic.schematic import Block
 from ic.ledare.spec.conditions import Condition, corners, pvt, temperatures
-from ic.ledare.spec.spec import Spec, evaluate, expect, spec
+from ic.ledare.spec.spec import Spec, evaluate, expect, per_gradients, spec
 
 # The outputs' nominal voltage, as a fraction of the supply: the middle of
 # the range below.
@@ -60,6 +61,17 @@ _SOURCE_HEADROOM_V = 0.4
 # fs at -40 C. A standard deviation from 100 samples is known to about 7 %.
 _MAX_RATIO_3SIGMA = 0.03
 _SAMPLES = 100
+
+# The error of each output's ratio that each of the gradients across the
+# die that the specs assume (ic/blocks/process.py) may cause, as a fraction
+# of its weight: a tenth of the budget for the error from mismatch, as the
+# low-offset OTA's spec gives its offset's. A gradient's error adds to the
+# random error at each place on the die, which test_matching still bounds
+# by the whole budget, so that at worst, both gradients in their worst
+# directions add a fifth to it. At 10 mV/mm and 1 %/mm, the limits are
+# 0.0003 per V/m of threshold gradient (300 um/V, 0.03 % per mV/mm) and
+# 0.003 per %/mm of current factor (0.3 % per %/mm).
+_GRADIENT_SHARE = 0.1
 _MATCHING_CONDITIONS = corners("tt") * temperatures(-40, 27, 125) + corners(
     "ff", "fs"
 ) * temperatures(-40)
@@ -154,3 +166,40 @@ class MirrorBankSpec(Spec[MirrorBankParams]):
             ratios = np.array([s[net] for s in samples]) / reference
             three_sigma = 3 * float(np.std(ratios, ddof=1)) / weight
             expect(three_sigma, f"ratio_3sigma_{net}").at_most(_MAX_RATIO_3SIGMA)
+
+    @spec()
+    def test_gradient(self, condition: Condition) -> None:
+        """Each output's error of its ratio, as a fraction of its weight, per
+        unit of a linear gradient across the die, of threshold and of
+        current factor, worst over its direction (see `per_gradients`;
+        the bank has no PMOS), with the outputs at half the supply: what
+        the common-centroid array cancels, which Monte Carlo mismatch
+        doesn't model. After layout, the array gives at most 0.027 ppm of
+        a ratio's weight per mV/mm (um/V) and 0.061 ppm per %/mm; with each
+        transistor's units together, 155 ppm per mV/mm on sky130A and 110
+        on gf180mcuD, half and a third of the limit, and 171 ppm per %/mm
+        (see README.md, "Gradients")."""
+        reference = self.params.reference_current.amperes
+        nominal = _NOMINAL_OUTPUT * condition.vdd
+
+        def ratios(c: Condition) -> dict[str, float]:
+            currents = self._bench(c).operating_point(nominal).currents
+            return {
+                net: currents[net] / (weight * reference)
+                for net, weight in OUTPUTS.values()
+            }
+
+        budget = _GRADIENT_SHARE * _MAX_RATIO_3SIGMA
+        threshold = budget / process.THRESHOLD_GRADIENT_V_PER_M[self.pdk.name]
+        current_factor = (
+            budget / process.CURRENT_FACTOR_GRADIENT_PERCENT_PER_MM[self.pdk.name]
+        )
+        for net, gradient in per_gradients(ratios, condition).items():
+            expect(
+                gradient.threshold.worst, f"ratio_per_threshold_gradient_{net}", "m/V"
+            ).at_most(threshold)
+            expect(
+                gradient.current_factor.worst,
+                f"ratio_per_current_factor_gradient_{net}",
+                "/(%/mm)",
+            ).at_most(current_factor)

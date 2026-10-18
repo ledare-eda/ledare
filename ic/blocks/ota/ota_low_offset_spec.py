@@ -16,6 +16,7 @@ from dataclasses import replace
 
 import numpy as np
 
+from ic.blocks import process
 from ic.blocks.ota.ota_bench import OtaBench
 from ic.blocks.ota.ota_pb2 import OtaParams
 from ic.ledare.schematic.schematic import Block
@@ -78,18 +79,14 @@ _OUTPUT_RANGE = 0.1
 # a little larger passes.
 _MAX_AREA_M2 = {"sky130A": 1.25 * 3536e-12, "gf180mcuD": 1.25 * 1033e-12}
 
-# The gradients across the die that the spec assumes, which neither PDK
-# publishes: of threshold voltage, 10 mV/mm (in V/m), and of current
-# factor, 1 %/mm, each polarity a gradient of its own, in any direction:
-# ten times the threshold gradient that the double tail's README calls
-# large, so that a picture that cancels gradients only by a small one's
-# grace doesn't pass. The offset that each of the two causes may take a
-# tenth of the offset budget for mismatch, half an LSB, so the two
-# together a fifth: then each limit, an offset per unit of gradient, is
-# 32.2 um (a uV of offset per mV/mm) and 322 uV per %/mm on gf180mcuD,
-# 17.6 um and 176 uV per %/mm on sky130A.
-_ASSUMED_THRESHOLD_GRADIENT = 10.0
-_ASSUMED_CURRENT_FACTOR_GRADIENT = 1.0
+# The offset that each of the gradients across the die that the specs
+# assume (ic/blocks/process.py) may cause: a tenth of the offset budget for
+# mismatch, half an LSB. A gradient's offset adds to the random offset at
+# each place on the die, which test_offset still bounds by the whole
+# budget, so that at worst, both gradients in their worst directions add a
+# fifth to it. At 10 mV/mm and 1 %/mm, each limit, an offset per unit of
+# gradient, is 32.2 um (a uV of offset per mV/mm) and 322 uV per %/mm on
+# gf180mcuD, 17.6 um and 176 uV per %/mm on sky130A.
 _GRADIENT_SHARE = 0.1
 
 
@@ -199,10 +196,12 @@ class OtaLowOffsetSpec(Spec[OtaParams]):
         gradient = per_gradient(lambda c: self._bench(c).offset(), condition)
         budget = _GRADIENT_SHARE * _MAX_OFFSET_3SIGMA * self._reference(condition)
         expect(gradient.threshold.worst, "offset_per_threshold_gradient", "m").at_most(
-            budget / _ASSUMED_THRESHOLD_GRADIENT
+            budget / process.THRESHOLD_GRADIENT_V_PER_M[self.pdk.name]
         )
         expect(
             gradient.current_factor.worst,
             "offset_per_current_factor_gradient",
             "V/(%/mm)",
-        ).at_most(budget / _ASSUMED_CURRENT_FACTOR_GRADIENT)
+        ).at_most(
+            budget / process.CURRENT_FACTOR_GRADIENT_PERCENT_PER_MM[self.pdk.name]
+        )
