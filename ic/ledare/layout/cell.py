@@ -1,7 +1,9 @@
 """Cells: the shapes of a layout, with their nets, as Python objects.
 
 A `Cell` is built by adding shapes, instances of other cells and pins to it,
-and then frozen; `Cell.proto` and `library` give it as data (cell.proto).
+and the dummy transistors that its shapes draw beyond its module's devices
+(`dummies`), and then frozen; `Cell.proto` and `library` give it as data
+(cell.proto).
 """
 
 from __future__ import annotations
@@ -12,6 +14,7 @@ from dataclasses import dataclass
 
 from google.protobuf.message import Message
 
+from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout import cell_pb2
 from ic.ledare.layout.geometry import Rect, Transform
 
@@ -126,6 +129,9 @@ class Cell:
         self.shapes: list[Shape] = []
         self.instances: list[Instance] = []
         self.pins: list[Pin] = []
+        # The dummy transistors that the shapes draw, which the module's
+        # netlist doesn't have: MOSFETs of its nets (see cell.proto).
+        self.dummies: list[circuit_pb2.Device] = []
         # For external cells: their GDS and the name of the cell in it.
         self.external: tuple[bytes, str] | None = None
         self._frozen = False
@@ -174,6 +180,16 @@ class Cell:
         pin = Pin(net, layer, rect)
         self.pins.append(pin)
         return pin
+
+    def dummy(self, device: circuit_pb2.Device) -> None:
+        """Reports `device`, a MOSFET that the cell's shapes draw and its
+        module's netlist doesn't have: dummies (see cell.proto)."""
+        self._check_open()
+        if device.WhichOneof("kind") != "mosfet":
+            raise CellError(f"dummy {device.name} of {self.name} is not a MOSFET")
+        copy = circuit_pb2.Device()
+        copy.CopyFrom(device)
+        self.dummies.append(copy)
 
     @property
     def bbox(self) -> Rect:
@@ -229,6 +245,7 @@ class Cell:
                 mirror=t.mirror,
             )
         geometry.pins.extend(pins)
+        geometry.dummies.extend(self.dummies)
         return cell
 
     def cells(self) -> dict[str, Cell]:
@@ -275,10 +292,12 @@ class Cell:
             shapes = sorted(geometry.shapes, key=key)
             placements = sorted(geometry.placements, key=key)
             pins = sorted(geometry.pins, key=key)
+            dummies = sorted(geometry.dummies, key=key)
             geometry.Clear()
             geometry.shapes.extend(shapes)
             geometry.placements.extend(placements)
             geometry.pins.extend(pins)
+            geometry.dummies.extend(dummies)
         digest = hashlib.sha256(cell.SerializeToString(deterministic=True))
         for instance in sorted(self.instances, key=lambda i: i.name):
             digest.update(instance.cell.fingerprint().encode())
@@ -317,6 +336,8 @@ def from_library(library: cell_pb2.Library) -> Cell:
                 instance.transform = Transform(
                     placement.x, placement.y, placement.rotation, placement.mirror
                 )
+            for device in proto.geometry.dummies:
+                cell.dummy(device)
             cell.pins = pins
             cell.freeze()
         made[name] = cell

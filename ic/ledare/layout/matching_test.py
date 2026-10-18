@@ -14,7 +14,7 @@ from ic.ledare.layout import matching, verification_pb2
 from ic.ledare.layout.cell import Cell
 from ic.ledare.layout.fingers import fingers
 from ic.ledare.layout.geometry import Rect
-from ic.ledare.layout.layout import Item, Layout, layout, tap
+from ic.ledare.layout.layout import Item, Layout, layout, row, tap
 from ic.ledare.parameters_pb2 import NoParameters
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.pdk.pdk import Pdk
@@ -218,6 +218,61 @@ class RowsTest(unittest.TestCase):
                 self.assertEqual(
                     rule.detail, "at a diffusion's end: 2 of M1's 4 fingers"
                 )
+
+    def test_the_rows_dummies(self) -> None:
+        """The rows' own dummies, which the cell reports: one at each end
+        of the ABBA row puts a gate beside every finger, as the schematic's
+        MD does, and lengthens the end fingers' diffusion. In the quad, a
+        finger a place, they stand beside the fingers at its rows' outer
+        ends, but not beside those at the axis, where each half's run of
+        diffusion ends, as the pair's drains face each other there: dummies
+        at a row's ends don't reach them. Compactness lets the reported
+        dummies into the quad's array, as it does the schematic's."""
+        for pdk_name in PDKS:
+            pdk = pdk_lib.load(pdk_name)
+            block = _pair(pdk, 4, "moderate")
+            with self.subTest(pdk=pdk_name, picture="ABBA"):
+                plain = _measured(
+                    block, _drawn(block, pdk, *_one_row("M1 M2 M2 M1")), pdk_name
+                )
+                items = (row("M1 M2 M2 M1", dummies=1), "M0", tap("vss"))
+                cell = _drawn(block, pdk, *items)
+                self.assertTrue(cell.dummies)
+                rules = _measured(block, cell, pdk_name)
+                self.assertTrue(rules["dummies"].passed, rules["dummies"].detail)
+                # The diffusion lengths' spread falls, M1's outer fingers no
+                # longer at the run's ends, as with the schematic's dummies.
+                md = _pair(pdk, 4, "moderate", dummies=2)
+                schematic = _measured(
+                    md, _drawn(md, pdk, *_one_row("MD M1 M2 M2 M1 MD")), pdk_name
+                )
+                lengths = "same diffusion lengths"
+                self.assertLess(rules[lengths].value, plain[lengths].value)
+                self.assertAlmostEqual(
+                    rules[lengths].value,
+                    schematic[lengths].value,
+                    delta=0.01,
+                    msg="same diffusion lengths, % apart, with the rows' dummies "
+                    "(first) and with the schematic's MD (second)",
+                )
+            with self.subTest(pdk=pdk_name, picture="quad"):
+                block = _pair(pdk, 4)
+                items = (
+                    row("M1 M2 | M1 M2", dummies=1),
+                    row("M2 M1 | M2 M1", dummies=1),
+                    row("M0 | M0", dummies=1),
+                    tap("vss"),
+                )
+                rules = _measured(block, _drawn(block, pdk, *items), pdk_name)
+                failing = {r for r, rule in rules.items() if not rule.passed}
+                self.assertLessEqual(failing, {"dummies", "no unrelated metal"})
+                self.assertEqual(
+                    rules["dummies"].detail,
+                    "at a diffusion's end: 2 of M1's 4 fingers and 2 of M2's 4",
+                )
+                plain = _measured(block, _drawn(block, pdk, *QUAD), pdk_name)
+                self.assertEqual(plain["dummies"].value, 8)
+                self.assertTrue(rules["compactness"].passed)
 
     def test_ratioed_mirror(self) -> None:
         """A current mirror's `M2 M1 M2`, M2 twice M1: a common centroid,

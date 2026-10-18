@@ -271,11 +271,12 @@ The rows couldn't say three things of it when it was drawn: dummies, where
 nets cross the axis, and where pins are. A plan now says where a pair
 crosses, which the parameters offer (see "The quad, crossing next to it"),
 and how far a port's pins reach toward an edge that the schematic declares
-(this block's declares none yet); the rows still draw no dummies. Without
-the dummies, it lays out on both PDKs and passes DRC, LVS and the symmetry
-test (scratch picture `p1`, below), but the rows crossed every pair of
-nets above the top row, the latch's tail, and gave every port a column
-over the whole height of the cell, its pin:
+(this block's declares none yet); and a row's dummies at its ends
+(`row(..., dummies=1)`), which the layout doesn't choose (Matching,
+below). Without the dummies, it lays out on both PDKs and passes DRC,
+LVS and the symmetry test (scratch picture `p1`, below), but the rows
+crossed every pair of nets above the top row, the latch's tail, and gave
+every port a column over the whole height of the cell, its pin:
 
 * The quad's inputs and drains (`inp`/`inn`, `fn`/`fp`) cross the axis
   above the latch, eight of the twelve tracks of crossings there, so the
@@ -774,9 +775,15 @@ M0's fingers in the pair's array (its gaps, 3.4 / 2.48 µm, are within the
 5 µm allowed).
 Each half's run of diffusion ends at the row's end and beside M0, whose
 narrower fingers share none of it (finding 7), so dummies at the row's
-ends, which the rows don't draw yet (step 6 of
-[matching_proposal.md](../../ledare/docs/matching_proposal.md)), would
-leave the inner ends. On gf180mcuD `clkb`'s and `vdd`'s columns run over
+ends (`row(..., dummies=1)`, step 6 of
+[matching_proposal.md](../../ledare/docs/matching_proposal.md)) would
+leave the inner ends. The layout doesn't choose them: with a dummy at
+each end of every row, the NMOS latch would meet the dummies rule on
+gf180mcuD, but its row ends on the outputs, which its dummies would load,
+their gates routed to `vss`; rows turn the other way (three on
+gf180mcuD, two on sky130A), and the cell is 32 % larger on gf180mcuD
+(19 % on sky130A), for decisions that are already too slow post-layout
+on sky130A. On gf180mcuD `clkb`'s and `vdd`'s columns run over
 the pair's gates, 28 % of each one's gate area (`clkb`'s pins are the
 inputs' neighbours there, finding 6), and the rows can't keep columns off
 gates yet (step 7); on sky130A only the inputs' own columns cross them.
@@ -1038,7 +1045,13 @@ into the inputs best, and comes back as the comparator resets.
    well, so the models see neither the stress nor the well proximity that
    an outer finger has and an inner one hasn't. Engine decision: a row
    holds only the transistors that the picture names, with nothing at its
-   ends. *Picture-vocabulary*.
+   ends. *Picture-vocabulary*. Since step 6 of
+   [matching_proposal.md](../../ledare/docs/matching_proposal.md), a row
+   states its dummies (`row(..., dummies=1)`), which the layout reports
+   for LVS rather than the schematic having them; here they would stand
+   outside the pair, not between its halves and M0 (finding 7), and
+   what they would cost is in [Matching](#matching), which is why the
+   layout doesn't choose them yet.
 
 9. **Every route is as narrow as the rules allow.** Straps, tracks and
    columns have the PDK's minimum widths and single vias, whatever they

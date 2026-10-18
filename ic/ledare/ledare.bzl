@@ -150,8 +150,11 @@ def ledare_block(
 
     With a layout generator, also for each PDK:
 
-    * `name_<pdk>_layout`: the layout, `name_<pdk>.gds`, the schematic's
-      netlist that LVS compares it with, `name_<pdk>.spice`, and its circuit,
+    * `name_<pdk>_layout`: the layout, `name_<pdk>.gds`, and its cells as
+      data, `name_<pdk>_cells.binpb` (a binary Library, whose cells report
+      the dummy transistors they draw); the netlist that LVS compares it
+      with, `name_<pdk>.spice`, the schematic's with the cells' dummies
+      (see ic/ledare/layout/dummies.py); and its circuit,
       `name_<pdk>_circuit.binpb` (a binary Package).
     * `name_<pdk>_lvs_report`: LVS of the layout against the schematic, a build
       action: its LvsReport, `name_<pdk>_lvs_report.binarypb`, and netgen's
@@ -502,18 +505,20 @@ def _layout(
     )
     for pdk, params_file in params.items():
         gds = name + "_" + pdk + ".gds"
+        cells = name + "_" + pdk + "_cells.binpb"
         spice = name + "_" + pdk + ".spice"
         circuit = name + "_" + pdk + "_circuit.binpb"
         native.genrule(
             name = name + "_" + pdk + "_layout",
             srcs = [params_file],
-            outs = [gds, spice, circuit],
+            outs = [gds, cells, spice, circuit],
             cmd = " ".join([
                 "$(execpath :" + generate + ")",
                 "--layout=" + _module(package, layout_module) + ":" + layout_function,
                 "--params=$(execpath " + params_file + ")",
                 "--pdk=" + pdk,
                 "--gds=$(execpath " + gds + ")",
+                "--cells=$(execpath " + cells + ")",
                 "--spice=$(execpath " + spice + ")",
                 "--circuit=$(execpath " + circuit + ")",
             ]),
@@ -549,11 +554,12 @@ def _layout(
         )
         native.genrule(
             name = name + "_" + pdk + "_extraction",
-            srcs = [gds, circuit],
+            srcs = [gds, cells, circuit],
             outs = [name + "_" + pdk + "_extracted.spice"],
             cmd = " ".join([
                 "$(execpath //ic/ledare/layout:extract)",
                 "--gds=$(execpath " + gds + ")",
+                "--cells=$(execpath " + cells + ")",
                 "--circuit=$(execpath " + circuit + ")",
                 "--pdk=" + pdk,
                 "--magic=$(execpath //tools/magic)",

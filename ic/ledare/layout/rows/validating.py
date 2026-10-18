@@ -16,7 +16,8 @@ any, all of them but those of checks that wait within the stage (below):
    more than there are rows, at least one row of
    transistors, each naming at least one and a mirrored row as many on
    each side, turned up or down (no turning
-   is open); every name a core MOSFET of the schematic, a row's all NMOS
+   is open), its dummies a whole number from 0; every name a core MOSFET
+   of the schematic, a row's all NMOS
    or all PMOS; each device's fingers split evenly between its places,
    mirrored devices of one size and as many fingers per place, each
    mirrored to one device; each tap row the bulk of NMOS or of PMOS
@@ -305,6 +306,16 @@ def _rows(
                     path,
                     f"sd is {_literal(row.sd)}",
                     'a row\'s sources and drains are "up" or "down"',
+                )
+            )
+        dummies: object = row.dummies
+        if not isinstance(dummies, int) or isinstance(dummies, bool) or dummies < 0:
+            problems.append(
+                Problem(
+                    path,
+                    f"dummies is {_literal(dummies)}",
+                    "a row's dummies are a whole number from 0, the dummy fingers "
+                    "at each of its ends; 0 for none",
                 )
             )
         found = _devices(row, devices)

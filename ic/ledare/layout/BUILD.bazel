@@ -48,6 +48,7 @@ py_library(
 proto_library(
     name = "cell_proto",
     srcs = ["cell.proto"],
+    deps = ["//ic/ledare/circuit:circuit_proto"],
 )
 
 py_proto_library(
@@ -94,6 +95,7 @@ py_test(
     deps = [
         ":cell_py_pb2",
         ":cells",
+        "//ic/ledare/circuit:circuit_py_pb2",
     ],
 )
 
@@ -184,6 +186,7 @@ py_library(
         ":cell_py_pb2",
         ":cells",
         ":golden_py_pb2",
+        "//ic/ledare/circuit:circuit_py_pb2",
         "//tools/python:protobuf",
         "@rules_python//python/runfiles",
     ],
@@ -219,6 +222,7 @@ py_test(
         ":cells",
         ":golden",
         ":golden_py_pb2",
+        "//ic/ledare/circuit:circuit_py_pb2",
         "//tools/python:protobuf",
     ],
 )
@@ -268,11 +272,11 @@ py_library(
     name = "generate",
     srcs = ["generate.py"],
     deps = [
+        ":dummies",
         ":gds",
         ":layout",
         "//ic/ledare:parameters",
         "//ic/ledare/pdk",
-        "//ic/ledare/sim:netlister",
         "//tools/python:protobuf",
     ],
 )
@@ -309,6 +313,36 @@ py_library(
     ],
 )
 
+# The dummy transistors that layouts report, and the circuit that LVS
+# compares a layout with.
+py_library(
+    name = "dummies",
+    srcs = ["dummies.py"],
+    deps = [
+        ":cell_py_pb2",
+        ":cells",
+        "//ic/ledare/circuit:circuit_py_pb2",
+        "//ic/ledare/pdk:pdk_py_pb2",
+        "//ic/ledare/sim:netlister",
+    ],
+)
+
+py_test(
+    name = "dummies_test",
+    size = "small",
+    srcs = ["dummies_test.py"],
+    deps = [
+        ":cells",
+        ":dummies",
+        "//ic/ledare:units",
+        "//ic/ledare/circuit:circuit_py_pb2",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:gf180mcuD_descriptor",
+        "//ic/ledare/schematic",
+        "//ic/ledare/sim:netlister",
+    ],
+)
+
 py_test(
     name = "names_test",
     size = "small",
@@ -316,6 +350,7 @@ py_test(
     deps = [
         ":names",
         "//ic/ledare:units",
+        "//ic/ledare/circuit:circuit_py_pb2",
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:gf180mcuD_descriptor",
         "//ic/ledare/schematic",
@@ -355,6 +390,8 @@ py_binary(
     name = "extract",
     srcs = ["extract.py"],
     deps = [
+        ":cell_py_pb2",
+        ":dummies",
         ":eda",
         "//ic/ledare/circuit:circuit_py_pb2",
         "//ic/ledare/pdk",
@@ -430,6 +467,7 @@ py_library(
     name = "check",
     srcs = ["check.py"],
     deps = [
+        ":dummies",
         ":eda",
         ":extracted",
         ":mirror",
@@ -439,7 +477,6 @@ py_library(
         "//ic/ledare/circuit:circuit_py_pb2",
         "//ic/ledare/pdk",
         "//ic/ledare/schematic",
-        "//ic/ledare/sim:netlister",
         "//ic/ledare/spec",
         "//tools/python:protobuf",
         "@rules_python//python/runfiles",
@@ -521,6 +558,7 @@ py_library(
     srcs = ["places.py"],
     deps = [
         ":cells",
+        ":dummies",
         ":eda",
         ":fingers",
         ":layout",
@@ -583,6 +621,7 @@ py_library(
     deps = [
         ":cells",
         ":check",
+        ":dummies",
         ":eda",
         ":gds",
         ":layout",
@@ -595,7 +634,6 @@ py_library(
         "//ic/ledare/pdk",
         "//ic/ledare/schematic",
         "//ic/ledare/schematic:parts",
-        "//ic/ledare/sim:netlister",
         "@rules_python//python/runfiles",
     ],
 )
@@ -685,10 +723,12 @@ py_test(
         ":cells",
         ":layout",
         ":techniques",
+        "//ic/ledare/circuit:circuit_py_pb2",
         "//ic/ledare/layout/rows",
         "//ic/ledare/layout/rows:testing",
         "//ic/ledare/pdk",
         "//ic/ledare/schematic",
+        "//ic/ledare/schematic:parts",
     ],
 )
 
@@ -771,6 +811,7 @@ py_test(
         deps = [
             ":cells",
             ":check",
+            ":dummies",
             ":eda",
             ":gds",
             ":layout",
@@ -784,7 +825,6 @@ py_test(
             "//ic/ledare/pdk:" + pdk,
             "//ic/ledare/schematic",
             "//ic/ledare/schematic:parts",
-            "//ic/ledare/sim:netlister",
             "@rules_python//python/runfiles",
         ],
     )

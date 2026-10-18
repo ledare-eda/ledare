@@ -46,6 +46,7 @@ from python.runfiles import runfiles
 
 from ic.ledare import parameters
 from ic.ledare.circuit import circuit_pb2
+from ic.ledare.layout import dummies as dummies_lib
 from ic.ledare.layout import (
     eda,
     extracted,
@@ -55,7 +56,6 @@ from ic.ledare.layout import (
 )
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.schematic.schematic import Block, Generator
-from ic.ledare.sim import netlister
 from ic.ledare.spec.spec import Spec
 
 
@@ -131,14 +131,20 @@ def extract_verified(
     gds: Path,
     schematic: Block,
     workdir: Path,
+    dummies: dummies_lib.ByModule | None = None,
 ) -> PostLayout:
     """Runs LVS of `gds` against `schematic` and extracts its parasitics, at
-    the same time, in `workdir` (`schematic.spice`, `lvs/` and `pex/`).
-    Raises extracted.UnverifiedError, with the LVS report, if it doesn't
-    pass LVS."""
+    the same time, in `workdir` (`schematic.spice`, `lvs/` and `pex/`), with
+    the `dummies` that the layout's cells report (by module, as
+    `dummies.by_module` gives them), which LVS compares as devices of their
+    modules and the extraction's names check takes as dummies. Raises
+    extracted.UnverifiedError, with the LVS report, if it doesn't pass
+    LVS."""
     workdir.mkdir(parents=True, exist_ok=True)
     spice = workdir / "schematic.spice"
-    spice.write_text(netlister.subcircuits(schematic.package, pdk.descriptor))
+    spice.write_text(
+        dummies_lib.netlist(schematic.package, dummies or {}, pdk.descriptor)
+    )
     with ThreadPoolExecutor(max_workers=2) as pool:
         lvs = pool.submit(lvs_report, magic, netgen, pdk, gds, spice, workdir / "lvs")
         netlist = pool.submit(
@@ -148,6 +154,7 @@ def extract_verified(
             gds,
             workdir / "pex",
             schematic.package,
+            dummies,
         )
         report = lvs.result()
         # A layout that doesn't pass LVS is reported as that, even if

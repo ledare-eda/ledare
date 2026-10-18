@@ -459,6 +459,22 @@ groups in the parameters (`groups { members: "M1" members: "M2" level:
 PRECISE }`: every variant would restate which parts are groups, which is
 the schematic's, and could leave one out).
 
+**A drawing may be a function of the parameters, for variants that have
+parts that others don't.** The mirror bank's schematic dummy MD is a part
+only when its parameters choose the schematic's dummies over the rows'
+(`dummies: SCHEMATIC`), and a drawing's elements must be the function's
+parts, each way. So `@schematic(drawing=...)` takes the drawing, or a
+function from the parameters to it, as `matching=` takes the groups: the
+mirror bank's draws its units, and MD below them when the parameters
+want it. The drawing's text is no part of the circuit, so a variant
+drawn with a function names the module that the same parts drawn once
+would.
+*Rejected:* the schematic as code (`@generator`), whose connection lists
+are what drawings are for; two schematics (a parameter that only one of
+them reads, and the units drawn twice); MD always in the schematic, with
+the layout drawing it only for some variants (`finish` and LVS would find
+a device that the layout doesn't draw).
+
 **Source locations are excluded from the content hash.** Editing whitespace in
 a drawing shouldn't invalidate cached simulations.
 
@@ -1992,16 +2008,21 @@ half nets routed on each side of the axis apart. That is 852 entries, 21 of
 them errors. Since !56 it also pins `testing`'s quad with its inputs'
 crossing placed in each of its seven channels, and both its pairs between
 its rows in either order, on each PDK: 18 entries more (see "A pair crosses
-the axis in the channel that its plan names"). It doesn't pin the pictures
-that the stages' tests draw inline, such as `rows_test`'s cross-coupled
-latch or `routing_test`'s `THREE_LOST` below another row; nor what the
-layout package's tests draw with `Layout`: the 37 cases per PDK of
-`layout/rows_check_test.py`, among them the corner cases of nets without an
-image and of crossings, and the layouts of `layout_test`, `hierarchy_test`
-and `check_test`. Some of those have arrangements of rows that no pinned
-picture has: tap rows between rows of transistors (`check_test`'s
-`_TRANSISTORS`, `rows_check_test`'s `taps_between`) and NMOS below their
-substrate tap with a well above it (`layout_test`'s
+the axis in the channel that its plan names"). Since matching_proposal.md's
+step 6 it also pins six of the pictures (`INVERTER`, `PAIR`, `MIRROR`,
+`QUAD`, `MIRROR_LOAD` and `TURNED`) with one and with two dummies at each
+end of every row, and the dummies that the rows report with them, which
+LVS, the names check and the fingers take, on each PDK: 24 entries more
+(see "A row's dummies are a statement of its plan"). It doesn't pin the
+pictures that the stages' tests draw inline, such as `rows_test`'s
+cross-coupled latch or `routing_test`'s `THREE_LOST` below another row;
+nor what the layout package's tests draw with `Layout`: the 55 cases per
+PDK of `layout/rows_check_test.py`, among them the corner cases of nets
+without an image and of crossings, and the layouts of `layout_test`,
+`hierarchy_test` and `check_test`. Some of those have arrangements of rows
+that no pinned picture has: tap rows between rows of transistors
+(`check_test`'s `_TRANSISTORS`, `rows_check_test`'s `taps_between`) and
+NMOS below their substrate tap with a well above it (`layout_test`'s
 `other_inverter_layout`). Nor are the resistors, capacitors and via stacks
 that `passives_test`, `passives_check_test`, `primitives_test` and
 `hierarchy_test` draw outside the blocks pinned: resistors and capacitors
@@ -3871,10 +3892,11 @@ layer below `m1`, then `m1` to `m5`, and MIM capacitors' top plates, a
 sheet of metal that a capacitor array can put over transistors; a dummy,
 which compactness lets into a group's array, is a MOSFET whose source
 and drain are one net and whose gate is on its bulk, as the mirror bank's
-`MD` is, until the rows draw dummies of their own (matching_proposal.md's
-step 6); the well-edge sum is averaged over each channel at 5 × 5
-points; and centroids within 10 nm of each other are interdigitated
-whatever the group's extent, so that a group in one row passes along y.
+`MD` was, or one that the layout reports, as the rows' own dummies are
+since matching_proposal.md's step 6; the well-edge sum is averaged over
+each channel at 5 × 5 points; and centroids within 10 nm of each other
+are interdigitated whatever the group's extent, so that a group in one
+row passes along y.
 A value is in its rule's own terms: micrometres for distances, percent of
 a mean or of the gate area, a fraction of the group's extent for
 interdigitation, a number of fingers for dummies and gate direction. A
@@ -4193,6 +4215,217 @@ unchecked in the blocks that have a DC operating point, rather than
 named (a spec that could name one and doesn't is what the symmetry test
 fails, so that a forgotten one shows, and the benches build the
 testbenches already).
+
+**A row's dummies are a statement of its plan: fingers at its outer ends,
+tied to its bulk, which the layout reports for LVS and the checks.** The
+matching test's dummies rule asks that every finger of a moderate or
+precise group have a gate beside it on both sides, and the only dummies
+were the mirror bank's MD, a schematic device that the picture named at
+its rows' ends, with a parameter that only the layout needs, its gate a
+net that the rows routed and that steered their turning (its finding 2).
+matching_proposal.md's step 6 makes dummies at a row's ends a plan option,
+on which groups_proposal.md's step 8 (rows of dummies around an array)
+builds. A plan's `Transistors(..., dummies=n)` (plan.proto's `uint32
+dummies = 4`, 0 for none) puts n dummy fingers at each outer end of the
+row's diffusion, each half's outer end in a mirrored row, so that the
+halves stay mirror images; a block writes it as `row("M4 M4 | M4 M4",
+dummies=1)`, and an edit as `plan.with_row(k, dummies=1)`; `row`,
+`with_row` and `to_proto` refuse at once, with their line, dummies that
+aren't a whole number from 0, and validation a plan that has them, with
+the row's line (stage 1). The generator keeps a row's dummies and never
+adds any: choosing them from a group's level would change every block
+drawn from such rows, a decision of its own, with measurements across
+blocks. Zero is what every row meant before, which the library's contract
+fixes, and proto3 leaves it out, so a plan without dummies is stored in
+the bytes it was, and every golden hash held, the blocks' and the rows
+engine's; the rows engine's golden test pins six of its pictures with one
+and two dummies at each end of every row on both PDKs, 24 new entries.
+
+The library's rule, as the field draws dummies: a dummy is a finger of the
+end finger's width and length, so that the end gate has a poly neighbour
+of its own length and its diffusion runs on, sharing the end finger's
+outer region; its sources and drains are on that region's net, so that it
+conducts nothing; and its gate is on the row's bulk, so that it is off.
+The region it shares with the end finger is sized as between any two
+neighbouring groups on different gates, since their gates are on different
+nets and their heads apart: the row's pitch, as between a group's own
+gates, where the heads allow it, and longer where a head reaches past the
+gates it joins (a head is a contact and its enclosure, 330 nm long on
+sky130A, against a single 150 nm gate). So the dummy is at the row's pitch
+on gf180mcuD and on sky130A for gates of 300 nm and more, the mirror
+bank's 8 µm units among them, but at sky130A's 150 nm, where a head
+reaches 90 nm past a single gate, it is 300 nm from an end group of two
+fingers or more and 390 nm from one of a single finger, against the row's
+280 nm (two dummies, whose head spans both, are 280 and 300 nm from them);
+`drawing_test` pins those. Its own regions get no terminal: a strap on
+`m1` across the tops of their pads joins them to the shared region's.
+Where a row ends on its bulk, as the mirror bank's units' sources do,
+every terminal of the dummy is on the bulk, and its head is tied where it
+is, on `m1` round the row's end below the diffusion to its outermost
+region: the dummy needs nothing routed and adds no terminal to the row.
+Where a row ends on another net (an input pair's tail, a load's output)
+the dummy's gate is a terminal on the bulk, routed as a gate is, to the
+bulk's rail if it faces a tap row of it and to the bulk's track otherwise,
+which counts when the rows are turned; the dummy loads the net with its
+junctions and its gate's overlap. A row with dummies prefers to end on its
+bulk: of the flips that share diffusion as often, counting the axis as
+shared wherever the net there is its own image (and so its image's), the
+one with the most outer ends on the bulk. Without that the mirror bank's
+rows ended on their outputs' drains, as the flips' old preference for a
+source at the axis put the units' sources there, and every dummy's gate
+was routed. So a row may end on its bulk only because it has dummies, and
+its terminals then differ from what they are without them (the mirror
+bank's top row ends on `outd` without dummies and on `vss` with them).
+Rows without dummies keep the old preference, so nothing they draw moved.
+
+The layout reports the dummies, as the schematic doesn't have them: the
+rows give them (`DrawnRows.dummies`, those of one size on one set of nets
+as one MOSFET with their fingers added up), `finish` names them `dummy1`,
+`dummy2`, ..., skipping the module's devices' and instances' names, and
+the cell keeps them (`Cell.dummies`, cell.proto's `repeated Device dummies
+= 4` in `Geometry`), so that a placed block's dummies come with its cell,
+from a cache too. LVS compares the layout with the circuit as drawn: the
+schematic's netlist with each cell's dummies added to its module's
+subcircuit (`dummies.netlist`), which `ledare_block`'s layout writes from
+the cell, beside the cell as data (`<block>_<pdk>_cells.binpb`). LVS then
+checks the dummies as it checks every device, by their connections and
+sizes, in the netlist that Magic extracts, which stays as extracted; it
+needs nothing of the PDKs' netgen setups; and post-layout simulation has
+the dummies from extraction, as what they are, devices that stay off and
+load the nets they share. The extraction's names check takes an extracted
+device on a reported dummy's nets as that dummy, through the instances'
+connections in a placed block, and reports a dummy that isn't extracted
+and a device that is "no schematic device or dummy". The fingers'
+recognition takes a channel on a reported dummy's nets as a dummy finger
+(`Finger.dummy`), dummies on one set of nets told apart by their size,
+and checks each dummy's count as it checks a device's; the matching
+test's dummies rule counts their gates as neighbours, its diffusion
+lengths their diffusion, and compactness lets them into an array as it
+does the schematic's. The places of a block's fingers for simulations
+under a gradient (`places.py`) leave dummies out: the schematic has none
+to shift before layout, and after it the device in a dummy's channel
+must be that dummy, on its nets, and stays as it is, off. `finish`
+checks them from the drawn cell (`techniques.undummied`): each row of
+transistors has as many at each outer end of its band as its plan
+states, none where it states none: the outermost fingers, their gates on
+the row's bulk, their diffusion of one net, the innermost sharing it with
+the next finger in, which is the end device's, with its gate and its
+source and drain. `rows_check_test`'s new cases, rows that end on their
+bulk, rows that end on other nets, and rows of one finger that end on
+the bulk at one end and on a drain at the other, mirrored and not, with
+one and two dummies at each end, pass DRC, LVS and the names check on
+both PDKs, and the mirrored ones the symmetry test.
+
+Dummies at a row's ends don't reach every diffusion end that the rule
+finds: at an axis where the halves' nets differ (the StrongARM's NMOS
+latch, the low-offset OTA's load on GF180MCU, a quad of a finger a
+place), and beside a neighbour of another width (the double tail's pair
+beside its tail, the StrongARM's PMOS latch on GF180MCU). Those stay
+listed in `known_mismatches`. And no block but the mirror bank chooses
+them yet: with a dummy at each end of every row (a scratch probe on the
+blocks' parameters), the current mirror's row, which ends on `vss`, meets
+the dummies rule and brings its diffusion lengths from 68 to 30 % apart
+on SKY130 (−5.8 % to −1.5 % of the ratio, by matching_proposal.md's
+measure), but its cell is 31 % larger, past its area limit of a quarter
+more; the OTAs', the Miller OTA's, the preamplifier's, the comparators'
+and the folded cascode's rows end on tails, drains and bias nets, so
+their dummies' gates are routed, which turns rows otherwise in all of
+them but the low-offset OTA and the folded cascode, and the cells are
+3.3 to 51 % larger (the Miller OTA's 3.3 % on sky130A and 3.4 % on
+gf180mcuD, the others' 8 % or more). Each is a trade-off for a sweep
+after layout, which the blocks' `known_mismatches` now say.
+*Rejected:* a dummy whose head is off its gate's centre, on the side
+away from the end finger, or above the diffusion, so that the region it
+shares is always the row's pitch (off-centre, it gains 20 nm beside an
+end group of two fingers or more on sky130A at 150 nm, and leaves 300 nm
+beside one of a single finger, whose own head reaches towards the dummy;
+above the diffusion, it sits among the sources' and drains' straps, a
+geometry that no row has had through DRC; and the difference is that
+between any two groups on different gates in the same rows); a dummy's
+gate on its own sources' and drains' net, so that every dummy is tied
+where it is (on another net than the bulk its gate
+would load that net with its channel's capacitance to the bulk, and the
+matching test, as practitioners, takes a dummy to be off by its gate on
+the bulk); a dummy's outer region on the bulk, as the field ties a dummy
+that stands apart (beside a region on another net, it would be an off
+transistor from that net to the bulk, leaking, more so when hot, and a
+terminal of the bulk on the row's other side); its outer region left
+without contacts (a net of one terminal, which LVS and the names check
+flag, and a node that charges); every dummy's gate routed, as MD's was
+(the dummies would steer the turning where they need not: the mirror
+bank's rows turned by MD's gates are what it chooses now by stating its
+turning, and the in-place ties give the same results); dummies shorter
+than the end finger (less area, but a gate pitch and a diffusion's
+stress that differ from the row's, as the mirror bank's finding 11
+measured; a later option, as the field draws dummies like the devices
+beside them); naming a dummy by the device beside it (two ends of
+different devices on one set of nets would be two names for parallel
+devices); the dummies in the schematic, as MD (a part and a parameter
+that only the layout needs, simulated before layout); netgen told to
+ignore them (its setups are the PDKs', for every block; ignoring devices
+whose terminals are all on one net would leave out those at a row that
+ends on another net, and hide a device drawn there by mistake); removing
+them from the extracted netlist before LVS (LVS would no longer compare
+what Magic extracted, and post-layout simulation would need its own
+netlist); marking them in the GDS (neither Magic nor netgen reads such a
+mark, and the cell's data is where Ledare keeps what a layout drew);
+reporting them only in `Layout.drawn` (a placed block comes from a
+cache as a cell, and a parent's LVS needs its children's dummies).
+
+**The mirror bank's dummies are the rows', with each pair of rows turned
+to face each other.** Its dummies were MD, a schematic transistor that
+its picture named at the ends of its six rows, all its terminals on
+`vss`. Its parameters now choose them (`dummies`: `SCHEMATIC`, MD, the
+default, or `ROWS`, `row(..., dummies=1)`) and how the rows are turned
+(`turning`: `OPEN`, the engine's; `PAIRS_FACING`, each pair of rows
+between two tap rows facing each other, as the engine turned them for
+MD, whose gates on `vss` reached the tap rows' rails; or
+`SOURCES_TO_TAPS`, every row's sources and drains towards its tap row,
+as its README's picture wanted); its schematic's drawing has MD only
+when they choose it. A sweep through layout, DRC, LVS, the matching test
+and the spec after layout compared MD and the rows' dummies with each of
+the three turnings, on both PDKs. All pass, and all fall short of the
+same matching rules; the diffusion lengths are as far apart in all four,
+the dummies being of the units' length, and the dispersion grows as the
+rows come closer together (104.9 % with MD and with the pairs facing on
+gf180mcuD, 105.3 % turned by the engine and 108.5 % with the sources to
+the taps; 110.4, 110.5 and 112.8 % on sky130A). With the pairs facing, the
+rows' dummies draw MD's layout but for the dummies' ties, and give what
+MD gives, within 1 ppm of each ratio's weight after layout, with the
+same dispersion, spreads, drops and coupling, in the same cell: their
+ties on `m1` replace MD's gate straps, which carry no current. Turned by
+the engine, which the rows' dummies no longer steer, the outer pairs'
+sources go to the tap rows' rails and the reference's pair faces
+itself, for a cell 3.9 % smaller on gf180mcuD and 3.4 % on sky130A, but
+with the reference's sources above the outputs', so that `outc` and
+`outd` move 1.9 to 3.3 times as far after layout (up to +454 ppm on
+gf180mcuD and +569 ppm on sky130A, against +165 and +305 ppm). With
+every row's sources to its tap row, the cell is 7.8 % smaller on
+gf180mcuD and 6.9 % on sky130A, and on gf180mcuD the ratios move least
+(`outd` by up to +109 ppm), but only through the extraction's tie of the
+tap rails' middles through the substrate, at 0.072 Ω each: with those
+ties at 1 kΩ, the order of the substrate between two rails, the README's
+finding 1 measured the same turning (with MD) moving `outd` by up to
++513 ppm, against +178 ppm with the pairs facing; on sky130A, whose
+extraction has no such tie, `outd` moves by up to +364 ppm, 1.8 times as
+far as with the pairs facing. The parameter files choose the
+rows' dummies with the pairs facing: the bank's layout as it was but
+for the dummies' ties, without a schematic device and a parameter that
+only the layout needs, with the turning that its ratios want stated
+rather than left to what dummies' gates steer, and with the ratios that
+depend least on how the substrate ties the rails. Its golden hashes
+changed with it (its module, and 12 fewer shapes); its README's
+"Dummies" has the sweep's figures, and `mirror_bank_layout_test` draws
+every choice.
+*Rejected:* the rows turned by the engine (3.4 to 3.9 % of the area for
+ratio errors two to three times as large, from the sources' drops, in a
+bank whose ratios are its spec); every row's sources to its tap row
+(6.9 to 7.8 % of the area, for ratios that hold on gf180mcuD only while
+the substrate ties the tap rails as the extraction does, and move further
+on sky130A); keeping MD (a part and a parameter for the layout alone,
+which the same layout no longer needs); MD and `dummy_fingers` removed
+from the block (the comparison could not be repeated, and `SCHEMATIC`
+keeps its parameter in one place, unused by the parameter files).
 
 ## Deferred
 

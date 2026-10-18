@@ -1,5 +1,6 @@
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+load("@rules_python//python:py_test.bzl", "py_test")
 load("//ic/ledare:ledare.bzl", "ledare_block")
 
 package(default_visibility = ["//visibility:public"])
@@ -40,7 +41,7 @@ ledare_block(
     # On each PDK the spec simulates 15 sweeps of the outputs (one for the
     # three supplies of each corner and temperature), 45 operating points
     # and 500 Monte Carlo samples; post-layout on sky130A, of a netlist of
-    # 10,000 resistors.
+    # 11,000 resistors.
     size = "large",
     srcs = [
         "mirror_bank.py",
@@ -78,4 +79,27 @@ ledare_block(
     },
     spec = "mirror_bank_spec:MirrorBankSpec",
     deps = [":mirror_bank_py_pb2"],
+)
+
+# The bank drawn with each choice of dummies and turning, which the
+# parameter files don't all make (README.md, "Dummies").
+py_test(
+    name = "mirror_bank_layout_test",
+    size = "small",
+    srcs = ["mirror_bank_layout_test.py"],
+    data = [
+        "params/gf180mcuD.textproto",
+        "params/sky130A.textproto",
+    ],
+    deps = [
+        ":mirror_bank",
+        ":mirror_bank_py_pb2",
+        "//ic/ledare:parameters",
+        "//ic/ledare/layout",
+        "//ic/ledare/layout:fingers",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:gf180mcuD",
+        "//ic/ledare/pdk:sky130A",
+        "@rules_python//python/runfiles",
+    ],
 )

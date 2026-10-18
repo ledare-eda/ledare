@@ -13,7 +13,12 @@ devices in one, a device of other nets than its channel's, a device
 without a point and a channel without a device are errors, which name
 them: the extraction and the drawn
 cell would then be of different layouts, or the gradient would shift
-fingers where they aren't.
+fingers where they aren't. The dummies that a cell reports (the rows'
+dummy fingers at their ends) have no places: the schematic has none to
+shift before layout, and after it, a device in a dummy's channel must be
+that dummy, on its nets, but stays where it is, off and conducting
+nothing, as a gradient's shift of it would change nothing that the
+block does.
 
 A block under test gets its places from `attach`, which finds them when a
 simulation first asks for them, so that a spec whose tests use no gradient
@@ -29,7 +34,7 @@ from typing import TypeVar
 from google.protobuf.message import Message
 
 from ic.ledare.circuit import circuit_pb2
-from ic.ledare.layout import eda, fingers, names
+from ic.ledare.layout import dummies, eda, fingers, names
 from ic.ledare.layout.cell import Cell
 from ic.ledare.layout.fingers import Finger
 from ic.ledare.layout.layout import LayoutGenerator
@@ -78,11 +83,13 @@ def _place(finger: Finger, cell: Cell, polarity: Polarity, instance: str = "") -
 
 def drawn(cell: Cell, package: circuit_pb2.Package) -> list[Place]:
     """The places of the fingers of finished `cell` and of the cells placed
-    in it, whose modules are `package`'s, from the cell's centre."""
+    in it, whose modules are `package`'s, from the cell's centre, but for
+    the dummies that the cells report, which the schematic doesn't have."""
     polarity = _polarities(package)
     return [
         _place(f, cell, polarity[(f.module, f.device)])
         for f in fingers.fingers(cell, package)
+        if not f.dummy
     ]
 
 
@@ -99,10 +106,14 @@ def extracted(spice: str, cell: Cell, package: circuit_pb2.Package) -> list[Plac
     """The places of the transistors of the extracted netlist `spice`, each
     a finger of the drawn `cell` (finished, of `package`'s top module): the
     place of the finger whose channel holds the device's point, by its
-    name in the netlist (`Place.instance`). Raises a PlacesError if they
-    aren't one to one, with their nets."""
+    name in the netlist (`Place.instance`); a device in the channel of a
+    dummy that the cell reports must be that dummy, and has no place.
+    Raises a PlacesError if they aren't one to one, with their nets."""
     mosfets = names.mosfet_cells(package)
     schematic = {d.name: d for d in names.schematic_devices(package)}
+    schematic |= {
+        d.name: d for d in names.dummy_devices(package, dummies.by_module(cell))
+    }
     devices = {
         d.name: d
         for d in names.extracted_devices(spice, names.flat_nets(package))
@@ -150,6 +161,8 @@ def extracted(spice: str, cell: Cell, package: circuit_pb2.Package) -> list[Plac
                 f"{name} ({device.describe()}) is in the channel of {finger.name} "
                 f"({expected.describe()}) at {finger.channel}"
             )
+            continue
+        if finger.dummy:
             continue
         places.append(
             _place(finger, cell, polarity[(finger.module, finger.device)], name)

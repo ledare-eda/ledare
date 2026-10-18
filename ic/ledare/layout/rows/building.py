@@ -11,7 +11,9 @@ mirrored (x to -x): the halves' shapes are mirror images, with each half's
 own nets, where they share diffusion alike, which they may not where nets
 have no image. Where the halves' diffusion doesn't meet at the axis, their
 straps nearest it keep `Dimensions.axis` from it, so that mirror images'
-tracks can share an index.
+tracks can share an index. A row's dummies (`MosRow.dummies`) stand at its
+outer ends: both ends of a row that isn't mirrored, and each half's end
+away from the axis, so that the halves are still mirror images.
 
 A row's terminals (`mos.Terminal`) are where its straps end at its edges,
 on the side of its sources and drains ("sd") or of its gates; turned and
@@ -67,7 +69,7 @@ def upright(tech: Tech, rows: Sequence[Row]) -> list[mos.Row]:
 def build_mos(tech: Tech, row: MosRow) -> mos.Row:
     """A transistor row, centred on x = 0, sources and drains up."""
     if not row.symmetric:
-        built = mos.mos_row(tech, row.groups)
+        built = mos.mos_row(tech, row.groups, dummies=row.dummies)
         shift = -tech.snap_down((built.active.x0 + built.active.x1) // 2)
         return shifted(built, shift)
     # Each half from its own devices, the right one mirrored: the halves'
@@ -89,7 +91,9 @@ def build_mos(tech: Tech, row: MosRow) -> mos.Row:
     clearance = dimensions(tech).axis
     halves = []
     for groups in (row.groups, row.images):
-        half = mos.mos_row(tech, groups, axis=axis, join=join, clearance=clearance)
+        half = mos.mos_row(
+            tech, groups, axis=axis, join=join, clearance=clearance, dummies=row.dummies
+        )
         halves.append(shifted(half, -half.end))
     left, right = halves
     shapes = _unique(left.shapes + _mirrored(right.shapes))
@@ -127,6 +131,7 @@ def build_mos(tech: Tech, row: MosRow) -> mos.Row:
         active=active,
         kind=left.kind,
         fingers=dict(fingers),
+        dummies=left.dummies + right.dummies,
     )
 
 
@@ -160,6 +165,7 @@ def shifted(row: mos.Row, dx: int, dy: int = 0) -> mos.Row:
         net=row.net,
         rail=row.rail.moved(dx, dy) if row.rail else None,
         fingers=row.fingers,
+        dummies=row.dummies,
     )
 
 
@@ -179,6 +185,7 @@ def turned(row: mos.Row) -> mos.Row:
         net=row.net,
         rail=flip(row.rail) if row.rail else None,
         fingers=row.fingers,
+        dummies=row.dummies,
     )
 
 

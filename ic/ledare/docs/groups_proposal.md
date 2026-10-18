@@ -50,9 +50,15 @@ with what its layout falls short of listed in `known_mismatches`. Claims
 (step 6) take their fingers from it and their checks sit beside its
 matching test, and keep-outs (step 10) are measured by that test's "no
 unrelated metal". Its step 6, dummies at a row's ends, on which step 8
-builds, and its step 7, gates clear of columns, which step 10 would take
-the place of, are still proposals. When a step below is merged, its
-decision goes into [decisions.md](decisions.md) and this file is updated.
+builds, is implemented: `Transistors.dummies`, written `row(...,
+dummies=1)`, which the layout reports in its cell, for LVS, the names
+check and the fingers (decisions.md, "A row's dummies are a statement of
+its plan"), and which the mirror bank chooses in place of its schematic
+`MD` (matching_proposal.md,
+[Step 6 as built](matching_proposal.md#step-6-as-built)). Its step 7,
+gates clear of columns, which step 10 would take the place of, is still
+a proposal. When a step below is merged, its decision goes into
+[decisions.md](decisions.md) and this file is updated.
 The code that the Background and the design describe as today's is
 `main` at 91ebd1f, before step 1 and !49's pins; where that matters, the
 text says what has changed since (step 1 in [Steps](#steps), the pins in
@@ -468,8 +474,8 @@ row of the cell is still of one kind for implants, wells and stacking.
 **Dummies around an array** (`Dummies`): a row of dummy fingers above or
 below an array's rows, in its group. Dummies at a row's ends stay the
 row's (`Transistors(dummies=)`, written `row(..., dummies=1)`), as !45
-says. That field is matching_proposal's step 6, which this proposal's
-step 8 builds on rather than adds.
+says. That field is matching_proposal's step 6, built, which this
+proposal's step 8 builds on rather than adds.
 
 **What a group is not.**
 
@@ -497,7 +503,7 @@ A block gives `layout.rows` its rows from the top down, as items:
 |---|---|---|
 | `tap("vdd")` | a row of taps, `Taps("vdd")` | 1 |
 | `"M3 \| M4"` | a row of transistors, its turning open | 1 |
-| `row("M3 \| M4", sd="up")` | a row of transistors with options: `sd`, and `dummies` once matching_proposal's step 6 adds them | 1 |
+| `row("M3 \| M4", sd="up")` | a row of transistors with options: `sd`, and `dummies`, which matching_proposal's step 6 added | 1 |
 | `crossing("inp")` | the pair of nets that `inp` is in crosses the axis in the channel where the item stands (a `CrossingPlace`) | 2 |
 | `group(name="pair", ..., rows=(...))` | a group of the items in `rows`, with what attaches to it as keywords | 3; `extent="own"` 4; `claim=CrossCoupledQuad("M1", "M2")` 6; `ring=` 9; `columns=` 10 |
 | `beside("M7 \| M8", "MB7 MB9", sd="up")` | rows of transistors side by side in one row of the cell, from left to right, turned together as `sd` says, or open | 5 |
@@ -799,12 +805,13 @@ As in the wanted picture, the tail's diode MB3 stays at its copies'
 centroid, split across the axis, and the seven bias devices that carry
 only DC (MB2, MB4 to MB9) stand beside the core. The wanted picture's
 dummies (`D`) at the ends of every core row would be `row(...,
-dummies=1)` on those rows, once matching_proposal's step 6 adds the
-option; the example leaves them out. The inputs, whose other columns run
-up the cell to channel 0 today, cross between the quad's rows. The
-folding nodes, whose terminals span the input pair's rows to the NMOS
-cascodes', would cross in a channel among those, which step 2's sweep
-chooses (!40/1).
+dummies=1)` on those rows, the option that matching_proposal's step 6
+added; the example leaves them out, as the folded cascode doesn't choose
+them yet (its `known_mismatches` says what they would cost). The inputs,
+whose other columns run up the cell to channel 0 today, cross between
+the quad's rows. The folding nodes, whose terminals span the input
+pair's rows to the NMOS cascodes', would cross in a channel among those,
+which step 2's sweep chooses (!40/1).
 
 The lower sink row, wider than the pair's ring, stands on the ring's top
 row, whose rail is only as wide as the ring. Its terminals on `vss`
@@ -2032,9 +2039,9 @@ measure.**
   its array's rows as rungs, rows written by hand in
   `group(name="bank", ring="vss", claim=CommonCentroid2d(("M0", "M1",
   "M2", "M3", "M4"), row_count=6, dummies=1, dummy_rows=1), rows=(...))`.
-  matching_proposal's step 6 replaces `MD` first, with dummies at the
-  rows' ends; step 8 then offers the bank this array too, by a parameter
-  that a sweep compares with that.
+  matching_proposal's step 6 has replaced `MD` first, with dummies at
+  the rows' ends; step 8 then offers the bank this array too, by a
+  parameter that a sweep compares with that.
 - *Rules:* a pattern has none of its own. The rows are the pattern, and
   the library draws them by its rules, so a pattern adds nothing to the
   contract. The dummies follow matching_proposal's step 6 (the row's
@@ -2106,8 +2113,9 @@ measure.**
   current-steering DAC array, whose unit sources' spread sets its
   linearity, is the block where they would be tried and measured. Steps
   6 to 8 are designed against it when it comes; they also need
-  matching_proposal's steps 2 and 3, which are built (`fingers.py`,
-  `matching.py`; !52, !53), and its step 6, which isn't.
+  matching_proposal's steps 2, 3 and 6, which are built (`fingers.py`,
+  `matching.py`; !52, !53; and `Transistors.dummies`, reported by the
+  layout).
 
 **A guard ring around one group (!38/6, !40/8): step 9, gated on a
 measure of substrate coupling.**
@@ -2392,7 +2400,7 @@ matching_proposal's matching test, is built (!53).
 | 5 | Rows beside rows: first the library's stages on rows of the cell made of parts, every row one part (golden gate, inline pictures compared); then `beside`, `Beside`, rules 1 and 7, the mirror pre-check in `techniques.py`, and cases: parts off the axis on one side and on both, in PMOS and NMOS rows, with terminals on bias nets and on the supplies, through DRC, LVS, the mirror pre-check and the symmetry test, at distances that find how far from the mirrored pairs a part must stand, the supplies' pins staying where they are; then the Miller OTA's devices without an image beside its core, and the folded cascode's bias beside its core, each by a parameter and a sweep | a two-stage Miller OTA: devices with no image in its circuit, and a spec after layout and a symmetry test to measure what standing beside the core costs; !58 adds it, with what standing across the cell costs (its README, findings 1 to 6 and 9) | blocks put parts off the axis across the cell, split either side of it, as the Miller OTA's second stage (!58/1), and draw resistors and capacitors beside the rows by hand, joined to the rows' columns (!58/2, !58/6) |
 | 6 | Claims: a class per pattern in `plan.py` (`Mirrored`, `Interdigitated`, `Abba`, `AbbaBaab`, `CrossCoupledQuad`, and `CommonCentroid2d` with its members and `row_count`), their union `Claim`, and in `plan.proto` a `Claim` message with a `oneof` of a message per pattern; `group`'s and `with_group`'s `claim=`, conversion, `describe`, and validation of a claim's devices; plan_test's walks over every class and message. Each pattern's check from the cell in `techniques.py`, beside the matching test, whose finger recognition they share; cases that each class's check passes and fails | a current-steering DAC array block, whose spec would bound what gradients do to it with the assumed-gradient measure, which is built (gradient_proposal.md's steps 2 to 5) for linear gradients of MOSFETs; it needs matching_proposal's steps 2 and 3 too, which are built (!52, !53) | nothing |
 | 7 | Helpers: `cross_coupled_quad`, `abba_baab` and `common_centroid_2d`, each returning its rows and its claim as a `Claimed`, which `group` and `ringed` take as their `rows=` or among their items; `group`'s overloads, and `ringed` with its own, none of which takes `claim=` beside a `Claimed`; the rows turned by the helpers' rule when `sd` is given; `Arrangement` in `rows/patterns.proto`, with a `oneof` of a message per pattern; `Layout.arrange`. Messages for a `Claimed` beside `claim=`, two in one group, and one among `layout.rows`'s items in code that ty doesn't check. A file of calls that the overloads must refuse, each with a `# ty: ignore[...]` comment, beside calls that they must accept, which the repository's ty checks as it checks all code: if an overload stops refusing a call, its comment matches nothing, which ty reports as `unused-ignore-comment`, a warning and so an error here. A test that walks `Arrangement`'s `pattern` `oneof`: for each field, `Layout.arrange` gives a group whose claim is the class whose message is the field of the same name in `Claim`'s `oneof`, and each function of `patterns.py` that returns a `Claimed` is one of the fields, so that a helper added without its message, or a message without its helper, fails, as plan_test fails a pattern with a class and no message in `Claim`'s `oneof`, or the reverse. A test that the quads and ABBA BAAB, among the rest of their picture's rows, give the generator's plan of the picture they stand for but for the group, and its shapes and pins (the preamplifier's and the low-offset OTA's quads, and the folded cascode's mirror row, `M9 M10 M10 M9 \| M10 M9 M9 M10`); and that `common_centroid_2d`'s arrays, the mirror bank's included, pass their claims' checks (the bank's dispersion stays a known shortfall of its level, which no dealing of its units meets). Then the low-offset OTA states its quads by arrangement: its shapes and pins as today, its description with the groups' lines | as 6 | a block writes its own functions of row strings, and states their pattern by its class (step 6) |
-| 8 | Dummy rows: `dummies(...)` and `Dummies` rows; the helpers' `dummies`, `dummy_rows` and `like`, and the arrangements' `dummies` and `dummy_rows`, `Layout.arrange` giving `like` as the first of the members; `CommonCentroid2d`'s `dummies` and `dummy_rows`, in its class, its message and its check; the dummy rows' check from the cell. On matching_proposal's step 6, which adds `Transistors.dummies` and decides how LVS and `names.check` take dummies. Then the DAC array, and the mirror bank, whose `MD` matching_proposal's step 6 has replaced with dummies at the rows' ends, offered a ringed array with dummies around, by a parameter and a sweep | as 6, and matching_proposal's step 6, which isn't built | dummies at a row's ends, matching_proposal's step 6 |
+| 8 | Dummy rows: `dummies(...)` and `Dummies` rows; the helpers' `dummies`, `dummy_rows` and `like`, and the arrangements' `dummies` and `dummy_rows`, `Layout.arrange` giving `like` as the first of the members; `CommonCentroid2d`'s `dummies` and `dummy_rows`, in its class, its message and its check; the dummy rows' check from the cell. On matching_proposal's step 6, built, which added `Transistors.dummies` and has the layout report its dummies in its cell, for LVS (as devices of the module, added to the netlist that it compares), `names.check` and the fingers: a `Dummies` row's are reported so too. Then the DAC array, and the mirror bank, whose `MD` matching_proposal's step 6 has replaced with dummies at the rows' ends, offered a ringed array with dummies around, by a parameter and a sweep | as 6 | dummies at a row's ends, matching_proposal's step 6 |
 | 9 | Rings: `ring=`, in `group`'s overloads for a tuple of rows and not in its overload for a `Claimed`, which holds no tap rows (in code that ty doesn't check, `group` refuses it there with a message naming `ringed` and tap rows around the helper's value, and step 7's file of refused calls gains the call); `mos.tap_column`, `rings.py`, the ring's rules and its sides' implants, rungs, `ringed`'s ring; the ring's check from the cell. Cases: a substrate ring around NMOS rows, a well ring around PMOS rows inside a substrate ring, a ring with a rung, a quad crossing inside its ring, through DRC and LVS on both PDKs. Then the low-offset OTA's quads and the folded cascode's input pair in rings, each by a parameter and a sweep | a measure of substrate coupling, which nothing has (Magic's substrate is no model of isolation, !34/1) | nothing: tap rows across the cell, as the low-offset OTA's four are today |
 | 10 | Keep-outs: `columns="clear"`, `place_columns`' taken spans, the keep-out's check from the cell; cases: a precise pair kept clear in a shared group, and a ringed group that is clear, whose ring's net crosses it; then the low-offset OTA's pair chooses it, by a parameter and a sweep | open: matching_proposal's matching test (its step 3), whose "no unrelated metal" measures what `clear` serves, is built (!53), and the blocks list that rule for 15 of their 16 precise groups and PDKs (!55); so 10 waits only on 4, and its ringed case on 9 | the blocks' `known_mismatches` list the metal over those gates; pins that reach only their edge (!49) keep some columns off, as the StrongARM's outputs' are kept off its pair |
 
@@ -2410,8 +2418,8 @@ Dependencies:
   matching test.
 - 7 needs 6.
 - 8 needs 7, and matching_proposal's step 6, which owns
-  `Transistors.dummies` and the mirror bank's change from `MD`, and
-  isn't built.
+  `Transistors.dummies` and the mirror bank's change from `MD`, and is
+  built.
 - 9 needs 4, as a ring needs an own extent; its case of a crossing inside
   a ring needs 2.
 - 10 needs 4, as its check takes the group's nets from the plans that a

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import unittest
 
+from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout import cell_pb2
 from ic.ledare.layout.cell import Cell, CellError, Pin, Shape, from_library
 from ic.ledare.layout.geometry import Rect, Transform
@@ -197,6 +198,32 @@ class ProtoTest(unittest.TestCase):
 
     def test_an_empty_cell_has_geometry(self) -> None:
         self.assertTrue(Cell("e").proto().HasField("geometry"))
+
+    def test_dummies_as_data(self) -> None:
+        """A cell reports the dummy transistors that its shapes draw,
+        which its library keeps and gives back, and which its fingerprint
+        counts; only a MOSFET can be one."""
+        self.assertFalse(_leaf("plain").proto().geometry.dummies)
+        cell = Cell("row")
+        cell.add("m1", Rect(0, 0, 10, 10), "y")
+        dummy = circuit_pb2.Device(
+            name="dummy1",
+            mosfet=circuit_pb2.Mosfet(d="y", g="vss", s="y", b="vss", fingers=2),
+        )
+        cell.dummy(dummy)
+        with self.assertRaisesRegex(CellError, "dummy r1 of row is not a MOSFET"):
+            cell.dummy(circuit_pb2.Device(name="r1"))
+        cell.freeze()
+        with self.assertRaisesRegex(CellError, "row is finished"):
+            cell.dummy(dummy)
+        self.assertEqual(list(cell.proto().geometry.dummies), [dummy])
+        made = from_library(cell.library("sky130A"))
+        self.assertEqual(made.dummies, [dummy])
+        self.assertEqual(made.fingerprint(), cell.fingerprint())
+        undummied = Cell("row")
+        undummied.add("m1", Rect(0, 0, 10, 10), "y")
+        undummied.freeze()
+        self.assertNotEqual(undummied.fingerprint(), cell.fingerprint())
 
     def test_external_cell_as_data(self) -> None:
         pin = Pin("p", "m2", Rect(0, 0, 10, 10))

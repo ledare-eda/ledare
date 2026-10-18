@@ -9,7 +9,7 @@ import re
 import subprocess
 import xml.etree.ElementTree as ElementTree
 from collections import defaultdict
-from collections.abc import Collection, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -660,6 +660,7 @@ def extract_parasitics(
     gds: Path,
     workdir: Path,
     schematic: circuit_pb2.Package | None = None,
+    dummies: Mapping[str, Sequence[circuit_pb2.Device]] | None = None,
 ) -> Path:
     """Extracts the top cell of `gds` with its parasitic capacitances, for
     simulation. Returns the netlist: one subcircuit, named after the cell,
@@ -683,7 +684,9 @@ def extract_parasitics(
     labelled, as Magic builds a net's resistor network around its labels, and
     then renamed (`_named_nets`): a second extraction, without resistance, of
     a copy with every label names the nets. With the `schematic` the layout
-    is of, the netlist must name its nets as it does (`names.check`).
+    is of, the netlist must name its nets as it does (`names.check`), its
+    devices being the schematic's and the `dummies` that its cells report (by
+    module, see `dummies.by_module`).
 
     If the nets can't be named, the netlist has Magic's names and says why
     (`naming_error`), rather than this failing: a layout that doesn't pass
@@ -770,7 +773,7 @@ puts "{_MARK} SCALE [cif scale out]"
             named_ext.read_text(),
         )
         if schematic is not None:
-            names.check(spice, schematic, extracted_cells(pdk))
+            names.check(spice, schematic, extracted_cells(pdk), dummies)
     except names.NamesError as error:
         problem = "".join(f"{_UNNAMED}{line}\n" for line in str(error).splitlines())
     netlist.write_text(f"{_EXTRACTED_FROM}{gds_hash}\n{problem}{points}" + spice)

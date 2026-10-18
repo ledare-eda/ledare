@@ -21,6 +21,10 @@ or from its highest end down to the bottom ("bottom"). The column of a
 port's twin (see `mirroring`) reaches as the port's pins do, though it
 isn't a pin.
 
+`draw` gives the dummies that the rows drew at their ends
+(`DrawnRows.dummies`), those of one size on one set of nets as one MOSFET,
+for the layout to report, as the schematic doesn't have them.
+
 A plan that the generator made from a picture draws what the engine drew
 from the picture before it was split into a generator and this library.
 Before anything is drawn, `draw` validates the plan (`validating`), which
@@ -87,6 +91,10 @@ class DrawnRows:
     pins: tuple[Pin, ...]
     # Fingers drawn of each device.
     fingers: Mapping[str, int]
+    # The dummy fingers drawn at the rows' ends (`Transistors.dummies`):
+    # those on one set of nets and of one size as one MOSFET, `fingers` of
+    # them, in the order of the nets and sizes.
+    dummies: tuple[circuit_pb2.Mosfet, ...] = ()
 
     @property
     def full(self) -> frozenset[Seg]:
@@ -211,7 +219,32 @@ def _draw(
         shapes=tuple(shapes),
         pins=tuple(pins),
         fingers=dict(fingers),
+        dummies=gathered([m for r in placed for m in r.dummies]),
     )
+
+
+def gathered(dummies: Sequence[circuit_pb2.Mosfet]) -> tuple[circuit_pb2.Mosfet, ...]:
+    """`dummies`, those on one set of nets and of one size as one MOSFET
+    with their fingers added up, in the order of their nets and sizes."""
+    found: dict[tuple[object, ...], circuit_pb2.Mosfet] = {}
+    for m in dummies:
+        key = (
+            m.d,
+            m.g,
+            m.s,
+            m.b,
+            m.cell,
+            m.device_class,
+            m.polarity,
+            m.finger_width_nm,
+            m.length_nm,
+        )
+        if key in found:
+            found[key].fingers += m.fingers
+        else:
+            found[key] = circuit_pb2.Mosfet()
+            found[key].CopyFrom(m)
+    return tuple(found[key] for key in sorted(found, key=str))
 
 
 def _widen_taps(
@@ -327,8 +360,11 @@ def _describe(
         else:
             side = "sources and drains up" if row.up else "sources and drains down"
             names = " ".join(f"{g.device}x{g.fingers}" for g in row.groups)
-            mirrored = " | mirrored" if row.symmetric else ""
-            lines.append(f"{r.kind} {names}{mirrored} ({side})")
+            more = " | mirrored" if row.symmetric else ""
+            if row.dummies:
+                count = "a dummy" if row.dummies == 1 else f"{row.dummies} dummies"
+                more += f", {count} at each end"
+            lines.append(f"{r.kind} {names}{more} ({side})")
     tracks(0)
     for s in sorted(columns):
         xs = ", ".join(f"{x / 1000:g}" for x in columns[s])

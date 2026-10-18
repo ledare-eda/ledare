@@ -15,9 +15,9 @@ py_proto_library(
     deps = [":current_mirror_proto"],
 )
 
-_DUMMIES = "the rows draw no dummies yet (matching_proposal.md, step 6)"
+_DUMMIES = "the layout doesn't put the rows' dummies at its row's ends (row(..., dummies=1), matching_proposal.md, step 6): the row ends on vss, so they would be tied where they are and meet this rule, but they make the cell 31 % larger, past its area limit of a quarter more (README.md, Matching)"
 
-_DIFFUSION = "M2's outer fingers end the row's diffusion and M1's are in its middle; dummies at the row's ends would bring them closer, not make them equal"
+_DIFFUSION = "M2's outer fingers end the row's diffusion and M1's are in its middle; the rows' dummies at the row's ends would bring them from 67 or 68 % apart to 30 %, not make them equal"
 
 ledare_block(
     name = "current_mirror",

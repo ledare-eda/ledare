@@ -3,7 +3,8 @@ layout depends on beyond the rows library's rules, as data; and the rows'
 errors.
 
 A plan (`RowsPlan`) states relations, not positions: which way each row is
-turned (`Transistors.sd`), which nets without an image are twins
+turned (`Transistors.sd`), how many dummy fingers stand at each of its
+ends (`Transistors.dummies`), which nets without an image are twins
 (`Twins`), in which channel each pair of nets that cross the axis crosses
 and which pair crosses lower in a channel, which net of a pair rises and
 which of their columns are pins (`Crossing`), how far each port's pins
@@ -19,8 +20,9 @@ The statements are frozen dataclasses, and their choices `Literal`s. A
 choice that a producer might make otherwise is a required keyword (`sd`,
 `style`, `pins`, `reach`), so that a plan written in code states it, as a
 stored plan does. A crossing's `channel` defaults to 0, above the top row,
-which is where every crossing was before plans stated a channel, and which
-the library's contract fixes, so it can't change. `to_proto` and
+which is where every crossing was before plans stated a channel, and a
+row's `dummies` to 0, none, as no row had any before plans stated them;
+the library's contract fixes both, so they can't change. `to_proto` and
 `from_proto` convert a plan to the message and back without loss, but for
 where its statements were written; and `from_proto` refuses a message that
 states what this module doesn't know (an unknown enum value or field),
@@ -47,19 +49,21 @@ The edits (`with_row`, `with_twins`, `crossing`, `crossings_from_bottom`,
 line on what they change and on the plan. An edit raises a `PlanError` at
 once for what is wrong whatever the schematic, which the plan doesn't
 hold: something the plan doesn't have (a row or channel past the last, a
-tap row to turn, a net that crosses nothing, a port that no `Port` names),
-a net in two crossings or a port in two `Port`s, which names no one pair,
-a crossing named twice or left out of a new order, or named in it before
-one of a lower channel, a segment listed twice, and a pair of twins that
-isn't two names, pairs a net with itself or shares a name with another
-pair. Whether the result is a valid plan, validation decides. Wherever an
-edit or a helper takes several segments, a string is labels separated by
-spaces (`segs("inn out(L)")`), and a channel's bands are separated by "/"
-(`tracks("tail out x / vdd")`); a label that names no segment is a
-`PlanError`, and so is an empty band in such a string. `segs`, `tracks`
-and `Seg.parse` check nothing else, and the statements' constructors
-nothing at all: a plan made directly, even with `tracks("a a")` or
-`Seg("a b")` in it, is validation's, as a stored one is.
+tap row to turn or to put dummies beside, a net that crosses nothing, a
+port that no `Port` names), a net in two crossings or a port in two
+`Port`s, which names no one pair, a crossing named twice or left out of a
+new order, or named in it before one of a lower channel, a segment listed
+twice, dummies that aren't a whole number from 0, and a pair of twins
+that isn't two names, pairs a net with itself or shares a name with
+another pair. Whether the result is a valid plan, validation decides.
+Wherever an edit or a helper takes several segments, a string is labels
+separated by spaces (`segs("inn out(L)")`), and a channel's bands are
+separated by "/" (`tracks("tail out x / vdd")`); a label that names no
+segment is a `PlanError`, and so is an empty band in such a string.
+`segs`, `tracks` and `Seg.parse` check nothing else, and the statements'
+constructors nothing at all: a plan made directly, even with
+`tracks("a a")` or `Seg("a b")` in it, is validation's, as a stored one
+is.
 
 `describe` lists a plan as code, a statement per line, each as its
 `__repr__` prints it: evaluated with this module's names in scope, the
@@ -70,7 +74,8 @@ A block writes its rows as items (`Item`), from the top down, which
 is a row of transistors (device names from left to right, and "|" the
 axis) whose turning is open (`sd` None); `tap("vdd")` is a row of taps; and
 `row("M5 M6 | M6 M5", sd="down")` a row of transistors with options, here
-its turning stated. `crossing("inp")`, among the rows, is no row but a
+its turning stated, as `row("M4 M4 | M4 M4", dummies=1)` states a dummy
+finger at each of its ends. `crossing("inp")`, among the rows, is no row but a
 place (`CrossingPlace`): the pair of nets that `inp` is in crosses the
 axis in the channel where the item stands. A partial plan's rows
 (`PartialRow`) are rows and such places. The generator
@@ -273,16 +278,24 @@ class Transistors(_Statement):
     between all its places in the plan. `sd` is which way the row is
     turned: its sources and drains up and its gates down, or the other
     way; or None, open, in a partial plan, which the generator completes
-    (see the module's docstring)."""
+    (see the module's docstring). `dummies` is how many dummy fingers the
+    library draws at each outer end of the row's diffusion (each half's, if
+    it is mirrored), sharing the end finger's outer region: their sources
+    and drains on that region's net and their gates on the row's bulk.
+    It defaults to 0, none, as every row was before plans stated dummies,
+    which the library's contract fixes; `repr` gives it only where it
+    isn't 0."""
 
     left: tuple[str, ...]
     right: tuple[str, ...] | None = None
     sd: Sd | None = field(kw_only=True)
+    dummies: int = field(default=0, kw_only=True)
 
     def __repr__(self) -> str:
         right = "" if self.right is None else f", {_code(self.right)}"
         sd = "None" if self.sd is None else _quote(self.sd)
-        return f"Transistors({_code(self.left)}{right}, sd={sd})"
+        dummies = f", dummies={self.dummies!r}" if self.dummies != 0 else ""
+        return f"Transistors({_code(self.left)}{right}, sd={sd}{dummies})"
 
 
 Row = Taps | Transistors
@@ -406,10 +419,24 @@ class RowsPlan(_Statement):
     columns: tuple[Seg, ...]  # in placing order
     channels: tuple[Channel, ...]  # from the top down, len(rows) + 1
 
-    def with_row(self, row: int, *, sd: Sd) -> RowsPlan:
-        """Row `row` (from the top, from 0) turned as `sd` says."""
+    def with_row(
+        self, row: int, *, sd: Sd | None = None, dummies: int | None = None
+    ) -> RowsPlan:
+        """Row `row` (from the top, from 0) turned as `sd` says, with
+        `dummies` dummy fingers at each outer end, as far as they are
+        given; at least one of them is. Whether the dummies are a number
+        that the library draws, validation decides."""
         source = _caller()
-        call = _call("with_row", row, sd=sd)
+        call = _call("with_row", row, sd=sd, dummies=dummies)
+        if sd is None and dummies is None:
+            raise _failed(
+                source,
+                call,
+                'give sd, the row\'s turning ("up" or "down"), dummies, the dummy '
+                "fingers at each of its ends, or both",
+            )
+        if dummies is not None and not _whole(dummies):
+            raise _failed(source, call, _DUMMIES_WRONG.format(_code(dummies)))
         turnable = [
             f"rows[{k}]" for k, r in enumerate(self.rows) if isinstance(r, Transistors)
         ]
@@ -422,13 +449,22 @@ class RowsPlan(_Statement):
             raise _failed(source, call, f"the plan has no rows[{row}]; {has}")
         old = self.rows[row]
         if not isinstance(old, Transistors):
-            raise _failed(
-                source,
-                call,
-                f"rows[{row}] is {old!r}, which has no sources and drains to "
-                f"turn; {has}",
+            what = (
+                "sources and drains to turn"
+                if dummies is None
+                else "transistors to put dummies beside"
+                if sd is None
+                else "sources and drains to turn or transistors to put dummies beside"
             )
-        new = replace(old, sd=sd, source=source)
+            raise _failed(
+                source, call, f"rows[{row}] is {old!r}, which has no {what}; {has}"
+            )
+        new = replace(
+            old,
+            sd=old.sd if sd is None else sd,
+            dummies=old.dummies if dummies is None else dummies,
+            source=source,
+        )
         rows = self.rows[:row] + (new,) + self.rows[row + 1 :]
         return replace(self, rows=rows, source=source)
 
@@ -714,25 +750,44 @@ def tap(net: str) -> Taps:
     return Taps(net)
 
 
-def row(names: str, *, sd: Sd | None = None) -> Transistors:
+def row(names: str, *, sd: Sd | None = None, dummies: int = 0) -> Transistors:
     """A row of transistors as an item with options: `names` a row string
-    (see `rows_of`), and `sd` its turning, or None to leave it open for the
-    generator, as a row string alone does: row("M5 M6 | M6 M5", sd="down").
-    A string that isn't a row, and an `sd` that is none of these, is a
-    PlanError, after this call's line."""
+    (see `rows_of`); `sd` its turning, or None to leave it open for the
+    generator, as a row string alone does; and `dummies`, the dummy fingers
+    at each outer end of its diffusion (each half's, if it is mirrored),
+    none by default: row("M5 M6 | M6 M5", sd="down"), row("M4 M4 | M4 M4",
+    dummies=1). A string that isn't a row, an `sd` that is none of these,
+    and `dummies` that aren't a whole number from 0, are a PlanError, after
+    this call's line."""
     source = _caller()
+    call = _call("row", names, sd=sd, dummies=dummies or None)
     try:
         left, right = _row(names)
     except _Wrong as wrong:
-        raise _failed(source, _call("row", names, sd=sd), wrong) from None
+        raise _failed(source, call, wrong) from None
     if sd is not None and sd not in get_args(Sd):
         raise _failed(
             source,
-            _call("row", names, sd=sd),
+            call,
             f'sd is {_code(sd)}; a row\'s sources and drains are "up" or "down", '
             "or None leaves its turning open",
         )
-    return Transistors(left, right, sd=sd, source=source)
+    if not _whole(dummies):
+        raise _failed(source, call, _DUMMIES_WRONG.format(_code(dummies)))
+    return Transistors(left, right, sd=sd, dummies=dummies, source=source)
+
+
+# What is wrong with a row's dummies that aren't a whole number from 0.
+_DUMMIES_WRONG = (
+    "dummies is {}; a row's dummies are a whole number from 0, the dummy fingers "
+    "at each of its ends"
+)
+
+
+def _whole(value: object) -> bool:
+    """Whether `value` is a whole number from 0, as a row's dummies are: an
+    int, not a bool."""
+    return isinstance(value, int) and not isinstance(value, bool) and value >= 0
 
 
 def crossing(
@@ -1012,8 +1067,9 @@ def to_proto(plan: RowsPlan) -> plan_pb2.RowsPlan:
     """`plan` as a message, without its statements' sources. A PlanError
     for a mirrored row with an empty right side, which the message can't
     hold, as an empty `right` reads as a row that isn't mirrored, for an
-    open turning, as a stored plan is complete, and for a choice that isn't
-    its type's."""
+    open turning, as a stored plan is complete, for a choice that isn't
+    its type's, and for dummies that aren't a whole number from 0 that the
+    message can hold."""
     try:
         return _message(plan)
     except _Wrong as wrong:
@@ -1085,10 +1141,16 @@ def _message(plan: RowsPlan) -> plan_pb2.RowsPlan:
                 "hold, as a stored plan is complete; complete the plan first, as "
                 "layout.plan_rows does"
             )
+        if not _whole(row.dummies) or row.dummies >= 2**32:
+            raise _Wrong(
+                f"rows[{k}].dummies is {_code(row.dummies)}; a row's dummies are a "
+                "whole number from 0, the dummy fingers at each of its ends"
+            )
         transistors = _P.Transistors(
             left=row.left,
             right=row.right or (),
             sd=_to_enum(_SDS, row.sd, f"rows[{k}].sd"),
+            dummies=row.dummies,
         )
         message.rows.add(transistors=transistors)
     for twins in plan.twins:
@@ -1146,7 +1208,9 @@ def _plan(message: plan_pb2.RowsPlan) -> RowsPlan:
             _known(t, f"rows[{k}].transistors")
             sd = _choice(_P.Sd.DESCRIPTOR, _SDS, t.sd, f"rows[{k}].transistors.sd")
             right = tuple(t.right) if t.right else None
-            rows.append(Transistors(tuple(t.left), right, sd=sd, source=None))
+            rows.append(
+                Transistors(tuple(t.left), right, sd=sd, dummies=t.dummies, source=None)
+            )
         else:
             raise _Wrong(f"rows[{k}] has no kind; a row is a tap or transistors")
     twins: list[Twins] = []

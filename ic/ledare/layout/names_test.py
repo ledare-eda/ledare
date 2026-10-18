@@ -3,6 +3,7 @@ from __future__ import annotations
 import unittest
 
 from ic.ledare import units
+from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout import names
 from ic.ledare.layout.names import NamesError
 from ic.ledare.pdk import pdk as pdk_lib
@@ -85,6 +86,59 @@ class NamesTest(unittest.TestCase):
     def test_every_schematic_device_is_extracted(self) -> None:
         with self.assertRaisesRegex(NamesError, "XX2.M2 .* is not in the extracted"):
             names.check(self._spice(*self._good()[:3]), self.block.package)
+
+    def _dummies(self) -> dict[str, list[circuit_pb2.Device]]:
+        """A dummy that the stack's cell reports, at the end of its row:
+        its source and drain on d, the end region's net, and its gate on
+        its bulk, s; in the flat netlist, each stack's own."""
+        stack = self.block.package.modules[0]
+        mosfet = circuit_pb2.Mosfet()
+        mosfet.CopyFrom(stack.netlist.devices[0].mosfet)
+        mosfet.d, mosfet.g, mosfet.s, mosfet.b = "d", "s", "d", "s"
+        return {stack.name: [circuit_pb2.Device(name="dummy1", mosfet=mosfet)]}
+
+    def test_dummies_that_the_cells_report(self) -> None:
+        """Each placed stack's dummy, on the nets that the stack's ports are
+        connected to there: X1's on d and mid, X2's on mid and s; the
+        extracted netlist with both names its nets as the schematic
+        does."""
+        dummies = names.dummy_devices(self.block.package, self._dummies())
+        self.assertEqual(
+            {d.name: d.nets for d in dummies},
+            {
+                "XX1.dummy1": ("d", "mid", "d", "mid"),
+                "XX2.dummy1": ("mid", "s", "mid", "s"),
+            },
+        )
+        extracted = [
+            *self._good(),
+            "d.t1 mid.t4 d.t2 mid.t5",
+            "mid.t6 s.t3 mid.t7 s.t4",
+        ]
+        names.check(
+            self._spice(*extracted), self.block.package, dummies=self._dummies()
+        )
+
+    def test_a_device_that_is_no_schematic_device_or_dummy(self) -> None:
+        """A dummy whose gate is on the wrong net, and a reported dummy
+        that isn't extracted; without the reported dummies, the extracted
+        ones are no schematic devices."""
+        extracted = [*self._good(), "d.t1 g.t4 d.t2 mid.t5", "mid.t6 s.t3 mid.t7 s.t4"]
+        with self.assertRaises(NamesError) as raised:
+            names.check(
+                self._spice(*extracted), self.block.package, dummies=self._dummies()
+            )
+        problems = str(raised.exception).splitlines()[1:]
+        self.assertEqual(len(problems), 2, problems)
+        self.assertRegex(
+            problems[0], r"^X4 \(.* on d g d mid\) is no schematic device or dummy"
+        )
+        self.assertRegex(
+            problems[1], r"^XX1.dummy1 \(.* on d mid d mid\) is not in the extracted"
+        )
+        good = [*self._good(), "d.t1 mid.t4 d.t2 mid.t5", "mid.t6 s.t3 mid.t7 s.t4"]
+        with self.assertRaisesRegex(NamesError, r"X4 .* is no schematic device: a"):
+            names.check(self._spice(*good), self.block.package)
 
     def test_nodes_are_on_their_nets(self) -> None:
         nets = {"XX1.m", "M1.d", "XX1.n2"}

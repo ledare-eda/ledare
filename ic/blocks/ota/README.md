@@ -739,9 +739,16 @@ rules, its centroids are 5.04 / 4.56 µm apart, 0.18 of the group's
 extent, with half of each member's sources on the left, in a cell
 3.5 / 2.7 µm taller. The load's four fingers in `M3 M4 | M3 M4` are two
 a place, which meets both too (0.29 of its extent). Neither picture has
-been through DRC, LVS and the spec. No row's ends have dummies: the rows
-don't draw them yet (step 6 of
-[matching_proposal.md](../../ledare/docs/matching_proposal.md)).
+been through DRC, LVS and the spec. No row's ends have dummies. The rows
+can draw them (`row(..., dummies=1)`; step 6 of
+[matching_proposal.md](../../ledare/docs/matching_proposal.md)): with a
+dummy at each end of every row, the pair and the load meet the dummies
+rule, but the pair's rows end on `tail`, so their dummies' gates, on
+`vss`, are routed, the tail's row turns the other way, and the cell is
+21 % larger (14 % with the fast OTA's sizes; 14 % for the low-offset
+OTA's on sky130A and 51 % on gf180mcuD, whose load's fingers are 6 µm
+long). The layouts don't choose them: what they buy against that, a
+parameter and a sweep after layout would have to show.
 
 The fast OTA's picture is the base OTA's, and falls short of moderate in
 the same ways, but its plain pairs are what its target asks for: they
@@ -922,6 +929,13 @@ is unchanged.
    length-of-diffusion or well-proximity parameters, so simulation treats
    every finger alike. Decision: a picture's names are the schematic's
    devices (and taps), each finger one of a device's. Picture vocabulary.
+   Since step 6 of
+   [matching_proposal.md](../../ledare/docs/matching_proposal.md), a row
+   states its dummies (`row(..., dummies=1)`), which the layout reports
+   for LVS rather than the schematic having them; with them, the quads
+   meet the dummies rule but for the load's fingers at the axis on
+   gf180mcuD, in a cell 14 % larger on sky130A and 51 % on gf180mcuD
+   (Matching, above), which the layout doesn't choose yet.
 8. **Every row is centred and the widest sets the cell's width.** In
    `ota_fast` the tail's 18 fingers make the bottom row 21.6 µm wide
    (gf180mcuD), 2.7 times the pair's, and the load, 4 µm wide, sits in a

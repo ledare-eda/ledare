@@ -286,9 +286,13 @@ lists):
 
 The quad meets common centroid (0 nm apart), dispersion, compactness
 and the same well edges: what it is drawn for. Two of each member's
-eight fingers are at its rows' ends, with no gate beyond them, as the
-rows draw no dummies yet (step 6 of
-[matching_proposal.md](../../ledare/docs/matching_proposal.md)). And
+eight fingers are at its rows' ends, with no gate beyond them: the
+layout doesn't put the rows' dummies there (`row(..., dummies=1)`, step
+6 of [matching_proposal.md](../../ledare/docs/matching_proposal.md)).
+With a dummy at each end of every row the quad and the loads meet the
+dummies rule, but the quad's rows end on `tail` and the tail mirror's on
+`ibias`, so their dummies' gates, on `vss`, are routed, the tail
+mirror's row turns the other way, and the cell is 21 % larger. And
 the other side's output's columns run over it, 9.06 % of each member's
 gate area: over M1's, `outp`'s routing column left of the axis, from
 between the quad's rows up to the loads, which covers 60 % of one of

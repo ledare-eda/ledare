@@ -468,7 +468,7 @@ def schematic(
     *,
     params: type[P],
     ports: Sequence[PortSpec],
-    drawing: str,
+    drawing: str | Callable[[P], str],
     symmetric: Sequence[tuple[str, str]] = (),
     matched: Sequence[tuple[str, str]] = (),
     matching: Matching | Callable[[P], Matching] | None = None,
@@ -477,7 +477,10 @@ def schematic(
 
     `params` is the message type of the generator's parameters. The decorated
     function returns the parts placed in the drawing, by element name. The
-    ports are labeled nets in the drawing. `symmetric` are pairs of parts
+    drawing is one for every variant, or a function from the parameters to
+    it, for variants that have parts that others don't (the mirror bank's
+    schematic dummy, which its layout may draw without). The ports are
+    labeled nets in the drawing. `symmetric` are pairs of parts
     that are each other's mirror image (see `Netlist.symmetric`), and
     `matched` pairs that a layout mirrors to match them, though they are no
     symmetry of the circuit (see `Netlist.matched`). `matching` are the
@@ -491,7 +494,8 @@ def schematic(
         name = _function_name(function)
 
         def build(params: P, pdk: Pdk) -> Block:
-            netlist = draw(drawing, function(params, pdk))
+            text = drawing if isinstance(drawing, str) else drawing(params)
+            netlist = draw(text, function(params, pdk))
             for a, b in symmetric:
                 netlist.symmetric(a, b)
             for a, b in matched:

@@ -14,12 +14,21 @@ caller turns it over as needed):
 * each source, drain and gate strap ends at the row's edge, as a
   `Terminal`, for routing to extend.
 
+A row may have dummy fingers at its outer ends (`mos_row`'s `dummies`):
+fingers of the end finger's width and length, sharing its outer region,
+their sources and drains on that region's net and their gates on the
+row's bulk, so that they conduct nothing and stay off. Where the region
+is on the bulk they are tied where they are, and otherwise their gates
+are a terminal on the bulk (see `mos_row`); the row reports them
+(`Row.dummies`).
+
 Implants and wells are drawn over the rows by `rows` (see
 ic/ledare/layout/rows/stacking.py).
 """
 
 from __future__ import annotations
 
+from collections import defaultdict
 from dataclasses import dataclass, field
 
 from ic.ledare.circuit import circuit_pb2
@@ -36,12 +45,15 @@ class MosError(ValueError):
 @dataclass(frozen=True)
 class Group:
     """`fingers` fingers of schematic device `device`, side by side. If
-    `flipped`, the drain is at the left end, else the source."""
+    `flipped`, the drain is at the left end, else the source. A `dummy`
+    group is a row's dummy fingers (see `dummy`), of no schematic device
+    (`device` is "")."""
 
     device: str
     mosfet: circuit_pb2.Mosfet
     fingers: int
     flipped: bool = False
+    dummy: bool = False
 
     @property
     def regions(self) -> list[str]:
@@ -59,7 +71,30 @@ class Group:
         return self.mosfet.length_nm
 
     def flip(self) -> Group:
-        return Group(self.device, self.mosfet, self.fingers, not self.flipped)
+        return Group(
+            self.device, self.mosfet, self.fingers, not self.flipped, self.dummy
+        )
+
+
+def dummy(end: Group, net: str, fingers: int) -> Group:
+    """`fingers` dummy fingers beside group `end`, sharing its region on
+    `net`: of its finger width, length and cell, their sources and drains
+    on `net` and their gates on its bulk."""
+    m = end.mosfet
+    mosfet = circuit_pb2.Mosfet(
+        d=net,
+        g=m.b,
+        s=net,
+        b=m.b,
+        cell=m.cell,
+        device_class=m.device_class,
+        polarity=m.polarity,
+        finger_width_nm=m.finger_width_nm,
+        length_nm=m.length_nm,
+        fingers=fingers,
+        multiplier=1,
+    )
+    return Group("", mosfet, fingers, dummy=True)
 
 
 @dataclass(frozen=True)
@@ -91,6 +126,9 @@ class Row:
     rail: Rect | None = None
     # Fingers drawn per device.
     fingers: dict[str, int] = field(default_factory=dict)
+    # The dummy fingers drawn at its ends, each end's as a MOSFET of their
+    # nets and size, `fingers` of them (see `dummy`).
+    dummies: list[circuit_pb2.Mosfet] = field(default_factory=list)
     # Where the row ends on the right: for the left half of a symmetric
     # row, the axis.
     end: int = 0
@@ -233,6 +271,7 @@ def mos_row(
     axis: str | None = None,
     join: bool = False,
     clearance: int = 0,
+    dummies: int = 0,
 ) -> Row:
     """A row of `groups`, left to right, starting at x = 0.
 
@@ -246,9 +285,27 @@ def mos_row(
     keep the heads apart. With "gap", the straps nearest the axis are at
     least `clearance` from it, so that their mirror images' tracks can
     share an index.
+
+    `dummies` dummy fingers (see `dummy`) stand at the row's left end, and
+    at its right end unless it is half a symmetric row, whose right end is
+    the axis: each end's share the end group's region there, on net E, as
+    a neighbouring group would, their head is their own unless the end
+    group's gate is on the bulk, and their sources and drains are on E.
+    The regions that are only the dummies' get no terminal: a strap on
+    "m1" across the tops of their pads joins them to the shared region's,
+    which routing joins to E. A dummy head of its own is tied where it is
+    if E is the bulk, so that the dummies need nothing routed: "m1" from
+    its pad to the outermost region's, round the row's end below the
+    diffusion. Otherwise its gate is a terminal on the bulk, which routing
+    joins to the bulk's rail or track as any gate. The row reports each
+    end's dummies (`Row.dummies`), and not among its `fingers`.
     """
     if not groups:
         raise MosError("a row needs transistors")
+    if dummies:
+        lead = dummy(groups[0], groups[0].regions[0], dummies)
+        trail = dummy(groups[-1], groups[-1].regions[-1], dummies)
+        groups = [lead, *groups, *([trail] if axis is None else [])]
     polarity = groups[0].mosfet.polarity
     if any(g.mosfet.polarity != polarity for g in groups):
         raise MosError(
@@ -260,13 +317,26 @@ def mos_row(
     shapes: list[Shape] = []
     terminals: list[Terminal] = []
     fingers: dict[str, int] = {}
+    row_dummies: list[circuit_pb2.Mosfet] = []
     endcap = tech.extension("poly", "diff")
     poly_contact = tech.enclosure("poly", "contact")
     head_contact_top = _head_contact_top(tech, d, {g.width for g in groups})
     head_bottom = head_contact_top - d.contact - poly_contact.sides
-    # Per group: its gate net, the x of its outer gates' edges, and whether
-    # it shares diffusion with the group before it.
-    heads: list[tuple[str, int, int, bool]] = []
+    # Per group: its gate net, the x of its outer gates' edges, whether it
+    # shares diffusion with the group before it, and if it is dummies, its
+    # end (0 left, 1 right).
+    heads: list[tuple[str, int, int, bool, int | None]] = []
+    # By end: the "m1" pads of the regions that are only the dummies', left
+    # to right (so the outermost is the first at the left end and the last
+    # at the right end), and of the region they share with the end group;
+    # and the terminals of the former, by index, which are dropped.
+    own: dict[int, list[Rect]] = defaultdict(list)
+    shared: dict[int, Rect] = {}
+    dropped: set[int] = set()
+
+    def end_of(index: int) -> int:
+        return 0 if index == 0 else 1
+
     x = 0
     diff_start = 0
     active: list[Rect] = []
@@ -286,6 +356,9 @@ def mos_row(
             # The left end region.
             column = x + d.diff_sides + d.contact // 2
             _sd(tech, shapes, terminals, d, column, group.width, regions[0])
+            if group.dummy:
+                own[end_of(index)].append(terminals[-1].strap)
+                dropped.add(len(terminals) - 1)
             x += d.end
         group_x0 = x
         for finger in range(group.fingers):
@@ -314,6 +387,15 @@ def mos_row(
                     spacing = _head_spacing(tech, d, group, following, spacing)
                 column = x + spacing // 2
                 _sd(tech, shapes, terminals, d, column, group.width, net)
+                pad = terminals[-1].strap
+                into = following if shared_next else None
+                if group.dummy and (into is None or into.dummy):
+                    own[end_of(index)].append(pad)
+                    dropped.add(len(terminals) - 1)
+                elif group.dummy:
+                    shared[end_of(index)] = pad
+                elif into is not None and into.dummy:
+                    shared[1] = pad
                 x += spacing
             elif axis == "shared" and following is None:
                 # Continues across the axis: the region is centred on the
@@ -327,9 +409,18 @@ def mos_row(
             else:
                 column = x + d.end - d.diff_sides - d.contact // 2
                 _sd(tech, shapes, terminals, d, column, group.width, net)
+                if group.dummy:
+                    own[end_of(index)].append(terminals[-1].strap)
+                    dropped.add(len(terminals) - 1)
                 x += d.end
-        heads.append((group.mosfet.g, group_x0, group_x0 + _span(group, d), shares))
-        fingers[group.device] = fingers.get(group.device, 0) + group.fingers
+        end = end_of(index) if group.dummy else None
+        heads.append(
+            (group.mosfet.g, group_x0, group_x0 + _span(group, d), shares, end)
+        )
+        if group.dummy:
+            row_dummies.append(group.mosfet)
+        else:
+            fingers[group.device] = fingers.get(group.device, 0) + group.fingers
     width_last = groups[-1].width
     if axis == "shared":
         active.append(Rect(diff_start, 0, 2 * x - (heads[-1][2]), width_last))
@@ -341,26 +432,51 @@ def mos_row(
     # Shared regions' diffusion between gates.
     for rect in _regions_diff(active, shapes):
         shapes.append(rect)
-    # The heads: one per run of neighbouring groups on the same gate net.
-    merged: list[tuple[str, int, int]] = []
-    for net, x0, x1, shares in heads:
+    # The heads: one per run of neighbouring groups on the same gate net,
+    # each with its end if it is only dummies'.
+    merged: list[tuple[str, int, int, int | None]] = []
+    for net, x0, x1, shares, end in heads:
         if merged and shares and merged[-1][0] == net:
-            merged[-1] = (net, merged[-1][1], x1)
+            before = merged[-1][3]
+            merged[-1] = (net, merged[-1][1], x1, before if before == end else None)
         else:
-            merged.append((net, x0, x1))
+            merged.append((net, x0, x1, end))
     if axis == "shared" and join:
         # One head across the axis, joining the mirror image's: drawn whole
         # and symmetric about the axis, so that the mirror image draws the
         # same shapes.
-        net, x0, _ = merged[-1]
-        merged[-1] = (net, x0, 2 * x - x0)
+        net, x0, _, end = merged[-1]
+        merged[-1] = (net, x0, 2 * x - x0, end)
+    # The dummies' own regions joined to the region they share, across the
+    # tops of their pads. Each end's dummies are on the net of their
+    # group's regions.
+    ends = {0: groups[0], 1: groups[-1]}
+    for end, pads in own.items():
+        joined = [*pads, shared[end]]
+        top_y = pads[0].y1
+        bar = Rect(
+            min(p.x0 for p in joined),
+            top_y - d.strap_widths["m1"],
+            max(p.x1 for p in joined),
+            top_y,
+        )
+        shapes.append(Shape("m1", bar, ends[end].regions[0]))
     bottom = head_bottom
     head_contacts: list[Rect] = []
-    for net, x0, x1 in merged:
+    for net, x0, x1, end in merged:
         head_shapes, pad = _head(tech, d, net, x0, x1, head_contact_top)
         shapes.extend(head_shapes)
         head_contacts += [s.rect for s in head_shapes if s.layer == "contact"]
         bottom = min(bottom, min(s.rect.y0 for s in head_shapes))
+        if end is not None and net == ends[end].regions[0]:
+            # Dummies whose regions are on their gates' net, the bulk: the
+            # head tied to the outermost region's pad where it is, below
+            # the diffusion and round the row's end.
+            outer = own[end][0] if end == 0 else own[end][-1]
+            down = Rect(outer.x0, pad.y0, outer.x1, outer.y1)
+            across = Rect(min(outer.x0, pad.x0), pad.y0, max(outer.x1, pad.x1), pad.y1)
+            shapes += [Shape("m1", down, net), Shape("m1", across, net)]
+            continue
         centre = tech.snap_down((x0 + x1) // 2)
         width = d.strap_widths["m1"]
         strap = Rect(centre - width // 2, bottom, centre - width // 2 + width, pad.y1)
@@ -380,7 +496,8 @@ def mos_row(
         Terminal(t.net, t.side, Rect(t.strap.x0, t.strap.y0, t.strap.x1, top))
         if t.side == "sd"
         else Terminal(t.net, t.side, Rect(t.strap.x0, bottom, t.strap.x1, t.strap.y1))
-        for t in terminals
+        for k, t in enumerate(terminals)
+        if k not in dropped
     ]
     return Row(
         shapes=shapes,
@@ -391,6 +508,7 @@ def mos_row(
         kind="nmos" if polarity == circuit_pb2.NMOS else "pmos",
         fingers=fingers,
         end=x,
+        dummies=row_dummies,
     )
 
 

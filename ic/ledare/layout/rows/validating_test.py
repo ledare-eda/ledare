@@ -32,6 +32,7 @@ from ic.ledare.layout.rows import (
 from ic.ledare.layout.rows.channels import must_be_below, units
 from ic.ledare.layout.rows.dimensions import dimensions
 from ic.ledare.layout.rows.drawing import DrawnRows
+from ic.ledare.layout.rows.picture import parse
 from ic.ledare.layout.rows.plan import (
     Channel,
     Crossing,
@@ -254,6 +255,54 @@ class RowsTest(_ValidationTest):
             'inverter_layout.py:21: Transistors(("MP",), sd="UP"): sd is "UP"; a '
             'row\'s sources and drains are "up" or "down"',
         )
+
+    def test_a_rows_dummies_are_a_whole_number_from_0(self) -> None:
+        """Dummies that `row` and `with_row` would refuse, which only code
+        that ty doesn't check can give, each after the row's line."""
+        for wrong, shown in ((-1, "-1"), (1.5, "1.5"), (True, "True")):
+            with self.subTest(shown):
+                row = Transistors(
+                    ("MP",),
+                    sd="up",
+                    dummies=cast(int, wrong),
+                    source="inverter_layout.py:21",
+                )
+                plan = dataclasses.replace(
+                    INVERTER, rows=(INVERTER.rows[0], row, *INVERTER.rows[2:])
+                )
+                self.assertInvalid(
+                    plan,
+                    self.inverter,
+                    INVERTER_PORTS,
+                    f'inverter_layout.py:21: Transistors(("MP",), sd="up", '
+                    f"dummies={shown}): dummies is {shown}; a row's dummies are a "
+                    "whole number from 0, the dummy fingers at each of its ends; 0 "
+                    "for none",
+                )
+
+    def test_dummies_at_a_rows_ends_are_valid(self) -> None:
+        """At the ends of rows that end on their bulk and of rows that end
+        on other nets, and in mirrored rows; their gates on the bulk need
+        tracks or a rail where a row ends on another net, which the
+        generator's channels list, as validation checks."""
+        pictures = testing.pictures(PDK)
+        for name in ("inverter", "pair", "mirror", "quad", "mirror_load", "turned"):
+            text, devices, ports = pictures[name]
+            rows = generating.picture_rows(parse(text))
+            with self.subTest(name):
+                planned = generating.complete(
+                    TECH,
+                    tuple(
+                        dataclasses.replace(r, dummies=1)
+                        if isinstance(r, Transistors)
+                        else r
+                        for r in rows
+                    ),
+                    devices,
+                    ports,
+                )
+                drawn = self.assertValid(planned, devices, ports)
+                self.assertTrue(drawn.dummies)
 
     def test_a_rows_names_are_core_mosfets_of_one_polarity(self) -> None:
         """M9 isn't in the schematic, MT is a thick-oxide device, and MP is

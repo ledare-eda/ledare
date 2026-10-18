@@ -1,6 +1,7 @@
 """Tests places.py: the places of a drawn pair's fingers, plain and as a
 quad, an extracted netlist's devices found in the drawn channels, one
-to one, or the errors that say why not, and a block under test's places
+to one, or the errors that say why not, the dummies that a cell reports,
+which have no places, and a block under test's places
 from its layout generator. Every block's post-layout spec test finds its
 extracted devices in its drawn cell too (see ic/ledare/spec/runner.py),
 and check_test does on extractions of its own."""
@@ -14,7 +15,7 @@ from collections.abc import Sequence
 from ic.ledare.layout import places
 from ic.ledare.layout.cell import Cell
 from ic.ledare.layout.fingers import fingers
-from ic.ledare.layout.layout import Item, Layout, layout, tap
+from ic.ledare.layout.layout import Item, Layout, layout, row, tap
 from ic.ledare.parameters_pb2 import NoParameters
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.pdk.pdk import Pdk
@@ -93,6 +94,7 @@ def _extracted(
     one: a device per finger, on nodes of its nets' networks, with a point
     of its channel, its lower left corner (or `moved`'s, by finger)."""
     mosfets = {d.name: d.mosfet for d in block.module.netlist.devices}
+    mosfets |= {d.name: d.mosfet for d in cell.dummies}
     lines = [f"* ledare: extracted from the GDS with sha256 {'0' * 64}"]
     devices = []
     for index, finger in enumerate(fingers(cell, block.package)):
@@ -214,6 +216,52 @@ class ExtractedTest(unittest.TestCase):
             places.extracted(spice, self.cell, self.block.package)
         self.assertIn("X2", caught.exception.problems[0])
         self.assertIn("has no point", caught.exception.problems[0])
+
+
+class DummiesTest(unittest.TestCase):
+    """The rows' dummies, which the cell reports and the schematic doesn't
+    have: no places before layout, and after it, a device in a dummy's
+    channel is that dummy, with no place."""
+
+    def setUp(self) -> None:
+        self.pdk = pdk_lib.load("gf180mcuD")
+        self.block = _pair(self.pdk)
+        dummied = (
+            row("M1 | M2", dummies=1),
+            row("M0 | M0", dummies=1),
+            tap("vss"),
+        )
+        self.cell = _drawn(self.block, self.pdk, *dummied)
+        self.fingers = fingers(self.cell, self.block.package)
+
+    def test_dummies_have_no_places(self) -> None:
+        self.assertEqual(sum(f.dummy for f in self.fingers), 4)
+        drawn = places.drawn(self.cell, self.block.package)
+        self.assertEqual(len(drawn), 12)
+        found = places.extracted(
+            _extracted(self.block, self.cell), self.cell, self.block.package
+        )
+        self.assertEqual(
+            {(p.device, p.x, p.y) for p in found},
+            {(p.device, p.x, p.y) for p in drawn},
+        )
+
+    def test_a_device_in_a_dummys_channel_is_that_dummy(self) -> None:
+        dummy = next(i for i, f in enumerate(self.fingers) if f.dummy)
+        m1 = next(i for i, f in enumerate(self.fingers) if f.device == "M1")
+        moved = {
+            dummy: (self.fingers[m1].channel.x0, self.fingers[m1].channel.y0),
+            m1: (self.fingers[dummy].channel.x0, self.fingers[dummy].channel.y0),
+        }
+        with self.assertRaisesRegex(
+            places.PlacesError,
+            rf"X{m1} \(.* on outn inp.*\) is in the channel of dummy\d",
+        ):
+            places.extracted(
+                _extracted(self.block, self.cell, moved),
+                self.cell,
+                self.block.package,
+            )
 
 
 class AttachTest(unittest.TestCase):

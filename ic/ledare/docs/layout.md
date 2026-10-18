@@ -77,7 +77,10 @@ layout.rows(
   substrate, one net.
 * `row("M1 | M2", sd="up")` is a row of transistors with options: here its
   turning, which a row string alone leaves to the rows engine (see
-  [Completing a partial plan](#completing-a-partial-plan)).
+  [Completing a partial plan](#completing-a-partial-plan)); and
+  `row("M4 M4 | M4 M4", dummies=1)`, a dummy finger at each end of the
+  row's diffusion (each half's outer end, in a mirrored row), which a row
+  string alone doesn't have (see [Dummies](#dummies)).
 * `crossing("inp")`, between two rows, is no row: it says that the pair of
   nets that `inp` is in, which cross the axis (below), cross it in the
   channel where the item stands, rather than above the rows (see
@@ -99,6 +102,54 @@ layout.rows(
   between two such `*`s, whose place the call doesn't fix, and one whose
   file can't be read or no longer holds the call as it ran. So a helper
   makes its rows with `row(...)`.
+
+### Dummies
+
+`row(..., dummies=n)` puts n dummy fingers at each outer end of the row:
+fingers of the end finger's width and length, sharing its outer region,
+so that the end fingers have a gate beside them on both sides, as the
+others do, and more diffusion beyond them. A dummy's gate is on another
+net than the end finger's (unless that is on the bulk too), so the
+region they share is as long as between any two neighbouring groups on
+different gates: the row's pitch where the gates' heads allow it, and
+longer where a head, a contact and its enclosure, reaches past the gates
+it joins. That is always the pitch on gf180mcuD, and on sky130A for
+gates of 300 nm and more; but at sky130A's 150 nm a head reaches 90 nm
+past a single gate, so a dummy is 300 nm from an end group of two
+fingers or more and 390 nm from one of a single finger, against the
+280 nm between a group's own gates (two dummies, whose head spans both,
+are 280 and 300 nm from them). A dummy's sources and
+drains are on the net of the region it shares, so that it conducts
+nothing, and its gate on the row's bulk, so that it stays off:
+
+* A row that ends on its bulk (the mirror bank's, whose units' sources
+  are on `vss` at the row's ends) gets dummies whose terminals are all on
+  the bulk, tied where they are: their regions joined to the end region
+  on `m1`, and their gates to the outermost region round the row's end.
+  They need nothing routed and add no terminal to the row.
+* A row that ends on another net (an input pair's, on its tail; a load's,
+  on an output) gets dummies whose sources and drains are on that net,
+  joined to the end region on `m1`, and whose gates are a terminal on the
+  bulk, which is routed as any gate is: straight to the rail of a tap row
+  of the bulk that the gates face, or to the bulk's track in the channel
+  that they face. The dummies then load the net with their junctions and
+  their gates' overlap, and their gates count when the rows are turned.
+
+The rows choose a row's flips to share diffusion as before; a row with
+dummies then ends on its bulk where it can, of the ways that share as
+often. So a row may end on its bulk only because it has dummies, and its
+terminals then differ from what they are without them: the mirror bank's
+top row ends on `outd` without dummies and on `vss` with them, and two
+fingers whose drain is on the bulk share it without dummies, and their
+source with them, so that the row ends on the drain. Dummies at a row's
+ends don't reach fingers whose diffusion ends inside the row: at an axis
+where the halves' nets differ, or beside a neighbour of another width.
+The cell reports the dummies that it draws (`Cell.dummies`, each a
+MOSFET of its nets and size, named `dummy1`, `dummy2`, ... by the
+layout; `layout.dummies` before `finish`), as the schematic doesn't have
+them: LVS compares the layout with the schematic's netlist and these
+devices added to it, and the checks that compare its devices with the
+schematic's take them as dummies (see [Checks](#checks)).
 
 Block code imports `tap`, `row`, `crossing` and `Item`, the type of an
 item, from `ic.ledare.layout.layout`. The rows engine's tests keep their
@@ -154,7 +205,8 @@ column vdd at x = -2.24, 2.24 um
 
 Rows are listed from the top. A transistor row shows its places (`M1x6`:
 six fingers of M1 in one place), only the left half's if it is mirrored,
-and which way it is turned. A `tracks:` line is the channel between the
+its dummies at each end if it has any (`a dummy at each end`), and which
+way it is turned. A `tracks:` line is the channel between the
 rows above and below it (the first, above the top row): the nets on its
 `m2` tracks from the top track down, `|` between tracks, and nets on one
 track side by side. A `column` line gives the x of a net's `m3` columns,
@@ -316,8 +368,10 @@ written in full can start from the engine's.
 ### Completing a partial plan
 
 Items are a partial plan: the plan's rows, each row's turning stated or
-open, and the places where pairs cross, and nothing else. A row string
-leaves its row's turning open, and `row(..., sd=...)` states it; a
+open and its dummies, and the places where pairs cross, and nothing else.
+A row string leaves its row's turning open and has no dummies, and
+`row(..., sd=..., dummies=...)` states them; the engine never adds
+dummies to a row; a
 `crossing` item states the channel where a pair crosses, and may state
 which of its nets rises and its pins (`crossing("inp", rising="inn",
 pins="both")`); the twins, the other crossings, how far each port's pins
@@ -389,7 +443,15 @@ From the plan, the schematic and the PDK's rules, the library decides:
 * **The fingers.** A device's fingers (fingers × multiplier) are split
   evenly between its places in the rows; neighbouring groups are flipped
   to share diffusion as often as they can, and a mirrored row's halves
-  are mirror images.
+  are mirror images. A row with dummies ends on its bulk at as many of
+  its outer ends as it can, of the flips that share as often (counting
+  the axis as shared wherever the net there is its own image).
+* **The dummies.** A row's `dummies` stand at each of its outer ends,
+  each half's in a mirrored row: fingers of the end finger's width and
+  length, sharing its outer region, their sources and drains on its net,
+  joined to it on `m1`, and their gates on the row's bulk, tied to their
+  outermost region where that is the bulk, and otherwise a terminal on
+  the bulk, routed as any gate (see [Dummies](#dummies)).
 * **What is routed as what.** A net's mirror image follows from the
   mirrored rows. A net with terminals on both sides of the axis whose
   image is another net is routed on each side apart (`outn(L)` and
@@ -457,7 +519,8 @@ The stages:
 1. **The rows.** No crossing's place among them, as a plan to draw is
    complete (that problem alone, as the others would count it as a row).
    One channel above each row and one below the last. At
-   least one row of transistors; each names one or more, all core MOSFETs
+   least one row of transistors; each turned up or down, its dummies a
+   whole number from 0; each names one or more, all core MOSFETs
    of the schematic, all NMOS or all PMOS, and a mirrored row as many on
    each side. Each device's fingers split evenly between its places, and
    mirror images of one size and as many fingers per place, each device
@@ -540,7 +603,10 @@ these sizes, and the crossings are above the top channel's tracks either
 way, so the edited plan is valid. The edits:
 
 * `with_row(4, sd="up")` turns row 4 (from the top, from 0), and nothing
-  else (stating the turning in the items decides the rest for it);
+  else (stating the turning in the items decides the rest for it), and
+  `with_row(4, dummies=1)` puts a dummy at each of its ends (a row that
+  ends on another net than its bulk then needs its dummies' gates on the
+  bulk's track or rail, which validation checks the channels for);
 * `with_twins("out x")` gives every pair of twins (the OTA's; the
   preamplifier has no nets without an image, so it has none);
 * `crossing("outn", rising="outp")` changes the crossing that `outn` is in
@@ -927,7 +993,10 @@ schematic says that a parent joins it and the rows' pins are what their
 plan states (see
 [Pins and the edges a parent joins](#pins-and-the-edges-a-parent-joins)),
 the rows' pairs cross the axis in the channels that their plan states
-(see [Where a pair crosses](#where-a-pair-crosses)),
+(see [Where a pair crosses](#where-a-pair-crosses)), each row has the
+dummies at its ends that its plan states (the outermost fingers of its
+band of diffusion, their gates on its bulk and their diffusion of one
+net, the innermost sharing it with the row's end finger),
 every schematic device is drawn with all its fingers, every instance is
 placed, shapes and placements are on the PDK's grid, and that the shapes
 connect as their nets say: a short names both nets and where they touch, an
@@ -941,12 +1010,28 @@ decides.
 finished cell from its shapes, the blocks placed in it included: a `diff`
 shape without a net is a channel, the `poly` across it its gate, and the
 `diff` on either side its source and drain, whose nets, with the gate's,
-name its device. Each finger comes with which way its gate runs, which
-side its source is on, the run of diffusion it is in, and the n-wells'
-edges within 20 um. A channel that is no device's, or that could be either
-of two parallel devices on the same nets (whatever their polarity or cell;
-LVS merges those of one cell and length), is an error, and so is a device
-with other than its fingers times its multiplier in the cell. Each block's
+name its device, or the dummy that its cell reports on those nets (of
+its width and length, if several are). Each finger comes with which way
+its gate runs, which side its source is on, the run of diffusion it is
+in, the n-wells' edges within 20 um, and whether it is a dummy. A channel
+that is no device's or dummy's, or that could be either of two parallel
+devices on the same nets (whatever their polarity or cell; LVS merges
+those of one cell and length), or a device and a dummy, is an error, and
+so is a device or a dummy with other than its fingers times its
+multiplier in the cell.
+
+A cell's dummies (see [Dummies](#dummies)) reach the checks that compare
+its devices with the schematic's by the cell: `ledare_block`'s layout
+writes the cells as data beside the GDS (`<block>_<pdk>_cells.binpb`, a
+`Library`), and the netlist that LVS compares the layout with is the
+schematic's with each cell's dummies added to its module's subcircuit
+(`ic/ledare/layout/dummies.py`), so that LVS checks them by their
+connections and sizes as it checks every device; the extraction's names
+check takes an extracted device on a dummy's nets as that dummy, and
+reports a dummy that isn't extracted; and the symmetry test's terminals
+leave them out, as devices that aren't the schematic's. Post-layout
+simulation has them from extraction, as devices that stay off and load
+the nets of the regions they share. Each block's
 golden test recognises the fingers of every layout it draws (see
 [Changing what layout code draws](#changing-what-layout-code-draws)).
 
@@ -960,7 +1045,7 @@ second, without PDK files or extraction:
 | Level | Rules (`RULES` in `ic/ledare/layout/matching.py`) |
 |---|---|
 | minimal | unit devices (one channel width and length), gate direction, distance (members joined by fingers within 20 um of each other) |
-| moderate | also: current direction (the same fraction of each member's sources on the left), interdigitation (centroids within 0.4 of the group's extent of each other), dummies (a gate beside every finger on both sides, in its diffusion), same diffusion lengths (within 2 %), same metal (within 1 % of the gate area, layer by layer) |
+| moderate | also: current direction (the same fraction of each member's sources on the left), interdigitation (centroids within 0.4 of the group's extent of each other), dummies (a gate beside every finger on both sides, in its diffusion: another member's, a schematic dummy's or one that the cell reports), same diffusion lengths (within 2 %), same metal (within 1 % of the gate area, layer by layer) |
 | precise | also: common centroid (within 10 nm), dispersion (equal second moments, within 5 %), compactness (nothing else in the group's array, no gap over 5 um in a row or between rows), same well edges (within 0.01 plus 2 % of the largest), no unrelated metal (at most 1 % of each member's gate area under other nets' metal) |
 
 Members are compared per unit, finger for finger, so a ratioed mirror is
@@ -1090,8 +1175,9 @@ layouts it changes:
   `//ic/ledare/layout/rows:golden_test`: on every PDK, the nine pictures of
   `rows/testing.py`, with their ports and without, the eight that can't be
   laid out, the quad with its inputs' crossing placed in each of its
-  channels and both its pairs between its rows, and 400 random pictures
-  from fixed seeds (see `rows/golden_test.py`).
+  channels and both its pairs between its rows, six of the pictures with
+  one and with two dummies at each end of every row, and 400 random
+  pictures from fixed seeds (see `rows/golden_test.py`).
 
 The tests' other pictures and layouts aren't pinned: the pictures that the
 rows engine's tests draw inline; the layouts of `rows_check_test.py`,
@@ -1104,16 +1190,17 @@ it, as well as running the golden tests (see "The rows engine's golden
 test" in [decisions.md](decisions.md)).
 
 An entry is the SHA-256 of a layout's canonical form (`Drawing` in
-`ic/ledare/layout/golden.proto`: every cell's shapes, pins and placements,
-sorted, what was drawn of each device and the bounding box), with its
-numbers of shapes, pins and cells and its bounding box beside it, and the
-SHA-256 of the rows' description (`describe()`); or, if it can't be drawn,
-the error, word for word. A block's cells are named after the hash of its
-schematic's circuit, and the names are part of what is drawn, so a change
-to a block's schematic changes its entries even if it draws the same
-shapes. The tests take seconds. One that fails names each entry that
-changed and how: which of those facts changed, or that the drawing or only
-the description differs, or how the error changed. It also writes the
+`ic/ledare/layout/golden.proto`: every cell's shapes, pins, placements
+and dummies, sorted, what was drawn of each device and the bounding box;
+rows drawn on their own are one cell, with the dummies that they report),
+with its numbers of shapes, pins and cells and its bounding box beside it,
+and the SHA-256 of the rows' description (`describe()`); or, if it can't
+be drawn, the error, word for word. A block's cells are named after the
+hash of its schematic's circuit, and the names are part of what is drawn,
+so a change to a block's schematic changes its entries even if it draws
+the same shapes. The tests take seconds. One that fails names each entry
+that changed and how: which of those facts changed, or that the drawing or
+only the description differs, or how the error changed. It also writes the
 golden file that `--update` would write, with every error in full, to
 `bazel-testlogs/<package>/<test>/test.outputs/`.
 

@@ -17,7 +17,10 @@ A transistor row's `up` is which way the plan turns it (`Transistors.sd`):
 sources and drains up (True) or down; and up, until the generator turns
 it, where a partial plan leaves its turning open. Channel i is below row
 i, so a row's terminals that face up are in channel i + 1, and those that
-face down in channel i.
+face down in channel i. Its `dummies` are the plan's (`Transistors.dummies`):
+dummy fingers at each of its outer ends (`ends`), which the row draws
+(`mos.mos_row`). Their gates are on the row's bulk, and need a terminal of
+their own only at an end whose net isn't the bulk (`sides`).
 
 Errors about a row start with its source: the line of code that wrote
 it, or, in the tests, a picture's "line 4". After `plan`, every name in the rows is a
@@ -30,7 +33,7 @@ PMOS row in its well.
 from __future__ import annotations
 
 from collections import defaultdict
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field
 
 from ic.ledare.circuit import circuit_pb2
@@ -58,6 +61,21 @@ class MosRow:
     images: list[mos.Group] = field(default_factory=list)
     # Sources and drains up (True) or down.
     up: bool = True
+    # Dummy fingers at each outer end (see `mos.mos_row`).
+    dummies: int = 0
+
+    @property
+    def bulk(self) -> str:
+        """The bulk net of the row's transistors."""
+        return self.groups[0].mosfet.b
+
+    def ends(self) -> list[str]:
+        """The nets of the regions at the row's outer ends, where its
+        dummies stand: its left and right ends', or each half's end away
+        from the axis if it is mirrored."""
+        if self.symmetric:
+            return [self.groups[0].regions[0], self.images[0].regions[0]]
+        return [self.groups[0].regions[0], self.groups[-1].regions[-1]]
 
 
 @dataclass
@@ -71,38 +89,65 @@ class TapRow:
 Row = MosRow | TapRow
 
 
-def _flips(groups: list[mos.Group], axis_net: str | None) -> list[mos.Group]:
+def _flips(
+    groups: list[mos.Group],
+    axis_net: str | None,
+    bulk: str | None = None,
+    own: Collection[str] = (),
+) -> list[mos.Group]:
     """`groups`, each turned to share diffusion with its neighbours as
-    often as possible. If `axis_net` is given, the last group's right end
-    prefers it (to share diffusion across the axis)."""
+    often as possible. If `axis_net` is given, the groups are the left half
+    of a mirrored row, and the last group's right end prefers it (to share
+    diffusion across the axis).
+
+    With `bulk`, the row has dummies at its outer ends (the left end, and
+    the right end unless the row is mirrored), which share the end
+    regions' nets: of the ways that share as often, counting the axis as
+    shared wherever the net there is its own image (`own`), and so the
+    same as its image's, the row then ends on its bulk at as many of those
+    ends as it can, so that its dummies' terminals are all on the bulk.
+    Without dummies, the axis counts as shared only where the net is
+    `axis_net`, as it always has: so a source and a drain that are both
+    their own images tie only with dummies, where the bulk at the row's
+    end decides between them."""
     options = [[g, g.flip()] for g in groups]
-    # best[i][k]: ((shares, unflipped), choices) for groups[:i+1] with
-    # option k last: the most shares, however many groups that flips, and
+
+    def on_bulk(group: mos.Group, region: int) -> int:
+        return int(bulk is not None and group.regions[region] == bulk)
+
+    # best[i][k]: ((shares, ends, unflipped), choices) for groups[:i+1]
+    # with option k last: the most shares, however many groups that flips;
+    # of those, the most outer ends on the bulk so far (the left one); and
     # of those, the most groups unflipped.
-    best: list[list[tuple[tuple[int, int], list[int]]]] = [
-        [((0, 1), [0]), ((0, 0), [1])]
+    best: list[list[tuple[tuple[int, int, int], list[int]]]] = [
+        [((0, on_bulk(options[0][k], 0), 1 - k), [k]) for k in (0, 1)]
     ]
     for i in range(1, len(groups)):
         row = []
         for k in (0, 1):
             candidates = []
             for j in (0, 1):
-                (shares, unflipped), choices = best[i - 1][j]
+                (shares, ends, unflipped), choices = best[i - 1][j]
                 previous, current = options[i - 1][j], options[i][k]
                 if (
                     previous.regions[-1] == current.regions[0]
                     and previous.width == current.width
                 ):
                     shares += 1
-                candidates.append(((shares, unflipped + 1 - k), choices + [k]))
+                candidates.append(((shares, ends, unflipped + 1 - k), choices + [k]))
             row.append(max(candidates, key=lambda c: c[0]))
         best.append(row)
-    final = []
+    final: list[tuple[tuple[int, int, int], list[int]]] = []
     for k in (0, 1):
-        (shares, unflipped), choices = best[-1][k]
-        if axis_net is not None and options[-1][k].regions[-1] == axis_net:
-            shares += 1
-        final.append(((shares, unflipped), choices))
+        (shares, ends, unflipped), choices = best[-1][k]
+        last = options[-1][k].regions[-1]
+        if bulk is None:
+            preferred = int(axis_net is not None and last == axis_net)
+            final.append(((shares + preferred, 0, unflipped), choices))
+            continue
+        shared = int(axis_net is not None and last in own)
+        right = on_bulk(options[-1][k], -1) if axis_net is None else 0
+        final.append(((shares + shared, ends + right, unflipped), choices))
     _, choices = max(final, key=lambda c: c[0])
     return [options[i][k] for i, k in enumerate(choices)]
 
@@ -142,6 +187,15 @@ def plan(
         if isinstance(row, Taps):
             planned.append(TapRow(row.source, row.net, kind=""))
             continue
+        dummies: object = row.dummies
+        if not isinstance(dummies, int) or isinstance(dummies, bool) or dummies < 0:
+            raise RowsError(
+                located(
+                    row.source,
+                    f"dummies is {dummies!r}; a row's dummies are a whole number "
+                    "from 0, the dummy fingers at each of its ends",
+                )
+            )
         groups = [mos.Group(n, devices[n], fingers[n]) for n in row.left]
         symmetric = row.right is not None
         axis_net = None
@@ -153,7 +207,12 @@ def plan(
                 if net_image.get(net) == net:
                     axis_net = net
                     break
-        groups = _flips(groups, axis_net)
+        if row.dummies:
+            own = {net for net, other in net_image.items() if net == other}
+            bulk = groups[0].mosfet.b
+            groups = _flips(groups, axis_net, bulk, own)
+        else:
+            groups = _flips(groups, axis_net)
         images: list[mos.Group] = []
         if symmetric:
             for g in groups:
@@ -168,7 +227,9 @@ def plan(
                     )
                 images.append(mos.Group(image, devices[image], g.fingers, g.flipped))
         up = row.sd != "down"
-        planned.append(MosRow(row.source, groups, symmetric, images, up=up))
+        planned.append(
+            MosRow(row.source, groups, symmetric, images, up=up, dummies=row.dummies)
+        )
     # Tap kinds from the bulk nets of the transistor rows.
     for row in planned:
         if isinstance(row, TapRow):
@@ -217,10 +278,15 @@ def _kind(row: MosRow) -> str:
 
 
 def sides(row: MosRow) -> tuple[set[str], set[str]]:
-    """The nets of a row's sources and drains, and of its gates."""
+    """The nets of a row's terminals: of its sources and drains, and of
+    its gates, the bulk among them if it has dummies at an end whose net
+    isn't the bulk, whose gates are then routed to it (see
+    `mos.mos_row`)."""
     groups = row.groups + row.images
     sd = {net for g in groups for net in g.regions}
     gates = {g.mosfet.g for g in groups}
+    if row.dummies and any(net != row.bulk for net in row.ends()):
+        gates.add(row.bulk)
     return sd, gates
 
 

@@ -80,8 +80,10 @@ message BoxUm {
 // and nothing but the description depends on how Python formats numbers.
 message Drawing {
   // The top cell and every cell below it, sorted by name, each with its
-  // shapes sorted by (layer, net, x0, y0, x1, y1), its placements by name
-  // and its pins by (net, layer, x0, y0, x1, y1); a cell drawn elsewhere
+  // shapes sorted by (layer, net, x0, y0, x1, y1), its placements by name,
+  // its pins by (net, layer, x0, y0, x1, y1) and its dummies (which a cell
+  // without dummies doesn't write, so that its bytes are as they were
+  // before cells reported them) by name; a cell drawn elsewhere
   // (ExternalGds) with its pins sorted the same way. Rows drawn on their own
   // are one cell without a name. A block's cells are named after the hash
   // of their schematic's circuit, so a change to a schematic that draws the

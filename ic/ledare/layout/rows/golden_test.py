@@ -2,11 +2,15 @@
 on every PDK of the tests: the pictures of `testing` with their transistors,
 with their ports and without; the pictures that can't be laid out, by their
 errors; the quad of `testing` with its pairs crossing elsewhere than above
-the rows, as `crossing` items place them; and random pictures from fixed
+the rows, as `crossing` items place them; some of the pictures with one
+or two dummies at each end of every row, which a picture can't state,
+with the dummies that the rows report (`DrawnRows.dummies`, which LVS,
+the names check and the fingers take); and random pictures from fixed
 seeds, those that can't be laid out by their errors too. golden.textproto
-has an entry per picture and PDK, e.g. "sky130A quad", "sky130A quad
-without ports", "sky130A unknown_device", "sky130A quad, i1 crossing in
-channel 3", "sky130A random 17" and "sky130A tall 4".
+has an entry per picture and PDK, e.g.
+"sky130A quad", "sky130A quad without ports", "sky130A unknown_device",
+"sky130A quad, i1 crossing in channel 3", "sky130A quad, 2 dummies at
+each end", "sky130A random 17" and "sky130A tall 4".
 
 The quad's places are the inputs' in each of its seven channels, from
 above the rows (above the outputs, which the generator puts there) to
@@ -30,12 +34,13 @@ see "The rows engine's golden test" in ic/ledare/docs/decisions.md.
 
 from __future__ import annotations
 
+import dataclasses
 from collections.abc import Iterator, Mapping, Sequence
 
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout import golden, rows
 from ic.ledare.layout.rows import PartialRow, RowsError, testing
-from ic.ledare.layout.rows.plan import crossing
+from ic.ledare.layout.rows.plan import Transistors, crossing
 from ic.ledare.layout.tech import Tech
 
 
@@ -56,7 +61,12 @@ def _entry(
     except RowsError as error:
         return golden.failed(name, error)
     drawing = golden.shapes_drawing(
-        drawn.shapes, drawn.pins, drawn.fingers, drawn.bbox, drawn.description
+        drawn.shapes,
+        drawn.pins,
+        drawn.fingers,
+        drawn.bbox,
+        drawn.description,
+        drawn.dummies,
     )
     return golden.drawn(name, drawing)
 
@@ -76,6 +86,11 @@ def _placed(picture: str) -> Iterator[tuple[str, list[PartialRow]]]:
         )
 
 
+# The pictures drawn with dummies at each end of every row too: rows that
+# end on their bulk and on other nets, mirrored and not.
+_DUMMIED = ("inverter", "pair", "mirror", "quad", "mirror_load", "turned")
+
+
 def entries() -> Iterator[golden.Entry]:
     for pdk in testing.PDKS:
         tech = testing.tech(pdk)
@@ -87,6 +102,23 @@ def entries() -> Iterator[golden.Entry]:
         picture, devices, ports = testing.pictures(tech.pdk)["quad"]
         for name, placed in _placed(picture):
             yield _entry(f"{pdk} quad, {name}", tech, placed, devices, ports)
+        for name in _DUMMIED:
+            picture, devices, ports = testing.pictures(tech.pdk)[name]
+            for count in (1, 2):
+                dummied = [
+                    dataclasses.replace(r, dummies=count)
+                    if isinstance(r, Transistors)
+                    else r
+                    for r in testing.rows_of(picture)
+                ]
+                yield _entry(
+                    f"{pdk} {name}, {count} {'dummy' if count == 1 else 'dummies'} at "
+                    "each end",
+                    tech,
+                    dummied,
+                    devices,
+                    ports,
+                )
         for name, picture, devices, ports in testing.random_pictures(tech):
             yield _entry(f"{pdk} {name}", tech, picture, devices, ports)
 

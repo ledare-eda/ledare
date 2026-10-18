@@ -30,8 +30,9 @@ Moderate, also:
   extent (between its outermost fingers' centres) of each other, along x
   and along y;
 * dummies: every finger of every member has a gate beside it on both
-  sides, in its run of diffusion (any device's: a dummy, or another
-  member's finger);
+  sides, in its run of diffusion (any device's: a dummy, the schematic's
+  or one that the cell reports, as the rows draw at their ends, or
+  another member's finger);
 * same diffusion lengths: each member's mean of 1/(SA + L/2) + 1/(SB + L/2),
   by which BSIM4's stress model shifts threshold and mobility, within 2 %
   of each other's;
@@ -46,8 +47,10 @@ Precise, also:
   along x and along y, within 5 % of the group's mean squared distance
   from it, so that a gradient's quadratic terms change each member alike;
 * compactness: nothing but the group in its array (another device's
-  finger, other than a dummy or a member of a group that shares a member
-  with this one), and no gap wider than 5 um between neighbouring fingers
+  finger, other than a dummy, the schematic's (its source and drain on
+  one net and its gate on its bulk) or one that the cell reports, or a
+  member of a group that shares a member with this one), and no gap
+  wider than 5 um between neighbouring fingers
   in a row of it, or between its neighbouring rows;
 * same well edges: each member's mean, over its fingers, of the sum over
   the n-wells' edges within 20 um of (1 um / d)^2, d the distance from a
@@ -305,8 +308,12 @@ class _Measured:
             for name, m in _mosfets(modules[module]).items()
             if _dummy(m)
         }
+        # The schematic's dummies and those that the cells report (the rows'
+        # at their ends), which compactness lets into an array.
         self.dummies = {
-            (f.path, f.device) for f in self.fingers if (f.module, f.device) in dummies
+            (f.path, f.device)
+            for f in self.fingers
+            if f.dummy or (f.module, f.device) in dummies
         }
         # Each placed cell's nets as this cell names them: a block's ports
         # by the nets they are connected to, its other nets by their path.
