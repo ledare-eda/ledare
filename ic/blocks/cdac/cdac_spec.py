@@ -23,9 +23,10 @@ _SAMPLES = 50
 # The array has no supply: what it costs is its capacitance, which the
 # switched-capacitor stage in front of the converter charges every sample,
 # and the SAR's switches every conversion, C V^2 for a full-scale step.
-# The stage (ic/blocks/folded_cascode) drives the array and the wiring
-# between them as one load (sar_adc.STAGE_LOAD_FARADS: 1 pF on sky130A,
-# 2 pF on gf180mcuD). So the array's capacitance, with its top plate's to
+# The stage's amplifier (ic/blocks/folded_cascode, or its alternative
+# ic/blocks/miller_ota) drives the array and the wiring between them as
+# one load (sar_adc.STAGE_LOAD_FARADS: 1 pF on sky130A, 2 pF on
+# gf180mcuD). So the array's capacitance, with its top plate's to
 # vss, which comes with it, may be at most that load less this much for
 # the wiring: about 1.2 mm of m3 at the 0.081 fF per um that the folded
 # cascode's README measures on gf180mcuD, between blocks that are each

@@ -18,9 +18,10 @@ from __future__ import annotations
 COLUMN_WIDTH_M = {"sky130A": 37.575e-6, "gf180mcuD": 57.58e-6}
 
 # The load that the switched-capacitor stage in front of the converter
-# (ic/blocks/folded_cascode) drives, in farads: the array, which samples
-# the stage's output, and the wiring between them. The stage's spec checks
-# that it settles into this load; the array's spec holds the array's
-# capacitance, with its top plate's to vss, below it by the wiring's
-# share.
+# drives, in farads: the array, which samples the stage's output, and the
+# wiring between them. The stage's amplifier is the folded-cascode OTA
+# (ic/blocks/folded_cascode) or its alternative, the two-stage Miller OTA
+# (ic/blocks/miller_ota); each one's spec checks that the stage settles
+# into this load. The array's spec holds the array's capacitance, with its
+# top plate's to vss, below it by the wiring's share.
 STAGE_LOAD_FARADS = {"sky130A": 1e-12, "gf180mcuD": 2e-12}

@@ -70,5 +70,8 @@ ledare_block(
     },
     shard_count = 4,
     spec = "miller_ota_spec:MillerOtaSpec",
-    deps = [":miller_ota_py_pb2"],
+    deps = [
+        ":miller_ota_py_pb2",
+        "//ic/blocks/cdac:sar_adc",
+    ],
 )

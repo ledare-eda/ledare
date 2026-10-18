@@ -46,7 +46,9 @@ mirrored first stage, and what standing across the cell instead costs (see
   samples at the nominal condition, and the layout's area.
 
 Both PDKs have parameters; the parameter files say why each size is what
-it is, with the numbers measured.
+it is, with the numbers measured. sky130A's sizes were chosen, and their
+file's numbers measured, at a 2 pF load, before the spec took the
+stage's 1 pF there (see [Spec](#spec) and [Results](#results)).
 
 ## Spec
 
@@ -73,10 +75,12 @@ the inputs and `ibias` at the amplifier's top edge, and `out` both above
 it, to the feedback capacitor, whose other plate is on `inn`, and below
 it, to the array.
 
-* **Load: 2 pF on both PDKs**, the array with its wiring: gf180mcuD's
-  5-bit array is 1.74 pF, as the folded cascode takes it; sky130A's is
-  0.64 pF, so 2 pF leaves room for a larger array there (6 bits of the
-  same units are 1.28 pF).
+* **Load: 1 pF on sky130A and 2 pF on gf180mcuD**, the array with its
+  wiring, as for the folded cascode: the stage's load, a constant of
+  `ic/blocks/cdac/sar_adc.py` that the folded cascode's spec and the
+  array's read too. The array's spec holds its capacitance, with its top
+  plate's to `vss`, 100 fF below the load, for the wiring; the 5-bit
+  arrays are 0.64 pF (sky130A) and 1.74 pF (gf180mcuD).
 * **DC gain, at least 54.2 dB, also at the ends of the output's range.**
   As for the folded cascode: the stage's static error is 1/(Aβ) of the
   output's distance from where the amplifier idles, at most half the full
@@ -109,18 +113,19 @@ it, to the array.
   for the same stage on gf180mcuD (557 µA at most), so that there this
   amplifier can't buy its speed with current that its alternative doesn't
   need. sky130A has no such figure: the folded cascode has no sizes that
-  pass its spec there, and its closest sizes are for another stage, a
-  1 pF load and an output range of 0.3 to 0.7 of the supply, with the
+  pass its spec there, and its closest sizes drive the same 1 pF but
+  over a narrower output range, 0.3 to 0.7 of the supply, with the
   inputs at 0.15 of it, drawing 200 µA with 10 µA of bias (300 µA with
   15 µA). So on sky130A the budget is gf180mcuD's, for want of one of its
-  own; this amplifier draws up to 439 µA there. Nothing gives the
-  converter a power budget yet
-  ([ic/blocks/README.md](../README.md#area-and-power)).
+  own; this amplifier draws up to 439 µA there, at sizes chosen for 2 pF
+  (see [Results](#results)). Nothing gives the converter a power budget
+  yet ([ic/blocks/README.md](../README.md#area-and-power)).
 * **Area: at most 3500 µm²**, the room that the folded cascode takes for
   the same stage on gf180mcuD (3469 µm²), for the same reason: no
   floorplan gives the stage its room. On sky130A it is gf180mcuD's figure
   too, for want of one of its own; the folded cascode's closest sizes
-  there, for its 1 pF stage, take about as much (3527 µm²).
+  there, for the same load and its narrower range, take about as much
+  (3527 µm²).
 
 The inputs sit at the stage's virtual ground: 0.1 of the supply on
 sky130A and 0.3 of it on gf180mcuD, low, where the PMOS pair's tail has
@@ -132,8 +137,8 @@ tail M5 is left 0.15 V, at the edge of its saturation region: it carries
 bias's density buys little of that back, 0.92 of it, for 25 % more area
 (`params/sky130A.textproto`). With the inputs at 0.2 of the supply, in an
 earlier sizing, M5 was left 0.06 V, in its linear region, and the falling
-step took 58 ns to settle. On gf180mcuD at the same corner the tail has
-0.72 V.
+step took 58 ns to settle (into 2 pF, the load then). On gf180mcuD at the
+same corner the tail has 0.72 V.
 
 ## Design
 
@@ -172,8 +177,8 @@ step took 58 ns to settle. On gf180mcuD at the same corner the tail has
   the second pole, which adds phase. RZ is a poly resistor rather than a
   MOSFET in its linear region, which would track gm6 over corners but
   needs a bias of its own: over the spec's conditions the phase margin
-  is at least 67.8° on sky130A and 68.2° on gf180mcuD (66.9° and 66.6°
-  after layout), and at most about 77° and 80°. That margin doesn't
+  is at least 66.5° on sky130A and 68.2° on gf180mcuD (66.6° and 66.6°
+  after layout), and at most about 92° and 80°. That margin doesn't
   cover much of the resistor's and the capacitor's spread (below), which
   the spec doesn't vary, as the PDKs' corners vary transistors only
   (`STATUS.md`, "Passive corners").
@@ -184,34 +189,46 @@ step took 58 ns to settle. On gf180mcuD at the same corner the tail has
   is 1.82 V at 1.1 of the supply, `source_ratio` 15, 16, 18 and 20 slew
   rising at 0.91, 0.94, 1.08 and 1.23 of the limit at the worst
   condition, and draw at most 458, 479, 521 and 563 µA: 18 is the
-  ratio that meets both the slew rate and the 560 µA budget.
+  ratio that meets both the slew rate and the 560 µA budget. On sky130A
+  `source_ratio` 15 slews rising at 1.55 times the limit into 2 pF,
+  which it was chosen for, and at 2.28 times into the stage's 1 pF
+  (before layout; see [Results](#results)).
 
 RZ's and CC's spread is a risk that nothing checks. The block's sweep,
 before layout, with RZ's length set for 10 or 20 % less or more
-resistance (its sheet resistance over its squares, plus its heads) and
-CC's area 10 or 20 % less or more, gives the least phase margin over the
-spec's conditions:
+resistance (its sheet resistance over its squares, plus its heads: 0.69,
+0.845, 1.155 and 1.31 µm on sky130A) and CC's area 10 or 20 % less or
+more (on sky130A a square of 17.89, 18.97 or 21.91 µm), gives the least
+phase margin over the spec's conditions. sky130A's column is at its
+1 pF load; the one at 2 pF, which its sizes were chosen for, is as it
+was measured then (the same variants at 2 pF give it again within
+0.1°):
 
-| RZ, CC | sky130A | gf180mcuD |
-|---|---|---|
-| as drawn | 67.8° | 68.2° |
-| RZ 20 % less | 67.0° | 63.2° |
-| RZ 20 % more | 58.1° | 65.0° |
-| CC 20 % less | 59.4° | 59.5° |
-| both 10 % less | 64.6° | 61.8° |
-| RZ 10 % more, CC 10 % less | 60.2° | 66.2° |
-| both 20 % less | 57.6° | 55.1° |
-| RZ 20 % more, CC 20 % less | 53.2° | 60.6° |
-| RZ 20 % less, CC 20 % more | 74.4° | 69.5° |
-| both 20 % more | 61.0° | 67.8° |
+| RZ, CC | sky130A | sky130A at 2 pF | gf180mcuD |
+|---|---|---|---|
+| as drawn | 66.5° | 67.8° | 68.2° |
+| RZ 20 % less | 81.3° | 67.0° | 63.2° |
+| RZ 20 % more | 48.2° | 58.1° | 65.0° |
+| CC 20 % less | 62.3° | 59.4° | 59.5° |
+| both 10 % less | 74.1° | 64.6° | 61.8° |
+| RZ 10 % more, CC 10 % less | 55.7° | 60.2° | 66.2° |
+| both 20 % less | 72.3° | 57.6° | 55.1° |
+| RZ 20 % more, CC 20 % less | 47.2° | 53.2° | 60.6° |
+| RZ 20 % less, CC 20 % more | 87.5° | 74.4° | 69.5° |
+| both 20 % more | 48.3° | 61.0° | 67.8° |
 
-So CC 20 % small, or on sky130A RZ 20 % large, fails the 60° before
-layout, which takes 0.9° (sky130A) and 1.6° (gf180mcuD) more; 10 % each
-the wrong way leaves 60.2° on sky130A, which layout would take below
-60°. CC 20 % large with RZ 20 % small keeps the phase margin but leaves
-the unity-gain frequency 65.5 MHz on sky130A, below 66.2 MHz. How far
-they spread is the PDKs' to say; RZ and CC were chosen at their nominal
-values only.
+On sky130A, at 1 pF, the risk is RZ large: 20 % more leaves 47.2° to
+48.3° whatever CC does, and 10 % more with CC 10 % less 55.7°, each
+least at ff, -40 °C and 1.1 of the supply, where the unity-gain
+frequency is highest (279 MHz as drawn, against 175 MHz at 2 pF). CC
+20 % small alone passes (62.3°), and RZ small helps: 20 % less leaves
+81.3°, and with CC 20 % larger 87.5°, where the unity-gain frequency,
+70.6 MHz, still meets 66.2 MHz (65.5 MHz at 2 pF). Layout takes nothing
+off sky130A's least phase margin (66.51° before, 66.56° after). On
+gf180mcuD CC 20 % small fails the 60° before layout, which takes 1.6°
+more there. How far they spread is the PDKs' to say; RZ and CC were
+chosen at their nominal values only, and on sky130A at 2 pF (see
+[Results](#results)).
 
 ## Results
 
@@ -222,12 +239,12 @@ Before and after layout, the worst case over each test's conditions:
 | DC gain, output at half the supply | 63.72 dB | 63.66 dB | 79.33 dB | 79.43 dB | 54.2 dB |
 | DC gain, output at its low end | 55.81 dB | 55.51 dB | 77.59 dB | 77.65 dB | 54.2 dB |
 | DC gain, output at its high end | 58.77 dB | 58.52 dB | 77.89 dB | 77.37 dB | 54.2 dB |
-| Unity-gain frequency (2 pF) | 80.1 MHz | 75.7 MHz | 96.2 MHz | 94.6 MHz | 66.2 MHz |
-| Phase margin | 67.8° | 66.9° | 68.2° | 66.6° | 60° |
-| Slew rate, rising | 92.1 V/µs | 86.7 V/µs | 98.3 V/µs | 94.2 V/µs | 59.4, 90.8 V/µs at 1.1 of the supply |
-| Slew rate, falling | 173.6 V/µs | 162.8 V/µs | 215.8 V/µs | 220.7 V/µs | as rising |
-| Settling, rising step | 33.9 ns | 35.6 ns | 37.4 ns | 38.8 ns | 50 ns |
-| Settling, falling step | 25.3 ns | 26.2 ns | 25.8 ns | 26.9 ns | 50 ns |
+| Unity-gain frequency (1 pF, 2 pF) | 90.8 MHz | 85.5 MHz | 96.2 MHz | 94.6 MHz | 66.2 MHz |
+| Phase margin | 66.5° | 66.6° | 68.2° | 66.6° | 60° |
+| Slew rate, rising | 135.5 V/µs | 127.9 V/µs | 98.3 V/µs | 94.2 V/µs | 59.4, 90.8 V/µs at 1.1 of the supply |
+| Slew rate, falling | 224.7 V/µs | 205.6 V/µs | 215.8 V/µs | 220.7 V/µs | as rising |
+| Settling, rising step | 26.2 ns | 27.4 ns | 37.4 ns | 38.8 ns | 50 ns |
+| Settling, falling step | 28.1 ns | 29.2 ns | 25.8 ns | 26.9 ns | 50 ns |
 | Supply current, highest | 439.0 µA | 436.4 µA | 521.2 µA | 518.3 µA | 560 µA, and within 20 % of 440 and 500 µA |
 | Offset without mismatch | -0.30 mV | -0.30 mV | 0.23 mV | 0.27 mV | ±0.97 to ±1.19 mV, ±1.49 to ±1.82 mV |
 | 3-sigma offset (50 samples) | 8.78 mV | 9.40 mV | 7.85 mV | 7.91 mV | 10.8 mV, 16.5 mV |
@@ -237,18 +254,53 @@ Before and after layout, the worst case over each test's conditions:
 The phase margin is least at ff, -40 °C and 1.1 of the supply on sky130A,
 and at sf, 125 °C and 0.9 of it on gf180mcuD; the unity-gain frequency at
 ss, 125 °C and 0.9 of the supply on both; the rising slew rate, which M7's
-current sets, at -40 °C and 1.1 of the supply (sf on sky130A, ss on
-gf180mcuD), where the full scale is largest. The tightest margins are the
-gain at sky130A's output's low end, 2.4 % after layout (at sf, 125 °C
-and 0.9 of the supply, where M6 leaves its saturation region first), and
-the rising slew rate on gf180mcuD, 3.8 % after layout, with the supply
-current's budget, 7.4 %: they pull against each other (see Design).
-About half of what layout takes off the rising slew rate, though, is
-`out`'s coupling to `ibias` in M7's row, which no current buys back
-(finding 10). As for the other blocks, the 3-sigma offsets differ after
-layout because extraction gives every finger a device of its own, which
-draws other random values than the schematic's devices; each has a
-standard error of 10 % over 50 samples.
+current sets, at ss and 1.1 of the supply, where the full scale is
+largest (125 °C on sky130A, -40 °C on gf180mcuD). The tightest margins
+are the gain at sky130A's output's low end, 2.4 % after layout (at sf,
+125 °C and 0.9 of the supply, where M6 leaves its saturation region
+first), and the rising slew rate on gf180mcuD, 3.8 % after layout, with
+the supply current's budget, 7.4 %: they pull against each other (see
+Design). A third to a half of what layout takes off the rising slew
+rate, though (36 % on sky130A, 48 % on gf180mcuD), is `out`'s coupling
+to `ibias` in M7's row, which no current buys back (finding 10). As for
+the other blocks, the 3-sigma offsets differ after layout because
+extraction gives every finger a device of its own, which draws other
+random values than the schematic's devices; each has a standard error of
+10 % over 50 samples.
+
+On sky130A the sizes were chosen at 2 pF, the load that the spec drove
+there before it took the stage's 1 pF, and their margins show it. At
+2 pF the unity-gain frequency was 80.1 MHz before layout and 75.7 MHz
+after, the phase margin 67.8° and 66.9°, the rising slew rate 92.1 and
+86.7 V/µs and the falling 173.6 and 162.8 V/µs, and the steps settled in
+33.9 and 35.6 ns rising and 25.3 and 26.2 ns falling. At 1 pF, before
+layout, the unity-gain frequency is 13 to 59 % higher at every
+condition, the rising slew rate 39 to 55 % higher, and the rising step
+settles 13 to 36 % sooner; the phase margin is higher at every condition
+but the worst, ff, -40 °C and 1.1 of the supply, where it is 1.3° lower,
+and the falling step settles 6 to 13 % later at every condition. The
+gains, the offsets, the supply current and the area don't depend on the
+load. So after layout 1 pF leaves 29 % of margin on the unity-gain
+frequency (14 % at 2 pF), 115 % on the rising slew rate (46 %) and 42 %
+on the settling time (29 %), but none more on the phase margin (10.9 %
+against 11.6 %), with the current and CC chosen for 2 pF: up to
+439 µA, where the folded cascode's closest sizes for the same load,
+which don't pass its spec, draw 200 to 300 µA (see [Spec](#spec)), and
+CC over 27 % of the cell.
+
+What the margins suggest, with the sizes kept: M7's 300 µA slews 1 pF at
+2.2 times the limit after layout, so the second stage's current, with
+M6's width in proportion, could fall as far as the second pole, which
+M6 sets, allows. And RZ, which put the zero near the second pole at
+2 pF, is larger than 1 pF wants: the resistor that puts the zero on the
+second pole is (1 + C_L/CC)/gm6 (Allen and Holberg), which halving the
+load lowers by about a third. At 1 pF, RZ 20 % smaller leaves the least
+phase margin 81.3° rather than 66.5°, and the steps settle in 24.2 and
+26.3 ns rather than 26.2 and 28.1 ns (rising and falling), before layout
+(the block's sweep; the table under Design). A sweep at 1 pF of
+`source_ratio`, M6's width, RZ and CC would say how much current and
+area the stage needs there; whether to re-size for 1 pF is a decision
+that this change doesn't take.
 
 Against the folded cascode on gf180mcuD, for the same stage, before
 layout: this amplifier draws 521 rather than 557 µA and takes 2930
@@ -367,7 +419,7 @@ right edge of CC's top plate, which the layout doesn't need: under its
 left edge, nearer the rows, `y`'s wire would be 18.4 µm shorter on sky130A
 (16.0 µm on gf180mcuD), its wiring 23.63 rather than 24.71 fF (15.38
 rather than 17.31 fF), and the phase margin at the condition where it is
-least after layout 67.06° rather than 66.93° (66.68° rather than 66.60°),
+least after layout 66.77° rather than 66.56° (66.68° rather than 66.60°),
 as a variant extracted in scratch code measures. A block parameter,
 `second_stage`, puts M7 and M6 at the ends of the tail's and the mirror's
 rows instead (`"M7 M5 M8 | M8 M5 M7"`, `"M6 M3 M4 | M3 M4 M6"`), which
@@ -478,22 +530,26 @@ on gf180mcuD):
 
 | Net | sky130A | Phase margin, frequency without it | gf180mcuD | Phase margin, frequency without it |
 |---|---|---|---|---|
-| `y` | 24.71 fF, 12.12 fF of it to `vss`, 4.88 fF to `out` | +1.33°, +2.6 % | 17.31 fF | +1.34°, +0.9 % |
-| `x` | 13.21 fF | +0.72°, +0.7 % | 11.80 fF | +0.81°, +0.4 % |
-| `out` | 77.08 fF, 35.08 fF of it to `n` | -2.37°, +4.0 % | 37.31 fF | +0.07°, +1.6 % |
-| `n` | 37.82 fF | -1.41°, +0.4 % | 6.64 fF | -0.15°, +0.2 % |
-| `tail` | 18.27 fF | +0.16°, +0.3 % | 19.41 fF | +0.24°, +0.2 % |
-| `inp`, `inn` | 8.77, 8.75 fF | +0.32°, +0.1 % | 8.73 fF each | +0.22°, +0.1 % |
-| `ibias` | 27.61 fF | -0.54°, +1.3 % | 28.81 fF | -0.09°, +0.6 % |
-| every net's | | -0.37°, +5.7 % | | +1.69°, +2.3 % |
+| `y` | 24.71 fF, 12.12 fF of it to `vss`, 4.88 fF to `out` | +0.26°, +4.2 % | 17.31 fF | +1.34°, +0.9 % |
+| `x` | 13.21 fF | +0.24°, +1.5 % | 11.80 fF | +0.81°, +0.4 % |
+| `out` | 77.08 fF, 35.08 fF of it to `n` | -3.65°, +5.8 % | 37.31 fF | +0.07°, +1.6 % |
+| `n` | 37.82 fF | -0.49°, -0.4 % | 6.64 fF | -0.15°, +0.2 % |
+| `tail` | 18.27 fF | -0.09°, +0.6 % | 19.41 fF | +0.24°, +0.2 % |
+| `inp`, `inn` | 8.77, 8.75 fF | +0.41°, +0.2 % | 8.73 fF each | +0.22°, +0.1 % |
+| `ibias` | 27.61 fF | -1.30°, +1.9 % | 28.81 fF | -0.09°, +0.6 % |
+| every net's | | -2.40°, +9.4 % | | +1.69°, +2.3 % |
 
-`y`'s wiring costs the most phase, 1.3° on both PDKs. Capacitance on
-`out` and between `n` and `out` adds to the load and to CC, which helps
-the phase margin and costs bandwidth. On sky130A, 35.08 fF between `n`
+On gf180mcuD `y`'s wiring costs the most phase, 1.3°. On sky130A it
+costs 0.26°: its 12.12 fF to `vss` costs 0.59°, and its 4.88 fF to
+`out`, in parallel with CC, gives back 0.91°, each taken out alone; the
+other 7.71 fF, to `x`, `tail`, the inputs and `vdd`, wasn't taken out
+alone. There the inputs' wiring costs the most, 0.41°. Capacitance on `out`
+adds to the load and, between `n` and `out`, to CC: both help the phase
+margin, and `out`'s costs bandwidth. On sky130A, 35.08 fF between `n`
 and `out` beside CC itself is an artefact of the extraction (finding 5).
 `out`'s row counts that and the rest of `out`'s wiring: without its
-5.51 fF to `ibias` alone, the phase margin is 0.82° lower and the
-unity-gain frequency 1.4 % higher (see Aggressors), and its capacitance
+5.51 fF to `ibias` alone, the phase margin is 1.72° lower and the
+unity-gain frequency 2.0 % higher (see Aggressors), and its capacitance
 to the supplies adds to the load.
 
 **Aggressors.** `out` steps by the full scale, 1.08 V (sky130A) and 1.65 V
@@ -507,13 +563,13 @@ doubles (1/β), a gain error, as it scales with the step. On `inn` the
 coupling is in parallel with the 0.5 pF feedback capacitor, a fixed 0.2 %
 of the stage's gain. `out` also couples 4.88 fF to `y` on sky130A (2.16 fF
 on gf180mcuD), in parallel with CC, and 5.51 fF to `ibias` (6.72 fF), the
-net of M7's gates, whose row is `out`'s. That coupling costs slew rate: as
-`out` rises at about 90 V/µs, 6.72 fF carry 0.6 µA into `ibias`, the
-gates' node of a 20 µA diode, and turn M8's current down by about 3 %, and
-M7's with it. Without it in the extracted netlist, the rising slew rate at
-its worst condition is 88.9 rather than 86.7 V/µs on sky130A (+2.6 %) and
-96.2 rather than 94.2 V/µs on gf180mcuD (+2.1 %): 42 % and 48 % of what
-layout takes off it (finding 10).
+net of M7's gates, whose row is `out`'s. That coupling costs slew rate: on
+gf180mcuD, as `out` rises at about 90 V/µs, 6.72 fF carry 0.6 µA into
+`ibias`, the gates' node of a 20 µA diode, and turn M8's current down by
+about 3 %, and M7's with it. Without it in the extracted netlist, the
+rising slew rate at its worst condition is 130.7 rather than 127.9 V/µs
+on sky130A (+2.2 %) and 96.2 rather than 94.2 V/µs on gf180mcuD
+(+2.1 %): 36 % and 48 % of what layout takes off it (finding 10).
 
 **Current.** M7 sources 300 µA (sky130A) and 360 µA (gf180mcuD) into
 `out`, and M6 sinks it, through straps, tracks and columns of the minimum
@@ -621,8 +677,10 @@ compensation, changed as each finding says), from the extracted netlist
 with a net's capacitors taken out, at the condition where the phase margin
 (for finding 10, the rising slew rate) is least after layout, and from the
 block's sweep through the spec before and after layout (`second_stage`).
-The rows engine is `main`'s at 1803ba2, the merge of the groups proposal's
-train.
+On sky130A the costs in the spec's terms, phase margins, frequencies,
+slew rates and settling times, are at the stage's 1 pF load; the
+geometry, the areas and the couplings don't depend on the load. The rows
+engine is `main`'s at 1803ba2, the merge of the groups proposal's train.
 
 ### 1. The second stage has no place beside the first stage's rows
 
@@ -665,9 +723,9 @@ the output's high end 74.1 rather than 77.4 dB (the block's sweep,
 row ends' rows are 23.3 µm tall, too short for CC (20 × 20 µm) over RZ,
 so the comparison there takes CC 28 × 14 µm, 392 µm² rather than 400
 µm², for both: at the row ends the cell is 66.8 × 23.3 µm, 1558 rather
-than 1802 µm² (14 % less), and after layout the phase margin is 66.24°
-rather than 66.16°, the unity-gain frequency 76.4 rather than 76.7 MHz
-and the rising slew rate 87.3 rather than 86.8 V/µs, so on sky130A the
+than 1802 µm² (14 % less), and after layout the phase margin is 66.60°
+rather than 66.06°, the unity-gain frequency 86.5 rather than 86.9 MHz
+and the rising slew rate 129.0 rather than 128.5 V/µs, so on sky130A the
 longer `y` and `x` cost nothing that the spec sees. There the mirror's
 row is the lowest, and RZ's wire joins `y`'s column at `y`'s track in
 the channel above the mirror, 7.65 µm high, where it covers no gate; the
@@ -730,10 +788,13 @@ wire, 26.9 µm (26.75 µm) run beside the rows, from RZ under CC's far
 edge to the lane between CC and the rows and up it, which is the block's
 placing of RZ (see [The rows drawn](#the-rows-drawn): under CC's near
 edge it would be 18.4 µm (16.0 µm) shorter, for 1.1 fF (1.9 fF) and
-0.12° (0.08°)); the rest, 13.9 µm (20.9 µm) along `y`'s track to its
+0.21° (0.08°)); the rest, 13.9 µm (20.9 µm) along `y`'s track to its
 column, 12.5 µm (19.5 µm) of it over the rows, is the rows' placing of
-the column. `y`'s wiring, 24.71 fF (17.31 fF), is worth 1.33° (1.34°) of
-phase margin at the worst condition, the most of any net (Critique).
+the column. `y`'s wiring, 24.71 fF (17.31 fF), is worth 0.26° (1.34°) of
+phase margin at the worst condition (Critique): on gf180mcuD the most of
+any net; on sky130A, at its 1 pF, its 4.88 fF to `out`, in parallel with
+CC, gives back more than its 12.12 fF to `vss` costs (0.91° against
+0.59°).
 
 What runs over one half of a mirrored core couples to one half: drawn
 first over the mirror's row, CC's wire to `out` covered 4.59 % of M4's
@@ -768,7 +829,7 @@ fF of wiring rather than 9.58 and 9.54 fF (8.73 fF each rather than 10.05
 and 10.03 fF). The cost is `tail`'s: the pair's sources face the channel
 below it and the tail's drains the one above, so `tail` has two columns,
 18.27 rather than 14.19 fF of wiring (19.41 rather than 15.10 fF); the
-phase margin is within 0.2° either way (66.93° and 67.01° on sky130A,
+phase margin is within 0.2° either way (66.56° and 66.72° on sky130A,
 66.60° and 66.40° on gf180mcuD). The block states the turning in its item:
 a partial plan that the engine completes (step 1 of the groups proposal)
 made it one keyword.
@@ -828,9 +889,9 @@ between `m3` and `m4`, and charge `m4` over `m3` at 84.03 aF/µm²
 381 µm² of `m4`, 32.0 fF of the 35.08 fF, on top of the device's own
 capacitance. It is 4.3 % of CC. With the 35.08 fF between `n` and `out`
 taken out of the extracted netlist, the phase margin at sky130A's worst
-condition is 65.39° rather than 66.93°, and the unity-gain frequency
-0.46 % higher: the extraction flatters the phase margin by 1.5°, and
-understates the unity-gain frequency by 0.5 %. Not checked here: what
+condition is 65.76° rather than 66.56°, and the unity-gain frequency
+0.25 % lower: the extraction flatters the phase margin by 0.8°, and
+overstates the unity-gain frequency by 0.25 %. Not checked here: what
 the PDK's own extraction gives.
 
 ### 6. The rows tell a block too little to draw beside them
@@ -936,23 +997,22 @@ would take the coupling's current, for its area.*
 
 `out` couples 5.51 fF to `ibias` on sky130A and 6.72 fF on gf180mcuD,
 and 5.51 and 5.72 fF at the row ends: the coupling is M7's row's, not
-the floorplan's. As `out` rises at about 90 V/µs, 6.72 fF carry 0.6 µA
-into `ibias`, the gates' node of the 20 µA diode M8, which turns M8's
-current down by about 3 %, and M7's and the tail's with it. Taken out of
-the extracted netlist, the rising slew rate at its worst condition is
-88.9 rather than 86.7 V/µs on sky130A (sf, -40 °C and 1.1 of the supply)
-and 96.2 rather than 94.2 V/µs on gf180mcuD (ss, -40 °C and 1.1 of it):
-42 % and 48 % of what layout takes off it (92.1 and 98.3 V/µs before
-layout), on gf180mcuD's tightest margin, which Design trades against
-the supply current. Its 17.8 fF to `vdd` already damps it a little:
-without it, the rising slew rate on gf180mcuD is 0.26 % lower. With
-1 pF from `ibias` to `vdd` added to the extracted netlist it is
+the floorplan's. On gf180mcuD, as `out` rises at about 90 V/µs, 6.72 fF
+carry 0.6 µA into `ibias`, the gates' node of the 20 µA diode M8, which
+turns M8's current down by about 3 %, and M7's and the tail's with it.
+Taken out of the extracted netlist, the rising slew rate at its worst
+condition is 130.7 rather than 127.9 V/µs on sky130A (ss, 125 °C and 1.1
+of the supply) and 96.2 rather than 94.2 V/µs on gf180mcuD (ss, -40 °C
+and 1.1 of it): 36 % and 48 % of what layout takes off it (135.5 and
+98.3 V/µs before layout), on gf180mcuD's tightest margin, which Design
+trades against the supply current. Its 17.8 fF to `vdd` already damps it a
+little: without it, the rising slew rate on gf180mcuD is 0.26 % lower.
+With 1 pF from `ibias` to `vdd` added to the extracted netlist it is
 100.9 V/µs, more than before layout (likely as M7's gate-drain
-capacitance, which the schematic has too, couples them as well), but
-the rising step settles in
-39.5 rather than 38.8 ns, and the falling step slews at 246 rather than
-259 V/µs. The coupling also moves the phase margin at sky130A's worst
-condition: without it, 0.82° lower.
+capacitance, which the schematic has too, couples them as well), but the
+rising step settles in 39.5 rather than 38.8 ns, and the falling step
+slews at 246 rather than 259 V/µs. The coupling also moves the phase margin at
+sky130A's worst condition: without it, 1.72° lower.
 
 ## Writing the layout in the DSL
 

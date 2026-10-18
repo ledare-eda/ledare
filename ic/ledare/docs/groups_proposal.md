@@ -2004,8 +2004,9 @@ OTA (!58).**
   height; the tolerance grows with the coupling, so the crossing's share,
   alike on both inputs, widens what passes (without the crossing, 2.7
   times it, with the pair's columns in another order). `out`'s coupling to
-  `ibias`, M7's own row's, takes about half of the rising slew rate that
-  layout costs (!58/10), which no floorplan changes. And it shows a case
+  `ibias`, M7's own row's, takes a third to a half of the rising slew
+  rate that layout costs (36 % on SKY130, 48 % on GF180MCU; !58/10),
+  which no floorplan changes. And it shows a case
   that rule 7's outline marks open: `y` is a twin in the mirrored rows
   (the mirror load's gates map `x` to itself and its drains to `y`) and
   would have terminals in a part off the axis, M6's gate and the nulling
