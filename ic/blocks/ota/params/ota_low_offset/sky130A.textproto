@@ -33,3 +33,15 @@ bias_current { amperes: 10e-6 }
 # quads (see README.md, "Matching").
 input_matching: PRECISE
 load_matching: PRECISE
+# The pair's quad in a group whose columns are clear: only its own nets'
+# columns cross its rows, and ibias's and vdd's stand beside them, so
+# other nets' metal over each member's gates falls from 2.12 % to 0.475 %,
+# the other input's and the other side's drain's, which a quad kept clear
+# still has, within precise's 1 %; the cell is 87.6 x 41.6 um, 3642 um^2,
+# 3.0 % larger, and the spec's figures the same to 0.1 %. The load's quad
+# kept clear too would have 0.413 % over it, rather than 1.49 %, but the
+# cell would be 7.0 % larger again, 3896 um^2, and the inputs, whose
+# columns would stand beside the load, would couple 19.7 rather than
+# 9.54 fF to each other (finding 11; see README.md, "Keeping columns off
+# the quads").
+pair_columns: CLEAR

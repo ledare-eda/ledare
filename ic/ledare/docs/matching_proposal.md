@@ -28,7 +28,10 @@ test reads the parasitic rules of `known_mismatches`, and the matching
 test the others"; "Blocks declare their groups at the levels their
 targets ask for, and list what their layouts fall short of, each with
 why"; and "A row's dummies are a statement of its plan" and "The mirror
-bank's dummies are the rows'"). The rest is a proposal; [Steps](#steps)
+bank's dummies are the rows'"). Step 7, gates clear of columns, isn't
+built and won't be: the keep-out is groups_proposal.md's step 10, a
+group whose columns are clear, which is built (!69), so that there
+is one keep-out, on a group. The rest is a proposal; [Steps](#steps)
 says where the implementation differs from it.
 
 It builds on [layout_coverage.md](layout_coverage.md) (MR !39) and on the
@@ -631,10 +634,12 @@ on both PDKs.
 
 So what keeps the blocks below the levels they would ask for is mostly
 not the pictures: every quad and the ABBA BAAB row meet common centroid,
-dispersion, compactness and the well edges. It is two things that a
-picture can't say and the rows don't do: dummies, and gates clear of
-other nets' columns; and, in the ratioed mirrors, diffusion lengths,
-which dummies bring closer but don't make equal. Some of the nets over
+dispersion, compactness and the well edges. It was two things that a
+picture couldn't say and the rows didn't do when this was measured:
+dummies, which a row states since step 6, and gates clear of other nets'
+columns, which a group whose columns are clear keeps since
+groups_proposal.md's step 10 (!69); and, in the ratioed mirrors,
+diffusion lengths, which dummies bring closer but don't make equal. Some of the nets over
 the precise pairs' gates are those that
 layout_coverage.md's "Aggressors away from sensitive nets" row worries
 about: the clock's column on the StrongARM's input pair (`clk`, with
@@ -851,7 +856,10 @@ The measurements point at two options of the plan (after !28's step 1c):
   aren't the schematic's. How LVS should take them is an open question.
 - **Gates clear of columns**: a row whose gates no `m3` column crosses but
   its own nets' (the library placing crossing columns over its source and
-  drain regions, or beside it). When this was written, every port's column
+  drain regions, or beside it). Not built: groups_proposal.md's step 10
+  took its place, a group whose columns are clear, built in !69
+  (decisions.md, "A group whose columns are clear keeps other nets'
+  columns beside its rows"). When this was written, every port's column
   spanned the cell as its pin, by a library rule that a parent's
   `Layout.connect` relied on. Since !49, how far a port's pin reaches is a
   plan statement (`Port(net, reach=)`), bounded by the edge that the
@@ -859,8 +867,8 @@ The measurements point at two options of the plan (after !28's step 1c):
   overlap, so this option needs only the keep-out itself. All but one of
   the precise cases had 1.7 to 28 % of their gates under other nets'
   columns before !49; [groups_proposal.md](groups_proposal.md) gives the
-  figures since, and proposes this keep-out on a group of rows instead
-  (its step 10, `clear`), so that there is one keep-out; if that is built,
+  figures since, and puts this keep-out on a group of rows instead (its
+  step 10, `clear`), so that there is one keep-out; that is built, and
   step 7 below isn't.
 
 The generator can also say more where it already refuses a picture: when
@@ -894,7 +902,7 @@ decisions.md.
 | 4 | Blocks declare their groups, one MR per block, each README saying which level and why, and what its layout meets; the OTA's levels in its parameters | Module names only | Each block's `_matching` passes, or lists the rules its groups are known to fall short of |
 | 5 | The parasitic rules for groups, in the symmetry test: groups compared in blocks with no pairs, and on the nets that matched pairs give no mirror image; the operating point that each spec with groups names; σ of two units by Monte Carlo; `known_mismatches` read by the symmetry test; in the same MR, the shortfalls of the blocks that have declared their groups by then (the mirror bank's bank, the same coupling on both PDKs) | no | `mirror_test`: synthetic networks where a member's sources are farther from the pin, where a net without a pin feeds a diode, where a non-member's current flows, and where a drain couples more per finger, and a diode member left out; the mirror bank's and the current mirror's numbers above as cases |
 | 6 | Dummies at a row's ends as a plan option, unused, which the layout reports; `names.check`, the fingers and LVS taking them; then the mirror bank choosing them in place of `MD`, through its parameters, with a sweep | no; then the mirror bank | `rows_check_test` cases through DRC and LVS on both PDKs, a row ending on its bulk and one ending on another net; `names.check` and the fingers with reported dummies and with a device that is no schematic device or dummy; the matching test on them |
-| 7 | Gates clear of columns as a plan option, unused (the plan statement for how far pins reach came with !49); then a block with a precise pair choosing it. groups_proposal.md's step 10 would take its place | no; then that block | as 6, and a parent connecting to a block's shorter pin |
+| 7 | Gates clear of columns as a plan option, unused (the plan statement for how far pins reach came with !49); then a block with a precise pair choosing it. Not built: groups_proposal.md's step 10, a group whose columns are clear, took its place (!69) | no; then that block | as 6, and a parent connecting to a block's shorter pin |
 
 1 comes first; 2 can go beside it; 3 needs both; 4 needs 3; 5 needs 1,
 and the blocks that have declared groups by then list its shortfalls in
@@ -915,8 +923,9 @@ member with fingers missing; and "every block" is each block's golden
 test, which recognises the fingers of every layout it draws, of the
 block's parameters and their variants, and checks their number per
 device. It can't check their sources and runs of diffusion against the
-rows' plan, as a `Layout` doesn't keep the plans it drew; the rows
-engine's test pictures and `rows_check_test`'s layouts check those.
+rows' plan, as a `Layout` didn't keep the plans it drew then (it does
+since !69, `Layout.plans`); the rows engine's test pictures and
+`rows_check_test`'s layouts check those.
 
 Step 3's test gives the probe's verdicts (see the
 [appendix](#appendix-the-probes)) on each of the 94 groups and PDKs that

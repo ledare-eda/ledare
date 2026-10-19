@@ -91,9 +91,11 @@ from ic.ledare.layout.rows.channels import Unit, must_be_below, overlap, units
 from ic.ledare.layout.rows.dimensions import Dimensions, dimensions
 from ic.ledare.layout.rows.picture import Line, parse
 from ic.ledare.layout.rows.plan import (
+    CellRow,
     Channel,
     Crossing,
     CrossingPlace,
+    Group,
     PartialRow,
     Port,
     Reach,
@@ -104,6 +106,8 @@ from ic.ledare.layout.rows.plan import (
     Taps,
     Transistors,
     Twins,
+    cell_of,
+    grouped,
     located,
 )
 from ic.ledare.layout.rows.planning import MosRow, TapRow, lost_nets, sides
@@ -113,6 +117,7 @@ from ic.ledare.layout.rows.routing import (
     channel_extents,
     column_extent,
     crossed,
+    keep_outs,
     overlapping,
     pins,
     place_columns,
@@ -145,11 +150,12 @@ def complete(
     columns in the engine's placing order; and each channel's tracks in
     its order, cut into bands where the ranks change. Its rows' sources are
     those of `rows`, its crossings' those of their places, and its other
-    statements have none. A place whose net crosses nothing, whose pair
+    statements have none. The rows' groups stay as they are, without the
+    places among their rows. A place whose net crosses nothing, whose pair
     another place names too, or whose `rising` isn't in its pair, is a
     RowsError, after the place's source."""
-    plain = tuple(row for row in rows if not isinstance(row, CrossingPlace))
-    if not plain:
+    plain = _without_places(rows)
+    if not cell_of(plain):
         raise RowsError("there are no rows; give them from the top down")
     try:
         drafted = draft(tech, plain, devices, ports)
@@ -172,16 +178,38 @@ _Placed = tuple[CrossingPlace, int, int]
 
 
 def _places_of(rows: Sequence[PartialRow]) -> list[_Placed]:
-    """The crossings' places among `rows`, each with its channel, the
-    number of rows above it, and its index."""
+    """The crossings' places among `rows`, in groups or not, each with its
+    channel, the number of the cell's rows above it, and its position among
+    the statements, from the top."""
     found: list[_Placed] = []
     above = 0
-    for k, row in enumerate(rows):
-        if isinstance(row, CrossingPlace):
-            found.append((row, above, k))
-        else:
-            above += 1
+    position = 0
+
+    def visit(items: Sequence[PartialRow]) -> None:
+        nonlocal above, position
+        for row in items:
+            position += 1
+            if isinstance(row, CrossingPlace):
+                found.append((row, above, position))
+            elif isinstance(row, Group):
+                visit(row.rows)
+            else:
+                above += 1
+
+    visit(rows)
     return found
+
+
+def _without_places(rows: Sequence[PartialRow]) -> tuple[Row, ...]:
+    """`rows` without the crossings' places among them, in groups or not."""
+    kept: list[Row] = []
+    for row in rows:
+        if isinstance(row, CrossingPlace):
+            continue
+        if isinstance(row, Group):
+            row = replace(row, rows=_without_places(row.rows))
+        kept.append(row)
+    return tuple(kept)
 
 
 def generate(
@@ -196,11 +224,11 @@ def generate(
     return complete(tech, picture_rows(parse(picture)), devices, ports)
 
 
-def picture_rows(lines: Sequence[Line]) -> tuple[Row, ...]:
+def picture_rows(lines: Sequence[Line]) -> tuple[CellRow, ...]:
     """The rows of a picture's `lines`, from the top down, as a partial
     plan's, each with its line as its source ("line 4"), and with its
     turning open, as a picture states none."""
-    rows: list[Row] = []
+    rows: list[CellRow] = []
     for line in lines:
         source = f"line {line.number}"
         if line.tap:
@@ -216,8 +244,9 @@ class Draft:
     search over the ways of turning them needs."""
 
     # The partial plan's rows, from the top down, their turnings stated or
-    # open.
-    rows: tuple[Row, ...]
+    # open, with their groups, and the cell's rows that they are.
+    tree: tuple[Row, ...]
+    rows: tuple[CellRow, ...]
     # The rows planned (bottom up) and drawn in their own coordinates.
     planned: tuple[planning.Row, ...]
     upright: tuple[mos.Row, ...]
@@ -237,13 +266,14 @@ def draft(
     devices: Mapping[str, circuit_pb2.Mosfet],
     ports: Sequence[str],
 ) -> Draft:
-    """The partial plan `rows`, planned and drawn upright, with the nets'
-    images, the lost nets and their twins, and the ways to turn the rows.
-    Raises the rows' errors, in the order the engine has always raised a
-    picture's."""
-    device_image, image = mirroring.mirror_map(rows, devices)
-    planned = planning.plan(rows, devices, image, device_image)
-    ways = orientations(planned, stated(rows))
+    """The partial plan `rows`, without places, the cell's rows planned and
+    drawn upright, with the nets' images, the lost nets and their twins, and
+    the ways to turn the rows. Raises the rows' errors, in the order the
+    engine has always raised a picture's."""
+    cells = cell_of(rows)
+    device_image, image = mirroring.mirror_map(cells, devices)
+    planned = planning.plan(cells, devices, image, device_image)
+    ways = orientations(planned, stated(cells))
     routing = dimensions(tech)
     drawn = upright(tech, planned)
     # Taps first: a port that is a bulk net without its tap row isn't in
@@ -259,7 +289,8 @@ def draft(
     # own images.
     lost = lost_nets(planned, image)
     return Draft(
-        rows=tuple(rows),
+        tree=tuple(rows),
+        rows=cells,
         planned=tuple(planned),
         upright=tuple(drawn),
         image=image,
@@ -349,8 +380,9 @@ def plan_way(
     )
     pinned = pins(segmented.places, ports, segmented.twisted, crossings, reached)
     order = _columns(segmented, ports, pinned, mates, twins)
+    keep = keep_outs(grouped(drafted.tree), planned, built)
     columns = place_columns(
-        tech, segmented, order, ports, pinned, mates, twins, centred, routing
+        tech, segmented, order, ports, pinned, mates, twins, centred, routing, keep
     )
     # Bottom up, as the engine has always ordered them, so that the error
     # is the lowest channel's that can't be ordered.
@@ -364,7 +396,7 @@ def plan_way(
         bands = order_tracks(c, extents.tracks, lower, upper, mates, routing, tiers)
         channels.append(Channel(bands, source=None))
     return RowsPlan(
-        rows=_sds(drafted.rows, ups),
+        rows=_sds(drafted.tree, ups),
         twins=tuple(
             Twins(net, other, source=None)
             for net, other in sorted(twins.items())
@@ -388,16 +420,23 @@ def _turned(rows: Sequence[planning.Row], ups: Sequence[bool]) -> list[planning.
 
 
 def _sds(rows: Sequence[Row], ups: Sequence[bool]) -> tuple[Row, ...]:
-    """A plan's `rows`, from the top down, with their transistor rows turned
-    as `ups` says, bottom up."""
-    turns = iter(ups)
-    turned = [
-        replace(row, sd="up" if next(turns) else "down")
-        if isinstance(row, Transistors)
-        else row
-        for row in reversed(rows)
-    ]
-    return tuple(reversed(turned))
+    """A plan's `rows`, from the top down, with the cell's transistor rows
+    turned as `ups` says, bottom up, in their groups."""
+    turns = iter(reversed(ups))
+
+    def turned(items: Sequence[PartialRow]) -> tuple[Row, ...]:
+        out: list[Row] = []
+        for row in items:
+            if isinstance(row, Transistors):
+                row = replace(row, sd="up" if next(turns) else "down")
+            elif isinstance(row, Group):
+                row = replace(row, rows=turned(row.rows))
+            elif isinstance(row, CrossingPlace):
+                continue
+            out.append(row)
+        return tuple(out)
+
+    return turned(rows)
 
 
 def _segmented(drafted: Draft, ups: Sequence[bool]) -> Segments:
@@ -683,13 +722,14 @@ def _places(
     return places
 
 
-def stated(rows: Sequence[Row]) -> tuple[bool | None, ...]:
-    """The turnings that a partial plan's `rows` (from the top down) state
-    for their transistor rows, bottom up: True for sources and drains up,
-    False for down, and None where the turning is open."""
+def stated(rows: Sequence[PartialRow]) -> tuple[bool | None, ...]:
+    """The turnings that a partial plan's `rows` (from the top down, in
+    groups or not) state for the cell's transistor rows, bottom up: True
+    for sources and drains up, False for down, and None where the turning
+    is open."""
     return tuple(
         None if row.sd is None else row.sd == "up"
-        for row in reversed(rows)
+        for row in reversed(cell_of(rows))
         if isinstance(row, Transistors)
     )
 

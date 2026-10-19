@@ -48,23 +48,31 @@ _PLAIN_AT_LEAST = {
 _PLAIN_FAILS = {("sky130A", "offset_per_threshold_gradient")}
 
 
-def _params(pdk: str) -> OtaParams:
+def _params(pdk: str, plain: bool) -> OtaParams:
+    """The low-offset OTA's parameters; for the `plain` pair, without the
+    quads' columns, which the base layout, in no group, refuses kept
+    clear."""
     path = _PARAMS.format(pdk)
     files = runfiles.Create()
     located = files.Rlocation(path) if files is not None else None
     if located is None:
         raise FileNotFoundError(f"{path} is not in the runfiles")
-    return parameters.parse(Path(located).read_text(), OtaParams, path)
+    params = parameters.parse(Path(located).read_text(), OtaParams, path)
+    if plain:
+        params.ClearField("pair_columns")
+        params.ClearField("load_columns")
+    return params
 
 
 def _figures(
-    pdk_name: str, layout: LayoutGenerator[OtaParams]
+    pdk_name: str, layout: LayoutGenerator[OtaParams], plain: bool
 ) -> dict[str, spec_report_pb2.ExpectationSummary]:
     """The low-offset spec's gradient test's expectations, by label, with
-    the fingers where `layout` draws them: each one's worst offset per unit
-    of gradient, and whether it passed."""
+    the fingers where `layout` draws them, the base OTA's plain pair if
+    `plain`: each one's worst offset per unit of gradient, and whether it
+    passed."""
     pdk = pdk_lib.load(pdk_name)
-    params = _params(pdk_name)
+    params = _params(pdk_name, plain)
     report = runner.run_spec(
         OtaLowOffsetSpec,
         ota(params, pdk),
@@ -82,8 +90,8 @@ def _figures(
 class GradientTest(unittest.TestCase):
     def test_the_quads_cancel_what_the_plain_pair_takes(self) -> None:
         for pdk in ("gf180mcuD", "sky130A"):
-            plain = _figures(pdk, ota_layout)
-            quads = _figures(pdk, ota_low_offset_layout)
+            plain = _figures(pdk, ota_layout, plain=True)
+            quads = _figures(pdk, ota_low_offset_layout, plain=False)
             for label, least in _PLAIN_AT_LEAST.items():
                 with self.subTest(pdk=pdk, figure=label):
                     figure = plain[label].worst.value

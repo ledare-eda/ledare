@@ -94,10 +94,10 @@ def _planned(
 ) -> list[planning.MosRow]:
     """The transistor rows of `plan`, bottom up, as the library plans
     them."""
-    device_image, image = mirroring.mirror_map(plan.rows, devices)
+    device_image, image = mirroring.mirror_map(plan.cell_rows(), devices)
     return [
         row
-        for row in planning.plan(plan.rows, devices, image, device_image)
+        for row in planning.plan(plan.cell_rows(), devices, image, device_image)
         if isinstance(row, planning.MosRow)
     ]
 

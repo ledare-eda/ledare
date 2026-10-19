@@ -2,6 +2,7 @@ edition = "2023";
 
 package ic.blocks.miller_ota;
 
+import "ic/ledare/layout/rows/plan.proto";
 import "ic/ledare/parameters.proto";
 import "ic/ledare/units.proto";
 
@@ -52,4 +53,14 @@ message MillerOtaParams {
   // Extra horizontal space between the rows and the compensation lane.
   // Unset keeps the automatic two-column-pitch clearance.
   ledare.Length compensation_extra_gap = 14;
+
+  // Which nets' columns may cross the input pair's row (see README.md,
+  // "Keeping columns off the pair and the mirror"): ANY, or CLEAR, only
+  // the pair's own nets', the library placing the others' beside its
+  // diffusion, pins among them. Unset: ANY, the rows without a group.
+  ledare.RowsPlan.Group.Columns pair_columns = 15;
+  // Which nets' columns may cross the mirror's row, as `pair_columns`. With
+  // the second stage at the rows' ends, M6 is in that row too, and its
+  // nets are the group's.
+  ledare.RowsPlan.Group.Columns load_columns = 16;
 }

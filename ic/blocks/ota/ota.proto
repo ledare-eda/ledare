@@ -3,6 +3,7 @@ edition = "2023";
 package ic.blocks.ota;
 
 import "ic/ledare/circuit/circuit.proto";
+import "ic/ledare/layout/rows/plan.proto";
 import "ic/ledare/parameters.proto";
 import "ic/ledare/units.proto";
 
@@ -24,4 +25,15 @@ message OtaParams {
   ledare.MatchGroup.Level input_matching = 6 [features.field_presence = LEGACY_REQUIRED];
   // How well the load M3 and M4 must match.
   ledare.MatchGroup.Level load_matching = 7 [features.field_presence = LEGACY_REQUIRED];
+  // Which nets' columns may cross the input pair's quad (see README.md,
+  // "Keeping columns off the quads"): ANY, or CLEAR, only the pair's own
+  // nets', its gates', drains', tail's and the substrate's, the library
+  // placing the others beside its diffusion, pins among them. Unset: ANY,
+  // the rows without a group. Only the low-offset OTA's layout reads it:
+  // the base OTA's, which ota and ota_fast draw, refuses CLEAR.
+  ledare.RowsPlan.Group.Columns pair_columns = 8;
+  // Which nets' columns may cross the load's quad, as `pair_columns`: the
+  // load's own are its gates', drains' and the supply's. Only the
+  // low-offset OTA's layout reads it, as `pair_columns`.
+  ledare.RowsPlan.Group.Columns load_columns = 9;
 }

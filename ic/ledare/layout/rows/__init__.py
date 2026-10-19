@@ -40,6 +40,11 @@ A block lists its rows from the top of the layout down, as items
 * `crossing("inp")`, between two rows, is no row: it says that the pair
   of nets that `inp` is in (below) crosses the axis in the channel where
   it stands, rather than above the rows.
+* `group(name="pair", rows=("M1 M2 | M1 M2", "M2 M1 | M2 M1"))` puts rows
+  in a group, which may hold groups of its own, and to which what the
+  group states attaches: its extent, "shared", the rows drawn as if it
+  weren't a group. The cell's rows are the rows with each group's in their
+  places, and the channels are between them.
 
 The tests write rows as pictures, a line per row, with `tap <net>` for a
 row of taps and "#" before a comment (`picture`), which
@@ -186,6 +191,7 @@ from ic.ledare.layout.rows.generating import complete, generate, picture_rows
 from ic.ledare.layout.rows.mirroring import images
 from ic.ledare.layout.rows.picture import Line, parse
 from ic.ledare.layout.rows.plan import (
+    Group,
     Item,
     PartialRow,
     PlanError,
@@ -193,12 +199,15 @@ from ic.ledare.layout.rows.plan import (
     Row,
     RowsError,
     RowsPlan,
+    cell_of,
+    group,
     rows_of,
 )
 from ic.ledare.layout.rows.validating import validate
 
 __all__ = [
     "DrawnRows",
+    "Group",
     "Item",
     "Line",
     "PartialRow",
@@ -207,9 +216,11 @@ __all__ = [
     "Row",
     "RowsError",
     "RowsPlan",
+    "cell_of",
     "complete",
     "draw",
     "generate",
+    "group",
     "images",
     "parse",
     "picture_rows",

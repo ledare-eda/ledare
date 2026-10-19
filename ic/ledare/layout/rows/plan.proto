@@ -23,7 +23,10 @@ syntax = "proto3";
 package ledare;
 
 message RowsPlan {
-  // From the top down.
+  // From the top down: rows of taps and of transistors, and groups of rows.
+  // The cell's rows are these with each group's rows in its place, from
+  // the top down; channels, crossings' channels and an edit's row number
+  // count the cell's rows.
   repeated Row rows = 1;
   // Pairs of nets without an image whose columns and tracks the library
   // places as each other's mirror images.
@@ -42,9 +45,9 @@ message RowsPlan {
   // it goes on; so which of a pair is listed is part of the plan, and
   // listing the other may place the pair elsewhere.
   repeated Segment columns = 4;
-  // One more than the rows, from the top down: channel k is above row k,
-  // and the last is below the bottom row. A crossing is in the channel it
-  // names, above that channel's other tracks.
+  // One more than the cell's rows, from the top down: channel k is above
+  // the cell's row k, and the last is below its bottom row. A crossing is
+  // in the channel it names, above that channel's other tracks.
   repeated Channel channels = 5;
 
   message Row {
@@ -53,6 +56,42 @@ message RowsPlan {
       // rows, well taps if it is the bulk of PMOS rows.
       string tap = 1;
       Transistors transistors = 2;
+      Group group = 3;
+    }
+  }
+
+  // Rows that the plan treats as one, and what attaches to them
+  // (ic/ledare/docs/groups_proposal.md). A plan without groups is stored
+  // as it was before them.
+  message Group {
+    // Unique in the plan: letters, digits and "_".
+    string name = 1;
+    // From the top down, groups inside it among them; at least one row of
+    // transistors, in it or in a group inside it.
+    repeated Row rows = 2;
+    Extent extent = 3;
+    // (4 is for a guard ring's net, and 6 for a claim of the pattern that
+    // the rows are, which groups_proposal.md designs and which aren't
+    // built.)
+    Columns columns = 5;
+
+    enum Extent {
+      EXTENT_UNSPECIFIED = 0;
+      // The taps, implants and wells of the rows around it reach across
+      // it, as if it weren't a group. (An extent of its own, OWN, isn't
+      // built yet.)
+      SHARED = 1;
+    }
+
+    enum Columns {
+      COLUMNS_UNSPECIFIED = 0;
+      // Any net's column may cross its rows.
+      ANY = 1;
+      // Only the columns of its nets (its devices' terminals and bulks, and
+      // its tap rows' nets) cross its span: its rows in y, and in x the
+      // extent of its rows' diffusion. The library places the others, pins
+      // included, beside it, wherever their extents meet its rows.
+      CLEAR = 2;
     }
   }
 

@@ -15,6 +15,7 @@ from ic.ledare.layout.cell import Cell
 from ic.ledare.layout.fingers import fingers
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.layout import Item, Layout, layout, row, tap
+from ic.ledare.layout.layout import group as rows_group
 from ic.ledare.parameters_pb2 import NoParameters
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.pdk.pdk import Pdk
@@ -138,6 +139,39 @@ class RowsTest(unittest.TestCase):
                 self.assertTrue(verdicts["gate direction"])
                 self.assertTrue(verdicts["distance"])
                 self.assertTrue(verdicts["dispersion"])
+
+    def test_a_clear_group_keeps_other_nets_metal_off_the_gates(self) -> None:
+        """The plain pair in a group whose columns are clear, on sky130A,
+        where the tail's gate's column, bias, runs between its halves over
+        1.25 % of each member's gate: clear keeps it beside the pair, and
+        the pair meets no unrelated metal. A quad kept clear doesn't: its
+        own inputs' columns cross each other's gates, which the rule counts
+        as they aren't the member's own terminals."""
+        pdk = pdk_lib.load("sky130A")
+        block = _pair(pdk, 4)
+        tail = ("M0 | M0", tap("vss"))
+        for columns, value, detail in (
+            (
+                "any",
+                1.25,
+                "1.25 % of M1's gate area under m3 of bias, and 1.25 % of M2's "
+                "under m3 of bias",
+            ),
+            ("clear", 0, "no other nets' metal over the gates"),
+        ):
+            with self.subTest(columns):
+                pair = rows_group(name="pair", columns=columns, rows=("M1 | M2",))
+                rules = _measured(block, _drawn(block, pdk, pair, *tail), "sky130A")
+                self.assertAlmostEqual(rules["no unrelated metal"].value, value)
+                self.assertEqual(rules["no unrelated metal"].detail, detail)
+        quad = rows_group(name="quad", columns="clear", rows=QUAD[:2])
+        rules = _measured(block, _drawn(block, pdk, quad, *tail), "sky130A")
+        self.assertFalse(rules["no unrelated metal"].passed)
+        self.assertEqual(
+            rules["no unrelated metal"].detail,
+            "16.5 % of M1's gate area under m3 of inn, and 16.5 % of M2's under m3 "
+            "of inp",
+        )
 
     def test_one_row(self) -> None:
         """In one row: ABBA is a common centroid whose members' second

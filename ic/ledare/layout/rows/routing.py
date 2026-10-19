@@ -38,7 +38,12 @@ to them across the axis, and spans only its places.
 
 Columns are placed one at a time, in the plan's order (`place_columns`),
 each at the nearest free x to where it should be, and keep
-`Dimensions.column_pitch` apart where their extents overlap. A segment
+`Dimensions.column_pitch` apart where their extents overlap. A group
+whose columns are "clear" takes its span (`KeepOut`: its rows, and in x
+the extent of their diffusion) for the columns of nets that aren't its
+own, wherever their extents meet its rows: such a column, a pin among
+them, stands beside it, the nearest x free of it, so that its m3 is
+clear of the span's diffusion. A segment
 placed with a mirror image or a twin that needs a column places that one
 too: mirror images' columns are at x and -x, on the side of their
 terminals off the axis (the segment's own and its image's mirrored, as
@@ -89,12 +94,14 @@ from ic.ledare.layout.rows.dimensions import Dimensions
 from ic.ledare.layout.rows.mirroring import crossing_nets, seg, split_nets
 from ic.ledare.layout.rows.plan import (
     Crossing,
+    Grouped,
     Port,
     Reach,
     RowsError,
     RowsPlan,
     Seg,
     Twins,
+    grouped,
 )
 from ic.ledare.layout.rows.planning import MosRow, Row, TapRow
 from ic.ledare.layout.tech import Tech
@@ -175,6 +182,42 @@ class Extents:
 
 
 @dataclass(frozen=True)
+class KeepOut:
+    """A clear group's span, which the columns of nets that aren't its own
+    keep off: from x0 to x1, the extent of its rows' diffusion, and from
+    row unit `low` to `high` (row i at 2i + 1, bottom up), its rows. `nets`
+    are its own: its devices' terminals and bulks, and its tap rows'."""
+
+    group: str
+    x0: int
+    x1: int
+    low: int
+    high: int
+    nets: frozenset[str]
+
+
+class NoRoom(RowsError):
+    """No x within the search's reach for `segment`'s column, where the
+    clear groups' spans `kept` (those that keep it off) take x that it
+    would have; none, if no group keeps it off."""
+
+    def __init__(self, segment: Seg, kept: Sequence[KeepOut]) -> None:
+        self.segment = segment
+        self.kept = tuple(kept)
+        if not kept:
+            super().__init__("no room for a column")
+            return
+        spans = ", ".join(
+            f"group {k.group}'s, from x = {k.x0 / 1000:g} to {k.x1 / 1000:g} um"
+            for k in kept
+        )
+        super().__init__(
+            f"no room for {segment}'s column within {reach()} column pitches of "
+            f"where it should be, beside the rows that keep it off: {spans}"
+        )
+
+
+@dataclass(frozen=True)
 class Placed:
     """The routing of rows turned as a plan turns them, as far as placing
     their columns: their segments, each twin's twin (both ways), each
@@ -229,7 +272,10 @@ def place(
     segmented = crossed(segments(rows, built, image, rails), plan.crossings)
     twins = twin_map(plan.twins)
     mates = mirroring.mates(segmented.every(), {**image, **twins})
-    return place_segments(tech, segmented, plan, ports, lost, twins, mates, routing)
+    keep = keep_outs(grouped(plan.rows), rows, built)
+    return place_segments(
+        tech, segmented, plan, ports, lost, twins, mates, routing, keep
+    )
 
 
 def place_segments(
@@ -241,13 +287,16 @@ def place_segments(
     twins: dict[str, str],
     mates: dict[Seg, Seg],
     routing: Dimensions,
+    keep: Sequence[KeepOut] = (),
 ) -> Placed:
     """The routing of the rows' segments (`segmented`), with each twin's
     twin (`twins`) and each segment's mirror image or twin (`mates`), as
     far as `Placed`: the segments whose columns are pins, the columns
-    placed in `plan`'s order, and each channel's tracks' extents. The last
-    of `place`'s steps, which validation runs once it has checked the
-    plan's columns, so that `draw` places them as `place` does."""
+    placed in `plan`'s order, off the clear groups' spans (`keep`) that
+    aren't their nets', and each channel's tracks' extents. The last of
+    `place`'s steps, which validation runs once it has checked the plan's
+    columns, so that `draw` places them as `place` does. A NoRoom if a
+    column has none."""
     pinned = pins(
         segmented.places, ports, segmented.twisted, plan.crossings, plan.ports
     )
@@ -262,6 +311,7 @@ def place_segments(
         twins,
         centred,
         routing,
+        keep,
     )
     extents = {
         c: channel_extents(tech, c, segmented, columns, mates, lost, twins, routing)
@@ -652,6 +702,57 @@ def column_extent(
     return low, high
 
 
+def keep_outs(
+    groups: Sequence[Grouped], rows: Sequence[Row], built: Sequence[mos.Row]
+) -> tuple[KeepOut, ...]:
+    """The spans of the clear groups among `groups` (a plan's, numbering
+    the cell's rows from the top), of `rows` (bottom up) as `built`: each
+    group's rows, the extent of their diffusion in x, and its nets, its
+    devices' terminals and bulks and its tap rows'."""
+    count = len(rows)
+    found: list[KeepOut] = []
+    for g in groups:
+        if g.group.columns != "clear":
+            continue
+        # The cell's rows are numbered from the top, `rows` bottom up.
+        held = [count - 1 - k for k in range(g.first, g.last + 1)]
+        nets: set[str] = set()
+        active: list[mos.Row] = []
+        for i in held:
+            row = rows[i]
+            if isinstance(row, TapRow):
+                nets.add(row.net)
+                continue
+            for group in row.groups + row.images:
+                m = group.mosfet
+                nets |= {m.d, m.g, m.s, m.b}
+            active.append(built[i])
+        if not active:
+            continue
+        found.append(
+            KeepOut(
+                g.group.name,
+                min(r.active.x0 for r in active),
+                max(r.active.x1 for r in active),
+                2 * min(held) + 1,
+                2 * max(held) + 1,
+                frozenset(nets),
+            )
+        )
+    return tuple(found)
+
+
+# How far `place_columns` looks for a column's x: this many column pitches
+# each way from where it should be.
+_REACH = 10000
+
+
+def reach() -> int:
+    """How far `place_columns` looks for a column's x, in column pitches
+    each way from where it should be."""
+    return _REACH
+
+
 def place_columns(
     tech: Tech,
     segmented: Segments,
@@ -662,13 +763,17 @@ def place_columns(
     twins: Mapping[str, str],
     centred: Collection[Seg],
     routing: Dimensions,
+    keep: Sequence[KeepOut] = (),
 ) -> dict[Seg, list[int]]:
     """The x of each column, placed in `order`, each at the nearest free x
     to where it should be: a segment whose mirror image or twin needs a
     column (`wanted_columns`) with that one, at x and -x. Each column
     spans the places it joins, twins' the places that either joins, and
     those of segments in `pinned` (twins', if either is) as far as their
-    pins reach (`column_extent`)."""
+    pins reach (`column_extent`). A column of a net that isn't a clear
+    group's own (`keep`), whose extent meets the group's rows, is free only
+    beside the group's span, its m3 clear of it. A NoRoom if a column has
+    no free x within the search's reach."""
     places, terminal_x = segmented.places, segmented.terminal_x
     count = segmented.count
     wanted = wanted_columns(places, ports, mates, twins)
@@ -678,11 +783,34 @@ def place_columns(
 
     taken: list[tuple[int, int, int]] = []  # (x, low, high)
     pitch = routing.column_pitch
+    half = routing.column // 2
 
     def free(x: int, low: int, high: int) -> bool:
         return all(
             abs(x - tx) >= pitch or high < tl or low > th for tx, tl, th in taken
         )
+
+    def keeping(net: str, low: int, high: int) -> list[KeepOut]:
+        """The clear groups' spans that keep a column of `net` from `low`
+        to `high` off."""
+        return [
+            k for k in keep if net not in k.nets and low <= k.high and k.low <= high
+        ]
+
+    def clear(net: str, x: int, low: int, high: int) -> bool:
+        """Whether a column of `net` at `x`, from `low` to `high`, is clear
+        of the spans that keep it off."""
+        return all(
+            x + half <= k.x0 or k.x1 <= x - half for k in keeping(net, low, high)
+        )
+
+    def search(s: Seg, ok: Callable[[int], bool], start: int) -> int:
+        try:
+            return _search(ok, start, pitch)
+        except NoRoom:
+            other = mates.get(s, s)
+            kept = keeping(s.net, *extent(s)) + keeping(other.net, *extent(other))
+            raise NoRoom(s, list(dict.fromkeys(kept))) from None
 
     def median(values: list[int]) -> int:
         ordered = sorted(values)
@@ -712,15 +840,17 @@ def place_columns(
             off = median([x for x in both if x != 0])
             side = -1 if (s.part == "L" or (s.part != "R" and off <= 0)) else 1
             least = routing.twist if s.part else routing.axis
-            x = _search(
+            x = search(
+                s,
                 lambda x: (
                     x >= least
                     and 2 * x >= pitch
                     and free(side * x, low, high)
                     and free(-side * x, *extent(other))
+                    and clear(s.net, side * x, low, high)
+                    and clear(other.net, -side * x, *extent(other))
                 ),
                 max(abs(preferred), least, -(-pitch // 2)),
-                pitch,
             )
             result[s] = [side * x]
             result[other] = [-side * x]
@@ -728,16 +858,20 @@ def place_columns(
             taken.append((-side * x, *extent(other)))
         elif s in centred:
             # Its own image: on the axis, or a pair of columns either side.
-            if free(0, low, high):
+            if free(0, low, high) and clear(s.net, 0, low, high):
                 result[s] = [0]
                 taken.append((0, low, high))
             else:
-                x = _search(
+                x = search(
+                    s,
                     lambda x: (
-                        2 * x >= pitch and free(x, low, high) and free(-x, low, high)
+                        2 * x >= pitch
+                        and free(x, low, high)
+                        and free(-x, low, high)
+                        and clear(s.net, x, low, high)
+                        and clear(s.net, -x, low, high)
                     ),
                     max(pitch, abs(preferred)),
-                    pitch,
                 )
                 result[s] = [-x, x]
                 taken.append((-x, low, high))
@@ -754,10 +888,14 @@ def place_columns(
             sides = {x > 0 for x in both if x != 0}
             if not side and other != s and len(sides) == 1:
                 side, least = (1 if sides.pop() else -1), routing.axis
-            x = _search(
-                lambda x: (not side or side * x >= least) and free(x, low, high),
+            x = search(
+                s,
+                lambda x: (
+                    (not side or side * x >= least)
+                    and free(x, low, high)
+                    and clear(s.net, x, low, high)
+                ),
                 preferred,
-                pitch,
             )
             result[s] = [x]
             taken.append((x, low, high))
@@ -765,9 +903,11 @@ def place_columns(
 
 
 def _search(ok: Callable[[int], bool], start: int, step: int) -> int:
-    """The nearest x to `start`, in steps of `step`, for which `ok(x)`."""
-    for k in range(10000):
+    """The nearest x to `start`, in steps of `step`, for which `ok(x)`,
+    within `_REACH` steps each way; a NoRoom, of no segment, if there is
+    none."""
+    for k in range(_REACH):
         for x in (start + k * step, start - k * step) if k else (start,):
             if ok(x):
                 return x
-    raise RowsError("no room for a column")
+    raise NoRoom(Seg(""), ())

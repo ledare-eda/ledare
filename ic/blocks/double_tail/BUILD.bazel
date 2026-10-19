@@ -56,7 +56,7 @@ ledare_block(
     # See README.md, "Matching".
     known_mismatches = {
         "gf180mcuD": {
-            "M1/M2": _PAIR | _CLOCKED | {"no unrelated metal": "clkb's and vdd's columns run over the pair's gates; the rows can't keep columns off gates yet (matching_proposal.md, step 7)"},
+            "M1/M2": _PAIR | _CLOCKED | {"no unrelated metal": "clkb's and vdd's columns run over 28 % of each member's gate area; the layout doesn't put the pair in a group whose columns are clear (groups_proposal.md, step 10): in one, they stand beside it and no other net's metal crosses its gates, but the cell is 36 % larger, 369 um^2, past its area limit of 339 um^2, for a decision that the spec times; a parameter and a sweep after layout would have to show it worth it"},
             "M5/M6": _CLOCKED | {"interdigitation": _TWO_FINGERS},
             "M7/M8": _CLOCKED | {
                 "current direction": _MIRRORED,

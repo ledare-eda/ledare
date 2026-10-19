@@ -91,8 +91,11 @@ gf180mcuD and three on sky130A, which `known_mismatches` in
 * **Same metal, on sky130A.** `iin`'s and `vss`'s columns run over the
   middle of the row, where M1 is, and cover 3.75 % of its gate area,
   against 1.88 % of M2's under `iout`'s and `vss`'s; on gf180mcuD no
-  column crosses the gates. The rows can't keep columns off gates yet
-  (step 7).
+  column crosses the gates. They are the group's own nets, which a group
+  whose columns are clear (groups_proposal.md's step 10) lets cross its
+  rows: a scratch layout with the row kept clear has the same metal over
+  it, in a cell of the same size. Nothing asks the rows for the same
+  metal over each member.
 
 After layout, the symmetry test (`:current_mirror_<pdk>_symmetry`)
 compares M1's and M2's wiring by moderate's parasitic rule, the same

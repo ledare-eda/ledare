@@ -667,8 +667,15 @@ routed to `vss`. And other nets' columns run over their gates: `bnc`'s,
 `bp`'s, `vdd`'s, `out`'s, `x`'s and the other side's folding node's over
 the input pair's and the sinks' (`out` is the aggressor, finding 4), and
 mostly the other side's folding node's over the mirror's. Every port's
-pin is a column over the whole cell, and the rows can't keep columns off
-gates yet (step 7).
+pin is a column over the whole cell. The layout doesn't put the quads in
+groups whose columns are clear (groups_proposal.md's step 10): in a
+scratch layout with the input pair, the sinks and the mirror each so
+kept, the other nets' columns stand beside them and what crosses their
+gates is their own nets' (the other side's folding node over the input
+pair's and the sinks' other member, 2.0 and 1.17 % of the gate area,
+the mirror's drains over its, 5.25 %), but the cell is 28 % larger,
+4452 µm², past its area limit of 4336 µm²; a parameter and a sweep after
+layout would have to show it worth it.
 
 MB1's two fingers stand at the ends of the lower sink row, where the
 picture wanted puts them, as the sinks' dummies and at their centroid

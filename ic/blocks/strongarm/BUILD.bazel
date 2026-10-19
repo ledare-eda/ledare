@@ -22,7 +22,13 @@ py_proto_library(
 
 _DUMMIES = "the layout doesn't put the rows' dummies at its rows' ends yet (row(..., dummies=1), matching_proposal.md, step 6): with a dummy at each end of every row the pair meets this rule, but its row ends on the tail and the latches' rows on the internal nodes M1.d and M10.d, so the dummies' gates are routed to the supplies, their diffusion loads those nodes, every row turns the other way, and the cell is 22 % larger on sky130A and 26 % on gf180mcuD, for a decision that the spec times; a parameter and a sweep after layout would have to show that worth it"
 
-_COLUMNS = "the rows can't keep columns off gates yet (matching_proposal.md, step 7)"
+# The pair kept clear of other nets' columns, which the parameters offer
+# (input_pair_columns: CLEAR) and the parameter files don't choose.
+_CLEAR = "the parameters offer the pair in a group whose columns are clear (input_pair_columns: CLEAR, groups_proposal.md, step 10), which meets this rule, but the clock's column, on the axis over the pair's tail, then stands as two, beside the pair's ends, with vdd's"
+
+# vdd's pin, over the cell's height, as the schematic lets a parent join
+# the supplies anywhere.
+_VDD_PIN = "the schematic lets a parent join the supplies anywhere, and vdd joins only the PMOS row and its tap row, at the top: reaching the top edge only, which would hold every parent to joining it there, vdd's pin would leave the pair "
 
 # The input pair, drawn side by side.
 _SIDE_BY_SIDE = "a plain mirrored pair, which the parameter files state: the quad that they offer, crossing next to it, decides 4.9 % later on sky130A in twice the area, over the area limit, for an offset under the gradients that the specs assume that the plain pair keeps to 1.6 % of its limit, and on gf180mcuD the pair's six fingers each can't be split between a quad's four places (README.md, Plain pair or quad)"
@@ -61,7 +67,7 @@ ledare_block(
     # See README.md, "Matching".
     known_mismatches = {
         "gf180mcuD": {
-            "M1/M2": _PAIR | _CLOCKED | {"no unrelated metal": "vdd's columns run over the pair's gates; " + _COLUMNS},
+            "M1/M2": _PAIR | _CLOCKED | {"no unrelated metal": "vdd's columns run over 2.67 % of the pair's gates, as its pin spans the cell; " + _VDD_PIN + "none in the same cell; " + _CLEAR + ": the cell is 20 % larger, 309 of the 321 um^2 that the spec allows, for a decision 6 ps sooner, a rule that nothing simulates and 0.7 % more energy a decision, so the parameter files don't choose it (README.md, Keeping columns off the pair)"},
             "M3/M4": _NMOS_LATCH | _CLOCKED,
             "M5/M6": _CLOCKED | {
                 "current direction": _MIRRORED,
@@ -70,7 +76,7 @@ ledare_block(
             },
         },
         "sky130A": {
-            "M1/M2": _PAIR | _CLOCKED | {"no unrelated metal": "the clock's and vdd's columns run over the pair's gates; " + _COLUMNS},
+            "M1/M2": _PAIR | _CLOCKED | {"no unrelated metal": "the clock's and vdd's columns run over 12.5 % of the pair's gates, vdd's as its pin spans the cell; " + _VDD_PIN + "the clock's 1.04 % in the same cell; " + _CLEAR + ": the cell is 194 um^2, over the area limit of 193.75 um^2 (README.md, Keeping columns off the pair)"},
             "M3/M4": _NMOS_LATCH | _CLOCKED,
             "M5/M6": _CLOCKED | {
                 "current direction": _MIRRORED,

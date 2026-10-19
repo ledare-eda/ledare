@@ -13,6 +13,7 @@ proto_library(
         "//ic/ledare:parameters_proto",
         "//ic/ledare:units_proto",
         "//ic/ledare/circuit:circuit_proto",
+        "//ic/ledare/layout/rows:plan_proto",
     ],
 )
 
@@ -52,13 +53,18 @@ _OTA_FAST_MISMATCHES = {
     },
 }
 
-# The low-offset OTA's precise quads.
-_COLUMNS = "the rows run other nets' columns over the quad's gates, ports' pins among them; they can't keep columns off gates yet (matching_proposal.md, step 7)"
-
+# The low-offset OTA's precise quads. The parameter files put the pair's
+# in a group whose columns are clear, and the load's not (README.md,
+# "Keeping columns off the quads").
 _QUAD = {
     "dummies": _ROWS_DUMMIES + ": with a dummy at each end of every row the quads meet this rule (on gf180mcuD but for the load, below), but the cell is 14 % larger on sky130A, and 51 % on gf180mcuD, where the load's fingers are 6 um long; a parameter and a sweep after layout would have to show that worth it",
-    "no unrelated metal": _COLUMNS,
 }
+
+_LOAD_COLUMNS = "the parameter files don't put the load's quad in a group whose columns are clear, as they do the pair's: kept clear too, "
+
+# The bias's and the supplies' pins, over the cell's height, as the OTA's
+# ports declare no edge.
+_EDGES = "the ports declare no edge, so that a parent may join them anywhere; reaching the bottom edge only, which would hold every parent to joining them there, they would leave the load "
 
 # The pair's drains are x and out, which the matched pairs give no mirror
 # image, so the symmetry test's pairs don't compare their coupling.
@@ -140,12 +146,20 @@ ledare_block(
     # See README.md, "Matching".
     known_mismatches = {
         "gf180mcuD": {
-            "M1/M2": _QUAD | {"same coupling": _DRAINS + "across the quad in the channel between the tail mirror and the pair, x's further from it: M2's drain couples 0.211 fF per finger to the tail, M1's 0.133 (README.md, Matching)"},
-            "M3/M4": _QUAD | {"dummies": "one finger a place: each half of the load's rows is a run of diffusion of its own, which ends at the row's end and at the axis, where x's drains face out's; the rows' dummies at the rows' ends, which the layout doesn't choose yet, wouldn't reach the axis"},
+            "M1/M2": _QUAD | {
+                "no unrelated metal": "the pair's quad is in a group whose columns are clear, which keeps other nets' columns off its rows but lets its own cross them: out's column, which joins out's tracks either side of the quad's rows, runs over 1.31 % of M1's gate area, and x's over as much of M2's (README.md, Keeping columns off the quads)",
+                "same coupling": _DRAINS + "across the quad in the channel between the tail mirror and the pair, x's further from it: M2's drain couples 0.215 fF per finger to the tail, M1's 0.137 (README.md, Matching)",
+            },
+            "M3/M4": _QUAD | {
+                "dummies": "one finger a place: each half of the load's rows is a run of diffusion of its own, which ends at the row's end and at the axis, where x's drains face out's; the rows' dummies at the rows' ends, which the layout doesn't choose yet, wouldn't reach the axis",
+                "no unrelated metal": "ibias's, the inputs' and vss's columns run over 9.33 % of each member's gate area, ibias's and vss's as their pins span the cell (" + _EDGES + "the inputs' 4.67 %); " + _LOAD_COLUMNS + "it has none over it, but the cell is 21 % larger, 1250 um^2, for a rule that nothing simulates, and the inputs couple 6.29 rather than 1.87 fF to each other (README.md, Keeping columns off the quads)",
+            },
         },
         "sky130A": {
-            "M1/M2": _QUAD | {"same coupling": _DRAINS + "across the quad in both channels that the tail runs in, below the pair and between its rows, x's further from it: M2's drain couples 0.594 fF per finger to the tail, M1's 0.123 (README.md, Matching)"},
-            "M3/M4": _QUAD,
+            "M1/M2": _QUAD | {"same coupling": _DRAINS + "across the quad in both channels that the tail runs in, below the pair and between its rows, x's further from it: M2's drain couples 0.462 fF per finger to the tail, M1's 0.122 (README.md, Matching)"},
+            "M3/M4": _QUAD | {
+                "no unrelated metal": "the inputs', out's and vss's columns run over 1.49 % of M3's gate area, and the inputs' and vss's over 1.07 % of M4's, vss's as its pin spans the cell (" + _EDGES + "0.662 % and 0.25 %, within the rule); " + _LOAD_COLUMNS + "it has 0.413 % over it, out's over M3, but the cell is 7.0 % larger, 3896 rather than 3642 um^2, and the inputs, whose columns then stand beside the load, couple 19.7 rather than 9.54 fF to each other (README.md, Keeping columns off the quads, and finding 11)",
+            },
         },
     },
     layout = "ota_low_offset_layout:ota_low_offset_layout",
@@ -193,6 +207,33 @@ parallel_py_test(
         "//ic/ledare/pdk:sky130A",
         "//ic/ledare/spec:runner",
         "//ic/ledare/spec:spec_report_py_pb2",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+# The low-offset OTA's quads drawn as its parameters choose: each kept
+# clear of other nets' columns or not; and the base layout, which refuses
+# them clear.
+py_test(
+    name = "ota_low_offset_layout_test",
+    size = "small",
+    srcs = ["ota_low_offset_layout_test.py"],
+    data = [
+        "params/gf180mcuD.textproto",
+        "params/ota_low_offset/gf180mcuD.textproto",
+        "params/ota_low_offset/sky130A.textproto",
+        "params/sky130A.textproto",
+    ],
+    deps = [
+        ":ota",
+        ":ota_low_offset",
+        ":ota_py_pb2",
+        "//ic/ledare:parameters",
+        "//ic/ledare/layout",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:gf180mcuD",
+        "//ic/ledare/pdk:sky130A",
+        "//tools/python:protobuf",
         "@rules_python//python/runfiles",
     ],
 )

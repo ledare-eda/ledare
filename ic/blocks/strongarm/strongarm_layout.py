@@ -6,9 +6,12 @@ from ic.blocks.strongarm.strongarm import strongarm
 from ic.blocks.strongarm.strongarm_pb2 import StrongArmParams
 from ic.ledare.layout.layout import (
     CrossingPlace,
+    Item,
     Layout,
     RowsPlan,
+    columns_from_proto,
     crossing,
+    group,
     layout,
     pins_from_proto,
     reach_from_proto,
@@ -35,7 +38,10 @@ def strongarm_layout(p: StrongArmParams, layout: Layout) -> None:
     substrate tap row that keeps the NMOS latch within the latch-up
     distance of a tap, whose inputs and drains (the internal nodes, M1.d
     and M10.d) cross the axis above the rows, as the rows engine crosses
-    every pair, between the quad's rows, or below them. See README.md.
+    every pair, between the quad's rows, or below them; and whether the
+    pair's rows keep other nets' columns beside them, in a group whose
+    columns are clear (the clock's and the supply's, whose pins span the
+    cell). See README.md.
     """
     plan = _rows(p, layout)
     if p.HasField("outputs_reach"):
@@ -49,6 +55,17 @@ def strongarm_layout(p: StrongArmParams, layout: Layout) -> None:
     layout.rows(plan)
 
 
+def _pair(p: StrongArmParams, *rows: Item) -> tuple[Item, ...]:
+    """The input pair's `rows`, in a group named "pair" whose columns are
+    as the parameters choose, if they choose clear; as they are, without
+    a group, otherwise, so that the layout is the one drawn before groups."""
+    if p.HasField("input_pair_columns"):
+        columns = columns_from_proto(p.input_pair_columns)
+        if columns == "clear":
+            return (group(name="pair", columns=columns, rows=rows),)
+    return rows
+
+
 def _rows(p: StrongArmParams, layout: Layout) -> RowsPlan:
     """The rows' plan, with the input pair as the parameters choose."""
     if p.input_pair != StrongArmParams.CROSS_COUPLED_QUAD:
@@ -56,7 +73,7 @@ def _rows(p: StrongArmParams, layout: Layout) -> RowsPlan:
             tap("vdd"),
             "M9 M7 M5 | M6 M8 M10",
             "M3       | M4",
-            "M1       | M2",
+            *_pair(p, "M1       | M2"),
             "M0       | M0",
             tap("vss"),
         )
@@ -74,9 +91,7 @@ def _rows(p: StrongArmParams, layout: Layout) -> RowsPlan:
         "M9 M7 M5 | M6 M8 M10",
         "M3       | M4",
         tap("vss"),
-        "M1 M2    | M1 M2",
-        *between,
-        "M2 M1    | M2 M1",
+        *_pair(p, "M1 M2    | M1 M2", *between, "M2 M1    | M2 M1"),
         *below,
         "M0       | M0",
         tap("vss"),

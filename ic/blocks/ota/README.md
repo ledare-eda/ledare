@@ -458,9 +458,12 @@ it costs nothing the spec sees. On gf180mcuD, against the load in one row
 it costs `x` 3.1 fF and `out` 5.0 fF more wiring, 4.4 fF more between
 them (6.6 against 2.2 fF), and saves area: the load's eight fingers 6 µm
 long in one row are 53.4 µm wide, and its quad 28 µm, so the cell is
-28.0 × 36.9 µm rather than 53.4 × 32.0 µm. The layout is
-28.0 × 36.9 µm on gf180mcuD and 85.1 × 41.6 µm on sky130A, and passes
-DRC, LVS and the symmetry test. Turned upside down, the tail on top, so
+28.0 × 36.9 µm rather than 53.4 × 32.0 µm. The parameter files put the
+pair's quad in a group whose columns are clear, so that only its own
+nets' columns cross its rows (see
+[Keeping columns off the quads](#keeping-columns-off-the-quads)). The
+layout is 28.0 × 36.9 µm on gf180mcuD and 87.6 × 41.6 µm on sky130A, and
+passes DRC, LVS and the symmetry test. Turned upside down, the tail on top, so
 that the inputs cross the axis next to the pair rather than above the
 load, it is as large, and the inputs' wiring is the same within 0.1 fF on
 gf180mcuD: their pins span the cell anyway, so the crossing's place
@@ -482,21 +485,22 @@ ptap vss
 nmos M1x4 M2x4 | mirrored (sources and drains down)
     tracks: x | out | tail | inn(R) inp(L) | inn(L) inp(R)
 nmos M2x4 M1x4 | mirrored (sources and drains down)
-    tracks: x | out | tail | ibias | vss
+    tracks: x | out | vss | tail | ibias
 nmos M5x2 M6x1 | mirrored (sources and drains up)
     tracks: ibias
 ptap vss
-column ibias at x = -1.26, 1.26 um
+column ibias at x = -42.84, 42.84 um
 column inn(L) at x = -10.56 um
 column inn(R) at x = 31.68 um
 column inp(L) at x = -31.68 um
 column inp(R) at x = 10.56 um
 column out at x = 0.315 um
-column tail at x = -3.78, 3.78 um
-column vdd at x = -1.89, 1.89 um
-column vss at x = -2.54, 2.54 um
+column tail at x = -2.52, 2.52 um
+column vdd at x = -43.47, 43.47 um
+column vss at x = -1.28, 1.28 um
 column x at x = -0.315 um
 not mirrored: out, x; twins: out and x
+group pair at rows[5]: shared, columns clear, the cell's rows 5 to 6 from the top, y = 5.87 to 21.48 um
 ```
 
 The critique, on both PDKs:
@@ -513,31 +517,32 @@ The critique, on both PDKs:
   have two fingers each on gf180mcuD and four on sky130A, so current flows
   each way in half of them; the load's have one on gf180mcuD and four on
   sky130A. The fingers at the rows' ends have no dummies.
-* Critical nets: at 10 pF, none; at tt and 27 °C, layout costs 0.58 %
-  (gf180mcuD) and 1.38 % (sky130A) of the unity-gain frequency and 0.72°
-  and 0.21° of phase margin. The wiring is large all the same: `x` has
-  27.9 fF (gf180mcuD) and 129.7 fF (sky130A), `out` 16.5 and 68.4 fF, of
-  which 6.6 and 30.2 fF between them (finding 3), and each input 17.3 and
-  67.8 fF, against 5.9 and 8.0 fF in the base OTA. On sky130A, the load's
+* Critical nets: at 10 pF, none; at tt and 27 °C, layout costs 0.57 %
+  (gf180mcuD) and 1.35 % (sky130A) of the unity-gain frequency and 0.72°
+  and 0.22° of phase margin. The wiring is large all the same: `x` has
+  27.5 fF (gf180mcuD) and 129.9 fF (sky130A), `out` 16.1 and 66.4 fF, of
+  which 6.7 and 30.2 fF between them (finding 3), and each input 16.0 and
+  68.3 fF, against 5.9 and 8.0 fF in the base OTA. On sky130A, the load's
   sixteen gates and its quad as wide as the cell give `x` more than the
   75.0 fF it had with a 28 × 7 µm load in four fingers. The inputs'
   capacitance is on the reference's divider, beside the pair's gates.
-* Aggressors: no clock. `x` couples to `inp` 2.7 fF (gf180mcuD) and
+* Aggressors: no clock. `x` couples to `inp` 2.9 fF (gf180mcuD) and
   15.4 fF (sky130A), and `out` to `inn` 2.4 and 9.6 fF, mostly beside
   each wide transistor's own gate wiring: the channel between the pair's
   rows, which carries the lower row's gates beside `x`, `out` and `tail`
   (finding 4), adds at most 0.16 and 1.2 fF of it. In the follower `out`
-  and `inn` are one net, but `inn` and `inp` couple 1.37 and 9.49 fF, 80
+  and `inn` are one net, but `inn` and `inp` couple 1.87 and 9.54 fF, 90
   and 300 times as much as in the base OTA: from the output to the
   reference input (finding 11).
 * Current: the tail's 20 µA; minimum widths are enough.
-* Area: 1033 µm² on gf180mcuD (2.4 times the base OTA's) and 3536 µm² on
+* Area: 1033 µm² on gf180mcuD (2.4 times the base OTA's) and 3642 µm² on
   sky130A (eleven times). On gf180mcuD the load's quad, 28 µm wide, sets
   the width; the pair's rows are 22 µm wide and the bias row 9 µm, which
   leaves the corners beside them empty, about a fifth of the cell. On
   sky130A long gates lie along x, so the pair's rows and the load's are
   all as wide as sixteen fingers 5 µm long, 85 µm, twice the cell's
-  height, and only the bias row's corners are empty, under a tenth of the
+  height, with `ibias`'s and `vdd`'s columns beside them, kept off the
+  pair, and only the bias row's corners are empty, under a tenth of the
   cell (finding 8). The tap rows are about 2 µm of height each. The plain
   `M1 | M2` with the load in one row is 53.38 × 17.25 µm on gf180mcuD
   (921 µm²), as wide as the load's eight fingers 6 µm long. The extracted
@@ -564,7 +569,7 @@ operating point's include 0.9 and 1.1 of the supply):
 | Its drift from the nominal offset, scaled with the supply | 1.33 mV | 1.33 mV | 0.83 mV | 0.83 mV | 1/512 of the reference: 1.58 mV, 2.90 mV at 0.9 of the supply |
 | Output range | 0.576 to 1.538 V | 0.576 to 1.538 V | 1.137 to 2.367 V | 1.137 to 2.367 V | the reference ±10 % |
 | 3-sigma offset (100 samples) | 1.46 mV | 1.51 mV | 2.26 mV | 2.03 mV | 1.76 mV, 3.22 mV |
-| Area | 3536 µm² | | 1033 µm² | | 4420 µm², 1291 µm² |
+| Area | 3642 µm² | | 1033 µm² | | 4420 µm², 1291 µm² |
 | Offset per threshold gradient, worst (µV per mV/mm) | 0.050 µm | 0.056 µm | 0.023 µm | 0.025 µm | 17.6 µm, 32.2 µm |
 | Offset per current-factor gradient, worst | 0.035 µV per %/mm | 0.036 µV per %/mm | 0.107 µV per %/mm | 0.108 µV per %/mm | 176, 322 µV per %/mm |
 
@@ -641,6 +646,126 @@ Of current factor, in µV per %/mm:
   gradient; they earn their wiring where gradients are larger or not
   known, which is why the spec assumes ten times as much.
 
+### Keeping columns off the quads
+
+The parameters put each quad's two rows in a group whose columns are
+clear, or not (`pair_columns` and `load_columns`, `CLEAR` or `ANY`; see
+"Groups and columns kept clear" in
+[layout.md](../../ledare/docs/layout.md#groups-and-columns-kept-clear)):
+kept clear, only the quad's own nets' columns cross its rows, its gates',
+drains', sources' and bulk's, and the library stands the others beside
+its diffusion, pins among them. Only the low-offset OTA's layout reads
+these parameters: the base OTA's, which `ota` and `ota_fast` draw, has
+no quads and refuses `CLEAR`. In a quad that still leaves each side's
+drain and gate over the other member's gates: `out`'s column, which joins
+`out`'s tracks either side of the pair's rows, crosses M1's fingers, as
+`x`'s crosses M2's, and an input's column may cross the other input's
+device. Clear lets those cross, as they are the group's own nets, and
+the matching test's "no unrelated metal" still counts them, as they
+aren't the member's own terminals. What clear keeps off a quad is the
+bias's, the supplies' and the other quad's nets: `ibias`'s and `vdd`'s
+columns from the pair, and the inputs', `ibias`'s and `vss`'s from the
+load.
+
+A sweep compared the quads kept clear on each PDK through layout, DRC,
+LVS, the matching test, the symmetry test and the spec after layout
+(worst over each test's conditions, after layout; each net's capacitance
+summed from the extracted netlist; "metal" is other nets' `m3` over each
+member's gate area). All pass DRC, LVS, the symmetry test and the spec:
+
+| PDK, quads kept clear | Cell | Metal over the pair's gates | Metal over the load's gates | Unity-gain frequency | Phase margin | Offset per threshold gradient | 3-sigma offset | Each input's wiring | Between the inputs | `ibias`'s wiring |
+|---|---|---|---|---|---|---|---|---|---|---|
+| gf180mcuD, neither | 27.96 × 36.93 µm, 1033 µm² | 8.31 %, of `ibias`, `vdd` and the other side's drain | 9.33 %, of `ibias`, the inputs and `vss` | 2.068 MHz | 82.69° | 24.9 nm | 2.03 mV | 17.3 fF | 1.37 fF | 10.0 fF |
+| gf180mcuD, the pair | 27.96 × 36.93 µm, 1033 µm² | 1.31 %, of the other side's drain | 9.33 % | 2.069 MHz | 82.69° | 24.7 nm | 2.03 mV | 16.0 fF | 1.87 fF | 11.4 fF |
+| gf180mcuD, both | 33.30 × 37.54 µm, 1250 µm² | 1.31 % | none | 2.069 MHz | 82.72° | 25.6 nm | 2.44 mV | 21.1 fF | 6.29 fF | 13.8 fF |
+| sky130A, neither | 85.09 × 41.56 µm, 3536 µm² | 2.12 %, of `ibias`, `vdd`, the other input and the other side's drain | 2.31 % of M3's, 1.90 % of M4's, of `ibias`, the inputs, `vss` and (over M3) `out` | 2.127 MHz | 68.93° | 55.8 nm | 1.51 mV | 67.8 fF | 9.49 fF | 15.4 fF |
+| sky130A, the pair | 87.63 × 41.56 µm, 3642 µm² | 0.475 %, of the other input and the other side's drain | 1.49 % and 1.07 %, `ibias`'s no longer | 2.128 MHz | 68.92° | 55.8 nm | 1.51 mV | 68.3 fF | 9.54 fF | 30.5 fF |
+| sky130A, both | 92.71 × 42.02 µm, 3896 µm² | 0.413 %, of the other side's drain | 0.413 % of M3's, of `out` | 2.128 MHz | 68.93° | 58.0 nm | 1.43 mV | 78.9 fF | 19.7 fF | 32.5 fF |
+| Limit | 1291 µm², 4420 µm² | 1 % (no unrelated metal) | 1 % | 1 MHz | 60° | 32.2 µm, 17.6 µm | 3.22 mV, 1.76 mV | | | |
+
+The pair kept clear costs little on either PDK. On gf180mcuD, `ibias`'s
+and `vdd`'s columns stand beside the pair's rows within the width that
+the load's 6 µm fingers set, and the cell is the same; on sky130A,
+whose pair's rows are as wide as the load's, they stand beside both, at
+±42.8 and ±43.5 µm, and the cell is 2.54 µm wider (3.0 %). The metal
+over the pair's gates falls to what a quad kept clear still has, 1.31 %
+on gf180mcuD and 0.475 % on sky130A, within precise's 1 % there.
+`ibias`'s wiring is 14 % more on gf180mcuD and twice as much on sky130A:
+its columns stand just inside `vdd`'s over the cell's height
+(±10.64 against ±11.33 µm on gf180mcuD, ±42.84 against ±43.47 µm on
+sky130A), and on sky130A its track below the pair runs across the cell,
+beside the tail's (`x | out | vss | tail | ibias` in the description).
+So `ibias` couples 3.03 rather than 0.11 fF to `vdd` on gf180mcuD, and
+on sky130A 5.51 rather than 0.95 fF to the tail and 16.2 rather than
+4.26 fF to `vss`, while it couples less to `x` and `out` on both.
+`ibias` is the tail mirror's gate, the bias transistor's diode-connected
+drain, a low-impedance node at 10 µA, and the tail is the pair's common
+source: the coupling is a path from the supply into the tail current,
+and from the common source into the bias, which moves both sides alike.
+The inputs couple 0.49 fF more to each other on gf180mcuD and 0.05 fF
+more on sky130A. The spec's figures are the same to 0.1 %, the 3-sigma
+offsets to the digit, as the extraction lists the devices in the same
+order.
+
+The load kept clear too costs more. Its own nets are `x`, `out` and
+`vdd`, so the inputs' columns, which cross it to the axis above it,
+stand beside its rows, and with them `ibias`'s and `vss`'s. Against the
+pair kept clear alone, as the parameter files draw it, the cell is 21 %
+larger on gf180mcuD, 1250 rather than 1033 µm², 84 % of the room that
+the area limit leaves above the cell, and 7.0 % on sky130A, 3896 rather
+than 3642 µm² (10.2 % more than without any group). The inputs run
+beside each other further, so that they couple 6.29 rather than 1.87 fF
+(gf180mcuD) and 19.7 rather than 9.54 fF (sky130A) to each other, from
+the reference buffer's output to its reference input (finding 11), and
+each input's wiring is 32 % and 16 % more; the offsets per gradient are
+4 % more on both. It buys the load's gates no metal (gf180mcuD) or
+0.413 % of M3's (sky130A), rather than 9.33 % and 1.49 %. Its 3-sigma
+offsets differ from the others by sampling: the extraction lists the
+devices in
+another order, so that they draw other random values (see
+[Results](#results-1)).
+
+So the parameter files keep the pair's quad clear on both PDKs
+(`pair_columns: CLEAR`) and the load's on neither: the pair is most of
+the offset from mismatch, and kept clear it costs no area on gf180mcuD
+and 3 % on sky130A; the load kept clear would take most of gf180mcuD's
+room, and on both PDKs double what finding 11 counts, for a rule that
+nothing here simulates (what metal over a gate does to its stress and
+its interface is in no model). `known_mismatches` lists what remains:
+the pair's drains over each other's gates on gf180mcuD, and the load's
+other nets' metal on both PDKs.
+
+Of what clear keeps off the quads, `ibias`'s, `vdd`'s and `vss`'s
+columns cross them only because their pins span the cell, as the OTA's
+ports declare no edge (finding 2): `vdd` joins only the load's sources
+and the tap rows, all above the pair, and `ibias` and `vss` the rows
+below the load. Scratch layouts of the parameter files' rows with those
+pins reaching one edge each (the schematic's ports given that edge),
+which `finish` passes (DRC, LVS and the spec after layout weren't run),
+give:
+
+* without the pair's group, `vdd`'s pin reaching the top edge and
+  `ibias`'s the bottom: the pair has what it has kept clear, 1.31 % on
+  gf180mcuD and 0.475 % on sky130A, in the cells without groups, 1033
+  and 3536 µm²; and the load 7 % (gf180mcuD) and 1.49 % and 1.07 %
+  (sky130A), the inputs', `vss`'s and, over M3 on sky130A, `out`'s;
+* with `vss`'s pin reaching the bottom edge too: the load 4.67 % on
+  gf180mcuD, the inputs' alone, and on sky130A 0.662 % of M3's and
+  0.25 % of M4's, within precise's 1 %. With the pair kept clear, as
+  drawn, `vss`'s pin alone gives the load as much on sky130A, and
+  `ibias`'s and `vss`'s on gf180mcuD, in the same cells.
+
+So pins at the edges take the bias's and the supplies' metal off both
+quads at no area, where the load kept clear would take 7 to 21 % more
+and double the inputs' coupling to each other. What they cost is a
+promise to every parent: that it joins `vdd` at the top edge and the
+bias and `vss` at the bottom, which the reference buffer's parent, or
+any other, may not want, and which the OTA's ports leave to it, as
+every block here leaves its supplies. The parameter files keep the pins
+over the cell's height and the pair clear; once a parent says where it
+joins the bias and the supplies, edges are the cheaper way to the rule,
+for a sweep through DRC, LVS and the spec to weigh.
+
 ## The three OTAs after layout
 
 The same schematic and the same engine, three targets. The wiring's
@@ -654,14 +779,14 @@ specs measure them (measured on its loop, layout costs the base OTA
 | | `ota` | `ota_fast` | `ota_low_offset` |
 |---|---|---|---|
 | Size, gf180mcuD | 31.5 × 13.7 µm, 430 µm² | 21.6 × 13.2 µm, 285 µm² | 28.0 × 36.9 µm, 1033 µm² |
-| Size, sky130A | 28.0 × 11.9 µm, 332 µm² | 16.2 × 11.4 µm, 184 µm² | 85.1 × 41.6 µm, 3536 µm² |
-| `x`'s wiring | 10.2 / 14.3 fF | 3.6 / 4.8 fF | 27.9 / 129.7 fF |
-| `out`'s wiring | 4.5 / 6.5 fF | 2.6 / 3.8 fF | 16.5 / 68.4 fF |
-| between `x` and `out` | 0.76 / 1.40 fF | 0.17 / 0.20 fF | 6.6 / 30.2 fF |
-| each input's wiring | 5.9 / 8.0 fF | 2.4 / 2.9 fF | 17.3 / 67.8 fF |
-| between the inputs | 0.02 / 0.03 fF | 0.02 / 0.04 fF | 1.37 / 9.49 fF |
-| Unity-gain frequency | -0.98 / -1.59 % | -6.46 / -7.55 % | -0.58 / -1.38 % |
-| Phase margin | -0.64 / -0.75° | -1.40 / -2.44° | -0.72 / -0.21° |
+| Size, sky130A | 28.0 × 11.9 µm, 332 µm² | 16.2 × 11.4 µm, 184 µm² | 87.6 × 41.6 µm, 3642 µm² |
+| `x`'s wiring | 10.2 / 14.3 fF | 3.6 / 4.8 fF | 27.5 / 129.9 fF |
+| `out`'s wiring | 4.5 / 6.5 fF | 2.6 / 3.8 fF | 16.1 / 66.4 fF |
+| between `x` and `out` | 0.76 / 1.40 fF | 0.17 / 0.20 fF | 6.7 / 30.2 fF |
+| each input's wiring | 5.9 / 8.0 fF | 2.4 / 2.9 fF | 16.0 / 68.3 fF |
+| between the inputs | 0.02 / 0.03 fF | 0.02 / 0.04 fF | 1.87 / 9.54 fF |
+| Unity-gain frequency | -0.98 / -1.59 % | -6.46 / -7.55 % | -0.57 / -1.35 % |
+| Phase margin | -0.64 / -0.75° | -1.40 / -2.44° | -0.72 / -0.22° |
 | Offset without mismatch | -6 / +4 µV | +1 / +42 µV | +0.6 / -0.6 µV |
 
 The engine draws all three well enough to pass their specs, and its
@@ -675,7 +800,7 @@ fast OTA 1.4 to 2.1 % of its bandwidth, counting `inn`'s, which loads the
 follower's output (finding 2). The quads' routing gives `x` three and nine
 times the base OTA's wiring and couples it to `out` 9 and 22 times as
 much, which the low-offset OTA's 10 pF hides and a faster OTA with a quad
-couldn't (finding 3), and couples the inputs to each other 80 and 300
+couldn't (finding 3), and couples the inputs to each other 90 and 300
 times as much (finding 11). The engine's own choice, where it had one
 (the load's turning, finding 9), was the better one, though by the order
 in which it tries them. Whether a picture matches the way the target
@@ -725,8 +850,8 @@ short of are those that `known_mismatches` in `BUILD.bazel` lists:
 | `ota` | M3, M4 | moderate | minimal | interdigitation (10.1 / 9.12 µm, 0.57), dummies |
 | `ota_fast` | M1, M2 | moderate | minimal | interdigitation (3.68 / 2.32 µm, 0.57), dummies |
 | `ota_fast` | M3, M4 | moderate | minimal | interdigitation (1.84 / 1.16 µm, 0.67), dummies |
-| `ota_low_offset` | M1, M2 | precise | minimal | dummies, no unrelated metal (8.31 / 2.12 % of M1's gate area) |
-| `ota_low_offset` | M3, M4 | precise | minimal | dummies, no unrelated metal (9.33 / 2.31 %) |
+| `ota_low_offset` | M1, M2 | precise | minimal | dummies, no unrelated metal on gf180mcuD (1.31 % of M1's gate area, under `out`'s `m3`, M2's drain) |
+| `ota_low_offset` | M3, M4 | precise | minimal | dummies, no unrelated metal (9.33 / 1.49 %) |
 | all three | M6, M5 | minimal | minimal | |
 
 The base OTA's pair and load are plain mirrored pairs (`M1 | M2`,
@@ -773,13 +898,17 @@ dummies, and on gf180mcuD, where the
 load has one finger a place, each half of the load's rows is a run of
 diffusion of its own, which also ends at the axis, where `x`'s drains
 face `out`'s: there every one of the load's fingers is at a diffusion's
-end, and dummies at the rows' ends would leave half of them so. And
-other nets' columns run over the gates: on gf180mcuD, `ibias`'s, `vdd`'s
-and the other side's drain's (`out`'s over M1, `x`'s over M2) over 8.31 %
-of each half of the pair's gate area, and `ibias`'s, the inputs' and
-`vss`'s over 9.33 % of each half of the load's; on sky130A, whose quads
-are 85 µm wide, 2.12 and 2.31 %. Every port's pin is a column over the
-whole cell, and the rows can't keep columns off gates yet (step 7).
+end, and dummies at the rows' ends would leave half of them so. The
+parameter files put the pair's quad in a group whose columns are clear
+([Keeping columns off the quads](#keeping-columns-off-the-quads)): only
+its own nets' columns cross it, and of those, each side's drain's
+crosses the other member's gates, `out`'s over M1 and `x`'s over M2,
+1.31 % of each half's gate area on gf180mcuD, and with the other input's
+0.475 % on sky130A, whose quads are 85 µm wide, within precise's 1 %.
+Other nets' columns run over the load's gates, which isn't kept clear:
+`ibias`'s, the inputs' and `vss`'s over 9.33 % of each half's gate area
+on gf180mcuD, and the inputs', `vss`'s and `out`'s over 1.49 % of M3's
+and 1.07 % of M4's on sky130A.
 Drawn as the base OTA's plain pair at its sizes, the pair would fall
 short of interdigitation and common centroid too, its centroids 20.2 /
 84.5 µm apart (finding 10).
@@ -799,10 +928,10 @@ low-offset OTA's pair falls short of the same coupling, which
 mirror image, so the symmetry test's pairs don't compare them, and the
 rows put `out`'s track beside the tail's across the quad, `x`'s further
 from it: on gf180mcuD in the channel between the tail mirror and
-the pair, where M2's drain couples 0.211 fF per finger to the tail and
-M1's 0.133, and on sky130A in both channels that the tail runs in, below
-the pair and between its rows, 0.594 and 0.123 fF (limits 0.012 and
-0.016 fF). The load's drains are `x` and `out` too, but M3's is its
+the pair, where M2's drain couples 0.215 fF per finger to the tail and
+M1's 0.137, and on sky130A in both channels that the tail runs in, below
+the pair and between its rows, 0.462 and 0.122 fF (limits 0.012 and
+0.015 fF). The load's drains are `x` and `out` too, but M3's is its
 gates' net, which leaves M4 alone to compare, so the coupling compares
 nothing there.
 
@@ -816,6 +945,16 @@ something a picture can't say (picture vocabulary). Costs of single
 decisions were measured by patching that decision in scratch code while
 the engine drew, and running the sweep on the result; the engine itself
 is unchanged.
+
+The low-offset OTA's figures in the findings are of its rows without
+the pair's group (`pair_columns: ANY`), as they were drawn when the
+findings were measured, but where a finding says otherwise. As the
+parameter files draw it now, the pair kept clear, its cell on sky130A
+is 87.6 rather than 85.1 µm wide, `x` has 27.5 and 129.9 fF of wiring
+(gf180mcuD and sky130A) rather than 27.9 and 129.7 fF, `x` and `out`
+couple 6.7 and 30.2 fF rather than 6.6 and 30.2 fF, and the inputs
+1.87 and 9.54 fF rather than 1.37 and 9.49 fF (see "Keeping columns off
+the quads" and "The three OTAs after layout").
 
 1. **The twin `x`'s column runs over the whole cell.** `x` and `out`
    have no mirror image (the load's gates map `x` to itself and its
@@ -1018,7 +1157,9 @@ is unchanged.
     a hundred times the quads', and that it fails that limit on sky130A
     only (see Gradients). The engine still isn't told.
 11. **The quad's inputs couple to each other.** `inn` and `inp` couple
-    1.37 fF (gf180mcuD) and 9.49 fF (sky130A) in the low-offset OTA,
+    1.87 fF (gf180mcuD) and 9.54 fF (sky130A) in the low-offset OTA as
+    the parameter files draw it, its pair kept clear (1.37 and 9.49 fF
+    without the pair's group, where the figures below were measured),
     against 0.02 and 0.03 fF in the base OTA, and in the plain pair at
     the same sizes. Each input crosses the axis above the load on four m2
     tracks it shares with the other (`inn(X) inp(X)` in the plan), and in

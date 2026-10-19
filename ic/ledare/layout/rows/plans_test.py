@@ -61,6 +61,7 @@ from ic.ledare.layout.rows import (
     PlanError,
     RowsError,
     drawing,
+    generating,
     routing,
     testing,
     validating,
@@ -72,6 +73,7 @@ from ic.ledare.layout.rows.plan import (
     Channel,
     Crossing,
     Edge,
+    Group,
     Part,
     Pins,
     Port,
@@ -455,7 +457,7 @@ class PlansTest(unittest.TestCase):
         self.assertEqual(connectivity.check(drawn.shapes, tech), [])
         drawn_devices = {
             name
-            for row in plan.rows
+            for row in plan.cell_rows()
             if isinstance(row, Transistors)
             for name in row.left + (row.right or ())
         }
@@ -530,7 +532,7 @@ class PlansTest(unittest.TestCase):
         # Tracks: each listed segment's that has one, at the centre of an
         # "m2" shape of its net, on one of its channel's indices.
         m2 = {(s.net, s.rect.cy) for s in drawn.shapes if s.layer == "m2"}
-        count = len(plan.rows)
+        count = len(plan.cell_rows())
         expected = {
             (k, s)
             for k, channel in enumerate(plan.channels)
@@ -591,6 +593,156 @@ class PlansTest(unittest.TestCase):
         # Most plans differ from the generator's in what they draw.
         self.assertGreater(drawn_count, 500)
         self.assertGreater(other, drawn_count // 2)
+
+    def test_rows_in_groups_that_share_draw_as_without_them(self) -> None:
+        """The shared-group oracle: any run of neighbouring rows that holds
+        a row of transistors, of `testing`'s pictures and random ones, put
+        in a group (`group_rows`), and a run of its rows in a group inside
+        it, draws the shapes, pins, columns and tracks of the plan without
+        them, whose description differs only by the groups' lines; and
+        each group's region is its rows across the cell."""
+        wrapped = 0
+        for name in testing.PDKS:
+            tech = testing.tech(name)
+            rng = random.Random(f"groups {name}")
+            for title, (text, devices, ports) in _drawables(tech, rng):
+                try:
+                    plan = generating.generate(tech, text, devices, ports)
+                except RowsError:
+                    continue
+                plain = drawing.draw(tech, plan, devices, ports)
+                rows = plan.rows
+                runs = [
+                    (a, b)
+                    for a in range(len(rows))
+                    for b in range(a, len(rows))
+                    if any(isinstance(r, Transistors) for r in rows[a : b + 1])
+                ]
+                for a, b in rng.sample(runs, min(4, len(runs))):
+                    inner = [
+                        (c, d)
+                        for c in range(a, b + 1)
+                        for d in range(c, b + 1)
+                        if any(isinstance(r, Transistors) for r in rows[c : d + 1])
+                    ]
+                    c, d = rng.choice(inner)
+                    with self.subTest(name, picture=title, run=(a, b), inner=(c, d)):
+                        grouped = plan.group_rows("outer", a, b)
+                        grouped = grouped.group_rows("inner", c, d)
+                        drawn = drawing.draw(tech, grouped, devices, ports)
+                        self.assertEqual(drawn.shapes, plain.shapes)
+                        self.assertEqual(drawn.pins, plain.pins)
+                        self.assertEqual(drawn.bbox, plain.bbox)
+                        self.assertEqual(drawn.columns, plain.columns)
+                        self.assertEqual(drawn.tracks, plain.tracks)
+                        self.assertEqual(drawn.channels, plain.channels)
+                        lines = drawn.description.splitlines()
+                        self.assertEqual(
+                            [line for line in lines if not line.startswith("group ")],
+                            plain.description.splitlines(),
+                        )
+                        self.assertEqual(
+                            [line.split(" at ")[0] for line in lines[-2:]],
+                            ["group outer", "group inner"],
+                        )
+                        # Each group's region: across the cell, holding its
+                        # rows' diffusion and taps, and none of the others',
+                        # between the channels above and below it.
+                        bands = techniques.bands(drawn.shapes, drawn.bbox)
+                        self.assertEqual(len(bands), len(rows))
+                        for group, first, last in (("outer", a, b), ("inner", c, d)):
+                            region = drawn.groups[group]
+                            self.assertEqual(
+                                (region.x0, region.x1), (drawn.bbox.x0, drawn.bbox.x1)
+                            )
+                            for k, (y0, y1) in enumerate(bands):
+                                inside = region.y0 <= y0 and y1 <= region.y1
+                                outside = y1 <= region.y0 or region.y1 <= y0
+                                self.assertTrue(
+                                    inside if first <= k <= last else outside,
+                                    (group, k),
+                                )
+                            self.assertTrue(
+                                all(y > region.y1 for y in drawn.channels[first])
+                            )
+                            self.assertTrue(
+                                all(y < region.y0 for y in drawn.channels[last + 1])
+                            )
+                        wrapped += 1
+        self.assertGreater(wrapped, 300)
+
+    def test_clear_groups_keep_other_nets_columns_off_their_rows(self) -> None:
+        """Runs of neighbouring rows that hold a row of transistors, of
+        `testing`'s pictures and random ones, put in a group whose columns
+        are clear: as an edit of the generator's plan, whose columns' order
+        was made without it, and completed by the generator. Each plan
+        validates, draws by the library's rules (`_check`), and the check
+        from the cell finds no m3 of another net over the group's span, its
+        rows and their diffusion's extent, where the plan without the
+        group, stated clear, has some in many of them. An edited plan's
+        channels may list the tracks of twins that the moved columns give
+        or take otherwise, which validation says."""
+        kept = 0
+        crossed = 0
+        stale = 0
+        for name in testing.PDKS:
+            tech = testing.tech(name)
+            rng = random.Random(f"clear {name}")
+            for title, (text, devices, ports) in _drawables(tech, rng):
+                try:
+                    plan = generating.generate(tech, text, devices, ports)
+                except RowsError:
+                    continue
+                plain = drawing.draw(tech, plan, devices, ports)
+                rows = plan.rows
+                runs = [
+                    (a, b)
+                    for a in range(len(rows))
+                    for b in range(a, len(rows))
+                    if any(isinstance(r, Transistors) for r in rows[a : b + 1])
+                ]
+                for a, b in rng.sample(runs, min(3, len(runs))):
+                    edited = plan.group_rows("pair", a, b, columns="clear")
+                    crossed += bool(
+                        techniques.uncleared(plain.shapes, plain.bbox, edited, devices)
+                    )
+                    partial = testing.rows_of(text)
+                    group = Group(
+                        "pair", partial[a : b + 1], extent="shared", columns="clear"
+                    )
+                    completed = generating.complete(
+                        tech, (*partial[:a], group, *partial[b + 1 :]), devices, ports
+                    )
+                    for kind, clear in (("edited", edited), ("completed", completed)):
+                        with self.subTest(name, picture=title, run=(a, b), plan=kind):
+                            problems = validating.validate(tech, clear, devices, ports)
+                            if kind == "edited" and problems:
+                                # A column moved off the group may give its
+                                # twin a track, or take one, that the plan
+                                # made without the group doesn't list, as
+                                # with_row's turning may leave the tracks
+                                # stale; the channels say so.
+                                self.assertTrue(
+                                    all(
+                                        p.path.startswith("channels[") for p in problems
+                                    ),
+                                    problems,
+                                )
+                                stale += 1
+                                continue
+                            self.assertEqual(problems, [])
+                            drawn = drawing.draw(tech, clear, devices, ports)
+                            self._check(tech, drawn, clear, devices, ports)
+                            self.assertEqual(
+                                techniques.uncleared(
+                                    drawn.shapes, drawn.bbox, clear, devices
+                                ),
+                                [],
+                            )
+                            kept += 1
+        self.assertGreater(kept, 400)
+        self.assertGreater(crossed, 30)
+        self.assertLess(stale, kept // 20)
 
     def test_plans_that_break_a_rule_are_plan_errors(self) -> None:
         broken = 0

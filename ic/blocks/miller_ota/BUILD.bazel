@@ -12,6 +12,7 @@ proto_library(
     deps = [
         "//ic/ledare:parameters_proto",
         "//ic/ledare:units_proto",
+        "//ic/ledare/layout/rows:plan_proto",
     ],
 )
 
@@ -24,24 +25,21 @@ _DUMMIES = "each interdigitated row's end fingers, one of each member, end its d
 
 _CENTROID = "interdigitated in one mirrored row, two places per member (M1 M2 | M1 M2, M3 M4 | M3 M4), whose centroids are apart along it, 0.27 to 0.29 of the group's extent; four places per member, as ABBA BAAB, would put them together, which the block doesn't try, as every post-layout measurement of README.md is of these rows"
 
-_COUPLING = "the pair's drains, x and y, are twins, which the rows give a track each in the channel below the pair, x's between y's and tail's, so x couples more to tail than y (0.29 against 0.23 fF per finger on sky130A)"
-
-_METAL = "the rows put other nets' columns where their terminals are, over the members' gates (vss's over the pair, and out's on sky130A; out's and vdd's over the mirror), and keep none off a group's gates yet (groups_proposal.md, step 10, keep-outs)"
+_COUPLING = "the pair's drains, x and y, are twins, which the rows give a track each in the channel below the pair, x's between y's and tail's, so x couples more to tail than y (0.32 against 0.25 fF per finger on sky130A, 0.36 against 0.29 fF on gf180mcuD)"
 
 # The input pair and the mirror, precise, interdigitated in mirrored rows,
-# without dummies, a common centroid or a keep-out, and the pair's drains
-# unlike to its sources (see README.md, "Matching").
+# each in a group whose columns are clear, without dummies or a common
+# centroid, and the pair's drains unlike to its sources (see README.md,
+# "Matching").
 _MISMATCHES = {
     "M1/M2": {
         "common centroid": _CENTROID,
         "dummies": _DUMMIES,
-        "no unrelated metal": _METAL,
         "same coupling": _COUPLING,
     },
     "M3/M4": {
         "common centroid": _CENTROID,
         "dummies": _DUMMIES,
-        "no unrelated metal": _METAL,
     },
 }
 
@@ -80,6 +78,29 @@ ledare_block(
     deps = [
         ":miller_ota_py_pb2",
         "//ic/blocks/cdac:sar_adc",
+    ],
+)
+
+# The input pair and the mirror drawn as the parameters choose: each kept
+# clear of other nets' columns or not.
+py_test(
+    name = "miller_ota_layout_test",
+    size = "small",
+    srcs = ["miller_ota_layout_test.py"],
+    data = [
+        "params/gf180mcuD.textproto",
+        "params/sky130A.textproto",
+    ],
+    deps = [
+        ":miller_ota",
+        ":miller_ota_py_pb2",
+        "//ic/ledare:parameters",
+        "//ic/ledare/layout",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:gf180mcuD",
+        "//ic/ledare/pdk:sky130A",
+        "//tools/python:protobuf",
+        "@rules_python//python/runfiles",
     ],
 )
 

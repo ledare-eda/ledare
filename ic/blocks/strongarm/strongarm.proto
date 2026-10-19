@@ -37,6 +37,12 @@ message StrongArmParams {
   // internal nodes, cross the axis. Unset: ABOVE_ROWS. A plain pair's
   // don't cross it.
   QuadCrossings quad_crossings = 10;
+  // Which nets' columns may cross the input pair's rows (see README.md,
+  // "Keeping columns off the pair"): ANY, or CLEAR, only the pair's own
+  // nets', its gates', drains', tail's and the substrate's, the library
+  // placing the others beside its diffusion, the clock's and the supply's
+  // pins among them. Unset: ANY, the rows without a group.
+  ledare.RowsPlan.Group.Columns input_pair_columns = 11;
 
   enum InputPair {
     INPUT_PAIR_UNSPECIFIED = 0;

@@ -406,10 +406,12 @@ combination is a variant, as changes to the block's parameter file. See
 
 Designers lay out a block by known techniques: mirror symmetry about an
 axis, common centroid, interdigitation, dummies, the way two nets cross,
-where the pins go, guard rings. Today a block states some of them (a
-row's axis and its order of places, which way a row is turned and in
-which channel a pair of nets crosses the axis, in its items or in a plan,
-and in a plan how the pair crosses and how far each port's pins reach),
+where the pins go, keeping other nets' metal off matched devices, guard
+rings. Today a block states some of them (a row's axis and its order of
+places, which way a row is turned, in which channel a pair of nets
+crosses the axis, and which nets' columns may cross a group of its rows,
+in its items or in a plan, and in a plan how the pair crosses and how
+far each port's pins reach),
 draws others with shapes, and can't do others at all
 ([layout_coverage.md](layout_coverage.md) lists them). A plan is the
 rows engine's decisions as data: the engine's generator completes one
@@ -512,7 +514,15 @@ which a block's items place (`crossing("inp")` between two rows), the
 library draws the crossing above that channel's other tracks, `finish`
 checks from the drawn cell that each pair crosses there, and the spec
 after layout sees the wiring that a crossing next to its nets saves (see
-[layout.md](layout.md#where-a-pair-crosses)). What a cross-coupled quad,
+[layout.md](layout.md#where-a-pair-crosses)). The third is a group whose
+columns are clear: a block puts a matched pair's rows in a group,
+`group(name="pair", columns="clear", rows=(...))`, the library keeps the
+columns of nets that aren't the group's own beside its rows' diffusion,
+pins included, `finish` checks from the drawn cell that no other net's
+`m3` crosses that span, and intent rewards it: the matching
+test's "no unrelated metal", which a precise group asks for, while the
+spec after layout sees what the moved columns cost (see
+[layout.md](layout.md#groups-and-columns-kept-clear)). What a cross-coupled quad,
 whose nets cross, buys over a plain pair is another matter: its reward
 is the offset under gradients, which a spec measures with `per_gradient`
 (see [Specs](#specs)). Common centroids and cross-coupled quads have a
@@ -583,10 +593,11 @@ proposed on its own, as the plan was
   the ends of a row's diffusion stay the row's.
   [groups_proposal.md](groups_proposal.md) proposes groups one above the
   other, after rows written in Python as a partial plan that the
-  generator completes; it gates rows beside rows, rings, common
-  centroids in two dimensions and keep-outs on the blocks and measures
-  that would show what they buy, and leaves groups beside groups until
-  those have been measured.
+  generator completes. Groups that share their extent, and keep-outs on
+  them (`columns="clear"`), are built; it gates rows beside rows, rings
+  and common centroids in two dimensions on the blocks and measures that
+  would show what they buy, and leaves groups beside groups until those
+  have been measured.
 * **Techniques by name.** A block's rows state a common centroid as an
   order of places, which a search would vary place by place, mostly among
   orders that are no common centroid, and nothing says which order is

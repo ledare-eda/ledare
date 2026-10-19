@@ -54,12 +54,13 @@ from collections.abc import Collection, Iterable, Mapping, Sequence
 
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout.rows.plan import (
+    CellRow,
     Part,
     PartialRow,
-    Row,
     RowsError,
     Seg,
     Transistors,
+    cell_of,
     located,
 )
 
@@ -67,12 +68,12 @@ from ic.ledare.layout.rows.plan import (
 def images(rows: Sequence[PartialRow]) -> dict[str, tuple[str, int]]:
     """Each device in a mirrored row of `rows` (a plan's, or a partial
     plan's, whose crossings' places it passes over), its mirror image under
-    the axis (the device itself if it is on the axis), and the index in
-    `rows` of the first row that mirrors it. Halves of different lengths are an
-    error, after the row's source, as a picture's are, not names left
-    out."""
+    the axis (the device itself if it is on the axis), and the number among
+    the cell's rows (`cell_of`) of the first row that mirrors it. Halves of
+    different lengths are an error, after the row's source, as a picture's
+    are, not names left out."""
     found: dict[str, tuple[str, int]] = {}
-    for k, row in enumerate(rows):
+    for k, row in enumerate(cell_of(rows)):
         if not isinstance(row, Transistors) or row.right is None:
             continue
         if len(row.left) != len(row.right):
@@ -94,9 +95,10 @@ def images(rows: Sequence[PartialRow]) -> dict[str, tuple[str, int]]:
 
 
 def mirror_map(
-    rows: Sequence[Row], devices: Mapping[str, circuit_pb2.Mosfet]
+    rows: Sequence[CellRow], devices: Mapping[str, circuit_pb2.Mosfet]
 ) -> tuple[dict[str, str], dict[str, str]]:
-    """The device and net images under the axis, from the mirrored rows."""
+    """The device and net images under the axis, from the mirrored rows of
+    the cell's `rows`."""
     device_image = {device: image for device, (image, _) in images(rows).items()}
     for name in device_image:
         if name not in devices:

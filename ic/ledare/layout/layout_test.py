@@ -23,6 +23,7 @@ from ic.ledare.layout.layout import (
     Shape,
     Taps,
     Transistors,
+    group,
     layout,
     row,
     segs,
@@ -187,6 +188,20 @@ class RowsTest(unittest.TestCase):
         self.assertEqual(drawn.bbox, drawing.cell.bbox)
         self.assertIn("pmos MPx1 (sources and drains up)", drawing.describe())
         self.assertEqual(drawn.description, drawing.describe())
+
+    def test_a_layout_keeps_the_plans_that_it_drew(self) -> None:
+        """For the checks from the cell, which take what the plans state:
+        none before the rows are drawn, then the plan drawn; and the layout
+        that a generator draws carries it."""
+        pdk = pdk_lib.load("gf180mcuD")
+        drawing = Layout(inverter(units.um(1), pdk), pdk)
+        self.assertEqual(drawing.plans, ())
+        drawn = drawing.rows(*_rows(_INVERTER))
+        self.assertEqual(drawing.plans, (drawn.plan,))
+        self.assertIs(drawing.plans[0], drawn.plan)
+        drawn_by = inverter_layout.draw(units.um(1), pdk)
+        self.assertEqual(len(drawn_by.plans), 1)
+        self.assertEqual(drawn_by.plans[0].cell_rows()[0], Taps("vdd"))
 
     def test_rows_errors_name_the_block(self) -> None:
         pdk = pdk_lib.load("gf180mcuD")
@@ -353,8 +368,12 @@ class PlansTest(unittest.TestCase):
         from ic.ledare.layout.rows import plan as plan_module
 
         for name in (
+            "CellRow",
             "Channel",
+            "Columns",
             "Crossing",
+            "Extent",
+            "Group",
             "Item",
             "Part",
             "Pins",
@@ -367,6 +386,7 @@ class PlansTest(unittest.TestCase):
             "Taps",
             "Transistors",
             "Twins",
+            "group",
             "pins_from_proto",
             "row",
             "segs",
@@ -408,6 +428,47 @@ class ItemsTest(unittest.TestCase):
         self.assertEqual(
             [r.source for r in drawn.plan.rows],
             [f"layout_test.py:{line + k}" for k in range(1, 5)],
+        )
+
+    def test_groups_draw_their_rows_as_the_rows_without_them(self) -> None:
+        """Rows in a group that shares its extent draw what they draw
+        without it; the description adds the group's line, and the plan
+        drawn holds the group, its row strings' sources their lines here."""
+        line = _line(1)
+        drawn = self.layout.rows(
+            tap("vdd"),
+            group(
+                name="core",
+                rows=(
+                    "MP",
+                    "MN",
+                ),
+            ),
+            tap("vss"),
+        )
+        plain = Layout(self.block, self.pdk)
+        plain.rows(*_rows(_INVERTER))
+        self.assertEqual(self.layout.finish().proto(), plain.finish().proto())
+        core = drawn.plan.group("core")
+        self.assertEqual(core.source, f"layout_test.py:{line + 2}")
+        self.assertEqual(
+            [r.source for r in core.rows],
+            [f"layout_test.py:{line + 5}", f"layout_test.py:{line + 6}"],
+        )
+        self.assertEqual(
+            self.layout.describe().splitlines()[:-1], plain.describe().splitlines()
+        )
+        self.assertRegex(
+            self.layout.describe().splitlines()[-1],
+            r"^group core at rows\[1\]: shared, columns any, the cell's rows 1 to 2 "
+            r"from the top, y = -?[\d.]+ to -?[\d.]+ um$",
+        )
+        self.assertEqual(set(drawn.groups), {"core"})
+        self.assertEqual(
+            self.layout.plan_rows(
+                tap("vdd"), group(name="core", rows=("MP", "MN")), tap("vss")
+            ),
+            drawn.plan,
         )
 
     def test_a_stated_turning_is_kept(self) -> None:
@@ -536,7 +597,7 @@ class ItemsTest(unittest.TestCase):
             f"{self.block.name}: layout_test.py:{_line(-3)}: item 0 is a RowsPlan; a "
             "plan is complete, so draw it alone, as layout.rows(plan); an item is "
             'a row string, such as "M1 | M2", a row that tap(...) or row(...) '
-            "makes, or a crossing(...)",
+            "makes, a crossing(...) or a group(...)",
         )
         with self.assertRaises(LayoutError) as raised:
             self.layout.rows()
@@ -669,6 +730,24 @@ class PairsTest(unittest.TestCase):
             "line 1: M1 is mirrored to M0, but the schematic pairs it with M2",
         ):
             self._rows("M1 | M0\nM2\ntap vss")
+
+    def test_rows_in_groups_are_checked_as_the_cells_rows(self) -> None:
+        """A pair mirrored in a group passes; one that a group draws in a
+        row without an axis is named by that row's line."""
+        block = _differential(self.pdk, False, True, False)
+        Layout(block, self.pdk).rows(
+            group(name="pair", rows=("M1 | M2",)), "M0 | M0", tap("vss")
+        )
+        line = _line(3)
+        with self.assertRaises(LayoutError) as raised:
+            Layout(block, self.pdk).rows(
+                group(name="pair", rows=("M1 M2",)), "M0 | M0", tap("vss")
+            )
+        self.assertIn(
+            f"layout_test.py:{line}: the schematic pairs M1 with M2, but M1 is in "
+            "no row with an axis",
+            str(raised.exception),
+        )
 
     def test_a_problem_names_the_line_of_its_row(self) -> None:
         """Of the row that the device is first in, which a blank line or a

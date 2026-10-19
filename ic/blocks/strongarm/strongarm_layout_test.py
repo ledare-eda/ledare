@@ -1,8 +1,11 @@
 """Tests the StrongARM's input pair drawn as its parameters choose: a
 cross-coupled quad whose inputs and drains cross the axis above the rows,
 between the quad's rows or below them, as README.md's "The quad, crossing
-next to it" compares them. Each draws and finishes, which checks from the
-drawn cell that each pair crosses where its plan says."""
+next to it" compares them; and the pair in a group whose columns are
+clear, plain or a quad, as "Keeping columns off the pair" compares it.
+Each draws and finishes, which checks from the drawn cell that each pair
+crosses where its plan says, and that no other net's column crosses a
+clear group's span, its rows and their diffusion's extent."""
 
 from __future__ import annotations
 
@@ -15,7 +18,7 @@ from python.runfiles import runfiles
 from ic.blocks.strongarm.strongarm_layout import strongarm_layout
 from ic.blocks.strongarm.strongarm_pb2 import StrongArmParams
 from ic.ledare import parameters
-from ic.ledare.layout.layout import Crossing, LayoutError, RowsPlan
+from ic.ledare.layout.layout import Crossing, LayoutError, RowsPlan, Transistors
 from ic.ledare.pdk import pdk as pdk_lib
 
 
@@ -35,9 +38,8 @@ def _params(pdk: str, extra: str = "") -> StrongArmParams:
 def _plan(pdk: str, extra: str) -> RowsPlan:
     """The plan that the layout drew, with `extra` parameters."""
     layout = strongarm_layout.draw(_params(pdk, extra), pdk_lib.load(pdk))
-    drawn = layout._rows
-    assert drawn is not None
-    return drawn.plan
+    (plan,) = layout.plans
+    return plan
 
 
 def _quad(crossings: str) -> str:
@@ -90,6 +92,33 @@ class QuadTest(unittest.TestCase):
             "in the rows",
         ):
             _plan("gf180mcuD", _quad("BELOW_QUAD"))
+
+
+class ClearTest(unittest.TestCase):
+    maxDiff = None
+
+    def test_the_pair_is_kept_clear_where_the_parameters_say(self) -> None:
+        """CLEAR puts the pair's rows in a group named pair, the plain
+        pair's one row or the quad's two with their crossings between them,
+        and draws the rows of the plan without it; ANY, and unset, draw
+        what the parameter files draw, without a group."""
+        for pdk, quads in (("gf180mcuD", ()), ("sky130A", ("BETWEEN_QUAD_ROWS",))):
+            for pair in ("PLAIN", *(_quad(c) for c in quads)):
+                extra = pair if pair != "PLAIN" else ""
+                with self.subTest(pdk, pair=pair):
+                    plain = _plan(pdk, extra)
+                    clear = _plan(pdk, f"{extra} input_pair_columns: CLEAR")
+                    group = clear.group("pair")
+                    self.assertEqual(group.columns, "clear")
+                    self.assertEqual(clear.cell_rows(), plain.rows)
+                    held = [r for r in group.rows if isinstance(r, Transistors)]
+                    self.assertEqual(
+                        {n for r in held for n in r.left + (r.right or ())},
+                        {"M1", "M2"},
+                    )
+                    self.assertEqual(
+                        _plan(pdk, f"{extra} input_pair_columns: ANY"), plain
+                    )
 
 
 if __name__ == "__main__":

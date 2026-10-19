@@ -2993,6 +2993,228 @@ the area limits to the quads' cells (the limits are what the blocks
 took, and what a quad buys at the gradients that the specs assume
 doesn't pay for up to 2.5 times the area).
 
+**Groups of rows come before own extent, for the keep-out.** The groups
+proposal ordered its steps 3 (groups that share) and 4 (own extent)
+before step 10 (keep-outs, a group whose columns are clear), as step
+10's check takes the group's nets from the plans that a `Layout` drew,
+which step 4 was to keep, and as its case of a ringed group needs rings,
+which need own extent. But of step 4 the keep-out needs only those
+plans, and its own case, a precise pair kept clear, is a group that
+shares; while own extent's measure finds little in the merged blocks
+(every well is on `vdd`, and all of the folded cascode's `tail`, the one
+signal net with a well, is worth 0.28° of phase margin), the keep-out's
+finds something in nearly every precise group: other nets' metal over
+the gates of 15 of the blocks' 16 precise groups and PDKs (!55), and all
+4 of the Miller OTA's (!58), which "the rows can't keep columns off
+gates yet" was the commonest reason for in the blocks' `known_mismatches`.
+So !69 builds step 3, of step 4 the plans that a `Layout` drew
+(`Layout.plans`, which `finish` and a block's tests check the cell
+against), and step 10 but for its ringed case. Step 10's check from the cell,
+`techniques.uncleared`, joins those of `ic/ledare/layout/techniques.py`,
+which step 2 began (!56). Own extent (spans, regions, taps, implants and
+wells per extent, the own-well rule and the folded cascode's own well)
+comes later, with step 5. *Rejected:* the
+proposal's order (the keep-out would wait on a design that its own case
+doesn't use, while its findings are in nearly every precise group);
+step 10 with the ringed case built ahead of rings (step 9 is gated on a
+measure of substrate coupling, which nothing has, and a ring needs own
+extent); a keep-out without groups, on a row (below).
+
+**A plan's rows may be groups, and the cell's rows are theirs in their
+places.** A group (`Group`, written `group(name="pair", rows=(...))`) is
+a statement among a plan's rows, which holds rows of its own, groups
+among them, as the groups proposal designs it (plan.proto's `Group
+group = 3` in `Row`'s `oneof`, with `name = 1`, `rows = 2`, `extent = 3`
+and `columns = 5`; 4 and 6 are the design's ring and claim, which come
+with their steps). Its extent is `"shared"`, the only one until own
+extent: the rows around it and its own are drawn as if it weren't a
+group. The cell's rows (`RowsPlan.cell_rows`, `plan.cell_of`) are the
+plan's rows with each group's in their places, and every stage takes
+them: the generator, validation, the library's stages, `Layout`'s ports
+and pairs and the checks from the cell; so channels, crossings' channels
+and `with_row` count the cell's rows, a plan whose rows are put in a
+group keeps its channels, and a plan without groups is the same plan,
+stored in the same bytes and drawn the same: every golden hash held, the
+blocks' and the rows engine's. A group's rows are items, read as a
+call's (`rows_of`): a row string's source is its line in the `rows=`
+tuple, as among a call's arguments. `group` refuses at once a name that
+isn't letters, digits and `_`, a choice that isn't one, and rows that
+aren't a tuple, with `rows=("M1 | M2",)` suggested for a string, where a
+tuple of one row's comma was forgotten; validation refuses those too,
+and a name that another group has and a group without a row of
+transistors. The edits `group_rows` (the cell's rows `first` to `last`,
+neighbours in one list of the plan, in a new group) and `with_group`
+change groups, and `group`, `row_of` and `row_name` read them. A problem
+names a statement by its path into the plan (`rows[2].rows[1]`), adding
+the cell's row where it differs (`(the cell's row 3)`); a group by its
+name (`group(name="pair", ...)`); and a channel by the cell's rows and
+the group it is in. `describe` lists a group over several lines, its
+rows inside it, and its listing gives the plan back. `DrawnRows.groups`
+has each group's region, its rows across the cell, and the rows'
+description a line per group at its end, only for plans that have
+groups. The shared-group oracle, which `plans_test` runs on `testing`'s
+pictures and 40 random ones on each PDK: a run of rows, and a run of
+those inside it, put in groups, draws the same shapes, pins, columns and
+tracks, the description differing only by the groups' lines.
+*Rejected:* groups as spans over flat rows (the groups proposal's
+reasons: every composition shifts the spans, spans overlap in part, and
+neither a listing nor the items could show a group's rows inside it);
+paths numbered by the cell's rows only (a group's own statement has no
+row of the cell, and the items nest); naming a row as "row 1 of group
+pair" (a path reads back into the plan, and the cell's row is what
+channels count); a group's description line among the rows' (the
+oracle's description would then differ by more than the group's lines);
+`group_rows` and `with_group` taking the extent and columns as required
+keywords, as the plan's choices are (an edit, as `with_row`, changes
+what it names, and `group_rows`' defaults are `group`'s).
+
+**A group whose columns are clear keeps other nets' columns beside its
+rows.** A group states `columns="clear"` (plan.proto's
+`Group.Columns.CLEAR`; `columns_from_proto` for a block parameter): only
+the columns of its own nets, its devices' terminals and bulks and its
+tap rows' nets, cross its span, its rows in y and in x the extent of
+their diffusion, dummies included. The library's rule 5
+(`routing.keep_outs`, `place_columns`): a clear group's span is taken
+for the columns of nets that aren't its own wherever their extents meet
+its rows, whatever their pins' reach, so that each stands at the nearest
+x beside it, in steps of a column pitch from where it would be, its
+`m3` clear of the span; mirror images and twins at x and -x, both clear,
+and a net that is its own image on the axis or, where the span takes
+it, as a pair either side, as where another column takes it. The
+generator places its columns so, and a block states the group in its
+items, so that the channels are listed for the columns where they are:
+an edit that makes a group of a completed plan clear moves columns, and
+may give a twin a track from its column or take one, which validation
+names in the channels (in `plans_test`, 7 of 284 plans of its pictures
+and random ones so edited, where 61 had another net's column over the
+group's span without it). The check from the cell, `techniques.uncleared`,
+which `finish` runs on the plans that the layout drew: no `m3` of a net
+that isn't the group's own crosses its span, the one that rule 5 keeps
+clear, read from the shapes: in y the bands of the group's rows (of the
+cell's diffusion and taps), and in x the extent of every `diff` shape in
+those bands, its devices' channels, sources and drains and the dummies'.
+It reads the cell, so it holds whoever drew it, and a block's own column
+across a clear group, or over its end regions beside the gates, is
+refused too. It checks what `clear` states; "no unrelated metal", the
+matching test's rule at precise, is the intent beside it, and asks more, as it
+counts the metal of every net that isn't the member's own terminals',
+the other members' too: in a quad kept clear each input's column still
+crosses the other device's gates (16.5 % of each member's gate area in
+`matching_test`'s quad on sky130A, clear or not), where a plain pair
+kept clear has none (the tail's gate's column, over 1.25 % of each
+member's there, moves beside it). Nothing bounds a column's x but other
+columns, as the rails span the cell, so the search always finds room
+within its reach of 10000 pitches: none of today's plans lacks it.
+Validation names a column that it doesn't, by the column that places it,
+the group, its line and its span (`validating_test` narrows the reach to
+show it), so that a later bound (own extent's rails) has its message.
+`rows_check_test`'s cases pass DRC, LVS and the symmetry test on both
+PDKs: a precise pair kept clear in a group inside one that shares, whose
+loads' gates' column, which would be on the axis between its halves, the
+library moves beside it; the quad kept clear; and the StrongARM's pair
+kept clear, whose clock's column, on the axis over the tail, and
+supply's pins stand beside it on gf180mcuD (on sky130A, at its earlier
+sizes, they are beside it already). *Rejected:* a keep-out on a row
+(matching_proposal.md's step 7, `Transistors(..., clear=)`):
+one keep-out is enough, and a group is where the other techniques of a
+matched group attach (a pattern, dummies around, a ring), as a quad of
+two rows is one group, not two rows each kept clear apart; the span of
+the gates alone, between the outermost gates (it would have cost less
+width where a column crossed only an end region, as the 0.72 µm that
+`matching_test`'s plain pair takes on gf180mcuD with nothing over its
+gates, but metal over a member's source and drain couples to it too,
+and keeping metal off the whole device is the practice that the term
+names); the check taking the box around the group's devices' fingers,
+recognised as fingers.py recognises them (it leaves out the end regions
+beyond the outermost gates and the dummies, which the span holds, so
+that a column over them, a block's own or a later rule's, would pass);
+the check counting every layer (the keep-out moves columns, which are
+`m3`; the other layers' metal over a gate is the matching
+test's to count); the check taking the span from the routing's data (it
+would check the library against itself); refusing a clear group whose
+columns can't be kept off rather than placing them beside it (beside is
+what it states); letting a block list the nets to keep off, or those
+that may cross (aggressors and sensitive nets are intent of their own,
+for another proposal, and the group's own nets are what its devices
+say); moving a kept-off column to the nearer side only (a mirrored pair
+and a net that is its own image keep their symmetry about the axis, as
+everywhere else).
+
+**The blocks offer their precise groups kept clear, and adopt it where it
+costs little.** The StrongARM (`input_pair_columns`), the low-offset OTA
+(`pair_columns`, and `load_columns` for its load's quad) and the Miller
+OTA (`pair_columns` and `load_columns`, its pair's row and its mirror's)
+offer their precise groups' rows in a group whose columns are clear, by
+a parameter (`ledare.RowsPlan.Group.Columns`; unset, or `ANY`, draws the
+rows without a group, as before). A sweep of each on each PDK through
+layout, DRC, LVS, the matching test, the symmetry test and the spec
+after layout weighed the two sides (the blocks' READMEs; after layout,
+worst over each test's conditions; "metal" is other nets' `m3` over each
+member's gate area, the matching test's "no unrelated metal", whose
+limit is 1 %):
+
+| Block, PDK: groups kept clear | Cell | Spec after layout | Metal over the precise gates | What else moves | Adopted |
+|---|---|---|---|---|---|
+| StrongARM, sky130A: the pair | 155 → 194 µm², over the limit of 193.75 µm² | passes but for the area; decides in 388 rather than 386 ps, with 0.412 rather than 0.403 pJ | 12.5 % → none | the clock's wiring 4.07 → 7.20 fF, its coupling to each input 0.169 → 0.227 fF | no |
+| StrongARM, gf180mcuD: the pair | 257 → 309 µm², 20 % more (limit 321 µm²) | passes; 689 rather than 695 ps, 1.52 rather than 1.51 pJ | 2.67 % → none | the clock's wiring 3.55 → 6.65 fF, to each input 0.029 → 0.212 fF | no |
+| Low-offset OTA, gf180mcuD: the pair | 1033 µm², the same | the same to 0.1 % | the pair's 8.31 → 1.31 % (its drains over each other's gates) | the inputs' coupling to each other 1.37 → 1.87 fF | yes |
+| Low-offset OTA, gf180mcuD: both quads | 1033 → 1250 µm², 21 % more (limit 1291 µm²) | passes | and the load's 9.33 % → none | the inputs' coupling to each other 6.29 fF | no |
+| Low-offset OTA, sky130A: the pair | 3536 → 3642 µm², 3.0 % more | the same to 0.1 % | the pair's 2.12 → 0.475 % | `ibias`'s wiring 15.4 → 30.5 fF | yes |
+| Low-offset OTA, sky130A: both quads | 3896 µm², 10.2 % more than neither, 7.0 % more than the pair | passes; offset per gradient 4 % more | the pair's 0.413 %, the load's 2.31 → 0.413 % | the inputs' coupling to each other 9.49 → 19.7 fF | no |
+| Miller OTA, gf180mcuD: the pair and the mirror | 2930 µm², the same | 0.8 % or less | 4.5 % and 10 % → none | `out`'s coupling to each input 1.12 → 0.33 fF | yes |
+| Miller OTA, sky130A: the pair and the mirror | 1366 → 1443 µm², 5.6 % more (limit 3500 µm²) | 0.3 % or less, over the passive corners too | 14.1 % and 5.5 % → none | `out`'s coupling to each input 1.02 → 0.37 fF | yes |
+
+A block adopts clear where the spec after layout passes, the metal over
+its precise groups' gates falls, the cell grows by less than an eighth
+(half of the quarter more than the cells' areas that most specs' area
+limits allow, !57), and it adds little to a coupling that the block's
+README counts as a cost. What clear buys, metal kept off a gate, no
+model here simulates (the gate's coupling to that metal is in the
+extraction, but stress and the interface's passivation are in no
+model), so it shouldn't take most of the room that the limits leave for
+a search and for the rows engine's changes, nor what the block measures
+against. So the low-offset OTA keeps its pair's quad clear on both PDKs
+and its load's on neither: the load's would take 21 % more area on
+gf180mcuD, and on both PDKs it would stand the inputs' columns beside
+the load, which more than doubles their coupling to each other, from the
+reference buffer's output to its reference input (its finding 11). The
+Miller OTA keeps its pair and its mirror clear on both PDKs: on
+gf180mcuD the columns kept off fit within the width that its second
+stage's row sets, and on both `out`, which steps by the full scale, no
+longer crosses its first stage. The StrongARM keeps nothing clear: on
+sky130A the cell is over its area limit, and on gf180mcuD it takes 20 %
+more area, four fifths of that room, for `vdd`'s metal over 2.67 % of
+the pair's gates, a quiet net. Its clock's column, on the axis over the
+pair's tail, can't stand inside the pair's diffusion, so it stands as
+two, one beside each end of the pair. `vdd`'s metal over the pair, all
+of it on gf180mcuD and most of the 12.5 % on sky130A, is its pin's,
+which spans the cell as the schematic lets a parent join the supplies
+anywhere: a scratch layout of the same rows with `vdd`'s pin reaching
+the top edge only, where its tap row and the PMOS are, has none of
+other nets' metal over the pair on gf180mcuD and the clock's 1.04 % on
+sky130A, in the same cells; that needs the schematic to say where a
+parent joins `vdd`, which the StrongARM's README weighs. The 3-sigma
+offsets of the specs' 30 to 100 Monte Carlo samples differ between layouts by sampling: the
+extracted netlists' devices draw other random values where the
+extraction lists them in another order (where it lists them in the same
+order, as for the Miller OTA on gf180mcuD and the low-offset OTA's pair
+on both PDKs, they agree to 0.01 %); with 400 samples, the Miller OTA's
+on sky130A are 9.53 and 9.38 mV after layout, without and with clear,
+where the spec's 50 give 7.36 and 10.2 mV. *Rejected:* adopting clear
+wherever the spec passes within its area limit (the StrongARM on
+gf180mcuD and the low-offset OTA's load there take four fifths of that
+room or more, for a rule that nothing simulates); judging by the
+specs' 3-sigma offsets (they differ by sampling, as above); a keep-out
+on the comparators' inputs alone, of the clock (an aggressor is intent
+of its own, for another proposal; clear keeps every other net off, and
+the clock couples to both inputs alike, as mirror images, so it moves
+their common mode and not their difference); the gates' extent rather
+than the rows' diffusion as the span (it would still take the axis
+between a mirrored pair's halves, where the StrongARM's clock stands
+over its tail, so that only a refinement of rule 5, columns over a
+row's sources and drains between its gates, would keep the clock
+there).
+
 **A plan is validated before anything is drawn, in four stages, the first
 with problems reported.** `draw` validates every plan
 (`validating.validate`) and draws it only if it is valid, so that a plan
