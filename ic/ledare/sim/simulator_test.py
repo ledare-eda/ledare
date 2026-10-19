@@ -31,9 +31,11 @@ from ic.ledare.schematic.schematic import (
 from ic.ledare.sim.gradient import Gradient, Place, Places
 from ic.ledare.sim.simulator import (
     Dc,
+    IntegrationMethod,
     Op,
     SimulationError,
     Simulator,
+    Tran,
     probe_vector,
 )
 
@@ -62,6 +64,77 @@ def _rc_bench() -> Block:
             "C1": parts.capacitor(_C),
         },
     )
+
+
+class TransientMethodTest(unittest.TestCase):
+    def test_each_command_selects_its_own_method(self) -> None:
+        self.assertEqual(Tran(0.1, 1.0).command(), "option method=trap\ntran 0.1 1.0")
+        self.assertEqual(
+            Tran(0.1, 1.0, 0.2, method="gear").command(),
+            "option method=gear\ntran 0.1 1.0 0 0.2",
+        )
+        self.assertEqual(
+            Tran(0.1, 1.0, 0.2).command(),
+            Tran(0.1, 1.0, 0.2, method="trapezoidal").command(),
+        )
+
+    def test_invalid_methods_fail_before_simulation(self) -> None:
+        for method in ("trap", "euler", "gear\nquit", "", None, 1):
+            with self.subTest(method=method):
+                with self.assertRaisesRegex(ValueError, "integration method"):
+                    Tran(0.1, 1.0, method=cast(IntegrationMethod, method))
+                with self.assertRaisesRegex(ValueError, "integration method"):
+                    Simulator(None).tran(
+                        _rc_bench(), 0.1, 1.0, method=cast(IntegrationMethod, method)
+                    )
+
+    def test_real_methods_are_isolated_between_analyses_and_seeds(self) -> None:
+        tau = _R * _C
+        bench = _rc_bench()
+        simulator = Simulator(None)
+        default = Tran(tau / 20, 5 * tau, tau / 10)
+        gear = replace(default, method="gear")
+        times = tau * np.array([0.25, 0.5, 1.0, 2.0, 4.0])
+        # Both wrappers retain the existing positional max step and probes.
+        default_result = simulator.tran(bench, tau / 20, 5 * tau, tau / 10, ())
+        gear_result = simulator.tran(
+            bench, tau / 20, 5 * tau, tau / 10, (), method="gear"
+        )
+        self.assertEqual(default_result.analysis, default)
+        self.assertEqual(gear_result.analysis, gear)
+        default_values = np.interp(
+            times, default_result.x, np.real(default_result.v("out"))
+        )
+        gear_values = np.interp(times, gear_result.x, np.real(gear_result.v("out")))
+        for values in (default_values, gear_values):
+            np.testing.assert_allclose(values, 1 - np.exp(-times / tau), atol=0.002)
+        # The real solver must select distinct methods; metadata or deck
+        # changes alone cannot satisfy the isolation comparisons below.
+        self.assertGreater(float(np.max(np.abs(default_values - gear_values))), 1e-6)
+
+        # Ending with Gear also tests that the next seed starts with trap.
+        analyses = [default, gear, Op(), default, gear]
+        for simulator in (
+            simulator,
+            Simulator(None, seed=1, session_seeds=(1, 2)),
+            Simulator(None, seed=2, session_seeds=(1, 2)),
+        ):
+            with self.subTest(seed=simulator.seed):
+                results = simulator.run(bench, analyses)
+                self.assertAlmostEqual(results[2].scalar_v("out"), 1.0)
+                for index, expected in (
+                    (0, default_values),
+                    (1, gear_values),
+                    (3, default_values),
+                    (4, gear_values),
+                ):
+                    result = results[index]
+                    np.testing.assert_allclose(
+                        np.interp(times, result.x, np.real(result.v("out"))),
+                        expected,
+                        rtol=0,
+                        atol=1e-8,
+                    )
 
 
 class IdealCircuitTest(unittest.TestCase):

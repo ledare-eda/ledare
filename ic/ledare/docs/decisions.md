@@ -557,8 +557,8 @@ DC current: a nonrecovering driver takes charge from its supply and
 discharges to ground, so signed net charge would understate that cost.
 The fixed energy budget is one extra 5 µA reference branch over the
 1 µs update period at nominal supply, independent of a variant's bias.
-Transient analyses select Gear integration through a private `Tran`
-subclass. Even finite drivers leave trapezoidal current ringing in the
+Transient analyses select Gear integration through the public `Tran.method`
+option. Even finite drivers leave trapezoidal current ringing in the
 extracted RC network; integrating only positive driver current counts
 that numerical oscillation as supply charge. Gear removes it. The long
 observation uses a 600 ps maximum step, checked against 50 ps for sampled
@@ -606,6 +606,24 @@ and one correlated mismatch sample (eight times the SKY130 startup cost);
 declaring the switched LSB symmetric with the fixed dummy (their roles
 in the circuit differ); building gated pattern APIs before this second
 array can test their design.
+
+**Transient integration is selected per analysis.** `Tran(...,
+method="trapezoidal")` is the default, and `method="gear"` chooses Gear;
+`Simulator.tran` exposes the same keyword-only option. Existing positional
+arguments keep their meaning. The DAC uses Gear through this option, with
+its refined comparison explicitly choosing trapezoidal integration, instead
+of a private analysis subclass. Every transient writes its method, including
+the default: ngspice keeps this option across analyses, and a preceding Gear
+analysis must not change a later default analysis or the next Monte Carlo
+seed's sequence. Runtime validation rejects unknown methods before starting
+the simulator. A real RC regression compares both methods with the analytic
+response and checks mixed analyses and two seed reloads against standalone
+baselines.
+*Rejected:* changing the global default to Gear (changes other benches);
+putting the choice on `Simulator` (mixed analyses need independent choices);
+writing only nondefault options (lets Gear leak into later defaults);
+keeping the DAC's private subclass or accepting arbitrary SPICE option
+strings (hides a reusable choice and bypasses typed validation).
 
 **Arrange-Act-Assert specs with recording expectations.** Specs look like unit
 tests, but conditions are declared on the test and `expect` records value,
@@ -5391,17 +5409,58 @@ result as acceptance of a layout; deriving a universal capacitance or offset
 budget from the measured cancellation.
 
 
+**StrongARM's deterministic threshold is checked separately from capacitance intent.**
+The existing `decision_threshold` scan returns resolved negative and positive
+endpoints, widening the bracket for undecided cycles and rejecting absent or
+nonmonotonic transitions. `test_systematic_offset` checks both endpoints
+against a provisional 1.5 mV regression guard and the half-width against
+125 uV over five corners, three temperatures and two common modes, before
+and after layout. Monte Carlo and gradient checks remain separate. These
+values cover the retained experiment with headroom; they are not an ADC
+allocation. The README records source, clock, load, deadline and history
+limitations. The behavior check and numerical evidence can be reviewed and
+used without the proposed capacitance-balance declarations or bounds.
+*Rejected:* returning a midpoint without its unresolved interval (would hide
+lost precision); deriving an application offset allocation from the measured
+layouts; making the circuit check depend on an intent API (the physical
+comparison and the resulting circuit behavior guard different things).
+
+**StrongARM numerical refinement uses the public transient API on extracted
+circuits.** Its bench optionally accepts a maximum step and integration
+method, forwarding them to the simulator API introduced by !79. The
+production default stays trapezoidal with 400 steps per period. Selected
+cases exercise both PDKs and crossing styles, the largest GF180 systematic
+offset and its cancellation example, and SKY130's widest brackets. They
+compare 400, 800 and 1600 steps per period and Gear at 1600, preserving
+negative/positive threshold endpoints and native output samples. Automated
+checks draw and verify their own GDS/LVS/extraction, allow at most one 25 uV
+scan bin of endpoint movement relative to refined trapezoidal integration,
+and compare refined native waveforms within 2 % of supply, including equal
+decision classifications (undecided included) at 800 and 1600 steps and
+Gear. Near-threshold traces may remain undecided after a short input history;
+they must separate by a quarter-supply with the expected polarity and no
+later sign reversal. This is a regression criterion for these cases, not a universal
+simulator accuracy claim. SKY130's widest two-track case also exposes
+input-history dependence: at ss, -40 C, CM 0.8 and 1600 steps, -950 uV
+resolves after -10 mV but not after +10 mV; repeating it resolves on the
+second cycle. A ramp bracket is conditional on its sequence. Native trace
+decisions, including unresolved ones, are retained explicitly. The short-history
+-550 uV probe resolves at 400 steps but is undecided with all three refined
+settings. Retaining the production default does not certify that marginal
+classification. Application
+acceptance needs preceding-input/decision and reset coverage; scan resolution,
+timestep/method sensitivity and application allocation remain separate.
+
+*Rejected:* copying the DAC's private transient command (duplicates an API
+already proposed in !79); switching the framework's default to Gear (would
+change all benches); validating only schematic DUTs (misses extracted RC
+networks); accepting matching scalar midpoints while ignoring metastability
+or raw samples; copying the DAC's 100 ohm application boundary into a
+comparator without an application requirement.
+
+
 ## Deferred
 
-* **Typed transient integration-method selection.** Replace the DAC's
-  private `Tran` subclass with a typed analysis option for Gear or
-  trapezoidal integration, preserving today's trapezoidal default
-  behaviour and isolating each analysis's choice from later analyses and
-  cached runs. The DAC needs Gear for its stiff RC network and a refined
-  comparison with trapezoidal integration. This is proposed follow-up
-  work, not implemented by the DAC. Rejected: a global default change
-  (would alter every bench), or a public raw-command escape hatch for
-  this narrow choice (loses typed validation and isolation).
 * **Typed source updates between operating points.** Replace the DAC's
   private `Op` subclass with validated updates to named bench sources,
   sharing a model load and one Monte Carlo realization over the complete

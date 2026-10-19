@@ -21,6 +21,12 @@ message CharacterizationCase {
   Intervention intervention = 5;
   // Optional fixed inputs for raw output traces, shared across refinements.
   repeated double trace_inputs_v = 6;
+  uint32 steps_per_period = 7; // zero means the production value, 400
+  enum Integration {
+    TRAPEZOIDAL = 0;
+    GEAR = 1;
+  }
+  Integration integration = 8;
 }
 
 message CharacterizationReport {
@@ -45,8 +51,11 @@ message CharacterizationResult {
 
 message OutputTrace {
   double input_v = 1;
-  // Times relative to the evaluation clock edge, through the decision window.
+  // Native simulator samples relative to the evaluation edge, through the
+  // decision window. No interpolation or decimation hides possible ringing.
   repeated double time_s = 2;
   repeated double outp_v = 3;
   repeated double outn_v = 4;
+  // The bench's decision at its exact sampling deadline, including undecided 0.
+  sint32 decision = 5;
 }

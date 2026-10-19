@@ -94,6 +94,7 @@ ledare_block(
     test_schedule = {
         "test_gradient": gradient_test(),
         "test_offset": spec_test(workers = 8),
+        "test_systematic_offset": spec_test(shard_count = 10),
     },
     deps = [
         ":strongarm_py_pb2",
@@ -188,6 +189,7 @@ py_binary(
         "//ic/ledare/pdk:gf180mcuD",
         "//ic/ledare/pdk:sky130A",
         "//ic/ledare/schematic",
+        "//ic/ledare/sim:simulator",
         "//ic/ledare/spec",
         "//ic/ledare/sweep:sweep_py_pb2",
         "//tools/python:protobuf",
@@ -206,5 +208,44 @@ py_test(
         "//ic/ledare/layout:parasitics",
         "//ic/ledare/layout:verification_py_pb2",
         "//ic/ledare/schematic",
+    ],
+)
+
+# Each shard draws, verifies and characterizes one extracted PDK/style case.
+# Four numerical settings are sequential within a shard, one CPU each.
+parallel_py_test(
+    name = "strongarm_convergence_test",
+    size = "large",
+    srcs = ["strongarm_convergence_test.py"],
+    args = [
+        "$(rlocationpath //tools/magic)",
+        "$(rlocationpath @eda//:netgen)",
+    ],
+    data = [
+        "params/gf180mcuD.textproto",
+        "params/sky130A.textproto",
+        "//tools/magic",
+        "@eda//:netgen",
+    ],
+    shard_count = 4,
+    deps = [
+        ":characterize_py_pb2",
+        ":strongarm",
+        ":strongarm_characterize",
+        ":strongarm_py_pb2",
+        "//ic/ledare:parameters",
+        "//ic/ledare/layout:cells",
+        "//ic/ledare/layout:check",
+        "//ic/ledare/layout:dummies",
+        "//ic/ledare/layout:gds",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:gf180mcuD",
+        "//ic/ledare/pdk:sky130A",
+        "//ic/ledare/spec",
+        "//ic/ledare/sweep:sweep_py_pb2",
+        "//tools/python:protobuf",
+        "//tools/python:sharded_unittest",
+        "@pypi//numpy",
+        "@rules_python//python/runfiles",
     ],
 )
