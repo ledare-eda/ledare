@@ -18,7 +18,7 @@ as it scales with the diode's overdrive, it follows the sinks' saturation
 voltage over corners and temperatures better than a single diode would.
 
 The mirror's diode is on one side, so the circuit isn't symmetric, but the
-input pair, the sinks, the cascodes and the mirror are matched pairs, which
+input pair, the sinks, the cascodes and the mirror are mirrored pairs, which
 the layout mirrors: `inp` and `inn`, `f1` and `f2`, and `p1` and `p2` are
 each other's mirror images, and the tail, the bias nets and the supplies
 their own; `x` and `out` have none, as the mirror's gates map `x` to itself
@@ -118,7 +118,7 @@ def _copies(core: DeviceClass, size: MosfetSize, ratio: int, pmos: bool) -> Mosf
                 |
               [vss]
 """,
-    matched=[("M1", "M2"), ("M3", "M4"), ("M5", "M6"), ("M7", "M8"), ("M9", "M10")],
+    mirrored=[("M1", "M2"), ("M3", "M4"), ("M5", "M6"), ("M7", "M8"), ("M9", "M10")],
     # The input pair, the sinks and the mirror precise, as the offset is
     # theirs; the mirrors that set the sinks' current against the tail's
     # moderate: the sinks with their diode, and the tail's, which copies

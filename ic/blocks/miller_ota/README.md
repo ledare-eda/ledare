@@ -24,7 +24,7 @@ mirrored first stage, and what standing across the cell instead costs (see
 
 * `miller_ota.py`: the schematic. The mirror's diode is on one side, so
   the circuit isn't symmetric, but the input pair and the mirror are
-  matched pairs, which the layout mirrors; and its matched groups say how
+  mirrored pairs, which the layout mirrors; and its matched groups say how
   well each must match (see [Matching](#matching)). The parent joins the
   inputs and the bias at the cell's top edge, and the output both above
   it, to the stage's feedback capacitor, and below it, to the array, so
@@ -583,7 +583,7 @@ Layout*), as a floorplan:
 `D` is a dummy. The reasons:
 
 * **The first stage is the matched core.** The input pair and the mirror
-  set the offset, so each is a matched pair mirrored about the axis and
+  set the offset, so each is declared as a mirrored pair about the axis and
   interdigitated (their level is precise, see [Matching](#matching)),
   with dummies at its rows' ends, and the tail has its diode M8 at its
   centroid. Compact, so that `x` and `y` are short.

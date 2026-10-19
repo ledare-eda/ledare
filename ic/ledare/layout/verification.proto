@@ -51,7 +51,7 @@ message LvsReport {
 message SymmetryReport {
   string cell = 1;
   string pdk = 2;
-  // Whether the schematic has symmetric or matched pairs; without, no
+  // Whether the schematic has symmetric or mirrored pairs; without, no
   // mirror images are compared.
   bool symmetric = 3;
   // How many capacitances and resistances were compared with their mirror
@@ -59,7 +59,7 @@ message SymmetryReport {
   int64 compared = 4;
   // The layout is symmetric if there are none.
   repeated SymmetryMismatch mismatches = 5;
-  // The nets that the matched pairs give no mirror image, whose parasitics
+  // The nets that the mirrored pairs give no mirror image, whose parasitics
   // weren't compared through them: a net that they map to more than one
   // net, and the nets it would map to (see ic/ledare/circuit/symmetry.py).
   // With symmetric pairs too, their symmetry compares them (see

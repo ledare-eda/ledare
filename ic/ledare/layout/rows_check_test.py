@@ -4,7 +4,7 @@ mirror images in rows get the same parasitics.
 
 Each case is a block laid out on its own and checked with the PDK's DRC
 deck and with LVS against its schematic, and, if it has symmetric or
-matched pairs, extracted and compared with its mirror image, as blocks'
+mirrored pairs, extracted and compared with its mirror image, as blocks'
 layout and symmetry tests do, unless its mirrored halves are drawn unalike
 on purpose; a case with dummies at its rows' ends is extracted all the
 same, so that the extraction's names are checked against the dummies
@@ -121,13 +121,13 @@ def _block(
     devices: Mapping[str, _Device],
     internal: tuple[str, ...] = (),
     pairs: tuple[tuple[str, str], ...] = (),
-    matched: tuple[tuple[str, str], ...] = (),
+    mirrored: tuple[tuple[str, str], ...] = (),
     edges: Mapping[str, Edge] | None = None,
     precise: tuple[str, ...] = (),
 ) -> Block:
     """A block of `devices`, whose nets are all ports except `internal`:
     "vdd" a supply, "vss" ground, and a parent joins those in `edges` at the
-    cell's top or bottom edge; with symmetric `pairs` and `matched`
+    cell's top or bottom edge; with symmetric `pairs` and `mirrored`
     pairs, and the devices `precise`, if any, a precise matched group."""
     netlist = Netlist()
     nets: set[str] = set()
@@ -136,8 +136,8 @@ def _block(
         nets |= {d, g, s, b}
     for a, b in pairs:
         netlist.symmetric(a, b)
-    for a, b in matched:
-        netlist.matched(a, b)
+    for a, b in mirrored:
+        netlist.mirrored(a, b)
     if precise:
         netlist.match(*precise, level="precise")
     ports: list[PortSpec] = []
@@ -163,7 +163,7 @@ class _Rows:
     some rows in `groups`, each a name, the first and the last of the
     picture's rows that it holds and its columns, a group inside another
     where its rows are among the other's. If it has
-    symmetric or matched pairs, its parasitics are compared with their
+    symmetric or mirrored pairs, its parasitics are compared with their
     mirror images', as a block's symmetry test compares them, unless
     `asymmetric` says why its layout gives them different ones on
     purpose."""
@@ -307,7 +307,7 @@ def _unalike(t: _Kind) -> _Rows:
     head (on gate b) between its groups; and MA's and MB's tracks below,
     mirror images too close to share a height, with MC's strap on o2 rising
     to its track between theirs. The circuit isn't symmetric, so the pairs
-    are matched ones."""
+    are mirrored ones."""
     devices = {
         "M7": (t(1000, fingers=4), "f", "a", "c", t.bulk),
         "M8": (t(1000, fingers=4), "e", "b", "d", t.bulk),
@@ -319,8 +319,8 @@ def _unalike(t: _Kind) -> _Rows:
     b = t.bulk
     picture = f"tap {b}\nM7 M9 | M9 M8\ntap {b}\nMA | MB\nMC\ntap {b}"
     internal = ("o1", "o2", "u")
-    matched = (("M7", "M8"), ("MA", "MB"))
-    block = _block(f"unalike_{t.name}", devices, internal=internal, matched=matched)
+    mirrored = (("M7", "M8"), ("MA", "MB"))
+    block = _block(f"unalike_{t.name}", devices, internal=internal, mirrored=mirrored)
     return _Rows(block, picture, asymmetric="its halves are drawn unalike")
 
 
@@ -340,8 +340,8 @@ def _no_twins(t: _Kind) -> _Rows:
         "M6": (t(1000), "q", "y", t.bulk, t.bulk),
     }
     picture = f"tap {t.bulk}\nM1 M5 M2 | M3 M6 M4\ntap {t.bulk}"
-    matched = (("M1", "M4"), ("M2", "M3"), ("M5", "M6"))
-    return _Rows(_block(f"no_twins_{t.name}", devices, matched=matched), picture)
+    mirrored = (("M1", "M4"), ("M2", "M3"), ("M5", "M6"))
+    return _Rows(_block(f"no_twins_{t.name}", devices, mirrored=mirrored), picture)
 
 
 def _gap(t: _Kind) -> _Rows:
@@ -358,7 +358,7 @@ def _gap(t: _Kind) -> _Rows:
     tolerance on SKY130 and GF180MCU with NMOS, and to the substrate and
     the n-well by 3.7 and 4.5 with PMOS; where their terminals were, by up
     to 2.0 and 2.0, and 1.9 and 1.8. M1's gate is p and M2's q, so that
-    the circuit isn't symmetric, and the pairs are matched ones."""
+    the circuit isn't symmetric, and the pairs are mirrored ones."""
     b = t.bulk
     devices = {
         "M1": (t(1000), "x", "p", b, b),
@@ -369,9 +369,9 @@ def _gap(t: _Kind) -> _Rows:
         "M6": (t(1000), "y", "g", b, b),
     }
     picture = f"tap {b}\nM5 M3 M3 M3 M3 M1 | M2 M4 M4 M4 M4 M6\ntap {b}"
-    matched = (("M1", "M2"), ("M3", "M4"), ("M5", "M6"))
+    mirrored = (("M1", "M2"), ("M3", "M4"), ("M5", "M6"))
     internal = ("p", "q", "x", "y", "z")
-    block = _block(f"gap_{t.name}", devices, internal=internal, matched=matched)
+    block = _block(f"gap_{t.name}", devices, internal=internal, mirrored=mirrored)
     return _Rows(block, picture)
 
 
@@ -725,7 +725,7 @@ def _two_quads(n: _Kind, p: _Kind) -> _Rows:
 
 def _mirror_load(n: _Kind, p: _Kind) -> _Rows:
     """A five-transistor OTA: a differential pair with a current-mirror
-    load, whose diode is on one side, so that the pairs are matched ones,
+    load, whose diode is on one side, so that the pairs are mirrored ones,
     and x, the diode's node, and the output have no mirror image. They are
     twins, so their columns are each other's mirror images, x's over the
     whole height of the cell, as the output's pin is. With their columns
@@ -742,8 +742,8 @@ def _mirror_load(n: _Kind, p: _Kind) -> _Rows:
         "M4": (load, "out", "x", "vdd", "vdd"),
     }
     picture = "tap vdd\nM3 | M4\nM1 | M2\nM0 | M0\ntap vss"
-    matched = (("M1", "M2"), ("M3", "M4"))
-    block = _block("mirror_load", devices, internal=("t", "x"), matched=matched)
+    mirrored = (("M1", "M2"), ("M3", "M4"))
+    block = _block("mirror_load", devices, internal=("t", "x"), mirrored=mirrored)
     return _Rows(block, picture)
 
 
@@ -768,9 +768,9 @@ def _two_stages(n: _Kind, p: _Kind) -> _Rows:
         "M5": (n(1000, fingers=2), "out", "o", "vss", "vss"),
     }
     picture = "tap vdd\nM3 | M4\nM1 | M2\nM0 | M0\ntap vss\nM5\ntap vss"
-    matched = (("M1", "M2"), ("M3", "M4"))
+    mirrored = (("M1", "M2"), ("M3", "M4"))
     internal = ("t", "x", "o")
-    block = _block("two_stages", devices, internal=internal, matched=matched)
+    block = _block("two_stages", devices, internal=internal, mirrored=mirrored)
     return _Rows(block, picture)
 
 
@@ -794,9 +794,9 @@ def _cascode(n: _Kind, p: _Kind) -> _Rows:
         "M4": (load, "out", "x", "vdd", "vdd"),
     }
     picture = "tap vdd\nM3 | M4\nM5 | M6\nM1 | M2\nM0 | M0\ntap vss"
-    matched = (("M1", "M2"), ("M3", "M4"), ("M5", "M6"))
+    mirrored = (("M1", "M2"), ("M3", "M4"), ("M5", "M6"))
     internal = ("t", "x", "a", "b")
-    block = _block("cascode", devices, internal=internal, matched=matched)
+    block = _block("cascode", devices, internal=internal, mirrored=mirrored)
     return _Rows(block, picture)
 
 
@@ -821,8 +821,8 @@ def _crossed_gates(n: _Kind, p: _Kind) -> _Rows:
         "M6": (crossed, "q", "x", "vss", "vss"),
     }
     picture = "tap vdd\nM3 | M4\nM1 | M2\nM5 | M6\nM0 | M0\ntap vss"
-    matched = (("M1", "M2"), ("M3", "M4"), ("M5", "M6"))
-    block = _block("crossed_gates", devices, internal=("t", "x"), matched=matched)
+    mirrored = (("M1", "M2"), ("M3", "M4"), ("M5", "M6"))
+    block = _block("crossed_gates", devices, internal=("t", "x"), mirrored=mirrored)
     return _Rows(block, picture)
 
 
@@ -852,8 +852,8 @@ def _above_no_twins(n: _Kind, p: _Kind) -> _Rows:
         "N6": (n(1000), "q", "y", "vss", "vss"),
     }
     picture = "tap vdd\nM3 | M4\nM1 | M2\nM0 | M0\nN1 N5 N2 | N3 N6 N4\ntap vss"
-    matched = (("M1", "M2"), ("M3", "M4"), ("N1", "N4"), ("N2", "N3"), ("N5", "N6"))
-    block = _block("above_no_twins", devices, internal=("t", "x"), matched=matched)
+    mirrored = (("M1", "M2"), ("M3", "M4"), ("N1", "N4"), ("N2", "N3"), ("N5", "N6"))
+    block = _block("above_no_twins", devices, internal=("t", "x"), mirrored=mirrored)
     return _Rows(block, picture)
 
 
@@ -873,12 +873,12 @@ def _mirror_load_at_edges(n: _Kind, p: _Kind) -> _Rows:
         "M3": (mirror, "x", "x", "vdd", "vdd"),
         "M4": (mirror, "out", "x", "vdd", "vdd"),
     }
-    matched = (("M1", "M2"), ("M3", "M4"))
+    mirrored = (("M1", "M2"), ("M3", "M4"))
     block = _block(
         "mirror_load_at_edges",
         devices,
         internal=("t", "x"),
-        matched=matched,
+        mirrored=mirrored,
         edges=edges,
     )
 
@@ -1140,7 +1140,7 @@ def _cases(pdk: pdk_lib.Pdk) -> dict[str, Callable[[], _Case]]:
             else:
                 layout.rows(case.edit(layout.plan_rows(*items)))
             module = case.block.module
-            pairs = symmetry.pairs(module) or symmetry.matched(module)
+            pairs = symmetry.pairs(module) or symmetry.mirrored(module)
             return _Case(
                 case.block,
                 layout.finish(),

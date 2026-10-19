@@ -9,7 +9,7 @@ from ic.ledare.layout.layout import Layout, LayoutError, columns_from_proto, lay
 
 @layout(schematic=ota)
 def ota_layout(p: OtaParams, layout: Layout) -> None:
-    """The input pair and the load, the schematic's matched pairs, in
+    """The input pair and the load, the schematic's mirrored pairs, in
     mirror image about a vertical axis, so that the two sides' nets have
     the same parasitics, the load above the pair in the well of the
     supply's tap, and below the pair the tail and the bias transistor,

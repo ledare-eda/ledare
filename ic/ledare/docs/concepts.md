@@ -126,7 +126,7 @@ the circuit:
 * **Symmetric pairs** (`symmetric=`): parts that are each other's mirror
   image in a symmetry of the circuit, which validation checks; after
   layout, the mirror images of nets must have the same parasitics.
-* **Matched pairs** (`matched=`): two alike parts that a layout draws as
+* **Mirrored pairs** (`mirrored=`): two alike parts that a layout draws as
   each other's mirror image to match them, in a circuit that isn't
   symmetric about them, such as an OTA's current-mirror load, whose diode
   is on one side; their nets with a mirror image are compared the same
@@ -159,7 +159,7 @@ the layout does to it:
 ```python
 @schematic(
     ...,
-    matched=[("M1", "M2"), ("M3", "M4")],
+    mirrored=[("M1", "M2"), ("M3", "M4")],
     matching={
         ("M1", "M2"): "moderate",  # the input pair
         ("M3", "M4"): "moderate",  # the load
@@ -180,6 +180,14 @@ both: a pair says which parts the layout draws as mirror images, which
 the symmetry test needs to know which nets to compare; a group says how
 well its members must match. A ratioed mirror is a group that no row
 mirrors, and a mirrored pair needn't be in a group.
+
+Mirrored pairs are a structural requirement beside the circuit, independent
+of the layout that implements it. The rows check the declared relationship
+cheaply, the symmetry test checks the extracted parasitics, and the spec
+checks the circuit's behaviour. Passing simulation does not waive the
+structural requirement: it covers only the effects and conditions that the
+models and spec include. The layout chooses the axis, finger arrangement,
+spacing and routing within that requirement.
 
 A test per block and PDK, `:<block>_<pdk>_matching`, checks a layout
 against its groups' levels: `ic/ledare/layout/fingers.py` recognises every
@@ -373,7 +381,7 @@ nets as the schematic does, and a bench can probe an internal net before and
 after layout alike. A block whose schematic declares symmetric pairs (the two
 sides of a comparator) also gets a test that the layout gives the mirror
 images of nets the same parasitics, and so does one whose schematic isn't
-symmetric, but declares matched pairs that its layout mirrors (an OTA's
+symmetric, but declares mirrored pairs that its layout mirrors (an OTA's
 input pair and current-mirror load), for the nets that they give a mirror
 image, and compares the members of matched groups by the parasitic rules
 of their levels; and a block whose schematic declares matched groups, a
@@ -515,7 +523,7 @@ library draws the crossing above that channel's other tracks, `finish`
 checks from the drawn cell that each pair crosses there, and the spec
 after layout sees the wiring that a crossing next to its nets saves (see
 [layout.md](layout.md#where-a-pair-crosses)). The third is a group whose
-columns are clear: a block puts a matched pair's rows in a group,
+columns are clear: a block puts a mirrored pair's rows in a group,
 `group(name="pair", columns="clear", rows=(...))`, the library keeps the
 columns of nets that aren't the group's own beside its rows' diffusion,
 pins included, `finish` checks from the drawn cell that no other net's
@@ -548,9 +556,10 @@ of how well they match). How a block allows it, whether as a level or as
 an entry like those of `known_mismatches`, which `ledare_block` takes for
 the matching test, is for the plan's step that lets a block choose a
 crossing (rows_scaffolding.md, step 4) to decide.
-Matched pairs still mix the two, as they say that the layout mirrors two
-parts, so a search that draws those parts another way must change the
-schematic too. Matched groups' levels (see
+Mirrored pairs deliberately require a physical relationship: a search that
+draws those parts another way must change the schematic's requirement too,
+even if its simulations pass (see [Symmetry and matching](#symmetry-and-matching)).
+Matched groups' levels (see
 [Symmetry and matching](#symmetry-and-matching)) are intent: each asks
 for properties of the layout, such as dummies at a row's ends from
 moderate up, or a common centroid at precise, which more than one
@@ -581,7 +590,7 @@ proposed on its own, as the plan was
 
 * **A unit above the row.** Several techniques belong to a group of
   devices rather than to a row or to the cell: a guard ring around a
-  matched pair, a common centroid in two dimensions with dummies around
+  mirrored pair, a common centroid in two dimensions with dummies around
   the array, a well only as wide as its rows, a bias group beside the
   core rather than at the ends of the core's rows. A cell has one stack
   of rows across it today, so each of these needs a block of its own,
@@ -618,7 +627,7 @@ proposed on its own, as the plan was
 * **Techniques by name.** A block's rows state a common centroid as an
   order of places, which a search would vary place by place, mostly among
   orders that are no common centroid, and nothing says which order is
-  which technique: a matched pair in one mirrored row is a common
+  which technique: a mirrored pair in one mirrored row is a common
   centroid only as ABBA BAAB (matching_proposal.md, finding !40/2). A
   choice that names the technique and its parameters (a cross-coupled
   quad of M1 and M2, a dummy at each end) is what a designer chooses

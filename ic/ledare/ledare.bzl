@@ -288,7 +288,7 @@ def ledare_block(
       net names, `name_<pdk>_extracted.spice`. It runs at the same time as
       LVS.
     * `name_<pdk>_symmetry`: a test that the mirror images of nets (by the
-      schematic's symmetric and matched pairs) have the same parasitics,
+      schematic's symmetric and mirrored pairs) have the same parasitics,
       and that the members of the schematic's matched groups meet the
       parasitic rules of their levels, the drops at the operating point
       that the spec names (see ic/ledare/layout/mirror.py), but for the

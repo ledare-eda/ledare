@@ -909,7 +909,7 @@ Non-goals:
 - `circuit.proto`'s `Constraint` gains two kinds, `Sensitive` and
   `Aggressor`, each naming one net, for the nets that the block names.
   Constraints are where a module keeps its intent ("intent that layout
-  and lints act on": matched groups, symmetric and matched pairs), and
+  and lints act on": matched groups, symmetric and mirrored pairs), and
   are part of its content, so a block that declares its nets gets a new
   module name and its golden entries new hashes with the same shapes
   (decisions.md, on groups). A block that declares nothing keeps its
@@ -1243,7 +1243,7 @@ roles are in the ports already.
 
 **Fields of `Netlist` rather than kinds of `Constraint`.** The module's
 intent that layout and lints act on is its constraints (matched groups,
-symmetric and matched pairs); a declaration of which nets aggress is of
+symmetric and mirrored pairs); a declaration of which nets aggress is of
 the same kind, and nothing reads it otherwise.
 
 **A bound at zero, or equal coupling to a pair's nets** (the symmetry

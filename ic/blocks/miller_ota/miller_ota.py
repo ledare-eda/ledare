@@ -15,7 +15,7 @@ The second stage inverts, so `inp` is on M2, on the output's side: `out`
 rises when `inp` rises above `inn`.
 
 The mirror's diode is on one side, so the circuit isn't symmetric, but the
-input pair and the mirror are matched pairs, which the layout mirrors:
+input pair and the mirror are mirrored pairs, which the layout mirrors:
 `inp` and `inn` are each other's mirror images, and the tail and the
 supplies their own; `x` and `y` have none, as the mirror's gates map `x`
 to itself and its drains to `y`. The second stage, the compensation and
@@ -90,7 +90,7 @@ def _copies(core: DeviceClass, size: MosfetSize, ratio: int) -> Mosfet:
                   |
                 [vss]
 """,
-    matched=[("M1", "M2"), ("M3", "M4")],
+    mirrored=[("M1", "M2"), ("M3", "M4")],
     # The input pair and the mirror precise, as the offset is theirs and
     # its random part alone leaves little of the limit to spare, as in the
     # folded-cascode OTA, which serves the same stage; the bias mirror

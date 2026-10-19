@@ -110,7 +110,7 @@ class FlatMirrorTest(unittest.TestCase):
         self.assertFalse(mirror.symmetric(block.package))
         self.assertEqual(mirror.flat_mirror(block.package).nets["a"], "a")
 
-    def test_matched_pairs(self) -> None:
+    def test_mirrored_pairs(self) -> None:
         """Nets without a mirror image are listed, not mapped."""
         ota = _ota(self.pdk)
         self.assertTrue(mirror.symmetric(ota.package))
@@ -119,10 +119,10 @@ class FlatMirrorTest(unittest.TestCase):
         self.assertEqual(flat.unmirrored, frozenset({"x", "out"}))
         self.assertEqual((flat.devices["M1"], flat.devices["M3"]), ("M2", "M4"))
 
-    def test_a_block_with_matched_pairs_on_the_axis(self) -> None:
+    def test_a_block_with_mirrored_pairs_on_the_axis(self) -> None:
         """Inside an instance on the axis, nets and devices map by the
         block's symmetric pairs, of which the OTA has none: its parent maps
-        its ports so, and its own test compares its matched pairs."""
+        its ports so, and its own test compares its mirrored pairs."""
         netlist = Netlist()
         netlist.add(
             "X1",
@@ -153,7 +153,7 @@ class FlatMirrorTest(unittest.TestCase):
 
 def _ota(pdk: pdk_lib.Pdk, load: Level | None = None) -> Block:
     """A five-transistor OTA: input pair M1, M2 and current-mirror load
-    M3, M4 (M3 its diode) matched pairs, on tail M5. x and out have no
+    M3, M4 (M3 its diode) mirrored pairs, on tail M5. x and out have no
     mirror image: the pair maps one to the other, the load's gates x to
     itself. With `load`, the load is a matched group at that level."""
     netlist = Netlist()
@@ -167,8 +167,8 @@ def _ota(pdk: pdk_lib.Pdk, load: Level | None = None) -> Block:
     netlist.add("M3", pmos, d="x", g="x", s="vdd", b="vdd")
     netlist.add("M4", pmos, d="out", g="x", s="vdd", b="vdd")
     netlist.add("M5", nmos, d="tail", g="bias", s="vss", b="vss")
-    netlist.matched("M1", "M2")
-    netlist.matched("M3", "M4")
+    netlist.mirrored("M1", "M2")
+    netlist.mirrored("M3", "M4")
     return netlist.build(
         "ota",
         [inp("inp"), inp("inn"), out("out"), inp("bias"), supply("vdd"), ground("vss")],
@@ -229,7 +229,7 @@ C4 inp x 0.2f
 
 def _biased(pdk: pdk_lib.Pdk) -> Block:
     """A differential pair M1, M2, a symmetric pair, on tail M6 of a current
-    mirror whose diode is M5, a matched pair."""
+    mirror whose diode is M5, a mirrored pair."""
     netlist = Netlist()
     nmos = pdk.device_class("core").nmos(w=units.um(1), l=units.um(0.5))
     netlist.add("M5", nmos, d="bias", g="bias", s="vss", b="vss")
@@ -237,7 +237,7 @@ def _biased(pdk: pdk_lib.Pdk) -> Block:
     netlist.add("M1", nmos, d="o1", g="i1", s="t", b="vss")
     netlist.add("M2", nmos, d="o2", g="i2", s="t", b="vss")
     netlist.symmetric("M1", "M2")
-    netlist.matched("M5", "M6")
+    netlist.mirrored("M5", "M6")
     return netlist.build(
         "biased",
         [inp("i1"), inp("i2"), out("o1"), out("o2"), inp("bias"), ground("vss")],
@@ -334,7 +334,7 @@ R7 vdd vdd.t1 3
             {m.quantity for m in unbalanced.mismatches},
         )
 
-    def test_matched_pairs(self) -> None:
+    def test_mirrored_pairs(self) -> None:
         """Only nets with a mirror image are compared: the capacitances of
         the inputs to vss, and the resistances from the input pair's
         sources to the tail's and from the gates to the inputs' pins."""
@@ -347,8 +347,8 @@ R7 vdd vdd.t1 3
         (mismatch,) = unbalanced.mismatches
         self.assertEqual(mismatch.quantity, "resistance on tail between M1.s and M5.d")
 
-    def test_symmetric_and_matched_pairs(self) -> None:
-        """The matched pairs give the tail no mirror image, as the current
+    def test_symmetric_and_mirrored_pairs(self) -> None:
+        """The mirrored pairs give the tail no mirror image, as the current
         mirror's diode is on one side; but the symmetric pairs are a
         symmetry with the mirror's transistors their own mirror images,
         through which the tail's resistances from the pair's sources are
@@ -429,7 +429,7 @@ class ResistancesTest(unittest.TestCase):
 
 class SymmetryReportTest(unittest.TestCase):
     def test_nets_without_a_mirror_image(self) -> None:
-        """The report and its summary list the nets that the matched pairs
+        """The report and its summary list the nets that the mirrored pairs
         give no mirror image."""
         pdk = pdk_lib.load("gf180mcuD")
         ota = _ota(pdk)
@@ -443,7 +443,7 @@ class SymmetryReportTest(unittest.TestCase):
             [
                 f"Symmetry of {ota.name} on gf180mcuD: 1 of 3 parasitics differ "
                 "from their mirror images'",
-                "Not compared as mirror images by the matched pairs, which give "
+                "Not compared as mirror images by the mirrored pairs, which give "
                 "them none: out, x",
                 "  resistance on tail between M1.s and M5.d: 10 ohm, but resistance "
                 "on tail between M2.s and M5.d: 20 ohm",
@@ -1101,7 +1101,7 @@ class GroupReportTest(unittest.TestCase):
         self.assertEqual(
             check.symmetry_summary(report).splitlines(),
             [
-                f"{name} has no symmetric or matched pairs, so no mirror images to "
+                f"{name} has no symmetric or mirrored pairs, so no mirror images to "
                 "compare",
                 f"Matched groups of {name} on gf180mcuD: 1 of the 1 compared fall "
                 "short of their levels' parasitic rules",

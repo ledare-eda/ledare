@@ -22,7 +22,7 @@ drains (or the mirror's) sit from their supply (`nb`, `pb`). The ports are
 
 * `folded_cascode.py`: the schematic. The mirror's diode is on one side,
   so the circuit isn't symmetric, but the input pair, the sinks, the
-  cascodes and the mirror are matched pairs, which the layout mirrors;
+  cascodes and the mirror are mirrored pairs, which the layout mirrors;
   and its matched groups say how well each must match (see
   [Matching](#matching)).
 * `folded_cascode_bench.py`: two testbenches. A follower whose feedback
@@ -852,7 +852,7 @@ and the mirror's in the upper; no one channel is near all of them, and
 the best channel depends on where a block's crossing nets are and which
 of them matter.
 
-### 2. A matched pair is common-centroid in one mirrored row only as ABBA BAAB, and nothing says so
+### 2. A mirrored pair is common-centroid in one mirrored row only as ABBA BAAB, and nothing says so
 
 *Engine-bug: the error for a pair at its own mirrored places, and the
 docs.*
@@ -860,9 +860,9 @@ docs.*
 The obvious one-row common centroid for the mirror, `M9 M10 | M10 M9`
 (ABBA), puts each transistor at its own mirrored places, so each would be
 its own mirror image, a device on the axis like `M0 | M0`, which the
-matched pair (M9, M10) forbids: "line 2: M10 is on the axis, but the
-schematic matches it with M9; line 2: M9 is on the axis, but the
-schematic matches it with M10". In one row, a pair whose mirror image
+mirrored pair (M9, M10) forbids: "line 2: M10 is on the axis, but the
+schematic mirrors it with M9; line 2: M9 is on the axis, but the
+schematic mirrors it with M10". In one row, a pair whose mirror image
 swaps the two halves has each half's centroid at the mirror image of the
 other's, so it is common-centroid only with both centroids on the axis,
 which takes four places per half: ABBA BAAB, `M9 M10 M10 M9 | M10 M9 M9
@@ -878,14 +878,14 @@ row's ends, which is what a reader sees. What is missing is a way to
 the order that works: the error doesn't point to ABBA BAAB; layout.md
 names common centroids only in pointing to layout_coverage.md, whose
 entry for one row gives `M1 M2 | M2 M1` for a row with an axis, the
-order refused here for a matched pair (the entry's devices are each
+order refused here for a mirrored pair (the entry's devices are each
 their own image); and decisions.md shows one with an axis only as a
 cross-coupled quad in two rows (the preamplifier's input pair). A first
 draft of this layout, written before layout_coverage.md, drew the mirror
 as one: 10.1 µm taller on gf180mcuD (95.30 against 85.16 µm) and 7.2 µm
 on sky130A (91.86 against 84.67 µm), with the same phase margin (74.49°
 against 74.40° at tt on gf180mcuD) and the same symmetry. An error that
-named the four-place order where a matched pair is each its own image,
+named the four-place order where a mirrored pair is each its own image,
 and a line in layout.md, would serve every block. Since this finding,
 matching_proposal.md (!43) names ABBA BAAB among the arrangements of its
 precise level, and concepts.md (!45) cites the finding as a reason to

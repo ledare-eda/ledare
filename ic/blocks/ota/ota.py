@@ -7,7 +7,7 @@ diode-connected M6, `tail_ratio` times. `out` rises when `inp` rises above
 `inn`.
 
 The load's diode is on one side, so the circuit isn't symmetric, but the
-pair and the load are matched pairs, which the layout mirrors: the inputs
+pair and the load are mirrored pairs, which the layout mirrors: the inputs
 are each other's mirror image, and the tail and the supplies their own, so
 their parasitics are checked to match; `x` and `out` have no mirror image,
 as the load's gates map `x` to itself and its drains to `out`.
@@ -79,7 +79,7 @@ def _matching(p: OtaParams) -> Matching:
            |
          [vss]
 """,
-    matched=[("M1", "M2"), ("M3", "M4")],
+    mirrored=[("M1", "M2"), ("M3", "M4")],
     matching=_matching,
 )
 def ota(p: OtaParams, pdk: Pdk) -> dict[str, Part]:

@@ -264,7 +264,7 @@ class Layout:
         their tracks, the description, and the plan it drew (`plan`). A
         cell has one set of rows.
 
-        Rows with an axis mirror the schematic's symmetric and matched
+        Rows with an axis mirror the schematic's symmetric and mirrored
         pairs, so that the parasitics checked as mirror images are of
         transistors drawn as mirror images (see `_check_pairs`). Items'
         pairs are checked before they are completed; a plan is drawn
@@ -334,14 +334,14 @@ class Layout:
 
     def _check_pairs(self, rows: Sequence[PartialRow], planned: bool = False) -> None:
         """Checks that rows with an axis mirror each of the schematic's
-        symmetric and matched pairs that they draw, and put on the axis no
+        symmetric and mirrored pairs that they draw, and put on the axis no
         device that is in one; and that the schematic declares each pair of
         transistors that they mirror, so that their parasitics are checked
         as far as the circuit allows. Pairs that are a symmetry of the
         circuit, with the pairs of other parts that it needs, must be
         symmetric pairs; others, such as a current mirror's, whose diode is
         on one side, and which the layout mirrors only to match them,
-        matched pairs. `rows` are those that items state
+        mirrored pairs. `rows` are those that items state
         (`rows_lib.rows_of`), each with the line that wrote it as its
         source, or, if `planned`, a plan's, which has been validated: a
         problem of a row then starts with its source and its statement, and
@@ -362,8 +362,8 @@ class Layout:
 
         module = self.schematic.module
         declared = symmetry.pairs(module)
-        matched = symmetry.matched(module)
-        kinds = ((declared, "pairs"), (matched, "matches"))
+        mirrored_pairs = symmetry.mirrored(module)
+        kinds = ((declared, "pairs"), (mirrored_pairs, "mirrors"))
         problems: list[str] = []
         for device, (image, k) in sorted(pictured.items()):
             for pairs, verb in kinds:
@@ -397,8 +397,8 @@ class Layout:
         if problems:
             raise rows_lib.RowsError("; ".join(problems))
         # Each pair that the rows mirror but the schematic doesn't
-        # declare symmetric, matched or not, is tried in turn: the first
-        # symmetry found is to be declared, and the pairs in none matched.
+        # declare symmetric, mirrored or not, is tried in turn: the first
+        # symmetry found is to be declared, and the pairs in none mirrored.
         symmetric: tuple[list[tuple[str, str]], list[tuple[str, str]]] | None = None
         unmatched: list[tuple[str, str]] = []
         for pair in sorted(
@@ -408,9 +408,11 @@ class Layout:
         ):
             if symmetric is not None and pair in symmetric[0]:
                 continue
-            found = self._undeclared_symmetry(pair, declared, matched, pictured, drawn)
+            found = self._undeclared_symmetry(
+                pair, declared, mirrored_pairs, pictured, drawn
+            )
             if found is None:
-                if pair[0] not in matched:
+                if pair[0] not in mirrored_pairs:
                     unmatched.append(pair)
             elif symmetric is None:
                 symmetric = found
@@ -418,21 +420,21 @@ class Layout:
             mirrored, others = symmetric
             names = ", ".join(f"({a}, {b})" for a, b in mirrored)
             rest = ", ".join(f"({a}, {b})" for a, b in others)
-            instead = any(a in matched for a, _ in mirrored + others)
+            instead = any(a in mirrored_pairs for a, _ in mirrored + others)
             problems.append(
                 f"{mirrors} {names}, which "
                 + (f"with {rest} " if others else "")
                 + "is a symmetry of the circuit: declare them as symmetric "
                 + "pairs in the schematic"
-                + (", not as matched ones" if instead else "")
+                + (", not as mirrored ones" if instead else "")
                 + ", so that their parasitics are checked to match"
             )
         if unmatched:
             names = ", ".join(f"({a}, {b})" for a, b in unmatched)
             problems.append(
                 f"{mirrors} {names}, which the schematic neither pairs "
-                "nor matches, and which are no symmetry of the circuit: declare "
-                "them as matched pairs (`matched=` in `@schematic`), so that the "
+                "nor mirrors, and which are no symmetry of the circuit: declare "
+                "them as mirrored pairs (`mirrored=` in `@schematic`), so that the "
                 "parasitics of the nets that they give a mirror image are "
                 "checked to match"
             )
@@ -443,7 +445,7 @@ class Layout:
         self,
         pair: tuple[str, str],
         declared: Mapping[str, str],
-        matched: Mapping[str, str],
+        mirrored_pairs: Mapping[str, str],
         pictured: Mapping[str, tuple[str, int]],
         drawn: Collection[str],
     ) -> tuple[list[tuple[str, str]], list[tuple[str, str]]] | None:
@@ -455,13 +457,13 @@ class Layout:
 
         The rows' other pairs may be pairs or their own mirror images, as
         a current mirror's, which the rows mirror only to match it, and so
-        may matched pairs drawn elsewhere. Every other device that the rows
+        may mirrored pairs drawn elsewhere. Every other device that the rows
         draw is its own mirror image: those on the axis, and those in rows
         without one."""
         modules = {m.name: m for m in self.schematic.package.modules}
         name = self.schematic.module.name
         choices: dict[str, list[str]] = {d: [d] for d in drawn}
-        choices |= {d: [other, d] for d, other in matched.items()}
+        choices |= {d: [other, d] for d, other in mirrored_pairs.items()}
         for device, (image, _) in pictured.items():
             choices[device] = [image, device] if image != device else [device]
         choices |= {d: [image] for d, image in declared.items()}

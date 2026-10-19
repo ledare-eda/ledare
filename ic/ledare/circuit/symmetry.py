@@ -1,5 +1,5 @@
 """The mirror image of a symmetric circuit, and of the nets that have one in
-a circuit with matched pairs.
+a circuit with mirrored pairs.
 
 A module declares pairs of devices or instances that are each other's mirror
 image (`SymmetryPair` constraints, from `Netlist.symmetric`): the two
@@ -21,18 +21,18 @@ parent.
 A circuit that isn't symmetric can't declare symmetric pairs, but its layout
 may still draw parts as mirror images, to match them: a five-transistor
 OTA's input pair and current-mirror load, whose diode is on one side. It
-declares them as matched pairs (`MatchedPair` constraints, from
-`Netlist.matched`), and `partial` maps each net that has a mirror image when
-the symmetric and the matched pairs are pairs: in the OTA, M1 and M2 map
+declares them as mirrored pairs (`MirroredPair` constraints, from
+`Netlist.mirrored`), and `partial` maps each net that has a mirror image when
+the symmetric and the mirrored pairs are pairs: in the OTA, M1 and M2 map
 `inp` to `inn`, and the tail and the supplies are their own; but the load's
 gates map `x`, the diode's drain, to itself, while the pair's drains map it
-to `out`, so `x` has no mirror image, and neither has `out`. A matched pair
+to `out`, so `x` has no mirror image, and neither has `out`. A mirrored pair
 that is in a symmetry of the circuit, as a differential pair is with its
 loads, must be declared symmetric instead.
 
 Both search for the symmetry (`_search`): `mirror` for which way round the
 parts' ends are, and `complete`, which finds a symmetry from some of its
-pairs, such as those that a rows picture mirrors or a schematic matches,
+pairs, such as those that a rows picture mirrors or a schematic declares mirrored,
 also for which parts are pairs, for a layout or the schematic's validation
 to check that they are declared symmetric. `partial` searches for which way
 round the parts' ends leave the most nets a mirror image (`_most_mirrored`).
@@ -58,7 +58,7 @@ _ENDS: dict[str, tuple[str, str]] = {
 
 class SymmetryError(ValueError):
     """A module's symmetric pairs are not a symmetry of its circuit, or its
-    matched pairs are no pairs that a layout can mirror."""
+    mirrored pairs are no pairs that a layout can mirror."""
 
 
 def pairs(module: circuit_pb2.Module) -> dict[str, str]:
@@ -78,25 +78,25 @@ def pairs(module: circuit_pb2.Module) -> dict[str, str]:
     return mirrored
 
 
-def matched(module: circuit_pb2.Module) -> dict[str, str]:
-    """Each device or instance of `module` that is in a matched pair, and
-    the other. Raises SymmetryError if a part is matched with itself, is in
-    two matched pairs, or is in a symmetric pair too."""
+def mirrored(module: circuit_pb2.Module) -> dict[str, str]:
+    """Each device or instance of `module` that is in a mirrored pair, and
+    the other. Raises SymmetryError if a part is mirrored with itself, is in
+    two mirrored pairs, or is in a symmetric pair too."""
     symmetric = pairs(module)
     found: dict[str, str] = {}
     for constraint in module.netlist.constraints:
-        if constraint.WhichOneof("kind") != "matched":
+        if constraint.WhichOneof("kind") != "mirrored":
             continue
-        a, b = constraint.matched.a, constraint.matched.b
+        a, b = constraint.mirrored.a, constraint.mirrored.b
         if a == b:
-            raise SymmetryError(f"{module.name}: {a} is matched with itself")
+            raise SymmetryError(f"{module.name}: {a} is mirrored with itself")
         for part in (a, b):
             if part in symmetric:
                 raise SymmetryError(
-                    f"{module.name}: {part} is in a symmetric pair and a matched pair"
+                    f"{module.name}: {part} is in a symmetric pair and a mirrored pair"
                 )
             if part in found:
-                raise SymmetryError(f"{module.name}: {part} is in two matched pairs")
+                raise SymmetryError(f"{module.name}: {part} is in two mirrored pairs")
         found[a], found[b] = b, a
     return found
 
@@ -149,9 +149,9 @@ def mirror(modules: Mapping[str, circuit_pb2.Module], name: str) -> dict[str, st
 def partial(modules: Mapping[str, circuit_pb2.Module], name: str) -> dict[str, str]:
     """The mirror image of each net of module `name` (one of `modules`, with
     the modules it instantiates) that has one when its symmetric and its
-    matched pairs are pairs, and every other part is its own mirror image.
+    mirrored pairs are pairs, and every other part is its own mirror image.
     A net that the parts' terminals map to more than one net has none, and
-    neither have the nets it would map to. Without matched pairs, it is
+    neither have the nets it would map to. Without mirrored pairs, it is
     `mirror`'s map, in which every net has one.
 
     The ends of a part (a MOSFET's source and drain) may be either way round
@@ -162,30 +162,30 @@ def partial(modules: Mapping[str, circuit_pb2.Module], name: str) -> dict[str, s
     terminals on its mirror image.
 
     Raises SymmetryError if the symmetric pairs are not a symmetry (as
-    `mirror` does), if the matched pairs are no pairs (see `matched`), if
-    matched parts differ but for their nets, if a matched pair is in a
-    symmetry of the circuit (see `_matched_symmetry`), or if a port's mirror
+    `mirror` does), if the mirrored pairs are no pairs (see `mirrored`), if
+    mirrored parts differ but for their nets, if a mirrored pair is in a
+    symmetry of the circuit (see `_mirrored_symmetry`), or if a port's mirror
     image is not a port.
     """
     images = mirror(modules, name)
     module = modules[name]
-    matching = matched(module)
-    if not matching:
+    mirroring = mirrored(module)
+    if not mirroring:
         return images
     parts = _parts(module)
-    for a, b in sorted((a, b) for a, b in matching.items() if a < b):
+    for a, b in sorted((a, b) for a, b in mirroring.items() if a < b):
         if parts[a].what != parts[b].what:
             raise SymmetryError(
-                f"{name}: {a} and {b} are matched, but differ, so are no mirror images"
+                f"{name}: {a} and {b} are mirrored, but differ, so are no mirror images"
             )
-    problem = _matched_symmetry(modules, name, matching)
+    problem = _mirrored_symmetry(modules, name, mirroring)
     if problem is not None:
         raise SymmetryError(f"{name}: {problem}")
-    images = _most_mirrored(modules, name, pairs(module) | matching)
+    images = _most_mirrored(modules, name, pairs(module) | mirroring)
     problems = _port_problems(module, images)
     if problems:
         raise SymmetryError(
-            f"{name}: with the matched pairs, " + "; ".join(sorted(problems))
+            f"{name}: with the mirrored pairs, " + "; ".join(sorted(problems))
         )
     return images
 
@@ -369,16 +369,16 @@ def _with(images: Mapping[str, str], way: _Way) -> dict[str, str]:
     return result
 
 
-def _matched_symmetry(
-    modules: Mapping[str, circuit_pb2.Module], name: str, matching: Mapping[str, str]
+def _mirrored_symmetry(
+    modules: Mapping[str, circuit_pb2.Module], name: str, mirroring: Mapping[str, str]
 ) -> str | None:
-    """Why some of the matched pairs of module `name` (`matching`) must be
-    declared symmetric, for people, or None: a matched pair that is in a
+    """Why some of the mirrored pairs of module `name` (`mirroring`) must be
+    declared symmetric, for people, or None: a mirrored pair that is in a
     symmetry of the circuit (see `complete`) with the symmetric pairs, the
-    other matched pairs as pairs or their own mirror images, and the pairs
+    other mirrored pairs as pairs or their own mirror images, and the pairs
     of resistors, capacitors or blocks that it needs, as a differential pair
     is with its loads. Its nets would otherwise lose the mirror images that
-    the symmetry gives them (the matched pair alone, with the loads their
+    the symmetry gives them (the mirrored pair alone, with the loads their
     own mirror images, maps each output to itself and to the other), and a
     symmetric circuit's parasitics would go unchecked.
 
@@ -386,7 +386,7 @@ def _matched_symmetry(
     which transistors it mirrors, and the schematic must declare those (see
     `Layout._check_pairs`), but it may draw others symmetric another way,
     such as a differential pair's cascodes in a common centroid row, which
-    leave the pair a matched one."""
+    leave the pair a mirrored one."""
     module = modules[name]
     symmetric = pairs(module)
     choices = {
@@ -395,8 +395,8 @@ def _matched_symmetry(
         if devices.kind(device) == "mosfet"
     }
     choices |= {part: [other] for part, other in symmetric.items()}
-    choices |= {part: [other, part] for part, other in matching.items()}
-    for a, b in sorted((a, b) for a, b in matching.items() if a < b):
+    choices |= {part: [other, part] for part, other in mirroring.items()}
+    for a, b in sorted((a, b) for a, b in mirroring.items() if a < b):
         found = complete(modules, name, choices | {a: [b], b: [a]})
         if found is None:
             continue
@@ -405,10 +405,10 @@ def _matched_symmetry(
             for part, other in found.items()
             if part < other and part not in symmetric
         )
-        names = ", ".join(f"({p}, {o})" for p, o in listed if p in matching)
-        rest = ", ".join(f"({p}, {o})" for p, o in listed if p not in matching)
+        names = ", ".join(f"({p}, {o})" for p, o in listed if p in mirroring)
+        rest = ", ".join(f"({p}, {o})" for p, o in listed if p not in mirroring)
         return (
-            f"the matched pairs {names}"
+            f"the mirrored pairs {names}"
             + (f", with {rest}," if rest else "")
             + " are a symmetry of the circuit: declare them as symmetric pairs, "
             "which validation checks"

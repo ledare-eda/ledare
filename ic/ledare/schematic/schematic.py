@@ -284,7 +284,7 @@ class Netlist:
         one group, at different levels, but no two groups have the same
         members. A group says how well its members match however a layout
         arranges them; parts that a layout draws as each other's mirror
-        image are pairs (see `symmetric` and `matched`), whether or not
+        image are pairs (see `symmetric` and `mirrored`), whether or not
         they are in a group."""
         if level not in _LEVELS:
             raise SchematicError(
@@ -302,13 +302,13 @@ class Netlist:
         transistors of a differential pair. The pairs must be a symmetry of
         the circuit (see ic/ledare/circuit/symmetry.py), and post-layout, the
         mirror images of nets must have the same parasitics. Pairs that a
-        layout mirrors, but that are no symmetry of the circuit, are matched
-        pairs (see `matched`)."""
+        layout mirrors, but that are no symmetry of the circuit, are mirrored
+        pairs (see `mirrored`)."""
         self._constraints.append(
             circuit_pb2.Constraint(symmetry=circuit_pb2.SymmetryPair(a=a, b=b))
         )
 
-    def matched(self, a: str, b: str) -> None:
+    def mirrored(self, a: str, b: str) -> None:
         """Declares that a layout draws two parts as each other's mirror
         image to match them, in a circuit that isn't symmetric about them,
         such as the current-mirror load of a five-transistor OTA, whose
@@ -318,7 +318,7 @@ class Netlist:
         image must have the same parasitics as it (see `partial` in
         ic/ledare/circuit/symmetry.py)."""
         self._constraints.append(
-            circuit_pb2.Constraint(matched=circuit_pb2.MatchedPair(a=a, b=b))
+            circuit_pb2.Constraint(mirrored=circuit_pb2.MirroredPair(a=a, b=b))
         )
 
     def build(self, base_name: str, ports: Sequence[PortSpec]) -> Block:
@@ -470,7 +470,7 @@ def schematic(
     ports: Sequence[PortSpec],
     drawing: str | Callable[[P], str],
     symmetric: Sequence[tuple[str, str]] = (),
-    matched: Sequence[tuple[str, str]] = (),
+    mirrored: Sequence[tuple[str, str]] = (),
     matching: Matching | Callable[[P], Matching] | None = None,
 ) -> Callable[[Callable[[P, Pdk], Mapping[str, Part]]], Generator[P]]:
     """Declares a schematic generator drawn as ASCII art.
@@ -482,8 +482,8 @@ def schematic(
     schematic dummy, which its layout may draw without). The ports are
     labeled nets in the drawing. `symmetric` are pairs of parts
     that are each other's mirror image (see `Netlist.symmetric`), and
-    `matched` pairs that a layout mirrors to match them, though they are no
-    symmetry of the circuit (see `Netlist.matched`). `matching` are the
+    `mirrored` pairs that a layout mirrors to match them, though they are no
+    symmetry of the circuit (see `Netlist.mirrored`). `matching` are the
     matched groups, each group's members with its level
     (`{("M1", "M2"): "precise"}`; see `Netlist.match`), or a function from
     the parameters to them, for variants of one schematic that set their
@@ -498,8 +498,8 @@ def schematic(
             netlist = draw(text, function(params, pdk))
             for a, b in symmetric:
                 netlist.symmetric(a, b)
-            for a, b in matched:
-                netlist.matched(a, b)
+            for a, b in mirrored:
+                netlist.mirrored(a, b)
             if matching is None:
                 groups: Matching = {}
             elif isinstance(matching, Mapping):
