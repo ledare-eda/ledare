@@ -19,7 +19,9 @@ schematic dummy, which it replaced.
 * `mirror_bank_bench.py`: an ideal current source into `ibias`, and every
   output held at one voltage through a 0 V source of its own that measures
   its current: the operating point, and a DC sweep of the outputs from 0
-  to the supply.
+  to the supply. `output_step` ramps any output either way with the
+  others held at half the supply, retaining the waveforms and measuring
+  the bias kick, current errors and recovery (see [Output steps](#output-steps)).
 * `mirror_bank_layout.py`: the layout (see below).
 * `mirror_bank_spec.py`: with the reference current of the parameters
   (5 µA): each output's ratio to the reference with the outputs at half
@@ -30,7 +32,9 @@ schematic dummy, which it replaced.
   ratio from mismatch over 100 Monte Carlo samples at tt and each
   temperature, and at ff and fs at -40 °C; each ratio's error per unit
   of a gradient across the die; the current that the bank takes, the
-  reference's and the outputs'; and the cell's area.
+  reference's and the outputs'; and the cell's area. At the nominal
+  condition, a rising and a falling step on `outd` check regressions in
+  the bias kick and the other outputs' errors and recovery.
 
 The output ports are named by letters, not by their weights (`out1a`):
 a parent's drawing connects a block's pins by pin lists, whose labels are
@@ -42,12 +46,14 @@ The bank biases several blocks from one reference current (the
 comparator's preamplifier, an OTA), or gives a small current-steering DAC
 its unit sources: `outa`, `outc` and `outd` as three binary bits, and
 `outb` a unit for a bias, or for the DAC's dummy LSB, so that the bank's
-outputs add up to eight units. The spec's limits follow from the first
-use. The layout considers both (see "The picture wanted"), but a DAC would
+outputs add up to eight units. The spec's DC limits follow from the first
+use; its nominal transient ceilings protect against regressions. The
+layout considers both (see "The picture wanted"), but a DAC would
 need limits that the spec doesn't have: its matching measures each output
 against the reference, whose own error a DAC sees as a gain error, and not
-the outputs against each other (a DAC's DNL and INL); nothing limits how a
-step on one output disturbs the others (finding 3); and a DAC's switches,
+the outputs against each other (a DAC's DNL and INL); its sampling time
+would set how far a step on one output may disturb the others (finding
+3), which the nominal regression ceilings don't establish; and a DAC's switches,
 not a PMOS diode, would set the output range it needs.
 
 * **Ratio.** With the outputs at half the supply, each output's current is
@@ -147,6 +153,74 @@ saturation voltage below each output, about 0.9 to 1.1 V on sky130A, more
 than the 0.32 V that the range's low end leaves there (0.2 of 0.9 of
 1.8 V); a wide-swing cascode, with a bias of its own, would need two
 saturation voltages, about 0.45 V, still more.
+
+## Output steps
+
+`MirrorBankBench.output_step(output, before_v, after_v, rise_s, observe_s)`
+holds the reference current constant and every other output at half the
+supply, ramps the chosen output from `before_v` to `after_v`, and observes
+the response for `observe_s` after the ramp. Either direction and every
+output can be chosen. The sources are ideal; a DAC's reference driver,
+switches and loads will give its own conditions.
+
+The returned `OutputStep` keeps `time`, the stepped output's `voltage`,
+`bias_voltage` and all outputs' `currents`. Time is in seconds from the
+end of the ramp; negative samples include the initial hold and ramp.
+`bias_kick_v` is the largest departure of `ibias` from its initial
+voltage, including the ramp. `current_error(output, after_s)` is the
+signed fractional departure of an output's current from its initial
+current, interpolated at a time in the observation window.
+`settling_s(output, fraction)` gives the first sample after the last
+excursion outside that fraction of the initial current, or zero if
+always inside and infinity if outside at the end of observation. Using
+the initial current matters: a permanent change must not appear to
+recover to its new value. A fractional error of a zero initial current
+is undefined and refused.
+
+```python
+response = bench.output_step(
+    output="outd",
+    before_v=condition.vdd / 2 - 0.5,
+    after_v=condition.vdd / 2 + 0.5,
+    rise_s=1e-9,
+    observe_s=400e-9,
+)
+kick = response.bias_kick_v
+error = response.current_error("outa", after_s=20e-9)
+recovery = response.settling_s("outa", fraction=0.01)
+```
+
+The spec's `test_output_step` runs that 1 V ramp in 1 ns, rising and
+falling as declared conditions (`step_direction`), at tt, 27 C and the
+nominal supply, before and after layout on both PDKs. It records the bias
+kick and, for each of `outa`, `outb` and `outc`, the magnitude of the
+current error 20 ns after the ramp and recovery within 1 % and 0.2 %.
+They appear in the normal spec reports and sweeps. The limits are fixed
+regression ceilings from the present layout, with about a quarter more,
+rounded outwards; changing parameters doesn't move them. A DAC's error
+budget and sampling time still have to set its acceptance limits.
+
+The baselines and limits below are the worst of both directions and all
+three unaffected outputs, at the parameter files' 5 µA reference current.
+
+| PDK, netlist | Bias kick (mV) | Current error at 20 ns (%) | Recovery within 1 % (ns) | Within 0.2 % (ns) |
+|---|---|---|---|---|
+| gf180mcuD, schematic | 2.77 | 1.264 | 32 | 116 |
+| gf180mcuD, extracted | 7.12 | 2.832 | 78 | 167 |
+| gf180mcuD, ceiling | 9.00 | 3.600 | 100 | 210 |
+| sky130A, schematic | 3.23 | 2.320 | 76 | 183 |
+| sky130A, extracted | 6.19 | 4.424 | 123 | 234 |
+| sky130A, ceiling | 8.00 | 5.600 | 155 | 295 |
+
+The initial hold is 20 ns, the ramp 1 ns and observation 400 ns. The
+internal time step is at most 100 ps for this experiment, with a 20 ps
+transient output step. A scratch comparison on both netlists and both
+PDKs halves the maximum internal step to 50 ps: the kick and current
+error move by less than 0.02 %, and recovery by less than 2 %, well
+below the ceilings' headroom. `mirror_bank_bench_test` checks the
+schematic's time-step convergence, the stimulus on both PDKs and
+measurements on made-up traces, including a late excursion and a
+persistent error that must never count as recovered.
 
 ## Sizes
 
@@ -716,8 +790,9 @@ something the engine isn't told (intent), or can't be said in a picture
    only about 120 ns after the step, before and after layout. What layout
    costs is the larger kick: 2.2 to 2.5 times the schematic's error from
    20 to 120 ns after the step, which takes 43 to 50 ns longer (54 ns
-   times ln 2.2 to 2.5) to settle to a given error. The spec has no DAC
-   limit to hold this against (see "Context and spec").
+   times ln 2.2 to 2.5) to settle to a given error. The spec's nominal
+   step test now bounds regressions in these measurements; a DAC's
+   sampling limit is still missing (see [Output steps](#output-steps)).
    Decision: the place of columns. The nets that are their own images and
    span the cell are placed in the order of their names: `ibias` first,
    on the axis; then `outc` and `outd`, as pairs either side of it as near

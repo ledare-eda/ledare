@@ -2,7 +2,9 @@
 reference current (see README.md). Its limits follow from that use; as the
 unit sources of a current-steering DAC, the bank would need limits that
 this doesn't check, such as the outputs' errors relative to each other
-(DNL and INL) and how an output's step disturbs the others."""
+(DNL and INL) and the allowed disturbance at its sampling time. The
+nominal output-step test bounds regressions in that disturbance, with
+limits from the present layout rather than from a DAC."""
 
 from __future__ import annotations
 
@@ -13,7 +15,7 @@ from ic.blocks.mirror_bank.mirror_bank import OUTPUTS
 from ic.blocks.mirror_bank.mirror_bank_bench import MirrorBankBench
 from ic.blocks.mirror_bank.mirror_bank_pb2 import MirrorBankParams
 from ic.ledare.schematic.schematic import Block
-from ic.ledare.spec.conditions import Condition, corners, pvt, temperatures
+from ic.ledare.spec.conditions import Condition, corners, pvt, sweep, temperatures
 from ic.ledare.spec.spec import (
     Gradients,
     MeasuredValues,
@@ -100,6 +102,17 @@ _MAX_CURRENT = 1.1 * 45e-6
 # passes.
 _MAX_AREA_M2 = {"sky130A": 1.25 * 1792e-12, "gf180mcuD": 1.25 * 2167e-12}
 
+# Nominal transient regression ceilings, not a DAC's sampling budget:
+# the worst of both directions and all three unaffected outputs in the
+# present layout, with about a quarter more, rounded outwards. README.md,
+# Output steps, records the baselines and time-step refinement. These
+# limits stay fixed when parameters or techniques change, so a sweep
+# sees what they cost or save. Only the nominal condition is characterised.
+_MAX_STEP_KICK_V = {"gf180mcuD": 9e-3, "sky130A": 8e-3}
+_MAX_STEP_ERROR_20NS = {"gf180mcuD": 0.036, "sky130A": 0.056}
+_MAX_STEP_SETTLING_1PCT_S = {"gf180mcuD": 100e-9, "sky130A": 155e-9}
+_MAX_STEP_SETTLING_0P2PCT_S = {"gf180mcuD": 210e-9, "sky130A": 295e-9}
+
 
 class MirrorBankSpec(Spec[MirrorBankParams]):
     def _bench(self, condition: Condition) -> MirrorBankBench:
@@ -136,6 +149,38 @@ class MirrorBankSpec(Spec[MirrorBankParams]):
         expect(self.layout_size().area, "area", "m^2").at_most(
             _MAX_AREA_M2[self.pdk.name]
         )
+
+    @spec(sweep("step_direction", -1, 1))
+    def test_output_step(self, condition: Condition) -> None:
+        """A 1 V step on outd in 1 ns, either way about half the supply,
+        with the other outputs held there, at tt and 27 C. The kick on
+        ibias, the other outputs' errors 20 ns later and their recovery
+        within 1 % and 0.2 % have regression ceilings, not DAC budgets.
+        See README.md, Output steps, for their baselines and headroom."""
+        direction = condition["step_direction"]
+        level = _NOMINAL_OUTPUT * condition.vdd
+        response = self._bench(condition).output_step(
+            output="outd",
+            before_v=level - direction * 0.5,
+            after_v=level + direction * 0.5,
+            rise_s=1e-9,
+            observe_s=400e-9,
+        )
+        expect(response.bias_kick_v, "step_ibias_kick", "V").at_most(
+            _MAX_STEP_KICK_V[self.pdk.name]
+        )
+        for output in ("outa", "outb", "outc"):
+            expect(
+                abs(response.current_error(output, 20e-9)), f"step_error_20ns_{output}"
+            ).at_most(_MAX_STEP_ERROR_20NS[self.pdk.name])
+            expect(
+                response.settling_s(output, 0.01), f"step_settling_1pct_{output}", "s"
+            ).at_most(_MAX_STEP_SETTLING_1PCT_S[self.pdk.name])
+            expect(
+                response.settling_s(output, 0.002),
+                f"step_settling_0p2pct_{output}",
+                "s",
+            ).at_most(_MAX_STEP_SETTLING_0P2PCT_S[self.pdk.name])
 
     @spec(pvt)
     def test_output_range(self, condition: Condition) -> None:

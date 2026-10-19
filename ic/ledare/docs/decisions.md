@@ -486,6 +486,35 @@ limit and margin rather than aborting. The output is a `SpecReport` proto.
 *Rejected:* plain asserts (pass/fail only, no margins); specs as a list of
 data-only objects (too weak for conditions, statistics and functional checks).
 
+**The mirror bank measures an output step before it has a DAC budget.**
+`MirrorBankBench.output_step` ramps any output's voltage either way,
+holding the other outputs at half the supply with an ideal reference
+current. Its `OutputStep` keeps the waveforms and measures the peak
+`ibias` kick, signed fractional current errors at chosen times and
+recovery within a band of each output's current before the step. Time
+starts at the ramp's end; recovery uses the first sample after the last
+excursion, as `analysis.settling_time` does, and is infinite if the
+current is still outside the band when observation ends. A zero initial
+current has no fractional error and is refused.
+The spec checks the documented 1 V ramp on `outd` in 1 ns, either way,
+at tt, 27 C and the nominal supply on both PDKs, before and after
+layout: the kick, each other output's current error after 20 ns, and
+recovery within 1 % and 0.2 %, over 400 ns. Its fixed ceilings are what
+the present layout takes with about a quarter more, rounded outwards;
+the block's README gives the baselines and a time-step refinement.
+They protect against regressions, as the area limit does, and give a
+sweep a measured reward for shielding. A DAC will supply its actual
+voltage steps, loads, source impedance and error budget at sampling;
+the bench can be reused then. This brings the coupling proposal's step
+6 forward in part, independently of its declaration and shields.
+*Rejected:* waiting for a DAC before retaining the spike's experiment
+(loses a checked measure of what shielding buys); using the extracted
+coupling alone as its reward (its effect depends on the circuit and
+time); measuring recovery to the final current (a permanent disturbance
+would appear to recover); treating the regression ceilings as DAC
+requirements (no sampling budget exists); applying nominal ceilings at
+every PVT condition (their baselines characterise only nominal operation).
+
 **Optimizers live outside generators.** Sizing is an external optimization over
 the parameters a block declares, using spec margins. Generators never simulate.
 *Rejected:* BAG-style design scripts encoding a designer's procedure.

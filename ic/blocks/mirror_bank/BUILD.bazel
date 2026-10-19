@@ -92,6 +92,30 @@ ledare_block(
     ],
 )
 
+# The step's waveform reductions and stimulus, including time-step
+# convergence on both PDKs.
+py_test(
+    name = "mirror_bank_bench_test",
+    size = "medium",
+    srcs = ["mirror_bank_bench_test.py"],
+    data = [
+        "params/gf180mcuD.textproto",
+        "params/sky130A.textproto",
+    ],
+    deps = [
+        ":mirror_bank",
+        ":mirror_bank_py_pb2",
+        "//ic/ledare:analysis",
+        "//ic/ledare:parameters",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:gf180mcuD",
+        "//ic/ledare/pdk:sky130A",
+        "//ic/ledare/spec",
+        "@pypi//numpy",
+        "@rules_python//python/runfiles",
+    ],
+)
+
 # The bank drawn with each choice of dummies and turning, which the
 # parameter files don't all make (README.md, "Dummies").
 py_test(
