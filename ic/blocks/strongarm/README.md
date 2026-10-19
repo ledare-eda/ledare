@@ -919,7 +919,7 @@ measure it, the worst decisions took 715 and 398 ps after layout (see
 
 ## Matching
 
-The schematic's matched groups (`matching=` in `strongarm.py`; see
+The schematic's matched groups (`intents=` in `strongarm.py`; see
 "Symmetry and matching" in [concepts.md](../../ledare/docs/concepts.md)):
 
 * the input pair M1 and M2, precise, as a comparator's input pair is: its

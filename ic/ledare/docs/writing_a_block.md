@@ -101,51 +101,42 @@ def inverter(p: InverterParams, pdk: Pdk) -> dict[str, Part]:
   [ic/blocks/cdac](../../blocks/cdac) does for its bits.
 * Generators are pure functions: the framework caches them and checks that
   they are deterministic.
-* A symmetric block (a differential pair, a comparator) declares which parts
-  are each other's mirror image: `symmetric=[("M1", "M2"), ...]` in
-  `@schematic`, or `netlist.symmetric("M1", "M2")`. The pairs must be a
-  symmetry of the circuit (each net gets one mirror image, paired parts have
-  the same size), and after layout the mirror images of nets must have the
-  same parasitics; see `ic/blocks/strongarm/strongarm.py`. A block that
-  isn't symmetric, but whose layout mirrors pairs to match them, declares
-  them as mirrored pairs: `mirrored=[("M1", "M2"), ...]`, or
-  `netlist.mirrored("M1", "M2")`. They must be alike too, and in no symmetry
-  of the circuit with resistors, capacitors or blocks around them, such as a
-  differential pair's loads (validation names the symmetric pairs to declare
-  instead); after layout, the nets that they give a mirror image must have
-  the same parasitics as it; see `ic/blocks/ota/ota.py`, whose
-  current-mirror load has its diode on one side, so that its output has no
-  mirror image, but its inputs do. A row's axis (`"M1 | M2"`) must
-  mirror both kinds of pairs, and the schematic must declare every pair
-  that the rows mirror: as symmetric pairs if they are a symmetry of the
-  circuit, with those of parts drawn elsewhere that the symmetry needs, and
-  otherwise as mirrored pairs (the error says which, and names them).
-* Parts that must match, and how well, are matched groups:
-  `matching={("M1", "M2"): "precise", ("M6", "M5"): "minimal"}` in
-  `@schematic`, or `netlist.match("M1", "M2", level="precise")`. A group
-  is two or more parts of one kind and one unit (MOSFETs of one polarity,
-  cell, finger width and length; resistors or capacitors of one cell and
-  size; instances of one module), so members of different multipliers or
-  numbers of fingers state a ratio, as a current mirror's do; and a level,
-  minimal, moderate or precise, chosen by how much the group's mismatch
-  matters to the block (see
-  [Symmetry and matching](concepts.md#symmetry-and-matching) for what each
-  level is for and asks of the layout). A part may be in several groups.
-  Groups say nothing about which parts are mirror images, so a pair that
-  the rows mirror is still declared as a pair, and may be in a group too.
-  Variants of one schematic that need other levels, such as the OTA's for a
-  low offset, set them in their parameters, as fields of type
-  `ledare.MatchGroup.Level`, with `matching=` a function from the
-  parameters to the groups that turns each field into a level with
-  `level` (see `ic/blocks/ota/ota.py`); `ic/blocks/cdac/cdac.py` declares
-  a group in code. The layout's matching test checks each group of
-  transistors against the rules of its level that the drawn geometry
-  shows (see [Checks](layout.md#checks)), and after layout, the symmetry
-  test compares the members of groups of MOSFETs by those that extraction
-  shows, the drops in their wiring and the coupling to their drains (see
-  [BUILD](#build)); groups of resistors and capacitors aren't checked yet.
-  Say in the block's README which level each group has and why, and what
-  its layout meets, as the blocks' "Matching" sections do.
+* Declare schematic requirements with `intents=[...]`, using values from
+  `ic.ledare.schematic.intents`. `Symmetric(("M1", "M2"))` names two parts
+  related by a symmetry of the circuit. `Mirrored(("M1", "M2"))` names
+  alike parts the layout mirrors even in an asymmetric circuit, as an
+  OTA's load is. Rows must mirror declared pairs, and every pair the rows
+  mirror must be declared. Add `ParasiticSymmetry()` to require their
+  mirror-related wiring capacitances and resistances to agree; structural
+  declarations alone do not impose electrical equality.
+* Use `*precise_match(("M1", "M2"))`, `*moderate_match(...)` or
+  `*minimal_match(...)` in `intents` for the standard matching combinations.
+  The helpers return tuples of explicit requirements. Moderate includes
+  `WiringDropMatch`; precise also includes `EqualCouplingPerUnit`. To keep
+  precise geometry but ask only for matched wiring drops, write
+  `*precise_match(("M1", "M2"), electrical=(WiringDropMatch(),))`.
+  Omitting the argument uses the preset; `electrical=()` contributes no
+  electrical requirements. Requirements contributed elsewhere still apply.
+* A matched group has two or more parts of one kind and one unit: MOSFETs
+  of one polarity, cell, finger width and length; resistors or capacitors
+  of one cell and size; or instances of one module. Different counts state
+  a ratio. Groups can overlap. They do not imply structural symmetry.
+  Choose presets according to the group's role and document the choice
+  in the block's README, including deliberate refinements.
+* `intents=` can be a function of parameters, as in `ic/blocks/ota/ota.py`.
+  Its existing `MatchGroup.Level` parameter fields choose helper functions;
+  the circuit stores the expanded requirements, not those grades. Code
+  generators use `netlist.add_intents(*precise_match(members))`, as the CDAC
+  and current DAC do. Inspect `block.requirements` or print
+  `block.describe_intents()` to see exactly what the declarations require
+  and where each requirement came from. See [Schematic intents](intents.md).
+* Geometry checks measure the declared properties from the drawn layout.
+  Electrical checks measure the declared parasitic properties after extraction;
+  wiring drops additionally use the Spec's operating point and unit mismatch
+  calibration. These declarations add no new Spec runs. Existing spec tests
+  remain mandatory before and after layout. Geometric/electrical checks of
+  resistor, capacitor and instance matching are still unimplemented and
+  reported as unchecked where applicable.
 * A port whose parent joins it at the cell's top or bottom edge says so:
   `out("y", edge="top")`, `inp("a", edge="bottom")`. That is intent, like
   the pairs: the layout's pins must reach that edge (`finish` checks), and
@@ -575,21 +566,21 @@ from the layout with its wiring's capacitance and resistance
 netlist as the block under test (`:inverter_sky130A_postlayout`), which
 fails without simulating if the layout doesn't pass LVS, a symmetry test
 (`:inverter_sky130A_symmetry`, below), a test that the layout does what
-the levels of the schematic's matched groups ask of it
+the schematic's explicit geometric matching requirements ask of it
 (`:inverter_sky130A_matching`; it passes trivially without groups; see
 [Checks](layout.md#checks)), and an image of the layout
 (`:inverter_sky130A_render`, tagged manual; see
 [Looking at a layout](#looking-at-a-layout)).
 
-The symmetry test checks that the mirror images of nets have the same
-parasitics: it lists each capacitance or resistance that differs from
+The symmetry test checks the electrical requirements in `intents`.
+For `ParasiticSymmetry`, it checks mirror-related parasitics: it lists each capacitance or resistance that differs from
 its mirror image's, and the nets that the mirrored pairs give no mirror
 image. `known_asymmetries` records why a layout is known to fail it, and
 tags it manual. The test also compares the members of each matched group
-of MOSFETs by the parasitic rules of the group's level: the drops in
-their wiring at the operating point that the spec names (see
-[Spec](#spec)), from moderate up, and their drains' coupling to the nets
-that they share, at precise. It passes if the groups fall short of, or
+of MOSFETs by their explicit electrical requirements: `WiringDropMatch`
+checks drops at the Spec's operating point (see [Spec](#spec));
+`EqualCouplingPerUnit` checks drain coupling to the nets they share.
+The moderate and precise helpers emit those requirements by default. It passes if the groups fall short of, or
 leave unchecked, exactly the parasitic rules that `known_mismatches`
 lists (below), by PDK, group and rule, each with why:
 `known_mismatches = {"sky130A": {"M0/M1/M2": {"same coupling": "why"}}}`.

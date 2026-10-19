@@ -49,7 +49,7 @@ mismatch the PDK scales by the multiplier), and a standard deviation from
 
 ## Matching
 
-M1 and M2 are a matched group at the moderate level (`matching=` in
+M1 and M2 are a matched group at the moderate level (`intents=` in
 `current_mirror.py`; see "Symmetry and matching" in
 [concepts.md](../../ledare/docs/concepts.md)), as a mirror that sets a
 ratio is: the ratio is what the block is for, and the spec holds it

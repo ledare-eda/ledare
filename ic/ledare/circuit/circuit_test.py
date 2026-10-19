@@ -212,7 +212,7 @@ class ValidateTest(unittest.TestCase):
         def mutate(package: circuit_pb2.Package) -> None:
             _module(package, "inverter").netlist.constraints.add(
                 match=circuit_pb2.MatchGroup(
-                    members=["MN", "MX"], level=circuit_pb2.MatchGroup.MINIMAL
+                    members=["MN", "MX"], geometry=[circuit_pb2.MatchGroup.UNIT_DEVICES]
                 )
             )
 
@@ -226,7 +226,10 @@ class ValidateTest(unittest.TestCase):
         level: circuit_pb2.MatchGroup.Level = circuit_pb2.MatchGroup.MODERATE,
     ) -> None:
         _module(package, module).netlist.constraints.add(
-            match=circuit_pb2.MatchGroup(members=members, level=level)
+            match=circuit_pb2.MatchGroup(
+                members=members,
+                geometry=[] if level == 0 else [circuit_pb2.MatchGroup.UNIT_DEVICES],
+            )
         )
 
     def _wider(self, package: circuit_pb2.Package) -> None:
@@ -249,11 +252,11 @@ class ValidateTest(unittest.TestCase):
 
         self.assert_problem(
             mutate,
-            "inverter: matched group MN/MP has no level (minimal, moderate or precise)",
+            "inverter: matched group MN/MP has no requirements",
         )
 
     def test_match_group_rejects_unknown_level_values(self) -> None:
-        for value in (-1, 4, 99):
+        for value in (-1, 0, 99):
             with self.subTest(value=value):
 
                 def mutate(package: circuit_pb2.Package) -> None:
@@ -263,14 +266,13 @@ class ValidateTest(unittest.TestCase):
                     )
                     # Proto3 preserves numeric enum values it doesn't know.
                     text_format.Parse(
-                        f'members: "MN" members: "MN2" level: {value}',
+                        f'members: "MN" members: "MN2" geometry: {value}',
                         module.netlist.constraints.add().match,
                     )
 
                 self.assert_problem(
                     mutate,
-                    f"inverter: matched group MN/MN2 has unknown level {value} "
-                    "(minimal, moderate or precise)",
+                    f"inverter: matched group MN/MN2 has unknown geometric requirement {value}",
                 )
 
     def test_match_group_of_one_kind(self) -> None:
@@ -471,7 +473,7 @@ class ValidateTest(unittest.TestCase):
 
         self.assert_problem(
             mutate,
-            "inverter: two matched groups have the members MW/MN; a group has one level",
+            "inverter: two matched groups have the members MW/MN; normalize their requirements first",
         )
 
     def test_match_group_names_its_members_once(self) -> None:

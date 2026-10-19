@@ -2,7 +2,7 @@
 a circuit with mirrored pairs.
 
 A module declares pairs of devices or instances that are each other's mirror
-image (`SymmetryPair` constraints, from `Netlist.symmetric`): the two
+image (`SymmetryPair` constraints, from `Symmetric`): the two
 transistors of a differential pair, the two halves of a latch. A device or
 instance in no pair is its own mirror image. The pairs map each net to its
 mirror image: in the StrongARM, M1 and M2 map `inp` to `inn` and the drain of
@@ -22,7 +22,7 @@ A circuit that isn't symmetric can't declare symmetric pairs, but its layout
 may still draw parts as mirror images, to match them: a five-transistor
 OTA's input pair and current-mirror load, whose diode is on one side. It
 declares them as mirrored pairs (`MirroredPair` constraints, from
-`Netlist.mirrored`), and `partial` maps each net that has a mirror image when
+`Mirrored`), and `partial` maps each net that has a mirror image when
 the symmetric and the mirrored pairs are pairs: in the OTA, M1 and M2 map
 `inp` to `inn`, and the tail and the supplies are their own; but the load's
 gates map `x`, the diode's drain, to itself, while the pair's drains map it

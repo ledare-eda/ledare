@@ -1,0 +1,310 @@
+"""Schematic intent: explicit requirements and composable matching presets.
+
+Helpers emit immutable intent values. The compiler combines their requirements
+additively; an electrical override replaces only that helper's contribution.
+Provenance is inspection metadata and does not affect circuit identity.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterable, Sequence
+from dataclasses import dataclass, field, replace
+from typing import ClassVar
+
+from ic.ledare.circuit import circuit_pb2, requirements
+
+
+@dataclass(frozen=True)
+class Intent:
+    """A requirement declared by the schematic, independent of layout technique."""
+
+    source: str = field(default="", kw_only=True, compare=False, repr=False)
+
+    def constraints(self) -> tuple[circuit_pb2.Constraint, ...]:
+        raise NotImplementedError
+
+
+@dataclass(frozen=True)
+class Symmetric(Intent):
+    """Two parts related by a symmetry of the circuit; no implied RC equality."""
+
+    pair: tuple[str, str]
+
+    def constraints(self) -> tuple[circuit_pb2.Constraint, ...]:
+        a, b = self.pair
+        return (circuit_pb2.Constraint(symmetry=circuit_pb2.SymmetryPair(a=a, b=b)),)
+
+
+@dataclass(frozen=True)
+class Mirrored(Intent):
+    """Two alike parts the layout must mirror in a circuit without that symmetry."""
+
+    pair: tuple[str, str]
+
+    def constraints(self) -> tuple[circuit_pb2.Constraint, ...]:
+        a, b = self.pair
+        return (circuit_pb2.Constraint(mirrored=circuit_pb2.MirroredPair(a=a, b=b)),)
+
+
+@dataclass(frozen=True)
+class ParasiticSymmetry(Intent):
+    """Require wiring capacitances and resistances to match under the mirror mapping.
+
+    `Symmetric` and `Mirrored` establish the structural correspondence.
+    By default checks both C and R across the entire flattened module. `nets`
+    limits comparisons to those touching the named local nets on either side.
+    Separate declarations add requirements; none subtract from another.
+    """
+
+    nets: tuple[str, ...] = ()
+    capacitance: bool = True
+    resistance: bool = True
+
+    def constraints(self) -> tuple[circuit_pb2.Constraint, ...]:
+        return (
+            circuit_pb2.Constraint(
+                mirror_parasitics=circuit_pb2.MirrorParasitics(
+                    nets=self.nets,
+                    capacitance=self.capacitance,
+                    resistance=self.resistance,
+                )
+            ),
+        )
+
+
+@dataclass(frozen=True)
+class GroupRequirement(Intent):
+    """One property of a matched group. Members must be specified before use."""
+
+    members: tuple[str, ...] = ()
+    geometry: ClassVar[circuit_pb2.MatchGroup.Geometry] = (
+        circuit_pb2.MatchGroup.GEOMETRY_UNSPECIFIED
+    )
+    electrical: ClassVar[circuit_pb2.MatchGroup.Electrical] = (
+        circuit_pb2.MatchGroup.ELECTRICAL_UNSPECIFIED
+    )
+
+    def constraints(self) -> tuple[circuit_pb2.Constraint, ...]:
+        group = circuit_pb2.MatchGroup(members=self.members)
+        if self.geometry:
+            group.geometry.append(self.geometry)
+        if self.electrical:
+            group.electrical.append(self.electrical)
+        return (circuit_pb2.Constraint(match=group),)
+
+
+@dataclass(frozen=True)
+class UnitDevices(GroupRequirement):
+    """Require unit devices in the drawn layout (see matching_proposal.md)."""
+
+    geometry = circuit_pb2.MatchGroup.UNIT_DEVICES
+
+
+@dataclass(frozen=True)
+class GateDirection(GroupRequirement):
+    """Require gate direction in the drawn layout (see matching_proposal.md)."""
+
+    geometry = circuit_pb2.MatchGroup.GATE_DIRECTION
+
+
+@dataclass(frozen=True)
+class Proximity(GroupRequirement):
+    """Require distance in the drawn layout (see matching_proposal.md)."""
+
+    geometry = circuit_pb2.MatchGroup.PROXIMITY
+
+
+@dataclass(frozen=True)
+class CurrentDirection(GroupRequirement):
+    """Require current direction in the drawn layout (see matching_proposal.md)."""
+
+    geometry = circuit_pb2.MatchGroup.CURRENT_DIRECTION
+
+
+@dataclass(frozen=True)
+class Interdigitation(GroupRequirement):
+    """Require interdigitation in the drawn layout (see matching_proposal.md)."""
+
+    geometry = circuit_pb2.MatchGroup.INTERDIGITATION
+
+
+@dataclass(frozen=True)
+class EndDummies(GroupRequirement):
+    """Require dummies in the drawn layout (see matching_proposal.md)."""
+
+    geometry = circuit_pb2.MatchGroup.END_DUMMIES
+
+
+@dataclass(frozen=True)
+class EqualDiffusionLengths(GroupRequirement):
+    """Require same diffusion lengths in the drawn layout (see matching_proposal.md)."""
+
+    geometry = circuit_pb2.MatchGroup.EQUAL_DIFFUSION_LENGTHS
+
+
+@dataclass(frozen=True)
+class EqualMetalCoverage(GroupRequirement):
+    """Require same metal in the drawn layout (see matching_proposal.md)."""
+
+    geometry = circuit_pb2.MatchGroup.EQUAL_METAL_COVERAGE
+
+
+@dataclass(frozen=True)
+class CommonCentroid(GroupRequirement):
+    """Require common centroid in the drawn layout (see matching_proposal.md)."""
+
+    geometry = circuit_pb2.MatchGroup.COMMON_CENTROID
+
+
+@dataclass(frozen=True)
+class EqualSecondMoments(GroupRequirement):
+    """Require dispersion in the drawn layout (see matching_proposal.md)."""
+
+    geometry = circuit_pb2.MatchGroup.EQUAL_SECOND_MOMENTS
+
+
+@dataclass(frozen=True)
+class CompactPlacement(GroupRequirement):
+    """Require compactness in the drawn layout (see matching_proposal.md)."""
+
+    geometry = circuit_pb2.MatchGroup.COMPACT_PLACEMENT
+
+
+@dataclass(frozen=True)
+class EqualWellEdges(GroupRequirement):
+    """Require same well edges in the drawn layout (see matching_proposal.md)."""
+
+    geometry = circuit_pb2.MatchGroup.EQUAL_WELL_EDGES
+
+
+@dataclass(frozen=True)
+class NoUnrelatedMetal(GroupRequirement):
+    """Require no unrelated metal in the drawn layout (see matching_proposal.md)."""
+
+    geometry = circuit_pb2.MatchGroup.NO_UNRELATED_METAL
+
+
+@dataclass(frozen=True)
+class WiringDropMatch(GroupRequirement):
+    """Match wiring drops on shared nets at the Spec's operating point."""
+
+    electrical = circuit_pb2.MatchGroup.WIRING_DROP_MATCH
+
+
+@dataclass(frozen=True)
+class EqualCouplingPerUnit(GroupRequirement):
+    """Match drain wiring capacitance per unit to the members' shared nets."""
+
+    electrical = circuit_pb2.MatchGroup.EQUAL_COUPLING_PER_UNIT
+
+
+_GEOMETRY: tuple[type[GroupRequirement], ...] = (
+    UnitDevices,
+    GateDirection,
+    Proximity,
+    CurrentDirection,
+    Interdigitation,
+    EndDummies,
+    EqualDiffusionLengths,
+    EqualMetalCoverage,
+    CommonCentroid,
+    EqualSecondMoments,
+    CompactPlacement,
+    EqualWellEdges,
+    NoUnrelatedMetal,
+)
+
+
+def _match(
+    members: Iterable[str],
+    count: int,
+    electrical: Sequence[WiringDropMatch | EqualCouplingPerUnit],
+    source: str,
+) -> tuple[Intent, ...]:
+    if isinstance(members, str):
+        raise ValueError("matching members must be a sequence of part names")
+    names = tuple(members)
+    result: list[Intent] = [kind(names, source=source) for kind in _GEOMETRY[:count]]
+    for item in electrical:
+        if not isinstance(item, (WiringDropMatch, EqualCouplingPerUnit)):
+            raise ValueError(
+                f"{source}: electrical= needs electrical matching requirements"
+            )
+        if item.members and set(item.members) != set(names):
+            raise ValueError(f"{source}: electrical override names a different group")
+        result.append(replace(item, members=names, source=source))
+    return tuple(result)
+
+
+def minimal_match(
+    members: Iterable[str],
+    *,
+    electrical: Sequence[WiringDropMatch | EqualCouplingPerUnit] = (),
+) -> tuple[Intent, ...]:
+    """Unit devices, gate direction and proximity; no electrical checks by default."""
+    return _match(members, 3, electrical, "minimal_match")
+
+
+def moderate_match(
+    members: Iterable[str],
+    *,
+    electrical: Sequence[WiringDropMatch | EqualCouplingPerUnit] = (WiringDropMatch(),),
+) -> tuple[Intent, ...]:
+    """Moderate geometric matching and wiring drops, or the electrical override."""
+    return _match(members, 8, electrical, "moderate_match")
+
+
+def precise_match(
+    members: Iterable[str],
+    *,
+    electrical: Sequence[WiringDropMatch | EqualCouplingPerUnit] = (
+        WiringDropMatch(),
+        EqualCouplingPerUnit(),
+    ),
+) -> tuple[Intent, ...]:
+    """Precise geometry, wiring drops and per-unit coupling, unless overridden."""
+    return _match(members, 13, electrical, "precise_match")
+
+
+@dataclass(frozen=True)
+class EffectiveRequirement:
+    """An expanded requirement, with every declaration that contributed it."""
+
+    category: str
+    subject: tuple[str, ...]
+    property: str
+    sources: tuple[str, ...] = ()
+
+
+def describe(constraint: circuit_pb2.Constraint) -> tuple[EffectiveRequirement, ...]:
+    """Inspect canonical requirements, without interpreting matching grades."""
+    kind = constraint.WhichOneof("kind")
+    if kind in ("symmetry", "mirrored"):
+        pair = getattr(constraint, kind)
+        return (EffectiveRequirement("structural", (pair.a, pair.b), kind),)
+    if kind == "match":
+        group = constraint.match
+        members = tuple(group.members)
+        return tuple(
+            [
+                EffectiveRequirement("geometric", members, requirements.GEOMETRY[p])
+                for p in group.geometry
+            ]
+            + [
+                EffectiveRequirement("electrical", members, requirements.ELECTRICAL[p])
+                for p in group.electrical
+            ]
+        )
+    if kind == "mirror_parasitics":
+        value = constraint.mirror_parasitics
+        return tuple(
+            EffectiveRequirement(
+                "electrical", tuple(value.nets), "mirror-equivalent " + name
+            )
+            for name, enabled in (
+                ("capacitance", value.capacitance),
+                ("resistance", value.resistance),
+            )
+            if enabled
+        )
+    return ()

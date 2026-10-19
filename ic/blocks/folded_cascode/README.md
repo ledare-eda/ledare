@@ -607,7 +607,7 @@ and 3; finding 7 explains why the bias devices aren't the cause.
 
 ## Matching
 
-The schematic's matched groups (`matching=` in `folded_cascode.py`; see
+The schematic's matched groups (`intents=` in `folded_cascode.py`; see
 "Symmetry and matching" in [concepts.md](../../ledare/docs/concepts.md)):
 
 * the input pair M1 and M2, the sinks M3 and M4 and the mirror M9 and

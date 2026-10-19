@@ -750,7 +750,7 @@ the residual shows.
 
 ## Matching
 
-The schematic's matched groups (`matching=` in `double_tail.py`; see
+The schematic's matched groups (`intents=` in `double_tail.py`; see
 "Symmetry and matching" in [concepts.md](../../ledare/docs/concepts.md)):
 
 * the input pair M1 and M2, precise, as a comparator's input pair is:

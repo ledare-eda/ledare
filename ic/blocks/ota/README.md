@@ -815,7 +815,7 @@ PDKs that they are at least a hundred times (see Gradients).
 
 ## Matching
 
-The three blocks share the schematic's matched groups (`matching=` in
+The three blocks share the schematic's matched groups (`intents=` in
 `ota.py`; see "Symmetry and matching" in
 [concepts.md](../../ledare/docs/concepts.md)): the input pair M1 and M2,
 the load M3 and M4, and the tail mirror, M6 and the `tail_ratio` units of

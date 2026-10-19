@@ -299,22 +299,46 @@ message Constraint {
     MatchGroup match = 1;
     SymmetryPair symmetry = 2;
     MirroredPair mirrored = 3;
+    MirrorParasitics mirror_parasitics = 4;
   }
 }
 
-// Devices or instances that must match, at a level: two or more parts of one
-// kind, each a whole number of one unit (see "Symmetry and matching" in
+// Devices or instances with explicit geometric and electrical requirements:
+// two or more parts of one kind, each a whole number of one unit (see "Symmetry and matching" in
 // ic/ledare/docs/concepts.md). Members of different numbers of units state
 // a ratio, such as a current mirror's 1 : 2. A part may be in more than one
-// group; no two groups have the same members.
+// group. Requirements on the same members are combined additively.
 message MatchGroup {
   // Sorted.
   repeated string members = 1;
-  Level level = 2;
+  reserved 2; // Former matching level; presets now expand before serialization.
+  repeated Geometry geometry = 3;
+  repeated Electrical electrical = 4;
 
-  // How well the members must match: each level a set of layout
-  // techniques, which asks for everything the one below it does (see
-  // ic/ledare/docs/matching_proposal.md).
+  enum Geometry {
+    GEOMETRY_UNSPECIFIED = 0;
+    UNIT_DEVICES = 1;
+    GATE_DIRECTION = 2;
+    PROXIMITY = 3;
+    CURRENT_DIRECTION = 4;
+    INTERDIGITATION = 5;
+    END_DUMMIES = 6;
+    EQUAL_DIFFUSION_LENGTHS = 7;
+    EQUAL_METAL_COVERAGE = 8;
+    COMMON_CENTROID = 9;
+    EQUAL_SECOND_MOMENTS = 10;
+    COMPACT_PLACEMENT = 11;
+    EQUAL_WELL_EDGES = 12;
+    NO_UNRELATED_METAL = 13;
+  }
+  enum Electrical {
+    ELECTRICAL_UNSPECIFIED = 0;
+    WIRING_DROP_MATCH = 1;
+    EQUAL_COUPLING_PER_UNIT = 2;
+  }
+
+  // Preset choices in block parameters only. Checkers consume the explicit
+  // geometry and electrical fields, never a level.
   enum Level {
     // Invalid: a group says how well its members must match.
     LEVEL_UNSPECIFIED = 0;
@@ -325,8 +349,7 @@ message MatchGroup {
 }
 
 // Two devices or instances that are each other's mirror image (see
-// ic/ledare/circuit/symmetry.py), whose layout must give their nets the same
-// parasitics.
+// ic/ledare/circuit/symmetry.py). Electrical requirements are separate.
 message SymmetryPair {
   string a = 1;
   string b = 2;
@@ -335,9 +358,18 @@ message SymmetryPair {
 // Two devices or instances that a layout draws as each other's mirror image
 // to match them, in a circuit that isn't symmetric about them, such as the
 // current-mirror load of a five-transistor OTA, whose diode is on one side
-// (see ic/ledare/circuit/symmetry.py). Their layout must give the nets that
-// they give a mirror image the same parasitics as it.
+// (see ic/ledare/circuit/symmetry.py). Electrical requirements are separate.
 message MirroredPair {
   string a = 1;
   string b = 2;
+}
+
+// Electrical equality under the declared structural mirror mapping. An empty
+// nets list covers the module's entire flattened circuit, as the original
+// symmetry check did. A nonempty list covers comparisons touching those local
+// nets (either side of the mirror comparison). Declarations combine by union.
+message MirrorParasitics {
+  bool capacitance = 1;
+  bool resistance = 2;
+  repeated string nets = 3;
 }

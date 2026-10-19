@@ -913,7 +913,7 @@ parent's wire to the feedback capacitor starts.
 The measurements in this section are from the original SKY130 sizing.
 Current mismatch acceptance is reported in Results above.
 
-The schematic's matched groups (`matching=` in `miller_ota.py`; see
+The schematic's matched groups (`intents=` in `miller_ota.py`; see
 "Symmetry and matching" in [concepts.md](../../ledare/docs/concepts.md)):
 
 * the input pair M1 and M2, and the mirror M3 and M4, precise: the

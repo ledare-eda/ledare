@@ -33,6 +33,13 @@ from ic.ledare.layout.layout import (
 from ic.ledare.layout.rows import testing
 from ic.ledare.parameters_pb2 import NoParameters
 from ic.ledare.pdk import pdk as pdk_lib
+from ic.ledare.schematic.intents import (
+    Mirrored,
+    ParasiticSymmetry,
+    Symmetric,
+    moderate_match,
+    precise_match,
+)
 from ic.ledare.schematic.schematic import (
     Block,
     Netlist,
@@ -318,8 +325,8 @@ class PlansTest(unittest.TestCase):
         with self.assertRaisesRegex(
             LayoutError,
             r": the plan mirrors \(M1, M2\), which is a symmetry of the circuit: "
-            "declare them as symmetric pairs in the schematic, so that their "
-            "parasitics are checked to match$",
+            "declare them as symmetric pairs in the schematic; add "
+            "ParasiticSymmetry\\(\\) to require equal parasitics$",
         ):
             undeclared.rows(_generated(undeclared, picture))
 
@@ -624,7 +631,7 @@ def _resistor_loaded(pdk: pdk_lib.Pdk, mirrored_bias: bool) -> Block:
     netlist.add("R1", resistor, a="vdd", b="x", body="vss")
     netlist.add("R2", resistor, a="vdd", b="y", body="vss")
     if mirrored_bias:
-        netlist.mirrored("M5", "M6")
+        netlist.add_intents(Mirrored(("M5", "M6")), ParasiticSymmetry())
     ports = [inp("inp"), inp("inn"), inp("bias"), out("x"), out("y")]
     return netlist.build("loaded", [*ports, supply("vdd"), ground("vss")])
 
@@ -645,7 +652,7 @@ def _cascoded(pdk: pdk_lib.Pdk, mirrored: bool) -> Block:
     netlist.add("R1", resistor, a="vdd", b="x", body="vss")
     netlist.add("R2", resistor, a="vdd", b="y", body="vss")
     if mirrored:
-        netlist.mirrored("M1", "M2")
+        netlist.add_intents(Mirrored(("M1", "M2")), ParasiticSymmetry())
     ports = [inp("inp"), inp("inn"), inp("bias"), out("x"), out("y")]
     return netlist.build("cascoded", [*ports, supply("vdd"), ground("vss")])
 
@@ -672,13 +679,27 @@ def _differential(
         netlist.add("M3", nmos, d="x", g="x", s="vss", b="vss")
         netlist.add("M4", nmos, d="y", g="x", s="vss", b="vss")
     if pairs:
-        netlist.symmetric("M1", "M2")
+        netlist.add_intents(Symmetric(("M1", "M2")), ParasiticSymmetry())
     if mirrored:
-        netlist.mirrored("M1", "M2")
-        netlist.mirrored("M3", "M4")
+        netlist.add_intents(Mirrored(("M1", "M2")), ParasiticSymmetry())
+        netlist.add_intents(Mirrored(("M3", "M4")), ParasiticSymmetry())
     if grouped:
-        netlist.match("M1", "M2", level="precise")
-        netlist.match("M3", "M4", level="moderate")
+        netlist.add_intents(
+            *precise_match(
+                (
+                    "M1",
+                    "M2",
+                )
+            )
+        )
+        netlist.add_intents(
+            *moderate_match(
+                (
+                    "M3",
+                    "M4",
+                )
+            )
+        )
     ports = [inp("inp"), inp("inn"), inp("bias"), out("y"), ground("vss")]
     return netlist.build("differential", ports + ([] if load else [out("x")]))
 
@@ -797,7 +818,7 @@ class PairsTest(unittest.TestCase):
             LayoutError,
             r"the rows mirror \(M1, M2\), which with \(R1, R2\) is a "
             r"symmetry of the circuit: declare them as symmetric pairs in the "
-            r"schematic, so that their parasitics are checked to match$",
+            r"schematic; add ParasiticSymmetry\(\) to require equal parasitics$",
         ):
             Layout(block, self.pdk).rows(*_rows("M1 | M2\nM5 | M6\ntap vss"))
 

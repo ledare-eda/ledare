@@ -55,6 +55,12 @@ from ic.ledare.layout.tech import Tech
 from ic.ledare.parameters_pb2 import NoParameters
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.schematic import parts
+from ic.ledare.schematic.intents import (
+    Mirrored,
+    ParasiticSymmetry,
+    Symmetric,
+    precise_match,
+)
 from ic.ledare.schematic.schematic import (
     Block,
     Edge,
@@ -136,11 +142,11 @@ def _block(
         netlist.add(device, mosfet, d=d, g=g, s=s, b=b)
         nets |= {d, g, s, b}
     for a, b in pairs:
-        netlist.symmetric(a, b)
+        netlist.add_intents(Symmetric((a, b)), ParasiticSymmetry())
     for a, b in mirrored:
-        netlist.mirrored(a, b)
+        netlist.add_intents(Mirrored((a, b)), ParasiticSymmetry())
     if precise:
-        netlist.match(*precise, level="precise")
+        netlist.add_intents(*precise_match(precise))
     ports: list[PortSpec] = []
     for net in sorted(nets - set(internal)):
         edge = (edges or {}).get(net)

@@ -513,7 +513,7 @@ parameters keep open.
 
 ## Matching
 
-The schematic's matched groups (`matching=` in `mirror_bank.py`; see
+The schematic's matched groups (`intents=` in `mirror_bank.py`; see
 "Symmetry and matching" in [concepts.md](../../ledare/docs/concepts.md)):
 
 * the bank, M0 to M4, 2 : 2 : 2 : 4 : 8 units, precise, as a DAC's

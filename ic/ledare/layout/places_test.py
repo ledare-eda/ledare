@@ -19,6 +19,7 @@ from ic.ledare.layout.layout import Item, Layout, layout, row, tap
 from ic.ledare.parameters_pb2 import NoParameters
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.pdk.pdk import Pdk
+from ic.ledare.schematic.intents import ParasiticSymmetry, Symmetric
 from ic.ledare.schematic.schematic import (
     Block,
     Netlist,
@@ -56,7 +57,7 @@ def pair(p: NoParameters, pdk: Pdk, netlist: Netlist) -> None:
     netlist.add(
         "M0", core.nmos(w=4000, l=500, fingers=4), d="tail", g="bias", s="vss", b="vss"
     )
-    netlist.symmetric("M1", "M2")
+    netlist.add_intents(Symmetric(("M1", "M2")), ParasiticSymmetry())
 
 
 @layout(schematic=pair)

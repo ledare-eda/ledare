@@ -22,26 +22,40 @@ says why, and what each variant's layout meets.
 from __future__ import annotations
 
 from ic.blocks.ota.ota_pb2 import OtaParams
+from ic.ledare.circuit import circuit_pb2
 from ic.ledare.pdk.pdk import Pdk
+from ic.ledare.schematic.intents import (
+    Intent,
+    Mirrored,
+    ParasiticSymmetry,
+    minimal_match,
+    moderate_match,
+    precise_match,
+)
 from ic.ledare.schematic.parts import Part
 from ic.ledare.schematic.schematic import (
-    Matching,
     bias,
     ground,
     inp,
-    level,
     out,
     schematic,
     supply,
 )
 
 
-def _matching(p: OtaParams) -> Matching:
-    return {
-        ("M1", "M2"): level(p.input_matching),
-        ("M3", "M4"): level(p.load_matching),
-        ("M6", "M5"): "minimal",
+def _matching(p: OtaParams) -> tuple[Intent, ...]:
+    presets = {
+        circuit_pb2.MatchGroup.MINIMAL: minimal_match,
+        circuit_pb2.MatchGroup.MODERATE: moderate_match,
+        circuit_pb2.MatchGroup.PRECISE: precise_match,
     }
+    if p.input_matching not in presets or p.load_matching not in presets:
+        raise ValueError("input_matching and load_matching must name a matching preset")
+    return (
+        *presets[p.input_matching](("M1", "M2")),
+        *presets[p.load_matching](("M3", "M4")),
+        *minimal_match(("M6", "M5")),
+    )
 
 
 @schematic(
@@ -79,8 +93,12 @@ def _matching(p: OtaParams) -> Matching:
            |
          [vss]
 """,
-    mirrored=[("M1", "M2"), ("M3", "M4")],
-    matching=_matching,
+    intents=lambda p: [
+        Mirrored(("M1", "M2")),
+        Mirrored(("M3", "M4")),
+        ParasiticSymmetry(),
+        *_matching(p),
+    ],
 )
 def ota(p: OtaParams, pdk: Pdk) -> dict[str, Part]:
     core = pdk.device_class("core")

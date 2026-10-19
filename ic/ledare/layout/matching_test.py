@@ -8,8 +8,10 @@ from __future__ import annotations
 
 import unittest
 from collections.abc import Sequence
+from typing import Literal
 
 from ic.ledare import units
+from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout import matching, verification_pb2
 from ic.ledare.layout.cell import Cell
 from ic.ledare.layout.fingers import fingers
@@ -19,9 +21,15 @@ from ic.ledare.layout.layout import group as rows_group
 from ic.ledare.parameters_pb2 import NoParameters
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.pdk.pdk import Pdk
+from ic.ledare.schematic.intents import (
+    ParasiticSymmetry,
+    Symmetric,
+    minimal_match,
+    moderate_match,
+    precise_match,
+)
 from ic.ledare.schematic.schematic import (
     Block,
-    Level,
     Netlist,
     bias,
     generator,
@@ -30,6 +38,8 @@ from ic.ledare.schematic.schematic import (
     inp,
     out,
 )
+
+Level = Literal["minimal", "moderate", "precise"]
 
 PDKS = ("gf180mcuD", "sky130A")
 
@@ -63,8 +73,19 @@ def _add_pair(
             s="tail",
             b="vss",
         )
-    netlist.symmetric("M1", "M2")
-    netlist.match("M1", "M2", level=level)
+    netlist.add_intents(Symmetric(("M1", "M2")), ParasiticSymmetry())
+    netlist.add_intents(
+        *{
+            "minimal": minimal_match,
+            "moderate": moderate_match,
+            "precise": precise_match,
+        }[level](
+            (
+                "M1",
+                "M2",
+            )
+        )
+    )
 
 
 def _pair(
@@ -364,7 +385,14 @@ def _mirror(pdk: Pdk) -> Block:
         s="vss",
         b="vss",
     )
-    netlist.match("M1", "M2", level="moderate")
+    netlist.add_intents(
+        *moderate_match(
+            (
+                "M1",
+                "M2",
+            )
+        )
+    )
     return netlist.build("mirror", [inp("iin"), out("iout"), ground("vss")])
 
 
@@ -383,7 +411,18 @@ def _shapes_pair(
     for name, d, g in (("MA", "a", gates[0]), ("MB", "b", gates[1])):
         device = (core.pmos if pmos else core.nmos)(w=1000, l=500)
         netlist.add(name, device, d=d, g=g, s="s", b=bulk)
-    netlist.match("MA", "MB", level=level)
+    netlist.add_intents(
+        *{
+            "minimal": minimal_match,
+            "moderate": moderate_match,
+            "precise": precise_match,
+        }[level](
+            (
+                "MA",
+                "MB",
+            )
+        )
+    )
     ports = [inout("a"), inout("b"), *(inp(g) for g in sorted(set(gates)))]
     return netlist.build("shapes", [*ports, inout("s"), ground(bulk)])
 
@@ -428,6 +467,23 @@ class ShapesTest(unittest.TestCase):
 
     def setUp(self) -> None:
         self.pdk = pdk_lib.load("gf180mcuD")
+
+    def test_custom_geometry_checks_only_declared_properties(self) -> None:
+        block = _shapes_pair(self.pdk)
+        group = next(
+            c.match for c in block.module.netlist.constraints if c.HasField("match")
+        )
+        del group.geometry[:]
+        del group.electrical[:]
+        group.geometry.append(circuit_pb2.MatchGroup.COMMON_CENTROID)
+        cell = _two(block)
+        report = matching.report(cell, block.package, self.pdk.name)
+        self.assertEqual(report.groups[0].level, "custom")
+        self.assertEqual([r.rule for r in report.groups[0].rules], ["common centroid"])
+        self.assertFalse(report.groups[0].rules[0].passed)
+        del group.geometry[:]
+        group.electrical.append(circuit_pb2.MatchGroup.WIRING_DROP_MATCH)
+        self.assertEqual(matching.report(cell, block.package, self.pdk.name).groups, [])
 
     def test_unit_devices(self) -> None:
         """A finger drawn narrower than the other is another unit (LVS adds
@@ -930,8 +986,7 @@ class ReportTest(unittest.TestCase):
             matching.problems(report),
             [
                 "MA/MB meets distance, which known_mismatches lists as a shortfall",
-                "known_mismatches: MA/MB: compactness isn't measured, as a rule of "
-                "precise groups up, and it is moderate",
+                "known_mismatches: MA/MB: compactness is not required by this group's intents",
                 "known_mismatches: MA/MB: no rule 'x' (see matching.RULES, and "
                 "mirror.RULES for the symmetry test's)",
                 "known_mismatches: MA/MC: no such group",
@@ -968,7 +1023,14 @@ class ReportTest(unittest.TestCase):
         netlist = Netlist()
         netlist.add("R1", unit, a="a", b="m", body="vss")
         netlist.add("R2", unit, a="m", b="b", body="vss")
-        netlist.match("R1", "R2", level="moderate")
+        netlist.add_intents(
+            *moderate_match(
+                (
+                    "R1",
+                    "R2",
+                )
+            )
+        )
         block = netlist.build("divider", [inout("a"), inout("b"), ground("vss")])
         cell = Cell(block.name)
         cell.freeze()

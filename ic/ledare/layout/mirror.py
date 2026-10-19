@@ -1,15 +1,17 @@
 """Checks that a layout gives the mirror images of nets the same parasitics.
 
-A schematic declares which of its parts are each other's mirror image
-(`Netlist.symmetric`), which maps each net to its mirror image (see
+Structural intents declare which parts are each other's mirror image
+(`Symmetric`), which maps each net to its mirror image (see
 ic/ledare/circuit/symmetry.py). A symmetric circuit only behaves
 symmetrically if its layout is symmetric too: in the StrongARM, 1.7 fF more
 on one internal node than on the other gave a 19 mV offset. A circuit that
-isn't symmetric may declare mirrored pairs instead (`Netlist.mirrored`), which
+isn't symmetric may declare mirrored pairs instead (`Mirrored`), which
 its layout mirrors to match them, as a five-transistor OTA's input pair and
 load; they map the nets that have a mirror image when they are pairs
-(`symmetry.partial`): the OTA's inputs, but not its load's drains. `compare`
-checks the extracted netlist through that map:
+(`symmetry.partial`): the OTA's inputs, but not its load's drains.
+`ParasiticSymmetry` separately requests C and/or R equality, optionally scoped
+to named nets. `compare` checks only those explicit electrical requirements
+through the structural map:
 
 * each net's capacitance to every other net (and to the substrate) must be
   that of its mirror image to the other's mirror image;
@@ -40,8 +42,8 @@ ohms on vdd, SKY130).
 The capacitance tolerance still finds the 0.3 fF (2.5 %) by which a shared
 tie ring made the StrongARM's outputs differ.
 
-Matched groups of MOSFETs (`Netlist.match`) are compared too, member with
-member, by the parasitic rules of their level, also in a module without
+Matched groups of MOSFETs (matching presets in `intents=`) are compared too, member with
+member, by the explicit electrical requirements, also in a module without
 pairs (`compare_groups`), on the nets that the members share: every
 member's gate, and one of every member's source and drain.
 
@@ -87,7 +89,7 @@ import numpy as np
 from scipy import sparse
 from scipy.sparse import linalg as sparse_linalg
 
-from ic.ledare.circuit import circuit_pb2, symmetry
+from ic.ledare.circuit import circuit_pb2, requirements, symmetry
 from ic.ledare.layout import names, parasitics
 
 # A value matches its mirror image's if they differ by at most the absolute
@@ -391,6 +393,23 @@ def _mirrors(
     return flat, through
 
 
+def _required(package: circuit_pb2.Package, kind: str, nets: Collection[str]) -> bool:
+    """Whether an explicit top-module intent covers this mirror comparison.
+
+    A parent can impose its own requirements on its flattened circuit. Child
+    requirements also remain in the child module for its own verification.
+    """
+    return any(
+        getattr(c.mirror_parasitics, kind)
+        and (
+            not c.mirror_parasitics.nets
+            or set(c.mirror_parasitics.nets).intersection(nets)
+        )
+        for c in _top(package).netlist.constraints
+        if c.WhichOneof("kind") == "mirror_parasitics"
+    )
+
+
 def compare(
     spice: str, package: circuit_pb2.Package, cells: Mapping[str, str] | None = None
 ) -> Comparison:
@@ -427,7 +446,11 @@ def compare(
         if mirrored is None:
             continue
         image = frozenset(mirrored.nets.get(net, net) for net in pair)
-        if image == pair or pair in done:
+        if (
+            image == pair
+            or pair in done
+            or not _required(package, "capacitance", pair | image)
+        ):
             continue
         done.add(image)
         check(
@@ -449,7 +472,9 @@ def compare(
     described: dict[tuple[str, tuple[str, str], tuple[str, str]], str] = {}
     for net, on_net in terminals.items():
         mirrored = through([net])
-        if mirrored is None:
+        if mirrored is None or not _required(
+            package, "resistance", (net, mirrored.nets.get(net, net))
+        ):
             continue
         points = list(on_net)
         if net in ports and mirrored.nets.get(net, net) != net:
@@ -519,12 +544,12 @@ def compare(
 
 
 # The parasitic rules of matched groups, by the name that reports and
-# `known_mismatches` give them, with the level from which each applies.
+# `known_mismatches` give them, with their explicit proto requirements.
 DROPS = "same drops"
 COUPLING = "same coupling"
 RULES = {
-    DROPS: circuit_pb2.MatchGroup.MODERATE,
-    COUPLING: circuit_pb2.MatchGroup.PRECISE,
+    DROPS: circuit_pb2.MatchGroup.WIRING_DROP_MATCH,
+    COUPLING: circuit_pb2.MatchGroup.EQUAL_COUPLING_PER_UNIT,
 }
 
 # Two members' drops may differ by this fraction of the random spread of
@@ -670,10 +695,10 @@ def _mosfets(
 def needs_operating_point(package: circuit_pb2.Package) -> bool:
     """Whether a matched group of `package`'s top module asks for the same
     drops, which are computed at the block's operating point: a group of
-    MOSFETs at moderate or above."""
+    MOSFETs with an explicit WiringDropMatch requirement."""
     devices = {d.name: d for d in _top(package).netlist.devices}
     return any(
-        group.level >= RULES[DROPS] and _mosfets(group, devices) is not None
+        RULES[DROPS] in group.electrical and _mosfets(group, devices) is not None
         for group in groups(package)
     )
 
@@ -715,7 +740,7 @@ def compare_groups(
     operating: OperatingPoint | None = None,
 ) -> list[GroupComparison]:
     """Compares the members of each matched group of `package`'s top
-    module by the parasitic rules that the group's level asks for, in the
+    module by the explicit electrical requirements, in the
     extracted netlist `spice`, on the nets that they share; the coupling
     only where the symmetry of the pairs doesn't compare them (see the
     module's docstring). The drops are computed at `operating`, and aren't
@@ -743,7 +768,11 @@ def compare_groups(
         `nets` of members `a` and `b`: whether they are each other's
         mirror image through it."""
         mirrored = through(nets)
-        return mirrored is not None and mirrored.devices.get(a) == b
+        return (
+            mirrored is not None
+            and mirrored.devices.get(a) == b
+            and _required(package, "capacitance", nets)
+        )
 
     def drops(members: list[circuit_pb2.Device]) -> RuleComparison:
         if operating is None:
@@ -864,7 +893,10 @@ def compare_groups(
     results: list[GroupComparison] = []
     for group in found:
         label = group_name(group.members)
-        level = circuit_pb2.MatchGroup.Level.Name(group.level).lower()
+        level = requirements.geometric_grade(group.geometry)
+        if not group.electrical:
+            results.append(GroupComparison(label, level, []))
+            continue
         members = _mosfets(group, devices)
         if members is None:
             first = group.members[0]
@@ -904,8 +936,8 @@ def compare_groups(
                 level,
                 [
                     measure[rule](members)
-                    for rule, lowest in RULES.items()
-                    if group.level >= lowest
+                    for rule, requirement in RULES.items()
+                    if requirement in group.electrical
                 ],
             )
         )

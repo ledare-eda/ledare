@@ -63,10 +63,10 @@ layout.rows(
   maps nets too (M1's drain to M2's), and the routing follows it, so that
   the two sides get the same parasitics. The schematic's symmetric and
   mirrored pairs must be mirrored, and every pair of different transistors
-  that the rows mirror must be one of them, so that its parasitics are
-  checked: symmetric pairs if they are a symmetry of the circuit (with the
+  that the rows mirror must be one of them. Electrical equality is
+  declared separately with `ParasiticSymmetry()`. Declare pairs as symmetric pairs if they are a symmetry of the circuit (with the
   pairs of other parts that it needs, which the error names), and mirrored
-  pairs (`mirrored=` in `@schematic`) if they are mirrored only to match
+  pairs (`Mirrored(...)` in `intents=`) if they are mirrored only to match
   them, as a current mirror load is, whose diode is on one side.
 * `tap("vss")` is a row of taps for the transistors whose bulk is `vss`:
   substrate taps for NMOS, well taps for PMOS. Every transistor row needs
@@ -1164,7 +1164,7 @@ golden test recognises the fingers of every layout it draws (see
 [Changing what layout code draws](#changing-what-layout-code-draws)).
 
 The matching test, `:<block>_<pdk>_matching`, measures the schematic's
-matched groups (`matching=`; see "Symmetry and matching" in
+matched groups (matching presets in `intents=`; see "Symmetry and matching" in
 [concepts.md](concepts.md#symmetry-and-matching)) from those fingers, by
 the rules that each group's level asks for, and says which fall short. It
 draws the layout in process, as the golden test does, so it takes about a

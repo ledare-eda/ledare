@@ -17,6 +17,7 @@ from ic.ledare.layout import (
 )
 from ic.ledare.parameters_pb2 import NoParameters
 from ic.ledare.pdk import pdk as pdk_lib
+from ic.ledare.schematic.intents import moderate_match
 from ic.ledare.schematic.schematic import Block, Netlist, ground, inp, out
 from ic.ledare.spec.conditions import Condition
 from ic.ledare.spec.spec import Spec
@@ -38,8 +39,22 @@ def _fixture(pdk: pdk_lib.Pdk) -> tuple[Block, str, dict[str, dict[str, float]]]
         lines.append(f"X{index} o{index} g vss.s{index} vss {part.cell}")
         lines.append(f"R{index} vss vss.s{index} {index + 1}")
         currents[name] = {"d": 5e-6, "s": -5e-6, "g": 0.0, "b": 0.0}
-    netlist.match("M0", "M1", level="moderate")
-    netlist.match("M2", "M3", level="moderate")
+    netlist.add_intents(
+        *moderate_match(
+            (
+                "M0",
+                "M1",
+            )
+        )
+    )
+    netlist.add_intents(
+        *moderate_match(
+            (
+                "M2",
+                "M3",
+            )
+        )
+    )
     dut = netlist.build(
         "bank", [inp("g"), ground("vss"), *(out(f"o{i}") for i in range(4))]
     )

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from ic.blocks.current_mirror.current_mirror_pb2 import CurrentMirrorParams
 from ic.ledare.pdk.pdk import Pdk
+from ic.ledare.schematic.intents import moderate_match
 from ic.ledare.schematic.parts import Part
 from ic.ledare.schematic.schematic import ground, inout, schematic
 
@@ -23,7 +24,7 @@ from ic.ledare.schematic.schematic import ground, inout, schematic
        [vss]          [vss]
 """,
     # Moderate, as a mirror that sets a ratio is (see README.md, "Matching").
-    matching={("M1", "M2"): "moderate"},
+    intents=[*moderate_match(("M1", "M2"))],
 )
 def current_mirror(p: CurrentMirrorParams, pdk: Pdk) -> dict[str, Part]:
     core = pdk.device_class("core")

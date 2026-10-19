@@ -33,6 +33,7 @@ from ic.ledare.layout.rows.plan import (
 )
 from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk.pdk import Pdk
+from ic.ledare.schematic.intents import ParasiticSymmetry, Symmetric
 from ic.ledare.schematic.parts import Part
 from ic.ledare.schematic.schematic import Block, Netlist, ground, inout, supply
 
@@ -156,8 +157,8 @@ class CrossingsTest(unittest.TestCase):
         netlist.add(
             "M0", core.nmos(w=2000, l=l, fingers=2), d="t", g="bias", s="vss", b="vss"
         )
-        netlist.symmetric("M1", "M2")
-        netlist.symmetric("M3", "M4")
+        netlist.add_intents(Symmetric(("M1", "M2")), ParasiticSymmetry())
+        netlist.add_intents(Symmetric(("M3", "M4")), ParasiticSymmetry())
         nets = ("i1", "i2", "o1", "o2", "b", "bias")
         block = netlist.build(
             "quad_crossing",
@@ -306,8 +307,8 @@ class DummiesTest(unittest.TestCase):
         netlist = Netlist()
         for name, m in devices.items():
             netlist.add(name, _part(pdk, m), d=m.d, g=m.g, s=m.s, b=m.b)
-        netlist.symmetric("M1", "M2")
-        netlist.symmetric("M3", "M4")
+        netlist.add_intents(Symmetric(("M1", "M2")), ParasiticSymmetry())
+        netlist.add_intents(Symmetric(("M3", "M4")), ParasiticSymmetry())
         nets = ("i1", "i2", "o1", "o2", "b", "bias")
         block = netlist.build(
             "quad_dummies", [*(inout(n) for n in nets), supply("vdd"), ground("vss")]
@@ -547,8 +548,8 @@ def _quad_block(pdk: Pdk) -> Block:
     netlist = Netlist()
     for name, m in devices.items():
         netlist.add(name, _part(pdk, m), d=m.d, g=m.g, s=m.s, b=m.b)
-    netlist.symmetric("M1", "M2")
-    netlist.symmetric("M3", "M4")
+    netlist.add_intents(Symmetric(("M1", "M2")), ParasiticSymmetry())
+    netlist.add_intents(Symmetric(("M3", "M4")), ParasiticSymmetry())
     nets = ("i1", "i2", "o1", "o2", "b", "bias")
     return netlist.build(
         "quad_clear", [*(inout(n) for n in nets), supply("vdd"), ground("vss")]

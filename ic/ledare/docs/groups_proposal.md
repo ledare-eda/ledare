@@ -1518,7 +1518,7 @@ two-dimensional array's members), reads what the schematic says and
 calls the pattern's helper, whose `Claimed` gives the group its rows and
 its claim. It takes the members' units from their fingers, the ring's
 net from their bulk (and the substrate's for an outer ring), the
-mirrored pairs from `symmetric=` and `mirrored=`, and from step 8 the
+mirrored pairs from `Symmetric` and `Mirrored` in `intents=`, and from step 8 the
 dummy rows' `like`, which an `Arrangement` doesn't hold: the first of
 the members, whose fingers' width and length the dummy rows copy. It
 draws nothing, and its group, with the claim, is an item like any other.

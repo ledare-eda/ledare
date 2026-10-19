@@ -31,9 +31,66 @@ def canonicalize(package: circuit_pb2.Package) -> circuit_pb2.Package:
         for instance in netlist.instances:
             instance.connections.sort(key=lambda connection: connection.port)
         netlist.devices.sort(key=lambda device: device.name)
+        groups: dict[tuple[str, ...], circuit_pb2.MatchGroup] = {}
+        mirrors: dict[str, set[str] | None] = {}
+        others: dict[bytes, circuit_pb2.Constraint] = {}
         for constraint in netlist.constraints:
-            if constraint.WhichOneof("kind") == "match":
-                constraint.match.members.sort()
+            kind = constraint.WhichOneof("kind")
+            if kind == "match":
+                value = constraint.match
+                members = tuple(sorted(value.members))
+                if not value.geometry and not value.electrical:
+                    others[_serialize(constraint)] = constraint
+                    continue
+                group = groups.setdefault(
+                    members, circuit_pb2.MatchGroup(members=members)
+                )
+                group.geometry.extend(value.geometry)
+                group.electrical.extend(value.electrical)
+            elif kind == "mirror_parasitics":
+                value = constraint.mirror_parasitics
+                # Preserve invalid empty declarations for validation, even if
+                # another declaration supplies a valid requirement on this scope.
+                if (not value.capacitance and not value.resistance) or set(
+                    value.nets
+                ) - set(netlist.nets):
+                    others[_serialize(constraint)] = constraint
+                    continue
+                for property in ("capacitance", "resistance"):
+                    if not getattr(value, property):
+                        continue
+                    if property not in mirrors:
+                        mirrors[property] = set(value.nets) if value.nets else None
+                    elif not value.nets:
+                        mirrors[property] = None
+                    else:
+                        selected = mirrors[property]
+                        if selected is not None:
+                            selected.update(value.nets)
+            else:
+                if kind in ("symmetry", "mirrored"):
+                    pair = getattr(constraint, kind)
+                    pair.a, pair.b = sorted((pair.a, pair.b))
+                others[_serialize(constraint)] = constraint
+        del netlist.constraints[:]
+        netlist.constraints.extend(others.values())
+        for group in groups.values():
+            geometry, electrical = (
+                sorted(set(group.geometry)),
+                sorted(set(group.electrical)),
+            )
+            del group.geometry[:]
+            del group.electrical[:]
+            group.geometry.extend(geometry)
+            group.electrical.extend(electrical)
+            netlist.constraints.add(match=group)
+        scopes: dict[tuple[str, ...], circuit_pb2.MirrorParasitics] = {}
+        for property, nets in mirrors.items():
+            scope = tuple(sorted(nets or ()))
+            value = scopes.setdefault(scope, circuit_pb2.MirrorParasitics(nets=scope))
+            setattr(value, property, True)
+        for value in scopes.values():
+            netlist.constraints.add(mirror_parasitics=value)
         netlist.constraints.sort(key=_serialize)
     return result
 

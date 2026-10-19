@@ -30,6 +30,13 @@ from __future__ import annotations
 from ic.blocks.folded_cascode.folded_cascode_pb2 import FoldedCascodeParams
 from ic.ledare.parameters_pb2 import MosfetSize
 from ic.ledare.pdk.pdk import DeviceClass, Pdk
+from ic.ledare.schematic.intents import (
+    Mirrored,
+    ParasiticSymmetry,
+    minimal_match,
+    moderate_match,
+    precise_match,
+)
 from ic.ledare.schematic.parts import Mosfet, Part
 from ic.ledare.schematic.schematic import bias, ground, inp, out, schematic, supply
 
@@ -118,25 +125,30 @@ def _copies(core: DeviceClass, size: MosfetSize, ratio: int, pmos: bool) -> Mosf
                 |
               [vss]
 """,
-    mirrored=[("M1", "M2"), ("M3", "M4"), ("M5", "M6"), ("M7", "M8"), ("M9", "M10")],
     # The input pair, the sinks and the mirror precise, as the offset is
     # theirs; the mirrors that set the sinks' current against the tail's
     # moderate: the sinks with their diode, and the tail's, which copies
     # the diode's current (MB2) into its own (MB3); the cascodes and their
     # bias mirrors minimal, as their mismatch hardly counts (see README.md,
     # "Matching").
-    matching={
-        ("M1", "M2"): "precise",
-        ("M3", "M4"): "precise",
-        ("M9", "M10"): "precise",
-        ("MB1", "M3", "M4"): "moderate",
-        ("MB1", "MB2"): "moderate",
-        ("MB3", "M0"): "moderate",
-        ("M5", "M6"): "minimal",
-        ("M7", "M8"): "minimal",
-        ("MB1", "MB6"): "minimal",
-        ("MB3", "MB4"): "minimal",
-    },
+    intents=[
+        Mirrored(("M1", "M2")),
+        Mirrored(("M3", "M4")),
+        Mirrored(("M5", "M6")),
+        Mirrored(("M7", "M8")),
+        Mirrored(("M9", "M10")),
+        ParasiticSymmetry(),
+        *precise_match(("M1", "M2")),
+        *precise_match(("M3", "M4")),
+        *precise_match(("M9", "M10")),
+        *moderate_match(("MB1", "M3", "M4")),
+        *moderate_match(("MB1", "MB2")),
+        *moderate_match(("MB3", "M0")),
+        *minimal_match(("M5", "M6")),
+        *minimal_match(("M7", "M8")),
+        *minimal_match(("MB1", "MB6")),
+        *minimal_match(("MB3", "MB4")),
+    ],
 )
 def folded_cascode(p: FoldedCascodeParams, pdk: Pdk) -> dict[str, Part]:
     core = pdk.device_class("core")

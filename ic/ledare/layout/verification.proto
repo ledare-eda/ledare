@@ -46,7 +46,7 @@ message LvsReport {
 }
 
 // Whether the mirror images of nets have the same parasitics after layout,
-// and the members of matched groups what their levels ask for (see
+// and the members of matched groups what their electrical intents ask for (see
 // ic/ledare/layout/mirror.py).
 message SymmetryReport {
   string cell = 1;
@@ -67,7 +67,7 @@ message SymmetryReport {
   repeated string unmirrored = 6;
   // The matched groups of the top module (`MatchGroup` in
   // ic/ledare/circuit/circuit.proto), each compared by the parasitic rules
-  // that its level asks for, also in a module without pairs (see
+  // explicitly requested, also in a module without pairs (see
   // ic/ledare/layout/mirror.py), in the schematic's order.
   repeated GroupParasitics groups = 7;
 }
@@ -77,16 +77,17 @@ message GroupParasitics {
   // Its members joined by "/", e.g. "M1/M2", as `known_mismatches` in
   // `ledare_block` names it.
   string group = 1;
-  // "minimal", "moderate" or "precise".
+  // Geometric preset label: "minimal", "moderate", "precise", or "custom".
+  // Display only; electrical requirements are listed in rules.
   string level = 2;
   // Why its rules weren't measured, e.g. "groups of resistors aren't
   // compared yet"; empty if they were.
   string not_checked = 3;
-  // The rules that its level asks for: none at minimal.
+  // The explicitly requested electrical rules.
   repeated ParasiticRule rules = 4;
 }
 
-// A parasitic rule that a group's level asks for.
+// An explicitly requested electrical matching rule.
 message ParasiticRule {
   // "same drops" or "same coupling".
   string rule = 1;
@@ -144,7 +145,7 @@ message SymmetryMismatch {
   string unit = 5;
 }
 
-// Whether a layout does what the levels of its schematic's matched groups
+// Whether a layout does what the geometric intents of its matched groups
 // ask of it: each rule's value, limit and verdict, group by group, measured
 // from the drawn cell's transistor fingers (see
 // ic/ledare/layout/matching.py).
@@ -175,12 +176,13 @@ message MatchingGroup {
   string name = 1;
   // The module that declares the group.
   string module = 2;
-  // "minimal", "moderate" or "precise".
+  // Geometric preset label: "minimal", "moderate", "precise", or "custom".
+  // Display only; electrical requirements are listed in rules.
   string level = 3;
   // Why the group's rules weren't measured, e.g. that its members are
   // resistors, which have no rules yet; empty if they were.
   string unchecked = 4;
-  // Every rule of the group's level, in the order of matching.RULES.
+  // Every explicitly requested geometric rule, in declaration enum order.
   repeated MatchingRule rules = 5;
   // The highest level, up to the group's own, whose rules all pass
   // ("minimal", "moderate" or "precise"), or "none"; a rule that is a

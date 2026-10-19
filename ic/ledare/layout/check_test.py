@@ -43,6 +43,7 @@ from ic.ledare.parameters_pb2 import NoParameters
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.pdk import pdk_pb2
 from ic.ledare.schematic import parts
+from ic.ledare.schematic.intents import ParasiticSymmetry, Symmetric, moderate_match
 from ic.ledare.schematic.schematic import (
     Block,
     Netlist,
@@ -90,7 +91,7 @@ def _pair(pdk: pdk_lib.Pdk) -> Block:
     nmos = core.nmos(w=units.um(0.5), l=2 * core.min_length_nm, multiplier=2)
     for k in (1, 2):
         netlist.add(f"M{k}", nmos, d=f"d{k}", g=f"g{k}", s="s", b="b")
-    netlist.symmetric("M1", "M2")
+    netlist.add_intents(Symmetric(("M1", "M2")), ParasiticSymmetry())
     return netlist.build(
         "pair",
         [inout("d1"), inout("d2"), inp("g1"), inp("g2"), inout("s"), ground("b")],
@@ -105,7 +106,14 @@ def grouped_mirror(p: NoParameters, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
     for name, drain, multiplier in (("M1", "iin", 1), ("M2", "iout", 2)):
         nmos = core.nmos(w=units.um(4), l=units.um(1), fingers=2, multiplier=multiplier)
         netlist.add(name, nmos, d=drain, g="iin", s="vss", b="vss")
-    netlist.match("M1", "M2", level="moderate")
+    netlist.add_intents(
+        *moderate_match(
+            (
+                "M1",
+                "M2",
+            )
+        )
+    )
 
 
 def _mirror_bench(dut: Block, condition: Condition) -> Block:
@@ -920,7 +928,9 @@ ext2spice -o {netlist}
         precise.CopyFrom(block.package)
         for module in precise.modules:
             for constraint in module.netlist.constraints:
-                constraint.match.level = circuit_pb2.MatchGroup.PRECISE
+                constraint.match.electrical.append(
+                    circuit_pb2.MatchGroup.EQUAL_COUPLING_PER_UNIT
+                )
         with self.assertRaisesRegex(ValueError, "doesn't build the circuit"):
             symmetry("_MirrorSpec", package=precise)
 

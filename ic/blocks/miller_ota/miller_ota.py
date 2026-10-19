@@ -31,6 +31,12 @@ from __future__ import annotations
 from ic.blocks.miller_ota.miller_ota_pb2 import MillerOtaParams
 from ic.ledare.parameters_pb2 import MosfetSize
 from ic.ledare.pdk.pdk import DeviceClass, Pdk
+from ic.ledare.schematic.intents import (
+    Mirrored,
+    ParasiticSymmetry,
+    minimal_match,
+    precise_match,
+)
 from ic.ledare.schematic.parts import Mosfet, Part
 from ic.ledare.schematic.schematic import bias, ground, inp, out, schematic, supply
 
@@ -90,17 +96,19 @@ def _copies(core: DeviceClass, size: MosfetSize, ratio: int) -> Mosfet:
                   |
                 [vss]
 """,
-    mirrored=[("M1", "M2"), ("M3", "M4")],
     # The input pair and the mirror precise, as the offset is theirs and
     # its random part alone leaves little of the limit to spare, as in the
     # folded-cascode OTA, which serves the same stage; the bias mirror
     # minimal, as its ratios set currents that both sides share (see
     # README.md, "Matching").
-    matching={
-        ("M1", "M2"): "precise",
-        ("M3", "M4"): "precise",
-        ("M8", "M5", "M7"): "minimal",
-    },
+    intents=[
+        Mirrored(("M1", "M2")),
+        Mirrored(("M3", "M4")),
+        ParasiticSymmetry(),
+        *precise_match(("M1", "M2")),
+        *precise_match(("M3", "M4")),
+        *minimal_match(("M8", "M5", "M7")),
+    ],
 )
 def miller_ota(p: MillerOtaParams, pdk: Pdk) -> dict[str, Part]:
     core = pdk.device_class("core")

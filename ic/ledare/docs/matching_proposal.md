@@ -1,8 +1,14 @@
 # Proposal: declaring how well devices must match, and checking layouts against it
 
-Status: steps 1 to 6 are implemented: matched groups have levels in the
-schematic (`matching=`, `netlist.match(..., level=)`), which validation
-checks; `ic/ledare/layout/fingers.py` recognises a cell's transistor
+The implemented schematic declaration API is now [intents](intents.md).
+Matching presets expand into separate geometric and electrical requirements;
+structural symmetry no longer implicitly requests parasitic equality. Earlier
+API sketches and measurements below remain design history. This migration does
+not introduce fitted coupling budgets, behavioral contracts or diagnostics.
+
+Status: steps 1 to 6 are implemented. Matched groups declare explicit geometric
+and electrical requirements through `intents=` and matching presets, which
+validation checks; `ic/ledare/layout/fingers.py` recognises a cell's transistor
 fingers from its shapes; `ic/ledare/layout/matching.py` measures the
 geometric rules of each group from them, in a test per block and PDK,
 `:<block>_<pdk>_matching`, with a sweep column; every block whose

@@ -10,7 +10,7 @@ from python.runfiles import runfiles
 from ic.blocks.ota.ota import ota
 from ic.blocks.ota.ota_pb2 import OtaParams
 from ic.ledare import parameters
-from ic.ledare.circuit import circuit_pb2
+from ic.ledare.circuit import circuit_pb2, requirements
 from ic.ledare.pdk import pdk as pdk_lib
 
 _PARAMS = "_main/ic/blocks/ota/params/gf180mcuD.textproto"
@@ -31,7 +31,9 @@ def _levels(p: OtaParams) -> dict[tuple[str, ...], _Level]:
     block = ota(p, pdk_lib.load("gf180mcuD"))
     [module] = [m for m in block.package.modules if m.name == block.name]
     return {
-        tuple(sorted(c.match.members)): c.match.level
+        tuple(sorted(c.match.members)): circuit_pb2.MatchGroup.Level.Value(
+            requirements.geometric_grade(c.match.geometry).upper()
+        )
         for c in module.netlist.constraints
         if c.HasField("match")
     }
