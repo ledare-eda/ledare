@@ -215,7 +215,8 @@ Non-goals:
 - **Sensitive nets and aggressors.** The findings ask for that intent too
   (!33/6, !34/3, !36/4): which nets swing, which must stay quiet. It has
   the same shape (a declaration in the schematic, checks, then the
-  generator), and is left to a proposal of its own.
+  generator), and is left to a proposal of its own,
+  [coupling_proposal.md](coupling_proposal.md).
 - **Choosing the picture.** Whether a pair is a quad stays the designer's
   choice; the test says whether the choice meets the level.
 - **Matching targets in millivolts or percent.** The spec states those and
