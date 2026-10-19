@@ -27,43 +27,11 @@ from dataclasses import dataclass
 import numpy as np
 
 from ic.ledare import analysis
+from ic.ledare.circuit import circuit_pb2
 from ic.ledare.schematic import parts
-from ic.ledare.schematic.parts import Part
-from ic.ledare.schematic.schematic import Block, testbench
+from ic.ledare.schematic.schematic import GROUND, Block, Netlist, ground
 from ic.ledare.sim.simulator import Ac, Op
 from ic.ledare.spec.conditions import Condition
-
-_FOLLOWER = """
-    *-pVDDn-*     *-pIBIASn-*     *-pVINn-*     *-CL-*
-    |       |     |         |     |       |     |    |
-  [vdd]   [gnd] [ibias]   [gnd] [inp]  [gnd] [out] [gnd]
-
-    *-pVSHIFTn-*     *-LF-*      *-CF-*
-    |          |     |    |      |    |
-  [out]      [fb]  [fb] [inn]  [inn] [gnd]
-
-    DUT([inp] [inn] [out] [ibias] [vdd] vss)
-                                         |
-                                       [gnd]
-"""
-
-_STAGE = """
-    *-pVDDn-*     *-pIBIASn-*     *-pVINn-*     *-CL-*
-    |       |     |         |     |       |     |    |
-  [vdd]   [gnd] [ibias]   [gnd] [inp]  [gnd] [out] [gnd]
-
-    *-pVSTEPn-*     *-CS-*       *-CF-*
-    |         |     |    |       |    |
-  [step]    [gnd] [step] [inn]  [inn] [out]
-
-    *-pVSHIFTn-*     *-RF-*
-    |          |     |    |
-  [out]      [fb]  [fb] [inn]
-
-    DUT([inp] [inn] [out] [ibias] [vdd] vss)
-                                         |
-                                       [gnd]
-"""
 
 # The follower's feedback: it resonates, at 1 / (2 pi sqrt(LF CF)), far
 # below the lowest frequency analysed. As in ic/blocks/ota.
@@ -224,16 +192,12 @@ class MillerOtaBench:
             (fall, 0.0),
             (fall + edge, swing),
         ]
-        bench = testbench(
-            _STAGE,
-            {
-                **self._sources(low),
-                "RF": parts.resistor(_DC_FEEDBACK_OHMS),
-                "VSTEP": parts.vsource(swing, transient=steps),
-                "CS": parts.capacitor(sampling_farads),
-                "CF": parts.capacitor(feedback_farads),
-            },
-        )
+        netlist = self._netlist(low)
+        netlist.add("RF", parts.resistor(_DC_FEEDBACK_OHMS), a="fb", b="inn")
+        netlist.add("VSTEP", parts.vsource(swing, transient=steps), p="step", n=GROUND)
+        netlist.add("CS", parts.capacitor(sampling_farads), a="step", b="inn")
+        netlist.add("CF", parts.capacitor(feedback_farads), a="inn", b="out")
+        bench = netlist.build("testbench", [ground(GROUND)])
         step = settling_s * _STEP_FRACTION
         result = self.condition.simulator.tran(bench, step, stop, max_step_s=step)
         time = result.x
@@ -257,27 +221,34 @@ class MillerOtaBench:
             output=output,
         )
 
-    def _sources(self, output_level: float) -> dict[str, Part]:
+    def _netlist(self, output_level: float) -> Netlist:
         """The supply, the bias sink, the inputs' level, the load, and the
         DC feedback that holds the output at `output_level`."""
-        return {
-            "DUT": self.dut,
-            "VDD": parts.vsource(self.condition.vdd),
-            "IBIAS": parts.isource(self.bias_current),
-            "VIN": parts.vsource(self.input_level, ac=1),
-            "CL": parts.capacitor(self.load_farads),
-            "VSHIFT": parts.vsource(output_level - self.input_level),
-        }
+        netlist = Netlist(kind=circuit_pb2.Module.TESTBENCH)
+        netlist.add(
+            "DUT",
+            self.dut,
+            inp="inp",
+            inn="inn",
+            out="out",
+            ibias="ibias",
+            vdd="vdd",
+            vss=GROUND,
+        )
+        netlist.add("VDD", parts.vsource(self.condition.vdd), p="vdd", n=GROUND)
+        netlist.add("IBIAS", parts.isource(self.bias_current), p="ibias", n=GROUND)
+        netlist.add("VIN", parts.vsource(self.input_level, ac=1), p="inp", n=GROUND)
+        netlist.add("CL", parts.capacitor(self.load_farads), a="out", b=GROUND)
+        netlist.add(
+            "VSHIFT", parts.vsource(output_level - self.input_level), p="out", n="fb"
+        )
+        return netlist
 
     def follower_testbench(self, output_level: float) -> Block:
         """The amplifier with its output fed back to `inn`, shifted so that
         it is held at `output_level`: closed at DC and open at the
         frequencies that `open_loop` analyses."""
-        return testbench(
-            _FOLLOWER,
-            {
-                **self._sources(output_level),
-                "LF": parts.inductor(_FEEDBACK_HENRIES),
-                "CF": parts.capacitor(_HOLD_FARADS),
-            },
-        )
+        netlist = self._netlist(output_level)
+        netlist.add("LF", parts.inductor(_FEEDBACK_HENRIES), a="fb", b="inn")
+        netlist.add("CF", parts.capacitor(_HOLD_FARADS), a="inn", b=GROUND)
+        return netlist.build("testbench", [ground(GROUND)])

@@ -4,7 +4,8 @@ A schematic generator is a pure function from a block's parameters (a proto
 message) and a PDK to a `Block`. Most generators are written with the
 `@schematic` decorator: an ASCII drawing for the topology, and a function that
 returns the parts placed in it. Structure that follows from parameters, such as
-arrays, is written with `@generator` and a `Netlist` instead.
+arrays, and wiring that only connects pins to named nets are written with
+`@generator` and a `Netlist`.
 """
 
 from __future__ import annotations

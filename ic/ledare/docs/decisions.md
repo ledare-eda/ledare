@@ -95,6 +95,21 @@ a way connection lists are not; generated structure (arrays, binary weighting)
 is clearer as code.
 *Rejected:* code only (hard for humans to follow even for small cells).
 
+**Code for wiring that only connects pins to named nets.** If every pin
+in a drawing only has a wire to a net label (or is a bracketed pin on its
+own net), write the connections with `Netlist.add` or `Netlist.place`.
+This applies to benches and generators alike. Such a drawing is already
+a connection list, spread across an aligned picture and a separate parts
+dictionary; code keeps each part, its value and its connections together.
+Keep drawings whose arrangement and wires help a reader follow the
+topology, as in the inverter's schematic. Testbench netlists use
+`Module.TESTBENCH` and build with `ground(GROUND)`, just as drawn benches
+do, preserving names used by analyses and probes.
+*Rejected:* ASCII for every hand-written circuit (alignment work without
+the readability benefit when every wire ends at a label); code for every
+bench (a bench may have topology worth drawing); a new wiring API (the
+existing `Netlist` already expresses these connections).
+
 **A bracketed pin in a pin list is on the net of the same name.**
 `X1(a [vdd] [vss])` connects the pins without wires. In hierarchical cells,
 most wires otherwise go to supplies and ports with the pin's own name, and they

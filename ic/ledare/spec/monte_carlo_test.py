@@ -4,9 +4,10 @@ from __future__ import annotations
 
 import unittest
 
+from ic.ledare.circuit import circuit_pb2
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.schematic import parts
-from ic.ledare.schematic.schematic import Block, testbench
+from ic.ledare.schematic.schematic import GROUND, Block, Netlist, ground
 from ic.ledare.sim import simulator as simulation
 from ic.ledare.spec.conditions import Condition, monte_carlo, nominal
 from ic.ledare.spec.spec import evaluate
@@ -16,27 +17,12 @@ def _pair_bench(pdk: pdk_lib.Pdk) -> Block:
     """Two identical NMOS transistors with the same bias."""
     core = pdk.device_class("core")
     device = core.nmos(w=1000, l=500)
-    return testbench(
-        """
-   *-pVDn-*      *-pVGn-*
-   |      |      |      |
-  [d]   [gnd]   [g]   [gnd]
-
- M1(d   g   s     b)
-    |   |   |     |
-   [d] [g] [gnd] [gnd]
-
- M2(d   g   s     b)
-    |   |   |     |
-   [d] [g] [gnd] [gnd]
-""",
-        {
-            "VD": parts.vsource(1.65),
-            "VG": parts.vsource(1.0),
-            "M1": device,
-            "M2": device,
-        },
-    )
+    netlist = Netlist(kind=circuit_pb2.Module.TESTBENCH)
+    netlist.add("VD", parts.vsource(1.65), p="d", n=GROUND)
+    netlist.add("VG", parts.vsource(1.0), p="g", n=GROUND)
+    netlist.add("M1", device, d="d", g="g", s=GROUND, b=GROUND)
+    netlist.add("M2", device, d="d", g="g", s=GROUND, b=GROUND)
+    return netlist.build("testbench", [ground(GROUND)])
 
 
 class MonteCarloTest(unittest.TestCase):

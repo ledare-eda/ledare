@@ -5,19 +5,10 @@ from __future__ import annotations
 import numpy as np
 
 from ic.ledare import analysis
+from ic.ledare.circuit import circuit_pb2
 from ic.ledare.schematic import parts
-from ic.ledare.schematic.schematic import Block, testbench
+from ic.ledare.schematic.schematic import GROUND, Block, Netlist, ground
 from ic.ledare.spec.conditions import Condition
-
-_BENCH = """
-     *-pVINn-*
-     |       |
-   [in]    [gnd]
-
-   DUT([in] [out] vss)
-                   |
-                 [gnd]
-"""
 
 
 class RcLowpassBench:
@@ -25,11 +16,17 @@ class RcLowpassBench:
         self.dut = dut
         self.condition = condition
 
+    def _bench(self) -> Block:
+        netlist = Netlist(kind=circuit_pb2.Module.TESTBENCH)
+        netlist.place("DUT", self.dut, {"in": "in", "out": "out", "vss": GROUND})
+        netlist.add("VIN", parts.vsource(0, ac=1), p="in", n=GROUND)
+        return netlist.build("testbench", [ground(GROUND)])
+
     def frequency_response(
         self, start_hz: float, stop_hz: float
     ) -> tuple[np.ndarray, np.ndarray]:
         """Frequencies and the complex response from in to out."""
-        bench = testbench(_BENCH, {"DUT": self.dut, "VIN": parts.vsource(0, ac=1)})
+        bench = self._bench()
         result = self.condition.simulator.ac(bench, start_hz, stop_hz, 50)
         return result.x, np.asarray(result.v("out"))
 
@@ -43,7 +40,7 @@ class RcLowpassBench:
         the cutoff, where it is the capacitor's, with the wiring's, through
         the resistor: what a driver charges every time that it moves the
         input."""
-        bench = testbench(_BENCH, {"DUT": self.dut, "VIN": parts.vsource(0, ac=1)})
+        bench = self._bench()
         result = self.condition.simulator.ac(bench, frequency_hz, frequency_hz, 1)
         # ngspice's current of a source flows from p through it to n: the
         # current into the filter is its negative.

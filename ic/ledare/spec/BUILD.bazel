@@ -125,6 +125,7 @@ parallel_py_test(
     workers = 4,
     deps = [
         ":spec",
+        "//ic/ledare/circuit:circuit_py_pb2",
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:gf180mcuD",
         "//ic/ledare/pdk:sky130A",

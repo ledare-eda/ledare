@@ -113,7 +113,11 @@ Schematics come in two forms, which produce the same circuit representation:
   amplifiers, comparator cores, bias circuits. A drawing shows topology in a
   way a list of connections cannot, and it diffs well.
 * **Code** for structure that follows from parameters: capacitor arrays,
-  binary-weighted banks, repeated slices.
+  binary-weighted banks, repeated slices; also for wiring where every pin
+  connects directly to a named net, as in many testbenches. Use `Netlist`
+  to keep each part, its value and its connections together. A drawing
+  whose wires only lead to net labels adds alignment work without showing
+  topology.
 
 Sizes are never in the drawing. A generator maps element names in the drawing
 to devices sized from the block's parameters.

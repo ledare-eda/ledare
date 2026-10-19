@@ -17,50 +17,11 @@ from dataclasses import dataclass
 import numpy as np
 
 from ic.ledare import analysis
+from ic.ledare.circuit import circuit_pb2
 from ic.ledare.schematic import parts
-from ic.ledare.schematic.schematic import Block, testbench
+from ic.ledare.schematic.schematic import GROUND, Block, Netlist, ground
 from ic.ledare.sim.simulator import Ac, Op
 from ic.ledare.spec.conditions import Condition
-
-_FOLLOWER = """
-    *-pVDDn-*     *-pIBIASn-*     *-pVINn-*     *-CL-*
-    |       |     |         |     |       |     |    |
-  [vdd]   [gnd] [vdd]    [ibias] [inp]  [gnd] [out] [gnd]
-
-    *-LF-*      *-CF-*
-    |    |      |    |
-  [out] [inn] [inn] [gnd]
-
-    DUT([inp] [inn] [out] [ibias] [vdd] vss)
-                                         |
-                                       [gnd]
-"""
-
-# The follower as it is in use: `inn` joined to `out`, through a source of
-# 0 V (a pin's net can only be labelled once).
-_CLOSED_FOLLOWER = """
-    *-pVDDn-*     *-pIBIASn-*     *-pVINn-*     *-CL-*
-    |       |     |         |     |       |     |    |
-  [vdd]   [gnd] [vdd]    [ibias] [inp]  [gnd] [out] [gnd]
-
-    *-pVFBn-*
-    |       |
-  [out]   [inn]
-
-    DUT([inp] [inn] [out] [ibias] [vdd] vss)
-                                         |
-                                       [gnd]
-"""
-
-_OPEN_LOOP = """
-    *-pVDDn-*     *-pIBIASn-*     *-pVINn-*     *-pVCMn-*
-    |       |     |         |     |       |     |       |
-  [vdd]   [gnd] [vdd]    [ibias] [inp]  [gnd] [inn]   [gnd]
-
-    DUT([inp] [inn] [out] [ibias] [vdd] vss)
-                                         |
-                                       [gnd]
-"""
 
 # The follower's feedback: it resonates, at 1 / (2 pi sqrt(LF CF)), far
 # below the lowest frequency analysed. An inductor rather than a resistor,
@@ -148,18 +109,24 @@ class OtaBench:
     def follower_testbench(self) -> Block:
         """The OTA as a follower of the common-mode level, closed at DC and
         open at the frequencies that `follower` analyses."""
-        return testbench(
-            _FOLLOWER,
-            {
-                "DUT": self.dut,
-                "VDD": parts.vsource(self.condition.vdd),
-                "IBIAS": parts.isource(self.bias_current),
-                "VIN": parts.vsource(self.common_mode, ac=1),
-                "CL": parts.capacitor(self.load_farads),
-                "LF": parts.inductor(_FEEDBACK_HENRIES),
-                "CF": parts.capacitor(_FEEDBACK_FARADS),
-            },
+        netlist = Netlist(kind=circuit_pb2.Module.TESTBENCH)
+        netlist.add(
+            "DUT",
+            self.dut,
+            inp="inp",
+            inn="inn",
+            out="out",
+            ibias="ibias",
+            vdd="vdd",
+            vss=GROUND,
         )
+        netlist.add("VDD", parts.vsource(self.condition.vdd), p="vdd", n=GROUND)
+        netlist.add("IBIAS", parts.isource(self.bias_current), p="vdd", n="ibias")
+        netlist.add("VIN", parts.vsource(self.common_mode, ac=1), p="inp", n=GROUND)
+        netlist.add("CL", parts.capacitor(self.load_farads), a="out", b=GROUND)
+        netlist.add("LF", parts.inductor(_FEEDBACK_HENRIES), a="out", b="inn")
+        netlist.add("CF", parts.capacitor(_FEEDBACK_FARADS), a="inn", b=GROUND)
+        return netlist.build("testbench", [ground(GROUND)])
 
     def follower(self) -> Follower:
         """The operating point and open-loop frequency response of the OTA
@@ -194,17 +161,24 @@ class OtaBench:
         `out`, which `follower` counts as load, is shorted here). From the
         closed loop's response T, as T / (1 - T), the gain that gives T in
         unity feedback."""
-        bench = testbench(
-            _CLOSED_FOLLOWER,
-            {
-                "DUT": self.dut,
-                "VDD": parts.vsource(self.condition.vdd),
-                "IBIAS": parts.isource(self.bias_current),
-                "VIN": parts.vsource(self.common_mode, ac=1),
-                "CL": parts.capacitor(self.load_farads),
-                "VFB": parts.vsource(0.0),
-            },
+        netlist = Netlist(kind=circuit_pb2.Module.TESTBENCH)
+        netlist.add(
+            "DUT",
+            self.dut,
+            inp="inp",
+            inn="inn",
+            out="out",
+            ibias="ibias",
+            vdd="vdd",
+            vss=GROUND,
         )
+        netlist.add("VDD", parts.vsource(self.condition.vdd), p="vdd", n=GROUND)
+        netlist.add("IBIAS", parts.isource(self.bias_current), p="vdd", n="ibias")
+        netlist.add("VIN", parts.vsource(self.common_mode, ac=1), p="inp", n=GROUND)
+        netlist.add("CL", parts.capacitor(self.load_farads), a="out", b=GROUND)
+        # The follower in use: a 0 V source joins inn to out.
+        netlist.add("VFB", parts.vsource(0.0), p="out", n="inn")
+        bench = netlist.build("testbench", [ground(GROUND)])
         _, ac = self.condition.simulator.run(
             bench, [Op(), Ac(_AC_START_HZ, _AC_STOP_HZ, 20)]
         )
@@ -215,16 +189,22 @@ class OtaBench:
     def transfer_curve(self, span: float, step: float) -> TransferCurve:
         """The output as inp sweeps from `span` below to `span` above inn,
         open loop."""
-        bench = testbench(
-            _OPEN_LOOP,
-            {
-                "DUT": self.dut,
-                "VDD": parts.vsource(self.condition.vdd),
-                "IBIAS": parts.isource(self.bias_current),
-                "VIN": parts.vsource(self.common_mode),
-                "VCM": parts.vsource(self.common_mode),
-            },
+        netlist = Netlist(kind=circuit_pb2.Module.TESTBENCH)
+        netlist.add(
+            "DUT",
+            self.dut,
+            inp="inp",
+            inn="inn",
+            out="out",
+            ibias="ibias",
+            vdd="vdd",
+            vss=GROUND,
         )
+        netlist.add("VDD", parts.vsource(self.condition.vdd), p="vdd", n=GROUND)
+        netlist.add("IBIAS", parts.isource(self.bias_current), p="vdd", n="ibias")
+        netlist.add("VIN", parts.vsource(self.common_mode), p="inp", n=GROUND)
+        netlist.add("VCM", parts.vsource(self.common_mode), p="inn", n=GROUND)
+        bench = netlist.build("testbench", [ground(GROUND)])
         result = self.condition.simulator.dc(
             bench, "VIN", self.common_mode - span, self.common_mode + span, step
         )

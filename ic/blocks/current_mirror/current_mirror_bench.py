@@ -2,19 +2,10 @@
 
 from __future__ import annotations
 
+from ic.ledare.circuit import circuit_pb2
 from ic.ledare.schematic import parts
-from ic.ledare.schematic.schematic import Block, testbench
+from ic.ledare.schematic.schematic import GROUND, Block, Netlist, ground
 from ic.ledare.spec.conditions import Condition
-
-_BENCH = """
-     *-pVDDn-*    *-pIINn-*      *-pVOUTn-*
-     |       |    |       |      |        |
-   [vdd]   [gnd] [vdd]   [iin] [iout]   [gnd]
-
-   DUT([iin] [iout] vss)
-                     |
-                   [gnd]
-"""
 
 
 class CurrentMirrorBench:
@@ -25,15 +16,12 @@ class CurrentMirrorBench:
     def testbench(self, input_current: float, output_voltage: float) -> Block:
         """The mirror with `input_current` into its input and the output
         held at `output_voltage`."""
-        return testbench(
-            _BENCH,
-            {
-                "DUT": self.dut,
-                "VDD": parts.vsource(self.condition.vdd),
-                "IIN": parts.isource(input_current),
-                "VOUT": parts.vsource(output_voltage),
-            },
-        )
+        netlist = Netlist(kind=circuit_pb2.Module.TESTBENCH)
+        netlist.add("DUT", self.dut, iin="iin", iout="iout", vss=GROUND)
+        netlist.add("VDD", parts.vsource(self.condition.vdd), p="vdd", n=GROUND)
+        netlist.add("IIN", parts.isource(input_current), p="vdd", n="iin")
+        netlist.add("VOUT", parts.vsource(output_voltage), p="iout", n=GROUND)
+        return netlist.build("testbench", [ground(GROUND)])
 
     def output_current(self, input_current: float, output_voltage: float) -> float:
         """The current the mirror sinks at its output, in amperes, with

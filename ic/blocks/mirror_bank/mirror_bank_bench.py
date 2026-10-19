@@ -14,24 +14,11 @@ from dataclasses import dataclass
 import numpy as np
 
 from ic.ledare import analysis
+from ic.ledare.circuit import circuit_pb2
 from ic.ledare.schematic import parts
-from ic.ledare.schematic.schematic import Block, testbench
+from ic.ledare.schematic.schematic import GROUND, Block, Netlist, ground
 from ic.ledare.sim.simulator import Dc, Op
 from ic.ledare.spec.conditions import Condition
-
-_BENCH = """
-    *-pIBIASn-*     *-pVOUTn-*
-    |         |     |        |
-  [gnd]    [ibias] [vo]    [gnd]
-
-    *-pAAn-*     *-pABn-*     *-pACn-*     *-pADn-*
-    |      |     |      |     |      |     |      |
-   [vo] [outa]  [vo] [outb]  [vo] [outc]  [vo] [outd]
-
-    DUT([ibias] [outa] [outb] [outc] [outd] vss)
-                                             |
-                                           [gnd]
-"""
 
 # The 0 V source that measures each output's current, by output net.
 _AMMETERS = {"outa": "AA", "outb": "AB", "outc": "AC", "outd": "AD"}
@@ -153,16 +140,27 @@ class MirrorBankBench:
     def testbench(self, output_voltage: float) -> Block:
         """The bank fed the reference current, with every output at
         `output_voltage`."""
-        sources = {name: parts.vsource(0.0) for name in _AMMETERS.values()}
-        return testbench(
-            _BENCH,
-            {
-                "DUT": self.dut,
-                "IBIAS": parts.isource(self.reference),
-                "VOUT": parts.vsource(output_voltage),
-                **sources,
-            },
+        netlist = self._netlist(output_voltage)
+        for net, source in _AMMETERS.items():
+            netlist.add(source, parts.vsource(0.0), p="vo", n=net)
+        return netlist.build("testbench", [ground(GROUND)])
+
+    def _netlist(self, output_voltage: float) -> Netlist:
+        """The bank and its bias, before adding the output-current probes."""
+        netlist = Netlist(kind=circuit_pb2.Module.TESTBENCH)
+        netlist.add(
+            "DUT",
+            self.dut,
+            ibias="ibias",
+            outa="outa",
+            outb="outb",
+            outc="outc",
+            outd="outd",
+            vss=GROUND,
         )
+        netlist.add("IBIAS", parts.isource(self.reference), p=GROUND, n="ibias")
+        netlist.add("VOUT", parts.vsource(output_voltage), p="vo", n=GROUND)
+        return netlist
 
     def operating_point(self, output_voltage: float) -> OperatingPoint:
         """The outputs' currents with every output at `output_voltage`."""
@@ -229,11 +227,10 @@ class MirrorBankBench:
         start = 20 * rise_s
         end = start + rise_s
         level = self.condition.vdd / 2
-        sources = {name: parts.vsource(0.0) for name in _AMMETERS.values()}
         # The probe runs from the common voltage to the output, so its
         # voltage is level minus the wanted output voltage. Its current
         # is still the current into the bank, as in the DC bench.
-        sources[_AMMETERS[output]] = parts.vsource(
+        probe = parts.vsource(
             level - before_v,
             transient=[
                 (0.0, level - before_v),
@@ -241,15 +238,12 @@ class MirrorBankBench:
                 (end, level - after_v),
             ],
         )
-        bench = testbench(
-            _BENCH,
-            {
-                "DUT": self.dut,
-                "IBIAS": parts.isource(self.reference),
-                "VOUT": parts.vsource(level),
-                **sources,
-            },
-        )
+        netlist = self._netlist(level)
+        for net, source in _AMMETERS.items():
+            netlist.add(
+                source, probe if net == output else parts.vsource(0.0), p="vo", n=net
+            )
+        bench = netlist.build("testbench", [ground(GROUND)])
         maximum = min(rise_s / 10, observe_s / 1000)
         if max_step_s is not None:
             maximum = min(maximum, max_step_s)

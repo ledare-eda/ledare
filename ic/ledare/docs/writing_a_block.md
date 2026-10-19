@@ -89,8 +89,13 @@ def inverter(p: InverterParams, pdk: Pdk) -> dict[str, Part]:
 * Other blocks are parts too: place the result of calling another generator,
   and connect its ports by name (in a drawing, with a pin list such as
   `X1(a y vdd vss)`).
-* For structure that follows from parameters (arrays, chains), write the
-  generator as code with `@generator` and a `Netlist`; see
+* Use a drawing when its arrangement and wires help a reader follow the
+  topology. If every pin only connects to a named net, including bracketed
+  pins, write the connections in Python with `Netlist.add` or
+  `Netlist.place`: an aligned list of net labels adds no topology.
+* For structure that follows from parameters (arrays, chains), or wiring
+  that only connects pins to named nets, write the generator as code with
+  `@generator` and a `Netlist`; see
   [ic/blocks/voltage_divider](../../blocks/voltage_divider). If the ports
   follow from the parameters too, give `ports` a function of them, as
   [ic/blocks/cdac](../../blocks/cdac) does for its bits.
@@ -156,22 +161,45 @@ def inverter(p: InverterParams, pdk: Pdk) -> dict[str, Part]:
 
 ## Bench
 
-A bench measures the block at a condition. It builds a testbench (usually a
-drawing with the block as `DUT`, ideal sources and loads) and simulates it with
-`condition.simulator`:
+A bench measures the block at a condition. It builds a testbench with the
+block as `DUT`, ideal sources and loads, and simulates it with
+`condition.simulator`. When every pin connects directly to a named net,
+use Python, keeping each part's value and connections on the same call:
 
 ```python
+from ic.ledare.circuit import circuit_pb2
+from ic.ledare.schematic import parts
+from ic.ledare.schematic.schematic import GROUND, Block, Netlist, ground
+
+
 class InverterBench:
     def __init__(self, dut: Block, condition: Condition) -> None: ...
 
+    def _bench(self, vin: parts.IdealPart, load_farads: float) -> Block:
+        netlist = Netlist(kind=circuit_pb2.Module.TESTBENCH)
+        netlist.add("VDD", parts.vsource(self.condition.vdd), p="vdd", n=GROUND)
+        netlist.add("VIN", vin, p="in", n=GROUND)
+        netlist.add("DUT", self.dut, a="in", y="out", vdd="vdd", vss=GROUND)
+        netlist.add("CL", parts.capacitor(load_farads), a="out", b=GROUND)
+        return netlist.build("testbench", [ground(GROUND)])
+
     def transfer_curve(self) -> TransferCurve:
         vdd = self.condition.vdd
-        bench = testbench(_BENCH, {"DUT": self.dut, "VDD": parts.vsource(vdd), ...})
+        bench = self._bench(parts.vsource(0), 0)
         result = self.condition.simulator.dc(bench, "VIN", 0, vdd, vdd / 200)
         ...
 ```
 
-* The testbench's ground is the net labeled `[gnd]`.
+* `Netlist.add(name, part, **nets)` connects each named pin to its net.
+  Use `Netlist.place(name, part, mapping)` for a pin whose name is a Python
+  keyword, such as the RC low-pass filter's `in`:
+  `netlist.place("DUT", self.dut, {"in": "in", "out": "out", "vss": GROUND})`.
+* Ideal elements require `Netlist(kind=circuit_pb2.Module.TESTBENCH)`.
+  Finish with `netlist.build("testbench", [ground(GROUND)])`;
+  `GROUND` is `"gnd"`, the simulator's ground net.
+* If a bench's drawing shows topology through its wires and arrangement,
+  use `testbench(drawing, parts)` instead. Its ground is the net labeled
+  `[gnd]`. Choose by what the drawing communicates, as for generators.
 * `Simulator` runs `op`, `dc`, `ac` and `tran`, or several analyses in one
   session with `run`. Results give voltages by net (`result.v("out")`) and
   currents through voltage sources (`result.i("VDD")`). Identical simulations

@@ -14,25 +14,11 @@ from dataclasses import dataclass
 import numpy as np
 
 from ic.ledare import analysis
+from ic.ledare.circuit import circuit_pb2
 from ic.ledare.schematic import parts
-from ic.ledare.schematic.schematic import Block, testbench
+from ic.ledare.schematic.schematic import GROUND, Block, Netlist, ground
 from ic.ledare.sim.simulator import Result
 from ic.ledare.spec.conditions import Condition
-
-_BENCH = """
-
-    *-pVDDn-*        *-pVCLKn-*        *-pVINPn-*        *-pVINNn-*
-    |       |        |        |        |        |        |        |
-   [vdd]   [gnd]    [clk]    [gnd]    [inp]    [gnd]    [inn]    [gnd]
-
-    *-CLP-*          *-CLN-*
-    |     |          |     |
-   [outp] [gnd]     [outn] [gnd]
-
-    DUT([inp] [inn] [clk] [outp] [outn] [vdd] vss)
-                                               |
-                                             [gnd]
-"""
 
 _EDGE_FRACTION = 0.02
 
@@ -108,33 +94,51 @@ class StrongArmBench:
             times += [change, change + edge]
             positive += [positive[-1], common_mode + differences[k] / 2]
             negative += [negative[-1], common_mode - differences[k] / 2]
-        bench = testbench(
-            _BENCH,
-            {
-                "DUT": self.dut,
-                "VDD": parts.vsource(vdd),
-                "VCLK": parts.vsource(
-                    0,
-                    transient=parts.pulse(
-                        0,
-                        vdd,
-                        delay_s=period / 2,
-                        rise_s=edge,
-                        fall_s=edge,
-                        width_s=period / 2 - edge,
-                        period_s=period,
-                    ),
-                ),
-                "VINP": parts.vsource(
-                    positive[0], transient=list(zip(times, positive))
-                ),
-                "VINN": parts.vsource(
-                    negative[0], transient=list(zip(times, negative))
-                ),
-                "CLP": parts.capacitor(self.load),
-                "CLN": parts.capacitor(self.load),
-            },
+        netlist = Netlist(kind=circuit_pb2.Module.TESTBENCH)
+        netlist.add(
+            "DUT",
+            self.dut,
+            inp="inp",
+            inn="inn",
+            clk="clk",
+            outp="outp",
+            outn="outn",
+            vdd="vdd",
+            vss=GROUND,
         )
+        netlist.add("VDD", parts.vsource(vdd), p="vdd", n=GROUND)
+        netlist.add(
+            "VCLK",
+            parts.vsource(
+                0,
+                transient=parts.pulse(
+                    0,
+                    vdd,
+                    delay_s=period / 2,
+                    rise_s=edge,
+                    fall_s=edge,
+                    width_s=period / 2 - edge,
+                    period_s=period,
+                ),
+            ),
+            p="clk",
+            n=GROUND,
+        )
+        netlist.add(
+            "VINP",
+            parts.vsource(positive[0], transient=list(zip(times, positive))),
+            p="inp",
+            n=GROUND,
+        )
+        netlist.add(
+            "VINN",
+            parts.vsource(negative[0], transient=list(zip(times, negative))),
+            p="inn",
+            n=GROUND,
+        )
+        netlist.add("CLP", parts.capacitor(self.load), a="outp", b=GROUND)
+        netlist.add("CLN", parts.capacitor(self.load), a="outn", b=GROUND)
+        bench = netlist.build("testbench", [ground(GROUND)])
         stop = period * len(differences)
         result = self.condition.simulator.tran(
             bench, period / 400, stop, max_step_s=period / 400
