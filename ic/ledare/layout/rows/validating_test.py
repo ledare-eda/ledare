@@ -868,7 +868,7 @@ class CrossingsTest(_ValidationTest):
         c = Crossing(
             "i1",
             "i2",
-            style=cast(Style, "two_tracks"),
+            style=cast(Style, "sideways"),
             pins=cast(Pins, "three"),
             source="quad_layout.py:40",
         )
@@ -877,8 +877,8 @@ class CrossingsTest(_ValidationTest):
             plan,
             self.devices,
             self.ports,
-            f'quad_layout.py:40: {c!r}: style is "two_tracks"; a crossing\'s style '
-            'is "four_tracks"',
+            f'quad_layout.py:40: {c!r}: style is "sideways"; a crossing\'s style '
+            'is "four_tracks" or "two_tracks"',
             f'quad_layout.py:40: {c!r}: pins is "three"; a crossing\'s pins are '
             '"one" or "both"',
         )

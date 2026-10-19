@@ -15,7 +15,10 @@ nets have the schematic's names (see `eda.naming_error`).
 
 from __future__ import annotations
 
+import hashlib
 import re
+from collections.abc import Callable
+from pathlib import Path
 
 from ic.ledare.circuit import circuit_pb2, validate
 from ic.ledare.layout import eda, verification_pb2
@@ -145,5 +148,58 @@ def block(schematic: Block, spice: str, lvs: verification_pb2.LvsReport) -> Bloc
         ),
     )
     package = circuit_pb2.Package(top=name, modules=[module])
+    validate.validate(package)
+    return Block(package)
+
+
+def from_files(
+    schematic: Block,
+    spice_path: Path,
+    gds_path: Path,
+    lvs: verification_pb2.LvsReport,
+) -> Block:
+    """Verify a retained extraction against passing LVS and actual GDS bytes."""
+    digest = hashlib.sha256(gds_path.read_bytes()).hexdigest()
+    if digest != lvs.gds_sha256:
+        raise UnverifiedError(
+            f"{gds_path}: GDS sha256 {digest} differs from LVS {lvs.gds_sha256}", lvs
+        )
+    return block(schematic, spice_path.read_text(), lvs)
+
+
+def diagnostic(original: Block, label: str, transform: Callable[[str], str]) -> Block:
+    """An explicitly unverified circuit copy of an ExternalSpice block.
+
+    The caller owns the element intervention. This helper discards extraction
+    provenance and device positions and renames the subcircuit, so the copy
+    cannot stand in for a verified physical layout or share its module identity.
+    """
+    if original.module.WhichOneof("body") != "external_spice":
+        raise ValueError("a diagnostic needs an ExternalSpice block")
+    if re.fullmatch(r"[a-zA-Z][a-zA-Z0-9_]*", label) is None:
+        raise ValueError("a diagnostic label must be an identifier")
+    module = circuit_pb2.Module()
+    module.CopyFrom(original.module)
+    module.name += "_diagnostic_" + label
+    spice = transform(module.external_spice.spice)
+    # Strip after the transformation too: no callback can preserve or add a
+    # fingerprint or positions that would falsely describe this derived circuit.
+    spice = (
+        "\n".join(
+            line
+            for line in spice.splitlines()
+            if not line.lstrip().lower().startswith("* ledare:")
+        )
+        + "\n"
+    )
+    index, subckt, pins = _subckt_line(spice)
+    if subckt != original.module.external_spice.subckt or pins != list(original.pins):
+        raise ExtractedError("a diagnostic must preserve the original subcircuit pins")
+    module.external_spice.subckt = module.name
+    module.external_spice.spice = (
+        f"* UNVERIFIED DIAGNOSTIC ONLY: {label}; not physical acceptance\n"
+        + _renamed(spice, index, subckt, module.name)
+    )
+    package = circuit_pb2.Package(top=module.name, modules=[module])
     validate.validate(package)
     return Block(package)

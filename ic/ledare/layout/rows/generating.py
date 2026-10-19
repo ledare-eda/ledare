@@ -381,7 +381,17 @@ def plan_way(
     order = _columns(segmented, ports, pinned, mates, twins)
     keep = keep_outs(grouped(drafted.tree), planned, built)
     columns = place_columns(
-        tech, segmented, order, ports, pinned, mates, twins, centred, routing, keep
+        tech,
+        segmented,
+        order,
+        ports,
+        pinned,
+        mates,
+        twins,
+        centred,
+        routing,
+        keep,
+        crossings,
     )
     # Bottom up, as the engine has always ordered them, so that the error
     # is the lowest channel's that can't be ordered.

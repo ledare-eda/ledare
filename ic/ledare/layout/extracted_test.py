@@ -1,6 +1,9 @@
 from __future__ import annotations
 
+import hashlib
+import tempfile
 import unittest
+from pathlib import Path
 
 from ic.ledare import units
 from ic.ledare.circuit import circuit_pb2
@@ -41,6 +44,21 @@ C0 y vss 1f
             result="Circuits match uniquely.",
             gds_sha256="5c1e",
         )
+
+    def test_retained_artifacts_bind_the_actual_gds_bytes(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            directory = Path(temporary)
+            gds = directory / "layout.gds"
+            spice = directory / "extracted.spice"
+            gds.write_bytes(b"physical layout")
+            digest = hashlib.sha256(gds.read_bytes()).hexdigest()
+            self.lvs.gds_sha256 = digest
+            spice.write_text(self.spice.replace("5c1e", digest))
+            verified = extracted.from_files(self.schematic, spice, gds, self.lvs)
+            self.assertEqual(verified.name, self.schematic.name + "_extracted")
+            gds.write_bytes(b"another layout")
+            with self.assertRaisesRegex(UnverifiedError, "GDS sha256"):
+                extracted.from_files(self.schematic, spice, gds, self.lvs)
 
     def test_ports_follow_the_extracted_pins(self) -> None:
         block = extracted.block(self.schematic, self.spice, self.lvs)

@@ -565,6 +565,10 @@ of how well they match). How a block allows it, whether as a level or as
 an entry like those of `known_mismatches`, which `ledare_block` takes for
 the matching test, is for the plan's step that lets a block choose a
 crossing (rows_scaffolding.md, step 4) to decide.
+The two-track option and the StrongARM's `outputs_crossing` parameter
+are now built for that experiment. Its README's "Two-track crossing
+experiment" measures the electrical tradeoff; no parameter file adopts
+it and no new symmetry level is defined.
 Mirrored pairs deliberately require a physical relationship: a search that
 draws those parts another way must change the schematic's requirement too,
 even if its simulations pass (see [Symmetry and matching](#symmetry-and-matching)).

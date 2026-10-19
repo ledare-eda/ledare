@@ -15,6 +15,7 @@ from ic.ledare.layout.layout import (
     layout,
     pins_from_proto,
     reach_from_proto,
+    style_from_proto,
     tap,
 )
 
@@ -41,7 +42,9 @@ def strongarm_layout(p: StrongArmParams, layout: Layout) -> None:
     every pair, between the quad's rows, or below them; and whether the
     pair's rows keep other nets' columns beside them, in a group whose
     columns are clear (the clock's and the supply's, whose pins span the
-    cell). See README.md.
+    cell). The outputs may cross on two tracks rather than four, by
+    `outputs_crossing`, for exploration; the parameter files keep four.
+    See README.md.
     """
     plan = _rows(p, layout)
     if p.HasField("outputs_reach"):
@@ -52,6 +55,8 @@ def strongarm_layout(p: StrongArmParams, layout: Layout) -> None:
         plan = plan.port("inp", reach=reach).port("inn", reach=reach)
     if p.HasField("outputs_pins"):
         plan = plan.crossing("outn", pins=pins_from_proto(p.outputs_pins))
+    if p.HasField("outputs_crossing"):
+        plan = plan.crossing("outn", style=style_from_proto(p.outputs_crossing))
     layout.rows(plan)
 
 

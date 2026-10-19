@@ -228,7 +228,7 @@ class PlanError(RowsError):
 
 Part = Literal["", "L", "R", "X"]  # whole, left, right, across
 Sd = Literal["up", "down"]  # sources and drains up or down
-Style = Literal["four_tracks"]
+Style = Literal["four_tracks", "two_tracks"]
 Pins = Literal["one", "both"]  # a crossing port's pins: one side's, or both
 # How far a port's pins reach: over the cell's height, or from what the
 # column joins to the top or the bottom edge.
@@ -374,7 +374,8 @@ class Crossing(_Statement):
     channel `channel` (from the top: 0 above the top row), above its other
     tracks: `rising` crosses lower (on four tracks, it steps up from the
     lowest track just left of the axis), and `falling` is its image.
-    `style` is how they cross, "four_tracks" on four tracks of their own;
+    `style` is how they cross, "four_tracks" on four tracks of their own,
+    or "two_tracks", one per net, with different surroundings;
     `pins`, if they are ports, which of their columns are pins: "one", the
     rising net's left column and the falling net's right one, so that the
     pins follow `rising`; or "both", both columns of each net, so that a
@@ -1430,7 +1431,8 @@ _PARTS: Mapping[Part, plan_pb2.RowsPlan.Part] = {
     "X": _P.ACROSS,
 }
 _STYLES: Mapping[Style, plan_pb2.RowsPlan.Crossing.Style] = {
-    "four_tracks": _P.Crossing.FOUR_TRACKS
+    "four_tracks": _P.Crossing.FOUR_TRACKS,
+    "two_tracks": _P.Crossing.TWO_TRACKS,
 }
 _PINS: Mapping[Pins, plan_pb2.RowsPlan.Crossing.Pins] = {
     "one": _P.Crossing.ONE,

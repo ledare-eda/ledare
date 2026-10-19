@@ -62,7 +62,11 @@ def misplaced(shapes: Collection[Shape], rows: Rect, plan: RowsPlan) -> list[str
     many as the plan's rows, the channels can't be found, and that is the
     problem. (A net may cross the axis elsewhere too: a track of a split
     net's side whose terminal is on the axis, in a row that isn't
-    mirrored, reaches across it.)"""
+    mirrored, reaches across it.) The highest crossing of each net gives
+    the pair's two axis tracks. Four-track pairs also have both nets'
+    horizontal metal at those heights and one pitch outside them; a
+    two-track pair has each net only on its own axis track. These checks
+    read rectangles, not the router's track counts or column placements."""
     if not plan.crossings:
         return []
     found = bands(shapes, rows)
@@ -79,18 +83,54 @@ def misplaced(shapes: Collection[Shape], rows: Rect, plan: RowsPlan) -> list[str
         k = c.channel
         low = found[k][1] if k < len(found) else rows.y0
         high = found[k - 1][0] if k > 0 else rows.y1
+        axis: dict[str, Rect] = {}
         for net in (c.rising, c.falling):
-            if not any(
-                s.layer == "m2"
+            across = [
+                s.rect
+                for s in shapes
+                if s.layer == "m2"
                 and s.net == net
                 and s.rect.x0 < 0 < s.rect.x1
                 and low < s.rect.y0
                 and s.rect.y1 < high
-                for s in shapes
-            ):
+            ]
+            if not across:
                 problems.append(
                     f"{net} has no m2 across the axis, at x = 0, in channels[{k}], "
                     f"from y = {_um(low)} to {_um(high)} um, where {c!r} crosses it"
+                )
+            else:
+                # Ordinary tracks may also cross the axis below the
+                # crossing. Its own track is above them.
+                axis[net] = max(across, key=lambda r: r.y0)
+        if len(axis) != 2:
+            continue
+        rising, falling = axis[c.rising], axis[c.falling]
+        if rising.y0 >= falling.y0:
+            problems.append(
+                f"{c!r}: the rising net's m2 crosses above the falling net's"
+            )
+            continue
+        pitch = falling.y0 - rising.y0
+        levels = (rising.y0 - pitch, rising.y0, falling.y0, falling.y0 + pitch)
+        for net in (c.rising, c.falling):
+            drawn = {
+                s.rect.y0
+                for s in shapes
+                if s.layer == "m2"
+                and s.net == net
+                and s.rect.height == rising.height
+                and s.rect.width > s.rect.height
+                and low < s.rect.y0
+                and s.rect.y1 < high
+            }
+            if c.style == "four_tracks":
+                valid = set(levels) <= drawn
+            else:
+                valid = drawn & {rising.y0, falling.y0} == {axis[net].y0}
+            if not valid:
+                problems.append(
+                    f"{c!r}: {net}'s m2 tracks do not have the stated {c.style} pattern"
                 )
     return problems
 

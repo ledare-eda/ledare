@@ -395,8 +395,13 @@ def _describe(
         by_index: dict[int, list[str]] = defaultdict(list)
         for track in channel.tracks:
             by_index[track.index].append(str(track.seg))
-        # A pair's two nets are on all four tracks of its crossings.
+        # Two tracks carry one net each; all four of a four-track pair
+        # carry both nets.
         for twist in channel.twists:
+            if twist.style == "two_tracks":
+                by_index[twist.lower].append(str(Seg(twist.rising, "X")))
+                by_index[twist.upper].append(str(Seg(twist.falling, "X")))
+                continue
             for k in (twist.lower, twist.lower + 1, twist.upper, twist.upper + 1):
                 by_index[k] += [
                     str(Seg(net, "X")) for net in (twist.rising, twist.falling)

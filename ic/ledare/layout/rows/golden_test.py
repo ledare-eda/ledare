@@ -106,6 +106,29 @@ def entries() -> Iterator[golden.Entry]:
         picture, devices, ports = testing.pictures(tech.pdk)["quad"]
         for name, placed in _placed(picture):
             yield _entry(f"{pdk} quad, {name}", tech, placed, devices, ports)
+        quad = list(testing.rows_of(picture))
+        for k in range(len(quad) + 1):
+            placed = [*quad[:k], crossing("i1", style="two_tracks"), *quad[k:]]
+            yield _entry(
+                f"{pdk} quad, two-track inputs in channel {k}",
+                tech,
+                placed,
+                devices,
+                ports,
+            )
+        placed = [
+            crossing("o1", style="two_tracks", pins="both"),
+            *quad[:3],
+            crossing("i1", style="two_tracks"),
+            *quad[3:],
+        ]
+        yield _entry(
+            f"{pdk} quad, two-track inputs and outputs with both output pins",
+            tech,
+            placed,
+            devices,
+            ports,
+        )
         for name in _DUMMIED:
             picture, devices, ports = testing.pictures(tech.pdk)[name]
             for count in (1, 2):

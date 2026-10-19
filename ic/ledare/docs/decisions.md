@@ -5287,6 +5287,110 @@ valid choice); treating every scheduling entry as permission to run inline
 enforcing the requirement in `SpecRun` or `evaluate` (would also reject
 sweeps, standalone callers and legitimate serial nested evaluations).
 
+**Two-track crossings are an explicit, unused option, measured before an
+asymmetry policy is chosen.** `RowsPlan.Crossing.Style.TWO_TRACKS = 2`
+(`"two_tracks"`) gives each net one straight `m2` track of its own above
+the channel's other tracks, the rising net lower. Four tracks remain
+the default and keep their enum value and geometry. Mixed styles stack
+by their actual track counts, and the two-track pair's columns need
+`Dimensions.axis` from the axis rather than room for the four-track
+steps (`Dimensions.twist`). The generator, validation and drawing use
+the same column placement, including the groups' keep-outs. The check
+from the drawn cell reads each net's highest `m2` across the axis in
+its channel and the horizontal metal at those heights and one track
+outside them: four tracks have both nets on all four heights, two
+tracks each net only on its own axis track. It reads no router track
+counts. Random plans mix styles, channels, rising nets, pin choices and
+clear groups; DRC, LVS and extraction check a two-track latch and a
+mixed-style quad with its columns clear on both PDKs. Sixteen new
+golden entries pin the option, without changing an existing entry.
+
+The StrongARM offers `outputs_crossing`, field 12 of its parameters,
+of the plan's enum, leaving its parameter files unchanged. Its
+`experiments/two_track_<pdk>.textproto` sweeps and its README's
+"Two-track crossing experiment" record what the option buys and the
+asymmetries it introduces. The gf180mcuD sweep passes every existing
+spec before and after layout: the worst decision falls from 695.3 to
+653.2 ps, the area from 257.09 to 240.66 µm², and the greatest energy
+from 1.508 to 1.468 pJ. Two of 120 parasitics fail the unchanged
+symmetry tolerance, both capacitances from the outputs to a supply;
+none of the resistance comparisons fail. A decision-based scratch
+probe without mismatch, resolving to ±12.5 µV over five corners, three
+temperatures and two common modes, finds less systematic offset with
+two tracks, although its clock coupling differs by more, 10.89 rather
+than 6.07 aF. At tt, 27 °C and a common mode of 0.8 of the supply,
+its +237.5 µV becomes -1362.5 µV with only the clock couplings made
+equal in the extracted netlist, +1612.5 µV with only the supply
+couplings equal, and -12.5 µV with both equal. The supply-load imbalance
+partly cancels the clock's effect. Those edited extracts diagnose the
+mechanism; they are not physical layouts or new signoff results.
+
+On sky130A both styles also pass the existing specs, but two tracks
+take 388.8 rather than 385.6 ps and 0.4108 rather than 0.4034 pJ, for
+150.28 rather than 154.83 µm². Its two symmetry failures are again
+output capacitances to the supplies. The outputs' closer pin columns
+displace the clock from the axis to two columns at ±3.15 µm; its
+wiring grows from 4.067 to 6.938 fF and a channel gains a track, while
+the outputs' mutual capacitance grows from 1.368 to 1.425 fF despite
+the shorter crossing. This is a choice of geometry whose consequences
+depend on the circuit and the PDK, not a universally faster default.
+
+No schematic constraint or universal symmetry grade is added. A
+`SymmetryPair` says which parts form a circuit symmetry and determines
+the net correspondence; a separate `NetSymmetry` with a generic
+`STRICT` or `RELAXED` tolerance would describe a different concept
+without establishing an electrical budget. Matching's levels select
+physical checks, while the extraction already measures the parasitics
+here and the circuit decides their effect (coupling_proposal.md,
+"Not a level"). The current tolerances remain a useful regression
+check, not a claim that every difference within one percentage has the
+same cost. Intentional acceptance should be scoped to actual
+comparisons, keep all others checked, and leave behavioral budgets in
+the spec; this experiment leaves its representation open and does not
+adopt two tracks. The one-layout-per-hierarchy change of
+rows_scaffolding.md's step 4 also remains separate.
+*Rejected:* restoring the old packing of crossing tracks with the
+channel's other tracks (would compare packing and crossing geometry
+together, and leave their order to the columns); changing the default
+crossing (would move every existing layout before its block chose it);
+loosening the symmetry tolerance globally, or automatically when the
+plan selects two tracks (would let the technique change its own
+requirement); a new pair of universal electrical grades inferred from
+this circuit's passing spec (the measured cancellation contradicts
+ranking its imbalances by a common percentage); marking the entire
+StrongARM symmetry test manual (would stop checking the other
+comparisons); treating its Monte Carlo mean alone as the systematic
+offset (30 samples leave random sampling error, and the current
+statistic covers only nominal conditions at half-supply).
+
+**Retained extracted-circuit experiments share provenance and measurements.**
+The DAC and StrongARM characterization tools use `extracted.from_files` to
+bind passing LVS and the extraction fingerprint to the actual GDS bytes.
+Their circuit interventions use `extracted.diagnostic`: a distinct module
+and subcircuit, an explicit unverified label, and no `* ledare:` metadata
+(including device positions). The block owns which elements change; the
+framework owns discarding the physical identity. A diagnostic never becomes
+a verified extract by presenting the original LVS report. StrongARM retains
+its decision-threshold scan and all three capacitor equalizations in a
+textproto-driven tool, outside its pure block sources.
+
+`parasitics.capacitances` aggregates extracted wiring capacitors by known
+flat schematic nets in farads. Mirror checks and both characterization tools
+use it; intrinsic MOS capacitance remains in the device models. Absolute
+control-to-bias coupling in the DAC and signed output-to-clock differences
+in StrongARM query the same data, without pretending the DAC has mirrored
+victims. This measurement primitive implements neither sensitive/aggressor
+declarations nor routing policy from coupling_proposal.md. Static supply
+loading and swinging-aggressor coupling also remain distinct quantities.
+The 25 uV input scan step is resolution, not numerical convergence evidence
+or an application offset allocation.
+*Rejected:* copying the DAC's provenance/parsing machinery into StrongARM
+(would permit their checks to drift); retaining an extraction fingerprint on
+an edited circuit (false provenance); treating a diagnostic's electrical
+result as acceptance of a layout; deriving a universal capacitance or offset
+budget from the measured cancellation.
+
+
 ## Deferred
 
 * **Typed transient integration-method selection.** Replace the DAC's

@@ -1,18 +1,19 @@
 """The crossings of nets that are each other's mirror image and each on
 both sides of the axis (`mirroring.crossing_nets`), each in the channel
 that its plan's statement names (`plan.Crossing.channel`; by default the
-channel above the rows): the four tracks of its own that each pair a plan
-crosses crosses on (`twists`), and the pair's shapes there, all on "m2"
-(`twist_shapes`; see decisions.md for why it crosses so).
+channel above the rows): each pair's two or four tracks (`twists`), and
+its shapes there, all on "m2" (`twist_shapes`). Four tracks remain the
+default; two tracks deliberately give the nets different surroundings.
 
 A pair's tracks are indices in its channel, bottom up, above the
 channel's other tracks: `lower` and `lower + 1`, and `upper` and
 `upper + 1`. `twists` makes them four consecutive tracks (`upper` is
 `lower + 2`) and puts a channel's pairs one above the other, in the
-plan's order. The shapes rely on `routing` to put the columns of each
+plan's order. A two-track pair instead uses `lower` and `upper`, with
+`upper` one above `lower`. The shapes rely on `routing` to put the columns of each
 side of the two nets, (net, "L") and (net, "R"), at least
-`Dimensions.twist` from the axis, and give `wiring` the y at which each
-column meets them.
+`Dimensions.twist` from the axis for four tracks, or `Dimensions.axis`
+for two, and give `wiring` the y at which each column meets them.
 
 In a channel between two rows, the straps from the row above, and those
 from the row below to the rail of a tap row above, pass the crossing on
@@ -34,7 +35,7 @@ from dataclasses import dataclass
 from ic.ledare.layout.cell import Shape
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.rows.dimensions import Dimensions
-from ic.ledare.layout.rows.plan import Crossing, Seg
+from ic.ledare.layout.rows.plan import Crossing, Seg, Style
 
 
 @dataclass
@@ -43,25 +44,41 @@ class Twist:
     four tracks (see `twist_shapes`): `rising` steps up from track `lower`
     to `lower + 1` just left of the axis and crosses it on the upper one,
     and `falling` steps down from track `upper + 1` to `upper` just right
-    of it and crosses it on the lower one."""
+    of it and crosses it on the lower one. On two tracks, each net runs
+    straight across, `rising` on `lower` and `falling` on `upper`."""
 
     rising: str
     falling: str
     lower: int
     upper: int
+    style: Style = "four_tracks"
+
+    @property
+    def count(self) -> int:
+        """How many tracks this pair occupies, from `lower` up."""
+        return 2 if self.style == "two_tracks" else 4
 
 
 def twists(first: int, crossings: Sequence[Crossing]) -> list[Twist]:
-    """The `crossings`, from the lowest up, on four tracks per pair from
-    track `first` up, the pairs one above the other. A pair's own four
+    """The `crossings`, from the lowest up, on two or four tracks per pair
+    from track `first` up, the pairs one above the other. A pair's own four
     tracks are next to each other, so that the rising net's two tracks are
     as near the falling net's as can be: each joins its columns at the
     heights of its own, so the resistance between its sides differs from
     its image's by the columns between them."""
     found = []
-    for k, crossing in enumerate(crossings):
-        lower = first + 4 * k
-        found.append(Twist(crossing.rising, crossing.falling, lower, lower + 2))
+    lower = first
+    for crossing in crossings:
+        two = crossing.style == "two_tracks"
+        twist = Twist(
+            crossing.rising,
+            crossing.falling,
+            lower,
+            lower + (1 if two else 2),
+            crossing.style,
+        )
+        found.append(twist)
+        lower += twist.count
     return found
 
 
@@ -72,9 +89,11 @@ def twist_shapes(
     columns: Mapping[Seg, list[int]],
     routing: Dimensions,
 ) -> tuple[list[Shape], dict[Seg, list[int]]]:
-    """The shapes of `twist`, whose lower two tracks are at `lower_y` and a
-    pitch above, and its upper two at `upper_y` and a pitch above; and the
-    y at which each side's column meets them.
+    """The shapes of `twist` and the y at which each column meets them.
+    On two tracks each net joins both its columns once, on `lower_y` for
+    `rising` and `upper_y` for `falling`. On four, the lower two tracks
+    are at `lower_y` and a pitch above, and the upper two at `upper_y`
+    and a pitch above.
 
     `rising` runs on the lowest track from its left column to just short
     of the axis, steps up to the next track there, and runs on that one
@@ -93,6 +112,28 @@ def twist_shapes(
     pitch, track = routing.pitch, routing.track
     half = max(routing.via1_m2.width, routing.via2_m2.width) // 2
     jog = routing.jog
+
+    if twist.style == "two_tracks":
+        shapes: list[Shape] = []
+        meets: dict[Seg, list[int]] = {}
+        for net, y in ((a, lower_y), (b, upper_y)):
+            left, right = Seg(net, "L"), Seg(net, "R")
+            x0 = min(columns[left] + columns[right]) - half
+            x1 = max(columns[left] + columns[right]) + half
+            shapes.append(
+                Shape(
+                    "m2",
+                    Rect(
+                        x0,
+                        y - track // 2,
+                        max(x1, x0 + routing.min_track),
+                        y - track // 2 + track,
+                    ),
+                    net,
+                )
+            )
+            meets[left] = meets[right] = [y]
+        return shapes, meets
 
     def towards(net: str, x: int, end: int, y: int) -> Shape:
         """A track from a column at x to `end`, nearer the axis, and long

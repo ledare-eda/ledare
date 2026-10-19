@@ -9,6 +9,7 @@ within a microvolt, where the spec's step search finds 2 mV."""
 from __future__ import annotations
 
 import unittest
+from collections.abc import Sequence
 from dataclasses import replace
 from pathlib import Path
 
@@ -16,7 +17,12 @@ from python.runfiles import runfiles
 
 from ic.blocks.strongarm import strongarm_spec
 from ic.blocks.strongarm.strongarm import strongarm
-from ic.blocks.strongarm.strongarm_bench import StrongArmBench
+from ic.blocks.strongarm.strongarm_bench import (
+    Cycle,
+    OffsetBracket,
+    StrongArmBench,
+    _decision_bracket,
+)
 from ic.blocks.strongarm.strongarm_layout import strongarm_layout
 from ic.blocks.strongarm.strongarm_pb2 import StrongArmParams
 from ic.blocks.strongarm.strongarm_spec import StrongArmSpec
@@ -29,7 +35,11 @@ from ic.ledare.schematic.schematic import Block
 from ic.ledare.sim.gradient import Gradient, Parameter, Polarity
 from ic.ledare.spec import runner
 from ic.ledare.spec.conditions import Condition, nominal
-from ic.ledare.spec.spec import CURRENT_FACTOR_GRADIENT, THRESHOLD_GRADIENT, evaluate
+from ic.ledare.spec.spec import (
+    CURRENT_FACTOR_GRADIENT,
+    THRESHOLD_GRADIENT,
+    evaluate,
+)
 from tools.python import sharded_unittest
 
 _PARAMS = "_main/ic/blocks/strongarm/params/{}.textproto"
@@ -179,6 +189,84 @@ class OffsetTest(_Case):
                 self.check(around, pdk=pdk, gate_source=volts, found=offset)
                 with self.subTest(pdk=pdk, gate_source=volts, found=offset):
                     self.assertAlmostEqual(offset, -volts, delta=0.2e-6)
+
+
+class DecisionBracketTest(unittest.TestCase):
+    @staticmethod
+    def cycles(values: Sequence[tuple[float, int]]) -> list[Cycle]:
+        return [Cycle(v, decision, 0.0, 1.0, 0.0) for v, decision in values]
+
+    def test_undecided_cycles_widen_the_reported_bracket(self) -> None:
+        found = _decision_bracket(
+            self.cycles(
+                [
+                    (-2e-3, -1),
+                    (-1e-3, -1),
+                    (0.0, 0),
+                    (0.5e-3, 0),
+                    (1e-3, 1),
+                    (2e-3, 1),
+                ]
+            )
+        )
+        self.assertEqual(found, OffsetBracket(-1e-3, 1e-3, 2))
+        self.assertEqual(found.midpoint, 0.0)
+        self.assertEqual(found.half_width, 1e-3)
+
+    def test_invalid_scans_do_not_produce_a_scalar_offset(self) -> None:
+        cases = [
+            ([], "no resolved"),
+            ([(-1.0, 0), (1.0, 0)], "no resolved"),
+            ([(-1.0, 1), (1.0, 1)], "no resolved"),
+            ([(-1.0, -1), (0.0, 1), (1.0, -1)], "nonmonotonic"),
+            ([(1.0, -1), (0.0, 1)], "strictly increasing"),
+            ([(0.0, -1), (0.0, 1)], "strictly increasing"),
+            ([(-1.0, -1), (float("nan"), 1)], "finite"),
+            ([(-1.0, -1), (1.0, 2)], "invalid threshold decision"),
+        ]
+        for values, message in cases:
+            with self.subTest(values=values):
+                with self.assertRaisesRegex(ValueError, message):
+                    _decision_bracket(self.cycles(values))
+
+
+class DecisionThresholdTest(unittest.TestCase):
+    def test_symmetric_schematic_brackets_zero_at_both_common_modes(self) -> None:
+        for pdk in _PDKS:
+            spec, condition = _spec(pdk)
+            bench = spec._bench(condition)
+            results = map_conditions(
+                lambda common: bench.decision_threshold(common * condition.vdd),
+                (0.5, 0.8),
+            )
+            for common, bracket in zip((0.5, 0.8), results, strict=True):
+                with self.subTest(pdk=pdk, common_mode=common):
+                    # Numerical input/source round-off is below the 0.2 uV
+                    # reference tolerance used by the injected-offset test.
+                    self.assertLessEqual(bracket.lower, 0.2e-6)
+                    self.assertGreaterEqual(bracket.upper, -0.2e-6)
+                    self.assertLessEqual(bracket.half_width, 125e-6)
+
+    def test_known_input_offsets_are_inside_the_brackets(self) -> None:
+        for pdk in _PDKS:
+            spec, condition = _spec(pdk)
+            sources = (_GATE_SOURCE, -_GATE_SOURCE)
+            benches = [
+                StrongArmBench(
+                    _with_gate_source(spec.dut, volts),
+                    condition,
+                    spec._bench(condition).period,
+                )
+                for volts in sources
+            ]
+            found = map_conditions(
+                lambda bench: bench.decision_threshold(_common_mode(condition)), benches
+            )
+            for volts, bracket in zip(sources, found, strict=True):
+                with self.subTest(pdk=pdk, source=volts):
+                    self.assertLessEqual(bracket.lower, -volts + 0.2e-6)
+                    self.assertGreaterEqual(bracket.upper, -volts - 0.2e-6)
+                    self.assertLessEqual(bracket.half_width, 125e-6)
 
 
 class ThresholdGradientTest(_Case):
