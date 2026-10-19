@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import math
 import unittest
+from collections.abc import Mapping
 from dataclasses import replace
 from pathlib import Path
 from typing import cast
+from unittest.mock import patch
 
 import numpy as np
 
@@ -30,6 +32,7 @@ from ic.ledare.schematic.schematic import (
 )
 from ic.ledare.sim.gradient import Gradient, Place, Places
 from ic.ledare.sim.simulator import (
+    Ac,
     Dc,
     IntegrationMethod,
     Op,
@@ -64,6 +67,209 @@ def _rc_bench() -> Block:
             "C1": parts.capacitor(_C),
         },
     )
+
+
+def _source_bench(*, waveforms: bool = False) -> Block:
+    """Independent voltage/current sources with names that have no prefix."""
+    netlist = Netlist(kind=circuit_pb2.Module.TESTBENCH)
+    netlist.add(
+        "drive",
+        parts.vsource(
+            1.0,
+            ac=2.0,
+            ac_phase_degrees=90,
+            transient=parts.pulse(0, 0.25, rise_s=1e-9, width_s=1, period_s=2)
+            if waveforms
+            else None,
+        ),
+        p="voltage",
+        n=GROUND,
+    )
+    netlist.add("voltage_load", parts.resistor(1e3), a="voltage", b=GROUND)
+    netlist.add(
+        "bias",
+        parts.isource(
+            1e-3,
+            ac=1e-3,
+            transient=parts.pulse(0, 0.5e-3, rise_s=1e-9, width_s=1, period_s=2)
+            if waveforms
+            else None,
+        ),
+        p=GROUND,
+        n="current",
+    )
+    netlist.add("current_load", parts.resistor(2e3), a="current", b=GROUND)
+    return netlist.build("sources", [ground(GROUND)])
+
+
+class SourceUpdateTest(unittest.TestCase):
+    def test_voltage_current_partial_updates_and_separate_runs(self) -> None:
+        bench = _source_bench()
+        original = bench.package.SerializeToString()
+        simulator = Simulator(None)
+        points = simulator.run(
+            bench,
+            [
+                Op(),
+                Op(sources={"drive": 3, "bias": 2e-3}),
+                Op(sources={"bias": -1e-3}),
+                Op(),
+                Tran(1e-4, 1e-3),
+            ],
+        )
+        for point, (voltage, current) in zip(
+            points[:4], ((1, 2), (3, 4), (3, -2), (3, -2)), strict=True
+        ):
+            self.assertAlmostEqual(point.scalar_v("voltage"), voltage)
+            self.assertAlmostEqual(point.scalar_v("current"), current)
+            self.assertAlmostEqual(point.scalar_i("drive"), -voltage / 1e3)
+        np.testing.assert_allclose(np.real(points[4].v("voltage")), 3)
+        np.testing.assert_allclose(np.real(points[4].v("current")), -2)
+        # Keep the original positional probes argument of the convenience API.
+        updated = simulator.op(bench, (), sources={"drive": -0.5})
+        self.assertAlmostEqual(updated.scalar_v("voltage"), -0.5)
+        self.assertAlmostEqual(updated.scalar_v("current"), 2)
+        self.assertAlmostEqual(simulator.op(bench).scalar_v("voltage"), 1)
+        self.assertEqual(bench.package.SerializeToString(), original)
+
+    def test_dc_updates_retain_real_ac_and_transient_waveforms(self) -> None:
+        bench = _source_bench(waveforms=True)
+        original = bench.package.SerializeToString()
+        op, ac, transient = Simulator(None).run(
+            bench,
+            [
+                Op(sources={"drive": 3, "bias": 2e-3}),
+                Ac(1, 1),
+                Tran(1e-4, 1e-3),
+            ],
+        )
+        self.assertAlmostEqual(op.scalar_v("voltage"), 3)
+        self.assertAlmostEqual(op.scalar_v("current"), 4)
+        np.testing.assert_allclose(ac.v("voltage"), 2j, atol=1e-12)
+        np.testing.assert_allclose(ac.v("current"), 2, atol=1e-12)
+        self.assertAlmostEqual(
+            float(np.interp(5e-4, transient.x, np.real(transient.v("voltage")))),
+            0.25,
+        )
+        self.assertAlmostEqual(
+            float(np.interp(5e-4, transient.x, np.real(transient.v("current")))),
+            1,
+        )
+        self.assertEqual(bench.package.SerializeToString(), original)
+
+    def test_monte_carlo_seeds_restart_from_schematic_values(self) -> None:
+        bench = _source_bench()
+        analyses = [Op(), Op(sources={"drive": 3, "bias": 2e-3}), Op()]
+        for seed in (1, 2):
+            with self.subTest(seed=seed):
+                simulator = Simulator(None, seed=seed, session_seeds=(1, 2))
+                baseline, updated, retained = simulator.run(bench, analyses)
+                self.assertAlmostEqual(baseline.scalar_v("voltage"), 1)
+                self.assertAlmostEqual(baseline.scalar_v("current"), 2)
+                for point in (updated, retained):
+                    self.assertAlmostEqual(point.scalar_v("voltage"), 3)
+                    self.assertAlmostEqual(point.scalar_v("current"), 4)
+                deck = simulator.deck(bench, analyses, Path("/out"))
+                self.assertEqual(deck.count("mc_source\n"), 2)
+                self.assertEqual(deck.count("alter Vdrive dc = 3.0\n"), 2)
+                self.assertEqual(deck.count("alter Ibias dc = 0.002\n"), 2)
+
+    def test_snapshot_order_and_cache_identity(self) -> None:
+        values = {"drive": cast(float, np.float64(2.125)), "bias": 0.75e-3}
+        analysis = Op(sources=values)
+        keyed = {analysis: "snapshot"}
+        values["drive"] = 99
+        self.assertEqual(list(analysis.sources), ["bias", "drive"])
+        self.assertIs(type(analysis.sources["drive"]), float)
+        with self.assertRaises(TypeError):
+            cast(dict[str, float], analysis.sources)["drive"] = 99
+        reordered = Op(sources={"bias": 0.75e-3, "drive": 2.125})
+        changed = replace(analysis, sources={"drive": 2.25, "bias": 0.75e-3})
+        self.assertEqual(keyed[reordered], "snapshot")
+        self.assertEqual(len({analysis, reordered, changed}), 2)
+        self.assertEqual(len({Op(), Op(sources={})}), 1)
+        bench, simulator = _source_bench(), Simulator(None)
+        deck = simulator.deck(bench, [analysis], Path("/out"))
+        self.assertEqual(deck, simulator.deck(bench, [reordered], Path("/out")))
+        self.assertNotEqual(deck, simulator.deck(bench, [changed], Path("/out")))
+        first = simulator.run(bench, [analysis])[0]
+        second = simulator.run(bench, [reordered])[0]
+        third = simulator.run(bench, [changed])[0]
+        self.assertIs(first.plot, second.plot)
+        self.assertIsNot(first.plot, third.plot)
+        self.assertAlmostEqual(first.scalar_v("voltage"), 2.125)
+        self.assertAlmostEqual(third.scalar_v("voltage"), 2.25)
+
+    def test_empty_updates_preserve_the_original_deck(self) -> None:
+        bench = _source_bench()
+        deck = Simulator(None).deck(bench, [Op()], Path("/out"))
+        control = deck.split(".control\n", 1)[1].splitlines()
+        self.assertEqual(control[0], "set filetype=binary")
+        self.assertTrue(control[1].startswith("save "))
+        self.assertEqual(control[2:], ["op", "write /out/0_0.raw all", ".endc", ".end"])
+        self.assertEqual(
+            deck, Simulator(None).deck(bench, [Op(sources={})], Path("/out"))
+        )
+
+    def test_invalid_source_requests_fail_before_simulation(self) -> None:
+        for name in (
+            "",
+            "9drive",
+            "drive\nquit",
+            "drive\n",
+            "drive;quit",
+            "DUT.drive",
+            "drive[dc]",
+            "drive dc",
+            1,
+            None,
+        ):
+            with self.subTest(name=name):
+                with self.assertRaisesRegex(ValueError, "source name"):
+                    Op(sources={cast(str, name): 1})
+        for value in (
+            float("nan"),
+            float("inf"),
+            -float("inf"),
+            1j,
+            "1",
+            None,
+            True,
+            1 << 4096,
+        ):
+            with self.subTest(value=value):
+                with self.assertRaisesRegex(ValueError, "finite real DC value"):
+                    Op(sources={"drive": cast(float, value)})
+        with self.assertRaisesRegex(ValueError, "sources must be a mapping"):
+            Op(sources=cast(Mapping[str, float], [("drive", 1)]))
+        with self.assertRaisesRegex(ValueError, "differ only in case"):
+            Op(sources={"drive": 1, "Drive": 2})
+        bench = _source_bench()
+        with patch.object(
+            Simulator, "_simulate", side_effect=AssertionError("simulated")
+        ):
+            for name in ("missing", "DRIVE", "Vdrive"):
+                with self.subTest(name=name):
+                    with self.assertRaisesRegex(
+                        SimulationError, "exact schematic source name"
+                    ):
+                        Simulator(None).op(bench, sources={name: 1})
+            with self.assertRaisesRegex(SimulationError, "not an independent"):
+                Simulator(None).op(bench, sources={"voltage_load": 1})
+            with self.assertRaisesRegex(SimulationError, "top-level device"):
+                Simulator(None).op(_divider(_halves()), sources={"DUT": 1})
+            dependent = Netlist(kind=circuit_pb2.Module.TESTBENCH)
+            dependent.add(
+                "voltage", parts.vcvs(2), p="out", n=GROUND, cp="in", cn=GROUND
+            )
+            dependent.add(
+                "current", parts.vccs(1e-3), p="out", n=GROUND, cp="in", cn=GROUND
+            )
+            invalid = dependent.build("dependent", [ground(GROUND)])
+            for name in ("voltage", "current"):
+                with self.subTest(name=name):
+                    with self.assertRaisesRegex(SimulationError, "not an independent"):
+                        Simulator(None).op(invalid, sources={name: 1})
 
 
 class TransientMethodTest(unittest.TestCase):
@@ -339,6 +545,63 @@ class ProbeTest(unittest.TestCase):
 
 
 class PdkCircuitTest(unittest.TestCase):
+    def test_source_updates_retain_one_physical_mismatch_sample(self) -> None:
+        pdk = pdk_lib.load("gf180mcuD")
+        device = pdk.device_class("core").nmos(w=1000, l=500)
+        netlist = Netlist(kind=circuit_pb2.Module.TESTBENCH)
+        netlist.add("control", parts.vsource(1.0), p="gate", n=GROUND)
+        netlist.add("fixed", parts.vsource(1.0), p="fixed_gate", n=GROUND)
+        for name, gate in (("drain", "gate"), ("reference", "fixed_gate")):
+            netlist.add(name, parts.vsource(1.65), p=name, n=GROUND)
+            netlist.add("M_" + name, device, d=name, g=gate, s=GROUND, b=GROUND)
+        bench = netlist.build("mismatch_sources", [ground(GROUND)])
+        original = bench.package.SerializeToString()
+        params = tuple(
+            (p.name, p.value) for p in pdk.descriptor.simulation.mismatch_params
+        )
+        analyses = [
+            Op(),
+            Op(sources={"control": 0.8}),
+            Op(sources={"control": 1.1}),
+            Op(sources={"control": 1.0}),
+        ]
+        references: list[float] = []
+        for seed in (1, 2):
+            with self.subTest(seed=seed):
+                simulator = Simulator(
+                    pdk, params=params, seed=seed, session_seeds=(1, 2)
+                )
+                points = simulator.run(bench, analyses)
+                reference = points[0].scalar_i("reference")
+                self.assertLess(reference, -1e-6)
+                references.append(reference)
+                np.testing.assert_allclose(
+                    [point.scalar_i("reference") for point in points],
+                    reference,
+                    rtol=0,
+                    atol=1e-12,
+                )
+                self.assertAlmostEqual(
+                    points[0].scalar_i("drain"),
+                    points[-1].scalar_i("drain"),
+                    delta=1e-12,
+                )
+                self.assertGreater(
+                    abs(points[1].scalar_i("drain") - points[2].scalar_i("drain")),
+                    1e-6,
+                )
+                # The same seed also has the same realization without the
+                # other seed or source updates in its session.
+                alone = Simulator(pdk, params=params, seed=seed).op(bench)
+                self.assertAlmostEqual(
+                    reference, alone.scalar_i("reference"), delta=1e-12
+                )
+                self.assertAlmostEqual(
+                    points[0].scalar_i("drain"), alone.scalar_i("drain"), delta=1e-12
+                )
+        self.assertGreater(abs(references[0] - references[1]), 1e-10)
+        self.assertEqual(bench.package.SerializeToString(), original)
+
     def test_inverter_transfer_on_both_pdks(self) -> None:
         for name in ("sky130A", "gf180mcuD"):
             with self.subTest(pdk=name):
