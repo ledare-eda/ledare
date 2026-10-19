@@ -56,6 +56,12 @@ would set how far a step on one output may disturb the others (finding
 3), which the nominal regression ceilings don't establish; and a DAC's switches,
 not a PMOS diode, would set the output range it needs.
 
+The [current-steering DAC](../current_dac/README.md) now measures those
+requirements with complementary switches and the same long source units.
+It draws its own source array, and checks signed DNL and INL, mismatch,
+gradients and recovery at its specified sampling time before and after
+layout; the bank's ratio spec does not stand in for those checks.
+
 * **Ratio.** With the outputs at half the supply, each output's current is
   its weight times the reference current within 2 %. The outputs' drains
   are then at another voltage than the reference's (its gate-source

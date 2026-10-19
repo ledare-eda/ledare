@@ -1,0 +1,15 @@
+# proto-file: ic/ledare/sweep/sweep.proto
+# proto-message: ledare.Sweep
+
+# Physical checks and signed linearity sensitivity, on the same circuit.
+# The grouped control may meet the chosen use's gradient budget too:
+# compare the measured sensitivity, not just its pass/fail verdict.
+pdk: "gf180mcuD"
+tests: "test_area"
+tests: "test_gradient"
+variants { name: "centroid" }
+variants { name: "grouped" params: "placement: GROUPED" }
+variants { name: "no_dummies" params: "dummies: 0" }
+variants { name: "digital_columns_inside" params: "clear_columns: false" }
+variants { name: "sources_to_taps" params: "turning: SOURCES_TO_TAPS" }
+variants { name: "open_turning" params: "turning: OPEN" }
