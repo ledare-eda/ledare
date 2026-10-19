@@ -24,13 +24,17 @@ their fingers (`Block.places`) by where it is (see gradient.py).
 from __future__ import annotations
 
 import hashlib
+import math
+import re
 import subprocess
 import tempfile
 import threading
 from collections import OrderedDict
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
+from numbers import Real
 from pathlib import Path
+from types import MappingProxyType
 from typing import Literal
 
 import numpy as np
@@ -44,6 +48,7 @@ from ic.ledare.sim import netlister, rawfile
 from ic.ledare.sim.gradient import Gradient, Place
 
 _NGSPICE = "_main/tools/ngspice/ngspice"
+_SOURCE_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 
 IntegrationMethod = Literal["trapezoidal", "gear"]
 
@@ -59,7 +64,52 @@ class SimulationError(RuntimeError):
 
 @dataclass(frozen=True)
 class Op:
-    """DC operating point."""
+    """DC operating point, optionally updating independent sources first.
+
+    `sources` maps exact top-level schematic names to finite DC values in
+    volts or amperes. Updates leave AC and transient waveforms intact and
+    persist for subsequent analyses in this seed. Omitted sources keep
+    their current values. Each Monte Carlo seed starts from the schematic
+    values and replays the analyses; separate runs start afresh too.
+    """
+
+    sources: Mapping[str, float] = field(default_factory=dict, kw_only=True)
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.sources, Mapping):
+            raise ValueError(
+                "operating point sources must be a mapping of names to values"
+            )
+        sources: dict[str, float] = {}
+        names: dict[str, str] = {}
+        for name, value in self.sources.items():
+            if not isinstance(name, str) or _SOURCE_NAME.fullmatch(name) is None:
+                raise ValueError(f"invalid operating point source name {name!r}")
+            other = names.setdefault(name.lower(), name)
+            if other != name:
+                raise ValueError(
+                    f"source names {other!r} and {name!r} differ only in case, "
+                    "which SPICE does not distinguish"
+                )
+            if isinstance(value, bool) or not isinstance(value, Real):
+                raise ValueError(f"source {name!r} needs a finite real DC value")
+            try:
+                number = float(value)
+            except OverflowError as error:
+                raise ValueError(
+                    f"source {name!r} needs a finite real DC value"
+                ) from error
+            if not math.isfinite(number):
+                raise ValueError(f"source {name!r} needs a finite real DC value")
+            sources[name] = number
+        # A frozen dataclass alone would still expose the caller's mutable
+        # dict. Copy and normalize values before making the snapshot read-only.
+        object.__setattr__(
+            self, "sources", MappingProxyType(dict(sorted(sources.items())))
+        )
+
+    def __hash__(self) -> int:
+        return hash(tuple(self.sources.items()))
 
     def command(self) -> str:
         return "op"
@@ -273,6 +323,8 @@ class Simulator:
             # After mc_source too, which re-reads the circuit.
             lines.append(save)
             for index, analysis in enumerate(analyses):
+                if isinstance(analysis, Op):
+                    lines.extend(_source_commands(bench, analysis.sources))
                 lines.append(analysis.command())
                 lines.append(f"write {directory / f'{seed}_{index}.raw'} all")
         lines.append(".endc")
@@ -366,8 +418,17 @@ class Simulator:
                 per_seed.append(plots)
             return per_seed
 
-    def op(self, bench: Block, probes: Sequence[str] = ()) -> Result:
-        return self.run(bench, [Op()], probes)[0]
+    def op(
+        self,
+        bench: Block,
+        probes: Sequence[str] = (),
+        *,
+        sources: Mapping[str, float] | None = None,
+    ) -> Result:
+        """An operating point, with optional DC source updates (see `Op`)."""
+        return self.run(
+            bench, [Op(sources={} if sources is None else sources)], probes
+        )[0]
 
     def dc(
         self,
@@ -403,6 +464,31 @@ class Simulator:
         return self.run(
             bench, [Tran(step_s, stop_s, max_step_s, method=method)], probes
         )[0]
+
+
+def _source_commands(bench: Block, sources: Mapping[str, float]) -> list[str]:
+    """Resolve schematic source names before writing DC-only alterations."""
+    if not sources:
+        return []
+    devices = {device.name: device for device in bench.module.netlist.devices}
+    commands: list[str] = []
+    for name, value in sources.items():
+        device = devices.get(name)
+        if device is None:
+            raise SimulationError(
+                f"source {name!r} is not a top-level device of {bench.name}; "
+                "use the exact schematic source name"
+            )
+        kind = device.WhichOneof("kind")
+        if kind not in ("voltage_source", "current_source"):
+            raise SimulationError(
+                f"source {name!r} of {bench.name} is {kind}, not an independent "
+                "voltage or current source"
+            )
+        commands.append(
+            f"alter {netlister.spice_name(device, None)} dc = {_number(value)}"
+        )
+    return commands
 
 
 def _places(bench: Block) -> dict[str, tuple[Place, ...]]:

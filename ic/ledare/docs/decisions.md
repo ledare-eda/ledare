@@ -579,8 +579,8 @@ acceptance claim for the alternatives.
 The spec bounds every signed endpoint-fitted DNL and INL entry, before
 and after layout, and separately bounds absolute gain, offset and current.
 Each Monte Carlo sample keeps one physical array over eight operating
-points in one simulator session. A private `Op` subclass programs all six
-bench control sources before each point; the simulator's `mc_source`
+points in one simulator session. Each `Op(sources=...)` programs all six
+bench control sources before its point; the simulator's `mc_source`
 reloads the circuit once per seed before that sequence. Against eight
 separate decks the currents agree within 2e-18 A on GF180MCU and bit for
 bit on SKY130, including a mismatch sample. Sharing the model load cuts
@@ -624,6 +624,32 @@ putting the choice on `Simulator` (mixed analyses need independent choices);
 writing only nondefault options (lets Gear leak into later defaults);
 keeping the DAC's private subclass or accepting arbitrary SPICE option
 strings (hides a reusable choice and bypasses typed validation).
+
+**Operating points may update independent DC sources.** `Op(sources={...})`
+updates top-level testbench voltage and current sources immediately before
+its operating point. `Simulator.op` accepts the same keyword-only mapping;
+existing positional probes keep their meaning. Keys are exact schematic
+device names, resolved through the circuit's typed devices and the
+netlister, rather than SPICE element names. Values are finite SI DC values.
+The analysis copies and normalizes the mapping, exposes an immutable view
+and renders it in name order, so caller mutation and insertion order cannot
+change an analysis or its cache identity. Unknown sources and devices of
+another kind are rejected before simulation. AC and transient source
+descriptions remain unchanged.
+
+Updates persist through later analyses in the same seed until overwritten.
+Each Monte Carlo reload restores the schematic source values, then replays
+the analysis sequence; separate runs start from the schematic too. The DAC
+writes all six controls at every code, including zero, in one replayed
+sequence per seed in a shared simulator session. This retains one physical
+array realization and the measured benefit
+of sharing model loading across all eight operating points.
+*Rejected:* a private `Op.command` subclass (the bench must know backend
+syntax); arbitrary public commands (untyped changes beyond source values);
+mutating the source proto (changes circuit identity); resetting every source
+before every point (loses useful partial-update semantics); separate model
+loads per code (repeats startup work), or independent mismatch samples per
+code (changes the transfer statistic).
 
 **Arrange-Act-Assert specs with recording expectations.** Specs look like unit
 tests, but conditions are declared on the test and `expect` records value,
@@ -5461,16 +5487,6 @@ comparator without an application requirement.
 
 ## Deferred
 
-* **Typed source updates between operating points.** Replace the DAC's
-  private `Op` subclass with validated updates to named bench sources,
-  sharing a model load and one Monte Carlo realization over the complete
-  sequence. Updates must be reapplied after each seed's reload, respect
-  SPICE's source naming and remain isolated between runs. The DAC's
-  separate-deck comparison and eight-code correlation check are the
-  reference behaviour. This is proposed follow-up work, not implemented
-  by the DAC. Rejected: separate model loads per point (measured SKY130
-  startup cost), independent arrays or resampling per code (changes the
-  statistic), and arbitrary public command injection (untyped mutation).
 * **Denser layouts.** Rows put every port on its own column, and every
   channel between rows has a track per net in it. Tracks over the
   transistors and shared columns for supplies would make cells smaller and

@@ -210,6 +210,17 @@ class InverterBench:
   Gear run cannot change a later default analysis in the same session.
   Choose the method and refine the internal step against the quantity
   being measured; selecting Gear alone does not establish convergence.
+* To measure several operating points with one model load and mismatch
+  realization, pass analyses such as `Op(sources={"VIN": 0.5})` and
+  `Op(sources={"VIN": 1.0})` to one `Simulator.run`. The same `sources=`
+  keyword is available on `Simulator.op`. Keys are exact top-level bench
+  device names, without adding SPICE prefixes; only independent voltage and
+  current sources are accepted. Values are finite DC volts or amperes.
+  Mappings are copied and immutable. Updates persist for later analyses
+  in that seed until overwritten; AC magnitudes and transient waveforms
+  retain their definitions. Each seed reload and each separate run starts
+  from the schematic source values. Write every relevant control at each
+  code to make a transfer independent of the preceding code.
 * Nets inside the block are saved only if a simulation probes them, by path:
   `probes=["DUT.mid"]` (or `"DUT.X1.mid"` inside a block of the block), then
   `result.v("mid", inside=["DUT"])`. The same probe works after layout: the

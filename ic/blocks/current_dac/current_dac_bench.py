@@ -37,29 +37,6 @@ def _check_code(code: int) -> None:
 
 
 @dataclass(frozen=True)
-class _CodePoint(Op):
-    """Program the bench's six sources, then take an operating point.
-
-    All codes share one model load and one mismatch realization. The
-    simulator reloads the circuit once per Monte Carlo seed; every point
-    writes all controls, including code zero after that reload. These
-    sources belong to this bench (VA becomes SPICE's VVA).
-    """
-
-    code: int
-    vdd: float
-
-    def command(self) -> str:
-        commands: list[str] = []
-        for bit, controls in enumerate(_CONTROLS):
-            for complement, control in enumerate(controls):
-                high = bool(self.code & (1 << bit)) != bool(complement)
-                value = self.vdd if high else 0.0
-                commands.append(f"alter VV{control.upper()} = {value!r}")
-        return "\n".join([*commands, "op"])
-
-
-@dataclass(frozen=True)
 class OperatingPoint:
     """One code, with both outputs connected to specified receiver voltages.
 
@@ -397,7 +374,18 @@ class CurrentDacBench:
                 output_negative_voltage=output_negative_voltage,
                 receiver_resistance_ohms=receiver_resistance_ohms,
             ),
-            [_CodePoint(code, self.condition.vdd) for code in range(_CODES)],
+            [
+                Op(
+                    sources={
+                        f"V{control.upper()}": self.condition.vdd
+                        if bool(code & (1 << bit)) != bool(complement)
+                        else 0.0
+                        for bit, controls in enumerate(_CONTROLS)
+                        for complement, control in enumerate(controls)
+                    }
+                )
+                for code in range(_CODES)
+            ],
         )
         return TransferCurve(
             outp_a=np.array([point.scalar_i("AP") for point in points]),

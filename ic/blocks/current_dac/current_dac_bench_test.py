@@ -6,6 +6,7 @@ import math
 import unittest
 from dataclasses import replace
 from pathlib import Path
+from unittest.mock import Mock, patch
 
 import numpy as np
 from python.runfiles import runfiles
@@ -19,7 +20,7 @@ from ic.blocks.current_dac.current_dac_bench import (
 from ic.blocks.current_dac.current_dac_pb2 import CurrentDacParams
 from ic.ledare import parameters
 from ic.ledare.pdk import pdk as pdk_lib
-from ic.ledare.sim.simulator import Op
+from ic.ledare.sim.simulator import Op, Simulator
 from ic.ledare.spec.conditions import nominal
 
 _REFERENCE_A = 5e-6
@@ -147,6 +148,42 @@ class CodeTransitionTest(unittest.TestCase):
 
 
 class BenchTest(unittest.TestCase):
+    def test_transfer_programs_every_control_for_every_code(self) -> None:
+        bench = _bench("gf180mcuD")
+        point = Mock()
+        point.scalar_i.return_value = 0.0
+        point.scalar_v.return_value = 1.0
+        with patch.object(
+            Simulator, "run", autospec=True, return_value=[point] * 8
+        ) as run:
+            bench.transfer()
+        run.assert_called_once()
+        call = run.call_args
+        assert call is not None
+        _, _, analyses = call.args
+        self.assertEqual(len(analyses), 8)
+        names = ("VA", "VAN", "VB", "VBN", "VC", "VCN")
+        levels = (
+            (0, 1, 0, 1, 0, 1),
+            (1, 0, 0, 1, 0, 1),
+            (0, 1, 1, 0, 0, 1),
+            (1, 0, 1, 0, 0, 1),
+            (0, 1, 0, 1, 1, 0),
+            (1, 0, 0, 1, 1, 0),
+            (0, 1, 1, 0, 1, 0),
+            (1, 0, 1, 0, 1, 0),
+        )
+        for code, (analysis, expected) in enumerate(zip(analyses, levels, strict=True)):
+            with self.subTest(code=code):
+                self.assertIs(type(analysis), Op)
+                self.assertEqual(
+                    analysis.sources,
+                    {
+                        name: high * bench.condition.vdd
+                        for name, high in zip(names, expected, strict=True)
+                    },
+                )
+
     def test_clamps_controls_current_conservation_and_transition_convergence(
         self,
     ) -> None:
