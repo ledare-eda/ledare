@@ -2822,6 +2822,22 @@ golden files pin them (`tap vss`, "in the picture": a block's author
 would meet two forms of one row, one of which `rows_of` refuses, and the
 golden files pin errors to show such changes, not to prevent them).
 
+**The coupling proposal passes plan constraints separately from row
+items.** In [coupling_proposal.md](coupling_proposal.md), shields and
+spacing are proposed through a keyword-only `constraints=` sequence on
+`Layout.rows` and `Layout.plan_rows`. Rows, taps and crossing places stay
+positional items: their order says where something is drawn, whereas
+shielding and spacing constrain named nets across the whole plan. The
+keyword keeps that difference visible in Python, as the proposed proto
+already does with separate `shields` and `spacings` fields beside
+`rows`. Completion uses the constraints before deciding routing; edits
+to a completed plan still leave its other decisions alone. This changes
+the proposal only; the API additions remain unbuilt.
+*Rejected:* shields and spacing among positional items (their position
+would have no meaning in a sequence whose other positions name rows or
+channels); adding them only after completion (the routing would already
+have been decided without them).
+
 **Statements list as the items that make them, with constructors for what
 the items can't hold.** This finishes the groups proposal's step 1
 ("1, rest"): a tap row's `repr` is `tap("vdd")`, a transistor row's
