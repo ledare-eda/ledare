@@ -25,6 +25,7 @@ from ic.ledare.layout.rows.plan import (
     Columns,
     Group,
     Item,
+    PartialRow,
     RowsPlan,
     Taps,
     Transistors,
@@ -48,6 +49,30 @@ def _quad(tech: Tech, k: int) -> DrawnRows:
 
 class CrossingsTest(unittest.TestCase):
     """Each pair crosses the axis in the channel that the plan states."""
+
+    def test_crossing_styles_are_checked_from_shapes(self) -> None:
+        for name in testing.PDKS:
+            tech = testing.tech(name)
+            picture, devices, ports = testing.pictures(tech.pdk)["quad"]
+            for channel in (0, 3, 6):
+                for style in ("four_tracks", "two_tracks"):
+                    with self.subTest(name, channel=channel, style=style):
+                        items: list[PartialRow] = list(testing.rows_of(picture))
+                        items.insert(channel, crossing("i1", style=style))
+                        plan = generating.complete(tech, items, devices, ports)
+                        drawn = drawing.draw(tech, plan, devices, ports)
+                        self.assertEqual(
+                            techniques.misplaced(drawn.shapes, drawn.bbox, plan), []
+                        )
+                        wrong = plan.crossing(
+                            "i1",
+                            style="two_tracks"
+                            if style == "four_tracks"
+                            else "four_tracks",
+                        )
+                        problems = techniques.misplaced(drawn.shapes, drawn.bbox, wrong)
+                        self.assertTrue(problems)
+                        self.assertTrue(all("pattern" in p for p in problems), problems)
 
     def test_rows_cross_in_their_plans_channels(self) -> None:
         for name in testing.PDKS:

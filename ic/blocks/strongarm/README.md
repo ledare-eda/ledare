@@ -391,6 +391,174 @@ The parameter files adopt the outputs' pins reaching the top and the
 inputs' the bottom, with one pin per output. The clock's pin spans the
 cell, as its column runs from the tail's gates to the PMOS row's anyway.
 
+### Two-track crossing experiment
+
+The layout offers `outputs_crossing: FOUR_TRACKS` or `TWO_TRACKS`, the
+plan's enum, with four tracks still the default. Two tracks put each
+output on one straight `m2` track above the channel's other tracks and
+need no room for steps beside the axis. They save wiring but give the
+outputs different surroundings. This is an experiment, not a new
+symmetry level or a waiver: the parameter files keep four tracks, and
+the symmetry test keeps its existing tolerances.
+
+The sweep files in `experiments/two_track_<pdk>.textproto` compare just
+that choice, keeping device sizes, crossing channel, pin sides, pin
+reach and the input pair's columns unchanged. Run, for example:
+
+```sh
+bazel run //ic/blocks/strongarm:strongarm_sweep -- \
+  ic/blocks/strongarm/experiments/two_track_gf180mcuD.textproto \
+  --jobs=1 --workers=2
+```
+
+Both choices pass DRC, LVS and every existing spec expectation on
+gf180mcuD, before and after layout, with the same matching shortfalls
+and the same three unchecked wiring-drop rules. The extracted results:
+
+| gf180mcuD | Four tracks | Two tracks |
+|---|---|---|
+| Cell | 13.46 × 19.10 µm, 257.09 µm² | 13.46 × 17.88 µm, 240.66 µm² |
+| Worst decision | 695.3 ps | 653.2 ps |
+| Greatest energy per decision | 1.508 pJ | 1.468 pJ |
+| Wiring capacitance, `outn` / `outp` | 3.576 / 3.570 fF | 2.955 / 2.985 fF |
+| Between the outputs | 1.364 fF | 0.923 fF |
+| Parasitics beyond the symmetry tolerance | none of 120 | 2 of 120 |
+
+Two tracks decide 6.1 % sooner in 6.4 % less area. The two failures are
+the outputs' capacitances to `vdd` (0.70324 / 0.66741 fF) and to `vss`
+(0.45020 / 0.52759 fF). No resistance comparison fails. The 30-sample
+3-sigma offsets are 16.30 and 16.00 mV, and the means 0.746 and
+1.017 mV; these are small Monte Carlo populations, not measurements
+of the systematic offset alone.
+
+On sky130A both choices also pass DRC, LVS and every existing spec
+expectation, with the same matching shortfalls and unchecked drops:
+
+| sky130A | Four tracks | Two tracks |
+|---|---|---|
+| Cell | 9.89 × 15.655 µm, 154.83 µm² | 9.89 × 15.195 µm, 150.28 µm² |
+| Worst decision | 385.6 ps | 388.8 ps |
+| Greatest energy per decision | 0.4034 pJ | 0.4108 pJ |
+| Wiring capacitance, `outn` / `outp` | 3.867 / 3.861 fF | 3.199 / 3.201 fF |
+| Between the outputs | 1.368 fF | 1.425 fF |
+| Clock's wiring capacitance | 4.067 fF | 6.938 fF |
+| Parasitics beyond the symmetry tolerance | none of 189 | 2 of 189 |
+
+Here two tracks save 2.9 % of the area but decide 0.8 % later and take
+1.8 % more energy. The input sizes and the plan's other choices are the
+same, but the library's legal column placement follows the style:
+the outputs' pins move from ±0.675 to ±0.315 µm, too close for the
+clock's column to stay on the axis. The clock then stands as two
+columns at ±3.15 µm and takes a track of its own below the input pair,
+so the cell loses only one track pitch of height, not two. Its wiring
+grows while the outputs' falls, and the outputs' mutual coupling grows
+even with fewer crossing tracks. On gf180mcuD the clock stays on the
+axis. Fewer crossing tracks do not guarantee a faster block.
+
+The sky130A failures are again to `vdd` (0.56565 / 0.50246 fF) and
+`vss` (0.42925 / 0.48366 fF), with no resistance failure. Its
+30-sample 3-sigma offsets are 8.25 and 11.26 mV, and the means 67.8
+and 203.4 µV; these samples do not isolate a systematic effect.
+
+The retained characterization tool measures the decision threshold without
+mismatch at all five corners, -40, 27 and 125 °C, and common modes of
+0.5 and 0.8 of the supply: 30 conditions per layout. It first locates
+the transition in a -10 to +10 mV ramp (41 decisions), then measures a
+1.5 mV ramp around it at 25 µV intervals, after a warm-up decision,
+with a ±12.5 µV bracket when adjacent cycles resolve. This is input
+resolution, not a bound on numerical simulation error. A cycle that has
+not resolved is skipped; a wider gap between the last negative and first positive
+decision widens the reported bracket accordingly. On gf180mcuD, the
+greatest absolute
+offset is 337.5 / 1037.5 µV at the two common modes with four tracks
+(both at fs, 125 °C), and 62.5 / 337.5 µV with two (sf and ss,
+125 °C). Every condition has a resolved transition.
+
+The smaller offset is a cancellation, not evidence that the two-track
+layout is more symmetric. Its clock coupling differs by 10.89 aF
+(0.58509 / 0.57420 fF), against 6.07 aF with four tracks
+(0.58594 / 0.57987 fF), both within the current tolerance. A
+counterfactual simulation keeps each group's distribution over the
+extracted resistor nodes but rescales its capacitors so the totals to
+the two outputs agree. These are edits to a verified extract for
+diagnosis, not extra physical layouts. At tt, 27 °C:
+
+| gf180mcuD: systematic offset, at common mode 0.5 / 0.8 | Four tracks | Two tracks |
+|---|---|---|
+| Extracted layout | +262.5 / +887.5 µV | +37.5 / +237.5 µV |
+| Equal clock coupling only | +12.5 / -12.5 µV | -437.5 / -1362.5 µV |
+| Equal coupling to each supply only | +262.5 / +862.5 µV | +462.5 / +1612.5 µV |
+| Equal clock and supply coupling | -12.5 / -12.5 µV | -12.5 / -12.5 µV |
+
+On sky130A, the greatest absolute threshold midpoint is 87.5 / 487.5 µV
+at common modes of 0.5 / 0.8 with four tracks, and 162.5 / 862.5 µV
+with two. Near metastability some decisions have not resolved in the
+normal clock period, widening the half-bracket to as much as 87.5 µV
+with four tracks and 100 µV with two. A conservative summary includes
+each measurement's own half-bracket, taking the greatest of
+`abs(midpoint) + half_bracket` over the 15 conditions at each common
+mode:
+
+| sky130A: greatest bracket magnitude | Four tracks | Two tracks |
+|---|---|---|
+| Common mode 0.5 | 125 µV | 175 µV |
+| Common mode 0.8 | 500 µV | 875 µV |
+
+Every condition brackets a transition. The same diagnostic edits at
+tt, 27 °C give:
+
+| sky130A: systematic offset, at common mode 0.5 / 0.8 | Four tracks | Two tracks |
+|---|---|---|
+| Extracted layout | +62.5 / +312.5 µV | -112.5 / -812.5 µV |
+| Equal clock coupling only | +12.5 / +37.5 µV | +12.5 / +137.5 µV |
+| Equal coupling to each supply only | +37.5 / +287.5 µV | -137.5 / -962.5 µV |
+| Equal clock and supply coupling | -12.5 / -12.5 µV | -12.5 / -12.5 µV |
+
+The clock's signed coupling difference reverses, from +3.75 aF with
+four tracks to -10.94 aF with two. It remains within the framework's
+capacitance tolerance while its offset effect grows. These nominal
+diagnostic brackets have the nominal ±12.5 µV resolution.
+
+Thus the larger load imbalance partly cancels the clock's contribution.
+The extracted difference and its circuit consequence must be reported
+separately; a universal "strict" or "relaxed" percentage would not rank
+these layouts by their offset. The experiment introduces no
+`NetSymmetry` constraint and leaves the symmetric and mirrored part
+relationships unchanged. The next acceptance mechanism should name
+particular accepted comparisons, leave every other comparison running,
+and keep the electrical budgets in the block's spec. The sweep alone
+does not resolve that API, and the parameter files do not adopt two
+tracks while it remains open.
+
+The experiment is retained as a tool, with the same threshold measurement
+that the capacitance-balance prototype's spec uses:
+
+```sh
+bazel run //ic/blocks/strongarm:strongarm_characterize -- \
+  ic/blocks/strongarm/experiments/characterize_gf180mcuD.textproto \
+  --out=scratch/strongarm_characterization_gf180mcuD.textproto
+```
+
+First run the corresponding two-track sweep above; the configuration names
+its completed report and artifact directory. There is a SKY130 configuration
+too. The tool checks the actual GDS bytes against passing LVS and the
+extraction fingerprint before simulating any baseline. Each capacitor
+intervention uses a renamed, explicitly **unverified diagnostic** circuit,
+with all extraction provenance and device positions removed. It preserves
+the selected groups' total capacitance and their distribution over RC nodes,
+changes no other elements and cannot establish physical acceptance. DAC and
+StrongARM share these provenance helpers and the wiring-capacitance query;
+only the circuit-specific interventions live in the blocks.
+
+These results use ideal input and clock voltage sources, a clock edge of
+2 % of the period, 5 fF on each output, nominal supply, and common modes of
+0.5 and 0.8 of that supply. An application still needs to allocate input
+source impedance, clock drive/edge, output load, decision deadline and
+offset error, including any preamplifier gain. The measured brackets and
+capacitance differences can motivate regression guards; they do not supply
+that application allocation. The DAC's 100 ohm receiver and driver boundary
+is specific to that DAC and is not a comparator requirement.
+
 ### The quad, crossing next to it
 
 The parameters offer the input pair as the cross-coupled quad of the

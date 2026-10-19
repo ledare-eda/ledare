@@ -225,7 +225,7 @@ mirror image is another net (the outputs of a cross-coupled latch) is routed
 on each side separately, `outn(L)` and `outn(R)`, and its two columns are
 joined in the channel above the rows, or in the one where a `crossing` item
 or the plan puts it, where it crosses its image (`outn(X)` and `outp(X)`)
-on four `m2` tracks, above any others there. One net runs on
+on four `m2` tracks by default, above any others there. One net runs on
 the lowest track from its left column, steps up to the second just short
 of the axis and crosses it there to its right column; the other does the
 same turned half a turn, from its right column on the highest track down
@@ -501,7 +501,8 @@ From the plan, the schematic and the PDK's rules, the library decides:
   above every earlier track whose straps from below would meet its straps
   from above; a track and its mirror image or twin share an index where
   they don't overlap.
-* **The crossings.** Each on four tracks of its pair's own, above the
+* **The crossings.** Each on two or four tracks of its pair's own, as its
+  style states, above the
   other tracks of its channel, the pairs of a channel one above the other
   in the plan's order. In a channel between two rows, the straps of the
   row above, and those of the row below to the rail of a tap row above,
@@ -893,6 +894,30 @@ gradient, is small: at the gradients that every spec assumes
 (`ic/blocks/process.py`, 10 mV/mm and 1 %/mm), the specs' gradient
 tests find the plain pair's offset from them a fortieth of its limit or
 less (their READMEs' "Plain pair or quad").
+
+### Crossing styles
+
+`Crossing.style` chooses `"four_tracks"` (the default) or `"two_tracks"`,
+also stated by `crossing("inp", style="two_tracks")` among the rows or
+by an edit, `plan.crossing("outn", style="two_tracks")`. A stored plan
+uses `RowsPlan.Crossing.Style.FOUR_TRACKS` or `TWO_TRACKS`, converted by
+`style_from_proto` for block parameters.
+
+On two tracks, the rising net crosses straight on the lower track and
+the falling net on the upper, each on `m2`, joining each column once.
+Their columns need only the ordinary mirror pairs' axis clearance,
+rather than the space for a four-track pair's steps. Either style stays
+above its channel's other tracks, and pairs of mixed styles stack in the
+plan's order. Its channel, pins and ports' reach are independent choices.
+
+`finish` checks the style from the cell's horizontal metal around each
+pair's axis tracks as well as its channel. Two tracks give the nets
+different surroundings; the extracted symmetry test still uses its
+existing tolerances. Choosing the technique grants no exemption. The
+StrongARM offers it through `outputs_crossing`, with four tracks still
+the default; its README's "Two-track crossing experiment" records the
+comparison and why accepting intentional asymmetry remains a design
+question.
 
 ### Groups and columns kept clear
 

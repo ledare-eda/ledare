@@ -169,6 +169,10 @@ message RowsPlan {
       // the axis on a middle track, and the lowest and highest tracks are
       // mirror images.
       FOUR_TRACKS = 1;
+      // One m2 track per net, the rising net below the falling net. Saves
+      // two tracks but gives the nets different surroundings; the
+      // extracted symmetry test still applies.
+      TWO_TRACKS = 2;
     }
 
     enum Pins {

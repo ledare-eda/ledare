@@ -117,7 +117,7 @@ class CharacterizeTest(unittest.TestCase):
                 verify_extraction(_fixture(), directory / "extracted.spice", gds, lvs)
 
     def test_coupling_counts_only_wiring_caps_between_the_selected_nets(self) -> None:
-        measured = coupling(_SPICE)
+        measured = coupling(_SPICE, ())
         self.assertAlmostEqual(measured["controls->ibias"], 3.5)
         self.assertAlmostEqual(measured["controls->outp"], 4)
         self.assertAlmostEqual(measured["a->n_ibias"], 7)

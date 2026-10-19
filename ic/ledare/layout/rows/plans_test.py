@@ -82,6 +82,7 @@ from ic.ledare.layout.rows.plan import (
     RowsPlan,
     Sd,
     Seg,
+    Style,
     Taps,
     Transistors,
     Twins,
@@ -206,8 +207,11 @@ class _Planner:
             if self.rng.random() < 0.5:
                 c = dataclasses.replace(c, rising=c.falling, falling=c.rising)
             pins: Pins = self.rng.choice(["one", "both"])
+            style: Style = self.rng.choice(["four_tracks", "two_tracks"])
             channel = self.rng.randint(1, last) if self.rng.random() < 0.5 else 0
-            changed.append(dataclasses.replace(c, pins=pins, channel=channel))
+            changed.append(
+                dataclasses.replace(c, pins=pins, channel=channel, style=style)
+            )
         return tuple(sorted(changed, key=lambda c: -c.channel))
 
     def _reaches(self, twins: Mapping[str, str]) -> dict[str, Reach]:

@@ -220,6 +220,13 @@ PLANS = {
     "inverter": INVERTER,
     "ota": OTA,
     "quad": QUAD,
+    "two_tracks": dataclasses.replace(
+        QUAD,
+        crossings=(
+            dataclasses.replace(QUAD.crossings[0], style="two_tracks"),
+            QUAD.crossings[1],
+        ),
+    ),
     "grouped": GROUPED,
     "odd": ODD,
 }
@@ -476,6 +483,10 @@ STORED = {
     """,
 }
 
+STORED["two_tracks"] = STORED["quad"].replace(
+    "style: FOUR_TRACKS pins: ONE", "style: TWO_TRACKS pins: ONE"
+)
+
 # The number of each field of the plan's message types, and of each value
 # of its enums, as plan.proto gives them. A binary plan names fields and
 # enum values by number alone, so renumbering one, or giving a removed
@@ -511,7 +522,11 @@ NUMBERS = {
         "pins": 4,
         "channel": 5,
     },
-    "ledare.RowsPlan.Crossing.Style": {"STYLE_UNSPECIFIED": 0, "FOUR_TRACKS": 1},
+    "ledare.RowsPlan.Crossing.Style": {
+        "STYLE_UNSPECIFIED": 0,
+        "FOUR_TRACKS": 1,
+        "TWO_TRACKS": 2,
+    },
     "ledare.RowsPlan.Crossing.Pins": {"PINS_UNSPECIFIED": 0, "ONE": 1, "BOTH": 2},
     "ledare.RowsPlan.Port": {"net": 1, "reach": 2},
     "ledare.RowsPlan.Port.Reach": {
@@ -912,7 +927,7 @@ class ProtoTest(unittest.TestCase):
                         Crossing("o1", "o2", style=wrong, pins="one"),
                     ),
                 ),
-                'crossings[1].style is "sideways"; the only choice is "four_tracks"',
+                'crossings[1].style is "sideways"; the choices are "four_tracks" and "two_tracks"',
             ),
             (
                 dataclasses.replace(
@@ -992,7 +1007,7 @@ class ProtoTest(unittest.TestCase):
             "Columns": "the choices are ANY and CLEAR",
             "Sd": "the choices are SD_UP and SD_DOWN",
             "Part": "the choices are WHOLE, LEFT, RIGHT and ACROSS",
-            "Style": "the only choice is FOUR_TRACKS",
+            "Style": "the choices are FOUR_TRACKS and TWO_TRACKS",
             "Pins": "the choices are ONE and BOTH",
             "Reach": "the choices are FULL, TOP and BOTTOM",
         }
@@ -1259,9 +1274,9 @@ class ProtoTest(unittest.TestCase):
                 self.assertIn(reach_from_proto(value), typing.get_args(plan.Reach))
         cases = {
             lambda: style_from_proto(0): "style_from_proto(0): STYLE_UNSPECIFIED is no "
-            "style; give FOUR_TRACKS",
+            "style; give FOUR_TRACKS or TWO_TRACKS",
             lambda: style_from_proto(7): "style_from_proto(7): 7 is a style that "
-            "plan.py doesn't know; give FOUR_TRACKS",
+            "plan.py doesn't know; give FOUR_TRACKS or TWO_TRACKS",
             lambda: pins_from_proto(0): "pins_from_proto(0): PINS_UNSPECIFIED is no "
             "choice of pins; give ONE or BOTH",
             lambda: pins_from_proto(7): "pins_from_proto(7): 7 is a choice of pins "
@@ -2052,11 +2067,11 @@ class ItemsTest(unittest.TestCase):
         self.assertIs(rows[2], place)
         self.assertEqual(len(rows), 4)
         with self.assertRaises(PlanError) as raised:
-            crossing("inp", style=cast(Any, "two_tracks"))
+            crossing("inp", style=cast(Any, "sideways"))
         self.assertEqual(
             str(raised.exception),
-            f'{_here(-3)}: crossing("inp", style="two_tracks"): style is '
-            '"two_tracks"; the only choice is "four_tracks", or None leaves it to '
+            f'{_here(-3)}: crossing("inp", style="sideways"): style is '
+            '"sideways"; the choices are "four_tracks" and "two_tracks", or None leaves it to '
             "the generator",
         )
         with self.assertRaises(PlanError) as raised:

@@ -121,5 +121,32 @@ class ClearTest(unittest.TestCase):
                     )
 
 
+class CrossingTest(unittest.TestCase):
+    def test_default_keeps_four_tracks_and_two_tracks_work_with_clear_groups(
+        self,
+    ) -> None:
+        for name in ("gf180mcuD", "sky130A"):
+            pdk = pdk_lib.load(name)
+            plain = strongarm_layout(_params(name), pdk)
+            self.assertEqual(
+                strongarm_layout(
+                    _params(name, "outputs_crossing: FOUR_TRACKS"), pdk
+                ).fingerprint(),
+                plain.fingerprint(),
+            )
+            for pins in ("ONE", "BOTH"):
+                for clear in ("ANY", "CLEAR"):
+                    with self.subTest(name, pins=pins, clear=clear):
+                        drawn = strongarm_layout.draw(
+                            _params(
+                                name,
+                                f"outputs_crossing: TWO_TRACKS outputs_pins: {pins} input_pair_columns: {clear}",
+                            ),
+                            pdk,
+                        )
+                        (plan,) = drawn.plans
+                        self.assertEqual(plan.crossings[0].style, "two_tracks")
+
+
 if __name__ == "__main__":
     unittest.main()

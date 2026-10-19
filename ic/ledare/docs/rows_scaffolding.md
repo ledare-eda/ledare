@@ -15,6 +15,15 @@ step 1a, with MR !32 (`t3code/rows-tier-rank`, which changes how
 `channels.assign_tracks` ranks tiered tracks) and the golden hashes (!35,
 `t3code/layout-golden`) merged, on which the work is based.
 
+Step 2's `TWO_TRACKS` option is now built, with mixed-style and
+between-row cases through DRC, LVS and extraction on both PDKs, and a
+check of each style from the drawn cell. Of step 4, the StrongARM offers
+`outputs_crossing`, and its README's "Two-track crossing experiment"
+records the sweep and systematic-offset measurements. No parameter file
+adopts it. How a block accepts intentional asymmetry, and the hierarchy
+scope of the one-layout check, remain open; no universal symmetry levels
+or new schematic constraint have been introduced.
+
 ## Summary
 
 A block that draws transistors in rows gives `Layout.rows` a picture, and
@@ -1621,7 +1630,7 @@ Each MR records its decision in decisions.md.
 | 1a (merged, !37) | `plan.proto`, `plan.py`: types, conversion (with `style_from_proto` and `pins_from_proto`), `describe` (the emitter), edits; `RowsError` moved there, `Problem`, `PlanError`; `plan_test`. Nothing uses them | no |
 | 1b (merged, !41) | the split: `generating.py`; `planning`, `routing`, `channels`, `crossing`, `wiring` and `drawing` on the plan, their stages on plain data; `channels.Channel` renamed `PackedChannel`; `validating.py` with the checks that the generator raises on a picture (bulks and taps, ports, the cycles message), with today's text; `draw(plan) -> DrawnRows`; `Layout.rows(picture)` returns `DrawnRows`, which `layout.py` re-exports, and `_vias` and `layout_test`'s bbox test read `.bbox`; `testing.py` on the stages; `assign_tracks` replaced by `order_tracks` and `pack_tracks` | no (the golden gate) |
 | 1c (merged, !44) | `validate`, every rule as `Problem`s; `Layout.plan_rows`, `Layout.rows(plan)`, with the plan's pair check; `layout.py` re-exports the plan's types and helpers for block code; layout.md's section on plans, with the library's rules as the contract; `validating_test`, `plans_test` (see [Step 1c as built](#step-1c-as-built)) | no (the golden gate) |
-| 2 | `Style.TWO_TRACKS`, unused; `rows_check_test` cases | no |
+| Built | 2. `Style.TWO_TRACKS`, unused by parameter files; `rows_check_test` cases and a style check from the cell | no existing layout changes |
 | 3 (!49) | `Pins.BOTH`, and `Port`'s reach, unused; ports' `edge` in the schematic, which validation keeps a reach to; `pinning`'s checks in `finish`; `rows_check_test` cases (see [Pins as built](#pins-as-built)) | no (the golden gate) |
 | 4 | the StrongARM chooses its outputs' crossing style in its parameters (`outputs_crossing`), and a sweep compares `FOUR_TRACKS` with `TWO_TRACKS`; one layout per module checked per hierarchy, not per process; decisions.md records what it measured, the layout-only parameter, and how a block adopts an asymmetry on purpose | the StrongARM, if it adopts `TWO_TRACKS` |
 | 5 (!49) | the StrongARM, rather than the preamplifier, declares its ports' edges and chooses its pins' reach and its outputs' pins in its parameters, and a sweep compares them; its README and decisions.md record what it measured | the StrongARM, which adopts what the sweep favours |

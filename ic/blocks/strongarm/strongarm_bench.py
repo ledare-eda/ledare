@@ -8,6 +8,7 @@ just before the clock falls.
 
 from __future__ import annotations
 
+import math
 from collections.abc import Sequence
 from dataclasses import dataclass
 
@@ -61,6 +62,61 @@ class Cycle:
     # supply, and returns it to ground), at the supply's voltage. The first
     # cycle starts from the reset operating point, so it has no reset's.
     energy: float
+
+
+@dataclass(frozen=True)
+class OffsetBracket:
+    """Resolved negative and positive decisions bounding the threshold,
+    in volts. Undecided cycles inside the bracket widen it; the midpoint
+    alone is not a measurement of greater precision than half_width."""
+
+    lower: float
+    upper: float
+    undecided: int = 0
+
+    @property
+    def midpoint(self) -> float:
+        return (self.lower + self.upper) / 2
+
+    @property
+    def half_width(self) -> float:
+        return (self.upper - self.lower) / 2
+
+
+def _decision_bracket(cycles: Sequence[Cycle]) -> OffsetBracket:
+    """Finds the last negative and first positive in an increasing scan.
+    Rejects missing transitions, invalid decisions and nonmonotonic scans
+    instead of returning a reassuring midpoint from an ambiguous result."""
+    lower: float | None = None
+    upper: float | None = None
+    previous = float("-inf")
+    for cycle in cycles:
+        difference = cycle.input_difference
+        if not math.isfinite(difference) or difference <= previous:
+            raise ValueError(
+                "threshold scan inputs must be finite and strictly increasing"
+            )
+        previous = difference
+        if cycle.decision == -1:
+            if upper is not None:
+                raise ValueError(
+                    "nonmonotonic threshold scan: a negative decision follows a positive one"
+                )
+            lower = difference
+        elif cycle.decision == 1:
+            if upper is None:
+                upper = difference
+        elif cycle.decision != 0:
+            raise ValueError(f"invalid threshold decision {cycle.decision}")
+    if lower is None or upper is None or lower >= upper:
+        raise ValueError(
+            "threshold scan has no resolved negative-to-positive transition"
+        )
+    undecided = sum(
+        cycle.decision == 0 and lower < cycle.input_difference < upper
+        for cycle in cycles
+    )
+    return OffsetBracket(lower, upper, undecided)
 
 
 class StrongArmBench:
@@ -203,6 +259,28 @@ class StrongArmBench:
         raise ValueError(
             f"the decisions never change from -1 to +1 within +-{span} V: {decisions}"
         )
+
+    def decision_threshold(self, common_mode: float) -> OffsetBracket:
+        """Decision-based threshold, without extrapolating regeneration.
+
+        A 41-point scan over +/-10 mV locates the transition, then a scan
+        at steps of at most 25 uV over +/-0.75 mV about it refines the
+        bracket. A wider coarse bracket widens the fine scan too. Each
+        scan discards a warm-up cycle at its highest input, so the first
+        measured cycle also follows a full reset. Both use the ordinary
+        clock period, output load and decision window of `cycles`.
+        """
+        coarse = [float(v) for v in np.linspace(-10e-3, 10e-3, 41)]
+        found = _decision_bracket(self.cycles([coarse[-1], *coarse], common_mode)[1:])
+        half = max(0.75e-3, found.half_width + 25e-6)
+        steps = math.ceil(2 * half / 25e-6)
+        fine = [
+            float(v)
+            for v in np.linspace(
+                found.midpoint - half, found.midpoint + half, steps + 1
+            )
+        ]
+        return _decision_bracket(self.cycles([fine[-1], *fine], common_mode)[1:])
 
     def regeneration_offset(self, common_mode: float) -> float:
         """The input-referred offset from where the latch's regeneration

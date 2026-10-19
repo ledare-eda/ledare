@@ -10,10 +10,9 @@ Each process runs one simulator at a time.
 from __future__ import annotations
 
 import argparse
-import hashlib
 import os
-import re
 from collections import defaultdict
+from collections.abc import Collection
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
@@ -25,8 +24,7 @@ from ic.blocks.current_dac.current_dac import current_dac
 from ic.blocks.current_dac.current_dac_bench import CurrentDacBench
 from ic.blocks.current_dac.current_dac_pb2 import CurrentDacParams
 from ic.ledare import parameters
-from ic.ledare.circuit import circuit_pb2
-from ic.ledare.layout import extracted, verification_pb2
+from ic.ledare.layout import extracted, names, parasitics, verification_pb2
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.schematic.schematic import Block
 from ic.ledare.spec.conditions import Condition, nominal
@@ -34,21 +32,6 @@ from ic.ledare.sweep import sweep_pb2
 
 _CONTROLS = {"a", "an", "b", "bn", "c", "cn"}
 _MODES = Literal["no_control_bias_caps", "short_vss_returns"]
-
-
-def _number(value: str) -> float:
-    """A value from Magic's extracted netlist, in SI units."""
-    suffix = value[-1:].lower()
-    if suffix in {"f", "p", "n", "u"}:
-        return (
-            float(value[:-1]) * {"f": 1e-15, "p": 1e-12, "n": 1e-9, "u": 1e-6}[suffix]
-        )
-    return float(value)
-
-
-def _net(node: str) -> str:
-    """The schematic net of one extracted wire's node."""
-    return node.split(".")[0]
 
 
 def _update(value: str) -> tuple[int, int]:
@@ -63,17 +46,14 @@ def _update(value: str) -> tuple[int, int]:
     return before, after
 
 
-def coupling(spice: str) -> dict[str, float]:
+def coupling(spice: str, nets: Collection[str]) -> dict[str, float]:
     """Extracted wiring cross-capacitance in fF, excluding MOS intrinsic C."""
     sums: dict[str, float] = defaultdict(float)
-    for line in spice.splitlines():
-        words = line.split()
-        if len(words) < 4 or not words[0].upper().startswith("C"):
+    for pair, farads in parasitics.capacitances(spice, nets).items():
+        if len(pair) != 2:
             continue
-        left, right = _net(words[1]), _net(words[2])
-        value = _number(words[3]) / 1e-15
-        if left == right:
-            continue
+        left, right = sorted(pair)
+        value = farads / 1e-15
         for control, other in ((left, right), (right, left)):
             if control in _CONTROLS:
                 sums[f"{control}->{other}"] += value
@@ -96,55 +76,38 @@ class Perturbation:
 def _perturb(block: Block, mode: _MODES) -> Perturbation:
     if block.module.WhichOneof("body") != "external_spice":
         raise ValueError("a diagnostic needs an extracted ExternalSpice block")
-    module = circuit_pb2.Module()
-    module.CopyFrom(block.module)
-    old = module.name
-    module.name = old + "_diagnostic_" + mode
-    lines = [f"* UNVERIFIED DIAGNOSTIC ONLY: {mode}; not physical acceptance"]
     changed = 0
     total = 0.0
-    for line in module.external_spice.spice.splitlines():
-        # Remove GDS provenance, including the fingerprint and finger
-        # positions. This derived circuit is no longer that extraction.
-        if line.startswith("* ledare:"):
-            continue
-        words = line.split()
-        if words and words[0].upper().startswith("C") and len(words) >= 4:
-            ends = {_net(words[1]), _net(words[2])}
-            if (
-                mode == "no_control_bias_caps"
-                and "ibias" in ends
-                and bool(ends & _CONTROLS)
-            ):
-                changed += 1
-                total += _number(words[3]) / 1e-15
-                continue
-        if words and words[0].upper().startswith("R") and len(words) >= 4:
-            if (
-                mode == "short_vss_returns"
-                and _net(words[1]) == _net(words[2]) == "vss"
-            ):
-                changed += 1
-                total += _number(words[3])
-                words[3] = "0.001"
-                line = " ".join(words)
-        line = re.sub(
-            rf"^(\.subckt\s+){re.escape(old)}\b",
-            rf"\g<1>{module.name}",
-            line,
-            flags=re.IGNORECASE,
-        )
-        line = re.sub(
-            rf"^(\.ends\s+){re.escape(old)}\b",
-            rf"\g<1>{module.name}",
-            line,
-            flags=re.IGNORECASE,
-        )
-        lines.append(line)
-    module.external_spice.subckt = module.name
-    module.external_spice.spice = "\n".join(lines) + "\n"
+
+    def transform(spice: str) -> str:
+        nonlocal changed, total
+        lines: list[str] = []
+        for line in spice.splitlines():
+            words = line.split()
+            if words and words[0].upper().startswith("C") and len(words) >= 4:
+                ends = {names.net(words[1], ()), names.net(words[2], ())}
+                if (
+                    mode == "no_control_bias_caps"
+                    and "ibias" in ends
+                    and bool(ends & _CONTROLS)
+                ):
+                    changed += 1
+                    total += names.capacitors(line)[0][2]
+                    continue
+            if words and words[0].upper().startswith("R") and len(words) >= 4:
+                if (
+                    mode == "short_vss_returns"
+                    and names.net(words[1], ()) == names.net(words[2], ()) == "vss"
+                ):
+                    changed += 1
+                    total += float(words[3])
+                    words[3] = "0.001"
+                    line = " ".join(words)
+            lines.append(line)
+        return "\n".join(lines) + "\n"
+
     return Perturbation(
-        block=Block(circuit_pb2.Package(top=module.name, modules=[module])),
+        block=extracted.diagnostic(block, mode, transform),
         changed=changed,
         total=total,
         unit="fF" if mode == "no_control_bias_caps" else "ohm",
@@ -177,13 +140,8 @@ def verify_extraction(
     lvs: verification_pb2.LvsReport,
 ) -> Block:
     """Bind passing LVS and extracted provenance to the actual GDS file."""
-    digest = hashlib.sha256(gds_path.read_bytes()).hexdigest()
-    if digest != lvs.gds_sha256:
-        raise ValueError(
-            f"{gds_path}: GDS sha256 {digest} differs from LVS {lvs.gds_sha256}"
-        )
-    block = extracted.block(schematic, spice_path.read_text(), lvs)
-    print("VERIFIED_GDS_LVS", str(gds_path), digest, flush=True)
+    block = extracted.from_files(schematic, spice_path, gds_path, lvs)
+    print("VERIFIED_GDS_LVS", str(gds_path), lvs.gds_sha256, flush=True)
     return block
 
 
@@ -345,7 +303,10 @@ def _diagnostics(
     print(
         "COUPLING_FF",
         label,
-        coupling(variant.extracted.module.external_spice.spice),
+        coupling(
+            variant.extracted.module.external_spice.spice,
+            names.flat_nets(variant.schematic.package),
+        ),
         flush=True,
     )
     _static(label, variant.extracted, condition, reference)
@@ -423,7 +384,10 @@ def main() -> None:
     print(
         "COUPLING_FF",
         label,
-        coupling(base.extracted.module.external_spice.spice),
+        coupling(
+            base.extracted.module.external_spice.spice,
+            names.flat_nets(base.schematic.package),
+        ),
         flush=True,
     )
     if args.phase in ("all", "static"):
@@ -435,10 +399,10 @@ def main() -> None:
     if args.phase in ("all", "transitions"):
         _transitions(label, base, condition, args.updates)
     if args.phase in ("all", "variants"):
-        names = [base.name]
+        variant_names = [base.name]
         if base.name != "digital_columns_inside":
-            names.append("digital_columns_inside")
-        for name in names:
+            variant_names.append("digital_columns_inside")
+        for name in variant_names:
             if not any(v.name == name for v in report.variants):
                 print("SKIP_VARIANT", name, "not present in report", flush=True)
                 continue

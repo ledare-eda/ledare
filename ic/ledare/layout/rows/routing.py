@@ -312,6 +312,7 @@ def place_segments(
         centred,
         routing,
         keep,
+        plan.crossings,
     )
     extents = {
         c: channel_extents(tech, c, segmented, columns, mates, lost, twins, routing)
@@ -349,7 +350,7 @@ def routed(
             channel.count, [x for x in plan.crossings if count - x.channel == c]
         )
         channel.twists.extend(found)
-        channel.count += 4 * len(found)
+        channel.count += sum(twist.count for twist in found)
     return Routes(
         list(built),
         segmented.ends,
@@ -764,6 +765,7 @@ def place_columns(
     centred: Collection[Seg],
     routing: Dimensions,
     keep: Sequence[KeepOut] = (),
+    crossings: Sequence[Crossing] = (),
 ) -> dict[Seg, list[int]]:
     """The x of each column, placed in `order`, each at the nearest free x
     to where it should be: a segment whose mirror image or twin needs a
@@ -777,6 +779,12 @@ def place_columns(
     places, terminal_x = segmented.places, segmented.terminal_x
     count = segmented.count
     wanted = wanted_columns(places, ports, mates, twins)
+    straight = {
+        net
+        for crossing in crossings
+        if crossing.style == "two_tracks"
+        for net in (crossing.rising, crossing.falling)
+    }
 
     def extent(s: Seg) -> tuple[int, int]:
         return column_extent(s, places, pinned, mates, twins, count)
@@ -836,10 +844,11 @@ def place_columns(
             # neither side (as in `split_nets`), so one's own terminals
             # could put it on the side away from those its image mirrors. A
             # side of a net that crosses the axis is on its side, clear of
-            # where the crossing's tracks change places.
+            # where a four-track crossing changes tracks. Two-track nets
+            # cross straight, so need only the ordinary axis clearance.
             off = median([x for x in both if x != 0])
             side = -1 if (s.part == "L" or (s.part != "R" and off <= 0)) else 1
-            least = routing.twist if s.part else routing.axis
+            least = routing.twist if s.part and s.net not in straight else routing.axis
             x = search(
                 s,
                 lambda x: (

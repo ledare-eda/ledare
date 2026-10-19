@@ -88,7 +88,7 @@ from scipy import sparse
 from scipy.sparse import linalg as sparse_linalg
 
 from ic.ledare.circuit import circuit_pb2, symmetry
-from ic.ledare.layout import names
+from ic.ledare.layout import names, parasitics
 
 # A value matches its mirror image's if they differ by at most the absolute
 # tolerance plus the relative tolerance of the larger.
@@ -191,10 +191,10 @@ class MirrorError(ValueError):
 def _capacitances(spice: str, nets: frozenset[str]) -> dict[frozenset[str], float]:
     """The capacitance between each two nets, and between a net and the
     substrate, in fF."""
-    capacitances: dict[frozenset[str], float] = defaultdict(float)
-    for a, b, femtofarads in names.capacitors(spice):
-        capacitances[frozenset((names.net(a, nets), names.net(b, nets)))] += femtofarads
-    return capacitances
+    return {
+        pair: value / 1e-15
+        for pair, value in parasitics.capacitances(spice, nets).items()
+    }
 
 
 def _networks(

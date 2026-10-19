@@ -1,0 +1,75 @@
+# proto-file: ic/blocks/strongarm/characterize.proto
+# proto-message: ledare.strongarm.Characterization
+sweep_report: "scratch/sweeps/strongarm_crossing_sky130A/report.textproto"
+cases { variant: "four" corner: "tt" temperature_c: -40 common_mode_fraction: 0.5 }
+cases { variant: "four" corner: "tt" temperature_c: -40 common_mode_fraction: 0.8 }
+cases { variant: "four" corner: "tt" temperature_c: 27 common_mode_fraction: 0.5 }
+cases { variant: "four" corner: "tt" temperature_c: 27 common_mode_fraction: 0.8 }
+cases { variant: "four" corner: "tt" temperature_c: 125 common_mode_fraction: 0.5 }
+cases { variant: "four" corner: "tt" temperature_c: 125 common_mode_fraction: 0.8 }
+cases { variant: "four" corner: "ff" temperature_c: -40 common_mode_fraction: 0.5 }
+cases { variant: "four" corner: "ff" temperature_c: -40 common_mode_fraction: 0.8 }
+cases { variant: "four" corner: "ff" temperature_c: 27 common_mode_fraction: 0.5 }
+cases { variant: "four" corner: "ff" temperature_c: 27 common_mode_fraction: 0.8 }
+cases { variant: "four" corner: "ff" temperature_c: 125 common_mode_fraction: 0.5 }
+cases { variant: "four" corner: "ff" temperature_c: 125 common_mode_fraction: 0.8 }
+cases { variant: "four" corner: "ss" temperature_c: -40 common_mode_fraction: 0.5 }
+cases { variant: "four" corner: "ss" temperature_c: -40 common_mode_fraction: 0.8 }
+cases { variant: "four" corner: "ss" temperature_c: 27 common_mode_fraction: 0.5 }
+cases { variant: "four" corner: "ss" temperature_c: 27 common_mode_fraction: 0.8 }
+cases { variant: "four" corner: "ss" temperature_c: 125 common_mode_fraction: 0.5 }
+cases { variant: "four" corner: "ss" temperature_c: 125 common_mode_fraction: 0.8 }
+cases { variant: "four" corner: "fs" temperature_c: -40 common_mode_fraction: 0.5 }
+cases { variant: "four" corner: "fs" temperature_c: -40 common_mode_fraction: 0.8 }
+cases { variant: "four" corner: "fs" temperature_c: 27 common_mode_fraction: 0.5 }
+cases { variant: "four" corner: "fs" temperature_c: 27 common_mode_fraction: 0.8 }
+cases { variant: "four" corner: "fs" temperature_c: 125 common_mode_fraction: 0.5 }
+cases { variant: "four" corner: "fs" temperature_c: 125 common_mode_fraction: 0.8 }
+cases { variant: "four" corner: "sf" temperature_c: -40 common_mode_fraction: 0.5 }
+cases { variant: "four" corner: "sf" temperature_c: -40 common_mode_fraction: 0.8 }
+cases { variant: "four" corner: "sf" temperature_c: 27 common_mode_fraction: 0.5 }
+cases { variant: "four" corner: "sf" temperature_c: 27 common_mode_fraction: 0.8 }
+cases { variant: "four" corner: "sf" temperature_c: 125 common_mode_fraction: 0.5 }
+cases { variant: "four" corner: "sf" temperature_c: 125 common_mode_fraction: 0.8 }
+cases { variant: "four" corner: "tt" temperature_c: 27 common_mode_fraction: 0.5 intervention: EQUAL_CLOCK }
+cases { variant: "four" corner: "tt" temperature_c: 27 common_mode_fraction: 0.8 intervention: EQUAL_CLOCK }
+cases { variant: "four" corner: "tt" temperature_c: 27 common_mode_fraction: 0.5 intervention: EQUAL_SUPPLIES }
+cases { variant: "four" corner: "tt" temperature_c: 27 common_mode_fraction: 0.8 intervention: EQUAL_SUPPLIES }
+cases { variant: "four" corner: "tt" temperature_c: 27 common_mode_fraction: 0.5 intervention: EQUAL_CLOCK_AND_SUPPLIES }
+cases { variant: "four" corner: "tt" temperature_c: 27 common_mode_fraction: 0.8 intervention: EQUAL_CLOCK_AND_SUPPLIES }
+cases { variant: "two" corner: "tt" temperature_c: -40 common_mode_fraction: 0.5 }
+cases { variant: "two" corner: "tt" temperature_c: -40 common_mode_fraction: 0.8 }
+cases { variant: "two" corner: "tt" temperature_c: 27 common_mode_fraction: 0.5 }
+cases { variant: "two" corner: "tt" temperature_c: 27 common_mode_fraction: 0.8 }
+cases { variant: "two" corner: "tt" temperature_c: 125 common_mode_fraction: 0.5 }
+cases { variant: "two" corner: "tt" temperature_c: 125 common_mode_fraction: 0.8 }
+cases { variant: "two" corner: "ff" temperature_c: -40 common_mode_fraction: 0.5 }
+cases { variant: "two" corner: "ff" temperature_c: -40 common_mode_fraction: 0.8 }
+cases { variant: "two" corner: "ff" temperature_c: 27 common_mode_fraction: 0.5 }
+cases { variant: "two" corner: "ff" temperature_c: 27 common_mode_fraction: 0.8 }
+cases { variant: "two" corner: "ff" temperature_c: 125 common_mode_fraction: 0.5 }
+cases { variant: "two" corner: "ff" temperature_c: 125 common_mode_fraction: 0.8 }
+cases { variant: "two" corner: "ss" temperature_c: -40 common_mode_fraction: 0.5 }
+cases { variant: "two" corner: "ss" temperature_c: -40 common_mode_fraction: 0.8 }
+cases { variant: "two" corner: "ss" temperature_c: 27 common_mode_fraction: 0.5 }
+cases { variant: "two" corner: "ss" temperature_c: 27 common_mode_fraction: 0.8 }
+cases { variant: "two" corner: "ss" temperature_c: 125 common_mode_fraction: 0.5 }
+cases { variant: "two" corner: "ss" temperature_c: 125 common_mode_fraction: 0.8 }
+cases { variant: "two" corner: "fs" temperature_c: -40 common_mode_fraction: 0.5 }
+cases { variant: "two" corner: "fs" temperature_c: -40 common_mode_fraction: 0.8 }
+cases { variant: "two" corner: "fs" temperature_c: 27 common_mode_fraction: 0.5 }
+cases { variant: "two" corner: "fs" temperature_c: 27 common_mode_fraction: 0.8 }
+cases { variant: "two" corner: "fs" temperature_c: 125 common_mode_fraction: 0.5 }
+cases { variant: "two" corner: "fs" temperature_c: 125 common_mode_fraction: 0.8 }
+cases { variant: "two" corner: "sf" temperature_c: -40 common_mode_fraction: 0.5 }
+cases { variant: "two" corner: "sf" temperature_c: -40 common_mode_fraction: 0.8 }
+cases { variant: "two" corner: "sf" temperature_c: 27 common_mode_fraction: 0.5 }
+cases { variant: "two" corner: "sf" temperature_c: 27 common_mode_fraction: 0.8 }
+cases { variant: "two" corner: "sf" temperature_c: 125 common_mode_fraction: 0.5 }
+cases { variant: "two" corner: "sf" temperature_c: 125 common_mode_fraction: 0.8 }
+cases { variant: "two" corner: "tt" temperature_c: 27 common_mode_fraction: 0.5 intervention: EQUAL_CLOCK }
+cases { variant: "two" corner: "tt" temperature_c: 27 common_mode_fraction: 0.8 intervention: EQUAL_CLOCK }
+cases { variant: "two" corner: "tt" temperature_c: 27 common_mode_fraction: 0.5 intervention: EQUAL_SUPPLIES }
+cases { variant: "two" corner: "tt" temperature_c: 27 common_mode_fraction: 0.8 intervention: EQUAL_SUPPLIES }
+cases { variant: "two" corner: "tt" temperature_c: 27 common_mode_fraction: 0.5 intervention: EQUAL_CLOCK_AND_SUPPLIES }
+cases { variant: "two" corner: "tt" temperature_c: 27 common_mode_fraction: 0.8 intervention: EQUAL_CLOCK_AND_SUPPLIES }

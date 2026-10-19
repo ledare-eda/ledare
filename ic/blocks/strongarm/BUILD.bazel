@@ -1,5 +1,6 @@
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//ic/ledare:ledare.bzl", "gradient_test", "ledare_block", "spec_test")
 load("//ic/ledare:parallel.bzl", "parallel_py_test")
@@ -158,5 +159,52 @@ py_test(
         "//ic/ledare/pdk:sky130A",
         "//tools/python:protobuf",
         "@rules_python//python/runfiles",
+    ],
+)
+
+proto_library(
+    name = "characterize_proto",
+    srcs = ["characterize.proto"],
+)
+
+py_proto_library(
+    name = "characterize_py_pb2",
+    deps = [":characterize_proto"],
+)
+
+py_binary(
+    name = "strongarm_characterize",
+    srcs = ["characterize.py"],
+    main = "characterize.py",
+    deps = [
+        ":characterize_py_pb2",
+        ":strongarm",
+        ":strongarm_py_pb2",
+        "//ic/ledare:parameters",
+        "//ic/ledare/layout:extracted",
+        "//ic/ledare/layout:names",
+        "//ic/ledare/layout:parasitics",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:gf180mcuD",
+        "//ic/ledare/pdk:sky130A",
+        "//ic/ledare/schematic",
+        "//ic/ledare/spec",
+        "//ic/ledare/sweep:sweep_py_pb2",
+        "//tools/python:protobuf",
+        "@pypi//numpy",
+    ],
+)
+
+py_test(
+    name = "characterize_test",
+    size = "small",
+    srcs = ["characterize_test.py"],
+    deps = [
+        ":strongarm_characterize",
+        "//ic/ledare/circuit:circuit_py_pb2",
+        "//ic/ledare/layout:extracted",
+        "//ic/ledare/layout:parasitics",
+        "//ic/ledare/layout:verification_py_pb2",
+        "//ic/ledare/schematic",
     ],
 )

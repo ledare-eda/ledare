@@ -514,6 +514,27 @@ def _latch(n: _Kind, p: _Kind) -> _Rows:
     return _Rows(_block("latch", devices, pairs=(("M1", "M2"), ("M3", "M4"))), picture)
 
 
+def _latch_two_tracks(n: _Kind, p: _Kind) -> _Rows:
+    """The latch's outputs on two tracks, with unequal supply coupling."""
+    return dataclasses.replace(
+        _latch(n, p),
+        edit=lambda plan: plan.crossing("q", style="two_tracks"),
+        asymmetric="one track per output puts them at different distances from the supplies",
+    )
+
+
+def _quad_mixed_tracks(n: _Kind, p: _Kind) -> _Rows:
+    """Two-track inputs between a clear quad's rows, four-track outputs
+    above the rows, and both columns of each input pinned."""
+    return dataclasses.replace(
+        _quad(n, p),
+        edit=lambda plan: plan.crossing(
+            "i1", style="two_tracks", pins="both", channel=3
+        ).group_rows("quad", 2, 3, columns="clear"),
+        asymmetric="the inputs cross on one track each between the quad's rows",
+    )
+
+
 def _latch_in_a_row(n: _Kind, p: _Kind) -> _Rows:
     """A cross-coupled pair with its outputs' transistors in one row: q and
     qb are on one side only in the channel above it, where they cross."""
@@ -1090,6 +1111,8 @@ _BOTH: dict[str, Callable[[_Kind, _Kind], _Rows]] = {
     "stack": _stack,
     "taps_between": _taps_between,
     "latch": _latch,
+    "latch_two_tracks": _latch_two_tracks,
+    "quad_mixed_tracks": _quad_mixed_tracks,
     "latch_in_a_row": _latch_in_a_row,
     "latch_below_resets": _latch_below_resets,
     "latch_with_both_pins": _latch_with_both_pins,
@@ -1145,7 +1168,7 @@ def _cases(pdk: pdk_lib.Pdk) -> dict[str, Callable[[], _Case]]:
                 layout.finish(),
                 bool(pairs) and not case.asymmetric,
                 # The names check takes the dummies that the cell reports.
-                extracted=bool(case.dummies),
+                extracted=bool(case.dummies) or bool(case.asymmetric),
             )
 
         return lay_out
@@ -1347,6 +1370,9 @@ class RowsCheckTest(unittest.TestCase):
 
     def test_nets_crossing_the_axis(self) -> None:
         self._passes("latch_below_resets", "quad", "two_quads")
+
+    def test_two_tracks_and_mixed_styles(self) -> None:
+        self._passes("latch_two_tracks", "quad_mixed_tracks")
 
     def test_nets_crossing_the_axis_between_rows(self) -> None:
         """Pairs that cross in a channel between rows, as their places

@@ -25,6 +25,55 @@ def _crossing(rising: str, falling: str) -> Crossing:
 
 
 class TwistsTest(unittest.TestCase):
+    def test_mixed_styles_use_only_their_own_tracks(self) -> None:
+        found = crossing.twists(
+            3,
+            [
+                Crossing("a", "b", style="two_tracks", pins="one"),
+                _crossing("c", "d"),
+                Crossing("e", "f", style="two_tracks", pins="both"),
+            ],
+        )
+        self.assertEqual(
+            found,
+            [
+                Twist("a", "b", 3, 4, "two_tracks"),
+                Twist("c", "d", 5, 7),
+                Twist("e", "f", 9, 10, "two_tracks"),
+            ],
+        )
+        self.assertEqual(sum(t.count for t in found), 8)
+
+    def test_two_tracks_join_both_columns_once_on_each_pdk(self) -> None:
+        for name in testing.PDKS:
+            with self.subTest(name):
+                routing = dimensions(testing.tech(name))
+                columns = {
+                    Seg("a", "L"): [-routing.axis],
+                    Seg("a", "R"): [routing.axis + routing.column_pitch],
+                    Seg("b", "L"): [-routing.axis - routing.column_pitch],
+                    Seg("b", "R"): [routing.axis],
+                }
+                shapes, meets = crossing.twist_shapes(
+                    Twist("a", "b", 0, 1, "two_tracks"),
+                    0,
+                    routing.pitch,
+                    columns,
+                    routing,
+                )
+                self.assertEqual(len(shapes), 2)
+                for shape, (net, y) in zip(
+                    shapes, (("a", 0), ("b", routing.pitch)), strict=True
+                ):
+                    self.assertEqual(shape.net, net)
+                    self.assertEqual(shape.layer, "m2")
+                    self.assertEqual(shape.rect.height, routing.track)
+                    self.assertGreaterEqual(shape.rect.width, routing.min_track)
+                    for side in ("L", "R"):
+                        self.assertEqual(meets[Seg(net, side)], [y])
+                        self.assertLess(shape.rect.x0, columns[Seg(net, side)][0])
+                        self.assertGreater(shape.rect.x1, columns[Seg(net, side)][0])
+
     def test_a_pair_crosses_on_four_tracks_from_the_first(self) -> None:
         self.assertEqual(
             crossing.twists(3, [_crossing("q", "qb")]), [Twist("q", "qb", 3, 5)]

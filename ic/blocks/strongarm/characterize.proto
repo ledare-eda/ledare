@@ -1,0 +1,52 @@
+syntax = "proto3";
+package ledare.strongarm;
+
+// A retained experiment over verified physical sweep artifacts.
+message Characterization {
+  string sweep_report = 1;
+  repeated CharacterizationCase cases = 2;
+}
+
+message CharacterizationCase {
+  string variant = 1;
+  string corner = 2; // empty means tt
+  double temperature_c = 3;
+  double common_mode_fraction = 4;
+  enum Intervention {
+    BASELINE = 0;
+    EQUAL_CLOCK = 1;
+    EQUAL_SUPPLIES = 2;
+    EQUAL_CLOCK_AND_SUPPLIES = 3;
+  }
+  Intervention intervention = 5;
+  // Optional fixed inputs for raw output traces, shared across refinements.
+  repeated double trace_inputs_v = 6;
+}
+
+message CharacterizationReport {
+  string pdk = 1;
+  string sweep_report = 2;
+  repeated CharacterizationResult results = 3;
+}
+
+message CharacterizationResult {
+  CharacterizationCase case = 1;
+  // The baseline GDS fingerprint; an intervention is NOT its extraction.
+  string baseline_gds_sha256 = 2;
+  bool verified_layout = 3;
+  string module = 4;
+  double max_step_s = 5;
+  double lower_v = 6;
+  double upper_v = 7;
+  uint32 undecided = 8;
+  repeated OutputTrace traces = 9;
+  string error = 10;
+}
+
+message OutputTrace {
+  double input_v = 1;
+  // Times relative to the evaluation clock edge, through the decision window.
+  repeated double time_s = 2;
+  repeated double outp_v = 3;
+  repeated double outn_v = 4;
+}
