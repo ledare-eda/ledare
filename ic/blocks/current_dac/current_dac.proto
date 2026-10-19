@@ -1,0 +1,33 @@
+edition = "2023";
+
+package ic.blocks.current_dac;
+
+import "ic/ledare/parameters.proto";
+import "ic/ledare/units.proto";
+
+// A three-bit current-output trim DAC. Controls and their complements are
+// ports: the parent supplies the decoder, timing and output receiver.
+message CurrentDacParams {
+  ledare.MosfetSize unit = 1 [features.field_presence = LEGACY_REQUIRED];
+  int32 reference_units = 2 [default = 2];
+  ledare.MosfetSize steering = 3 [features.field_presence = LEGACY_REQUIRED];
+  ledare.Current reference_current = 4 [features.field_presence = LEGACY_REQUIRED];
+  Placement placement = 5 [default = COMMON_CENTROID];
+  int32 dummies = 6 [default = 1];
+  Turning turning = 7 [default = PAIRS_FACING];
+  // Keep the digital controls, which enter from below the array, beside
+  // its diffusion. The array's own bias and drain nets remain inside.
+  bool clear_columns = 8 [default = true];
+
+  enum Placement {
+    PLACEMENT_UNSPECIFIED = 0;
+    COMMON_CENTROID = 1;
+    GROUPED = 2;
+  }
+  enum Turning {
+    TURNING_UNSPECIFIED = 0;
+    OPEN = 1;
+    PAIRS_FACING = 2;
+    SOURCES_TO_TAPS = 3;
+  }
+}

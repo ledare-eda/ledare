@@ -21,6 +21,7 @@ too slowly after layout on sky130A, and other blocks can't use it.
 | [cdac](cdac) | A SAR ADC's binary-weighted capacitor array: ports that follow from parameters; DNL and INL from AC weights, with Monte Carlo; a common-centroid layout of unit capacitors |
 | [preamp](preamp) | A fully differential preamplifier for the StrongARM: differential gain and bandwidth into the comparator's input capacitance, recovery from a large input in a SAR's sequence of inputs, the outputs' common mode, offset over Monte Carlo; a cross-coupled quad input pair in a mirror-symmetric layout, with two pairs of nets crossing its axis |
 | [mirror_bank](mirror_bank) | Binary-weighted NMOS current sinks from one reference: ratios, compliance and output impedance as an output range, matching over Monte Carlo; a two-dimensional common-centroid array of unit transistors with dummies, drawn with rows, and what the rows engine decides for it |
+| [current_dac](current_dac) | A three-bit current-steering DAC: an exhaustive signed DNL/INL transfer, mismatch and linear gradients, code updates into a defined current receiver; a second two-dimensional source array with row-end dummies, and measured alternatives that open the groups proposal's steps 6 to 8 |
 | [double_tail](double_tail) | A double-tail latched comparator, the StrongARM's alternative: two clock phases, kickback into a capacitor DAC's floating top plates; a symmetric layout of two stages whose latch outputs cross the axis, and what the rows' crossings cost a common-centroid input pair |
 | [folded_cascode](folded_cascode) | A folded-cascode OTA for a switched-capacitor stage in front of the SAR ADC: a spec derived from settling accuracy (gain at the ends of the output's range, settling of the stage itself); bias voltages from one current, with low-voltage cascode biases; a mirrored layout with three common centroids (the mirror load's in one row, ABBA BAAB), the load's nets twins, and an input pair in a well of its own |
 | [miller_ota](miller_ota) | A two-stage Miller-compensated OTA for the same switched-capacitor stage as the folded cascode, with a wider output range on sky130A: a MIM capacitor and a nulling resistor drawn beside the rows and joined to their columns (`DrawnRows`); a spec that bounds its area and power by its alternative's on gf180mcuD; what a second stage, a compensation and a bias with no mirror image cost when the rows can only put them across the cell, the evidence that rows beside rows (the groups proposal's step 5) waits on |
@@ -67,7 +68,8 @@ Each limit comes from the first of these that the block has:
 * **The current that the design is for**, as its README or parameter
   file gives it, with 10 % more: the OTAs' 30 µA, at which their README
   compares them, is held to 33 µA, and the preamplifier's 168 µA, the
-  folded-cascode OTA's 560 µA and the mirror bank's 45 µA likewise.
+  folded-cascode OTA's 560 µA and the mirror bank's and current DAC's
+  45 µA likewise.
 * **Otherwise, what the block took when the limit was set**, the worst
   over its spec's conditions before and after layout, with a quarter
   more. No README gives a block the room it has in a floorplan, or the
@@ -110,6 +112,7 @@ entry in the block's `<block>_layout_golden.textproto`) updates it.
 | cdac | 1790 / 3995 µm² | 2238 / 4994 µm², at least 37.575 / 57.58 µm wide | 682 / 1782 fF, the array's with its top plate's to `vss` | 0.9 / 1.9 pF | Capacitance: the switched-capacitor stage's load, less 100 fF for the wiring. Width: the column that it gives the comparator. Area: what it took. It has no supply: switching it takes its drivers' energy, in proportion to its capacitance. |
 | preamp | - / 638 µm² | - / 798 µm², 57.58 µm wide | - / 168.9 µA | - / 184.8 µA | Width: the array's column. Power: the 168 µA of its parameter file. Area: what it took. |
 | mirror_bank | 1792 / 2167 µm² | 2240 / 2709 µm² | 45.3 / 45.3 µA, the reference's and the outputs' | 49.5 µA | Power: the 45 µA of its parameter file. It has no supply: what it costs is the current that its parent's supply feeds it. Area: what it took. |
+| current_dac | 3411 / 4058 µm² | 4265 / 5072.5 µm² | 45.410 / 45.482 µA static; 0.509 / 1.321 pJ per update from the control drivers | 49.5 µA; 9 / 16.5 pJ | Static current: the 45 µA design current plus 10 %. Drive: one extra 5 µA reference leg over a 1 µs update period at nominal supply. Area: the reference layout plus a quarter; no floorplan is assigned. |
 | double_tail | 223 / 271 µm² | 279 / 339 µm², 37.575 / 57.58 µm wide | 1.01 / 2.95 pJ a decision | 1.26 / 3.69 pJ | As the StrongARM, whose place in the converter it can take. |
 | folded_cascode | - / 3469 µm² | - / 4336 µm² | - / 557.3 µA | - / 616 µA | Power: the 560 µA of its parameter file, what settling and slewing need. Area: what it took. |
 | miller_ota | 1366 / 2930 µm² | 3500 µm² | 318 / 521 µA | 560 µA, and within 20 % of its bias | The folded cascode's stage: on gf180mcuD, no more area or current than the folded cascode takes for it (3469 µm², 557 µA), as neither has a floorplan or a budget of its own. On sky130A, where the folded cascode has no sizes for this stage, gf180mcuD's figures, for want of its own. |
@@ -161,7 +164,8 @@ The limits, and the figures after layout of the picture that the
 parameter files draw and of the other one (the plain picture where the
 block draws common centroids, the quad where it draws a plain pair),
 sky130A / gf180mcuD; a µm is a µV of offset per mV/mm, and the mirror
-bank's figures are in ppm of a ratio's weight. Each block's README has
+bank's figures are in ppm of a ratio's weight, and the current DAC's
+in µLSB of its signed DNL/INL entries. Each block's README has
 the figures before layout, each polarity's part and what each picture
 costs.
 
@@ -173,14 +177,16 @@ costs.
 | double_tail | A plain pair | 30 mV | 300 µm; 3 mV per %/mm | 4.00 / 6.92 µm; 1.02 / 9.64 µV per %/mm | Quad, crossing below it: 0.238 / 1.34 µm; 0.94 / 11.7 µV per %/mm | 751 / 434 mV/mm |
 | folded_cascode | Common centroids of the pair, the sinks and the mirror | - / 16.5 mV | - / 165 µm; - / 1.65 mV per %/mm | - / 0.211 µm; - / 0.206 µV per %/mm | Plain pairs: - / 50.7 µm; - / 54.1 µV per %/mm | - / 32.5 mV/mm |
 | mirror_bank | A common-centroid array | 3 % of a ratio | 300 ppm per mV/mm; 3000 ppm per %/mm | 0.027 / 0.018 ppm per mV/mm; 0.049 / 0.061 ppm per %/mm | Each transistor's units together: 155 / 110 ppm per mV/mm; 166 / 171 ppm per %/mm | 19.4 / 27.3 mV/mm |
+| current_dac | A common-centroid source array | 0.25 LSB | 2500 µLSB per mV/mm; 25 000 µLSB per %/mm | 0.072 / 0.020 µLSB per mV/mm; 0.053 / 0.063 µLSB per %/mm | Grouped sources: 281 / 223 µLSB per mV/mm; 302 / 345 µLSB per %/mm | 88.9 / 112 mV/mm |
 
 So at the gradients assumed, only the low-offset OTA's spec needs its
 common centroids, on sky130A: its budget, half an LSB of the ADC's
 reference, 1.76 mV there, is the smallest, and its plain pair's
 centroids are the furthest apart, 84.5 µm, against 3.7 to 7 µm of the
 preamplifier's and the comparators'. Every other plain picture passes:
-the comparators' and the preamplifier's by 37 to 75 times, the folded
-cascode's and the mirror bank's by 1.9 to 3.3 times, the only ones whose
+the comparators' and the preamplifier's by 37 to 75 times, the current
+DAC's grouped sources by 8.9 to 11.2 times, and the folded cascode's and
+the mirror bank's by 1.9 to 3.3 times, the only ones whose
 plain picture's offset at 10 mV/mm (0.51 mV, and 0.15 % of a ratio) is
 near a tenth of their random change. The blocks that draw common
 centroids keep them, as their groups are precise, which the matching

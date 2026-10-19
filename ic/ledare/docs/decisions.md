@@ -528,6 +528,76 @@ a drawing shouldn't invalidate cached simulations.
 
 ## Specs
 
+**The current-steering DAC opens the two-dimensional array gate with a
+working circuit and measured alternatives.** `ic/blocks/current_dac` is a
+three-bit binary-weighted NMOS sink DAC, using complementary controls
+supplied by its parent and a current receiver. Three
+bits give an exhaustive transfer and a major carry, 3 to 4, while leaving
+its post-layout Monte Carlo and gradient measurements affordable. A fixed
+dummy LSB is permanently steered to the negative output, making eight
+LSBs of output current and zero differential current at code four; it is
+an electrical load, distinct from the nonconducting row-end dummies. The
+5 µA reference gives a 45 µA design current with the reference included.
+The example interface updates at 1 MS/s, with 1 ns complementary edges
+and a 500 ns recovery allowance. Its numerical accuracy allocation is
+explicitly a chosen coarse-trim target, not a requirement of the SAR ADC.
+Static transfers cover ideal voltage clamps and the loaded receiver's
+complete transfer; updates see 100 ohms to an ideal half-supply source at
+each output, with the same resistance in the independent final DC point.
+The loaded static case prevents that target from hiding code-dependent
+DC drops. Ideal current clamps exposed trapezoidal
+ringing in GF180MCU, which interpolation at one sample could hide; the
+last-excursion and raw-sample checks caught it. A finite input impedance
+defines the receiver boundary without claiming its bandwidth or a
+closed-loop TIA response.
+
+The six controls and the dummy switch's permanently high gate have
+100-ohm drivers. Their supply cost is charged separately from the 45 µA
+DC current: a nonrecovering driver takes charge from its supply and
+discharges to ground, so signed net charge would understate that cost.
+The fixed energy budget is one extra 5 µA reference branch over the
+1 µs update period at nominal supply, independent of a variant's bias.
+Transient analyses select Gear integration through a private `Tran`
+subclass. Even finite drivers leave trapezoidal current ringing in the
+extracted RC network; integrating only positive driver current counts
+that numerical oscillation as supply charge. Gear removes it. The long
+observation uses a 600 ps maximum step, checked against 50 ps for sampled
+recovery and drive energy; fast bias peaks use 20 and 10 ps. Refined Gear
+and trapezoidal edge measurements agree. The coarse energy is an estimate,
+not a conservative bound; the budget has ample margin for the measured
+few-percent discretization error.
+
+The spec bounds every signed endpoint-fitted DNL and INL entry, before
+and after layout, and separately bounds absolute gain, offset and current.
+Each Monte Carlo sample keeps one physical array over eight operating
+points in one simulator session. A private `Op` subclass programs all six
+bench control sources before each point; the simulator's `mc_source`
+reloads the circuit once per seed before that sequence. Against eight
+separate decks the currents agree within 2e-18 A on GF180MCU and bit for
+bit on SKY130, including a mismatch sample. Sharing the model load cuts
+SKY130's nominal transfer from 64.7 to 7.5 seconds. Gradient finite
+differences operate on the signed entries before taking a worst
+direction; differentiating a maximum
+absolute error could hide its response. The layout uses existing rows,
+end dummies and a group whose columns may be clear. It offers a grouped
+source placement beside its hand-written common centroid, so sweeps can
+measure both without changing the circuit. Precise matching intent stays
+precise, with geometric and parasitic shortfalls named individually.
+Groups steps 6 to 8, their claims, named helpers and dummy rows, follow
+from this block's evidence; this block does not implement them.
+*Rejected:* a complete DAC with decoder and receiver (their design would
+obscure the source-array experiment); reusing the mirror bank's ratio
+spec as a linearity spec (reference error can be gain error, whereas a
+DAC's codes depend on its outputs relative to each other); checking only
+the fitted transfer (would hide gain and offset); eight independently
+sampled DAC instances for Monte Carlo codes (would measure eight arrays
+instead of one); claiming receiver settling from voltage-clamped outputs;
+loading the device models for every code despite an identical circuit
+and one correlated mismatch sample (eight times the SKY130 startup cost);
+declaring the switched LSB symmetric with the fixed dummy (their roles
+in the circuit differ); building gated pattern APIs before this second
+array can test their design.
+
 **Arrange-Act-Assert specs with recording expectations.** Specs look like unit
 tests, but conditions are declared on the test and `expect` records value,
 limit and margin rather than aborting. The output is a `SpecReport` proto.

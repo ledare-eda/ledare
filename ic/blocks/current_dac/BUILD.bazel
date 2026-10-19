@@ -1,0 +1,144 @@
+load("@protobuf//bazel:proto_library.bzl", "proto_library")
+load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+load("@rules_python//python:py_binary.bzl", "py_binary")
+load("@rules_python//python:py_test.bzl", "py_test")
+load("//ic/ledare:ledare.bzl", "gradient_test", "ledare_block", "spec_test")
+
+package(default_visibility = ["//visibility:public"])
+
+proto_library(
+    name = "current_dac_proto",
+    srcs = ["current_dac.proto"],
+    deps = [
+        "//ic/ledare:parameters_proto",
+        "//ic/ledare:units_proto",
+    ],
+)
+
+py_test(
+    name = "current_dac_test",
+    size = "small",
+    srcs = ["current_dac_test.py"],
+    data = [
+        "params/gf180mcuD.textproto",
+        "params/sky130A.textproto",
+    ],
+    deps = [
+        ":current_dac",
+        ":current_dac_py_pb2",
+        "//ic/ledare:parameters",
+        "//ic/ledare/layout",
+        "//ic/ledare/layout:fingers",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:gf180mcuD",
+        "//ic/ledare/pdk:sky130A",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+py_test(
+    name = "current_dac_bench_test",
+    size = "large",
+    srcs = ["current_dac_bench_test.py"],
+    data = [
+        "params/gf180mcuD.textproto",
+        "params/sky130A.textproto",
+    ],
+    deps = [
+        ":current_dac",
+        ":current_dac_py_pb2",
+        "//ic/ledare:parameters",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:gf180mcuD",
+        "//ic/ledare/pdk:sky130A",
+        "//ic/ledare/sim:simulator",
+        "//ic/ledare/spec",
+        "@pypi//numpy",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+py_proto_library(
+    name = "current_dac_py_pb2",
+    deps = [":current_dac_proto"],
+)
+
+# Reads a completed physical sweep, checks its GDS/LVS/extraction
+# provenance and characterizes the verified cells and explicit what-ifs.
+# This tool's file I/O is outside the pure block sources below.
+py_binary(
+    name = "current_dac_characterize",
+    srcs = ["characterize.py"],
+    main = "characterize.py",
+    deps = [
+        ":current_dac",
+        ":current_dac_py_pb2",
+        "//ic/ledare:parameters",
+        "//ic/ledare/circuit:circuit_py_pb2",
+        "//ic/ledare/layout:extracted",
+        "//ic/ledare/layout:verification_py_pb2",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:gf180mcuD",
+        "//ic/ledare/pdk:sky130A",
+        "//ic/ledare/schematic",
+        "//ic/ledare/spec",
+        "//ic/ledare/sweep:sweep_py_pb2",
+        "//tools/python:protobuf",
+        "@pypi//numpy",
+    ],
+)
+
+py_test(
+    name = "characterize_test",
+    size = "small",
+    srcs = ["characterize_test.py"],
+    deps = [
+        ":current_dac_characterize",
+        "//ic/ledare/circuit:circuit_py_pb2",
+        "//ic/ledare/layout:extracted",
+        "//ic/ledare/layout:verification_py_pb2",
+        "//ic/ledare/schematic",
+    ],
+)
+
+# These are measured limitations of the explicit six-row source array,
+# rather than lower matching intent; see README.md, Layout findings.
+_SOURCE_MISMATCHES = {
+    "dispersion": "each source has the same centroid, but M0, M1 and M4 are centre fingers and M2 and M3 outer fingers; their second moments along x differ by 103 to 109 % of the group's mean squared radius; the spec measures linear gradients, not the quadratic term that equal second moments cancel",
+    "no unrelated metal": "the other source branches' drain columns pass above the central source gates (up to 8.75 % on GF180MCU and 10.3 % on SKY130); these are the source group's own nets, which columns clear admits",
+    "same coupling": "the source drains' routes have comparable lengths but different finger counts and destinations: M1, M2 and M3 feed steering pairs, M4 a fixed switch and M0 its bias diode; capacitance per finger to vss and ibias differs (up to 0.221 fF on GF180MCU and 0.271 fF on SKY130), while their DC wiring drops meet their limits",
+    "same diffusion lengths": "M0, M1 and M4 occupy centre units, while M2 and M3 occupy outer pairs: end dummies give every gate neighbours but leave the centre units with longer diffusion beyond them (32.6 to 32.7 % difference in the stress metric)",
+    "same metal": "xa, xb, xc and xd have columns through the array: these cover 7 to 13 % of the central members' gates and at most 0.16 % of the outer members'; columns clear keeps digital nets beside the group, but admits the group's own drains",
+}
+
+ledare_block(
+    name = "current_dac",
+    size = "enormous",
+    srcs = [
+        "current_dac.py",
+        "current_dac_bench.py",
+        "current_dac_layout.py",
+        "current_dac_spec.py",
+    ],
+    generator = "current_dac:current_dac",
+    known_mismatches = {
+        "gf180mcuD": {"M0/M1/M2/M3/M4": _SOURCE_MISMATCHES},
+        "sky130A": {"M0/M1/M2/M3/M4": _SOURCE_MISMATCHES},
+    },
+    layout = "current_dac_layout:current_dac_layout",
+    params = {
+        "gf180mcuD": "params/gf180mcuD.textproto",
+        "sky130A": "params/sky130A.textproto",
+    },
+    shard_count = 16,
+    spec = "current_dac_spec:CurrentDacSpec",
+    symmetry_batches = 16,
+    test_schedule = {
+        "test_gradient": gradient_test(),
+        "test_matching": spec_test(batches = 32),
+    },
+    deps = [
+        ":current_dac_py_pb2",
+        "//ic/blocks:process",
+    ],
+)
