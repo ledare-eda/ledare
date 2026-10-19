@@ -714,6 +714,17 @@ Every sample contributes to the original full statistic. The sample count,
 seeds and mismatch/process flags (`MonteCarlo(..., mismatch=True,
 process=False)`) are independent of the BUILD batch count.
 
+Every method with `@spec(measurements=...)` must have an explicit scheduling
+choice in `test_schedule`: `spec_test(batches=N)`, `gradient_test()` for
+gradient measurements, or `spec_test(workers=N)` for in-process evaluation.
+`batches=1` and `workers=1` are valid deliberate choices. A bare
+`spec_test()` or an entry that only sets `shard_count` or `size` doesn't
+choose how to run measurements. The Bazel runner fails before building or
+simulating the circuit if the choice is missing, naming the methods and
+the BUILD entries to add. Only the methods selected by that target need
+scheduling; the default group excludes methods with their own targets.
+Sweeps and standalone `run_spec` callers still evaluate plans in process.
+
 `batches=64` creates 64 single-CPU build actions across all of this method's
 outer conditions, followed by its single-CPU check shards. Bazel chooses how
 many actions run locally or remotely; the batch count has no eight-action
@@ -778,8 +789,10 @@ in seconds (default 300); the final check has the medium test timeout.
 
 For calculations that still use callbacks within a process, `workers=8`
 bounds the worker pool and reserves eight CPUs per shard. Nested evaluations
-share its budget. The optional `size` in `spec_test` changes the check's
-timeout and memory estimate independently of the CPU count.
+share its budget. Callback-based `evaluate` remains serial unless the
+target explicitly reserves more workers. The optional `size` in `spec_test`
+changes the check's timeout and memory estimate independently of the CPU
+count.
 
 The CPU reservation is a scheduling estimate. The pinned
 [Bazel resource manager](https://github.com/bazelbuild/bazel/blob/9.3.0/src/main/java/com/google/devtools/build/lib/actions/ResourceManager.java#L647-L664)
