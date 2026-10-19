@@ -41,3 +41,13 @@ cc_length { um: 18 }
 rz_length { um: 1.5 }
 rz_width { um: 1 }
 bias_current { amperes: 20e-6 }
+# The input pair's row and the mirror's each in a group whose columns are
+# clear: only their own nets' columns cross them, and vss's, out's and
+# vdd's stand beside them, within the width that M7's row sets, so the
+# cell is the same. No other net's metal crosses their gates, rather than
+# vss's over 4.5 % of the pair's and out's and vdd's over 10 % of the
+# mirror's, and out couples 0.33 rather than 1.12 fF to each input; the
+# spec's figures move by 0.8 % or less (see README.md, "Keeping columns
+# off the pair and the mirror").
+pair_columns: CLEAR
+load_columns: CLEAR

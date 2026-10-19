@@ -42,3 +42,14 @@ rz_multiplier: 3
 # input wiring. Keep it 5 um farther away to pass extracted net symmetry.
 compensation_extra_gap { um: 5 }
 bias_current { amperes: 20e-6 }
+# The input pair's row and the mirror's each in a group whose columns are
+# clear: only their own nets' columns cross them, and vss's, out's and
+# vdd's stand beside them. No other net's metal crosses their gates,
+# rather than out's and vss's over 14.1 % of the pair's and out's and
+# vdd's over 5.5 % of the mirror's, and out couples 0.37 rather than
+# 1.02 fF to each input; vss's columns stand outside the first stage's
+# rows, so the cell is 45.5 x 31.7 um, 1443 um^2, 5.6 % larger, and the
+# spec's figures, over the passive corners too, move by 0.3 % or less
+# (see README.md, "Keeping columns off the pair and the mirror").
+pair_columns: CLEAR
+load_columns: CLEAR

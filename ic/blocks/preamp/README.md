@@ -313,11 +313,14 @@ gate area: over M1's, `outp`'s routing column left of the axis, from
 between the quad's rows up to the loads, which covers 60 % of one of
 M1's eight fingers, in the upper row (7.50 %), and `outp`'s pin, a
 column over the whole cell right of the axis (1.56 %); over M2's,
-`outn`'s, their mirror images. Every port's pin spans the cell, and the
-rows can't keep columns off gates yet (step 7). The loads are a plain
-mirrored pair, `M3 | M4`: with two fingers each, interdigitated in their
-mirrored row they would have one a place, whose mirrored halves face
-opposite ways, and fall short of the current direction instead.
+`outn`'s, their mirror images. They are the quad's own drains, each
+over the other member's gates, which a group whose columns are clear
+(groups_proposal.md's step 10) lets cross its rows: a scratch layout
+with the quad kept clear has the same 9.06 % under them, in a cell 2 %
+larger. The loads are a plain mirrored pair, `M3 | M4`: with two fingers
+each, interdigitated in their mirrored row they would have one a place,
+whose mirrored halves face opposite ways, and fall short of the current
+direction instead.
 
 After layout, the symmetry test (`:preamp_gf180mcuD_symmetry`) compares
 the pair's and the loads' members by the parasitic rules of their

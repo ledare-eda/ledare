@@ -17,14 +17,24 @@ from ic.ledare.layout.rows.building import turned
 from ic.ledare.layout.rows.crossing import Twist
 from ic.ledare.layout.rows.dimensions import dimensions
 from ic.ledare.layout.rows.mirroring import mates, seg
-from ic.ledare.layout.rows.plan import Crossing, Port, Reach, Seg, Transistors
+from ic.ledare.layout.rows.plan import (
+    Crossing,
+    Port,
+    Reach,
+    Seg,
+    Transistors,
+    grouped,
+)
 from ic.ledare.layout.rows.routing import (
+    KeepOut,
+    NoRoom,
     Routes,
     Segments,
     _intervals,
     _lost_tracks,
     _twin_tracks,
     column_extent,
+    keep_outs,
     pins,
     place_columns,
 )
@@ -707,6 +717,7 @@ def _placed_columns(
     twins: Mapping[str, str] | None = None,
     twisted: Collection[str] = (),
     reaches: Mapping[str, Reach] | None = None,
+    keep: Sequence[KeepOut] = (),
 ) -> dict[Seg, list[int]]:
     """The columns of the segments in `places`, with their terminals at
     `terminal_x`, between `count` rows, placed in the generator's order:
@@ -714,7 +725,8 @@ def _placed_columns(
     `twins`, those in `centred` are their own images in a symmetric layout,
     and those in `twisted` cross their images, in the generator's
     crossings; ports' pins reach as `reaches` says, over every row for a
-    port that it leaves out."""
+    port that it leaves out; and the clear groups' spans in `keep` taken
+    for the columns of nets that aren't theirs."""
     segmented = Segments(
         ends=[],
         symmetric=bool(centred),
@@ -743,6 +755,7 @@ def _placed_columns(
         twins or {},
         frozenset(s for s in every if s.net in centred),
         dimensions(tech),
+        keep,
     )
 
 
@@ -1283,6 +1296,173 @@ class PlacedColumnsTest(unittest.TestCase):
                 self.assertNotIn(Seg("b"), columns)
                 (x,) = columns[Seg("a")]
                 self.assertLessEqual(x, -routing.axis)
+
+
+class KeepOutTest(unittest.TestCase):
+    """Clear groups' spans, which the columns of nets that aren't theirs
+    keep off (`place_columns`), and the spans of a plan's clear groups
+    (`keep_outs`)."""
+
+    def _span(self, tech: Tech, nets: Collection[str] = ("g",)) -> KeepOut:
+        """Row 1 of three, from x = -2 to 2 um, whose nets are `nets`."""
+        return KeepOut("pair", -2000, 2000, 3, 3, frozenset(nets))
+
+    def test_other_nets_columns_stand_beside_a_clear_groups_rows(self) -> None:
+        """a, b and its own image c would be over the group's row, at
+        -0.1 um, 1.2 um and on the axis; they stand beside it, at the
+        nearest x that keeps their m3 off its diffusion and a column pitch
+        from each other: a and b each on its terminals' side, and c as a
+        pair either side. d, the group's own, may cross it; e, from row 2's
+        rail up, doesn't meet its row, and stays."""
+        for name in testing.PDKS:
+            with self.subTest(name):
+                tech = testing.tech(name)
+                d = dimensions(tech)
+                half = d.column // 2
+                span = self._span(tech, ("d",))
+                places = {
+                    Seg("a"): [("channel", 0), ("channel", 2)],
+                    Seg("b"): [("channel", 0), ("channel", 3)],
+                    Seg("c"): [("channel", 0), ("channel", 3)],
+                    Seg("d"): [("channel", 0), ("channel", 3)],
+                    Seg("e"): [("rail", 2), ("channel", 3)],
+                }
+                terminals = {
+                    Seg("a"): [-100],
+                    Seg("b"): [1200],
+                    Seg("d"): [0],
+                    Seg("e"): [0],
+                }
+                plain = _placed_columns(tech, places, terminals, centred=["c"], count=3)
+                columns = _placed_columns(
+                    tech, places, terminals, centred=["c"], count=3, keep=[span]
+                )
+                for s in (Seg("a"), Seg("b"), Seg("c")):
+                    self.assertTrue(
+                        any(
+                            span.x0 < x + half and x - half < span.x1 for x in plain[s]
+                        ),
+                        f"{s} at x = {plain[s]} without the span",
+                    )
+                    for x in columns[s]:
+                        self.assertTrue(
+                            x + half <= span.x0 or span.x1 <= x - half,
+                            f"{s} at x = {x}, half a column {half}; the span "
+                            f"from x = {span.x0} to {span.x1}",
+                        )
+                        # Beside it, a few column pitches out at most, as
+                        # the three keep a pitch apart.
+                        self.assertLess(
+                            min(abs(x + half - span.x0), abs(x - half - span.x1)),
+                            3 * d.column_pitch,
+                            s,
+                        )
+                self.assertLess(columns[Seg("a")][0], 0)
+                self.assertGreater(columns[Seg("b")][0], 0)
+                self.assertEqual(len(columns[Seg("c")]), 2)
+                # d at its terminal's x, over the row; e near it, still
+                # within the group's span, as it doesn't meet the row.
+                self.assertEqual(columns[Seg("d")], [0])
+                (e,) = columns[Seg("e")]
+                self.assertTrue(span.x0 < e - half and e + half < span.x1)
+
+    def test_a_columns_metal_keeps_off_the_span_not_only_its_centre(
+        self,
+    ) -> None:
+        """a and b would stand on the span's edges, at x = 2 and -2 um:
+        their centres beside its diffusion, but half their m3 over it. Each
+        stands a column pitch further out, the nearest x where its m3 is
+        clear of the span."""
+        for name in testing.PDKS:
+            with self.subTest(name):
+                tech = testing.tech(name)
+                d = dimensions(tech)
+                half = d.column // 2
+                span = self._span(tech)
+                places = {
+                    Seg("a"): [("channel", 0), ("channel", 3)],
+                    Seg("b"): [("channel", 0), ("channel", 3)],
+                }
+                terminals = {Seg("a"): [span.x1], Seg("b"): [span.x0]}
+                columns = _placed_columns(tech, places, terminals, keep=[span])
+                expected = {
+                    Seg("a"): span.x1 + d.column_pitch,
+                    Seg("b"): span.x0 - d.column_pitch,
+                }
+                for s, x in expected.items():
+                    (placed,) = columns[s]
+                    where = (
+                        f"{s} at x = {placed}, half a column {half}; the span "
+                        f"from x = {span.x0} to {span.x1}"
+                    )
+                    self.assertTrue(
+                        placed + half <= span.x0 or span.x1 <= placed - half, where
+                    )
+                    self.assertEqual(placed, x, where)
+
+    def test_mirror_images_both_keep_off_and_stay_mirror_images(self) -> None:
+        """m and its image n, each kept off, at x and -x."""
+        for name in testing.PDKS:
+            with self.subTest(name):
+                tech = testing.tech(name)
+                half = dimensions(tech).column // 2
+                span = self._span(tech)
+                columns = _placed_columns(
+                    tech,
+                    {
+                        Seg("m"): [("channel", 0), ("channel", 3)],
+                        Seg("n"): [("channel", 0), ("channel", 3)],
+                    },
+                    {Seg("m"): [-500], Seg("n"): [500]},
+                    image={"m": "n", "n": "m"},
+                    centred=["g"],
+                    keep=[span],
+                )
+                (m,), (n,) = columns[Seg("m")], columns[Seg("n")]
+                self.assertEqual(m, -n)
+                self.assertLessEqual(m + half, span.x0)
+
+    def test_a_column_with_no_room_beside_the_rows_is_named(self) -> None:
+        """A span past the search's reach: the error names the column and
+        the group whose span keeps it off."""
+        tech = testing.tech("sky130A")
+        span = KeepOut("pair", -(10**9), 10**9, 3, 3, frozenset())
+        with self.assertRaises(NoRoom) as raised:
+            _placed_columns(
+                tech, {Seg("a"): [("channel", 0), ("channel", 3)]}, {}, keep=[span]
+            )
+        self.assertEqual(raised.exception.segment, Seg("a"))
+        self.assertEqual(raised.exception.kept, (span,))
+        self.assertEqual(
+            str(raised.exception),
+            "no room for a's column within 10000 column pitches of where it should "
+            "be, beside the rows that keep it off: group pair's, from x = -1e+06 to "
+            "1e+06 um",
+        )
+
+    def test_a_plans_clear_groups_spans(self) -> None:
+        """The quad's rows, clear in a group inside one that isn't: their
+        rows, the extent of their diffusion, and their nets."""
+        tech = testing.tech("gf180mcuD")
+        text, devices, ports = testing.pictures(tech.pdk)["quad"]
+        plan = generating.generate(tech, text, devices, ports)
+        plan = plan.group_rows("pair", 2, 3, columns="clear").group_rows("core", 1, 3)
+        picture = testing.Picture(tech, text, devices, ports)
+        rows, routes = picture.resolved(plan)
+        (span,) = keep_outs(grouped(plan.rows), rows, routes.built)
+        self.assertEqual(span.group, "pair")
+        # The cell's rows 2 and 3 of six are rows 3 and 2 bottom up.
+        self.assertEqual((span.low, span.high), (5, 7))
+        self.assertEqual(span.nets, {"i1", "i2", "o1", "o2", "t", "vss"})
+        active = [routes.built[i].active for i in (2, 3)]
+        self.assertEqual(span.x0, min(r.x0 for r in active))
+        self.assertEqual(span.x1, max(r.x1 for r in active))
+        self.assertEqual(
+            keep_outs(
+                grouped(plan.with_group("pair", columns="any").rows), rows, routes.built
+            ),
+            (),
+        )
 
 
 class IntervalsTest(unittest.TestCase):

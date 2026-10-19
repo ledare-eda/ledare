@@ -12,6 +12,8 @@ import inspect
 import random
 import re
 import unittest
+from collections.abc import Sequence
+from typing import cast
 
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout.rows import (
@@ -25,6 +27,7 @@ from ic.ledare.layout.rows import (
 from ic.ledare.layout.rows.dimensions import dimensions
 from ic.ledare.layout.rows.plan import (
     Crossing,
+    Group,
     Item,
     PartialRow,
     Port,
@@ -36,6 +39,7 @@ from ic.ledare.layout.rows.plan import (
     Twins,
     crossing,
     from_proto,
+    group,
     rows_of,
     segs,
     tap,
@@ -443,6 +447,144 @@ class CompleteTest(unittest.TestCase):
                     RowsError, f"^channel \\d: .*{re.escape(tried)}{advice}"
                 ):
                     generating.complete(tech, partial, devices, [])
+
+
+def _runs(rows: Sequence[Row]) -> list[tuple[int, int]]:
+    """The runs of neighbouring `rows` that hold a row of transistors, as
+    the first and the last of each, from the top."""
+    return [
+        (a, b)
+        for a in range(len(rows))
+        for b in range(a, len(rows))
+        if any(isinstance(r, Transistors) for r in rows[a : b + 1])
+    ]
+
+
+def _wrapped(rows: Sequence[Row], a: int, b: int, name: str) -> tuple[Row, ...]:
+    """`rows` with rows `a` to `b` in a group named `name` that shares its
+    extent."""
+    held = tuple(rows[a : b + 1])
+    group = Group(name, held, extent="shared", columns="any")
+    return (*rows[:a], group, *rows[b + 1 :])
+
+
+class GroupsTest(unittest.TestCase):
+    """Groups among a partial plan's rows: the generator completes the
+    cell's rows as it would without them, and keeps them where they
+    stand."""
+
+    maxDiff = None
+
+    def test_rows_in_groups_complete_as_the_rows_without_them(self) -> None:
+        """Runs of neighbouring rows that hold a row of transistors, of the
+        tests' pictures and random ones, in a group, and a run of that
+        group's rows in a group inside it: the completion is the
+        generator's plan of the picture with its rows so grouped, which
+        `group_rows` makes of it; and its error, if it has none."""
+        rng = random.Random("groups")
+        completed = 0
+        for name in testing.PDKS:
+            tech = testing.tech(name)
+            for k, (picture, devices, ports) in enumerate(_drawables(name, 40)):
+                rows = testing.rows_of(picture)
+                runs = _runs(rows)
+                for a, b in rng.sample(runs, min(3, len(runs))):
+                    with self.subTest(name, picture=k, run=(a, b)):
+                        partial = _wrapped(rows, a, b, "outer")
+                        inner = [(c, d) for c, d in _runs(rows[a : b + 1])]
+                        c, d = rng.choice(inner)
+                        outer = partial[a]
+                        assert isinstance(outer, Group)
+                        nested = dataclasses.replace(
+                            outer,
+                            rows=_wrapped(
+                                cast("tuple[Row, ...]", outer.rows), c, d, "inner"
+                            ),
+                        )
+                        partial = (*partial[:a], nested, *partial[a + 1 :])
+                        try:
+                            expected = generating.generate(
+                                tech, picture, devices, ports
+                            )
+                        except RowsError as error:
+                            with self.assertRaises(RowsError) as raised:
+                                generating.complete(tech, partial, devices, ports)
+                            self.assertEqual(
+                                _unsourced(str(raised.exception)),
+                                _unsourced(str(error)),
+                            )
+                            continue
+                        plan = generating.complete(tech, partial, devices, ports)
+                        grouped = expected.group_rows("outer", a, b).group_rows(
+                            "inner", a + c, a + d
+                        )
+                        self.assertEqual(plan, grouped)
+                        self.assertEqual(plan.cell_rows(), expected.rows)
+                        completed += 1
+        self.assertGreater(completed, 100)
+
+    def test_a_clear_group_keeps_other_nets_columns_beside_it(self) -> None:
+        """The quad's rows in a group whose columns are clear: the
+        generator's turnings, twins and crossings are those of the rows
+        without it, and the columns of the nets that aren't the quad's
+        (the loads' gates', b, on the axis without it, the bias's and the
+        supply's), stand beside the quad's diffusion; its own stay."""
+        for name in testing.PDKS:
+            with self.subTest(name):
+                tech = testing.tech(name)
+                text, devices, ports = testing.pictures(tech.pdk)["quad"]
+                rows = testing.rows_of(text)
+                pair = group(name="pair", columns="clear", rows=tuple(rows[2:4]))
+                plan = generating.complete(
+                    tech, (*rows[:2], pair, *rows[4:]), devices, ports
+                )
+                plain = generating.generate(tech, text, devices, ports)
+                self.assertEqual(plan.cell_rows(), plain.rows)
+                self.assertEqual(plan.crossings, plain.crossings)
+                self.assertEqual(plan.group("pair").columns, "clear")
+                drawn = drawing.draw(tech, plan, devices, ports)
+                before = drawing.draw(tech, plain, devices, ports)
+                self.assertEqual(before.column("b"), (0,))
+                half = dimensions(tech).column // 2
+                # The quad's rows' diffusion, from the drawn rows' bands.
+                quad = [
+                    s.rect
+                    for s in drawn.shapes
+                    if s.layer == "diff" and s.net in ("i1", "o1", "t", "o2", "i2")
+                ]
+                x0 = min(r.x0 for r in quad)
+                x1 = max(r.x1 for r in quad)
+                for net in ("b", "bias", "vdd"):
+                    for x in drawn.column(net):
+                        self.assertTrue(
+                            x + half <= x0 or x1 <= x - half,
+                            f"{net} at x = {x}, half a column {half}; the quad's "
+                            f"diffusion from x = {x0} to {x1}",
+                        )
+                self.assertEqual(drawn.column("i1", "L"), before.column("i1", "L"))
+
+    def test_a_place_in_a_group_counts_the_cells_rows(self) -> None:
+        """The inputs' place between the quad's rows, in a group of them:
+        the inputs cross in the channel between the cell's rows that it
+        stands between, as without the group."""
+        for name in testing.PDKS:
+            with self.subTest(name):
+                tech = testing.tech(name)
+                text, devices, ports = testing.pictures(tech.pdk)["quad"]
+                rows = testing.rows_of(text)
+                pair = group(name="pair", rows=(rows[2], crossing("i1"), rows[3]))
+                partial = (*rows[:2], pair, *rows[4:])
+                plan = generating.complete(tech, partial, devices, ports)
+                self.assertEqual(plan.crossings[0].channel, 3)
+                flat: list[PartialRow] = [*rows]
+                flat.insert(3, crossing("i1"))
+                self.assertEqual(
+                    plan,
+                    generating.complete(tech, flat, devices, ports).group_rows(
+                        "pair", 2, 3
+                    ),
+                )
+                self.assertEqual(validate(tech, plan, devices, ports), [])
 
 
 def _placed(

@@ -7,7 +7,8 @@ at the level that suits the block:
 
 * `rows`: the schematic's transistors in rows, routed by net (see
   ic/ledare/layout/rows): from the rows written as items, from the top
-  down (`"M3 | M4"`, `tap("vdd")`, `row("M1 | M2", sd="up")`, and
+  down (`"M3 | M4"`, `tap("vdd")`, `row("M1 | M2", sd="up")`,
+  `group(name="pair", rows=(...))` around rows that a group holds, and
   `crossing("inp")` between two rows where a pair is to cross the axis),
   whose open decisions the rows engine completes; or from a plan of the rows'
   decisions (`RowsPlan`), which `plan_rows` completes from items for a
@@ -44,14 +45,17 @@ schematic's.
 
 Block code may import only this module of the layout packages, so it
 re-exports what a block needs to write its rows and to write or read a
-plan: the items `tap`, `row` and `crossing`, `Item`, and `CrossingPlace`,
-which `crossing` makes; `RowsPlan` and its
-statements (`Taps`, `Transistors`, `Twins`, `Crossing`, `Port`,
+plan: the items `tap`, `row`, `group` and `crossing`, `Item`, and
+`CrossingPlace`, which `crossing` makes; `RowsPlan` and its
+statements (`Taps`, `Transistors`, `Group`, `Twins`, `Crossing`, `Port`,
 `Channel`), `Seg`, `segs` and `tracks`, the choices' types (`Sd`, `Style`,
-`Pins`, `Reach`), a segment's side (`Part`) and `Row`, `PlanError`, which
+`Pins`, `Reach`, `Extent`, `Columns`), a segment's side (`Part`), `Row`
+and `CellRow`, a row of the cell, `grouped`, which gives a plan's groups
+where they stand (`Grouped`), `PlanError`, which
 edits, `row(...)` and the plan's other functions raise, and
-`style_from_proto`, `pins_from_proto` and `reach_from_proto`, which turn a
-block parameter's enum into the plan's choice. Within `rows` and
+`style_from_proto`, `pins_from_proto`, `reach_from_proto` and
+`columns_from_proto`, which turn a block parameter's enum into the plan's
+choice. Within `rows` and
 `plan_rows`, an error of the rows, a row string's among them, is a
 `LayoutError` that names the block.
 
@@ -83,9 +87,14 @@ from ic.ledare.layout.cell import Cell, CellError, Instance, Pin, Shape
 from ic.ledare.layout.geometry import Rect, Transform
 from ic.ledare.layout.rows import DrawnRows
 from ic.ledare.layout.rows.plan import (
+    CellRow,
     Channel,
+    Columns,
     Crossing,
     CrossingPlace,
+    Extent,
+    Group,
+    Grouped,
     Item,
     Part,
     PartialRow,
@@ -101,7 +110,11 @@ from ic.ledare.layout.rows.plan import (
     Taps,
     Transistors,
     Twins,
+    cell_of,
+    columns_from_proto,
     crossing,
+    group,
+    grouped,
     located,
     pins_from_proto,
     reach_from_proto,
@@ -117,11 +130,16 @@ from ic.ledare.schematic.schematic import Block, Generator, SchematicError
 
 __all__ = [
     "Cell",
+    "CellRow",
     "Channel",
+    "Columns",
     "Crossing",
     "CrossingPlace",
     "Devices",
     "DrawnRows",
+    "Extent",
+    "Group",
+    "Grouped",
     "Instance",
     "Item",
     "Layout",
@@ -144,7 +162,10 @@ __all__ = [
     "Transform",
     "Transistors",
     "Twins",
+    "columns_from_proto",
     "crossing",
+    "group",
+    "grouped",
     "layout",
     "pins_from_proto",
     "reach_from_proto",
@@ -229,8 +250,11 @@ class Layout:
         M5"`: device names from left to right, and `|` the axis of a
         mirrored row; `tap("vdd")`, a row of taps; `row("M5 M6 | M6
         M5", sd="up", dummies=1)`, a row of transistors with options, its
-        turning and the dummy fingers at its ends; or, between two
-        rows, `crossing("inp")`, the channel where the pair of nets that
+        turning and the dummy fingers at its ends; `group(name="pair",
+        rows=(...))`, rows in a group, which shares its extent with the
+        rows around it and, with `columns="clear"`, keeps the columns of
+        nets that aren't its own beside its rows' diffusion; or, between
+        two rows, `crossing("inp")`, the channel where the pair of nets that
         `inp` is in crosses the axis. Every port on
         the rows' transistors and taps gets a pin, which reaches as the
         plan's `Port` says; a plan whose pin breaks the edge where the
@@ -293,15 +317,16 @@ class Layout:
     def _rows_ports(
         self, rows: Sequence[PartialRow], devices: Mapping[str, circuit_pb2.Mosfet]
     ) -> list[str]:
-        """The ports on the transistors and taps of `rows`: those that get
-        pins on the rows' columns."""
+        """The ports on the transistors and taps of `rows`, in their groups
+        or not: those that get pins on the rows' columns."""
+        cells = cell_of(rows)
         names = {
             n
-            for row in rows
+            for row in cells
             if isinstance(row, Transistors)
             for n in row.left + (row.right or ())
         }
-        nets = {row.net for row in rows if isinstance(row, Taps)}
+        nets = {row.net for row in cells if isinstance(row, Taps)}
         for name in names & set(devices):
             m = devices[name]
             nets.update((m.d, m.g, m.s, m.b))
@@ -321,17 +346,19 @@ class Layout:
         source, or, if `planned`, a plan's, which has been validated: a
         problem of a row then starts with its source and its statement, and
         a problem of the pairs says "the plan mirrors" where items' says
-        "the rows mirror"."""
-        pictured = rows_lib.images(rows)
+        "the rows mirror". The cell's rows are checked, those of groups in
+        their places."""
+        cells: tuple[CellRow, ...] = cell_of(rows)
+        pictured = rows_lib.images(cells)
         if not pictured:
             return
         mirrors = "the plan mirrors" if planned else "the rows mirror"
 
         def at(k: int, text: str) -> str:
-            """`text` about row `k`, after where it was written."""
+            """`text` about the cell's row `k`, after where it was written."""
             if planned:
-                return located(rows[k].source, f"{rows[k]!r}: {text}")
-            return located(rows[k].source, text)
+                return located(cells[k].source, f"{cells[k]!r}: {text}")
+            return located(cells[k].source, text)
 
         module = self.schematic.module
         declared = symmetry.pairs(module)
@@ -353,7 +380,7 @@ class Layout:
                 )
         # Each device drawn, and the first row it is in.
         drawn: dict[str, int] = {}
-        for k, r in enumerate(rows):
+        for k, r in enumerate(cells):
             if isinstance(r, Transistors):
                 for name in r.left + (r.right or ()):
                     drawn.setdefault(name, k)
@@ -459,6 +486,17 @@ class Layout:
         """What has been drawn, for people: the rows, their tracks and
         columns."""
         return "\n\n".join(self._descriptions)
+
+    @property
+    def plans(self) -> tuple[RowsPlan, ...]:
+        """The plans of the rows that have been drawn, as drawn: one, as a
+        cell has one set of rows, or none. The checks from the cell
+        (ic/ledare/layout/techniques.py) hold the cell's shapes to the
+        techniques that they state: `finish` runs them, and a block's tests
+        can, on the layout that `LayoutGenerator.draw` returns. A block
+        placed in another comes from its generator's cache as a cell, so
+        its plans are its own layout's, which its own tests check."""
+        return () if self._rows is None else (self._rows.plan,)
 
     @property
     def drawn(self) -> dict[str, int]:
@@ -1028,11 +1066,14 @@ class Layout:
                 self._rows.bbox,
                 self._rows.plan,
             )
-            problems += techniques.misplaced(
-                self.cell.shapes, self._rows.bbox, self._rows.plan
-            )
+        for plan in self.plans:
+            assert self._rows is not None
+            problems += techniques.misplaced(self.cell.shapes, self._rows.bbox, plan)
             problems += techniques.undummied(
-                self.cell.shapes, self._rows.bbox, self._rows.plan, self._mosfets()
+                self.cell.shapes, self._rows.bbox, plan, self._mosfets()
+            )
+            problems += techniques.uncleared(
+                self.cell.shapes, self._rows.bbox, plan, self._mosfets()
             )
         if not problems:
             shapes = list(_flat(self.cell, self.schematic, "", {}))

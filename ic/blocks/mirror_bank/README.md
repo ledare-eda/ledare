@@ -481,8 +481,12 @@ reference is; another arrangement of the units in the rows, not of the
 reference, would be needed (finding 7). `outd`'s columns run over the
 reference's gates, and
 on sky130A the columns over the array cover the members' gates
-unequally; the rows can't keep columns off gates yet (step 7 of
-matching_proposal.md). The unit outputs meet moderate, and every precise
+unequally. The outputs are the bank's own nets, its members' drains,
+which a group whose columns are clear (groups_proposal.md's step 10)
+lets cross its rows: a scratch layout with the bank's rows kept clear
+has the same metal over its gates, in a cell of the same size; and the
+unit outputs share their rows with the other units, so no group holds
+them alone. The unit outputs meet moderate, and every precise
 rule between themselves but one: `outb`'s and `outc`'s columns run over
 M1's gates, and `outa`'s and `outc`'s over M2's.
 

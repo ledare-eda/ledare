@@ -100,6 +100,7 @@ py_test(
         ":rows",
         ":testing",
         "//ic/ledare/circuit:circuit_py_pb2",
+        "//ic/ledare/layout:techniques",
         "//ic/ledare/pdk",
         "//ic/ledare/schematic",
     ],

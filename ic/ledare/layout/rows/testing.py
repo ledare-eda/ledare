@@ -39,7 +39,7 @@ from ic.ledare.layout.rows import (
 from ic.ledare.layout.rows.dimensions import dimensions
 from ic.ledare.layout.rows.drawing import DrawnRows
 from ic.ledare.layout.rows.picture import parse
-from ic.ledare.layout.rows.plan import Crossing, Reach, Row, RowsError, RowsPlan
+from ic.ledare.layout.rows.plan import CellRow, Crossing, Reach, RowsError, RowsPlan
 from ic.ledare.layout.rows.routing import Routes
 from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import pdk as pdk_lib
@@ -440,7 +440,7 @@ def random_pictures(
             yield f"{family} {k}", picture, nmos(tech.pdk, *transistors), ports
 
 
-def rows_of(picture: str) -> tuple[Row, ...]:
+def rows_of(picture: str) -> tuple[CellRow, ...]:
     """The rows of `picture` as a partial plan's, from the top down, as the
     generator first makes them: each with its line as its source, and with
     its turning open. They are items too: `Layout.rows(*rows_of(picture))`
@@ -494,6 +494,7 @@ class Picture:
         planned = planning.plan(rows, devices, image, self.device_image)
         lost = planning.lost_nets(planned, image)
         self.draft = generating.Draft(
+            tree=rows,
             rows=rows,
             planned=tuple(planned),
             upright=tuple(building.upright(tech, planned)),
@@ -544,7 +545,9 @@ class Picture:
         `draw` runs the same steps with validation's checks between them
         (`validating.checked`, then `routing.routed`), which plans_test
         checks give what `routing.place` gives."""
-        rows = planning.plan(plan.rows, self.devices, self.image, self.device_image)
+        rows = planning.plan(
+            plan.cell_rows(), self.devices, self.image, self.device_image
+        )
         built = building.facing(rows, self.upright)
         routes = routing.resolve(
             self.tech,
@@ -562,7 +565,9 @@ class Picture:
         """`plan`'s routing as far as placing its columns and taking its
         tracks' extents (`routing.place`), which validation gives `draw`
         too: what a plan's channels must list, whatever they list."""
-        rows = planning.plan(plan.rows, self.devices, self.image, self.device_image)
+        rows = planning.plan(
+            plan.cell_rows(), self.devices, self.image, self.device_image
+        )
         built = building.facing(rows, self.upright)
         return routing.place(
             self.tech,

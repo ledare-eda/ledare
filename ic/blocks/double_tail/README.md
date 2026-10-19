@@ -802,8 +802,14 @@ gf180mcuD, two on sky130A), and the cell is 32 % larger on gf180mcuD
 (19 % on sky130A), for decisions that are already too slow post-layout
 on sky130A. On gf180mcuD `clkb`'s and `vdd`'s columns run over
 the pair's gates, 28 % of each one's gate area (`clkb`'s pins are the
-inputs' neighbours there, finding 6), and the rows can't keep columns off
-gates yet (step 7); on sky130A only the inputs' own columns cross them.
+inputs' neighbours there, finding 6); on sky130A only the inputs' own
+columns cross them. The layout doesn't put the pair in a group whose
+columns are clear (groups_proposal.md's step 10): in a scratch layout
+with the pair so kept, the other nets' columns stand beside it and none
+crosses its gates, but the cell is 36 % larger on gf180mcuD, 369 µm²,
+past its area limit of 339 µm² (23 % on sky130A, where nothing would
+move off its gates), for decisions that the spec times; a parameter and
+a sweep after layout would have to show it worth it.
 
 The switches and the latches are each side's on its own side of the
 axis. A single finger each side (the NMOS latch, and on sky130A the

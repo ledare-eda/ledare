@@ -1,7 +1,7 @@
 """Checks of the techniques that a cell's rows state in their plan, made
 from the drawn cell: so far, where each pair of nets that cross the axis
-crosses (`misplaced`), and the dummy fingers at the rows' ends
-(`undummied`).
+crosses (`misplaced`), the dummy fingers at the rows' ends (`undummied`),
+and the columns kept off a clear group's rows (`uncleared`).
 
 A technique is chosen in the rows' plan, by the rows' generator, a block's
 author, an agent or a solver, and the library draws it by its rules. These
@@ -18,7 +18,8 @@ bottom one. A pair crosses the axis on "m2" tracks of its own, above the
 other tracks of its channel. A transistor's finger is a "diff" shape
 without a net, its channel (cell.proto), whose gate is the net of the
 "poly" over it, and whose source and drain are the nets of the "diff"
-shapes beside it.
+shapes beside it: a device's fingers are the channels with its gate, and
+its source and drain beside them, as fingers.py recognises them.
 """
 
 from __future__ import annotations
@@ -28,7 +29,7 @@ from collections.abc import Collection, Mapping
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout.cell import Shape
 from ic.ledare.layout.geometry import Rect
-from ic.ledare.layout.rows.plan import RowsPlan, Transistors
+from ic.ledare.layout.rows.plan import RowsPlan, Taps, Transistors, grouped
 
 # The rows' active layers, whose bands are the rows.
 _ACTIVE = ("diff", "tap")
@@ -65,11 +66,12 @@ def misplaced(shapes: Collection[Shape], rows: Rect, plan: RowsPlan) -> list[str
     if not plan.crossings:
         return []
     found = bands(shapes, rows)
-    if len(found) != len(plan.rows):
+    count = len(plan.cell_rows())
+    if len(found) != count:
         return [
             f"the rows' diffusion and taps are in {len(found)} bands from y = "
             f"{_um(rows.y0)} to {_um(rows.y1)} um, but their plan has "
-            f"{len(plan.rows)} rows, so the channels where its pairs cross the "
+            f"{count} rows, so the channels where its pairs cross the "
             "axis can't be found"
         ]
     problems: list[str] = []
@@ -113,17 +115,16 @@ def undummied(
     which LVS tells, the fingers' recognition (`fingers.py`) decides: a
     schematic device on a dummy's nets at a row's end, as the mirror bank's
     MD is, is the row's end device here.)"""
-    stated = [
-        (k, row) for k, row in enumerate(plan.rows) if isinstance(row, Transistors)
-    ]
+    cells = plan.cell_rows()
+    stated = [(k, row) for k, row in enumerate(cells) if isinstance(row, Transistors)]
     if not stated:
         return []
     found = bands(shapes, rows)
-    if len(found) != len(plan.rows):
+    if len(found) != len(cells):
         return [
             f"the rows' diffusion and taps are in {len(found)} bands from y = "
             f"{_um(rows.y0)} to {_um(rows.y1)} um, but their plan has "
-            f"{len(plan.rows)} rows, so the rows' dummies can't be found"
+            f"{len(cells)} rows, so the rows' dummies can't be found"
         ]
     problems: list[str] = []
     polys = [s for s in shapes if s.layer == "poly" and s.net]
@@ -153,7 +154,80 @@ def undummied(
                     order[row.dummies], row.dummies, name, devices[name], regions, polys
                 )
             if wrong:
-                problems.append(f"rows[{k}], {row!r}: at its {side} end, {wrong}")
+                problems.append(
+                    f"{plan.row_name(k)}, {row!r}: at its {side} end, {wrong}"
+                )
+    return problems
+
+
+def uncleared(
+    shapes: Collection[Shape],
+    rows: Rect,
+    plan: RowsPlan,
+    devices: Mapping[str, circuit_pb2.Mosfet],
+) -> list[str]:
+    """How the shapes within `rows`, their extent, break the groups of
+    `plan` whose columns are "clear": for each, the nets that aren't its own
+    whose "m3" crosses its span, the span that the library's rule 5 keeps
+    clear (`routing.keep_outs`): in y its rows, the bands of the first to
+    the last (`bands`), and in x the extent of their diffusion, every
+    "diff" shape in those bands, its devices' channels, sources and drains
+    and the dummies'. Its own nets are its devices' terminals and bulks (of
+    `devices`), and its tap rows' nets. Metal of other layers, and of its
+    own nets, is the matching test's (no unrelated metal), not this check's.
+    If the bands aren't as many as the plan's rows, the groups' rows can't
+    be found, and that is the problem."""
+    clear = [g for g in grouped(plan.rows) if g.group.columns == "clear"]
+    if not clear:
+        return []
+    cells = plan.cell_rows()
+    found = bands(shapes, rows)
+    if len(found) != len(cells):
+        return [
+            f"the rows' diffusion and taps are in {len(found)} bands from y = "
+            f"{_um(rows.y0)} to {_um(rows.y1)} um, but their plan has "
+            f"{len(cells)} rows, so the rows of its clear groups can't be found"
+        ]
+    problems: list[str] = []
+    for g in clear:
+        held = cells[g.first : g.last + 1]
+        nets = {row.net for row in held if isinstance(row, Taps)}
+        for row in held:
+            if isinstance(row, Transistors):
+                for name in row.left + (row.right or ()):
+                    if name in devices:
+                        m = devices[name]
+                        nets |= {m.d, m.g, m.s, m.b}
+        # Its rows' bands, from the top: the first's top to the last's
+        # bottom.
+        band = Rect(rows.x0, found[g.last][0], rows.x1, found[g.first][1])
+        diffusion = [
+            s.rect for s in shapes if s.layer == "diff" and _inside(s.rect, band)
+        ]
+        statement = f'{g.path}, group(name="{g.group.name}", columns="clear", ...)'
+        if not diffusion:
+            problems.append(
+                f"{statement}: its rows, from y = {_um(band.y0)} to "
+                f"{_um(band.y1)} um, have no diffusion"
+            )
+            continue
+        extent = Rect.bounding(diffusion)
+        span = Rect(extent.x0, band.y0, extent.x1, band.y1)
+        crossing = sorted(
+            {
+                s.net or "no net"
+                for s in shapes
+                if s.layer == "m3" and s.net not in nets and s.rect.overlaps(span)
+            }
+        )
+        if crossing:
+            listed = " and ".join(crossing)
+            problems.append(
+                f"{statement}: m3 of {listed} crosses its span, its rows' "
+                f"diffusion from x = {_um(span.x0)} to {_um(span.x1)} um and its "
+                f"rows from y = {_um(span.y0)} to {_um(span.y1)} um, where only "
+                "its own nets' columns may"
+            )
     return problems
 
 

@@ -38,7 +38,7 @@ from __future__ import annotations
 
 from collections import defaultdict
 from collections.abc import Collection, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout import mos
@@ -48,7 +48,16 @@ from ic.ledare.layout.rows import validating
 from ic.ledare.layout.rows.building import shifted
 from ic.ledare.layout.rows.channels import PackedChannel
 from ic.ledare.layout.rows.dimensions import Dimensions
-from ic.ledare.layout.rows.plan import Edge, Part, Reach, RowsError, RowsPlan, Seg
+from ic.ledare.layout.rows.plan import (
+    Edge,
+    Grouped,
+    Part,
+    Reach,
+    RowsError,
+    RowsPlan,
+    Seg,
+    grouped,
+)
 from ic.ledare.layout.rows.planning import Row, TapRow
 from ic.ledare.layout.rows.routing import routed
 from ic.ledare.layout.rows.stacking import implants_and_wells, stack
@@ -95,6 +104,10 @@ class DrawnRows:
     # those on one set of nets and of one size as one MOSFET, `fingers` of
     # them, in the order of the nets and sizes.
     dummies: tuple[circuit_pb2.Mosfet, ...] = ()
+    # Each group's region as drawn, by name: a group that shares its
+    # extent, its rows across the cell, from the bottom of its lowest row
+    # to the top of its highest, as the rows' routing counts them.
+    groups: Mapping[str, Rect] = field(default_factory=dict)
 
     @property
     def full(self) -> frozenset[Seg]:
@@ -196,6 +209,9 @@ def _draw(
     shapes.extend(_reaching(port_twins, columns, shapes, bbox, routing))
     reach = {**pinned, **port_twins}
     check_distances(tech, rows, placed)
+    extent = Rect.bounding(s.rect for s in shapes)
+    groups = grouped(plan.rows)
+    regions = {g.group.name: _region(g, placed, extent) for g in groups}
     fingers: dict[str, int] = defaultdict(int)
     for r in placed:
         for device, count in r.fingers.items():
@@ -203,7 +219,7 @@ def _draw(
     top = len(rows)
     return DrawnRows(
         plan=plan,
-        bbox=Rect.bounding(s.rect for s in shapes),
+        bbox=extent,
         columns={s: tuple(sorted(xs)) for s, xs in columns.items()},
         reach=reach,
         tracks={
@@ -215,12 +231,50 @@ def _draw(
             tuple(channels[c].y0 + k * routing.pitch for k in range(channels[c].count))
             for c in reversed(range(top + 1))
         ),
-        description=_describe(rows, placed, channels, columns, reach, lost, twins),
+        description=_describe(rows, placed, channels, columns, reach, lost, twins)
+        + _groups_described(groups, regions),
         shapes=tuple(shapes),
         pins=tuple(pins),
         fingers=dict(fingers),
         dummies=gathered([m for r in placed for m in r.dummies]),
+        groups=regions,
     )
+
+
+def _region(g: Grouped, placed: Sequence[mos.Row], extent: Rect) -> Rect:
+    """Group `g`'s region as drawn, its rows `placed` (bottom up) in the
+    cell's `extent`: as it shares its extent, its rows across the cell."""
+    count = len(placed)
+    # The cell's rows are numbered from the top, and `placed` bottom up.
+    held = [placed[count - 1 - k] for k in range(g.first, g.last + 1)]
+    if not held:
+        return Rect(extent.x0, extent.y0, extent.x1, extent.y0)
+    return Rect(
+        extent.x0,
+        min(r.bottom for r in held),
+        extent.x1,
+        max(r.top for r in held),
+    )
+
+
+def _groups_described(groups: Sequence[Grouped], regions: Mapping[str, Rect]) -> str:
+    """The lines of the rows' description for their `groups`, each with its
+    extent, columns, rows and region as drawn; none for rows without
+    groups, whose description is as it was before groups."""
+    lines = []
+    for g in groups:
+        region = regions[g.group.name]
+        held = (
+            f"the cell's row {g.first}"
+            if g.first == g.last
+            else f"the cell's rows {g.first} to {g.last}"
+        )
+        lines.append(
+            f"group {g.group.name} at {g.path}: {g.group.extent}, columns "
+            f"{g.group.columns}, {held} from the top, y = {region.y0 / 1000:g} "
+            f"to {region.y1 / 1000:g} um"
+        )
+    return "".join(f"\n{line}" for line in lines)
 
 
 def gathered(dummies: Sequence[circuit_pb2.Mosfet]) -> tuple[circuit_pb2.Mosfet, ...]:

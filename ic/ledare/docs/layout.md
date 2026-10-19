@@ -85,6 +85,11 @@ layout.rows(
   nets that `inp` is in, which cross the axis (below), cross it in the
   channel where the item stands, rather than above the rows (see
   [Where a pair crosses](#where-a-pair-crosses)).
+* `group(name="pair", columns="clear", rows=("M1 | M2",))` puts rows in a
+  group, named, which may hold groups of its own; `columns="clear"` keeps
+  other nets' columns off its rows (see
+  [Groups and columns kept clear](#groups-and-columns-kept-clear)). A
+  group changes nothing else that is drawn.
 * A row string holds nothing else: a comment is Python's, after the
   string; each row is an item of its own; and a row of taps is
   `tap(...)`. A string that isn't a row (a second `|`, sides of different
@@ -151,8 +156,8 @@ them: LVS compares the layout with the schematic's netlist and these
 devices added to it, and the checks that compare its devices with the
 schematic's take them as dummies (see [Checks](#checks)).
 
-Block code imports `tap`, `row`, `crossing` and `Item`, the type of an
-item, from `ic.ledare.layout.layout`. The rows engine's tests keep their
+Block code imports `tap`, `row`, `crossing`, `group` and `Item`, the type
+of an item, from `ic.ledare.layout.layout`. The rows engine's tests keep their
 corpora of rows as pictures, a line per row with `tap <net>` for a row of
 taps and `#` before a comment, which `rows/testing.py` reads into items;
 blocks don't write pictures.
@@ -355,12 +360,14 @@ A block draws its rows in one of three ways, all drawn by the same rules:
 
 Block code imports the plan's names from `ic.ledare.layout.layout`, the
 only module of the layout packages that it may import: the items `tap`,
-`row` and `crossing`, `Item`, and `CrossingPlace`, which `crossing` makes;
-`RowsPlan`, its statements `Taps`, `Transistors`,
-`Twins`, `Crossing`, `Port` and `Channel`, `Seg`, `segs` and `tracks`, the
-choices' types (`Sd`, `Style`, `Pins`, `Reach`), a segment's side (`Part`)
-and `Row`, `PlanError`, and `style_from_proto`, `pins_from_proto` and
-`reach_from_proto` for a block parameter that holds one of the plan's
+`row`, `group` and `crossing`, `Item`, and `CrossingPlace`, which
+`crossing` makes; `RowsPlan`, its statements `Taps`, `Transistors`,
+`Group`, `Twins`, `Crossing`, `Port` and `Channel`, `Seg`, `segs` and
+`tracks`, the choices' types (`Sd`, `Style`, `Pins`, `Reach`, `Extent`,
+`Columns`), a segment's side (`Part`), `Row` and `CellRow`, `grouped`,
+which gives a plan's groups where they stand (`Grouped`), `PlanError`,
+and `style_from_proto`, `pins_from_proto`, `reach_from_proto` and
+`columns_from_proto` for a block parameter that holds one of the plan's
 choices. `print(plan)`, or `plan.describe()`, lists a plan as the code
 that makes it, and `drawn.plan` is the plan that `rows` drew, so a plan
 written in full can start from the engine's.
@@ -475,7 +482,10 @@ From the plan, the schematic and the PDK's rules, the library decides:
   where it would meet another: mirror images, and twins, at x and -x on
   the side of their terminals off the axis; a net that is its own image
   on the axis or as a pair either side of it; each side of a split net on
-  its side. Which of a pair of mirror images is listed is part of the
+  its side. A group whose columns are clear takes its span (its rows,
+  and the extent of their diffusion) for the columns of nets that aren't
+  its own, wherever their extents meet its rows: such a column, a pin
+  among them, is free only beside the span, its `m3` clear of it. Which of a pair of mirror images is listed is part of the
   plan: the listed one's terminals decide where the pair goes. Twins go by
   the middle of both's terminals, the other's mirrored, rather than by
   the listed one's alone.
@@ -516,9 +526,13 @@ until the taps are right; a channel's bands wait until it lists exactly
 its tracks, and its order against the straps until its bands are right.
 The stages:
 
-1. **The rows.** No crossing's place among them, as a plan to draw is
-   complete (that problem alone, as the others would count it as a row).
-   One channel above each row and one below the last. At
+1. **The rows.** No crossing's place among them, in a group or not, as a
+   plan to draw is complete (that problem alone, as the others would
+   count it as a row). Each group named once, in letters, digits and
+   `_`, its rows a tuple that holds a row of transistors, in it or in a
+   group inside it, its extent and columns the plan's choices. The rules
+   below are the cell's rows', each group's in their places. One channel
+   above each of the cell's rows and one below the last. At
    least one row of transistors; each turned up or down, its dummies a
    whole number from 0; each names one or more, all core MOSFETs
    of the schematic, all NMOS or all PMOS, and a mirrored row as many on
@@ -546,7 +560,10 @@ The stages:
    so do twins that are both ports, as their columns are mirror images.
 3. **The columns.** Each a segment of the rows, a split net's by its side;
    each segment that needs a column placed once, by itself or by its
-   mirror image or twin; none for a segment that needs none.
+   mirror image or twin; none for a segment that needs none; and room
+   for each, beside the rows of the clear groups that keep it off,
+   within the search's reach (which nothing but other columns bounds
+   today, so that no plan of today's blocks lacks it).
 4. **The channels.** Each lists exactly the segments that have tracks in
    it, once each, in bands that aren't empty. A segment and its mirror
    image or twin whose tracks don't overlap are in one band, as they share
@@ -571,7 +588,13 @@ The channel was generated, so it has no line of code; the edit put its
 line on the row it turned and on the plan.
 
 A plan numbers its rows and channels from the top, as items list rows:
-channel k is above row k, and the last is below the bottom row. (The
+channel k is above row k, and the last is below the bottom row. Rows in
+groups count among the cell's rows (`plan.cell_rows()`), each group's
+rows in their places, and channels and `with_row` count those; a
+problem names a row in a group by its path among the plan's rows, with
+the cell's row where they differ (`rows[2].rows[1] (the cell's row 3)`),
+and a channel between two rows of a group says which (`channels[3]
+(below "M1 M2 | M1 M2", in pair)`). (The
 engine's error for rows whose straps can't be ordered however the open
 rows are turned, `channel N: ...`, still numbers channels from the
 bottom.) A plan's mirrored pairs are checked as items' are, once it is
@@ -871,6 +894,80 @@ gradient, is small: at the gradients that every spec assumes
 tests find the plain pair's offset from them a fortieth of its limit or
 less (their READMEs' "Plain pair or quad").
 
+### Groups and columns kept clear
+
+A group holds a run of rows, and states what attaches to them. Its
+extent is `"shared"`, the only one so far: the rows around it and its own
+are drawn as if it weren't a group, their tap rows, implants and wells
+across the cell. Its columns are `"any"`, any net's column crossing its
+rows as it would without the group, or `"clear"`: only the columns of its
+own nets (its devices' terminals and bulks, and its tap rows' nets) cross
+its rows, and the library places the others beside the extent of its
+rows' diffusion, wherever their extents meet its rows, whatever their
+pins' reach. The StrongARM's input pair, kept clear of the clock's and
+the supply's columns, whose pins span the cell:
+
+```python
+layout.rows(
+    tap("vdd"),
+    "M9 M7 M5 | M6 M8 M10",
+    "M3       | M4",
+    group(name="pair", columns="clear", rows=("M1 | M2",)),
+    "M0       | M0",
+    tap("vss"),
+)
+```
+
+A group's rows are items, read as a call's are, so its row strings name
+their lines in it; groups nest; and its name, unique among the plan's
+groups, names it in the plan's edits (`plan.with_group("pair",
+columns="clear")`, `plan.group_rows("pair", 3, 3)`, `plan.row_of("pair")`)
+and in the rows' description, which ends with a line per group and its
+region. A group changes nothing else: its rows, turned and routed as
+without it, and a plan whose rows are put in a group that shares, with
+its columns any, draws what it drew. An edit that makes a group clear
+moves columns that the plan's channels were listed for, so that a twin
+may gain or lose a track from its column, which validation names; state
+the group in the items, and the rows engine lists the channels for it.
+
+What clear keeps off, and what it doesn't: a clear group's own nets'
+columns still cross it, a member's gates among them. A plain pair kept
+clear has nothing of another net over its gates. A cross-coupled quad
+kept clear still has each input's column over the other device's gates,
+which the matching test's "no unrelated metal" counts, as they aren't
+the member's own terminals: 16.5 % of each member's gate area in
+`matching_test`'s quad on sky130A, clear or not. The columns kept off
+stand beside the group, so the cell may be wider, and their tracks
+longer: what that costs is the spec's to say after layout, and what it
+buys the matching test's.
+
+`finish` checks from the drawn cell that no `m3` of a net that isn't a
+clear group's crosses its span, the span that the library keeps clear:
+its rows, and in x the extent of their diffusion, every `diff` shape in
+their bands, dummies included (`techniques.uncleared`). So it holds for
+a plan that a block edits or writes, and a block's own column
+(`layout.column`) across a clear group's rows, or over its end regions
+beside the gates, is refused too.
+
+A block offers it by a parameter of type `ledare.RowsPlan.Group.Columns`
+(import `ic/ledare/layout/rows/plan.proto` in its proto), which
+`columns_from_proto` reads, and puts the rows in a group only where the
+parameter says clear, so that its layout without it is drawn as before
+and keeps its golden hashes; then a sweep compares the two after layout.
+The Miller OTA's input pair:
+
+```python
+pair = row("M1 M2 | M1 M2", sd="down")
+if p.pair_columns and columns_from_proto(p.pair_columns) == "clear":
+    pair = group(name="pair", columns="clear", rows=(pair,))
+```
+
+The low-offset OTA keeps its pair's quad clear, the Miller OTA its pair
+and mirror; the StrongARM offers its pair kept clear and doesn't choose
+it. Their READMEs compare them, and decisions.md says why each chose as
+it did ("The blocks offer their precise groups kept clear, and adopt it
+where it costs little").
+
 ## Blocks of blocks
 
 ```python
@@ -997,7 +1094,12 @@ the rows' pairs cross the axis in the channels that their plan states
 (see [Where a pair crosses](#where-a-pair-crosses)), each row has the
 dummies at its ends that its plan states (the outermost fingers of its
 band of diffusion, their gates on its bulk and their diffusion of one
-net, the innermost sharing it with the row's end finger),
+net, the innermost sharing it with the row's end finger), no `m3` of a
+net that isn't a clear group's own crosses its span, its rows and their
+diffusion's extent (see
+[Groups and columns kept clear](#groups-and-columns-kept-clear)); these
+three take what they check from the plans that the layout drew
+(`Layout.plans`), which a block's tests can read too;
 every schematic device is drawn with all its fingers, every instance is
 placed, shapes and placements are on the PDK's grid, and that the shapes
 connect as their nets say: a short names both nets and where they touch, an

@@ -16,16 +16,19 @@ import copy
 import dataclasses
 import functools
 import unittest
+import unittest.mock
 from collections.abc import Mapping, Sequence
-from typing import cast
+from typing import Any, cast
 
 from ic.ledare.circuit import circuit_pb2
+from ic.ledare.layout import techniques
 from ic.ledare.layout.rows import (
     PlanError,
     RowsError,
     building,
     drawing,
     generating,
+    routing,
     testing,
     validating,
 )
@@ -35,9 +38,11 @@ from ic.ledare.layout.rows.drawing import DrawnRows
 from ic.ledare.layout.rows.picture import parse
 from ic.ledare.layout.rows.plan import (
     Channel,
+    Columns,
     Crossing,
     CrossingPlace,
     Edge,
+    Group,
     Pins,
     Port,
     Reach,
@@ -49,6 +54,7 @@ from ic.ledare.layout.rows.plan import (
     Taps,
     Transistors,
     Twins,
+    grouped,
     segs,
     tracks,
 )
@@ -1496,6 +1502,242 @@ class StagesTest(_ValidationTest):
 
 
 # --- A picture's checks -----------------------------------------------------
+
+
+def _quad_grouped(columns: Columns = "any") -> RowsPlan:
+    """The generator's plan of `testing`'s quad on sky130A, its loads and
+    its quad in a group, "core", and the quad's rows in one inside it,
+    "pair", whose columns are `columns`, each group with a line of a
+    block's file as its source."""
+    plan = _generated("quad").group_rows("pair", 2, 3, columns=columns)
+    plan = plan.group_rows("core", 1, 3)
+    core = plan.group("core")
+    pair = core.rows[1]
+    assert isinstance(pair, Group)
+    pair = dataclasses.replace(pair, source="quad_layout.py:24")
+    core = dataclasses.replace(
+        core, rows=(core.rows[0], pair), source="quad_layout.py:22"
+    )
+    return dataclasses.replace(
+        plan, rows=(plan.rows[0], core, *plan.rows[2:]), source="quad_layout.py:20"
+    )
+
+
+class GroupsTest(_ValidationTest):
+    """Groups: a plan's rows in groups validate and draw as the cell's rows
+    do; a group's name, rows and choices; and the problems of a row in a
+    group, named by its path."""
+
+    def test_rows_in_groups_that_share_are_valid_and_draw_as_without(self) -> None:
+        plan = _quad_grouped()
+        drawn = self.assertValid(plan, _devices("quad"), _ports("quad"))
+        plain = drawing.draw(TECH, _generated("quad"), _devices("quad"), _ports("quad"))
+        self.assertEqual(drawn.shapes, plain.shapes)
+        self.assertEqual(drawn.pins, plain.pins)
+
+    def test_a_groups_name_is_letters_digits_and_underscores(self) -> None:
+        plan = _quad_grouped()
+        bad = dataclasses.replace(plan.group("core"), name="the core")
+        self.assertInvalid(
+            dataclasses.replace(plan, rows=(plan.rows[0], bad, *plan.rows[2:])),
+            _devices("quad"),
+            _ports("quad"),
+            'quad_layout.py:22: group(name="the core", ...): its name is "the '
+            'core"; a group\'s name is letters, digits and "_"',
+        )
+
+    def test_a_groups_name_is_its_own(self) -> None:
+        plan = _quad_grouped().with_group("pair", extent="shared")
+        core = plan.group("core")
+        twin = dataclasses.replace(
+            core,
+            rows=(
+                core.rows[0],
+                dataclasses.replace(
+                    plan.group("pair"), name="core", source="quad_layout.py:24"
+                ),
+            ),
+        )
+        self.assertInvalid(
+            dataclasses.replace(plan, rows=(plan.rows[0], twin, *plan.rows[2:])),
+            _devices("quad"),
+            _ports("quad"),
+            'quad_layout.py:24: rows[1].rows[1]: group(name="core", ...): rows[1] '
+            "is named core too; name each group once",
+        )
+
+    def test_a_group_holds_a_row_of_transistors(self) -> None:
+        """In it or in a group inside it; tap rows alone, or no rows, are
+        no group of transistors."""
+        plan = _generated("quad").group_rows("pair", 2, 3)
+        taps = Group(
+            "taps",
+            (Taps("vss", source=None),),
+            extent="shared",
+            columns="any",
+            source="quad_layout.py:30",
+        )
+        empty = Group(
+            "empty", (), extent="shared", columns="any", source="quad_layout.py:31"
+        )
+        rows = (*plan.rows[:-1], taps, empty)
+        self.assertInvalid(
+            dataclasses.replace(plan, rows=rows),
+            _devices("quad"),
+            _ports("quad"),
+            'quad_layout.py:30: group(name="taps", ...): it holds no row of '
+            "transistors; a group holds one, in it or in a group inside it; put the "
+            "rows in the groups around it, or leave it out",
+            'quad_layout.py:31: group(name="empty", ...): it holds no row of '
+            "transistors; a group holds one, in it or in a group inside it; put the "
+            "rows in the groups around it, or leave it out",
+        )
+
+    def test_a_groups_choices_are_the_plans_and_its_rows_a_tuple(self) -> None:
+        """Choices and rows that only code that ty doesn't check can make."""
+        plan = _quad_grouped()
+        pair = plan.group("pair")
+        odd = dataclasses.replace(
+            pair,
+            extent=cast(Any, "own"),
+            columns=cast(Any, "none"),
+        )
+        listed = dataclasses.replace(pair, rows=cast(Any, list(pair.rows)))
+        for wrong, lines in (
+            (
+                odd,
+                [
+                    'quad_layout.py:24: rows[1].rows[1]: group(name="pair", ...): '
+                    'extent is "own"; a group\'s extent is "shared"',
+                    'quad_layout.py:24: rows[1].rows[1]: group(name="pair", ...): '
+                    'columns is "none"; a group\'s columns is "any" or "clear"',
+                ],
+            ),
+            (
+                listed,
+                [
+                    'quad_layout.py:24: rows[1].rows[1]: group(name="pair", ...): '
+                    "its rows are a list; a group's rows are a tuple",
+                ],
+            ),
+        ):
+            with self.subTest(lines[0]):
+                core = plan.group("core")
+                core = dataclasses.replace(core, rows=(core.rows[0], wrong))
+                self.assertInvalid(
+                    dataclasses.replace(
+                        plan, rows=(plan.rows[0], core, *plan.rows[2:])
+                    ),
+                    _devices("quad"),
+                    _ports("quad"),
+                    *lines,
+                )
+
+    def test_a_crossings_place_in_a_group_is_a_partial_plans(self) -> None:
+        plan = _quad_grouped()
+        place = CrossingPlace(
+            "i1", rising=None, style=None, pins=None, source="quad_layout.py:26"
+        )
+        pair = plan.group("pair")
+        pair = dataclasses.replace(pair, rows=(pair.rows[0], place, pair.rows[1]))
+        core = plan.group("core")
+        core = dataclasses.replace(core, rows=(core.rows[0], pair))
+        self.assertInvalid(
+            dataclasses.replace(plan, rows=(plan.rows[0], core, *plan.rows[2:])),
+            _devices("quad"),
+            _ports("quad"),
+            'quad_layout.py:26: rows[1].rows[1].rows[1]: crossing("i1"): a crossing\'s '
+            "place is a partial plan's, not a row; layout.plan_rows completes a "
+            "partial plan, which makes it a Crossing with its channel, and "
+            "layout.rows(plan) draws a complete one",
+        )
+
+    def test_a_rows_problem_in_a_group_names_its_path_and_cell_row(self) -> None:
+        """The rules of the cell's rows hold for the rows in groups, and
+        their problems name them by their paths among the plan's rows."""
+        plan = _quad_grouped()
+        pair = plan.group("pair")
+        upper = dataclasses.replace(
+            pair.rows[0], sd=cast(Sd, "UP"), source="quad_layout.py:25"
+        )
+        pair = dataclasses.replace(pair, rows=(upper, pair.rows[1]))
+        core = plan.group("core")
+        core = dataclasses.replace(core, rows=(core.rows[0], pair))
+        self.assertInvalid(
+            dataclasses.replace(plan, rows=(plan.rows[0], core, *plan.rows[2:])),
+            _devices("quad"),
+            _ports("quad"),
+            "quad_layout.py:25: rows[1].rows[1].rows[0] (the cell's row 2): "
+            'Transistors(("M1", "M2"), ("M1", "M2"), sd="UP"): sd is "UP"; a row\'s '
+            'sources and drains are "up" or "down"',
+        )
+
+    def test_a_clear_groups_rows_keep_other_nets_columns_beside_them(self) -> None:
+        """The quad's rows clear, in the generator's plan made for them as
+        any: the library keeps the other nets' columns off their diffusion
+        (b's, the loads' gates', on the axis without it), and its own may
+        cross it."""
+        plan = _quad_grouped(columns="clear")
+        drawn = self.assertValid(plan, _devices("quad"), _ports("quad"))
+        plain = drawing.draw(TECH, _generated("quad"), _devices("quad"), _ports("quad"))
+        self.assertEqual(plain.column("b"), (0,))
+        valid = validating.checked(TECH, plan, _devices("quad"), _ports("quad"))
+        (keep,) = routing.keep_outs(grouped(plan.rows), valid.rows, valid.built)
+        self.assertEqual(keep.group, "pair")
+        self.assertEqual(keep.nets, {"i1", "i2", "o1", "o2", "t", "vss"})
+        half = dimensions(TECH).column // 2
+        for s, xs in drawn.columns.items():
+            if s.net not in keep.nets:
+                for x in xs:
+                    self.assertTrue(
+                        x + half <= keep.x0 or keep.x1 <= x - half,
+                        f"{s} at x = {x}, half a column {half}; the span from "
+                        f"x = {keep.x0} to {keep.x1}",
+                    )
+        self.assertEqual(
+            techniques.uncleared(drawn.shapes, drawn.bbox, plan, _devices("quad")), []
+        )
+
+    def test_a_column_that_cant_be_kept_off_a_clear_group_is_named(self) -> None:
+        """Where the search for its x reaches no x beside the group's rows:
+        here, with the search's reach cut to five pitches, b's column, which
+        its pin over the cell's height makes cross the quad, and which would
+        be on the axis. The problem names the column that places it and the
+        group, with its line."""
+        plan = _quad_grouped(columns="clear")
+        with unittest.mock.patch.object(routing, "_REACH", 5):
+            self.assertInvalid(
+                plan,
+                _devices("quad"),
+                _ports("quad"),
+                "columns[4] b: b's column can't be kept off the rows of group pair "
+                "(rows[1].rows[1], quad_layout.py:24, from x = -2.445 to 2.445 um), "
+                "whose columns are clear: no x beside them is free within 5 column "
+                'pitches of where it should be; give group pair columns="any", so '
+                "that the column may cross the rows",
+            )
+
+    def test_channels_are_the_cells_and_name_their_group(self) -> None:
+        """A plan's channels are one more than the cell's rows, and a
+        channel between two rows of a group says so."""
+        plan = _quad_grouped()
+        short = dataclasses.replace(plan, channels=plan.channels[:-1])
+        self.assertInvalid(
+            short,
+            _devices("quad"),
+            _ports("quad"),
+            "quad_layout.py:20: RowsPlan(...): 6 channels for 6 rows; a plan has "
+            "one above each row and one below the last, 7",
+        )
+        edited = plan.with_tracks(3, tracks())
+        problems = validating.validate(TECH, edited, _devices("quad"), _ports("quad"))
+        self.assertTrue(problems)
+        self.assertTrue(all(p.path == "channels[3]" for p in problems), problems)
+        with self.assertRaises(PlanError) as raised:
+            drawing.draw(TECH, edited, _devices("quad"), _ports("quad"))
+        self.assertIn(
+            'channels[3] (below "M1 M2 | M1 M2", in pair): ', str(raised.exception)
+        )
 
 
 def _check_taps(

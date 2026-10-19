@@ -34,7 +34,7 @@ ledare_block(
     known_mismatches = {"gf180mcuD": {
         "M1/M2": {
             "dummies": _DUMMIES,
-            "no unrelated metal": "the outputs' columns run over the quad, outp's over M1's gates and outn's over M2's; the rows can't keep columns off gates yet (matching_proposal.md, step 7)",
+            "no unrelated metal": "the outputs' columns run over the quad, outp's over M1's gates and outn's over M2's: they are the quad's own drains, each over the other member's gates, which a group whose columns are clear (groups_proposal.md, step 10) lets cross its rows, so kept clear the quad has the same 9.06 % of its gate area under them, in a cell 2 % larger",
         },
         "M3/M4": {
             "dummies": _DUMMIES,

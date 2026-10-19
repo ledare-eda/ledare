@@ -213,33 +213,38 @@ The ordinary nominal-passive specification also passes before and after
 layout on both PDKs: 68 sharded reports, 543 measurements in each of the
 four schematic/extracted PDK columns. On SKY130, minimum midpoint phase
 margin is 74.18° before and 73.22° after layout, and minimum unity-gain
-frequency 84.74 and 80.16 MHz. The stronger passive-corner checks below
-use the same gain, speed, current and area limits.
+frequency 84.74 and 80.16 MHz. With the pair and the mirror kept clear
+of other nets' columns, as the parameter files now draw them, they are
+73.20° and 80.34 MHz after layout. The stronger passive-corner checks
+below use the same gain, speed, current and area limits.
 
 The fixed selected geometry passes all 5048 functional measurements across
 the four passive corners, before and after layout, with no simulation
-errors. The table gives each quantity's worst value over those 180 PVT
+errors, and so does its layout with the pair and the mirror kept clear
+(the last column; see
+[Keeping columns off the pair and the mirror](#keeping-columns-off-the-pair-and-the-mirror)).
+The table gives each quantity's worst value over those 180 PVT
 conditions; offset statistics are the separate nominal-passive, 50-sample
 Monte Carlo check.
 
-| | Schematic | Extracted | Limit |
-|---|---|---|---|
-| DC gain, midpoint | 63.47 dB | 63.42 dB | 54.19 dB |
-| DC gain, low output | 55.15 dB | 54.91 dB | 54.19 dB |
-| DC gain, high output | 58.70 dB | 58.51 dB | 54.19 dB |
-| Unity-gain frequency, midpoint | 72.85 MHz | 69.29 MHz | 66.19 MHz |
-| Phase margin, midpoint | 64.74° | 64.18° | 60° |
-| Phase margin, low output | 65.13° | 64.54° | 60° |
-| Phase margin, high output | 64.08° | 63.57° | 60° |
-| Slew rate, rising | 88.70 V/µs | 83.92 V/µs | Full scale / 20 ns, up to 59.4 V/µs |
-| Slew rate, falling | 109.8 V/µs | 103.4 V/µs | As rising |
-| Settling, rising step | 40.075 ns | 42.025 ns | 50 ns |
-| Settling, falling step | 30.025 ns | 31.325 ns | 50 ns |
-| Supply current, highest | 318.2 µA | 317.4 µA | 560 µA; within 20 % of 320 µA |
-| Offset without mismatch | −0.280 mV | −0.280 mV | ±0.972 to ±1.188 mV |
-| 3-sigma offset, nominal passives | 8.78 mV | 7.36 mV | 10.8 mV |
-| Mean offset, nominal passives | 0.713 mV | 0.301 mV | 2.61 mV |
-| Area | 1366 µm² | | 3500 µm² |
+| | Schematic | Extracted | Extracted, kept clear | Limit |
+|---|---|---|---|---|
+| DC gain, midpoint | 63.47 dB | 63.42 dB | 63.41 dB | 54.19 dB |
+| DC gain, low output | 55.15 dB | 54.91 dB | 54.88 dB | 54.19 dB |
+| DC gain, high output | 58.70 dB | 58.51 dB | 58.50 dB | 54.19 dB |
+| Unity-gain frequency, midpoint | 72.85 MHz | 69.29 MHz | 69.42 MHz | 66.19 MHz |
+| Phase margin, midpoint | 64.74° | 64.18° | 64.16° | 60° |
+| Phase margin, low output | 65.13° | 64.54° | 64.52° | 60° |
+| Phase margin, high output | 64.08° | 63.57° | 63.56° | 60° |
+| Slew rate, rising | 88.70 V/µs | 83.92 V/µs | 83.99 V/µs | Full scale / 20 ns, up to 59.4 V/µs |
+| Slew rate, falling | 109.8 V/µs | 103.4 V/µs | 103.3 V/µs | As rising |
+| Settling, rising step | 40.075 ns | 42.025 ns | 42.025 ns | 50 ns |
+| Settling, falling step | 30.025 ns | 31.325 ns | 31.375 ns | 50 ns |
+| Supply current, highest | 318.2 µA | 317.4 µA | 317.5 µA | 560 µA; within 20 % of 320 µA |
+| Offset without mismatch | −0.280 mV | −0.280 mV | −0.281 mV | ±0.972 to ±1.188 mV |
+| 3-sigma offset, nominal passives | 8.78 mV | 7.36 mV | 10.2 mV | 10.8 mV |
+| Mean offset, nominal passives | 0.713 mV | 0.301 mV | 0.257 mV | 2.61 mV |
+| Area | 1366 µm² | | 1443 µm² | 3500 µm² |
 
 The lowest native phase margins are at `ll`, sf, 125 °C and 1.98 V;
 minimum bandwidth at `lh`, ss, 125 °C and 1.62 V. The longest extracted
@@ -247,10 +252,13 @@ settling times are at `hh`: 42.025 ns rising at ss, 27 °C and 1.98 V,
 and 31.325 ns falling at fs, 125 °C and 1.62 V. The low-output gain remains
 the tightest gain margin. The current falls from the original 439.0 µA maximum schematic
 current to 318.2 µA, 27.5 % less, and the area from 1544 to 1366 µm²,
-11.5 % less. GF180's sizing and drawn geometry are unchanged. The lower
-extracted mismatch estimate is a result for these 50 samples, not evidence
-that moving the compensation improves device mismatch: device assignment
-and extraction's finger ordering affect the samples.
+11.5 % less (1443 µm² kept clear). GF180's sizing is unchanged. The
+lower extracted mismatch estimate is a result for these 50 samples, not
+evidence that moving the compensation improves device mismatch: device
+assignment and extraction's finger ordering affect the samples. So is
+the higher one of the rows kept clear: 400 samples, in scratch code,
+give 9.32 mV before layout, and 9.53 and 9.38 mV after it, without and
+with the rows kept clear, 12 to 13 % below the limit.
 
 The known MIM extraction artifact in [finding 5](#5-on-sky130a-extraction-counts-the-mim-capacitors-top-plate-metal-as-coupling-to-its-bottom-plate)
 matters to this choice. The final extraction adds 33.5817 fF between `n`
@@ -262,7 +270,10 @@ corners and all 45 PVT conditions at 0.2, 0.5 and 0.8 VDD: 540 operating
 points and 1260 passing expectations, without errors. The minima are
 62.26° at the midpoint, 62.64° at the low endpoint and 61.67° at the high
 endpoint (`ll`, sf, 125 °C, 1.98 V); minimum midpoint bandwidth is
-71.41 MHz (`lh`, ss, 125 °C, 1.62 V). These deliberately perturbed
+71.41 MHz (`lh`, ss, 125 °C, 1.62 V). With the pair and the mirror
+kept clear, the check passes as well, its 1260 expectations without
+errors, and its minima are 62.24°, 62.62° and 61.65° and 71.55 MHz, at
+the same conditions. These deliberately perturbed
 circuits are kept separate from the verified source extraction, as the
 reproduction instructions below describe.
 
@@ -466,6 +477,13 @@ test's conditions:
 | Mean offset | 0.72 mV | 0.03 mV | 0.04 mV | 0.14 mV | 2.61 mV, 3.98 mV |
 | Area | 1544 µm² | | 2930 µm² | | 3500 µm² |
 
+On gf180mcuD the parameter files now keep the pair and the mirror clear
+of other nets' columns, in a cell of the same size: after layout, the
+figures above move by 0.8 % or less (the rising slew rate is 95.0 rather
+than 94.2 V/µs, the phase margin 66.55° rather than 66.60°, and the
+3-sigma offset is the same; see
+[Keeping columns off the pair and the mirror](#keeping-columns-off-the-pair-and-the-mirror)).
+
 The phase margin is least at ff, -40 °C and 1.1 of the supply on sky130A,
 and at sf, 125 °C and 0.9 of it on gf180mcuD; the unity-gain frequency at
 ss, 125 °C and 0.9 of the supply on both; the rising slew rate, which M7's
@@ -530,6 +548,16 @@ for the longer RZ and CC stack, or put the output track below CC; their
 layout goldens record those explicit fit errors. The selected geometry
 fits without changing the placement algorithm. GF180 is unchanged. The ordinary layout, symmetry and matching tests
 check the selected cell against the existing requirements and waivers.
+
+The parameter files then put the input pair's row and the mirror's each
+in a group whose columns are clear, on both PDKs, so that other nets'
+columns stand beside them rather than over their gates (see
+[Keeping columns off the pair and the mirror](#keeping-columns-off-the-pair-and-the-mirror)):
+the SKY130 cell is 45.49 × 31.72 µm (1443 µm²), and the GF180 cell is
+the same size. The Critique's figures and the findings' are of the rows
+without the groups, but where they say otherwise; the matching and
+symmetry tests' in [Matching](#matching), and the last column of the
+table in [Results](#results), are of the rows kept clear.
 
 ### The layout wanted
 
@@ -607,7 +635,7 @@ beside the rows today.
 ### The rows drawn
 
 ```python
-pair = row("M1 M2 | M1 M2", sd="down")
+pair = group(name="pair", columns="clear", rows=(row("M1 M2 | M1 M2", sd="down"),))
 plan = layout.plan_rows(
     tap("vdd"),
     "M7 | M7",
@@ -615,7 +643,7 @@ plan = layout.plan_rows(
     pair,
     tap("vdd"),
     tap("vss"),
-    "M3 M4 | M3 M4",
+    group(name="mirror", columns="clear", rows=("M3 M4 | M3 M4",)),
     "M6 | M6",
     tap("vss"),
 )
@@ -641,7 +669,9 @@ least after layout 66.77° rather than 66.56° (66.68° rather than 66.60°),
 as a variant extracted in scratch code measures. A block parameter,
 `second_stage`, puts M7 and M6 at the ends of the tail's and the mirror's
 rows instead (`"M7 M5 M8 | M8 M5 M7"`, `"M6 M3 M4 | M3 M4 M6"`), which
-[finding 1](#layout-findings) compares.
+[finding 1](#layout-findings) compares. Two more, `pair_columns` and
+`load_columns`, put the pair's row and the mirror's in groups whose
+columns are clear, as above, or not (`ANY`, the rows without groups).
 
 Where the rows drawn differ from those wanted, and why:
 
@@ -659,7 +689,9 @@ Where the rows drawn differ from those wanted, and why:
   capacitors are drawn apart from them, but the columns they join are
   where the rows put them: `y`'s at -0.32 µm (sky130A) and -0.33 µm
   (gf180mcuD), beside the axis, as `x` and `y` are twins, and `out`'s at
-  ±2.67 and ±1.02 µm. So their wires cross half the core (finding 2).
+  ±2.67 and ±1.02 µm without the groups (±7.08 and ±8.86 µm with the pair
+  and the mirror kept clear, beside them). So their wires cross half the
+  core (finding 2).
 * **The input pair is turned with its gates up**, `row("M1 M2 | M1 M2",
   sd="down")`. The rows engine turns it the other way, its gates towards
   the mirror, which takes the inputs' columns down beside `out`'s wire
@@ -674,6 +706,67 @@ Where the rows drawn differ from those wanted, and why:
 * **No dummies.** The rows draw them where a row states them
   (`row(..., dummies=1)`, matching_proposal.md's step 6), but this
   layout doesn't yet (finding 8).
+
+### Keeping columns off the pair and the mirror
+
+The parameter files put the input pair's row and the mirror's each in a
+group whose columns are clear (`pair_columns: CLEAR`, `load_columns:
+CLEAR`; see "Groups and columns kept clear" in
+[layout.md](../../ledare/docs/layout.md#groups-and-columns-kept-clear)):
+only the group's own nets' columns cross its row, the pair's (the
+inputs', `x`'s, `y`'s, `tail`'s and `vdd`'s, its bulk's) and the
+mirror's (`x`'s, `y`'s and `vss`'s), and the library stands the others
+beside the row's diffusion: `vss`'s and `out`'s beside the pair, `out`'s
+and `vdd`'s beside the mirror, all three pins over the cell's height.
+`tail`'s columns take the place nearer the axis that they leave (±2.52
+rather than ±6.3 µm on sky130A). Unset, or `ANY`, draws the rows without
+groups, as before.
+
+A sweep compared the two on each PDK, through layout, DRC, LVS, the
+matching test, the symmetry test and the spec after layout (worst over
+each test's conditions, after layout; each net's capacitance summed
+from the extracted netlist); on sky130A the passive-corner
+characterization and the conservative overlap check of
+[Results](#results) ran on the kept-clear layout too. Both pass DRC,
+LVS and the symmetry test on both PDKs:
+
+| PDK, rows | Cell | Phase margin | Unity-gain frequency | Settling, rising and falling | Slew rate, rising | 3-sigma offset, 50 samples and 400 | Other nets' metal over the gates, pair and mirror | `out` to each input | `out` to `x`, to `y` |
+|---|---|---|---|---|---|---|---|---|---|
+| sky130A, without groups | 43.07 × 31.72 µm, 1366 µm² | 73.22° | 80.16 MHz | 37.98, 25.38 ns | 85.83 V/µs | 7.36 and 9.53 mV | 14.1 % and 5.5 % of each member's | 1.02, 1.00 fF | 0.72, 3.41 fF |
+| sky130A, clear | 45.49 × 31.72 µm, 1443 µm² | 73.20° | 80.34 MHz | 37.98, 25.43 ns | 85.90 V/µs | 10.2 and 9.38 mV | none | 0.37 fF each | 0.016, 2.46 fF |
+| gf180mcuD, without groups | 60.48 × 48.44 µm, 2930 µm² | 66.60° | 94.63 MHz | 38.78, 26.88 ns | 94.22 V/µs | 7.91 mV | 4.5 % and 10 % | 1.12 fF each | 0.77, 2.16 fF |
+| gf180mcuD, clear | 60.48 × 48.44 µm, 2930 µm² | 66.55° | 94.82 MHz | 38.68, 26.83 ns | 94.98 V/µs | 7.91 mV | none | 0.33 fF each | 0.028, 1.40 fF |
+| Limit | 3500 µm² | 60° | 66.19 MHz | 50 ns | 59.4, 90.8 V/µs | 10.8, 16.5 mV | 1 % (no unrelated metal) | | |
+
+Kept clear, the pair and the mirror meet no unrelated metal on both
+PDKs, which they fell short of, and the `m3` over their gates, now
+their own nets' alone, is less (11 % of each of the pair's members' gate area rather
+than 17.8 %, 8.25 % of the mirror's rather than 13.8 % on sky130A; 7 %
+and 5.25 % rather than 9 % and 20.2 % on gf180mcuD), alike over each
+member. `out`, which steps by the full scale, no longer crosses the
+first stage: it couples a third as much to the inputs, the gain error of
+the Critique's "Aggressors", and a fortieth as much to `x`. On gf180mcuD
+it costs nothing: the columns stand beside the first stage's rows within
+the width that M7's row sets, and the cell is the same. On sky130A
+`vss`'s columns stand outside the rows' former extent (±7.33 µm), at
+±8.19 rather than ±5.67 µm, so the rows and the cell are 2.42 µm wider
+(5.6 %), 1443 of the 3500 µm² allowed; `out`'s wiring is 2 % less and
+the supplies' 5 to 8 % more. The spec's other figures move by 0.8 % or
+less, and on sky130A their worst over the four passive corners by 0.2 %
+or less, the phase margins by 0.02°, as do the conservative overlap
+check's (see [Results](#results)). The 3-sigma offsets of the spec's 50
+samples differ by sampling: the extracted netlists' devices draw other
+random values where the extraction lists them in another order. On
+gf180mcuD, where it lists them in the same order, the two layouts'
+offsets agree to 0.01 %; on sky130A, 400 samples (in scratch code, the
+spec's test with more samples) give 9.53 and 9.38 mV after layout, and
+9.32 mV before, against the 50 samples' 7.36 and 10.2 mV, so that the
+offset after layout is 12 to 13 % below the limit with either layout,
+rather than the 32 % and 6 % that the 50 samples give.
+
+So the parameter files choose clear on both PDKs (decisions.md, "The
+blocks offer their precise groups kept clear, and adopt it where it
+costs little").
 
 ### Critique
 
@@ -852,16 +945,16 @@ lists):
 
 | Group | Level | Meets | Falls short of |
 |---|---|---|---|
-| M1, M2 | precise | minimal | dummies, common centroid (centroids 3.12 µm apart along x on sky130A, 4.08 µm on gf180mcuD), no unrelated metal (14.1 % of each one's gate area under `out`'s and `vss`'s `m3` on sky130A, 4.5 % under `vss`'s on gf180mcuD) |
-| M3, M4 | precise | minimal | dummies, common centroid (2.56 and 3.04 µm), no unrelated metal (5.5 % and 10 %, under `out`'s and `vdd`'s `m3`) |
+| M1, M2 | precise | minimal | dummies, common centroid (centroids 3.12 µm apart along x on sky130A, 4.08 µm on gf180mcuD) |
+| M3, M4 | precise | minimal | dummies, common centroid (2.56 and 3.04 µm) |
 | M8, M5, M7 | minimal | minimal | |
 
 The pair and the mirror meet every rule of moderate but dummies, on both
 PDKs: two places per member in one mirrored row (`M1 M2 | M1 M2`), whose
 centroids are 3.12 and 2.56 µm apart on sky130A (0.27 and 0.29 of the
 group's extent), half of each member's fingers with their source on the
-left, and other nets' `m3` over 17.8 % and 13.8 % of each member's gate
-area alike (9 % and 20.2 % on gf180mcuD). A wire of the compensation's
+left, and `m3` over 11 % and 8.25 % of each member's gate area alike
+(7 % and 5.25 % on gf180mcuD), their own nets'. A wire of the compensation's
 that ran over the mirror's row broke "same metal": `m4` over 4.59 % of
 M4's gate area and none of M3's on sky130A (`m5` over 5.5 % and 1.98 %
 on gf180mcuD), until it ran over the tap rows instead (finding 2). Of
@@ -869,21 +962,24 @@ precise's rules they meet dispersion, compactness and the same well
 edges, but not a common centroid, which two places per member in one
 mirrored row can't give (ABBA BAAB, four places per member, as the
 folded cascode's mirror, would; the block doesn't try it, as every
-measurement after layout here is of these rows), nor no unrelated
-metal: the rows put `vss`'s and `out`'s columns over the pair's gates,
-and `out`'s and `vdd`'s over the mirror's, and keep none off a group's
-gates yet (the groups proposal's step 10, keep-outs).
+measurement after layout here is of these rows). They meet no
+unrelated metal, as each is in a group whose columns are clear: `vss`'s
+and `out`'s columns, which crossed the pair's gates (14.1 % of each
+member's gate area on sky130A, 4.5 % on gf180mcuD), and `out`'s and
+`vdd`'s, which crossed the mirror's (5.5 % and 10 %), stand beside their
+rows (see
+[Keeping columns off the pair and the mirror](#keeping-columns-off-the-pair-and-the-mirror)).
 
 After layout, the symmetry test compares the drops in the pair's and the
 mirror's wiring at the operating point that the spec names (the output
 where it idles, as `test_operating_point` and `test_offset` simulate the
-stage): the pair's sources' mean potentials on `tail` are 0.33 µV apart
-on sky130A (limit 239 µV), the mirror's on `vss` 0.07 µV (limit 186 µV).
+stage): the pair's sources' mean potentials on `tail` are 0.31 µV apart
+on sky130A (limit 239 µV), the mirror's on `vss` 0.13 µV (limit 186 µV).
 At precise it compares the coupling of each member's drain to the nets
 that the members share, per finger: the pair's drains, `x` and `y`, are
 twins with a track each in the channel below the pair, `x`'s between
-`y`'s and `tail`'s, so `x` couples 0.29 fF per finger to `tail` and `y`
-0.23 fF on sky130A (0.35 and 0.27 fF on gf180mcuD), against a tolerance
+`y`'s and `tail`'s, so `x` couples 0.32 fF per finger to `tail` and `y`
+0.25 fF on sky130A (0.36 and 0.29 fF on gf180mcuD), against a tolerance
 of 0.013 fF, a shortfall that `known_mismatches` lists too. The mirror
 has nothing to compare: M3's drain is on the gates' net, `x`, which the
 rule leaves out, so M4's has none to be compared with.
@@ -1269,7 +1365,7 @@ clear:
   have been an edit of the completed plan, `with_row`, and a restatement
   of its columns and tracks.
 * **Messages point at the line.** The pair too far from its tap named
-  the line of its `row(...)` (`miller_ota_layout.py:42` today), and the
+  the line of its `row(...)` (`miller_ota_layout.py:46` today), and the
   distance against the PDK's;
   a short between the compensation's wires named both nets and where they
   touch, in µm, with the rows' description after it. Each took one run to

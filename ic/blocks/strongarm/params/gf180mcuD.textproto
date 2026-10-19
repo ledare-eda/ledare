@@ -54,3 +54,12 @@ inputs_reach: BOTTOM
 # mV/mm, against 300 um). The choice would turn only at about 470 mV/mm
 # of threshold gradient or more (see README.md, "Plain pair or quad").
 input_pair: PLAIN
+
+# The input pair's columns: any, the rows without a group, as
+# input_pair_columns is unset. Kept clear of the other nets' columns
+# (input_pair_columns: CLEAR), the pair has none over its gates, rather
+# than vdd's over 2.67 % of each member's, and decides in 689 rather than
+# 695 ps, but the cell is 15.7 x 19.7 um, 309 um^2, 20 % larger, four
+# fifths of the quarter that the area limit leaves above the cell, for a
+# rule that nothing simulates (see README.md, "Keeping columns off the
+# pair").

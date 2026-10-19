@@ -452,6 +452,97 @@ spec's gradient test measures (see Gradients): at the gradients that
 the specs assume, the plain pair's offset is 1.6 % of its limit, and the
 parameter files state the plain pair (see "Plain pair or quad").
 
+### Keeping columns off the pair
+
+The parameters offer the input pair's rows in a group whose columns are
+clear (`input_pair_columns: CLEAR`; see "Groups and columns kept clear"
+in [layout.md](../../ledare/docs/layout.md#groups-and-columns-kept-clear)):
+only the pair's own nets' columns, its gates', drains', tail's and the
+substrate's, cross its rows, and the library stands the others beside
+its diffusion, the clock's and the supply's pins among them. The
+parameter files don't choose it (`ANY` is the default, the rows without
+a group).
+
+A sweep compared it on each PDK with the parameter files' pair, through
+layout, DRC, LVS, the matching test, the symmetry test and the spec
+after layout (worst over each test's conditions, after layout; each
+net's capacitance summed from the extracted netlist). All pass DRC, LVS
+and the symmetry test, whose three unchecked drops are a clocked
+comparator's.
+
+| PDK, pair | Cell | Area | Decision | Energy | 3-sigma offset | Offset per threshold gradient | Metal over the pair's gates | `clk` | `clk` to each input | `vdd` to each input |
+|---|---|---|---|---|---|---|---|---|---|---|
+| sky130A, as drawn | 9.89 × 15.66 µm | 155 µm² | 386 ps | 0.403 pJ | 8.25 mV | 4.71 µm | 12.5 % of each member's, of `clk` and `vdd` | 4.07 fF | 0.169 fF | 0.266 fF |
+| sky130A, clear | 12.03 × 16.12 µm | 194 µm², over the limit | 388 ps | 0.412 pJ | 11.3 mV | 4.71 µm | none | 7.20 fF | 0.227 fF | 0.008 fF |
+| gf180mcuD, as drawn | 13.46 × 19.10 µm | 257 µm² | 695 ps | 1.51 pJ | 16.3 mV | 6.34 µm | 2.67 % of each member's, of `vdd` | 3.55 fF | 0.029 fF | 0.191 fF |
+| gf180mcuD, clear | 15.70 × 19.71 µm | 309 µm² | 689 ps | 1.52 pJ | 19.5 mV | 6.36 µm | none | 6.65 fF | 0.212 fF | 0.004 fF |
+| Limit | | 193.75 / 321 µm² | 500 ps / 1.5 ns | 0.504 / 1.89 pJ | 30 mV | 300 µm | 1 % (no unrelated metal) | | | |
+
+Kept clear, the pair meets no unrelated metal, which it falls short of
+as drawn; it still falls short of interdigitation, common centroid and
+dummies. What it costs is area: the clock's column, on the axis as
+drawn, over the pair's tail where its halves meet (and on sky130A over
+1.04 % of each member's gates beside it), can't stand on the axis inside
+the pair's diffusion, so it stands as two, one beside each end of the
+pair, a column pitch inside `vdd`'s, and the cell is 22 % wider on
+sky130A and 17 % on gf180mcuD. It is also taller, by 0.46 µm on
+sky130A and 0.61 µm on gf180mcuD, as the clock's track below the pair,
+which now runs across the cell, takes an index of its own there rather
+than sharing the inputs': 25 % more area on sky130A and 20 % on
+gf180mcuD. On sky130A it is then 194 µm², over the limit of 193.75 µm²
+by 0.15 µm². The clock's columns and its two tracks, above the NMOS
+latch and below the pair, which now run across the cell from one column
+to the other, are longer:
+its wiring is 77 to 87 % more, which its source drives at every edge
+(2.2 % more energy a decision on sky130A, 0.7 % on gf180mcuD). Most of
+what it adds is beside `vdd`'s columns, over the cell's height: the
+clock couples 2.26 rather than 0.44 fF to `vdd` on sky130A, and 2.63
+rather than 0.74 fF on gf180mcuD. It couples more to the inputs, 0.21 to
+0.23 fF to each rather than 0.17 and 0.03 fF, and to the internal nodes,
+`M1.d` and `M10.d`, which integrate the inputs' difference as the
+comparator decides: 0.237 rather than 0.072 fF to each on sky130A, and
+0.211 rather than 0.049 fF on gf180mcuD. Each of those is alike on both
+sides, as mirror images, so that the clock's edges move the nodes'
+common mode and not their difference. `vdd` no longer couples to the
+inputs. The decision takes 2 ps longer on sky130A and 6 ps less on
+gf180mcuD, where the internal nodes have 10 % less wiring. The offsets
+from mismatch differ by less than the spec's 30 samples can tell apart
+(a standard deviation from 30 samples is within 0.80 to 1.34 times the
+estimate), as the extracted netlists' devices draw other random values;
+the offsets per unit of gradient are the same.
+
+So clear wins on neither PDK: on sky130A the cell is over its area
+limit, and on gf180mcuD it takes 20 % more area, four fifths of the
+quarter that the limit leaves above the cell, for a rule that nothing
+simulates (what metal over a gate does to its stress and its interface
+is in no model here, and `vdd` is quiet) and a decision 0.9 % sooner.
+The parameter files leave `input_pair_columns` unset, and the pair's
+no unrelated metal stays in `known_mismatches`, with these numbers.
+
+Most of the metal that clear keeps off the pair is `vdd`'s pin, which
+spans the cell because the schematic lets a parent join the supplies
+anywhere, though `vdd` joins only the PMOS row and its tap row, at the
+top. A scratch layout of the parameter files' rows with `vdd`'s pin
+reaching the top edge only (`plan.port("vdd", reach="top")`, with the
+schematic's `vdd` given `edge="top"`), which `finish` passes (DRC, LVS
+and the spec after layout weren't run), leaves the pair none of other
+nets' metal on gf180mcuD, and on sky130A the clock's 1.04 % of each
+member's gate area, in the same cells. With clear as well, the cells
+are 10.77 × 16.12 µm, 174 µm², on sky130A, within its limit, and
+14.58 × 19.71 µm, 287 µm², on gf180mcuD, as `vdd`'s columns no longer
+stand beside the pair. So a `vdd` pin at the top edge meets the rule on
+gf180mcuD, and on sky130A comes within 0.04 % of it (1.04 % against
+1 %), in the cells as drawn, where clear takes 20 to 25 % more area.
+What it costs is a promise to every parent: that it joins `vdd` at the
+top edge, where the SAR logic joins the outputs and the clock, and not
+along the cell's sides or at its bottom, beside the DAC. Where a
+parent's supply grid meets the comparator is the parent's to say, as
+the inputs' and outputs' edges are the SAR ADC's, and the schematic
+declares no edge for the supplies, as no block here does; so the block
+doesn't take it, but it is the cheaper way to the rule, and the one to
+sweep, through DRC, LVS and the spec after layout, once a parent says
+where it joins `vdd`.
+
 ### Critique of the drawn layout
 
 The critique and the findings below measure the layout with every pin
@@ -640,8 +731,13 @@ over 2.67 %. The outputs' pins reach only from the NMOS latch's drains
 to the top edge (see "Pins"), so their columns no longer cross the pair,
 as they did when every pin spanned the cell, over 16.7 % and 1.67 %; on
 gf180mcuD `vdd`'s columns took the room beside them, nearer the axis.
-The clock's and `vdd`'s pins span the cell, and the rows can't keep
-columns off gates yet (step 7).
+The clock's and `vdd`'s pins span the cell. The parameters offer the
+pair kept clear of them (`input_pair_columns: CLEAR`), which meets the
+rule, but the cell is then over its area limit on sky130A, and 20 % larger
+on gf180mcuD for a decision 0.9 % sooner, so the parameter files don't
+choose it. `vdd`'s pin reaching only the top edge, where its rows are,
+would take its metal off the pair in the same cells, but hold every
+parent to joining `vdd` there (see "Keeping columns off the pair").
 
 The latch has a single finger each side of the axis, which mirroring
 turns to face the other way from its twin (finding 8): their sources are

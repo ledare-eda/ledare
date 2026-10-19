@@ -24,10 +24,11 @@ import shutil
 import sys
 import tempfile
 import unittest
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
+from typing import cast
 
 from python.runfiles import runfiles
 
@@ -38,9 +39,12 @@ from ic.ledare.layout import rows as rows_lib
 from ic.ledare.layout.cell import Cell
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.layout import (
+    Columns,
+    Group,
     Item,
     Layout,
     LayoutError,
+    PartialRow,
     RowsPlan,
     crossing,
     layout,
@@ -119,11 +123,12 @@ def _block(
     pairs: tuple[tuple[str, str], ...] = (),
     matched: tuple[tuple[str, str], ...] = (),
     edges: Mapping[str, Edge] | None = None,
+    precise: tuple[str, ...] = (),
 ) -> Block:
     """A block of `devices`, whose nets are all ports except `internal`:
     "vdd" a supply, "vss" ground, and a parent joins those in `edges` at the
     cell's top or bottom edge; with symmetric `pairs` and `matched`
-    pairs."""
+    pairs, and the devices `precise`, if any, a precise matched group."""
     netlist = Netlist()
     nets: set[str] = set()
     for device, (mosfet, d, g, s, b) in devices.items():
@@ -133,6 +138,8 @@ def _block(
         netlist.symmetric(a, b)
     for a, b in matched:
         netlist.matched(a, b)
+    if precise:
+        netlist.match(*precise, level="precise")
     ports: list[PortSpec] = []
     for net in sorted(nets - set(internal)):
         edge = (edges or {}).get(net)
@@ -151,8 +158,11 @@ class _Rows:
     changed by `edit`, or as the picture's rows with crossings' places
     among them: `places`, each the index among the rows where a
     `crossing(...)` of a net stands, those at one index in the order
-    given; and with `dummies` at the ends of some rows, each the index of
-    a row of the picture and its dummies (`Transistors.dummies`). If it has
+    given; with `dummies` at the ends of some rows, each the index of
+    a row of the picture and its dummies (`Transistors.dummies`); and with
+    some rows in `groups`, each a name, the first and the last of the
+    picture's rows that it holds and its columns, a group inside another
+    where its rows are among the other's. If it has
     symmetric or matched pairs, its parasitics are compared with their
     mirror images', as a block's symmetry test compares them, unless
     `asymmetric` says why its layout gives them different ones on
@@ -164,6 +174,33 @@ class _Rows:
     edit: Callable[[RowsPlan], RowsPlan] | None = None
     places: tuple[tuple[int, str], ...] = ()
     dummies: tuple[tuple[int, int], ...] = ()
+    groups: tuple[tuple[str, int, int, Columns], ...] = ()
+
+
+def _in_groups(
+    rows: Sequence[Item],
+    groups: Sequence[tuple[str, int, int, Columns]],
+    first: int = 0,
+) -> list[Item]:
+    """`rows`, the picture's from its row `first` on, with each of `groups`
+    around its rows: the one that holds the most around those that hold
+    fewer, from the same row."""
+    items: list[Item] = []
+    k = 0
+    while k < len(rows):
+        here = [g for g in groups if g[1] == first + k]
+        if not here:
+            items.append(rows[k])
+            k += 1
+            continue
+        outer = max(here, key=lambda g: g[2])
+        name, a, b, columns = outer
+        inner = [g for g in groups if g != outer and a <= g[1] and g[2] <= b]
+        held = _in_groups(rows[k : k + b - a + 1], inner, a)
+        rows_held = cast("tuple[PartialRow, ...]", tuple(held))
+        items.append(Group(name, rows_held, extent="shared", columns=columns))
+        k += b - a + 1
+    return items
 
 
 @dataclass(frozen=True)
@@ -584,6 +621,51 @@ def _quad_crossings_together(n: _Kind, p: _Kind) -> _Rows:
     return _Rows(block, _quad(n, p).picture, places=((3, "o1"), (3, "i1")))
 
 
+def _pair_kept_clear(n: _Kind, p: _Kind) -> _Rows:
+    """A precise pair, M1 and M2, in a row of its own whose columns are
+    clear, in a group with its loads above it that shares: the loads'
+    gates' column, b, a port's pin over the cell's height that would be on
+    the axis between the pair's halves, and the bias's and the supply's,
+    stand beside the pair's diffusion; its own (its gates', its drains',
+    its tail's and the substrate's) may cross it."""
+    pair = n(1000, fingers=2, multiplier=4)
+    devices = {
+        "M0": (n(1000, fingers=2), "t", "bias", "vss", "vss"),
+        "M1": (pair, "o1", "i1", "t", "vss"),
+        "M2": (pair, "o2", "i2", "t", "vss"),
+        "M3": (p(1000), "o1", "b", "vdd", "vdd"),
+        "M4": (p(1000), "o2", "b", "vdd", "vdd"),
+    }
+    pairs = (("M1", "M2"), ("M3", "M4"))
+    block = _block(
+        "pair_kept_clear", devices, internal=("t",), pairs=pairs, precise=("M1", "M2")
+    )
+    picture = "tap vdd\nM3 | M4\nM1 | M2\nM0 | M0\ntap vss"
+    groups: tuple[tuple[str, int, int, Columns], ...] = (
+        ("core", 1, 2, "any"),
+        ("pair", 2, 2, "clear"),
+    )
+    return _Rows(block, picture, groups=groups)
+
+
+def _quad_kept_clear(n: _Kind, p: _Kind) -> _Rows:
+    """The quad, its two rows in a group whose columns are clear: the
+    loads' gates' column, b, and the bias's and the supply's stand beside
+    it, and its own cross it, the inputs' over each other's gates."""
+    block = _quad_block(n, p, "quad_kept_clear")
+    groups: tuple[tuple[str, int, int, Columns], ...] = (("quad", 2, 3, "clear"),)
+    return _Rows(block, _quad(n, p).picture, groups=groups)
+
+
+def _strongarm_kept_clear(n: _Kind, p: _Kind) -> _Rows:
+    """`_strongarm`, its input pair's row in a group whose columns are
+    clear: on gf180mcuD the clock's column, which joins the tail to the
+    reset switches across the pair on the axis, and the supply's pins
+    stand beside it; on sky130A, at the earlier sizes, they stand beside
+    it already, and the group moves no column off it."""
+    return _strongarm(n, p, "strongarm_kept_clear", (("pair", 4, 4, "clear"),))
+
+
 def _latch_with_both_pins(n: _Kind, p: _Kind) -> _Rows:
     """The latch with both columns of each output pins, over the cell's
     height, as before one pin per crossing net."""
@@ -831,11 +913,17 @@ def _current_mirror(n: _Kind, p: _Kind) -> _Rows:
     return _Rows(_block("current_mirror", devices), "M2 M1 M2\ntap vss")
 
 
-def _strongarm(n: _Kind, p: _Kind) -> _Rows:
+def _strongarm(
+    n: _Kind,
+    p: _Kind,
+    name: str = "strongarm",
+    groups: tuple[tuple[str, int, int, Columns], ...] = (),
+) -> _Rows:
     """ic/blocks/strongarm in its earlier picture, with the internal nodes'
     reset switches in a row of their own: with its parameters on gf180mcuD,
     and its earlier ones on sky130A (two input multipliers, a 1 um NMOS
-    latch and a tail of two 4 um fingers)."""
+    latch and a tail of two 4 um fingers); named `name`, with its rows in
+    `groups` (see `_Rows`), its input pair precise if it has any."""
     gf180 = n.core.pdk.name == "gf180mcuD"
     input_ = n(2000, 500, multiplier=6) if gf180 else n(2000, 300, multiplier=2)
     tail = n(2000, fingers=2) if gf180 else n(4000, fingers=2)
@@ -855,8 +943,10 @@ def _strongarm(n: _Kind, p: _Kind) -> _Rows:
     }
     picture = "tap vdd\nM7 M5 | M6 M8\nM9 | M10\nM3 | M4\nM1 | M2\nM0 | M0\ntap vss"
     pairs = (("M1", "M2"), ("M3", "M4"), ("M5", "M6"), ("M7", "M8"), ("M9", "M10"))
-    block = _block("strongarm", devices, internal=("x", "y", "tail"), pairs=pairs)
-    return _Rows(block, picture)
+    precise = ("M1", "M2") if groups else ()
+    internal = ("x", "y", "tail")
+    block = _block(name, devices, internal, pairs=pairs, precise=precise)
+    return _Rows(block, picture, groups=groups)
 
 
 # --- Via stacks, and wires between blocks ----------------------------------
@@ -1020,6 +1110,9 @@ _BOTH: dict[str, Callable[[_Kind, _Kind], _Rows]] = {
     "diodes": _diodes,
     "current_mirror": _current_mirror,
     "strongarm": _strongarm,
+    "pair_kept_clear": _pair_kept_clear,
+    "quad_kept_clear": _quad_kept_clear,
+    "strongarm_kept_clear": _strongarm_kept_clear,
 }
 
 
@@ -1039,6 +1132,9 @@ def _cases(pdk: pdk_lib.Pdk) -> dict[str, Callable[[], _Case]]:
             # and places at one index stand in the order given.
             for k, net in reversed(sorted(case.places, key=lambda place: place[0])):
                 items.insert(k, crossing(net))
+            if case.groups:
+                assert not case.places, "groups of rows with places among them"
+                items = _in_groups(items, case.groups)
             if case.edit is None:
                 layout.rows(*items)
             else:
@@ -1267,6 +1363,16 @@ class RowsCheckTest(unittest.TestCase):
 
     def test_blocks(self) -> None:
         self._passes("current_mirror", "strongarm")
+
+    def test_columns_kept_off_clear_groups(self) -> None:
+        """Groups whose columns are clear: a precise pair in a group inside
+        one that shares, whose loads' gates' column, which would be on the
+        axis between its halves, the library moves beside it; the quad,
+        whose own inputs' columns cross each other's gates; and the
+        StrongARM's input pair, beside which the clock's column runs. Each
+        passes DRC, LVS and the symmetry test, and `finish`'s check from
+        the cell (`techniques.uncleared`), which the layout ran."""
+        self._passes("pair_kept_clear", "quad_kept_clear", "strongarm_kept_clear")
 
     def test_via_stacks(self) -> None:
         self._passes("vias")

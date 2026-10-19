@@ -6,10 +6,13 @@ from ic.blocks.miller_ota.miller_ota import miller_ota
 from ic.blocks.miller_ota.miller_ota_pb2 import MillerOtaParams
 from ic.ledare.layout.layout import (
     DrawnRows,
+    Item,
     Layout,
     LayoutError,
     Seg,
     Transistors,
+    columns_from_proto,
+    group,
     layout,
     row,
     tap,
@@ -40,7 +43,7 @@ def miller_ota_layout(p: MillerOtaParams, layout: Layout) -> None:
     # columns stay above the pair; turned as the rows engine turns it, its
     # gates face the mirror, and the inputs' columns reach down beside the
     # wire from the capacitor to `out`'s column (README.md, finding 3).
-    pair = row("M1 M2 | M1 M2", sd="down")
+    pair = _kept(p.pair_columns, "pair", row("M1 M2 | M1 M2", sd="down"))
     if p.second_stage == MillerOtaParams.ROW_ENDS:
         plan = layout.plan_rows(
             tap("vdd"),
@@ -48,7 +51,7 @@ def miller_ota_layout(p: MillerOtaParams, layout: Layout) -> None:
             pair,
             tap("vdd"),
             tap("vss"),
-            "M6 M3 M4 | M3 M4 M6",
+            _kept(p.load_columns, "mirror", "M6 M3 M4 | M3 M4 M6"),
             tap("vss"),
         )
     else:
@@ -59,13 +62,24 @@ def miller_ota_layout(p: MillerOtaParams, layout: Layout) -> None:
             pair,
             tap("vdd"),
             tap("vss"),
-            "M3 M4 | M3 M4",
+            _kept(p.load_columns, "mirror", "M3 M4 | M3 M4"),
             "M6 | M6",
             tap("vss"),
         )
     for net in ("inp", "inn", "ibias"):
         plan = plan.port(net, reach="top")
     _compensation(p, layout, layout.rows(plan))
+
+
+def _kept(columns: int, name: str, item: Item) -> Item:
+    """A row, `item`, in a group named `name` whose columns are clear if the
+    parameter `columns` says so (`pair_columns` for the input pair's row,
+    `load_columns` for the mirror's), so that the columns of nets that
+    aren't its own stand beside it; as it is, without a group, otherwise
+    (unset, or ANY), so that the layout is the one drawn before groups."""
+    if columns and columns_from_proto(columns) == "clear":
+        return group(name=name, columns="clear", rows=(item,))
+    return item
 
 
 def _compensation(p: MillerOtaParams, layout: Layout, rows: DrawnRows) -> None:
@@ -169,9 +183,9 @@ def _over_taps(rows: DrawnRows, above: str, below: str) -> int:
 
 
 def _row_of(rows: DrawnRows, device: str) -> int:
-    """The index, from the top, of the first row of the plan that holds
-    `device`."""
-    for k, statement in enumerate(rows.plan.rows):
+    """The index, from the top, of the first of the cell's rows that holds
+    `device`, in a group or not."""
+    for k, statement in enumerate(rows.plan.cell_rows()):
         if isinstance(statement, Transistors) and device in (
             statement.left + (statement.right or ())
         ):

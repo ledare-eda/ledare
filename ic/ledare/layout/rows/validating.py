@@ -80,6 +80,7 @@ problems name a channel by the plan's numbering, from the top.
 
 from __future__ import annotations
 
+import re
 from collections import defaultdict
 from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
@@ -88,6 +89,7 @@ from typing import get_args
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout import mos
 from ic.ledare.layout.rows import building, mirroring, planning
+from ic.ledare.layout.rows import routing as routing_lib
 from ic.ledare.layout.rows.channels import (
     Unit,
     cycles,
@@ -97,16 +99,19 @@ from ic.ledare.layout.rows.channels import (
 )
 from ic.ledare.layout.rows.dimensions import Dimensions, dimensions
 from ic.ledare.layout.rows.plan import (
+    CellRow,
+    Columns,
     Crossing,
     CrossingPlace,
     Edge,
+    Extent,
+    Group,
     PartialRow,
     Pins,
     PlanError,
     Port,
     Problem,
     Reach,
-    Row,
     RowsError,
     RowsPlan,
     Sd,
@@ -114,6 +119,7 @@ from ic.ledare.layout.rows.plan import (
     Style,
     Taps,
     Transistors,
+    grouped,
     located,
     pictured,
     tap_item,
@@ -121,10 +127,12 @@ from ic.ledare.layout.rows.plan import (
 from ic.ledare.layout.rows.planning import MosRow, TapRow, in_well, sides
 from ic.ledare.layout.rows.routing import (
     Extents,
+    NoRoom,
     Place,
     Placed,
     Segments,
     crossed,
+    keep_outs,
     place_segments,
     segments,
     twin_map,
@@ -192,8 +200,9 @@ def _validated(
     problems = _rows(plan, devices, ports)
     if problems:
         return problems, None
-    device_image, image = mirroring.mirror_map(plan.rows, devices)
-    rows = planning.plan(plan.rows, devices, image, device_image)
+    cells = plan.cell_rows()
+    device_image, image = mirroring.mirror_map(cells, devices)
+    rows = planning.plan(cells, devices, image, device_image)
     routing = dimensions(tech)
     built = building.facing(rows, building.upright(tech, rows))
     lost = frozenset(planning.lost_nets(rows, image))
@@ -211,7 +220,15 @@ def _validated(
     problems = _columns(plan, segmented, ports, mates, twins, nets)
     if problems:
         return problems, None
-    placed = place_segments(tech, segmented, plan, ports, lost, twins, mates, routing)
+    keep = keep_outs(grouped(plan.rows), rows, built)
+    try:
+        placed = place_segments(
+            tech, segmented, plan, ports, lost, twins, mates, routing, keep
+        )
+    except NoRoom as error:
+        if not error.kept:
+            raise
+        return [_no_room(plan, error, mates)], None
     problems = _channels(plan, segmented, placed.extents, mates, twins, routing)
     if problems:
         return problems, None
@@ -226,26 +243,122 @@ def _rows(
     devices: Mapping[str, circuit_pb2.Mosfet],
     ports: Sequence[str],
 ) -> list[Problem]:
-    """The problems of the plan's rows: crossings' places among them,
-    alone, as every other rule would count them as rows; else their number
+    """The problems of the plan's rows: crossings' places among them, in
+    groups or not, alone, as every other rule would count them as rows;
+    else the groups (`_groups`), and the cell's rows': their number
     against the channels', each row's devices and turning, the devices'
     fingers and mirror images, and, once the rows' devices are known, the
-    taps, the bulks and the ports."""
-    rows = plan.rows
-    # A partial plan's rows, which code that isn't type-checked may give.
-    partial: Sequence[PartialRow] = rows
+    taps, the bulks and the ports. A problem of one of the cell's rows
+    names it by its path among the plan's rows."""
     places = [
         Problem(
-            f"rows[{k}]",
+            path,
             "a crossing's place is a partial plan's, not a row",
             "layout.plan_rows completes a partial plan, which makes it a "
             "Crossing with its channel, and layout.rows(plan) draws a complete one",
         )
-        for k, row in enumerate(partial)
+        for path, row in _statements(plan.rows)
         if isinstance(row, CrossingPlace)
     ]
     if places:
         return places
+    paths = [path for path, row in _statements(plan.rows) if not isinstance(row, Group)]
+    found = _cell_problems(plan, plan.cell_rows(), devices, ports)
+    # The cell's row k is at paths[k] among the plan's rows.
+    return _groups(plan) + [
+        Problem(paths[int(p.path[5:-1])], p.wrong, p.valid)
+        if p.path.startswith("rows[")
+        else p
+        for p in found
+    ]
+
+
+def _statements(
+    rows: Sequence[PartialRow], prefix: str = ""
+) -> list[tuple[str, PartialRow]]:
+    """The statements among `rows`, each with its path, from the top down,
+    a group before its rows."""
+    found: list[tuple[str, PartialRow]] = []
+    for k, row in enumerate(rows):
+        path = f"{prefix}rows[{k}]"
+        found.append((path, row))
+        if isinstance(row, Group) and isinstance(row.rows, (tuple, list)):
+            found += _statements(row.rows, f"{path}.")
+    return found
+
+
+def _groups(plan: RowsPlan) -> list[Problem]:
+    """The problems of the plan's groups: a name that isn't letters, digits
+    and "_", or that another group has too; rows that aren't a tuple, or
+    that hold no row of transistors, in the group or in a group inside it;
+    and an extent or columns that aren't the plan's choices."""
+    problems: list[Problem] = []
+    named: dict[str, str] = {}
+    for g in grouped(plan.rows):
+        group, path = g.group, g.path
+        name: object = group.name
+        if not isinstance(name, str) or not _NAME.fullmatch(name):
+            problems.append(
+                Problem(
+                    path,
+                    f"its name is {_literal(name)}",
+                    'a group\'s name is letters, digits and "_"',
+                )
+            )
+        elif name in named:
+            problems.append(
+                Problem(
+                    path,
+                    f"{named[name]} is named {name} too",
+                    "name each group once",
+                )
+            )
+        else:
+            named[name] = path
+        if not isinstance(group.rows, tuple):
+            problems.append(
+                Problem(
+                    path,
+                    f"its rows are {_a(type(group.rows).__name__)}",
+                    "a group's rows are a tuple",
+                )
+            )
+        elif not any(
+            isinstance(row, Transistors)
+            for row in plan.cell_rows()[g.first : g.last + 1]
+        ):
+            problems.append(
+                Problem(
+                    path,
+                    "it holds no row of transistors",
+                    "a group holds one, in it or in a group inside it; put the rows "
+                    "in the groups around it, or leave it out",
+                )
+            )
+        for field, value, choices in (
+            ("extent", group.extent, get_args(Extent)),
+            ("columns", group.columns, get_args(Columns)),
+        ):
+            if value not in choices:
+                listed = _or([_literal(c) for c in choices])
+                problems.append(
+                    Problem(
+                        path,
+                        f"{field} is {_literal(value)}",
+                        f"a group's {field} is {listed}",
+                    )
+                )
+    return problems
+
+
+def _cell_problems(
+    plan: RowsPlan,
+    rows: Sequence[CellRow],
+    devices: Mapping[str, circuit_pb2.Mosfet],
+    ports: Sequence[str],
+) -> list[Problem]:
+    """The problems of the cell's `rows`, each of a row named by the row's
+    number among them, as "rows[k]"."""
     problems: list[Problem] = []
     if len(plan.channels) != len(rows) + 1:
         problems.append(
@@ -530,7 +643,7 @@ def _differences(a: circuit_pb2.Mosfet, b: circuit_pb2.Mosfet) -> str:
 
 
 def _taps(
-    rows: Sequence[Row], devices: Mapping[str, circuit_pb2.Mosfet]
+    rows: Sequence[CellRow], devices: Mapping[str, circuit_pb2.Mosfet]
 ) -> list[Problem]:
     """The problems of the rows' taps and bulks (see the module's
     docstring), for rows whose devices are all core MOSFETs of the
@@ -611,7 +724,7 @@ def _taps(
 
 
 def _kind(
-    row: Row,
+    row: CellRow,
     devices: Mapping[str, circuit_pb2.Mosfet],
     polarities: Mapping[str, set[int]],
 ) -> str:
@@ -635,7 +748,7 @@ def _bulks(polarities: Mapping[str, Collection[int]]) -> str:
 
 
 def _bodies(
-    rows: Sequence[Row], bulks: Sequence[str], wells: Sequence[bool]
+    rows: Sequence[CellRow], bulks: Sequence[str], wells: Sequence[bool]
 ) -> list[Problem]:
     """The rows that don't share their body's bulk net: each run of rows in
     a well is a body, and so are all the rows outside wells, on the
@@ -675,7 +788,7 @@ def _bodies(
 
 
 def _reach(
-    rows: Sequence[Row], bulks: Sequence[str], wells: Sequence[bool]
+    rows: Sequence[CellRow], bulks: Sequence[str], wells: Sequence[bool]
 ) -> list[Problem]:
     """The transistor rows that no tap row of their bulk reaches: for NMOS,
     one outside wells with no row in a well between them; for PMOS, one in
@@ -707,7 +820,7 @@ def _reach(
 
 
 def _ports(
-    rows: Sequence[Row],
+    rows: Sequence[CellRow],
     devices: Mapping[str, circuit_pb2.Mosfet],
     ports: Sequence[str],
 ) -> list[Problem]:
@@ -837,7 +950,7 @@ def _crossings(
     )
     problems: list[Problem] = []
     crossing_of: dict[str, int] = {}
-    last = len(plan.rows)
+    last = len(plan.cell_rows())
     # The crossing listed last before each, in a channel of the plan's, and
     # its index.
     before: tuple[int, Crossing] | None = None
@@ -1082,7 +1195,7 @@ def _columns(
             continue
         other = mates.get(s, s)
         if s not in wanted:
-            where = _where(plan.rows, places[s])
+            where = _where(plan.cell_rows(), places[s])
             if s.net in twins:
                 wrong = (
                     f"{s} is in one place ({where}) and isn't a port, nor is its "
@@ -1111,7 +1224,7 @@ def _columns(
         if s in listed or (paired and other in listed) or (paired and other < s):
             continue
         if not paired:
-            why = _wanted(s, plan.rows, places, ports)
+            why = _wanted(s, plan.cell_rows(), places, ports)
             problems.append(
                 Problem("", f"{s} {why} but has no column", f"add {s} to the columns")
             )
@@ -1119,9 +1232,9 @@ def _columns(
         # Named by the one of the two that needs a column of its own, if
         # only one does, as a twin may need one only for its twin.
         first, second = (
-            (s, other) if _wanted(s, plan.rows, places, ports) else (other, s)
+            (s, other) if _wanted(s, plan.cell_rows(), places, ports) else (other, s)
         )
-        why = _wanted(first, plan.rows, places, ports)
+        why = _wanted(first, plan.cell_rows(), places, ports)
         problems.append(
             Problem(
                 "",
@@ -1131,6 +1244,32 @@ def _columns(
             )
         )
     return problems
+
+
+def _no_room(plan: RowsPlan, error: NoRoom, mates: Mapping[Seg, Seg]) -> Problem:
+    """The problem of a column that no x within the search's reach keeps
+    off the clear groups' spans that take it (`error`), named by the
+    column that places it and the groups' statements, with their lines."""
+    s = error.segment
+    listed = [k for k, c in enumerate(plan.columns) if c in (s, mates.get(s, s))]
+    path = f"columns[{listed[0]}]" if listed else ""
+    statements = {g.group.name: g for g in grouped(plan.rows)}
+    groups = []
+    for k in error.kept:
+        g = statements[k.group]
+        where = f", {g.group.source}," if g.group.source else ""
+        groups.append(
+            f"group {k.group} ({g.path}{where} from x = {k.x0 / 1000:g} to "
+            f"{k.x1 / 1000:g} um)"
+        )
+    names = _or([f'group {k.group} columns="any"' for k in error.kept])
+    return Problem(
+        path,
+        f"{s}'s column can't be kept off the rows of {_and(groups)}, whose "
+        "columns are clear: no x beside them is free within "
+        f"{routing_lib.reach()} column pitches of where it should be",
+        f"give {names}, so that the column may cross the rows",
+    )
 
 
 def _no_segment(s: Seg, segmented: Segments, nets: Collection[str]) -> tuple[str, str]:
@@ -1162,7 +1301,7 @@ def _no_segment(s: Seg, segmented: Segments, nets: Collection[str]) -> tuple[str
 
 def _wanted(
     s: Seg,
-    rows: Sequence[Row],
+    rows: Sequence[CellRow],
     places: Mapping[Seg, Collection[Place]],
     ports: Collection[str],
 ) -> str:
@@ -1182,7 +1321,7 @@ def _mate(s: Seg, twins: Mapping[str, str]) -> str:
     return "twin" if s.net in twins else "image"
 
 
-def _where(rows: Sequence[Row], places: Collection[Place]) -> str:
+def _where(rows: Sequence[CellRow], places: Collection[Place]) -> str:
     """Where `places` are, from the top, in the plan's terms: "the channel
     below "M1 | M2"", "the rail of tap("vss")"."""
     count = len(rows)
@@ -1335,6 +1474,7 @@ def _straps(
     the units whose straps can't be ordered at all, or else each track
     listed after one that it must be below."""
     path = f"channels[{k}]"
+    cells = plan.cell_rows()
     listed = [unit for _, unit in listed_units(bands, tracks, mates, routing)]
     below = must_be_below(listed, lower, upper, routing)
     crossed = cycles(listed, below)
@@ -1343,7 +1483,7 @@ def _straps(
         # The rows above and below the channel, whose straps these are.
         neighbours = [
             pictured(row)
-            for row in plan.rows[max(k - 1, 0) : k + 1]
+            for row in cells[max(k - 1, 0) : k + 1]
             if isinstance(row, Transistors)
         ]
         return [
@@ -1364,8 +1504,8 @@ def _straps(
                 continue
             a, x, b, y = _meeting(under, unit, lower, upper, routing)
             wrong = (
-                f"{a}'s strap from {pictured(plan.rows[k])} below, at x = "
-                f"{x / 1000:g} um, meets {b}'s from {pictured(plan.rows[k - 1])} "
+                f"{a}'s strap from {pictured(cells[k])} below, at x = "
+                f"{x / 1000:g} um, meets {b}'s from {pictured(cells[k - 1])} "
                 f"above, at x = {y / 1000:g} um, so {a}'s track must be below {b}'s"
             )
             valid = f"list {a} before {b}"
@@ -1408,6 +1548,14 @@ def _meeting(
 
 
 # --- Messages ---------------------------------------------------------------
+
+# A group's name: letters, digits and "_".
+_NAME = re.compile(r"[A-Za-z0-9_]+")
+
+
+def _a(name: str) -> str:
+    """`name` after its indefinite article: "a tuple", "an int"."""
+    return f"{'an' if name[:1].lower() in tuple('aeiou') else 'a'} {name}"
 
 
 def _count(n: int, word: str) -> str:
