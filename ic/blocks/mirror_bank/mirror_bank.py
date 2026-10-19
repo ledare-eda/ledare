@@ -15,6 +15,7 @@ from __future__ import annotations
 
 from ic.blocks.mirror_bank.mirror_bank_pb2 import MirrorBankParams
 from ic.ledare.pdk.pdk import Pdk
+from ic.ledare.schematic.intents import ParasiticSymmetry, Symmetric, precise_match
 from ic.ledare.schematic.parts import Part
 from ic.ledare.schematic.schematic import bias, ground, out, schematic
 
@@ -58,12 +59,16 @@ def _drawing(p: MirrorBankParams) -> str:
     params=MirrorBankParams,
     # The two unit outputs are each other's mirror image: swapping them,
     # with their ports, maps the circuit to itself.
-    symmetric=[("M1", "M2")],
     # The bank, 2 : 2 : 2 : 4 : 8 units, precise, as a DAC's current
     # sources are; the unit outputs, a DAC's LSB and its dummy LSB, precise
     # between themselves too, so that what they meet stays checked where
     # the bank falls short (see README.md, "Matching").
-    matching={("M0", "M1", "M2", "M3", "M4"): "precise", ("M1", "M2"): "precise"},
+    intents=[
+        Symmetric(("M1", "M2")),
+        ParasiticSymmetry(),
+        *precise_match(("M0", "M1", "M2", "M3", "M4")),
+        *precise_match(("M1", "M2")),
+    ],
     ports=[
         bias("ibias"),
         out("outa"),

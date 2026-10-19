@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from ic.blocks.current_dac.current_dac_pb2 import CurrentDacParams
 from ic.ledare.pdk.pdk import Pdk
+from ic.ledare.schematic.intents import minimal_match, precise_match
 from ic.ledare.schematic.schematic import (
     Netlist,
     bias,
@@ -76,5 +77,5 @@ def current_dac(p: CurrentDacParams, pdk: Pdk, netlist: Netlist) -> None:
     netlist.add("MD", core.nmos_of(p.steering), d="outn", g="vdd", s="xd", b="vss")
     # Ratios between source currents set the DAC's linearity; switch
     # mismatch affects only the small drop above their sources.
-    netlist.match(*SOURCES, level="precise")
-    netlist.match(*STEERING, level="minimal")
+    netlist.add_intents(*precise_match(SOURCES))
+    netlist.add_intents(*minimal_match(STEERING))

@@ -1,0 +1,136 @@
+# Schematic intents
+
+`intents` states the schematic's requirements for a valid implementation.
+These declarations constrain every layout variant; a layout chooses the
+techniques that satisfy them. Functional limits remain in the ordinary Spec.
+
+```python
+from ic.ledare.schematic.intents import (
+    ParasiticSymmetry, Symmetric, WiringDropMatch,
+    moderate_match, precise_match,
+)
+
+INPUT_PAIR = ("M1", "M2")
+LATCH_PAIR = ("M3", "M4")
+
+@schematic(
+    ...,
+    intents=[
+        Symmetric(INPUT_PAIR),
+        Symmetric(LATCH_PAIR),
+        ParasiticSymmetry(),
+        *precise_match(INPUT_PAIR),
+        *moderate_match(LATCH_PAIR),
+    ],
+)
+```
+
+`Symmetric` must describe a symmetry of the circuit. Use `Mirrored` for alike
+parts the layout must mirror in an asymmetric circuit. Both preserve the
+physical relationship; neither implies electrical equality. A ratioed mirror
+can be a matched group without either structural declaration.
+
+## Matching helpers and overrides
+
+The helpers return tuples, expanded with `*` into `intents`. Their default
+requirements preserve the former matching grades:
+
+* `minimal_match`: unit devices, gate direction, proximity.
+* `moderate_match`: those plus current direction, interdigitation, end dummies,
+  equal diffusion lengths and metal coverage; electrically, matched wiring drops.
+* `precise_match`: those plus common centroid, equal second moments, compact
+  placement, equal well edges and no unrelated metal; electrically, per-unit
+  coupling as well as wiring drops.
+
+An electrical override selects the helper's electrical contribution:
+
+```python
+*precise_match(INPUT_PAIR, electrical=(WiringDropMatch(),))
+```
+
+This emits all precise geometric requirements and matched wiring drops.
+`electrical=()` emits geometry alone; omitting the argument emits the preset's
+usual electrical requirements. An override with explicit members must name the
+same group. `WiringDropMatch()` without members is a template for an override;
+a standalone declaration must supply members.
+
+Every other declaration still applies. For example, `ParasiticSymmetry()` still
+requires capacitance equality under the mirror mapping even when a helper omits
+`EqualCouplingPerUnit`. Likewise, removing mirror equality does not remove an
+independent group coupling requirement. To refine the complete contract, inspect
+all its effective requirements, including overlapping groups.
+
+Individual properties can also be stated directly:
+
+```python
+intents=[
+    *minimal_match(INPUT_PAIR),
+    CommonCentroid(INPUT_PAIR),
+    WiringDropMatch(INPUT_PAIR),
+]
+```
+
+The geometric declarations are `UnitDevices`, `GateDirection`, `Proximity`,
+`CurrentDirection`, `Interdigitation`, `EndDummies`, `EqualDiffusionLengths`,
+`EqualMetalCoverage`, `CommonCentroid`, `EqualSecondMoments`, `CompactPlacement`,
+`EqualWellEdges`, and `NoUnrelatedMetal`. Each names a checked property, not a
+particular arrangement of rows. Existing checks and their tolerances are
+described in [matching_proposal.md](matching_proposal.md).
+
+## Electrical scope and verification
+
+`ParasiticSymmetry` requires wiring parasitics to match under the mirror mapping
+established by `Symmetric` and `Mirrored`. It compares capacitances between
+corresponding nets and resistances between corresponding terminals.
+
+`ParasiticSymmetry()` requests both capacitance and wiring resistance symmetry.
+`ParasiticSymmetry(capacitance=False)` requests only resistance;
+`ParasiticSymmetry(resistance=False)` requests only capacitance. Both false is
+an error. `nets=("inp", "inn")` selects comparisons touching either named local
+net, on either side of the mirror comparison. Unknown nets are errors. An empty
+selection means the entire flattened circuit. Separate declarations combine
+additively. These scopes select equality requirements, not behavioral budgets.
+
+`WiringDropMatch` compares wiring drops on a group's shared nets, using the
+Spec's existing operating point and unit mismatch calibration.
+`EqualCouplingPerUnit` compares drain wiring capacitance per finger to those
+shared nets. The tolerances and comparisons are unchanged. A geometric preset
+label in a report describes geometry only; the listed electrical rules state
+what was actually requested. Missing operating-point information remains an
+unchecked requirement, handled by the existing `known_mismatches` mechanism.
+
+A child's requirements remain part of its module. Geometric matching checks
+continue to examine placed children in their parent environment. Electrical
+group checks remain local to each block's own verification. A parent's explicit
+`ParasiticSymmetry` can additionally constrain its flattened circuit; it is an
+independent parent requirement. This feature does not propagate standalone
+behavioral guarantees into a parent or allocate error budgets across hierarchy.
+
+No behavior decorator or extra Spec test is introduced. Removing an equality
+requirement changes the contract but provides no performance evidence by itself:
+all ordinary pre-layout and extracted Spec tests remain required. Existing
+blocks migrate with their old requirements intact. Adopting intentional
+asymmetry, including StrongARM two-track crossings, is a separate evidence-backed
+change to a block's requirements.
+
+## Inspecting the contract
+
+`block.requirements` returns immutable records with `category`, `subject`,
+`property` and `sources`. `block.describe_intents()` prints that same inventory:
+
+```text
+structural: M1/M2: symmetry (from Symmetric)
+geometric: M1/M2: common centroid (from precise_match)
+electrical: M1/M2: same drops (from precise_match)
+```
+
+The actual inventory includes every effective requirement, not just these
+example lines. Equivalent requirements are deduplicated with all contributing
+sources retained. An empty subject on mirror equality means all mirror-related
+nets. The canonical circuit proto stores the effective properties, so checkers
+and downstream tools can inspect the contract without running the authoring
+helpers. Provenance does not change the module's identity.
+
+For parameter-dependent declarations, pass a function returning intents to
+`@schematic(intents=...)`; see the OTA. For generated circuits, call
+`netlist.add_intents(*precise_match(members))`; see the CDAC and current DAC.

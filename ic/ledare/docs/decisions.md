@@ -89,6 +89,59 @@ rows it is given without its signature saying so).
 
 ## Schematics and circuits
 
+**Schematic requirements compose through `intents=`.** Structural symmetry
+(`Symmetric`, `Mirrored`), geometric matching and electrical matching are
+independent requirements. `minimal_match`, `moderate_match` and `precise_match`
+are ordinary immutable helpers that emit the usual analog-design bundles.
+Their `electrical=` argument replaces only that helper's electrical contribution:
+omitted means the preset, an empty tuple means none. It cannot subtract a
+requirement contributed elsewhere. Expand before hashing into explicit geometric
+and electrical properties in the circuit proto; checkers consume those fields,
+never infer requirements from a grade. Reports may derive a geometric preset
+label for readability, including "custom" for other combinations. Identical
+requirements deduplicate, requirements on the same members combine by union,
+and declaration order is immaterial. `Block.requirements` and
+`describe_intents()` expose the effective contract and every contributing
+helper/declaration. Provenance stays outside the circuit hash, so equivalent
+handwritten and helper declarations have the same identity.
+
+Code generators call `Netlist.add_intents`; the verb makes its mutation explicit.
+The decorator's `intents=` remains a declarative argument. *Rejected:*
+`Netlist.intents`, which reads like an accessor.
+
+`Symmetric` and `Mirrored` retain validation and the physical relationship,
+without implicit electrical equality. Existing blocks explicitly add
+`ParasiticSymmetry()` to retain their old C/R checks and use matching presets
+with their old electrical defaults; this migration changes no sizes, layout
+choices or Spec limits. A group coupling check may reuse the mirror comparison
+only while an active electrical equality requirement covers it. Structural
+correspondence alone cannot make that independent requirement disappear.
+`ParasiticSymmetry` can select C or R and comparisons touching named local nets;
+multiple declarations add requirements. A parent can impose its own equality
+on its flattened circuit; a child's declarations remain in its module and
+its own checks. This does not export behavioral budgets or prove performance
+in a new parent environment.
+
+The electrical intent is named `ParasiticSymmetry`: it states the required
+property of wiring parasitics under the declared mirror correspondence.
+*Rejected:* `MirrorEquivalent` (suggests a broader equivalence than the C/R
+checks establish); `MirrorParasiticsMatch` ("mirror parasitics" does not clearly
+express that correspondence).
+
+*Rejected:* keeping implicit electrical effects in multiple grade consumers
+(overrides would be incomplete or depend on checker knowledge); a public
+string-grade helper (named helpers read directly and support their own
+signatures); fixed helpers without electrical overrides (cannot express the
+intentional refinements that motivated this split); separate arguments with
+projections of a shared preset (easy to omit its electrical projection);
+last-declaration-wins overrides (order-dependent and can erase independent
+requirements); hashing provenance (equivalent contracts would name different
+circuits). Fitted capacitance acceptance budgets, behavior decorators,
+sensitivity models and causal diagnostics are not part of this change. The
+ordinary Spec continues to judge circuit behavior; characterizations and
+layout techniques can proceed independently. These decisions supersede the
+implicit electrical coupling of pairs and grades described in older entries.
+
 **ASCII drawings for hand-designed cells, code for generated structure.** Both
 produce the same circuit representation. Drawings are readable for humans in
 a way connection lists are not; generated structure (arrays, binary weighting)

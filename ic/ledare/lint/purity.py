@@ -38,6 +38,7 @@ ALLOWED_MODULES = (
     "ic.ledare.layout.layout",
     "ic.ledare.parameters_pb2",
     "ic.ledare.schematic.parts",
+    "ic.ledare.schematic.intents",
     "ic.ledare.schematic.schematic",
     "ic.ledare.sim.simulator",
     "ic.ledare.spec.conditions",

@@ -124,19 +124,29 @@ to devices sized from the block's parameters.
 
 ### Symmetry and matching
 
-A schematic also states intent that layout and its checks act on, beside
-the circuit:
+A schematic states its requirements in `intents=`. Each declaration says
+what must hold; the layout chooses techniques that satisfy it. These are
+requirements, not hints to a placement algorithm:
 
-* **Symmetric pairs** (`symmetric=`): parts that are each other's mirror
-  image in a symmetry of the circuit, which validation checks; after
-  layout, the mirror images of nets must have the same parasitics.
-* **Mirrored pairs** (`mirrored=`): two alike parts that a layout draws as
-  each other's mirror image to match them, in a circuit that isn't
-  symmetric about them, such as an OTA's current-mirror load, whose diode
-  is on one side; their nets with a mirror image are compared the same
-  way.
-* **Matched groups** (`matching=`): two or more parts that must match, and
-  how well, however a layout arranges them.
+* **Structural correspondence:** `Symmetric(("M1", "M2"))` declares a
+  symmetry of the circuit, which validation checks. `Mirrored(("M1", "M2"))`
+  requires alike parts to be physically mirrored even in a circuit that
+  is not symmetric about them, such as an OTA's current-mirror load.
+* **Geometric matching:** `minimal_match`, `moderate_match` and
+  `precise_match` expand into named properties of a matched group,
+  such as common centroid and end dummies.
+* **Electrical matching:** `ParasiticSymmetry()` requires mirror-related
+  nets' wiring capacitances and resistances to agree. `WiringDropMatch`
+  and `EqualCouplingPerUnit` require matched wiring drops and per-unit
+  drain coupling on a group's shared nets. These are independent of
+  structural correspondence and geometric matching.
+
+The matching helpers provide the usual analog-design combinations: moderate
+adds wiring drops, and precise adds per-unit coupling too. Their `electrical=`
+argument replaces only that helper's electrical contribution; `electrical=()`
+emits none. A requirement contributed elsewhere still applies. Every helper
+expands before circuit hashing and verification, so checkers consume explicit
+properties, not a grade from which they infer extra requirements.
 
 A matched group's members are parts of one kind, each a whole number of
 one unit: MOSFETs of one polarity, cell, finger width and length (a
@@ -147,9 +157,9 @@ its bias diode, and a mirror bank's reference diode and four outputs are
 2 : 2 : 2 : 4 : 8 units. A part may be in more than one group, at
 different levels.
 
-A group's level says how well: minimal, moderate or precise, the grades
+The standard matching presets say how well: minimal, moderate or precise, the grades
 by which Hastings (*The Art of Analog Layout*) sorts matching. Here a
-level is a set of layout techniques rather than a mismatch, each asking
+preset emits a set of layout requirements rather than a mismatch, each asking
 for everything the one below it does, because a layout can be checked for
 the techniques it uses but not against a mismatch without a model of what
 the layout does to it:
@@ -161,23 +171,35 @@ the layout does to it:
 | precise | Input pairs of comparators and low-offset amplifiers, references, a DAC's current sources and capacitors | Also: a common centroid whose members have equal second moments (a quad, or ABBA BAAB in one row; a one-row ABBA is moderate's), a compact array, the same well edges, no unrelated metal over the gates |
 
 ```python
+from ic.ledare.schematic.intents import (
+    ParasiticSymmetry, Mirrored, minimal_match, moderate_match,
+)
+
 @schematic(
     ...,
-    mirrored=[("M1", "M2"), ("M3", "M4")],
-    matching={
-        ("M1", "M2"): "moderate",  # the input pair
-        ("M3", "M4"): "moderate",  # the load
-        ("M6", "M5"): "minimal",  # the tail mirror, 1 : tail_ratio
-    },
+    intents=[
+        Mirrored(("M1", "M2")),
+        Mirrored(("M3", "M4")),
+        ParasiticSymmetry(),
+        *moderate_match(("M1", "M2")),  # the input pair
+        *moderate_match(("M3", "M4")),  # the load
+        *minimal_match(("M6", "M5")),   # the tail mirror, 1 : tail_ratio
+    ],
 )
 ```
 
-or `netlist.match("M1", "M2", level="precise")` in code. Variants of one
-schematic that differ in target, such as the OTA's for a low offset, can
-set their levels through their parameters: `matching=` may be a function
-of them. Validation checks that a group has a level, two members or more of
-one kind and one unit, and that no two groups have the same members.
-Groups are part of a module's content, so they change its hash and name.
+Code generators use `netlist.add_intents(*precise_match(("M1", "M2")))`.
+`intents=` may also be a function of the parameters, as the OTA's is.
+Validation requires at least two members of one kind and one unit in each
+matched group. Requirements on the same members combine additively, independently
+of declaration order. Identical requirements are deduplicated. The resulting
+requirements are module content and affect its hash; whether a helper or a
+handwritten declaration contributed them does not.
+
+`block.requirements` exposes each effective requirement's category, subject,
+property and contributing declarations. `block.describe_intents()` prints the
+same inventory. Provenance is authoring metadata, separate from circuit identity.
+See [Schematic intents](intents.md) for overrides, direct declarations and scope.
 
 The pairs and the groups say different things, and a block may need
 both: a pair says which parts the layout draws as mirror images, which
@@ -194,21 +216,20 @@ models and spec include. The layout chooses the axis, finger arrangement,
 spacing and routing within that requirement.
 
 A test per block and PDK, `:<block>_<pdk>_matching`, checks a layout
-against its groups' levels: `ic/ledare/layout/fingers.py` recognises every
+against its explicit geometric requirements: `ic/ledare/layout/fingers.py` recognises every
 transistor finger of the cell from its shapes, with its device, gate
 direction, source side, diffusion and the n-wells' edges near it, and
-`ic/ledare/layout/matching.py` measures from them each rule of each
-group's level, such as the distance between its members' centroids or
+`ic/ledare/layout/matching.py` measures from them each requested geometric property, such as the distance between its members' centroids or
 the fraction of their gate area under other nets' metal, against a
 tolerance (see "Checks" in [layout.md](layout.md#checks)). It measures
 the groups of the blocks that a layout places too, where it places them,
 and leaves to a placed block's own test what that test sees in the same
 cell. The symmetry test checks the rules that the extracted netlist
-shows, of the block's own groups: from moderate up, the same drops in the
+shows, of the block's own groups: `WiringDropMatch` asks for the same drops in the
 members' wiring, with each device's current at a typical operating point
 that the block's spec names, within a tenth of the random spread of the
 members' gate voltages' difference (two units' spread, scaled by the
-members' numbers of fingers); at precise, the same coupling of each
+members' numbers of fingers); `EqualCouplingPerUnit` asks for the same coupling of each
 member's drain to the nets that they share, per finger. A block whose
 layout falls short of a rule on purpose lists it, group by group, with
 why, as it lists a rule that it leaves unchecked, such as the drops
@@ -387,14 +408,11 @@ place of the schematic, if the layout passes LVS: a layout that doesn't
 match its schematic gives results that look right and aren't. The layout
 labels every net with its schematic name, so the extracted netlist names
 nets as the schematic does, and a bench can probe an internal net before and
-after layout alike. A block whose schematic declares symmetric pairs (the two
-sides of a comparator) also gets a test that the layout gives the mirror
-images of nets the same parasitics, and so does one whose schematic isn't
-symmetric, but declares mirrored pairs that its layout mirrors (an OTA's
-input pair and current-mirror load), for the nets that they give a mirror
-image, and compares the members of matched groups by the parasitic rules
-of their levels; and a block whose schematic declares matched groups, a
-test that the drawn cell does what their levels ask of it (see
+after layout alike. Electrical intents select the parasitic checks:
+`ParasiticSymmetry` compares mirror-related capacitances and resistances,
+while `WiringDropMatch` and `EqualCouplingPerUnit` compare a matched group's
+wiring. Geometric matching requirements are checked against the drawn cell.
+Structural pairs alone do not request electrical equality (see
 [Symmetry and matching](#symmetry-and-matching)). To look at a layout,
 each block has a target per PDK that renders it as an image
 (`:<block>_<pdk>_render`; see
@@ -550,25 +568,15 @@ only as orders of places, which a search would vary place by place (see
 
 Intent and technique are to stay apart: the schematic says what must
 hold, and the layout's techniques say how. Symmetric pairs are intent: a
-symmetry of the circuit, which validation checks. They have one level
-today: the mirror images' parasitics must agree within the symmetry
-test's tolerance, so a technique that trades symmetry for something else
-(crossing a pair of nets on two tracks, which is faster and less
-symmetric) can only be recorded as a known asymmetry, the mark of a
-layout to be fixed. Intent should say how well mirror images must match,
-as the matching levels do for devices, so that a block can allow such a
-technique where its use of the circuit tolerates the asymmetry, and a
-search can choose it there. That is a level for how closely the mirror
-images' parasitics must agree, not the matching levels on pairs that
-matching_proposal.md rejects (which pairs are mirror images says nothing
-of how well they match). How a block allows it, whether as a level or as
-an entry like those of `known_mismatches`, which `ledare_block` takes for
-the matching test, is for the plan's step that lets a block choose a
-crossing (rows_scaffolding.md, step 4) to decide.
-The two-track option and the StrongARM's `outputs_crossing` parameter
-are now built for that experiment. Its README's "Two-track crossing
-experiment" measures the electrical tradeoff; no parameter file adopts
-it and no new symmetry level is defined.
+symmetry of the circuit, which validation checks. Their parasitic requirements
+are separate: `ParasiticSymmetry()` asks for
+mirror equality, and a matching preset emits its own electrical requirements.
+An author can refine those requirements while retaining the structural ones.
+Such a change is a change to the circuit's contract, applying to every layout
+variant; it does not depend on the layout's crossing style, does not fit a new
+capacitance limit to a measured shortfall, and does not waive the ordinary Spec.
+A group coupling requirement remains checked if a mirror equality requirement
+that previously covered its comparison is removed.
 Mirrored pairs deliberately require a physical relationship: a search that
 draws those parts another way must change the schematic's requirement too,
 even if its simulations pass (see [Symmetry and matching](#symmetry-and-matching)).

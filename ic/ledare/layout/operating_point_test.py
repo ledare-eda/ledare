@@ -8,6 +8,7 @@ from ic.ledare.layout import operating_point
 from ic.ledare.parameters_pb2 import NoParameters
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.schematic import parts
+from ic.ledare.schematic.intents import moderate_match
 from ic.ledare.schematic.schematic import GROUND, Block, Netlist, ground, inout
 from ic.ledare.spec.conditions import Condition
 from ic.ledare.spec.spec import Spec
@@ -21,7 +22,14 @@ def _mirror(pdk: pdk_lib.Pdk) -> Block:
     double = core.nmos(w=units.um(2), l=units.um(1), multiplier=2)
     netlist.add("M1", unit, d="iin", g="iin", s="vss", b="vss")
     netlist.add("M2", double, d="iout", g="iin", s="vss", b="vss")
-    netlist.match("M1", "M2", level="moderate")
+    netlist.add_intents(
+        *moderate_match(
+            (
+                "M1",
+                "M2",
+            )
+        )
+    )
     return netlist.build("mirror", [inout("iin"), inout("iout"), ground("vss")])
 
 

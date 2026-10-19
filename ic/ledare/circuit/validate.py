@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 from collections.abc import Iterable
 
-from ic.ledare.circuit import circuit_pb2, devices, symmetry
+from ic.ledare.circuit import circuit_pb2, devices, requirements, symmetry
 
 # Module, instance and device names: identifiers that are also valid in SPICE.
 _NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
@@ -127,7 +127,7 @@ def _check_group(
     module: circuit_pb2.Module, group: circuit_pb2.MatchGroup, problems: list[str]
 ) -> None:
     """The problems of a matched group of `module`: fewer than two members,
-    a member named twice, no level, members of more than one kind (MOSFETs,
+    a member named twice, no requirements, members of more than one kind (MOSFETs,
     PDK resistors, PDK capacitors, or instances of one module), or of more
     than one unit. Unknown members are left to the caller."""
     name = module.name
@@ -137,16 +137,14 @@ def _check_group(
         problems.append(f"{where} names {member} more than once")
     if len(set(group.members)) < 2:
         problems.append(f"{name}: a matched group needs at least two members")
-    if group.level == circuit_pb2.MatchGroup.LEVEL_UNSPECIFIED:
-        problems.append(f"{where} has no level (minimal, moderate or precise)")
-    elif group.level not in (
-        circuit_pb2.MatchGroup.MINIMAL,
-        circuit_pb2.MatchGroup.MODERATE,
-        circuit_pb2.MatchGroup.PRECISE,
-    ):
-        problems.append(
-            f"{where} has unknown level {group.level} (minimal, moderate or precise)"
-        )
+    if not group.geometry and not group.electrical:
+        problems.append(f"{where} has no requirements")
+    for property in group.geometry:
+        if property not in requirements.GEOMETRY:
+            problems.append(f"{where} has unknown geometric requirement {property}")
+    for property in group.electrical:
+        if property not in requirements.ELECTRICAL:
+            problems.append(f"{where} has unknown electrical requirement {property}")
     found = {d.name: d for d in module.netlist.devices}
     instances = {i.name: i.module for i in module.netlist.instances}
     # Each member's kind, as problems name it, and the first member of each.
@@ -274,7 +272,7 @@ def _check_netlist(
             if frozenset(referenced) in grouped:
                 problems.append(
                     f"{name}: two matched groups have the members "
-                    f"{_label(referenced)}; a group has one level"
+                    f"{_label(referenced)}; normalize their requirements first"
                 )
             grouped.add(frozenset(referenced))
             _check_group(module, constraint.match, problems)
@@ -282,6 +280,25 @@ def _check_netlist(
             referenced = [constraint.symmetry.a, constraint.symmetry.b]
         elif kind == "mirrored":
             referenced = [constraint.mirrored.a, constraint.mirrored.b]
+        elif kind == "mirror_parasitics":
+            value = constraint.mirror_parasitics
+            referenced = []
+            if not value.capacitance and not value.resistance:
+                problems.append(
+                    f"{name}: mirror equality needs capacitance or resistance"
+                )
+            for net in value.nets:
+                if net not in netlist.nets:
+                    problems.append(
+                        f"{name}: mirror equality refers to unknown net {net!r}"
+                    )
+            if not any(
+                c.WhichOneof("kind") in ("symmetry", "mirrored")
+                for c in netlist.constraints
+            ):
+                problems.append(
+                    f"{name}: mirror equality needs symmetric or mirrored pairs"
+                )
         else:
             problems.append(f"{name}: constraint has no kind")
             continue

@@ -1,5 +1,11 @@
 # Proposal: sensitive nets and aggressors, kept apart or shielded
 
+The implemented schematic declaration API is now [intents](intents.md).
+Matching presets expand into separate geometric and electrical requirements;
+structural symmetry no longer implicitly requests parasitic equality. Earlier
+API sketches and measurements below remain design history. This migration does
+not introduce fitted coupling budgets, behavioral contracts or diagnostics.
+
 Status: a proposal. Step 6's reusable mirror-bank bench and nominal
 transient regression check were built ahead of a DAC; its application
 budget remains gated (see [Step 6 as built](#step-6-as-built)). The merged

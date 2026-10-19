@@ -14,6 +14,13 @@ from __future__ import annotations
 
 from ic.blocks.strongarm.strongarm_pb2 import StrongArmParams
 from ic.ledare.pdk.pdk import Pdk
+from ic.ledare.schematic.intents import (
+    ParasiticSymmetry,
+    Symmetric,
+    minimal_match,
+    moderate_match,
+    precise_match,
+)
 from ic.ledare.schematic.parts import Part
 from ic.ledare.schematic.schematic import (
     clock,
@@ -29,18 +36,23 @@ from ic.ledare.schematic.schematic import (
     params=StrongArmParams,
     # The two sides of the comparator are mirror images; the tail and the
     # clock are on the axis.
-    symmetric=[("M1", "M2"), ("M3", "M4"), ("M5", "M6"), ("M7", "M8"), ("M9", "M10")],
     # The input pair precise, as a comparator's is; the latch moderate, as
     # its mismatch is a fair part of the offset at a high common mode; the
     # reset switches, off while it decides, minimal (see README.md,
     # "Matching").
-    matching={
-        ("M1", "M2"): "precise",
-        ("M3", "M4"): "moderate",
-        ("M5", "M6"): "moderate",
-        ("M7", "M8"): "minimal",
-        ("M9", "M10"): "minimal",
-    },
+    intents=[
+        Symmetric(("M1", "M2")),
+        Symmetric(("M3", "M4")),
+        Symmetric(("M5", "M6")),
+        Symmetric(("M7", "M8")),
+        Symmetric(("M9", "M10")),
+        ParasiticSymmetry(),
+        *precise_match(("M1", "M2")),
+        *moderate_match(("M3", "M4")),
+        *moderate_match(("M5", "M6")),
+        *minimal_match(("M7", "M8")),
+        *minimal_match(("M9", "M10")),
+    ],
     # In a SAR ADC, the capacitor DAC below the comparator joins its inputs
     # at its bottom edge, and the SAR logic above it its outputs and its
     # clock at its top; the supplies anywhere.

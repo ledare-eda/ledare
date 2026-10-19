@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from ic.blocks.voltage_divider.voltage_divider_pb2 import VoltageDividerParams
 from ic.ledare.pdk.pdk import Pdk
+from ic.ledare.schematic.intents import moderate_match
 from ic.ledare.schematic.schematic import Netlist, generator, ground, inp, out
 
 
@@ -25,4 +26,6 @@ def voltage_divider(p: VoltageDividerParams, pdk: Pdk, netlist: Netlist) -> None
     for index, (a, b) in enumerate(zip(chain, chain[1:])):
         netlist.add(f"R{index}", unit, a=a, b=b, body="vss")
     # Moderate: the units set the ratio, which the spec holds within 0.1 %.
-    netlist.match(*[f"R{index}" for index in range(len(chain) - 1)], level="moderate")
+    netlist.add_intents(
+        *moderate_match([f"R{index}" for index in range(len(chain) - 1)])
+    )

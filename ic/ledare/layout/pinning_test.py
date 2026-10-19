@@ -18,6 +18,7 @@ from ic.ledare.layout.layout import Layout, LayoutError, tap
 from ic.ledare.layout.rows import drawing, testing
 from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import pdk as pdk_lib
+from ic.ledare.schematic.intents import ParasiticSymmetry, Symmetric
 from ic.ledare.schematic.schematic import (
     Edge,
     Netlist,
@@ -329,8 +330,8 @@ class PlannedTest(unittest.TestCase):
         netlist.add("M2", n, d="qb", g="q", s="vss", b="vss")
         netlist.add("M3", p, d="q", g="qb", s="vdd", b="vdd")
         netlist.add("M4", p, d="qb", g="q", s="vdd", b="vdd")
-        netlist.symmetric("M1", "M2")
-        netlist.symmetric("M3", "M4")
+        netlist.add_intents(Symmetric(("M1", "M2")), ParasiticSymmetry())
+        netlist.add_intents(Symmetric(("M3", "M4")), ParasiticSymmetry())
         block = netlist.build(
             "latch", [out("q"), out("qb"), supply("vdd"), ground("vss")]
         )

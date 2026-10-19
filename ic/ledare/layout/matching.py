@@ -1,8 +1,8 @@
 """How well a layout's transistors match: the rules that the levels of its
 schematic's matched groups ask for, measured from the drawn cell.
 
-A matched group (`MatchGroup`; `matching=` in `@schematic`) is two or more
-parts that must match, at a level: minimal, moderate or precise, each a set
+A matched group (`MatchGroup`; matching presets in `intents=`) has explicit
+geometric properties. The usual presets are: minimal, moderate or precise, each a set
 of layout techniques that asks for everything the one below it does (see
 "Symmetry and matching" in ic/ledare/docs/concepts.md). Each technique is a
 rule here (`RULES`), with a tolerance, measured from the transistor fingers
@@ -64,7 +64,7 @@ ic/ledare/docs/matching_proposal.md has the measurements that the
 tolerances come from.
 
 `report` measures every group of the cell's module, and of the blocks
-placed in it, by every rule of its level. A placed block's group is
+placed in it, by every explicitly requested geometric property. A placed block's group is
 measured where the parent puts it, with its nets as the parent names them,
 as the parent's wires run over its blocks and its diffusion and wells come
 beside them. A rule that such a group falls short of is the placed
@@ -114,7 +114,7 @@ from google.protobuf.message import Message
 from python.runfiles import runfiles
 
 from ic.ledare import parameters
-from ic.ledare.circuit import circuit_pb2
+from ic.ledare.circuit import circuit_pb2, requirements
 from ic.ledare.layout import fingers as fingers_lib
 from ic.ledare.layout import verification_pb2
 from ic.ledare.layout.cell import Cell, Shape
@@ -126,11 +126,7 @@ from ic.ledare.pdk.pdk import Pdk
 
 Level = Literal["minimal", "moderate", "precise"]
 LEVELS: tuple[Level, ...] = ("minimal", "moderate", "precise")
-_LEVELS: dict[int, Level] = {
-    circuit_pb2.MatchGroup.MINIMAL: "minimal",
-    circuit_pb2.MatchGroup.MODERATE: "moderate",
-    circuit_pb2.MatchGroup.PRECISE: "precise",
-}
+
 
 # The rules, in the order they are reported, each with the lowest level
 # that asks for it.
@@ -193,7 +189,8 @@ class Group:
     path: str
     module: circuit_pb2.Module
     members: tuple[str, ...]
-    level: Level
+    level: str
+    rules: tuple[str, ...] = ()
 
     @property
     def name(self) -> str:
@@ -259,11 +256,12 @@ def groups(cell: Cell, package: circuit_pb2.Package) -> list[Group]:
             if constraint.WhichOneof("kind") != "match":
                 continue
             match = constraint.match
-            level = _LEVELS.get(match.level)
-            if level is None:
-                raise ValueError(f"{module.name}: match group without a level")
+            if not match.geometry:
+                continue
+            level = requirements.geometric_grade(match.geometry)
             members = tuple(sorted(match.members, key=_natural))
-            found.append(Group(path, module, members, level))
+            rules = tuple(requirements.GEOMETRY[p] for p in match.geometry)
+            found.append(Group(path, module, members, level, rules))
     found.sort(key=lambda g: (g.path != "", g.path, g.name))
     return found
 
@@ -979,12 +977,14 @@ def _related(group: Group, every: Sequence[Group]) -> frozenset[str]:
     )
 
 
-def _meets(rules: Sequence[verification_pb2.MatchingRule], level: Level) -> str:
+def _meets(rules: Sequence[verification_pb2.MatchingRule], level: str) -> str:
     """The highest level up to `level` whose rules all pass, or "none"."""
     passed = {r.rule: r.passed for r in rules}
     meets = "none"
-    for candidate in LEVELS[: LEVELS.index(level) + 1]:
-        if all(passed[rule] for rule in _rules(candidate)):
+    if level == "custom":
+        return "custom" if all(passed.values()) else "none"
+    for candidate in LEVELS:
+        if all(passed.get(rule, False) for rule in _rules(candidate)):
             meets = candidate
         else:
             break
@@ -1037,7 +1037,7 @@ def report(
         if entry.unchecked:
             continue
         related = _related(group, every)
-        rules = _rules(group.level)
+        rules = group.rules
         results, parts = _measure(measured[""], group.path, group, rules, related)
         head, _, rest = group.path.partition("/")
         failing = [rule for rule in rules if not results[rule].passed]
@@ -1093,8 +1093,7 @@ def _known(
                 )
             elif rule not in measured:
                 out.unknown.append(
-                    f"{name}: {rule} isn't measured, as a rule of {RULES[rule]} "
-                    f"groups up, and it is {entry.level}"
+                    f"{name}: {rule} is not required by this group's intents"
                 )
             elif not why.strip():
                 # A rule is listed by its reason, which says why to people.
@@ -1130,7 +1129,7 @@ def summary(report: verification_pb2.MatchingReport) -> str:
             f"recognised:\n{report.error}"
         )
     if not report.groups:
-        return f"{report.cell} has no matched groups, so nothing to measure"
+        return f"{report.cell} has no geometric matching requirements, so nothing to measure"
     checked = [g for g in report.groups if not g.unchecked]
     short = [g for g in checked if shortfalls(g)]
     if checked:
@@ -1143,7 +1142,9 @@ def summary(report: verification_pb2.MatchingReport) -> str:
         if g.unchecked:
             text = head + f"not checked: {g.unchecked}"
         elif all(r.passed for r in g.rules):
-            text = head + "meets its level"
+            text = head + (
+                "meets its requirements" if g.level == "custom" else "meets its level"
+            )
         else:
             parts = []
             for r in shortfalls(g):

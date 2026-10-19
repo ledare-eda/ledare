@@ -427,16 +427,15 @@ class Layout:
                 + "is a symmetry of the circuit: declare them as symmetric "
                 + "pairs in the schematic"
                 + (", not as mirrored ones" if instead else "")
-                + ", so that their parasitics are checked to match"
+                + "; add ParasiticSymmetry() to require equal parasitics"
             )
         if unmatched:
             names = ", ".join(f"({a}, {b})" for a, b in unmatched)
             problems.append(
                 f"{mirrors} {names}, which the schematic neither pairs "
                 "nor mirrors, and which are no symmetry of the circuit: declare "
-                "them as mirrored pairs (`mirrored=` in `@schematic`), so that the "
-                "parasitics of the nets that they give a mirror image are "
-                "checked to match"
+                "them as mirrored pairs (`Mirrored(...)` in `intents=`); add "
+                "ParasiticSymmetry() to require equal parasitics"
             )
         if problems:
             raise rows_lib.RowsError("; ".join(problems))

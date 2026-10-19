@@ -15,6 +15,7 @@ from __future__ import annotations
 
 from ic.blocks.cdac.cdac_pb2 import CdacParams
 from ic.ledare.pdk.pdk import Pdk
+from ic.ledare.schematic.intents import precise_match
 from ic.ledare.schematic.schematic import (
     Netlist,
     PortSpec,
@@ -48,7 +49,7 @@ def cdac(p: CdacParams, pdk: Pdk, netlist: Netlist) -> None:
         netlist.add(name, part, a="top", b=net)
     # Precise: the units' ratios set the DAC's linearity, and the layout
     # places them as a common centroid.
-    netlist.match(*devices(p.bits), level="precise")
+    netlist.add_intents(*precise_match(devices(p.bits)))
     # Only a port: MIM capacitors have no substrate terminal, and the
     # layout ties the substrate to vss with a tap.
     netlist.net("vss")

@@ -7,6 +7,7 @@ from __future__ import annotations
 from ic.ledare.layout.layout import Layout, layout, tap
 from ic.ledare.parameters_pb2 import NoParameters
 from ic.ledare.pdk.pdk import Pdk
+from ic.ledare.schematic.intents import precise_match
 from ic.ledare.schematic.schematic import Netlist, generator, ground, inout, inp
 
 
@@ -16,7 +17,14 @@ def mismatched(p: NoParameters, pdk: Pdk, netlist: Netlist) -> None:
     nmos = core.nmos(w=4 * core.min_length_nm, l=core.min_length_nm)
     netlist.add("M1", nmos, d="a", g="g", s="s", b="s")
     netlist.add("M2", nmos, d="b", g="g", s="s", b="s")
-    netlist.match("M1", "M2", level="precise")
+    netlist.add_intents(
+        *precise_match(
+            (
+                "M1",
+                "M2",
+            )
+        )
+    )
 
 
 @layout(schematic=mismatched)

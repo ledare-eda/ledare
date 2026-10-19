@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import math
 import unittest
+from typing import Literal
 
 import numpy as np
 
@@ -10,9 +11,16 @@ from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout import check, mirror
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.schematic import parts
+from ic.ledare.schematic.intents import (
+    Mirrored,
+    ParasiticSymmetry,
+    Symmetric,
+    minimal_match,
+    moderate_match,
+    precise_match,
+)
 from ic.ledare.schematic.schematic import (
     Block,
-    Level,
     Netlist,
     bias,
     ground,
@@ -22,6 +30,8 @@ from ic.ledare.schematic.schematic import (
     supply,
 )
 
+Level = Literal["minimal", "moderate", "precise"]
+
 
 def _pair(pdk: pdk_lib.Pdk) -> Block:
     """A differential pair: M1 and M2 mirror images, M0 on the axis."""
@@ -30,7 +40,7 @@ def _pair(pdk: pdk_lib.Pdk) -> Block:
     netlist.add("M0", nmos, d="t", g="bias", s="vss", b="vss")
     netlist.add("M1", nmos, d="o1", g="i1", s="t", b="vss")
     netlist.add("M2", nmos, d="o2", g="i2", s="t", b="vss")
-    netlist.symmetric("M1", "M2")
+    netlist.add_intents(Symmetric(("M1", "M2")), ParasiticSymmetry())
     return netlist.build(
         "pair",
         [inp("i1"), inp("i2"), out("o1"), out("o2"), inp("bias"), ground("vss")],
@@ -50,7 +60,7 @@ class FlatMirrorTest(unittest.TestCase):
         nmos = self.pdk.device_class("core").nmos(w=units.um(1), l=units.um(0.5))
         netlist.add("M3", nmos, d="ya", g="c", s="vss", b="vss")
         netlist.add("M4", nmos, d="yb", g="c", s="vss", b="vss")
-        netlist.symmetric("M3", "M4")
+        netlist.add_intents(Symmetric(("M3", "M4")), ParasiticSymmetry())
         block = netlist.build(
             "outer", [inp("a"), inp("b"), out("ya"), out("yb"), inp("c"), ground("vss")]
         )
@@ -74,7 +84,7 @@ class FlatMirrorTest(unittest.TestCase):
                 bias="c",
                 vss="vss",
             )
-        netlist.symmetric("X1", "X2")
+        netlist.add_intents(Symmetric(("X1", "X2")), ParasiticSymmetry())
         block = netlist.build(
             "outer",
             [
@@ -137,7 +147,7 @@ class FlatMirrorTest(unittest.TestCase):
         nmos = self.pdk.device_class("core").nmos(w=units.um(1), l=units.um(0.5))
         netlist.add("M6", nmos, d="p", g="c", s="vss", b="vss")
         netlist.add("M7", nmos, d="q", g="c", s="vss", b="vss")
-        netlist.symmetric("M6", "M7")
+        netlist.add_intents(Symmetric(("M6", "M7")), ParasiticSymmetry())
         block = netlist.build(
             "outer",
             [inp("a"), inp("b"), out("y"), inp("c"), out("p"), out("q")]
@@ -158,7 +168,18 @@ def _ota(pdk: pdk_lib.Pdk, load: Level | None = None) -> Block:
     itself. With `load`, the load is a matched group at that level."""
     netlist = Netlist()
     if load is not None:
-        netlist.match("M3", "M4", level=load)
+        netlist.add_intents(
+            *{
+                "minimal": minimal_match,
+                "moderate": moderate_match,
+                "precise": precise_match,
+            }[load](
+                (
+                    "M3",
+                    "M4",
+                )
+            )
+        )
     core = pdk.device_class("core")
     nmos = core.nmos(w=units.um(1), l=units.um(0.5))
     pmos = core.pmos(w=units.um(1), l=units.um(0.5))
@@ -167,8 +188,8 @@ def _ota(pdk: pdk_lib.Pdk, load: Level | None = None) -> Block:
     netlist.add("M3", pmos, d="x", g="x", s="vdd", b="vdd")
     netlist.add("M4", pmos, d="out", g="x", s="vdd", b="vdd")
     netlist.add("M5", nmos, d="tail", g="bias", s="vss", b="vss")
-    netlist.mirrored("M1", "M2")
-    netlist.mirrored("M3", "M4")
+    netlist.add_intents(Mirrored(("M1", "M2")), ParasiticSymmetry())
+    netlist.add_intents(Mirrored(("M3", "M4")), ParasiticSymmetry())
     return netlist.build(
         "ota",
         [inp("inp"), inp("inn"), out("out"), inp("bias"), supply("vdd"), ground("vss")],
@@ -236,8 +257,8 @@ def _biased(pdk: pdk_lib.Pdk) -> Block:
     netlist.add("M6", nmos, d="t", g="bias", s="vss", b="vss")
     netlist.add("M1", nmos, d="o1", g="i1", s="t", b="vss")
     netlist.add("M2", nmos, d="o2", g="i2", s="t", b="vss")
-    netlist.symmetric("M1", "M2")
-    netlist.mirrored("M5", "M6")
+    netlist.add_intents(Symmetric(("M1", "M2")), ParasiticSymmetry())
+    netlist.add_intents(Mirrored(("M5", "M6")), ParasiticSymmetry())
     return netlist.build(
         "biased",
         [inp("i1"), inp("i2"), out("o1"), out("o2"), inp("bias"), ground("vss")],
@@ -278,6 +299,33 @@ class CompareTest(unittest.TestCase):
         # the gates to their pins, and from the tail to the sources.
         self.assertEqual(comparison.compared, 4)
 
+    def test_electrical_requirement_selects_quantities_and_both_sides(self) -> None:
+        spice = _netlist(self.pair, (50, 60)).replace("C1 o2 vss 1f", "C1 o2 vss 2f")
+        value = next(
+            c.mirror_parasitics
+            for c in self.pair.module.netlist.constraints
+            if c.HasField("mirror_parasitics")
+        )
+        for capacitance, resistance, expected_units in (
+            (True, False, {"fF"}),
+            (False, True, {"ohm"}),
+            (True, True, {"fF", "ohm"}),
+        ):
+            for net in ("o1", "o2"):
+                with self.subTest(
+                    capacitance=capacitance, resistance=resistance, net=net
+                ):
+                    value.capacitance, value.resistance = capacitance, resistance
+                    del value.nets[:]
+                    value.nets.append(net)
+                    result = mirror.compare(spice, self.pair.package)
+                    self.assertEqual(
+                        {m.unit for m in result.mismatches}, expected_units
+                    )
+        del value.nets[:]
+        value.nets.append("i1")
+        self.assertEqual(mirror.compare(spice, self.pair.package).mismatches, [])
+
     def test_a_resistance_that_differs(self) -> None:
         comparison = mirror.compare(_netlist(self.pair, (50, 60)), self.pair.package)
         (mismatch,) = comparison.mismatches
@@ -298,8 +346,8 @@ class CompareTest(unittest.TestCase):
         netlist.add("M3", nmos, d="o1", g="eq", s="o2", b="vss")
         netlist.add("R1", resistor, a="vdd", b="o1", body="vss")
         netlist.add("R2", resistor, a="vdd", b="o2", body="vss")
-        netlist.symmetric("M1", "M2")
-        netlist.symmetric("R1", "R2")
+        netlist.add_intents(Symmetric(("M1", "M2")), ParasiticSymmetry())
+        netlist.add_intents(Symmetric(("R1", "R2")), ParasiticSymmetry())
         block = netlist.build(
             "equalised",
             [inp("i1"), inp("i2"), out("o1"), out("o2"), inp("eq"), ground("vss")]
@@ -522,7 +570,18 @@ def _mirror(
     if sink:
         netlist.add("M5", nmos(1), d="ix", g="iin", s="vss", b="vss")
         ports.append(inout("ix"))
-    netlist.match("M1", "M2", level=level)
+    netlist.add_intents(
+        *{
+            "minimal": minimal_match,
+            "moderate": moderate_match,
+            "precise": precise_match,
+        }[level](
+            (
+                "M1",
+                "M2",
+            )
+        )
+    )
     return netlist.build("mirror", ports)
 
 
@@ -581,9 +640,16 @@ def _bank(
             b="vss",
         )
     if symmetric:
-        netlist.symmetric("M1", "M2")
-    netlist.match(*(f"M{k}" for k in range(len(multipliers))), level="precise")
-    netlist.match("M1", "M2", level="precise")
+        netlist.add_intents(Symmetric(("M1", "M2")), ParasiticSymmetry())
+    netlist.add_intents(*precise_match((f"M{k}" for k in range(len(multipliers)))))
+    netlist.add_intents(
+        *precise_match(
+            (
+                "M1",
+                "M2",
+            )
+        )
+    )
     outputs = [out(f"o{k}") for k in range(1, len(multipliers))]
     return netlist.build("bank", [bias("ibias"), *outputs, ground("vss")])
 
@@ -824,6 +890,32 @@ class GroupDropsTest(unittest.TestCase):
         absolute, relative = mirror.RESISTANCE_TOLERANCE
         self.assertGreater(135.9 - 124.8, absolute + relative * 135.9)
 
+    def test_group_coupling_remains_when_pair_equality_is_removed(self) -> None:
+        block = _bank(self.pdk, symmetric=True)
+        # Refine the pair requirement: only R, while group coupling remains.
+        for constraint in block.module.netlist.constraints:
+            if constraint.HasField("mirror_parasitics"):
+                constraint.mirror_parasitics.capacitance = False
+        spice = _bank_netlist(block, [10] * 4, [0, 1.0, 2.0, 2.0])
+        found = _groups(spice, block)
+        coupling = _rule(found["M1/M2"], mirror.COUPLING)
+        self.assertEqual(coupling.covered, 0)
+        self.assertTrue(coupling.shortfalls)
+        self.assertFalse(
+            any(m.unit == "fF" for m in mirror.compare(spice, block.package).mismatches)
+        )
+
+    def test_scoped_equality_does_not_cover_unselected_group_coupling(self) -> None:
+        block = _bank(self.pdk, symmetric=True)
+        for constraint in block.module.netlist.constraints:
+            if constraint.HasField("mirror_parasitics"):
+                constraint.mirror_parasitics.nets.append("vss")
+        spice = _bank_netlist(block, [10] * 4, [0, 1.0, 2.0, 2.0])
+        coupling = _rule(_groups(spice, block)["M1/M2"], mirror.COUPLING)
+        self.assertEqual(coupling.covered, 1)
+        self.assertEqual(len(coupling.comparisons), 1)
+        self.assertTrue(coupling.shortfalls)
+
     def test_the_mirror_banks_numbers(self) -> None:
         """The mirror bank's sources as extracted, per ampere of a finger's
         current above vss's pin: 99.2 (M0), 99.0 (M1, M2), 90.8 (M3) and
@@ -961,6 +1053,22 @@ class GroupsTest(unittest.TestCase):
     def setUp(self) -> None:
         self.pdk = pdk_lib.load("gf180mcuD")
 
+    def test_electrical_only_group_and_geometry_without_electrical(self) -> None:
+        block = _mirror(self.pdk, level="minimal")
+        group = next(
+            c.match for c in block.module.netlist.constraints if c.HasField("match")
+        )
+        spice = _mirror_netlist(block, [10], [10, 10])
+        self.assertFalse(mirror.needs_operating_point(block.package))
+        self.assertEqual(mirror.compare_groups(spice, block.package)[0].rules, [])
+        del group.geometry[:]
+        group.electrical.append(circuit_pb2.MatchGroup.WIRING_DROP_MATCH)
+        self.assertTrue(mirror.needs_operating_point(block.package))
+        result = mirror.compare_groups(spice, block.package)[0]
+        self.assertEqual(result.level, "custom")
+        self.assertEqual([r.rule for r in result.rules], [mirror.DROPS])
+        self.assertEqual(result.rules[0].not_checked, mirror.NO_OPERATING_POINT)
+
     def test_without_an_operating_point(self) -> None:
         """The drops aren't computed, and the coupling is."""
         block = _bank(self.pdk)
@@ -1010,11 +1118,25 @@ class GroupsTest(unittest.TestCase):
         resistor = self.pdk.resistor_class("poly_high").resistor(l=units.um(5))
         netlist.add("R1", resistor, a="a", b="m", body="vss")
         netlist.add("R2", resistor, a="m", b="vss", body="vss")
-        netlist.match("R1", "R2", level="moderate")
+        netlist.add_intents(
+            *moderate_match(
+                (
+                    "R1",
+                    "R2",
+                )
+            )
+        )
         nmos = self.pdk.device_class("core").nmos(w=units.um(1), l=units.um(1))
         netlist.add("M1", nmos, d="m", g="g", s="vss", b="vss")
         netlist.add("M2", nmos, d="m", g="g", s="vss", b="vss")
-        netlist.match("M1", "M2", level="moderate")
+        netlist.add_intents(
+            *moderate_match(
+                (
+                    "M1",
+                    "M2",
+                )
+            )
+        )
         block = netlist.build("divider", [inp("a"), inp("g"), out("m"), ground("vss")])
         spice = _Extracted(block)
         spice.device("M1", "m", "g", "vss", "vss")
@@ -1104,7 +1226,7 @@ class GroupReportTest(unittest.TestCase):
                 f"{name} has no symmetric or mirrored pairs, so no mirror images to "
                 "compare",
                 f"Matched groups of {name} on gf180mcuD: 1 of the 1 compared fall "
-                "short of their levels' parasitic rules",
+                "short of their declared electrical requirements",
                 "  M1/M2 (moderate):",
                 "    same drops: falls short in 1 of 2 comparisons; the worst, M1 "
                 "at 100 uV and M2 at 1000 uV on vss, 900 uV apart (limit 433 uV); at "
@@ -1124,7 +1246,7 @@ class GroupReportTest(unittest.TestCase):
         lines = check.symmetry_summary(report).splitlines()
         self.assertIn(
             f"Matched groups of {bank.name} on gf180mcuD: 0 of the 2 compared fall "
-            "short of their levels' parasitic rules",
+            "short of their declared electrical requirements",
             lines,
         )
         # Each group's heading, then its drops and its coupling.
@@ -1181,7 +1303,7 @@ class GroupReportTest(unittest.TestCase):
             problems(report, listed),
             [
                 "known_mismatches lists same coupling for M1/M2, which isn't "
-                "checked: a moderate group isn't held to it",
+                "checked: its intents do not require it",
                 "known_mismatches lists M1/M3, which is no matched group of "
                 f"{self.block.name}",
             ],

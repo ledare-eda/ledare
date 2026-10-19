@@ -1695,7 +1695,8 @@ the plan and two strings, which Python renders with the statement and its
 - a model of process gradients, so that matching can be measured, not
   only symmetry;
 - a solver that writes plans, stored as protos;
-- intent declared in the schematic, as `symmetric=`, `mirrored=` and,
+- intent declared in the schematic, as `Symmetric` and `Mirrored` in
+  `intents=` and,
   from !49, the edges where a parent joins ports already are (which nets
   must be short, which must stay apart), which doesn't depend on the
   engine.

@@ -27,6 +27,13 @@ from __future__ import annotations
 
 from ic.blocks.double_tail.double_tail_pb2 import DoubleTailParams
 from ic.ledare.pdk.pdk import Pdk
+from ic.ledare.schematic.intents import (
+    ParasiticSymmetry,
+    Symmetric,
+    minimal_match,
+    moderate_match,
+    precise_match,
+)
 from ic.ledare.schematic.parts import Part
 from ic.ledare.schematic.schematic import (
     clock,
@@ -42,18 +49,23 @@ from ic.ledare.schematic.schematic import (
     params=DoubleTailParams,
     # The two sides of each stage are mirror images; the tails and the
     # clocks are on the axis.
-    symmetric=[("M1", "M2"), ("M3", "M4"), ("M5", "M6"), ("M7", "M8"), ("M9", "M10")],
     # The input pair precise, as a comparator's is; the switches and the
     # latch moderate, as their mismatch, divided by the input stage's gain,
     # is a fair part of the offset; the precharge switches, off while it
     # decides, minimal (see README.md, "Matching").
-    matching={
-        ("M1", "M2"): "precise",
-        ("M5", "M6"): "moderate",
-        ("M7", "M8"): "moderate",
-        ("M9", "M10"): "moderate",
-        ("M3", "M4"): "minimal",
-    },
+    intents=[
+        Symmetric(("M1", "M2")),
+        Symmetric(("M3", "M4")),
+        Symmetric(("M5", "M6")),
+        Symmetric(("M7", "M8")),
+        Symmetric(("M9", "M10")),
+        ParasiticSymmetry(),
+        *precise_match(("M1", "M2")),
+        *moderate_match(("M5", "M6")),
+        *moderate_match(("M7", "M8")),
+        *moderate_match(("M9", "M10")),
+        *minimal_match(("M3", "M4")),
+    ],
     ports=[
         inp("inp"),
         inp("inn"),

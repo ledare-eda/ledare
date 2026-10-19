@@ -28,7 +28,10 @@ py_library(
 
 py_library(
     name = "schematic",
-    srcs = ["schematic.py"],
+    srcs = [
+        "intents.py",
+        "schematic.py",
+    ],
     deps = [
         ":drawing",
         ":parts",

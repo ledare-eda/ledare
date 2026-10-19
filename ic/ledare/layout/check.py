@@ -201,7 +201,7 @@ def symmetry_report(
 ) -> verification_pb2.SymmetryReport:
     """Compares the parasitics of the nets of the extracted netlist of
     `schematic`'s top module with those of their mirror images, and the
-    members of its matched groups by the parasitic rules of their levels,
+    members of its matched groups by the explicit electrical requirementss,
     the drops at `operating`. `known` marks the rules that the groups are
     known to fall short of."""
     report = verification_pb2.SymmetryReport(
@@ -288,7 +288,7 @@ def known_mismatch_problems(
             continue
         measured = next((r for r in found.rules if r.rule == rule), None)
         if measured is None:
-            reason = found.not_checked or f"a {found.level} group isn't held to it"
+            reason = found.not_checked or "its intents do not require it"
             problems.append(
                 f"known_mismatches lists {rule} for {group}, which isn't checked: "
                 f"{reason}"
@@ -420,7 +420,7 @@ def symmetry_summary(report: verification_pb2.SymmetryReport) -> str:
         if compared:
             heading += (
                 f"{len(short)} of the {len(compared)} compared fall short of their "
-                "levels' parasitic rules"
+                "declared electrical requirements"
             )
             if others:
                 heading += f"; {others} not compared"
@@ -432,7 +432,7 @@ def symmetry_summary(report: verification_pb2.SymmetryReport) -> str:
             if group.not_checked:
                 lines.append(f"{heading}: not compared, {group.not_checked}")
             elif not group.rules:
-                lines.append(f"{heading}: its level asks for no parasitic rule")
+                lines.append(f"{heading}: its intents ask for no electrical comparison")
             else:
                 lines.append(heading + ":")
                 lines += [f"    {_describe_rule(rule)}" for rule in group.rules]

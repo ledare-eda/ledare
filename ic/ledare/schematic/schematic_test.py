@@ -7,15 +7,26 @@ import unittest
 from typing import Any, cast
 
 from ic.ledare import parameters_pb2, units, units_pb2
-from ic.ledare.circuit import circuit_pb2, devices, symmetry
+from ic.ledare.circuit import circuit_pb2, devices, requirements, symmetry
 from ic.ledare.circuit.validate import CircuitError
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.pdk.pdk import Pdk
 from ic.ledare.schematic import parts
+from ic.ledare.schematic.intents import (
+    CommonCentroid,
+    EqualCouplingPerUnit,
+    Intent,
+    Mirrored,
+    ParasiticSymmetry,
+    Symmetric,
+    WiringDropMatch,
+    minimal_match,
+    moderate_match,
+    precise_match,
+)
 from ic.ledare.schematic.parts import Part
 from ic.ledare.schematic.schematic import (
     Block,
-    Matching,
     Netlist,
     PortSpec,
     SchematicError,
@@ -23,7 +34,6 @@ from ic.ledare.schematic.schematic import (
     generator,
     ground,
     inp,
-    level,
     out,
     schematic,
     supply,
@@ -299,7 +309,7 @@ def _diff_pair(pdk: Pdk, *pairs: tuple[str, str], gate2: str = "i2") -> Netlist:
     netlist.add("M1", nmos, d="o1", g="i1", s="t", b="vss")
     netlist.add("M2", nmos, d="o2", g=gate2, s="t", b="vss")
     for a, b in pairs:
-        netlist.symmetric(a, b)
+        netlist.add_intents(Symmetric((a, b)), ParasiticSymmetry())
     return netlist
 
 
@@ -338,7 +348,7 @@ class SymmetryTest(unittest.TestCase):
         nmos = self.pdk.device_class("core").nmos(w=units.um(1), l=units.um(0.5))
         netlist.add("M1", nmos, d="o1", g="i1", s="vss", b="vss")
         netlist.add("M2", nmos, d="vss", g="i2", s="o2", b="vss")
-        netlist.symmetric("M1", "M2")
+        netlist.add_intents(Symmetric(("M1", "M2")), ParasiticSymmetry())
         images = self._mirror(netlist)
         self.assertEqual((images["o1"], images["vss"]), ("o2", "vss"))
 
@@ -409,8 +419,8 @@ class SymmetryTest(unittest.TestCase):
         the pairs no symmetry."""
         for name in ("M0", "M9"):
             netlist = self._sampled(equaliser=name)
-            netlist.symmetric("M1", "M2")
-            netlist.symmetric("R1", "R2")
+            netlist.add_intents(Symmetric(("M1", "M2")), ParasiticSymmetry())
+            netlist.add_intents(Symmetric(("R1", "R2")), ParasiticSymmetry())
             images = self._mirror(netlist)
             self.assertEqual((images["o1"], images["i1"]), ("o2", "i2"))
 
@@ -466,7 +476,7 @@ class SymmetryTest(unittest.TestCase):
             nmos = core.nmos(w=units.um(width), l=units.um(0.5))
             netlist.add(f"M{k}", nmos, d=f"o{k}", g=f"i{k}", s="vss", b="vss")
         netlist.net("bias")
-        netlist.symmetric("M1", "M2")
+        netlist.add_intents(Symmetric(("M1", "M2")), ParasiticSymmetry())
         with self.assertRaisesRegex(CircuitError, "M1 and M2 differ"):
             netlist.build("pair", _PAIR_PORTS)
 
@@ -481,7 +491,7 @@ class SymmetryTest(unittest.TestCase):
         nmos = self.pdk.device_class("core").nmos(w=units.um(1), l=units.um(0.5))
         netlist.add("M3", nmos, d="ya", g="bias", s="vss", b="vss")
         netlist.add("M4", nmos, d="yb", g="bias", s="vss", b="vss")
-        netlist.symmetric("M3", "M4")
+        netlist.add_intents(Symmetric(("M3", "M4")), ParasiticSymmetry())
         block = netlist.build(
             "outer",
             [inp("a"), inp("b"), out("ya"), out("yb"), inp("bias"), ground("vss")],
@@ -505,7 +515,7 @@ class SymmetryTest(unittest.TestCase):
                    |                     |
                   [ya]                  [yb]
             """,
-            symmetric=[("MA", "MB")],
+            intents=[Symmetric(("MA", "MB")), ParasiticSymmetry()],
         )
         def mirrored(p: parameters_pb2.NoParameters, pdk: Pdk) -> dict[str, Part]:
             pmos = pdk.device_class("core").pmos(w=units.um(1), l=units.um(0.5))
@@ -559,8 +569,8 @@ class MirroredTest(unittest.TestCase):
         return symmetry.partial(modules, block.name)
 
     def _mirrored(self, netlist: Netlist, ports: list[PortSpec] = _OTA_PORTS) -> Block:
-        netlist.mirrored("M1", "M2")
-        netlist.mirrored("M3", "M4")
+        netlist.add_intents(Mirrored(("M1", "M2")), ParasiticSymmetry())
+        netlist.add_intents(Mirrored(("M3", "M4")), ParasiticSymmetry())
         return netlist.build("ota", ports)
 
     def test_nets_with_mirror_images(self) -> None:
@@ -596,8 +606,8 @@ class MirroredTest(unittest.TestCase):
         netlist.add("M8", nmos, d="y2", g="out", s="vss", b="vss")
         netlist.add("M9", nmos, d="z", g="c", s="vss", b="vss")
         netlist.add("M10", nmos, d="out", g="c", s="vss", b="vss")
-        netlist.mirrored("M7", "M8")
-        netlist.mirrored("M9", "M10")
+        netlist.add_intents(Mirrored(("M7", "M8")), ParasiticSymmetry())
+        netlist.add_intents(Mirrored(("M9", "M10")), ParasiticSymmetry())
         ports = [*_OTA_PORTS, inp("c"), out("y1"), out("y2"), out("z")]
         images = self._partial(self._mirrored(netlist, ports))
         for net in ("x", "out", "z"):
@@ -617,7 +627,7 @@ class MirroredTest(unittest.TestCase):
         nmos = self.pdk.device_class("core").nmos(w=units.um(1), l=units.um(0.5))
         netlist.add("M3", nmos, d="ref", g="ref", s="vss", b="vss")
         netlist.add("M4", nmos, d="sink", g="ref", s="vss", b="vss")
-        netlist.mirrored("M3", "M4")
+        netlist.add_intents(Mirrored(("M3", "M4")), ParasiticSymmetry())
         block = netlist.build("pair", [*_PAIR_PORTS, inp("ref"), out("sink")])
         images = self._partial(block)
         self.assertEqual((images["i1"], images["o1"], images["t"]), ("i2", "o2", "t"))
@@ -642,11 +652,11 @@ class MirroredTest(unittest.TestCase):
                     netlist.add("RC", resistor, a="p", b="outp", body="vss")
                     netlist.add("RD", resistor, a="n", b="outn", body="vss")
                     netlist.add(equaliser, resistor, a="p", b="n", body="vss")
-                    netlist.symmetric("RA", "RB")
-                    netlist.symmetric("RC", "RD")
+                    netlist.add_intents(Symmetric(("RA", "RB")), ParasiticSymmetry())
+                    netlist.add_intents(Symmetric(("RC", "RD")), ParasiticSymmetry())
                     netlist.add("M5", nmos, d="ref", g="ref", s="vss", b="vss")
                     netlist.add("M6", nmos, d="sink", g="ref", s="vss", b="vss")
-                    netlist.mirrored("M5", "M6")
+                    netlist.add_intents(Mirrored(("M5", "M6")), ParasiticSymmetry())
                     ports = [inp("inp"), inp("inn"), out("outp"), out("outn")]
                     ports += [inp("ref"), out("sink"), ground("vss")]
                     images = self._partial(netlist.build("resistive", ports))
@@ -669,7 +679,7 @@ class MirroredTest(unittest.TestCase):
                    |                     |
                   [a]                   [y]
             """,
-            mirrored=[("MA", "MB")],
+            intents=[Mirrored(("MA", "MB")), ParasiticSymmetry()],
         )
         def load(p: parameters_pb2.NoParameters, pdk: Pdk) -> dict[str, Part]:
             pmos = pdk.device_class("core").pmos(w=units.um(1), l=units.um(0.5))
@@ -684,17 +694,17 @@ class MirroredTest(unittest.TestCase):
 
     def test_a_part_is_in_one_pair(self) -> None:
         netlist = _diff_pair(self.pdk, ("M1", "M2"))
-        netlist.mirrored("M0", "M1")
+        netlist.add_intents(Mirrored(("M0", "M1")), ParasiticSymmetry())
         with self.assertRaisesRegex(
             CircuitError, "M1 is in a symmetric pair and a mirrored pair"
         ):
             netlist.build("pair", _PAIR_PORTS)
         netlist = _ota(self.pdk)
-        netlist.mirrored("M2", "M5")
+        netlist.add_intents(Mirrored(("M2", "M5")), ParasiticSymmetry())
         with self.assertRaisesRegex(CircuitError, "M2 is in two mirrored pairs"):
             self._mirrored(netlist)
         netlist = _ota(self.pdk)
-        netlist.mirrored("M1", "M1")
+        netlist.add_intents(Mirrored(("M1", "M1")), ParasiticSymmetry())
         with self.assertRaisesRegex(CircuitError, "M1 is mirrored with itself"):
             netlist.build("ota", _OTA_PORTS)
 
@@ -702,7 +712,7 @@ class MirroredTest(unittest.TestCase):
         """Mirrored pairs that are a symmetry of the circuit are symmetric
         pairs, which validation checks."""
         netlist = _diff_pair(self.pdk)
-        netlist.mirrored("M1", "M2")
+        netlist.add_intents(Mirrored(("M1", "M2")), ParasiticSymmetry())
         with self.assertRaisesRegex(
             CircuitError,
             r"the mirrored pairs \(M1, M2\) are a symmetry of the circuit: "
@@ -719,7 +729,7 @@ class MirroredTest(unittest.TestCase):
         resistor = self.pdk.resistor_class("poly_high").resistor(l=units.um(5))
         netlist.add("RA", resistor, a="vdd", b="o1", body="vss")
         netlist.add("RB", resistor, a="vdd", b="o2", body="vss")
-        netlist.mirrored("M1", "M2")
+        netlist.add_intents(Mirrored(("M1", "M2")), ParasiticSymmetry())
         ports = [*_PAIR_PORTS, supply("vdd")]
         with self.assertRaisesRegex(
             CircuitError,
@@ -730,8 +740,8 @@ class MirroredTest(unittest.TestCase):
         nmos = self.pdk.device_class("core").nmos(w=units.um(1), l=units.um(0.5))
         netlist.add("M5", nmos, d="ref", g="ref", s="vss", b="vss")
         netlist.add("M6", nmos, d="sink", g="ref", s="vss", b="vss")
-        netlist.mirrored("RA", "RB")
-        netlist.mirrored("M5", "M6")
+        netlist.add_intents(Mirrored(("RA", "RB")), ParasiticSymmetry())
+        netlist.add_intents(Mirrored(("M5", "M6")), ParasiticSymmetry())
         with self.assertRaisesRegex(
             CircuitError,
             r"the mirrored pairs \(M1, M2\), \(RA, RB\) are a symmetry of the "
@@ -753,7 +763,7 @@ class MirroredTest(unittest.TestCase):
         netlist.add("M4", nmos, d="o2", g="bias", s="b", b="vss")
         netlist.add("RA", resistor, a="vdd", b="o1", body="vss")
         netlist.add("RB", resistor, a="vdd", b="o2", body="vss")
-        netlist.mirrored("M1", "M2")
+        netlist.add_intents(Mirrored(("M1", "M2")), ParasiticSymmetry())
         images = self._partial(netlist.build("cascoded", [*_PAIR_PORTS, supply("vdd")]))
         self.assertEqual((images["i1"], images["t"]), ("i2", "t"))
         self.assertNotIn("a", images)
@@ -772,7 +782,7 @@ class MirroredTest(unittest.TestCase):
         for members in (("M1", "M2"), ("M0", "M1", "M2")):
             with self.subTest(members=members):
                 netlist = _diff_pair(self.pdk)
-                netlist.match(*members, level="precise")
+                netlist.add_intents(*precise_match(members))
                 images = self._partial(netlist.build("pair", _PAIR_PORTS))
                 self.assertEqual(images["i1"], "i1")
 
@@ -794,7 +804,7 @@ _MIRRORS_PORTS = [inp("a"), out("y"), out("z"), supply("vdd")]
 def _groups(block: Block) -> dict[tuple[str, ...], str]:
     """The block's matched groups, by members, with their levels' names."""
     return {
-        tuple(c.match.members): circuit_pb2.MatchGroup.Level.Name(c.match.level)
+        tuple(c.match.members): requirements.geometric_grade(c.match.geometry).upper()
         for c in block.module.netlist.constraints
         if c.WhichOneof("kind") == "match"
     }
@@ -814,7 +824,7 @@ class MatchingTest(unittest.TestCase):
             params=parameters_pb2.NoParameters,
             ports=_MIRRORS_PORTS,
             drawing=_MIRRORS,
-            matching={("MA", "MB"): "moderate", ("MC", "MB", "MA"): "minimal"},
+            intents=[*moderate_match(("MA", "MB")), *minimal_match(("MC", "MB", "MA"))],
         )
         def mirrors(p: parameters_pb2.NoParameters, pdk: Pdk) -> dict[str, Part]:
             core = pdk.device_class("core")
@@ -833,14 +843,16 @@ class MatchingTest(unittest.TestCase):
         (here a Length stands in for a block's parameters); a level is part
         of the module's content, and so of its name."""
 
-        def levels(p: units_pb2.Length) -> Matching:
-            return {("MA", "MB"): "precise" if units.length_nm(p) > 500 else "minimal"}
+        def levels(p: units_pb2.Length) -> tuple[Intent, ...]:
+            return (precise_match if units.length_nm(p) > 500 else minimal_match)(
+                ("MA", "MB")
+            )
 
         @schematic(
             params=units_pb2.Length,
             ports=_MIRRORS_PORTS,
             drawing=_MIRRORS,
-            matching=levels,
+            intents=lambda p: [*levels(p)],
         )
         def mirrors(p: units_pb2.Length, pdk: Pdk) -> dict[str, Part]:
             # The same circuit, whatever the parameter.
@@ -899,34 +911,20 @@ class MatchingTest(unittest.TestCase):
         self.assertEqual(devices(mirrors(units.nm(100), self.pdk)), ["MA", "MB"])
         self.assertEqual(devices(mirrors(units.nm(1000), self.pdk)), ["MA", "MB", "MC"])
 
-    def test_no_such_level(self) -> None:
-        netlist = _diff_pair(self.pdk)
-        exact = cast(Any, "exact")
-        with self.assertRaisesRegex(
-            SchematicError,
-            "M1/M2: no matching level 'exact' \\(minimal, moderate or precise\\)",
-        ):
-            netlist.match("M1", "M2", level=exact)
-
-    def test_levels_of_parameters(self) -> None:
-        """A family's parameters give levels as `MatchGroup.Level` fields
-        (the OTA's `input_matching`); one that isn't set is no level."""
-        self.assertEqual(level(circuit_pb2.MatchGroup.MINIMAL), "minimal")
-        self.assertEqual(level(circuit_pb2.MatchGroup.MODERATE), "moderate")
-        self.assertEqual(level(circuit_pb2.MatchGroup.PRECISE), "precise")
-        with self.assertRaisesRegex(
-            SchematicError,
-            "no matching level LEVEL_UNSPECIFIED \\(MINIMAL, MODERATE or PRECISE\\)",
-        ):
-            level(circuit_pb2.MatchGroup.LEVEL_UNSPECIFIED)
-
     def test_members_of_one_unit(self) -> None:
         """Members of a group are a whole number of one unit: fingers of
         two widths are no unit."""
         netlist = _diff_pair(self.pdk)
         wide = self.pdk.device_class("core").nmos(w=units.um(2), l=units.um(0.5))
         netlist.add("M3", wide, d="o1", g="bias", s="vss", b="vss")
-        netlist.match("M0", "M3", level="minimal")
+        netlist.add_intents(
+            *minimal_match(
+                (
+                    "M0",
+                    "M3",
+                )
+            )
+        )
         with self.assertRaisesRegex(
             CircuitError,
             "matched group M0/M3 isn't made of one unit: finger width 1000 nm "
@@ -936,13 +934,151 @@ class MatchingTest(unittest.TestCase):
 
     def test_one_group_of_the_same_members(self) -> None:
         netlist = _diff_pair(self.pdk)
-        netlist.match("M1", "M2", level="minimal")
-        netlist.match("M2", "M1", level="precise")
-        with self.assertRaisesRegex(
-            CircuitError,
-            "two matched groups have the members M1/M2; a group has one level",
+        netlist.add_intents(
+            *minimal_match(
+                (
+                    "M1",
+                    "M2",
+                )
+            )
+        )
+        netlist.add_intents(
+            *precise_match(
+                (
+                    "M2",
+                    "M1",
+                )
+            )
+        )
+        self.assertEqual(
+            _groups(netlist.build("pair", _PAIR_PORTS)), {("M1", "M2"): "PRECISE"}
+        )
+
+
+class IntentsTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.pdk = pdk_lib.load("gf180mcuD")
+
+    def build(self, *intents: Intent) -> Block:
+        netlist = _diff_pair(self.pdk)
+        netlist.add_intents(*intents)
+        return netlist.build("pair", _PAIR_PORTS)
+
+    def test_override_preserves_geometry_and_replaces_electrical(self) -> None:
+        full = self.build(*precise_match(("M1", "M2")))
+        drops = self.build(
+            *precise_match(("M1", "M2"), electrical=(WiringDropMatch(),))
+        )
+        none = self.build(*precise_match(("M1", "M2"), electrical=()))
+
+        def properties(block: Block, category: str) -> set[str]:
+            return {r.property for r in block.requirements if r.category == category}
+
+        self.assertEqual(properties(full, "geometric"), properties(drops, "geometric"))
+        self.assertEqual(properties(full, "geometric"), properties(none, "geometric"))
+        self.assertEqual(
+            properties(full, "electrical"), {"same drops", "same coupling"}
+        )
+        self.assertEqual(properties(drops, "electrical"), {"same drops"})
+        self.assertEqual(properties(none, "electrical"), set())
+        self.assertEqual(len({full.name, drops.name, none.name}), 3)
+
+    def test_composition_is_additive_and_canonical(self) -> None:
+        partial = precise_match(("M1", "M2"), electrical=(WiringDropMatch(),))
+        standalone = EqualCouplingPerUnit(("M2", "M1"))
+        a = self.build(*partial, standalone)
+        b = self.build(standalone, *reversed(partial), standalone)
+        full = self.build(*precise_match(("M1", "M2")))
+        self.assertEqual(a.package, b.package)
+        self.assertEqual(a.name, full.name)
+        self.assertEqual(a.package, full.package)
+        item = next(r for r in a.requirements if r.property == "same coupling")
+        self.assertEqual(item.sources, ("EqualCouplingPerUnit",))
+        self.assertIn("precise_match", a.describe_intents())
+
+    def test_identical_requirements_keep_all_origins(self) -> None:
+        block = self.build(*precise_match(("M1", "M2")), CommonCentroid(("M2", "M1")))
+        centroids = [r for r in block.requirements if r.property == "common centroid"]
+        self.assertEqual(len(centroids), 1)
+        self.assertEqual(centroids[0].sources, ("CommonCentroid", "precise_match"))
+
+    def test_symmetry_and_matching_do_not_imply_electrical_equality(self) -> None:
+        block = self.build(Symmetric(("M1", "M2")))
+        self.assertFalse(any(r.category == "electrical" for r in block.requirements))
+        group = self.build(*minimal_match(("M1", "M2")))
+        self.assertFalse(any(r.category == "structural" for r in group.requirements))
+
+    def test_electrical_override_cannot_cancel_another_declaration(self) -> None:
+        block = self.build(
+            Symmetric(("M1", "M2")),
+            ParasiticSymmetry(),
+            *precise_match(("M1", "M2"), electrical=()),
+        )
+        self.assertEqual(
+            {r.property for r in block.requirements if r.category == "electrical"},
+            {"mirror-equivalent capacitance", "mirror-equivalent resistance"},
+        )
+
+    def test_validation_of_scopes_and_members(self) -> None:
+        for value, message in (
+            (ParasiticSymmetry(nets=("typo",)), "unknown net"),
+            (
+                ParasiticSymmetry(capacitance=False, resistance=False),
+                "needs capacitance or resistance",
+            ),
+            (WiringDropMatch(), "at least two members"),
+            (CommonCentroid(("M1", "typo")), "unknown 'typo'"),
         ):
-            netlist.build("pair", _PAIR_PORTS)
+            with (
+                self.subTest(value=value),
+                self.assertRaisesRegex(CircuitError, message),
+            ):
+                self.build(Symmetric(("M1", "M2")), value)
+        with self.assertRaisesRegex(ValueError, "different group"):
+            precise_match(("M1", "M2"), electrical=(WiringDropMatch(("M1", "M0")),))
+
+    def test_mirror_scopes_combine_by_property(self) -> None:
+        pair = Symmetric(("M1", "M2"))
+        split = self.build(
+            pair, ParasiticSymmetry(nets=("i1",)), ParasiticSymmetry(nets=("i2",))
+        )
+        combined = self.build(pair, ParasiticSymmetry(nets=("i2", "i1")))
+        self.assertEqual(split.package, combined.package)
+        full = self.build(pair, ParasiticSymmetry())
+        redundant = self.build(
+            pair, ParasiticSymmetry(), ParasiticSymmetry(nets=("i1",))
+        )
+        self.assertEqual(full.package, redundant.package)
+        separate = self.build(
+            pair,
+            ParasiticSymmetry(capacitance=False),
+            ParasiticSymmetry(resistance=False),
+        )
+        self.assertEqual(full.package, separate.package)
+        self.assertTrue(all(r.sources for r in split.requirements))
+        with self.assertRaisesRegex(CircuitError, "needs capacitance or resistance"):
+            self.build(
+                pair,
+                ParasiticSymmetry(),
+                ParasiticSymmetry(capacitance=False, resistance=False),
+            )
+
+    def test_invalid_scope_cannot_be_hidden_by_a_global_requirement(self) -> None:
+        with self.assertRaisesRegex(CircuitError, "unknown net 'typo'"):
+            self.build(
+                Symmetric(("M1", "M2")),
+                ParasiticSymmetry(),
+                ParasiticSymmetry(nets=("typo",)),
+            )
+
+    def test_requirements_survive_hierarchy(self) -> None:
+        child = self.build(*precise_match(("M1", "M2"), electrical=()))
+        parent = Netlist()
+        parent.place("X1", child, {pin: pin for pin in child.pins})
+        block = parent.build("parent", _PAIR_PORTS)
+        self.assertEqual(block.instance("X1").requirements, child.requirements)
+        module = next(m for m in block.package.modules if m.name == child.name)
+        self.assertEqual(module, child.module)
 
 
 if __name__ == "__main__":

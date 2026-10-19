@@ -22,6 +22,7 @@ from google.protobuf.message import Message
 from ic.ledare.circuit import canonical, circuit_pb2, validate
 from ic.ledare.pdk.pdk import Pdk
 from ic.ledare.schematic import drawing as drawing_parser
+from ic.ledare.schematic.intents import EffectiveRequirement, Intent, describe
 from ic.ledare.schematic.parts import DevicePart, Part
 from ic.ledare.sim.gradient import Places
 
@@ -36,38 +37,9 @@ _EDGES: Mapping[Edge, circuit_pb2.Port.Edge] = {
     "bottom": circuit_pb2.Port.BOTTOM,
 }
 
-# How well the members of a matched group must match, from the least to the
-# most that a level asks of the layout (see `Netlist.match`).
-Level = Literal["minimal", "moderate", "precise"]
-_LEVELS: dict[Level, circuit_pb2.MatchGroup.Level] = {
-    "minimal": circuit_pb2.MatchGroup.MINIMAL,
-    "moderate": circuit_pb2.MatchGroup.MODERATE,
-    "precise": circuit_pb2.MatchGroup.PRECISE,
-}
-
-# Matched groups, as `@schematic` takes them: each group's members, and its
-# level.
-Matching = Mapping[tuple[str, ...], Level]
-
 
 class SchematicError(ValueError):
     """A schematic is malformed: unknown parts, unconnected pins, ..."""
-
-
-def level(value: circuit_pb2.MatchGroup.Level) -> Level:
-    """The level that a `MatchGroup.Level` field of a block's parameters
-    gives, for variants of one schematic that set their groups' levels in
-    their parameters, with `matching=` a function of them (as the OTA's
-    do). A level that isn't set is an error, as a group without one says
-    nothing that a check can act on.
-    """
-    for name, number in _LEVELS.items():
-        if number == value:
-            return name
-    raise SchematicError(
-        f"no matching level {circuit_pb2.MatchGroup.Level.Name(value)} (MINIMAL, "
-        "MODERATE or PRECISE)"
-    )
 
 
 @dataclass(frozen=True)
@@ -162,6 +134,46 @@ class Block(Part):
     # circuit either, which doesn't depend on its layout.
     places: Places | None = field(default=None, compare=False, repr=False)
 
+    # Authoring provenance, separate from canonical circuit identity.
+    _intent_sources: tuple[EffectiveRequirement, ...] = field(
+        default=(), compare=False, repr=False
+    )
+
+    @property
+    def requirements(self) -> tuple[EffectiveRequirement, ...]:
+        """Effective requirements with all contributing declarations, in canonical order."""
+        effective: list[EffectiveRequirement] = []
+        for constraint in self.module.netlist.constraints:
+            for item in describe(constraint):
+                sources: set[str] = set()
+                for origin in self._intent_sources:
+                    if (origin.category, origin.property) != (
+                        item.category,
+                        item.property,
+                    ):
+                        continue
+                    if item.property.startswith("mirror-equivalent "):
+                        contributes = not item.subject or set(origin.subject).issubset(
+                            item.subject
+                        )
+                    else:
+                        contributes = set(origin.subject) == set(item.subject)
+                    if contributes:
+                        sources.update(origin.sources)
+                effective.append(
+                    dataclasses.replace(item, sources=tuple(sorted(sources)))
+                )
+        return tuple(effective)
+
+    def describe_intents(self) -> str:
+        """A readable inventory generated from the effective requirements."""
+        return "\n".join(
+            f"{item.category}: {'/'.join(item.subject) or 'all mirror-related nets'}: "
+            f"{item.property}"
+            + (f" (from {', '.join(item.sources)})" if item.sources else "")
+            for item in self.requirements
+        )
+
     @property
     def name(self) -> str:
         return self.package.top
@@ -216,6 +228,7 @@ class Netlist:
     _instances: list[circuit_pb2.Instance] = field(default_factory=list)
     _modules: dict[str, circuit_pb2.Module] = field(default_factory=dict)
     _constraints: list[circuit_pb2.Constraint] = field(default_factory=list)
+    _intent_sources: list[EffectiveRequirement] = field(default_factory=list)
     _names: set[str] = field(default_factory=set)
     _blocks: dict[str, Block] = field(default_factory=dict)
 
@@ -271,56 +284,24 @@ class Netlist:
         self._instances.append(instance)
         self._blocks[name] = block
 
-    def match(self, *members: str, level: Level) -> None:
-        """Declares that parts must match, at `level`: "minimal",
-        "moderate" or "precise", each a set of layout techniques that asks
-        for everything the one below it does (see "Symmetry and matching" in
-        ic/ledare/docs/concepts.md). The members are two or more parts of
-        one kind, each a whole number of one unit: MOSFETs of one polarity,
-        cell, finger width and length; PDK resistors or capacitors of one
-        cell, width and length; or instances of one module. A member is as
-        many units as its fingers times its multiplier (a resistor's or
-        capacitor's multiplier), so members of different numbers state a
-        ratio, such as a current mirror's 1 : 2. A part may be in more than
-        one group, at different levels, but no two groups have the same
-        members. A group says how well its members match however a layout
-        arranges them; parts that a layout draws as each other's mirror
-        image are pairs (see `symmetric` and `mirrored`), whether or not
-        they are in a group."""
-        if level not in _LEVELS:
-            raise SchematicError(
-                f"{'/'.join(members)}: no matching level {level!r} (minimal, "
-                "moderate or precise)"
-            )
-        self._constraints.append(
-            circuit_pb2.Constraint(
-                match=circuit_pb2.MatchGroup(members=members, level=_LEVELS[level])
-            )
-        )
+    def add_intents(self, *values: Intent) -> None:
+        """Add schematic requirements, including expanded matching presets.
 
-    def symmetric(self, a: str, b: str) -> None:
-        """Declares that two parts are each other's mirror image, such as the
-        transistors of a differential pair. The pairs must be a symmetry of
-        the circuit (see ic/ledare/circuit/symmetry.py), and post-layout, the
-        mirror images of nets must have the same parasitics. Pairs that a
-        layout mirrors, but that are no symmetry of the circuit, are mirrored
-        pairs (see `mirrored`)."""
-        self._constraints.append(
-            circuit_pb2.Constraint(symmetry=circuit_pb2.SymmetryPair(a=a, b=b))
-        )
-
-    def mirrored(self, a: str, b: str) -> None:
-        """Declares that a layout draws two parts as each other's mirror
-        image to match them, in a circuit that isn't symmetric about them,
-        such as the current-mirror load of a five-transistor OTA, whose
-        diode is on one side. The parts must be alike, and in no symmetry of
-        the circuit, as a differential pair is with its loads (they would be
-        symmetric pairs), and post-layout, the nets that they give a mirror
-        image must have the same parasitics as it (see `partial` in
-        ic/ledare/circuit/symmetry.py)."""
-        self._constraints.append(
-            circuit_pb2.Constraint(mirrored=circuit_pb2.MirroredPair(a=a, b=b))
-        )
+        Requirements combine additively and independently of declaration order.
+        Use `netlist.add_intents(*precise_match(("M1", "M2")))` in code generators.
+        """
+        for value in values:
+            if not isinstance(value, Intent):
+                raise SchematicError(f"expected an Intent, got {type(value).__name__}")
+            constraints = value.constraints()
+            self._constraints.extend(constraints)
+            for constraint in constraints:
+                self._intent_sources.extend(
+                    dataclasses.replace(
+                        item, sources=(value.source or type(value).__name__,)
+                    )
+                    for item in describe(constraint)
+                )
 
     def build(self, base_name: str, ports: Sequence[PortSpec]) -> Block:
         """Finishes the module.
@@ -353,7 +334,11 @@ class Netlist:
         package.top = module_name
         package = canonical.canonicalize(package)
         validate.validate(package)
-        return Block(package, _blocks=dict(self._blocks))
+        return Block(
+            package,
+            _blocks=dict(self._blocks),
+            _intent_sources=tuple(self._intent_sources),
+        )
 
 
 def draw(
@@ -470,9 +455,7 @@ def schematic(
     params: type[P],
     ports: Sequence[PortSpec],
     drawing: str | Callable[[P], str],
-    symmetric: Sequence[tuple[str, str]] = (),
-    mirrored: Sequence[tuple[str, str]] = (),
-    matching: Matching | Callable[[P], Matching] | None = None,
+    intents: Sequence[Intent] | Callable[[P], Sequence[Intent]] = (),
 ) -> Callable[[Callable[[P, Pdk], Mapping[str, Part]]], Generator[P]]:
     """Declares a schematic generator drawn as ASCII art.
 
@@ -481,14 +464,11 @@ def schematic(
     drawing is one for every variant, or a function from the parameters to
     it, for variants that have parts that others don't (the mirror bank's
     schematic dummy, which its layout may draw without). The ports are
-    labeled nets in the drawing. `symmetric` are pairs of parts
-    that are each other's mirror image (see `Netlist.symmetric`), and
-    `mirrored` pairs that a layout mirrors to match them, though they are no
-    symmetry of the circuit (see `Netlist.mirrored`). `matching` are the
-    matched groups, each group's members with its level
-    (`{("M1", "M2"): "precise"}`; see `Netlist.match`), or a function from
-    the parameters to them, for variants of one schematic that set their
-    levels in their parameters.
+    labeled nets in the drawing. `intents` states the schematic's requirements
+    for a valid implementation, checked by validation and verification. It is a
+    sequence of typed declarations and expanded presets, or a function of the
+    parameters returning them. Structural, geometric and electrical requirements
+    are explicit and independently inspectable through `Block.requirements`.
     """
 
     def decorator(function: Callable[[P, Pdk], Mapping[str, Part]]) -> Generator[P]:
@@ -497,18 +477,10 @@ def schematic(
         def build(params: P, pdk: Pdk) -> Block:
             text = drawing if isinstance(drawing, str) else drawing(params)
             netlist = draw(text, function(params, pdk))
-            for a, b in symmetric:
-                netlist.symmetric(a, b)
-            for a, b in mirrored:
-                netlist.mirrored(a, b)
-            if matching is None:
-                groups: Matching = {}
-            elif isinstance(matching, Mapping):
-                groups = matching
+            if isinstance(intents, Sequence):
+                netlist.add_intents(*intents)
             else:
-                groups = matching(params)
-            for members, level in groups.items():
-                netlist.match(*members, level=level)
+                netlist.add_intents(*intents(params))
             return netlist.build(name, ports)
 
         return Generator(name, params, build)
