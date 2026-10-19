@@ -2,15 +2,18 @@
 
 An ideal current source feeds the reference current into `ibias`, and a
 voltage source holds every output at one voltage, through a 0 V source of
-its own that measures its current.
+its own that measures its current. In an output-step measurement one of
+those sources ramps its output, while the others stay at half the supply.
 """
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 
 import numpy as np
 
+from ic.ledare import analysis
 from ic.ledare.schematic import parts
 from ic.ledare.schematic.schematic import Block, testbench
 from ic.ledare.sim.simulator import Dc, Op
@@ -84,6 +87,63 @@ class OutputCurve:
         return edge(-1), edge(1)
 
 
+@dataclass(frozen=True)
+class OutputStep:
+    """The bank's response to one output's voltage ramp.
+
+    Time is in seconds from the end of the ramp; negative times include
+    the initial hold and the ramp. Currents are positive into the bank,
+    in amperes. Errors and recovery refer to the currents before the
+    ramp, not to their final values, which may never recover.
+    """
+
+    output: str
+    time: np.ndarray
+    voltage: np.ndarray
+    bias_voltage: np.ndarray
+    currents: dict[str, np.ndarray]
+
+    @property
+    def bias_kick_v(self) -> float:
+        """The largest departure of ibias from its initial voltage,
+        including the ramp, in volts."""
+        return float(np.max(np.abs(self.bias_voltage - self.bias_voltage[0])))
+
+    def _current(self, output: str) -> tuple[np.ndarray, float]:
+        current = self.currents[output]
+        initial = float(current[0])
+        if not math.isfinite(initial) or initial == 0:
+            raise ValueError(f"{output}'s initial current must be finite and nonzero")
+        return current, initial
+
+    def current_error(self, output: str, after_s: float) -> float:
+        """The signed fractional change of an output's current at
+        `after_s` seconds after the ramp. The time must be in the
+        observation window; values between samples are interpolated."""
+        last = float(self.time[-1])
+        # Subtracting the ramp's end from the simulator's stop time can
+        # round the observation window's endpoint by a few ulps.
+        if not 0 <= after_s or (
+            after_s > last and not math.isclose(after_s, last, rel_tol=1e-12)
+        ):
+            raise ValueError("after_s must be within the observation window")
+        current, initial = self._current(output)
+        return analysis.value_at(self.time, current, after_s) / initial - 1
+
+    def settling_s(self, output: str, fraction: float) -> float:
+        """Seconds after the ramp until an output's current stays within
+        `fraction` of its initial current for the rest of the observation
+        window: zero if always inside, infinity if outside at the end.
+        The first sample after the last excursion is used, as in
+        `analysis.settling_time`."""
+        if not math.isfinite(fraction) or fraction <= 0:
+            raise ValueError("fraction must be finite and positive")
+        current, initial = self._current(output)
+        return analysis.settling_time(
+            self.time, current, initial, abs(initial) * fraction
+        )
+
+
 class MirrorBankBench:
     def __init__(self, dut: Block, condition: Condition, reference: float) -> None:
         self.dut = dut
@@ -131,5 +191,80 @@ class MirrorBankBench:
             currents={
                 net: np.real(result.i(source)).astype(np.float64)[kept]
                 for net, source in _AMMETERS.items()
+            },
+        )
+
+    def output_step(
+        self,
+        output: str,
+        before_v: float,
+        after_v: float,
+        rise_s: float,
+        observe_s: float,
+        *,
+        max_step_s: float | None = None,
+    ) -> OutputStep:
+        """Ramp `output` from `before_v` to `after_v`, either direction,
+        in `rise_s`, with the other outputs held at half the supply.
+
+        The reference current is constant. The initial operating point is
+        held for twenty ramp times, followed by the ramp and `observe_s`
+        seconds of observation. The internal time step is at most a
+        tenth of the ramp or a thousandth of the observation window;
+        `max_step_s` can refine it. Both voltages must be finite, and
+        times finite and positive.
+        """
+        if output not in _AMMETERS:
+            raise ValueError(
+                f"unknown output {output!r}; choose one of {tuple(_AMMETERS)}"
+            )
+        if not all(math.isfinite(v) for v in (before_v, after_v)):
+            raise ValueError("output voltages must be finite")
+        if not all(math.isfinite(t) and t > 0 for t in (rise_s, observe_s)):
+            raise ValueError("rise_s and observe_s must be finite and positive")
+        if max_step_s is not None and (
+            not math.isfinite(max_step_s) or max_step_s <= 0
+        ):
+            raise ValueError("max_step_s must be finite and positive")
+        start = 20 * rise_s
+        end = start + rise_s
+        level = self.condition.vdd / 2
+        sources = {name: parts.vsource(0.0) for name in _AMMETERS.values()}
+        # The probe runs from the common voltage to the output, so its
+        # voltage is level minus the wanted output voltage. Its current
+        # is still the current into the bank, as in the DC bench.
+        sources[_AMMETERS[output]] = parts.vsource(
+            level - before_v,
+            transient=[
+                (0.0, level - before_v),
+                (start, level - before_v),
+                (end, level - after_v),
+            ],
+        )
+        bench = testbench(
+            _BENCH,
+            {
+                "DUT": self.dut,
+                "IBIAS": parts.isource(self.reference),
+                "VOUT": parts.vsource(level),
+                **sources,
+            },
+        )
+        maximum = min(rise_s / 10, observe_s / 1000)
+        if max_step_s is not None:
+            maximum = min(maximum, max_step_s)
+        result = self.condition.simulator.tran(
+            bench,
+            min(rise_s / 50, maximum),
+            end + observe_s,
+            max_step_s=maximum,
+        )
+        return OutputStep(
+            output=output,
+            time=result.x - end,
+            voltage=np.real(result.v(output)),
+            bias_voltage=np.real(result.v("ibias")),
+            currents={
+                net: np.real(result.i(source)) for net, source in _AMMETERS.items()
             },
         )

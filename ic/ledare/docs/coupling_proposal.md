@@ -1,6 +1,9 @@
 # Proposal: sensitive nets and aggressors, kept apart or shielded
 
-Status: a proposal, of which nothing is built. It designs what
+Status: a proposal. Step 6's reusable mirror-bank bench and nominal
+transient regression check are built ahead of a DAC; its DAC-derived
+budget remains gated (see [Step 6 as built](#step-6-as-built)). Nothing
+of steps 1 to 5 is built. It designs what
 [layout_coverage.md](layout_coverage.md)'s gap summary counts among the
 gaps that the stress-test findings hit most often, "Aggressors and
 sensitive nets that the engine isn't told" (7 findings: !33/2, !33/6,
@@ -174,7 +177,8 @@ So this proposal:
   (numbers below), so the bound only catches a layout that gets worse,
   as an area's limit does, and what rewards a technique is a bench that
   sees its effect: the double tail's kickback, and the mirror bank's
-  step test once a DAC gives it a limit. The measure is the cheap part,
+  step test, now built with nominal regression limits ahead of a DAC's
+  budget. The measure is the cheap part,
   which says where, aggressor by aggressor, in milliseconds.
 - **States the shield in the plan.** `Shield("ibias", by="vss")` flanks
   a net's columns with grounded ones, by a rule in the placing of columns
@@ -195,7 +199,7 @@ What comes now and what waits:
 | Gated | 3. `Spacing` of columns | a block where it pays over the shield and what is built: the double tail's quad gains more from pins at their edges and crossings below it | blocks declare their ports' edges and choose their crossings' channels |
 | Gated | 4. The generator places columns from the declaration | blocks whose coupling is in columns that nothing built reaches (in the six blocks whose READMEs measure an aggressor, most is in the transistors' wiring or in pins and crossings that edges and crossing channels shorten), and the scorecard of cheap checks | blocks state shields by hand, step 2 |
 | Gated | 5. Spacing and shields of tracks | a block where tracks carry a share of the coupling that a bench sees (the double tail's tracks on SKY130 carry about a fifth of `fn`'s coupling to `clkb`, alike on both sides) | raw shapes, as the capacitor array draws them |
-| Gated | 6. The mirror bank's step test | finding 3 | a current-steering DAC, whose sampling sets the limit (groups_proposal's steps 6 to 8 wait on one too) |
+| Built in part | 6. The mirror bank's step bench and nominal regression check; the DAC-derived limit remains gated | finding 3 | the bench measures the kick and recovery now; a current-steering DAC's sampling sets its application limit (groups_proposal's steps 6 to 8 wait on one too) |
 
 Planes under sensitive wiring, and moving a net's columns to another
 layer, are rejected for now: nothing measures what a plane buys, and the
@@ -286,8 +290,10 @@ findings:
 - **The spec after layout** sees coupling only where it measures what
   coupling does: the double tail's kickback and offset, which the
   outputs' and `fn`'s and `fp`'s unequal couplings move; the Miller OTA's
-  slew rate; nothing of the mirror bank's, whose spec is all DC (finding
-  3: "The spec has no DAC limit to hold this against").
+  slew rate. At the spike's base the mirror bank's spec was all DC
+  (finding 3: "The spec has no DAC limit to hold this against"); its
+  nominal step check now measures the kick and recovery against
+  regression ceilings ([Step 6 as built](#step-6-as-built)).
 - **The matching test**'s "no unrelated metal" counts other nets' metal
   over a precise group's gates, and so the gate area that an aggressor's
   column crosses: the double tail's latch clock `clkb` over its input
@@ -499,7 +505,7 @@ of the unrounded values:
   SKY130: less coupling to one member needn't be more alike. To `vss`, `outd`'s
   drains then couple 0.49 and 0.58 fF a finger rather than 0.28 and
   0.37 fF, nearer the other outputs' (0.52 to 0.76 fF and 0.65 to
-  1.00 fF). The spec, all DC, sees none of it: with the shield, its
+  1.00 fF). The spec's DC tests see none of it: with the shield, its
   ratios at their worst conditions are the drawn layout's to four digits
   on both PDKs (1.008, 1.008, 2.016 and 4.032 on GF180MCU).
 
@@ -1012,7 +1018,8 @@ the bound is no budget's.
 measures what the coupling does: the double tail's kickback (−29 % and
 −25 % at the quad's worst condition for its outputs spaced, and more
 for its ports' edges), the Miller OTA's slew rate, and for the mirror
-bank the step test of step 6. `coupling` is the cheap part, which a
+bank the step test of step 6, whose nominal regression check is now
+built ([Step 6 as built](#step-6-as-built)). `coupling` is the cheap part, which a
 search can read as soon as a variant is extracted, before simulating it,
 which says which aggressor, and which ranks a sweep's variants without
 failing them.
@@ -1183,7 +1190,7 @@ are done:
 
 | Technique | When | Statement | Rule | Check from the cell | Reward |
 |---|---|---|---|---|---|
-| Shield columns | now (2) | `shield(...)` | the columns' x, the shield's columns | `m3` of the shield either side | none in the mirror bank's spec, all DC, until its step test (step 6; −39 % of what layout adds to the kick in the spike); until then `Spec.coupling` ranks it in a sweep and fails no layout |
+| Shield columns | now (2) | `shield(...)` | the columns' x, the shield's columns | `m3` of the shield either side | the mirror bank's step test (6, now built with nominal regression ceilings; −39 % of what layout adds to the kick in the spike); a DAC's sampling budget remains gated |
 | Spacing of columns | gated (3) | `spacing(...)` | the columns' x | the nets' `m3` apart | the double tail's kickback sees it (−29 % and −25 % at the quad's worst condition), but pins at their edges and crossings next to the quad do more |
 | Columns placed from intent | gated (4) | the declaration | the generator's order | as above | as above |
 | Spacing and shields of tracks | gated (5) | | | | |
@@ -1210,13 +1217,39 @@ them.
 | 3 | `Spacing` between nets' columns: the statement, its rule beside the shield's in `place_columns`, and its check from the cell, as designed above | a block where spacing pays over the shield and what is built. In the double tail's quad, pins at their edges and crossings below it took all of the outputs' coupling to the inputs, where spacing alone moved `fn` beside them; in the mirror bank, the shield buys more than ten pitches | blocks declare their ports' edges and choose their crossings' channels, and state shields (step 2) |
 | 4 | The generator places columns from the declaration: a sensitive net's columns first, and beside each a supply's or ground's column where one is free and as short, rather than an aggressor's, and an aggressor's columns away from every sensitive net's; and the estimate from the cell in its scorecard | blocks whose coupling is in columns that nothing built reaches. Of the six blocks whose READMEs measure an aggressor's coupling, most of it is in the transistors' own wiring (the mirror bank's, the Miller OTA's `out` to `ibias`, the low-offset OTA's) or in pins and crossings that edges and crossing channels shorten (the double tail's quad, the folded cascode's `out` beside `inp`, the StrongARM's !33/2); in columns that stay, `outd` beside `ibias`, which step 2 shields by hand, and the clocks. A rule must see every net that the declaration names: kept from the inputs alone, the double tail's clock landed beside `fn` and `fp`, and kept from the inputs, `fn` and `fp` alone, with the edges declared and the crossing below the quad, `clkb` landed between the outputs (harmless there, as it falls while they are held at ground). Kept from all six, it cost 2 % and 7 % of decision time and 8 % and 13 % of energy above the rows, and below the quad with the edges declared a cell 5 % (GF180MCU) and 10 % (SKY130) wider and 4 % and 5 % of energy, over the SKY130 spec's limit at its worst condition, for a kickback within 3 % either way and an offset from the regeneration of 94 rather than 111 µV on GF180MCU. And concepts.md's scorecard, to rank what the generator would choose | blocks state shields by hand, step 2 |
 | 5 | Spacing and shields of tracks: an empty index, or a track of the shield's net, between two nets' tracks in a channel | a block where tracks carry a share of `coupling` that a bench sees (on SKY130, the double tail's tracks carry about 0.21 fF of `fn`'s 1.02 fF to `clkb`, alike on `fp`'s side, and 0.13 fF of `outn`'s unequal coupling to `fn`; nothing within 0.3 µm in the mirror bank) | raw shapes, as the capacitor array draws them |
-| 6 | The mirror bank's step test: a step on `outd`, the kick on `ibias` and `outa`'s settling, with limits from a DAC's sampling | a current-steering DAC that uses the bank, which groups_proposal's steps 6 to 8 wait on too | `coupling`'s bound, from what the layout takes |
+| 6, rest | The mirror bank's step test with limits from a DAC's sampling; its bench and nominal regression check are built already ([Step 6 as built](#step-6-as-built)) | a current-steering DAC that uses the bank, which groups_proposal's steps 6 to 8 wait on too | the nominal transient regression ceilings, from what the layout takes |
 
-Dependencies: 2 needs 1 only for its block's measure, not for its rule.
+Dependencies: 2's `Spec.coupling` measure needs 1; its rule and the
+mirror bank's transient bench do not.
 2 adds its limit to where `place_columns` puts a column, beside the
 keep-outs that groups_proposal's step 10 built in !69. 3 adds its limit
-to the same search. 4 needs 1 and 2, and 3 if it spaces. 5 needs 2. 6
-needs 1 and the DAC.
+to the same search. 4 needs 1 and 2, and 3 if it spaces. 5 needs 2.
+Step 6's bench and nominal regression check need neither step 1 nor a
+DAC; its application limits need the DAC.
+
+### Step 6 as built
+
+The transient measurement comes before a DAC gives it a sampling budget:
+`MirrorBankBench.output_step` ramps any output either way, with the other
+outputs held at half the supply and an ideal source feeding the reference
+current. `OutputStep` retains the time, stepped voltage, bias voltage and
+all output currents. It measures the peak bias kick, a signed current
+error at a chosen time and recovery within a fractional band of the
+current before the step. Recovery is infinite when the current is still
+outside the band at the end of observation.
+
+`MirrorBankSpec.test_output_step` runs the documented 1 V ramp in 1 ns
+on `outd`, rising and falling, at tt, 27 C and the nominal supply, before
+and after layout on both PDKs. It records the bias kick, each other
+output's error 20 ns after the ramp, and recovery within 1 % and 0.2 %.
+The fixed ceilings come from the present layout, with about a quarter
+more, and protect against regressions; they are no DAC's budget. The
+[block's README](../../blocks/mirror_bank/README.md#output-steps) gives
+the baselines, limits and time-step check, and decisions.md records why
+the measurement and these ceilings come before application limits. The
+stimulus, loads, reference source and limit at a sampling time remain
+the DAC's to specify. Nothing is drawn differently, and shields and the
+declaration remain proposals.
 
 ## Rejected
 
@@ -1310,7 +1343,8 @@ four alone put `clkb` between the outputs. Step 4 waits.
 - **The same coupling and the shield.** The matching test asks the
   mirror bank's outputs to couple alike per finger, and `coupling` asks
   them to couple little; the shield gives `outd` less, and so less alike
-  on SKY130. The step test (step 6) would say which matters to a DAC.
+  on SKY130. The step bench now measures the transient gain; the DAC's
+  sampling budget (the rest of step 6) would say which matters to it.
 - **Magic's shields are perfect.** Its sidewall coupling reaches nearest
   neighbours only, so a grounded column takes all of it, where a field
   solver would leave some fringe over the shield. Whether that matters
