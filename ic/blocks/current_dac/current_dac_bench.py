@@ -20,7 +20,7 @@ from ic.ledare import analysis
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.schematic import parts
 from ic.ledare.schematic.schematic import GROUND, Block, Netlist, ground
-from ic.ledare.sim.simulator import Op, Tran
+from ic.ledare.sim.simulator import IntegrationMethod, Op, Tran
 from ic.ledare.spec.conditions import Condition
 
 _CONTROLS = (("a", "an"), ("b", "bn"), ("c", "cn"))
@@ -29,18 +29,6 @@ _CODES = 8
 # permanently high dummy gate. It damps the ideal-source/capacitor
 # singularity without changing the DC control levels.
 _DRIVER_OHMS = 100.0
-
-
-@dataclass(frozen=True)
-class _DacTransient(Tran):
-    """Damp numerical ringing of the stiff extracted RC network.
-
-    Refined edge measurements are checked against trapezoidal integration;
-    the coarser long observation establishes the sampling deadline.
-    """
-
-    def command(self) -> str:
-        return "option method=gear\n" + super().command()
 
 
 def _check_code(code: int) -> None:
@@ -431,6 +419,7 @@ class CurrentDacBench:
         output_negative_voltage: float | None = None,
         receiver_resistance_ohms: float = 100.0,
         max_step_s: float | None = None,
+        method: IntegrationMethod = "gear",
     ) -> CodeTransition:
         """Ramp a code's controls into the defined finite-impedance receiver.
 
@@ -443,8 +432,9 @@ class CurrentDacBench:
         them. Times in the result begin at the end of the later edges.
         This characterizes overlap and dead time without a digital decoder.
         `max_step_s` can refine the default internal step, a thousandth
-        of the observation window. Gear integration damps numerical RC
-        ringing; fast peaks and initial band entry need a refined step.
+        of the observation window. Gear integration, the default `method`,
+        damps numerical RC ringing; fast peaks and initial band entry need
+        a refined step. Refined edge checks also use `method="trapezoidal"`.
         """
         _check_code(before_code)
         _check_code(after_code)
@@ -490,7 +480,14 @@ class CurrentDacBench:
             maximum = min(maximum, max_step_s)
         (result,) = self.condition.simulator.run(
             bench,
-            [_DacTransient(min(rise_s / 50, maximum), end + observe_s, maximum)],
+            [
+                Tran(
+                    min(rise_s / 50, maximum),
+                    end + observe_s,
+                    maximum,
+                    method=method,
+                )
+            ],
         )
         target = self.operating_point(
             after_code,

@@ -12,6 +12,7 @@ import unittest
 from collections.abc import Sequence
 from dataclasses import replace
 from pathlib import Path
+from unittest import mock
 
 from python.runfiles import runfiles
 
@@ -39,6 +40,7 @@ from ic.ledare.spec.spec import (
     CURRENT_FACTOR_GRADIENT,
     THRESHOLD_GRADIENT,
     evaluate,
+    record,
 )
 from tools.python import sharded_unittest
 
@@ -228,6 +230,27 @@ class DecisionBracketTest(unittest.TestCase):
             with self.subTest(values=values):
                 with self.assertRaisesRegex(ValueError, message):
                     _decision_bracket(self.cycles(values))
+
+    def test_spec_uses_both_endpoints_and_reports_lost_precision(self) -> None:
+        spec, condition = _spec("gf180mcuD")
+        condition = replace(condition, values=(("common_mode", 0.5),))
+        cases = [
+            (OffsetBracket(1.35e-3, 1.45e-3), []),
+            # Midpoint 1.45 mV is inside 1.5 mV, but the bracket is not.
+            (OffsetBracket(1.35e-3, 1.55e-3), ["threshold_upper"]),
+            # A midpoint of zero does not hide a wide metastable gap.
+            (OffsetBracket(-0.2e-3, 0.2e-3), ["threshold_half_width"]),
+        ]
+        for bracket, failed in cases:
+            with self.subTest(bracket=bracket):
+                recording = record("test_systematic_offset", condition)
+                with mock.patch.object(
+                    StrongArmBench, "decision_threshold", return_value=bracket
+                ):
+                    spec.test_systematic_offset(condition)
+                self.assertEqual(
+                    [m.label for m in recording.measurements if not m.passed], failed
+                )
 
 
 class DecisionThresholdTest(unittest.TestCase):

@@ -530,8 +530,81 @@ and keep the electrical budgets in the block's spec. The sweep alone
 does not resolve that API, and the parameter files do not adopt two
 tracks while it remains open.
 
+### Systematic offset and numerical refinement
+
+The bench's `decision_threshold` retains the experiment's measurement
+as a resolved negative/positive bracket. `test_systematic_offset`
+checks it without mismatch or gradient at all five corners, -40, 27
+and 125 °C, and both common modes: 30 conditions on both the schematic
+and the extracted circuit. Both endpoints must lie within ±1.5 mV,
+and the half-width must not exceed 125 µV. An unresolved interval widens
+the bracket; a missing or nonmonotonic transition fails. These provisional
+guards cover the measured layouts with headroom and retain the separate
+Monte Carlo and gradient tests. An application budget still needs an
+ADC allocation and the preamplifier's gain at high common mode.
+
+Run the same two sweep files above with `--jobs=1 --workers=8` to exercise
+the expanded condition matrix for four and two tracks. On gf180mcuD
+both styles pass every spec condition; their greatest offset bracket
+magnitudes are 1.05 mV and 350 µV, with half-widths at most 12.5 µV.
+On sky130A both styles also pass every spec condition; the
+greatest bracket magnitudes are 500 and 875 µV, with half-widths at most
+87.5 and 100 µV, respectively. All four cases pass DRC and LVS. Their
+matching results are unchanged from the experiment: ten shortfalls on
+gf180mcuD, nine on sky130A, and the same three unchecked wiring drops.
+
+The ordinary symmetry checks remain unchanged: the two-track layout
+still fails the two output-to-supply capacitance comparisons on each
+PDK, as the experiment above records. These circuit checks introduce
+no capacitance-intent declaration or asymmetry acceptance policy.
+
+The extracted convergence regression covers four selected cases, including
+the greatest GF180 offset and SKY130's widest brackets. Each freshly drawn
+case passes LVS and extraction provenance checks, then runs at 400, 800
+and 1600 steps per period with trapezoidal integration, and at 1600 with
+Gear. Native output samples are retained by the characterization tool,
+without decimation. The simulator choice comes from !79's public API; the
+framework and ordinary StrongARM bench defaults remain unchanged.
+
+| Selected extracted case | 400 steps: bracket (µV) | 800 / 1600 / Gear-1600: bracket (µV) |
+|---|---|---|
+| GF180 four, fs, 125 °C, CM 0.8 | [1025, 1050] | [1000, 1025] |
+| GF180 two, tt, 27 °C, CM 0.8 | [225, 250] | [225, 250] |
+| SKY130 four, ss, −40 °C, CM 0.5 | [−50, 125] | [−50, 125] |
+| SKY130 two, ss, −40 °C, CM 0.8 | [−850, −650] | [−825, −650] |
+
+The refined settings agree on these brackets. Relative to 1600-step
+trapezoidal integration, the largest difference between the two outputs'
+native waveforms is 7.47 mV on GF180 and 31.84 mV on SKY130 at 800 steps;
+Gear at 1600 differs by 5.56 and 7.50 mV, respectively. The tests bound
+refined waveform differences by 2 % of supply and endpoint movement by
+one 25 µV input bin. These are empirical regression criteria for these
+cases, not a certificate of SPICE accuracy. The retained
+`experiments/convergence_*.textproto` configurations reproduce the results
+with `strongarm_characterize`; their sweep report paths can be adjusted to
+where the verified artifacts were written.
+
+The native traces also expose **input-history dependence** at SKY130's
+widest two-track bracket. At ss, −40 °C and CM 0.8, with 1600 steps per
+period, −950 µV resolves negative after −10 mV but is undecided after
++10 mV. Repeating −950 µV resolves on the second cycle; similarly, a
+−550 µV input after this near-threshold history may need a second cycle
+to resolve positive. `experiments/history_sky130A_two.textproto` retains
+these sequences for the characterization tool. A short trace at −950 / −550 µV can therefore remain
+undecided even though both lie outside the ramp scan's bracket. The report
+records undecided decisions explicitly, and refinement checks require the
+800/1600/Gear classifications to agree, without requiring every trace to
+resolve. At 400 steps the short-history −550 µV probe is classified positive
+at the exact sampling deadline, while all three refined settings leave it
+undecided. This is another reason the input scan's step is not a numerical
+accuracy bound. Native samples must retain the expected polarity once separated.
+The scan bracket characterizes its stated input sequence. Before the
+provisional offset guard becomes an application limit, the spec needs
+coverage of the application's preceding inputs/decisions and reset timing,
+as well as the source, clock, load and deadline allocation below.
+
 The experiment is retained as a tool, with the same threshold measurement
-that the capacitance-balance prototype's spec uses:
+that the spec uses:
 
 ```sh
 bazel run //ic/blocks/strongarm:strongarm_characterize -- \

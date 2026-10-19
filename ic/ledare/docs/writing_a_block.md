@@ -204,6 +204,12 @@ class InverterBench:
   session with `run`. Results give voltages by net (`result.v("out")`) and
   currents through voltage sources (`result.i("VDD")`). Identical simulations
   are cached.
+* Transient analyses default to trapezoidal integration. Select Gear with
+  `Tran(step_s=1e-12, stop_s=50e-9, method="gear")`, or the same `method=`
+  keyword on `Simulator.tran`. Each analysis selects its own method, so a
+  Gear run cannot change a later default analysis in the same session.
+  Choose the method and refine the internal step against the quantity
+  being measured; selecting Gear alone does not establish convergence.
 * Nets inside the block are saved only if a simulation probes them, by path:
   `probes=["DUT.mid"]` (or `"DUT.X1.mid"` inside a block of the block), then
   `result.v("mid", inside=["DUT"])`. The same probe works after layout: the

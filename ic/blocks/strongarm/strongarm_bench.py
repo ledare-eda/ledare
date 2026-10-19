@@ -18,7 +18,7 @@ from ic.ledare import analysis
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.schematic import parts
 from ic.ledare.schematic.schematic import GROUND, Block, Netlist, ground
-from ic.ledare.sim.simulator import Result
+from ic.ledare.sim.simulator import IntegrationMethod, Result
 from ic.ledare.spec.conditions import Condition
 
 _EDGE_FRACTION = 0.02
@@ -126,11 +126,18 @@ class StrongArmBench:
         condition: Condition,
         clock_period_s: float,
         load_farads: float = 5e-15,
+        *,
+        max_step_s: float | None = None,
+        method: IntegrationMethod = "trapezoidal",
     ) -> None:
         self.dut = dut
         self.condition = condition
         self.period = clock_period_s
         self.load = load_farads
+        self.max_step = clock_period_s / 400 if max_step_s is None else max_step_s
+        if not math.isfinite(self.max_step) or self.max_step <= 0:
+            raise ValueError("max_step_s must be finite and positive")
+        self.method = method
 
     def _simulate(
         self, differences: Sequence[float], common_mode: float
@@ -197,13 +204,19 @@ class StrongArmBench:
         bench = netlist.build("testbench", [ground(GROUND)])
         stop = period * len(differences)
         result = self.condition.simulator.tran(
-            bench, period / 400, stop, max_step_s=period / 400
+            bench, self.max_step, stop, max_step_s=self.max_step, method=self.method
         )
         return result, rising
 
     def cycles(self, differences: Sequence[float], common_mode: float) -> list[Cycle]:
         """Decisions for a sequence of input differences, one per cycle."""
         result, rising = self._simulate(differences, common_mode)
+        return self._cycles(result, rising, differences)
+
+    def _cycles(
+        self, result: Result, rising: Sequence[float], differences: Sequence[float]
+    ) -> list[Cycle]:
+        """Read the ordinary decision/energy windows from one simulation."""
         vdd = self.condition.vdd
         t = result.x
         outp = np.real(result.v("outp"))

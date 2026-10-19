@@ -31,6 +31,7 @@ from collections import OrderedDict
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Literal
 
 import numpy as np
 import numpy.typing as npt
@@ -43,6 +44,8 @@ from ic.ledare.sim import netlister, rawfile
 from ic.ledare.sim.gradient import Gradient, Place
 
 _NGSPICE = "_main/tools/ngspice/ngspice"
+
+IntegrationMethod = Literal["trapezoidal", "gear"]
 
 
 def _number(value: float) -> str:
@@ -99,17 +102,28 @@ class Ac:
 
 @dataclass(frozen=True)
 class Tran:
-    """Transient analysis. `max_step_s` limits the internal time step."""
+    """Transient analysis. `max_step_s` limits the internal time step.
+
+    `method` selects trapezoidal integration (the default) or Gear.
+    """
 
     step_s: float
     stop_s: float
     max_step_s: float | None = None
+    method: IntegrationMethod = field(default="trapezoidal", kw_only=True)
+
+    def __post_init__(self) -> None:
+        if self.method not in ("trapezoidal", "gear"):
+            raise ValueError("integration method must be 'trapezoidal' or 'gear'")
 
     def command(self) -> str:
         command = f"tran {_number(self.step_s)} {_number(self.stop_s)}"
         if self.max_step_s is not None:
             command += f" 0 {_number(self.max_step_s)}"
-        return command
+        # ngspice's method option persists across analyses. Select it for
+        # every transient, including defaults and after mc_source.
+        method = "trap" if self.method == "trapezoidal" else "gear"
+        return f"option method={method}\n{command}"
 
     plot_prefix = "transient analysis"
 
@@ -383,8 +397,12 @@ class Simulator:
         stop_s: float,
         max_step_s: float | None = None,
         probes: Sequence[str] = (),
+        *,
+        method: IntegrationMethod = "trapezoidal",
     ) -> Result:
-        return self.run(bench, [Tran(step_s, stop_s, max_step_s)], probes)[0]
+        return self.run(
+            bench, [Tran(step_s, stop_s, max_step_s, method=method)], probes
+        )[0]
 
 
 def _places(bench: Block) -> dict[str, tuple[Place, ...]]:

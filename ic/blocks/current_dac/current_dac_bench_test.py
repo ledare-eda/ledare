@@ -6,7 +6,6 @@ import math
 import unittest
 from dataclasses import replace
 from pathlib import Path
-from unittest.mock import patch
 
 import numpy as np
 from python.runfiles import runfiles
@@ -20,7 +19,7 @@ from ic.blocks.current_dac.current_dac_bench import (
 from ic.blocks.current_dac.current_dac_pb2 import CurrentDacParams
 from ic.ledare import parameters
 from ic.ledare.pdk import pdk as pdk_lib
-from ic.ledare.sim.simulator import Op, Tran
+from ic.ledare.sim.simulator import Op
 from ic.ledare.spec.conditions import nominal
 
 _REFERENCE_A = 5e-6
@@ -261,12 +260,13 @@ class BenchTest(unittest.TestCase):
                 )
                 # A second integration method guards against Gear merely
                 # damping a real edge response. Compare at a refined step.
-                with patch(
-                    "ic.blocks.current_dac.current_dac_bench._DacTransient", Tran
-                ):
-                    trapezoidal = bench.transition(
-                        3, 4, observe_s=50e-9, max_step_s=10e-12
-                    )
+                trapezoidal = bench.transition(
+                    3,
+                    4,
+                    observe_s=50e-9,
+                    max_step_s=10e-12,
+                    method="trapezoidal",
+                )
                 self.assertAlmostEqual(
                     peak_fine.bias_kick_v,
                     trapezoidal.bias_kick_v,

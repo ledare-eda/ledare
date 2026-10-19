@@ -22,6 +22,7 @@ from ic.ledare import parameters
 from ic.ledare.layout import extracted, names, parasitics
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.schematic.schematic import Block
+from ic.ledare.sim.simulator import IntegrationMethod
 from ic.ledare.spec.conditions import Condition
 from ic.ledare.sweep import sweep_pb2
 
@@ -97,26 +98,35 @@ def characterize(
             pdk, corner=case.corner or "tt", temperature_c=case.temperature_c
         )
         common = case.common_mode_fraction * condition.vdd
-        bench = StrongArmBench(dut, condition, 2e-9 if pdk.name == "sky130A" else 5e-9)
-        result.max_step_s = bench.period / 400
+        period = 2e-9 if pdk.name == "sky130A" else 5e-9
+        methods: dict[int, IntegrationMethod] = {
+            case.TRAPEZOIDAL: "trapezoidal",
+            case.GEAR: "gear",
+        }
+        bench = StrongArmBench(
+            dut,
+            condition,
+            period,
+            max_step_s=period / (case.steps_per_period or 400),
+            method=methods[case.integration],
+        )
+        result.max_step_s = bench.max_step
         bracket = bench.decision_threshold(common)
         result.lower_v, result.upper_v = bracket.lower, bracket.upper
         result.undecided = bracket.undecided
         if case.trace_inputs_v:
-            raw, rising = bench._simulate(
-                [case.trace_inputs_v[-1], *case.trace_inputs_v], common
-            )
-            for difference, start in zip(case.trace_inputs_v, rising[1:], strict=True):
-                # Equal observation times permit direct method/timestep comparisons.
-                times = np.linspace(start, start + bench.period * 0.48, 193)
-                trace = result.traces.add(input_v=difference)
+            differences = [case.trace_inputs_v[-1], *case.trace_inputs_v]
+            raw, rising = bench._simulate(differences, common)
+            cycles = bench._cycles(raw, rising, differences)[1:]
+            for cycle, start in zip(cycles, rising[1:], strict=True):
+                window = (raw.x >= start) & (raw.x <= start + bench.period * 0.48)
+                times = raw.x[window]
+                trace = result.traces.add(
+                    input_v=cycle.input_difference, decision=cycle.decision
+                )
                 trace.time_s.extend(map(float, times - start))
-                trace.outp_v.extend(
-                    map(float, np.interp(times, raw.x, np.real(raw.v("outp"))))
-                )
-                trace.outn_v.extend(
-                    map(float, np.interp(times, raw.x, np.real(raw.v("outn"))))
-                )
+                trace.outp_v.extend(map(float, np.real(raw.v("outp"))[window]))
+                trace.outn_v.extend(map(float, np.real(raw.v("outn"))[window]))
     except Exception as error:
         result.error = str(error)
     return result

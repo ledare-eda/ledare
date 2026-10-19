@@ -55,6 +55,15 @@ _MAX_AREA_M2 = {"sky130A": 1.25 * 155e-12, "gf180mcuD": 1.25 * 257e-12}
 _MAX_OFFSET_3SIGMA = 30e-3
 _MAX_MEAN_OFFSET = 5e-3
 
+# The experiment's largest bracket magnitude was 1.05 mV. A 1.5 mV
+# regression guard leaves headroom, without claiming an application
+# budget; the ADC's allocation, and the preamplifier's gain at high
+# common mode, still need to justify a final limit. Near metastability
+# SKY130 widened the half-bracket to 100 uV; 125 uV bounds measurement
+# quality rather than quietly treating every scan as +/-12.5 uV.
+_MAX_SYSTEMATIC_OFFSET_V = 1.5e-3
+_MAX_THRESHOLD_HALF_WIDTH_V = 125e-6
+
 # The common mode at which test_offset and test_gradient measure the
 # offset, as a fraction of the supply: where a capacitor DAC's top plates
 # hold the inputs.
@@ -118,6 +127,24 @@ class StrongArmSpec(Spec[StrongArmParams]):
         size = self.layout_size()
         expect(size.width, "width", "m").at_most(COLUMN_WIDTH_M[self.pdk.name])
         expect(size.area, "area", "m^2").at_most(_MAX_AREA_M2[self.pdk.name])
+
+    @spec(corners() * temperatures(-40, 27, 125) * sweep("common_mode", 0.5, 0.8))
+    def test_systematic_offset(self, condition: Condition) -> None:
+        """The deterministic decision threshold, with no Monte Carlo
+        mismatch or gradient, over process, temperature and common mode.
+        The full resolved bracket must lie within the regression guard;
+        unresolved cycles widen it and may fail the precision guard.
+        """
+        bracket = self._bench(condition).decision_threshold(
+            condition["common_mode"] * condition.vdd
+        )
+        expect(bracket.lower, "threshold_lower", "V").at_least(
+            -_MAX_SYSTEMATIC_OFFSET_V
+        )
+        expect(bracket.upper, "threshold_upper", "V").at_most(_MAX_SYSTEMATIC_OFFSET_V)
+        expect(bracket.half_width, "threshold_half_width", "V").at_most(
+            _MAX_THRESHOLD_HALF_WIDTH_V
+        )
 
     @spec()
     def test_offset(self, condition: Condition) -> None:
