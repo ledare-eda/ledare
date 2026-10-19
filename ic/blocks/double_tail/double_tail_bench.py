@@ -24,33 +24,11 @@ from dataclasses import dataclass
 import numpy as np
 
 from ic.ledare import analysis
+from ic.ledare.circuit import circuit_pb2
 from ic.ledare.schematic import parts
-from ic.ledare.schematic.schematic import Block, testbench
+from ic.ledare.schematic.schematic import GROUND, Block, Netlist, ground
 from ic.ledare.sim.simulator import Result
 from ic.ledare.spec.conditions import Condition
-
-_BENCH = """
-
-    *-pVDDn-*     *-pVCLKn-*     *-pVCLKBn-*     *-pVINPn-*     *-pVINNn-*
-    |       |     |        |     |         |     |        |     |        |
-   [vdd]  [gnd]  [clk]   [gnd]  [clkb]   [gnd]  [dacp]  [gnd]  [dacn]  [gnd]
-
-    *-CDP-*          *-CDN-*
-    |     |          |     |
-  [dacp] [inp]     [dacn] [inn]
-
-    *-RDP-*          *-RDN-*
-    |     |          |     |
-  [dacp] [inp]     [dacn] [inn]
-
-    *-CLP-*          *-CLN-*
-    |     |          |     |
-   [outp] [gnd]     [outn] [gnd]
-
-    DUT([inp] [inn] [clk] [clkb] [outp] [outn] [vdd] vss)
-                                                      |
-                                                    [gnd]
-"""
 
 # The clock edges take this fraction of a period, as the StrongARM's
 # bench's do.
@@ -172,27 +150,41 @@ class DoubleTailBench:
                 ),
             )
 
-        bench = testbench(
-            _BENCH,
-            {
-                "DUT": self.dut,
-                "VDD": parts.vsource(vdd),
-                "VCLK": clock(0, vdd, 0.0),
-                "VCLKB": clock(vdd, 0, self.clkb_delay),
-                "VINP": parts.vsource(
-                    positive[0], transient=list(zip(times, positive))
-                ),
-                "VINN": parts.vsource(
-                    negative[0], transient=list(zip(times, negative))
-                ),
-                "CDP": parts.capacitor(self.dac),
-                "CDN": parts.capacitor(self.dac),
-                "RDP": parts.resistor(_DAC_LEAK_OHMS),
-                "RDN": parts.resistor(_DAC_LEAK_OHMS),
-                "CLP": parts.capacitor(self.load),
-                "CLN": parts.capacitor(self.load),
-            },
+        netlist = Netlist(kind=circuit_pb2.Module.TESTBENCH)
+        netlist.add(
+            "DUT",
+            self.dut,
+            inp="inp",
+            inn="inn",
+            clk="clk",
+            clkb="clkb",
+            outp="outp",
+            outn="outn",
+            vdd="vdd",
+            vss=GROUND,
         )
+        netlist.add("VDD", parts.vsource(vdd), p="vdd", n=GROUND)
+        netlist.add("VCLK", clock(0, vdd, 0.0), p="clk", n=GROUND)
+        netlist.add("VCLKB", clock(vdd, 0, self.clkb_delay), p="clkb", n=GROUND)
+        netlist.add(
+            "VINP",
+            parts.vsource(positive[0], transient=list(zip(times, positive))),
+            p="dacp",
+            n=GROUND,
+        )
+        netlist.add(
+            "VINN",
+            parts.vsource(negative[0], transient=list(zip(times, negative))),
+            p="dacn",
+            n=GROUND,
+        )
+        netlist.add("CDP", parts.capacitor(self.dac), a="dacp", b="inp")
+        netlist.add("CDN", parts.capacitor(self.dac), a="dacn", b="inn")
+        netlist.add("RDP", parts.resistor(_DAC_LEAK_OHMS), a="dacp", b="inp")
+        netlist.add("RDN", parts.resistor(_DAC_LEAK_OHMS), a="dacn", b="inn")
+        netlist.add("CLP", parts.capacitor(self.load), a="outp", b=GROUND)
+        netlist.add("CLN", parts.capacitor(self.load), a="outn", b=GROUND)
+        bench = netlist.build("testbench", [ground(GROUND)])
         stop = period * len(differences)
         result = self.condition.simulator.tran(
             bench,

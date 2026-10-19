@@ -8,19 +8,9 @@ from ic.ledare.layout import operating_point
 from ic.ledare.parameters_pb2 import NoParameters
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.schematic import parts
-from ic.ledare.schematic.schematic import Block, Netlist, ground, inout, testbench
+from ic.ledare.schematic.schematic import GROUND, Block, Netlist, ground, inout
 from ic.ledare.spec.conditions import Condition
 from ic.ledare.spec.spec import Spec
-
-_BENCH = """
-     *-pVDDn-*    *-pIINn-*      *-pVOUTn-*
-     |       |    |       |      |        |
-   [vdd]   [gnd] [vdd]   [iin] [iout]   [gnd]
-
-   DUT([iin] [iout] vss)
-                     |
-                   [gnd]
-"""
 
 
 def _mirror(pdk: pdk_lib.Pdk) -> Block:
@@ -44,15 +34,12 @@ def _wrapped(pdk: pdk_lib.Pdk) -> Block:
 
 def _bench(dut: Block, condition: Condition) -> Block:
     """10 uA into the mirror's input, its output at half the supply."""
-    return testbench(
-        _BENCH,
-        {
-            "DUT": dut,
-            "VDD": parts.vsource(condition.vdd),
-            "IIN": parts.isource(10e-6),
-            "VOUT": parts.vsource(condition.vdd / 2),
-        },
-    )
+    netlist = Netlist(kind=circuit_pb2.Module.TESTBENCH)
+    netlist.add("DUT", dut, iin="iin", iout="iout", vss=GROUND)
+    netlist.add("VDD", parts.vsource(condition.vdd), p="vdd", n=GROUND)
+    netlist.add("IIN", parts.isource(10e-6), p="vdd", n="iin")
+    netlist.add("VOUT", parts.vsource(condition.vdd / 2), p="iout", n=GROUND)
+    return netlist.build("testbench", [ground(GROUND)])
 
 
 class _MirrorSpec(Spec[NoParameters]):
@@ -83,14 +70,9 @@ class DeviceCurrentsTest(unittest.TestCase):
     def test_the_bench_places_the_block_once(self) -> None:
         pdk = pdk_lib.load("gf180mcuD")
         mirror = _mirror(pdk)
-        bench = testbench(
-            """
-   *-pVDDn-*
-   |       |
- [vdd]   [gnd]
-""",
-            {"VDD": parts.vsource(1.0)},
-        )
+        netlist = Netlist(kind=circuit_pb2.Module.TESTBENCH)
+        netlist.add("VDD", parts.vsource(1.0), p="vdd", n=GROUND)
+        bench = netlist.build("testbench", [ground(GROUND)])
         with self.assertRaisesRegex(ValueError, "places .* 0 times"):
             operating_point.device_currents(bench, mirror, Condition(pdk))
 

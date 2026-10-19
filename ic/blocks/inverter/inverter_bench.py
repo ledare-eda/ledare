@@ -7,20 +7,11 @@ from dataclasses import dataclass
 import numpy as np
 
 from ic.ledare import analysis
+from ic.ledare.circuit import circuit_pb2
 from ic.ledare.schematic import parts
-from ic.ledare.schematic.schematic import Block, testbench
+from ic.ledare.schematic.schematic import GROUND, Block, Netlist, ground
 from ic.ledare.sim.simulator import Result
 from ic.ledare.spec.conditions import Condition
-
-_BENCH = """
-     *-pVDDn-*       *-pVINn-*
-     |       |       |       |
-   [vdd]   [gnd]   [in]    [gnd]
-
-   DUT(a   y   [vdd] vss)       *-CL-*
-       |   |         |          |    |
-     [in] [out]    [gnd]      [out] [gnd]
-"""
 
 # The transient of a cycle of the input: it rises at 1 ns and falls at 5 ns,
 # and the output has settled after each edge by the end.
@@ -44,15 +35,12 @@ class InverterBench:
         self.condition = condition
 
     def _bench(self, vin: parts.IdealPart, load_farads: float) -> Block:
-        return testbench(
-            _BENCH,
-            {
-                "DUT": self.dut,
-                "VDD": parts.vsource(self.condition.vdd),
-                "VIN": vin,
-                "CL": parts.capacitor(load_farads),
-            },
-        )
+        netlist = Netlist(kind=circuit_pb2.Module.TESTBENCH)
+        netlist.add("VDD", parts.vsource(self.condition.vdd), p="vdd", n=GROUND)
+        netlist.add("VIN", vin, p="in", n=GROUND)
+        netlist.add("DUT", self.dut, a="in", y="out", vdd="vdd", vss=GROUND)
+        netlist.add("CL", parts.capacitor(load_farads), a="out", b=GROUND)
+        return netlist.build("testbench", [ground(GROUND)])
 
     def transfer_curve(self) -> TransferCurve:
         vdd = self.condition.vdd

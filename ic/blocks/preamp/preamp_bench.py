@@ -18,24 +18,11 @@ from dataclasses import dataclass
 import numpy as np
 
 from ic.ledare import analysis
+from ic.ledare.circuit import circuit_pb2
 from ic.ledare.schematic import parts
-from ic.ledare.schematic.schematic import Block, testbench
+from ic.ledare.schematic.schematic import GROUND, Block, Netlist, ground
 from ic.ledare.sim.simulator import Ac, Dc, Op, Result
 from ic.ledare.spec.conditions import Condition
-
-_BENCH = """
-    *-pVDDn-*     *-pIBIASn-*     *-pVINPn-*     *-pVINNn-*
-    |       |     |         |     |        |     |        |
-  [vdd]   [gnd] [vdd]    [ibias] [inp]   [gnd] [inn]    [gnd]
-
-    *-CLP-*       *-CLN-*
-    |     |       |     |
-  [outp] [gnd]  [outn] [gnd]
-
-    DUT([inp] [inn] [outp] [outn] [ibias] [vdd] vss)
-                                                 |
-                                               [gnd]
-"""
 
 # The AC analysis: from far below the outputs' pole to far above it.
 _AC_START_HZ = 1e3
@@ -144,21 +131,33 @@ class PreampBench:
         cm = self.common_mode
         positive = [(t, cm + d / 2) for t, d in differences] or None
         negative = [(t, cm - d / 2) for t, d in differences] or None
-        return testbench(
-            _BENCH,
-            {
-                "DUT": self.dut,
-                "VDD": parts.vsource(self.condition.vdd),
-                "IBIAS": parts.isource(self.bias_current),
-                # A differential AC input of 1 V, half on each input.
-                "VINP": parts.vsource(cm, ac=0.5, transient=positive),
-                "VINN": parts.vsource(
-                    cm, ac=0.5, ac_phase_degrees=180, transient=negative
-                ),
-                "CLP": parts.capacitor(self.load_farads),
-                "CLN": parts.capacitor(self.load_farads),
-            },
+        netlist = Netlist(kind=circuit_pb2.Module.TESTBENCH)
+        netlist.add(
+            "DUT",
+            self.dut,
+            inp="inp",
+            inn="inn",
+            outp="outp",
+            outn="outn",
+            ibias="ibias",
+            vdd="vdd",
+            vss=GROUND,
         )
+        netlist.add("VDD", parts.vsource(self.condition.vdd), p="vdd", n=GROUND)
+        netlist.add("IBIAS", parts.isource(self.bias_current), p="vdd", n="ibias")
+        # A differential AC input of 1 V, half on each input.
+        netlist.add(
+            "VINP", parts.vsource(cm, ac=0.5, transient=positive), p="inp", n=GROUND
+        )
+        netlist.add(
+            "VINN",
+            parts.vsource(cm, ac=0.5, ac_phase_degrees=180, transient=negative),
+            p="inn",
+            n=GROUND,
+        )
+        netlist.add("CLP", parts.capacitor(self.load_farads), a="outp", b=GROUND)
+        netlist.add("CLN", parts.capacitor(self.load_farads), a="outn", b=GROUND)
+        return netlist.build("testbench", [ground(GROUND)])
 
     def _sweep(self) -> Dc:
         """inp from below to above inn, which stays at the common mode: the

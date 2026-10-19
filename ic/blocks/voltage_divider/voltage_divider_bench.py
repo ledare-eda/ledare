@@ -4,19 +4,10 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from ic.ledare.circuit import circuit_pb2
 from ic.ledare.schematic import parts
-from ic.ledare.schematic.schematic import Block, testbench
+from ic.ledare.schematic.schematic import GROUND, Block, Netlist, ground
 from ic.ledare.spec.conditions import Condition
-
-_BENCH = """
-     *-pVINn-*
-     |       |
-   [vin]   [gnd]
-
-   DUT([vin] [out] vss)
-                    |
-                  [gnd]
-"""
 
 
 @dataclass(frozen=True)
@@ -35,7 +26,10 @@ class VoltageDividerBench:
 
     def measure(self) -> DividerMeasurement:
         vin = self.condition.vdd
-        bench = testbench(_BENCH, {"DUT": self.dut, "VIN": parts.vsource(vin)})
+        netlist = Netlist(kind=circuit_pb2.Module.TESTBENCH)
+        netlist.add("DUT", self.dut, vin="vin", out="out", vss=GROUND)
+        netlist.add("VIN", parts.vsource(vin), p="vin", n=GROUND)
+        bench = netlist.build("testbench", [ground(GROUND)])
         result = self.condition.simulator.op(bench)
         current = -result.scalar_i("VIN")
         return DividerMeasurement(

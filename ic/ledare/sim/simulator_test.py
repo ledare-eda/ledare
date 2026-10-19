@@ -17,6 +17,7 @@ from ic.ledare.pdk.pdk import Pdk
 from ic.ledare.schematic import parts
 from ic.ledare.schematic.parts import Part
 from ic.ledare.schematic.schematic import (
+    GROUND,
     Block,
     Netlist,
     generator,
@@ -139,18 +140,11 @@ def buffer(p: NoParameters, pdk: Pdk, netlist: Netlist) -> None:
 
 
 def _bench(dut: Block, vdd: float, vin: float) -> Block:
-    return testbench(
-        """
-     *-pVDDn-*       *-pVINn-*
-     |       |       |       |
-   [vdd]   [gnd]   [in]    [gnd]
-
-   DUT(a   y   vdd   vss)
-       |   |    |     |
-     [in] [out] [vdd] [gnd]
-""",
-        {"DUT": dut, "VDD": parts.vsource(vdd), "VIN": parts.vsource(vin)},
-    )
+    netlist = Netlist(kind=circuit_pb2.Module.TESTBENCH)
+    netlist.add("DUT", dut, a="in", y="out", vdd="vdd", vss=GROUND)
+    netlist.add("VDD", parts.vsource(vdd), p="vdd", n=GROUND)
+    netlist.add("VIN", parts.vsource(vin), p="in", n=GROUND)
+    return netlist.build("testbench", [ground(GROUND)])
 
 
 def _divider(dut: Block) -> Block:
