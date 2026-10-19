@@ -139,6 +139,14 @@ def _check_group(
         problems.append(f"{name}: a matched group needs at least two members")
     if group.level == circuit_pb2.MatchGroup.LEVEL_UNSPECIFIED:
         problems.append(f"{where} has no level (minimal, moderate or precise)")
+    elif group.level not in (
+        circuit_pb2.MatchGroup.MINIMAL,
+        circuit_pb2.MatchGroup.MODERATE,
+        circuit_pb2.MatchGroup.PRECISE,
+    ):
+        problems.append(
+            f"{where} has unknown level {group.level} (minimal, moderate or precise)"
+        )
     found = {d.name: d for d in module.netlist.devices}
     instances = {i.name: i.module for i in module.netlist.instances}
     # Each member's kind, as problems name it, and the first member of each.

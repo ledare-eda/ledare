@@ -252,6 +252,27 @@ class ValidateTest(unittest.TestCase):
             "inverter: matched group MN/MP has no level (minimal, moderate or precise)",
         )
 
+    def test_match_group_rejects_unknown_level_values(self) -> None:
+        for value in (-1, 4, 99):
+            with self.subTest(value=value):
+
+                def mutate(package: circuit_pb2.Package) -> None:
+                    module = _module(package, "inverter")
+                    module.netlist.devices.add(
+                        name="MN2", mosfet=_device(module, "MN").mosfet
+                    )
+                    # Proto3 preserves numeric enum values it doesn't know.
+                    text_format.Parse(
+                        f'members: "MN" members: "MN2" level: {value}',
+                        module.netlist.constraints.add().match,
+                    )
+
+                self.assert_problem(
+                    mutate,
+                    f"inverter: matched group MN/MN2 has unknown level {value} "
+                    "(minimal, moderate or precise)",
+                )
+
     def test_match_group_of_one_kind(self) -> None:
         def resistor(package: circuit_pb2.Package) -> None:
             _module(package, "inverter").netlist.devices.add(

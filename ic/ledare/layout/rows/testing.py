@@ -85,13 +85,27 @@ def devices(netlist: Netlist) -> dict[str, circuit_pb2.Mosfet]:
     return {d.name: d.mosfet for d in block.module.netlist.devices}
 
 
-def inverter(pdk: pdk_lib.Pdk) -> dict[str, circuit_pb2.Mosfet]:
-    """An inverter: MP twice as wide as MN, both of the least length."""
+def inverter(pdk: pdk_lib.Pdk, fingers: int = 1) -> dict[str, circuit_pb2.Mosfet]:
+    """An inverter: MP's fingers twice as wide as MN's, of the least length."""
     core = pdk.device_class("core")
     netlist = Netlist()
     l = core.min_length_nm
-    netlist.add("MP", core.pmos(w=2000, l=l), d="y", g="a", s="vdd", b="vdd")
-    netlist.add("MN", core.nmos(w=1000, l=l), d="y", g="a", s="vss", b="vss")
+    netlist.add(
+        "MP",
+        core.pmos(w=2000 * fingers, l=l, fingers=fingers),
+        d="y",
+        g="a",
+        s="vdd",
+        b="vdd",
+    )
+    netlist.add(
+        "MN",
+        core.nmos(w=1000 * fingers, l=l, fingers=fingers),
+        d="y",
+        g="a",
+        s="vss",
+        b="vss",
+    )
     return devices(netlist)
 
 
@@ -101,6 +115,12 @@ INVERTER = """
     MN
     tap vss
 """
+
+
+# The alternative inverter of layout_test, whose NMOS is below its tap.
+INVERTER_BELOW_TAP = "tap vdd\nMP\ntap vss\nMN"
+# rows_check_test's back-to-back well and substrate taps between the devices.
+TAPS_BETWEEN = "MP\ntap vdd\ntap vss\nMN"
 
 
 def pair(pdk: pdk_lib.Pdk, w2: int = 2000) -> dict[str, circuit_pb2.Mosfet]:
@@ -266,6 +286,20 @@ def nmos(
     return devices(netlist)
 
 
+LATCH_IN_A_ROW = "M3 M1 | M2 M4\ntap vss"
+
+
+def latch_in_a_row(pdk: pdk_lib.Pdk) -> dict[str, circuit_pb2.Mosfet]:
+    """A cross-coupled pair and its outputs, as rows_test draws them."""
+    return nmos(
+        pdk,
+        ("M1", "q", "qb", "vss", 1),
+        ("M2", "qb", "q", "vss", 1),
+        ("M3", "o1", "q", "vss", 1),
+        ("M4", "o2", "qb", "vss", 1),
+    )
+
+
 # Rows whose straps cross in the channel between the transistor rows if
 # turned the way that joins nets in the fewest places, but not if turned
 # another way.
@@ -344,6 +378,17 @@ def pictures(pdk: pdk_lib.Pdk) -> dict[str, Drawable]:
         "three_lost": (THREE_LOST, three_lost(pdk), ["x", "y", "z"]),
         "turned": (TURNED, turned(pdk), ["a", "b", "d", "f", "vdd", "vss"]),
         "stuck": (STUCK, stuck(pdk), ["a", "b", "c", "d"]),
+        "inverter_below_tap": (
+            INVERTER_BELOW_TAP,
+            inverter(pdk),
+            ["a", "y", "vdd", "vss"],
+        ),
+        "taps_between": (
+            TAPS_BETWEEN,
+            inverter(pdk, fingers=2),
+            ["a", "y", "vdd", "vss"],
+        ),
+        "latch_in_a_row": (LATCH_IN_A_ROW, latch_in_a_row(pdk), ["o1", "o2"]),
     }
 
 

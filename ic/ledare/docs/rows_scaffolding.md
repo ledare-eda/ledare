@@ -1809,8 +1809,7 @@ blocks.
 - **Channels numbered from the top: the plan's.** The plan numbers rows
   and channels from the top, as a picture lists them, and its messages
   name a channel by that index and its rows (`channels[3] (below "M9 |
-  M10")`). The engine's own numbering, from the bottom, and its message
-  `channel N: ...` for straps that can't be ordered, stay as they are in
-  step 1, as the golden gate hashes errors; an author who writes
-  `channels[N]` from that message edits another channel. A later MR may
-  turn them, with the golden errors updated.
+  M10")`). The engine computes from the bottom but converts to the
+  plan's index in routing errors (`channels[N]: ...`), so the same index
+  names the same channel in a message and an edit. Only the golden errors
+  changed when this was fixed; the drawing hashes held.

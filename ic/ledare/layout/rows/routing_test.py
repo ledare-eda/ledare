@@ -178,14 +178,20 @@ class RoutedTest(unittest.TestCase):
                     ("M3", "f", "a", "d", 2),
                     ("M4", "d", "vss", "f", 1),
                 )
-                drawn = testing.Picture(tech, "M1 M2\nM3 M4", devices)
-                with self.assertRaisesRegex(
-                    RowsError,
-                    "channel 1: the straps of d, f cross each other's tracks "
-                    "whichever way they are ordered",
+                for picture, channel in (
+                    ("M1 M2\nM3 M4", 1),
+                    ("M1 M2\nM3 M4\ntap vss", 1),
+                    ("tap vss\nM1 M2\nM3 M4", 2),
                 ):
-                    drawn.routed((True, False))
-                drawn.routed((False, False))
+                    with self.subTest(picture=picture):
+                        drawn = testing.Picture(tech, picture, devices)
+                        with self.assertRaisesRegex(
+                            RowsError,
+                            rf"channels\[{channel}\]: the straps of d, f cross "
+                            "each other's tracks whichever way they are ordered",
+                        ):
+                            drawn.routed((True, False))
+                        drawn.routed((False, False))
 
 
 class SplitTest(unittest.TestCase):

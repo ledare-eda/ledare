@@ -274,26 +274,8 @@ class DrawTest(unittest.TestCase):
         for name in testing.PDKS:
             with self.subTest(name):
                 tech = Tech(pdk_lib.load(name))
-                core = tech.pdk.device_class("core")
-                netlist = Netlist()
-                for device, d, g in (
-                    ("M1", "q", "qb"),
-                    ("M2", "qb", "q"),
-                    ("M3", "o1", "q"),
-                    ("M4", "o2", "qb"),
-                ):
-                    netlist.add(
-                        device,
-                        core.nmos(w=1000, l=core.min_length_nm),
-                        d=d,
-                        g=g,
-                        s="vss",
-                        b="vss",
-                    )
-                picture = "M3 M1 | M2 M4\ntap vss"
-                drawn = self._draw(
-                    tech, picture, testing.devices(netlist), ["o1", "o2"]
-                )
+                picture, devices, ports = testing.pictures(tech.pdk)["latch_in_a_row"]
+                drawn = self._draw(tech, picture, devices, ports)
                 for column in ("q(L)", "q(R)", "qb(L)", "qb(R)"):
                     self.assertIn(f"column {column} at", drawn.description)
                 tracks = drawn.description.splitlines()[0].split(" | ")
@@ -434,7 +416,7 @@ class DrawTest(unittest.TestCase):
         tech = Tech(pdk_lib.load("sky130A"))
         with self.assertRaisesRegex(
             RowsError,
-            "channel 2: the straps of a, b, d cross each other's tracks whichever "
+            r"channels\[1\]: the straps of a, b, d cross each other's tracks whichever "
             "way they are ordered, however the rows are turned; try another order "
             "of rows or of the transistors in them",
         ):

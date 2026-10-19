@@ -18,13 +18,17 @@ below the bottom row, and both pairs between the quad's rows, in either
 order: a picture can't place a crossing, and every other pinned layout
 crosses its pairs above the rows.
 
+The shared pictures also include a latch in one row, back-to-back taps
+between an inverter's devices, and an inverter whose NMOS is below its
+substrate tap. The unit and layout checks use these same pictures.
+
 The random pictures are `testing.random_pictures`, which fingers_test
 checks too, of `testing.random_picture`: the first 100 of a PDK are those
 that routing_test checks, from the same seed, and "tall" ones
 have up to 6 rows of transistors between two tap rows, so that more of them
 are routed turned another way than the cheapest, or not at all. The
-pictures that the stages' tests draw inline aren't pinned, nor are the
-layouts of the layout package's tests (rows_check_test, layout_test,
+pictures that the stages' tests still draw inline aren't pinned, nor are
+all the layouts of the layout package's tests (rows_check_test, layout_test,
 hierarchy_test, check_test and the passives' tests in ic/ledare/layout):
 see "The rows engine's golden test" in ic/ledare/docs/decisions.md.
 

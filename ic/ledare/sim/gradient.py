@@ -131,6 +131,9 @@ def shifted(
     place: Place,
     instance: str,
     nodes: tuple[str, str, str, str],
+    *,
+    gate: str | None = None,
+    source: str | None = None,
 ) -> Shifted:
     """The finger at `place`, which is SPICE instance `instance` on `nodes`
     (drain, gate, source, bulk), under `gradient`.
@@ -142,7 +145,8 @@ def shifted(
     same terminal voltages its current falls by b, with its
     transconductance and output conductance, and so do its charges, as
     they would with its width or its gate oxide's capacitance. A finger of
-    the other polarity is as it was.
+    the other polarity is as it was. The netlister supplies unused `gate`
+    and voltage `source` names when the defaults are already in use.
     """
     if place.polarity != gradient.polarity:
         return Shifted(nodes, 1.0, ())
@@ -150,12 +154,13 @@ def shifted(
     if gradient.parameter == "current_factor":
         return Shifted(nodes, 1.0 - shift, ())
     d, g, s, b = nodes
-    gate = f"{instance}_gradient_gate"
+    gate = gate if gate is not None else f"{instance}_gradient_gate"
+    source = source if source is not None else f"V{instance}_gradient"
     sign = 1.0 if place.polarity == "nmos" else -1.0
     return Shifted(
         (d, gate, s, b),
         1.0,
-        (f"V{instance}_gradient {g} {gate} DC {_number(sign * shift)}",),
+        (f"{source} {g} {gate} DC {_number(sign * shift)}",),
     )
 
 
