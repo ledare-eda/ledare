@@ -598,6 +598,23 @@ proposed on its own, as the plan was
   and common centroids in two dimensions on the blocks and measures that
   would show what they buy, and leaves groups beside groups until those
   have been measured.
+* **Sensitive nets and aggressors.** Which nets must stay quiet and
+  which switch is intent that no schematic states but through its ports'
+  roles, and the rows place each column where it is free, with no space
+  or shield between two nets: the mirror bank's `outd` runs beside
+  `ibias`, and the double tail's outputs couple more to one input than
+  to the other, which the symmetry test can't see (layout_coverage.md,
+  "Aggressors and sensitive nets that the engine isn't told").
+  [coupling_proposal.md](coupling_proposal.md) proposes that the
+  schematic declare which nets are sensitive and which are aggressors, a
+  latch's outputs being both; that the spec measure the extracted
+  coupling that reaches a sensitive net's signal, aggressor by
+  aggressor, and weigh it by each aggressor's swing; and that the plan
+  state shields of the rows' columns, which a block chooses and a sweep
+  compares. It gates spacing of columns, the generator's own use of
+  them, and spacing and shields of tracks, on blocks that would show
+  what they buy: in the double tail's quad, pins that reach only their
+  edge and crossings next to the quad did more than spacing.
 * **Techniques by name.** A block's rows state a common centroid as an
   order of places, which a search would vary place by place, mostly among
   orders that are no common centroid, and nothing says which order is
