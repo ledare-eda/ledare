@@ -212,6 +212,42 @@ class InverterBench:
 * `ic/ledare/analysis.py` has measurement helpers: crossings, cutoff
   frequency, settling time.
 
+For switching and multi-code measurements, the
+[current-steering DAC bench](../../blocks/current_dac/current_dac_bench.py)
+and its [tests](../../blocks/current_dac/current_dac_bench_test.py) give
+reusable examples:
+
+* State the receiver and driver impedances, edge times and current signs
+  from the declared physical interface. The DAC's finite 100 Ω receiver
+  and drivers are chosen example assumptions; they do not specify a
+  receiver bandwidth. Diagnose numerical ringing with the raw-sample and
+  step/method checks below. Include external driver energy separately
+  when it is outside static power; a nonrecovering driver gets no
+  supply-energy credit for discharge to ground.
+* For recovery to a new commanded state, simulate the final DC target
+  independently with the same loads and source levels. Do not use the
+  transient's last sample as its own target. Check the complete loaded
+  DC transfer too, so a code-dependent static error cannot disappear into
+  that target.
+* Retain raw samples. Check every sample after the deadline and use
+  last-excursion settling (`analysis.settling_time`), with infinity when
+  the waveform ends outside the band. Interpolation at one sampling time
+  can conceal alternating errors.
+* Refine the internal time step for the quantity being claimed: sampled
+  recovery, initial band entry, fast peaks and integrated energy may need
+  different resolutions. Compare integration methods at a refined step
+  where damping could hide a response. State the netlist and conditions
+  checked: schematic convergence does not establish convergence of a
+  stiff extracted RC network. The DAC's automated refinement tests use
+  schematic DUTs; its nominal extracted characterization states its own
+  method and step separately.
+* Keep one physical mismatch realization across all operating points of
+  a transfer. Reapply all bench sources after each seed's circuit reload,
+  then update them between points without resampling the devices. Check
+  agreement with independent decks at the same seed, and verify that a
+  different seed changes the result. Independent arrays at each code
+  measure a different quantity.
+
 ## Spec
 
 The requirements, as test methods run at each of their conditions:

@@ -221,6 +221,19 @@ bazel run //ic/blocks/strongarm:strongarm_layout_golden -- --update
   post-layout blocks from `check.extract_verified`, which runs LVS and
   extraction within the shared worker budget; `extracted.block` refuses a
   netlist without a passing LVS report of the same GDS.
+* A netlist intervention is an **unverified diagnostic copy**, even when
+  it starts from a verified extraction. First bind the untouched baseline
+  to its actual GDS and passing LVS report. Give the copy a new module and
+  subcircuit name, and remove all `* ledare:` extraction provenance,
+  including its GDS fingerprint and finger positions; those claims no
+  longer describe the changed circuit. Record exactly which elements
+  changed, their count and original total, and check that other elements
+  stayed unchanged. The DAC's
+  [characterization tool](../../blocks/current_dac/characterize.py) and
+  [tests](../../blocks/current_dac/characterize_test.py) show this for six
+  removed control-to-bias capacitors and a reduced return resistance.
+  Such results diagnose a cause; physical acceptance uses the untouched
+  extraction or a newly drawn, verified layout alternative.
 * The worst condition is often not the one you'd guess (for the StrongARM on
   GF180MCU, a common mode of 0.8 of the supply rather than 0.5). A sweep
   always runs the spec's own conditions; select tests, not conditions, to

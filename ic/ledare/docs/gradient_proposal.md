@@ -5,6 +5,9 @@ gradient test: the low-offset OTA, the preamplifier, the StrongARM, the
 double tail, the folded cascode and the mirror bank, whose specs read
 the gradients that they assume from one statement, `ic/blocks/process.py`;
 the comparators find their offset from where their regeneration starts.
+The later [current-steering DAC](../../blocks/current_dac/README.md#7-the-two-dimensional-centroid-buys-measured-gradient-headroom)
+also bounds signed DNL/INL sensitivities, comparing its common centroid
+with grouped sources. Its results supplement the historical tables below.
 [As built](#as-built) says where the code departs from this proposal and
 what it measured, and the comparators' choice of their plain pairs over
 their quads among it. Step 1, the fingers recognised in the drawn cell,
@@ -336,6 +339,19 @@ the drawn cell. Its dispersion rule compares the members' second moments
 along x and along y, which decide what is left of a quadratic gradient's
 x² and y² terms; it leaves out the xy term, which no quad of two rows
 cancels.
+
+The [DAC's first- and second-moment example](../../blocks/current_dac/README.md#3-equal-centroids-leave-unequal-second-moments-and-diffusion-extents)
+shows this distinction in a ratioed two-dimensional array: both its
+common centroid and grouped control meet the chosen linear-gradient
+allocation, with much more margin for the centroid, yet the centroid's
+second moments remain unequal. Its
+[internal-diffusion-edge example](../../blocks/current_dac/README.md#1-a-centroid-does-not-determine-how-the-fingers-share-diffusion)
+also shows why a first-moment check cannot replace the dummies and
+diffusion-length rules. The gradient tests differentiate each signed
+code error before reducing over codes and direction; differentiating a
+maximum absolute error can hide its response. These findings open
+[groups steps 6 to 8](groups_proposal.md#dac-requirements-for-steps-6-to-8),
+without adding a second-order gradient or edge/stress model.
 
 ### What Ledare simulates
 
