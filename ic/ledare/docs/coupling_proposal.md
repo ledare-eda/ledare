@@ -1039,15 +1039,22 @@ capacitance to `inn`. A net may be both sensitive and an aggressor.
 
 ### The statements
 
+Shields and spacing constrain the whole rows plan. `Layout.rows` and
+`Layout.plan_rows` take them through a keyword-only `constraints`
+sequence of `Shield | Spacing`, empty by default. The positional items
+keep their spatial meaning: rows and taps are ordered from the top, and
+a `crossing` item's place names its channel. Shields and spacing are
+not `Item`s, and their order in `constraints` has no spatial meaning.
+These are proposed API additions; steps 2 and 3 below build them.
+
 The mirror bank's rows, with `vss`'s columns either side of `ibias`'s if
 its parameters ask for them:
 
 ```python
 items: list[Item] = [tap("vss"), *rows[0:2], tap("vss"), *rows[2:4]]
 items += [tap("vss"), *rows[4:6], tap("vss")]
-if p.ibias_shield:
-    items.append(shield("ibias", by="vss"))
-layout.rows(*items)
+constraints = (shield("ibias", by="vss"),) if p.ibias_shield else ()
+layout.rows(*items, constraints=constraints)
 ```
 
 The double tail's quad above the rows, its outputs' columns two pitches
@@ -1067,18 +1074,21 @@ layout.rows(
     tap("vss"),
     "M3 | M4",
     tap("vdd"),
-    spacing(("outp", "outn"), ("inp", "inn"), pitches=2),
+    constraints=(
+        spacing(("outp", "outn"), ("inp", "inn"), pitches=2),
+    ),
 )
 ```
 
-- `Shield(net, by=...)`, written `shield(...)` among a block's items:
+- `Shield(net, by=...)`, written `shield(...)` in `constraints=`:
   each column of `net` flanked by a column of `by`, a supply or ground
   with a tap row, one column pitch to each side, over the column's
   extent. A shield column between two shielded columns two pitches apart
   serves both.
-- `Spacing(a, b, pitches=k)`, written `spacing(...)`: no column of a net
-  in `a` within `k` column pitches of a column of a net in `b`, where
-  their extents overlap; `a` and `b` are each a net or a tuple of nets.
+- `Spacing(a, b, pitches=k)`, written `spacing(...)` in `constraints=`:
+  no column of a net in `a` within `k` column pitches of a column of a
+  net in `b`, where their extents overlap; `a` and `b` are each a net or
+  a tuple of nets.
   It holds for the nets' mirror images too, so
   `spacing("outn", "inp", pitches=2)` keeps `outp` from `inn` as well,
   and `spacing(("outp", "outn"), ("inp", "inn"), pitches=2)`, which is
@@ -1086,14 +1096,16 @@ layout.rows(
   spike's o2 did. What a statement keeps apart doesn't depend on where
   the plan crosses its nets.
 - `RowsPlan` gains `shields` and `spacings`, the proto
-  `repeated Shield shields` and `repeated Spacing spacings`. Unlike a
-  `crossing` item, whose place among the rows names its channel, `shield`
-  and `spacing` name no row, so where they stand among the items says
-  nothing; completing keeps them, and decides the columns' order and the
-  channels' tracks for them. On a completed plan, the edits
-  `plan.shield(...)` and `plan.spacing(...)` add them and decide nothing
-  again, so that validation names the channels whose tracks no longer
-  fit, as for a turned row.
+  `repeated Shield shields` and `repeated Spacing spacings`, separate
+  from its ordered `rows`. Completing takes the constraints before
+  deciding the columns' order and the channels' tracks, and keeps each
+  kind in its own field. `Layout.plan_rows(*items, constraints=...)`
+  completes without drawing, with the same constraints as `Layout.rows`.
+  `Layout.rows(plan)` draws a completed plan with its own constraints;
+  `constraints=` is only accepted when completing items. On a completed
+  plan, the edits `plan.shield(...)` and `plan.spacing(...)` add them and
+  decide nothing again, so that validation names the channels whose
+  tracks no longer fit, as for a turned row.
 - A block that offers them declares a parameter, and its layout
   generator states them when it is set, as the StrongARM offers its
   pins' reach (layout.md, "A plan written in full").
@@ -1208,13 +1220,13 @@ them.
 | MR | What | Evidence, and measure | Changes what is drawn |
 |---|---|---|---|
 | 1 | The declaration: `sensitive=` and `aggressors=` on `@schematic`, `netlist.sensitive` and `netlist.aggressor`, the `Sensitive` and `Aggressor` constraints, `Block.sensitive` and `Block.aggressors` with the roles' defaults, validation; `Spec.coupling`, and writing_a_block.md's section on specs. The mirror bank and the double tail declare their nets; their specs bound the weighted coupling against regressions, from what their layouts take, with a quarter more; their READMEs say why it is no budget's | the 7 findings and !33/10. On the spike's extracted netlists, `coupling("ibias")` in the mirror bank gives `outa` 1.13, `outb` 1.12, `outc` 2.54 and `outd` 6.26 fF on GF180MCU (11.05 fF in all), and 2.39, 2.38, 4.96 and 9.56 fF on SKY130 (19.28 fF); `coupling("inp")` in the double tail's plain pair gives ±0.09 fF from the outputs and ±0.67 fF from `fn` and `fp` on GF180MCU, ±0.28 and ±0.97 fF on SKY130, and 0.00 fF from the clocks; in its quad above the rows on GF180MCU, +1.03 fF from `outn` and −1.02 fF from `outp`, and −0.05 and +0.04 fF from `fn` and `fp`. Measured by the extraction, and by the double tail's kickback | no shapes; the module names and golden hashes of the two blocks that declare, as declaring matched groups did, and no other block's |
-| 2 | `Shield`: the statement, item and edit, the proto, validation, the rule in `place_columns` beside rule 5, the shields' columns joined to their rails, `describe` listing them, and the check from the cell in `techniques.py`, which `finish` runs. `rows_check_test` cases through DRC and LVS on both PDKs: a shield of a net on the axis and of a mirror pair, two shielded columns sharing a shield. Then the mirror bank chooses `shield("ibias", by="vss")`, by a parameter and a sweep; its README's Matching and the reason that `known_mismatches` gives for the same coupling (`_COUPLING`) change with it, as `outd`'s drains then couple 0.21 rather than 0.39 fF a finger to `ibias` on GF180MCU and 0.42 rather than 0.60 fF on SKY130, and 0.49 rather than 0.28 fF and 0.58 rather than 0.37 fF to `vss` | the shield: −46 % (GF180MCU) and −30 % (SKY130) of `ibias`'s coupling to `outd`, the kick 7.05 to 5.38 mV and 6.16 to 5.27 mV, `outa` within 1 % 17 and 11 ns sooner, no area. Measured by `coupling`, which ranks it | no; then the mirror bank, if adopted |
+| 2 | `Shield`: the statement, the `constraints=` keyword on `Layout.rows` and `Layout.plan_rows`, the plan edit, the proto, validation, the rule in `place_columns` beside rule 5, the shields' columns joined to their rails, `describe` listing them, and the check from the cell in `techniques.py`, which `finish` runs. `rows_check_test` cases through DRC and LVS on both PDKs: a shield of a net on the axis and of a mirror pair, two shielded columns sharing a shield. Then the mirror bank chooses `shield("ibias", by="vss")`, by a parameter and a sweep; its README's Matching and the reason that `known_mismatches` gives for the same coupling (`_COUPLING`) change with it, as `outd`'s drains then couple 0.21 rather than 0.39 fF a finger to `ibias` on GF180MCU and 0.42 rather than 0.60 fF on SKY130, and 0.49 rather than 0.28 fF and 0.58 rather than 0.37 fF to `vss` | the shield: −46 % (GF180MCU) and −30 % (SKY130) of `ibias`'s coupling to `outd`, the kick 7.05 to 5.38 mV and 6.16 to 5.27 mV, `outa` within 1 % 17 and 11 ns sooner, no area. Measured by `coupling`, which ranks it | no; then the mirror bank, if adopted |
 
 ### Gated
 
 | MR | What | Gated on | Until then |
 |---|---|---|---|
-| 3 | `Spacing` between nets' columns: the statement, its rule beside the shield's in `place_columns`, and its check from the cell, as designed above | a block where spacing pays over the shield and what is built. In the double tail's quad, pins at their edges and crossings below it took all of the outputs' coupling to the inputs, where spacing alone moved `fn` beside them; in the mirror bank, the shield buys more than ten pitches | blocks declare their ports' edges and choose their crossings' channels, and state shields (step 2) |
+| 3 | `Spacing` between nets' columns: the statement in `constraints=`, its rule beside the shield's in `place_columns`, and its check from the cell, as designed above | a block where spacing pays over the shield and what is built. In the double tail's quad, pins at their edges and crossings below it took all of the outputs' coupling to the inputs, where spacing alone moved `fn` beside them; in the mirror bank, the shield buys more than ten pitches | blocks declare their ports' edges and choose their crossings' channels, and state shields (step 2) |
 | 4 | The generator places columns from the declaration: a sensitive net's columns first, and beside each a supply's or ground's column where one is free and as short, rather than an aggressor's, and an aggressor's columns away from every sensitive net's; and the estimate from the cell in its scorecard | blocks whose coupling is in columns that nothing built reaches. Of the six blocks whose READMEs measure an aggressor's coupling, most of it is in the transistors' own wiring (the mirror bank's, the Miller OTA's `out` to `ibias`, the low-offset OTA's) or in pins and crossings that edges and crossing channels shorten (the double tail's quad, the folded cascode's `out` beside `inp`, the StrongARM's !33/2); in columns that stay, `outd` beside `ibias`, which step 2 shields by hand, and the clocks. A rule must see every net that the declaration names: kept from the inputs alone, the double tail's clock landed beside `fn` and `fp`, and kept from the inputs, `fn` and `fp` alone, with the edges declared and the crossing below the quad, `clkb` landed between the outputs (harmless there, as it falls while they are held at ground). Kept from all six, it cost 2 % and 7 % of decision time and 8 % and 13 % of energy above the rows, and below the quad with the edges declared a cell 5 % (GF180MCU) and 10 % (SKY130) wider and 4 % and 5 % of energy, over the SKY130 spec's limit at its worst condition, for a kickback within 3 % either way and an offset from the regeneration of 94 rather than 111 µV on GF180MCU. And concepts.md's scorecard, to rank what the generator would choose | blocks state shields by hand, step 2 |
 | 5 | Spacing and shields of tracks: an empty index, or a track of the shield's net, between two nets' tracks in a channel | a block where tracks carry a share of `coupling` that a bench sees (on SKY130, the double tail's tracks carry about 0.21 fF of `fn`'s 1.02 fF to `clkb`, alike on `fp`'s side, and 0.13 fF of `outn`'s unequal coupling to `fn`; nothing within 0.3 µm in the mirror bank) | raw shapes, as the capacitor array draws them |
 | 6, rest | The mirror bank's step test with limits from a DAC's sampling; its bench and nominal regression check are built already ([Step 6 as built](#step-6-as-built)) | a current-steering DAC that uses the bank, which groups_proposal's steps 6 to 8 wait on too | the nominal transient regression ceilings, from what the layout takes |
@@ -1252,6 +1264,12 @@ the DAC's to specify. Nothing is drawn differently, and shields and the
 declaration remain proposals.
 
 ## Rejected
+
+**Shields and spacing among the positional row items.** Their place in
+the sequence would mean nothing, where a row's or tap's place orders
+the picture and a `crossing` item's place names a channel. A separate
+`constraints=` keyword makes their scope explicit, matching the plan's
+separate `shields` and `spacings` fields.
 
 **Levels of coupling, as matching has** (`sensitive={"ibias":
 "shielded"}`). See [Not a level](#not-a-level): the extraction measures
