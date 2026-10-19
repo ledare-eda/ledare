@@ -62,11 +62,11 @@ layout.rows(
   pairs, of one size, or the same device (`M0 | M0`). Mirroring
   maps nets too (M1's drain to M2's), and the routing follows it, so that
   the two sides get the same parasitics. The schematic's symmetric and
-  matched pairs must be mirrored, and every pair of different transistors
+  mirrored pairs must be mirrored, and every pair of different transistors
   that the rows mirror must be one of them, so that its parasitics are
   checked: symmetric pairs if they are a symmetry of the circuit (with the
-  pairs of other parts that it needs, which the error names), and matched
-  pairs (`matched=` in `@schematic`) if they are mirrored only to match
+  pairs of other parts that it needs, which the error names), and mirrored
+  pairs (`mirrored=` in `@schematic`) if they are mirrored only to match
   them, as a current mirror load is, whose diode is on one side.
 * `tap("vss")` is a row of taps for the transistors whose bulk is `vss`:
   substrate taps for NMOS, well taps for PMOS. Every transistor row needs

@@ -5,7 +5,7 @@ A schematic declares which of its parts are each other's mirror image
 ic/ledare/circuit/symmetry.py). A symmetric circuit only behaves
 symmetrically if its layout is symmetric too: in the StrongARM, 1.7 fF more
 on one internal node than on the other gave a 19 mV offset. A circuit that
-isn't symmetric may declare matched pairs instead (`Netlist.matched`), which
+isn't symmetric may declare mirrored pairs instead (`Netlist.mirrored`), which
 its layout mirrors to match them, as a five-transistor OTA's input pair and
 load; they map the nets that have a mirror image when they are pairs
 (`symmetry.partial`): the OTA's inputs, but not its load's drains. `compare`
@@ -24,10 +24,10 @@ checks the extracted netlist through that map:
 A pin is compared only on nets whose mirror image is another net: a pin of a
 net on the axis, such as the clock, is on one side, where a parent block
 connects it. The bulk terminals of MOSFETs are left out of resistances: no
-current flows through them. Nets that the matched pairs give no mirror image
+current flows through them. Nets that the mirrored pairs give no mirror image
 are listed, and left out, both their resistances and their capacitances;
 but where a module has symmetric pairs too, those pairs are a symmetry by
-themselves, with the matched parts their own mirror images, and such nets
+themselves, with the mirrored parts their own mirror images, and such nets
 are compared through it: the tail of a symmetric differential pair, fed by
 a current mirror that the layout mirrors to match it, whose diode is on one
 side.
@@ -68,7 +68,7 @@ member's gate, and one of every member's source and drain.
   the gates' net, whose capacitance is every member's gate's. Two members
   that are each other's mirror image are left to the pairs, which compare
   the capacitance between their drains' nets and the net with the same
-  tolerance, unless the matched pairs give one of those nets no mirror
+  tolerance, unless the mirrored pairs give one of those nets no mirror
   image (an OTA load's gates' net).
 
 Groups of resistors, capacitors and instances aren't compared yet.
@@ -110,7 +110,7 @@ class Mismatch:
 @dataclass(frozen=True)
 class Comparison:
     """How many parasitics were compared with their mirror images', those
-    that differ, and the nets that the matched pairs give no mirror image,
+    that differ, and the nets that the mirrored pairs give no mirror image,
     which weren't compared through them."""
 
     compared: int
@@ -128,16 +128,16 @@ class FlatMirror:
     unmirrored: frozenset[str]
 
 
-def flat_mirror(package: circuit_pb2.Package, matched: bool = True) -> FlatMirror:
+def flat_mirror(package: circuit_pb2.Package, mirrored: bool = True) -> FlatMirror:
     """The mirror image of each net and each device of the flat netlist of
-    `package`'s top module. If `matched`, its matched pairs are pairs too,
+    `package`'s top module. If `mirrored`, its mirrored pairs are pairs too,
     so some of its nets may have none (see `symmetry.partial`); otherwise
-    the matched parts are their own mirror images, as in the symmetry of its
+    the mirrored parts are their own mirror images, as in the symmetry of its
     symmetric pairs.
 
     Inside an instance that is its own mirror image, nets and devices map by
     its module's symmetry, of its symmetric pairs: the parent maps the
-    instance's ports by it, and the block's own test checks its matched
+    instance's ports by it, and the block's own test checks its mirrored
     pairs. Inside one of a pair, they map to the same in the other.
     """
     modules = {module.name: module for module in package.modules}
@@ -155,9 +155,9 @@ def flat_mirror(package: circuit_pb2.Package, matched: bool = True) -> FlatMirro
         top = name == package.top
         local_nets: Mapping[str, str] = {}
         local_parts: Mapping[str, str] = {}
-        if top and matched:
+        if top and mirrored:
             local_nets = symmetry.partial(modules, name)
-            local_parts = symmetry.pairs(module) | symmetry.matched(module)
+            local_parts = symmetry.pairs(module) | symmetry.mirrored(module)
         elif own:
             local_nets = symmetry.mirror(modules, name)
             local_parts = symmetry.pairs(module)
@@ -373,14 +373,14 @@ _ENDS = {"d": "d/s", "s": "d/s", "a": "a/b", "b": "a/b"}
 def _mirrors(
     package: circuit_pb2.Package,
 ) -> tuple[FlatMirror, Callable[[Collection[str]], FlatMirror | None]]:
-    """The mirror images of the symmetric and the matched pairs, and a
+    """The mirror images of the symmetric and the mirrored pairs, and a
     function that gives the mirror images through which a parasitic of some
     nets is compared: those, unless they give one of the nets none, and
     then the symmetric pairs' symmetry, if there are symmetric pairs; None
     if there is none."""
     flat = flat_mirror(package)
     symmetric = (
-        flat_mirror(package, matched=False)
+        flat_mirror(package, mirrored=False)
         if flat.unmirrored and symmetry.pairs(_top(package))
         else None
     )
@@ -927,9 +927,9 @@ def _top(package: circuit_pb2.Package) -> circuit_pb2.Module:
 
 
 def symmetric(package: circuit_pb2.Package) -> bool:
-    """Whether `package`'s top module has symmetric or matched pairs, whose
+    """Whether `package`'s top module has symmetric or mirrored pairs, whose
     mirror images to compare. (A block inside it with pairs of its own is
     checked by its own test: a module without pairs needn't use it
     symmetrically.)"""
     top = _top(package)
-    return bool(symmetry.pairs(top) or symmetry.matched(top))
+    return bool(symmetry.pairs(top) or symmetry.mirrored(top))

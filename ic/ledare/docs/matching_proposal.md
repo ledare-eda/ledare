@@ -50,7 +50,7 @@ parasitics.
 ## Summary
 
 A schematic says today which parts are each other's mirror image
-(`symmetric=`, `matched=`), and the symmetry test checks that the layout
+(`symmetric=`, `mirrored=`), and the symmetry test checks that the layout
 gives the mirror images of nets the same parasitics. Nothing says which
 devices must match beyond that, or how well, and nothing checks what
 matching asks of a layout. layout_coverage.md finds that 8 of the 17
@@ -71,7 +71,7 @@ This proposal adds:
   moderate or precise. Here a level is a set of layout techniques, not a
   mismatch. `MatchGroup` gets the level; variants that share a schematic
   but not a target (the OTA's) set theirs through their parameters.
-  Symmetric and matched pairs stay as they are: they say what is whose
+  Symmetric and mirrored pairs stay as they are: they say what is whose
   mirror image, which the symmetry test needs, and a group says how well
   its members must match, however they are arranged.
 - **The rules each level switches on**, sorted by how Ledare can check
@@ -79,7 +79,7 @@ This proposal adds:
   test checks in seconds without extraction; from the extracted
   parasitics, which the symmetry test gains for what it can't compare
   today (members that aren't each other's mirror image, and the nets that
-  matched pairs give no mirror image); and effects that no simulation here
+  mirrored pairs give no mirror image); and effects that no simulation here
   shows (gradients across the die, STI stress, well proximity), for which
   the geometric rules stand in, and for linear gradients now a spec's
   offset per unit of gradient too (gradient_proposal.md).
@@ -139,7 +139,7 @@ Three constraints (`Constraint` in `ic/ledare/circuit/circuit.proto`),
 - **Symmetric pairs** (`symmetric=`, `Netlist.symmetric`, `SymmetryPair`):
   parts that are each other's mirror image in a symmetry of the circuit,
   which validation checks (`ic/ledare/circuit/symmetry.py`).
-- **Matched pairs** (`matched=`, `Netlist.matched`, `MatchedPair`): two
+- **Mirrored pairs** (`mirrored=`, `Netlist.mirrored`, `MirroredPair`): two
   alike parts that a layout mirrors to match them in a circuit that isn't
   symmetric about them, such as an OTA's current-mirror load, whose diode
   is on one side. They give mirror images only to the nets that they map
@@ -151,7 +151,7 @@ Three constraints (`Constraint` in `ic/ledare/circuit/circuit.proto`),
   (`ic/blocks/cdac/cdac.py`) and the voltage divider
   (`ic/blocks/voltage_divider/voltage_divider.py`) declare one each.
 
-decisions.md gives the groups their meaning in its entry on matched pairs,
+decisions.md gives the groups their meaning in its entry on mirrored pairs,
 where it rejects a `MatchGroup` of two as a mirrored pair: a group "still
 says only that parts must be matched, arranged however the layout likes".
 None of the three says how well.
@@ -173,7 +173,7 @@ and it checks the placement's grid of names, not the drawn cell.
 
 So a group's members that aren't each other's mirror image are compared
 by nothing: the mirror bank's `outc` and `outd` units, each its own
-mirror image (!34/7); nor are the nets that matched pairs give no mirror
+mirror image (!34/7); nor are the nets that mirrored pairs give no mirror
 image, such as the OTA load's gate net `x`; and a pair drawn side by side
 passes everything a quad passes.
 
@@ -189,7 +189,7 @@ passes everything a quad passes.
 | !36/8, !38/7, !40/8 | Double tail, OTAs, folded cascode | No dummies; what they are for can't be simulated |
 | !36/12 | Double tail | Mirroring reverses a single finger's current, and the rows don't warn of odd finger counts in mirrored pairs |
 | !38/10 | Low-offset OTA | No check sees whether a picture matches as the target needs: the plain pair passes the spec, Monte Carlo and the symmetry test as the quads do |
-| !40/2 | Folded cascode | A matched pair is a common centroid in one mirrored row only as ABBA BAAB, and nothing says so |
+| !40/2 | Folded cascode | A mirrored pair is a common centroid in one mirrored row only as ABBA BAAB, and nothing says so |
 
 The findings are those of the blocks' READMEs on `main` at 7d00ab1
 (`ic/blocks/<block>/README.md`), and !40's of its README at
@@ -245,7 +245,7 @@ moderately.
     params=OtaParams,
     ports=[...],
     drawing="""...""",
-    matched=[("M1", "M2"), ("M3", "M4")],
+    mirrored=[("M1", "M2"), ("M3", "M4")],
     matching={
         ("M1", "M2"): "moderate",  # the input pair
         ("M3", "M4"): "moderate",  # the load
@@ -254,8 +254,8 @@ moderately.
 )
 ```
 
-and in code, `netlist.match("M1", "M2", level="precise")`. `matched=` and
-`matching=` say different things and both stay: a matched pair is two
+and in code, `netlist.match("M1", "M2", level="precise")`. `mirrored=` and
+`matching=` say different things and both stay: a mirrored pair is two
 parts that the layout draws as each other's mirror image, which tells the
 symmetry test which nets to compare; a group says how well its members
 must match, however they are arranged. A group of two needn't be
@@ -355,7 +355,7 @@ says nothing that a check can act on. The two blocks that declare a group
 get theirs in the same MR: the capacitor array's units precise (a
 common-centroid array whose ratios set the DAC's linearity), the
 divider's resistors moderate. So do the tests that build groups without
-one: `layout_test.py`'s `test_match_groups_are_no_matched_pairs`,
+one: `layout_test.py`'s `test_match_groups_are_no_mirrored_pairs`,
 `schematic_test.py`'s `test_match_groups_are_no_pairs`, and the
 `MatchGroup` of `circuit_test.py`, which would otherwise be a "no level"
 problem.
@@ -484,11 +484,11 @@ Notes on the rules:
 The symmetry test stays as it is for pairs. For groups, it gains two
 rules for what it can't compare today: members that aren't each other's
 mirror image (ratioed members, members each their own image), on the
-nets that they share; and the nets that matched pairs give no mirror
+nets that they share; and the nets that mirrored pairs give no mirror
 image, which it leaves out today, and on which a group's members are
 compared even where they are a pair: the gate net `x` of the OTAs' and
 the folded cascode's loads. It compares a block's groups whether or not
-the block declares symmetric or matched pairs; today
+the block declares symmetric or mirrored pairs; today
 `check.symmetry_report` compares nothing in a block without pairs, such
 as the current mirror.
 
@@ -873,7 +873,7 @@ The measurements point at two options of the plan (after !28's step 1c):
   step 7 below isn't.
 
 The generator can also say more where it already refuses a picture: when
-a matched pair is put at its own mirrored places (`M9 M10 | M10 M9`), its
+a mirrored pair is put at its own mirrored places (`M9 M10 | M10 M9`), its
 error can name the one-row common centroid that works, ABBA BAAB, as !40/2
 asks. What the generator doesn't do is change the picture to meet a
 level: the arrangement is the designer's, and the test reports on it.
@@ -901,7 +901,7 @@ decisions.md.
 | 2 | Fingers from a cell (`ic/ledare/layout/fingers.py`): each MOSFET finger of a cell, flat, with its device, gate direction, source side, diffusion and well edges; an error for a channel that matches no device or two (the rows' own dummies come with step 6) | no | On every picture of `rows/testing.py` and `rows_check_test`, and every block: the fingers per device are what `Layout.drawn` says, and their source sides what the rows' flips give; a transistor drawn with raw shapes; an instance mirrored, and one turned a quarter; two parallel devices; NMOS beside a well and PMOS in one |
 | 3 | The matching test: the geometric rules and their tolerances (`ic/ledare/layout/matching.py`), the groups of placed blocks by the rules their surroundings change, `MatchingReport`, `:<block>_<pdk>_matching`, `known_mismatches` by group and rule, the sweep's `match` column; layout.md's "Checks", writing_a_block.md, sweeps.md | no | For each rule, a picture that passes and one that fails it: a quad and a plain pair; in one row, ABBA (a common centroid that fails dispersion and diffusion lengths) and ABBA BAAB, and ABAB of one finger a place (interdigitation inside 0.4) and side by side; three fingers a place mirrored; a row with schematic dummies and without; a ratioed mirror's diffusion lengths; a quad with another row between its halves; another net's column over a gate and one beside it; a block placed under a parent's wire. The report's text; `known_mismatches` both ways, a listed group failing a rule not listed |
 | 4 | Blocks declare their groups, one MR per block, each README saying which level and why, and what its layout meets; the OTA's levels in its parameters | Module names only | Each block's `_matching` passes, or lists the rules its groups are known to fall short of |
-| 5 | The parasitic rules for groups, in the symmetry test: groups compared in blocks with no pairs, and on the nets that matched pairs give no mirror image; the operating point that each spec with groups names; σ of two units by Monte Carlo; `known_mismatches` read by the symmetry test; in the same MR, the shortfalls of the blocks that have declared their groups by then (the mirror bank's bank, the same coupling on both PDKs) | no | `mirror_test`: synthetic networks where a member's sources are farther from the pin, where a net without a pin feeds a diode, where a non-member's current flows, and where a drain couples more per finger, and a diode member left out; the mirror bank's and the current mirror's numbers above as cases |
+| 5 | The parasitic rules for groups, in the symmetry test: groups compared in blocks with no pairs, and on the nets that mirrored pairs give no mirror image; the operating point that each spec with groups names; σ of two units by Monte Carlo; `known_mismatches` read by the symmetry test; in the same MR, the shortfalls of the blocks that have declared their groups by then (the mirror bank's bank, the same coupling on both PDKs) | no | `mirror_test`: synthetic networks where a member's sources are farther from the pin, where a net without a pin feeds a diode, where a non-member's current flows, and where a drain couples more per finger, and a diode member left out; the mirror bank's and the current mirror's numbers above as cases |
 | 6 | Dummies at a row's ends as a plan option, unused, which the layout reports; `names.check`, the fingers and LVS taking them; then the mirror bank choosing them in place of `MD`, through its parameters, with a sweep | no; then the mirror bank | `rows_check_test` cases through DRC and LVS on both PDKs, a row ending on its bulk and one ending on another net; `names.check` and the fingers with reported dummies and with a device that is no schematic device or dummy; the matching test on them |
 | 7 | Gates clear of columns as a plan option, unused (the plan statement for how far pins reach came with !49); then a block with a precise pair choosing it. Not built: groups_proposal.md's step 10, a group whose columns are clear, took its place (!69) | no; then that block | as 6, and a parent connecting to a block's shorter pin |
 
@@ -1011,7 +1011,7 @@ unchecked. The symmetry test differs from the table in these ways:
   low-offset OTA's, the preamplifier's, the folded cascode's and the
   mirror bank's unit outputs' at most 0.14 µV. The coupling leaves two
   members that are each other's mirror image to the pairs, which compare
-  the same capacitances, unless the matched pairs give one of their
+  the same capacitances, unless the mirrored pairs give one of their
   drains' nets no image; there it finds the low-offset OTA's input pair
   short (its drains, `x` and `out`, 0.133 and 0.211 fF per finger to the
   tail on GF180MCU, 0.123 and 0.594 fF on SKY130) and the folded
@@ -1255,17 +1255,18 @@ SKY130 (84 × 15 µm) for nothing that a gradient along either reaches.
 
 ## Open questions
 
-- **Must every symmetric and matched pair of transistors be in a group?**
+- **Must every symmetric and mirrored pair of transistors be in a group?**
   A validation error would make every block state a level for every pair
   it mirrors; without it, a pair outside groups is checked for its
   parasitics only. Proposed: not required at first; reconsidered once the
   blocks have declared theirs (step 4). Since step 4, every symmetric and
-  matched pair of transistors in the blocks is in a group, so requiring it
+  mirrored pair of transistors in the blocks is in a group, so requiring it
   would change no block today.
-- **Rename `matched=` to `mirrored=`?** With `matching=` beside it,
-  "matched pairs" (mirrored without a symmetry of the circuit) reads like
-  a level's group. A rename would be mechanical (the OTA, the folded
-  cascode, the docs; `MatchedPair`'s field numbers kept).
+- **The pair declaration's name.** Resolved: `mirrored=` names the physical
+  relationship, distinct from the groups and levels of `matching=`. The
+  pair stays in the schematic as a structural requirement; its protobuf
+  field numbers are preserved. See [decisions.md](decisions.md), "Mirrored
+  pairs keep their structural intent, with a name distinct from matching".
 - **Where variants that share a schematic set their levels.** Decided
   with step 1: in their parameters, with `matching=` a function of them
   (decisions.md, "Matched groups say which parts must match, and how well,

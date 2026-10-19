@@ -13,7 +13,7 @@ both (`--klayout` is //tools/klayout:strmrun). `lvs` reads the report of LVS, wh
 runs as a build action (ic/ledare/layout/lvs.py), so that the post-layout spec
 test can read the same report. `symmetry` compares the parasitics of the
 extracted netlist's nets with those of their mirror images, by the
-schematic's symmetric and matched pairs (`--circuit`, a binary Package; see
+schematic's symmetric and mirrored pairs (`--circuit`, a binary Package; see
 mirror.py), and the members of its matched groups by the parasitic rules of
 their levels, the drops at the operating point that the block's spec names
 (see operating_point.py). It passes if no parasitic differs from its mirror
@@ -393,7 +393,7 @@ def symmetry_summary(report: verification_pb2.SymmetryReport) -> str:
         )
         if report.unmirrored:
             lines.append(
-                "Not compared as mirror images by the matched pairs, which give "
+                "Not compared as mirror images by the mirrored pairs, which give "
                 "them none: " + ", ".join(report.unmirrored)
             )
         lines += [
@@ -403,12 +403,12 @@ def symmetry_summary(report: verification_pb2.SymmetryReport) -> str:
         ]
     elif not report.groups:
         return (
-            f"{report.cell} has no symmetric or matched pairs, nor matched groups, "
+            f"{report.cell} has no symmetric or mirrored pairs, nor matched groups, "
             "so nothing to compare"
         )
     else:
         lines.append(
-            f"{report.cell} has no symmetric or matched pairs, so no mirror images "
+            f"{report.cell} has no symmetric or mirrored pairs, so no mirror images "
             "to compare"
         )
     if report.groups:

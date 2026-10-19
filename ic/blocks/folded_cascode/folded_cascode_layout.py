@@ -9,7 +9,7 @@ from ic.ledare.layout.layout import Layout, layout, tap
 
 @layout(schematic=folded_cascode)
 def folded_cascode_layout(p: FoldedCascodeParams, layout: Layout) -> None:
-    """The matched pairs in mirror image about a vertical axis, as the
+    """The mirrored pairs in mirror image about a vertical axis, as the
     current flows from the supply down: the PMOS mirror and the PMOS
     cascodes in the supply tap's well, the NMOS cascodes, the sinks, and
     the PMOS input pair in a well of its own, on `tail`, which a substrate
@@ -17,7 +17,7 @@ def folded_cascode_layout(p: FoldedCascodeParams, layout: Layout) -> None:
     the sinks and the input pair has a quarter of each half's fingers in
     each of four places around one centroid: the mirror in one row,
     `M9 M10 M10 M9 | M10 M9 M9 M10`, whose mirrored places are each a
-    matched pair (`M9 M10 | M10 M9` would make each transistor its own
+    mirrored pair (`M9 M10 | M10 M9` would make each transistor its own
     mirror image), and the sinks and the input pair, whose rows would be
     twice as wide, as cross-coupled quads in two rows.
 

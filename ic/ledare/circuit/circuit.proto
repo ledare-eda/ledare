@@ -298,7 +298,7 @@ message Constraint {
   oneof kind {
     MatchGroup match = 1;
     SymmetryPair symmetry = 2;
-    MatchedPair matched = 3;
+    MirroredPair mirrored = 3;
   }
 }
 
@@ -337,7 +337,7 @@ message SymmetryPair {
 // current-mirror load of a five-transistor OTA, whose diode is on one side
 // (see ic/ledare/circuit/symmetry.py). Their layout must give the nets that
 // they give a mirror image the same parasitics as it.
-message MatchedPair {
+message MirroredPair {
   string a = 1;
   string b = 2;
 }

@@ -272,8 +272,8 @@ def _check_netlist(
             _check_group(module, constraint.match, problems)
         elif kind == "symmetry":
             referenced = [constraint.symmetry.a, constraint.symmetry.b]
-        elif kind == "matched":
-            referenced = [constraint.matched.a, constraint.matched.b]
+        elif kind == "mirrored":
+            referenced = [constraint.mirrored.a, constraint.mirrored.b]
         else:
             problems.append(f"{name}: constraint has no kind")
             continue
@@ -336,11 +336,11 @@ def problems(package: circuit_pb2.Package) -> list[str]:
     if not found:
         for module in package.modules:
             if any(
-                c.WhichOneof("kind") in ("symmetry", "matched")
+                c.WhichOneof("kind") in ("symmetry", "mirrored")
                 for c in module.netlist.constraints
             ):
                 # Symmetric pairs must be a symmetry of the circuit, and
-                # matched pairs alike, but in no symmetry (see
+                # mirrored pairs alike, but in no symmetry (see
                 # symmetry.partial).
                 try:
                     symmetry.partial(modules, module.name)

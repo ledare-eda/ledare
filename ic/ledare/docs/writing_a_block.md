@@ -103,8 +103,8 @@ def inverter(p: InverterParams, pdk: Pdk) -> dict[str, Part]:
   the same size), and after layout the mirror images of nets must have the
   same parasitics; see `ic/blocks/strongarm/strongarm.py`. A block that
   isn't symmetric, but whose layout mirrors pairs to match them, declares
-  them as matched pairs: `matched=[("M1", "M2"), ...]`, or
-  `netlist.matched("M1", "M2")`. They must be alike too, and in no symmetry
+  them as mirrored pairs: `mirrored=[("M1", "M2"), ...]`, or
+  `netlist.mirrored("M1", "M2")`. They must be alike too, and in no symmetry
   of the circuit with resistors, capacitors or blocks around them, such as a
   differential pair's loads (validation names the symmetric pairs to declare
   instead); after layout, the nets that they give a mirror image must have
@@ -114,7 +114,7 @@ def inverter(p: InverterParams, pdk: Pdk) -> dict[str, Part]:
   mirror both kinds of pairs, and the schematic must declare every pair
   that the rows mirror: as symmetric pairs if they are a symmetry of the
   circuit, with those of parts drawn elsewhere that the symmetry needs, and
-  otherwise as matched pairs (the error says which, and names them).
+  otherwise as mirrored pairs (the error says which, and names them).
 * Parts that must match, and how well, are matched groups:
   `matching={("M1", "M2"): "precise", ("M6", "M5"): "minimal"}` in
   `@schematic`, or `netlist.match("M1", "M2", level="precise")`. A group
@@ -502,7 +502,7 @@ the levels of the schematic's matched groups ask of it
 
 The symmetry test checks that the mirror images of nets have the same
 parasitics: it lists each capacitance or resistance that differs from
-its mirror image's, and the nets that the matched pairs give no mirror
+its mirror image's, and the nets that the mirrored pairs give no mirror
 image. `known_asymmetries` records why a layout is known to fail it, and
 tags it manual. The test also compares the members of each matched group
 of MOSFETs by the parasitic rules of the group's level: the drops in
@@ -512,7 +512,7 @@ that they share, at precise. It passes if the groups fall short of, or
 leave unchecked, exactly the parasitic rules that `known_mismatches`
 lists (below), by PDK, group and rule, each with why:
 `known_mismatches = {"sky130A": {"M0/M1/M2": {"same coupling": "why"}}}`.
-Without symmetric or matched pairs, or matched groups, it passes
+Without symmetric or mirrored pairs, or matched groups, it passes
 trivially.
 
 Once for all PDKs, `:inverter_layout_golden` checks that what the layout

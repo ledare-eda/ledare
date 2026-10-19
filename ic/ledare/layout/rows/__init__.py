@@ -20,7 +20,7 @@ A block lists its rows from the top of the layout down, as items
 * `|` is the axis of a symmetric layout: the right half is the mirror image
   of the left, and names at mirrored places are pairs of one size, or the
   same device. Mirroring maps each net to its image (M1's drain to M2's, ...).
-  `Layout.rows` checks them against the schematic's symmetric and matched
+  `Layout.rows` checks them against the schematic's symmetric and mirrored
   pairs (see `Layout._check_pairs`).
 * `tap("vss")` is a row of taps: substrate taps for the NMOS rows' bulk
   net, or well taps for the PMOS rows' bulk net. Every transistor row

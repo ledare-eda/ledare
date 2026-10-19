@@ -547,8 +547,8 @@ def _ota(pdk: Pdk, swapped: bool = False, width: int = 1) -> Netlist:
     return netlist
 
 
-class MatchedTest(unittest.TestCase):
-    """Matched pairs, which a layout mirrors in a circuit that isn't
+class MirroredTest(unittest.TestCase):
+    """Mirrored pairs, which a layout mirrors in a circuit that isn't
     symmetric, and the mirror images they give the nets that have one."""
 
     def setUp(self) -> None:
@@ -558,15 +558,15 @@ class MatchedTest(unittest.TestCase):
         modules = {module.name: module for module in block.package.modules}
         return symmetry.partial(modules, block.name)
 
-    def _matched(self, netlist: Netlist, ports: list[PortSpec] = _OTA_PORTS) -> Block:
-        netlist.matched("M1", "M2")
-        netlist.matched("M3", "M4")
+    def _mirrored(self, netlist: Netlist, ports: list[PortSpec] = _OTA_PORTS) -> Block:
+        netlist.mirrored("M1", "M2")
+        netlist.mirrored("M3", "M4")
         return netlist.build("ota", ports)
 
     def test_nets_with_mirror_images(self) -> None:
         """The pair maps x to out, but the load's gates map it to itself,
         so x has no mirror image, and neither has out, which would be x's."""
-        images = self._partial(self._matched(_ota(self.pdk)))
+        images = self._partial(self._mirrored(_ota(self.pdk)))
         self.assertEqual(
             images,
             {
@@ -582,7 +582,7 @@ class MatchedTest(unittest.TestCase):
     def test_ends_either_way_round(self) -> None:
         """M2's and M4's sources and drains are the other way round from
         M1's and M3's; the bulks and the tail say which way."""
-        images = self._partial(self._matched(_ota(self.pdk, swapped=True)))
+        images = self._partial(self._mirrored(_ota(self.pdk, swapped=True)))
         self.assertEqual((images["inp"], images["tail"]), ("inn", "tail"))
         self.assertNotIn("out", images)
 
@@ -596,28 +596,28 @@ class MatchedTest(unittest.TestCase):
         netlist.add("M8", nmos, d="y2", g="out", s="vss", b="vss")
         netlist.add("M9", nmos, d="z", g="c", s="vss", b="vss")
         netlist.add("M10", nmos, d="out", g="c", s="vss", b="vss")
-        netlist.matched("M7", "M8")
-        netlist.matched("M9", "M10")
+        netlist.mirrored("M7", "M8")
+        netlist.mirrored("M9", "M10")
         ports = [*_OTA_PORTS, inp("c"), out("y1"), out("y2"), out("z")]
-        images = self._partial(self._matched(netlist, ports))
+        images = self._partial(self._mirrored(netlist, ports))
         for net in ("x", "out", "z"):
             self.assertNotIn(net, images)
         self.assertEqual((images["y1"], images["c"]), ("y2", "c"))
 
     def test_symmetric_pairs_only(self) -> None:
-        """Without matched pairs, the map is the symmetric pairs'."""
+        """Without mirrored pairs, the map is the symmetric pairs'."""
         block = _diff_pair(self.pdk, ("M1", "M2")).build("pair", _PAIR_PORTS)
         modules = {module.name: module for module in block.package.modules}
         self.assertEqual(self._partial(block), symmetry.mirror(modules, block.name))
 
-    def test_symmetric_and_matched_pairs(self) -> None:
+    def test_symmetric_and_mirrored_pairs(self) -> None:
         """A symmetric pair beside a current mirror whose diode is on one
         side: the mirror's nets have no image."""
         netlist = _diff_pair(self.pdk, ("M1", "M2"))
         nmos = self.pdk.device_class("core").nmos(w=units.um(1), l=units.um(0.5))
         netlist.add("M3", nmos, d="ref", g="ref", s="vss", b="vss")
         netlist.add("M4", nmos, d="sink", g="ref", s="vss", b="vss")
-        netlist.matched("M3", "M4")
+        netlist.mirrored("M3", "M4")
         block = netlist.build("pair", [*_PAIR_PORTS, inp("ref"), out("sink")])
         images = self._partial(block)
         self.assertEqual((images["i1"], images["o1"], images["t"]), ("i2", "o2", "t"))
@@ -646,7 +646,7 @@ class MatchedTest(unittest.TestCase):
                     netlist.symmetric("RC", "RD")
                     netlist.add("M5", nmos, d="ref", g="ref", s="vss", b="vss")
                     netlist.add("M6", nmos, d="sink", g="ref", s="vss", b="vss")
-                    netlist.matched("M5", "M6")
+                    netlist.mirrored("M5", "M6")
                     ports = [inp("inp"), inp("inn"), out("outp"), out("outn")]
                     ports += [inp("ref"), out("sink"), ground("vss")]
                     images = self._partial(netlist.build("resistive", ports))
@@ -656,7 +656,7 @@ class MatchedTest(unittest.TestCase):
                     )
                     self.assertNotIn("ref", images)
 
-    def test_drawings_declare_matched_pairs(self) -> None:
+    def test_drawings_declare_mirrored_pairs(self) -> None:
         @schematic(
             params=parameters_pb2.NoParameters,
             ports=[inp("a"), out("y"), supply("vdd")],
@@ -669,7 +669,7 @@ class MatchedTest(unittest.TestCase):
                    |                     |
                   [a]                   [y]
             """,
-            matched=[("MA", "MB")],
+            mirrored=[("MA", "MB")],
         )
         def load(p: parameters_pb2.NoParameters, pdk: Pdk) -> dict[str, Part]:
             pmos = pdk.device_class("core").pmos(w=units.um(1), l=units.um(0.5))
@@ -678,70 +678,70 @@ class MatchedTest(unittest.TestCase):
         images = self._partial(load(parameters_pb2.NoParameters(), self.pdk))
         self.assertEqual(images, {"vdd": "vdd"})
 
-    def test_matched_parts_are_alike(self) -> None:
-        with self.assertRaisesRegex(CircuitError, "M1 and M2 are matched, but differ"):
-            self._matched(_ota(self.pdk, width=2))
+    def test_mirrored_parts_are_alike(self) -> None:
+        with self.assertRaisesRegex(CircuitError, "M1 and M2 are mirrored, but differ"):
+            self._mirrored(_ota(self.pdk, width=2))
 
     def test_a_part_is_in_one_pair(self) -> None:
         netlist = _diff_pair(self.pdk, ("M1", "M2"))
-        netlist.matched("M0", "M1")
+        netlist.mirrored("M0", "M1")
         with self.assertRaisesRegex(
-            CircuitError, "M1 is in a symmetric pair and a matched pair"
+            CircuitError, "M1 is in a symmetric pair and a mirrored pair"
         ):
             netlist.build("pair", _PAIR_PORTS)
         netlist = _ota(self.pdk)
-        netlist.matched("M2", "M5")
-        with self.assertRaisesRegex(CircuitError, "M2 is in two matched pairs"):
-            self._matched(netlist)
+        netlist.mirrored("M2", "M5")
+        with self.assertRaisesRegex(CircuitError, "M2 is in two mirrored pairs"):
+            self._mirrored(netlist)
         netlist = _ota(self.pdk)
-        netlist.matched("M1", "M1")
-        with self.assertRaisesRegex(CircuitError, "M1 is matched with itself"):
+        netlist.mirrored("M1", "M1")
+        with self.assertRaisesRegex(CircuitError, "M1 is mirrored with itself"):
             netlist.build("ota", _OTA_PORTS)
 
     def test_a_symmetry_is_declared_symmetric(self) -> None:
-        """Matched pairs that are a symmetry of the circuit are symmetric
+        """Mirrored pairs that are a symmetry of the circuit are symmetric
         pairs, which validation checks."""
         netlist = _diff_pair(self.pdk)
-        netlist.matched("M1", "M2")
+        netlist.mirrored("M1", "M2")
         with self.assertRaisesRegex(
             CircuitError,
-            r"the matched pairs \(M1, M2\) are a symmetry of the circuit: "
+            r"the mirrored pairs \(M1, M2\) are a symmetry of the circuit: "
             "declare them as symmetric pairs",
         ):
             netlist.build("pair", _PAIR_PORTS)
 
     def test_a_symmetry_with_other_parts_is_declared_symmetric(self) -> None:
-        """A differential pair declared matched is a symmetric pair with
+        """A differential pair declared mirrored is a symmetric pair with
         its resistor loads, which need no declaration to be found, also
         where the loads and a current mirror beside it, whose diode is on
-        one side, are declared matched too."""
+        one side, are declared mirrored too."""
         netlist = _diff_pair(self.pdk)
         resistor = self.pdk.resistor_class("poly_high").resistor(l=units.um(5))
         netlist.add("RA", resistor, a="vdd", b="o1", body="vss")
         netlist.add("RB", resistor, a="vdd", b="o2", body="vss")
-        netlist.matched("M1", "M2")
+        netlist.mirrored("M1", "M2")
         ports = [*_PAIR_PORTS, supply("vdd")]
         with self.assertRaisesRegex(
             CircuitError,
-            r"the matched pairs \(M1, M2\), with \(RA, RB\), are a symmetry of "
+            r"the mirrored pairs \(M1, M2\), with \(RA, RB\), are a symmetry of "
             "the circuit",
         ):
             netlist.build("loaded", ports)
         nmos = self.pdk.device_class("core").nmos(w=units.um(1), l=units.um(0.5))
         netlist.add("M5", nmos, d="ref", g="ref", s="vss", b="vss")
         netlist.add("M6", nmos, d="sink", g="ref", s="vss", b="vss")
-        netlist.matched("RA", "RB")
-        netlist.matched("M5", "M6")
+        netlist.mirrored("RA", "RB")
+        netlist.mirrored("M5", "M6")
         with self.assertRaisesRegex(
             CircuitError,
-            r"the matched pairs \(M1, M2\), \(RA, RB\) are a symmetry of the "
+            r"the mirrored pairs \(M1, M2\), \(RA, RB\) are a symmetry of the "
             "circuit",
         ):
             netlist.build("loaded", [*ports, inp("ref"), out("sink")])
 
     def test_other_transistors_are_their_own_mirror_images(self) -> None:
         """A differential pair's cascodes, which a layout may draw as a
-        common centroid row, leave it a matched pair, though they would be
+        common centroid row, leave it a mirrored pair, though they would be
         symmetric pairs with it."""
         netlist = Netlist()
         nmos = self.pdk.device_class("core").nmos(w=units.um(1), l=units.um(0.5))
@@ -753,7 +753,7 @@ class MatchedTest(unittest.TestCase):
         netlist.add("M4", nmos, d="o2", g="bias", s="b", b="vss")
         netlist.add("RA", resistor, a="vdd", b="o1", body="vss")
         netlist.add("RB", resistor, a="vdd", b="o2", body="vss")
-        netlist.matched("M1", "M2")
+        netlist.mirrored("M1", "M2")
         images = self._partial(netlist.build("cascoded", [*_PAIR_PORTS, supply("vdd")]))
         self.assertEqual((images["i1"], images["t"]), ("i2", "t"))
         self.assertNotIn("a", images)
@@ -763,11 +763,11 @@ class MatchedTest(unittest.TestCase):
         with self.assertRaisesRegex(
             CircuitError, "inp is inn's mirror image, but only one is a port"
         ):
-            self._matched(_ota(self.pdk), ports)
+            self._mirrored(_ota(self.pdk), ports)
 
     def test_match_groups_are_no_pairs(self) -> None:
         """A match group maps no nets, of two parts as of three: M1 and M2,
-        which as a matched pair would have to be declared symmetric, are
+        which as a mirrored pair would have to be declared symmetric, are
         their own mirror images."""
         for members in (("M1", "M2"), ("M0", "M1", "M2")):
             with self.subTest(members=members):

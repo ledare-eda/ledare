@@ -48,7 +48,7 @@ levels' parasitic rules ask for (`ok`, or how many parasitics differ,
 `2 off`, how many rules the groups fall short of, `1 short`, and how many
 the block leaves unchecked, `1 unchecked`, such as the drops when its
 spec names no operating point; `-` if nothing was compared or left
-unchecked: the schematic has no symmetric or matched pairs, and its
+unchecked: the schematic has no symmetric or mirrored pairs, and its
 groups' rules compared no members, as for groups of capacitors or
 resistors, which aren't compared yet). A sweep doesn't read the block's
 `known_mismatches`, so `short` counts the shortfalls that the block lists

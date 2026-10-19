@@ -66,7 +66,7 @@ _LOAD_COLUMNS = "the parameter files don't put the load's quad in a group whose 
 # ports declare no edge.
 _EDGES = "the ports declare no edge, so that a parent may join them anywhere; reaching the bottom edge only, which would hold every parent to joining them there, they would leave the load "
 
-# The pair's drains are x and out, which the matched pairs give no mirror
+# The pair's drains are x and out, which the mirrored pairs give no mirror
 # image, so the symmetry test's pairs don't compare their coupling.
 _DRAINS = "x and out, the pair's drains, have no mirror image (the load's gates map x to itself), and the rows put out's track beside the tail's "
 

@@ -8,7 +8,7 @@ diode-connected M6, `tail_ratio` times. `out` rises when `inp` rises above
 `inn`.
 
 * `ota.py`: the schematic. The load's diode is on one side, so the OTA
-  isn't symmetric, but the input pair and the load are matched pairs,
+  isn't symmetric, but the input pair and the load are mirrored pairs,
   which the layout mirrors to match them. They are matched groups too,
   at levels that each block's parameters set (see
   [Matching](#matching)); `ota_test.py` checks that each of the two
@@ -74,7 +74,7 @@ both sides. On gf180mcuD, they are at -8.12 and 8.12 µm, beside the
 inputs' at -7.56 and 7.56 µm. The layout is 28.0 × 11.9 µm on sky130A and
 31.5 × 13.7 µm on gf180mcuD, and passes DRC and LVS on both.
 
-The schematic's matched pairs give the nets mirror images where they can:
+The schematic's mirrored pairs give the nets mirror images where they can:
 `inp` and `inn` are each other's, and the tail, the bias and the supplies
 their own; but `x`, which they map to both `x` and `out`, has none, and
 neither has `out`. The symmetry test (`:ota_<pdk>_symmetry`) compares 70
@@ -134,7 +134,7 @@ spec, its own parameter files (`params/ota_fast/`,
 `ota_low_offset_layout_golden.textproto`) and, where its picture differs,
 its own layout generator; no file is in two blocks' `srcs` (see "A block
 sized for another target is another block" in
-[decisions.md](../../ledare/docs/decisions.md)). The schematic's matched
+[decisions.md](../../ledare/docs/decisions.md)). The schematic's mirrored
 pairs come with it, so both variants' pictures mirror the input pair and
 the load, whatever their targets need; its matched groups come with it
 too, but the pair's and the load's levels are in each block's parameters

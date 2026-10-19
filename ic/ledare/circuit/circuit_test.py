@@ -464,10 +464,10 @@ class ValidateTest(unittest.TestCase):
             mutate, "inverter: a matched group needs at least two members"
         )
 
-    def test_matched_pair_member_must_exist(self) -> None:
+    def test_mirrored_pair_member_must_exist(self) -> None:
         def mutate(package: circuit_pb2.Package) -> None:
             _module(package, "inverter").netlist.constraints.add(
-                matched=circuit_pb2.MatchedPair(a="MN", b="MX")
+                mirrored=circuit_pb2.MirroredPair(a="MN", b="MX")
             )
 
         self.assert_problem(mutate, "constraint refers to unknown 'MX'")

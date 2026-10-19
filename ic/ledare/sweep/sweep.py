@@ -404,7 +404,7 @@ def _symmetry(report: verification_pb2.SymmetryReport) -> str:
     counted over all groups ("1 short", the block's known shortfalls too),
     and how many rules the block leaves unchecked ("1 unchecked", the drops
     without an operating point); "-" if nothing was compared: no symmetric
-    or matched pairs, and no rule of a group compared two members (groups
+    or mirrored pairs, and no rule of a group compared two members (groups
     of resistors and capacitors aren't compared yet)."""
     measured = [rule for group in report.groups for rule in check.measured_rules(group)]
     unchecked = sum(
