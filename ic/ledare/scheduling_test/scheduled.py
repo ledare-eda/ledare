@@ -58,3 +58,15 @@ class ScheduledSpec(Spec[NoParameters]):
         self, condition: Condition, values: MeasuredValues
     ) -> None:
         self.test_gradient(condition, values)
+
+    @spec(measurements=MonteCarlo("measure_sample", 12))
+    def test_inline_statistic(
+        self, condition: Condition, values: MeasuredValues
+    ) -> None:
+        self.test_statistic(condition, values)
+
+    @spec(measurements=Gradients("measure_gradient"))
+    def test_inline_gradient(
+        self, condition: Condition, values: MeasuredValues
+    ) -> None:
+        self.test_gradient(condition, values)

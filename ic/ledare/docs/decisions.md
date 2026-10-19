@@ -5057,6 +5057,36 @@ Python); making all `spec_test` entries batched by default (ordinary methods
 have no measurement plan); discovering Python decorators during Bazel
 analysis (requires executing block code before its dependencies are built).
 
+**Declared measurements require an explicit Bazel scheduling choice.** A
+method with `@spec(measurements=MonteCarlo(...))` or `Gradients(...)` must
+choose `batches` or explicitly choose `workers` in `test_schedule`.
+`gradient_test()` supplies the framework's default batch count. A value of
+one is valid: `spec_test(batches=1)` creates one single-CPU measurement
+action; `spec_test(workers=1)` deliberately evaluates measurements in the
+check's process. `spec_test` distinguishes an omitted worker count from an
+explicit one, while both still reserve one CPU by default. A bare
+`spec_test()` or a shard-only override cannot accidentally enable inline
+measurements. The macro passes inline permission only to the selected
+method's runner when `workers` was explicitly set and there are no batches.
+
+The Bazel runner validates selected methods before loading parameters,
+building the circuit, or partitioning tests into shards, so an empty shard
+cannot hide a missing choice. The error names the spec, its unscheduled
+methods and the BUILD entries to add. Methods assigned to other targets
+are excluded from this check. Sweeps and standalone `run_spec` keep their
+in-process evaluation path and explicit worker budgets. Callback-based
+`evaluate` and nested evaluations retain the existing default of one
+worker; no new scheduling requirement applies to callbacks. This catches
+forgotten BUILD declarations without forbidding deliberate serial work.
+*Rejected:* silently computing declared measurements inline (a forgotten
+entry can turn a distributed calculation into an unexpectedly slow test);
+requiring multiple workers or batches (serial execution is a valid choice);
+requiring batches alone (an explicit in-process worker budget is also a
+valid choice); treating every scheduling entry as permission to run inline
+(a shard or timeout override says nothing about sample execution);
+enforcing the requirement in `SpecRun` or `evaluate` (would also reject
+sweeps, standalone callers and legitimate serial nested evaluations).
+
 ## Deferred
 
 * **Denser layouts.** Rows put every port on its own column, and every

@@ -278,9 +278,14 @@ reproducible and cacheable like everything else. With `spec_test(batches=N)`
 in BUILD, Bazel schedules N single-CPU measurement actions, each writing a
 declared protobuf output. The final test combines every sample before
 checking its statistics. The batch count can exceed eight to use remote
-workers; the simulator's samples that share a session stay together. Sweeps
-run the same sampling plan in their process with their explicit worker
-budget. Existing callback-based `evaluate` remains available.
+workers; the simulator's samples that share a session stay together. Each
+declared measurement method must choose `batches` or explicitly choose
+`workers` in BUILD's `test_schedule`; forgetting this is an error before
+the Bazel runner builds or simulates the circuit. A value of one is valid:
+`batches=1` uses one measurement action, and `workers=1` explicitly runs the
+measurements in the check's process. Sweeps run the same sampling plan in
+their process with their explicit worker budget. Existing callback-based
+`evaluate` remains available.
 
 `@spec(measurements=Gradients("measure_offset"))` uses the same pipeline for
 sixteen signed gradient cases. BUILD identifies the method with

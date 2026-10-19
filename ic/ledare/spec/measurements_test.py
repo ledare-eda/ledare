@@ -2,13 +2,18 @@
 
 from __future__ import annotations
 
+import contextlib
+import io
+import os
+import tempfile
 import unittest
 from dataclasses import replace
+from pathlib import Path
 from unittest import mock
 
 from ic.ledare.parameters_pb2 import NoParameters
 from ic.ledare.pdk import pdk as pdk_lib
-from ic.ledare.schematic.schematic import Netlist
+from ic.ledare.schematic.schematic import Netlist, generator, inp, out
 from ic.ledare.spec import measurement_pb2, measurements, runner, spec_report_pb2
 from ic.ledare.spec.conditions import Condition, temperatures
 from ic.ledare.spec.spec import (
@@ -47,6 +52,12 @@ class SampleSpec(Spec[NoParameters]):
         expect(values.gradient().threshold.nmos_x, "slope").within(1, 0)
 
 
+@generator(params=NoParameters, ports=[inp("a"), out("y")])
+def sample_block(params: NoParameters, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
+    netlist.net("a")
+    netlist.net("y")
+
+
 def _spec(pdk_name: str = "gf180mcuD") -> SampleSpec:
     netlist = Netlist()
     netlist.net("a")
@@ -62,6 +73,146 @@ def _report(instance: Spec) -> spec_report_pb2.SpecReport:
         module=instance.dut.name,
         netlist=spec_report_pb2.SpecReport.SCHEMATIC,
     )
+
+
+class SchedulingTest(unittest.TestCase):
+    def setUp(self) -> None:
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.directory = Path(directory.name)
+        (self.directory / "params.textproto").write_text("")
+        environment = mock.patch.dict(
+            os.environ,
+            {
+                "LEDARE_WORKERS": "1",
+                "TEST_TOTAL_SHARDS": "1",
+                "TEST_SHARD_INDEX": "0",
+                "TEST_SHARD_STATUS_FILE": str(self.directory / "shard_status"),
+                "TEST_UNDECLARED_OUTPUTS_DIR": str(self.directory),
+            },
+        )
+        environment.start()
+        self.addCleanup(environment.stop)
+
+    def _main(self, *options: str) -> int:
+        return runner.main(
+            [
+                f"--generator={__name__}:sample_block",
+                f"--spec={__name__}:SampleSpec",
+                f"--params={self.directory / 'params.textproto'}",
+                "--pdk=gf180mcuD",
+                "--block=//test:block",
+                *options,
+            ]
+        )
+
+    def test_missing_schedules_fail_before_loading_inputs_even_in_empty_shards(
+        self,
+    ) -> None:
+        for options, entries in (
+            (
+                (),
+                (
+                    '"test_gradient": gradient_test()',
+                    '"test_samples": spec_test(batches=1)',
+                ),
+            ),
+            (("--test=test_gradient",), ('"test_gradient": gradient_test()',)),
+            (("--test=test_samples",), ('"test_samples": spec_test(batches=1)',)),
+            (("--skip-test=test_samples",), ('"test_gradient": gradient_test()',)),
+        ):
+            printed = io.StringIO()
+            with (
+                self.subTest(options=options),
+                mock.patch.dict(
+                    os.environ, {"TEST_TOTAL_SHARDS": "100", "TEST_SHARD_INDEX": "99"}
+                ),
+                mock.patch.object(runner, "_load_params") as load,
+                contextlib.redirect_stderr(printed),
+                self.assertRaises(SystemExit) as error,
+            ):
+                self._main(*options)
+            self.assertEqual(error.exception.code, 2)
+            load.assert_not_called()
+            self.assertIn("SampleSpec has declared measurements", printed.getvalue())
+            self.assertIn("test/BUILD.bazel", printed.getvalue())
+            for entry in entries:
+                self.assertIn(entry, printed.getvalue())
+            self.assertIn("spec_test(workers=1)", printed.getvalue())
+
+    def test_skipped_measurements_do_not_require_schedules(self) -> None:
+        with (
+            contextlib.redirect_stdout(io.StringIO()),
+            contextlib.redirect_stderr(io.StringIO()),
+        ):
+            self.assertEqual(
+                self._main("--skip-test=test_samples", "--skip-test=test_gradient"), 0
+            )
+
+    def test_explicit_inline_measurements_accept_one_worker(self) -> None:
+        for name in ("test_samples", "test_gradient"):
+            printed = io.StringIO()
+            with (
+                self.subTest(name=name),
+                contextlib.redirect_stdout(printed),
+                contextlib.redirect_stderr(printed),
+            ):
+                self.assertEqual(
+                    self._main(f"--test={name}", "--inline-measurements"),
+                    0,
+                    printed.getvalue(),
+                )
+            self.assertIn(f"PASS {name}/", printed.getvalue())
+
+    def test_one_batch_is_accepted_and_the_check_does_not_repeat_measurements(
+        self,
+    ) -> None:
+        for name in ("test_samples", "test_gradient"):
+            output = self.directory / f"{name}.binpb"
+            printed = io.StringIO()
+            with (
+                self.subTest(name=name),
+                contextlib.redirect_stdout(printed),
+                contextlib.redirect_stderr(printed),
+            ):
+                self.assertEqual(
+                    self._main(
+                        f"--test={name}",
+                        "--measurement-batch-index=0",
+                        "--measurement-batch-count=1",
+                        f"--measurement-output={output}",
+                    ),
+                    0,
+                )
+                with mock.patch.object(
+                    measurements, "measure", side_effect=AssertionError("repeated")
+                ):
+                    self.assertEqual(
+                        self._main(f"--test={name}", f"--measurement-input={output}"),
+                        0,
+                        printed.getvalue(),
+                    )
+            self.assertIn(f"PASS {name}/", printed.getvalue())
+
+    def test_inline_execution_requires_one_selected_method_and_no_batches(self) -> None:
+        for options in (
+            (),
+            ("--skip-test=test_samples",),
+            ("--test=test_samples", "--test=test_gradient"),
+            ("--test=test_samples", "--measurement-input=unused"),
+            (
+                "--test=test_samples",
+                "--measurement-batch-index=0",
+                "--measurement-batch-count=1",
+                "--measurement-output=unused",
+            ),
+        ):
+            with (
+                self.subTest(options=options),
+                contextlib.redirect_stderr(io.StringIO()),
+                self.assertRaises(SystemExit),
+            ):
+                self._main("--inline-measurements", *options)
 
 
 class MeasurementTest(unittest.TestCase):

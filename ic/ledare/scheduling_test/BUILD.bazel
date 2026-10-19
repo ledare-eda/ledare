@@ -17,8 +17,10 @@ ledare_block(
             batches = 3,
             shard_count = 2,
         ),
+        "test_inline_gradient": spec_test(workers = 1),
+        "test_inline_statistic": spec_test(workers = 1),
         "test_keyed_statistic": spec_test(
-            batches = 16,
+            batches = 1,
             shard_count = 3,
         ),
         "test_statistic": spec_test(batches = 16),

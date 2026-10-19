@@ -120,7 +120,7 @@ _matching_tested = rule(
     },
 )
 
-def spec_test(shard_count = 1, workers = 1, size = None, batches = None, batch_timeout = None):
+def spec_test(shard_count = 1, workers = None, size = None, batches = None, batch_timeout = None):
     """Scheduling for one method in ledare_block's test_schedule.
 
     Independent method/condition cases use `shard_count` Bazel actions.
@@ -129,7 +129,9 @@ def spec_test(shard_count = 1, workers = 1, size = None, batches = None, batch_t
 
     Args:
       shard_count: Positive number of Bazel shards for this method's conditions.
-      workers: Positive worker limit and CPU reservation for each shard.
+      workers: Optional positive worker limit and CPU reservation for each shard
+        (default one). Without batches, an explicit value also selects in-process
+        execution of declared measurements, including workers=1 for serial work.
       size: Optional test size, overriding the block's timeout and memory estimate.
       batches: Optional number of single-CPU measurement actions,
         across all this method's conditions. Requires an explicit MonteCarlo or Gradients
@@ -142,6 +144,8 @@ def spec_test(shard_count = 1, workers = 1, size = None, batches = None, batch_t
     """
     if type(shard_count) != "int" or shard_count < 1:
         fail("spec_test.shard_count must be a positive integer")
+    inline_measurements = workers != None and batches == None
+    workers = 1 if workers == None else workers
     if type(workers) != "int" or workers < 1:
         fail("spec_test.workers must be a positive integer")
     if batches != None:
@@ -151,7 +155,14 @@ def spec_test(shard_count = 1, workers = 1, size = None, batches = None, batch_t
             fail("measurement batches and their check each use one CPU; set workers=1")
     if batch_timeout != None and (type(batch_timeout) != "int" or batch_timeout < 1 or batches == None):
         fail("batch_timeout needs batches and a positive number of seconds")
-    return struct(shard_count = shard_count, workers = workers, size = size, batches = batches, batch_timeout = batch_timeout)
+    return struct(
+        shard_count = shard_count,
+        workers = workers,
+        size = size,
+        batches = batches,
+        batch_timeout = batch_timeout,
+        inline_measurements = inline_measurements,
+    )
 
 def gradient_test(shard_count = 1, size = None, batches = None, batch_timeout = None):
     """Scheduling for a method declaring @spec(measurements=Gradients(...)).
@@ -223,7 +234,7 @@ def _spec_tests(name, args, data, deps, size, shard_count, schedule, tags, measu
             size = options.size or size,
             shard_count = options.shard_count,
             main_module = "ic.ledare.spec.runner",
-            args = args + ["--test=" + method] + ["--measurement-input=$(rlocationpath " + batch + ")" for batch in batch_labels],
+            args = args + ["--test=" + method] + (["--inline-measurements"] if options.inline_measurements else []) + ["--measurement-input=$(rlocationpath " + batch + ")" for batch in batch_labels],
             data = data + batch_labels,
             deps = deps,
             tags = tags,
@@ -375,6 +386,8 @@ def ledare_block(
         becomes a separate test target, so expensive statistics can reserve
         workers without charging those CPUs to the other conditions. The
         public spec label becomes a test_suite containing every group.
+        Declared measurements require an explicit batches or workers choice;
+        gradient_test() supplies a default batch count for gradient methods.
       symmetry_batches: Single-CPU measurement actions per symmetry calibration
         (default 1), across all units and bias currents. Sessions stay together.
       symmetry_batch_timeout: Seconds for planning and each calibration action

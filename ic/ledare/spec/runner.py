@@ -13,6 +13,7 @@ Usage (see ic/ledare/ledare.bzl):
            [--layout=module:function]
            [--extracted=<rlocation> --lvs=<rlocation>]
            [--test=method ... | --skip-test=method ...]
+           [--inline-measurements]
 
 With --layout, the block's layout generator, the spec's tests can measure
 the block's layout (`Spec.layout_size`), which it draws when a test asks.
@@ -388,6 +389,7 @@ def main(argv: Sequence[str]) -> int:
     parser.add_argument("--measurement-batch-count", type=int)
     parser.add_argument("--measurement-output")
     parser.add_argument("--measurement-input", action="append", default=[])
+    parser.add_argument("--inline-measurements", action="store_true")
     selected = parser.add_mutually_exclusive_group()
     selected.add_argument("--test", action="append", default=[])
     selected.add_argument("--skip-test", action="append", default=[])
@@ -402,11 +404,15 @@ def main(argv: Sequence[str]) -> int:
     batching = any(option is not None for option in batch_options)
     if batching and not all(option is not None for option in batch_options):
         parser.error("measurement batch index, count and output go together")
-    if batching or args.measurement_input:
+    if batching or args.measurement_input or args.inline_measurements:
         if len(args.test) != 1 or args.skip_test:
-            parser.error("measurement batches require exactly one --test")
+            parser.error("measurement scheduling requires exactly one --test")
     if batching and args.measurement_input:
         parser.error("a measurement action cannot consume measurement batches")
+    if args.inline_measurements and (batching or args.measurement_input):
+        parser.error(
+            "--inline-measurements cannot be combined with measurement batches"
+        )
 
     imported = _import(args.generator)
     if not isinstance(imported, Generator):
@@ -415,6 +421,31 @@ def main(argv: Sequence[str]) -> int:
     spec_class = _import(args.spec)
     if not (isinstance(spec_class, type) and issubclass(spec_class, spec_lib.Spec)):
         raise TypeError(f"{args.spec} is not a Spec")
+    if not (batching or args.measurement_input or args.inline_measurements):
+        missing = []
+        for name in SpecRun.test_names(spec_class):
+            if (args.test and name not in args.test) or name in args.skip_test:
+                continue
+            plan = spec_lib.measurements_of(getattr(spec_class, name))
+            if plan is not None:
+                schedule = (
+                    "gradient_test()"
+                    if isinstance(plan, spec_lib.Gradients)
+                    else "spec_test(batches=1)"
+                )
+                missing.append(f'    "{name}": {schedule},')
+        if missing:
+            package = args.block.removeprefix("//").split(":")[0]
+            build_file = f"{package}/BUILD.bazel" if package else "BUILD.bazel"
+            parser.error(
+                f"{args.spec} has declared measurements without explicit Bazel "
+                f"scheduling. Add entries to ledare_block(test_schedule=...) "
+                f"in {build_file}:\n" + "\n".join(missing) + "\n"
+                "Choose batches to distribute measurements over Bazel actions "
+                "(batches=1 is valid), or spec_test(workers=1) to explicitly "
+                "run them in process. Larger workers values reserve the "
+                "corresponding CPUs per shard."
+            )
     layout = layout_generator(args.layout, generator) if args.layout else None
 
     pdk = pdk_lib.load(args.pdk)
