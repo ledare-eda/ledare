@@ -567,6 +567,15 @@ and trapezoidal edge measurements agree. The coarse energy is an estimate,
 not a conservative bound; the budget has ample margin for the measured
 few-percent discretization error.
 
+Those automated 600/50 ps recovery/energy and 20/10 ps edge refinements,
+including the refined Gear/trapezoidal comparison, use schematic DUTs on
+both PDKs; the raw-tail regression uses the GF180MCU schematic at tt and
+1.1 supply. They do not establish extracted-network convergence. The
+selected extracted design passes the broad PVT spec at its production
+step; the retained nominal routing characterization reports Gear at
+20 ps. That is the scope of those measurements, not a refined PVT
+acceptance claim for the alternatives.
+
 The spec bounds every signed endpoint-fitted DNL and INL entry, before
 and after layout, and separately bounds absolute gain, offset and current.
 Each Monte Carlo sample keeps one physical array over eight operating
@@ -5280,6 +5289,25 @@ sweeps, standalone callers and legitimate serial nested evaluations).
 
 ## Deferred
 
+* **Typed transient integration-method selection.** Replace the DAC's
+  private `Tran` subclass with a typed analysis option for Gear or
+  trapezoidal integration, preserving today's trapezoidal default
+  behaviour and isolating each analysis's choice from later analyses and
+  cached runs. The DAC needs Gear for its stiff RC network and a refined
+  comparison with trapezoidal integration. This is proposed follow-up
+  work, not implemented by the DAC. Rejected: a global default change
+  (would alter every bench), or a public raw-command escape hatch for
+  this narrow choice (loses typed validation and isolation).
+* **Typed source updates between operating points.** Replace the DAC's
+  private `Op` subclass with validated updates to named bench sources,
+  sharing a model load and one Monte Carlo realization over the complete
+  sequence. Updates must be reapplied after each seed's reload, respect
+  SPICE's source naming and remain isolated between runs. The DAC's
+  separate-deck comparison and eight-code correlation check are the
+  reference behaviour. This is proposed follow-up work, not implemented
+  by the DAC. Rejected: separate model loads per point (measured SKY130
+  startup cost), independent arrays or resampling per code (changes the
+  statistic), and arbitrary public command injection (untyped mutation).
 * **Denser layouts.** Rows put every port on its own column, and every
   channel between rows has a track per net in it. Tracks over the
   transistors and shared columns for supplies would make cells smaller and

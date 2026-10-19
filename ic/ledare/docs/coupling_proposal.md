@@ -1,9 +1,11 @@
 # Proposal: sensitive nets and aggressors, kept apart or shielded
 
 Status: a proposal. Step 6's reusable mirror-bank bench and nominal
-transient regression check are built ahead of a DAC; its DAC-derived
-budget remains gated (see [Step 6 as built](#step-6-as-built)). Nothing
-of steps 1 to 5 is built. It designs what
+transient regression check were built ahead of a DAC; its application
+budget remains gated (see [Step 6 as built](#step-6-as-built)). The merged
+[standalone current-steering DAC](#the-standalone-dacs-coupling-evidence)
+adds measured coupling and routing costs, but does not use the mirror bank
+or supply that mapping. Nothing of steps 1 to 5 is built. It designs what
 [layout_coverage.md](layout_coverage.md)'s gap summary counts among the
 gaps that the stress-test findings hit most often, "Aggressors and
 sensitive nets that the engine isn't told" (7 findings: !33/2, !33/6,
@@ -199,7 +201,7 @@ What comes now and what waits:
 | Gated | 3. `Spacing` of columns | a block where it pays over the shield and what is built: the double tail's quad gains more from pins at their edges and crossings below it | blocks declare their ports' edges and choose their crossings' channels |
 | Gated | 4. The generator places columns from the declaration | blocks whose coupling is in columns that nothing built reaches (in the six blocks whose READMEs measure an aggressor, most is in the transistors' wiring or in pins and crossings that edges and crossing channels shorten), and the scorecard of cheap checks | blocks state shields by hand, step 2 |
 | Gated | 5. Spacing and shields of tracks | a block where tracks carry a share of the coupling that a bench sees (the double tail's tracks on SKY130 carry about a fifth of `fn`'s coupling to `clkb`, alike on both sides) | raw shapes, as the capacitor array draws them |
-| Built in part | 6. The mirror bank's step bench and nominal regression check; the DAC-derived limit remains gated | finding 3 | the bench measures the kick and recovery now; a current-steering DAC's sampling sets its application limit (groups_proposal's steps 6 to 8 wait on one too) |
+| Built in part | 6. The mirror bank's step bench and nominal regression check; the application limit remains gated | finding 3; the standalone DAC now supplies separate array evidence | the bank still needs a use that maps its voltage steps, receiver load, source impedance and sampling-error allocation into its step test; the DAC opens groups_proposal's steps 6 to 8, but does not instantiate the bank |
 
 Planes under sensitive wiring, and moving a net's columns to another
 layer, are rejected for now: nothing measures what a plane buys, and the
@@ -1229,7 +1231,7 @@ them.
 | 3 | `Spacing` between nets' columns: the statement in `constraints=`, its rule beside the shield's in `place_columns`, and its check from the cell, as designed above | a block where spacing pays over the shield and what is built. In the double tail's quad, pins at their edges and crossings below it took all of the outputs' coupling to the inputs, where spacing alone moved `fn` beside them; in the mirror bank, the shield buys more than ten pitches | blocks declare their ports' edges and choose their crossings' channels, and state shields (step 2) |
 | 4 | The generator places columns from the declaration: a sensitive net's columns first, and beside each a supply's or ground's column where one is free and as short, rather than an aggressor's, and an aggressor's columns away from every sensitive net's; and the estimate from the cell in its scorecard | blocks whose coupling is in columns that nothing built reaches. Of the six blocks whose READMEs measure an aggressor's coupling, most of it is in the transistors' own wiring (the mirror bank's, the Miller OTA's `out` to `ibias`, the low-offset OTA's) or in pins and crossings that edges and crossing channels shorten (the double tail's quad, the folded cascode's `out` beside `inp`, the StrongARM's !33/2); in columns that stay, `outd` beside `ibias`, which step 2 shields by hand, and the clocks. A rule must see every net that the declaration names: kept from the inputs alone, the double tail's clock landed beside `fn` and `fp`, and kept from the inputs, `fn` and `fp` alone, with the edges declared and the crossing below the quad, `clkb` landed between the outputs (harmless there, as it falls while they are held at ground). Kept from all six, it cost 2 % and 7 % of decision time and 8 % and 13 % of energy above the rows, and below the quad with the edges declared a cell 5 % (GF180MCU) and 10 % (SKY130) wider and 4 % and 5 % of energy, over the SKY130 spec's limit at its worst condition, for a kickback within 3 % either way and an offset from the regeneration of 94 rather than 111 µV on GF180MCU. And concepts.md's scorecard, to rank what the generator would choose | blocks state shields by hand, step 2 |
 | 5 | Spacing and shields of tracks: an empty index, or a track of the shield's net, between two nets' tracks in a channel | a block where tracks carry a share of `coupling` that a bench sees (on SKY130, the double tail's tracks carry about 0.21 fF of `fn`'s 1.02 fF to `clkb`, alike on `fp`'s side, and 0.13 fF of `outn`'s unequal coupling to `fn`; nothing within 0.3 µm in the mirror bank) | raw shapes, as the capacitor array draws them |
-| 6, rest | The mirror bank's step test with limits from a DAC's sampling; its bench and nominal regression check are built already ([Step 6 as built](#step-6-as-built)) | a current-steering DAC that uses the bank, which groups_proposal's steps 6 to 8 wait on too | the nominal transient regression ceilings, from what the layout takes |
+| 6, rest | The mirror bank's step test with limits from its application's sampling; its bench and nominal regression check are built already ([Step 6 as built](#step-6-as-built)) | a use of the bank with actual steps, loads, source impedance and sampling-error allocation; the standalone DAC does not provide that mapping | the nominal transient regression ceilings, from what the layout takes |
 
 Dependencies: 2's `Spec.coupling` measure needs 1; its rule and the
 mirror bank's transient bench do not.
@@ -1262,6 +1264,46 @@ the measurement and these ceilings come before application limits. The
 stimulus, loads, reference source and limit at a sampling time remain
 the DAC's to specify. Nothing is drawn differently, and shields and the
 declaration remain proposals.
+
+### The standalone DAC's coupling evidence
+
+The merged [current-steering DAC](../../blocks/current_dac/README.md#6-keeping-digital-columns-outside-costs-area-and-drive-energy)
+compares clear and inside digital columns on the same circuit. Keeping
+the six control columns outside the source group costs 14.7 % area on
+GF180MCU and 17.9 % on SKY130, and reduces their direct wiring coupling
+to `ibias` by factors of 161 and 170. At nominal PVT, a 4→3 update with
+100 Ω control drivers and a 100 Ω receiver costs about 0.396 pJ and
+0.091 pJ more driver energy, respectively. These are costs of a manual
+use of the existing group keep-out, not a general routing rule.
+
+An unverified diagnostic removes only the six extracted control-to-bias
+capacitors in each PDK's inside layout. Its 20 ns current error falls by
+factors of 103 on GF180MCU and 69 on SKY130, identifying that wiring
+coupling as the main cause of the slow residual. Intrinsic MOS
+capacitances and all other wiring remain. The
+[characterization tool](../../blocks/current_dac/characterize.py) verifies
+the physical baseline against its GDS/LVS provenance, then renames the
+diagnostic copy and removes that provenance. The intervention is causal
+evidence, not a layout that passed physical checks.
+
+The README retains the complete nominal tables and the Gear/20 ps
+measurement conditions. Its 20 ns readout diagnoses the trade-off; the
+500 ns allowance is the standalone DAC's chosen coarse-trim example
+budget. The chosen layout passes its full electrical acceptance, while
+the alternative routing's transient characterization is nominal only;
+the physical sweeps select area and linear gradients. The DAC does not
+instantiate `mirror_bank`, so its budget cannot simply replace the
+bank's regression ceilings. That still needs an application mapping of
+steps, receiver load, source impedance and error at sampling.
+
+This evidence leaves steps 3 to 5 gated: the existing clear group already
+reaches these digital columns, and neither automatic routing nor track
+spacing/shields has been compared here. Substrate rings remain gated on
+a substrate-coupling model; the DAC's return-network diagnostic does not
+validate substrate isolation. Higher-order gradients and edge/stress
+effects are likewise unmeasured, as the
+[groups requirements](groups_proposal.md#dac-requirements-for-steps-6-to-8)
+explain. The earlier spike's tables above retain their original conditions.
 
 ## Rejected
 

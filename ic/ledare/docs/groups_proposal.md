@@ -49,6 +49,9 @@ supply what it lacks, and nothing of them is built before then. The
 measure that step 10's keep-outs were gated on, matching_proposal's
 matching test, exists, and step 10 is built, but for its case of a
 ringed group, which waits on rings (step 9, gated) ([Steps](#steps)).
+The current-steering DAC has since opened steps 6 to 8's evidence gate:
+they remain unimplemented, with the requirements in
+[DAC requirements for steps 6 to 8](#dac-requirements-for-steps-6-to-8).
 
 It builds on the rows plan of
 [rows_scaffolding.md](rows_scaffolding.md), whose step 1 is merged (!37,
@@ -245,9 +248,10 @@ A probe of the merged blocks' drawn cells finds:
 So the steps that come now buy a crossing near its rows, measured as
 speed and parasitics, and wells no wider than their rows, of which the
 merged blocks gain little: wells' area, which no spec limits, and on one
-signal net about 26 fF. Rings, dummies and patterns stated by name come
-when something measures what they buy. Keep-outs had their measure, the
-matching test's "no unrelated metal" (!53), and came before own extent,
+signal net about 26 fF. Patterns and array dummies now have the DAC's
+evidence for their design; rings still wait for a substrate measure.
+Keep-outs had their measure, the matching test's "no unrelated metal"
+(!53), and came before own extent,
 as their check needs only the plans that a `Layout` drew, and their
 case, a precise pair kept clear, a group that shares; their case of a
 ringed group waits on rings. The cell's area comes later, and only in
@@ -1217,7 +1221,7 @@ is the form most likely to be written, is refused where it is written,
 not by validation later. A ringed group puts the helper's value between
 its tap rows, or is `ringed(...)`, whose overloads, like `group`'s,
 take no `claim=` beside a `Claimed` (see
-[Helpers](#helpers-that-write-a-techniques-rows-and-arrangements-step-7-gated)).
+[Helpers](#helpers-that-write-a-techniques-rows-and-arrangements-step-7-gate-open)).
 A tuple's type doesn't count its `Claimed`s, so `group` refuses two in
 one group itself, at once, at the group's line, as it refuses each of the
 others in code that ty doesn't check. Its message for `ring=` beside a
@@ -1331,7 +1335,7 @@ what attaches to them. Its region, its ring's place and its wells' edges
 come from the rules at each size and on each PDK, as everything else
 does (rows_scaffolding.md, "Relations, not positions").
 
-### Helpers that write a technique's rows, and arrangements (step 7, gated)
+### Helpers that write a technique's rows, and arrangements (step 7, gate open)
 
 A technique's name is a helper that returns its rows and the pattern
 they claim, as one value, a `Claimed`. Helpers are producers, like the
@@ -1416,7 +1420,11 @@ units, of which its claim keeps the members; and `like`.
 `common_centroid_2d` deals the members' units in pairs about the array's
 centre, ring by ring outward, each to the member furthest behind its
 share, as the capacitor array places its units (decisions.md, "The
-capacitor array is a common-centroid grid"). It keeps each declared
+capacitor array is a common-centroid grid"). This is a proposed dealing
+rule: transistor neighbours must also be able to share diffusion, as the
+DAC's internal-edge example shows. Its tests must check the drawn
+channels, not only the dealt names (see
+[DAC requirements](#dac-requirements-for-steps-6-to-8)). It keeps each declared
 mirrored pair at mirrored places. So the members' centroids coincide,
 which is what its claim says. Their second moments are equal only where
 the units allow it, which the claim doesn't ask: no dealing gives the
@@ -2063,13 +2071,13 @@ measure.
   for rows that the block writes, the pattern's class as the group's
   claim (`claim=CrossCoupledQuad("M1", "M2")`, step 6); or an
   `Arrangement` in the block's parameters (step 7). For two dimensions:
-  an own, ringed group whose rows `common_centroid_2d(..., dummies=1,
+  a group whose rows `common_centroid_2d(..., dummies=1,
   dummy_rows=1)` writes, with a dummy at each end of each row and a
   `dummies(...)` row above and below, claiming
   `CommonCentroid2d(..., row_count=..., dummies=1, dummy_rows=1)` (step
   8). For the mirror bank, whose inner `tap("vss")` rows stand between
-  its array's rows as rungs, rows written by hand in
-  `group(name="bank", ring="vss", claim=CommonCentroid2d(("M0", "M1",
+  its array's rows, rows written by hand in
+  `group(name="bank", claim=CommonCentroid2d(("M0", "M1",
   "M2", "M3", "M4"), row_count=6, dummies=1, dummy_rows=1), rows=(...))`.
   matching_proposal's step 6 has replaced `MD` first, with dummies at
   the rows' ends; step 8 then offers the bank this array too, by a
@@ -2107,7 +2115,8 @@ measure.
     coincide along x and along y; from step 8, `dummies` dummy fingers
     at each outer end of each of those rows, and `dummy_rows` rows of
     dummy fingers beyond the array's outer rows, above and below, in its
-    group.
+    group. Rings are a separate step 9 choice once its gate opens; dummy
+    rows do not require a ring.
 
   The names follow matching_proposal's terms: its "common centroid", the
   centroids coinciding, is `Abba` in one row and `CommonCentroid2d` in
@@ -2126,8 +2135,8 @@ measure.
   linear gradient (gradient_proposal.md), where the block's spec
   measures it. Their cost is area: the mirror bank's dummies are 25 % of
   each row's diffusion (!34/11).
-- *Why they wait:* until gradient_proposal.md's steps 2 to 5, nothing
-  measured what a common centroid buys. On GF180MCU the low-offset OTA's
+- *Why their gate is now open:* until gradient_proposal.md's steps 2 to 5,
+  nothing measured what a common centroid buys. On GF180MCU the low-offset OTA's
   Monte Carlo passes a plain pair as well as its quads, and so does the
   symmetry test (concepts.md); its matching test fails the plain pair on
   its centroids since the pair is declared precise (!55), which is
@@ -2150,6 +2159,53 @@ measure.
   matching_proposal's steps 2, 3 and 6, which are built (`fingers.py`,
   `matching.py`; !52, !53; and `Transistors.dummies`, reported by the
   layout).
+
+### DAC requirements for steps 6 to 8
+
+The [DAC's layout findings](../../blocks/current_dac/README.md#layout-findings)
+and [independent channel test](../../blocks/current_dac/current_dac_test.py)
+add these implementation and test requirements to the outlines below:
+
+- **Step 6, claims from channels.** Count every member's actual channels
+  against its schematic fingers times multiplier, retaining the weighted
+  ratios; the DAC's M0 to M4 are 1 : 1 : 2 : 4 : 1, with 4 : 4 : 8 : 16 : 4
+  channels at the selected sizes. Measure channel-area weighted centroids
+  along both axes, rather than centroids of row labels. Include the
+  grouped control as a negative case, and a deliberately missing or
+  misweighted member. Whether the claim stores unit counts remains an
+  API question; the checker must establish them either way.
+- **Step 7, compatible diffusion neighbours.** A dealing that cancels
+  first moments can still isolate active fingers inside a row. The DAC's
+  initial middle rows had a common centroid and end dummies but left all
+  eight M1/M4 fingers at diffusion edges. Its corrected picture pairs
+  identical fingers before sharing sources between pairs. Exercise both
+  pictures, both PDKs, ratios and nondivisible finger counts: the helper
+  must produce compatible neighbours or reject the unsupported case
+  explicitly. Never repair an unsupported ratio by silently changing its
+  channel count. Check the resulting shapes independently of the helper.
+- **Step 8, claimed dummy coverage.** Verify the requested counts, sizes,
+  off-state ties and positions from the cell, including both outer ends
+  of every active row and the full claimed top/bottom dummy rows. End
+  dummies alone cannot fix internal diffusion breaks. Test zero coverage,
+  missing and misplaced dummies, and channels at internal edges; run the
+  matching dummies rule as well as the claim's coverage check. Compare
+  dummy-row alternatives without rings while step 9 remains gated.
+- **Keep precise matching separate.** A `CommonCentroid2d` claim establishes
+  its stated first moments and coverage. Precise intent additionally
+  checks dispersion, diffusion lengths, metal, well edges, wiring drops
+  and coupling. The DAC's coincident centroids leave unequal second
+  moments and diffusion extents; its clear group still admits its own
+  drain columns over other members' gates. Keep these measured shortfalls
+  explicit, including when the claim passes. A passing linear-gradient
+  spec establishes neither quadratic-gradient rejection nor an unmodelled
+  stress benefit. Do not weaken precise intent to make a helper pass.
+
+The DAC sweeps pass DRC, LVS and selected area/linear-gradient tests for
+all six layouts on both PDKs; full electrical acceptance is for the chosen
+parameters. Retain that distinction when comparing helper output. The
+README holds the measurements; these requirements do not revise the older
+probe's tables. Higher-order gradients and stress models remain separate
+follow-ups, and substrate isolation remains step 9's gate.
 
 **A guard ring around one group (!38/6, !40/8): step 9, gated on a
 measure of substrate coupling.**
@@ -2274,17 +2330,14 @@ comes for blocks to choose by hand, with one finding on a signal net and
 a measure that exists but finds little in the merged blocks: its design
 waits on no measure, and a group alone in its rows changes only taps,
 implants, wells and where some columns may stand, not how a row is drawn
-or routed. The rest is gated. Parts beside
-each other change how a row of the cell is built and routed, and put
-symmetry at risk, on one finding. Claims, helpers and dummy rows need
-matching_proposal's fingers, test and dummies, which are built
-(!52, !53, !61), and a measure of gradients to reward them, which is
-built for linear gradients of MOSFETs (gradient_proposal.md's steps 2
-to 5) and which the specs of the six blocks that its step 5 lists, drawn
-with common centroids or quads, or with plain pairs by choice, use; the
-comparators' find that a quad buys microvolts at the gradients assumed.
-Rings have findings, but nothing yet that measures what they buy, and
-keep-outs' case of a ringed group waits on them.
+or routed. Parts beside each other change how a row of the cell is built
+and routed, and put symmetry at risk; the Miller OTA opened that evidence
+gate. Claims, helpers and dummy rows now have matching_proposal's fingers,
+test and dummies (!52, !53, !61), the linear MOSFET gradient measure
+(gradient_proposal.md's steps 2 to 5), and the DAC's second-array evidence.
+Their gates are open, with the design requirements above. Rings have
+findings, but nothing yet that measures what they buy, and keep-outs'
+case of a ringed group waits on them.
 
 ## Checks and measures, from cheap to expensive
 
@@ -2333,9 +2386,9 @@ and when it comes:
 |---|---|---|---|---|---|
 | Crossing's channel | built (2) | yes | yes | yes | spec after layout |
 | Own well | now (4; 3 is built) | yes | yes | yes, its width from the shapes, and the fingers in it, which `fingers.py` recognises | area, which no spec limits yet; spec after layout, on a signal net (0.28° at most in the one merged block) |
-| A device on one side | gated (5) | yes | yes | yes, and the symmetry test | spec after layout; area once a spec limits it |
-| Pattern by name | gated (6, 7) | yes | the rows' | yes | matching level; the assumed-gradient measure |
-| Dummies around an array | gated (8) | yes | yes | yes | matching level; SA and SB on SKY130 later |
+| A device on one side | gate open, not built (5) | yes | yes | yes, and the symmetry test | spec after layout; area once a spec limits it |
+| Pattern by name | gate open, not built (6, 7) | yes | the rows' | yes | matching level; the assumed-gradient measure |
+| Dummies around an array | gate open, not built (8) | yes | yes | yes | matching level; SA and SB on SKY130 later |
 | Ring | gated (9) | yes | yes | yes, with the fingers that `fingers.py` recognises | none yet: a measure of substrate coupling, or intent, to come |
 | Keep-out | built (10), but for a ringed group | yes | yes | yes (`techniques.uncleared`), on the span that rule 5 keeps clear, the group's rows and their diffusion's extent, read from the cell's shapes | matching level (the matching test's no unrelated metal, !53); spec after layout |
 
@@ -2428,10 +2481,12 @@ gives ([Step 3 as built](#step-3-as-built),
 the merged blocks, so own extent comes for blocks to choose by hand,
 with step 5 (see
 [What each technique becomes](#what-each-technique-becomes)). Steps 5
-to 9 are gated, each on a block or a measure that would supply the
-evidence or the measure it lacks. Until its gate opens, a gated step's
-design here is an outline, which its gate's block is to test and may
-change, and nothing of it is built. Step 10's case of a ringed group
+to 8 have their evidence gates open: the Miller OTA for 5, and the DAC
+for 6 to 8. They are unimplemented; their designs still need those
+blocks' findings. Step 9 remains gated on a substrate-coupling measure.
+Until its gate opens, a gated step's design here is an outline, which
+its gate's block is to test and may change, and nothing of it is built.
+Step 10's case of a ringed group
 waits on step 9's gate.
 
 ### Now
@@ -2445,14 +2500,14 @@ waits on step 9's gate.
 | 4 (the plans that a `Layout` drew built with 10, !69; the rest with step 5) | Own extent: spans, regions and insides; taps, implants and wells per extent; rails' bounds for columns, and straps to a rail only within its x; taps' reach by coverage, on the built rows; the own-well rule; the plans that a `Layout` drew; `techniques.py` with the own well's check from the cell's shapes. `rows_check_test` cases through DRC and LVS on both PDKs: an NMOS island, a PMOS island in its own well, an island between shared rows, an island in an island, a row wider than an island beside the island's tap row with terminals on the tap's net. Its decision records why the shielding of decisions.md's "Taps are rows of the picture" holds only for rows outside own groups. Then the folded cascode's input pair in its own well, by a parameter and a sweep | in 11 of 13 layouts, wells as wide as their rows would be 32 to 86 % narrower, all on `vdd`; the folded cascode's `tail` (!40/3). Measured by area (each well's, from the cell) and, on `tail`, its capacitance and the phase margin. What it finds is small (the specs' area limits, !57, are mostly what the blocks took, with a quarter more, and `tail`'s wiring is worth 0.28°), so own extent comes for blocks to choose by hand, and its decision says so | no; then the folded cascode, if adopted |
 | 10 (!69; see [Step 10 as built](#step-10-as-built)) | Keep-outs: `columns="clear"`, `place_columns`' taken spans, the keep-out's check from the cell; cases: a precise pair kept clear in a shared group, the quad kept clear, whose own inputs cross each other's gates, and the StrongARM's pair kept clear of its clock's and supply's columns (on gf180mcuD); then the StrongARM's pair, the low-offset OTA's quads and the Miller OTA's pair and mirror offered clear, each by a parameter and a sweep. Its case of a ringed group, whose ring's net crosses it, waits on step 9 | matching_proposal's matching test (its step 3), whose "no unrelated metal" measures what `clear` serves (!53), and the blocks list that rule for 15 of their 16 precise groups and PDKs (!55); measured by that rule and the spec after layout | no; then the blocks that adopt it |
 
-### Gated
+### Follow-up steps and remaining gates
 
-| MR | What | Gated on | Until then |
+| MR | What | Evidence gate | Until then |
 |---|---|---|---|
 | 5 | Rows beside rows: first the library's stages on rows of the cell made of parts, every row one part (golden gate, inline pictures compared); then `beside`, `Beside`, rules 1 and 7, the mirror pre-check in `techniques.py`, and cases: parts off the axis on one side and on both, in PMOS and NMOS rows, with terminals on bias nets and on the supplies, through DRC, LVS, the mirror pre-check and the symmetry test, at distances that find how far from the mirrored pairs a part must stand, the supplies' pins staying where they are; then the Miller OTA's devices without an image beside its core, and the folded cascode's bias beside its core, each by a parameter and a sweep | a two-stage Miller OTA: devices with no image in its circuit, and a spec after layout and a symmetry test to measure what standing beside the core costs; !58 adds it, with what standing across the cell costs (its README, findings 1 to 6 and 9) | blocks put parts off the axis across the cell, split either side of it, as the Miller OTA's second stage (!58/1), and draw resistors and capacitors beside the rows by hand, joined to the rows' columns (!58/2, !58/6) |
-| 6 | Claims: a class per pattern in `plan.py` (`Mirrored`, `Interdigitated`, `Abba`, `AbbaBaab`, `CrossCoupledQuad`, and `CommonCentroid2d` with its members and `row_count`), their union `Claim`, and in `plan.proto` a `Claim` message with a `oneof` of a message per pattern; `group`'s and `with_group`'s `claim=`, conversion, `describe`, and validation of a claim's devices; plan_test's walks over every class and message. Each pattern's check from the cell in `techniques.py`, beside the matching test, whose finger recognition they share; cases that each class's check passes and fails | gate open: [the current-steering DAC](../../blocks/current_dac/README.md) bounds its code linearity under assumed linear MOSFET gradients and measures alternative source layouts; matching_proposal's fingers, matching test and row-end dummies are built too. This step is not implemented yet | nothing |
-| 7 | Helpers: `cross_coupled_quad`, `abba_baab` and `common_centroid_2d`, each returning its rows and its claim as a `Claimed`, which `group` and `ringed` take as their `rows=` or among their items; `group`'s overloads, and `ringed` with its own, none of which takes `claim=` beside a `Claimed`; the rows turned by the helpers' rule when `sd` is given; `Arrangement` in `rows/patterns.proto`, with a `oneof` of a message per pattern; `Layout.arrange`. Messages for a `Claimed` beside `claim=`, two in one group, and one among `layout.rows`'s items in code that ty doesn't check. A file of calls that the overloads must refuse, each with a `# ty: ignore[...]` comment, beside calls that they must accept, which the repository's ty checks as it checks all code: if an overload stops refusing a call, its comment matches nothing, which ty reports as `unused-ignore-comment`, a warning and so an error here. A test that walks `Arrangement`'s `pattern` `oneof`: for each field, `Layout.arrange` gives a group whose claim is the class whose message is the field of the same name in `Claim`'s `oneof`, and each function of `patterns.py` that returns a `Claimed` is one of the fields, so that a helper added without its message, or a message without its helper, fails, as plan_test fails a pattern with a class and no message in `Claim`'s `oneof`, or the reverse. A test that the quads and ABBA BAAB, among the rest of their picture's rows, give the generator's plan of the picture they stand for but for the group, and its shapes and pins (the preamplifier's and the low-offset OTA's quads, and the folded cascode's mirror row, `M9 M10 M10 M9 \| M10 M9 M9 M10`); and that `common_centroid_2d`'s arrays, the mirror bank's included, pass their claims' checks (the bank's dispersion stays a known shortfall of its level, which no dealing of its units meets). Then the low-offset OTA states its quads by arrangement: its shapes and pins as today, its description with the groups' lines | as 6 | a block writes its own functions of row strings, and states their pattern by its class (step 6) |
-| 8 | Dummy rows: `dummies(...)` and `Dummies` rows; the helpers' `dummies`, `dummy_rows` and `like`, and the arrangements' `dummies` and `dummy_rows`, `Layout.arrange` giving `like` as the first of the members; `CommonCentroid2d`'s `dummies` and `dummy_rows`, in its class, its message and its check; the dummy rows' check from the cell. On matching_proposal's step 6, built, which added `Transistors.dummies` and has the layout report its dummies in its cell, for LVS (as devices of the module, added to the netlist that it compares), `names.check` and the fingers: a `Dummies` row's are reported so too. Then the DAC array, and the mirror bank, whose `MD` matching_proposal's step 6 has replaced with dummies at the rows' ends, offered a ringed array with dummies around, by a parameter and a sweep | as 6 | dummies at a row's ends, matching_proposal's step 6 |
+| 6 | Claims: a class per pattern in `plan.py` (`Mirrored`, `Interdigitated`, `Abba`, `AbbaBaab`, `CrossCoupledQuad`, and `CommonCentroid2d` with its members and `row_count`), their union `Claim`, and in `plan.proto` a `Claim` message with a `oneof` of a message per pattern; `group`'s and `with_group`'s `claim=`, conversion, `describe`, and validation of a claim's devices; plan_test's walks over every class and message. Each pattern's check from the cell in `techniques.py`, beside the matching test, whose finger recognition they share; cases that each class's check passes and fails, including the actual channel counts, weighted ratios and centroids in [DAC requirements](#dac-requirements-for-steps-6-to-8) | gate open: [the current-steering DAC](../../blocks/current_dac/README.md) bounds its code linearity under assumed linear MOSFET gradients and measures alternative source layouts; matching_proposal's fingers, matching test and row-end dummies are built too. This step is not implemented yet | nothing |
+| 7 | Helpers: `cross_coupled_quad`, `abba_baab` and `common_centroid_2d`, each returning its rows and its claim as a `Claimed`, which `group` and `ringed` take as their `rows=` or among their items; `group`'s overloads, and `ringed` with its own, none of which takes `claim=` beside a `Claimed`; the rows turned by the helpers' rule when `sd` is given; `Arrangement` in `rows/patterns.proto`, with a `oneof` of a message per pattern; `Layout.arrange`. Messages for a `Claimed` beside `claim=`, two in one group, and one among `layout.rows`'s items in code that ty doesn't check. A file of calls that the overloads must refuse, each with a `# ty: ignore[...]` comment, beside calls that they must accept, which the repository's ty checks as it checks all code: if an overload stops refusing a call, its comment matches nothing, which ty reports as `unused-ignore-comment`, a warning and so an error here. A test that walks `Arrangement`'s `pattern` `oneof`: for each field, `Layout.arrange` gives a group whose claim is the class whose message is the field of the same name in `Claim`'s `oneof`, and each function of `patterns.py` that returns a `Claimed` is one of the fields, so that a helper added without its message, or a message without its helper, fails, as plan_test fails a pattern with a class and no message in `Claim`'s `oneof`, or the reverse. A test that the quads and ABBA BAAB, among the rest of their picture's rows, give the generator's plan of the picture they stand for but for the group, and its shapes and pins (the preamplifier's and the low-offset OTA's quads, and the folded cascode's mirror row, `M9 M10 M10 M9 \| M10 M9 M9 M10`); and that `common_centroid_2d`'s arrays, the mirror bank's and DAC's included, pass their claims' checks and have compatible diffusion neighbours, with explicit rejection of unsupported ratios/counts ([DAC requirements](#dac-requirements-for-steps-6-to-8)); stronger precise checks remain separate (including the bank's dispersion shortfall). Then the low-offset OTA states its quads by arrangement: its shapes and pins as today, its description with the groups' lines | as 6 | a block writes its own functions of row strings, and states their pattern by its class (step 6) |
+| 8 | Dummy rows: `dummies(...)` and `Dummies` rows; the helpers' `dummies`, `dummy_rows` and `like`, and the arrangements' `dummies` and `dummy_rows`, `Layout.arrange` giving `like` as the first of the members; `CommonCentroid2d`'s `dummies` and `dummy_rows`, in its class, its message and its check; the dummy rows' check from the cell, including the coverage, ties and internal-edge cases in [DAC requirements](#dac-requirements-for-steps-6-to-8). On matching_proposal's step 6, built, which added `Transistors.dummies` and has the layout report its dummies in its cell, for LVS (as devices of the module, added to the netlist that it compares), `names.check` and the fingers: a `Dummies` row's are reported so too. Then the DAC array, and the mirror bank, whose `MD` matching_proposal's step 6 has replaced with dummies at the rows' ends, offered an array with dummies around, by a parameter and a sweep, without requiring step 9's gated rings | as 6 | dummies at a row's ends, matching_proposal's step 6 |
 | 9 | Rings: `ring=`, in `group`'s overloads for a tuple of rows and not in its overload for a `Claimed`, which holds no tap rows (in code that ty doesn't check, `group` refuses it there with a message naming `ringed` and tap rows around the helper's value, and step 7's file of refused calls gains the call); `mos.tap_column`, `rings.py`, the ring's rules and its sides' implants, rungs, `ringed`'s ring; the ring's check from the cell. Cases: a substrate ring around NMOS rows, a well ring around PMOS rows inside a substrate ring, a ring with a rung, a quad crossing inside its ring, through DRC and LVS on both PDKs. Then the low-offset OTA's quads and the folded cascode's input pair in rings, each by a parameter and a sweep | a measure of substrate coupling, which nothing has (Magic's substrate is no model of isolation, !34/1) | nothing: tap rows across the cell, as the low-offset OTA's four are today |
 
 Dependencies:
@@ -3210,7 +3265,7 @@ its own line.
 A fourth, also in the MR's description, ran the repository's ty (0.0.84,
 with warnings as errors, as the repository runs it) over `group`'s and
 `ringed`'s overloads as [The Python types](#the-python-types-planpy) and
-[Helpers](#helpers-that-write-a-techniques-rows-and-arrangements-step-7-gated)
+[Helpers](#helpers-that-write-a-techniques-rows-and-arrangements-step-7-gate-open)
 sketch them, on stand-ins for the types. It accepted the forms that the
 proposal writes: rows written out with or without `claim=` and `ring=`,
 a helper's value as `rows=` with `extent=` or `columns=`, one between a

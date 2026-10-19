@@ -414,6 +414,17 @@ unit, so a ratioed group is compared finger for finger.
 
 Notes on the rules:
 
+- **A second measured ratioed array.** The
+  [current-steering DAC's findings 1 to 3](../../blocks/current_dac/README.md#layout-findings)
+  separate first moments, second moments and diffusion edges: its initial
+  common-centroid picture had internal diffusion breaks beyond the end
+  dummies' reach; the corrected picture meets the dummies rule but still
+  has unequal second moments and diffusion lengths. Its precise intent
+  and individual shortfalls stay explicit. The measured linear-gradient
+  benefit does not establish quadratic rejection or a stress benefit.
+  [Groups steps 6 to 8](groups_proposal.md#dac-requirements-for-steps-6-to-8)
+  carry these examples into claim/helper requirements; the DAC README
+  keeps their measurements and alternatives.
 - **Current direction** fails a mirrored pair of single fingers, whose
   halves face opposite ways (!33/8, !36/12), and a mirrored row with an
   odd number of fingers in a place: the OTA's `M1 M2 | M1 M2` with three
