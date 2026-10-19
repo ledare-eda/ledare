@@ -1919,10 +1919,10 @@ class StrapsTest(unittest.TestCase):
     def test_the_error_names_only_the_tracks_whose_straps_cross(self) -> None:
         """a's and b's straps cross each other's tracks; c's straps from
         above meet a's from below, which only puts c above a. The channel
-        is named by its number from the bottom."""
+        is named by its number from the top."""
         with self.assertRaisesRegex(
             RowsError,
-            "^channel 2: the straps of a, b cross each other's tracks whichever "
+            r"^channels\[2\]: the straps of a, b cross each other's tracks whichever "
             "way they are ordered$",
         ):
             self._check({"a": [0], "b": [3000]}, {"b": [0], "a": [3000], "c": [0]})

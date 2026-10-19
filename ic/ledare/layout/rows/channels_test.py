@@ -415,7 +415,7 @@ class TracksTest(unittest.TestCase):
         clear = 10 * self.routing.clearance
         with self.assertRaisesRegex(
             RowsError,
-            "channel 3: the straps of a, b cross each other's tracks whichever way "
+            r"channels\[3\]: the straps of a, b cross each other's tracks whichever way "
             "they are ordered",
         ):
             self._assign(
@@ -434,7 +434,7 @@ class TracksTest(unittest.TestCase):
                 {"a": [0], "b": [2000], "c": [4000]},
                 {"b": [0], "c": [2000], "a": [4000]},
             ),
-            "channel 3: the straps of a, b, c cross each other's tracks whichever "
+            "channels[3]: the straps of a, b, c cross each other's tracks whichever "
             "way they are ordered",
         )
 
@@ -449,7 +449,7 @@ class TracksTest(unittest.TestCase):
                 {"r": [-3000], "q": [3000]},
                 {"p": "q", "q": "p"},
             ),
-            "channel 3: the straps of p/q, r cross each other's tracks whichever "
+            "channels[3]: the straps of p/q, r cross each other's tracks whichever "
             "way they are ordered",
         )
 
@@ -463,7 +463,7 @@ class TracksTest(unittest.TestCase):
                 {"q": [-200], "p": [200]},
                 {"p": "q", "q": "p"},
             ),
-            "channel 3: the straps of p, q cross each other's tracks whichever "
+            "channels[3]: the straps of p, q cross each other's tracks whichever "
             "way they are ordered",
         )
 
@@ -477,7 +477,7 @@ class TracksTest(unittest.TestCase):
                 {"a": [0], "b": [3000]},
                 {"b": [0], "a": [3000], "c": [0]},
             ),
-            "channel 3: the straps of a, b cross each other's tracks whichever "
+            "channels[3]: the straps of a, b cross each other's tracks whichever "
             "way they are ordered",
         )
 
@@ -518,7 +518,10 @@ class EngineTest(unittest.TestCase):
                     except RowsError as error:
                         with self.assertRaises(RowsError) as raised:
                             _ordered(2, intervals, lower, upper, image, routing, tiers)
-                        self.assertEqual(str(raised.exception), str(error))
+                        self.assertEqual(
+                            str(raised.exception),
+                            str(error).replace("channel 2:", "channels[2]:", 1),
+                        )
                         continue
                     bands = order_tracks(
                         2, intervals, lower, upper, mated, routing, tiers

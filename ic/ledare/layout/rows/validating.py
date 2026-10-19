@@ -71,11 +71,10 @@ plan that validates draws (`draw` raises nothing for it but a row too far
 from its tap, which shows only once the rows are stacked), and so does a
 plan that the generator makes (`generating_test` checks it).
 
-The generator's checks raise a `RowsError` with the text that a
-picture's error has always had, which names a row by its source (the line
-of code that wrote it, or a test's picture's "line 4") and a channel by
-the engine's own numbering, from the bottom (see `channels`); a plan's
-problems name a channel by the plan's numbering, from the top.
+The generator's checks raise a `RowsError` which names a row by its
+source (the line of code that wrote it, or a test's picture's "line 4")
+and a channel by the plan's numbering, from the top, as a plan's
+problems do.
 """
 
 from __future__ import annotations
@@ -1681,7 +1680,7 @@ def check_ports(rows: Sequence[planning.Row], ports: Iterable[str]) -> None:
 def check_straps(
     channel: int, units: Sequence[Unit], below: Mapping[Unit, set[Unit]]
 ) -> None:
-    """Checks that the straps of channel `channel`'s `units` can be ordered:
+    """Checks that the straps of `channels[channel]` (from the top) can be ordered:
     that none must be above itself, through the units that `below` says
     each must be above. The error names those whose straps cross each
     other's tracks, not those only above them."""
@@ -1689,6 +1688,6 @@ def check_straps(
     if crossed:
         names = ", ".join("/".join(str(seg) for seg in unit) for unit in crossed)
         raise RowsError(
-            f"channel {channel}: the straps of {names} cross each other's tracks "
+            f"channels[{channel}]: the straps of {names} cross each other's tracks "
             "whichever way they are ordered"
         )

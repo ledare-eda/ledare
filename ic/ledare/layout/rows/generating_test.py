@@ -182,7 +182,7 @@ class PlansTest(unittest.TestCase):
     def test_rows_that_cant_be_routed_however_turned_have_no_plan(self) -> None:
         with self.assertRaisesRegex(
             RowsError,
-            r"^channel 2: the straps of a, b, d cross each other's tracks "
+            r"^channels\[1\]: the straps of a, b, d cross each other's tracks "
             "whichever way they are ordered, however the rows are turned; try "
             "another order of rows or of the transistors in them$",
         ):
@@ -444,7 +444,7 @@ class CompleteTest(unittest.TestCase):
         ):
             with self.subTest(tried):
                 with self.assertRaisesRegex(
-                    RowsError, f"^channel \\d: .*{re.escape(tried)}{advice}"
+                    RowsError, rf"^channels\[\d+\]: .*{re.escape(tried)}{advice}"
                 ):
                     generating.complete(tech, partial, devices, [])
 
@@ -1087,13 +1087,13 @@ class OrderTracksTest(unittest.TestCase):
         self.assertEqual(bands, tracks("a b").bands)
 
     def test_straps_that_cant_be_ordered_are_an_error(self) -> None:
-        """Named by the channel's number, from the bottom, and the tracks
+        """Named by the channel's number, from the top, and the tracks
         whose straps cross each other's."""
         span = (0, 10 * self.routing.clearance)
         x = span[1]
         with self.assertRaisesRegex(
             RowsError,
-            "^channel 3: the straps of a, b cross each other's tracks whichever "
+            r"^channels\[3\]: the straps of a, b cross each other's tracks whichever "
             "way they are ordered$",
         ):
             generating.order_tracks(

@@ -58,6 +58,10 @@ built's, are of `main` at e3aa89c, made by a scratch spike that the
   the multiplier at the same terminal voltages, Monte Carlo samples of
   one-finger devices with both, and a device written a finger at a time
   against it written whole (within 1e-6).
+- **Internal names** for fingers, gate nodes and gate sources are
+  allocated against the module's existing names, ignoring case as SPICE
+  does, with numbered suffixes only where needed. Thus a legal net such
+  as `XMN_f0_gradient_gate` cannot become the generated gate node too.
 - **`per_gradient`** (step 4) is as proposed, in `ic/ledare/spec/spec.py`,
   with `Sensitivity` per parameter: each polarity's (x, y) and `worst`,
   the sum of the polarities' lengths.

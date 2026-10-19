@@ -219,6 +219,79 @@ class NetlisterTest(unittest.TestCase):
         self.assertIn("XMP_f0 y XMP_f0_gradient_gate vdd vdd", spice)
         self.assertIn("VXMP_f0_gradient a XMP_f0_gradient_gate DC -5e-05\n", spice)
 
+    def test_gradient_gate_names_do_not_alias_existing_nets(self) -> None:
+        for output in ("XMN_f0_gradient_gate", "xmn_f0_gradient_gate"):
+            with self.subTest(output=output):
+                package = _inverter()
+                module = next(m for m in package.modules if m.name == "inverter")
+                module.netlist.nets[:] = [
+                    output if net == "y" else net for net in module.netlist.nets
+                ]
+                module.netlist.nets.append("xmn_f0_gradient_gate_1")
+                for port in module.ports:
+                    if port.name == "y":
+                        port.name = output
+                for device in module.netlist.devices:
+                    device.mosfet.d = output
+                bench = next(m for m in package.modules if m.name == package.top)
+                for connection in bench.netlist.instances[0].connections:
+                    if connection.port == "y":
+                        connection.port = output
+                spice = netlister.circuit(
+                    package,
+                    pdk_lib.load("sky130A").descriptor,
+                    Gradient("threshold", "nmos", 1.0, 0.0, 10.0),
+                    {
+                        "inverter": [
+                            Place("MN", "nmos", 1000, 0),
+                            Place("MP", "pmos", 0, 0),
+                        ]
+                    },
+                )
+                self.assertIn(f"XMN_f0 {output} XMN_f0_gradient_gate_2 vss vss ", spice)
+                self.assertIn("VXMN_f0_gradient a XMN_f0_gradient_gate_2 DC ", spice)
+
+    def test_gradient_finger_names_do_not_duplicate_subcircuit_instances(self) -> None:
+        package = _inverter()
+        package.modules.add(
+            name="empty",
+            kind=circuit_pb2.Module.MANUFACTURABLE,
+            netlist=circuit_pb2.Netlist(),
+        )
+        module = next(m for m in package.modules if m.name == "inverter")
+        module.netlist.instances.add(name="mn_f0", module="empty")
+        spice = netlister.circuit(
+            package,
+            pdk_lib.load("sky130A").descriptor,
+            Gradient("threshold", "nmos", 1.0, 0.0, 10.0),
+            {"inverter": [Place("MN", "nmos", 1000, 0), Place("MP", "pmos", 0, 0)]},
+        )
+        self.assertIn("Xmn_f0  empty\n", spice)
+        self.assertIn("XMN_f0_1 y XMN_f0_1_gradient_gate vss vss ", spice)
+
+    def test_extracted_gradient_names_do_not_alias_nets_or_sources(self) -> None:
+        package = _inverter()
+        module = next(m for m in package.modules if m.name == "inverter")
+        module.ClearField("netlist")
+        module.external_spice.subckt = "inverter"
+        module.external_spice.spice = (
+            ".subckt inverter a y vdd vss\n"
+            "X0 x0_gradient_gate a vss vss sky130_fd_pr__nfet_01v8 w=0.42 l=0.15\n"
+            "R0 x0_gradient_gate y 1.0\n"
+            "C0 X0_gradient_gate_1 vss 1f\n"
+            "vX0_gradient vdd vss DC 1.8\n"
+            ".ends inverter\n"
+        )
+        spice = netlister.circuit(
+            package,
+            pdk_lib.load("sky130A").descriptor,
+            Gradient("threshold", "nmos", 1.0, 0.0, 10.0),
+            {"inverter": [Place("MN", "nmos", 1000, 0, instance="X0")]},
+        )
+        self.assertIn("X0 x0_gradient_gate X0_gradient_gate_2 vss vss ", spice)
+        self.assertIn("VX0_gradient_1 a X0_gradient_gate_2 DC ", spice)
+        self.assertIn("vX0_gradient vdd vss DC 1.8\n", spice)
+
     def test_current_factor_gradient_scales_each_finger(self) -> None:
         places = {"inverter": [Place("MN", "nmos", 0, 0), Place("MP", "pmos", 2e5, 0)]}
         # 1 %/mm: 0.2 % lower 200 um along x.

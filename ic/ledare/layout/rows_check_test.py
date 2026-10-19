@@ -50,6 +50,7 @@ from ic.ledare.layout.layout import (
     layout,
     tap,
 )
+from ic.ledare.layout.rows import testing
 from ic.ledare.layout.tech import Tech
 from ic.ledare.parameters_pb2 import NoParameters
 from ic.ledare.pdk import pdk as pdk_lib
@@ -498,8 +499,7 @@ def _taps_between(n: _Kind, p: _Kind) -> _Rows:
         "MP": (p(2000, fingers=2), "y", "a", "vdd", "vdd"),
         "MN": (n(1000, fingers=2), "y", "a", "vss", "vss"),
     }
-    picture = "MP\ntap vdd\ntap vss\nMN"
-    return _Rows(_block("taps_between", devices), picture)
+    return _Rows(_block("taps_between", devices), testing.TAPS_BETWEEN)
 
 
 def _latch(n: _Kind, p: _Kind) -> _Rows:
@@ -523,10 +523,9 @@ def _latch_in_a_row(n: _Kind, p: _Kind) -> _Rows:
         "M3": (n(1000), "o1", "q", "vss", "vss"),
         "M4": (n(1000), "o2", "qb", "vss", "vss"),
     }
-    picture = "M3 M1 | M2 M4\ntap vss"
     pairs = (("M1", "M2"), ("M3", "M4"))
     block = _block("latch_in_a_row", devices, internal=("q", "qb"), pairs=pairs)
-    return _Rows(block, picture)
+    return _Rows(block, testing.LATCH_IN_A_ROW)
 
 
 def _quad(n: _Kind, p: _Kind) -> _Rows:

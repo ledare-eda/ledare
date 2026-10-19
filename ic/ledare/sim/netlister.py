@@ -8,7 +8,7 @@ GROUND port becomes SPICE node 0.
 from __future__ import annotations
 
 from collections import defaultdict
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import replace
 from fractions import Fraction
 
@@ -20,6 +20,42 @@ from ic.ledare.sim.gradient import Gradient, Place
 
 class NetlistError(ValueError):
     """A circuit that cannot be written as SPICE."""
+
+
+class _Names:
+    """Unused SPICE identifiers, allocated in order, ignoring case."""
+
+    def __init__(self, used: Iterable[str]) -> None:
+        self._used = {name.lower() for name in used}
+
+    def new(self, base: str) -> str:
+        name, suffix = base, 0
+        while name.lower() in self._used:
+            suffix += 1
+            name = f"{base}_{suffix}"
+        self._used.add(name.lower())
+        return name
+
+
+def _shifted(
+    gradient: Gradient,
+    place: Place,
+    instance: str,
+    nodes: tuple[str, str, str, str],
+    net_names: _Names,
+    instance_names: _Names,
+) -> gradient_lib.Shifted:
+    """Shift a finger with unused names for its gate and voltage source."""
+    if gradient.parameter == "threshold" and place.polarity == gradient.polarity:
+        return gradient_lib.shifted(
+            gradient,
+            place,
+            instance,
+            nodes,
+            gate=net_names.new(f"{instance}_gradient_gate"),
+            source=instance_names.new(f"V{instance}_gradient"),
+        )
+    return gradient_lib.shifted(gradient, place, instance, nodes)
 
 
 def _number(value: float) -> str:
@@ -195,6 +231,8 @@ def _finger_lines(
     pdk: pdk_pb2.Pdk,
     places: Sequence[Place],
     gradient: Gradient,
+    net_names: _Names,
+    instance_names: _Names,
 ) -> list[str]:
     """MOSFET `device` written a finger at a time, `XM1_f0` to `XM1_f<n-1>`,
     each at one of `places`, shifted by `gradient` (see `gradient.shifted`)."""
@@ -212,8 +250,8 @@ def _finger_lines(
     nodes = (net[m.d], net[m.g], net[m.s], net[m.b])
     lines: list[str] = []
     for index, place in enumerate(sorted(places, key=lambda p: (p.y, p.x))):
-        finger = f"{name}_f{index}"
-        shifted = gradient_lib.shifted(gradient, place, finger, nodes)
+        finger = instance_names.new(f"{name}_f{index}")
+        shifted = _shifted(gradient, place, finger, nodes, net_names, instance_names)
         lines.append(
             _mosfet_line(
                 finger,
@@ -359,12 +397,23 @@ def _module_lines(
     by_device: dict[str, list[Place]] = defaultdict(list)
     for place in fingers or ():
         by_device[place.device].append(place)
+    net_names = _Names(net.values())
+    instance_names = _Names(
+        [f"X{i.name}" for i in netlist.instances]
+        + [spice_name(d, pdk) for d in netlist.devices]
+    )
     for device in netlist.devices:
         if fingers is not None and gradient is not None and device.HasField("mosfet"):
             if pdk is None:
                 raise NetlistError(f"device {device.name} needs a PDK")
             lines += _finger_lines(
-                device, net, pdk, by_device.pop(device.name, []), gradient
+                device,
+                net,
+                pdk,
+                by_device.pop(device.name, []),
+                gradient,
+                net_names,
+                instance_names,
             )
         else:
             lines.append(_device_line(device, net, pdk))
@@ -386,6 +435,11 @@ def _shifted_spice(
     by `gradient` (see `gradient.shifted`): on its nodes, with its instance
     multiplier, and followed by its sources."""
     by_instance = {place.instance: place for place in fingers}
+    # Reserve every token, including ports, terminals and continued lines.
+    # Reserving model and parameter tokens too can only skip an extra name;
+    # it avoids needing a SPICE parser to allocate these internal names.
+    tokens = spice.split()
+    net_names, instance_names = _Names(tokens), _Names(tokens)
     lines: list[str] = []
     for line in spice.splitlines():
         words = line.split()
@@ -396,7 +450,9 @@ def _shifted_spice(
         if len(words) < 6:
             raise NetlistError(f"{module}: {words[0]} is no MOSFET: {line}")
         d, g, s, b = words[1:5]
-        shifted = gradient_lib.shifted(gradient, place, words[0], (d, g, s, b))
+        shifted = _shifted(
+            gradient, place, words[0], (d, g, s, b), net_names, instance_names
+        )
         params = words[5:]
         if shifted.scale != 1:
             multiplier = next((p for p in params if p.lower().startswith("m=")), None)

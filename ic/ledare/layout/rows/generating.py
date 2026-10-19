@@ -71,9 +71,8 @@ changes from one index to the next, which the library packs onto the same
 indices (`channels.pack_tracks`).
 
 If no order of a channel's straps works, the error names the channel by
-the engine's numbering, from the bottom (see `channels`), and the tracks
-whose straps cross each other's (`validating.check_straps`); the search's
-error is the first way's, with how many ways it tried.
+the plan's numbering, from the top, and the tracks whose straps cross
+each other's (`validating.check_straps`); the search's error is the first way's, with how many ways it tried.
 """
 
 from __future__ import annotations
@@ -393,7 +392,9 @@ def plan_way(
         )
         lower, upper = segmented.lower[c], segmented.upper[c]
         tiers = _tiers(extents.own, lower, upper, lost, twins, routing)
-        bands = order_tracks(c, extents.tracks, lower, upper, mates, routing, tiers)
+        bands = order_tracks(
+            len(planned) - c, extents.tracks, lower, upper, mates, routing, tiers
+        )
         channels.append(Channel(bands, source=None))
     return RowsPlan(
         rows=_sds(drafted.tree, ups),
@@ -572,7 +573,7 @@ def order_tracks(
     index takes, from the left as they fit, those of the tracks whose
     straps let them go on it that are of the lowest rank, by `tiers`
     (segments not in it are of the middle one, 1). Raises a RowsError,
-    naming channel `channel`, if the straps can't be ordered."""
+    naming `channels[channel]` from the top, if the straps can't be ordered."""
     listed = units(intervals, mates, routing)
     below = must_be_below(listed, lower, upper, routing)
     validating.check_straps(channel, listed, below)
@@ -605,7 +606,7 @@ def order_tracks(
     while remaining:
         ready = [u for u in remaining if all(p in assigned for p in below.get(u, ()))]
         # Straps that can be ordered leave a unit ready.
-        assert ready, f"channel {channel}: no track is ready"
+        assert ready, f"channels[{channel}]: no track is ready"
         lowest = min(ranks[u] for u in ready)
         ready = [u for u in ready if ranks[u] == lowest]
         # Each index takes the ready units that fit, from the left; the

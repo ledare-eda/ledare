@@ -428,7 +428,12 @@ and matching" in [concepts.md](concepts.md); what each level asks of a
 layout, and how it is to be checked, is in
 [matching_proposal.md](matching_proposal.md)). The level is required
 (`LEVEL_UNSPECIFIED` is invalid), as a group without one says nothing that
-a check can act on. `MatchGroup` keeps its meaning, parts that must match
+a check can act on. Circuit validation also rejects unknown numeric level
+values, which proto3 preserves: it names the value and group before a
+layout check tries to choose rules for an unsupported level. Deferring
+this to the matching test was rejected because it lets an invalid circuit
+pass validation and reports it later as a missing level.
+`MatchGroup` keeps its meaning, parts that must match
 however a layout arranges them, and only gains the level; the pairs keep
 theirs, which parts a layout mirrors, and a block may declare both. A part
 may be in several groups at different levels: a folded cascode's sinks
@@ -978,6 +983,21 @@ with the PDK, and SKY130's subcircuit holds its model cards); `mulu0` by
 `alter` for the current factor (it replaces GF180MCU's mismatch of the
 current factor likewise); a finger's `w` (it moves the narrow-width
 effects too, and SKY130's models are binned by width).
+
+**Gradient netlists allocate unused internal names, ignoring case.**
+Splitting fingers and adding gate sources must not alias a circuit's
+existing nets or instances: an output named `XMN_f0_gradient_gate` used
+to become MN's gate too, without an error. The netlister reserves the
+module's names before writing fingers and sources, and uses the usual
+name when free, otherwise the first free `_1`, `_2`, ... suffix. Nets
+and instances have separate name sets. For extracted SPICE it reserves
+every token in each set, including ports and continued lines; reserving
+model and parameter tokens too can only skip an extra name. Allocation
+is deterministic and keeps the ordinary names where no collision exists.
+*Rejected:* a fixed reserved prefix (legal circuit names can still use
+it); rejecting collisions (a valid circuit can be simulated with unused
+internal names); parsing all of SPICE just to find its names (reserving
+tokens safely avoids introducing another parser).
 
 **A block under test carries the places of its fingers, from its drawn
 cell.** A gradient shifts each finger by where it is, which neither
@@ -2241,17 +2261,27 @@ step 6 it also pins six of the pictures (`INVERTER`, `PAIR`, `MIRROR`,
 `QUAD`, `MIRROR_LOAD` and `TURNED`) with one and with two dummies at each
 end of every row, and the dummies that the rows report with them, which
 LVS, the names check and the fingers take, on each PDK: 24 entries more
-(see "A row's dummies are a statement of its plan"). It doesn't pin the
-pictures that the stages' tests draw inline, such as `rows_test`'s
-cross-coupled latch or `routing_test`'s `THREE_LOST` below another row;
-nor what the layout package's tests draw with `Layout`: the 55 cases per
-PDK of `layout/rows_check_test.py`, among them the corner cases of nets
-without an image and of crossings, and the layouts of `layout_test`,
-`hierarchy_test` and `check_test`. Some of those have arrangements of rows
-that no pinned picture has: tap rows between rows of transistors
-(`check_test`'s `_TRANSISTORS`, `rows_check_test`'s `taps_between`) and
-NMOS below their substrate tap with a well above it (`layout_test`'s
-`other_inverter_layout`). Nor are the resistors, capacitors and via stacks
+(see "A row's dummies are a statement of its plan"). The shared fixtures
+also include `LATCH_IN_A_ROW` from `rows_test` and `rows_check_test`,
+`TAPS_BETWEEN` from `rows_check_test` (two fingers per transistor), and
+`INVERTER_BELOW_TAP` from `layout_test`: twelve more entries, with and
+without ports on each PDK. Their existing tests use the shared pictures,
+so a change to these arrangements reaches the golden checks too. Adding
+these representative cases first keeps the change local while covering
+tap arrangements and crossings absent from the original corpus.
+*Rejected:* copying their pictures into the golden test (the functional
+tests could drift from what it pins); moving all layout fixtures at once
+(a larger refactor than these gaps require).
+
+The golden test doesn't pin the other pictures that the stages' tests draw
+inline, such as `routing_test`'s `THREE_LOST` below another row;
+nor all the cells that the layout package's tests draw with `Layout`:
+the other cases of `layout/rows_check_test.py`, among them the corner cases
+of nets without an image and of crossings, and the layouts of
+`layout_test`, `hierarchy_test` and `check_test`. The shared pictures cover
+the arrangements above, but not every size or surrounding shape those
+tests draw, or `check_test`'s `_TRANSISTORS` with taps between several
+transistor rows. Nor are the resistors, capacitors and via stacks
 that `passives_test`, `passives_check_test`, `primitives_test` and
 `hierarchy_test` draw outside the blocks pinned: resistors and capacitors
 are pinned only as the CDAC, the RC lowpass and the voltage divider draw
@@ -2366,13 +2396,15 @@ flips (they change with sizes).
 **A plan numbers its rows and channels from the top.** A plan lists rows
 and channels from the top, as a picture lists rows, and its messages name
 a channel by that index and its rows (`channels[3] (below "M1 | M2")`).
-The engine numbers them from the bottom, and its numbering and messages
-stay as they are while the golden hashes pin them, so until a later MR
-turns them, an author who writes `channels[N]` from the engine's message
-`channel N: ...` edits another channel.
+The engine computes from the bottom, but converts to the plan's index
+before reporting routing errors as `channels[N]: ...`, so an author can
+use that index in a plan edit. The conversion changes only diagnostics;
+the golden errors are updated while all drawing hashes stay the same.
 *Rejected:* rows and channels numbered from the bottom, as the engine
 numbers them (the plan's indices would match the engine's messages, but
-not the order in which a picture and the plan's listing give the rows).
+not the order in which a picture and the plan's listing give the rows);
+retaining bottom-based indices only in routing errors (an author following
+the error would edit a different channel).
 
 **A plan's Python types are frozen dataclasses beside its proto, kept in
 step by tests.** The statements are frozen dataclasses (`Taps`,
@@ -5200,15 +5232,16 @@ sweeps, standalone callers and legitimate serial nested evaluations).
   them, so they are `M1.d` and `M10.d`, which is what reports and probes
   call them.
 
-* **Pinning what the layout tests draw.** The golden tests don't draw the
-  pictures that the rows engine's stages' tests draw inline, nor the
-  layouts of the layout package's tests: the cases of
+* **Pinning the remaining layout test cases.** The rows golden test now
+  pins the shared latch in a row, taps between devices and inverter below
+  its tap. It doesn't draw the other pictures that the rows engine's
+  stages' tests draw inline, nor all the layouts of the layout package's
+  tests: the other cases of
   `layout/rows_check_test.py`, and what `layout_test`, `hierarchy_test`,
   `check_test`, `passives_test`, `passives_check_test` and
-  `primitives_test` draw, among them tap rows between rows of transistors
-  and NMOS below their substrate tap, which no pinned picture has. Moving
-  them into `testing`, or where a golden test can draw them, would pin them
-  too, so that a change meant to draw the same needn't compare them by
+  `primitives_test` draw. Moving them into `testing`, or where a golden
+  test can draw them, would pin them too, so that a change meant to draw
+  the same needn't compare them by
   hand (see "The rows engine's golden test").
 
 * **More for blocks of blocks.** Running an inner block's spec at the sizes a

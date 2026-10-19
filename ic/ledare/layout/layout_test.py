@@ -30,6 +30,7 @@ from ic.ledare.layout.layout import (
     tap,
     tracks,
 )
+from ic.ledare.layout.rows import testing
 from ic.ledare.parameters_pb2 import NoParameters
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.schematic.schematic import (
@@ -92,12 +93,7 @@ def inverter_layout(p: units_pb2.Length, layout: Layout) -> None:
 @layout(schematic=inverter)
 def other_inverter_layout(p: units_pb2.Length, layout: Layout) -> None:
     """Another layout of `inverter`, with the NMOS below its tap."""
-    layout.rows(
-        tap("vdd"),
-        "MP",
-        tap("vss"),
-        "MN",
-    )
+    layout.rows(*_rows(testing.INVERTER_BELOW_TAP))
 
 
 @generator(

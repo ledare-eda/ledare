@@ -312,7 +312,8 @@ volts.
 `validate.py` checks, beside what it checks today (two members or more,
 each a part of the module):
 
-- the level is set;
+- the level is set to minimal, moderate or precise; unknown numeric enum
+  values are rejected too;
 - the members are of one kind: all MOSFETs, all PDK resistors, all PDK
   capacitors, or instances of one module;
 - MOSFET members have one polarity, cell, finger width and length;
