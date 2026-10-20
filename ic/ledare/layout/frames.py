@@ -277,5 +277,6 @@ def check(
         checked += techniques.misplaced(shapes, local.bbox, frame.stack)
         checked += techniques.undummied(shapes, local.bbox, frame.stack, devices)
         checked += techniques.uncleared(shapes, local.bbox, frame.stack, devices)
+        checked += techniques.unshielded(tech, shapes, local.bbox, frame.stack, devices)
         problems.extend(f"stack {frame.stack.name}: {problem}" for problem in checked)
     return problems

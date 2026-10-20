@@ -34,6 +34,7 @@ from ic.ledare.layout.rows.plan import (
     Port,
     Problem,
     Seg,
+    Shield,
     Stack,
     Taps,
     Transistors,
@@ -205,6 +206,7 @@ GROUPED = dataclasses.replace(
 # without a name.
 ODD = Stack(
     name="core",
+    shields=(Shield("a", by="vss"),),
     rows=(
         Taps(""),
         Transistors((), sd="up"),
@@ -473,6 +475,7 @@ STORED = {
         channels { }
     """,
     "odd": r"""
+        shields { net: "a" by: "vss" }
         rows { tap: "" }
         rows { transistors { sd: SD_UP } }
         rows { transistors { right: "M1\n" right: "M2\r\000" sd: SD_DOWN } }
@@ -963,7 +966,11 @@ class ProtoTest(unittest.TestCase):
         and the last message of each type of a plan that has every type,
         refused with the message's path."""
         twins = (Twins("b", "bias"), Twins("t", "vdd"))
-        full = to_proto(dataclasses.replace(GROUPED, twins=twins))
+        full = to_proto(
+            dataclasses.replace(GROUPED, twins=twins)
+            .shield("a", by="vss")
+            .shield("b", by="vdd")
+        )
         # The paths of the first and the last message of each type, and its
         # fields as the error lists them.
         cases = {
@@ -971,7 +978,7 @@ class ProtoTest(unittest.TestCase):
                 "the plan",
                 "the plan",
                 "its fields are name = 8, id = 9, rows = 1, twins = 2, crossings = 3, ports = 6, "
-                "columns = 4 and channels = 5",
+                "columns = 4, channels = 5 and shields = 10",
             ),
             "ledare.Stack.Row": (
                 "rows[0]",
@@ -1003,6 +1010,11 @@ class ProtoTest(unittest.TestCase):
                 "ports[0]",
                 "ports[7]",
                 "its fields are net = 1 and reach = 2",
+            ),
+            "ledare.Stack.Shield": (
+                "shields[0]",
+                "shields[1]",
+                "its fields are net = 1 and by = 2",
             ),
             "ledare.Stack.Segment": (
                 "columns[0]",
@@ -1047,7 +1059,11 @@ class ProtoTest(unittest.TestCase):
         of each type, which a binary message keeps as an unknown field:
         from a corrupt message, or a field whose type was changed. Refused
         with the message's path and the field's name."""
-        full = to_proto(dataclasses.replace(GROUPED, twins=(Twins("b", "bias"),)))
+        full = to_proto(
+            dataclasses.replace(GROUPED, twins=(Twins("b", "bias"),)).shield(
+                "a", by="vss"
+            )
+        )
         paths = {
             "ledare.Stack": ("the plan", "rows"),
             "ledare.Stack.Row": ("rows[0]", "tap"),
@@ -1059,6 +1075,7 @@ class ProtoTest(unittest.TestCase):
             "ledare.Stack.Twins": ("twins[0]", "first"),
             "ledare.Stack.Crossing": ("crossings[0]", "rising"),
             "ledare.Stack.Port": ("ports[0]", "net"),
+            "ledare.Stack.Shield": ("shields[0]", "net"),
             "ledare.Stack.Segment": ("columns[0]", "net"),
             "ledare.Stack.Channel": ("channels[0]", "bands"),
             "ledare.Stack.Band": ("channels[1].bands[0]", "tracks"),
@@ -1129,6 +1146,7 @@ class ProtoTest(unittest.TestCase):
                 "Twins",
                 "Crossing",
                 "Port",
+                "Shield",
                 "Channel",
                 "Seg",
             },
@@ -1373,6 +1391,9 @@ Stack(
     ),
     ports=(
         Port("", reach="full"),
+    ),
+    shields=(
+        Shield("a", by="vss"),
     ),
     columns=(Seg("a b"), Seg("", "X"), Seg("q", "X")),
     channels=(

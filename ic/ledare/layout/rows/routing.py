@@ -99,6 +99,7 @@ from ic.ledare.layout.rows.plan import (
     Reach,
     RowsError,
     Seg,
+    Shield,
     Stack,
     Twins,
     grouped,
@@ -313,6 +314,7 @@ def place_segments(
         routing,
         keep,
         plan.crossings,
+        plan.shields,
     )
     extents = {
         c: channel_extents(tech, c, segmented, columns, mates, lost, twins, routing)
@@ -754,6 +756,49 @@ def reach() -> int:
     return _REACH
 
 
+def shield_map(shields: Sequence[Shield], mates: Mapping[Seg, Seg]) -> dict[str, str]:
+    """Shielded nets, including routing images/twins, and their shield nets."""
+    image = {s.net: other.net for s, other in mates.items()}
+    result: dict[str, str] = {}
+    for shield in shields:
+        for net, by in (
+            (shield.net, shield.by),
+            (image.get(shield.net, shield.net), image.get(shield.by, shield.by)),
+        ):
+            if net in result and result[net] != by:
+                raise RowsError(
+                    f"{net} has conflicting shields: {result[net]} and {by}"
+                )
+            result[net] = by
+    return result
+
+
+@dataclass(frozen=True)
+class ShieldColumn:
+    """A shield's x and the ordinary column whose physical extent it follows."""
+
+    net: str
+    x: int
+    victim: Seg
+    victim_x: int
+
+
+def shield_columns(
+    shields: Sequence[Shield],
+    mates: Mapping[Seg, Seg],
+    columns: Mapping[Seg, Sequence[int]],
+    pitch: int,
+) -> tuple[ShieldColumn, ...]:
+    by = shield_map(shields, mates)
+    return tuple(
+        ShieldColumn(by[s.net], x + side * pitch, s, x)
+        for s in sorted(columns)
+        if s.net in by
+        for x in columns[s]
+        for side in (-1, 1)
+    )
+
+
 def place_columns(
     tech: Tech,
     segmented: Segments,
@@ -766,6 +811,7 @@ def place_columns(
     routing: Dimensions,
     keep: Sequence[KeepOut] = (),
     crossings: Sequence[Crossing] = (),
+    shields: Sequence[Shield] = (),
 ) -> dict[Seg, list[int]]:
     """The x of each column, placed in `order`, each at the nearest free x
     to where it should be: a segment whose mirror image or twin needs a
@@ -789,14 +835,12 @@ def place_columns(
     def extent(s: Seg) -> tuple[int, int]:
         return column_extent(s, places, pinned, mates, twins, count)
 
-    taken: list[tuple[int, int, int]] = []  # (x, low, high)
+    # Reserve ordinary columns and their shields together. Equal-net columns
+    # may share exactly one x, allowing neighbouring victims to share a shield.
+    taken: list[tuple[str, int, int, int]] = []  # (net, x, low, high)
+    by = shield_map(shields, mates)
     pitch = routing.column_pitch
     half = routing.column // 2
-
-    def free(x: int, low: int, high: int) -> bool:
-        return all(
-            abs(x - tx) >= pitch or high < tl or low > th for tx, tl, th in taken
-        )
 
     def keeping(net: str, low: int, high: int) -> list[KeepOut]:
         """The clear groups' spans that keep a column of `net` from `low`
@@ -811,6 +855,28 @@ def place_columns(
         return all(
             x + half <= k.x0 or k.x1 <= x - half for k in keeping(net, low, high)
         )
+
+    def bundle(s: Seg, x: int) -> list[tuple[str, int, int, int]]:
+        low, high = extent(s)
+        result = [(s.net, x, low, high)]
+        if s.net in by:
+            result += [(by[s.net], x + side * pitch, low, high) for side in (-1, 1)]
+        return result
+
+    def fits(columns: Sequence[tuple[Seg, int]]) -> bool:
+        proposed = [c for s, x in columns for c in bundle(s, x)]
+        for k, (net, x, low, high) in enumerate(proposed):
+            if not clear(net, x, low, high):
+                return False
+            for other_net, tx, tl, th in [*taken, *proposed[:k]]:
+                if high < tl or low > th or abs(x - tx) >= pitch:
+                    continue
+                if x != tx or net != other_net:
+                    return False
+        return True
+
+    def reserve(s: Seg, x: int) -> None:
+        taken.extend(bundle(s, x))
 
     def search(s: Seg, ok: Callable[[int], bool], start: int) -> int:
         try:
@@ -828,7 +894,6 @@ def place_columns(
     for s in order:
         if s in result:
             continue
-        low, high = extent(s)
         other = mates.get(s, s)
         xs = terminal_x.get(s, [])
         # Its terminals and its image's (or twin's), mirrored.
@@ -854,37 +919,28 @@ def place_columns(
                 lambda x: (
                     x >= least
                     and 2 * x >= pitch
-                    and free(side * x, low, high)
-                    and free(-side * x, *extent(other))
-                    and clear(s.net, side * x, low, high)
-                    and clear(other.net, -side * x, *extent(other))
+                    and fits(((s, side * x), (other, -side * x)))
                 ),
                 max(abs(preferred), least, -(-pitch // 2)),
             )
             result[s] = [side * x]
             result[other] = [-side * x]
-            taken.append((side * x, low, high))
-            taken.append((-side * x, *extent(other)))
+            reserve(s, side * x)
+            reserve(other, -side * x)
         elif s in centred:
             # Its own image: on the axis, or a pair of columns either side.
-            if free(0, low, high) and clear(s.net, 0, low, high):
+            if fits(((s, 0),)):
                 result[s] = [0]
-                taken.append((0, low, high))
+                reserve(s, 0)
             else:
                 x = search(
                     s,
-                    lambda x: (
-                        2 * x >= pitch
-                        and free(x, low, high)
-                        and free(-x, low, high)
-                        and clear(s.net, x, low, high)
-                        and clear(s.net, -x, low, high)
-                    ),
+                    lambda x: 2 * x >= pitch and fits(((s, x), (s, -x))),
                     max(pitch, abs(preferred)),
                 )
                 result[s] = [-x, x]
-                taken.append((-x, low, high))
-                taken.append((x, low, high))
+                reserve(s, -x)
+                reserve(s, x)
         else:
             # A side of a net routed on each side apart stays on its side,
             # even where its image, on one side only, has no column. So
@@ -899,15 +955,11 @@ def place_columns(
                 side, least = (1 if sides.pop() else -1), routing.axis
             x = search(
                 s,
-                lambda x: (
-                    (not side or side * x >= least)
-                    and free(x, low, high)
-                    and clear(s.net, x, low, high)
-                ),
+                lambda x: (not side or side * x >= least) and fits(((s, x),)),
                 preferred,
             )
             result[s] = [x]
-            taken.append((x, low, high))
+            reserve(s, x)
     return result
 
 

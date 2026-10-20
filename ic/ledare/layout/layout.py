@@ -89,6 +89,7 @@ from ic.ledare.layout import rows as rows_lib
 from ic.ledare.layout.cell import Cell, CellError, Instance, Pin, Shape
 from ic.ledare.layout.geometry import Rect, Transform
 from ic.ledare.layout.rows import DrawnRows, composition
+from ic.ledare.layout.rows import mirroring as rows_mirroring
 from ic.ledare.layout.rows.composition import DrawnComposition, PlacedStack
 from ic.ledare.layout.rows.plan import (
     Access,
@@ -116,6 +117,7 @@ from ic.ledare.layout.rows.plan import (
     Row,
     Sd,
     Seg,
+    Shield,
     Stack,
     Style,
     TapCoverage,
@@ -143,6 +145,7 @@ from ic.ledare.layout.rows.plan import (
     tap,
     tracks,
 )
+from ic.ledare.layout.rows.routing import shield_map
 from ic.ledare.layout.spacing import Obstacle as _Obstacle
 from ic.ledare.layout.spacing import clearance as _clearance
 from ic.ledare.layout.spacing import obstacles_of as _obstacles
@@ -194,6 +197,7 @@ __all__ = [
     "stack",
     "Sd",
     "Seg",
+    "Shield",
     "Shape",
     "Style",
     "Taps",
@@ -296,16 +300,21 @@ class Layout:
             )
             for local in stacks(plan.placement):
                 self._check_pairs(local.rows)
+                self._check_shields(local)
             if isinstance(plan.placement, Beside):
-                return composition.complete(
+                completed = composition.complete(
                     self.tech, cast("Plan[Beside]", plan), devices, self._ports
                 )
-            return rows_lib.complete(
-                self.tech,
-                cast("Plan[Stack]", plan),
-                devices,
-                self._rows_ports(plan.placement.rows, devices),
-            )
+            else:
+                completed = rows_lib.complete(
+                    self.tech,
+                    cast("Plan[Stack]", plan),
+                    devices,
+                    self._rows_ports(plan.placement.rows, devices),
+                )
+            for local in stacks(completed.placement):
+                self._check_shields(local)
+            return completed
         except rows_lib.RowsError as error:
             raise LayoutError(f"{self.schematic.name}: {error}") from error
 
@@ -352,6 +361,8 @@ class Layout:
             )
         devices = self._mosfets()
         try:
+            for local in stacks(plan.placement):
+                self._check_shields(local)
             drawn: DrawnRows | DrawnComposition
             if isinstance(plan.placement, Beside):
                 drawn = composition.draw(
@@ -384,6 +395,28 @@ class Layout:
         self._descriptions.append(drawn.description)
         self._rows = drawn
         return drawn
+
+    def _check_shields(self, plan: Stack) -> None:
+        if not plan.shields:
+            return
+        power = {
+            p.name
+            for p in self.schematic.module.ports
+            if p.role in (circuit_pb2.Port.SUPPLY, circuit_pb2.Port.GROUND)
+        }
+        _, image = rows_mirroring.mirror_map(plan.cell_rows(), self._mosfets())
+        for twin in plan.twins:
+            image[twin.first], image[twin.second] = twin.second, twin.first
+        mates = {Seg(net): Seg(other) for net, other in image.items()}
+        for shield in plan.shields:
+            for by in sorted(set(shield_map((shield,), mates).values())):
+                if by not in power:
+                    raise rows_lib.RowsError(
+                        located(
+                            shield.source,
+                            f"{shield!r}: effective shield {by} is not a supply or ground port",
+                        )
+                    )
 
     def _mosfets(self) -> dict[str, circuit_pb2.Mosfet]:
         """The schematic's MOSFETs, by name."""
@@ -1177,6 +1210,9 @@ class Layout:
             )
             problems += techniques.uncleared(
                 self.cell.shapes, self._rows.bbox, plan, self._mosfets()
+            )
+            problems += techniques.unshielded(
+                self.tech, self.cell.shapes, self._rows.bbox, plan, self._mosfets()
             )
         if not problems:
             shapes = list(_flat(self.cell, self.schematic, "", {}))

@@ -63,6 +63,7 @@ def widened_taps(
     built: Sequence[mos.Row],
     columns: Mapping[Seg, list[int]],
     routing: Dimensions,
+    shield_x: Sequence[int] = (),
 ) -> list[mos.Row]:
     """The same intrinsic tap width that drawing uses; no access enlarges diffusion."""
     xs = [x for r in built for x in (r.active.x0, r.active.x1)]
@@ -72,6 +73,7 @@ def widened_taps(
         for x in values
         for sign in (-1, 1)
     ]
+    xs += [x + sign * routing.column // 2 for x in shield_x for sign in (-1, 1)]
     left, right = tech.snap_down(min(xs)), tech.snap_up(max(xs))
     return [
         mos.tap_row(tech, r.kind, r.net, left, right) if r.rail is not None else r
@@ -90,6 +92,7 @@ def prepare(
     extents: Mapping[int, Extents],
     mates: Mapping[Seg, Seg],
     routing: Dimensions,
+    shield_x: Sequence[int] = (),
 ) -> tuple[Demand, ...]:
     """Extend the shared interval data before ordering or validating channels.
 
@@ -98,7 +101,7 @@ def prepare(
     """
     if not accesses:
         return ()
-    widened = widened_taps(tech, built, columns, routing)
+    widened = widened_taps(tech, built, columns, routing, shield_x)
     xs = [
         x for r in widened for shape in r.shapes for x in (shape.rect.x0, shape.rect.x1)
     ]
@@ -113,6 +116,7 @@ def prepare(
         for x in values
         for sign in (-1, 1)
     ]
+    xs += [x + sign * column_width // 2 for x in shield_x for sign in (-1, 1)]
     radius = max(abs(x) for x in xs)
     width = max(routing.min_track, routing.via1_m2.width, routing.via2_m2.width)
     width = tech.snap_up(-(-width // 2)) * 2

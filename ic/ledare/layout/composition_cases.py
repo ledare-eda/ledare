@@ -19,7 +19,11 @@ from ic.ledare.schematic.schematic import Netlist, ground, inout, supply
 
 
 def unequal(
-    pdk: Pdk, *, align: Literal["bottom", "top"] = "bottom", nested: bool = False
+    pdk: Pdk,
+    *,
+    align: Literal["bottom", "top"] = "bottom",
+    nested: bool = False,
+    shielded: bool = False,
 ) -> tuple[Layout, DrawnComposition]:
     core = pdk.device_class("core")
     netlist = Netlist()
@@ -54,6 +58,11 @@ def unequal(
                 rows=(tap("vdd", name="supply"), *p, *n, tap("vss", name="ground")),
             )
         )
+        if shielded:
+            # The nested outer frame also exercises an exported drain whose
+            # outer flank does not coincide with an ordinary supply column.
+            victim = f"y{i}" if nested and i == count - 1 else f"a{i}"
+            children[-1] = children[-1].shield(victim, by="vss")
     placement = (
         beside("stages", *children, align=align)
         if not nested

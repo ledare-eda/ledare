@@ -19,6 +19,16 @@ from ic.ledare.layout.rows.testing import tech
 
 
 class ConnectionTest(unittest.TestCase):
+    def test_shields_compose_with_declared_exits(self) -> None:
+        for pdk in ("sky130A", "gf180mcuD"):
+            with self.subTest(pdk=pdk):
+                layout, drawn = connection_cases.stages(tech(pdk).pdk, shielded=True)
+                self.assertTrue(all(f.stack.shields for f in drawn.stacks))
+                layout.finish()
+                self.assertEqual(
+                    to_proto(from_proto(to_proto(drawn.plan))), to_proto(drawn.plan)
+                )
+
     def test_stages(self) -> None:
         for pdk in ("sky130A", "gf180mcuD"):
             for fanout in (False, True):

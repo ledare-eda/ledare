@@ -1,7 +1,8 @@
 """Checks of the techniques that a cell's rows state in their plan, made
 from the drawn cell: so far, where each pair of nets that cross the axis
 crosses (`misplaced`), the dummy fingers at the rows' ends (`undummied`),
-and the columns kept off a clear group's rows (`uncleared`).
+the columns kept off a clear group's rows (`uncleared`), and the metal and
+tap-rail connections of column shields (`unshielded`).
 
 A technique is chosen in the rows' plan, by the rows' generator, a block's
 author, an agent or a solver, and the library draws it by its rules. These
@@ -29,7 +30,11 @@ from collections.abc import Collection, Mapping
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout.cell import Shape
 from ic.ledare.layout.geometry import Rect
-from ic.ledare.layout.rows.plan import Stack, Taps, Transistors, grouped
+from ic.ledare.layout.rows import mirroring
+from ic.ledare.layout.rows.dimensions import dimensions
+from ic.ledare.layout.rows.plan import Seg, Stack, Taps, Transistors, grouped
+from ic.ledare.layout.rows.routing import shield_map
+from ic.ledare.layout.tech import Tech
 
 # The rows' active layers, whose bands are the rows.
 _ACTIVE = ("diff", "tap")
@@ -269,6 +274,148 @@ def uncleared(
                 "its own nets' columns may"
             )
     return problems
+
+
+def unshielded(
+    tech: Tech,
+    shapes: Collection[Shape],
+    rows: Rect,
+    plan: Stack,
+    devices: Mapping[str, circuit_pb2.Mosfet],
+) -> list[str]:
+    """Missing shield metal or local rail connections, read from the cell.
+
+    Find vertical m3 strips on victim nets, independently of router positions.
+    Each needs continuous full-width metal one pitch on either side and a
+    via1/m2/via2 path to every matching tap rail inside its extent. The ordinary
+    connectivity check additionally ties those rails to the substrate/well.
+    """
+    if not plan.shields:
+        return []
+    _, image = mirroring.mirror_map(plan.cell_rows(), devices)
+    for twin in plan.twins:
+        image[twin.first], image[twin.second] = twin.second, twin.first
+    by = shield_map(plan.shields, {Seg(n): Seg(m) for n, m in image.items()})
+    found = bands(shapes, rows)
+    cells = plan.cell_rows()
+    if len(found) != len(cells):
+        return [
+            "the rows' diffusion and taps do not match the plan's rows, so shield tap rails cannot be found"
+        ]
+    routing = dimensions(tech)
+    metal = [s for s in shapes if s.layer == "m3"]
+    strips: dict[tuple[str, int], list[Rect]] = {}
+    for shape in metal:
+        rect = shape.rect
+        if (
+            shape.net in by
+            and (rect.height > rect.width or rect.width == routing.column)
+            and rows.x0 <= rect.cx <= rows.x1
+        ):
+            key = (shape.net, rect.cx)
+            strips.setdefault(key, []).append(rect)
+    victims: list[tuple[str, int, Rect]] = []
+    for (net, x), rectangles in sorted(strips.items()):
+        merged: list[Rect] = []
+        for rect in sorted(rectangles, key=lambda r: r.y0):
+            if merged and rect.y0 <= merged[-1].y1:
+                merged[-1] = merged[-1].union(rect)
+            else:
+                merged.append(rect)
+        # Attribute connected columns after merging: an exported column may
+        # be tiled at the frame boundary, with an outer tile wholly outside it.
+        victims += [
+            (net, x, rect)
+            for rect in merged
+            if rect.height > rect.width and rect.y0 < rows.y1 and rows.y0 < rect.y1
+        ]
+    problems: list[str] = []
+    for net in sorted(by):
+        if not any(n == net for n, _, _ in victims):
+            problems.append(
+                f"shield {net} by {by[net]}: no vertical m3 column was drawn"
+            )
+    for net, x, victim in victims:
+        for side in (-1, 1):
+            sx = x + side * routing.column_pitch
+            target = Rect(
+                sx - routing.column // 2,
+                victim.y0,
+                sx + routing.column // 2,
+                victim.y1,
+            )
+            statement = f"shield {net} by {by[net]} at x = {_um(sx)} um"
+            shield = [s.rect for s in metal if s.net == by[net]]
+            if not _covered(target, shield):
+                problems.append(
+                    f"{statement}: missing continuous m3 from y = {_um(target.y0)} to {_um(target.y1)} um"
+                )
+                continue
+            rails = [
+                (k, band)
+                for k, (row, band) in enumerate(zip(cells, found))
+                if isinstance(row, Taps)
+                and row.net == by[net]
+                and target.y0 <= (band[0] + band[1]) // 2 <= target.y1
+            ]
+            if not rails:
+                problems.append(f"{statement}: no tap rail in its extent")
+            for k, (low, high) in rails:
+                candidates = [
+                    s.rect
+                    for s in shapes
+                    if s.layer == "m1"
+                    and s.net == by[net]
+                    and low <= s.rect.cy <= high
+                    and s.rect.x0 <= sx <= s.rect.x1
+                ]
+                if not any(
+                    _rail_joined(rail, target, by[net], shapes) for rail in candidates
+                ):
+                    problems.append(
+                        f"{statement}: no via stack to {by[net]}'s tap rail in {plan.row_name(k)}"
+                    )
+    return problems
+
+
+def _rail_joined(rail: Rect, column: Rect, net: str, shapes: Collection[Shape]) -> bool:
+    first = [
+        s.rect
+        for s in shapes
+        if s.layer == "via1" and s.net == net and rail.contains(s.rect)
+    ]
+    second = [
+        s.rect
+        for s in shapes
+        if s.layer == "via2" and s.net == net and column.contains(s.rect)
+    ]
+    middle = [s.rect for s in shapes if s.layer == "m2" and s.net == net]
+    return any(
+        pad.contains(a) and pad.contains(b)
+        for a in first
+        for b in second
+        for pad in middle
+    )
+
+
+def _covered(target: Rect, rectangles: Collection[Rect]) -> bool:
+    """Whether a union covers `target`, including tiled or split rectangles."""
+    held = [r for r in rectangles if r.overlaps(target)]
+    edges = sorted(
+        {target.x0, target.x1}
+        | {max(target.x0, min(target.x1, x)) for r in held for x in (r.x0, r.x1)}
+    )
+    for x0, x1 in zip(edges, edges[1:]):
+        cursor = target.y0
+        for low, high in sorted(
+            (r.y0, r.y1) for r in held if r.x0 <= x0 and x1 <= r.x1
+        ):
+            if low > cursor:
+                break
+            cursor = max(cursor, high)
+        if cursor < target.y1:
+            return False
+    return True
 
 
 def _gates(channel: Rect, polys: Collection[Shape]) -> list[str]:

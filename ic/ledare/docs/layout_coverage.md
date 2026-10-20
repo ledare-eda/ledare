@@ -330,8 +330,9 @@ The gaps that the 41 findings hit most often, and what each cost there:
   kicks `ibias` by 7.05 mV against 2.77 mV in the schematic, which takes
   45 to 50 ns longer to settle; the double-tail's clock gets 1.43 fF to
   each input, 2.7 mV at each edge, in its wanted picture. Columns are
-  placed by kind, reach and then name, and nothing keeps a space or a
-  shield between two nets (intent, library). sym can't see it: the
+  placed by kind, reach and then name; stack-local column shields can now
+  flank a net with supply or ground, with geometry and rail connections
+  checked by `finish`. sym can't see it: the
   kickback depends on one net's coupling to both of a pair, which it
   doesn't compare. [proposals/coupling.md](proposals/coupling.md)
   measures what spacing and shields buy in both cases: a `vss` column
@@ -341,7 +342,7 @@ The gaps that the 41 findings hit most often, and what each cost there:
   on GF180MCU, but with its ports' edges declared and its pairs crossing
   below the quad, 194 µV in a cell 21 % narrower, with nothing left for
   spacing to do. Net classifications and the Spec's extracted coupling
-  query are built in step 1; it proposes stack-local shields and gates spacing
+  query are built in step 1, column shields in step 2; it gates spacing
   and the generator's own use of them.
 * **The crossing's channel: always above the top row** (4: !33/1, !33/3,
   !34/4, !36/1). It is one reason why the StrongARM and the double-tail

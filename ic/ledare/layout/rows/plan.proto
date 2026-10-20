@@ -157,6 +157,15 @@ message Stack {
   // the cell's row k, and the last is below its bottom row. A crossing is
   // in the channel it names, above that channel's other tracks.
   repeated Channel channels = 5;
+  // Local routing requirements, independent of row and column order.
+  repeated Shield shields = 10;
+
+  message Shield {
+    // Every column of this net and its routing image is flanked by `by`.
+    string net = 1;
+    // A supply or ground with a tap rail inside each shielded extent.
+    string by = 2;
+  }
 
   message Row {
     uint64 id = 4;

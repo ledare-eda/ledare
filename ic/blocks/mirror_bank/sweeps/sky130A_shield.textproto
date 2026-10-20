@@ -1,0 +1,10 @@
+# proto-file: ic/ledare/sweep/sweep.proto
+# proto-message: ledare.Sweep
+pdk: "sky130A"
+# The full block tests cover the electrical specs on the adopted layout.
+# Compare the measures that distinguish this routing choice here.
+tests: "test_coupling"
+tests: "test_output_step"
+tests: "test_area"
+variants { name: "unshielded" params: "ibias_shield: false" }
+variants { name: "shielded" params: "ibias_shield: true" }

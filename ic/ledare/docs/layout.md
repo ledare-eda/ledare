@@ -1119,6 +1119,46 @@ it. Their READMEs compare them, and decisions.md says why each chose as
 it did ("The blocks offer their precise groups kept clear, and adopt it
 where it costs little").
 
+### Shielded columns
+
+`core.shield("ibias", by="vss")` flanks every `ibias` column with `vss`
+columns one column pitch to either side, over its full extent, including a
+port's reach. It also shields its routing image or twin. `by` must be a supply
+or ground port with a tap rail inside each shielded column's extent. Each
+shield joins every rail of its net that it crosses, through an `m1`–`m3` via
+stack; it adds no channel tracks. Neighbouring victims may share a shield.
+
+State shields on an uncompleted stack, before the column search:
+
+```python
+from ic.ledare.layout.layout import stack
+
+core = stack("core", rows=(tap("vss"), *rows, tap("vss")))
+core = core.shield("ibias", by="vss")
+layout.rows(core)
+```
+
+The immutable editor retains rows and their identities. `layout.plan(core)`
+completes it; a retained Plan stores the shields in its placement Stack and
+lists them in `describe()`. An edited completed plan retains its column and
+track orders, which validation checks against the new shields; start from
+uncompleted rows when the generator should choose routing around them.
+
+The column search reserves each victim and its flanks together, respecting
+clear groups for both victim and shield. The drawn-cell check in `finish`
+finds victim columns from their metal, checks continuous shield metal a pitch
+away and via stacks to each tap rail in the extent. Removing shield metal,
+introducing a gap, or omitting a rail connection fails before DRC and LVS.
+In a `Beside` composition, each stack owns its shield declarations. Exported
+columns keep their flanks to the composition envelope, which packing reserves
+before translating frames. The check reads actual metal in each local frame,
+including reach beyond its local bounds; a same-net column in another frame
+does not acquire that stack's requirement. Bounded accesses reserve the shield
+and its via footprints as part of their intrinsic envelope.
+`Sensitive` and `Aggressor` classify nets for measurements; this explicit
+layout choice supplies the shield. `Spec.coupling` and the block's behavioral
+tests measure its benefit and cost. See [proposals/coupling.md](proposals/coupling.md).
+
 ## Blocks of blocks
 
 ```python

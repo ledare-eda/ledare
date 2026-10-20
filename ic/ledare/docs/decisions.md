@@ -5888,7 +5888,7 @@ stack-local routing choices within `Plan.placement`. This supersedes its older
 `Layout.plan_rows(..., constraints=...)` sketch and the earlier decision about
 that keyword: local axes and routing belong to `Stack`, while `Plan` retains
 object identities and immutable placement edits. This is a design update only;
-steps 2 to 5 remain unimplemented and keep their evidence gates.
+at step 1's landing, steps 2 to 5 remained unimplemented with their evidence gates.
 
 *Rejected:* reviving separate `sensitive=`/`aggressors=` keywords or mutation
 methods (would duplicate the authoring API); storing role defaults as new
@@ -6003,6 +6003,73 @@ are not schematic ports and do not require root pins.
 surviving same-net stub, or using global connectivity alone to prove a
 particular declared route; skipping root reach for imperative wiring or
 checking it only against the earlier composition bounds.
+
+**Column shields are stack-local routing requirements checked from metal.**
+`Shield(net, by=...)` is stored in `Stack.shields`, independently of ordered
+rows and columns. The immutable `shield` editor retains row references and
+Plan IDs. State shields before completion so the generator orders tracks for
+the resulting columns; authored completed plans retain their explicit orders
+and validate against the same library rules. Completion and drawing reserve
+each victim and its two flanks together, including routing images and twins.
+Only equal-net columns at exactly one x can share metal, and keep-outs apply
+to victims and shields alike. Unchosen shields leave existing shapes unchanged.
+
+Layout checks supply/ground roles after image/twin expansion, both before and
+after completion, so a mapped signal net cannot become a shield. The rows
+library checks that each victim has a column and a matching tap rail inside
+its extent. Wiring follows the actual victim metal, including pin reach,
+merges overlapping shared shields and joins every crossed tap rail through
+an `m1`–`m3` via stack. It adds no channel tracks. `finish` independently reads
+the cell's victim strips, continuous shield metal a pitch away, and local
+via1/m2/via2 paths to each rail; connectivity checks the complete nets. Unit
+corruptions remove shield metal or one rail's via even where another rail
+keeps the shield connected globally. Physical cases cover axis, mirrored and
+shared shields on both PDKs through DRC/LVS and extracted mirror comparisons.
+
+Independent stacks retain their own shield requirements after composition.
+Packing reserves exported columns' flanks through the composition envelope,
+and drawing extends both together. Frame checks attribute victim columns by
+their local bounds but check their entire actual reach, so another stack's
+same-net column is not implicitly shielded. Bounded-access completion,
+drawing and independent connection checks include the shield columns and via
+footprints in their intrinsic envelopes. Unequal-height and nested fixtures,
+both alignments, same-net victims in separate frames, and declared exits cover
+this integration; removing only an exported shield extension must fail even
+when the local shield and rail connections survive.
+
+The mirror bank chooses `ibias_shield` through its parameters after comparing
+both settings with sweeps. A full GF180MCU sweep checks all electrical specs;
+retained focused sweeps compare coupling, nominal output steps and area on
+both PDKs, and the normal block tests check all specs on the adopted layouts.
+GF180MCU reduces output-to-bias coupling from 11.05026
+to 8.14833 fF (`outd` 6.26036 to 3.37388 fF), the worst nominal step kick
+from 7.115 to 5.422 mV and `outa`'s 1 % settling from 77.75 to 60.55 ns,
+in the same 68.98 × 31.41 µm cell. SKY130 reduces total coupling from
+19.28045 to 16.32657 fF (`outd` 9.56077 to 6.62093 fF), the worst nominal
+kick from 6.185 to 5.258 mV and `outa`'s 1 % settling from 123.15 to
+111.95 ns in the same 66.74 × 26.845 µm cell. Grounded flanks add unequal gate-metal
+coverage: 7 % of M0, 4.81 % of M4 and 2.62 % of M1/M2/M3 on GF180MCU.
+SKY130 covers 8.88 %, 6.22 % and 3.56 %, respectively.
+This introduces a `same metal` geometric shortfall there; the deliberate
+tradeoff is listed in `known_mismatches` and the README, alongside SKY130's
+existing shortfall. Electrical tests do not model metal-induced stress.
+The coupling and transient limits retain their unshielded regression
+baselines. The bank's golden shapes change, while its schematic identity
+and all other blocks' unchosen layouts stay the same.
+
+*Rejected:* putting shields among positional row items or on a global axis
+(routing belongs to Stack); deriving shields automatically from `Sensitive`
+(step 4 remains gated); adding only after completion (track ordering must be
+able to use the constrained geometry); joining shields to channel tracks
+(adds unrelated tracks and vias); trusting router column coordinates or
+net labels alone to certify a shield (misses missing metal or rail vias);
+checking only the authored shield net's role (its image may be a signal);
+checking shields only in the original frame bounds (misses exported reach);
+applying one stack's declarations to every same-net column in the module
+(composition retains independent routing scopes);
+waiving metal-coverage shortfalls implicitly because electrical tests pass;
+changing numerical limits during the comparison (would confound the retained
+regression baseline).
 
 ## Deferred
 

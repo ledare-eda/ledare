@@ -106,7 +106,8 @@ _MAX_AREA_M2 = {"sky130A": 1.25 * 1792e-12, "gf180mcuD": 1.25 * 2167e-12}
 
 # Nominal transient regression ceilings, not a DAC's sampling budget:
 # the worst of both directions and all three unaffected outputs in the
-# present layout, with about a quarter more, rounded outwards. README.md,
+# unshielded layout when the limits were set, with about a quarter more,
+# rounded outwards. README.md,
 # Output steps, records the baselines and time-step refinement. These
 # limits stay fixed when parameters or techniques change, so a sweep
 # sees what they cost or save. Only the nominal condition is characterised.
@@ -115,7 +116,7 @@ _MAX_STEP_ERROR_20NS = {"gf180mcuD": 0.036, "sky130A": 0.056}
 _MAX_STEP_SETTLING_1PCT_S = {"gf180mcuD": 100e-9, "sky130A": 155e-9}
 _MAX_STEP_SETTLING_0P2PCT_S = {"gf180mcuD": 210e-9, "sky130A": 295e-9}
 
-# Sum of output-to-bias wiring capacitance at the adopted layout, with
+# Sum of output-to-bias wiring capacitance at the unshielded baseline, with
 # about a quarter more. A regression ceiling, not a DAC budget.
 _MAX_IBIAS_COUPLING_F = {"gf180mcuD": 13.8e-15, "sky130A": 24.1e-15}
 

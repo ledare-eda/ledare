@@ -98,11 +98,13 @@ from ic.ledare.layout.rows.plan import (
     Group,
     PartialRow,
     Plan,
+    PlanError,
     Port,
     Reach,
     Row,
     RowsError,
     Seg,
+    Shield,
     Stack,
     Taps,
     Transistors,
@@ -123,6 +125,7 @@ from ic.ledare.layout.rows.routing import (
     pins,
     place_columns,
     segments,
+    shield_columns,
     wanted_columns,
 )
 from ic.ledare.layout.tech import Tech, TechError
@@ -153,7 +156,15 @@ def complete(
         raise RowsError(
             "partial local routing is unsupported; complete rows before editing routing"
         )
-    completed = _complete_rows(tech, placement.rows, devices, ports, places, accesses)
+    completed = _complete_rows(
+        tech,
+        placement.rows,
+        devices,
+        ports,
+        places,
+        accesses,
+        shields=placement.shields,
+    )
     return plan.with_placement(
         replace(
             completed,
@@ -171,6 +182,8 @@ def _complete_rows(
     ports: Sequence[str],
     global_places: Mapping[str, int] | None = None,
     accesses: Sequence[Access] = (),
+    *,
+    shields: Sequence[Shield] = (),
 ) -> Stack:
     """The plan that completes the partial plan `rows` (see the module's
     docstring) with `devices`, the schematic's MOSFETs by name, and
@@ -209,6 +222,7 @@ def _complete_rows(
             places,
             accesses=accesses,
             devices=devices,
+            shields=shields,
         )
     except (TechError, mos.MosError) as error:
         raise RowsError(str(error)) from error
@@ -353,6 +367,7 @@ def first_way(
     *,
     accesses: Sequence[Access] = (),
     devices: Mapping[str, circuit_pb2.Mosfet] | None = None,
+    shields: Sequence[Shield] = (),
 ) -> Stack:
     """The plan of the rows turned the first of `ways`, up to 256, whose
     channels' tracks can be ordered, with the crossings that `places`
@@ -370,6 +385,7 @@ def first_way(
                 places=places,
                 accesses=accesses,
                 devices=devices,
+                shields=shields,
             )
         except RowsError as error:
             errors.append(error)
@@ -406,6 +422,7 @@ def plan_way(
     places: Sequence[_Placed] = (),
     accesses: Sequence[Access] = (),
     devices: Mapping[str, circuit_pb2.Mosfet] | None = None,
+    shields: Sequence[Shield] = (),
 ) -> Stack:
     """The plan of the rows turned as `ups` says (sources and drains up or
     down, bottom up), with the generator's other choices: its twins,
@@ -436,6 +453,15 @@ def plan_way(
     )
     pinned = pins(segmented.places, ports, segmented.twisted, crossings, reached)
     order = _columns(segmented, ports, pinned, mates, twins)
+    partial = Stack(
+        rows=_sds(drafted.tree, ups),
+        shields=tuple(shields),
+        ports=reached,
+        crossings=crossings,
+    )
+    problems = validating.shields(partial, segmented, ports, mates, twins)
+    if problems:
+        raise PlanError.invalid(partial, problems)
     keep = keep_outs(grouped(drafted.tree), planned, built)
     columns = place_columns(
         tech,
@@ -449,6 +475,7 @@ def plan_way(
         routing,
         keep,
         crossings,
+        shields,
     )
     # Bottom up, as the engine has always ordered them, so that the error
     # is the lowest channel's that can't be ordered.
@@ -467,6 +494,7 @@ def plan_way(
         intervals,
         mates,
         routing,
+        [s.x for s in shield_columns(shields, mates, columns, routing.column_pitch)],
     )
     channels: list[Channel] = []
     for c in range(len(planned) + 1):
@@ -489,6 +517,7 @@ def plan_way(
         columns=order,
         # The plan lists channels from the top.
         channels=tuple(reversed(channels)),
+        shields=tuple(shields),
         source=None,
     )
 
