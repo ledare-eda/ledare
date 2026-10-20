@@ -107,7 +107,7 @@ entry in the block's `<block>_layout_golden.textproto`) updates it.
 | ota | 332 / 430 µm² | 415 / 538 µm² | 28.7 / 30.1 µA | 33 µA | Power: the 30 µA that the README gives the three OTAs. Area: what it took. |
 | ota_fast | 184 / 285 µm² | 230 / 356 µm² | 28.3 / 31.1 µA | 33 µA | As the base OTA. |
 | ota_low_offset | 3536 / 1033 µm² | 4420 / 1291 µm² | 29.4 / 30.2 µA | 33 µA | As the base OTA; the README weighs the cell's width, but gives it no room. |
-| strongarm | 155 / 257 µm² | 194 / 321 µm², 37.575 / 57.58 µm wide | 0.403 / 1.51 pJ a decision | 0.504 / 1.89 pJ | Width: the array's column. Area and energy: what it took. |
+| strongarm | 155 / 241 µm² | 194 / 321 µm², 37.575 / 57.58 µm wide | 0.403 / 1.47 pJ a decision | 0.504 / 1.89 pJ | Width: the array's column. Area and energy: what it took when the limits were set, before GF180 adopted two tracks. |
 | buffer | 108 / 134 µm² | 135 / 168 µm² | 436 / 1608 fJ a cycle, driving 100 fF | 648 / 2178 fJ | As the inverter; no use is described. |
 | cdac | 1790 / 3995 µm² | 2238 / 4994 µm², at least 37.575 / 57.58 µm wide | 682 / 1782 fF, the array's with its top plate's to `vss` | 0.9 / 1.9 pF | Capacitance: the switched-capacitor stage's load, less 100 fF for the wiring. Width: the column that it gives the comparator. Area: what it took. It has no supply: switching it takes its drivers' energy, in proportion to its capacitance. |
 | preamp | - / 638 µm² | - / 798 µm², 57.58 µm wide | - / 168.9 µA | - / 184.8 µA | Width: the array's column. Power: the 168 µA of its parameter file. Area: what it took. |

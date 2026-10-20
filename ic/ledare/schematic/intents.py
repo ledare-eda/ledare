@@ -53,12 +53,15 @@ class ParasiticSymmetry(Intent):
     `Symmetric` and `Mirrored` establish the structural correspondence.
     By default checks both C and R across the entire flattened module. `nets`
     limits comparisons to those touching the named local nets on either side.
+    `exclude_capacitances` removes the named unordered net pairs' comparisons
+    from this declaration only; either mirror side identifies a comparison.
     Separate declarations add requirements; none subtract from another.
     """
 
     nets: tuple[str, ...] = ()
     capacitance: bool = True
     resistance: bool = True
+    exclude_capacitances: tuple[tuple[str, str], ...] = ()
 
     def constraints(self) -> tuple[circuit_pb2.Constraint, ...]:
         return (
@@ -67,6 +70,10 @@ class ParasiticSymmetry(Intent):
                     nets=self.nets,
                     capacitance=self.capacitance,
                     resistance=self.resistance,
+                    exclude_capacitances=[
+                        circuit_pb2.NetPair(a=a, b=b)
+                        for a, b in self.exclude_capacitances
+                    ],
                 )
             ),
         )
@@ -274,6 +281,7 @@ class EffectiveRequirement:
     subject: tuple[str, ...]
     property: str
     sources: tuple[str, ...] = ()
+    exclude_capacitances: tuple[tuple[str, str], ...] = ()
 
 
 def describe(constraint: circuit_pb2.Constraint) -> tuple[EffectiveRequirement, ...]:
@@ -299,7 +307,14 @@ def describe(constraint: circuit_pb2.Constraint) -> tuple[EffectiveRequirement, 
         value = constraint.mirror_parasitics
         return tuple(
             EffectiveRequirement(
-                "electrical", tuple(value.nets), "mirror-equivalent " + name
+                "electrical",
+                tuple(value.nets),
+                "mirror-equivalent " + name,
+                exclude_capacitances=tuple(
+                    (pair.a, pair.b) for pair in value.exclude_capacitances
+                )
+                if name == "capacitance"
+                else (),
             )
             for name, enabled in (
                 ("capacitance", value.capacitance),

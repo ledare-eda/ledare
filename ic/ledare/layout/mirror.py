@@ -89,7 +89,7 @@ import numpy as np
 from scipy import sparse
 from scipy.sparse import linalg as sparse_linalg
 
-from ic.ledare.circuit import circuit_pb2, requirements, symmetry
+from ic.ledare.circuit import circuit_pb2, electrical, requirements, symmetry
 from ic.ledare.layout import names, parasitics
 
 # A value matches its mirror image's if they differ by at most the absolute
@@ -393,18 +393,19 @@ def _mirrors(
     return flat, through
 
 
-def _required(package: circuit_pb2.Package, kind: str, nets: Collection[str]) -> bool:
+def _required(
+    package: circuit_pb2.Package,
+    kind: str,
+    pair: Collection[str],
+    image: Collection[str],
+) -> bool:
     """Whether an explicit top-module intent covers this mirror comparison.
 
     A parent can impose its own requirements on its flattened circuit. Child
     requirements also remain in the child module for its own verification.
     """
     return any(
-        getattr(c.mirror_parasitics, kind)
-        and (
-            not c.mirror_parasitics.nets
-            or set(c.mirror_parasitics.nets).intersection(nets)
-        )
+        electrical.covers(c.mirror_parasitics, kind, pair, image)
         for c in _top(package).netlist.constraints
         if c.WhichOneof("kind") == "mirror_parasitics"
     )
@@ -449,7 +450,7 @@ def compare(
         if (
             image == pair
             or pair in done
-            or not _required(package, "capacitance", pair | image)
+            or not _required(package, "capacitance", pair, image)
         ):
             continue
         done.add(image)
@@ -473,7 +474,7 @@ def compare(
     for net, on_net in terminals.items():
         mirrored = through([net])
         if mirrored is None or not _required(
-            package, "resistance", (net, mirrored.nets.get(net, net))
+            package, "resistance", (net,), (mirrored.nets.get(net, net),)
         ):
             continue
         points = list(on_net)
@@ -763,15 +764,15 @@ def compare_groups(
     capacitances = _capacitances(spice, known)
     networks = _networks(spice, known)
 
-    def covered(a: str, b: str, nets: Collection[str]) -> bool:
+    def covered(a: str, b: str, pair: Collection[str], image: Collection[str]) -> bool:
         """Whether the pairs' comparison compares the capacitances between
-        `nets` of members `a` and `b`: whether they are each other's
+        the two net pairs of members `a` and `b`: whether they are each other's
         mirror image through it."""
-        mirrored = through(nets)
+        mirrored = through((*pair, *image))
         return (
             mirrored is not None
             and mirrored.devices.get(a) == b
-            and _required(package, "capacitance", nets)
+            and _required(package, "capacitance", pair, image)
         )
 
     def drops(members: list[circuit_pb2.Device]) -> RuleComparison:
@@ -873,7 +874,7 @@ def compare_groups(
                 for name, drain in drains.items()
             }
             for a, b in itertools.combinations(values, 2):
-                if covered(a, b, [net, drains[a], drains[b]]):
+                if covered(a, b, (net, drains[a]), (net, drains[b])):
                     covered_by_pairs += 1
                     continue
                 comparisons.append(

@@ -19,12 +19,18 @@ Step 2's `TWO_TRACKS` option is now built, with mixed-style and
 between-row cases through DRC, LVS and extraction on both PDKs, and a
 check of each style from the drawn cell. Of step 4, the StrongARM offers
 `outputs_crossing`, and its README's "Two-track crossing experiment"
-records the sweep and systematic-offset measurements. No parameter file
-adopts it. Step 4's hierarchy scope is built too: `finish` checks one
+records the sweep and systematic-offset measurements. Step 4 is built:
+the GF180 parameter file adopts two tracks, while SKY130 keeps four.
+The block uses !83's explicit electrical intents, extended with named
+capacitance exceptions, to retain all resistance and other capacitance
+equalities while allowing unequal output-to-supply
+capacitances, with its ordinary Spec limits unchanged (see
+[Intentional asymmetry as built](#intentional-asymmetry-as-built)).
+Step 4's hierarchy scope is built too: `finish` checks one
 layout per module within its hierarchy, so independent variants can
-choose different layouts in one process. How a block accepts intentional
-asymmetry remains separate; no universal symmetry levels or new schematic
-constraint have been introduced by these steps. Partial-plan completion,
+choose different layouts in one process. No universal symmetry levels or
+new schematic constraint are needed: named capacitance exceptions extend
+!83's `ParasiticSymmetry`. Partial-plan completion,
 originally deferred under "Later", is also built (see
 [Partial-plan completion as built](#partial-plan-completion-as-built)).
 
@@ -1440,14 +1446,13 @@ the four-track crossing costs each StrongARM output 1.0 fF (GF180MCU) and
 2's cases and step 4's sweep measure the new one. `rows_check_test` gets a
 latch with it, its symmetry recorded as `asymmetric` with the reason.
 
-A block where speed matters more than that symmetry can choose it, but a
-block whose crossing nets are declared symmetric then fails its symmetry
-test (`<block>_<pdk>_symmetry`), as the StrongARM did before !21. In a
-sweep that is one column of the comparison, which needs nothing new. To
-adopt it in its parameter files, the block must record the asymmetry, and
-the one way today, `known_asymmetries`, marks a layout to be fixed and
-takes the test out of `bazel test //...`. Step 4 decides whether that
-serves for a trade-off made on purpose, or what does, and records it.
+A block can choose it within its declared electrical contract. With
+unrestricted `ParasiticSymmetry()` the StrongARM fails two output-to-supply
+capacitance comparisons, as the original sweep records. Structural
+`Symmetric` pairs no longer imply electrical equality: !83 separates those
+requirements. Step 4 now refines the StrongARM's electrical contract and
+records its choice below, leaving the ordinary symmetry test in
+`bazel test //...`; `known_asymmetries` remains for layouts to fix.
 
 The decisions of 2026-10-15 named the crossing that the engine drew
 before !21. `TWO_TRACKS` keeps its shape, one track per net, and changes
@@ -1553,12 +1558,43 @@ process; conflicting layouts within one hierarchy, including nested
 blocks, still fail. sweep.py and sweeps.md now describe worker reuse:
 only `--jobs=1` gives each variant its own process. This closes
 Deferred's "options for a block's layout that don't change its circuit"
-in decisions.md. The intentional-asymmetry part of step 4 is separate.
+in decisions.md. The intentional-asymmetry part of step 4 is recorded below.
 *Rejected:* a worker process per variant (`max_tasks_per_child=1` raises
 `ValueError` with the fork context that sweep.py uses, so it needs spawn or a pool per
 variant, and tests would still fail); cells named after their layout as
 well, which "A module has one layout" rejects, as they would no longer
 pair with subcircuits by name in LVS.
+
+### Intentional asymmetry as built
+
+The StrongARM uses the named capacitance exceptions added to !83's
+`ParasiticSymmetry`: `exclude_capacitances=(("outp", "vdd"), ("outp", "vss"))`.
+This removes exactly the outputs' two equality comparisons to `vdd` and
+`vss`; every other capacitance and resistance comparison, including coupling
+to new nets, remains. Exclusions refine one declaration only; another
+requirement can restore a comparison, and the matched groups' independent
+requirements still apply. Structural pairs and geometric matching are
+unchanged. The contract is the same for both crossing styles and both PDKs.
+A small block test checks these exceptions, and framework tests cover the
+exclusion API's validation, canonicalization and composition. The earlier
+inclusion-list audit and extraction-domain guard are no longer needed.
+
+The ordinary Spec retains its decision, delay, energy, Monte Carlo,
+gradient and systematic-offset checks, including the provisional ±1.5 mV
+threshold endpoint and 125 µV half-width guards. Both styles on both PDKs
+pass those checks, DRC, LVS and the retained mirror comparisons. Numerical
+refinement keeps explicit cases for both styles. The README preserves
+raw capacitance differences, cancellation diagnostics and the limits of
+the input-history coverage; these regression guards are not an ADC
+allocation.
+
+GF180 adopts `TWO_TRACKS`: 6.4 % less area, 6.1 % faster worst decisions,
+lower energy and a smaller worst systematic-offset bracket. SKY130 keeps
+`FOUR_TRACKS`: two tracks save only 2.9 % area and worsen delay, energy
+and the offset bracket. The rows engine's default remains four tracks.
+The StrongARM's README and decisions.md record the evidence and rationale.
+Named exceptions extend the existing intent API; no fitted capacitance
+budget, global tolerance relaxation or disabled symmetry test is introduced.
 
 ### Pins as built
 
@@ -1638,7 +1674,7 @@ Each MR records its decision in decisions.md.
 | 1c (merged, !44) | `validate`, every rule as `Problem`s; `Layout.plan_rows`, `Layout.rows(plan)`, with the plan's pair check; `layout.py` re-exports the plan's types and helpers for block code; layout.md's section on plans, with the library's rules as the contract; `validating_test`, `plans_test` (see [Step 1c as built](#step-1c-as-built)) | no (the golden gate) |
 | Built | 2. `Style.TWO_TRACKS`, unused by parameter files; `rows_check_test` cases and a style check from the cell | no existing layout changes |
 | 3 (!49) | `Pins.BOTH`, and `Port`'s reach, unused; ports' `edge` in the schematic, which validation keeps a reach to; `pinning`'s checks in `finish`; `rows_check_test` cases (see [Pins as built](#pins-as-built)) | no (the golden gate) |
-| 4 (partly built) | Built: the StrongARM's `outputs_crossing` parameter, sweeps comparing `FOUR_TRACKS` with `TWO_TRACKS`, and the one-layout-per-hierarchy check. Separate: how a block adopts an asymmetry on purpose; no parameter file adopts `TWO_TRACKS` | the StrongARM, if it adopts `TWO_TRACKS` |
+| 4 (built) | The StrongARM's `outputs_crossing` parameter and sweeps; the one-layout-per-hierarchy check; explicit electrical intents accepting unequal output-to-supply capacitances while retaining other checks. GF180 adopts `TWO_TRACKS`, SKY130 keeps `FOUR_TRACKS` (see [Intentional asymmetry as built](#intentional-asymmetry-as-built)) | the StrongARM on GF180 |
 | 5 (!49) | the StrongARM, rather than the preamplifier, declares its ports' edges and chooses its pins' reach and its outputs' pins in its parameters, and a sweep compares them; its README and decisions.md record what it measured | the StrongARM, which adopts what the sweep favours |
 | 6 | the SKY130 resistor-load preamplifier on `DrawnRows`, once its circuit meets its spec | a new block |
 

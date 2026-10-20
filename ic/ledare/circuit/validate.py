@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 from collections.abc import Iterable
 
-from ic.ledare.circuit import circuit_pb2, devices, requirements, symmetry
+from ic.ledare.circuit import circuit_pb2, devices, electrical, requirements, symmetry
 
 # Module, instance and device names: identifiers that are also valid in SPICE.
 _NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
@@ -292,6 +292,10 @@ def _check_netlist(
                     problems.append(
                         f"{name}: mirror equality refers to unknown net {net!r}"
                     )
+            problems.extend(
+                f"{name}: {error}"
+                for error in electrical.exclusion_errors(value, netlist.nets)
+            )
             if not any(
                 c.WhichOneof("kind") in ("symmetry", "mirrored")
                 for c in netlist.constraints
@@ -369,8 +373,15 @@ def problems(package: circuit_pb2.Package) -> list[str]:
                 # symmetry.partial).
                 try:
                     symmetry.partial(modules, module.name)
+                    for constraint in module.netlist.constraints:
+                        if constraint.HasField("mirror_parasitics"):
+                            electrical.exclusions(
+                                constraint.mirror_parasitics, modules, module.name
+                            )
                 except symmetry.SymmetryError as error:
                     found.append(str(error))
+                except electrical.ExclusionError as error:
+                    found.append(f"{module.name}: {error}")
     return found
 
 

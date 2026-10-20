@@ -9,12 +9,89 @@ of the points of a piecewise linear waveform.
 from __future__ import annotations
 
 import hashlib
+from collections.abc import Mapping, Sequence
 
-from ic.ledare.circuit import circuit_pb2
+from ic.ledare.circuit import circuit_pb2, electrical, symmetry
 
 
 def _serialize(message: circuit_pb2.Constraint) -> bytes:
     return message.SerializeToString(deterministic=True)
+
+
+def _mirror_requirements(
+    values: Sequence[circuit_pb2.MirrorParasitics],
+    modules: Mapping[str, circuit_pb2.Module],
+    name: str,
+) -> list[circuit_pb2.Constraint]:
+    """Union scopes, retaining only exceptions no contributing declaration covers."""
+    declarations: dict[
+        str, list[tuple[set[str] | None, dict[electrical.NetPair, frozenset[str]]]]
+    ] = {}
+    invalid: dict[bytes, circuit_pb2.Constraint] = {}
+    for value in values:
+        constraint = circuit_pb2.Constraint(mirror_parasitics=value)
+        # Invalid declarations must survive even beside unrestricted equality.
+        if (not value.capacitance and not value.resistance) or set(value.nets) - set(
+            modules[name].netlist.nets
+        ):
+            invalid[_serialize(constraint)] = constraint
+            continue
+        try:
+            excluded = electrical.exclusions(value, modules, name)
+        except (electrical.ExclusionError, symmetry.SymmetryError, KeyError):
+            invalid[_serialize(constraint)] = constraint
+            continue
+        for property in ("capacitance", "resistance"):
+            if getattr(value, property):
+                declarations.setdefault(property, []).append(
+                    (
+                        set(value.nets) if value.nets else None,
+                        excluded if property == "capacitance" else {},
+                    )
+                )
+    combined: dict[
+        tuple[tuple[str, ...], tuple[electrical.NetPair, ...]],
+        circuit_pb2.MirrorParasitics,
+    ] = {}
+    for property, contributions in declarations.items():
+        scope = (
+            ()
+            if any(nets is None for nets, _ in contributions)
+            else tuple(sorted({net for nets, _ in contributions for net in nets or ()}))
+        )
+        candidates = {
+            pair: nets
+            for _, excluded in contributions
+            for pair, nets in excluded.items()
+        }
+        excluded = tuple(
+            sorted(
+                pair
+                for pair, nets in candidates.items()
+                if not any(
+                    (selected is None or nets.intersection(selected))
+                    and pair not in exceptions
+                    for selected, exceptions in contributions
+                )
+            )
+        )
+        value = combined.setdefault(
+            (scope, excluded),
+            circuit_pb2.MirrorParasitics(
+                nets=scope,
+                exclude_capacitances=[
+                    circuit_pb2.NetPair(a=a, b=b) for a, b in excluded
+                ],
+            ),
+        )
+        setattr(value, property, True)
+    return [
+        *invalid.values(),
+        *(
+            circuit_pb2.Constraint(mirror_parasitics=value)
+            for value in combined.values()
+        ),
+    ]
 
 
 def canonicalize(package: circuit_pb2.Package) -> circuit_pb2.Package:
@@ -22,6 +99,7 @@ def canonicalize(package: circuit_pb2.Package) -> circuit_pb2.Package:
     result = circuit_pb2.Package()
     result.CopyFrom(package)
     result.modules.sort(key=lambda module: module.name)
+    mirrors: dict[str, list[circuit_pb2.MirrorParasitics]] = {}
     for module in result.modules:
         if module.WhichOneof("body") != "netlist":
             continue
@@ -32,7 +110,6 @@ def canonicalize(package: circuit_pb2.Package) -> circuit_pb2.Package:
             instance.connections.sort(key=lambda connection: connection.port)
         netlist.devices.sort(key=lambda device: device.name)
         groups: dict[tuple[str, ...], circuit_pb2.MatchGroup] = {}
-        mirrors: dict[str, set[str] | None] = {}
         others: dict[bytes, circuit_pb2.Constraint] = {}
         for constraint in netlist.constraints:
             kind = constraint.WhichOneof("kind")
@@ -48,25 +125,9 @@ def canonicalize(package: circuit_pb2.Package) -> circuit_pb2.Package:
                 group.geometry.extend(value.geometry)
                 group.electrical.extend(value.electrical)
             elif kind == "mirror_parasitics":
-                value = constraint.mirror_parasitics
-                # Preserve invalid empty declarations for validation, even if
-                # another declaration supplies a valid requirement on this scope.
-                if (not value.capacitance and not value.resistance) or set(
-                    value.nets
-                ) - set(netlist.nets):
-                    others[_serialize(constraint)] = constraint
-                    continue
-                for property in ("capacitance", "resistance"):
-                    if not getattr(value, property):
-                        continue
-                    if property not in mirrors:
-                        mirrors[property] = set(value.nets) if value.nets else None
-                    elif not value.nets:
-                        mirrors[property] = None
-                    else:
-                        selected = mirrors[property]
-                        if selected is not None:
-                            selected.update(value.nets)
+                value = circuit_pb2.MirrorParasitics()
+                value.CopyFrom(constraint.mirror_parasitics)
+                mirrors.setdefault(module.name, []).append(value)
             else:
                 if kind in ("symmetry", "mirrored"):
                     pair = getattr(constraint, kind)
@@ -84,14 +145,14 @@ def canonicalize(package: circuit_pb2.Package) -> circuit_pb2.Package:
             group.geometry.extend(geometry)
             group.electrical.extend(electrical)
             netlist.constraints.add(match=group)
-        scopes: dict[tuple[str, ...], circuit_pb2.MirrorParasitics] = {}
-        for property, nets in mirrors.items():
-            scope = tuple(sorted(nets or ()))
-            value = scopes.setdefault(scope, circuit_pb2.MirrorParasitics(nets=scope))
-            setattr(value, property, True)
-        for value in scopes.values():
-            netlist.constraints.add(mirror_parasitics=value)
         netlist.constraints.sort(key=_serialize)
+    # Structural declarations in every child must be normalized before resolving
+    # an exclusion's mirror side, independently of module ordering.
+    modules = {module.name: module for module in result.modules}
+    for name, values in mirrors.items():
+        constraints = modules[name].netlist.constraints
+        constraints.extend(_mirror_requirements(values, modules, name))
+        constraints.sort(key=_serialize)
     return result
 
 

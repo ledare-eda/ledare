@@ -170,6 +170,11 @@ class Block(Part):
         return "\n".join(
             f"{item.category}: {'/'.join(item.subject) or 'all mirror-related nets'}: "
             f"{item.property}"
+            + (
+                " except " + ", ".join(f"{a}–{b}" for a, b in item.exclude_capacitances)
+                if item.exclude_capacitances
+                else ""
+            )
             + (f" (from {', '.join(item.sources)})" if item.sources else "")
             for item in self.requirements
         )

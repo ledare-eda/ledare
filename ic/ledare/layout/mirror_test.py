@@ -7,7 +7,7 @@ from typing import Literal
 import numpy as np
 
 from ic.ledare import units
-from ic.ledare.circuit import circuit_pb2
+from ic.ledare.circuit import canonical, circuit_pb2, validate
 from ic.ledare.layout import check, mirror
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.schematic import parts
@@ -33,14 +33,14 @@ from ic.ledare.schematic.schematic import (
 Level = Literal["minimal", "moderate", "precise"]
 
 
-def _pair(pdk: pdk_lib.Pdk) -> Block:
+def _pair(pdk: pdk_lib.Pdk, intent: ParasiticSymmetry = ParasiticSymmetry()) -> Block:
     """A differential pair: M1 and M2 mirror images, M0 on the axis."""
     netlist = Netlist()
     nmos = pdk.device_class("core").nmos(w=units.um(1), l=units.um(0.5))
     netlist.add("M0", nmos, d="t", g="bias", s="vss", b="vss")
     netlist.add("M1", nmos, d="o1", g="i1", s="t", b="vss")
     netlist.add("M2", nmos, d="o2", g="i2", s="t", b="vss")
-    netlist.add_intents(Symmetric(("M1", "M2")), ParasiticSymmetry())
+    netlist.add_intents(Symmetric(("M1", "M2")), intent)
     return netlist.build(
         "pair",
         [inp("i1"), inp("i2"), out("o1"), out("o2"), inp("bias"), ground("vss")],
@@ -298,6 +298,61 @@ class CompareTest(unittest.TestCase):
         # o1's capacitance with o2's, and resistances: from the drains and
         # the gates to their pins, and from the tail to the sources.
         self.assertEqual(comparison.compared, 4)
+
+    def test_exclusion_keeps_other_couplings_substrate_and_resistance(self) -> None:
+        block = _pair(
+            pdk_lib.load("gf180mcuD"),
+            ParasiticSymmetry(exclude_capacitances=(("o2", "vss"),)),
+        )
+        spice = _netlist(block, (50, 50)).replace("C1 o2 vss 1f", "C1 o2 vss 2f")
+        selected = mirror.compare(spice, block.package)
+        self.assertEqual(selected.mismatches, [])
+        self.assertEqual(selected.compared, 3)
+        # Excluding one rail coupling does not exempt the output net, or
+        # require an inventory of all other schematic/extracted nets.
+        for other in ("bias", "i1", "0", "future"):
+            with self.subTest(other=other):
+                changed = spice.replace(".ends", f"C2 o1 {other} 1f\n.ends")
+                result = mirror.compare(changed, block.package)
+                self.assertEqual(len(result.mismatches), 1)
+                self.assertEqual(result.mismatches[0].unit, "fF")
+        resistive = spice.replace("R0 o1 o1.t0 50", "R0 o1 o1.t0 1000")
+        result = mirror.compare(resistive, block.package)
+        self.assertEqual(len(result.mismatches), 1)
+        self.assertEqual(result.mismatches[0].unit, "ohm")
+
+    def test_checker_unions_raw_declarations_without_global_removals(self) -> None:
+        block = _pair(
+            pdk_lib.load("gf180mcuD"),
+            ParasiticSymmetry(exclude_capacitances=(("o1", "vss"),)),
+        )
+        spice = _netlist(block, (50, 50)).replace("C1 o2 vss 1f", "C1 o2 vss 2f")
+        block.module.netlist.constraints.extend(
+            ParasiticSymmetry(nets=("o2",), resistance=False).constraints()
+        )
+        self.assertEqual(len(mirror.compare(spice, block.package).mismatches), 1)
+        block.module.netlist.constraints.reverse()
+        self.assertEqual(len(mirror.compare(spice, block.package).mismatches), 1)
+
+    def test_exclusion_uses_symmetric_fallback_for_a_partially_mirrored_net(
+        self,
+    ) -> None:
+        block = _biased(pdk_lib.load("gf180mcuD"))
+        for constraint in block.module.netlist.constraints:
+            if constraint.HasField("mirror_parasitics"):
+                constraint.mirror_parasitics.exclude_capacitances.add(a="o2", b="t")
+        validate.validate(block.package)
+        package = canonical.canonicalize(block.package)
+        spice = _biased_netlist(block).replace(".ends", "C9 o1 t 1f\n.ends")
+        self.assertEqual(mirror.compare(spice, package).mismatches, [])
+        # With no symmetric fallback, the OTA's unmatched drain cannot name
+        # an electrical equality to remove.
+        ota = _ota(pdk_lib.load("gf180mcuD"))
+        for constraint in ota.module.netlist.constraints:
+            if constraint.HasField("mirror_parasitics"):
+                constraint.mirror_parasitics.exclude_capacitances.add(a="x", b="vss")
+        with self.assertRaisesRegex(validate.CircuitError, "no mirror comparison"):
+            validate.validate(ota.package)
 
     def test_electrical_requirement_selects_quantities_and_both_sides(self) -> None:
         spice = _netlist(self.pair, (50, 60)).replace("C1 o2 vss 1f", "C1 o2 vss 2f")
@@ -904,6 +959,27 @@ class GroupDropsTest(unittest.TestCase):
         self.assertFalse(
             any(m.unit == "fF" for m in mirror.compare(spice, block.package).mismatches)
         )
+
+    def test_excluded_mirror_coupling_is_still_a_group_requirement(self) -> None:
+        block = _bank(self.pdk, symmetric=True)
+        for constraint in block.module.netlist.constraints:
+            if constraint.HasField("mirror_parasitics"):
+                constraint.mirror_parasitics.exclude_capacitances.add(a="o2", b="ibias")
+        spice = _bank_netlist(block, [10] * 4, [0, 1.0, 2.0, 2.0])
+        coupling = _rule(_groups(spice, block)["M1/M2"], mirror.COUPLING)
+        self.assertEqual(coupling.covered, 1)  # vss remains covered by mirror equality.
+        self.assertEqual(len(coupling.comparisons), 1)
+        self.assertTrue(coupling.shortfalls)
+        self.assertFalse(
+            any(m.unit == "fF" for m in mirror.compare(spice, block.package).mismatches)
+        )
+        block.module.netlist.constraints.extend(
+            ParasiticSymmetry(nets=("ibias",), resistance=False).constraints()
+        )
+        restored = _rule(_groups(spice, block)["M1/M2"], mirror.COUPLING)
+        self.assertEqual(restored.covered, 2)
+        self.assertEqual(restored.shortfalls, [])
+        self.assertTrue(mirror.compare(spice, block.package).mismatches)
 
     def test_scoped_equality_does_not_cover_unselected_group_coupling(self) -> None:
         block = _bank(self.pdk, symmetric=True)

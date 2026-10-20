@@ -372,4 +372,13 @@ message MirrorParasitics {
   bool capacitance = 1;
   bool resistance = 2;
   repeated string nets = 3;
+  // Remove only these capacitance comparisons from this declaration.
+  // Either unordered net pair of a mirror comparison identifies it.
+  // Other declarations, including group requirements, still apply.
+  repeated NetPair exclude_capacitances = 4;
+}
+
+message NetPair {
+  string a = 1;
+  string b = 2;
 }

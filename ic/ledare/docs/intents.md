@@ -91,6 +91,36 @@ net, on either side of the mirror comparison. Unknown nets are errors. An empty
 selection means the entire flattened circuit. Separate declarations combine
 additively. These scopes select equality requirements, not behavioral budgets.
 
+For symmetry everywhere except particular capacitance comparisons, name the
+exceptions directly:
+
+```python
+ParasiticSymmetry(
+    exclude_capacitances=(("outp", "vdd"), ("outp", "vss")),
+)
+```
+
+Each unordered pair identifies its comparison with its mirror image. Naming
+`("vdd", "outn")` means the same exception as `("outp", "vdd")` when `outp`
+and `outn` are mirror images and `vdd` is its own. All resistance comparisons
+and all other capacitance comparisons remain required, including coupling
+to newly introduced nets and extraction-only substrate nodes. With a `nets`
+selection, the exclusions refine only that selected scope.
+
+Exclusions apply to the declaration that contains them. Another declaration
+can still require the comparison, and an independent `EqualCouplingPerUnit`
+requirement still applies. Declarations combine by union, in either order:
+an unrestricted `ParasiticSymmetry()` beside the declaration above restores
+both equalities. The canonical proto records the combined scope and only
+the exceptions that no declaration requires, with duplicate and mirror-equivalent
+pairs normalized. Exclusions affect the circuit hash.
+
+Exclusions must name two distinct local schematic nets and a nontrivial
+mirror comparison within the declaration's scope. Unknown nets, a capacitor
+that is its own mirror image, nets with no usable mirror mapping, and
+exclusions with `capacitance=False` are errors. Invalid declarations remain
+errors even alongside a broader valid declaration.
+
 `WiringDropMatch` compares wiring drops on a group's shared nets, using the
 Spec's existing operating point and unit mismatch calibration.
 `EqualCouplingPerUnit` compares drain wiring capacitance per finger to those
@@ -127,9 +157,11 @@ electrical: M1/M2: same drops (from precise_match)
 The actual inventory includes every effective requirement, not just these
 example lines. Equivalent requirements are deduplicated with all contributing
 sources retained. An empty subject on mirror equality means all mirror-related
-nets. The canonical circuit proto stores the effective properties, so checkers
-and downstream tools can inspect the contract without running the authoring
-helpers. Provenance does not change the module's identity.
+nets. Capacitance requirements expose their effective `exclude_capacitances`;
+the description prints these after `except`. The canonical circuit proto
+stores the effective properties, so checkers and downstream tools can inspect
+the contract without running the authoring helpers. Provenance does not
+change the module's identity.
 
 For parameter-dependent declarations, pass a function returning intents to
 `@schematic(intents=...)`; see the OTA. For generated circuits, call

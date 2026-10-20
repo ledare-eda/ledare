@@ -44,8 +44,9 @@ message StrongArmParams {
   // pins among them. Unset: ANY, the rows without a group.
   ledare.RowsPlan.Group.Columns input_pair_columns = 11;
   // How the outputs cross the axis. Unset: FOUR_TRACKS, as the rows
-  // engine plans them. TWO_TRACKS saves wiring but can fail the extracted
-  // symmetry test; see README.md, "Two-track crossing experiment".
+  // engine plans them. The parameter files choose TWO_TRACKS on GF180 and
+  // FOUR_TRACKS on SKY130 under one electrical contract; see README.md,
+  // "Electrical contract and crossing choice".
   ledare.RowsPlan.Crossing.Style outputs_crossing = 12;
 
   enum InputPair {
