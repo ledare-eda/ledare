@@ -16,6 +16,7 @@ from ic.ledare.layout.layout import (
     layout,
     tap,
 )
+from ic.ledare.layout.rows.plan import stack
 from ic.ledare.layout.tech import Tech, TechError
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.schematic.schematic import (
@@ -43,7 +44,17 @@ def inverter(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
 
 @layout(schematic=inverter)
 def inverter_layout(p: units_pb2.Length, layout: Layout) -> None:
-    layout.rows(tap("vdd"), "MP", "MN", tap("vss"))
+    layout.rows(
+        stack(
+            "core",
+            rows=(
+                tap("vdd"),
+                "MP",
+                "MN",
+                tap("vss"),
+            ),
+        )
+    )
 
 
 @generator(params=units_pb2.Length, ports=_PORTS)
@@ -86,7 +97,17 @@ def stage(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
 def stage_layout(p: units_pb2.Length, layout: Layout) -> None:
     """The input's pin from the bottom edge up to the gates, and the
     output's from the NMOS drain down below them up to the top edge."""
-    plan = layout.plan_rows(tap("vdd"), "MP", "MN", tap("vss"))
+    plan = layout.plan(
+        stack(
+            "core",
+            rows=(
+                tap("vdd"),
+                "MP",
+                "MN",
+                tap("vss"),
+            ),
+        )
+    ).placement
     layout.rows(plan.port("a", reach="bottom").port("y", reach="top"))
 
 

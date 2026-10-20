@@ -636,7 +636,7 @@ beside the rows today.
 
 ```python
 pair = group(name="pair", columns="clear", rows=(row("M1 M2 | M1 M2", sd="down"),))
-plan = layout.plan_rows(
+core = layout.stack(
     tap("vdd"),
     "M7 | M7",
     "M5 M8 | M8 M5",
@@ -648,8 +648,8 @@ plan = layout.plan_rows(
     tap("vss"),
 )
 for net in ("inp", "inn", "ibias"):
-    plan = plan.port(net, reach="top")
-_compensation(p, layout, layout.rows(plan))
+    core = core.port(net, reach="top")
+_compensation(p, layout, layout.rows(core))
 ```
 
 `_compensation` places CC and RZ to the right of the rows, low, CC over
@@ -1069,9 +1069,11 @@ gf180mcuD (14.64 and 37.08 µm), as wide as the row ends' 34.6 and
 is made flatter, as the row ends needed; on gf180mcuD the area would
 shrink about as the row ends' does, 13 %.
 
-Three things the block shows that step 5's design (proposals/groups.md,
-"The library", rule 7) doesn't cover; its outline now marks the first
-open:
+Three things the block showed that the original step 5 design's global-axis
+routing rule (rule 7) did not cover. The current
+[groups proposal](../../ledare/docs/proposals/groups.md) addresses them through
+local stacks, explicit accesses and attachment demands; these remain
+requirements for its physical implementation:
 
 * **The first stage's output is a twin with a terminal off the axis.**
   `y` is lost in the mirrored rows (the mirror's gates map `x` to itself

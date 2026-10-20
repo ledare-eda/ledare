@@ -1,122 +1,32 @@
-"""Plans of transistors in rows (plan.proto): every decision that the rows'
-layout depends on beyond the rows library's rules, as data; and the rows'
-errors.
+"""Explicit placement plans and stack-local routing choices (plan.proto).
 
-A plan (`RowsPlan`) states relations, not positions: which way each row is
-turned (`Transistors.sd`), how many dummy fingers stand at each of its
-ends (`Transistors.dummies`), which nets without an image are twins
-(`Twins`), in which channel each pair of nets that cross the axis crosses
-and which pair crosses lower in a channel, which net of a pair rises and
-which of their columns are pins (`Crossing`), how far each port's pins
-reach (`Port`), the order in which the columns are placed (`columns`), and
-each channel's tracks from the bottom up, in bands (`Channel`). The
-library computes the rest from the schematic and the PDK's rules: the
-fingers of each place, the flips, the columns' x, the tracks' indices and
-every shape. Rows and channels are listed from the top down, as a block's
-items list rows: channel k is above row k, and the last is below the
-bottom row.
+`Plan` owns an immutable placement graph, initially one `Stack`. A stack
+lists rows, taps and serial annotation groups from the top down, and owns
+its turnings, twins, crossings, ports, columns and channel orders. Geometry
+is derived from these choices, the schematic and the PDK. Local channel k
+is above flattened row k; the final channel is below the bottom row.
 
-A plan's rows may be groups (`Group`): a named run of rows, which may hold
-groups of its own, and what attaches to it (proposals/groups.md): its
-extent, "shared" so far, the rows drawn as if it weren't a group, and its
-columns, "any", or "clear", the columns of nets that aren't its own kept
-beside its rows. The cell's rows (`RowsPlan.cell_rows`) are the plan's rows
-with each group's rows in their places; channels, crossings' channels and
-`with_row` count them, so a plan whose rows are put in groups has the
-channels it had. `grouped` gives each group where it stands, by its path
-among the plan's rows ("rows[2].rows[1]") and the cell's rows it holds.
+`stack(name, rows=...)` reads Python row items. A bare string leaves its
+turning open, `row` can state it, and `crossing` places a crossing between
+rows. Completion fills those choices. Storage and drawing require a complete
+plan. `to_proto` / `from_proto` preserve labels, plan-local IDs and explicit
+choices, rejecting unknown fields and malformed identities.
 
-The statements are frozen dataclasses, and their choices `Literal`s. A
-choice that a producer might make otherwise is a required keyword (`sd`,
-`style`, `pins`, `reach`), so that a plan written in code states it, as a
-stored plan does. A crossing's `channel` defaults to 0, above the top row,
-which is where every crossing was before plans stated a channel, and a
-row's `dummies` to 0, none, as no row had any before plans stated them;
-the library's contract fixes both, so they can't change. `to_proto` and
-`from_proto` convert a plan to the message and back without loss, but for
-where its statements were written; and `from_proto` refuses a message that
-states what this module doesn't know (an unknown enum value or field),
-rather than drop it.
+A stack's `row`, `tap` and `group` selectors return current typed references.
+Labels are local and unique through serial annotations; constructors and
+editors check ownership without a global registry. Row/group edits require
+exact current objects. Immutable replacement retains logical lineage; a new
+constructor creates a distinct occurrence. `Plan.with_placement` preserves
+retained IDs and allocates fresh ones without recycling removed IDs.
+Independent variants never mutate one another.
 
-Where the schematic says that a parent joins a port (`Edge`) is intent,
-not part of the plan: validation checks that a port's `reach` keeps it.
-
-Each statement (a row, a pair of twins, a crossing, a port, a channel, and
-the plan itself) has a `source`, which doesn't take part in equality and isn't
-stored: where it was written, for messages. A statement made outside this
-package gets the file and line of the call that made it
-(`"ota_layout.py:31"`), from the stack: the first caller whose module isn't
-in the package, so that a helper such as `tracks` names its own caller's
-line. Code in the package states each statement's source: `rows_of` a
-row string's line in the block's file (below), the tests' pictures their
-lines ("line 4"), and the generator (`generating`) none for what it
-decides; `from_proto` gives none. A segment (`Seg`) is a tuple and has
-none, so messages name a column by its index. The rows' messages put a
-statement's source before what they say of it (`located`).
-
-The edits (`with_row`, `group_rows`, `with_group`, `with_twins`,
-`crossing`, `crossings_from_bottom`, `port`, `with_columns`, `with_tracks`)
-return a new plan, with the edit's line on what they change and on the
-plan. An edit raises a `PlanError` at
-once for what is wrong whatever the schematic, which the plan doesn't
-hold: something the plan doesn't have (a row or channel past the last, a
-tap row to turn or to put dummies beside, a net that crosses nothing, a
-port that no `Port` names), a net in two crossings or a port in two
-`Port`s, which names no one pair, a crossing named twice or left out of a
-new order, or named in it before one of a lower channel, a segment listed
-twice, dummies that aren't a whole number from 0, and a pair of twins
-that isn't two names, pairs a net with itself or shares a name with
-another pair, a group that the plan doesn't have, rows to group that would
-cut a group in two, and a group's name that isn't letters, digits and "_"
-or that another group has. Whether the result is a valid plan, validation
-decides.
-Wherever an edit or a helper takes several segments, a string is labels
-separated by spaces (`segs("inn out(L)")`), and a channel's bands are
-separated by "/" (`tracks("tail out x / vdd")`); a label that names no
-segment is a `PlanError`, and so is an empty band in such a string.
-`segs`, `tracks` and `Seg.parse` check nothing else, and the statements'
-constructors nothing at all: a plan made directly, even with
-`tracks("a a")` or `Seg("a b")` in it, is validation's, as a stored one
-is.
-
-`describe` lists a plan as code, a statement per line, each as its
-`__repr__` prints it: rows as the items that make them (`tap("vdd")`,
-`row("M3 | M4", sd="up")`, an open turning as `row("M3 | M4")`, a group
-as `group(name="pair", rows=(...))` over several lines, its rows inside
-it), or as their constructors where an item can't make them. Evaluated
-with this module's names in scope, the listing gives the plan back,
-partial and invalid plans included.
-
-A block writes its rows as items (`Item`), from the top down, which
-`rows_of` reads into a partial plan's rows: a row string, "M5 M6 | M6 M5",
-is a row of transistors (device names from left to right, and "|" the
-axis) whose turning is open (`sd` None); `tap("vdd")` is a row of taps; and
-`row("M5 M6 | M6 M5", sd="down")` a row of transistors with options, here
-its turning stated, as `row("M4 M4 | M4 M4", dummies=1)` states a dummy
-finger at each of its ends. `group(name="pair", rows=(...))` puts its rows,
-items read as a call's, in a group. `crossing("inp")`, among the rows, in a
-group or not, is no row but a
-place (`CrossingPlace`): the pair of nets that `inp` is in crosses the
-axis in the channel where the item stands. A partial plan's rows
-(`PartialRow`) are rows and such places. The generator
-(`generating.complete`) completes a partial plan: it keeps what the rows
-state and decides the rest, the open turnings among it, and makes each
-place the plan's `Crossing` in its channel. A plan with an open turning,
-or with a place among its rows, is partial: validation refuses to draw it,
-and `to_proto` to store it. A row string's source is
-its line in the call that holds it (`rows_of`), found from the call's
-position, which Python keeps for each instruction, and the syntax tree of
-its file.
-
-`RowsError` is the error of rows that can't be laid out, from every stage
-of the package; `PlanError` that of a plan that can't be made, converted
-or drawn. Validation (`validating.validate`) finds `Problem`s (a path into
-the plan, what is wrong and what would be valid), plain data that
-`PlanError.invalid` renders with the statements they name and where those
-were written. A statement in a group has a path through it,
-"rows[2].rows[1]"; a message names a row by its path where that isn't the
-cell's row, with the cell's row ("rows[2].rows[1] (the cell's row 3)"), and
-a channel by the cell's rows it is between, and the group it is in.
+Local routing editors return new stacks and change only named choices.
+Validation checks their schematic-dependent consequences. `describe` lists
+constructor code that reproduces choices (fresh ID history). Source metadata
+records each declaration's line for diagnostics and is excluded from storage
+and equality. Bare strings in `rows=` are located through the caller's AST.
+`RowsError` covers layout failures; `PlanError` covers invalid declarations,
+conversion and validation, including paths through serial annotations.
 """
 
 from __future__ import annotations
@@ -154,12 +64,14 @@ __all__ = [
     "PartialRow",
     "Pins",
     "PlanError",
+    "Plan",
     "Port",
     "Problem",
     "Reach",
     "Row",
     "RowsError",
-    "RowsPlan",
+    "Stack",
+    "Terminal",
     "Sd",
     "Seg",
     "Source",
@@ -179,6 +91,7 @@ __all__ = [
     "rows_of",
     "segs",
     "style_from_proto",
+    "stack",
     "tap",
     "to_proto",
     "tracks",
@@ -220,7 +133,7 @@ class PlanError(RowsError):
         self.problems: tuple[Problem, ...] = tuple(problems)
 
     @classmethod
-    def invalid(cls, plan: RowsPlan, problems: Sequence[Problem]) -> PlanError:
+    def invalid(cls, plan: Stack, problems: Sequence[Problem]) -> PlanError:
         """The error of `plan`, which has `problems`."""
         lines = [_rendered(plan, problem) for problem in problems]
         return cls("\n".join(lines) + "\n\nPlan:\n" + plan.describe(), problems)
@@ -300,18 +213,26 @@ class _Statement:
 
 
 @dataclass(frozen=True, repr=False)
-class Taps(_Statement):
+class _Node(_Statement):
+    # An in-memory edit lineage, never serialized or used to order nodes.
+    # replace() preserves it; independently constructed nodes get new ones.
+    _identity: object = field(default_factory=object, compare=False, kw_only=True)
+
+
+@dataclass(frozen=True, repr=False)
+class Taps(_Node):
     """A row of taps on `net`: substrate taps if it is the bulk of NMOS
     rows, well taps if it is the bulk of PMOS rows."""
 
     net: str
+    name: str = field(default="", kw_only=True)
 
     def __repr__(self) -> str:
-        return tap_item(self.net)
+        return _call("tap", self.net, name=self.name or None)
 
 
 @dataclass(frozen=True, repr=False)
-class Transistors(_Statement):
+class Transistors(_Node):
     """A row of the schematic's MOSFETs, from left to right: `left`, the
     whole row or the left half of a mirrored one, and `right`, a mirrored
     row's right half, as many as `left` (None if the row isn't mirrored).
@@ -332,6 +253,38 @@ class Transistors(_Statement):
     right: tuple[str, ...] | None = None
     sd: Sd | None = field(kw_only=True)
     dummies: int = field(default=0, kw_only=True)
+    name: str = field(default="", kw_only=True)
+
+    def terminal(
+        self,
+        device: str,
+        pin: Literal["g", "d", "s", "b"],
+        *,
+        segment: Literal["whole", "left", "right"] = "whole",
+    ) -> Terminal:
+        """All occurrences of a device terminal in this row and segment."""
+        if pin not in ("g", "d", "s", "b"):
+            raise _failed(_caller(), "terminal", f"unknown MOS terminal {pin!r}")
+        if segment not in ("whole", "left", "right"):
+            raise _failed(_caller(), "terminal", f"unknown segment {segment!r}")
+        if segment != "whole" and self.right is None:
+            raise _failed(
+                _caller(), "terminal", "an unmirrored row has only a whole segment"
+            )
+        names = (
+            self.left
+            if segment == "left"
+            else self.right or ()
+            if segment == "right"
+            else self.left + (self.right or ())
+        )
+        if device not in names:
+            raise _failed(
+                _caller(),
+                "terminal",
+                f"row {self.name or repr(self)} has no {device} in its {segment} segment",
+            )
+        return Terminal(self, device, pin, segment)
 
     def __repr__(self) -> str:
         try:
@@ -345,15 +298,32 @@ class Transistors(_Statement):
                 and (self.sd is None or self.sd in get_args(Sd))
                 and _whole(self.dummies)
             ):
-                return _call("row", text, sd=self.sd, dummies=self.dummies or None)
+                return _call(
+                    "row",
+                    text,
+                    sd=self.sd,
+                    dummies=self.dummies or None,
+                    name=self.name or None,
+                )
         right = "" if self.right is None else f", {_code(self.right)}"
         sd = "None" if self.sd is None else _quote(self.sd)
         dummies = f", dummies={self.dummies!r}" if self.dummies != 0 else ""
-        return f"Transistors({_code(self.left)}{right}, sd={sd}{dummies})"
+        name = f", name={self.name!r}" if self.name else ""
+        return f"Transistors({_code(self.left)}{right}, sd={sd}{dummies}{name})"
 
 
 # A row of the cell: a plan's rows are these and groups of them.
 CellRow = Taps | Transistors
+
+
+@dataclass(frozen=True)
+class Terminal:
+    """A checked row occurrence; net and geometry are resolved with the schematic."""
+
+    row: Transistors
+    device: str
+    pin: Literal["g", "d", "s", "b"]
+    segment: Literal["whole", "left", "right"]
 
 
 @dataclass(frozen=True, repr=False)
@@ -427,7 +397,7 @@ class CrossingPlace(_Statement):
 
 
 @dataclass(frozen=True, repr=False)
-class Group(_Statement):
+class Group(_Node):
     """A run of a plan's rows that the plan treats as one, named `name`,
     and what attaches to it (proposals/groups.md): `rows`, from the top
     down, which may be groups of their own, and in a partial plan places
@@ -452,6 +422,9 @@ class Group(_Statement):
     def __repr__(self) -> str:
         head, arguments = _group_parts(self)
         return f"{head}({', '.join(arguments)})"
+
+
+_Selected = TypeVar("_Selected", Taps, Transistors, Group)
 
 
 # A row of a plan, from the top down: a row of the cell, or a group of them.
@@ -555,18 +528,87 @@ class Channel(_Statement):
 
 
 @dataclass(frozen=True, kw_only=True, repr=False)
-class RowsPlan(_Statement):
+class Stack(_Node):
     """A plan of transistors in rows (see the module's docstring and
     plan.proto)."""
 
-    rows: tuple[Row, ...]  # from the top down
-    twins: tuple[Twins, ...]
+    rows: tuple[PartialRow, ...]  # from the top down
+    name: str = "core"
+    twins: tuple[Twins, ...] = ()
     # From the lowest up: in a channel by their order there, and a crossing
     # in a lower channel (a higher number) before any in a higher one.
-    crossings: tuple[Crossing, ...]
-    ports: tuple[Port, ...]  # each port of the rows once
-    columns: tuple[Seg, ...]  # in placing order
-    channels: tuple[Channel, ...]  # from the top down, len(rows) + 1
+    crossings: tuple[Crossing, ...] = ()
+    ports: tuple[Port, ...] = ()  # each port of the rows once
+    columns: tuple[Seg, ...] = ()  # in placing order
+    channels: tuple[Channel, ...] = ()  # from the top down, len(rows) + 1
+
+    def __post_init__(self) -> None:
+        super().__post_init__()
+        if wrong := _name_wrong(self.name):
+            raise _failed(self.source, "stack", wrong)
+        names: dict[str, _Node] = {}
+        seen: set[object] = set()
+        for node in _nodes(self):
+            if node._identity in seen:
+                raise _failed(
+                    self.source,
+                    "stack",
+                    "one layout object is placed twice; construct a separate row for each occurrence",
+                )
+            seen.add(node._identity)
+            if node is self:
+                continue
+            name = node.name
+            if name:
+                if wrong := _name_wrong(name):
+                    raise _failed(node.source, "stack", wrong)
+                if name in names:
+                    raise _failed(
+                        node.source,
+                        "stack",
+                        f"duplicate label {name!r} in stack {self.name!r}",
+                    )
+                names[name] = node
+
+    def row(self, name: str) -> Transistors:
+        """Select a transistor row in this stack, through serial annotations."""
+        return self._select(name, Transistors)
+
+    def tap(self, name: str) -> Taps:
+        """Select a tap row in this stack."""
+        return self._select(name, Taps)
+
+    def _select(self, name: str, kind: type[_Selected]) -> _Selected:
+        found = [node for node in _nodes(self)[1:] if node.name == name and name]
+        if found and isinstance(found[0], kind):
+            return found[0]
+        choices = (
+            ", ".join(
+                repr(node.name)
+                for node in _nodes(self)[1:]
+                if isinstance(node, kind) and node.name
+            )
+            or "none"
+        )
+        detail = (
+            f"{name!r} is {type(found[0]).__name__}, not {kind.__name__}"
+            if found
+            else f"no {kind.__name__} named {name!r}"
+        )
+        raise _failed(
+            _caller(), f"stack {self.name!r}", f"{detail}; available: {choices}"
+        )
+
+    def index(self, row: CellRow) -> int:
+        """The local row index for an exact row reference, never a same-label copy."""
+        for k, candidate in enumerate(self.cell_rows()):
+            if candidate is row:
+                return k
+        raise _failed(
+            _caller(),
+            f"stack {self.name!r}",
+            "row reference does not belong to this stack",
+        )
 
     def cell_rows(self) -> tuple[CellRow, ...]:
         """The cell's rows, from the top down: the plan's rows with each
@@ -583,10 +625,47 @@ class RowsPlan(_Statement):
 
     def group(self, name: str) -> Group:
         """The group named `name`."""
-        source = _caller()
-        return self._grouped(name, source, _call("group", name)).group
+        return self._select(name, Group)
 
-    def row_of(self, name: str, k: int = 0) -> int:
+    def with_row(
+        self,
+        row: CellRow,
+        *,
+        sd: Sd | None = None,
+        dummies: int | None = None,
+    ) -> Stack:
+        """Edit this exact row, preserving its logical identity in the new stack."""
+        return self._with_row_index(self.index(row), sd=sd, dummies=dummies)
+
+    def group_rows(
+        self,
+        name: str,
+        first: CellRow,
+        last: CellRow,
+        *,
+        extent: Extent = "shared",
+        columns: Columns = "any",
+    ) -> Stack:
+        """Wrap an owned, contiguous row range in a serial annotation."""
+        return self._group_indices(
+            name, self.index(first), self.index(last), extent=extent, columns=columns
+        )
+
+    def with_group(
+        self,
+        group: Group,
+        *,
+        extent: Extent | None = None,
+        columns: Columns | None = None,
+    ) -> Stack:
+        """Edit an annotation selected from this stack."""
+        if not any(node is group for node in _nodes(self)):
+            raise _failed(
+                _caller(), "with_group", "group reference does not belong to this stack"
+            )
+        return self._with_group_name(group.name, extent=extent, columns=columns)
+
+    def _group_row_index(self, name: str, k: int = 0) -> int:
         """The number among the cell's rows, from the top, of group `name`'s
         row `k` (from 0, its first row from the top). Channel k is above the
         cell's row k, so `row_of("pair", 1)` is also the channel above the
@@ -600,9 +679,9 @@ class RowsPlan(_Statement):
             raise _failed(source, call, f"group {name} has no row {k}; {rows}")
         return found.first + k
 
-    def with_row(
+    def _with_row_index(
         self, row: int, *, sd: Sd | None = None, dummies: int | None = None
-    ) -> RowsPlan:
+    ) -> Stack:
         """The cell's row `row` (from the top, from 0) turned as `sd` says,
         with `dummies` dummy fingers at each outer end, as far as they are
         given; at least one of them is. Whether the dummies are a number
@@ -658,7 +737,7 @@ class RowsPlan(_Statement):
         )
         return replace(self, rows=_put(self.rows, path, new), source=source)
 
-    def group_rows(
+    def _group_indices(
         self,
         name: str,
         first: int,
@@ -666,7 +745,7 @@ class RowsPlan(_Statement):
         *,
         extent: Extent = "shared",
         columns: Columns = "any",
-    ) -> RowsPlan:
+    ) -> Stack:
         """The cell's rows `first` to `last` (from the top, from 0) in a new
         group named `name`, with `extent` and `columns`. They must be the
         whole of neighbouring statements of one list of the plan's rows:
@@ -739,13 +818,13 @@ class RowsPlan(_Statement):
         rows = _changed(self.rows, a[:common], wrap)
         return replace(self, rows=rows, source=source)
 
-    def with_group(
+    def _with_group_name(
         self,
         name: str,
         *,
         extent: Extent | None = None,
         columns: Columns | None = None,
-    ) -> RowsPlan:
+    ) -> Stack:
         """Group `name` with `extent` and `columns`, as far as they are
         given; at least one of them is."""
         source = _caller()
@@ -791,7 +870,7 @@ class RowsPlan(_Statement):
             )
         return found[0]
 
-    def with_twins(self, *pairs: str) -> RowsPlan:
+    def with_twins(self, *pairs: str) -> Stack:
         """Every pair of twins, each as two names: with_twins("out x"). The
         plan doesn't hold the schematic's nets, so this checks only that
         each pair is two names, that it doesn't pair a net with itself, and
@@ -840,7 +919,7 @@ class RowsPlan(_Statement):
         style: Style | None = None,
         pins: Pins | None = None,
         channel: int | None = None,
-    ) -> RowsPlan:
+    ) -> Stack:
         """The crossing that `net` is in, with `rising` the net that crosses
         lower, and `style`, `pins` and `channel` (from the top, from 0), as
         far as they are given. Under pins="one" the pins follow `rising`, so
@@ -890,7 +969,7 @@ class RowsPlan(_Statement):
         crossings = crossings[:k] + (new,) + crossings[k + 1 :]
         return replace(self, crossings=crossings, source=source)
 
-    def crossings_from_bottom(self, *nets: str) -> RowsPlan:
+    def crossings_from_bottom(self, *nets: str) -> Stack:
         """The crossings in a new order, from the lowest up, each named by
         one of its nets: every crossing once, as an order of some would
         leave the others' places undefined, and those of lower channels
@@ -935,7 +1014,7 @@ class RowsPlan(_Statement):
                 )
         return replace(self, crossings=crossings, source=source)
 
-    def port(self, net: str, *, reach: Reach) -> RowsPlan:
+    def port(self, net: str, *, reach: Reach) -> Stack:
         """Port `net`'s pins reaching as `reach` says. Whether the schematic
         lets them (see `Port`), validation decides."""
         source = _caller()
@@ -958,7 +1037,7 @@ class RowsPlan(_Statement):
         ports = self.ports[:k] + (new,) + self.ports[k + 1 :]
         return replace(self, ports=ports, source=source)
 
-    def with_columns(self, columns: str | Sequence[Seg]) -> RowsPlan:
+    def with_columns(self, columns: str | Sequence[Seg]) -> Stack:
         """A new placing order for the columns: labels separated by spaces,
         as `segs` reads them, or segments. Which segment of a pair is listed
         is part of the plan (see plan.proto), so the new order may list
@@ -973,7 +1052,7 @@ class RowsPlan(_Statement):
             raise _failed(source, call, wrong) from None
         return replace(self, columns=order, source=source)
 
-    def with_tracks(self, channel: int, tracks: str | Channel) -> RowsPlan:
+    def with_tracks(self, channel: int, tracks: str | Channel) -> Stack:
         """A new order for channel `channel` (from the top, from 0): bands
         separated by "/", as `tracks` reads them, or a Channel. A segment
         listed twice is refused, and so, in a string, is an empty band;
@@ -1021,7 +1100,7 @@ class RowsPlan(_Statement):
             + _within(groups, k)
             for k, channel in enumerate(self.channels)
         ]
-        lines = ["RowsPlan("]
+        lines = ["Stack(", f"    name={self.name!r},"]
         lines += _listed("rows", rows)
         lines += _listed("twins", [f"{twins!r}," for twins in self.twins])
         lines += _listed("crossings", [f"{c!r}," for c in self.crossings])
@@ -1054,6 +1133,85 @@ class RowsPlan(_Statement):
         return found[0]
 
 
+def _nodes(placement: Stack) -> tuple[Stack | Group | CellRow, ...]:
+    """Deterministic preorder of the explicitly assembled placement graph."""
+    found: list[Stack | Group | CellRow] = [placement]
+
+    def visit(rows: Sequence[PartialRow]) -> None:
+        for row in rows:
+            if isinstance(row, (Taps, Transistors, Group)):
+                found.append(row)
+            if isinstance(row, Group) and isinstance(row.rows, (tuple, list)):
+                visit(row.rows)
+
+    visit(placement.rows)
+    return tuple(found)
+
+
+@dataclass(frozen=True, kw_only=True, repr=False)
+class Plan(_Statement):
+    """A module placement graph. Its first production form has one local stack.
+
+    References are checked by object identity within this graph. Logical IDs
+    belong to the plan and survive immutable edits; no global registry is used.
+    """
+
+    placement: Stack
+    _ids: tuple[tuple[object, int], ...] = field(default=(), compare=False, repr=False)
+    _next_id: int = field(default=1, compare=False, repr=False)
+
+    def __post_init__(self) -> None:
+        super().__post_init__()
+        if not isinstance(self.placement, Stack):
+            raise _failed(self.source, "Plan", "placement must be a Stack")
+        assigned = dict(self._ids)
+        ids = list(assigned.values())
+        if (
+            len(assigned) != len(self._ids)
+            or len(set(ids)) != len(ids)
+            or any(not isinstance(i, int) or not 0 < i < 2**64 for i in ids)
+            or not isinstance(self._next_id, int)
+            or not max(ids, default=0) < self._next_id < 2**64
+        ):
+            raise _failed(self.source, "Plan", "invalid or duplicate graph IDs")
+        next_id = self._next_id
+        for node in _nodes(self.placement):
+            if node._identity not in assigned:
+                assigned[node._identity] = next_id
+                next_id += 1
+        if next_id >= 2**64:
+            raise _failed(self.source, "Plan", "graph IDs exhausted")
+        current = {node._identity for node in _nodes(self.placement)}
+        object.__setattr__(
+            self,
+            "_ids",
+            tuple((key, i) for key, i in assigned.items() if key in current),
+        )
+        object.__setattr__(self, "_next_id", next_id)
+
+    def id_of(self, node: Stack | Group | CellRow) -> int:
+        """The ID of this exact node in this graph version."""
+        if not any(candidate is node for candidate in _nodes(self.placement)):
+            raise _failed(_caller(), "id_of", "reference does not belong to this plan")
+        return dict(self._ids)[node._identity]
+
+    def with_placement(self, placement: Stack) -> Plan:
+        """Replace placement, preserving existing logical IDs and allocating new ones."""
+        return replace(self, placement=placement, source=_caller())
+
+    def describe(self) -> str:
+        lines = self.placement.describe().splitlines()
+        return "Plan(\n    placement=" + "\n    ".join(lines) + ",\n)"
+
+    def __repr__(self) -> str:
+        return self.describe()
+
+
+def stack(name: str, *, rows: tuple[Item, ...]) -> Stack:
+    """An explicit local placement/routing frame, with rows from top to bottom."""
+    return Stack(name=name, rows=rows_of(rows, _frame()), source=_caller())
+
+
 def segs(labels: str) -> tuple[Seg, ...]:
     """The segments that `labels`, separated by spaces, name:
     segs("inn out(L)")."""
@@ -1077,12 +1235,14 @@ def tracks(bands: str = "") -> Channel:
 # --- Items ----------------------------------------------------------------
 
 
-def tap(net: str) -> Taps:
+def tap(net: str, *, name: str = "") -> Taps:
     """A row of taps on `net`, as an item: tap("vdd")."""
-    return Taps(net)
+    return Taps(net, name=name)
 
 
-def row(names: str, *, sd: Sd | None = None, dummies: int = 0) -> Transistors:
+def row(
+    names: str, *, sd: Sd | None = None, dummies: int = 0, name: str = ""
+) -> Transistors:
     """A row of transistors as an item with options: `names` a row string
     (see `rows_of`); `sd` its turning, or None to leave it open for the
     generator, as a row string alone does; and `dummies`, the dummy fingers
@@ -1106,7 +1266,7 @@ def row(names: str, *, sd: Sd | None = None, dummies: int = 0) -> Transistors:
         )
     if not _whole(dummies):
         raise _failed(source, call, _DUMMIES_WRONG.format(_code(dummies)))
-    return Transistors(left, right, sd=sd, dummies=dummies, source=source)
+    return Transistors(left, right, sd=sd, dummies=dummies, name=name, source=source)
 
 
 # What is wrong with a row's dummies that aren't a whole number from 0.
@@ -1231,8 +1391,8 @@ def rows_of(
             rows.append(item)
             continue
         if not isinstance(item, str):
-            if isinstance(item, RowsPlan):
-                hint = "; a plan is complete, so draw it alone, as layout.rows(plan)"
+            if isinstance(item, (Stack, Plan)):
+                hint = "; draw a stack or plan alone, as layout.rows(core)"
             elif isinstance(item, (tuple, list)):
                 hint = "; write * before it to put its rows among the items"
             else:
@@ -1409,7 +1569,7 @@ def _calls(text: str) -> Mapping[tuple[int, int], tuple[ast.expr, ...]]:
         ):
             arguments: tuple[ast.expr, ...] = tuple(node.args)
             rows = [k.value for k in node.keywords if k.arg == "rows"]
-            if not arguments and rows:
+            if rows:
                 value = rows[0]
                 arguments = (
                     tuple(value.elts)
@@ -1422,31 +1582,31 @@ def _calls(text: str) -> Mapping[tuple[int, int], tuple[ast.expr, ...]]:
 
 # --- The proto ------------------------------------------------------------
 
-_P = plan_pb2.RowsPlan
-_SDS: Mapping[Sd, plan_pb2.RowsPlan.Sd] = {"up": _P.SD_UP, "down": _P.SD_DOWN}
-_PARTS: Mapping[Part, plan_pb2.RowsPlan.Part] = {
+_P = plan_pb2.Stack
+_SDS: Mapping[Sd, plan_pb2.Stack.Sd] = {"up": _P.SD_UP, "down": _P.SD_DOWN}
+_PARTS: Mapping[Part, plan_pb2.Stack.Part] = {
     "": _P.WHOLE,
     "L": _P.LEFT,
     "R": _P.RIGHT,
     "X": _P.ACROSS,
 }
-_STYLES: Mapping[Style, plan_pb2.RowsPlan.Crossing.Style] = {
+_STYLES: Mapping[Style, plan_pb2.Stack.Crossing.Style] = {
     "four_tracks": _P.Crossing.FOUR_TRACKS,
     "two_tracks": _P.Crossing.TWO_TRACKS,
 }
-_PINS: Mapping[Pins, plan_pb2.RowsPlan.Crossing.Pins] = {
+_PINS: Mapping[Pins, plan_pb2.Stack.Crossing.Pins] = {
     "one": _P.Crossing.ONE,
     "both": _P.Crossing.BOTH,
 }
-_REACHES: Mapping[Reach, plan_pb2.RowsPlan.Port.Reach] = {
+_REACHES: Mapping[Reach, plan_pb2.Stack.Port.Reach] = {
     "full": _P.Port.FULL,
     "top": _P.Port.TOP,
     "bottom": _P.Port.BOTTOM,
 }
-_EXTENTS: Mapping[Extent, plan_pb2.RowsPlan.Group.Extent] = {
+_EXTENTS: Mapping[Extent, plan_pb2.Stack.Group.Extent] = {
     "shared": _P.Group.SHARED,
 }
-_COLUMNS: Mapping[Columns, plan_pb2.RowsPlan.Group.Columns] = {
+_COLUMNS: Mapping[Columns, plan_pb2.Stack.Group.Columns] = {
     "any": _P.Group.ANY,
     "clear": _P.Group.CLEAR,
 }
@@ -1456,7 +1616,7 @@ _Choice = TypeVar("_Choice", bound=str)
 _Value = TypeVar("_Value", bound=int)
 
 
-def to_proto(plan: RowsPlan) -> plan_pb2.RowsPlan:
+def _stack_to_proto(plan: Stack) -> plan_pb2.Stack:
     """`plan` as a message, without its statements' sources. A PlanError
     for a mirrored row with an empty right side, which the message can't
     hold, as an empty `right` reads as a row that isn't mirrored, for an
@@ -1469,7 +1629,7 @@ def to_proto(plan: RowsPlan) -> plan_pb2.RowsPlan:
         raise _failed(_caller(), "to_proto(plan)", wrong) from None
 
 
-def from_proto(message: plan_pb2.RowsPlan) -> RowsPlan:
+def _stack_from_proto(message: plan_pb2.Stack) -> Stack:
     """The plan that `message` holds, with no sources. A PlanError for an
     unspecified or unknown choice and for a row without a kind, which have
     no Python form, and for a field that plan.proto doesn't have, such as
@@ -1481,8 +1641,56 @@ def from_proto(message: plan_pb2.RowsPlan) -> RowsPlan:
         raise _failed(_caller(), "from_proto(message)", wrong) from None
 
 
+def _stored_nodes(
+    placement: plan_pb2.Stack,
+) -> tuple[plan_pb2.Stack | plan_pb2.Stack.Row, ...]:
+    found: list[plan_pb2.Stack | plan_pb2.Stack.Row] = [placement]
+
+    def visit(rows: Sequence[plan_pb2.Stack.Row]) -> None:
+        for row in rows:
+            found.append(row)
+            if row.WhichOneof("kind") == "group":
+                visit(row.group.rows)
+
+    visit(placement.rows)
+    return tuple(found)
+
+
+def to_proto(plan: Plan) -> plan_pb2.Plan:
+    """Store the placement graph with deterministic plan-local IDs."""
+    if not isinstance(plan, Plan):
+        raise _failed(_caller(), "to_proto", "expected Plan with an explicit placement")
+    placement = _stack_to_proto(plan.placement)
+    nodes, stored = _nodes(plan.placement), _stored_nodes(placement)
+    for node, message in zip(nodes, stored, strict=True):
+        message.id = plan.id_of(node)
+    return plan_pb2.Plan(placement=placement, next_id=plan._next_id)
+
+
+def from_proto(message: plan_pb2.Plan) -> Plan:
+    """Load one graph, rejecting missing/duplicate IDs and unknown fields."""
+    if not isinstance(message, plan_pb2.Plan):
+        raise _failed(_caller(), "from_proto", "expected ledare.Plan")
+    try:
+        _known(message, "the plan")
+        if not message.HasField("placement"):
+            raise _Wrong("the plan has no placement")
+        placement = _plan(message.placement)
+        ids = tuple(
+            (node._identity, stored.id)
+            for node, stored in zip(
+                _nodes(placement), _stored_nodes(message.placement), strict=True
+            )
+        )
+        return Plan(
+            placement=placement, _ids=ids, _next_id=message.next_id, source=None
+        )
+    except _Wrong as wrong:
+        raise _failed(_caller(), "from_proto(message)", wrong) from None
+
+
 def style_from_proto(value: int) -> Style:
-    """A block parameter's `RowsPlan.Crossing.Style` (an int at run time) as
+    """A block parameter's `Stack.Crossing.Style` (an int at run time) as
     the plan's choice."""
     try:
         return _from_enum(_P.Crossing.Style.DESCRIPTOR, _STYLES, value, "style")
@@ -1491,7 +1699,7 @@ def style_from_proto(value: int) -> Style:
 
 
 def pins_from_proto(value: int) -> Pins:
-    """A block parameter's `RowsPlan.Crossing.Pins` (an int at run time) as
+    """A block parameter's `Stack.Crossing.Pins` (an int at run time) as
     the plan's choice."""
     try:
         return _from_enum(_P.Crossing.Pins.DESCRIPTOR, _PINS, value, "choice of pins")
@@ -1500,7 +1708,7 @@ def pins_from_proto(value: int) -> Pins:
 
 
 def reach_from_proto(value: int) -> Reach:
-    """A block parameter's `RowsPlan.Port.Reach` (an int at run time) as the
+    """A block parameter's `Stack.Port.Reach` (an int at run time) as the
     plan's choice."""
     try:
         return _from_enum(_P.Port.Reach.DESCRIPTOR, _REACHES, value, "reach")
@@ -1509,7 +1717,7 @@ def reach_from_proto(value: int) -> Reach:
 
 
 def columns_from_proto(value: int) -> Columns:
-    """A block parameter's `RowsPlan.Group.Columns` (an int at run time) as
+    """A block parameter's `Stack.Group.Columns` (an int at run time) as
     the plan's choice."""
     try:
         return _from_enum(_P.Group.Columns.DESCRIPTOR, _COLUMNS, value, "columns")
@@ -1517,8 +1725,8 @@ def columns_from_proto(value: int) -> Columns:
         raise _failed(_caller(), _call("columns_from_proto", value), wrong) from None
 
 
-def _message(plan: RowsPlan) -> plan_pb2.RowsPlan:
-    message = _P()
+def _message(plan: Stack) -> plan_pb2.Stack:
+    message = _P(name=plan.name)
     for k, row in enumerate(plan.rows):
         message.rows.append(_row_message(row, f"rows[{k}]"))
     for twins in plan.twins:
@@ -1551,15 +1759,15 @@ def _message(plan: RowsPlan) -> plan_pb2.RowsPlan:
     return message
 
 
-def _row_message(row: PartialRow, path: str) -> plan_pb2.RowsPlan.Row:
+def _row_message(row: PartialRow, path: str) -> plan_pb2.Stack.Row:
     """The message of `row`, the statement at `path`."""
     if isinstance(row, Taps):
-        return _P.Row(tap=row.net)
+        return _P.Row(tap=row.net, name=row.name)
     if isinstance(row, CrossingPlace):
         raise _Wrong(
             f"{path}, {row!r}, is a crossing's place, which only a partial "
             "plan has, and the proto can't hold, as a stored plan is complete; "
-            "complete the plan first, as layout.plan_rows does, which makes it "
+            "complete the plan first, as layout.plan does, which makes it "
             "a Crossing with its channel"
         )
     if isinstance(row, Group):
@@ -1587,7 +1795,7 @@ def _row_message(row: PartialRow, path: str) -> plan_pb2.RowsPlan.Row:
         raise _Wrong(
             f"{path}, {row!r}, has its turning open, which the proto can't "
             "hold, as a stored plan is complete; complete the plan first, as "
-            "layout.plan_rows does"
+            "layout.plan does"
         )
     if not _whole(row.dummies) or row.dummies >= 2**32:
         raise _Wrong(
@@ -1600,10 +1808,10 @@ def _row_message(row: PartialRow, path: str) -> plan_pb2.RowsPlan.Row:
         sd=_to_enum(_SDS, row.sd, f"{path}.sd"),
         dummies=row.dummies,
     )
-    return _P.Row(transistors=transistors)
+    return _P.Row(transistors=transistors, name=row.name)
 
 
-def _segment(s: Seg, where: str) -> plan_pb2.RowsPlan.Segment:
+def _segment(s: Seg, where: str) -> plan_pb2.Stack.Segment:
     return _P.Segment(net=s.net, part=_to_enum(_PARTS, s.part, f"{where}.part"))
 
 
@@ -1615,7 +1823,7 @@ def _to_enum(values: Mapping[_Choice, _Value], choice: _Choice, where: str) -> _
     return values[choice]
 
 
-def _plan(message: plan_pb2.RowsPlan) -> RowsPlan:
+def _plan(message: plan_pb2.Stack) -> Stack:
     _known(message, "the plan")
     rows = [_row_from(row, f"rows[{k}]") for k, row in enumerate(message.rows)]
     twins: list[Twins] = []
@@ -1662,7 +1870,8 @@ def _plan(message: plan_pb2.RowsPlan) -> RowsPlan:
                 )
             )
         channels.append(Channel(tuple(bands), source=None))
-    return RowsPlan(
+    return Stack(
+        name=message.name,
         rows=tuple(rows),
         twins=tuple(twins),
         crossings=tuple(crossings),
@@ -1673,19 +1882,23 @@ def _plan(message: plan_pb2.RowsPlan) -> RowsPlan:
     )
 
 
-def _row_from(row: plan_pb2.RowsPlan.Row, path: str) -> Row:
+def _row_from(row: plan_pb2.Stack.Row, path: str) -> Row:
     """The statement that message `row`, at `path`, holds."""
     _known(row, path)
     kind = row.WhichOneof("kind")
     if kind == "tap":
-        return Taps(row.tap, source=None)
+        return Taps(row.tap, name=row.name, source=None)
     if kind == "transistors":
         t = row.transistors
         _known(t, f"{path}.transistors")
         sd = _choice(_P.Sd.DESCRIPTOR, _SDS, t.sd, f"{path}.transistors.sd")
         right = tuple(t.right) if t.right else None
-        return Transistors(tuple(t.left), right, sd=sd, dummies=t.dummies, source=None)
+        return Transistors(
+            tuple(t.left), right, sd=sd, dummies=t.dummies, name=row.name, source=None
+        )
     if kind == "group":
+        if row.name:
+            raise _Wrong(f"{path}: a group's label belongs to group.name")
         g = row.group
         where = f"{path}.group"
         _known(g, where)
@@ -1702,7 +1915,7 @@ def _row_from(row: plan_pb2.RowsPlan.Row, path: str) -> Row:
     raise _Wrong(f"{path} has no kind; a row is a tap, transistors or a group")
 
 
-def _seg(segment: plan_pb2.RowsPlan.Segment, where: str) -> Seg:
+def _seg(segment: plan_pb2.Stack.Segment, where: str) -> Seg:
     _known(segment, where)
     part = _choice(_P.Part.DESCRIPTOR, _PARTS, segment.part, f"{where}.part")
     return Seg(segment.net, part)
@@ -1896,7 +2109,7 @@ def _code(value: object) -> str:
     return repr(value)
 
 
-def _call(name: str, *args: object, **keywords: object) -> str:
+def _call(name: str, /, *args: object, **keywords: object) -> str:
     """The call of `name` with these arguments, as code; keywords that are
     None are left out, as not given."""
     given = [_code(a) for a in args]
@@ -1978,7 +2191,7 @@ def _within(groups: Sequence[Grouped], k: int) -> str:
     return f", in {inside[-1].group.name}" if inside else ""
 
 
-def channel_name(plan: RowsPlan, k: int) -> str:
+def channel_name(plan: Stack, k: int) -> str:
     """Channel k of `plan`, as a message names it, by the cell's rows:
     "channels[3] (below "M1 | M2")", and the group it is in, if both its
     rows are in one: "channels[4] (below "M1 | M2", in pair)"."""
@@ -2007,10 +2220,10 @@ def _indices(path: str) -> list[int]:
 
 
 def _changed(
-    rows: tuple[Row, ...],
+    rows: tuple[PartialRow, ...],
     at: Sequence[int],
     change: Callable[[tuple[PartialRow, ...]], tuple[PartialRow, ...]],
-) -> tuple[Row, ...]:
+) -> tuple[PartialRow, ...]:
     """A plan's `rows` with the list of rows that indices `at` lead to (the
     plan's own for [], group rows[2]'s for [2]) changed by `change`, each
     group on the way with its new rows and its own source."""
@@ -2026,11 +2239,12 @@ def _changed(
         new = replace(inner, rows=changed(inner.rows, at[1:]))
         return items[:k] + (new,) + items[k + 1 :]
 
-    # Only a partial plan's groups hold places, and `change` adds none.
-    return cast("tuple[Row, ...]", changed(rows, at))
+    return changed(rows, at)
 
 
-def _put(rows: tuple[Row, ...], path: str, new: PartialRow) -> tuple[Row, ...]:
+def _put(
+    rows: tuple[PartialRow, ...], path: str, new: PartialRow
+) -> tuple[PartialRow, ...]:
     """A plan's `rows` with `new` in place of the statement at `path`."""
     at = _indices(path)
     k = at[-1]
@@ -2146,7 +2360,7 @@ _PATH = re.compile(r"(twins|crossings|ports|columns|channels)\[(\d+)\]")
 _ROWS_PATH = re.compile(r"rows\[\d+\](?:\.rows\[\d+\])*")
 
 
-def _rendered(plan: RowsPlan, problem: Problem) -> str:
+def _rendered(plan: Stack, problem: Problem) -> str:
     """`problem` as a line of a PlanError's message."""
     source, statement = _statement(plan, problem.path)
     text = f"{statement}: {problem.wrong}"
@@ -2155,13 +2369,13 @@ def _rendered(plan: RowsPlan, problem: Problem) -> str:
     return located(source, text)
 
 
-def _statement(plan: RowsPlan, path: str) -> tuple[Source, str]:
+def _statement(plan: Stack, path: str) -> tuple[Source, str]:
     """The statement at `path` as a message names it, and its source: a
     row by its statement, after its path and the cell's row where they
     differ ("rows[2].rows[1] (the cell's row 3): ..."), and a group by its
     name, after its path if it is in another group."""
     if not path:
-        return plan.source, "RowsPlan(...)"
+        return plan.source, "Stack(...)"
     if _ROWS_PATH.fullmatch(path):
         found = _at(plan.rows, _indices(path))
         if found is None:

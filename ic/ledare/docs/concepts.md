@@ -590,13 +590,13 @@ proposed on its own, as the plan was
   each across the cell"). So a plan needs a group of rows, placed beside
   other groups in one cell, for such techniques to attach to. Dummies at
   the ends of a row's diffusion stay the row's.
-  [proposals/groups.md](proposals/groups.md) proposes groups one above the
-  other, after rows written in Python as a partial plan that the
-  generator completes. Groups that share their extent, and keep-outs on
-  them (`columns="clear"`), are built; it gates rows beside rows, rings
-  and common centroids in two dimensions on the blocks and measures that
-  would show what they buy, and leaves groups beside groups until those
-  have been measured.
+  [proposals/groups.md](proposals/groups.md) defines the implemented explicit
+  `Plan` and `Stack` foundation, retaining serial groups and their
+  `columns="clear"` keep-outs. It proposes independent stacks beside stacks,
+  including one-row stacks, with their own axes, body regions and declared
+  connections. Miller supplies the integration and post-layout measure;
+  rings still need a substrate-coupling measure, and the DAC supplies the
+  requirements for checked two-dimensional patterns and dummy coverage.
 * **Sensitive nets and aggressors.** Which nets must stay quiet and
   which switch is intent that no schematic states but through its ports'
   roles, and the rows place each column where it is free, with no space

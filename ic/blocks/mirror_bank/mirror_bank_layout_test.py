@@ -63,7 +63,7 @@ def _drawn(
 def _turning(layout: Layout) -> list[str | None]:
     drawn = layout._rows
     assert drawn is not None
-    return [r.sd for r in drawn.plan.rows if isinstance(r, Transistors)]
+    return [r.sd for r in drawn.plan.placement.rows if isinstance(r, Transistors)]
 
 
 def _height_um(layout: Layout) -> float:

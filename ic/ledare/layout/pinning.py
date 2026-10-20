@@ -21,7 +21,7 @@ from collections.abc import Collection, Mapping, Sequence
 from ic.ledare.layout import primitives
 from ic.ledare.layout.cell import Pin, Shape
 from ic.ledare.layout.geometry import Rect
-from ic.ledare.layout.rows.plan import Edge, Reach, RowsPlan
+from ic.ledare.layout.rows.plan import Edge, Reach, Stack
 from ic.ledare.layout.tech import Tech
 
 
@@ -56,7 +56,7 @@ def unplanned(
     pins: Sequence[Pin],
     shapes: Collection[Shape],
     rows: Rect,
-    plan: RowsPlan,
+    plan: Stack,
 ) -> list[str]:
     """How the `pins` that rows drew from `plan`, within `rows`, their
     extent, differ from what the plan states, from the pins and the cell's

@@ -45,7 +45,7 @@ def miller_ota_layout(p: MillerOtaParams, layout: Layout) -> None:
     # wire from the capacitor to `out`'s column (README.md, finding 3).
     pair = _kept(p.pair_columns, "pair", row("M1 M2 | M1 M2", sd="down"))
     if p.second_stage == MillerOtaParams.ROW_ENDS:
-        plan = layout.plan_rows(
+        core = layout.stack(
             tap("vdd"),
             "M7 M5 M8 | M8 M5 M7",
             pair,
@@ -55,7 +55,7 @@ def miller_ota_layout(p: MillerOtaParams, layout: Layout) -> None:
             tap("vss"),
         )
     else:
-        plan = layout.plan_rows(
+        core = layout.stack(
             tap("vdd"),
             "M7 | M7",
             "M5 M8 | M8 M5",
@@ -67,8 +67,8 @@ def miller_ota_layout(p: MillerOtaParams, layout: Layout) -> None:
             tap("vss"),
         )
     for net in ("inp", "inn", "ibias"):
-        plan = plan.port(net, reach="top")
-    _compensation(p, layout, layout.rows(plan))
+        core = core.port(net, reach="top")
+    _compensation(p, layout, layout.rows(core))
 
 
 def _kept(columns: int, name: str, item: Item) -> Item:
@@ -185,7 +185,7 @@ def _over_taps(rows: DrawnRows, above: str, below: str) -> int:
 def _row_of(rows: DrawnRows, device: str) -> int:
     """The index, from the top, of the first of the cell's rows that holds
     `device`, in a group or not."""
-    for k, statement in enumerate(rows.plan.cell_rows()):
+    for k, statement in enumerate(rows.plan.placement.cell_rows()):
         if isinstance(statement, Transistors) and device in (
             statement.left + (statement.right or ())
         ):

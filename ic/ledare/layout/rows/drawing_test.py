@@ -25,7 +25,7 @@ from ic.ledare.layout.rows.building import shifted
 from ic.ledare.layout.rows.channels import PackedChannel, Track
 from ic.ledare.layout.rows.crossing import Twist
 from ic.ledare.layout.rows.dimensions import dimensions
-from ic.ledare.layout.rows.plan import Edge, Reach, Seg, Transistors
+from ic.ledare.layout.rows.plan import Edge, Plan, Reach, Seg, Transistors
 from ic.ledare.layout.tech import Tech, TechError
 from ic.ledare.pdk import pdk_pb2
 from ic.ledare.schematic.schematic import Netlist
@@ -368,7 +368,9 @@ class PinsTest(unittest.TestCase):
                     edges: dict[str, Edge] = (
                         {"q": "top", "qb": "top"} if reach == "top" else {}
                     )
-                    drawn = drawing.draw(tech, plan, devices, ports, edges)
+                    drawn = drawing.draw(
+                        tech, Plan(placement=plan), devices, ports, edges
+                    )
                     bbox = drawn.bbox
                     q = sorted(
                         (p.rect for p in drawn.pins if p.net == "q"), key=lambda r: r.x0
@@ -396,7 +398,9 @@ class PinsTest(unittest.TestCase):
                 ports = ["inp", "inn", "out", "bias", "vdd", "vss"]
                 plan = generating.generate(tech, testing.MIRROR_LOAD, devices, ports)
                 plan = plan.port("out", reach="top")
-                drawn = drawing.draw(tech, plan, devices, ports, {"out": "top"})
+                drawn = drawing.draw(
+                    tech, Plan(placement=plan), devices, ports, {"out": "top"}
+                )
                 (out,) = [pin.rect for pin in drawn.pins if pin.net == "out"]
                 self.assertEqual(out.y1, drawn.bbox.y1)
                 self.assertGreater(out.y0, drawn.bbox.y0)
@@ -441,8 +445,8 @@ class DrawnRowsTest(unittest.TestCase):
                 tech = testing.tech(name)
                 picture, devices, ports = testing.pictures(tech.pdk)["quad"]
                 plan = generating.generate(tech, picture, devices, ports)
-                drawn = drawing.draw(tech, plan, devices, ports)
-                self.assertIs(drawn.plan, plan)
+                drawn = drawing.draw(tech, Plan(placement=plan), devices, ports)
+                self.assertIs(drawn.plan.placement, plan)
                 self.assertEqual(
                     drawn.bbox, Rect.bounding(s.rect for s in drawn.shapes)
                 )
@@ -493,7 +497,7 @@ class DrawnRowsTest(unittest.TestCase):
                 m2 = {(s.net, s.rect.cy) for s in drawn.shapes if s.layer == "m2"}
                 listed = {
                     (k, s)
-                    for k, channel in enumerate(drawn.plan.channels)
+                    for k, channel in enumerate(drawn.plan.placement.channels)
                     for band in channel.bands
                     for s in band
                 }
@@ -501,7 +505,9 @@ class DrawnRowsTest(unittest.TestCase):
                 for (k, s), y in drawn.tracks.items():
                     self.assertIn((s.net, y), m2)
                     self.assertIn(y, drawn.channels[k])
-                self.assertEqual(len(drawn.channels), len(drawn.plan.channels))
+                self.assertEqual(
+                    len(drawn.channels), len(drawn.plan.placement.channels)
+                )
                 # Two crossings of four tracks each above channel 0's other
                 # tracks, a pitch apart.
                 ys = drawn.channels[0]
@@ -675,7 +681,10 @@ class DummiesTest(unittest.TestCase):
             for r in testing.rows_of(picture)
         ]
         drawn = drawing.draw(
-            tech, generating.complete(tech, rows, devices, ports), devices, ports
+            tech,
+            Plan(placement=generating._complete_rows(tech, rows, devices, ports)),
+            devices,
+            ports,
         )
         found = {
             (m.d, m.g, m.s, m.b, m.finger_width_nm, m.length_nm): m.fingers
@@ -694,7 +703,10 @@ class DummiesTest(unittest.TestCase):
         self.assertEqual(
             drawn.fingers,
             drawing.draw(
-                tech, generating.generate(tech, picture, devices, ports), devices, ports
+                tech,
+                Plan(placement=generating.generate(tech, picture, devices, ports)),
+                devices,
+                ports,
             ).fingers,
         )
         self.assertEqual(len(drawing.gathered([*drawn.dummies, *drawn.dummies])), 4)
@@ -732,8 +744,8 @@ class DummiesTest(unittest.TestCase):
                     else r
                     for r in testing.rows_of(picture)
                 ]
-                plan = generating.complete(tech, rows, devices, ports)
-                drawn = drawing.draw(tech, plan, devices, ports)
+                plan = generating._complete_rows(tech, rows, devices, ports)
+                drawn = drawing.draw(tech, Plan(placement=plan), devices, ports)
                 self.assertEqual(_gaps(drawn.shapes), gaps)
 
 

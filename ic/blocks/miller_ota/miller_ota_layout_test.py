@@ -17,7 +17,7 @@ from python.runfiles import runfiles
 from ic.blocks.miller_ota.miller_ota_layout import miller_ota_layout
 from ic.blocks.miller_ota.miller_ota_pb2 import MillerOtaParams
 from ic.ledare import parameters
-from ic.ledare.layout.layout import RowsPlan, Transistors, grouped
+from ic.ledare.layout.layout import Stack, Transistors, grouped
 from ic.ledare.pdk import pdk as pdk_lib
 
 PDKS = ("gf180mcuD", "sky130A")
@@ -35,11 +35,11 @@ def _params(pdk: str, extra: str = "") -> MillerOtaParams:
     return params
 
 
-def _plan(pdk: str, extra: str) -> RowsPlan:
+def _plan(pdk: str, extra: str) -> Stack:
     """The plan that the layout drew, with `extra` parameters."""
     layout = miller_ota_layout.draw(_params(pdk, extra), pdk_lib.load(pdk))
     (plan,) = layout.plans
-    return plan
+    return plan.placement
 
 
 class ClearTest(unittest.TestCase):

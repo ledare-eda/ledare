@@ -98,8 +98,8 @@ from ic.ledare.layout.rows.plan import (
     Port,
     Reach,
     RowsError,
-    RowsPlan,
     Seg,
+    Stack,
     Twins,
     grouped,
 )
@@ -238,7 +238,7 @@ def resolve(
     tech: Tech,
     rows: Sequence[Row],
     built: Sequence[mos.Row],
-    plan: RowsPlan,
+    plan: Stack,
     image: Mapping[str, str],
     ports: Sequence[str],
     lost: Collection[str],
@@ -256,7 +256,7 @@ def place(
     tech: Tech,
     rows: Sequence[Row],
     built: Sequence[mos.Row],
-    plan: RowsPlan,
+    plan: Stack,
     image: Mapping[str, str],
     ports: Sequence[str],
     lost: Collection[str],
@@ -281,7 +281,7 @@ def place(
 def place_segments(
     tech: Tech,
     segmented: Segments,
-    plan: RowsPlan,
+    plan: Stack,
     ports: Sequence[str],
     lost: Collection[str],
     twins: dict[str, str],
@@ -322,7 +322,7 @@ def place_segments(
 
 
 def routed(
-    plan: RowsPlan, built: Sequence[mos.Row], placed: Placed, routing: Dimensions
+    plan: Stack, built: Sequence[mos.Row], placed: Placed, routing: Dimensions
 ) -> Routes:
     """The routing of rows as far as `placed`, finished: each channel's
     tracks packed in the plan's order, and the plan's crossings, each above

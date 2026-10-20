@@ -38,6 +38,7 @@ from ic.ledare.layout import (
 from ic.ledare.layout.cell import Cell
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.layout import Layout, layout, tap
+from ic.ledare.layout.rows.plan import Plan, stack
 from ic.ledare.layout.tech import Tech
 from ic.ledare.parameters_pb2 import NoParameters
 from ic.ledare.pdk import pdk as pdk_lib
@@ -81,7 +82,7 @@ def _nfet(pdk: pdk_lib.Pdk, width_um: float) -> Block:
 def _rows(block: Block, pdk: pdk_lib.Pdk, picture: str) -> Cell:
     """`block`'s transistors laid out as `picture` shows them."""
     layout = Layout(block, pdk)
-    layout.rows(*rows.picture_rows(rows.parse(picture)))
+    layout.rows(stack("core", rows=(*rows.picture_rows(rows.parse(picture)),)))
     return layout.finish()
 
 
@@ -143,7 +144,15 @@ def _pair_layout(block: Block, pdk: pdk_lib.Pdk, stub_nm: int = 0) -> Cell:
     """The pair as mirror images, and a wire `stub_nm` long on the end of
     M1's drain's track, which spoils the symmetry."""
     layout = Layout(block, pdk)
-    layout.rows("M1 | M2", tap("b"))
+    layout.rows(
+        stack(
+            "core",
+            rows=(
+                "M1 | M2",
+                tap("b"),
+            ),
+        )
+    )
     if stub_nm:
         track = min(
             (s.rect for s in layout.cell.shapes if s.net == "d1" and s.layer == "m2"),
@@ -163,7 +172,15 @@ def transistor(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
 
 @layout(schematic=transistor)
 def transistor_layout(p: units_pb2.Length, layout: Layout) -> None:
-    layout.rows("M1", tap("s"))
+    layout.rows(
+        stack(
+            "core",
+            rows=(
+                "M1",
+                tap("s"),
+            ),
+        )
+    )
 
 
 _CHAIN_PORTS = [inp("g"), out("y"), ground("s")]
@@ -208,7 +225,15 @@ def stage(p: NoParameters, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
 
 @layout(schematic=stage)
 def stage_layout(p: NoParameters, layout: Layout) -> None:
-    layout.rows("M1 M2", tap("s"))
+    layout.rows(
+        stack(
+            "core",
+            rows=(
+                "M1 M2",
+                tap("s"),
+            ),
+        )
+    )
 
 
 @generator(params=NoParameters, ports=_CHAIN_PORTS)
@@ -478,7 +503,7 @@ class CheckTest(unittest.TestCase):
         devices = {d.name: d.mosfet for d in self.block.module.netlist.devices}
         # Only g and s get columns and pins: the drain is a track.
         plan = rows.generate(self.tech, "M1\ntap s", devices, ["g", "s"])
-        drawn = rows.draw(self.tech, plan, devices, ["g", "s"])
+        drawn = rows.draw(self.tech, Plan(placement=plan), devices, ["g", "s"])
         cell = Cell(self.block.name)
         for shape in drawn.shapes:
             cell.add(shape.layer, shape.rect, shape.net)

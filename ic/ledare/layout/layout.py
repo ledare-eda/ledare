@@ -11,8 +11,9 @@ at the level that suits the block:
   `group(name="pair", rows=(...))` around rows that a group holds, and
   `crossing("inp")` between two rows where a pair is to cross the axis),
   whose open decisions the rows engine completes; or from a plan of the rows'
-  decisions (`RowsPlan`), which `plan_rows` completes from items for a
-  block to edit, or which a block writes. Ports get pins on vertical "m3"
+  decisions (`Plan` with a placement `Stack`). `layout.stack(*items)` completes
+  local choices for a block to edit; `plan` completes an explicit stack or
+  plan. Ports get pins on vertical "m3"
   columns, over the whole height of the cell or, as a plan's `Port` may
   say, from what they join to its top or bottom edge, where the schematic
   says that a parent joins them. It returns what it drew, and where
@@ -46,7 +47,7 @@ schematic's.
 Block code may import only this module of the layout packages, so it
 re-exports what a block needs to write its rows and to write or read a
 plan: the items `tap`, `row`, `group` and `crossing`, `Item`, and
-`CrossingPlace`, which `crossing` makes; `RowsPlan` and its
+`CrossingPlace`, which `crossing` makes; `Plan`, `stack`, `Stack` and its
 statements (`Taps`, `Transistors`, `Group`, `Twins`, `Crossing`, `Port`,
 `Channel`), `Seg`, `segs` and `tracks`, the choices' types (`Sd`, `Style`,
 `Pins`, `Reach`, `Extent`, `Columns`), a segment's side (`Part`), `Row`
@@ -56,7 +57,7 @@ edits, `row(...)` and the plan's other functions raise, and
 `style_from_proto`, `pins_from_proto`, `reach_from_proto` and
 `columns_from_proto`, which turn a block parameter's enum into the plan's
 choice. Within `rows` and
-`plan_rows`, an error of the rows, a row string's among them, is a
+`stack` and `plan`, an error of completion or drawing is a
 `LayoutError` that names the block.
 
 See ic/ledare/docs/layout.md.
@@ -66,6 +67,7 @@ from __future__ import annotations
 
 import inspect
 import itertools
+import os
 from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from types import FrameType
@@ -99,15 +101,17 @@ from ic.ledare.layout.rows.plan import (
     Part,
     PartialRow,
     Pins,
+    Plan,
     PlanError,
     Port,
     Reach,
     Row,
-    RowsPlan,
     Sd,
     Seg,
+    Stack,
     Style,
     Taps,
+    Terminal,
     Transistors,
     Twins,
     cell_of,
@@ -120,6 +124,7 @@ from ic.ledare.layout.rows.plan import (
     reach_from_proto,
     row,
     segs,
+    stack,
     style_from_proto,
     tap,
     tracks,
@@ -153,7 +158,10 @@ __all__ = [
     "Reach",
     "Rect",
     "Row",
-    "RowsPlan",
+    "Stack",
+    "Terminal",
+    "Plan",
+    "stack",
     "Sd",
     "Seg",
     "Shape",
@@ -213,86 +221,94 @@ class Layout:
 
     # --- Transistors -------------------------------------------------------
 
-    def plan_rows(self, *items: Item) -> RowsPlan:
-        """The plan that completes the rows that `items` state, from the
-        top down, for this schematic and PDK: the rows as they state them,
-        each turned as it states or, where its turning is open, as the rows
-        engine turns it, each pair that a `crossing` item places crossing
-        in its channel, and the engine's twins, other crossings, order in
-        which the columns are placed and each channel's tracks for those
-        turnings; to edit and draw with `rows` (see "Plans" in
-        ic/ledare/docs/layout.md). Its ports' pins span the cell's height,
-        whatever edge the schematic declares. Checks the rows' mirrored
-        pairs first, as `rows` does. Draws nothing, so a block may plan as
-        many rows as it likes."""
+    def stack(self, *items: Item, name: str = "core") -> Stack:
+        """Complete local rows for this schematic and PDK, without drawing.
+
+        Give items from top to bottom, as to `rows`. Edit the returned stack
+        with its local editors, then draw it with `rows(core)`. This builds a
+        new stack; to edit an existing Plan and retain its ID history, use
+        `plan.with_placement(edited_stack)`.
+        """
+        return self._plan_items(
+            items, _caller(inspect.currentframe()), name=name
+        ).placement
+
+    def _plan_items(
+        self, items: tuple[Item, ...], call: FrameType | None, *, name: str = "core"
+    ) -> Plan:
+        """Read row items at their declaration and complete the ordinary plan."""
+        try:
+            placement = Stack(
+                name=name,
+                rows=rows_lib.rows_of(items, call),
+                source=(
+                    None
+                    if call is None
+                    else f"{os.path.basename(call.f_code.co_filename)}:{call.f_lineno}"
+                ),
+            )
+        except rows_lib.RowsError as error:
+            raise LayoutError(f"{self.schematic.name}: {error}") from error
+        return self.plan(placement)
+
+    def plan(self, placement: Stack | Plan) -> Plan:
+        """Complete one explicit stack for this schematic, without drawing it."""
         devices = self._mosfets()
         try:
-            rows = rows_lib.rows_of(items, _caller(inspect.currentframe()))
-            self._check_pairs(rows)
+            plan = (
+                placement if isinstance(placement, Plan) else Plan(placement=placement)
+            )
+            self._check_pairs(plan.placement.rows)
             return rows_lib.complete(
-                self.tech, rows, devices, self._rows_ports(rows, devices)
+                self.tech,
+                plan,
+                devices,
+                self._rows_ports(plan.placement.rows, devices),
             )
         except rows_lib.RowsError as error:
             raise LayoutError(f"{self.schematic.name}: {error}") from error
 
     @overload
-    def rows(self, plan: RowsPlan, /) -> DrawnRows: ...
+    def rows(self, plan: Plan | Stack, /) -> DrawnRows: ...
 
     @overload
     def rows(self, *items: Item) -> DrawnRows: ...
 
-    def rows(self, *items: Item | RowsPlan) -> DrawnRows:
-        """Draws the schematic's transistors in rows and routes them by net:
-        from the rows that `items` state, from the top down, as `plan_rows`
-        completes them, or from a plan, alone, completed by `plan_rows` and
-        edited, or written in code (see "Rows" and "Plans" in
-        ic/ledare/docs/layout.md). An item is a row string, `"M5 M6 | M6
-        M5"`: device names from left to right, and `|` the axis of a
-        mirrored row; `tap("vdd")`, a row of taps; `row("M5 M6 | M6
-        M5", sd="up", dummies=1)`, a row of transistors with options, its
-        turning and the dummy fingers at its ends; `group(name="pair",
-        rows=(...))`, rows in a group, which shares its extent with the
-        rows around it and, with `columns="clear"`, keeps the columns of
-        nets that aren't its own beside its rows' diffusion; or, between
-        two rows, `crossing("inp")`, the channel where the pair of nets that
-        `inp` is in crosses the axis. Every port on
-        the rows' transistors and taps gets a pin, which reaches as the
-        plan's `Port` says; a plan whose pin breaks the edge where the
-        schematic says that a parent joins the port is refused. Returns
-        what it drew, and where (`DrawnRows`, in the cell's coordinates):
-        the rows' bounding box (`bbox`), the x of their columns, the y of
-        their tracks, the description, and the plan it drew (`plan`). A
-        cell has one set of rows.
+    def rows(self, *items: Item | Plan | Stack) -> DrawnRows:
+        """Complete and draw row items, a stack, or draw a completed plan.
 
-        Rows with an axis mirror the schematic's symmetric and mirrored
-        pairs, so that the parasitics checked as mirror images are of
-        transistors drawn as mirror images (see `_check_pairs`). Items'
-        pairs are checked before they are completed; a plan is drawn
-        first, as drawing validates it, and its pairs are checked before
-        anything is added to the cell, each problem after the row's source
-        and statement.
+        Items are given from top to bottom: row strings, `tap`, `row`, `group`
+        and `crossing`. They make one stack named "core". To edit its local
+        routing first, use `stack`; to name an uncompleted stack explicitly,
+        use the module's `stack(name, rows=...)` constructor.
+
+        A Stack or Plan must be the only argument. A stack owns its axis and
+        local routing. This implementation supports one stack per module.
+        DrawnRows retains the full plan and its references.
         """
         if self._descriptions:
             raise LayoutError(
                 f"{self.schematic.name}: rows draws one set of rows per cell, at "
-                "the origin; put every row in one call of rows, or in one plan"
+                "the origin; put every row in one plan"
+            )
+        if len(items) == 1 and isinstance(items[0], (Plan, Stack)):
+            supplied = items[0]
+            if isinstance(supplied, Plan):
+                plan = supplied
+            elif supplied.channels:
+                plan = Plan(placement=supplied)
+            else:
+                plan = self.plan(supplied)
+        else:
+            # rows_of rejects a Stack or Plan mixed among row items.
+            plan = self._plan_items(
+                cast("tuple[Item, ...]", items), _caller(inspect.currentframe())
             )
         devices = self._mosfets()
         try:
-            edges = self.schematic.edges
-            if len(items) == 1 and isinstance(items[0], RowsPlan):
-                plan = items[0]
-                ports = self._rows_ports(plan.rows, devices)
-                drawn = rows_lib.draw(self.tech, plan, devices, ports, edges)
-                self._check_pairs(plan.rows, planned=True)
-            else:
-                # rows_of refuses a plan among items, after the call's line.
-                listed = cast("tuple[Item, ...]", items)
-                rows = rows_lib.rows_of(listed, _caller(inspect.currentframe()))
-                self._check_pairs(rows)
-                ports = self._rows_ports(rows, devices)
-                plan = rows_lib.complete(self.tech, rows, devices, ports)
-                drawn = rows_lib.draw(self.tech, plan, devices, ports, edges)
+            ports = self._rows_ports(plan.placement.rows, devices)
+            drawn = rows_lib.draw(self.tech, plan, devices, ports, self.schematic.edges)
+            self._check_pairs(plan.placement.rows, planned=True)
         except rows_lib.RowsError as error:
             raise LayoutError(f"{self.schematic.name}: {error}") from error
         for shape in drawn.shapes:
@@ -489,7 +505,7 @@ class Layout:
         return "\n\n".join(self._descriptions)
 
     @property
-    def plans(self) -> tuple[RowsPlan, ...]:
+    def plans(self) -> tuple[Plan, ...]:
         """The plans of the rows that have been drawn, as drawn: one, as a
         cell has one set of rows, or none. The checks from the cell
         (ic/ledare/layout/techniques.py) hold the cell's shapes to the
@@ -1074,9 +1090,10 @@ class Layout:
                 self._rows.pins,
                 self.cell.shapes,
                 self._rows.bbox,
-                self._rows.plan,
+                self._rows.plan.placement,
             )
-        for plan in self.plans:
+        for full_plan in self.plans:
+            plan = full_plan.placement
             assert self._rows is not None
             problems += techniques.misplaced(self.cell.shapes, self._rows.bbox, plan)
             problems += techniques.undummied(
@@ -1144,8 +1161,7 @@ class Layout:
 
 
 def _caller(frame: FrameType | None) -> FrameType | None:
-    """The frame of the code that called the function whose frame is
-    `frame`, as it makes the call: where a block wrote its items."""
+    """Where a block called the function whose frame is `frame`."""
     return None if frame is None else frame.f_back
 
 

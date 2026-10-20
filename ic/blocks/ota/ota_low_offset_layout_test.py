@@ -18,7 +18,7 @@ from ic.blocks.ota.ota_layout import ota_layout
 from ic.blocks.ota.ota_low_offset_layout import ota_low_offset_layout
 from ic.blocks.ota.ota_pb2 import OtaParams
 from ic.ledare import parameters
-from ic.ledare.layout.layout import LayoutError, RowsPlan, Transistors, grouped
+from ic.ledare.layout.layout import LayoutError, Stack, Transistors, grouped
 from ic.ledare.pdk import pdk as pdk_lib
 
 PDKS = ("gf180mcuD", "sky130A")
@@ -36,14 +36,14 @@ def _params(pdk: str, extra: str = "", variant: str = "ota_low_offset/") -> OtaP
     return params
 
 
-def _plan(pdk: str, extra: str) -> RowsPlan:
+def _plan(pdk: str, extra: str) -> Stack:
     """The plan that the layout drew, with `extra` parameters."""
     layout = ota_low_offset_layout.draw(_params(pdk, extra), pdk_lib.load(pdk))
     (plan,) = layout.plans
-    return plan
+    return plan.placement
 
 
-def _devices(plan: RowsPlan, name: str) -> set[str]:
+def _devices(plan: Stack, name: str) -> set[str]:
     """The devices in group `name`'s rows."""
     rows = plan.cell_rows()
     (found,) = [g for g in grouped(plan.rows) if g.group.name == name]
@@ -93,7 +93,7 @@ class BaseLayoutTest(unittest.TestCase):
             with self.subTest(pdk):
                 plain = ota_layout.draw(_params(pdk, variant=""), pdk_lib.load(pdk))
                 (plan,) = plain.plans
-                self.assertEqual(grouped(plan.rows), ())
+                self.assertEqual(grouped(plan.placement.rows), ())
                 any_ = _params(pdk, "pair_columns: ANY load_columns: ANY", "")
                 (drawn,) = ota_layout.draw(any_, pdk_lib.load(pdk)).plans
                 self.assertEqual(drawn, plan)

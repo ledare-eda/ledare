@@ -44,7 +44,7 @@ from collections.abc import Iterator, Mapping, Sequence
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout import golden, rows
 from ic.ledare.layout.rows import PartialRow, RowsError, testing
-from ic.ledare.layout.rows.plan import Transistors, crossing
+from ic.ledare.layout.rows.plan import Plan, Stack, Transistors, crossing
 from ic.ledare.layout.tech import Tech
 
 
@@ -58,9 +58,11 @@ def _entry(
     """The entry of `picture`, or of a partial plan's rows, drawn."""
     try:
         if isinstance(picture, str):
-            plan = rows.generate(tech, picture, devices, ports)
+            plan = Plan(placement=rows.generate(tech, picture, devices, ports))
         else:
-            plan = rows.complete(tech, picture, devices, ports)
+            plan = rows.complete(
+                tech, Plan(placement=Stack(rows=tuple(picture))), devices, ports
+            )
         drawn = rows.draw(tech, plan, devices, ports)
     except RowsError as error:
         return golden.failed(name, error)

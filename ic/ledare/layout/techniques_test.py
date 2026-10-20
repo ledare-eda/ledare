@@ -26,10 +26,12 @@ from ic.ledare.layout.rows.plan import (
     Group,
     Item,
     PartialRow,
-    RowsPlan,
+    Plan,
+    Stack,
     Taps,
     Transistors,
     grouped,
+    stack,
 )
 from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk.pdk import Pdk
@@ -44,8 +46,8 @@ def _quad(tech: Tech, k: int) -> DrawnRows:
     picture, devices, ports = testing.pictures(tech.pdk)["quad"]
     rows = list(testing.rows_of(picture))
     items = [*rows[:k], crossing("i1"), *rows[k:]]
-    plan = generating.complete(tech, items, devices, ports)
-    return drawing.draw(tech, plan, devices, ports)
+    plan = generating._complete_rows(tech, items, devices, ports)
+    return drawing.draw(tech, Plan(placement=plan), devices, ports)
 
 
 class CrossingsTest(unittest.TestCase):
@@ -60,8 +62,8 @@ class CrossingsTest(unittest.TestCase):
                     with self.subTest(name, channel=channel, style=style):
                         items: list[PartialRow] = list(testing.rows_of(picture))
                         items.insert(channel, crossing("i1", style=style))
-                        plan = generating.complete(tech, items, devices, ports)
-                        drawn = drawing.draw(tech, plan, devices, ports)
+                        plan = generating._complete_rows(tech, items, devices, ports)
+                        drawn = drawing.draw(tech, Plan(placement=plan), devices, ports)
                         self.assertEqual(
                             techniques.misplaced(drawn.shapes, drawn.bbox, plan), []
                         )
@@ -82,15 +84,18 @@ class CrossingsTest(unittest.TestCase):
                 with self.subTest(name, channel=k):
                     drawn = _quad(tech, k)
                     self.assertEqual(
-                        [c.channel for c in drawn.plan.crossings],
+                        [c.channel for c in drawn.plan.placement.crossings],
                         [k, 0] if k else [0, 0],
                     )
                     self.assertEqual(
                         len(techniques.bands(drawn.shapes, drawn.bbox)),
-                        len(drawn.plan.rows),
+                        len(drawn.plan.placement.rows),
                     )
                     self.assertEqual(
-                        techniques.misplaced(drawn.shapes, drawn.bbox, drawn.plan), []
+                        techniques.misplaced(
+                            drawn.shapes, drawn.bbox, drawn.plan.placement
+                        ),
+                        [],
                     )
 
     def test_a_crossing_elsewhere_than_its_plan_says(self) -> None:
@@ -103,7 +108,7 @@ class CrossingsTest(unittest.TestCase):
             top = _quad(tech, 0)
             between = f"channels[3], from y = {_channel(top, 3)} um"
             self.assertEqual(
-                techniques.misplaced(top.shapes, top.bbox, drawn.plan),
+                techniques.misplaced(top.shapes, top.bbox, drawn.plan.placement),
                 [
                     f"{net} has no m2 across the axis, at x = 0, in {between}, "
                     f"where {crossing} crosses it"
@@ -116,7 +121,7 @@ class CrossingsTest(unittest.TestCase):
                 if not (s.net == "i2" and s.layer == "m2" and s.rect.x0 < 0 < s.rect.x1)
             ]
             self.assertEqual(
-                techniques.misplaced(kept, drawn.bbox, drawn.plan),
+                techniques.misplaced(kept, drawn.bbox, drawn.plan.placement),
                 [
                     f"i2 has no m2 across the axis, at x = 0, in channels[3], from "
                     f"y = {_channel(drawn, 3)} um, where {crossing} crosses it"
@@ -127,7 +132,8 @@ class CrossingsTest(unittest.TestCase):
         tech = testing.tech("sky130A")
         drawn = _quad(tech, 3)
         plan = dataclasses.replace(
-            drawn.plan, rows=(*drawn.plan.rows, Taps("vss", source=None))
+            drawn.plan.placement,
+            rows=(*drawn.plan.placement.rows, Taps("vss", source=None)),
         )
         box = drawn.bbox
         self.assertEqual(
@@ -169,15 +175,17 @@ class CrossingsTest(unittest.TestCase):
         rows = testing.rows_of(picture)
         items: list[Item] = [*rows[:3], crossing("i1"), *rows[3:]]
         layout = Layout(block, pdk)
-        drawn = layout.rows(*items)
-        self.assertEqual(drawn.plan.crossings[0].channel, 3)
+        drawn = layout.rows(stack("core", rows=(*items,)))
+        self.assertEqual(drawn.plan.placement.crossings[0].channel, 3)
         layout.finish()
         # The rows drawn from a plan whose inputs cross above them, which
         # `finish` checks against one that says between the quad's rows.
         layout = Layout(block, pdk)
-        top = layout.plan_rows(*rows)
+        top = layout.plan(stack("core", rows=(*rows,))).placement
         drawn = layout.rows(top)
-        layout._rows = dataclasses.replace(drawn, plan=top.crossing("i1", channel=3))
+        layout._rows = dataclasses.replace(
+            drawn, plan=drawn.plan.with_placement(top.crossing("i1", channel=3))
+        )
         with self.assertRaisesRegex(
             LayoutError, r"i1 has no m2 across the axis, at x = 0, in channels\[3\]"
         ):
@@ -194,8 +202,8 @@ def _quad_with_dummies(tech: Tech, count: int) -> DrawnRows:
         dataclasses.replace(r, dummies=count) if isinstance(r, Transistors) else r
         for r in testing.rows_of(picture)
     ]
-    plan = generating.complete(tech, rows, devices, ports)
-    return drawing.draw(tech, plan, devices, ports)
+    plan = generating._complete_rows(tech, rows, devices, ports)
+    return drawing.draw(tech, Plan(placement=plan), devices, ports)
 
 
 class DummiesTest(unittest.TestCase):
@@ -210,7 +218,7 @@ class DummiesTest(unittest.TestCase):
                     drawn = _quad_with_dummies(tech, count)
                     self.assertEqual(
                         techniques.undummied(
-                            drawn.shapes, drawn.bbox, drawn.plan, devices
+                            drawn.shapes, drawn.bbox, drawn.plan.placement, devices
                         ),
                         [],
                     )
@@ -225,7 +233,9 @@ class DummiesTest(unittest.TestCase):
         devices = testing.pictures(tech.pdk)["quad"][1]
         plain = _quad_with_dummies(tech, 0)
         two = _quad_with_dummies(tech, 2)
-        found = techniques.undummied(plain.shapes, plain.bbox, two.plan, devices)
+        found = techniques.undummied(
+            plain.shapes, plain.bbox, two.plan.placement, devices
+        )
         self.assertEqual(len(found), 8)
         self.assertRegex(
             found[2],
@@ -234,7 +244,7 @@ class DummiesTest(unittest.TestCase):
             r"vss$",
         )
         one = _quad_with_dummies(tech, 1)
-        found = techniques.undummied(one.shapes, one.bbox, two.plan, devices)
+        found = techniques.undummied(one.shapes, one.bbox, two.plan.placement, devices)
         self.assertEqual(len(found), 8)
         self.assertRegex(
             found[2],
@@ -261,7 +271,9 @@ class DummiesTest(unittest.TestCase):
         ]
         self.assertIn(
             "shares no diffusion with the end finger",
-            " ".join(techniques.undummied(moved, two.bbox, two.plan, devices)),
+            " ".join(
+                techniques.undummied(moved, two.bbox, two.plan.placement, devices)
+            ),
         )
 
     def test_rows_with_more_dummies_than_their_plan_states(self) -> None:
@@ -273,7 +285,7 @@ class DummiesTest(unittest.TestCase):
         devices = testing.pictures(tech.pdk)["quad"][1]
         two = _quad_with_dummies(tech, 2)
         one = _quad_with_dummies(tech, 1)
-        found = techniques.undummied(two.shapes, two.bbox, one.plan, devices)
+        found = techniques.undummied(two.shapes, two.bbox, one.plan.placement, devices)
         self.assertEqual(len(found), 8)
         self.assertRegex(
             found[2],
@@ -284,7 +296,9 @@ class DummiesTest(unittest.TestCase):
             r"end$",
         )
         plain = _quad_with_dummies(tech, 0)
-        found = techniques.undummied(one.shapes, one.bbox, plain.plan, devices)
+        found = techniques.undummied(
+            one.shapes, one.bbox, plain.plan.placement, devices
+        )
         self.assertEqual(len(found), 8)
         self.assertRegex(
             found[3],
@@ -296,7 +310,10 @@ class DummiesTest(unittest.TestCase):
         # Without dummies, drawn and stated: each row's outer fingers are
         # its end devices'.
         self.assertEqual(
-            techniques.undummied(plain.shapes, plain.bbox, plain.plan, devices), []
+            techniques.undummied(
+                plain.shapes, plain.bbox, plain.plan.placement, devices
+            ),
+            [],
         )
 
     def test_finish_checks_the_dummies(self) -> None:
@@ -319,16 +336,16 @@ class DummiesTest(unittest.TestCase):
             for r in testing.rows_of(picture)
         ]
         layout = Layout(block, pdk)
-        drawn = layout.rows(*rows)
+        drawn = layout.rows(stack("core", rows=(*rows,)))
         cell = layout.finish()
         self.assertEqual(sum(d.mosfet.fingers for d in cell.dummies), 8)
         self.assertEqual(
             [d.name for d in cell.dummies], [f"dummy{k}" for k in range(1, 5)]
         )
         layout = Layout(block, pdk)
-        drawn = layout.rows(*rows)
-        twice = drawn.plan.with_row(2, dummies=2)
-        layout._rows = dataclasses.replace(drawn, plan=twice)
+        drawn = layout.rows(stack("core", rows=(*rows,)))
+        twice = drawn.plan.placement._with_row_index(2, dummies=2)
+        layout._rows = dataclasses.replace(drawn, plan=drawn.plan.with_placement(twice))
         with self.assertRaisesRegex(
             LayoutError, r"rows\[2\], .*dummies=2\): at its left end, the finger"
         ):
@@ -353,8 +370,8 @@ def _quad_clear(
     if load is not None:
         loads = (Group("load", loads, extent="shared", columns=load),)
     items = (rows[0], *loads, pair, *rows[4:])
-    plan = generating.complete(tech, items, devices, ports)
-    return drawing.draw(tech, plan, devices, ports)
+    plan = generating._complete_rows(tech, items, devices, ports)
+    return drawing.draw(tech, Plan(placement=plan), devices, ports)
 
 
 class ClearTest(unittest.TestCase):
@@ -377,7 +394,7 @@ class ClearTest(unittest.TestCase):
                     drawn = _quad_clear(tech, "clear", dummies)
                     self.assertEqual(
                         techniques.uncleared(
-                            drawn.shapes, drawn.bbox, drawn.plan, devices
+                            drawn.shapes, drawn.bbox, drawn.plan.placement, devices
                         ),
                         [],
                     )
@@ -399,7 +416,7 @@ class ClearTest(unittest.TestCase):
                 tech = testing.tech(name)
                 devices = testing.pictures(tech.pdk)["quad"][1]
                 drawn = _quad_clear(tech, "any")
-                clear = drawn.plan.with_group("pair", columns="clear")
+                clear = drawn.plan.placement._with_group_name("pair", columns="clear")
                 found = techniques.uncleared(drawn.shapes, drawn.bbox, clear, devices)
                 self.assertEqual(len(found), 1)
                 span = _span(tech, drawn, "pair", clear)
@@ -413,7 +430,9 @@ class ClearTest(unittest.TestCase):
                 )
                 # Without a clear group, nothing to check.
                 self.assertEqual(
-                    techniques.uncleared(drawn.shapes, drawn.bbox, drawn.plan, devices),
+                    techniques.uncleared(
+                        drawn.shapes, drawn.bbox, drawn.plan.placement, devices
+                    ),
                     [],
                 )
 
@@ -434,7 +453,9 @@ class ClearTest(unittest.TestCase):
                 self.assertLessEqual(fingers.x1, column.x0, (fingers, column))
                 shapes = [*drawn.shapes, Shape("m3", column, "bias")]
                 self.assertEqual(
-                    techniques.uncleared(shapes, drawn.bbox, drawn.plan, devices),
+                    techniques.uncleared(
+                        shapes, drawn.bbox, drawn.plan.placement, devices
+                    ),
                     [
                         'rows[2], group(name="pair", columns="clear", ...): m3 of '
                         "bias crosses its span, its rows' diffusion from x = "
@@ -447,7 +468,10 @@ class ClearTest(unittest.TestCase):
                 beside = Rect(span.x1, span.y0, span.x1 + width, span.y1)
                 shapes = [*drawn.shapes, Shape("m3", beside, "bias")]
                 self.assertEqual(
-                    techniques.uncleared(shapes, drawn.bbox, drawn.plan, devices), []
+                    techniques.uncleared(
+                        shapes, drawn.bbox, drawn.plan.placement, devices
+                    ),
+                    [],
                 )
 
     def test_each_clear_group_is_checked(self) -> None:
@@ -461,10 +485,12 @@ class ClearTest(unittest.TestCase):
                 devices = testing.pictures(tech.pdk)["quad"][1]
                 drawn = _quad_clear(tech, "any", load="clear")
                 self.assertEqual(
-                    techniques.uncleared(drawn.shapes, drawn.bbox, drawn.plan, devices),
+                    techniques.uncleared(
+                        drawn.shapes, drawn.bbox, drawn.plan.placement, devices
+                    ),
                     [],
                 )
-                both = drawn.plan.with_group("pair", columns="clear")
+                both = drawn.plan.placement._with_group_name("pair", columns="clear")
                 found = techniques.uncleared(drawn.shapes, drawn.bbox, both, devices)
                 self.assertEqual(len(found), 1, found)
                 self.assertTrue(
@@ -472,7 +498,9 @@ class ClearTest(unittest.TestCase):
                 )
                 kept = _quad_clear(tech, "clear", load="clear")
                 self.assertEqual(
-                    techniques.uncleared(kept.shapes, kept.bbox, kept.plan, devices),
+                    techniques.uncleared(
+                        kept.shapes, kept.bbox, kept.plan.placement, devices
+                    ),
                     [],
                 )
 
@@ -489,10 +517,10 @@ class ClearTest(unittest.TestCase):
             *rows[4:],
         ]
         layout = Layout(block, pdk)
-        layout.rows(*items)
+        layout.rows(stack("core", rows=(*items,)))
         layout.finish()
         layout = Layout(block, pdk)
-        drawn = layout.rows(*items)
+        drawn = layout.rows(stack("core", rows=(*items,)))
         layout.column("bias", 0)
         with self.assertRaisesRegex(
             LayoutError,
@@ -500,17 +528,15 @@ class ClearTest(unittest.TestCase):
             "crosses its span",
         ):
             layout.finish()
-        self.assertEqual(drawn.plan.group("pair").columns, "clear")
+        self.assertEqual(drawn.plan.placement.group("pair").columns, "clear")
 
 
-def _span(
-    tech: Tech, drawn: DrawnRows, name: str, plan: RowsPlan | None = None
-) -> Rect:
+def _span(tech: Tech, drawn: DrawnRows, name: str, plan: Stack | None = None) -> Rect:
     """The span of group `name` of `plan` (`drawn`'s own, if not given),
     `drawn` from `testing.QUAD`, kept clear: in x the library's
     (`routing.keep_outs`, from the rows as built), in y its rows' bands in
     `drawn`'s shapes."""
-    plan = plan or drawn.plan
+    plan = plan or drawn.plan.placement
     _, devices, ports = testing.pictures(tech.pdk)["quad"]
     valid = validating.checked(tech, plan, devices, ports)
     groups = grouped(plan.rows)

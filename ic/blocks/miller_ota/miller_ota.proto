@@ -58,9 +58,9 @@ message MillerOtaParams {
   // "Keeping columns off the pair and the mirror"): ANY, or CLEAR, only
   // the pair's own nets', the library placing the others' beside its
   // diffusion, pins among them. Unset: ANY, the rows without a group.
-  ledare.RowsPlan.Group.Columns pair_columns = 15;
+  ledare.Stack.Group.Columns pair_columns = 15;
   // Which nets' columns may cross the mirror's row, as `pair_columns`. With
   // the second stage at the rows' ends, M6 is in that row too, and its
   // nets are the group's.
-  ledare.RowsPlan.Group.Columns load_columns = 16;
+  ledare.Stack.Group.Columns load_columns = 16;
 }

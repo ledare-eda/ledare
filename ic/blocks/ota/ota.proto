@@ -31,9 +31,9 @@ message OtaParams {
   // placing the others beside its diffusion, pins among them. Unset: ANY,
   // the rows without a group. Only the low-offset OTA's layout reads it:
   // the base OTA's, which ota and ota_fast draw, refuses CLEAR.
-  ledare.RowsPlan.Group.Columns pair_columns = 8;
+  ledare.Stack.Group.Columns pair_columns = 8;
   // Which nets' columns may cross the load's quad, as `pair_columns`: the
   // load's own are its gates', drains' and the supply's. Only the
   // low-offset OTA's layout reads it, as `pair_columns`.
-  ledare.RowsPlan.Group.Columns load_columns = 9;
+  ledare.Stack.Group.Columns load_columns = 9;
 }

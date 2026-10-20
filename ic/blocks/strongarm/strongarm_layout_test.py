@@ -18,7 +18,7 @@ from python.runfiles import runfiles
 from ic.blocks.strongarm.strongarm_layout import strongarm_layout
 from ic.blocks.strongarm.strongarm_pb2 import StrongArmParams
 from ic.ledare import parameters
-from ic.ledare.layout.layout import Crossing, LayoutError, RowsPlan, Transistors
+from ic.ledare.layout.layout import Crossing, LayoutError, Stack, Transistors
 from ic.ledare.pdk import pdk as pdk_lib
 
 
@@ -35,11 +35,11 @@ def _params(pdk: str, extra: str = "") -> StrongArmParams:
     return params
 
 
-def _plan(pdk: str, extra: str) -> RowsPlan:
+def _plan(pdk: str, extra: str) -> Stack:
     """The plan that the layout drew, with `extra` parameters."""
     layout = strongarm_layout.draw(_params(pdk, extra), pdk_lib.load(pdk))
     (plan,) = layout.plans
-    return plan
+    return plan.placement
 
 
 def _quad(crossings: str) -> str:
@@ -161,7 +161,9 @@ class CrossingTest(unittest.TestCase):
                             pdk,
                         )
                         (plan,) = drawn.plans
-                        self.assertEqual(plan.crossings[0].style, "two_tracks")
+                        self.assertEqual(
+                            plan.placement.crossings[0].style, "two_tracks"
+                        )
 
 
 if __name__ == "__main__":

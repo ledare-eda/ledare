@@ -1452,7 +1452,9 @@ class KeepOutTest(unittest.TestCase):
         tech = testing.tech("gf180mcuD")
         text, devices, ports = testing.pictures(tech.pdk)["quad"]
         plan = generating.generate(tech, text, devices, ports)
-        plan = plan.group_rows("pair", 2, 3, columns="clear").group_rows("core", 1, 3)
+        plan = plan._group_indices("pair", 2, 3, columns="clear")._group_indices(
+            "core", 1, 3
+        )
         picture = testing.Picture(tech, text, devices, ports)
         rows, routes = picture.resolved(plan)
         (span,) = keep_outs(grouped(plan.rows), rows, routes.built)
@@ -1465,7 +1467,9 @@ class KeepOutTest(unittest.TestCase):
         self.assertEqual(span.x1, max(r.x1 for r in active))
         self.assertEqual(
             keep_outs(
-                grouped(plan.with_group("pair", columns="any").rows), rows, routes.built
+                grouped(plan._with_group_name("pair", columns="any").rows),
+                rows,
+                routes.built,
             ),
             (),
         )

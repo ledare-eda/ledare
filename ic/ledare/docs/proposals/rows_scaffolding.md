@@ -1,5 +1,10 @@
 # Proposal: a plan format for the rows engine, with three producers and one compiler
 
+The API examples in this earlier proposal predate the explicit `Plan` and
+`Stack` migration. See [layout.md](../layout.md#plans) for the implemented
+API and [groups.md](groups.md) for the current composition design.
+
+
 Status: step 1 is merged: 1a, the plan format (!37); 1b, the split (!41);
 and 1c, which makes plans usable by blocks (!44), with what it changed of
 this design in [Step 1c as built](#step-1c-as-built). Steps 3 and 5, pins

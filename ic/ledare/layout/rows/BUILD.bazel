@@ -70,6 +70,17 @@ py_library(
 
 # Unit tests of each stage, without EDA tools.
 py_test(
+    name = "graph_test",
+    size = "small",
+    srcs = ["graph_test.py"],
+    deps = [
+        ":plan_py_pb2",
+        ":rows",
+        ":testing",
+    ],
+)
+
+py_test(
     name = "plan_test",
     size = "small",
     srcs = ["plan_test.py"],

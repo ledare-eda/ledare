@@ -96,12 +96,13 @@ from ic.ledare.layout.rows.plan import (
     CrossingPlace,
     Group,
     PartialRow,
+    Plan,
     Port,
     Reach,
     Row,
     RowsError,
-    RowsPlan,
     Seg,
+    Stack,
     Taps,
     Transistors,
     Twins,
@@ -133,10 +134,37 @@ _TRIES = 256
 
 def complete(
     tech: Tech,
+    plan: Plan,
+    devices: Mapping[str, circuit_pb2.Mosfet],
+    ports: Sequence[str],
+) -> Plan:
+    """Complete an explicitly owned stack, retaining row identities and labels."""
+    placement = plan.placement
+    if placement.channels:
+        # A completed/authored routing plan is checked, never overwritten.
+        validating.checked(tech, placement, devices, ports)
+        return plan
+    if placement.twins or placement.crossings or placement.ports or placement.columns:
+        raise RowsError(
+            "partial local routing is unsupported; complete rows before editing routing"
+        )
+    completed = _complete_rows(tech, placement.rows, devices, ports)
+    return plan.with_placement(
+        replace(
+            completed,
+            name=placement.name,
+            _identity=placement._identity,
+            source=placement.source,
+        )
+    )
+
+
+def _complete_rows(
+    tech: Tech,
     rows: Sequence[PartialRow],
     devices: Mapping[str, circuit_pb2.Mosfet],
     ports: Sequence[str],
-) -> RowsPlan:
+) -> Stack:
     """The plan that completes the partial plan `rows` (see the module's
     docstring) with `devices`, the schematic's MOSFETs by name, and
     `ports`, the nets whose columns are pins: the rows as they are, each
@@ -216,11 +244,11 @@ def generate(
     picture: str,
     devices: Mapping[str, circuit_pb2.Mosfet],
     ports: Sequence[str],
-) -> RowsPlan:
+) -> Stack:
     """The plan that completes `picture`'s rows, every turning open (see
     `complete`), as the tests draw pictures; its rows' sources are the
     picture's lines."""
-    return complete(tech, picture_rows(parse(picture)), devices, ports)
+    return _complete_rows(tech, picture_rows(parse(picture)), devices, ports)
 
 
 def picture_rows(lines: Sequence[Line]) -> tuple[CellRow, ...]:
@@ -306,7 +334,7 @@ def first_way(
     ways: Sequence[tuple[bool, ...]],
     ports: Sequence[str],
     places: Sequence[_Placed] = (),
-) -> RowsPlan:
+) -> Stack:
     """The plan of the rows turned the first of `ways`, up to 256, whose
     channels' tracks can be ordered, with the crossings that `places`
     state. The error, if none can, is the first way's, and says which rows
@@ -349,7 +377,7 @@ def plan_way(
     crossings: Sequence[Crossing] | None = None,
     reaches: Mapping[str, Reach] | None = None,
     places: Sequence[_Placed] = (),
-) -> RowsPlan:
+) -> Stack:
     """The plan of the rows turned as `ups` says (sources and drains up or
     down, bottom up), with the generator's other choices: its twins,
     crossings (with those that `places` state) and pins over the cell's
@@ -406,7 +434,7 @@ def plan_way(
             len(planned) - c, extents.tracks, lower, upper, mates, routing, tiers
         )
         channels.append(Channel(bands, source=None))
-    return RowsPlan(
+    return Stack(
         rows=_sds(drafted.tree, ups),
         twins=tuple(
             Twins(net, other, source=None)

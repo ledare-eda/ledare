@@ -58,7 +58,7 @@ row's turning (`row(..., sd="up")`).
 
 **The plan** is the format designed in !28
 ([proposals/rows_scaffolding.md](proposals/rows_scaffolding.md)): the rows engine's decisions
-as data, `RowsPlan`, which a block's layout generator can edit before the
+as data, a `Plan` with a placement `Stack`, which a block's layout generator can edit before the
 rows are drawn, or write in full. Its types are in
 `ic/ledare/layout/rows/plan.py` (!37), and blocks draw plans from step 1c
 (!44; see "Plans" in [layout.md](layout.md#plans)). A plan field named

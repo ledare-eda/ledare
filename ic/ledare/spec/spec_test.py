@@ -15,6 +15,7 @@ from google.protobuf import text_format
 from ic.ledare import units
 from ic.ledare.layout import verification_pb2
 from ic.ledare.layout.layout import Cell, Layout, LayoutGenerator, layout, tap
+from ic.ledare.layout.rows.plan import stack
 from ic.ledare.parameters_pb2 import NoParameters
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.schematic.schematic import (
@@ -321,7 +322,17 @@ def inverter(p: NoParameters, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
 
 
 def _inverter_rows(p: NoParameters, layout: Layout) -> None:
-    layout.rows(tap("vdd"), "MP", "MN", tap("vss"))
+    layout.rows(
+        stack(
+            "core",
+            rows=(
+                tap("vdd"),
+                "MP",
+                "MN",
+                tap("vss"),
+            ),
+        )
+    )
 
 
 inverter_layout = layout(schematic=inverter)(_inverter_rows)

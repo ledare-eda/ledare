@@ -44,12 +44,13 @@ from ic.ledare.layout.rows.plan import (
     Edge,
     Group,
     Pins,
+    Plan,
     Port,
     Reach,
     Row,
-    RowsPlan,
     Sd,
     Seg,
+    Stack,
     Style,
     Taps,
     Transistors,
@@ -68,7 +69,7 @@ INVERTER_PORTS = ["a", "y", "vdd", "vss"]
 
 # The inverter's plan, as a block writes it: each statement with the line
 # of the block's code that made it.
-INVERTER = RowsPlan(
+INVERTER = Stack(
     rows=(
         Taps("vdd", source="inverter_layout.py:20"),
         Transistors(("MP",), sd="up", source="inverter_layout.py:21"),
@@ -90,7 +91,7 @@ INVERTER = RowsPlan(
 
 
 @functools.cache
-def _generated(picture: str) -> RowsPlan:
+def _generated(picture: str) -> Stack:
     """The generator's plan of `testing`'s picture `picture` on sky130A,
     with its ports."""
     text, devices, ports = testing.pictures(PDK)[picture]
@@ -107,7 +108,7 @@ def _ports(picture: str) -> list[str]:
     return testing.pictures(PDK)[picture][2]
 
 
-def _rows(*rows: Row) -> RowsPlan:
+def _rows(*rows: Row) -> Stack:
     """A plan of `rows`, from the top, each with a line of a block's file
     from 30 on as its source, without twins, crossings, columns or tracks:
     as much of a plan as the rows' checks look at."""
@@ -115,7 +116,7 @@ def _rows(*rows: Row) -> RowsPlan:
         dataclasses.replace(row, source=f"block_layout.py:{30 + k}")
         for k, row in enumerate(rows)
     )
-    return RowsPlan(
+    return Stack(
         rows=sourced,
         twins=(),
         crossings=(),
@@ -153,7 +154,7 @@ class _ValidationTest(unittest.TestCase):
 
     def assertInvalid(
         self,
-        plan: RowsPlan,
+        plan: Stack,
         devices: Mapping[str, circuit_pb2.Mosfet],
         ports: Sequence[str],
         *lines: str,
@@ -165,14 +166,14 @@ class _ValidationTest(unittest.TestCase):
         those in `edges` at the cell's top or bottom edge."""
         problems = validating.validate(TECH, plan, devices, ports, edges)
         with self.assertRaises(PlanError) as raised:
-            drawing.draw(TECH, plan, devices, ports, edges)
+            drawing.draw(TECH, Plan(placement=plan), devices, ports, edges)
         self.assertEqual(raised.exception.problems, tuple(problems))
         expected = "\n".join([*lines, "", "Plan:", plan.describe()])
         self.assertEqual(str(raised.exception), expected)
 
     def assertValid(
         self,
-        plan: RowsPlan,
+        plan: Stack,
         devices: Mapping[str, circuit_pb2.Mosfet],
         ports: Sequence[str],
         tech: Tech = TECH,
@@ -180,7 +181,7 @@ class _ValidationTest(unittest.TestCase):
     ) -> DrawnRows:
         """Checks that `plan` validates, and draws it."""
         self.assertEqual(validating.validate(tech, plan, devices, ports, edges), [])
-        return drawing.draw(tech, plan, devices, ports, edges)
+        return drawing.draw(tech, Plan(placement=plan), devices, ports, edges)
 
 
 class RowsTest(_ValidationTest):
@@ -193,14 +194,14 @@ class RowsTest(_ValidationTest):
 
     def test_the_inverters_plan_is_valid(self) -> None:
         drawn = self.assertValid(INVERTER, self.inverter, INVERTER_PORTS)
-        self.assertIs(drawn.plan, INVERTER)
+        self.assertIs(drawn.plan.placement, INVERTER)
 
     def test_a_plan_has_a_channel_above_each_row_and_one_below(self) -> None:
         self.assertInvalid(
             dataclasses.replace(INVERTER, channels=INVERTER.channels[:4]),
             self.inverter,
             INVERTER_PORTS,
-            "inverter_layout.py:18: RowsPlan(...): 4 channels for 4 rows; a plan "
+            "inverter_layout.py:18: Stack(...): 4 channels for 4 rows; a plan "
             "has one above each row and one below the last, 5",
         )
 
@@ -214,7 +215,7 @@ class RowsTest(_ValidationTest):
             plan,
             self.inverter,
             INVERTER_PORTS,
-            "inverter_layout.py:18: RowsPlan(...): no row has transistors; list "
+            "inverter_layout.py:18: Stack(...): no row has transistors; list "
             "the schematic's MOSFETs in rows",
         )
 
@@ -296,7 +297,7 @@ class RowsTest(_ValidationTest):
             text, devices, ports = pictures[name]
             rows = generating.picture_rows(parse(text))
             with self.subTest(name):
-                planned = generating.complete(
+                planned = generating._complete_rows(
                     TECH,
                     tuple(
                         dataclasses.replace(r, dummies=1)
@@ -594,7 +595,7 @@ class RowsTest(_ValidationTest):
             INVERTER,
             self.inverter,
             [*INVERTER_PORTS, "q"],
-            "inverter_layout.py:18: RowsPlan(...): port q is not on any transistor "
+            "inverter_layout.py:18: Stack(...): port q is not on any transistor "
             "or tap in the rows; a port must be a source, drain or gate of the "
             "rows' transistors, or a tap row's net",
         )
@@ -625,7 +626,7 @@ class RowsTest(_ValidationTest):
             plan,
             self.inverter,
             [],
-            "block_layout.py:28: RowsPlan(...): 1 channel for 4 rows; a plan has "
+            "block_layout.py:28: Stack(...): 1 channel for 4 rows; a plan has "
             "one above each row and one below the last, 5",
             'block_layout.py:32: row("M9", sd="down"): M9 is not a '
             "MOSFET of the schematic; the schematic's MOSFETs are MN and MP",
@@ -647,7 +648,7 @@ class RowsTest(_ValidationTest):
             _devices("quad"),
             _ports("quad"),
             'quad_layout.py:30: crossing("i1"): a crossing\'s place is a partial '
-            "plan's, not a row; layout.plan_rows completes a partial plan, which "
+            "plan's, not a row; layout.plan completes a partial plan, which "
             "makes it a Crossing with its channel, and layout.rows(plan) draws a "
             "complete one",
         )
@@ -951,10 +952,10 @@ class CrossingsTest(_ValidationTest):
             plan,
             self.devices,
             self.ports,
-            "quad_layout.py:24: RowsPlan(...): i1 and i2 have terminals on both "
+            "quad_layout.py:24: Stack(...): i1 and i2 have terminals on both "
             "sides of the axis, so they cross it, but no crossing names them; add "
             'Crossing("i1", "i2", style="four_tracks", pins="one")',
-            "quad_layout.py:24: RowsPlan(...): o1 and o2 have terminals on both "
+            "quad_layout.py:24: Stack(...): o1 and o2 have terminals on both "
             "sides of the axis, so they cross it, but no crossing names them; add "
             'Crossing("o1", "o2", style="four_tracks", pins="one")',
         )
@@ -1011,7 +1012,7 @@ class PinsTest(_ValidationTest):
             "state how far each port's pins reach once",
             'inverter_layout.py:30: Port("q", reach="full"): q is no port of the '
             "rows; the rows' ports are a, y, vdd and vss",
-            "inverter_layout.py:18: RowsPlan(...): port vss is in no Port, which "
+            "inverter_layout.py:18: Stack(...): port vss is in no Port, which "
             'says how far its pins reach; add Port("vss", reach="full")',
         )
 
@@ -1074,7 +1075,7 @@ class PinsTest(_ValidationTest):
                 self.assertEqual(pin.rect.y0 == box.y0, reach != "top")
                 self.assertEqual(pin.rect.y1 == box.y1, reach != "bottom")
 
-    def _load(self, reaches: Mapping[str, Reach]) -> tuple[RowsPlan, list[str]]:
+    def _load(self, reaches: Mapping[str, Reach]) -> tuple[Stack, list[str]]:
         """The five-transistor OTA's plan, with x, out's twin, a port too,
         and each port's pins reaching as `reaches` says, or over the
         cell's height, each `Port` on a line of a block's file from 30 on;
@@ -1254,10 +1255,10 @@ class ColumnsTest(_ValidationTest):
             quad,
             _devices("quad"),
             _ports("quad"),
-            f'{source}: RowsPlan(...): o1(L) is in the channels above tap("vdd"), '
+            f'{source}: Stack(...): o1(L) is in the channels above tap("vdd"), '
             'below "M3 | M4" and below "M1 M2 | M1 M2" but has no column, nor has '
             "its image o2(R); add one of them to the columns",
-            f'{source}: RowsPlan(...): o1(R) is in the channels above tap("vdd"), '
+            f'{source}: Stack(...): o1(R) is in the channels above tap("vdd"), '
             'below "M3 | M4" and below "M1 M2 | M1 M2" but has no column, nor has '
             "its image o2(L); add one of them to the columns",
         )
@@ -1266,7 +1267,7 @@ class ColumnsTest(_ValidationTest):
             load,
             _devices("mirror_load"),
             _ports("mirror_load"),
-            f'{load.source}: RowsPlan(...): out is in the channels below tap("vdd") '
+            f'{load.source}: Stack(...): out is in the channels below tap("vdd") '
             'and below "M3 | M4" but has no column, nor has its twin x; add one of '
             "them to the columns",
         )
@@ -1275,7 +1276,7 @@ class ColumnsTest(_ValidationTest):
             inverter,
             testing.inverter(PDK),
             INVERTER_PORTS,
-            "inverter_layout.py:18: RowsPlan(...): a is a port, whose column is "
+            "inverter_layout.py:18: Stack(...): a is a port, whose column is "
             "its pin, but has no column; add a to the columns",
         )
 
@@ -1455,7 +1456,7 @@ class ChannelsTest(_ValidationTest):
         and M2 down: in the channel between the two rows, d's and f's straps
         cross each other's tracks whichever way they are ordered, which is
         why the generator turns them another way."""
-        turned = _generated("turned").with_row(1, sd="down")
+        turned = _generated("turned")._with_row_index(1, sd="down")
         plan = turned.with_tracks(1, "b").with_tracks(2, "a d f")
         self.assertInvalid(
             plan,
@@ -1489,7 +1490,7 @@ class StagesTest(_ValidationTest):
             plan,
             testing.inverter(PDK),
             [*INVERTER_PORTS, "b"],
-            "inverter_layout.py:18: RowsPlan(...): port b is not on any transistor "
+            "inverter_layout.py:18: Stack(...): port b is not on any transistor "
             "or tap in the rows; a port must be a source, drain or gate of the "
             "rows' transistors, or a tap row's net",
         )
@@ -1504,13 +1505,13 @@ class StagesTest(_ValidationTest):
 # --- A picture's checks -----------------------------------------------------
 
 
-def _quad_grouped(columns: Columns = "any") -> RowsPlan:
+def _quad_grouped(columns: Columns = "any") -> Stack:
     """The generator's plan of `testing`'s quad on sky130A, its loads and
     its quad in a group, "core", and the quad's rows in one inside it,
     "pair", whose columns are `columns`, each group with a line of a
     block's file as its source."""
-    plan = _generated("quad").group_rows("pair", 2, 3, columns=columns)
-    plan = plan.group_rows("core", 1, 3)
+    plan = _generated("quad")._group_indices("pair", 2, 3, columns=columns)
+    plan = plan._group_indices("core", 1, 3)
     core = plan.group("core")
     pair = core.rows[1]
     assert isinstance(pair, Group)
@@ -1531,23 +1532,20 @@ class GroupsTest(_ValidationTest):
     def test_rows_in_groups_that_share_are_valid_and_draw_as_without(self) -> None:
         plan = _quad_grouped()
         drawn = self.assertValid(plan, _devices("quad"), _ports("quad"))
-        plain = drawing.draw(TECH, _generated("quad"), _devices("quad"), _ports("quad"))
+        plain = drawing.draw(
+            TECH, Plan(placement=_generated("quad")), _devices("quad"), _ports("quad")
+        )
         self.assertEqual(drawn.shapes, plain.shapes)
         self.assertEqual(drawn.pins, plain.pins)
 
     def test_a_groups_name_is_letters_digits_and_underscores(self) -> None:
         plan = _quad_grouped()
         bad = dataclasses.replace(plan.group("core"), name="the core")
-        self.assertInvalid(
-            dataclasses.replace(plan, rows=(plan.rows[0], bad, *plan.rows[2:])),
-            _devices("quad"),
-            _ports("quad"),
-            'quad_layout.py:22: group(name="the core", ...): its name is "the '
-            'core"; a group\'s name is letters, digits and "_"',
-        )
+        with self.assertRaisesRegex(PlanError, 'name is "the core"'):
+            dataclasses.replace(plan, rows=(plan.rows[0], bad, *plan.rows[2:]))
 
     def test_a_groups_name_is_its_own(self) -> None:
-        plan = _quad_grouped().with_group("pair", extent="shared")
+        plan = _quad_grouped()._with_group_name("pair", extent="shared")
         core = plan.group("core")
         twin = dataclasses.replace(
             core,
@@ -1558,18 +1556,13 @@ class GroupsTest(_ValidationTest):
                 ),
             ),
         )
-        self.assertInvalid(
-            dataclasses.replace(plan, rows=(plan.rows[0], twin, *plan.rows[2:])),
-            _devices("quad"),
-            _ports("quad"),
-            'quad_layout.py:24: rows[1].rows[1]: group(name="core", ...): rows[1] '
-            "is named core too; name each group once",
-        )
+        with self.assertRaisesRegex(PlanError, "duplicate label 'core'"):
+            dataclasses.replace(plan, rows=(plan.rows[0], twin, *plan.rows[2:]))
 
     def test_a_group_holds_a_row_of_transistors(self) -> None:
         """In it or in a group inside it; tap rows alone, or no rows, are
         no group of transistors."""
-        plan = _generated("quad").group_rows("pair", 2, 3)
+        plan = _generated("quad")._group_indices("pair", 2, 3)
         taps = Group(
             "taps",
             (Taps("vss", source=None),),
@@ -1647,7 +1640,7 @@ class GroupsTest(_ValidationTest):
             _devices("quad"),
             _ports("quad"),
             'quad_layout.py:26: rows[1].rows[1].rows[1]: crossing("i1"): a crossing\'s '
-            "place is a partial plan's, not a row; layout.plan_rows completes a "
+            "place is a partial plan's, not a row; layout.plan completes a "
             "partial plan, which makes it a Crossing with its channel, and "
             "layout.rows(plan) draws a complete one",
         )
@@ -1679,7 +1672,9 @@ class GroupsTest(_ValidationTest):
         cross it."""
         plan = _quad_grouped(columns="clear")
         drawn = self.assertValid(plan, _devices("quad"), _ports("quad"))
-        plain = drawing.draw(TECH, _generated("quad"), _devices("quad"), _ports("quad"))
+        plain = drawing.draw(
+            TECH, Plan(placement=_generated("quad")), _devices("quad"), _ports("quad")
+        )
         self.assertEqual(plain.column("b"), (0,))
         valid = validating.checked(TECH, plan, _devices("quad"), _ports("quad"))
         (keep,) = routing.keep_outs(grouped(plan.rows), valid.rows, valid.built)
@@ -1726,7 +1721,7 @@ class GroupsTest(_ValidationTest):
             short,
             _devices("quad"),
             _ports("quad"),
-            "quad_layout.py:20: RowsPlan(...): 6 channels for 6 rows; a plan has "
+            "quad_layout.py:20: Stack(...): 6 channels for 6 rows; a plan has "
             "one above each row and one below the last, 7",
         )
         edited = plan.with_tracks(3, tracks())
@@ -1734,7 +1729,7 @@ class GroupsTest(_ValidationTest):
         self.assertTrue(problems)
         self.assertTrue(all(p.path == "channels[3]" for p in problems), problems)
         with self.assertRaises(PlanError) as raised:
-            drawing.draw(TECH, edited, _devices("quad"), _ports("quad"))
+            drawing.draw(TECH, Plan(placement=edited), _devices("quad"), _ports("quad"))
         self.assertIn(
             'channels[3] (below "M1 M2 | M1 M2", in pair): ', str(raised.exception)
         )

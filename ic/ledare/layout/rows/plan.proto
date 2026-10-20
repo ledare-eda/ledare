@@ -11,22 +11,28 @@
 // indices and every shape are the library's, from the schematic and the
 // PDK's rules.
 //
-// Enums' zero values are invalid: a stored plan states every choice, so
-// that it draws the same if a default changes. A binary plan names each
-// field and enum value by its number alone, so a number never changes,
-// and a removed field's or value's number and name are reserved rather
-// than reused (plan_test pins the numbers in use and those reserved);
-// plan.py refuses a field or value that this file doesn't have, rather
-// than drop it.
+// Stored choices are explicit. The reader refuses unknown fields and enum
+// values rather than silently dropping choices. This migration replaces the
+// previous format; old RowsPlan messages are not a supported input.
 syntax = "proto3";
 
 package ledare;
 
-message RowsPlan {
+// The module's placement graph. This migration starts with one stack.
+// IDs are positive, unique within this Plan and independent of labels.
+message Plan {
+  Stack placement = 1;
+  // Next unused graph ID; edits never recycle removed nodes' IDs.
+  uint64 next_id = 2;
+}
+
+message Stack {
+  string name = 8;
+  uint64 id = 9;
   // From the top down: rows of taps and of transistors, and groups of rows.
   // The cell's rows are these with each group's rows in its place, from
-  // the top down; channels, crossings' channels and an edit's row number
-  // count the cell's rows.
+  // the top down; channels and crossings' channels
+  // count the stack's rows.
   repeated Row rows = 1;
   // Pairs of nets without an image whose columns and tracks the library
   // places as each other's mirror images.
@@ -51,6 +57,8 @@ message RowsPlan {
   repeated Channel channels = 5;
 
   message Row {
+    uint64 id = 4;
+    string name = 5;
     oneof kind {
       // A row of taps on this net: substrate taps if it is the bulk of NMOS
       // rows, well taps if it is the bulk of PMOS rows.
@@ -61,18 +69,14 @@ message RowsPlan {
   }
 
   // Rows that the plan treats as one, and what attaches to them
-  // (ic/ledare/docs/proposals/groups.md). A plan without groups is stored
-  // as it was before them.
+  // (ic/ledare/docs/proposals/groups.md). Serial groups inherit the stack frame.
   message Group {
-    // Unique in the plan: letters, digits and "_".
+    // Unique among named nodes in the stack: letters, digits and "_".
     string name = 1;
     // From the top down, groups inside it among them; at least one row of
     // transistors, in it or in a group inside it.
     repeated Row rows = 2;
     Extent extent = 3;
-    // (4 is for a guard ring's net, and 6 for a claim of the pattern that
-    // the rows are, which proposals/groups.md designs and which aren't
-    // built.)
     Columns columns = 5;
 
     enum Extent {
