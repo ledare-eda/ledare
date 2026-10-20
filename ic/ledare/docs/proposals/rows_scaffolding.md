@@ -4,8 +4,13 @@ The API examples in this earlier proposal predate the explicit `Plan` and
 `Stack` migration. See [layout.md](../layout.md#plans) for the implemented
 API and [groups.md](groups.md) for the current composition design.
 
+**Status: complete.** All numbered steps (1–6) are implemented, with
+the SKY130 resistor-load preamplifier in !92 completing step 6 (see
+[Step 6 as built](#step-6-as-built)). Partial-plan completion is also
+implemented. The remaining tooling and directions under [Later](#later)
+are deferred work outside the completed scope.
 
-Status: step 1 is merged: 1a, the plan format (!37); 1b, the split (!41);
+Step 1 is merged: 1a, the plan format (!37); 1b, the split (!41);
 and 1c, which makes plans usable by blocks (!44), with what it changed of
 this design in [Step 1c as built](#step-1c-as-built). Steps 3 and 5, pins
 on both sides of a crossing and a block that chooses them, are !49
@@ -13,9 +18,9 @@ on both sides of a crossing and a block that chooses them, are !49
 far each port's pins reach, the intent it keeps and a check of both from
 the drawn cell: see [Pins as built](#pins-as-built). It follows decisions
 agreed on 2026-10-15, and the answers to four of its open questions
-agreed for step 1 (see [Open questions](#open-questions)). When a step
-below is merged, its decision goes into [decisions.md](../decisions.md) and
-this file is updated. The code it describes as today's is `main` before
+agreed for step 1 (see [Open questions](#open-questions)). Implementation
+decisions are recorded in [decisions.md](../decisions.md) and the as-built
+sections below. The code it describes as today's is `main` before
 step 1a, with MR !32 (`t3code/rows-tier-rank`, which changes how
 `channels.assign_tracks` ranks tiered tracks) and the golden hashes (!35,
 `t3code/layout-golden`) merged, on which the work is based.
