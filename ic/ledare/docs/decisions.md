@@ -6238,6 +6238,54 @@ reserving unused routing lanes to create physical space; automatically
 searching for a gap that passes a matching metric; trusting generated frame
 bounds when actual well or passive geometry extends into the declared gap.
 
+**Coupling classifications guide deterministic column-order completion.**
+Coupling proposal step 4 reads the existing local `Sensitive` and `Aggressor`
+classifications, including bias/clock role defaults, only while completing
+open row stacks. A segment and its mirror image or twin are one placement
+unit. Sensitive units come first, unclassified units next, aggressors last;
+either member's sensitivity takes precedence over aggression. Within a class,
+retain the existing kind (paired first), reach (longest first, with ports
+ranking as spanning every row) and segment-name order. Thus classifications
+and input collection order cannot split a pair or make tie-breaking unstable.
+Compositions pass the module's classifications to each local stack; nets with
+no column there have no effect. Child-module classifications remain local.
+
+The result uses the existing `Stack.columns` and Plan storage. Completed and
+authored plans are validated without reapplying the heuristic; `with_columns`
+remains the explicit override. The fixed drawing rules and nearest-legal-x
+placer stay unchanged. Ordering is a best-effort first attempt, with no
+physical-neighbour, minimum-separation or performance guarantee. Explicit
+shields and spacing retain those physical contracts. The ordinary checks
+still judge generated and authored layouts alike.
+
+This supersedes the original proposal's automatic supply-neighbour/separation
+policy and its coupling-benefit/scorecard gate. The framework prioritizes
+expressible design choices and predictable manual control over optimizing its
+default. Checks cover priority, both-role precedence, whole mirror/twin units,
+role defaults, nested composition, deterministic completion, serialization and
+manual overrides. A cheap coupling estimator is dropped because it has no
+immediate consumer; extraction and behavioral benches already evaluate layouts.
+
+The StrongARM plain pair explicitly retains its characterized column and
+selected channel-track orders through the existing Plan editors. The new
+default changes clock/load cancellation enough to fail its retained GF180
+numerical-refinement cases. Authored choices preserve its nominal geometry
+on both PDKs and both crossing styles, with unchanged contracts and limits;
+the generator remains available for unchosen alternatives and other blocks.
+The double-tail plain pair likewise retains its characterized column and
+input-channel orders, preserving the nominal layouts behind the proposal's
+measurements. Quads continue to use completion defaults. These are concrete
+manual choices, not block exceptions in the framework.
+
+*Rejected:* simulation-driven or score-based selection inside completion
+(unneeded for a deterministic starting order); silently adding shields or
+extra spacing (those are authored techniques with costs); treating priority
+as a physical guarantee (the existing placer chooses x from terminals and
+available space); reading classifications again when drawing a completed plan
+(would undermine stored/manual choices); requiring a new motivating coupling
+case or improved electrical performance to accept this completion policy;
+adding an estimator or a new plan format without a consumer.
+
 ## Deferred
 
 * **Denser layouts.** Rows put every port on its own column, and every

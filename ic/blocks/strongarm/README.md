@@ -541,6 +541,16 @@ behavioral limits in the ordinary Spec.
 
 ### Electrical contract and crossing choice
 
+The plain pair retains its characterized clock routing through explicit Plan
+choices: its column-placement order, the input-channel track order, and the
+PDK-specific output-channel track order. These choices preserve the nominal
+layouts under the framework's sensitive/unclassified/aggressor default
+priority. Reusing that default changed the clock/load cancellation and failed
+the retained GF180 numerical-refinement checks. The override uses ordinary
+`with_columns` and `with_tracks` edits; the electrical contract, crossing-style
+choices and numerical limits remain unchanged. Size variants still undergo
+normal validation and golden checks.
+
 StrongARM keeps its five structural `Symmetric` pairs and every matching
 group requirement. Its electrical contract applies to both PDKs and every
 layout variant, independently of `outputs_crossing`:

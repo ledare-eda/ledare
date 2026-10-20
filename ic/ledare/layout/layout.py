@@ -326,6 +326,8 @@ class Layout:
                     self._ports,
                     self._passives(),
                     self.schematic.edges,
+                    sensitive=self.schematic.sensitive,
+                    aggressors=self.schematic.aggressors,
                 )
             else:
                 completed = rows_lib.complete(
@@ -334,6 +336,8 @@ class Layout:
                     devices,
                     self._rows_ports(plan.placement.rows, devices),
                     edges=self.schematic.edges,
+                    sensitive=self.schematic.sensitive,
+                    aggressors=self.schematic.aggressors,
                 )
             for local in stacks(completed.placement):
                 self._check_shields(local)

@@ -33,7 +33,7 @@ def double_tail_layout(p: DoubleTailParams, layout: Layout) -> None:
     so that they compare alike. See README.md.
     """
     if p.input_pair != DoubleTailParams.CROSS_COUPLED_QUAD:
-        layout.rows(
+        core = layout.stack(
             tap("vdd"),
             "M11 M9 | M10 M11",
             "M7 M5 | M6 M8",
@@ -42,6 +42,11 @@ def double_tail_layout(p: DoubleTailParams, layout: Layout) -> None:
             "M3 | M4",
             tap("vdd"),
         )
+        # Preserve the characterized plain pair's input/clock routing as an
+        # explicit design choice when the framework's default order changes.
+        core = core.with_columns("inn outn(L) outn(R) fn clk clkb vdd vss")
+        core = core.with_tracks(5, "inp clk inn")
+        layout.rows(core)
         return
     # The inputs' and the drains' crossings, between the quad's rows or
     # below them; above the rows, by the rows engine, if neither.

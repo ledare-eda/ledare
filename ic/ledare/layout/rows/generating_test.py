@@ -255,6 +255,59 @@ class CompleteTest(unittest.TestCase):
 
     maxDiff = None
 
+    def test_column_classes_prioritize_whole_pairs_and_internal_nets(self) -> None:
+        cases = (
+            (("bias",), ("inp",), "bias out vdd vss t inn"),
+            (("bias",), ("bias",), "bias inn out vdd vss t"),
+            (("x",), ("out",), "out inn bias vdd vss t"),
+            (("t",), (), "t inn out bias vdd vss"),
+            ((), ("x",), "inn bias vdd vss t out"),
+            (("bias", "t"), ("inp", "out"), "bias t vdd vss inn out"),
+        )
+        for name in testing.PDKS:
+            tech = testing.tech(name)
+            text, devices, ports = testing.pictures(tech.pdk)["mirror_load"]
+            partial = Plan(placement=Stack(rows=testing.rows_of(text)))
+            for sensitive, aggressors, expected in cases:
+                with self.subTest(
+                    name=name, sensitive=sensitive, aggressors=aggressors
+                ):
+                    completed = generating.complete(
+                        tech,
+                        partial,
+                        devices,
+                        ports,
+                        sensitive=sensitive,
+                        aggressors=aggressors,
+                    )
+                    self.assertEqual(completed.placement.columns, segs(expected))
+                    self.assertEqual(
+                        generating.complete(
+                            tech,
+                            partial,
+                            devices,
+                            ports,
+                            sensitive=tuple(reversed(sensitive)),
+                            aggressors=tuple(reversed(aggressors)),
+                        ),
+                        completed,
+                    )
+                    self.assertEqual(
+                        validate(tech, completed.placement, devices, ports), []
+                    )
+                    drawing.draw(tech, completed, devices, ports)
+                    self.assertEqual(
+                        generating.complete(
+                            tech,
+                            completed,
+                            devices,
+                            ports,
+                            sensitive=aggressors,
+                            aggressors=sensitive,
+                        ),
+                        completed,
+                    )
+
     def test_items_that_state_a_pictures_rows_complete_to_its_plan(self) -> None:
         """Each line of a picture written as an item, a row string or
         `tap(...)`, and read as `Layout.rows` reads items: their completion

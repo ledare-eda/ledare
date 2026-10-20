@@ -263,6 +263,13 @@ wrongly, within the evaluation phase:
 
 ## Layout
 
+The plain pair explicitly retains its characterized column-placement order
+and input-channel track order with `with_columns` and `with_tracks`. This
+preserves the nominal layouts and the measurements below when the framework's
+sensitive/unclassified/aggressor default priority changes. The quad continues
+to use default completion. Both paths use the same validation, drawing rules
+and circuit limits.
+
 ### The picture wanted
 
 Written down from layout principles before trying the rows:

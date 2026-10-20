@@ -75,13 +75,27 @@ def _pair(p: StrongArmParams, *rows: Item) -> tuple[Item, ...]:
 def _rows(p: StrongArmParams, layout: Layout) -> Stack:
     """The rows' plan, with the input pair as the parameters choose."""
     if p.input_pair != StrongArmParams.CROSS_COUPLED_QUAD:
-        return layout.stack(
+        core = layout.stack(
             tap("vdd"),
             "M9 M7 M5 | M6 M8 M10",
             "M3       | M4",
             *_pair(p, "M1       | M2"),
             "M0       | M0",
             tap("vss"),
+        )
+        # Retain the characterized plain pair's clock routing. The default
+        # aggressor-last order changes its clock/load cancellation (README.md,
+        # "Electrical contract and crossing choice"). These are ordinary plan
+        # edits, so the same validation and drawing rules still apply.
+        return (
+            core.with_columns("inn outn(L) outn(R) M1.d clk vdd vss tail")
+            .with_tracks(4, "inp clk inn")
+            .with_tracks(
+                2,
+                "outp(L) outn(R) clk"
+                if layout.pdk.name == "sky130A"
+                else "clk outp(L) outn(R)",
+            )
         )
     # The inputs' and the drains' crossings, between the quad's rows or
     # below them; above the rows, by the rows engine, if neither.

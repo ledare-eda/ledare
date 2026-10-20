@@ -41,8 +41,10 @@ plan, draws what the engine drew before it was split:
   there.
 * The ports' pins: each port's over the cell's height ("full"), so that a
   parent may join it anywhere, whatever edge the schematic declares.
-* The columns' placing order: mirror images and twins first, then by how
-  far a column spans (a port's every row, so that a side of a net that
+* The columns' placing order: sensitive nets first, unclassified nets next,
+  aggressors last. A mirror pair or twins are one unit; sensitivity of either
+  takes precedence over aggression. Within each class, mirror images and twins
+  first, then by how far a column spans (a port's every row, so that a side of a net that
   crosses its image is placed among the ports' columns, whether its column
   is its pin or not), then by segment; one of each pair is listed, the one
   that comes first, which places the other too.
@@ -146,6 +148,9 @@ def complete(
     places: Mapping[str, int] | None = None,
     accesses: Sequence[Access] = (),
     edges: Mapping[str, Edge] | None = None,
+    *,
+    sensitive: Collection[str] = (),
+    aggressors: Collection[str] = (),
 ) -> Plan[Stack]:
     """Complete an explicitly owned stack, retaining row identities and labels."""
     placement = plan.placement
@@ -174,6 +179,8 @@ def complete(
         accesses,
         shields=placement.shields,
         spacings=placement.spacings,
+        sensitive=sensitive,
+        aggressors=aggressors,
     )
     return plan.with_placement(
         replace(
@@ -195,6 +202,8 @@ def _complete_rows(
     *,
     shields: Sequence[Shield] = (),
     spacings: Sequence[Spacing] = (),
+    sensitive: Collection[str] = (),
+    aggressors: Collection[str] = (),
 ) -> Stack:
     """The plan that completes the partial plan `rows` (see the module's
     docstring) with `devices`, the schematic's MOSFETs by name, and
@@ -235,6 +244,8 @@ def _complete_rows(
             devices=devices,
             shields=shields,
             spacings=spacings,
+            sensitive=sensitive,
+            aggressors=aggressors,
         )
     except (TechError, mos.MosError) as error:
         raise RowsError(str(error)) from error
@@ -381,6 +392,8 @@ def first_way(
     devices: Mapping[str, circuit_pb2.Mosfet] | None = None,
     shields: Sequence[Shield] = (),
     spacings: Sequence[Spacing] = (),
+    sensitive: Collection[str] = (),
+    aggressors: Collection[str] = (),
 ) -> Stack:
     """The plan of the rows turned the first of `ways`, up to 256, whose
     channels' tracks can be ordered, with the crossings that `places`
@@ -400,6 +413,8 @@ def first_way(
                 devices=devices,
                 shields=shields,
                 spacings=spacings,
+                sensitive=sensitive,
+                aggressors=aggressors,
             )
         except RowsError as error:
             errors.append(error)
@@ -438,6 +453,8 @@ def plan_way(
     devices: Mapping[str, circuit_pb2.Mosfet] | None = None,
     shields: Sequence[Shield] = (),
     spacings: Sequence[Spacing] = (),
+    sensitive: Collection[str] = (),
+    aggressors: Collection[str] = (),
 ) -> Stack:
     """The plan of the rows turned as `ups` says (sources and drains up or
     down, bottom up), with the generator's other choices: its twins,
@@ -467,7 +484,7 @@ def plan_way(
         for net in dict.fromkeys(ports)
     )
     pinned = pins(segmented.places, ports, segmented.twisted, crossings, reached)
-    order = _columns(segmented, ports, pinned, mates, twins)
+    order = _columns(segmented, ports, pinned, mates, twins, sensitive, aggressors)
     partial = Stack(
         rows=_sds(drafted.tree, ups),
         shields=tuple(shields),
@@ -656,12 +673,20 @@ def _columns(
     pinned: Mapping[Seg, Reach],
     mates: Mapping[Seg, Seg],
     twins: Mapping[str, str],
+    sensitive: Collection[str] = (),
+    aggressors: Collection[str] = (),
 ) -> tuple[Seg, ...]:
-    """The order in which the columns are placed: segments with mirror
-    images or twins first, then by how far they span (a port's every row),
-    then by segment; of each pair, the one that comes first."""
+    """Sensitive units first, unclassified next, aggressors last. A unit is
+    a segment and its mirror image or twin; either's sensitivity takes
+    precedence. Ties retain the ordinary kind, reach and segment order."""
     places, count = segmented.places, segmented.count
     wanted = wanted_columns(places, ports, mates, twins)
+
+    def priority(s: Seg) -> int:
+        nets = (s.net, mates.get(s, s).net)
+        if any(net in sensitive for net in nets):
+            return 0
+        return 2 if any(net in aggressors for net in nets) else 1
 
     def reach(s: Seg) -> int:
         """How far a column spans, for the order in which they are placed:
@@ -675,7 +700,9 @@ def _columns(
 
     order: list[Seg] = []
     placed: set[Seg] = set()
-    for s in sorted(wanted, key=lambda s: (mates.get(s, s) == s, -reach(s), s)):
+    for s in sorted(
+        wanted, key=lambda s: (priority(s), mates.get(s, s) == s, -reach(s), s)
+    ):
         if s in placed:
             continue
         order.append(s)
