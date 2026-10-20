@@ -328,7 +328,7 @@ Limits, for now:
 ## Plans
 
 Beyond its rules, the rows engine decides six things for a block's rows,
-and a **plan** (`Plan`) stores them in its placement `Stack`:
+and a **plan** (`Plan`) stores them in each placement `Stack`:
 
 * which way each row of transistors is turned: sources and drains up and
   gates down (`sd="up"`), or the other way round;
@@ -363,7 +363,7 @@ open: `layout.rows(stack(...))` completes and draws it, and
 `layout.plan(stack_or_plan)` completes it without drawing and returns a
 `Plan`.
 
-`plan.placement` holds the stack. `core.row("load")`, `core.tap("well_top")`
+`plan.placement` holds the stack or a `Beside` composition. `core.row("load")`, `core.tap("well_top")`
 and `core.group("pair")` select current objects by kind and local label.
 Rows and taps are named with `name=`; labels are unique through a stack's
 serial annotations. Editors check exact object membership. Keep the returned
@@ -384,6 +384,49 @@ and `style_from_proto`, `pins_from_proto`, `reach_from_proto` and
 choices. `print(plan)`, or `plan.describe()`, lists a plan as the code
 that makes it, and `drawn.plan` is the plan that `rows` drew, so a plan
 written in full can start from the engine's.
+
+### Independent stacks
+
+Use the standalone `stack` constructor for each local picture, then complete
+and draw them together:
+
+```python
+small = stack("small", rows=(tap("vdd"), "MP0", "MN0", tap("vss")))
+large = stack("large", rows=(tap("vdd"), "MP1", "MP1", "MN1", tap("vss")))
+plan = layout.plan(beside("stages", small, large))
+small = plan.placement.stack("small")
+drawn = layout.rows(plan)
+placed_small = drawn.stack(small)
+```
+
+`beside(name, *children, align="bottom")` places independent stacks or nested
+compositions left-to-right, with bottom or top bounding-box alignment. Each
+stack has its own axis, widths, channels and row count. Fingers are divided
+among all a device's occurrences in the module. A completed stack's routing
+choices are checked as written; compose partial stacks before completion when
+their devices or exported nets depend on the rest of the module.
+
+`DrawnComposition` retains the full plan. A `PlacedStack` exposes its local
+`DrawnRows` as `.local`, its translation as `.transform`, and module-coordinate
+`bbox`, `pins` and `column(net, part)` values. Select it with a current stack
+reference from the completed plan. `with_child(old, replacement)` edits one
+composition child; `Plan.with_placement` retains IDs and updates internal
+body/tap references. It rejects removed references and stale external ones.
+
+Composed plans store each row/tap's own body region and explicit tap coverage.
+Separate stacks keep separate wells even when their bulk nets match. NMOS
+substrate service regions do not isolate the shared substrate. `finish`
+recognises actual fingers and checks unique row attribution, local reflection,
+well membership, contacted tap coverage and the existing row techniques in
+each frame. DRC/LVS and extracted matching remain separate required checks.
+
+Common nets receive local column exports, but **inter-stack wires must still
+be drawn explicitly** with the existing metal API. Root ports retain their
+reach through the composition envelope; adding geometry afterwards does not
+replan them. Bounded accesses, automatic declared connections and shared wells
+are the subsequent slices in [groups.md](proposals/groups.md). The fixture
+[composition_cases.py](../layout/composition_cases.py) shows working examples;
+its coordinate-based straps are test wiring, not the planned routing API.
 
 ### Completing a partial plan
 

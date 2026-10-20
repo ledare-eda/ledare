@@ -1,6 +1,6 @@
 """Explicit placement plans and stack-local routing choices (plan.proto).
 
-`Plan` owns an immutable placement graph, initially one `Stack`. A stack
+`Plan` owns an immutable placement graph, a `Stack` or a `Beside` composition. A stack
 lists rows, taps and serial annotation groups from the top down, and owns
 its turnings, twins, crossings, ports, columns and channel orders. Geometry
 is derived from these choices, the schematic and the PDK. Local channel k
@@ -71,6 +71,11 @@ __all__ = [
     "Row",
     "RowsError",
     "Stack",
+    "Beside",
+    "BodyRegion",
+    "TapCoverage",
+    "beside",
+    "stacks",
     "Terminal",
     "Sd",
     "Seg",
@@ -1133,9 +1138,109 @@ class Stack(_Node):
         return found[0]
 
 
-def _nodes(placement: Stack) -> tuple[Stack | Group | CellRow, ...]:
+@dataclass(frozen=True, kw_only=True, repr=False)
+class Beside(_Node):
+    """Independent frames in left-to-right order, with one vertical datum."""
+
+    name: str
+    children: tuple[Stack | Beside, ...]
+    align: Literal["bottom", "top"] = "bottom"
+
+    def __post_init__(self) -> None:
+        super().__post_init__()
+        if not isinstance(self.name, str) or not re.fullmatch(
+            r"[A-Za-z_][A-Za-z_0-9]*", self.name
+        ):
+            raise _failed(self.source, "beside", "name must be an identifier")
+        if not isinstance(self.children, tuple) or len(self.children) < 2:
+            raise _failed(self.source, self.name, "beside needs at least two children")
+        if any(not isinstance(c, (Stack, Beside)) for c in self.children):
+            raise _failed(
+                self.source, self.name, "children must be stacks or compositions"
+            )
+        if self.align not in ("bottom", "top"):
+            raise _failed(self.source, self.name, "alignment must be bottom or top")
+        names = [c.name for c in self.children]
+        if len(set(names)) != len(names):
+            raise _failed(self.source, self.name, "duplicate child label")
+        identities = [n._identity for n in _nodes(self)]
+        if len(set(identities)) != len(identities):
+            raise _failed(
+                self.source, self.name, "a placement or row occurs more than once"
+            )
+
+    def stack(self, name: str) -> Stack:
+        """Select a direct child stack; nested compositions are separate scopes."""
+        for child in self.children:
+            if child.name == name:
+                if isinstance(child, Stack):
+                    return child
+                raise _failed(
+                    _caller(), self.name, f"{name} is a composition, not a stack"
+                )
+        raise _failed(_caller(), self.name, f"no child stack named {name}")
+
+    def with_child(self, child: Stack | Beside, replacement: Stack | Beside) -> Beside:
+        """Replace this exact direct child; a foreign or stale reference fails."""
+        if not any(c is child for c in self.children):
+            raise _failed(
+                _caller(), self.name, "child does not belong to this composition"
+            )
+        return replace(
+            self,
+            children=tuple(replacement if c is child else c for c in self.children),
+        )
+
+    def describe(self) -> str:
+        children = ",\n".join(
+            "    " + c.describe().replace("\n", "\n    ") for c in self.children
+        )
+        return f"beside({self.name!r},\n{children},\n    align={self.align!r},\n)"
+
+    def __repr__(self) -> str:
+        return self.describe()
+
+
+def beside(
+    name: str, *children: Stack | Beside, align: Literal["bottom", "top"] = "bottom"
+) -> Beside:
+    """Compose local frames without changing their rows or routing choices."""
+    return Beside(name=name, children=children, align=align, source=_caller())
+
+
+def stacks(placement: Stack | Beside) -> tuple[Stack, ...]:
+    """Leaf stacks in deterministic left-to-right order."""
+    if isinstance(placement, Stack):
+        return (placement,)
+    return tuple(s for c in placement.children for s in stacks(c))
+
+
+@dataclass(frozen=True, kw_only=True, repr=False)
+class BodyRegion(_Node):
+    """Binding membership of one local well or substrate service region.
+
+    Substrate regions share the chip substrate; they do not isolate bodies.
+    Members include every transistor and tap row in this region.
+    """
+
+    kind: Literal["well", "substrate"]
+    bulk: str
+    members: tuple[CellRow, ...]
+
+
+@dataclass(frozen=True)
+class TapCoverage:
+    """The taps allowed to serve a transistor row; at least one must reach it."""
+
+    row: Transistors
+    taps: tuple[Taps, ...]
+
+
+def _nodes(placement: Stack | Beside) -> tuple[Stack | Beside | Group | CellRow, ...]:
     """Deterministic preorder of the explicitly assembled placement graph."""
-    found: list[Stack | Group | CellRow] = [placement]
+    if isinstance(placement, Beside):
+        return (placement, *(n for child in placement.children for n in _nodes(child)))
+    found: list[Stack | Beside | Group | CellRow] = [placement]
 
     def visit(rows: Sequence[PartialRow]) -> None:
         for row in rows:
@@ -1149,21 +1254,80 @@ def _nodes(placement: Stack) -> tuple[Stack | Group | CellRow, ...]:
 
 
 @dataclass(frozen=True, kw_only=True, repr=False)
-class Plan(_Statement):
-    """A module placement graph. Its first production form has one local stack.
+class Plan[Placement: Stack | Beside](_Statement):
+    """A module placement graph of one stack or translated stack compositions.
 
     References are checked by object identity within this graph. Logical IDs
     belong to the plan and survive immutable edits; no global registry is used.
     """
 
-    placement: Stack
+    placement: Placement
+    regions: tuple[BodyRegion, ...] = ()
+    coverage: tuple[TapCoverage, ...] = ()
     _ids: tuple[tuple[object, int], ...] = field(default=(), compare=False, repr=False)
     _next_id: int = field(default=1, compare=False, repr=False)
 
     def __post_init__(self) -> None:
         super().__post_init__()
-        if not isinstance(self.placement, Stack):
-            raise _failed(self.source, "Plan", "placement must be a Stack")
+        if not isinstance(self.placement, (Stack, Beside)):
+            raise _failed(self.source, "Plan", "placement must be a Stack or Beside")
+        if not isinstance(self.regions, tuple) or any(
+            not isinstance(r, BodyRegion) for r in self.regions
+        ):
+            raise _failed(
+                self.source, "Plan", "regions must be a tuple of BodyRegion objects"
+            )
+        if not isinstance(self.coverage, tuple) or any(
+            not isinstance(c, TapCoverage) for c in self.coverage
+        ):
+            raise _failed(
+                self.source, "Plan", "coverage must be a tuple of TapCoverage objects"
+            )
+        if isinstance(self.placement, Stack) and (self.regions or self.coverage):
+            raise _failed(
+                self.source,
+                "Plan",
+                "explicit body choices currently require a composition",
+            )
+        nodes = (*_nodes(self.placement), *self.regions)
+        if len({n._identity for n in nodes}) != len(nodes):
+            raise _failed(self.source, "Plan", "a graph node occurs more than once")
+        rows = [n for n in nodes if isinstance(n, (Transistors, Taps))]
+        for region in self.regions:
+            if (
+                region.kind not in ("well", "substrate")
+                or not isinstance(region.bulk, str)
+                or not region.bulk
+                or not isinstance(region.members, tuple)
+                or not region.members
+            ):
+                raise _failed(self.source, "Plan", "invalid body region")
+            for member in region.members:
+                if not isinstance(member, (Taps, Transistors)):
+                    raise _failed(
+                        self.source,
+                        "Plan",
+                        "body member must be a transistor or tap row",
+                    )
+                if not any(member is row for row in rows):
+                    raise _failed(
+                        self.source, "Plan", "body region has a foreign or stale member"
+                    )
+        for service in self.coverage:
+            if (
+                not isinstance(service.row, Transistors)
+                or not isinstance(service.taps, tuple)
+                or not service.taps
+                or any(not isinstance(t, Taps) for t in service.taps)
+            ):
+                raise _failed(self.source, "Plan", "invalid tap coverage")
+            if any(
+                not any(ref is row for row in rows)
+                for ref in (service.row, *service.taps)
+            ):
+                raise _failed(
+                    self.source, "Plan", "tap coverage has a foreign or stale member"
+                )
         assigned = dict(self._ids)
         ids = list(assigned.values())
         if (
@@ -1175,13 +1339,13 @@ class Plan(_Statement):
         ):
             raise _failed(self.source, "Plan", "invalid or duplicate graph IDs")
         next_id = self._next_id
-        for node in _nodes(self.placement):
+        for node in nodes:
             if node._identity not in assigned:
                 assigned[node._identity] = next_id
                 next_id += 1
         if next_id >= 2**64:
             raise _failed(self.source, "Plan", "graph IDs exhausted")
-        current = {node._identity for node in _nodes(self.placement)}
+        current = {node._identity for node in nodes}
         object.__setattr__(
             self,
             "_ids",
@@ -1189,19 +1353,90 @@ class Plan(_Statement):
         )
         object.__setattr__(self, "_next_id", next_id)
 
-    def id_of(self, node: Stack | Group | CellRow) -> int:
+    def id_of(self, node: Stack | Beside | Group | CellRow | BodyRegion) -> int:
         """The ID of this exact node in this graph version."""
-        if not any(candidate is node for candidate in _nodes(self.placement)):
+        if not any(
+            candidate is node for candidate in (*_nodes(self.placement), *self.regions)
+        ):
             raise _failed(_caller(), "id_of", "reference does not belong to this plan")
         return dict(self._ids)[node._identity]
 
-    def with_placement(self, placement: Stack) -> Plan:
-        """Replace placement, preserving existing logical IDs and allocating new ones."""
-        return replace(self, placement=placement, source=_caller())
+    def with_placement[Other: Stack | Beside](self, placement: Other) -> Plan[Other]:
+        """Replace placement and rewrite internal references by retained lineage.
+
+        Removing a referenced row fails; explicitly edit its region/coverage first.
+        External references to replaced objects remain stale.
+        """
+        current = {n._identity: n for n in _nodes(placement)}
+
+        def member[Member: CellRow](old: Member) -> Member:
+            new = current.get(old._identity)
+            if new is None or type(new) is not type(old):
+                raise _failed(
+                    _caller(),
+                    "with_placement",
+                    "a referenced body-region row was removed",
+                )
+            return cast("Member", new)
+
+        return Plan(
+            placement=placement,
+            regions=tuple(
+                replace(r, members=tuple(member(m) for m in r.members))
+                for r in self.regions
+            ),
+            coverage=tuple(
+                TapCoverage(member(c.row), tuple(member(t) for t in c.taps))
+                for c in self.coverage
+            ),
+            _ids=self._ids,
+            _next_id=self._next_id,
+            source=self.source,
+        )
 
     def describe(self) -> str:
-        lines = self.placement.describe().splitlines()
-        return "Plan(\n    placement=" + "\n    ".join(lines) + ",\n)"
+        text = (
+            Stack.describe(self.placement)
+            if isinstance(self.placement, Stack)
+            else Beside.describe(self.placement)
+        )
+        lines = text.splitlines()
+        if not self.regions and not self.coverage:
+            return "Plan(\n    placement=" + "\n    ".join(lines) + ",\n)"
+        refs: dict[object, str] = {}
+
+        def visit(node: Stack | Beside, path: str) -> None:
+            if isinstance(node, Stack):
+                for k, row in enumerate(node.cell_rows()):
+                    refs[row._identity] = f"{path}.cell_rows()[{k}]"
+            else:
+                for k, child in enumerate(node.children):
+                    visit(child, f"{path}.children[{k}]")
+
+        visit(self.placement, "p")
+        regions = [
+            f"BodyRegion(kind={r.kind!r}, bulk={r.bulk!r}, members=("
+            + ", ".join(refs[m._identity] for m in r.members)
+            + ",))"
+            for r in self.regions
+        ]
+        coverage = [
+            f"TapCoverage({refs[c.row._identity]}, ("
+            + ", ".join(refs[t._identity] for t in c.taps)
+            + ",))"
+            for c in self.coverage
+        ]
+        return (
+            "(lambda p: Plan(placement=p,\n    regions=("
+            + ",\n        ".join(regions)
+            + ("," if regions else "")
+            + "),\n    coverage=("
+            + ",\n        ".join(coverage)
+            + ("," if coverage else "")
+            + "),\n))("
+            + text
+            + ")"
+        )
 
     def __repr__(self) -> str:
         return self.describe()
@@ -1656,15 +1891,92 @@ def _stored_nodes(
     return tuple(found)
 
 
+def _placement_message(placement: Stack | Beside) -> plan_pb2.Stack | plan_pb2.Beside:
+    if isinstance(placement, Stack):
+        return _stack_to_proto(placement)
+    message = plan_pb2.Beside(
+        name=placement.name,
+        align=(
+            plan_pb2.Beside.BOTTOM
+            if placement.align == "bottom"
+            else plan_pb2.Beside.TOP
+        ),
+    )
+    for child in placement.children:
+        stored = _placement_message(child)
+        target = message.children.add()
+        if isinstance(stored, plan_pb2.Stack):
+            target.stack.CopyFrom(stored)
+        else:
+            target.beside.CopyFrom(stored)
+    return message
+
+
+def _placement_nodes(
+    message: plan_pb2.Stack | plan_pb2.Beside,
+) -> tuple[plan_pb2.Stack | plan_pb2.Beside | plan_pb2.Stack.Row, ...]:
+    if isinstance(message, plan_pb2.Stack):
+        return _stored_nodes(message)
+    found: list[plan_pb2.Stack | plan_pb2.Beside | plan_pb2.Stack.Row] = [message]
+    for child in message.children:
+        kind = child.WhichOneof("kind")
+        if kind is None:
+            raise _Wrong("composition child has no placement")
+        found.extend(_placement_nodes(child.stack if kind == "stack" else child.beside))
+    return tuple(found)
+
+
+def _placement_read(message: plan_pb2.Stack | plan_pb2.Beside) -> Stack | Beside:
+    if isinstance(message, plan_pb2.Stack):
+        return _plan(message)
+    _known(message, f"composition {message.name!r}")
+    choices: Mapping[Literal["bottom", "top"], int] = {
+        "bottom": plan_pb2.Beside.BOTTOM,
+        "top": plan_pb2.Beside.TOP,
+    }
+    align = _from_enum(
+        plan_pb2.Beside.Alignment.DESCRIPTOR, choices, message.align, "alignment"
+    )
+    children: list[Stack | Beside] = []
+    for k, child in enumerate(message.children):
+        _known(child, f"composition {message.name!r} children[{k}]")
+        kind = child.WhichOneof("kind")
+        if kind is None:
+            raise _Wrong("composition child has no placement")
+        children.append(
+            _placement_read(child.stack if kind == "stack" else child.beside)
+        )
+    return Beside(name=message.name, align=align, children=tuple(children), source=None)
+
+
 def to_proto(plan: Plan) -> plan_pb2.Plan:
     """Store the placement graph with deterministic plan-local IDs."""
     if not isinstance(plan, Plan):
         raise _failed(_caller(), "to_proto", "expected Plan with an explicit placement")
-    placement = _stack_to_proto(plan.placement)
-    nodes, stored = _nodes(plan.placement), _stored_nodes(placement)
-    for node, message in zip(nodes, stored, strict=True):
+    placement = _placement_message(plan.placement)
+    for node, message in zip(
+        _nodes(plan.placement), _placement_nodes(placement), strict=True
+    ):
         message.id = plan.id_of(node)
-    return plan_pb2.Plan(placement=placement, next_id=plan._next_id)
+    result = plan_pb2.Plan(next_id=plan._next_id)
+    if isinstance(placement, plan_pb2.Stack):
+        result.placement.CopyFrom(placement)
+    else:
+        result.beside.CopyFrom(placement)
+    for region in plan.regions:
+        result.regions.add(
+            id=plan.id_of(region),
+            kind=plan_pb2.BodyRegion.WELL
+            if region.kind == "well"
+            else plan_pb2.BodyRegion.SUBSTRATE,
+            bulk=region.bulk,
+            members=[plan.id_of(m) for m in region.members],
+        )
+    for coverage in plan.coverage:
+        result.coverage.add(
+            row=plan.id_of(coverage.row), taps=[plan.id_of(t) for t in coverage.taps]
+        )
+    return result
 
 
 def from_proto(message: plan_pb2.Plan) -> Plan:
@@ -1673,17 +1985,61 @@ def from_proto(message: plan_pb2.Plan) -> Plan:
         raise _failed(_caller(), "from_proto", "expected ledare.Plan")
     try:
         _known(message, "the plan")
-        if not message.HasField("placement"):
+        kind = message.WhichOneof("root")
+        if kind is None:
             raise _Wrong("the plan has no placement")
-        placement = _plan(message.placement)
-        ids = tuple(
-            (node._identity, stored.id)
-            for node, stored in zip(
-                _nodes(placement), _stored_nodes(message.placement), strict=True
+        stored = message.placement if kind == "placement" else message.beside
+        placement = _placement_read(stored)
+        pairs = list(zip(_nodes(placement), _placement_nodes(stored), strict=True))
+        ids = [(node._identity, saved.id) for node, saved in pairs]
+        by_id = {saved.id: node for node, saved in pairs}
+
+        def member[Member: CellRow](value: int, expected: type[Member]) -> Member:
+            node = by_id.get(value)
+            if not isinstance(node, expected):
+                raise _Wrong(f"reference {value} does not name a {expected.__name__}")
+            return node
+
+        regions = []
+        for k, saved in enumerate(message.regions):
+            _known(saved, f"regions[{k}]")
+            region = BodyRegion(
+                kind=_from_enum(
+                    plan_pb2.BodyRegion.Kind.DESCRIPTOR,
+                    {
+                        "well": plan_pb2.BodyRegion.WELL,
+                        "substrate": plan_pb2.BodyRegion.SUBSTRATE,
+                    },
+                    saved.kind,
+                    "body kind",
+                ),
+                bulk=saved.bulk,
+                members=tuple(
+                    member(i, Transistors)
+                    if isinstance(by_id.get(i), Transistors)
+                    else member(i, Taps)
+                    for i in saved.members
+                ),
+                source=None,
             )
-        )
+            regions.append(region)
+            ids.append((region._identity, saved.id))
+        coverage = []
+        for k, saved in enumerate(message.coverage):
+            _known(saved, f"coverage[{k}]")
+            coverage.append(
+                TapCoverage(
+                    member(saved.row, Transistors),
+                    tuple(member(i, Taps) for i in saved.taps),
+                )
+            )
         return Plan(
-            placement=placement, _ids=ids, _next_id=message.next_id, source=None
+            placement=placement,
+            regions=tuple(regions),
+            coverage=tuple(coverage),
+            _ids=tuple(ids),
+            _next_id=message.next_id,
+            source=None,
         )
     except _Wrong as wrong:
         raise _failed(_caller(), "from_proto(message)", wrong) from None

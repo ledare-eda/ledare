@@ -15,7 +15,7 @@ from python.runfiles import runfiles
 from ic.blocks.double_tail.double_tail_layout import double_tail_layout
 from ic.blocks.double_tail.double_tail_pb2 import DoubleTailParams
 from ic.ledare import parameters
-from ic.ledare.layout.layout import Crossing, Stack
+from ic.ledare.layout.layout import Crossing, DrawnRows, Stack
 from ic.ledare.pdk import pdk as pdk_lib
 
 _PDKS = ("gf180mcuD", "sky130A")
@@ -38,7 +38,7 @@ def _plan(pdk: str, extra: str) -> Stack:
     """The plan that the layout drew, with `extra` parameters."""
     layout = double_tail_layout.draw(_params(pdk, extra), pdk_lib.load(pdk))
     drawn = layout._rows
-    assert drawn is not None
+    assert isinstance(drawn, DrawnRows)
     return drawn.plan.placement
 
 

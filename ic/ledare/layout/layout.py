@@ -69,7 +69,6 @@ import inspect
 import itertools
 import os
 from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
-from dataclasses import dataclass
 from types import FrameType
 from typing import Any, Generic, TypeVar, cast, overload
 
@@ -78,6 +77,7 @@ from google.protobuf.message import Message
 from ic.ledare.circuit import circuit_pb2, symmetry
 from ic.ledare.layout import (
     connectivity,
+    frames,
     mos,
     passives,
     pinning,
@@ -87,8 +87,11 @@ from ic.ledare.layout import (
 from ic.ledare.layout import rows as rows_lib
 from ic.ledare.layout.cell import Cell, CellError, Instance, Pin, Shape
 from ic.ledare.layout.geometry import Rect, Transform
-from ic.ledare.layout.rows import DrawnRows
+from ic.ledare.layout.rows import DrawnRows, composition
+from ic.ledare.layout.rows.composition import DrawnComposition, PlacedStack
 from ic.ledare.layout.rows.plan import (
+    Beside,
+    BodyRegion,
     CellRow,
     Channel,
     Columns,
@@ -110,10 +113,12 @@ from ic.ledare.layout.rows.plan import (
     Seg,
     Stack,
     Style,
+    TapCoverage,
     Taps,
     Terminal,
     Transistors,
     Twins,
+    beside,
     cell_of,
     columns_from_proto,
     crossing,
@@ -125,10 +130,14 @@ from ic.ledare.layout.rows.plan import (
     row,
     segs,
     stack,
+    stacks,
     style_from_proto,
     tap,
     tracks,
 )
+from ic.ledare.layout.spacing import Obstacle as _Obstacle
+from ic.ledare.layout.spacing import clearance as _clearance
+from ic.ledare.layout.spacing import obstacles_of as _obstacles
 from ic.ledare.layout.tech import Tech, TechError
 from ic.ledare.pdk.pdk import Pdk
 from ic.ledare.schematic.schematic import Block, Generator, SchematicError
@@ -142,6 +151,12 @@ __all__ = [
     "CrossingPlace",
     "Devices",
     "DrawnRows",
+    "DrawnComposition",
+    "PlacedStack",
+    "Beside",
+    "BodyRegion",
+    "TapCoverage",
+    "beside",
     "Extent",
     "Group",
     "Grouped",
@@ -208,7 +223,7 @@ class Layout:
         self._drawn: dict[str, int] = {}
         self._descriptions: list[str] = []
         # The rows, once drawn, whose pins `finish` checks against their plan.
-        self._rows: DrawnRows | None = None
+        self._rows: DrawnRows | DrawnComposition | None = None
         # The dummy transistors that the rows drew (`Transistors.dummies`),
         # which `finish` names and reports in the cell.
         self._dummies: list[circuit_pb2.Mosfet] = []
@@ -235,7 +250,7 @@ class Layout:
 
     def _plan_items(
         self, items: tuple[Item, ...], call: FrameType | None, *, name: str = "core"
-    ) -> Plan:
+    ) -> Plan[Stack]:
         """Read row items at their declaration and complete the ordinary plan."""
         try:
             placement = Stack(
@@ -251,17 +266,28 @@ class Layout:
             raise LayoutError(f"{self.schematic.name}: {error}") from error
         return self.plan(placement)
 
-    def plan(self, placement: Stack | Plan) -> Plan:
-        """Complete one explicit stack for this schematic, without drawing it."""
+    @overload
+    def plan(self, placement: Stack | Plan[Stack]) -> Plan[Stack]: ...
+
+    @overload
+    def plan(self, placement: Beside | Plan[Beside]) -> Plan[Beside]: ...
+
+    def plan(self, placement: Stack | Beside | Plan) -> Plan:
+        """Complete a placement graph for this schematic, without drawing it."""
         devices = self._mosfets()
         try:
             plan = (
                 placement if isinstance(placement, Plan) else Plan(placement=placement)
             )
-            self._check_pairs(plan.placement.rows)
+            for local in stacks(plan.placement):
+                self._check_pairs(local.rows)
+            if isinstance(plan.placement, Beside):
+                return composition.complete(
+                    self.tech, cast("Plan[Beside]", plan), devices, self._ports
+                )
             return rows_lib.complete(
                 self.tech,
-                plan,
+                cast("Plan[Stack]", plan),
                 devices,
                 self._rows_ports(plan.placement.rows, devices),
             )
@@ -269,12 +295,17 @@ class Layout:
             raise LayoutError(f"{self.schematic.name}: {error}") from error
 
     @overload
-    def rows(self, plan: Plan | Stack, /) -> DrawnRows: ...
+    def rows(self, plan: Plan[Beside] | Beside, /) -> DrawnComposition: ...
+
+    @overload
+    def rows(self, plan: Plan[Stack] | Stack, /) -> DrawnRows: ...
 
     @overload
     def rows(self, *items: Item) -> DrawnRows: ...
 
-    def rows(self, *items: Item | Plan | Stack) -> DrawnRows:
+    def rows(
+        self, *items: Item | Plan | Stack | Beside
+    ) -> DrawnRows | DrawnComposition:
         """Complete and draw row items, a stack, or draw a completed plan.
 
         Items are given from top to bottom: row strings, `tap`, `row`, `group`
@@ -282,20 +313,20 @@ class Layout:
         routing first, use `stack`; to name an uncompleted stack explicitly,
         use the module's `stack(name, rows=...)` constructor.
 
-        A Stack or Plan must be the only argument. A stack owns its axis and
-        local routing. This implementation supports one stack per module.
-        DrawnRows retains the full plan and its references.
+        A Stack, Beside or Plan must be the only argument. Each stack owns its
+        axis and local routing. Beside composes independent stacks in one module
+        and returns DrawnComposition; a single stack returns DrawnRows.
         """
         if self._descriptions:
             raise LayoutError(
                 f"{self.schematic.name}: rows draws one set of rows per cell, at "
                 "the origin; put every row in one plan"
             )
-        if len(items) == 1 and isinstance(items[0], (Plan, Stack)):
+        if len(items) == 1 and isinstance(items[0], (Plan, Stack, Beside)):
             supplied = items[0]
             if isinstance(supplied, Plan):
                 plan = supplied
-            elif supplied.channels:
+            elif isinstance(supplied, Stack) and supplied.channels:
                 plan = Plan(placement=supplied)
             else:
                 plan = self.plan(supplied)
@@ -306,9 +337,26 @@ class Layout:
             )
         devices = self._mosfets()
         try:
-            ports = self._rows_ports(plan.placement.rows, devices)
-            drawn = rows_lib.draw(self.tech, plan, devices, ports, self.schematic.edges)
-            self._check_pairs(plan.placement.rows, planned=True)
+            drawn: DrawnRows | DrawnComposition
+            if isinstance(plan.placement, Beside):
+                drawn = composition.draw(
+                    self.tech,
+                    cast("Plan[Beside]", plan),
+                    devices,
+                    self._ports,
+                    self.schematic.edges,
+                )
+            else:
+                ports = self._rows_ports(plan.placement.rows, devices)
+                drawn = rows_lib.draw(
+                    self.tech,
+                    cast("Plan[Stack]", plan),
+                    devices,
+                    ports,
+                    self.schematic.edges,
+                )
+            for local in stacks(plan.placement):
+                self._check_pairs(local.rows, planned=True)
         except rows_lib.RowsError as error:
             raise LayoutError(f"{self.schematic.name}: {error}") from error
         for shape in drawn.shapes:
@@ -1084,17 +1132,19 @@ class Layout:
         problems += pinning.unreached(
             self.cell.pins, self.cell.bbox, self.schematic.edges
         )
-        if self._rows is not None:
-            problems += pinning.unplanned(
+        if isinstance(self._rows, DrawnComposition):
+            problems += frames.check(
                 self.tech,
-                self._rows.pins,
-                self.cell.shapes,
-                self._rows.bbox,
-                self._rows.plan.placement,
+                self.cell,
+                self.schematic.package,
+                self._rows,
+                self._named_dummies(),
             )
-        for full_plan in self.plans:
-            plan = full_plan.placement
-            assert self._rows is not None
+        elif self._rows is not None:
+            plan = self._rows.plan.placement
+            problems += pinning.unplanned(
+                self.tech, self._rows.pins, self.cell.shapes, self._rows.bbox, plan
+            )
             problems += techniques.misplaced(self.cell.shapes, self._rows.bbox, plan)
             problems += techniques.undummied(
                 self.cell.shapes, self._rows.bbox, plan, self._mosfets()
@@ -1302,56 +1352,6 @@ def _placed_shapes(instance: Instance) -> list[Shape]:
     return [s.transformed(instance.transform) for _, s in instance.cell.flat()]
 
 
-def _space(tech: Tech, a: str, b: str) -> int:
-    """The least space between shapes on layers `a` and `b` of different
-    cells; 0 if the rules give none."""
-    if a == b:
-        return tech.cut(a).space_nm if tech.is_cut(a) else tech.layer(a).min_space_nm
-    spaces = [0]
-    for layer, other in ((a, b), (b, a)):
-        try:
-            spaces.append(tech.space(layer, other))
-        except TechError:
-            pass
-    return max(spaces)
-
-
-@dataclass(frozen=True)
-class _Obstacle:
-    """A shape, and the space other shapes on its layer must keep from it.
-    Shapes of its net may join it instead, if it `joins` them."""
-
-    shape: Shape
-    space: int
-    joins: bool
-
-
-def _obstacles(tech: Tech, shapes: Sequence[Shape]) -> list[_Obstacle]:
-    """`shapes`, with the space other shapes on their layers keep from them,
-    of whatever net: the layer's; more from wide metal, on PDKs with a rule
-    for it; and the capacitor rules' from a MIM capacitor's bottom plate (a
-    shape on its metal under a top plate), which nothing else may join, as
-    it would then be part of the plate."""
-    plates = {
-        rules.plate: [s.rect for s in shapes if s.layer == rules.plate]
-        for rules in tech.rules.capacitors
-    }
-    obstacles = []
-    for shape in shapes:
-        space = _space(tech, shape.layer, shape.layer)
-        if not tech.is_cut(shape.layer):
-            width = min(shape.rect.width, shape.rect.height)
-            space = max(space, tech.wide_space(shape.layer, width))
-        joins = True
-        for rules in tech.rules.capacitors:
-            if shape.layer == rules.bottom and any(
-                shape.rect.overlaps(plate) for plate in plates[rules.plate]
-            ):
-                space, joins = max(space, rules.space_nm), False
-        obstacles.append(_Obstacle(shape, space, joins))
-    return obstacles
-
-
 def _polygons(rects: list[Rect]) -> list[int]:
     """For each of `rects`, the index of the first of those that it is
     joined to by touching ones: which polygon of their union it is in."""
@@ -1368,34 +1368,6 @@ def _polygons(rects: list[Rect]) -> list[int]:
             if a.touches(rects[j]):
                 parent[max(find(i), find(j))] = min(find(i), find(j))
     return [find(i) for i in range(len(rects))]
-
-
-def _clearance(tech: Tech, left: list[Shape], right: list[Shape]) -> int:
-    """How far `right` must move right for its shapes to keep the rules'
-    space from those of `left` (on one layer, see `_obstacles`). Shapes
-    closer together vertically than a rule's space keep it horizontally."""
-    by_layer: dict[str, list[_Obstacle]] = {}
-    for o in _obstacles(tech, right):
-        by_layer.setdefault(o.shape.layer, []).append(o)
-    spaces: dict[tuple[str, str], int] = {}
-    need = 0
-    for o in _obstacles(tech, left):
-        a = o.shape.rect
-        for layer, obstacles in by_layer.items():
-            key = (o.shape.layer, layer)
-            if key not in spaces:
-                spaces[key] = _space(tech, o.shape.layer, layer)
-            same = layer == o.shape.layer
-            if not spaces[key] and not same:
-                continue
-            for other in obstacles:
-                space = max(spaces[key], o.space, other.space) if same else spaces[key]
-                if not space:
-                    continue
-                b = other.shape.rect
-                if b.y0 < a.y1 + space and a.y0 < b.y1 + space:
-                    need = max(need, a.x1 + space - b.x0)
-    return need
 
 
 class LayoutGenerator(Generic[P]):

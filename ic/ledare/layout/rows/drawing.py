@@ -49,6 +49,7 @@ from ic.ledare.layout.rows.building import shifted
 from ic.ledare.layout.rows.channels import PackedChannel
 from ic.ledare.layout.rows.dimensions import Dimensions
 from ic.ledare.layout.rows.plan import (
+    CellRow,
     Edge,
     Grouped,
     Part,
@@ -56,6 +57,7 @@ from ic.ledare.layout.rows.plan import (
     Reach,
     RowsError,
     Seg,
+    Stack,
     grouped,
 )
 from ic.ledare.layout.rows.planning import Row, TapRow
@@ -67,12 +69,21 @@ from ic.ledare.layout.tech import Tech, TechError
 
 
 @dataclass(frozen=True)
+class RowPlacement:
+    """An attribution candidate, verified against actual shapes at finish."""
+
+    row: CellRow
+    active: Rect
+    kind: str
+
+
+@dataclass(frozen=True)
 class DrawnRows:
     """The rows as drawn: what `Layout.rows` returns. Lengths in nm, in the
     rows' coordinates (the axis at x = 0)."""
 
     # The plan drawn: generated, edited or written.
-    plan: Plan
+    plan: Plan[Stack]
     # The extent of the rows' shapes.
     bbox: Rect
     # The x of each segment's "m3" columns' centres, from the left.
@@ -108,6 +119,7 @@ class DrawnRows:
     # extent, its rows across the cell, from the bottom of its lowest row
     # to the top of its highest, as the rows' routing counts them.
     groups: Mapping[str, Rect] = field(default_factory=dict)
+    rows: tuple[RowPlacement, ...] = ()
 
     @property
     def full(self) -> frozenset[Seg]:
@@ -132,10 +144,11 @@ class DrawnRows:
 
 def draw(
     tech: Tech,
-    plan: Plan,
+    plan: Plan[Stack],
     devices: Mapping[str, circuit_pb2.Mosfet],
     ports: Sequence[str],
     edges: Mapping[str, Edge] | None = None,
+    places: Mapping[str, int] | None = None,
 ) -> DrawnRows:
     """Draws `plan` (see the package's docstring) with `devices`, the
     schematic's MOSFETs by name. Every net in `ports` gets a column, its
@@ -145,23 +158,24 @@ def draw(
     a RowsError, after the row's source, if a row is too far from its tap,
     which shows only once the rows are stacked."""
     try:
-        return _draw(tech, plan, devices, ports, edges)
+        return _draw(tech, plan, devices, ports, edges, places)
     except (TechError, mos.MosError) as error:
         raise RowsError(str(error)) from error
 
 
 def _draw(
     tech: Tech,
-    plan: Plan,
+    plan: Plan[Stack],
     devices: Mapping[str, circuit_pb2.Mosfet],
     ports: Sequence[str],
     edges: Mapping[str, Edge] | None,
+    places: Mapping[str, int] | None,
 ) -> DrawnRows:
     # The rows planned, drawn each in its own coordinates and turned as the
     # plan turns them, their columns placed and their tracks' extents taken,
     # if the plan is valid.
     placement = plan.placement
-    valid = validating.checked(tech, placement, devices, ports, edges)
+    valid = validating.checked(tech, placement, devices, ports, edges, places)
     rows, built, routing = valid.rows, valid.built, valid.routing
     lost, twins = valid.lost, valid.placed.twins
     routes = routed(placement, built, valid.placed, routing)
@@ -239,6 +253,10 @@ def _draw(
         fingers=dict(fingers),
         dummies=gathered([m for r in placed for m in r.dummies]),
         groups=regions,
+        rows=tuple(
+            RowPlacement(row, built.active, built.kind)
+            for row, built in zip(placement.cell_rows(), reversed(placed), strict=True)
+        ),
     )
 
 

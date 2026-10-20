@@ -18,12 +18,52 @@ syntax = "proto3";
 
 package ledare;
 
-// The module's placement graph. This migration starts with one stack.
+// The module's placement graph: one stack or a composition of local frames.
 // IDs are positive, unique within this Plan and independent of labels.
 message Plan {
-  Stack placement = 1;
+  oneof root {
+    Stack placement = 1;
+    Beside beside = 3;
+  }
+  repeated BodyRegion regions = 4;
+  repeated TapCoverage coverage = 5;
   // Next unused graph ID; edits never recycle removed nodes' IDs.
   uint64 next_id = 2;
+}
+
+message Beside {
+  string name = 1;
+  uint64 id = 2;
+  repeated Child children = 3;
+  enum Alignment {
+    ALIGNMENT_UNSPECIFIED = 0;
+    BOTTOM = 1;
+    TOP = 2;
+  }
+  Alignment align = 4;
+  message Child {
+    oneof kind {
+      Stack stack = 1;
+      Beside beside = 2;
+    }
+  }
+}
+
+message BodyRegion {
+  uint64 id = 1;
+  enum Kind {
+    KIND_UNSPECIFIED = 0;
+    WELL = 1;
+    SUBSTRATE = 2;
+  }
+  Kind kind = 2;
+  string bulk = 3;
+  repeated uint64 members = 4;
+}
+
+message TapCoverage {
+  uint64 row = 1;
+  repeated uint64 taps = 2;
 }
 
 message Stack {
