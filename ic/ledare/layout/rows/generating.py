@@ -105,6 +105,7 @@ from ic.ledare.layout.rows.plan import (
     RowsError,
     Seg,
     Shield,
+    Spacing,
     Stack,
     Taps,
     Transistors,
@@ -164,6 +165,7 @@ def complete(
         places,
         accesses,
         shields=placement.shields,
+        spacings=placement.spacings,
     )
     return plan.with_placement(
         replace(
@@ -184,6 +186,7 @@ def _complete_rows(
     accesses: Sequence[Access] = (),
     *,
     shields: Sequence[Shield] = (),
+    spacings: Sequence[Spacing] = (),
 ) -> Stack:
     """The plan that completes the partial plan `rows` (see the module's
     docstring) with `devices`, the schematic's MOSFETs by name, and
@@ -223,6 +226,7 @@ def _complete_rows(
             accesses=accesses,
             devices=devices,
             shields=shields,
+            spacings=spacings,
         )
     except (TechError, mos.MosError) as error:
         raise RowsError(str(error)) from error
@@ -368,6 +372,7 @@ def first_way(
     accesses: Sequence[Access] = (),
     devices: Mapping[str, circuit_pb2.Mosfet] | None = None,
     shields: Sequence[Shield] = (),
+    spacings: Sequence[Spacing] = (),
 ) -> Stack:
     """The plan of the rows turned the first of `ways`, up to 256, whose
     channels' tracks can be ordered, with the crossings that `places`
@@ -386,6 +391,7 @@ def first_way(
                 accesses=accesses,
                 devices=devices,
                 shields=shields,
+                spacings=spacings,
             )
         except RowsError as error:
             errors.append(error)
@@ -423,6 +429,7 @@ def plan_way(
     accesses: Sequence[Access] = (),
     devices: Mapping[str, circuit_pb2.Mosfet] | None = None,
     shields: Sequence[Shield] = (),
+    spacings: Sequence[Spacing] = (),
 ) -> Stack:
     """The plan of the rows turned as `ups` says (sources and drains up or
     down, bottom up), with the generator's other choices: its twins,
@@ -456,10 +463,12 @@ def plan_way(
     partial = Stack(
         rows=_sds(drafted.tree, ups),
         shields=tuple(shields),
+        spacings=tuple(spacings),
         ports=reached,
         crossings=crossings,
     )
     problems = validating.shields(partial, segmented, ports, mates, twins)
+    problems += validating.spacings(partial, segmented, ports, mates, twins)
     if problems:
         raise PlanError.invalid(partial, problems)
     keep = keep_outs(grouped(drafted.tree), planned, built)
@@ -476,6 +485,7 @@ def plan_way(
         keep,
         crossings,
         shields,
+        spacings,
     )
     # Bottom up, as the engine has always ordered them, so that the error
     # is the lowest channel's that can't be ordered.
@@ -518,6 +528,7 @@ def plan_way(
         # The plan lists channels from the top.
         channels=tuple(reversed(channels)),
         shields=tuple(shields),
+        spacings=tuple(spacings),
         source=None,
     )
 

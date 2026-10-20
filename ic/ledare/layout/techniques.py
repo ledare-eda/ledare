@@ -33,7 +33,7 @@ from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.rows import mirroring
 from ic.ledare.layout.rows.dimensions import dimensions
 from ic.ledare.layout.rows.plan import Seg, Stack, Taps, Transistors, grouped
-from ic.ledare.layout.rows.routing import shield_map
+from ic.ledare.layout.rows.routing import shield_map, spacing_pairs
 from ic.ledare.layout.tech import Tech
 
 # The rows' active layers, whose bands are the rows.
@@ -376,6 +376,97 @@ def unshielded(
                         f"{statement}: no via stack to {by[net]}'s tap rail in {plan.row_name(k)}"
                     )
     return problems
+
+
+def unspaced(
+    tech: Tech,
+    shapes: Collection[Shape],
+    rows: Rect,
+    plan: Stack,
+    devices: Mapping[str, circuit_pb2.Mosfet],
+) -> list[str]:
+    """Column spacing read from actual m3, without router positions or pins.
+
+    For the normal column width, k pitches between centres is a metal gap
+    of k*pitch-width. Checking that gap also catches a widened column. Follow
+    conductor/via connections to attribute export metal to a local frame;
+    compare individual m3 rectangles so different heights stay independent.
+    """
+    if not plan.spacings:
+        return []
+    _, image = mirroring.mirror_map(plan.cell_rows(), devices)
+    for twin in plan.twins:
+        image[twin.first], image[twin.second] = twin.second, twin.first
+    pairs = spacing_pairs(plan.spacings, {Seg(n): Seg(m) for n, m in image.items()})
+    routing = dimensions(tech)
+    nets = {net for pair in pairs for net in pair}
+    wiring: dict[str, set[Shape]] = {}
+    for shape in shapes:
+        if shape.net in nets and (
+            tech.is_conductor(shape.layer) or tech.is_cut(shape.layer)
+        ):
+            wiring.setdefault(shape.net, set()).add(shape)
+    columns: dict[str, list[Rect]] = {net: [] for net in nets}
+    for net, shapes_of_net in wiring.items():
+        # A connection path can leave the frame's x projection and return to
+        # a landing inside it. Keep that path intact; apply scope only to the
+        # seeds and the m3 rectangles measured below.
+        connected = {
+            s for s in shapes_of_net if s.layer == "m3" and s.rect.overlaps(rows)
+        }
+        remaining = shapes_of_net - connected
+        frontier = connected
+        while frontier:
+            frontier = {
+                shape
+                for shape in remaining
+                if any(_conducts(tech, shape, other) for other in frontier)
+            }
+            connected.update(frontier)
+            remaining.difference_update(frontier)
+        columns[net] = sorted(
+            s.rect
+            for s in connected
+            if s.layer == "m3" and s.rect.x0 < rows.x1 and rows.x0 < s.rect.x1
+        )
+    problems = [
+        f"spacing {net}: no vertical m3 column was drawn"
+        for net in sorted(nets)
+        if not columns[net]
+    ]
+    for (a, b), pitches in sorted(pairs.items()):
+        required = pitches * routing.column_pitch - routing.column
+        violations = [
+            (max(first.x0 - second.x1, second.x0 - first.x1), first, second)
+            for first in columns[a]
+            for second in columns[b]
+            if first.y0 < second.y1
+            and second.y0 < first.y1
+            and max(first.x0 - second.x1, second.x0 - first.x1) < required
+        ]
+        if violations:
+            gap, first, second = min(
+                violations, key=lambda v: (v[0], v[1].x0, v[2].x0, v[1].y0, v[2].y0)
+            )
+            problems.append(
+                f"spacing {a}/{b} needs {pitches} column pitches: m3 at x = "
+                f"{_um(first.cx)} and {_um(second.cx)} um has a gap of {_um(gap)} um, "
+                f"less than {_um(required)} um where y overlaps"
+            )
+    return problems
+
+
+def _conducts(tech: Tech, first: Shape, second: Shape) -> bool:
+    """Actual conductor contact; cross-layer overlap needs a connecting cut."""
+    if tech.is_cut(first.layer):
+        return second.layer in tech.connects(first.layer) and first.rect.overlaps(
+            second.rect
+        )
+    if tech.is_cut(second.layer):
+        return first.layer in tech.connects(second.layer) and first.rect.overlaps(
+            second.rect
+        )
+    return first.layer == second.layer and first.rect.touches(second.rect)
 
 
 def _rail_joined(rail: Rect, column: Rect, net: str, shapes: Collection[Shape]) -> bool:

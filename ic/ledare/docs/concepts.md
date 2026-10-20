@@ -606,13 +606,13 @@ proposed on its own, as the plan was
   columns with grounded or supply metal, checked from the drawn cell,
   including each tap-rail connection. Blocks choose it explicitly and sweeps
   measure its coupling and behavioral costs. [proposals/coupling.md](proposals/coupling.md)'s
-  first two steps are built: classifications and measurements in the mirror
-  bank and double tail, and column shields offered by the mirror bank.
-  The proposal gates spacing
-  of columns, the generator's own use of
-  them, and spacing and shields of tracks, on blocks that would show
-  what they buy: in the double tail's quad, pins that reach only their
-  edge and crossings next to the quad did more than spacing.
+  first three steps are built: classifications and measurements in the mirror
+  bank and double tail, stack-local column shields, and explicit column
+  spacing checked from drawn metal. The mirror bank meets spacing's evidence gate: on GF180MCU it improves the
+  output-step transient while preserving the geometric metal-coverage
+  requirement that the shield loses. The generator's automatic use of these techniques, and spacing and shields of
+  tracks, still need their own evidence. In the double tail's quad, pins at
+  their edges and crossings next to the quad still do more.
 * **Techniques by name.** A block's rows state a common centroid as an
   order of places, which a search would vary place by place, mostly among
   orders that are no common centroid, and nothing says which order is

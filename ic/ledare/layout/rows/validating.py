@@ -231,6 +231,7 @@ def _validated(
     mates = mirroring.mates(segmented.every(), {**image, **twins})
     problems = _columns(plan, segmented, ports, mates, twins, nets)
     problems += shields(plan, segmented, ports, mates, twins)
+    problems += spacings(plan, segmented, ports, mates, twins)
     if problems:
         return problems, None
     keep = keep_outs(grouped(plan.rows), rows, built)
@@ -240,6 +241,14 @@ def _validated(
         )
     except NoRoom as error:
         if not error.kept:
+            if error.spacings:
+                return [
+                    Problem(
+                        "spacings[0]",
+                        str(error),
+                        "reduce spacing or change the column order",
+                    )
+                ], None
             raise
         return [_no_room(plan, error, mates)], None
     demands = accessing.prepare(
@@ -1200,6 +1209,50 @@ def _unkept(port: Port, edge: Edge | None) -> tuple[str, str]:
 
 
 # --- The columns ----------------------------------------------------------
+
+
+def spacings(
+    plan: Stack,
+    segmented: Segments,
+    ports: Collection[str],
+    mates: Mapping[Seg, Seg],
+    twins: Mapping[str, str],
+) -> list[Problem]:
+    """Every declared/image net has a column, without contradicting a shield."""
+    if not plan.spacings:
+        return []
+    wanted = wanted_columns(segmented.places, ports, mates, twins)
+    nets = {s.net for s in wanted}
+    by = shield_map(plan.shields, mates)
+    problems: list[Problem] = []
+    for k, spacing in enumerate(plan.spacings):
+        pairs = routing_lib.spacing_pairs((spacing,), mates)
+        for net in sorted({net for pair in pairs for net in pair} - nets):
+            problems.append(
+                Problem(
+                    f"spacings[{k}]",
+                    f"{net} has no column",
+                    "space nets with columns in this stack",
+                )
+            )
+        for (a, b), pitches in pairs.items():
+            if a == b:
+                problems.append(
+                    Problem(
+                        f"spacings[{k}]",
+                        f"routing images require {a} apart from itself",
+                        "choose disjoint net sets and images",
+                    )
+                )
+            elif pitches > 1 and (by.get(a) == b or by.get(b) == a):
+                problems.append(
+                    Problem(
+                        f"spacings[{k}]",
+                        f"{a}/{b} spacing conflicts with a one-pitch shield",
+                        "keep the shield one pitch from its victim",
+                    )
+                )
+    return problems
 
 
 def shields(

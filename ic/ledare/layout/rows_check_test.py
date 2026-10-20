@@ -51,7 +51,7 @@ from ic.ledare.layout.layout import (
     tap,
 )
 from ic.ledare.layout.rows import testing
-from ic.ledare.layout.rows.plan import stack
+from ic.ledare.layout.rows.plan import Spacing, stack
 from ic.ledare.layout.tech import Tech
 from ic.ledare.parameters_pb2 import NoParameters
 from ic.ledare.pdk import pdk as pdk_lib
@@ -184,6 +184,7 @@ class _Rows:
     dummies: tuple[tuple[int, int], ...] = ()
     groups: tuple[tuple[str, int, int, Columns], ...] = ()
     shields: tuple[tuple[str, str], ...] = ()
+    spacings: tuple[Spacing, ...] = ()
 
 
 def _in_groups(
@@ -1149,7 +1150,28 @@ def _shielded(t: _Kind, *, mode: str) -> _Rows:
     )
 
 
+def _spaced(t: _Kind, *, mode: str) -> _Rows:
+    mirrored = mode in ("pair", "sets")
+    case = _shielded(t, mode="pair" if mirrored else "axis")
+    a, b = (
+        (("inp", "inn"), ("outp", "outn"))
+        if mode == "sets"
+        else ("inp", "outn")
+        if mirrored
+        else ("a", "b")
+    )
+    return dataclasses.replace(
+        case,
+        shields=case.shields if mode == "shield" else (),
+        spacings=(Spacing(a, b, pitches=4),),
+    )
+
+
 _ONE: dict[str, Callable[[_Kind], _Rows]] = {
+    **{
+        f"spacing_{mode}": functools.partial(_spaced, mode=mode)
+        for mode in ("axis", "pair", "sets", "shield")
+    },
     "shield_axis": functools.partial(_shielded, mode="axis"),
     "shield_pair": functools.partial(_shielded, mode="pair"),
     "shield_shared": functools.partial(_shielded, mode="shared"),
@@ -1170,6 +1192,15 @@ _ONE: dict[str, Callable[[_Kind], _Rows]] = {
     "dummies_one_finger_pair": _dummies_one_finger_pair,
 }
 _BOTH: dict[str, Callable[[_Kind, _Kind], _Rows]] = {
+    "quad_spaced": lambda n, p: dataclasses.replace(
+        _quad(n, p), spacings=(Spacing(("o1", "o2"), ("i1", "i2"), pitches=3),)
+    ),
+    "quad_clear_spaced": lambda n, p: dataclasses.replace(
+        _quad_kept_clear(n, p), spacings=(Spacing("bias", "i1", pitches=3),)
+    ),
+    "mirror_load_spaced": lambda n, p: dataclasses.replace(
+        _mirror_load(n, p), spacings=(Spacing("out", "inp", pitches=3),)
+    ),
     "stack": _stack,
     "taps_between": _taps_between,
     "latch": _latch,
@@ -1223,6 +1254,8 @@ def _cases(pdk: pdk_lib.Pdk) -> dict[str, Callable[[], _Case]]:
                 core = stack("core", rows=(*items,))
                 for net, by in case.shields:
                     core = core.shield(net, by=by)
+                for spacing in case.spacings:
+                    core = core.spacing(spacing.a, spacing.b, pitches=spacing.pitches)
                 layout.rows(core)
             else:
                 layout.rows(
@@ -1477,6 +1510,18 @@ class RowsCheckTest(unittest.TestCase):
             "shield_pair_p",
             "shield_shared_n",
             "shield_shared_p",
+        )
+
+    def test_spaced_columns(self) -> None:
+        self._passes(
+            *(
+                f"spacing_{mode}_{polarity}"
+                for mode in ("axis", "pair", "sets", "shield")
+                for polarity in ("n", "p")
+            ),
+            "quad_spaced",
+            "quad_clear_spaced",
+            "mirror_load_spaced",
         )
 
     def test_wires_between_blocks(self) -> None:

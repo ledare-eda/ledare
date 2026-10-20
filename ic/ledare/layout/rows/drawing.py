@@ -268,7 +268,8 @@ def _draw(
             f"\nshield {s.victim} at x = {s.victim_x / 1000:g} um "
             f"by {s.net} at x = {s.x / 1000:g} um"
             for s in shielding
-        ),
+        )
+        + "".join(f"\n{spacing!r}" for spacing in placement.spacings),
         shapes=tuple(shapes),
         pins=tuple(pins),
         fingers=dict(fingers),

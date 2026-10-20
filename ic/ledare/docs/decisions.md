@@ -6071,6 +6071,108 @@ waiving metal-coverage shortfalls implicitly because electrical tests pass;
 changing numerical limits during the comparison (would confound the retained
 regression baseline).
 
+**Column spacing's evidence gate is met by a transient/matching trade-off.**
+The mirror bank's retained comparison (`ic/blocks/mirror_bank/column_spacing.py`)
+uses the unchanged schematic, sizes and picture through the ordinary sweep,
+DRC, LVS, extraction, matching and declared spec protocol. On GF180MCU, ten
+pitches between `outd` and `ibias` reduce the nominal worst kick from 7.115 to
+5.800 mV and 1 % recovery from 77.75 to 64.75 ns at unchanged area, preserving
+`same metal` at 0.875 % against its 1 % limit. The production shield does better
+electrically, 5.422 mV and 60.55 ns, but raises that geometric difference to
+4.375 %. Moving the existing ground columns has the same matching shortfall.
+The existing clear group changes no shapes. All 720 column orders reduce to
+28 physical cells; their GF180MCU nominal sweeps give a smaller transient
+improvement, with the fastest ordinary order retained as `best_order`.
+Spacing has lower wiring loading than the shields too. This meets coupling
+proposal step 3's evidence gate for an explicit choice alongside the built
+shield, without changing any requirement,
+limit, exception or default. Step 2's adopted shielding and its recorded
+metal-coverage exception remain as they are. Steps 4 and 5 remain gated;
+step 6 still needs an application's sampling budget.
+
+The retained tool instruments the existing placer with bounded exclusion
+bands rather than copying its algorithm, and reuses the ordinary bank's
+build and selected specs. Its tests compare baseline/clear shapes, actual
+column distances, the coverage trade-off and restoration of the placer.
+It is outside the pure block sources; the shield control uses the production
+API, while spacing remains experimental. The future statement, storage,
+validation and independent shape check remain step 3's implementation work.
+
+*Rejected:* ranking solely by coupling or settling (ignores a newly failed
+matching requirement); inferring a numerical mismatch penalty from metal
+coverage or Monte Carlo differences (the model does not represent that
+effect); changing the shield adoption or its recorded exception in this study;
+claiming spacing always helps (larger spacings can worsen coverage); using this explicit
+choice as evidence for automatic routing; changing production defaults as
+part of establishing the gate.
+
+**Column spacing is a stack-local lower bound, checked from actual metal.**
+Coupling proposal step 3 implements `Spacing(a, b, pitches=k)` and
+`Stack.spacing(...)`, stored independently in `Stack.spacings` and its proto.
+Canonical nonempty net sets make equivalent edits idempotent; overlapping
+bounds combine by maximum. Disjoint sets and a positive uint32 pitch count
+are checked at construction, and completion requires every effective net to
+have a column. The immutable edit preserves row identities and Plan IDs.
+Completion retains the statements while choosing tracks around their column
+positions; completed plans retain and validate their authored orders.
+
+Every pair across the sets is constrained along with its simultaneous routing
+image or twin pair. Independently closing each set would impose extra pairs
+that the author did not request. The existing finite column search applies
+these bounds where extents overlap, including pin reach, within the same
+reservation of ordinary columns, shields and clear groups. Multiple bounds
+use the strongest distance. A shield cannot also be required more than its
+one pitch from its victim. Unchosen spacing changes no cells or golden hashes.
+
+`finish` independently measures the actual `m3` gap, at least
+`k * column_pitch - column_width` where y overlaps. This equals the stated
+centre separation at the library's ordinary column width and also catches
+widened columns and landing metal. Tiled extensions stay attributed to a local
+frame when they join its column; each rectangle is checked at its own y so
+separate extents do not acquire a constraint. Translated frame checks retain
+stack scope when nets are shared, with both alignments and unequal heights.
+Unit corruptions shift, add or widen metal, including only an exported tile;
+physical cases cover axis/mirror columns, sets, twins, crossings, shields and
+clear groups through both PDKs' DRC/LVS and extracted mirror checks.
+
+The bank replay now states spacing through this API instead of injecting
+exclusion bands. Its ten-pitch replays reproduce the GF180MCU and SKY130
+measurements, including the passing GF180MCU metal-coverage bound. The ordinary
+bank keeps its adopted shielding, parameters, limits and recorded exceptions.
+Automatic routing, track rules and an application sampling budget keep their
+separate evidence gates.
+
+*Rejected:* treating the two net sets as independent mirror closures (adds
+unrequested pairs); summing bounds (they are minimum distances); assigning
+spacing by global net name across frames; checking router or pin coordinates
+instead of metal (misses added, shifted or widened shapes); using a bounding
+box across rectangles at different heights (invents overlap); keeping the
+experimental exclusion-band router as the implementation; changing a block's
+production choice or matching contract as part of offering the technique.
+
+**Spacing attributes export metal through complete physical connections.**
+Independent review exposed asymmetric widening and remote `m3` landings
+that preserve root pins and pass DRC/LVS while violating the declared gap.
+Attribution starts with actual `m3` overlapping the local frame and follows
+all same-net conductor and cut shapes. Same-layer contact joins conductors;
+cross-layer overlap needs a cut connecting those layers in the PDK. Paths
+may leave the frame's x projection and return, so the traversal keeps them
+intact. Only reached `m3` overlapping that projection enters the comparison,
+at each rectangle's own y extent. Another stack's columns outside the
+projection stay excluded even when the nets are joined.
+
+Regressions widen exported tiles on one side and add via-connected landings
+through direct paths or outside detours, on both PDKs with top and bottom
+alignment and unchanged root pins. Valid originals and shared-net scopes
+pass; removing the remote via is a negative control for attribution.
+
+*Rejected:* equal-centre grouping (misses asymmetric widening); following
+only continuous `m3` (misses via-connected landings); clipping intermediate
+paths (loses re-entering connections); joining cross-layer overlap without
+a cut or using net labels alone (includes disconnected metal); measuring
+all reached `m3` throughout the module (spreads a stack's constraint);
+measuring a component's bounding box (invents metal and y overlap).
+
 ## Deferred
 
 * **Denser layouts.** Rows put every port on its own column, and every

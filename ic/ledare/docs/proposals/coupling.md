@@ -1,6 +1,7 @@
 # Proposal: sensitive nets and aggressors, kept apart or shielded
 
-Status: step 1 is implemented through the typed [intents](../intents.md) API:
+Status: steps 1 to 3 are implemented. Step 1 uses the typed
+[intents](../intents.md) API:
 `Sensitive(net)` and `Aggressor(net)` classify nets, port roles supply defaults,
 and `Spec.coupling` measures extracted wiring into a sensitive signal. The
 mirror bank and double tail declare their nets and check fixed regression
@@ -12,12 +13,18 @@ net does not insert a shield or impose a numerical noise budget.
 Step 2 implements grounded/supply column shields through `Stack.shield`, with
 tap-rail connections and checks from the drawn cell. The mirror bank offers
 `ibias_shield`; [Step 2 as built](#step-2-as-built) records its sweep and matching
-tradeoffs. Steps 3 to 5 remain proposals. Their statements below extend a stack's
+tradeoffs. Step 3 implements column spacing through `Stack.spacing`, checked
+from the drawn metal; [Step 3 as built](#step-3-as-built) records it. Steps 4
+and 5 remain proposals. These statements extend a stack's
 local routing in the implemented `Plan`/`Stack` model, rather than the former flat
 `RowsPlan` or `Layout.plan_rows` API. See [layout.md](../layout.md#plans) and
 [groups.md](groups.md). Structural correspondence (`Symmetric`, `Mirrored`),
 electrical equality (`ParasiticSymmetry` and matching requirements), and these
 coupling classifications are independent. None cancels another's requirements.
+
+Step 3's evidence gate is now met by the mirror bank's measured
+[spacing-versus-shield trade-off](#column-spacing-evidence), reproduced through
+the implemented spacing API. Steps 4 and 5 keep their evidence gates.
 
 Step 6's reusable mirror-bank bench and nominal
 transient regression check were built ahead of a DAC; its application
@@ -208,10 +215,10 @@ So this proposal:
   that sits beside the keep-outs' (rule 5), checked from the drawn cell
   by `finish`, in milliseconds; the mirror bank chooses it through its
   parameters, and a sweep compares it. `Spacing` between nets' columns is
-  designed with it and waits for a block where it pays over what is
-  built: in the double tail's quad, pins at their edges and crossings
-  below the quad took all of the outputs' coupling to the inputs, where
-  spacing alone moved `fn` beside them.
+  designed with it. The mirror bank now supplies a qualifying trade-off:
+  spacing preserves a geometric matching requirement that the tested shields
+  lose, while improving its measured transient. In the double tail's quad,
+  pins at their edges and crossings below it still do more than spacing.
 
 What comes now and what waits:
 
@@ -219,7 +226,7 @@ What comes now and what waits:
 |---|---|---|---|
 | Built | 1. Typed net classifications, `Spec.coupling`, the mirror bank and the double tail declaring theirs and bounding the weighted sum against regressions | the 7 findings and !33/10; the spike's extraction gives each aggressor's coupling, such as `outd`'s 6.26 and 9.56 fF to `ibias`, and in the double tail the outputs', `fn`'s and `fp`'s unequal couplings to the inputs, which the symmetry test can't see | the extraction; the double tail's kickback |
 | Built | 2. `Shield` of columns, its rule and its check from the cell; the mirror bank chooses it | the spike: the shield takes 46 % (GF180MCU) and 30 % (SKY130) of `ibias`'s coupling to `outd` in no area, and 39 % and 30 % of what layout adds to the kick | `Spec.coupling`, which ranks it and fails no layout; the mirror bank's step test (step 6) |
-| Gated | 3. `Spacing` of columns | a block where it pays over the shield and what is built: the double tail's quad gains more from pins at their edges and crossings below it | blocks declare their ports' edges and choose their crossings' channels |
+| Built | 3. `Spacing` of columns | the mirror bank's ten pitches preserve `same metal` at 0.875 % on GF180MCU, versus 4.375 % with a shield, while reducing the bias kick from 7.115 to 5.800 mV with unchanged area | `finish` checks the metal gap; the bank's retained replay selects it, while production adoption remains a separate sweep choice |
 | Gated | 4. The generator places columns from the declaration | blocks whose coupling is in columns that nothing built reaches (in the six blocks whose READMEs measure an aggressor, most is in the transistors' wiring or in pins and crossings that edges and crossing channels shorten), and the scorecard of cheap checks | blocks state shields by hand, step 2 |
 | Gated | 5. Spacing and shields of tracks | a block where tracks carry a share of the coupling that a bench sees (the double tail's tracks on SKY130 carry about a fifth of `fn`'s coupling to `clkb`, alike on both sides) | raw shapes, as the capacitor array draws them |
 | Built in part | 6. The mirror bank's step bench and nominal regression check; the application limit remains gated | finding 3; the standalone DAC now supplies separate array evidence | the bank still needs a use that maps its voltage steps, receiver load, source impedance and sampling-error allocation into its step test; the DAC opens groups proposal's steps 6 to 8, but does not instantiate the bank |
@@ -818,6 +825,10 @@ allows (1.25 × 1.01 pJ); with the clocks kept from the inputs, `fn` and
 
 ### What the numbers say
 
+These are the original spike's electrical comparisons. The later
+[column-spacing evidence](#column-spacing-evidence) also measures metal
+coverage and establishes a useful alternative to the adopted shield.
+
 - Where a block's columns stand inside its rows' width, as in the
   mirror bank, a grounded column between costs nothing but a little
   capacitance to ground, and buys more than any spacing. Where columns
@@ -1107,7 +1118,7 @@ capacitance to `inn`. A net may be both sensitive and an aggressor.
 
 ### The statements
 
-Shields are implemented and spacing remains a proposed stack-local routing choice, beside a
+Shields and spacing are implemented stack-local routing choices, beside a
 `Stack`'s columns, crossings, ports and channels. `Plan` owns the placement
 graph and its object identities. Independent stacks compose through `Beside`,
 each with its own local axis and routing order, as implemented in
@@ -1116,8 +1127,8 @@ envelope; packing reserves their extended reach and `finish` checks them in
 each translated frame. Declared bounded exits reserve shield metal and via
 footprints before placing their landings.
 
-`Shield` and `Stack.shield` are implemented; `Spacing` and `Stack.spacing`
-remain proposed additions. They are stored separately from ordered row items: the position of a
+`Shield`/`Stack.shield` and `Spacing`/`Stack.spacing` are stored separately
+from ordered row items: the position of a
 row, tap or `crossing` has spatial meaning; the order of routing constraints
 does not. Build an uncompleted stack with `stack(...)` to state these choices
 before the generator places columns. `Layout.stack` completes routing when
@@ -1140,7 +1151,7 @@ layout.rows(core)
 ```
 
 The double tail's quad above the rows, its outputs' columns two pitches
-from its inputs', as the spike's o2 drew it (step 3, gated; with its
+from its inputs', as the spike's o2 drew it (step 3; with its
 ports' edges declared and its pairs crossing below the quad, it would
 change nothing):
 
@@ -1160,7 +1171,7 @@ core = stack(
         tap("vdd"),
     ),
 )
-core = core.spacing(("outp", "outn"), ("inp", "inn"), pitches=2)  # proposed
+core = core.spacing(("outp", "outn"), ("inp", "inn"), pitches=2)
 layout.rows(core)
 ```
 
@@ -1169,7 +1180,7 @@ layout.rows(core)
   with a tap row, one column pitch to each side, over the column's
   extent. A shield column between two shielded columns two pitches apart
   serves both.
-- `Spacing(a, b, pitches=k)`, added by the proposed `core.spacing(...)` editor:
+- `Spacing(a, b, pitches=k)`, added by the immutable `core.spacing(...)` editor:
   no column of a net in `a` within `k` column pitches of a column of a
   net in `b`, where their extents overlap; `a` and `b` are each a net or
   a tuple of nets.
@@ -1179,8 +1190,8 @@ layout.rows(core)
   its own image, keeps every output's columns from every input's, as the
   spike's o2 did. What a statement keeps apart doesn't depend on where
   the plan crosses its nets.
-- `Stack.shields` is stored in its protobuf beside its local routing,
-  separately from `rows`; `spacings` remains proposed. Its immutable editors preserve
+- `Stack.shields` and `Stack.spacings` are stored in its protobuf beside local
+  routing, separately from `rows`. Their immutable editors preserve
   local row/tap/group references. For a retained plan, use
   `plan.with_placement(plan.placement.shield(...))`, preserving its ID history.
   Completion fills open choices; editing an already completed stack retains
@@ -1285,7 +1296,7 @@ are done:
 | Technique | When | Statement | Rule | Check from the cell | Reward |
 |---|---|---|---|---|---|
 | Shield columns | built (2) | `shield(...)` | the columns' x, the shield's columns | `m3` of the shield either side | the mirror bank's step test (6, now built with nominal regression ceilings; −39 % of what layout adds to the kick in the spike); a DAC's sampling budget remains gated |
-| Spacing of columns | gated (3) | `spacing(...)` | the columns' x | the nets' `m3` apart | the double tail's kickback sees it (−29 % and −25 % at the quad's worst condition), but pins at their edges and crossings next to the quad do more |
+| Spacing of columns | built (3) | `spacing(...)` | the columns' x | the nets' `m3` apart | the mirror bank: smaller kick and faster recovery without the shield's new `same metal` shortfall; the double tail's edge/crossing choices still do more there |
 | Columns placed from intent | gated (4) | the declaration | the generator's order | as above | as above |
 | Spacing and shields of tracks | gated (5) | | | | |
 | Another layer, a plane | rejected | | | | none: a plane buys nothing as Magic extracts it |
@@ -1297,18 +1308,18 @@ decisions.md. Options come in unused, with the golden hashes unchanged;
 then a block chooses them through its parameters, and a sweep compares
 them.
 
-### Built and next
+### Built
 
 | MR | What | Evidence, and measure | Changes what is drawn |
 |---|---|---|---|
 | 1 (built) | The declaration: `Sensitive(net)` and `Aggressor(net)` in `intents=` or `Netlist.add_intents`, the `Sensitive` and `Aggressor` constraints, `Block.sensitive` and `Block.aggressors` with the roles' defaults, validation; `Spec.coupling`, and writing_a_block.md's section on specs. The mirror bank and the double tail declare their nets; their specs bound the weighted coupling against regressions, from what their layouts take, with a quarter more; their READMEs say why it is no budget's | the 7 findings and !33/10. On the spike's extracted netlists, `coupling("ibias")` in the mirror bank gives `outa` 1.13, `outb` 1.12, `outc` 2.54 and `outd` 6.26 fF on GF180MCU (11.05 fF in all), and 2.39, 2.38, 4.96 and 9.56 fF on SKY130 (19.28 fF); `coupling("inp")` in the double tail's plain pair gives ±0.09 fF from the outputs and ±0.67 fF from `fn` and `fp` on GF180MCU, ±0.28 and ±0.97 fF on SKY130, and 0.00 fF from the clocks; in its quad above the rows on GF180MCU, +1.03 fF from `outn` and −1.02 fF from `outp`, and −0.05 and +0.04 fF from `fn` and `fp`. Measured by the extraction, and by the double tail's kickback | no shapes; the module names and golden hashes of the two blocks that declare, as declaring matched groups did, and no other block's |
 | 2 (built) | `Shield`: the stack-local statement and immutable editor, storage within `Plan.placement`, the proto, validation, the rule in `place_columns` beside rule 5, the shields' columns joined to their rails, `describe` listing them, and the check from the cell in `techniques.py`, which `finish` runs. `rows_check_test` cases through DRC and LVS on both PDKs: a shield of a net on the axis and of a mirror pair, two shielded columns sharing a shield. Then the mirror bank chooses `shield("ibias", by="vss")`, by a parameter and a sweep; its README's Matching and the reason that `known_mismatches` gives for the same coupling (`_COUPLING`) change with it, as `outd`'s drains then couple 0.21 rather than 0.39 fF a finger to `ibias` on GF180MCU and 0.42 rather than 0.60 fF on SKY130, and 0.49 rather than 0.28 fF and 0.58 rather than 0.37 fF to `vss` | original spike (current sweep in Step 2 as built): −46 % (GF180MCU) and −30 % (SKY130) of `ibias`'s coupling to `outd`, the kick 7.05 to 5.38 mV and 6.16 to 5.27 mV, `outa` within 1 % 17 and 11 ns sooner, no area. Measured by `coupling`, which ranks it | the mirror bank chooses grounded ibias flanks; other layouts unchanged |
+| 3 (built) | `Spacing`: the stack-local statement and editor, its rule beside the shield's in `place_columns`, and its check from the cell, as designed above | evidence gate met: the [mirror-bank comparison](#column-spacing-evidence) measures a useful transient/matching trade-off against shielding and existing routing choices | no by default; then a block may adopt it after its sweep |
 
 ### Gated
 
 | MR | What | Gated on | Until then |
 |---|---|---|---|
-| 3 | `Spacing` between nets' columns: the stack-local statement and editor, its rule beside the shield's in `place_columns`, and its check from the cell, as designed above | a block where spacing pays over the shield and what is built. In the double tail's quad, pins at their edges and crossings below it took all of the outputs' coupling to the inputs, where spacing alone moved `fn` beside them; in the mirror bank, the shield buys more than ten pitches | blocks declare their ports' edges and choose their crossings' channels, and state shields (step 2) |
 | 4 | The generator places columns from the declaration: a sensitive net's columns first, and beside each a supply's or ground's column where one is free and as short, rather than an aggressor's, and an aggressor's columns away from every sensitive net's; and the estimate from the cell in its scorecard | blocks whose coupling is in columns that nothing built reaches. Of the six blocks whose READMEs measure an aggressor's coupling, most of it is in the transistors' own wiring (the mirror bank's, the Miller OTA's `out` to `ibias`, the low-offset OTA's) or in pins and crossings that edges and crossing channels shorten (the double tail's quad, the folded cascode's `out` beside `inp`, the StrongARM's !33/2); in columns that stay, `outd` beside `ibias`, which step 2 shields by hand, and the clocks. A rule must see every net that the declaration names: kept from the inputs alone, the double tail's clock landed beside `fn` and `fp`, and kept from the inputs, `fn` and `fp` alone, with the edges declared and the crossing below the quad, `clkb` landed between the outputs (harmless there, as it falls while they are held at ground). Kept from all six, it cost 2 % and 7 % of decision time and 8 % and 13 % of energy above the rows, and below the quad with the edges declared a cell 5 % (GF180MCU) and 10 % (SKY130) wider and 4 % and 5 % of energy, over the SKY130 spec's limit at its worst condition, for a kickback within 3 % either way and an offset from the regeneration of 94 rather than 111 µV on GF180MCU. And concepts.md's scorecard, to rank what the generator would choose | blocks state shields by hand, step 2 |
 | 5 | Spacing and shields of tracks: an empty index, or a track of the shield's net, between two nets' tracks in a channel | a block where tracks carry a share of `coupling` that a bench sees (on SKY130, the double tail's tracks carry about 0.21 fF of `fn`'s 1.02 fF to `clkb`, alike on `fp`'s side, and 0.13 fF of `outn`'s unequal coupling to `fn`; nothing within 0.3 µm in the mirror bank) | raw shapes, as the capacitor array draws them |
 | 6, rest | The mirror bank's step test with limits from its application's sampling; its bench and nominal regression check are built already ([Step 6 as built](#step-6-as-built)) | a use of the bank with actual steps, loads, source impedance and sampling-error allocation; the standalone DAC does not provide that mapping | the nominal transient regression ceilings, from what the layout takes |
@@ -1317,9 +1328,63 @@ Dependencies: 2's `Spec.coupling` measure needs 1; its rule and the
 mirror bank's transient bench do not.
 2 adds its limit to where `place_columns` puts a column, beside the
 keep-outs that groups proposal's step 10 built in !69. 3 adds its limit
-to the same search. 4 needs 1 and 2, and 3 if it spaces. 5 needs 2.
+to the same search, now built. 4 needs 1 and 2, and 3 if it spaces. 5 needs 2.
 Step 6's bench and nominal regression check need neither step 1 nor a
 DAC; its application limits need the DAC.
+
+### Column spacing evidence
+
+Step 3's gate asks for a useful trade-off over a shield and techniques already
+built, not the smallest coupling in isolation. The mirror bank now supplies
+one on GF180MCU. With the current nominal step bench, ten pitches of spacing
+reduce the worst bias kick from 7.115 to 5.800 mV and 1 % recovery from 77.75
+to 64.75 ns, with the same 2166.66 µm² area. The added shield reaches 5.422 mV
+and 60.55 ns, but raises the bank's geometric `same metal` difference from
+0.875 to 4.375 % of gate area, beyond its unchanged 1 % limit. Moving the
+existing ground columns instead of adding guards gives the same geometric
+shortfall. The spacing variant keeps the unshielded baseline's four geometric
+shortfalls; the shield adds a fifth, recorded when step 2 adopted it. This comparison
+adds no matching exception and changes no production default or limit.
+
+The existing clear group draws the baseline cell because all these column
+nets belong to the bank. Enumerating all 720 column orders gives 28 physical
+cells, checked through the nominal sweep on GF180MCU. The fastest ordinary
+order gives a 6.692 mV kick and 74.15 ns recovery, equalizing metal coverage
+and improving unrelated-metal coverage. Spacing keeps metal coverage within
+the same 1 % limit and improves the transient further; the comparison has
+several objectives. Ten pitches trade some shield benefit
+for the original metal coverage and lower wiring loads: `ibias`/`outd` have
+83.087/13.041 fF, against the added shield's 85.539/14.656 fF. These are wiring
+capacitors, excluding intrinsic MOS C. All these GF180MCU alternatives pass
+DRC, LVS and mirror-parasitic equality; the existing per-unit coupling
+shortfall remains. The retained spacing and shield replays also pass the
+ordinary spec's selected PVT ratios, output range, linear gradients and
+nominal step tests.
+
+[The bank's README](../../../blocks/mirror_bank/README.md#column-spacing-and-shielding)
+records the measurements, loads, rejected larger spacings and reproduction
+commands. The retained experiment uses the ordinary sweep pipeline and the
+unchanged bank schematic and spec. The original study used temporary exclusion
+bands; the retained spacing replays now use `Stack.spacing` and reproduce its
+measurements. This is an explicit choice rather than automatic placement.
+The study checks geometry directly and does not infer a numerical mismatch
+penalty from coverage or from Monte Carlo sampling differences. The step
+bench still has regression ceilings rather than an application's sampling
+budget.
+
+The selected SKY130 nominal replays pass physical and selected spec checks
+too: ten pitches reduce the kick from 6.185 to 5.518 mV and 1 % recovery
+from 123.15 to 115.35 ns at unchanged area. The added shield reaches
+5.258 mV and 111.95 ns, but raises metal imbalance from the baseline's
+already-failed 1.1875 to 5.3125 % at unchanged area with the production shield.
+GF180MCU supplies the case that preserves a passing matching requirement.
+
+This meets the evidence gate for offering explicit spacing alongside the
+built shield.
+It does not select a new default, establish that spacing always wins, or open
+step 4's automatic routing, step 5's track rules, or step 6's application
+budget. Step 3 supplies the statement, storage, validation, placement rule and
+independent check from drawn shapes; production defaults remain unchanged.
 
 ### Step 1 as built
 
@@ -1410,6 +1475,43 @@ stress. Other matching requirements and all numerical regression limits stay
 in force. [The README](../../../blocks/mirror_bank/README.md#column-shielding)
 records the measurements and retained baseline sections.
 
+### Step 3 as built
+
+`Spacing(a, b, pitches=k)` and the immutable `Stack.spacing(...)` editor store
+minimum column distances in `Stack.spacings`. Each side accepts a net or a
+nonempty tuple of nets; sides must be disjoint and `k` a positive integer.
+Net sets are canonicalized, identical edits are idempotent and overlapping
+bounds combine by maximum. Storage and `describe()` preserve the statements,
+row references and Plan IDs.
+
+Each pair across the two sets is constrained, together with its simultaneous
+routing image or twin pair. Images do not independently enlarge each set:
+spacing `outn` from `inp` also spaces `outp` from `inn`, without adding the
+other two combinations. Validation requires every effective net to have a
+column in this stack and rejects a bound that contradicts a one-pitch shield.
+The existing column search applies the bound wherever column extents overlap,
+including pin reach, while reserving mirrored columns, shields and clear-group
+keep-outs together. Disjoint extents can still reuse an x. Completed plans
+retain their explicit column and track orders and validate them with spacing.
+
+`finish` independently reads the actual `m3`, including landings and tiled
+export extensions. It checks a metal gap of `k * column_pitch - column_width`
+where y overlaps, equivalent to the stated centre distance for ordinary
+columns, and catches widened or added metal too. In compositions it runs in
+each translated stack's frame; same-net columns in another frame do not gain
+that stack's constraint. Tests damage column positions, widths and exported
+metal, and check scoped constraints with shared nets, unequal heights and
+both alignments. Physical cases on both PDKs cover axis and mirror pairs,
+sets, shields, clear groups, crossings and twins through DRC, LVS and
+extracted mirror checks.
+
+The bank's retained replay now states `spacing("outd", "ibias", pitches=k)`
+instead of injecting exclusion bands. The ten-pitch GF180MCU and SKY130
+replays reproduce the evidence above. The GF180MCU ordinary-order and
+moved-ground controls also reproduce their measurements. No production
+parameter, golden cell, matching exception or electrical limit changes.
+Steps 4 and 5, and step 6's application budget, remain gated.
+
 ### Step 6 as built
 
 The transient measurement comes before a DAC gives it a sampling budget:
@@ -1465,10 +1567,11 @@ instantiate `mirror_bank`, so its budget cannot simply replace the
 bank's regression ceilings. That still needs an application mapping of
 steps, receiver load, source impedance and error at sampling.
 
-This evidence leaves steps 3 to 5 gated: the existing clear group already
-reaches these digital columns, and neither automatic routing nor track
-spacing/shields has been compared here. Substrate rings remain gated on
-a substrate-coupling model; the DAC's return-network diagnostic does not
+The DAC comparison supplies no additional case for step 3: the existing clear
+group already reaches these digital columns. The separate mirror-bank study
+above meets step 3's evidence gate. Automatic routing and track spacing/shields
+have not been compared here, so steps 4 and 5 remain gated. Substrate rings
+remain gated on a substrate-coupling model; the DAC's return-network diagnostic does not
 validate substrate isolation. Higher-order gradients and edge/stress
 effects are likewise unmeasured, as the
 [groups requirements](groups.md#dac-requirements-for-steps-6-to-8)
@@ -1595,7 +1698,10 @@ four alone put `clkb` between the outputs. Step 4 waits.
 - **The same coupling and the shield.** The matching test asks the
   mirror bank's outputs to couple alike per finger, and `coupling` asks
   them to couple little; the shield gives `outd` less, and so less alike
-  on SKY130. The step bench now measures the transient gain; the DAC's
+  on SKY130. The [new comparison](#column-spacing-evidence) also measures
+  unequal metal coverage from shielding; spacing preserves the baseline
+  coverage and gives a smaller transient improvement. The step bench measures
+  that trade-off; the DAC's
   sampling budget (the rest of step 6) would say which matters to it.
 - **Magic's shields are perfect.** Its sidewall coupling reaches nearest
   neighbours only, so a grounded column takes all of it, where a field

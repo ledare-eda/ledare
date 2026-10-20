@@ -1,0 +1,12 @@
+# proto-file: ic/ledare/sweep/sweep.proto
+# proto-message: ledare.Sweep
+# Used by column_spacing_sweep with each --technique; circuit parameters
+# stay those of the ordinary bank. See README.md, Column spacing.
+pdk: "gf180mcuD"
+variants { name: "bank" }
+tests: "test_area"
+tests: "test_coupling"
+tests: "test_ratios"
+tests: "test_output_step"
+tests: "test_output_range"
+tests: "test_gradient"

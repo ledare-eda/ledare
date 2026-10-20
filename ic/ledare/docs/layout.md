@@ -1159,6 +1159,49 @@ and its via footprints as part of their intrinsic envelope.
 layout choice supplies the shield. `Spec.coupling` and the block's behavioral
 tests measure its benefit and cost. See [proposals/coupling.md](proposals/coupling.md).
 
+### Spaced columns
+
+`core.spacing("outd", "ibias", pitches=10)` keeps the nets' columns at least
+ten column pitches apart wherever their vertical extents overlap, including
+pins' reach. Each side accepts one net or a nonempty tuple of nets; every
+pair across the sets is constrained. Both sets must be disjoint, each net
+must have a column in this stack, and `pitches` is a positive integer.
+
+```python
+core = stack("core", rows=(tap("vss"), *rows, tap("vss")))
+core = core.spacing("outd", "ibias", pitches=10)
+layout.rows(core)
+```
+
+The constraint also holds for each pair's simultaneous routing images or
+twins. `spacing("outn", "inp", pitches=2)` also keeps `outp` from `inn`;
+`spacing(("outp", "outn"), ("inp", "inn"), pitches=2)` keeps every output
+from every input. Crossing a pair in another channel does not change which
+nets the statement keeps apart. Disjoint column extents may reuse an x.
+
+`Spacing` is exported beside `Shield`. The immutable editor stores it in
+`Stack.spacings`, preserving rows and Plan IDs; serialization and `describe()`
+retain it. Net order within a set and the order of the two sets do not matter;
+identical edits are idempotent and overlapping bounds combine by maximum.
+State spacing before completion so the generator orders tracks for the
+constrained positions. An edited completed plan keeps its explicit orders,
+which validation checks rather than replacing.
+
+The column search reserves spacings, shields, mirror columns and clear-group
+keep-outs together. A spacing between a shield and its victim greater than
+one pitch is an error. `finish` reads actual `m3` in each local frame, checking
+a metal gap of `pitches * column_pitch - column_width` wherever y overlaps.
+That is the centre distance for ordinary columns; widened metal, landings and
+export extensions must preserve the gap too. It does not trust the placer or
+pin coordinates. Connected export tiles count even when their widths or
+centres differ from the local column, including `m3` landings reached through
+other conductors and vias. Connection paths may leave and re-enter the frame's
+x projection; only `m3` overlapping that projection is measured. In a
+composition, each stack's same-net columns retain their own constraint.
+The column-spacing replay in
+[the mirror bank](../../blocks/mirror_bank/README.md#column-spacing-and-shielding)
+uses this API and measures its transient, loading and matching trade-off.
+
 ## Blocks of blocks
 
 ```python
