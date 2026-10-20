@@ -5835,6 +5835,71 @@ reservation for `vdd` when placing it outside the reported bounds suffices;
 hiding the quad's remaining metal overlap or treating unsupported resistor
 matching and spatial gradients as passing checks.
 
+**Coupling classifications use the typed intents API and an explicit Spec
+query.** `Sensitive(net)` and `Aggressor(net)` produce local net constraints;
+`Netlist.add_intents` and parameter-dependent `intents=` compose them just like
+other declarations. Canonicalization deduplicates them independently of order.
+Bias and clock ports supply sensitive and aggressor defaults, respectively,
+read from roles without adding constraints or changing undeclared modules'
+identities. Contract inspection includes those defaults and their sources in
+the coupling category. Validation rejects unknown and supply/ground nets and
+requires sensitive nets to be closed under their structural mirror map;
+aggressors need not be. These are classifications, with no implied equality,
+numerical noise limit, routing rule or mandatory Spec-coverage requirement.
+
+`Spec.coupling` uses the shared SI-unit wiring-capacitance query. It returns
+each classified aggressor's absolute coupling to a single-ended victim or
+signed difference to a mirrored victim and its image, excluding that pair as
+aggressors. Missing capacitances and schematic wiring are zero; a query of an
+unclassified victim is an error even before layout. Extracted `Block`s retain
+their source schematic as non-circuit metadata, so declarations, internal and
+flat net names and structural images survive the ExternalSpice replacement.
+Diagnostic copies keep that correspondence while still discarding physical
+provenance. The metadata neither alters the simulated circuit nor claims that
+a diagnostic is verified. A bare external block without that source cannot
+silently report zero. Child classifications remain local; propagation and
+budgets across hierarchy are deferred.
+
+The mirror bank and double tail declare their nets and add nominal Spec
+expectations. Verified extractions reproduce the coupling proposal's values:
+11.05026 and 19.28045 fF summed into the bank's bias, and 0.0612474 and
+0.0940644 fC weighted into each double-tail input difference on GF180MCU and
+SKY130. Fixed ceilings, about a quarter more, are 13.8/24.1 fF and
+0.077/0.118 fC. The latter explicitly assumes half of a 0.1 VDD differential
+swing per output, half of 45 mV per integrating node, and VDD per clock.
+These are regression comparisons, not an application allocation or a waveform
+model. Behavioral checks still judge kickback, offset and settling. The cheap
+query needs no solver request; those benches use the declared simulation API.
+No shapes change; the two blocks' explicit constraints change module names
+and golden hashes.
+
+The SKY130 double tail's full post-layout spec remains manual for its known
+decision-time failures. A separate non-manual test runs only `test_coupling`
+against its generated extraction, passing LVS report and actual GDS digest,
+so that both PDKs' coupling ceilings run under `bazel test //...` without
+requiring unrelated failing simulations. It uses the filtered `run_spec` API;
+enabling the full known-failing spec would obscure the new regression check.
+
+The maintained coupling proposal now expresses future shields and spacing as
+stack-local routing choices within `Plan.placement`. This supersedes its older
+`Layout.plan_rows(..., constraints=...)` sketch and the earlier decision about
+that keyword: local axes and routing belong to `Stack`, while `Plan` retains
+object identities and immutable placement edits. This is a design update only;
+steps 2 to 5 remain unimplemented and keep their evidence gates.
+
+*Rejected:* reviving separate `sensitive=`/`aggressors=` keywords or mutation
+methods (would duplicate the authoring API); storing role defaults as new
+constraints (would rename every existing bias/clock block); treating these
+classifications as an automatic quantitative guarantee (no limit or timing is
+declared); adding an unstated requirement that every classification has a Spec
+bound (outside the proposal's step 1); reconstructing an extracted block's
+schematic from a generator (loses hand-built circuits and their correspondence);
+copying capacitance parsing into Spec (would drift from mirror and diagnostic
+queries); automatically propagating child budgets (no hierarchy allocation);
+silently dropping unknown victims or missing source metadata (would hide broken
+checks); a plan-global shield axis or routing order (conflicts with explicit
+stacks); implementing routing techniques before their own steps.
+
 ## Deferred
 
 * **Denser layouts.** Rows put every port on its own column, and every

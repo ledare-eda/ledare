@@ -19,7 +19,7 @@ from typing import Any, Generic, Literal, TypeVar
 
 from google.protobuf.message import Message
 
-from ic.ledare.circuit import canonical, circuit_pb2, validate
+from ic.ledare.circuit import canonical, circuit_pb2, requirements, validate
 from ic.ledare.pdk.pdk import Pdk
 from ic.ledare.schematic import drawing as drawing_parser
 from ic.ledare.schematic.intents import EffectiveRequirement, Intent, describe
@@ -134,6 +134,10 @@ class Block(Part):
     # circuit either, which doesn't depend on its layout.
     places: Places | None = field(default=None, compare=False, repr=False)
 
+    # The source circuit of an extracted block, for classifications, net names
+    # and structural correspondence. It does not change the simulated circuit.
+    schematic: Block | None = field(default=None, compare=False, repr=False)
+
     # Authoring provenance, separate from canonical circuit identity.
     _intent_sources: tuple[EffectiveRequirement, ...] = field(
         default=(), compare=False, repr=False
@@ -142,6 +146,8 @@ class Block(Part):
     @property
     def requirements(self) -> tuple[EffectiveRequirement, ...]:
         """Effective requirements with all contributing declarations, in canonical order."""
+        if self.schematic is not None:
+            return self.schematic.requirements
         effective: list[EffectiveRequirement] = []
         for constraint in self.module.netlist.constraints:
             for item in describe(constraint):
@@ -163,7 +169,49 @@ class Block(Part):
                 effective.append(
                     dataclasses.replace(item, sources=tuple(sorted(sources)))
                 )
+        for role, property in ((Role.BIAS, "sensitive"), (Role.CLOCK, "aggressor")):
+            for port in sorted(self.module.ports, key=lambda p: p.name):
+                if port.role != role:
+                    continue
+                for index, item in enumerate(effective):
+                    if (item.category, item.subject, item.property) == (
+                        "coupling",
+                        (port.name,),
+                        property,
+                    ):
+                        effective[index] = dataclasses.replace(
+                            item,
+                            sources=tuple(
+                                sorted(
+                                    {*item.sources, f"{Role.Name(role).lower()} port"}
+                                )
+                            ),
+                        )
+                        break
+                else:
+                    effective.append(
+                        EffectiveRequirement(
+                            "coupling",
+                            (port.name,),
+                            property,
+                            (f"{Role.Name(role).lower()} port",),
+                        )
+                    )
         return tuple(effective)
+
+    @property
+    def sensitive(self) -> frozenset[str]:
+        """Sensitive local nets, including bias ports, from the source schematic."""
+        return requirements.classified_nets(
+            (self.schematic or self).module, "sensitive"
+        )
+
+    @property
+    def aggressors(self) -> frozenset[str]:
+        """Swinging local nets, including clock ports, from the source schematic."""
+        return requirements.classified_nets(
+            (self.schematic or self).module, "aggressor"
+        )
 
     def describe_intents(self) -> str:
         """A readable inventory generated from the effective requirements."""

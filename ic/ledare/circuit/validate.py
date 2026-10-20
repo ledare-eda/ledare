@@ -280,6 +280,17 @@ def _check_netlist(
             referenced = [constraint.symmetry.a, constraint.symmetry.b]
         elif kind == "mirrored":
             referenced = [constraint.mirrored.a, constraint.mirrored.b]
+        elif kind in ("sensitive", "aggressor"):
+            referenced = []
+            net = getattr(constraint, kind).net
+            if net not in nets:
+                problems.append(f"{name}: {kind} refers to unknown net {net!r}")
+            if any(
+                p.name == net
+                and p.role in (circuit_pb2.Port.SUPPLY, circuit_pb2.Port.GROUND)
+                for p in module.ports
+            ):
+                problems.append(f"{name}: {kind} net {net!r} is a supply or ground")
         elif kind == "mirror_parasitics":
             value = constraint.mirror_parasitics
             referenced = []
@@ -372,7 +383,14 @@ def problems(package: circuit_pb2.Package) -> list[str]:
                 # mirrored pairs alike, but in no symmetry (see
                 # symmetry.partial).
                 try:
-                    symmetry.partial(modules, module.name)
+                    images = symmetry.partial(modules, module.name)
+                    sensitive = requirements.classified_nets(module, "sensitive")
+                    for net in sorted(sensitive):
+                        image = images.get(net, net)
+                        if image not in sensitive:
+                            found.append(
+                                f"{module.name}: sensitive net {net!r}'s mirror image {image!r} must be sensitive too"
+                            )
                     for constraint in module.netlist.constraints:
                         if constraint.HasField("mirror_parasitics"):
                             electrical.exclusions(

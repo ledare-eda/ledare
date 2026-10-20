@@ -280,6 +280,31 @@ class InverterSpec(Spec):
   [BUILD](#build)); otherwise its symmetry test fails, as it does when the
   operating point leaves a group's members off.
 
+### Extracted wiring coupling
+
+Classify victims with `Sensitive(net)` and switching nets with `Aggressor(net)`
+in the schematic's `intents=`; bias ports and clock ports supply those defaults.
+`self.coupling(net)` is a pure Spec query, with no declared solver work:
+
+```python
+@spec()
+def test_coupling(self, condition: Condition) -> None:
+    coupling = self.coupling("ibias")
+    expect(sum(abs(c) for c in coupling.values()), "ibias_coupling", "F").at_most(
+        _MAX_IBIAS_COUPLING_F[self.pdk.name]
+    )
+```
+
+It returns extracted wiring capacitance in farads by aggressor; for a mirrored
+victim it returns each aggressor's signed coupling difference to the two sides.
+The victim and its image are excluded as aggressors. Before layout each value
+is zero; an unknown or unclassified victim is still an error. The Spec supplies
+swings, weights and limits; the classification alone adds no acceptance target
+or routing constraint. State whether a limit is application-derived or a fixed
+regression ceiling, and retain the behavioral checks that measure the effect.
+See [intents.md](intents.md#sensitive-nets-and-aggressors) and the mirror bank
+and double tail for checked examples.
+
 ### Gradients across the die
 
 Monte Carlo mismatch is random per finger; nothing in it depends on where

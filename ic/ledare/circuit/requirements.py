@@ -1,6 +1,7 @@
-"""Explicit matching requirements and their names in verification reports."""
+"""Matching properties, report names and effective local net classifications."""
 
 from collections.abc import Collection
+from typing import Literal
 
 from ic.ledare.circuit import circuit_pb2
 
@@ -27,6 +28,20 @@ ELECTRICAL = {
 MINIMAL = tuple(GEOMETRY)[:3]
 MODERATE = tuple(GEOMETRY)[:8]
 PRECISE = tuple(GEOMETRY)
+
+
+def classified_nets(
+    module: circuit_pb2.Module, kind: Literal["sensitive", "aggressor"]
+) -> frozenset[str]:
+    """Explicit net classifications plus defaults read from port roles.
+
+    Defaults are not serialized, so existing modules keep their identities.
+    """
+    role = circuit_pb2.Port.BIAS if kind == "sensitive" else circuit_pb2.Port.CLOCK
+    return frozenset(
+        {getattr(c, kind).net for c in module.netlist.constraints if c.HasField(kind)}
+        | {p.name for p in module.ports if p.role == role}
+    )
 
 
 def geometric_grade(properties: Collection[int]) -> str:

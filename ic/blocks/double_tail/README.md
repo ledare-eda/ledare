@@ -154,6 +154,30 @@ the double tail is for:
   StrongARM does, on the array's top edge; and its area is at most a
   quarter more than it was when the limit was set, 223 µm² and 271 µm².
 
+## Coupling regression
+
+`Sensitive` in the schematic's `intents=` names `inp`, `inn`, `fn`, `fp`,
+`outp` and `outn`; the integrating nodes and outputs are also `Aggressor`.
+The clock ports supply aggressor defaults. `test_coupling` queries the wiring
+capacitance from each aggressor to an input less that to its mirror image.
+
+For `inp`, `fn` and `fp` contribute +0.66556 and −0.66556 fF on GF180MCU
+(+0.97184 and −0.97184 fF on SKY130); `outp` and `outn` contribute +0.09484
+and −0.09484 fF (+0.27962 and −0.27962 fF). Both clocks contribute zero in
+the adopted layouts. `inn` has the opposite signs.
+
+The spec weights each output by half of a 0.1 VDD differential swing before
+the latch commits, each integrating node by half of 45 mV, and clocks by VDD.
+The sum of absolute contributions is 0.0612474 fC on GF180MCU and 0.0940644 fC
+on SKY130 at nominal supply. Fixed limits of 0.077 and 0.118 fC give a quarter
+more, rounded outwards. These weights and ceilings retain the coupling spike's
+regression comparison, not an application charge budget or a claim that coupling
+alone predicts kickback. The behavioral kickback and offset checks remain.
+Before layout the wiring query is zero; these declarations change no routing.
+`double_tail_sky130A_coupling_test` runs this check on the verified extraction
+under `bazel test //...`, independently of the full SKY130 post-layout spec's
+known decision-time failures.
+
 ## Compared with the StrongARM
 
 The same bench (inputs on the DAC's capacitance, ±5 mV in turn, 5 fF on

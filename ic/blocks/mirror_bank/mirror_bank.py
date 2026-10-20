@@ -15,7 +15,12 @@ from __future__ import annotations
 
 from ic.blocks.mirror_bank.mirror_bank_pb2 import MirrorBankParams
 from ic.ledare.pdk.pdk import Pdk
-from ic.ledare.schematic.intents import ParasiticSymmetry, Symmetric, precise_match
+from ic.ledare.schematic.intents import (
+    Aggressor,
+    ParasiticSymmetry,
+    Symmetric,
+    precise_match,
+)
 from ic.ledare.schematic.parts import Part
 from ic.ledare.schematic.schematic import bias, ground, out, schematic
 
@@ -68,6 +73,9 @@ def _drawing(p: MirrorBankParams) -> str:
         ParasiticSymmetry(),
         *precise_match(("M0", "M1", "M2", "M3", "M4")),
         *precise_match(("M1", "M2")),
+        # ibias is sensitive by its bias-port role. Outputs may switch in
+        # a current-steering application; the Spec bounds wiring regressions.
+        *(Aggressor(net) for net, _ in OUTPUTS.values()),
     ],
     ports=[
         bias("ibias"),

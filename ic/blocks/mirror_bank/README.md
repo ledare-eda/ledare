@@ -228,6 +228,18 @@ schematic's time-step convergence, the stimulus on both PDKs and
 measurements on made-up traces, including a late excursion and a
 persistent error that must never count as recovered.
 
+## Coupling regression
+
+The schematic classifies all four outputs as `Aggressor` in `intents=`;
+`ibias` is sensitive by its bias-port role. `test_coupling` sums their
+extracted wiring capacitances to `ibias`: 11.05026 fF on GF180MCU and
+19.28045 fF on SKY130. Fixed limits of 13.8 and 24.1 fF give about a quarter
+more. Before layout the query records zero, excluding intrinsic MOS capacitance.
+This assumes outputs may step together; it is a regression ceiling, not a DAC's
+charge or sampling-error budget. The output-step checks above continue to
+measure the circuit's response. Classifying nets does not change their routing;
+column shields remain proposed.
+
 ## Sizes
 
 Both PDKs use the same sizes; the parameter files say why. At a given

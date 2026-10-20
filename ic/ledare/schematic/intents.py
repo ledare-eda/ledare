@@ -1,4 +1,4 @@
-"""Schematic intent: explicit requirements and composable matching presets.
+"""Schematic intent: requirements, net classifications and matching presets.
 
 Helpers emit immutable intent values. The compiler combines their requirements
 additively; an electrical override replaces only that helper's contribution.
@@ -16,12 +16,32 @@ from ic.ledare.circuit import circuit_pb2, requirements
 
 @dataclass(frozen=True)
 class Intent:
-    """A requirement declared by the schematic, independent of layout technique."""
+    """A schematic requirement or net classification, independent of technique."""
 
     source: str = field(default="", kw_only=True, compare=False, repr=False)
 
     def constraints(self) -> tuple[circuit_pb2.Constraint, ...]:
         raise NotImplementedError
+
+
+@dataclass(frozen=True)
+class Sensitive(Intent):
+    """Select a net as a victim for Spec.coupling; its Spec supplies any limit."""
+
+    net: str
+
+    def constraints(self) -> tuple[circuit_pb2.Constraint, ...]:
+        return (circuit_pb2.Constraint(sensitive=circuit_pb2.Sensitive(net=self.net)),)
+
+
+@dataclass(frozen=True)
+class Aggressor(Intent):
+    """A net that swings and can capacitively disturb a sensitive signal."""
+
+    net: str
+
+    def constraints(self) -> tuple[circuit_pb2.Constraint, ...]:
+        return (circuit_pb2.Constraint(aggressor=circuit_pb2.Aggressor(net=self.net)),)
 
 
 @dataclass(frozen=True)
@@ -287,6 +307,10 @@ class EffectiveRequirement:
 def describe(constraint: circuit_pb2.Constraint) -> tuple[EffectiveRequirement, ...]:
     """Inspect canonical requirements, without interpreting matching grades."""
     kind = constraint.WhichOneof("kind")
+    if kind in ("sensitive", "aggressor"):
+        return (
+            EffectiveRequirement("coupling", (getattr(constraint, kind).net,), kind),
+        )
     if kind in ("symmetry", "mirrored"):
         pair = getattr(constraint, kind)
         return (EffectiveRequirement("structural", (pair.a, pair.b), kind),)

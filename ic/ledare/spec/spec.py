@@ -32,6 +32,8 @@ from typing import Generic, TypeVar, get_args, get_origin, overload
 
 from google.protobuf.message import Message
 
+from ic.ledare.circuit import symmetry
+from ic.ledare.layout import names, parasitics
 from ic.ledare.pdk.pdk import Pdk
 from ic.ledare.schematic.schematic import Block
 from ic.ledare.sim.gradient import Gradient, Parameter, Polarity
@@ -119,6 +121,37 @@ class Spec(Generic[P]):
         `known_mismatches` lists the drops of each such group, with why.
         """
         return None
+
+    def coupling(self, net: str) -> dict[str, float]:
+        """Extracted wiring coupling into a sensitive signal, in farads by aggressor.
+
+        A mirrored victim measures C(aggressor, net) - C(aggressor, image).
+        The victim and its image are excluded as aggressors. Before layout,
+        every contribution is zero. Intrinsic device capacitances are excluded.
+        Classification supplies no limit or swing: the Spec owns those.
+        """
+        source = self.dut.schematic or self.dut
+        if not source.module.HasField("netlist"):
+            raise ValueError("coupling needs the extracted block's source schematic")
+        if net not in source.sensitive:
+            raise ValueError(f"{source.name}: {net!r} is not a sensitive net")
+        modules = {m.name: m for m in source.package.modules}
+        image = symmetry.partial(modules, source.name).get(net, net)
+        aggressors = sorted(source.aggressors - {net, image})
+        if self.dut.module.HasField("netlist"):
+            return dict.fromkeys(aggressors, 0.0)
+        capacitances = parasitics.capacitances(
+            self.dut.module.external_spice.spice, names.flat_nets(source.package)
+        )
+        return {
+            aggressor: capacitances.get(frozenset((aggressor, net)), 0.0)
+            - (
+                capacitances.get(frozenset((aggressor, image)), 0.0)
+                if image != net
+                else 0.0
+            )
+            for aggressor in aggressors
+        }
 
 
 def params_type(spec_class: type) -> type[Message] | None:
