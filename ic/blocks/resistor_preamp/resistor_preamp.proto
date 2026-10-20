@@ -1,0 +1,20 @@
+edition = "2023";
+package ic.blocks.resistor_preamp;
+import "ic/ledare/layout/rows/plan.proto";
+import "ic/ledare/parameters.proto";
+import "ic/ledare/units.proto";
+
+message ResistorPreampParams {
+  ledare.MosfetSize input = 1 [features.field_presence = LEGACY_REQUIRED];
+  ledare.MosfetSize bias = 2 [features.field_presence = LEGACY_REQUIRED];
+  int32 tail_ratio = 3 [default = 4];
+  ledare.Current bias_current = 4 [features.field_presence = LEGACY_REQUIRED];
+  ledare.Length load_length = 5 [features.field_presence = LEGACY_REQUIRED];
+  bool replica_bias = 6 [default = false];
+  // Split the main tail across this many rows; one interleaves M5 and M0.
+  int32 tail_rows = 7 [default = 1];
+  // FULL or TOP within the transistor rows; loads and output pins reach above them.
+  ledare.Stack.Port.Reach outputs_reach = 8;
+  // Equal parallel strips in each physical load.
+  int32 load_multiplier = 9 [default = 1];
+}

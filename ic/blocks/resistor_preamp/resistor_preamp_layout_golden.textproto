@@ -1,0 +1,26 @@
+# proto-file: ic/ledare/layout/golden.proto
+# proto-message: ledare.GoldenFile
+#
+# Golden hashes of what layout code draws, an entry per line: the
+# SHA-256 of what a layout's canonical form draws, facts about it,
+# and the SHA-256 of its rows' description; or why it can't be
+# drawn. Written by
+#   //ic/blocks/resistor_preamp:resistor_preamp_layout_golden
+# After a change to what layout code draws, update every golden
+# file with
+#   bazel run //ic/ledare/layout:golden_update
+# See "Changing what layout code draws" in ic/ledare/docs/layout.md.
+
+entries { name: "sky130A" drawn { sha256: "cdd5e19210c9ca3d81a9f316feb80949c9c08a53fc50cc2a1c7d3a2b0f1a27b1" shapes: 2988 pins: 10 cells: 1 bbox { x0: -6.145 y0: -0.125 x1: 6.145 y1: 47.605 } description_sha256: "ad65f681080dd87d4a6617d1bbfd427f65820ddb422c2e7e75424b0f180d9b58" } }
+entries { name: "sky130A input fingers+1" error: "ValueError: replica bias requires input fingers divisible by positive tail_ratio" }
+entries { name: "sky130A input fingers*2" drawn { sha256: "767b40bd62c246174e9bbff1e6ecb2f5c0ca940fb824d7105e29b4299e9734c3" shapes: 3641 pins: 10 cells: 1 bbox { x0: -9.295 y0: -0.125 x1: 9.295 y1: 41.145 } description_sha256: "881e77db01e86465415cce93869ce5ddd195b0d6682cfb0dab0a826d763a37b8" } }
+entries { name: "sky130A input width*3/2" drawn { sha256: "6d9113308f81bdd501fa5f4dd60f67bb8efa278b782f7cffbffa52438bde1877" shapes: 3528 pins: 10 cells: 1 bbox { x0: -6.145 y0: -0.125 x1: 6.145 y1: 53.605 } description_sha256: "6d34516b8030c16122368a2ee7232db9c6327f060a7847640d3bcdb1d32016a5" } }
+entries { name: "sky130A input width*2/3" drawn { sha256: "7400af55d555a62117b7c4005e6a3c66e8e431a18e64fdd7dfa728a9ae6c7c5f" shapes: 2673 pins: 10 cells: 1 bbox { x0: -6.145 y0: -0.125 x1: 6.145 y1: 43.6 } description_sha256: "dc15f2b6c2d07e71333da90bdb8ba8ceed73ecdd0f89f32221a15aa23e0b7b68" } }
+entries { name: "sky130A input length*2" drawn { sha256: "449a22dc7980554ff31c6af5c65b370d3728ae0b66d94034b2faff293117b532" shapes: 3072 pins: 10 cells: 1 bbox { x0: -6.775 y0: -0.125 x1: 6.775 y1: 47.605 } description_sha256: "0591434a2dcbc5cca1ca8f473ccda26ea179033e7bdb0e1d53f062136c687f80" } }
+entries { name: "sky130A input multiplier*2" drawn { sha256: "937e1b4fafc3f43fe52baf9376dd691fbb055cb86fb70a6529c9fd31c2d0ea76" shapes: 4370 pins: 10 cells: 1 bbox { x0: -9.295 y0: -0.125 x1: 9.295 y1: 47.145 } description_sha256: "bc6cae440d368b84914c83c88621a2768e2ba87a7c881e317b19b79f14ee2fbf" } }
+entries { name: "sky130A bias fingers+1" error: "LayoutError: resistor_preamp_da067ea20083: M5 has 3 fingers, which can\'t be split evenly between its 2 places in the rows" }
+entries { name: "sky130A bias fingers*2" drawn { sha256: "86fb386798f8f6bba84c95d2c2b44f590fc2e75510ac7812a1e401f4d0d4f26a" shapes: 3091 pins: 10 cells: 1 bbox { x0: -6.285 y0: -0.125 x1: 6.285 y1: 44.005 } description_sha256: "6fcf9212e528dc3f1bfd0d783daf6e988dfcc2019c8ddfc1327014e265789ad6" } }
+entries { name: "sky130A bias width*3/2" drawn { sha256: "837edaea26a64b39260afc9c2e984e42767f779af4d5c0e3ef2b12f110eff45d" shapes: 3123 pins: 10 cells: 1 bbox { x0: -6.145 y0: -0.125 x1: 6.145 y1: 51.205 } description_sha256: "d68f44bb82d8a592b2ecf6f5e39e2164e0301faebd532c60692adacac361f0a5" } }
+entries { name: "sky130A bias width*2/3" drawn { sha256: "0cb6c052fdad2b0a7139aba8947de52693fce5b77832361b2ca081d08516481c" shapes: 2826 pins: 10 cells: 1 bbox { x0: -6.145 y0: -0.125 x1: 6.145 y1: 45.205 } description_sha256: "845ab162410b6647607200fa89cb007b731f99efd0a566c6bb1bb4e54d333a78" } }
+entries { name: "sky130A bias length*2" drawn { sha256: "c977ac17aebd70d37b277876c5bedb7b587452b2b7d293039a1e87f40f92f9bc" shapes: 3020 pins: 10 cells: 1 bbox { x0: -6.145 y0: -0.125 x1: 6.145 y1: 47.605 } description_sha256: "ad65f681080dd87d4a6617d1bbfd427f65820ddb422c2e7e75424b0f180d9b58" } }
+entries { name: "sky130A bias multiplier*2" drawn { sha256: "d6e79812436ff508ff2ab3ea59389b61f71afa3149610c57ebe6e65ea3fb650f" shapes: 3451 pins: 10 cells: 1 bbox { x0: -6.285 y0: -0.125 x1: 6.285 y1: 47.605 } description_sha256: "a2a5c77e1350f36b1f035a56da1d46eb440e615e3beeab741abae0ccde10c28e" } }
