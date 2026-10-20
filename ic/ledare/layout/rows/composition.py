@@ -8,7 +8,7 @@ export shared nets for explicit wiring with Layout's metal operations.
 from __future__ import annotations
 
 from collections import Counter
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, replace
 
 from ic.ledare.circuit import circuit_pb2
@@ -204,6 +204,9 @@ def complete(
     ports: Sequence[str],
     passive_devices: Mapping[str, circuit_pb2.Device] | None = None,
     edges: Mapping[str, Edge] | None = None,
+    *,
+    sensitive: Collection[str] = (),
+    aggressors: Collection[str] = (),
 ) -> Plan[Beside]:
     passive_devices = passive_devices or {}
     _passive_ports(plan, devices, passive_devices, ports)
@@ -249,6 +252,8 @@ def complete(
                 counts,
                 accesses=tuple(a for a in plan.accesses if a.within is node),
                 edges=edges,
+                sensitive=sensitive,
+                aggressors=aggressors,
             ).placement
             return result
         return replace(node, children=tuple(visit(c) for c in node.children))

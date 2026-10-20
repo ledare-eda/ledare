@@ -552,6 +552,29 @@ named tap or same-net terminal, or flipping a resistor. Each edited plan
 passes DRC and LVS after serialization. These are authored alternatives;
 completion never retries them automatically.
 
+### Default column priority and manual control
+
+When completing an open stack, the generator reads the schematic's local
+`Sensitive` and `Aggressor` classifications, including bias/clock role defaults.
+It orders sensitive units first, unclassified units next, and aggressors last.
+A segment and its mirror image or twin are one unit; sensitivity of either
+member takes precedence over aggression. Within each class, paired segments
+come first, then longer reach (ports rank as spanning every row), then segment
+name. Nets without a column in a stack have no effect there.
+
+This is a deterministic first attempt. The ordinary column placer still uses
+the nearest legal x, so priority promises no physical adjacency, separation or
+improvement in circuit behavior. Use `shield` and `spacing` for physical
+requirements. The resulting order is stored in `Stack.columns` and exposed by
+`describe()` and Plan serialization.
+
+A completed or authored plan retains its order. To replace a generated order,
+edit the stack with `with_columns(...)` and carry it into the plan with
+`plan.with_placement(core)`. That order is placement priority, not a physical
+left-to-right sequence. Drawing and revalidating a completed plan never apply
+the default priority again. All existing validation and physical checks still
+apply; see [An edited plan](#an-edited-plan).
+
 ### Completing a partial plan
 
 Items are a partial plan: the plan's rows, each row's turning stated or

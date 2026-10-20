@@ -24,6 +24,7 @@ from ic.ledare.layout.layout import (
     Stack,
     Taps,
     Transistors,
+    beside,
     group,
     layout,
     row,
@@ -32,12 +33,14 @@ from ic.ledare.layout.layout import (
     tracks,
 )
 from ic.ledare.layout.rows import testing
-from ic.ledare.layout.rows.plan import stack, to_proto
+from ic.ledare.layout.rows.plan import from_proto, stack, stacks, to_proto
 from ic.ledare.parameters_pb2 import NoParameters
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.schematic.intents import (
+    Aggressor,
     Mirrored,
     ParasiticSymmetry,
+    Sensitive,
     Symmetric,
     moderate_match,
     precise_match,
@@ -45,6 +48,8 @@ from ic.ledare.schematic.intents import (
 from ic.ledare.schematic.schematic import (
     Block,
     Netlist,
+    bias,
+    clock,
     generator,
     ground,
     inout,
@@ -229,6 +234,100 @@ def _generated(layout: Layout, picture: str) -> Stack:
     rows = rows_lib.picture_rows(rows_lib.parse(picture))
     ports = layout._rows_ports(rows, devices)
     return rows_lib.generate(layout.tech, picture, devices, ports)
+
+
+class ColumnOrderTest(unittest.TestCase):
+    @staticmethod
+    def _layout(pdk_name: str, *, roles: bool = False) -> Layout:
+        pdk = pdk_lib.load(pdk_name)
+        netlist = Netlist()
+        _inverter(units.um(1), pdk, netlist)
+        if roles:
+            ports = [clock("a"), bias("y"), supply("vdd"), ground("vss")]
+        else:
+            ports = _PORTS
+            netlist.add_intents(Sensitive("y"), Aggressor("a"))
+        return Layout(netlist.build("classified_inverter", ports), pdk)
+
+    def test_explicit_and_role_classifications_complete_to_the_same_order(self) -> None:
+        for name in testing.PDKS:
+            for roles in (False, True):
+                with self.subTest(pdk=name, roles=roles):
+                    drawing = self._layout(name, roles=roles)
+                    partial = stack("core", rows=(*_rows(_INVERTER),))
+                    plan = drawing.plan(partial)
+                    self.assertEqual(plan.placement.columns, segs("y vdd vss a"))
+                    self.assertFalse(plan.placement.shields)
+                    self.assertFalse(plan.placement.spacings)
+                    self.assertEqual(to_proto(drawing.plan(partial)), to_proto(plan))
+                    restored = from_proto(to_proto(plan))
+                    self.assertEqual(drawing.plan(restored), restored)
+                    drawing.rows(restored)
+                    drawing.finish()
+
+    def test_manual_order_survives_completion_storage_and_drawing(self) -> None:
+        for name in testing.PDKS:
+            with self.subTest(pdk=name):
+                drawing = self._layout(name)
+                generated = drawing.plan(stack("core", rows=(*_rows(_INVERTER),)))
+                manual = generated.with_placement(
+                    generated.placement.with_columns("a vdd vss y")
+                )
+                restored = from_proto(to_proto(manual))
+                self.assertEqual(drawing.plan(restored), restored)
+                drawing.rows(restored)
+                actual = drawing.finish()
+                ordinary = Layout(inverter(units.um(1), drawing.pdk), drawing.pdk)
+                ordinary.rows(stack("core", rows=(*_rows(_INVERTER),)))
+                expected = ordinary.finish()
+                self.assertEqual(actual.shapes, expected.shapes)
+                self.assertEqual(actual.pins, expected.pins)
+                self.assertEqual(actual.bbox, expected.bbox)
+
+    def test_nested_composition_applies_module_classifications_to_each_stack(
+        self,
+    ) -> None:
+        for name in testing.PDKS:
+            with self.subTest(pdk=name):
+                pdk = pdk_lib.load(name)
+                core = pdk.device_class("core")
+                netlist = Netlist()
+                for i in range(3):
+                    netlist.add(
+                        f"MP{i}",
+                        core.pmos(w=2000, l=core.min_length_nm),
+                        d=f"y{i}",
+                        g=f"a{i}",
+                        s="vdd",
+                        b="vdd",
+                    )
+                    netlist.add(
+                        f"MN{i}",
+                        core.nmos(w=1000, l=core.min_length_nm),
+                        d=f"y{i}",
+                        g=f"a{i}",
+                        s="vss",
+                        b="vss",
+                    )
+                ports = [supply("vdd"), ground("vss")]
+                for i in range(3):
+                    ports.extend((clock(f"a{i}"), bias(f"y{i}")))
+                drawing = Layout(netlist.build("classified_stacks", ports), pdk)
+                children = tuple(
+                    stack(
+                        f"stage{i}", rows=(tap("vdd"), f"MP{i}", f"MN{i}", tap("vss"))
+                    )
+                    for i in range(3)
+                )
+                plan = drawing.plan(
+                    beside("stages", children[0], beside("nested", *children[1:]))
+                )
+                for i, local in enumerate(stacks(plan.placement)):
+                    self.assertEqual(
+                        local.columns,
+                        segs(f"y{i} vdd vss a{i}"),
+                    )
+                self.assertEqual(drawing.plan(from_proto(to_proto(plan))), plan)
 
 
 class PlansTest(unittest.TestCase):
