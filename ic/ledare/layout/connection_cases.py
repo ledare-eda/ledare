@@ -8,6 +8,9 @@ from ic.ledare.layout.layout import (
     Plan,
     access,
     beside,
+    capacitor,
+    passive_stack,
+    resistor,
     route,
     row,
     stack,
@@ -16,6 +19,87 @@ from ic.ledare.layout.layout import (
 from ic.ledare.pdk.pdk import Pdk
 from ic.ledare.schematic.intents import Mirrored
 from ic.ledare.schematic.schematic import Netlist, ground, inout, supply
+
+
+def attachments(
+    pdk: Pdk, *, cap_size: int = 10000, resistor_length: int = 5000, left: bool = False
+) -> tuple[Layout, DrawnComposition]:
+    """An inverter with series RC feedback, including its resistor body return."""
+    netlist = Netlist()
+    core = pdk.device_class("core")
+    for name, make, bulk in (("MP", core.pmos, "vdd"), ("MN", core.nmos, "vss")):
+        netlist.add(
+            name,
+            make(w=4000, l=core.min_length_nm, fingers=2),
+            d="out",
+            g="in",
+            s=bulk,
+            b=bulk,
+        )
+    netlist.add(
+        "R",
+        pdk.resistor_class("poly_high").resistor(l=resistor_length),
+        a="out",
+        b="n",
+        body="vss",
+    )
+    netlist.add(
+        "C", pdk.capacitor_class("mim").capacitor(w=cap_size, l=cap_size), a="n", b="in"
+    )
+    layout = Layout(
+        netlist.build(
+            "attached_feedback",
+            [supply("vdd"), ground("vss"), inout("in", edge="top"), inout("out")],
+        ),
+        pdk,
+    )
+    transistors = stack(
+        "inverter",
+        rows=(
+            tap("vdd"),
+            row("MP", name="p"),
+            row("MN", name="n"),
+            tap("vss", name="ground"),
+        ),
+    )
+    c = capacitor("C", contacts="right" if left else "left")
+    r = resistor("R", flipped=True)
+    feedback = passive_stack("feedback", c, r).join(c.terminal("a"), r.terminal("b"))
+    accesses, routes = [], []
+    for net, anchor, terminal in (
+        ("out", transistors.row("n").terminal("MN", "d"), r.terminal("a")),
+        ("in", transistors.row("n").terminal("MN", "g"), c.terminal("b")),
+        ("vss", transistors.tap("ground"), r.terminal("body")),
+    ):
+        a = access(
+            net,
+            within=transistors,
+            net=net,
+            anchor=anchor,
+            exit="left" if left else "right",
+        )
+        b = access(
+            net,
+            within=feedback,
+            net=net,
+            anchor=terminal,
+            exit="right" if left else "left",
+        )
+        accesses.extend((a, b))
+        routes.append(route(net, net=net, endpoints=(a, b)))
+    order = (feedback, transistors) if left else (transistors, feedback)
+    plan = layout.plan(
+        Plan(
+            placement=beside("feedback_amplifier", *order, align="top"),
+            accesses=tuple(accesses),
+            routes=tuple(routes),
+        )
+    )
+    transistors = plan.placement.stack("inverter")
+    plan = plan.with_placement(
+        plan.placement.with_child(transistors, transistors.port("in", reach="top"))
+    )
+    return layout, layout.rows(plan)
 
 
 def stages(

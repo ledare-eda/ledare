@@ -27,6 +27,7 @@ py_library(
     srcs = [
         "__init__.py",
         "accessing.py",
+        "attaching.py",
         "building.py",
         "channels.py",
         "composition.py",

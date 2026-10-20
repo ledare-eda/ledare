@@ -399,8 +399,12 @@ drawn = layout.rows(plan)
 placed_small = drawn.stack(small)
 ```
 
-`beside(name, *children, align="bottom")` places independent stacks or nested
-compositions left-to-right, with bottom or top bounding-box alignment. Each
+`beside(name, *children, align="bottom", min_gap=0)` places independent stacks or nested
+compositions left-to-right, with bottom or top bounding-box alignment. `min_gap`
+is a minimum separation in integer nanometers between adjacent children;
+clearances and routing can require more. Nest a composition to apply the
+separation to selected siblings. This expresses a physical separation without
+fixing the children’s positions or reserving unused routing lanes. Each
 stack has its own axis, widths, channels and row count. Fingers are divided
 among all a device's occurrences in the module. A completed stack's routing
 choices are checked as written; compose partial stacks before completion when
@@ -473,7 +477,7 @@ Old external references remain stale. Serialize a completed plan with
 Nested joins support the boundary leaf stacks facing the gap. A hidden
 interior access cannot cross another child implicitly. Routes through more
 than one gap need explicit intermediate accesses and routes; the general
-child-export/path API and passive/instance attachment demands remain future
+child-export/path API and instance attachment demands remain future
 work. Geometry added afterwards does not trigger replanning.
 
 With declared connections, internal nets are no longer exported as local
@@ -487,6 +491,66 @@ connection cannot substitute for a required path. DRC/LVS and extracted matching
 without connection declarations still exports shared nets for explicit
 metal wiring, as in [`composition_cases.py`](../layout/composition_cases.py).
 Shared wells remain a later slice in [groups.md](proposals/groups.md).
+
+### Declared passive attachments
+
+A composed plan can place intrinsic passive drawings beside its transistor
+stacks, with their terminal geometry, via pads and clearances known before
+packing:
+
+```python
+rz = resistor("RZ", flipped=True)
+cc = capacitor("CC", contacts="left")
+compensation = passive_stack("compensation", cc, rz).join(
+    cc.terminal("a"), rz.terminal("b"),
+)
+feedback = access(
+    "feedback", within=compensation, net="y",
+    anchor=rz.terminal("a"), exit="left",
+)
+```
+
+Include `compensation` as a child of `beside`, `feedback` in `Plan.accesses`,
+and a route joining it to a facing stack access. Declare the other passive
+connections too, including resistor body returns. The `attachments` fixture
+in [`connection_cases.py`](../layout/connection_cases.py) and Miller's
+`BESIDE_CORE` layout are complete examples.
+
+`passive_stack` orders devices top-to-bottom. A straight join aligns its
+adjacent terminal centres in x and connects vertically on their higher metal;
+without a join, device centres align. A side access extends on the terminal's
+native metal and descends to m2 outside the intrinsic geometry, respecting
+capacitor-plate clearance. The existing ordered corridor tree joins that
+bounded landing. The library reports conflicts instead of searching for a
+different terminal or path.
+
+Both terminals of a MIM capacitor cannot currently exit toward the same
+neighbour: the straight native-metal paths cross a terminal strip and their
+side landings overlap. Changing the contact side or corridor lane order does
+not resolve that local conflict. The series-RC example uses a vertical join
+for one capacitor terminal and a side access for the other. A local detour
+for two same-side accesses remains a future construction; this one reports
+the conflict.
+
+Select current objects with `placement.passives(name)` and `bank.device(name)`.
+`bank.with_device(old, replacement)` rewrites its joins; carry the edit into
+the plan with `Plan.with_placement`. Serialization and stale-reference checks
+work as for rows. `DrawnComposition.passives` exposes the passive frames, and
+`frame(current_reference)` selects either kind of frame.
+
+The final cell includes the passive envelope before root pins are extended.
+The checker verifies actual device geometry, joins, accesses and substrate
+contacts. Passive frames do not provide substrate isolation. This first
+construction supports upright/flipped resistors, MIM contact-side choices and
+straight adjacent joins. Ports present only on passives are rejected: root
+pins currently require transistor-stack columns. Existing imperative passive
+placement remains available for other layouts.
+
+Miller's [routing regression](../../blocks/miller_ota/miller_ota_routing_test.py)
+shows six resized layouts repaired by editing lane order, choosing another
+named tap or same-net terminal, or flipping a resistor. Each edited plan
+passes DRC and LVS after serialization. These are authored alternatives;
+completion never retries them automatically.
 
 ### Completing a partial plan
 

@@ -88,6 +88,21 @@ py_test(
 )
 
 py_test(
+    name = "attachment_test",
+    size = "small",
+    srcs = ["attachment_test.py"],
+    deps = [
+        ":cells",
+        ":connection_cases",
+        ":connections",
+        ":frames",
+        ":layout",
+        "//ic/ledare/layout/rows",
+        "//ic/ledare/layout/rows:testing",
+    ],
+)
+
+py_test(
     name = "composition_test",
     size = "small",
     srcs = ["composition_test.py"],

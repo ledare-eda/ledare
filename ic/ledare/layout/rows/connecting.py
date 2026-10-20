@@ -14,26 +14,31 @@ from ic.ledare.layout.rows.plan import (
     Beside,
     Corridor,
     Lane,
+    PassiveStack,
     Plan,
     Route,
     RowsError,
     Stack,
     corridor,
-    stacks,
+    leaves,
 )
 from ic.ledare.layout.tech import Tech
 
 
-def _joins(node: Stack | Beside) -> list[tuple[Beside, Stack | Beside, Stack | Beside]]:
-    if isinstance(node, Stack):
+def _joins(
+    node: Stack | PassiveStack | Beside,
+) -> list[tuple[Beside, Stack | PassiveStack | Beside, Stack | PassiveStack | Beside]]:
+    if not isinstance(node, Beside):
         return []
     return [(node, a, b) for a, b in zip(node.children, node.children[1:])] + [
         join for child in node.children for join in _joins(child)
     ]
 
 
-def _faces(r: Route, left: Stack | Beside, right: Stack | Beside) -> bool:
-    a, b = stacks(left)[-1], stacks(right)[0]
+def _faces(
+    r: Route, left: Stack | PassiveStack | Beside, right: Stack | PassiveStack | Beside
+) -> bool:
+    a, b = leaves(left)[-1], leaves(right)[0]
     owners = {e.within._identity for e in r.endpoints}
     return owners == {a._identity, b._identity}
 
@@ -111,7 +116,7 @@ def validate(plan: Plan[Beside], local_nets: Mapping[object, frozenset[str]]) ->
             raise RowsError(
                 f"route {r.name}: endpoint stack is hidden behind a child; declare a path through the child corridors"
             )
-        left, right = stacks(c.between[0])[-1], stacks(c.between[1])[0]
+        left, right = leaves(c.between[0])[-1], leaves(c.between[1])[0]
         for a in r.endpoints:
             want = "right" if a.within is left else "left"
             if a.within is not left and a.within is not right:
@@ -134,7 +139,7 @@ def validate(plan: Plan[Beside], local_nets: Mapping[object, frozenset[str]]) ->
         if len(owners) < 2:
             continue
         reached = {
-            next(s._identity for s in stacks(plan.placement) if s._identity in owners)
+            next(s._identity for s in leaves(plan.placement) if s._identity in owners)
         }
         for _ in range(len(owners)):
             for r in plan.routes:

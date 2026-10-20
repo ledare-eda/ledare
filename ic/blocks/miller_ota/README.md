@@ -16,11 +16,12 @@ output's side: `out` rises when `inp` rises above `inn`. The ports are
 `inp`, `inn`, `out`, `ibias`, `vdd` and `vss`.
 
 It is the first block written in the rows' Python items from the start,
-and the block that the groups proposal's rows beside rows (step 5) waits
-for: its second stage, its compensation and its bias have no mirror image
-in the circuit, so the layout says where they want to stand beside the
-mirrored first stage, and what standing across the cell instead costs (see
-[Layout](#layout) and [Layout findings](#layout-findings)).
+and the production case for the groups proposal's independent composition:
+its second stage, compensation and bias have no mirror image in the circuit.
+GF180 now places the second stage beside the matched core, with a declared
+passive assembly beside both. SKY130 retains the single-stack layout; its
+composition trial is larger (see [Layout](#layout)). The original
+[layout findings](#layout-findings) record why this capability was needed.
 
 * `miller_ota.py`: the schematic. The mirror's diode is on one side, so
   the circuit isn't symmetric, but the input pair and the mirror are
@@ -538,7 +539,120 @@ which the folded cascode's doesn't. Its gain is 77.6 rather than
 
 ## Layout
 
-The selected SKY130 layout is 43.07 × 31.72 µm (1366 µm²), with the same
+The selected layouts are **45.49 × 31.72 µm (1443 µm²) on SKY130** and
+**68.51 × 31.78 µm (2177 µm²) on GF180**. GF180 uses the complete composition
+below; SKY130 retains the existing single stack with clear pair/mirror groups.
+
+### Complete composition at fixed device sizes
+
+`second_stage: BESIDE_CORE` places three independent frames: the matched core,
+the second stage, and RZ/CC. Every supply, bias and signal crossing is declared
+through typed terminal/tap accesses and ordered corridors. RZ's `b` terminal
+joins CC's `a` terminal in a `passive_stack`; its other terminals and substrate
+return use the same corridor mechanism. Native passive geometry, via footprints
+and clearance contribute before packing. Inputs and bias reach the final top
+edge. Wells remain separate.
+
+GF180 selects two M7 rows, one M6 row, top alignment, VDD taps above and below
+M7, and a 5 µm minimum separation between the transistor stages. Nesting scopes
+that gap to the stages. All W/L, finger counts, RZ and CC sizes, specification
+limits and mismatch exceptions are unchanged. The full nominal-passive suite
+passes for both baseline and candidate: 543 measurements before layout and
+543 after it, including 45 PVT conditions and 50 nominal mismatch samples.
+Both have clean DRC, matching LVS, no mirrored-net coupling failures, and only
+the existing four geometric shortfalls and one same-coupling shortfall.
+
+| GF180, worst post-layout value | Single-stack baseline | Composed, selected |
+|---|---:|---:|
+| Area | 2929.65 µm² | 2177.25 µm² (−25.7%) |
+| Midpoint DC gain | 79.43 dB | 79.26 dB |
+| Phase margin | 66.55° | 66.20° |
+| Unity-gain frequency | 94.82 MHz | 93.97 MHz |
+| Rising slew | 94.98 V/µs | 93.75 V/µs |
+| Rising settling | 38.675 ns | 38.775 ns |
+| Falling settling | 26.825 ns | 26.875 ns |
+| Supply current | 518.9 µA | 515.4 µA |
+| Offset, 3 sigma | 7.91 mV | 7.24 mV |
+
+The tightest selected electrical margin is rising slew, 3.3% above its
+90.75 V/µs limit at ss, −40 °C, 3.63 V. The mismatch estimates are the
+specified seeded 50-sample checks; different extracted device ordering means
+the smaller estimate is not evidence of improved intrinsic device mismatch.
+
+The first compact GF180 trial was 2112 µm², but added a well-edge mismatch and
+missed rising slew by 0.75%. A lower VDD tap and deliberate stage separation
+resolved these without resizing. A common-centroid input-row experiment
+resolved the well-edge check but introduced three extracted coupling
+mismatches; it was rejected. Extra unused corridor lanes demonstrated the
+spacing remedy in scratch code; the selected plan expresses the physical
+minimum gap directly.
+
+The fixed-size SKY130 screen found a best top-aligned two-source/two-driver-row
+candidate of 51.08 × 30.415 µm (1553.60 µm²), versus 1442.94 µm² for the existing
+layout: 7.7% larger. Its complete nominal-passive suite passes all 543 schematic
+and 543 extracted measurements, with clean DRC/LVS and no new extracted coupling
+failures. It adds an M1/M2 well-edge mismatch, however: the well-edge sums are
+0.266 and 0.285. Both area and matching argue against adoption.
+
+| SKY130, worst post-layout value | Single-stack, retained | Composed trial |
+|---|---:|---:|
+| Phase margin | 73.20° | 73.61° |
+| Unity-gain frequency | 80.34 MHz | 80.45 MHz |
+| Rising slew | 85.90 V/µs | 85.71 V/µs |
+| Rising settling | 37.975 ns | 38.075 ns |
+| Offset, 3 sigma | 10.16 mV | 10.25 mV |
+
+The baseline figures come from the ordinary cached block-test reports; the
+candidate is a complete sweep. All four baseline/candidate GDS files were
+verified byte-for-byte against the final implementation after rebasing onto
+the column-shield work. The SKY130 composition remains an evaluation option.
+This does not establish
+that separate wells can never improve SKY130; the available frame shapes and
+compensation footprint do not improve this particular floorplan.
+
+Reproduce both comparisons with all specification tests:
+
+```sh
+bazel run //ic/blocks/miller_ota:miller_ota_sweep -- \
+  ic/blocks/miller_ota/sweeps/composition_gf180mcuD.textproto --jobs=1 --workers=4
+bazel run //ic/blocks/miller_ota:miller_ota_sweep -- \
+  ic/blocks/miller_ota/sweeps/composition_sky130A.textproto --jobs=1 --workers=4
+```
+
+The selected GF180 picture is qualified at its fixed device sizes. Several
+size perturbations in the layout goldens now report corridor arm/via conflicts;
+the evaluator does not search for a repair. All six newly failing perturbations
+have explicit repairs using the existing plan API, retained in
+[`miller_ota_routing_test.py`](miller_ota_routing_test.py):
+
+| Golden perturbation | Authored repair |
+|---|---|
+| Input `fingers*2` | Put the ground corridor lane before the signal lane |
+| Input `width*2/3` | Take the core's ground access from its substrate tap |
+| Load `fingers*2` | Take the core's ground access from its substrate tap |
+| Bias `fingers*2` | Take the core's signal access from M2's drain in the input row |
+| Bias `width*2/3` | Leave RZ unflipped, moving its head access and adjacent join |
+| Driver `width*3/2` | Take the core's ground access from its substrate tap |
+
+The first changes avoid opposing arms crossing; the ground-tap changes also
+avoid too-close same-net arms and via cuts. Selecting M2's drain moves the
+signal to another existing track on the same net. Flipping RZ moves its
+terminal geometry without changing its circuit. These edits use object
+references and orientation/order choices, without coordinate wiring or
+size-dependent repair logic in the production generator.
+
+The regression reproduces each default conflict, serializes and restores the
+edited plan, then checks `finish`, zero DRC violations, matching LVS device
+properties and extracted net names. This establishes physical routing
+expressiveness for these six cases; it does not qualify the resized circuits'
+electrical specifications or matching. The production parameters, selected
+layout and full fixed-size qualification above stay unchanged. Other
+perturbations that formerly failed, including an odd M6 finger count and a wider
+M7, now fit without edits.
+
+### Earlier single-stack layouts
+
+The resized SKY130 layout was 43.07 × 31.72 µm (1366 µm²), with the same
 rows, three RZ strips under CC and the extra compensation clearance. It was rendered and
 inspected after the size change. The detailed critique, matching numbers
 and extraction experiments below were measured on the original 1544 µm²
@@ -546,7 +660,8 @@ SKY130 layout described above; they have not been repeated on the smaller
 cell. Some smaller MOS-size perturbations now leave insufficient height
 for the longer RZ and CC stack, or put the output track below CC; their
 layout goldens record those explicit fit errors. The selected geometry
-fits without changing the placement algorithm. GF180 is unchanged. The ordinary layout, symmetry and matching tests
+fits without changing the placement algorithm. GF180 still used the single stack
+at this point. The ordinary layout, symmetry and matching tests
 check the selected cell against the existing requirements and waivers.
 
 The parameter files then put the input pair's row and the mirror's each
@@ -615,7 +730,7 @@ Layout*), as a floorplan:
   outer edge, away from the inputs' near the axis, lets the wire on
   `out` reach it without passing them.
 
-In the groups proposal's vocabulary, the rows would be:
+The original rows-beside-rows sketch was:
 
 ```python
 layout.rows(
@@ -629,10 +744,11 @@ layout.rows(
 )
 ```
 
-with RZ and CC drawn beside the parts off the axis, as they are drawn
-beside the rows today.
+This sketch is historical, not current API. The maintained groups proposal
+composes independent stacks instead. The selected GF180 layout above implements
+that model with separate wells and declared RZ/CC attachments.
 
-### The rows drawn
+### The single-stack rows drawn
 
 ```python
 pair = group(name="pair", columns="clear", rows=(row("M1 M2 | M1 M2", sd="down"),))
@@ -986,8 +1102,10 @@ rule leaves out, so M4's has none to be compared with.
 
 ## Layout findings
 
-These experiments used the original SKY130 sizing; their numerical deltas
-are historical evidence, not re-measurements of the selected smaller cell.
+These experiments used the original SKY130 sizing and the earlier single-stack
+GF180 layout. Their numerical deltas are historical evidence, not re-measurements
+of the selected cells. The complete composition above addresses findings 1, 2
+and 6 on GF180.
 
 Each finding says what the layout does, what it costs, which decision
 causes it, and whether a different decision would be better for every

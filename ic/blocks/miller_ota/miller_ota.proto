@@ -34,8 +34,7 @@ message MillerOtaParams {
 
   // Where the layout puts the second stage's transistors, M7 and M6, which
   // have no mirror image, in rows that mirror the first stage about an
-  // axis (see README.md, "Layout"). Neither can stand beside the first
-  // stage's rows, as the rows draw no rows beside rows yet.
+  // axis, or in a separate stack beside the first stage (README.md, "Layout").
   enum SecondStage {
     // As OWN_ROWS.
     SECOND_STAGE_UNSPECIFIED = 0;
@@ -45,12 +44,14 @@ message MillerOtaParams {
     // At the ends of the first stage's rows, split either side of the
     // axis: M7 at the tail's row's, M6 at the mirror's.
     ROW_ENDS = 2;
+    // Independent core and second-stage stacks, followed by the passive stack.
+    BESIDE_CORE = 3;
   }
   SecondStage second_stage = 12;
   // Identical RZ strips in parallel. Longer strips can retain the same
   // total resistance with less relative process spread from their heads.
   int32 rz_multiplier = 13 [default = 1];
-  // Extra horizontal space between the rows and the compensation lane.
+  // OWN_ROWS / ROW_ENDS: extra horizontal space between the rows and the compensation lane.
   // Unset keeps the automatic two-column-pitch clearance.
   ledare.Length compensation_extra_gap = 14;
 
@@ -63,4 +64,16 @@ message MillerOtaParams {
   // the second stage at the rows' ends, M6 is in that row too, and its
   // nets are the group's.
   ledare.Stack.Group.Columns load_columns = 16;
+
+  // BESIDE_CORE only: evenly distribute the existing M7/M6 fingers among
+  // this many unmirrored rows. These change folding, never device sizes.
+  int32 source_rows = 17 [default = 1];
+  int32 driver_rows = 18 [default = 1];
+  // BESIDE_CORE: align the independent frames' bounds at this edge.
+  ledare.Beside.Alignment frame_alignment = 19 [default = BOTTOM];
+  // A local VDD rail beneath M7's folded rows, reducing its source routing drop.
+  bool source_bottom_tap = 20;
+  // BESIDE_CORE: minimum frame gap between core and second stage. It can
+  // keep the independent second-stage well away from the matched pair.
+  ledare.Length stage_gap = 21;
 }

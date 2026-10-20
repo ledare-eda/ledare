@@ -19,6 +19,95 @@ from ic.ledare.layout.rows.testing import tech
 
 
 class ConnectionTest(unittest.TestCase):
+    def test_minimum_gap_checks_actual_wells_and_reconstructed_envelopes(self) -> None:
+        for pdk in ("sky130A", "gf180mcuD"):
+            with self.subTest(pdk=pdk):
+                original, prior = composition_cases.unequal(tech(pdk).pdk)
+                layout = Layout(original.schematic, original.pdk)
+                plan = prior.plan.with_placement(
+                    replace(prior.plan.placement, min_gap=4000)
+                )
+                drawn = layout.rows(plan)
+                composition_cases.strap_supplies(layout, drawn)
+                layout.finish()
+                left, right = drawn.stacks
+                well = next(
+                    s
+                    for s in layout.cell.shapes
+                    if s.layer == "nwell" and left.bbox.contains(s.rect)
+                )
+                grown = replace(
+                    well,
+                    rect=Rect(
+                        well.rect.x0, well.rect.y0, left.bbox.x1 + 2000, well.rect.y1
+                    ),
+                )
+                damaged = Cell(layout.cell.name)
+                damaged.shapes = [grown if s is well else s for s in layout.cell.shapes]
+                damaged.pins = list(layout.cell.pins)
+                self.assertTrue(
+                    any(
+                        "minimum gap" in p
+                        for p in connections.check(
+                            layout.tech, damaged, drawn, layout.schematic.module
+                        )
+                    )
+                )
+                # Shrinking metadata cannot justify a larger required gap.
+                required = drawn.plan.with_placement(
+                    replace(
+                        drawn.plan.placement,
+                        min_gap=right.bbox.x0 - left.bbox.x1 + 100,
+                    )
+                )
+                box = right.local.bbox
+                forged = replace(
+                    drawn,
+                    plan=required,
+                    stacks=(
+                        left,
+                        replace(
+                            right,
+                            local=replace(
+                                right.local,
+                                bbox=Rect(box.x0 + 100, box.y0, box.x1, box.y1),
+                            ),
+                        ),
+                    ),
+                )
+                problems = connections.check(
+                    layout.tech, layout.cell, forged, layout.schematic.module
+                )
+                self.assertTrue(any("frame envelope" in p for p in problems), problems)
+                self.assertTrue(any("minimum gap" in p for p in problems), problems)
+
+    def test_same_net_cuts_may_coincide_but_must_not_partly_overlap(self) -> None:
+        for pdk in ("sky130A", "gf180mcuD"):
+            with self.subTest(pdk=pdk):
+                layout, drawn = connection_cases.stages(tech(pdk).pdk)
+                signal = drawn.plan.routes[0]
+                assert signal.lane is not None
+                x = drawn.corridors[0].x(signal.lane)
+                cut = next(
+                    s
+                    for s in layout.cell.shapes
+                    if s.layer == "via2" and s.net == signal.net and s.rect.cx == x
+                )
+                layout.cell.shapes.append(cut)
+                self.assertEqual(
+                    connections.check(
+                        layout.tech, layout.cell, drawn, layout.schematic.module
+                    ),
+                    [],
+                )
+                layout.cell.shapes.append(
+                    replace(cut, rect=cut.rect.moved(layout.tech.grid, 0))
+                )
+                problems = connections.check(
+                    layout.tech, layout.cell, drawn, layout.schematic.module
+                )
+                self.assertTrue(any("via2 conflicts" in p for p in problems), problems)
+
     def test_shields_compose_with_declared_exits(self) -> None:
         for pdk in ("sky130A", "gf180mcuD"):
             with self.subTest(pdk=pdk):
@@ -28,6 +117,24 @@ class ConnectionTest(unittest.TestCase):
                 self.assertEqual(
                     to_proto(from_proto(to_proto(drawn.plan))), to_proto(drawn.plan)
                 )
+
+    def test_filled_facing_gap_is_a_join_but_unfilled_notch_is_not(self) -> None:
+        arm = Rect(0, 0, 1000, 200)
+        strap = Rect(1100, 100, 1300, 2000)
+        rail = Rect(0, 0, 1500, 200)
+        self.assertTrue(connections.joined(arm, strap, [arm, strap, rail]))
+        self.assertTrue(connections.joined(strap, arm, [arm, strap, rail]))
+        self.assertFalse(connections.joined(arm, strap, [arm, strap]))
+        # The same relation rotated through 90 degrees.
+        vertical = Rect(0, 0, 200, 1000)
+        horizontal = Rect(100, 1100, 2000, 1300)
+        bridge = Rect(0, 0, 200, 1500)
+        self.assertTrue(
+            connections.joined(vertical, horizontal, [vertical, horizontal, bridge])
+        )
+        self.assertFalse(
+            connections.joined(vertical, horizontal, [vertical, horizontal])
+        )
 
     def test_stages(self) -> None:
         for pdk in ("sky130A", "gf180mcuD"):

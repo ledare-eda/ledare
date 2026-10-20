@@ -12,6 +12,7 @@ from ic.ledare.circuit import circuit_pb2, symmetry
 from ic.ledare.layout import fingers, pinning, techniques
 from ic.ledare.layout.cell import Cell, Pin
 from ic.ledare.layout.geometry import Rect, Transform
+from ic.ledare.layout.rows import attaching
 from ic.ledare.layout.rows.composition import DrawnComposition, bodies, occurrences
 from ic.ledare.layout.rows.plan import RowsError, Taps, Transistors, stacks
 from ic.ledare.layout.tech import Tech
@@ -96,7 +97,33 @@ def check(
     well_of: dict[object, int | None] = {}
     wells = [s.rect for s in cell.shapes if s.layer == "nwell"]
     tap_shapes = [s for s in cell.shapes if s.layer == "tap"]
+    # A resistor's intrinsic substrate contact belongs to that passive, not
+    # to a transistor tap row. Derive its allowed extent from the schematic
+    # drawing rules; connections.check verifies the actual passive geometry.
+    passive_devices = {
+        d.name: d
+        for d in module.netlist.devices
+        if d.WhichOneof("kind") in ("pdk_resistor", "pdk_capacitor")
+    }
+    passive_taps = []
+    for f in drawn.passives:
+        rebuilt = attaching.draw(
+            tech,
+            f.stack,
+            passive_devices,
+            tuple(a for a in drawn.plan.accesses if a.within is f.stack),
+        )
+        passive_taps.extend(
+            s.transformed(p.transform).transformed(f.transform)
+            for p in rebuilt.devices
+            for s in p.intrinsic.shapes
+            if s.layer == "tap"
+        )
     for shape in tap_shapes:
+        if any(
+            p.net == shape.net and p.rect.contains(shape.rect) for p in passive_taps
+        ):
+            continue
         hits = [
             r
             for _, r, box in candidates

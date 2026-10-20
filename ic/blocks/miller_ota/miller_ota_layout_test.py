@@ -17,7 +17,7 @@ from python.runfiles import runfiles
 from ic.blocks.miller_ota.miller_ota_layout import miller_ota_layout
 from ic.blocks.miller_ota.miller_ota_pb2 import MillerOtaParams
 from ic.ledare import parameters
-from ic.ledare.layout.layout import Stack, Transistors, grouped
+from ic.ledare.layout.layout import Beside, Stack, Transistors, grouped
 from ic.ledare.pdk import pdk as pdk_lib
 
 PDKS = ("gf180mcuD", "sky130A")
@@ -87,6 +87,49 @@ class ClearTest(unittest.TestCase):
                                 },
                                 devices,
                             )
+
+
+class ComposedTest(unittest.TestCase):
+    def test_separate_frames_keep_fixed_sizes_and_all_compensation_connections(
+        self,
+    ) -> None:
+        for pdk, driver_rows in (("sky130A", 2), ("gf180mcuD", 1)):
+            with self.subTest(pdk=pdk):
+                foundry = pdk_lib.load(pdk)
+                baseline = miller_ota_layout.draw(
+                    _params(pdk, "second_stage: OWN_ROWS"), foundry
+                )
+                candidate = miller_ota_layout.draw(
+                    _params(
+                        pdk,
+                        f"second_stage: BESIDE_CORE source_rows: 2 driver_rows: {driver_rows} frame_alignment: TOP"
+                        + (
+                            " source_bottom_tap: true stage_gap { um: 5 }"
+                            if pdk == "gf180mcuD"
+                            else ""
+                        ),
+                    ),
+                    foundry,
+                )
+                self.assertEqual(candidate.schematic.module, baseline.schematic.module)
+                (plan,) = candidate.plans
+                self.assertIsInstance(plan.placement, Beside)
+                assert isinstance(plan.placement, Beside)
+                self.assertEqual(
+                    len(plan.placement.children), 2 if pdk == "gf180mcuD" else 3
+                )
+                bank = plan.placement.passives("compensation")
+                self.assertEqual({d.name for d in bank.devices}, {"RZ", "CC"})
+                self.assertEqual(len(bank.joins), 1)
+                self.assertEqual(len(plan.routes), 7)
+                stages = (
+                    plan.placement.children[0] if pdk == "gf180mcuD" else plan.placement
+                )
+                assert isinstance(stages, Beside)
+                if pdk == "gf180mcuD":
+                    self.assertEqual(stages.min_gap, 5000)
+                for name in ("pair", "mirror"):
+                    self.assertEqual(stages.stack("core").group(name).columns, "clear")
 
 
 if __name__ == "__main__":

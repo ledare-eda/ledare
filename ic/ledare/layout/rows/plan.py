@@ -50,6 +50,13 @@ from google.protobuf.unknown_fields import UnknownFieldSet
 from ic.ledare.layout.rows import plan_pb2
 
 __all__ = [
+    "Passive",
+    "PassiveTerminal",
+    "PassiveStack",
+    "resistor",
+    "capacitor",
+    "passive_stack",
+    "leaves",
     "CellRow",
     "Channel",
     "Columns",
@@ -88,6 +95,7 @@ __all__ = [
     "Twins",
     "cell_of",
     "columns_from_proto",
+    "alignment_from_proto",
     "crossing",
     "from_proto",
     "group",
@@ -1236,13 +1244,167 @@ class Stack(_Node):
         return found[0]
 
 
+@dataclass(frozen=True, kw_only=True)
+class Passive(_Node):
+    """One schematic passive, using the existing intrinsic drawing rules."""
+
+    name: str
+    kind: Literal["resistor", "capacitor"]
+    flipped: bool = False
+    contacts: Literal["left", "right"] = "right"
+
+    def __post_init__(self) -> None:
+        super().__post_init__()
+        _connection_name(self.name)
+        if self.kind not in ("resistor", "capacitor"):
+            raise _failed(self.source, self.name, "invalid passive kind")
+        if not isinstance(self.flipped, bool) or self.contacts not in ("left", "right"):
+            raise _failed(self.source, self.name, "invalid passive orientation")
+        if (self.kind == "capacitor" and self.flipped) or (
+            self.kind == "resistor" and self.contacts != "right"
+        ):
+            raise _failed(
+                self.source, self.name, "orientation does not apply to this passive"
+            )
+
+    def terminal(self, pin: Literal["a", "b", "body"]) -> PassiveTerminal:
+        if pin not in ("a", "b", "body") or (pin == "body" and self.kind != "resistor"):
+            raise _failed(_caller(), self.name, "invalid passive terminal")
+        return PassiveTerminal(self, pin)
+
+    def describe(self) -> str:
+        return (
+            f"resistor({self.name!r}, flipped={self.flipped!r})"
+            if self.kind == "resistor"
+            else f"capacitor({self.name!r}, contacts={self.contacts!r})"
+        )
+
+
+@dataclass(frozen=True)
+class PassiveTerminal:
+    device: Passive
+    pin: Literal["a", "b", "body"]
+
+
+@dataclass(frozen=True, kw_only=True, repr=False)
+class PassiveStack(_Node):
+    """Passive drawings top to bottom, with optional straight adjacent joins.
+
+    A join aligns terminal centres in x and connects vertically on the higher
+    terminal metal. It never searches for a detour. Other adjacent devices
+    align their drawing centres. Clearances and all access/via footprints
+    participate in placement before the enclosing composition is packed.
+    """
+
+    name: str
+    devices: tuple[Passive, ...]
+    joins: tuple[tuple[PassiveTerminal, PassiveTerminal], ...] = ()
+
+    def __post_init__(self) -> None:
+        super().__post_init__()
+        _connection_name(self.name)
+        if (
+            not isinstance(self.devices, tuple)
+            or not self.devices
+            or any(not isinstance(d, Passive) for d in self.devices)
+        ):
+            raise _failed(
+                self.source, self.name, "passive stack needs a tuple of devices"
+            )
+        if len({d.name for d in self.devices}) != len(self.devices) or len(
+            {d._identity for d in self.devices}
+        ) != len(self.devices):
+            raise _failed(self.source, self.name, "duplicate passive device")
+        if not isinstance(self.joins, tuple):
+            raise _failed(self.source, self.name, "joins must be a tuple")
+        used: set[object] = set()
+        for pair in self.joins:
+            if (
+                not isinstance(pair, tuple)
+                or len(pair) != 2
+                or any(not isinstance(t, PassiveTerminal) for t in pair)
+            ):
+                raise _failed(
+                    self.source, self.name, "a join needs two passive terminals"
+                )
+            a, b = pair
+            for t in pair:
+                t.device.terminal(t.pin)
+            if not any(
+                a.device is x and b.device is y
+                for x, y in zip(self.devices, self.devices[1:])
+            ):
+                raise _failed(
+                    self.source,
+                    self.name,
+                    "join terminals must belong to adjacent current devices, upper then lower",
+                )
+            if a.device._identity in used:
+                raise _failed(
+                    self.source, self.name, "one straight join per adjacent device pair"
+                )
+            used.add(a.device._identity)
+
+    def join(self, upper: PassiveTerminal, lower: PassiveTerminal) -> PassiveStack:
+        return replace(self, joins=(*self.joins, (upper, lower)))
+
+    def device(self, name: str) -> Passive:
+        for d in self.devices:
+            if d.name == name:
+                return d
+        raise _failed(_caller(), self.name, f"no passive device named {name}")
+
+    def with_device(self, old: Passive, new: Passive) -> PassiveStack:
+        """Replace a current device and rebind this stack's join terminals."""
+        if not any(d is old for d in self.devices):
+            raise _failed(_caller(), self.name, "passive device is foreign or stale")
+        return replace(
+            self,
+            devices=tuple(new if d is old else d for d in self.devices),
+            joins=tuple(
+                (
+                    replace(a, device=new) if a.device is old else a,
+                    replace(b, device=new) if b.device is old else b,
+                )
+                for a, b in self.joins
+            ),
+        )
+
+    def describe(self) -> str:
+        parts = ", ".join(d.describe() for d in self.devices)
+        text = f"passive_stack({self.name!r}, {parts})"
+        if self.joins:
+            joins = "".join(
+                f".join(p.device({a.device.name!r}).terminal({a.pin!r}), p.device({b.device.name!r}).terminal({b.pin!r}))"
+                for a, b in self.joins
+            )
+            text = f"(lambda p: p{joins})({text})"
+        return text
+
+    def __repr__(self) -> str:
+        return self.describe()
+
+
+def resistor(name: str, *, flipped: bool = False) -> Passive:
+    return Passive(name=name, kind="resistor", flipped=flipped, source=_caller())
+
+
+def capacitor(name: str, *, contacts: Literal["left", "right"] = "right") -> Passive:
+    return Passive(name=name, kind="capacitor", contacts=contacts, source=_caller())
+
+
+def passive_stack(name: str, *devices: Passive) -> PassiveStack:
+    return PassiveStack(name=name, devices=devices, source=_caller())
+
+
 @dataclass(frozen=True, kw_only=True, repr=False)
 class Beside(_Node):
     """Independent frames in left-to-right order, with one vertical datum."""
 
     name: str
-    children: tuple[Stack | Beside, ...]
+    children: tuple[Stack | PassiveStack | Beside, ...]
     align: Literal["bottom", "top"] = "bottom"
+    min_gap: int = 0
 
     def __post_init__(self) -> None:
         super().__post_init__()
@@ -1252,12 +1414,18 @@ class Beside(_Node):
             raise _failed(self.source, "beside", "name must be an identifier")
         if not isinstance(self.children, tuple) or len(self.children) < 2:
             raise _failed(self.source, self.name, "beside needs at least two children")
-        if any(not isinstance(c, (Stack, Beside)) for c in self.children):
+        if any(not isinstance(c, (Stack, PassiveStack, Beside)) for c in self.children):
             raise _failed(
                 self.source, self.name, "children must be stacks or compositions"
             )
         if self.align not in ("bottom", "top"):
             raise _failed(self.source, self.name, "alignment must be bottom or top")
+        if not _whole(self.min_gap) or not 0 <= self.min_gap < 2**63:
+            raise _failed(
+                self.source,
+                self.name,
+                "minimum gap must be nonnegative integer nanometers",
+            )
         names = [c.name for c in self.children]
         if len(set(names)) != len(names):
             raise _failed(self.source, self.name, "duplicate child label")
@@ -1278,7 +1446,17 @@ class Beside(_Node):
                 )
         raise _failed(_caller(), self.name, f"no child stack named {name}")
 
-    def with_child(self, child: Stack | Beside, replacement: Stack | Beside) -> Beside:
+    def passives(self, name: str) -> PassiveStack:
+        for child in self.children:
+            if child.name == name and isinstance(child, PassiveStack):
+                return child
+        raise _failed(_caller(), self.name, f"no child passive stack named {name}")
+
+    def with_child(
+        self,
+        child: Stack | PassiveStack | Beside,
+        replacement: Stack | PassiveStack | Beside,
+    ) -> Beside:
         """Replace this exact direct child; a foreign or stale reference fails."""
         if not any(c is child for c in self.children):
             raise _failed(
@@ -1293,24 +1471,36 @@ class Beside(_Node):
         children = ",\n".join(
             "    " + c.describe().replace("\n", "\n    ") for c in self.children
         )
-        return f"beside({self.name!r},\n{children},\n    align={self.align!r},\n)"
+        return f"beside({self.name!r},\n{children},\n    align={self.align!r}, min_gap={self.min_gap},\n)"
 
     def __repr__(self) -> str:
         return self.describe()
 
 
 def beside(
-    name: str, *children: Stack | Beside, align: Literal["bottom", "top"] = "bottom"
+    name: str,
+    *children: Stack | PassiveStack | Beside,
+    align: Literal["bottom", "top"] = "bottom",
+    min_gap: int = 0,
 ) -> Beside:
     """Compose local frames without changing their rows or routing choices."""
-    return Beside(name=name, children=children, align=align, source=_caller())
+    return Beside(
+        name=name, children=children, align=align, min_gap=min_gap, source=_caller()
+    )
 
 
-def stacks(placement: Stack | Beside) -> tuple[Stack, ...]:
-    """Leaf stacks in deterministic left-to-right order."""
-    if isinstance(placement, Stack):
+def leaves(
+    placement: Stack | PassiveStack | Beside,
+) -> tuple[Stack | PassiveStack, ...]:
+    """All physical frames, including intrinsic passive assemblies."""
+    if not isinstance(placement, Beside):
         return (placement,)
-    return tuple(s for c in placement.children for s in stacks(c))
+    return tuple(s for c in placement.children for s in leaves(c))
+
+
+def stacks(placement: Stack | PassiveStack | Beside) -> tuple[Stack, ...]:
+    """Leaf stacks in deterministic left-to-right order."""
+    return tuple(s for s in leaves(placement) if isinstance(s, Stack))
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -1318,18 +1508,18 @@ class Access(_Node):
     """A terminal track or tap rail, exported to a bounded side landing."""
 
     name: str
-    within: Stack
+    within: Stack | PassiveStack
     net: str
-    anchor: Terminal | Taps
+    anchor: Terminal | Taps | PassiveTerminal
     exit: Literal["left", "right"]
-    technique: Literal["terminal_track", "rail_side"]
+    technique: Literal["terminal_track", "rail_side", "passive_side"]
     balance: Literal["none", "local_mate"] = "none"
 
     def __post_init__(self) -> None:
         super().__post_init__()
         _connection_name(self.name)
         if (
-            not isinstance(self.within, Stack)
+            not isinstance(self.within, (Stack, PassiveStack))
             or not isinstance(self.net, str)
             or not self.net
         ):
@@ -1341,6 +1531,22 @@ class Access(_Node):
             "local_mate",
         ):
             raise _failed(self.source, self.name, "invalid access exit or balance")
+        if isinstance(self.anchor, PassiveTerminal):
+            self.anchor.device.terminal(self.anchor.pin)
+            if (
+                not isinstance(self.within, PassiveStack)
+                or not any(self.anchor.device is d for d in self.within.devices)
+                or self.technique != "passive_side"
+                or self.balance != "none"
+            ):
+                raise _failed(
+                    self.source,
+                    self.name,
+                    "passive_side needs a current passive terminal and no mate",
+                )
+            return
+        if not isinstance(self.within, Stack):
+            raise _failed(self.source, self.name, "row access needs a transistor stack")
         if isinstance(self.anchor, Terminal):
             r = self.anchor.row
             r.terminal(self.anchor.device, self.anchor.pin, segment=self.anchor.segment)
@@ -1381,7 +1587,7 @@ class Corridor(_Node):
 
     name: str
     within: Beside
-    between: tuple[Stack | Beside, Stack | Beside]
+    between: tuple[Stack | PassiveStack | Beside, Stack | PassiveStack | Beside]
     lanes: tuple[Lane, ...]
 
     def __post_init__(self) -> None:
@@ -1470,9 +1676,9 @@ def _connection_name(name: str) -> None:
 def access(
     name: str,
     *,
-    within: Stack,
+    within: Stack | PassiveStack,
     net: str,
-    anchor: Terminal | Taps,
+    anchor: Terminal | Taps | PassiveTerminal,
     exit: Literal["left", "right"],
     balance: Literal["none", "local_mate"] = "none",
 ) -> Access:
@@ -1482,7 +1688,11 @@ def access(
         net=net,
         anchor=anchor,
         exit=exit,
-        technique="rail_side" if isinstance(anchor, Taps) else "terminal_track",
+        technique="passive_side"
+        if isinstance(anchor, PassiveTerminal)
+        else "rail_side"
+        if isinstance(anchor, Taps)
+        else "terminal_track",
         balance=balance,
         source=_caller(),
     )
@@ -1492,7 +1702,7 @@ def corridor(
     name: str,
     *,
     within: Beside,
-    between: tuple[Stack | Beside, Stack | Beside],
+    between: tuple[Stack | PassiveStack | Beside, Stack | PassiveStack | Beside],
     lanes: tuple[str, ...],
 ) -> Corridor:
     return Corridor(
@@ -1544,11 +1754,15 @@ class TapCoverage:
     taps: tuple[Taps, ...]
 
 
-def _nodes(placement: Stack | Beside) -> tuple[Stack | Beside | Group | CellRow, ...]:
+def _nodes(
+    placement: Stack | PassiveStack | Beside,
+) -> tuple[Stack | PassiveStack | Passive | Beside | Group | CellRow, ...]:
     """Deterministic preorder of the explicitly assembled placement graph."""
     if isinstance(placement, Beside):
         return (placement, *(n for child in placement.children for n in _nodes(child)))
-    found: list[Stack | Beside | Group | CellRow] = [placement]
+    if isinstance(placement, PassiveStack):
+        return (placement, *placement.devices)
+    found: list[Stack | PassiveStack | Passive | Beside | Group | CellRow] = [placement]
 
     def visit(rows: Sequence[PartialRow]) -> None:
         for row in rows:
@@ -1729,6 +1943,8 @@ class Plan[Placement: Stack | Beside](_Statement):
     def id_of(
         self,
         node: Stack
+        | PassiveStack
+        | Passive
         | Beside
         | Group
         | CellRow
@@ -1768,6 +1984,8 @@ class Plan[Placement: Stack | Beside](_Statement):
                 anchor=(
                     replace(a.anchor, row=member(a.anchor.row))
                     if isinstance(a.anchor, Terminal)
+                    else replace(a.anchor, device=member(a.anchor.device))
+                    if isinstance(a.anchor, PassiveTerminal)
                     else member(a.anchor)
                 ),
             )
@@ -1877,11 +2095,11 @@ class Plan[Placement: Stack | Beside](_Statement):
             return "Plan(\n    placement=" + "\n    ".join(lines) + ",\n)"
         refs: dict[object, str] = {}
 
-        def visit(node: Stack | Beside, path: str) -> None:
+        def visit(node: Stack | PassiveStack | Beside, path: str) -> None:
             if isinstance(node, Stack):
                 for k, row in enumerate(node.cell_rows()):
                     refs[row._identity] = f"{path}.cell_rows()[{k}]"
-            else:
+            elif isinstance(node, Beside):
                 for k, child in enumerate(node.children):
                     visit(child, f"{path}.children[{k}]")
 
@@ -1923,11 +2141,14 @@ def _connection_description(plan: Plan) -> str:
     """Executable constructor text, with scoped bindings for shared references."""
     refs: dict[object, str] = {}
 
-    def visit(node: Stack | Beside, path: str) -> None:
+    def visit(node: Stack | PassiveStack | Beside, path: str) -> None:
         refs[node._identity] = path
         if isinstance(node, Stack):
             for k, r in enumerate(node.cell_rows()):
                 refs[r._identity] = f"{path}.cell_rows()[{k}]"
+        elif isinstance(node, PassiveStack):
+            for k, d in enumerate(node.devices):
+                refs[d._identity] = f"{path}.devices[{k}]"
         else:
             for k, c in enumerate(node.children):
                 visit(c, f"{path}.children[{k}]")
@@ -1946,6 +2167,8 @@ def _connection_description(plan: Plan) -> str:
         anchor = (
             f"{ref(t.row)}.terminal({t.device!r}, {t.pin!r}, segment={t.segment!r})"
             if isinstance(t, Terminal)
+            else f"{ref(t.device)}.terminal({t.pin!r})"
+            if isinstance(t, PassiveTerminal)
             else ref(t)
         )
         accesses.append(
@@ -2424,11 +2647,33 @@ def _stored_nodes(
     return tuple(found)
 
 
-def _placement_message(placement: Stack | Beside) -> plan_pb2.Stack | plan_pb2.Beside:
+def _placement_message(
+    placement: Stack | PassiveStack | Beside, plan: Plan
+) -> plan_pb2.Stack | plan_pb2.PassiveStack | plan_pb2.Beside:
     if isinstance(placement, Stack):
         return _stack_to_proto(placement)
+    if isinstance(placement, PassiveStack):
+        passive_message = plan_pb2.PassiveStack(name=placement.name)
+        for d in placement.devices:
+            passive_message.devices.add(
+                name=d.name,
+                kind=plan_pb2.Passive.RESISTOR
+                if d.kind == "resistor"
+                else plan_pb2.Passive.CAPACITOR,
+                flipped=d.flipped,
+                contacts=plan_pb2.Access.LEFT
+                if d.contacts == "left"
+                else plan_pb2.Access.RIGHT,
+            )
+        for a, b in placement.joins:
+            j = passive_message.joins.add()
+            for terminal, saved in ((a, j.upper), (b, j.lower)):
+                saved.device = plan.id_of(terminal.device)
+                saved.pin = terminal.pin
+        return passive_message
     message = plan_pb2.Beside(
         name=placement.name,
+        min_gap_nm=placement.min_gap,
         align=(
             plan_pb2.Beside.BOTTOM
             if placement.align == "bottom"
@@ -2436,32 +2681,102 @@ def _placement_message(placement: Stack | Beside) -> plan_pb2.Stack | plan_pb2.B
         ),
     )
     for child in placement.children:
-        stored = _placement_message(child)
+        stored = _placement_message(child, plan)
         target = message.children.add()
         if isinstance(stored, plan_pb2.Stack):
             target.stack.CopyFrom(stored)
+        elif isinstance(stored, plan_pb2.PassiveStack):
+            target.passives.CopyFrom(stored)
         else:
             target.beside.CopyFrom(stored)
     return message
 
 
 def _placement_nodes(
-    message: plan_pb2.Stack | plan_pb2.Beside,
-) -> tuple[plan_pb2.Stack | plan_pb2.Beside | plan_pb2.Stack.Row, ...]:
+    message: plan_pb2.Stack | plan_pb2.PassiveStack | plan_pb2.Beside,
+) -> tuple[
+    plan_pb2.Stack
+    | plan_pb2.PassiveStack
+    | plan_pb2.Passive
+    | plan_pb2.Beside
+    | plan_pb2.Stack.Row,
+    ...,
+]:
     if isinstance(message, plan_pb2.Stack):
         return _stored_nodes(message)
-    found: list[plan_pb2.Stack | plan_pb2.Beside | plan_pb2.Stack.Row] = [message]
+    if isinstance(message, plan_pb2.PassiveStack):
+        return (message, *message.devices)
+    found: list[
+        plan_pb2.Stack
+        | plan_pb2.PassiveStack
+        | plan_pb2.Passive
+        | plan_pb2.Beside
+        | plan_pb2.Stack.Row
+    ] = [message]
     for child in message.children:
         kind = child.WhichOneof("kind")
         if kind is None:
             raise _Wrong("composition child has no placement")
-        found.extend(_placement_nodes(child.stack if kind == "stack" else child.beside))
+        found.extend(
+            _placement_nodes(
+                child.stack
+                if kind == "stack"
+                else child.passives
+                if kind == "passives"
+                else child.beside
+            )
+        )
     return tuple(found)
 
 
-def _placement_read(message: plan_pb2.Stack | plan_pb2.Beside) -> Stack | Beside:
+def _placement_read(
+    message: plan_pb2.Stack | plan_pb2.PassiveStack | plan_pb2.Beside,
+) -> Stack | PassiveStack | Beside:
     if isinstance(message, plan_pb2.Stack):
         return _plan(message)
+    if isinstance(message, plan_pb2.PassiveStack):
+        _known(message, f"passive stack {message.name!r}")
+        devices: list[Passive] = []
+        for saved in message.devices:
+            _known(saved, f"passive {saved.name!r}")
+            devices.append(
+                Passive(
+                    name=saved.name,
+                    kind=_from_enum(
+                        plan_pb2.Passive.Kind.DESCRIPTOR,
+                        {
+                            "resistor": plan_pb2.Passive.RESISTOR,
+                            "capacitor": plan_pb2.Passive.CAPACITOR,
+                        },
+                        saved.kind,
+                        "passive kind",
+                    ),
+                    flipped=saved.flipped,
+                    contacts=_from_enum(
+                        plan_pb2.Access.Side.DESCRIPTOR,
+                        {"left": plan_pb2.Access.LEFT, "right": plan_pb2.Access.RIGHT},
+                        saved.contacts,
+                        "passive contacts",
+                    ),
+                    source=None,
+                )
+            )
+        by_id = {saved.id: d for d, saved in zip(devices, message.devices, strict=True)}
+
+        def terminal(saved: plan_pb2.PassiveTerminal) -> PassiveTerminal:
+            _known(saved, "passive join terminal")
+            d = by_id.get(saved.device)
+            if d is None:
+                raise _Wrong("passive join refers to a foreign device")
+            return d.terminal(cast('Literal["a", "b", "body"]', saved.pin))
+
+        joins = []
+        for j in message.joins:
+            _known(j, "passive join")
+            joins.append((terminal(j.upper), terminal(j.lower)))
+        return PassiveStack(
+            name=message.name, devices=tuple(devices), joins=tuple(joins), source=None
+        )
     _known(message, f"composition {message.name!r}")
     choices: Mapping[Literal["bottom", "top"], int] = {
         "bottom": plan_pb2.Beside.BOTTOM,
@@ -2470,23 +2785,35 @@ def _placement_read(message: plan_pb2.Stack | plan_pb2.Beside) -> Stack | Beside
     align = _from_enum(
         plan_pb2.Beside.Alignment.DESCRIPTOR, choices, message.align, "alignment"
     )
-    children: list[Stack | Beside] = []
+    children: list[Stack | PassiveStack | Beside] = []
     for k, child in enumerate(message.children):
         _known(child, f"composition {message.name!r} children[{k}]")
         kind = child.WhichOneof("kind")
         if kind is None:
             raise _Wrong("composition child has no placement")
         children.append(
-            _placement_read(child.stack if kind == "stack" else child.beside)
+            _placement_read(
+                child.stack
+                if kind == "stack"
+                else child.passives
+                if kind == "passives"
+                else child.beside
+            )
         )
-    return Beside(name=message.name, align=align, children=tuple(children), source=None)
+    return Beside(
+        name=message.name,
+        align=align,
+        min_gap=message.min_gap_nm,
+        children=tuple(children),
+        source=None,
+    )
 
 
 def to_proto(plan: Plan) -> plan_pb2.Plan:
     """Store the placement graph with deterministic plan-local IDs."""
     if not isinstance(plan, Plan):
         raise _failed(_caller(), "to_proto", "expected Plan with an explicit placement")
-    placement = _placement_message(plan.placement)
+    placement = _placement_message(plan.placement, plan)
     for node, message in zip(
         _nodes(plan.placement), _placement_nodes(placement), strict=True
     ):
@@ -2494,7 +2821,7 @@ def to_proto(plan: Plan) -> plan_pb2.Plan:
     result = plan_pb2.Plan(next_id=plan._next_id)
     if isinstance(placement, plan_pb2.Stack):
         result.placement.CopyFrom(placement)
-    else:
+    elif isinstance(placement, plan_pb2.Beside):
         result.beside.CopyFrom(placement)
     for region in plan.regions:
         result.regions.add(
@@ -2516,9 +2843,11 @@ def to_proto(plan: Plan) -> plan_pb2.Plan:
             within=plan.id_of(a.within),
             net=a.net,
             exit=plan_pb2.Access.LEFT if a.exit == "left" else plan_pb2.Access.RIGHT,
-            technique=plan_pb2.Access.TERMINAL_TRACK
-            if a.technique == "terminal_track"
-            else plan_pb2.Access.RAIL_SIDE,
+            technique={
+                "terminal_track": plan_pb2.Access.TERMINAL_TRACK,
+                "rail_side": plan_pb2.Access.RAIL_SIDE,
+                "passive_side": plan_pb2.Access.PASSIVE_SIDE,
+            }[a.technique],
             balance=plan_pb2.Access.NONE
             if a.balance == "none"
             else plan_pb2.Access.LOCAL_MATE,
@@ -2532,6 +2861,9 @@ def to_proto(plan: Plan) -> plan_pb2.Plan:
                 "left": _P.LEFT,
                 "right": _P.RIGHT,
             }[a.anchor.segment]
+        elif isinstance(a.anchor, PassiveTerminal):
+            saved.passive.device = plan.id_of(a.anchor.device)
+            saved.passive.pin = a.anchor.pin
         else:
             saved.tap = plan.id_of(a.anchor)
     for c in plan.corridors:
@@ -2573,6 +2905,8 @@ def from_proto(message: plan_pb2.Plan) -> Plan:
             raise _Wrong("the plan has no placement")
         stored = message.placement if kind == "placement" else message.beside
         placement = _placement_read(stored)
+        if not isinstance(placement, (Stack, Beside)):
+            raise _Wrong("the plan root must be a stack or composition")
         pairs = list(zip(_nodes(placement), _placement_nodes(stored), strict=True))
         ids = [(node._identity, saved.id) for node, saved in pairs]
         by_id: dict[int, _Node] = {saved.id: node for node, saved in pairs}
@@ -2622,7 +2956,9 @@ def from_proto(message: plan_pb2.Plan) -> Plan:
             if saved.WhichOneof("anchor") == "terminal":
                 t = saved.terminal
                 _known(t, f"access {saved.name} terminal")
-                anchor: Terminal | Taps = member(t.row, Transistors).terminal(
+                anchor: Terminal | Taps | PassiveTerminal = member(
+                    t.row, Transistors
+                ).terminal(
                     t.device,
                     cast('Literal["g", "d", "s", "b"]', t.pin),
                     segment=_from_enum(
@@ -2634,11 +2970,18 @@ def from_proto(message: plan_pb2.Plan) -> Plan:
                 )
             elif saved.WhichOneof("anchor") == "tap":
                 anchor = member(saved.tap, Taps)
+            elif saved.WhichOneof("anchor") == "passive":
+                _known(saved.passive, f"access {saved.name} passive terminal")
+                anchor = member(saved.passive.device, Passive).terminal(
+                    cast('Literal["a", "b", "body"]', saved.passive.pin)
+                )
             else:
                 raise _Wrong("access has no anchor")
             a = Access(
                 name=saved.name,
-                within=member(saved.within, Stack),
+                within=member(saved.within, PassiveStack)
+                if isinstance(by_id.get(saved.within), PassiveStack)
+                else member(saved.within, Stack),
                 net=saved.net,
                 anchor=anchor,
                 exit=_from_enum(
@@ -2652,6 +2995,7 @@ def from_proto(message: plan_pb2.Plan) -> Plan:
                     {
                         "terminal_track": plan_pb2.Access.TERMINAL_TRACK,
                         "rail_side": plan_pb2.Access.RAIL_SIDE,
+                        "passive_side": plan_pb2.Access.PASSIVE_SIDE,
                     },
                     saved.technique,
                     "access technique",
@@ -2683,11 +3027,15 @@ def from_proto(message: plan_pb2.Plan) -> Plan:
             left = (
                 member(saved.left, Stack)
                 if isinstance(by_id.get(saved.left), Stack)
+                else member(saved.left, PassiveStack)
+                if isinstance(by_id.get(saved.left), PassiveStack)
                 else member(saved.left, Beside)
             )
             right = (
                 member(saved.right, Stack)
                 if isinstance(by_id.get(saved.right), Stack)
+                else member(saved.right, PassiveStack)
+                if isinstance(by_id.get(saved.right), PassiveStack)
                 else member(saved.right, Beside)
             )
             c = Corridor(
@@ -2753,6 +3101,20 @@ def reach_from_proto(value: int) -> Reach:
         return _from_enum(_P.Port.Reach.DESCRIPTOR, _REACHES, value, "reach")
     except _Wrong as wrong:
         raise _failed(_caller(), _call("reach_from_proto", value), wrong) from None
+
+
+def alignment_from_proto(value: int) -> Literal["bottom", "top"]:
+    """A block parameter's Beside.Alignment as the Python placement choice."""
+    choices: Mapping[Literal["bottom", "top"], int] = {
+        "bottom": plan_pb2.Beside.BOTTOM,
+        "top": plan_pb2.Beside.TOP,
+    }
+    try:
+        return _from_enum(
+            plan_pb2.Beside.Alignment.DESCRIPTOR, choices, value, "alignment"
+        )
+    except _Wrong as wrong:
+        raise _failed(_caller(), _call("alignment_from_proto", value), wrong) from None
 
 
 def columns_from_proto(value: int) -> Columns:

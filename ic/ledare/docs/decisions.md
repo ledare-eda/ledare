@@ -6173,6 +6173,71 @@ a cut or using net labels alone (includes disconnected metal); measuring
 all reached `m3` throughout the module (spreads a stack's constraint);
 measuring a component's bounding box (invents metal and y overlap).
 
+**Passive attachment demands belong to the placement graph.** A `PassiveStack`
+is a physical composition leaf made from existing intrinsic resistor/capacitor
+drawings. Device order is top-to-bottom. An optional straight join between
+adjacent devices aligns the selected terminal centres in x and connects on the
+higher terminal metal. Without a join, intrinsic device centres align.
+Resistor flips, capacitor contact sides, joins and access sides are binding
+stored choices with typed references and retained plan-local IDs.
+The local drawing measures terminal via stacks, side arms, body returns and
+clearances before vertical packing; the enclosing `Beside` sees that complete
+footprint before spacing frames or extending root pins. Passive side exits
+descend to m2 outside the intrinsic geometry, including capacitor plate
+clearance, and reuse the existing ordered m2/m3 corridor tree. This avoids
+putting high-metal via stacks into already packed transistor channels.
+*Rejected:* a Miller-specific compensation helper; placing passives after
+packing and reaching whichever internal column survived; coordinate offsets
+as the attachment contract; a second general router; implicit detours when a
+straight join or side exit conflicts. The first slice requires transistor
+columns for root pins; passive-only module pins, arbitrary device rotations,
+hidden-child exports and instance attachments remain separate extensions.
+
+**Passive geometry and connections are checked in the finished module.**
+Re-resolve passive geometry from the schematic, native drawing rules and
+declarations. Check actual conductor/cut coverage for each intrinsic device,
+join and side access, and include all passive shapes in route obstacles.
+Generated local bindings cannot move a landing or excuse a missing cut or
+body contact. A resistor's reconstructed substrate contact belongs to its
+passive frame, so transistor-row attribution excludes only that declared
+extent; extra tap geometry still fails. Resistor bodies and NMOS bodies share
+the same substrate net. Root pin reach includes the passive envelope.
+Both left/right attachments, capacitor resizing and actual-shape mutations
+are regression cases. Finished-plan revalidation carries schematic port-edge
+intent; same-net spacing distinguishes a filled facing gap in a T/L-shaped
+conductor union from a real unfilled notch.
+Contact/via cuts can coincide exactly, but cannot partly overlap or abut like
+metal: their union would violate the cut dimensions. A resized Miller repair
+exposed that distinction through DRC; the actual-shape checker now rejects it
+before DRC. All six newly failing Miller perturbations have explicit existing-API
+repairs through DRC/LVS, with no repair search or size-specific dispatch in the
+generator. Both MIM terminals still cannot share a straight side exit; that
+bounded construction limitation is documented and checked on both PDKs.
+*Rejected:* trusting passive placement metadata or global connectivity alone;
+assigning a resistor contact to a transistor tap row; treating separate
+passive frames as substrate isolation; requiring the whole bounding rectangle
+of an L-shaped conductor to be filled to prove its two arms are joined.
+
+**Compositions can declare a minimum physical separation.** `Beside.min_gap`
+is a nonnegative integer distance in nanometers between adjacent child
+envelopes. Packing takes the maximum of this requirement, physical clearance
+and corridor capacity; it does not add the gap to the other requirements.
+Nesting scopes the requirement to selected siblings. The finished-cell checker
+checks the separation of their leaf frames. The Miller trial needs deliberate
+separation between the core and the second-stage well to retain the input
+pair's well-edge matching; minimum DRC spacing alone does not express that
+intent. Zero preserves existing packing.
+Frame bounds are reconstructed from the declarations, then extended by the
+actual attributed wells, diffusion, taps and passive bodies/plates. Stored
+bounds alone cannot prove separation or corridor capacity. Mutation checks
+cover forged smaller bounds and expanded or abutting body geometry, including
+compositions without declared routes. Parent metal routing does not enlarge a
+device frame's intrinsic envelope.
+*Rejected:* absolute child coordinates; a Miller-specific well-offset rule;
+reserving unused routing lanes to create physical space; automatically
+searching for a gap that passes a matching metric; trusting generated frame
+bounds when actual well or passive geometry extends into the declared gap.
+
 ## Deferred
 
 * **Denser layouts.** Rows put every port on its own column, and every

@@ -43,6 +43,7 @@ message Access {
   oneof anchor {
     Terminal terminal = 5;
     uint64 tap = 6;
+    PassiveTerminal passive = 10;
   }
   enum Side {
     SIDE_UNSPECIFIED = 0;
@@ -54,6 +55,7 @@ message Access {
     TECHNIQUE_UNSPECIFIED = 0;
     TERMINAL_TRACK = 1;
     RAIL_SIDE = 2;
+    PASSIVE_SIDE = 3;
   }
   Technique technique = 8;
   enum Balance {
@@ -103,12 +105,47 @@ message Beside {
     TOP = 2;
   }
   Alignment align = 4;
+  // Minimum edge-to-edge frame gap, in nm. Packing takes the maximum of
+  // this, legal clearance and corridor capacity. Zero adds no requirement.
+  int64 min_gap_nm = 5;
   message Child {
     oneof kind {
       Stack stack = 1;
       Beside beside = 2;
+      PassiveStack passives = 3;
     }
   }
+}
+
+// Intrinsic passive drawings, ordered from top to bottom. Straight joins
+// align their two terminal centres in x; otherwise device centres align.
+message PassiveStack {
+  uint64 id = 1;
+  string name = 2;
+  repeated Passive devices = 3;
+  repeated Join joins = 4;
+  message Join {
+    PassiveTerminal upper = 1;
+    PassiveTerminal lower = 2;
+  }
+}
+
+message Passive {
+  uint64 id = 1;
+  string name = 2;
+  enum Kind {
+    KIND_UNSPECIFIED = 0;
+    RESISTOR = 1;
+    CAPACITOR = 2;
+  }
+  Kind kind = 3;
+  bool flipped = 4;
+  Access.Side contacts = 5;
+}
+
+message PassiveTerminal {
+  uint64 device = 1;
+  string pin = 2;
 }
 
 message BodyRegion {

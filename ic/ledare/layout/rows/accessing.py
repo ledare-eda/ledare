@@ -16,6 +16,7 @@ from ic.ledare.layout.rows.plan import (
     Access,
     CellRow,
     Part,
+    PassiveTerminal,
     RowsError,
     Seg,
     Taps,
@@ -133,6 +134,8 @@ def prepare(
 
     for a in accesses:
         anchor = a.anchor
+        if isinstance(anchor, PassiveTerminal):
+            raise RowsError("a passive terminal cannot belong to a transistor stack")
         row = anchor.row if isinstance(anchor, Terminal) else anchor
         indexes = [
             len(cells) - 1 - i

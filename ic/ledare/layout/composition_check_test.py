@@ -19,6 +19,11 @@ class CompositionCheckTest(unittest.TestCase):
     def test_layouts(self) -> None:
         pdk = pdk_lib.load(checks.PDK)
         cases: dict[str, Callable[[], tuple[Layout, DrawnComposition]]] = {
+            "attached_feedback": partial(connection_cases.attachments, pdk),
+            "attached_left": partial(connection_cases.attachments, pdk, left=True),
+            "attached_larger": partial(
+                connection_cases.attachments, pdk, cap_size=18000
+            ),
             "connected_stages": partial(connection_cases.stages, pdk),
             "shielded_connections": partial(
                 connection_cases.stages, pdk, shielded=True
