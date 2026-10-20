@@ -7,11 +7,26 @@ from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout import primitives
 from ic.ledare.layout.cell import Cell, Shape
 from ic.ledare.layout.geometry import Rect
-from ic.ledare.layout.rows import accessing, connecting, drawing, routing, validating
+from ic.ledare.layout.rows import (
+    accessing,
+    attaching,
+    connecting,
+    drawing,
+    routing,
+    validating,
+)
 from ic.ledare.layout.rows.building import shifted
-from ic.ledare.layout.rows.composition import DrawnComposition, occurrences
+from ic.ledare.layout.rows.composition import DrawnComposition, PlacedStack, occurrences
 from ic.ledare.layout.rows.dimensions import dimensions
-from ic.ledare.layout.rows.plan import Terminal, stacks
+from ic.ledare.layout.rows.plan import (
+    Beside,
+    Edge,
+    PassiveStack,
+    PassiveTerminal,
+    Plan,
+    Terminal,
+    leaves,
+)
 from ic.ledare.layout.spacing import obstacles_of
 from ic.ledare.layout.tech import Tech
 
@@ -41,6 +56,24 @@ def covered(rect: Rect, actual: Sequence[Rect]) -> bool:
     return not missing
 
 
+def joined(a: Rect, b: Rect, actual: Sequence[Rect]) -> bool:
+    """Whether the facing gap is filled, so these are parts of one conductor.
+
+    Checking the whole bounding rectangle rejects legal T/L-shaped unions:
+    an access arm's internal end can be beside a strap while both sit on
+    the same continuous rail. A real unfilled notch must still fail.
+    """
+    if a.touches(b):
+        return True
+    x0, x1 = max(a.x0, b.x0), min(a.x1, b.x1)
+    y0, y1 = max(a.y0, b.y0), min(a.y1, b.y1)
+    if x0 < x1:
+        return covered(Rect(x0, min(a.y1, b.y1), x1, max(a.y0, b.y0)), actual)
+    if y0 < y1:
+        return covered(Rect(min(a.x1, b.x1), y0, max(a.x0, b.x0), y1), actual)
+    return covered(a.union(b), actual)
+
+
 def check(
     tech: Tech,
     cell: Cell,
@@ -54,6 +87,81 @@ def check(
     for s in cell.shapes:
         actual[(s.layer, s.net)].append(s.rect)
     envelope = cell.bbox
+
+    # A stored bbox cannot certify separation or corridor capacity. Reconstruct
+    # intrinsic envelopes from the plan, then include the actual device bodies
+    # attributed to each frame. Parent routing remains outside those envelopes.
+    bounds: dict[object, Rect] = {}
+
+    def bound(
+        frame: attaching.PlacedPassives | PlacedStack,
+        rebuilt: attaching.Drawing | drawing.DrawnRows,
+    ) -> None:
+        if frame.local.bbox != rebuilt.bbox:
+            problems.append(
+                f"stack {frame.stack.name}: frame envelope differs from its declarations"
+            )
+        body = [
+            s.transformed(frame.transform)
+            for s in rebuilt.shapes
+            if s.layer in ("diff", "tap", "nwell")
+        ]
+        if isinstance(rebuilt, attaching.Drawing):
+            for device in rebuilt.devices:
+                intrinsic = device.intrinsic.shapes
+                body.extend(
+                    s.transformed(device.transform).transformed(frame.transform)
+                    for s in intrinsic
+                    if (s.layer not in tech.conductors and not tech.is_cut(s.layer))
+                    or any(
+                        s.layer == rules.bottom
+                        and any(
+                            p.layer == rules.plate and s.rect.overlaps(p.rect)
+                            for p in intrinsic
+                        )
+                        for rules in tech.rules.capacitors
+                    )
+                )
+        extent = frame.transform.rect(rebuilt.bbox)
+        pending = [s for s in cell.shapes if any(s.layer == b.layer for b in body)]
+        while pending:
+            connected, remaining = [], []
+            for shape in pending:
+                if any(
+                    shape.layer == b.layer and shape.rect.touches(b.rect) for b in body
+                ):
+                    connected.append(shape)
+                    extent = extent.union(shape.rect)
+                else:
+                    remaining.append(shape)
+            if not connected:
+                break
+            body.extend(connected)
+            pending = remaining
+        bounds[frame.stack._identity] = extent
+
+    devices = {
+        m.name: m.mosfet
+        for m in module.netlist.devices
+        if m.WhichOneof("kind") == "mosfet"
+    }
+    edge_names: dict[int, Edge] = {
+        circuit_pb2.Port.TOP: "top",
+        circuit_pb2.Port.BOTTOM: "bottom",
+    }
+    edges = {p.name: edge_names[p.edge] for p in module.ports if p.edge in edge_names}
+    counts = occurrences(drawn.plan.placement)
+    for f in drawn.stacks:
+        rebuilt_stack = drawing.draw(
+            tech,
+            Plan(placement=f.stack),
+            devices,
+            tuple(p.net for p in f.stack.ports),
+            edges=edges,
+            places=counts,
+            accesses=tuple(a for a in drawn.plan.accesses if a.within is f.stack),
+        )
+        bound(f, rebuilt_stack)
     ports = {p.name for p in module.ports}
     for frame in drawn.stacks:
         for pin in frame.local.pins:
@@ -80,29 +188,89 @@ def check(
                 problems.append(
                     f"stack {frame.stack.name}: root pin {pin.net} does not reach the final cell envelope"
                 )
-    if not drawn.plan.routes:
+    passive_devices = {
+        d.name: d
+        for d in module.netlist.devices
+        if d.WhichOneof("kind") in ("pdk_resistor", "pdk_capacitor")
+    }
+    passive_leaves = tuple(
+        s for s in leaves(drawn.plan.placement) if isinstance(s, PassiveStack)
+    )
+    if len(passive_leaves) != len(drawn.passives) or any(
+        s is not f.stack for s, f in zip(passive_leaves, drawn.passives)
+    ):
+        return [
+            *problems,
+            "passive frame bindings must cover the plan exactly once, in order",
+        ]
+    passive_resolved: dict[object, accessing.Landing] = {}
+    passive_wires: list[tuple[str, Shape]] = []
+    for f in drawn.passives:
+        label = f"passive stack {f.stack.name}"
+        if f.transform.rotation or f.transform.mirror:
+            problems.append(f"{label}: only translated frames are supported")
+        rebuilt = attaching.draw(
+            tech,
+            f.stack,
+            passive_devices,
+            tuple(a for a in drawn.plan.accesses if a.within is f.stack),
+        )
+        if f.local != rebuilt:
+            problems.append(
+                f"{label}: local bindings differ from declared devices, joins or accesses"
+            )
+        bound(f, rebuilt)
+        for p in rebuilt.devices:
+            for s in p.intrinsic.shapes:
+                expected_shape = s.transformed(p.transform).transformed(f.transform)
+                if not covered(
+                    expected_shape.rect,
+                    actual[(expected_shape.layer, expected_shape.net)],
+                ):
+                    problems.append(
+                        f"{label}: missing {p.device.name} {expected_shape.layer} geometry at {expected_shape.rect}"
+                    )
+                    break
+        passive_resolved.update(
+            (a.access._identity, a.moved(f.transform.x, f.transform.y))
+            for a in rebuilt.accesses
+        )
+        passive_wires.extend((label, s.transformed(f.transform)) for s in rebuilt.wires)
+
+    def gaps(node: Beside) -> None:
+        for left, right in zip(node.children, node.children[1:]):
+            left_box = Rect.bounding(bounds[s._identity] for s in leaves(left))
+            right_box = Rect.bounding(bounds[s._identity] for s in leaves(right))
+            if right_box.x0 - left_box.x1 < node.min_gap:
+                problems.append(
+                    f"beside {node.name}: children {left.name} and {right.name} "
+                    f"violate the declared minimum gap of {node.min_gap} nm"
+                )
+        for child in node.children:
+            if isinstance(child, Beside):
+                gaps(child)
+
+    if {s._identity for s in leaves(drawn.plan.placement)} == set(bounds):
+        gaps(drawn.plan.placement)
+    else:
+        return [*problems, "frame bindings must cover the placement exactly once"]
+    if not drawn.plan.routes and not passive_wires:
         return problems
     d = dimensions(tech)
-    expected: list[tuple[str, Shape]] = []
+    expected: list[tuple[str, Shape]] = passive_wires
     landings = drawn.accesses
     if len(landings) != len(drawn.plan.accesses) or {
         id(a.access) for a in landings
     } != {id(a) for a in drawn.plan.accesses}:
-        return ["access bindings must cover the current plan exactly once"]
+        return [*problems, "access bindings must cover the current plan exactly once"]
     if len(drawn.corridors) != len(drawn.plan.corridors) or {
         id(c.corridor) for c in drawn.corridors
     } != {id(c) for c in drawn.plan.corridors}:
-        return ["corridor bindings must cover the current plan exactly once"]
+        return [*problems, "corridor bindings must cover the current plan exactly once"]
     # Resolve the declaration afresh, using the rows' attributed positions.
     # In particular neither a stored origin, mate, segment nor track-y map
     # can retarget a required exit to some other surviving same-net metal.
-    devices = {
-        m.name: m.mosfet
-        for m in module.netlist.devices
-        if m.WhichOneof("kind") == "mosfet"
-    }
-    declared: dict[object, accessing.Landing] = {}
-    counts = occurrences(drawn.plan.placement)
+    declared: dict[object, accessing.Landing] = passive_resolved
     for frame in drawn.stacks:
         own = tuple(a for a in drawn.plan.accesses if a.within is frame.stack)
         valid = validating.checked(
@@ -110,6 +278,7 @@ def check(
             frame.stack,
             devices,
             tuple(p.net for p in frame.stack.ports),
+            edges=edges,
             places=counts,
             accesses=own,
         )
@@ -139,6 +308,13 @@ def check(
             # Check the required geometry even if a damaged binding describes
             # an easier path that happens to exist elsewhere.
             a = declared[a.access._identity]
+        if isinstance(a.access.anchor, PassiveTerminal):
+            # Native terminal geometry, side extension and via-stack capacity
+            # were re-resolved above; corridor arms still use the common landing.
+            continue
+        if isinstance(a.access.within, PassiveStack):
+            problems.append(f"{label}: row access has a passive owner")
+            continue
         frame = drawn.stack(a.access.within)
         local = next(p for p in frame.local.accesses if p.access is a.access)
         if a.rect.height != d.track or a.rect.width != max(
@@ -213,10 +389,10 @@ def check(
                 expected.append((label, Shape("m2", a.mate[1], a.mate[0])))
     resolved_corridors: dict[object, connecting.PlacedCorridor] = {}
     for c in drawn.corridors:
-        left_stacks = stacks(c.corridor.between[0])
-        right_stacks = stacks(c.corridor.between[1])
-        left = max(drawn.stack(s).bbox.x1 for s in left_stacks)
-        right = min(drawn.stack(s).bbox.x0 for s in right_stacks)
+        left_frames = leaves(c.corridor.between[0])
+        right_frames = leaves(c.corridor.between[1])
+        left = max(bounds[s._identity].x1 for s in left_frames)
+        right = min(bounds[s._identity].x0 for s in right_frames)
         resolved = connecting.lane_positions(tech, c.corridor, left)
         resolved_corridors[c.corridor._identity] = resolved
         if c.xs != resolved.xs or right < connecting.right_edge(tech, resolved):
@@ -229,7 +405,7 @@ def check(
         assert r.corridor is not None
         c = resolved_corridors[r.corridor._identity]
         assert r.lane is not None
-        endpoints = [next(a for a in landings if a.access is e) for e in r.endpoints]
+        endpoints = [declared[e._identity] for e in r.endpoints]
         x = c.x(r.lane)
         width, _ = connecting.lane_dimensions(tech)
         ys = [a.rect.cy for a in endpoints]
@@ -282,10 +458,10 @@ def check(
                     o.joins
                     and o.shape.net == shape.net
                     and (
-                        shape.rect.touches(o.shape.rect)
-                        or covered(
-                            shape.rect.union(o.shape.rect),
-                            actual[(shape.layer, shape.net)],
+                        shape.rect == o.shape.rect
+                        if tech.is_cut(shape.layer)
+                        else joined(
+                            shape.rect, o.shape.rect, actual[(shape.layer, shape.net)]
                         )
                     )
                 ):

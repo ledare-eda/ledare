@@ -92,6 +92,36 @@ py_test(
     ],
 )
 
+# Resizing repairs stated in the existing plan API, through DRC and LVS.
+py_test(
+    name = "miller_ota_routing_test",
+    size = "medium",
+    srcs = ["miller_ota_routing_test.py"],
+    args = [
+        "$(rlocationpath //tools/magic)",
+        "$(rlocationpath @eda//:netgen)",
+        "$(rlocationpath //tools/klayout:strmrun)",
+    ],
+    data = [
+        "params/gf180mcuD.textproto",
+        "//tools/klayout:strmrun",
+        "//tools/magic",
+        "@eda//:netgen",
+    ],
+    tags = ["cpu:4"],
+    deps = [
+        ":miller_ota",
+        ":miller_ota_py_pb2",
+        "//ic/ledare:parameters",
+        "//ic/ledare/layout",
+        "//ic/ledare/layout:block_golden",
+        "//ic/ledare/layout:rows_check_cases",
+        "//ic/ledare/layout/rows",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:gf180mcuD",
+    ],
+)
+
 # Additional characterization with SKY130's independent passive corners.
 # The block's ordinary spec continues to use the PDK's nominal passives.
 py_binary(

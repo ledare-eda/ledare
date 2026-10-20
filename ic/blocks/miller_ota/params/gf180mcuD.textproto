@@ -51,3 +51,15 @@ bias_current { amperes: 20e-6 }
 # off the pair and the mirror").
 pair_columns: CLEAR
 load_columns: CLEAR
+
+# Independent first/second-stage stacks with declared RZ/CC attachments.
+# At unchanged device sizes: 2177 rather than 2930 um2, clean DRC/LVS,
+# existing matching shortfalls only, and all post-layout specs pass.
+# Two source rows shorten the cell. Taps above and below them retain
+# rising slew; the 5 um stage separation retains the pair's well-edge match.
+# See README.md, "Complete composition at fixed device sizes".
+second_stage: BESIDE_CORE
+source_rows: 2
+frame_alignment: TOP
+source_bottom_tap: true
+stage_gap { um: 5 }

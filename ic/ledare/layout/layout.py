@@ -108,6 +108,9 @@ from ic.ledare.layout.rows.plan import (
     Lane,
     Part,
     PartialRow,
+    Passive,
+    PassiveStack,
+    PassiveTerminal,
     Pins,
     Plan,
     PlanError,
@@ -126,7 +129,9 @@ from ic.ledare.layout.rows.plan import (
     Transistors,
     Twins,
     access,
+    alignment_from_proto,
     beside,
+    capacitor,
     cell_of,
     columns_from_proto,
     corridor,
@@ -134,8 +139,10 @@ from ic.ledare.layout.rows.plan import (
     group,
     grouped,
     located,
+    passive_stack,
     pins_from_proto,
     reach_from_proto,
+    resistor,
     route,
     row,
     segs,
@@ -157,6 +164,12 @@ from ic.ledare.pdk.pdk import Pdk
 from ic.ledare.schematic.schematic import Block, Generator, SchematicError
 
 __all__ = [
+    "Passive",
+    "PassiveStack",
+    "PassiveTerminal",
+    "capacitor",
+    "resistor",
+    "passive_stack",
     "Access",
     "Corridor",
     "Lane",
@@ -208,6 +221,7 @@ __all__ = [
     "Transistors",
     "Twins",
     "columns_from_proto",
+    "alignment_from_proto",
     "crossing",
     "group",
     "grouped",
@@ -306,7 +320,12 @@ class Layout:
                 self._check_shields(local)
             if isinstance(plan.placement, Beside):
                 completed = composition.complete(
-                    self.tech, cast("Plan[Beside]", plan), devices, self._ports
+                    self.tech,
+                    cast("Plan[Beside]", plan),
+                    devices,
+                    self._ports,
+                    self._passives(),
+                    self.schematic.edges,
                 )
             else:
                 completed = rows_lib.complete(
@@ -314,6 +333,7 @@ class Layout:
                     cast("Plan[Stack]", plan),
                     devices,
                     self._rows_ports(plan.placement.rows, devices),
+                    edges=self.schematic.edges,
                 )
             for local in stacks(completed.placement):
                 self._check_shields(local)
@@ -374,6 +394,7 @@ class Layout:
                     devices,
                     self._ports,
                     self.schematic.edges,
+                    self._passives(),
                 )
             else:
                 ports = self._rows_ports(plan.placement.rows, devices)
@@ -427,6 +448,13 @@ class Layout:
             device.name: device.mosfet
             for device in self.schematic.module.netlist.devices
             if device.WhichOneof("kind") == "mosfet"
+        }
+
+    def _passives(self) -> dict[str, circuit_pb2.Device]:
+        return {
+            device.name: device
+            for device in self.schematic.module.netlist.devices
+            if device.WhichOneof("kind") in ("pdk_resistor", "pdk_capacitor")
         }
 
     def _rows_ports(

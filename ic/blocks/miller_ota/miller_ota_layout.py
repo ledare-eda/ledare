@@ -5,16 +5,26 @@ from __future__ import annotations
 from ic.blocks.miller_ota.miller_ota import miller_ota
 from ic.blocks.miller_ota.miller_ota_pb2 import MillerOtaParams
 from ic.ledare.layout.layout import (
+    Beside,
     DrawnRows,
     Item,
     Layout,
     LayoutError,
+    Plan,
     Seg,
     Transistors,
+    access,
+    alignment_from_proto,
+    beside,
+    capacitor,
     columns_from_proto,
     group,
     layout,
+    passive_stack,
+    resistor,
+    route,
     row,
+    stack,
     tap,
 )
 from ic.ledare.units import length_nm
@@ -22,7 +32,9 @@ from ic.ledare.units import length_nm
 
 @layout(schematic=miller_ota)
 def miller_ota_layout(p: MillerOtaParams, layout: Layout) -> None:
-    """The first stage in mirror image about a vertical axis, as the
+    """BESIDE_CORE composes independent transistor and passive frames with
+    declared accesses and corridors. Otherwise, the first stage is in
+    mirror image about a vertical axis, as the
     current flows from the supply down: the tail M5 with its diode M8 at
     its centre, the input pair, its gates up, and the mirror, each pair
     interdigitated. The second stage's two transistors split either side
@@ -39,6 +51,9 @@ def miller_ota_layout(p: MillerOtaParams, layout: Layout) -> None:
     compensation's wires. See README.md for the layout that these stand
     for, and what the rows can't draw of it.
     """
+    if p.second_stage == MillerOtaParams.BESIDE_CORE:
+        layout.rows(_composed_plan(p, layout))
+        return
     # The input pair's gates up, towards the tail, so that the inputs'
     # columns stay above the pair; turned as the rows engine turns it, its
     # gates face the mirror, and the inputs' columns reach down beside the
@@ -69,6 +84,118 @@ def miller_ota_layout(p: MillerOtaParams, layout: Layout) -> None:
     for net in ("inp", "inn", "ibias"):
         core = core.port(net, reach="top")
     _compensation(p, layout, layout.rows(core))
+
+
+def _composed_plan(p: MillerOtaParams, layout: Layout) -> Plan[Beside]:
+    """Separate wells and terminal-based compensation; all demands before packing."""
+    if p.source_rows < 1 or p.driver_rows < 1:
+        raise LayoutError("source_rows and driver_rows must be positive")
+    align = alignment_from_proto(p.frame_alignment)
+    core = stack(
+        "core",
+        rows=(
+            tap("vdd", name="top"),
+            row("M5 M8 | M8 M5", name="tail"),
+            _kept(
+                p.pair_columns, "pair", row("M1 M2 | M1 M2", sd="down", name="input")
+            ),
+            tap("vdd", name="well"),
+            tap("vss", name="substrate"),
+            _kept(p.load_columns, "mirror", row("M3 M4 | M3 M4", name="load")),
+            tap("vss", name="ground"),
+        ),
+    )
+    second = stack(
+        "second",
+        rows=(
+            tap("vdd", name="well"),
+            *(row("M7", name=f"source_{i}") for i in range(p.source_rows)),
+            *((tap("vdd", name="well_bottom"),) if p.source_bottom_tap else ()),
+            tap("vss", name="substrate"),
+            *(row("M6", name=f"driver_{i}") for i in range(p.driver_rows)),
+            tap("vss", name="ground"),
+        ),
+    )
+    rz = resistor("RZ", flipped=True)
+    cc = capacitor("CC", contacts="left")
+    compensation = passive_stack("compensation", cc, rz).join(
+        cc.terminal("a"), rz.terminal("b")
+    )
+    accesses, routes = [], []
+    for name, net, owner_a, anchor_a, owner_b, anchor_b in (
+        ("supply", "vdd", core, core.tap("top"), second, second.tap("well")),
+        (
+            "bias",
+            "ibias",
+            core,
+            core.row("tail").terminal("M5", "g"),
+            second,
+            second.row("source_0").terminal("M7", "g"),
+        ),
+        (
+            "signal",
+            "y",
+            core,
+            core.row("load").terminal("M4", "d"),
+            second,
+            second.row("driver_0").terminal("M6", "g"),
+        ),
+        ("ground", "vss", core, core.tap("ground"), second, second.tap("ground")),
+        (
+            "compensation_signal",
+            "y",
+            second,
+            second.row("driver_0").terminal("M6", "g"),
+            compensation,
+            rz.terminal("a"),
+        ),
+        (
+            "compensation_output",
+            "out",
+            second,
+            second.row("driver_0").terminal("M6", "d"),
+            compensation,
+            cc.terminal("b"),
+        ),
+        (
+            "compensation_ground",
+            "vss",
+            second,
+            second.tap("ground"),
+            compensation,
+            rz.terminal("body"),
+        ),
+    ):
+        a = access(name, within=owner_a, net=net, anchor=anchor_a, exit="right")
+        b = access(name, within=owner_b, net=net, anchor=anchor_b, exit="left")
+        accesses.extend((a, b))
+        routes.append(route(name, net=net, endpoints=(a, b)))
+    gap = length_nm(p.stage_gap) if p.HasField("stage_gap") else 0
+    stages = beside("stages", core, second, align=align, min_gap=gap)
+    placement = (
+        beside("amplifier", stages, compensation, align=align)
+        if gap
+        else beside("amplifier", core, second, compensation, align=align)
+    )
+    plan = layout.plan(
+        Plan(
+            placement=placement,
+            accesses=tuple(accesses),
+            routes=tuple(routes),
+        )
+    )
+    for name, ports in (("core", ("inp", "inn", "ibias")), ("second", ("ibias",))):
+        owner = plan.placement.children[0] if gap else plan.placement
+        assert isinstance(owner, Beside)
+        old = owner.stack(name)
+        edited = old
+        for net in ports:
+            edited = edited.port(net, reach="top")
+        parent = owner.with_child(old, edited)
+        plan = plan.with_placement(
+            plan.placement.with_child(owner, parent) if gap else parent
+        )
+    return plan
 
 
 def _kept(columns: int, name: str, item: Item) -> Item:

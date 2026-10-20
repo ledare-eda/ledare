@@ -95,6 +95,7 @@ from ic.ledare.layout.rows.plan import (
     Channel,
     Crossing,
     CrossingPlace,
+    Edge,
     Group,
     PartialRow,
     Plan,
@@ -144,13 +145,20 @@ def complete(
     ports: Sequence[str],
     places: Mapping[str, int] | None = None,
     accesses: Sequence[Access] = (),
+    edges: Mapping[str, Edge] | None = None,
 ) -> Plan[Stack]:
     """Complete an explicitly owned stack, retaining row identities and labels."""
     placement = plan.placement
     if placement.channels:
         # A completed/authored routing plan is checked, never overwritten.
         validating.checked(
-            tech, placement, devices, ports, places=places, accesses=accesses
+            tech,
+            placement,
+            devices,
+            ports,
+            edges=edges,
+            places=places,
+            accesses=accesses,
         )
         return plan
     if placement.twins or placement.crossings or placement.ports or placement.columns:

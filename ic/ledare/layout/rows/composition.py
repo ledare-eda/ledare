@@ -14,7 +14,7 @@ from dataclasses import dataclass, replace
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout.cell import Pin, Shape
 from ic.ledare.layout.geometry import Rect, Transform
-from ic.ledare.layout.rows import accessing, connecting, drawing, generating
+from ic.ledare.layout.rows import accessing, attaching, connecting, drawing, generating
 from ic.ledare.layout.rows.dimensions import dimensions
 from ic.ledare.layout.rows.plan import (
     Beside,
@@ -22,6 +22,7 @@ from ic.ledare.layout.rows.plan import (
     CellRow,
     Edge,
     Part,
+    PassiveStack,
     Plan,
     RowsError,
     Seg,
@@ -29,6 +30,7 @@ from ic.ledare.layout.rows.plan import (
     TapCoverage,
     Taps,
     Transistors,
+    leaves,
     stacks,
 )
 from ic.ledare.layout.spacing import clearance
@@ -200,10 +202,20 @@ def complete(
     plan: Plan[Beside],
     devices: Mapping[str, circuit_pb2.Mosfet],
     ports: Sequence[str],
+    passive_devices: Mapping[str, circuit_pb2.Device] | None = None,
+    edges: Mapping[str, Edge] | None = None,
 ) -> Plan[Beside]:
+    passive_devices = passive_devices or {}
+    _passive_ports(plan, devices, passive_devices, ports)
     plan = connecting.complete(plan)
     connecting.validate(
-        plan, {s._identity: nets(s, devices) for s in stacks(plan.placement)}
+        plan,
+        {
+            s._identity: nets(s, devices)
+            if isinstance(s, Stack)
+            else attaching.nets(s, passive_devices)
+            for s in leaves(plan.placement)
+        },
     )
     counts = occurrences(plan.placement)
     for name, count in counts.items():
@@ -216,7 +228,15 @@ def complete(
             )
     exported = local_ports(plan.placement, devices, ports, declared=bool(plan.routes))
 
-    def visit(node: Stack | Beside) -> Stack | Beside:
+    def visit(node: Stack | PassiveStack | Beside) -> Stack | PassiveStack | Beside:
+        if isinstance(node, PassiveStack):
+            attaching.draw(
+                tech,
+                node,
+                passive_devices,
+                tuple(a for a in plan.accesses if a.within is node),
+            )
+            return node
         if isinstance(node, Stack):
             local = Plan(
                 placement=node, _ids=plan._ids, _next_id=plan._next_id, source=None
@@ -228,6 +248,7 @@ def complete(
                 exported[node._identity],
                 counts,
                 accesses=tuple(a for a in plan.accesses if a.within is node),
+                edges=edges,
             ).placement
             return result
         return replace(node, children=tuple(visit(c) for c in node.children))
@@ -235,6 +256,44 @@ def complete(
     placement = visit(plan.placement)
     assert isinstance(placement, Beside)
     return bodies(plan.with_placement(placement), devices, complete=True)
+
+
+def _passive_ports(
+    plan: Plan[Beside],
+    devices: Mapping[str, circuit_pb2.Mosfet],
+    passive_devices: Mapping[str, circuit_pb2.Device],
+    ports: Sequence[str],
+) -> None:
+    """This slice uses row columns for root pins; passive-only ports are explicit errors."""
+    frames = stacks(plan.placement)
+    if not frames:
+        raise RowsError("a row composition needs at least one transistor stack")
+    row_nets = set().union(*(nets(s, devices) for s in frames))
+    named: set[str] = set()
+    substrates = {d.b for d in devices.values() if d.polarity == circuit_pb2.NMOS}
+    for s in leaves(plan.placement):
+        if not isinstance(s, PassiveStack):
+            continue
+        for d in s.devices:
+            if d.name in named:
+                raise RowsError(f"{d.name} occurs in more than one passive stack")
+            named.add(d.name)
+        unsupported = attaching.nets(s, passive_devices) & set(ports) - row_nets
+        substrates.update(
+            passive_devices[d.name].pdk_resistor.body
+            for d in s.devices
+            if d.kind == "resistor"
+        )
+        if unsupported:
+            raise RowsError(
+                "passive-only root pins are not implemented: "
+                + ", ".join(sorted(unsupported))
+            )
+    if len(substrates) > 1:
+        raise RowsError(
+            "passive resistor bodies and NMOS bodies share one substrate: conflicting bulk nets "
+            + ", ".join(sorted(substrates))
+        )
 
 
 @dataclass(frozen=True)
@@ -276,12 +335,17 @@ class DrawnComposition:
     dummies: tuple[circuit_pb2.Mosfet, ...]
     description: str
     corridors: tuple[connecting.PlacedCorridor, ...] = ()
+    passives: tuple[attaching.PlacedPassives, ...] = ()
+
+    @property
+    def frames(self) -> tuple[PlacedStack | attaching.PlacedPassives, ...]:
+        return (*self.stacks, *self.passives)
 
     @property
     def accesses(self) -> tuple[accessing.Landing, ...]:
         return tuple(
             a.moved(f.transform.x, f.transform.y)
-            for f in self.stacks
+            for f in self.frames
             for a in f.local.accesses
         )
 
@@ -292,10 +356,18 @@ class DrawnComposition:
                 return frame
         raise RowsError("stack reference does not belong to this drawn plan")
 
+    def frame(
+        self, reference: Stack | PassiveStack
+    ) -> PlacedStack | attaching.PlacedPassives:
+        for f in self.frames:
+            if f.stack is reference:
+                return f
+        raise RowsError("frame reference does not belong to this drawn plan")
+
 
 @dataclass(frozen=True)
 class _Packed:
-    frames: tuple[PlacedStack, ...]
+    frames: tuple[PlacedStack | attaching.PlacedPassives, ...]
     wires: tuple[Shape, ...] = ()
     corridors: tuple[connecting.PlacedCorridor, ...] = ()
 
@@ -319,9 +391,18 @@ def draw(
     devices: Mapping[str, circuit_pb2.Mosfet],
     ports: Sequence[str],
     edges: Mapping[str, Edge],
+    passive_devices: Mapping[str, circuit_pb2.Device] | None = None,
 ) -> DrawnComposition:
+    passive_devices = passive_devices or {}
+    _passive_ports(plan, devices, passive_devices, ports)
     connecting.validate(
-        plan, {s._identity: nets(s, devices) for s in stacks(plan.placement)}
+        plan,
+        {
+            s._identity: nets(s, devices)
+            if isinstance(s, Stack)
+            else attaching.nets(s, passive_devices)
+            for s in leaves(plan.placement)
+        },
     )
     counts = occurrences(plan.placement)
     exported = local_ports(plan.placement, devices, ports, declared=bool(plan.routes))
@@ -342,6 +423,13 @@ def draw(
 
     bodies(plan, devices, complete=False)
     routing = dimensions(tech)
+    passive_drawings = {
+        s._identity: attaching.draw(
+            tech, s, passive_devices, tuple(a for a in plan.accesses if a.within is s)
+        )
+        for s in leaves(plan.placement)
+        if isinstance(s, PassiveStack)
+    }
 
     def column_rect(frame: PlacedStack, seg: Seg, x: int) -> Rect:
         """The actual local column footprint, including its via pads."""
@@ -370,11 +458,15 @@ def draw(
             if s.victim == seg and s.victim_x == x
         ]
 
-    def shapes(frames: Sequence[PlacedStack], envelope: Rect) -> list[Shape]:
+    def shapes(
+        frames: Sequence[PlacedStack | attaching.PlacedPassives], envelope: Rect
+    ) -> list[Shape]:
         result = [s.transformed(f.transform) for f in frames for s in f.local.shapes]
         # Reserve exported columns AND their unpinned twins through the envelope
         # before packing, so reach extensions cannot invalidate the spacing.
         for f in frames:
+            if not isinstance(f, PlacedStack):
+                continue
             for seg in f.local.reach:
                 for x in f.local.column(seg.net, seg.part):
                     r = column_rect(f, seg, x)
@@ -386,9 +478,13 @@ def draw(
                     )
         return result
 
-    def place(node: Stack | Beside) -> _Packed:
+    def place(node: Stack | PassiveStack | Beside) -> _Packed:
         if isinstance(node, Stack):
             return _Packed((PlacedStack(local[node._identity]),))
+        if isinstance(node, PassiveStack):
+            return _Packed(
+                (attaching.PlacedPassives(passive_drawings[node._identity]),)
+            )
         children = [place(c) for c in node.children]
         first = children[0].bbox
         aligned: list[_Packed] = []
@@ -402,7 +498,7 @@ def draw(
             box = child.bbox
             envelope = envelope.union(placed.bbox)
             dx = max(
-                placed.bbox.x1 - box.x0,
+                placed.bbox.x1 + node.min_gap - box.x0,
                 clearance(
                     tech,
                     shapes(placed.frames, envelope) + list(placed.wires),
@@ -451,6 +547,8 @@ def draw(
     )
     pins: list[Pin] = []
     for f in frames:
+        if not isinstance(f, PlacedStack):
+            continue
         for seg, reach in f.local.reach.items():
             # Extend exported columns and their twins together. Only module
             # ports become root pins; inter-stack nets stay internal.
@@ -471,18 +569,33 @@ def draw(
                     pins.append(Pin(seg.net, "m3", rect))
     fingers: Counter[str] = Counter()
     for f in frames:
-        fingers.update(f.local.fingers)
+        if isinstance(f, PlacedStack):
+            fingers.update(f.local.fingers)
+        else:
+            for p in f.stack.devices:
+                device = passive_devices[p.name]
+                fingers[p.name] += (
+                    device.pdk_resistor.multiplier
+                    if p.kind == "resistor"
+                    else device.pdk_capacitor.multiplier
+                )
     return DrawnComposition(
         plan,
-        frames,
+        tuple(f for f in frames if isinstance(f, PlacedStack)),
         bbox,
         tuple(drawn),
         tuple(pins),
         dict(fingers),
-        drawing.gathered([m for f in frames for m in f.local.dummies]),
+        drawing.gathered(
+            [m for f in frames if isinstance(f, PlacedStack) for m in f.local.dummies]
+        ),
         "\n\n".join(
             f"stack {f.stack.name}, axis x = {f.transform.x / 1000:g} um\n{f.local.description}"
+            if isinstance(f, PlacedStack)
+            else f"passive stack {f.stack.name}, origin = "
+            f"({f.transform.x / 1000:g}, {f.transform.y / 1000:g}) um\n{f.stack.describe()}"
             for f in frames
         ),
         packed.corridors,
+        tuple(f for f in frames if isinstance(f, attaching.PlacedPassives)),
     )

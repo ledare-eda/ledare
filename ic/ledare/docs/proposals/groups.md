@@ -5,9 +5,15 @@ slice are implemented. `Plan` owns a `Stack` or nested `Beside` composition,
 with local routing, typed references and plan-local IDs. Composed stacks have
 independent axes, dimensions and row counts, explicit local body membership
 and tap coverage, and module-wide finger allocation. Bounded terminal/rail
-accesses and declared adjacent-corridor trees are also implemented, including fanout and exposed boundary stacks at nested joins.
-Passive/instance attachment demands, hidden child-access export paths,
-shared-well construction and Miller adoption remain next steps.
+accesses and declared adjacent-corridor trees are also implemented, including
+fanout and exposed boundary stacks at nested joins. Passive stacks now supply
+intrinsic device, terminal, via and body-return demands before packing, with
+straight adjacent joins and the same corridor routing. The complete fixed-size
+Miller composition is adopted on GF180: 2177 rather than 2930 µm², clean DRC/LVS,
+no new matching or coupling failures, and every post-layout specification passes.
+SKY130's candidate passes the electrical specs but is 7.7% larger and adds a
+well-edge mismatch, so its default remains the single-stack layout. Instance attachments, hidden
+child-access exports and shared-well construction remain follow-ups.
 Existing single-stack helpers retain their syntax and geometry.
 
 Original steps 1 (Python row items), 2 (crossings beside rows), 3 (serial
@@ -105,10 +111,10 @@ are completed before storage: open turnings and crossing-place items are
 not yet a persisted authored-plan format.
 
 `row.terminal(device, pin, segment=...)` makes a typed anchor and checks row
-membership and segment spelling. Net and access resolution come with the bounded-connection slice. Local channel numbers remain stack-local indices in this
-migration; the row-relative channel references below belong to the next
-composition API. Accesses and declared inter-stack routes remain unimplemented; the own-region
-slice below establishes their placement and verification foundation.
+membership and segment spelling. Bounded access resolution checks its net and
+owning frame. Local channel numbers remain stack-local indices; the row-relative
+channel references below remain proposed. Declared accesses and inter-stack
+corridor routes are implemented on the own-region foundation below.
 
 ## Independent stacks and own regions
 
@@ -126,7 +132,13 @@ left_columns = drawn.stack(left).column("y0")
 
 `beside` packs children left-to-right. `align="bottom"` (the default) or
 `"top"` aligns their bounding-box edges; a nested `beside` contributes its
-whole bounding box. The first child retains its local origin. Clearance
+whole bounding box. Optional `min_gap` reserves a minimum separation in integer
+nanometers between adjacent children, in addition to any larger space demanded
+by physical clearances or routing. Nest a `beside` to constrain selected siblings:
+the Miller trial separates the two transistor stages without widening the
+compensation gap. This allows deliberate body-proximity spacing without
+fixing absolute positions or inventing unused routing lanes.
+The first child retains its local origin. Clearance
 uses actual shapes and the PDK rules, including distinct-well spacing, wide
 metal and reserved column extensions. No common axis or row count is
 introduced. `DrawnComposition.stack(current_ref)` returns a `PlacedStack`:
@@ -164,15 +176,15 @@ PDK's tap distance. PMOS and its tap occupy the same actual well; a substrate
 path cannot cross a well. Added metal or a well bridge is checked against the
 finished cell; generated geometry is not its own certificate.
 
-This slice exports local columns for root ports and nets used in several
-stacks. Their reach is reserved before packing; exported columns and twins
+Without declared connections, composition exports local columns for root ports
+and nets used in several stacks. Their reach is reserved before packing; exported columns and twins
 extend to the composition envelope, and only schematic ports become root
 pins. A root pin is still checked against the final cell envelope if other
 geometry is added later. **Local exports do not connect themselves across
-stacks.** The small fixtures join them with the existing metal API. Terminal
-accesses, corridors, fanout, attachment demand collection and robust declared
-inter-stack connections remain the next implementation slice. The `well(...)`
-shared-band API below also remains proposed: this slice rejects cross-stack
+stacks.** These plans use the existing metal API. Plans with declared connections
+use bounded accesses for internal nets, ordered corridor routes and passive
+attachment demands, as described below. The `well(...)`
+shared-band API remains proposed: the evaluator rejects cross-stack
 body membership instead of silently joining same-net wells.
 
 `layout/composition_test.py` covers graph ownership, storage and edit history,
@@ -215,13 +227,22 @@ The implementation sequence for 4 and 5 is:
    packing; ordered corridors join adjacent children with m2 arms/m3 trunks.
    Fanout and the exposed boundary stacks of nested joins are supported.
    Both PDKs exercise a failing default with an authored lane-order solution,
-   resizing, identity edits and actual-geometry mutation checks. Passive and
-   instance attachment demands and paths exporting hidden child accesses are
-   separate follow-ups, needed before a complete Miller composition.
-4. **Shared-well construction.** Exercise the rectangular band on unequal
+   resizing, identity edits and actual-geometry mutation checks. Passive
+   attachment demands, straight joins and passive side exits are implemented;
+   instance attachments and paths exporting hidden accesses remain follow-ups.
+4. **Complete Miller trial with separate wells (implemented).** Compare the existing layout
+   with a core, second-stage and compensation composition at unchanged device
+   sizes. Evaluate explicit folding/alignment choices, then DRC/LVS, geometric
+   and extracted matching, coupling and every post-layout specification.
+   Adopt a PDK's candidate only if the evidence justifies it; retain a useful
+   experiment when it does not. GF180 adopts the 25.7% smaller candidate; SKY130
+   retains the single stack. Reproducible sweeps and measurements are in the
+   [Miller README](../../../blocks/miller_ota/README.md#complete-composition-at-fixed-device-sizes).
+   This supplies a real baseline for well sharing.
+5. **Shared-well construction.** Exercise the rectangular band on unequal
    inverters and Miller before adopting it. Keep local taps initially.
    Publish the area and physical checks, including rejected sharing cases.
-5. **Miller integration and adoption.** Compare fixed-size compositions,
+6. **Further Miller integration and adoption.** Compare fixed-size compositions,
    then sweep design choices through ordinary cached targets. Adoption needs
    area against the !57 ceilings, matching checks and the complete
    post-layout Spec on both PDKs. StrongARM and the OTAs follow as measured
@@ -236,8 +257,9 @@ layouts rather than committing all exploratory code at once.
 
 Everything from here through the evaluation and edit tables describes the
 planned composition extension unless explicitly identified as implemented.
-The constructor spellings illustrate the reviewed semantics; only the
-single-stack API above is available today.
+The implemented single-stack, independent-stack, corridor and passive APIs
+are identified above and below. Other constructor spellings illustrate
+reviewed semantics that still need implementation and evidence.
 
 ## One model and its identities
 
@@ -263,10 +285,12 @@ placement state.
 
 ### Selector spelling and scope
 
-Use **singular, read-only selector methods**: `core.row("load")` for a
+Use **typed, read-only selector methods**: `core.row("load")` for a
 transistor row, `core.tap("well_top")` for a tap row, `core.group("pair")`
 for an annotation group, `placement.stack("second")` for a child placement
-stack, and `stage_gap.lane("signal")` for a corridor lane.
+stack, `placement.passives("compensation")` for a passive frame,
+`compensation.device("CC")` for its device, and `stage_gap.lane("signal")`
+for a corridor lane.
 `load.terminal("M4", "d", segment="whole")` selects a terminal anchor from the row.
 These calls return a specific type or raise `PlanError` immediately, naming
 the receiver, requested kind/name and available choices. A tap requested
@@ -660,7 +684,93 @@ freedom to attach at any height. A passive attachment therefore supplies its
 terminal layer/pad, selected group access, connection technique and alignment
 before packing. The resistor's body return and clearance count too.
 Intrinsic passive geometry can be measured first; its final placement waits.
-An instance attachment similarly uses an actual child pin.
+An instance attachment will similarly use an actual child pin.
+
+### Passive attachments implemented by composition
+
+Passive declarations reference schematic devices, whose sizes remain in the
+schematic. Existing imperative `Layout.resistors` and `Layout.capacitor` remain
+available. For a composed plan:
+
+```python
+rz = resistor("RZ", flipped=True)
+cc = capacitor("CC", contacts="left")
+compensation = passive_stack("compensation", cc, rz).join(
+    cc.terminal("a"), rz.terminal("b"),
+)
+signal = access(
+    "compensation_signal", within=compensation, net="y",
+    anchor=rz.terminal("a"), exit="left",
+)
+output = access(
+    "compensation_output", within=compensation, net="out",
+    anchor=cc.terminal("b"), exit="left",
+)
+body_return = access(
+    "compensation_ground", within=compensation, net="vss",
+    anchor=rz.terminal("body"), exit="left",
+)
+```
+
+The enclosing `beside("amplifier", core, second, compensation, align="top")`
+includes this passive frame alongside transistor frames. Routes join those
+accesses to declared right-facing accesses on `second`, using the same
+corridor/lane mechanism as inter-stack routing. Miller's `y` connects from
+the core into the second-stage stack and leaves it again for compensation;
+no route silently crosses a hidden frame.
+
+`passive_stack` lists devices from top to bottom. Without a join, neighbouring
+device centres align. A straight join aligns the selected terminal centres in
+x and connects vertically on the higher terminal metal, with the required
+via stack at the other terminal. It requires adjacent current device references
+and equal terminal nets. The library does not search for a different terminal,
+move the wire around an obstacle or repair a failed join. The device ordering,
+join or composition must change if the declared construction cannot fit.
+
+Intrinsic drawings are measured first. Join via pads and side-access arms/pads
+count in vertical placement; intrinsic passive clearances count too. A side
+access extends its selected native terminal outward and descends to m2 outside
+the passive geometry, including capacitor-plate clearance. Thus a large via
+stack does not have to fit in a previously packed transistor channel.
+The enclosing composition reserves the complete passive footprint and its
+corridor lanes before placing neighbouring frames and extending root pins.
+Changing device size can change geometry or make a binding construction fail;
+it cannot change the declared connection to a different terminal.
+
+`composition.passives(name)` and `passives.device(name)` select current objects.
+`passives.with_device(old, replacement)` rewrites the local join references;
+`Plan.with_placement` then rewrites accesses and retains IDs by lineage, just as
+for transistor rows. Device choices, joins and accesses round-trip through
+`plan.proto` and `describe()`.
+
+The finished-cell checks re-resolve native device geometry and attachment
+requirements from the schematic and declarations. They check actual terminal
+metal, cuts, joins, side exits, substrate contacts and the final pin envelope.
+Resistor contacts have passive ownership; they do not count as transistor tap
+rows or isolate the resistor body from the module's substrate.
+
+The initial passive construction supports upright resistors (optionally
+flipped) and MIM capacitors with contacts on either side, straight adjacent
+joins, and left/right accesses. Module pins still use transistor-stack columns;
+a port present only on passives is rejected explicitly. General passive
+placement, arbitrary rotations, instance pins and hidden-child exports are
+not implied by this slice. The feedback fixtures exercise both sides and
+resizing through DRC/LVS on both PDKs; Miller supplies the complete production
+trial without a compensation-specific router.
+
+The straight-access construction cannot send both MIM terminals toward the
+same neighbour: their native-metal paths and side landings conflict. The RC
+construction takes one capacitor terminal vertically through its adjacent
+join. A regression checks that both contact sides and placement sides report
+this limitation on both PDKs; a declared local detour remains a future extension.
+
+All six newly failing GF180 Miller size perturbations have authored repairs
+through the existing API: corridor lane order, a different named ground tap,
+a different terminal of the same signal net, or resistor orientation.
+`miller_ota_routing_test.py` retains each default failure and repaired plan
+through serialization, DRC, LVS and extraction-name checks. These demonstrate
+physical expressiveness without automatic rescue; they do not establish
+electrical or matching qualification at those changed sizes.
 
 ## From declarations to geometry
 
@@ -794,8 +904,9 @@ on both PDKs and a check against the drawn cell.
 
 Miller is the integration case, at fixed sizes first. Adoption separately
 requires area against the existing ceilings, geometric and extracted
-matching checks and the complete post-layout Spec. The experiments support
-bounded access semantics, not an area win or a passing StrongARM floorplan.
+matching checks and the complete post-layout Spec. The complete GF180 trial now
+supplies that evidence. The earlier experiments established bounded access
+semantics; neither they nor the Miller result establish a passing StrongARM floorplan.
 No tolerance or existing waiver changes as part of this migration.
 
 ## Earlier steps and evidence
