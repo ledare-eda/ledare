@@ -3890,13 +3890,30 @@ cached like schematic generators, so a cell is made once per process.
 *Rejected:* depending on the child's `name_<pdk>_gds` target (only for its own
 parameters, and file I/O in block code).
 
-**A module has one layout.** A GDS has one cell per name, so two different
-cells of one module can't both be in it. When two layouts of
-one module meet, their shapes are compared: equal ones (from parameters that
-are written differently but make the same circuit, such as `um: 0.84` and
-`nm: 840`) are one cell, and different ones are an error. So a layout may
-depend only on its block's circuit. *Rejected:* naming cells after their
-layout as well (they would no longer pair with subcircuits by name).
+**A module has one layout within a hierarchy.** A GDS has one cell per
+name, so two different cells of one module can't both be in it. A block
+may offer layout-only parameters, and independent hierarchies may choose
+different layouts of the same circuit. `Layout.finish` checks its whole
+hierarchy with `Cell.cells`, whose fingerprints include descendants, and
+reports a name conflict as a `LayoutError` before checking connections.
+Equal cells (including parameters written differently, such as `um: 0.84`
+and `nm: 840`, that make the same circuit and layout) are one cell in the
+library; the parent's equal direct children share a cell object too.
+Finishing a parent changes only its own placements, leaving frozen child
+cells and the layout generators' caches alone.
+
+This replaces the process-wide `_block_cells` registry: sweep workers
+can check several variants, and a previous layout, successful or failed,
+must not constrain a later independent hierarchy. Tests check both PDKs,
+independent variants with their generator caches retained, direct and
+nested conflicts at `finish`, and a valid hierarchy after a failed one.
+*Rejected:* keeping a process-wide registry (the result depends on which
+variant ran first); clearing it per top-level call (nested calls and
+cached cells still need a hierarchy check); a worker process per variant
+(unnecessary isolation, incompatible with the sweep's fork pool through
+`max_tasks_per_child`, and no help to callers outside sweeps); naming
+cells after their layout as well (they would no longer pair with
+subcircuits by name).
 
 **Cells drawn elsewhere are cells too, but no generator places one yet.** A
 cell in `cell.proto` is either geometry or `ExternalGds`: a GDS file's
@@ -5444,8 +5461,9 @@ check, not a claim that every difference within one percentage has the
 same cost. Intentional acceptance should be scoped to actual
 comparisons, keep all others checked, and leave behavioral budgets in
 the spec; this experiment leaves its representation open and does not
-adopt two tracks. The one-layout-per-hierarchy change of
-proposals/rows_scaffolding.md's step 4 also remains separate.
+adopt two tracks. The one-layout-per-hierarchy part of
+proposals/rows_scaffolding.md's step 4 is now built separately (see
+"A module has one layout within a hierarchy").
 *Rejected:* restoring the old packing of crossing tracks with the
 channel's other tracks (would compare packing and crossing geometry
 together, and leave their order to the columns); changing the default
@@ -5640,7 +5658,7 @@ as a mobility-only stress model (the multiplier also scales charge).
   opt in per test); simulating a parent with some blocks' extracted netlists
   in place of their schematics (`Block.instance` and `ExternalSpice` modules
   allow it); extracting large hierarchies cell by cell; placement helpers for
-  arrays; options for a block's layout that don't change its circuit;
+  arrays;
   placing cells drawn elsewhere (`ExternalGds`), whose GDS the framework
   would read for the block.
 

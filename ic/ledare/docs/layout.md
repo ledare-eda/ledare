@@ -1022,7 +1022,12 @@ pins on vertical `m3` columns over their height, or reaching the edge
 where the schematic says that a parent joins them; `connect` uses `m4`
 over them, at a height that every pin it joins reaches. A cell placed in
 another is drawn once however often it is used, and LVS compares each
-cell with its own subcircuit. A block whose pins are `connect`'s `m4`
+cell with its own subcircuit. A block may offer parameters that change
+only its layout. Independent hierarchies may choose different layouts
+of the same circuit; `finish` checks that every module has one layout
+within the hierarchy it finishes, including nested blocks. Equal cells
+share one library entry; different cells of one name fail before the
+connections are checked. A block whose pins are `connect`'s `m4`
 wires can't be joined by `connect` one level up yet.
 
 ## Resistors and capacitors

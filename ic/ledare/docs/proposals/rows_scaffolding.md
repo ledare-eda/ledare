@@ -20,9 +20,13 @@ between-row cases through DRC, LVS and extraction on both PDKs, and a
 check of each style from the drawn cell. Of step 4, the StrongARM offers
 `outputs_crossing`, and its README's "Two-track crossing experiment"
 records the sweep and systematic-offset measurements. No parameter file
-adopts it. How a block accepts intentional asymmetry, and the hierarchy
-scope of the one-layout check, remain open; no universal symmetry levels
-or new schematic constraint have been introduced.
+adopts it. Step 4's hierarchy scope is built too: `finish` checks one
+layout per module within its hierarchy, so independent variants can
+choose different layouts in one process. How a block accepts intentional
+asymmetry remains separate; no universal symmetry levels or new schematic
+constraint have been introduced by these steps. Partial-plan completion,
+originally deferred under "Later", is also built (see
+[Partial-plan completion as built](#partial-plan-completion-as-built)).
 
 ## Summary
 
@@ -1530,26 +1534,28 @@ every measurement of the spec. A parameter like this changes the layout
 and not the circuit, which decisions.md's "A module has one layout" didn't
 allow for. A module's name is its circuit's hash, so both crossings make
 cells of one name, and a GDS has one cell per name: two instances of one
-circuit with different crossings in one parent must stay an error. But
-`Layout.instance` checks that across the whole process, not per GDS: its
-`_block_cells` holds every block cell the process has placed, by PDK and
-module name, and nothing clears it. And a sweep's workers check several
-variants each, one after another (one `ProcessPoolExecutor` of `--jobs`
-forked workers, with no limit of tasks per worker); "each variant runs in
-its own process", as sweep.py's docstring and sweeps.md say, holds only
-with `--jobs 1`. So once a block that another places takes such a
-parameter, a sweep of the parent over it fails with "has two different
-layouts" in a worker that gets two of its variants, and so does a test
-that lays out two such parents. The StrongARM doesn't meet this yet: it
-fails post-layout, so no block may place it.
+circuit with different crossings in one parent must stay an error.
+Before the hierarchy-scoped check, `Layout.instance` checked that across
+the whole process: its `_block_cells` retained every block cell the
+process had placed, by PDK and module name. A sweep's workers check
+several variants each, one after another, so a worker could refuse a
+variant because an earlier variant had chosen another layout of the
+same circuit. Tests that laid out independent parents had the same
+problem.
 
-Step 4 checks one layout per module where it matters, in one hierarchy:
-the cells under a parent, when it is finished, rather than every cell
-the process has made. It corrects the sentence in sweep.py and
-sweeps.md, records the decision, and closes Deferred's "options for a
-block's layout that don't change its circuit" for rows. *Rejected:* a
-worker process per variant (`max_tasks_per_child=1` raises `ValueError`
-with the fork context that sweep.py uses, so it needs spawn or a pool per
+Step 4's hierarchy check is built. `Layout.instance` reads the child's
+layout from its generator's cache, and `finish` checks the whole
+hierarchy with `Cell.cells`, reporting different cells of one name as
+a `LayoutError` before checking connections. Equal direct children
+share a cell object without changing frozen descendants or generator
+caches. Independent hierarchies can choose different layouts in one
+process; conflicting layouts within one hierarchy, including nested
+blocks, still fail. sweep.py and sweeps.md now describe worker reuse:
+only `--jobs=1` gives each variant its own process. This closes
+Deferred's "options for a block's layout that don't change its circuit"
+in decisions.md. The intentional-asymmetry part of step 4 is separate.
+*Rejected:* a worker process per variant (`max_tasks_per_child=1` raises
+`ValueError` with the fork context that sweep.py uses, so it needs spawn or a pool per
 variant, and tests would still fail); cells named after their layout as
 well, which "A module has one layout" rejects, as they would no longer
 pair with subcircuits by name in LVS.
@@ -1632,7 +1638,7 @@ Each MR records its decision in decisions.md.
 | 1c (merged, !44) | `validate`, every rule as `Problem`s; `Layout.plan_rows`, `Layout.rows(plan)`, with the plan's pair check; `layout.py` re-exports the plan's types and helpers for block code; layout.md's section on plans, with the library's rules as the contract; `validating_test`, `plans_test` (see [Step 1c as built](#step-1c-as-built)) | no (the golden gate) |
 | Built | 2. `Style.TWO_TRACKS`, unused by parameter files; `rows_check_test` cases and a style check from the cell | no existing layout changes |
 | 3 (!49) | `Pins.BOTH`, and `Port`'s reach, unused; ports' `edge` in the schematic, which validation keeps a reach to; `pinning`'s checks in `finish`; `rows_check_test` cases (see [Pins as built](#pins-as-built)) | no (the golden gate) |
-| 4 | the StrongARM chooses its outputs' crossing style in its parameters (`outputs_crossing`), and a sweep compares `FOUR_TRACKS` with `TWO_TRACKS`; one layout per module checked per hierarchy, not per process; decisions.md records what it measured, the layout-only parameter, and how a block adopts an asymmetry on purpose | the StrongARM, if it adopts `TWO_TRACKS` |
+| 4 (partly built) | Built: the StrongARM's `outputs_crossing` parameter, sweeps comparing `FOUR_TRACKS` with `TWO_TRACKS`, and the one-layout-per-hierarchy check. Separate: how a block adopts an asymmetry on purpose; no parameter file adopts `TWO_TRACKS` | the StrongARM, if it adopts `TWO_TRACKS` |
 | 5 (!49) | the StrongARM, rather than the preamplifier, declares its ports' edges and chooses its pins' reach and its outputs' pins in its parameters, and a sweep compares them; its README and decisions.md record what it measured | the StrongARM, which adopts what the sweep favours |
 | 6 | the SKY130 resistor-load preamplifier on `DrawnRows`, once its circuit meets its spec | a new block |
 
@@ -1642,6 +1648,19 @@ block (4, 5): `TWO_TRACKS` by the StrongARM, whose outputs it was measured
 on, and `BOTH`, with the pins' reach, by the StrongARM too (see
 [Pins as built](#pins-as-built)). 2 and 3 can go in either order after
 1c, and each of 4 and 5 after its option.
+
+## Partial-plan completion as built
+
+The original "Later" item is implemented by the groups proposal's first
+step (!50). Blocks write Python row items, with a row's turning open or
+stated by `row(..., sd="up")` or `sd="down"`. `Layout.plan_rows(*items)`
+returns the completed plan, and `Layout.rows(*items)` draws it;
+`generating.complete` keeps stated turnings and decides the remaining
+choices, including columns and track orders. This is how a block turns
+a row and gets routing for that turning. Editing a completed plan with
+`with_row` still changes only that statement: it does not complete the
+plan again. See [Completing a partial plan](../layout.md#completing-a-partial-plan)
+and decisions.md, "Blocks write their rows in Python".
 
 ## Later
 
@@ -1657,17 +1676,6 @@ writes a `*_layout.py`'s plan beats writing it from `describe`'s listing;
 a solver's stored plan to adopt into a block; or blocks whose plans drift
 from the generator's without anyone noticing, which `--diff` in a sweep
 column would show.
-
-**Completing a partial plan.** Step 1's generator takes a picture. A
-block that turns a row another way (`with_row`) has to restate the
-columns and the track orders, which the turning makes stale (validation
-says which). A
-generator that takes the rows as given and decides the rest is the
-search's loop body without the search. It comes when a block needs it.
-(Built with the groups proposal's first step: a block's rows are Python
-items, a partial plan whose turnings may be stated, which
-`generating.complete` completes; see decisions.md, "Blocks write their
-rows in Python".)
 
 **Rust.** Decided and deferred; see decisions.md, "The layout engine stays
 in Python until its model holds". The engine is designed in Python now. Its

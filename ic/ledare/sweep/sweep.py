@@ -4,8 +4,9 @@ layout and post-layout simulation. The main module of `ledare_block`'s
 
     bazel run //ic/blocks/strongarm:strongarm_sweep -- my_sweep.textproto
 
-Each variant runs in its own process: the schematic's spec tests, then (with
-a layout generator) the layout, DRC, LVS, extraction and the spec tests on
+Worker processes check variants, reusing each worker for several variants
+when --jobs is greater than one: the schematic's spec tests, then (with a
+layout generator) the layout, DRC, LVS, extraction and the spec tests on
 the extracted netlist. A table of the worst value of each expectation is
 printed, and the full SweepReport, with every measurement, is written to the
 output directory along with each variant's parameters, layout and netlists.

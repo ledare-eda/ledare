@@ -1188,8 +1188,64 @@ class HierarchyTest(unittest.TestCase):
         self.assertIs(first.cell, second.cell)
 
     def test_a_module_has_one_layout(self) -> None:
-        with self.assertRaisesRegex(LayoutError, "has two different layouts"):
-            _two_layout(other_inverter_layout)(units.um(1), self.pdk)
+        for name in ("gf180mcuD", "sky130A"):
+            with self.subTest(name):
+                pdk = pdk_lib.load(name)
+                parent = Layout(two(units.um(1), pdk), pdk)
+                _place_two(parent, other_inverter_layout)
+                with self.assertRaisesRegex(
+                    LayoutError, "two different cells are named inverter_"
+                ):
+                    parent.finish()
+
+    def test_independent_hierarchies_may_choose_different_layouts(self) -> None:
+        first_layout = _two_layout()
+        second_layout = _two_layout(other_inverter_layout)
+        for name in ("gf180mcuD", "sky130A"):
+            with self.subTest(name):
+                pdk = pdk_lib.load(name)
+                params = units.um(2)
+                first = first_layout(params, pdk)
+                first_library = first.library(name)
+                second = second_layout(params, pdk)
+                self.assertEqual(first.name, second.name)
+                self.assertNotEqual(first.fingerprint(), second.fingerprint())
+                self.assertIs(first_layout(params, pdk), first)
+                self.assertIs(second_layout(params, pdk), second)
+                self.assertIs(first.instances[1].cell, inverter_layout(params, pdk))
+                self.assertIs(
+                    second.instances[1].cell, other_inverter_layout(params, pdk)
+                )
+                self.assertEqual(first.library(name), first_library)
+                self.assertEqual(len(second.library(name).cells), 3)
+
+    def test_layout_conflicts_across_hierarchy_levels_fail_at_finish(self) -> None:
+        @generator(params=units_pb2.Length, ports=_PORTS)
+        def nested(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
+            netlist.add("X1", two(p, pdk), a="a", y1="y", y2="y", vdd="vdd", vss="vss")
+            netlist.add("X2", inverter(p, pdk), a="a", y="y", vdd="vdd", vss="vss")
+
+        for name in ("gf180mcuD", "sky130A"):
+            with self.subTest(name):
+                pdk = pdk_lib.load(name)
+                parent = Layout(nested(units.um(2), pdk), pdk)
+                parent.instance("X1", _two_layout())
+                parent.instance("X2", other_inverter_layout)
+                with self.assertRaisesRegex(
+                    LayoutError, "two different cells are named inverter_"
+                ):
+                    parent.finish()
+
+    def test_a_failed_hierarchy_does_not_restrict_later_layouts(self) -> None:
+        for name in ("gf180mcuD", "sky130A"):
+            with self.subTest(name):
+                pdk = pdk_lib.load(name)
+                with self.assertRaisesRegex(
+                    LayoutError, "two different cells are named inverter_"
+                ):
+                    _two_layout(other_inverter_layout)(units.um(1), pdk)
+                cell = _two_layout(other_inverter_layout)(units.um(2), pdk)
+                self.assertEqual(len(cell.library(name).cells), 3)
 
     def test_blocks_need_their_layout_generator(self) -> None:
         @layout(schematic=nfet)
