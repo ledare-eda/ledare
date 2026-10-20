@@ -1,10 +1,12 @@
 # Groups: explicit plans and composition
 
-Status: the single-stack plan migration is implemented. `Plan` owns one
-explicit `Stack`, with typed row/tap/group references, immutable edits and
-plan-local IDs in protobuf. Existing blocks use this model, retaining their
-row geometry and local routing. This is the foundation for original groups
-steps 4 and 5; own extents and composition are still proposed.
+Status: the single-stack migration (!91) and the independent-stack/own-region
+slice are implemented. `Plan` owns a `Stack` or nested `Beside` composition,
+with local routing, typed references and plan-local IDs. Composed stacks have
+independent axes, dimensions and row counts, explicit local body membership
+and tap coverage, and module-wide finger allocation. Bounded inter-stack
+connections, shared-well construction and Miller adoption remain next steps.
+Existing single-stack helpers retain their syntax and geometry.
 
 Original steps 1 (Python row items), 2 (crossings beside rows), 3 (serial
 annotation groups) and 10 (groups that keep unrelated columns clear) are
@@ -54,9 +56,9 @@ They use the same completion and drawing path as explicit plans. The
 standalone `stack(name, rows=...)` constructor leaves choices open, and
 `layout.rows(stack(...))` completes and draws in one call. `layout.plan`
 accepts a `Stack` or a `Plan` and returns a completed `Plan`; `layout.rows(plan)`
-draws its stated choices without recompleting them. The plan holds one stack
-in this first slice. Local geometry, routing, pins and annotation keep-outs
-use the existing evaluator. Wells and taps still follow its existing rules.
+draws its stated choices without recompleting them. Each leaf stack uses the local evaluator for geometry, routing, pins and
+annotation keep-outs. Composition translates those results and gives each
+stack its own implants, wells, taps and rails.
 Simple block code need not grow as the underlying model gains composition.
 
 The stack carries the rows and local `twins`, `crossings`, `ports`, `columns`
@@ -101,11 +103,84 @@ are completed before storage: open turnings and crossing-place items are
 not yet a persisted authored-plan format.
 
 `row.terminal(device, pin, segment=...)` makes a typed anchor and checks row
-membership and segment spelling. Net, access and geometric resolution come
-with composition. Local channel numbers remain stack-local indices in this
+membership and segment spelling. Net and access resolution come with the bounded-connection slice. Local channel numbers remain stack-local indices in this
 migration; the row-relative channel references below belong to the next
-composition API. These limits keep this MR about migrating the model without
-pretending that accesses, independent wells or a new router are implemented.
+composition API. Accesses and declared inter-stack routes remain unimplemented; the own-region
+slice below establishes their placement and verification foundation.
+
+## Independent stacks and own regions
+
+```python
+left = stack("left", rows=(tap("vdd"), "MP0 | MP0", "MN0 | MN0", tap("vss")))
+right = stack("right", rows=(
+    tap("vdd"), "MP1 | MP1", "MP1 | MP1",
+    "MN1 | MN1", "MN1 | MN1", tap("vss"),
+))
+plan = layout.plan(beside("stages", left, right, align="bottom"))
+left = plan.placement.stack("left")
+drawn = layout.rows(plan)
+left_columns = drawn.stack(left).column("y0")
+```
+
+`beside` packs children left-to-right. `align="bottom"` (the default) or
+`"top"` aligns their bounding-box edges; a nested `beside` contributes its
+whole bounding box. The first child retains its local origin. Clearance
+uses actual shapes and the PDK rules, including distinct-well spacing, wide
+metal and reserved column extensions. No common axis or row count is
+introduced. `DrawnComposition.stack(current_ref)` returns a `PlacedStack`:
+its `bbox`, `pins` and `column()` are in module coordinates, while `.local`
+is the local drawing and `.transform` is its translation. Local plan views
+retain the enclosing plan's IDs; the complete module plan is `drawn.plan`.
+A local view's finger allocation still belongs to that complete plan.
+
+Complete the whole composition before editing local routing. In particular,
+a device repeated across stacks divides its schematic fingers across **all**
+its occurrences, rather than receiving its full finger count in each stack.
+For an edit, use `plan.with_placement(plan.placement.with_child(old, edited))`.
+That rewrites the plan's internal body/tap references by retained lineage;
+external references to replaced objects become stale. Removing a referenced
+row requires editing its body/coverage records too.
+
+Completion stores `BodyRegion(kind, bulk, members)` and
+`TapCoverage(row, taps)` records on the composed plan. Members are current
+row/tap objects, never strings or coordinates. Each contiguous local PMOS/tap
+run owns one rectangular well; each stack's NMOS rows and substrate taps
+belong to one substrate service region. Every row/tap has one membership.
+All substrate regions still share the physical substrate and must agree on
+its bulk net. Tap defaults list the same-region local taps reachable without
+crossing a well boundary; authored coverage can select fewer of those taps.
+Authored records are validated unchanged. Empty records on a partial plan
+request completion; a completed plan drawn with missing records fails.
+Single-stack helpers retain their implicit local body rules; explicit body
+records currently belong to composed plans.
+
+At finish, fingers are recognised from actual gate/source/drain shapes and
+assigned uniquely to the declared rows. The checker verifies counts, row
+order, local reflection and schematic correspondence. Actual tap diffusion
+must cover the served row in x, contain distributed contacts and satisfy the
+PDK's tap distance. PMOS and its tap occupy the same actual well; a substrate
+path cannot cross a well. Added metal or a well bridge is checked against the
+finished cell; generated geometry is not its own certificate.
+
+This slice exports local columns for root ports and nets used in several
+stacks. Their reach is reserved before packing; exported columns and twins
+extend to the composition envelope, and only schematic ports become root
+pins. A root pin is still checked against the final cell envelope if other
+geometry is added later. **Local exports do not connect themselves across
+stacks.** The small fixtures join them with the existing metal API. Terminal
+accesses, corridors, fanout, attachment demand collection and robust declared
+inter-stack connections remain the next implementation slice. The `well(...)`
+shared-band API below also remains proposed: this slice rejects cross-stack
+body membership instead of silently joining same-net wells.
+
+`layout/composition_test.py` covers graph ownership, storage and edit history,
+module-wide allocation, explicit body/coverage failures, translation,
+overlapping attribution, missing fingers/taps/contacts and accidental well
+joining. `composition_check_test_{sky130A,gf180mcuD}` runs DRC, LVS and
+extracted-name checks on unequal inverters (both alignments), nested frames,
+a schematic pair folded between frames, and translated crossings with
+dummies. Their GDS files are ordinary test outputs. These prove primitives;
+they do not establish a Miller area improvement or post-layout Spec result.
 
 ## Steps
 
@@ -116,20 +191,20 @@ The original step numbers are retained for references elsewhere:
 | 1: rows in Python | Built in !50; concise helpers now create the underlying stack and plan. |
 | 2: crossings beside rows | Built in !56; crossings remain local to their stack. |
 | 3: groups that share | Serial annotations and nesting built in !69. They inherit the enclosing stack's frame and region. |
-| 4: own extent | Plan foundation implemented here. Next add independent stack extents, explicit body-region membership and tap coverage. |
-| 5: beside | Compose whole stacks with independent axes, unequal row counts and bounded connections. One-row stacks cover rows beside rows. Miller supplies the integration case and post-layout measure. |
+| 4: own extent | Independent stack extents, explicit local body membership and tap coverage are implemented. Shared wells remain a later construction. |
+| 5: beside | Whole stacks with independent axes and unequal row counts are implemented. Bounded connections remain next. One-row stacks cover rows beside rows. Miller supplies the integration case and post-layout measure. |
 | 6: checked pattern claims | Evidence gate open through the DAC; implement claims checked from actual channels, independently of helpers. |
 | 7: arrangement helpers | After claims, generate rows plus claims, including compatible diffusion neighbours and explicit rejection of unsupported ratios. |
 | 8: dummy rows | After helpers, extend row-end dummies to checked array coverage, without requiring rings. |
 | 9: guard rings | Deferred until a substrate-coupling measure exists. Needs own extent, then physical ring checks. |
-| 10: clear columns | Built in !69; migrate its independent geometry check to multiple frames as composition arrives. Ring-specific checks wait for rings. |
+| 10: clear columns | Built in !69; its independent check now runs in each translated frame. Ring-specific checks wait for rings. |
 
 The implementation sequence for 4 and 5 is:
 
-1. **One production model (this change).** Migrate all current callers,
+1. **One production model (completed in !91).** Migrate all current callers,
    storage, queries and edits; test ownership and ID stability; preserve
    geometry and run the whole repository's checks.
-2. **Independent stacks and own regions.** Build unequal side-by-side
+2. **Independent stacks and own regions (implemented in this slice).** Build unequal side-by-side
    stacks in one module cell, with explicit frame attribution, global finger
    allocation and independent shape checks. Prove legal local wells/taps and
    rejected coverage cases on both PDKs. There is no general router yet.

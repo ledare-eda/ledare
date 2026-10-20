@@ -134,21 +134,22 @@ _TRIES = 256
 
 def complete(
     tech: Tech,
-    plan: Plan,
+    plan: Plan[Stack],
     devices: Mapping[str, circuit_pb2.Mosfet],
     ports: Sequence[str],
-) -> Plan:
+    places: Mapping[str, int] | None = None,
+) -> Plan[Stack]:
     """Complete an explicitly owned stack, retaining row identities and labels."""
     placement = plan.placement
     if placement.channels:
         # A completed/authored routing plan is checked, never overwritten.
-        validating.checked(tech, placement, devices, ports)
+        validating.checked(tech, placement, devices, ports, places=places)
         return plan
     if placement.twins or placement.crossings or placement.ports or placement.columns:
         raise RowsError(
             "partial local routing is unsupported; complete rows before editing routing"
         )
-    completed = _complete_rows(tech, placement.rows, devices, ports)
+    completed = _complete_rows(tech, placement.rows, devices, ports, places)
     return plan.with_placement(
         replace(
             completed,
@@ -164,6 +165,7 @@ def _complete_rows(
     rows: Sequence[PartialRow],
     devices: Mapping[str, circuit_pb2.Mosfet],
     ports: Sequence[str],
+    global_places: Mapping[str, int] | None = None,
 ) -> Stack:
     """The plan that completes the partial plan `rows` (see the module's
     docstring) with `devices`, the schematic's MOSFETs by name, and
@@ -185,7 +187,7 @@ def _complete_rows(
     if not cell_of(plain):
         raise RowsError("there are no rows; give them from the top down")
     try:
-        drafted = draft(tech, plain, devices, ports)
+        drafted = draft(tech, plain, devices, ports, global_places)
         places = _places_of(rows)
         if places:
             # Which nets cross doesn't depend on how the rows are turned
@@ -292,6 +294,7 @@ def draft(
     rows: Sequence[Row],
     devices: Mapping[str, circuit_pb2.Mosfet],
     ports: Sequence[str],
+    places: Mapping[str, int] | None = None,
 ) -> Draft:
     """The partial plan `rows`, without places, the cell's rows planned and
     drawn upright, with the nets' images, the lost nets and their twins, and
@@ -299,7 +302,7 @@ def draft(
     engine has always raised a picture's."""
     cells = cell_of(rows)
     device_image, image = mirroring.mirror_map(cells, devices)
-    planned = planning.plan(cells, devices, image, device_image)
+    planned = planning.plan(cells, devices, image, device_image, places)
     ways = orientations(planned, stated(cells))
     routing = dimensions(tech)
     drawn = upright(tech, planned)

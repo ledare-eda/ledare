@@ -2792,9 +2792,12 @@ whole: an enum value that plan.py doesn't know, which a proto3 message
 keeps as a number, as proto3 enums are open, and a field that plan.proto
 doesn't have, which a binary message keeps as an unknown field (text
 refuses it when parsed). A plan read without either would draw something
-its writer didn't plan. `to_proto` refuses a mirrored row with an empty
-right side, which the message can't hold, and a choice outside its
-`Literal`, which only code that ty doesn't check can make.
+its writer didn't plan. This applies at every composition level: `Beside`,
+its child wrappers, body regions and tap coverage records are checked as
+well as each stack and its local choices. Binary mutation tests cover each
+wrapper, including nested compositions. `to_proto` refuses a mirrored row
+with an empty right side, which the message can't hold, and a choice outside
+its `Literal`, which only code that ty doesn't check can make.
 *Rejected:* the generated messages as the working types (above); defaults
 for `sd`, `style` and `pins` (a plan written in code would leave the
 choice to the default, which a later change could move); the round trip
@@ -5899,6 +5902,57 @@ queries); automatically propagating child budgets (no hierarchy allocation);
 silently dropping unknown victims or missing source metadata (would hide broken
 checks); a plan-global shield axis or routing order (conflicts with explicit
 stacks); implementing routing techniques before their own steps.
+
+**Compose independent row stacks as translations of local frames.** `Beside`
+holds stacks or nested compositions left-to-right, aligned at their bottom or
+top bounding-box edge. Finger allocation counts every occurrence in the
+module before local completion; local drawings carry that allocation without
+resizing or cloning the schematic devices. A generic `Plan` retains the
+placement's concrete type, so ordinary row helpers still return `DrawnRows`;
+composition returns a `DrawnComposition` with typed current-stack selection.
+The first frame retains its origin. Packing uses the existing shape-clearance
+rules, extracted into a shared module, and reserves exported columns and their
+twins before extending their reach to the composition envelope.
+*Rejected:* a common axis or equal row counts (would discard the point of
+composition); allocating a full device independently in every stack (silently
+multiplies schematic fingers); creating schematic child cells for physical
+frames (changes electrical hierarchy); coordinate placement as the block-facing
+composition API; automatic route discovery in this placement slice.
+
+**Own-region membership and tap service are binding completed-plan records.**
+For compositions, each contiguous local PMOS/tap run owns a rectangular well;
+substrate rows/taps have a local service region but still share the substrate
+bulk net. Completion writes typed `BodyRegion` and `TapCoverage` references.
+Authored memberships must match the supported local topology; authored service
+can select its eligible taps. Whole-plan immutable edits rewrite references by
+logical identity and retain their IDs; stale external objects still fail.
+The one-stack helpers keep their existing implicit local body rules. Shared
+bands, cross-stack tap service and arbitrary well polygons are subsequent
+constructions, not consequences of equal bulk net names.
+*Rejected:* inferred sharing by overlap or net; a candidate well declaration
+that can be ignored; distinct substrate service records interpreted as isolation;
+rerunning default completion over explicit but invalid body/tap choices.
+
+**Frame metadata supplies attribution candidates, not proof of geometry.**
+Composition's finish check recognises fingers from actual shapes and schematic
+nets, requires unique complete row coverage, checks row order and reflection
+about each translated axis, and retains the schematic device correspondence.
+Tap projection, contacts, distances and connected local well membership are
+checked from the actual cell, as are the existing crossing, dummy and clear-column
+techniques in each local frame. Expected well/substrate membership comes from
+the binding body-region declarations, revalidated against the schematic, rather
+than the generated row-kind metadata. A paired mutation of wells and row kinds
+must still fail. Existing module-wide extraction and electrical
+matching checks are unchanged. Mutation regressions cover wrong transforms,
+overlapping row attribution, missing shapes and added well bridges. Both PDKs
+exercise unequal/nested frames, a folded schematic pair, crossings and dummies
+through DRC/LVS and extracted-name checks.
+*Rejected:* global horizontal-band inference for the whole module; checking only
+the shapes returned by the generator; trusting generated row kinds to decide
+whether actual diffusion belongs in a well; assigning invented device identities to
+ambiguous parallel transistors; weakening electrical equality to permit local
+geometric reflection. Small fixtures use explicit existing metal operations
+until the separate bounded-access/connection slice is implemented.
 
 ## Deferred
 

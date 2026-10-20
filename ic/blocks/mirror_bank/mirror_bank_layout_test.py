@@ -21,7 +21,7 @@ from ic.blocks.mirror_bank.mirror_bank_layout import mirror_bank_layout
 from ic.blocks.mirror_bank.mirror_bank_pb2 import MirrorBankParams
 from ic.ledare import parameters
 from ic.ledare.layout import fingers
-from ic.ledare.layout.layout import Layout, Rect, Transistors
+from ic.ledare.layout.layout import DrawnRows, Layout, Rect, Transistors
 from ic.ledare.pdk import pdk as pdk_lib
 
 _PDKS = ("gf180mcuD", "sky130A")
@@ -62,7 +62,7 @@ def _drawn(
 
 def _turning(layout: Layout) -> list[str | None]:
     drawn = layout._rows
-    assert drawn is not None
+    assert isinstance(drawn, DrawnRows)
     return [r.sd for r in drawn.plan.placement.rows if isinstance(r, Transistors)]
 
 

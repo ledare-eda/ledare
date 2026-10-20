@@ -28,6 +28,7 @@ py_library(
         "__init__.py",
         "building.py",
         "channels.py",
+        "composition.py",
         "crossing.py",
         "dimensions.py",
         "drawing.py",

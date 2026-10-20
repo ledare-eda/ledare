@@ -162,6 +162,7 @@ def validate(
     devices: Mapping[str, circuit_pb2.Mosfet],
     ports: Sequence[str],
     edges: Mapping[str, Edge] | None = None,
+    places: Mapping[str, int] | None = None,
 ) -> list[Problem]:
     """Every problem of `plan` with `devices`, the schematic's MOSFETs by
     name, and `ports` on this PDK, of which those in `edges` are joined by
@@ -169,7 +170,7 @@ def validate(
     docstring): the rows, then the twins, crossings and ports, then the
     columns, then the channels; a stage runs only if those before it have
     none."""
-    problems, _ = _validated(tech, plan, devices, ports, edges or {})
+    problems, _ = _validated(tech, plan, devices, ports, edges or {}, places)
     return problems
 
 
@@ -179,11 +180,12 @@ def checked(
     devices: Mapping[str, circuit_pb2.Mosfet],
     ports: Sequence[str],
     edges: Mapping[str, Edge] | None = None,
+    places: Mapping[str, int] | None = None,
 ) -> Checked:
     """`plan`'s rows, planned, built and routed up to packing their
     channels, if the plan is valid; a PlanError with its problems (see
     `validate`) if it isn't."""
-    problems, result = _validated(tech, plan, devices, ports, edges or {})
+    problems, result = _validated(tech, plan, devices, ports, edges or {}, places)
     if result is None:
         raise PlanError.invalid(plan, problems)
     return result
@@ -195,13 +197,14 @@ def _validated(
     devices: Mapping[str, circuit_pb2.Mosfet],
     ports: Sequence[str],
     edges: Mapping[str, Edge],
+    places: Mapping[str, int] | None = None,
 ) -> tuple[list[Problem], Checked | None]:
-    problems = _rows(plan, devices, ports)
+    problems = _rows(plan, devices, ports, places)
     if problems:
         return problems, None
     cells = plan.cell_rows()
     device_image, image = mirroring.mirror_map(cells, devices)
-    rows = planning.plan(cells, devices, image, device_image)
+    rows = planning.plan(cells, devices, image, device_image, places)
     routing = dimensions(tech)
     built = building.facing(rows, building.upright(tech, rows))
     lost = frozenset(planning.lost_nets(rows, image))
@@ -241,6 +244,7 @@ def _rows(
     plan: Stack,
     devices: Mapping[str, circuit_pb2.Mosfet],
     ports: Sequence[str],
+    global_places: Mapping[str, int] | None = None,
 ) -> list[Problem]:
     """The problems of the plan's rows: crossings' places among them, in
     groups or not, alone, as every other rule would count them as rows;
@@ -262,7 +266,7 @@ def _rows(
     if places:
         return places
     paths = [path for path, row in _statements(plan.rows) if not isinstance(row, Group)]
-    found = _cell_problems(plan, plan.cell_rows(), devices, ports)
+    found = _cell_problems(plan, plan.cell_rows(), devices, ports, global_places)
     # The cell's row k is at paths[k] among the plan's rows.
     return _groups(plan) + [
         Problem(paths[int(p.path[5:-1])], p.wrong, p.valid)
@@ -355,6 +359,7 @@ def _cell_problems(
     rows: Sequence[CellRow],
     devices: Mapping[str, circuit_pb2.Mosfet],
     ports: Sequence[str],
+    global_places: Mapping[str, int] | None = None,
 ) -> list[Problem]:
     """The problems of the cell's `rows`, each of a row named by the row's
     number among them, as "rows[k]"."""
@@ -434,8 +439,8 @@ def _cell_problems(
         if found:
             problems += [Problem(path, *wrong) for wrong in found]
             drawable = False
-    problems += _fingers(transistors, devices)
-    problems += _mirrored(transistors, devices)
+    problems += _fingers(transistors, devices, global_places)
+    problems += _mirrored(transistors, devices, global_places)
     if drawable and transistors:
         taps = _taps(rows, devices)
         problems += taps or _ports(rows, devices, ports)
@@ -486,6 +491,7 @@ def _devices(
 def _fingers(
     transistors: Sequence[tuple[int, Transistors]],
     devices: Mapping[str, circuit_pb2.Mosfet],
+    global_places: Mapping[str, int] | None = None,
 ) -> list[Problem]:
     """The devices whose fingers (fingers x multiplier) can't be split
     evenly between their places, each at the first row it is in."""
@@ -496,6 +502,7 @@ def _fingers(
             own |= {a for a, b in zip(row.left, reversed(row.right)) if a == b}
     problems: list[Problem] = []
     for name, count in places.items():
+        count = count if global_places is None else global_places[name]
         if name not in devices:
             continue
         total = devices[name].fingers * devices[name].multiplier
@@ -563,11 +570,14 @@ def _ordinal(n: int) -> str:
 def _mirrored(
     transistors: Sequence[tuple[int, Transistors]],
     devices: Mapping[str, circuit_pb2.Mosfet],
+    global_places: Mapping[str, int] | None = None,
 ) -> list[Problem]:
     """The problems of the mirrored rows' pairs: a device mirrored to two,
     and mirror images that differ in size or in fingers per place, each at
     the row where it is found."""
     places, _ = _places(transistors)
+    if global_places is not None:
+        places = dict(global_places)
     found: dict[str, str] = {}
     seen: set[frozenset[str]] = set()
     problems: list[Problem] = []

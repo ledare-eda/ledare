@@ -12,6 +12,7 @@ py_library(
     srcs = ["layout.py"],
     deps = [
         ":cells",
+        ":frames",
         ":pinning",
         ":techniques",
         "//ic/ledare/circuit",
@@ -20,6 +21,47 @@ py_library(
         "//ic/ledare/pdk",
         "//ic/ledare/schematic",
         "//tools/python:protobuf",
+    ],
+)
+
+py_library(
+    name = "frames",
+    srcs = ["frames.py"],
+    deps = [
+        ":cells",
+        ":fingers",
+        ":pinning",
+        ":techniques",
+        "//ic/ledare/circuit",
+        "//ic/ledare/circuit:circuit_py_pb2",
+        "//ic/ledare/layout/rows",
+    ],
+)
+
+py_library(
+    name = "composition_cases",
+    testonly = True,
+    srcs = ["composition_cases.py"],
+    deps = [
+        ":layout",
+        "//ic/ledare/pdk",
+        "//ic/ledare/schematic",
+    ],
+)
+
+py_test(
+    name = "composition_test",
+    size = "small",
+    srcs = ["composition_test.py"],
+    deps = [
+        ":cells",
+        ":composition_cases",
+        ":frames",
+        ":layout",
+        "//ic/ledare/layout/rows",
+        "//ic/ledare/layout/rows:testing",
+        "//ic/ledare/pdk",
+        "//ic/ledare/schematic",
     ],
 )
 
@@ -71,6 +113,7 @@ py_library(
         "mos.py",
         "passives.py",
         "primitives.py",
+        "spacing.py",
         "tech.py",
     ],
     deps = [
@@ -981,3 +1024,35 @@ py_test(
         "@pypi//numpy",
     ],
 )
+
+[
+    py_test(
+        name = "composition_check_test_" + pdk,
+        size = "medium",
+        srcs = ["composition_check_test.py"],
+        args = [
+            pdk,
+            "$(rlocationpath //tools/magic)",
+            "$(rlocationpath @eda//:netgen)",
+            "$(rlocationpath //tools/klayout:strmrun)",
+        ],
+        data = [
+            "//tools/klayout:strmrun",
+            "//tools/magic",
+            "@eda//:netgen",
+        ],
+        main = "composition_check_test.py",
+        tags = ["cpu:4"],
+        deps = [
+            ":composition_cases",
+            ":layout",
+            ":rows_check_cases",
+            "//ic/ledare/pdk",
+            "//ic/ledare/pdk:" + pdk,
+        ],
+    )
+    for pdk in [
+        "gf180mcuD",
+        "sky130A",
+    ]
+]

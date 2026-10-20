@@ -157,6 +157,7 @@ def plan(
     devices: Mapping[str, circuit_pb2.Mosfet],
     net_image: Mapping[str, str],
     device_image: Mapping[str, str],
+    places: Mapping[str, int] | None = None,
 ) -> list[Row]:
     """The planned rows of a plan's `rows` (from the top down), bottom up,
     with their groups, turned as the plan says."""
@@ -170,6 +171,7 @@ def plan(
             raise RowsError(f"{name} is not a MOSFET of the schematic")
     fingers: dict[str, int] = {}
     for name, count in counts.items():
+        count = count if places is None else places[name]
         m = devices[name]
         total = m.fingers * m.multiplier
         if total % count:
