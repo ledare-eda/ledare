@@ -5583,6 +5583,22 @@ need); removing whole-target sharding (unnecessarily prevents parallelizing
 large waveform reductions); moving solver timeouts back onto checks (checks
 cannot bound their build dependencies).
 
+**Published spatial mismatch coefficients inform, but do not calibrate, the
+blocks' assumed gradient bounds.** The gradient proposal now records primary
+measurements, their process and package, units and statistical meaning. Its
+current API uses declared `Gradients` populations and prepared-data reductions;
+the historical spike remains labeled separately. The measured distance term
+describes the spread of pair differences, whereas `process.py` supplies a
+deterministic gradient bound in any direction. Replacing that bound needs
+applicable process and package data and an explicit coverage and budget choice.
+The physical assumption and the numerical finite-difference reference remain
+separate, even when their values coincide.
+*Rejected:* replacing SKY130 or GF180MCU assumptions with another process's
+distance coefficient (neither process nor coverage transfers automatically);
+interpreting a package-induced percentage excursion as a percentage per mm
+(the spatial profile and derivative matter); treating current-factor scaling
+as a mobility-only stress model (the multiplier also scales charge).
+
 ## Deferred
 
 * **Denser layouts.** Rows put every port on its own column, and every

@@ -131,10 +131,10 @@ layout; the bank's ratio spec does not stand in for those checks.
   samples is known to about 7 %.
 * **Gradients.** Each ratio's error, as a fraction of its weight, per
   unit of a linear gradient across the die, of threshold and of current
-  factor, worst over its direction (`per_gradients`; the bank has no
-  PMOS), with the outputs at half the supply, at the nominal condition:
-  what the common-centroid array cancels, which Monte Carlo mismatch
-  doesn't model. At the gradients that every spec assumes
+  factor, worst over its direction (`gradient_sensitivities`; the bank
+  has no PMOS), with the outputs at half the supply, at the nominal
+  condition: what the common-centroid array cancels, which Monte Carlo
+  mismatch doesn't model. At the gradients that every spec assumes
   ([process.py](../process.py), 10 mV/mm and 1 %/mm), the error from
   each may be a tenth of the 3 % that the spread may be, on top of the
   spread, so both together add at most a fifth to it, as in every spec:
@@ -598,9 +598,9 @@ gradients across the die, each finger shifted by its place in the cell
 (see "Gradients across the die" in
 [writing_a_block.md](../../ledare/docs/writing_a_block.md#gradients-across-the-die)),
 from one set of sixteen operating points for the four outputs
-(`per_gradients`). A ratio's error per unit of gradient is in ppm of its
-weight: per mV/mm of threshold gradient (the spec's µm/V) and per %/mm
-of current factor. Of the array drawn, and of one with each
+(`gradient_sensitivities`). A ratio's error per unit of gradient is in
+ppm of its weight: per mV/mm of threshold gradient (the spec's µm/V) and
+per %/mm of current factor. Of the array drawn, and of one with each
 transistor's units together (scratch code: `M4` in the top two rows and
 one more, `M3` below them, and the reference and the unit outputs in the
 bottom two rows, `M1 M1 M0 | M0 M2 M2`; 68.98 × 27.90 µm on gf180mcuD

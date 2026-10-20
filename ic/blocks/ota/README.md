@@ -368,7 +368,7 @@ says why each limit is what it is:
   offset pays for it.
 * Gradients across the die: the offset per unit of a linear gradient, of
   threshold and of current factor, worst over its direction, NMOS and
-  PMOS each with a gradient of its own (`per_gradient`; see
+  PMOS each with a gradient of its own (`Gradients`; see
   [concepts.md](../../ledare/docs/concepts.md#specs)), which Monte Carlo
   mismatch doesn't model and the quads are drawn to cancel. Neither PDK
   publishes a gradient, so the spec assumes the gradients that every

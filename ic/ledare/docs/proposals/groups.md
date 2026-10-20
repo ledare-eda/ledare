@@ -2144,7 +2144,7 @@ measure.
   assumed-gradient measure is built now: a spec measures its offset per
   unit of a linear gradient of threshold or current factor, each finger
   shifted in proportion to its position along a direction
-  (`per_gradient`), which compares layouts without the real gradient's
+  (`Gradients`), which compares layouts without the real gradient's
   size, and the specs of the blocks that gradient.md's step 5
   lists bound it (the low-offset OTA's quads 0.025 and 0.056 µm, in
   µV of offset per mV/mm, the plain pair 23.4 and 139 µm).

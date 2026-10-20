@@ -116,7 +116,7 @@ without a smaller array (a split one, say) or more current.
 * **Offset per unit of a gradient across the die: at most 165 µm and
   1.65 mV per %/mm.** The offset per unit of a linear gradient, of
   threshold and of current factor, worst over its direction, each
-  polarity's own (`per_gradient`), with the output where it idles, at the
+  polarity's own (`Gradients`), with the output where it idles, at the
   nominal condition: what the input pair's, the sinks' and the mirror's
   common centroids cancel, which Monte Carlo mismatch doesn't model. At
   the gradients that every spec assumes ([process.py](../process.py),
