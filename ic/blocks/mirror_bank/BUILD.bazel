@@ -1,7 +1,7 @@
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_test.bzl", "py_test")
-load("//ic/ledare:ledare.bzl", "gradient_test", "ledare_block", "spec_test")
+load("//ic/ledare:ledare.bzl", "ledare_block")
 
 package(default_visibility = ["//visibility:public"])
 
@@ -38,11 +38,6 @@ _COUPLING = "each output's drain wiring is about as long whatever its number of 
 
 ledare_block(
     name = "mirror_bank",
-    # On each PDK the spec simulates 15 sweeps of the outputs (one for the
-    # three supplies of each corner and temperature), 45 operating points
-    # and 500 Monte Carlo samples; post-layout on sky130A, of a netlist of
-    # 11,000 resistors.
-    size = "large",
     srcs = [
         "mirror_bank.py",
         "mirror_bank_bench.py",
@@ -78,14 +73,6 @@ ledare_block(
         "sky130A": "params/sky130A.textproto",
     },
     spec = "mirror_bank_spec:MirrorBankSpec",
-    symmetry_batches = 16,
-    test_schedule = {
-        "test_gradient": gradient_test(),
-        "test_matching": spec_test(
-            batches = 64,
-            shard_count = 5,
-        ),
-    },
     deps = [
         ":mirror_bank_py_pb2",
         "//ic/blocks:process",
@@ -111,6 +98,7 @@ py_test(
         "//ic/ledare/pdk:gf180mcuD",
         "//ic/ledare/pdk:sky130A",
         "//ic/ledare/spec",
+        "//ic/ledare/spec:preparation",
         "@pypi//numpy",
         "@rules_python//python/runfiles",
     ],

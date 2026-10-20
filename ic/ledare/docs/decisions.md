@@ -5537,6 +5537,51 @@ networks); accepting matching scalar midpoints while ignoring metastability
 or raw samples; copying the DAC's 100 ohm application boundary into a
 comparator without an application requirement.
 
+**Bench measurements declare solver work before checks run.** Specs name bench
+factories and typed measurement calls in `@spec(benches=...)`. Factories configure
+benches; preparation functions produce simulation requests, and readers consume
+completed, read-only waveform data. Population declarations own Monte Carlo and
+gradient cases. Undeclared calls fail instead of executing a solver. Adaptive
+measurements use explicit protobuf state and bounded Step/Done transitions, each
+invoked once after its preceding results. The public immediate simulator and
+condition sampling APIs are removed. Sweeps execute the same declared protocol.
+
+Bazel plans requests before sharding checks and gives each distinct complete
+solver session one action in a block/PDK/netlist pool. Canonical protobuf requests
+and a small circuit-independent kernel isolate solver cache keys from framework,
+bench and spec Python. Ordered analyses and seeded session grouping retain their
+existing numerical semantics. Raw numeric payloads are persisted with volatile
+headers removed. Model files and initialization remain explicit solver inputs;
+post-layout planning still requires verified extraction. A fixed BUILD stage
+capacity bounds adaptive action expansion; request counts use map_directory.
+The shared pool means a cold method-specific test builds the pool's simulations.
+This supersedes the earlier scalar measurement batching and inline scheduling
+choices above.
+*Rejected:* replaying specs to discover requests (can repeat expensive arbitrary
+computation); method names as orchestration strings (poor navigation and typing);
+serializing arbitrary domain objects (unnecessary restrictions on bench results);
+independent request pools per shard (duplicates solver work); including full
+framework runfiles in solver actions (defeats caching); splitting seeded sessions
+or merging approximately similar analyses (can change numerical semantics).
+
+
+**Prepared-data spec checks share one target per circuit and PDK.** With solver
+sessions in independent build actions, per-method scheduling no longer separates
+expensive computation. The migrated check targets took about 1 to 4 seconds
+each, while splitting methods and conditions repeated Python startup and bench
+catalog construction. Remove `test_schedule` and `spec_test`: each schematic or
+post-layout circuit has one check target, defaulting to one shard and small size.
+Whole-target `shard_count` and `size` remain available for expensive result
+processing; existing simulation-era overrides are removed. Simulation stage,
+planning and solver budgets remain in `simulation_schedule`, including the
+low-offset OTA's longer extracted DC deadline. Method selection uses the runner's
+repeatable `--test` argument after the shared pool is built. This supersedes the
+per-method check scheduling choices above.
+*Rejected:* retaining old method targets and timeouts for hypothetical future
+processing costs (adds BUILD/API complexity and repeated work without a measured
+need); removing whole-target sharding (unnecessarily prevents parallelizing
+large waveform reductions); moving solver timeouts back onto checks (checks
+cannot bound their build dependencies).
 
 ## Deferred
 

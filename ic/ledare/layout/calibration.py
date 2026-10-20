@@ -19,6 +19,18 @@ import numpy as np
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout import calibration_pb2, eda, mirror, operating_point
 from ic.ledare.pdk import pdk as pdk_lib
+from ic.ledare.schematic.schematic import Block
+from ic.ledare.sim.simulator import Op
+from ic.ledare.spec import preparation
+from ic.ledare.spec.bench import (
+    Bench,
+    Done,
+    MeasurementData,
+    Simulation,
+    Step,
+    measurement,
+    use,
+)
 from ic.ledare.spec.conditions import nominal
 from ic.ledare.spec.spec import Spec
 
@@ -42,6 +54,7 @@ def plan(
     spice: str,
     spec: Spec | None,
     samples: int = operating_point.SAMPLES,
+    currents: dict[str, dict[str, float]] | None = None,
 ) -> calibration_pb2.CalibrationPlan:
     """Find exactly the units and bias currents the original comparison uses."""
     if samples < 2:
@@ -56,7 +69,8 @@ def plan(
     if bench is None:
         return result
     result.has_operating_point = True
-    currents = operating_point.device_currents(bench, spec.dut, condition)
+    if currents is None:
+        currents = operating_point.device_currents(bench, spec.dut, condition)
     for device, terminals in currents.items():
         result.currents[device].amperes.update(terminals)
     seen: set[tuple[bytes, float]] = set()
@@ -179,6 +193,124 @@ def collect(
         },
         sigma,
     )
+
+
+class _CalibrationBench(Bench):
+    def __init__(
+        self, spec: Spec, package: circuit_pb2.Package, spice: str, bench: Block
+    ) -> None:
+        self.spec = spec
+        self.package = package
+        self.spice = spice
+        self.bench = bench
+        self.condition = next(iter(nominal.resolve(spec.pdk)))
+
+    def _start(self) -> Step:
+        return Step(
+            simulations=(
+                Simulation(
+                    self.bench,
+                    self.condition,
+                    (Op(),),
+                    operating_point.current_probes(self.bench, self.spec.dut),
+                ),
+            ),
+            state=calibration_pb2.CalibrationState(),
+        )
+
+    def _advance(self, data: MeasurementData) -> Step | Done:
+        state = data.state_as(calibration_pb2.CalibrationState)
+        if state.phase == 0:
+            held = operating_point.held_devices(
+                self.bench, self.spec.dut, data.sessions[0][0]
+            )
+            return Step(
+                simulations=(Simulation(held, self.condition, (Op(),)),),
+                state=calibration_pb2.CalibrationState(phase=1),
+            )
+        if state.phase == 1:
+            currents = operating_point.read_currents(
+                self.bench, self.spec.dut, data.sessions[0][0]
+            )
+            planned = plan(
+                self.spec.pdk, self.package, self.spice, self.spec, currents=currents
+            )
+            units = [
+                operating_point.unit_bench(item.unit, item.amperes)
+                for item in planned.calibrations
+            ]
+            simulations = tuple(
+                Simulation(
+                    unit,
+                    replace(self.condition, sample=sample, mismatch=True),
+                    (Op(),),
+                )
+                for unit in units
+                for sample in range(1, planned.samples + 1)
+            )
+            next_state = calibration_pb2.CalibrationState(phase=2, plan=planned)
+            if not simulations:
+                next_state.batch.CopyFrom(
+                    calibration_pb2.CalibrationBatch(
+                        plan_digest=_digest(planned), batch_count=1
+                    )
+                )
+                return Done(state=next_state)
+            return Step(simulations=simulations, state=next_state)
+        if state.phase != 2:
+            raise ValueError("unknown calibration workflow phase")
+        planned = state.plan
+        if len(data.sessions) != len(planned.calibrations) * planned.samples:
+            raise ValueError("incomplete calibration waveform population")
+        measured = calibration_pb2.CalibrationBatch(
+            plan_digest=_digest(planned), batch_count=1
+        )
+        for index, session in enumerate(data.sessions):
+            (point,) = session
+            group, sample = divmod(index, planned.samples)
+            measured.differences.add(
+                calibration_index=group,
+                sample=sample + 1,
+                volts=point.scalar_v("g1") - point.scalar_v("g2"),
+            )
+        return Done(
+            state=calibration_pb2.CalibrationState(
+                phase=3, plan=planned, batch=measured
+            )
+        )
+
+    @measurement(prepare=_start, advance=_advance, max_stages=3)
+    def operating_point(self, data: MeasurementData) -> mirror.OperatingPoint:
+        state = data.state_as(calibration_pb2.CalibrationState)
+        result = collect(
+            state.plan, [state.batch], self.spec.pdk, self.package, self.spice
+        )
+        assert result is not None
+        return result
+
+
+def catalog(
+    pdk: pdk_lib.Pdk, package: circuit_pb2.Package, spice: str, spec: Spec | None
+) -> preparation.Catalog:
+    bench = (
+        spec.operating_point(next(iter(nominal.resolve(pdk))))
+        if spec is not None and mirror.needs_operating_point(package)
+        else None
+    )
+    if bench is None:
+        result = preparation.Catalog.empty()
+    else:
+        assert spec is not None
+        result = preparation.Catalog.for_bench(
+            use(
+                _CalibrationBench(spec, package, spice, bench),
+                _CalibrationBench.operating_point.call(),
+            )
+        )
+    result.identity = hashlib.sha256(
+        bytes.fromhex(result.identity) + identity(pdk, package, spice)
+    ).hexdigest()
+    return result
 
 
 def main(argv: Sequence[str]) -> int:

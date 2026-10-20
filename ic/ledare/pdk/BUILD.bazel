@@ -124,3 +124,26 @@ py_proto_library(
         "sky130A",
     ]
 ]
+
+# Solver inputs deliberately exclude descriptors, Python and layout tools.
+[
+    alias(
+        name = pdk + "_simulation",
+        actual = "@" + family + "//:" + pdk + "_simulation",
+    )
+    for family, pdk in [
+        ("sky130", "sky130A"),
+        ("gf180mcu", "gf180mcuD"),
+    ]
+]
+
+[
+    alias(
+        name = pdk + "_root",
+        actual = "@" + family + "//:PDK_ROOT",
+    )
+    for family, pdk in [
+        ("sky130", "sky130A"),
+        ("gf180mcu", "gf180mcuD"),
+    ]
+]

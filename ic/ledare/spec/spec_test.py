@@ -152,7 +152,7 @@ class RunnerTest(unittest.TestCase):
         run, _ = self._run()
         self.assertEqual(run.tests(), ["test_raises", "test_threshold"])
 
-    def test_scheduled_groups_partition_every_condition(self) -> None:
+    def test_method_selection_keeps_every_selected_condition(self) -> None:
         def ids(suite: unittest.TestSuite) -> list[str]:
             result = []
             for case in suite:
@@ -161,23 +161,21 @@ class RunnerTest(unittest.TestCase):
             return result
 
         run, _ = self._run()
-        default = ids(run.condition_cases(skip=["test_threshold"]))
-        scheduled = ids(run.condition_cases(tests=["test_threshold"]))
+        raises = ids(run.condition_cases(tests=["test_raises"]))
+        threshold = ids(run.condition_cases(tests=["test_threshold"]))
         original = ids(run.condition_cases())
-        self.assertEqual(len(default), 2)
-        self.assertEqual(len(scheduled), 3)
+        self.assertEqual(len(raises), 2)
+        self.assertEqual(len(threshold), 3)
         self.assertEqual(
-            sorted(default + scheduled),
+            sorted(raises + threshold),
             sorted(original),
         )
-        self.assertTrue(set(default).isdisjoint(scheduled))
+        self.assertTrue(set(raises).isdisjoint(threshold))
 
-    def test_stale_scheduling_names_fail(self) -> None:
+    def test_unknown_method_selection_fails(self) -> None:
         run, _ = self._run()
-        for tests, skip in ((["test_missing"], []), ([], ["test_missing"])):
-            with self.subTest(tests=tests, skip=skip):
-                with self.assertRaisesRegex(ValueError, "has no test test_missing"):
-                    run.condition_cases(tests=tests, skip=skip)
+        with self.assertRaisesRegex(ValueError, "has no test test_missing"):
+            run.condition_cases(tests=["test_missing"])
 
     def test_shards_partition_method_condition_cases(self) -> None:
         seen: list[tuple[str, str, float]] = []

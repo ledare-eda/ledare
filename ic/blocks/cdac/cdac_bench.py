@@ -21,6 +21,7 @@ from ic.ledare.circuit import circuit_pb2
 from ic.ledare.schematic import parts
 from ic.ledare.schematic.schematic import GROUND, Block, Netlist, ground
 from ic.ledare.sim.simulator import Ac
+from ic.ledare.spec.bench import Bench, MeasurementData, Simulation, measurement
 from ic.ledare.spec.conditions import Condition
 
 # Far below where the plates' series resistance matters.
@@ -66,15 +67,13 @@ class Weights:
         return (levels - levels[0]) / lsb - np.arange(len(levels))
 
 
-class CdacBench:
+class CdacBench(Bench):
     def __init__(self, dut: Block, condition: Condition, bits: int) -> None:
         self.dut = dut
         self.condition = condition
         self.bits = bits
 
-    def weights(self) -> Weights:
-        """The bits' weights, from the currents into the bottom plates with
-        the top plate driven."""
+    def _prepare_weights(self) -> Simulation:
         netlist = Netlist(kind=circuit_pb2.Module.TESTBENCH)
         nets = {pin: GROUND if pin == "vss" else pin for pin in self.dut.pins}
         netlist.place("DUT", self.dut, nets)
@@ -83,9 +82,18 @@ class CdacBench:
         for net in bottoms:
             netlist.add(f"V{net.upper()}", parts.vsource(0), p=net, n=GROUND)
         bench = netlist.build("testbench", [ground(GROUND)])
-        (result,) = self.condition.simulator.run(
-            bench, [Ac(_FREQUENCY_HZ, _FREQUENCY_HZ, 1)]
+        return Simulation(
+            bench=bench,
+            condition=self.condition,
+            analyses=[Ac(_FREQUENCY_HZ, _FREQUENCY_HZ, 1)],
         )
+
+    @measurement(prepare=_prepare_weights)
+    def weights(self, data: MeasurementData) -> Weights:
+        """The bits' weights, from the currents into the bottom plates with
+        the top plate driven."""
+        bottoms = bottom_plates(self.bits)
+        (result,) = data.sessions[0]
         omega = 2 * np.pi * _FREQUENCY_HZ
         # ngspice's currents flow from the circuit into a source's p: VTOP's
         # is the current into the top plate, negated, and a bottom plate's

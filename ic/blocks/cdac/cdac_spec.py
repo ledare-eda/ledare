@@ -4,11 +4,11 @@ from __future__ import annotations
 
 import numpy as np
 
-from ic.blocks.cdac.cdac_bench import CdacBench, Weights
+from ic.blocks.cdac.cdac_bench import CdacBench
 from ic.blocks.cdac.cdac_pb2 import CdacParams
 from ic.blocks.cdac.sar_adc import COLUMN_WIDTH_M, STAGE_LOAD_FARADS
 from ic.ledare.spec.conditions import Condition
-from ic.ledare.spec.spec import Spec, evaluate, expect, spec
+from ic.ledare.spec.spec import BenchSamples, MonteCarlo, Spec, expect, spec
 
 # Without mismatch, the nonlinearity is the layout's: its wiring's
 # capacitance to the top plate, which adds to some bits more than others.
@@ -47,17 +47,17 @@ _MAX_AREA_M2 = {"sky130A": 1.25 * 1790e-12, "gf180mcuD": 1.25 * 3995e-12}
 
 
 class CdacSpec(Spec[CdacParams]):
-    def _weights(self, condition: Condition) -> Weights:
-        return CdacBench(self.dut, condition, self.params.bits).weights()
+    def _bench(self, condition: Condition) -> CdacBench:
+        return CdacBench(self.dut, condition, self.params.bits)
 
-    @spec()
-    def test_linearity(self, condition: Condition) -> None:
+    @spec(benches=((_bench, CdacBench.weights.call()),))
+    def test_linearity(self, condition: Condition, bench: CdacBench) -> None:
         """DNL and INL from the bits' weights, the gain, and the array's
         capacitance with its top plate's, without mismatch. Corners and
         temperature don't change the ratios: the PDKs' corners vary only
         transistors, and the capacitors' temperature coefficients scale
         every unit alike."""
-        weights = self._weights(condition)
+        weights = bench.weights()
         expect(float(np.abs(weights.dnl()).max()), "dnl", "LSB").at_most(
             _MAX_SYSTEMATIC_LSB
         )
@@ -79,16 +79,14 @@ class CdacSpec(Spec[CdacParams]):
         expect(size.width, "width", "m").at_least(COLUMN_WIDTH_M[self.pdk.name])
         expect(size.area, "area", "m^2").at_most(_MAX_AREA_M2[self.pdk.name])
 
-    @spec()
-    def test_mismatch(self, condition: Condition) -> None:
+    @spec(benches=(MonteCarlo((_bench, CdacBench.weights.call()), samples=_SAMPLES),))
+    def test_mismatch(
+        self, condition: Condition, benches: BenchSamples[CdacBench]
+    ) -> None:
         """The spread of DNL and INL from the capacitors' mismatch, at the
         code where it is largest, over Monte Carlo samples."""
 
-        def nonlinearity(sample: Condition) -> tuple[np.ndarray, np.ndarray]:
-            weights = self._weights(sample)
-            return weights.dnl(), weights.inl()
-
-        samples = evaluate(nonlinearity, condition.monte_carlo(_SAMPLES))
+        samples = [(bench.weights().dnl(), bench.weights().inl()) for bench in benches]
         dnl = np.array([dnl for dnl, _ in samples])
         inl = np.array([inl for _, inl in samples])
         expect(3 * float(dnl.std(axis=0, ddof=1).max()), "dnl_3sigma", "LSB").at_most(

@@ -20,7 +20,8 @@ from ic.ledare import analysis
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.schematic import parts
 from ic.ledare.schematic.schematic import GROUND, Block, Netlist, ground
-from ic.ledare.sim.simulator import Ac, Op
+from ic.ledare.sim.simulator import Ac, Dc, Op
+from ic.ledare.spec.bench import Bench, MeasurementData, Simulation, measurement
 from ic.ledare.spec.conditions import Condition
 
 # The follower's feedback: it resonates, at 1 / (2 pi sqrt(LF CF)), far
@@ -91,7 +92,7 @@ def _unity_gain(frequency: np.ndarray, gain: np.ndarray) -> tuple[float, float]:
     return unity_gain_hz, 180.0 + phase_at_unity
 
 
-class OtaBench:
+class OtaBench(Bench):
     def __init__(
         self,
         dut: Block,
@@ -128,12 +129,18 @@ class OtaBench:
         netlist.add("CF", parts.capacitor(_FEEDBACK_FARADS), a="inn", b=GROUND)
         return netlist.build("testbench", [ground(GROUND)])
 
-    def follower(self) -> Follower:
+    def _prepare_follower(self) -> Simulation:
+        return Simulation(
+            bench=self.follower_testbench(),
+            condition=self.condition,
+            analyses=[Op(), Ac(_AC_START_HZ, _AC_STOP_HZ, 20)],
+        )
+
+    @measurement(prepare=_prepare_follower)
+    def follower(self, data: MeasurementData) -> Follower:
         """The operating point and open-loop frequency response of the OTA
         as a follower of the common-mode level, in one simulation."""
-        op, ac = self.condition.simulator.run(
-            self.follower_testbench(), [Op(), Ac(_AC_START_HZ, _AC_STOP_HZ, 20)]
-        )
+        (op, ac) = data.sessions[0]
         response = np.asarray(ac.v("out"))
         unity_gain_hz, phase_margin_deg = _unity_gain(ac.x, response)
         return Follower(
@@ -146,21 +153,20 @@ class OtaBench:
             phase_margin_deg=phase_margin_deg,
         )
 
-    def offset(self) -> float:
+    def _prepare_offset(self) -> Simulation:
+        return Simulation(
+            bench=self.follower_testbench(), condition=self.condition, analyses=(Op(),)
+        )
+
+    @measurement(prepare=_prepare_offset)
+    def offset(self, data: MeasurementData) -> float:
         """The follower's input-referred offset, as `follower` measures it,
         from its operating point alone: what a measurement that only needs
         the offset, such as one under gradients, simulates."""
-        op = self.condition.simulator.op(self.follower_testbench())
+        op = data.sessions[0][0]
         return op.scalar_v("inp") - op.scalar_v("out")
 
-    def loop(self) -> Loop:
-        """The loop gain of the OTA as the unity-gain follower it is in use,
-        `inn` joined to `out`, so that what `inn` adds to the output's load
-        is in it: its wiring, and M2's gate, whose capacitance to the tail
-        and the bulk `follower` leaves out (M2's overlap with its drain,
-        `out`, which `follower` counts as load, is shorted here). From the
-        closed loop's response T, as T / (1 - T), the gain that gives T in
-        unity feedback."""
+    def _prepare_loop(self) -> Simulation:
         netlist = Netlist(kind=circuit_pb2.Module.TESTBENCH)
         netlist.add(
             "DUT",
@@ -176,19 +182,29 @@ class OtaBench:
         netlist.add("IBIAS", parts.isource(self.bias_current), p="vdd", n="ibias")
         netlist.add("VIN", parts.vsource(self.common_mode, ac=1), p="inp", n=GROUND)
         netlist.add("CL", parts.capacitor(self.load_farads), a="out", b=GROUND)
-        # The follower in use: a 0 V source joins inn to out.
         netlist.add("VFB", parts.vsource(0.0), p="out", n="inn")
         bench = netlist.build("testbench", [ground(GROUND)])
-        _, ac = self.condition.simulator.run(
-            bench, [Op(), Ac(_AC_START_HZ, _AC_STOP_HZ, 20)]
+        return Simulation(
+            bench=bench,
+            condition=self.condition,
+            analyses=[Op(), Ac(_AC_START_HZ, _AC_STOP_HZ, 20)],
         )
+
+    @measurement(prepare=_prepare_loop)
+    def loop(self, data: MeasurementData) -> Loop:
+        """The loop gain of the OTA as the unity-gain follower it is in use,
+        `inn` joined to `out`, so that what `inn` adds to the output's load
+        is in it: its wiring, and M2's gate, whose capacitance to the tail
+        and the bulk `follower` leaves out (M2's overlap with its drain,
+        `out`, which `follower` counts as load, is shorted here). From the
+        closed loop's response T, as T / (1 - T), the gain that gives T in
+        unity feedback."""
+        (_, ac) = data.sessions[0]
         closed = np.asarray(ac.v("out"))
         unity_gain_hz, phase_margin_deg = _unity_gain(ac.x, closed / (1 - closed))
         return Loop(unity_gain_hz=unity_gain_hz, phase_margin_deg=phase_margin_deg)
 
-    def transfer_curve(self, span: float, step: float) -> TransferCurve:
-        """The output as inp sweeps from `span` below to `span` above inn,
-        open loop."""
+    def _prepare_transfer_curve(self, span: float, step: float) -> Simulation:
         netlist = Netlist(kind=circuit_pb2.Module.TESTBENCH)
         netlist.add(
             "DUT",
@@ -205,9 +221,21 @@ class OtaBench:
         netlist.add("VIN", parts.vsource(self.common_mode), p="inp", n=GROUND)
         netlist.add("VCM", parts.vsource(self.common_mode), p="inn", n=GROUND)
         bench = netlist.build("testbench", [ground(GROUND)])
-        result = self.condition.simulator.dc(
-            bench, "VIN", self.common_mode - span, self.common_mode + span, step
+        return Simulation(
+            bench=bench,
+            condition=self.condition,
+            analyses=(
+                Dc("VIN", self.common_mode - span, self.common_mode + span, step),
+            ),
         )
+
+    @measurement(prepare=_prepare_transfer_curve)
+    def transfer_curve(
+        self, data: MeasurementData, span: float, step: float
+    ) -> TransferCurve:
+        """The output as inp sweeps from `span` below to `span` above inn,
+        open loop."""
+        result = data.sessions[0][0]
         difference = result.x - self.common_mode
         output = np.real(result.v("out"))
         gain = np.gradient(output, difference)

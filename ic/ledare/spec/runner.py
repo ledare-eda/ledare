@@ -12,8 +12,8 @@ Usage (see ic/ledare/ledare.bzl):
            --pdk=sky130A --block=//ic/blocks/inverter:inverter
            [--layout=module:function]
            [--extracted=<rlocation> --lvs=<rlocation>]
-           [--test=method ... | --skip-test=method ...]
-           [--inline-measurements]
+           [--test=method ...]
+           [--simulation-manifest=<rlocation> --simulation-results=<rlocation> ...]
 
 With --layout, the block's layout generator, the spec's tests can measure
 the block's layout (`Spec.layout_size`), which it draws when a test asks.
@@ -30,10 +30,11 @@ import importlib
 import math
 import os
 import sys
+import tempfile
 import threading
 import traceback
 import unittest
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import TypeVar
 
@@ -49,8 +50,8 @@ from ic.ledare.layout.layout import LayoutGenerator
 from ic.ledare.parallel import map_conditions
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.schematic.schematic import Block, Generator
-from ic.ledare.spec import measurement_pb2, spec_report_pb2
-from ic.ledare.spec import measurements as measurement_lib
+from ic.ledare.spec import preparation as preparation_lib
+from ic.ledare.spec import preparation_pb2, spec_report_pb2
 from ic.ledare.spec import spec as spec_lib
 from ic.ledare.spec.conditions import Condition
 from tools.python.sharded_unittest import shard_tests
@@ -73,11 +74,50 @@ class SpecRun:
         self,
         spec: spec_lib.Spec,
         report: spec_report_pb2.SpecReport,
-        measured: Mapping[str, Mapping[int, spec_lib.MeasuredValues]] | None = None,
+        prepared: preparation_pb2.Preparation | None = None,
+        results: preparation_lib.Results | None = None,
+        tests: Sequence[str] = (),
     ) -> None:
         self.spec = spec
         self.report = report
-        self.measured = measured
+        self.catalog = preparation_lib.Catalog(spec, tests if prepared is None else ())
+        self.prepared = prepared
+        self.results = results or preparation_lib.Results()
+        self._temporary: tempfile.TemporaryDirectory[str] | None = None
+        self._prepare_lock = threading.Lock()
+        self._prepare_error: Exception | None = None
+        if prepared is not None:
+            self.catalog.validate(prepared, complete=True)
+
+    def close(self) -> None:
+        if self._temporary is not None:
+            self._temporary.cleanup()
+            self._temporary = None
+
+    def _prepare(self) -> None:
+        with self._prepare_lock:
+            if self._prepare_error is not None:
+                raise RuntimeError(
+                    "measurement preparation failed"
+                ) from self._prepare_error
+            if self.prepared is not None:
+                return
+            try:
+                if not self.catalog.entries:
+                    self.prepared = preparation_pb2.Preparation(
+                        identity=self.catalog.identity
+                    )
+                else:
+                    self._temporary = tempfile.TemporaryDirectory(
+                        prefix="ledare-prepared-"
+                    )
+                    self.prepared, self.results = preparation_lib.local(
+                        self.catalog, Path(self._temporary.name)
+                    )
+            except Exception as error:
+                self._prepare_error = error
+                self.close()
+                raise
 
     @staticmethod
     def test_names(spec_class: type[spec_lib.Spec]) -> list[str]:
@@ -102,30 +142,21 @@ class SpecRun:
         if conditions is None:
             conditions = list(declared.resolve(self.spec.pdk))
 
-        def evaluate(
+        def evaluate_condition(
             condition: Condition,
         ) -> tuple[list[spec_report_pb2.Measurement], spec_report_pb2.TestError | None]:
             recording = spec_lib.record(name, condition)
             try:
-                plan = spec_lib.measurements_of(method)
-                if plan is None:
-                    method(condition)
-                else:
-                    if self.measured is None:
-                        values = spec_lib.MeasuredValues(
-                            tuple(
-                                spec_lib.evaluate(
-                                    lambda sample: measurement_lib.measure(
-                                        self.spec, plan, sample
-                                    ),
-                                    plan.conditions(condition),
-                                )
-                            )
-                        )
-                    else:
-                        index = list(declared.resolve(self.spec.pdk)).index(condition)
-                        values = self.measured[name][index]
-                    method(condition, values)
+                self._prepare()
+                assert self.prepared is not None
+                index = list(declared.resolve(self.spec.pdk)).index(condition)
+                arguments = self.catalog.bind(
+                    (name, index), self.prepared, self.results
+                )
+                try:
+                    method(condition, *arguments)
+                finally:
+                    self.catalog.release((name, index))
             except Exception:  # noqa: BLE001 - reported as a test error.
                 return recording.measurements, spec_report_pb2.TestError(
                     test=name,
@@ -134,7 +165,15 @@ class SpecRun:
                 )
             return recording.measurements, None
 
-        outcomes: list[_Outcome] = map_conditions(evaluate, conditions)
+        # Prepare outside condition workers: nested maps deliberately run
+        # serially, so entering local preparation from a worker would lose
+        # the sweep's simulation concurrency while other workers waited.
+        if conditions:
+            try:
+                self._prepare()
+            except Exception:  # noqa: BLE001 - recorded for each condition below.
+                pass
+        outcomes: list[_Outcome] = map_conditions(evaluate_condition, conditions)
 
         failures: list[str] = []
         for condition, (measurements, error) in zip(conditions, outcomes):
@@ -153,24 +192,21 @@ class SpecRun:
                 failures.append(f"[{condition.describe()}] made no expectations")
         return failures
 
-    def condition_cases(
-        self, tests: Sequence[str] = (), skip: Sequence[str] = ()
-    ) -> unittest.TestSuite:
+    def condition_cases(self, tests: Sequence[str] = ()) -> unittest.TestSuite:
         """Cases for the selected methods, to partition over Bazel shards.
 
-        BUILD scheduling overrides select individual methods; the default
-        group excludes them. Reject unknown names so a stale declaration
-        cannot silently skip a method or create an empty override target.
+        Reject unknown selections so a typo cannot silently create an empty
+        test run. An empty selection runs every method.
         """
         names = self.tests()
-        unknown = sorted((set(tests) | set(skip)) - set(names))
+        unknown = sorted(set(tests) - set(names))
         if unknown:
             raise ValueError(
                 f"{type(self.spec).__name__} has no test {', '.join(unknown)}"
             )
         suite = unittest.TestSuite()
         for name in names:
-            if (tests and name not in tests) or name in skip:
+            if tests and name not in tests:
                 continue
             declared = spec_lib.conditions_of(getattr(type(self.spec), name))
             assert declared is not None
@@ -295,6 +331,7 @@ def run_spec(
             layout_size(layout, params, pdk),
         ),
         report,
+        tests=tests,
     )
     names = run.tests()
     unknown = sorted(set(tests) - set(names))
@@ -303,9 +340,12 @@ def run_spec(
             f"{spec_class.__name__} has no test {', '.join(unknown)}; "
             f"it has {', '.join(names)}"
         )
-    for name in names:
-        if not tests or name in tests:
-            run.run_test(name)
+    try:
+        for name in names:
+            if not tests or name in tests:
+                run.run_test(name)
+    finally:
+        run.close()
     summarize(report)
     return report
 
@@ -385,34 +425,24 @@ def main(argv: Sequence[str]) -> int:
     parser.add_argument("--extracted")
     parser.add_argument("--lvs")
     parser.add_argument("--input-paths", action="store_true")
-    parser.add_argument("--measurement-batch-index", type=int)
-    parser.add_argument("--measurement-batch-count", type=int)
-    parser.add_argument("--measurement-output")
-    parser.add_argument("--measurement-input", action="append", default=[])
-    parser.add_argument("--inline-measurements", action="store_true")
-    selected = parser.add_mutually_exclusive_group()
-    selected.add_argument("--test", action="append", default=[])
-    selected.add_argument("--skip-test", action="append", default=[])
+    parser.add_argument("--simulation-plan-out")
+    parser.add_argument("--simulation-requests-out")
+    parser.add_argument("--simulation-previous")
+    parser.add_argument("--simulation-results", action="append", default=[])
+    parser.add_argument("--simulation-manifest")
+    parser.add_argument("--simulation-batch-index", type=int, default=0)
+    parser.add_argument("--simulation-batch-count", type=int, default=1)
+    parser.add_argument("--simulation-stages", type=int, default=1)
+    parser.add_argument("--simulation-final", action="store_true")
+    parser.add_argument("--test", action="append", default=[])
     args = parser.parse_args(argv)
     if bool(args.extracted) != bool(args.lvs):
         parser.error("--extracted and --lvs go together")
-    batch_options = (
-        args.measurement_batch_index,
-        args.measurement_batch_count,
-        args.measurement_output,
-    )
-    batching = any(option is not None for option in batch_options)
-    if batching and not all(option is not None for option in batch_options):
-        parser.error("measurement batch index, count and output go together")
-    if batching or args.measurement_input or args.inline_measurements:
-        if len(args.test) != 1 or args.skip_test:
-            parser.error("measurement scheduling requires exactly one --test")
-    if batching and args.measurement_input:
-        parser.error("a measurement action cannot consume measurement batches")
-    if args.inline_measurements and (batching or args.measurement_input):
-        parser.error(
-            "--inline-measurements cannot be combined with measurement batches"
-        )
+    planning = args.simulation_plan_out is not None
+    if planning != (args.simulation_requests_out is not None):
+        parser.error("simulation plan and requests outputs go together")
+    if planning and (args.test or args.simulation_manifest):
+        parser.error("simulation planning covers the complete shared spec pool")
 
     imported = _import(args.generator)
     if not isinstance(imported, Generator):
@@ -421,31 +451,6 @@ def main(argv: Sequence[str]) -> int:
     spec_class = _import(args.spec)
     if not (isinstance(spec_class, type) and issubclass(spec_class, spec_lib.Spec)):
         raise TypeError(f"{args.spec} is not a Spec")
-    if not (batching or args.measurement_input or args.inline_measurements):
-        missing = []
-        for name in SpecRun.test_names(spec_class):
-            if (args.test and name not in args.test) or name in args.skip_test:
-                continue
-            plan = spec_lib.measurements_of(getattr(spec_class, name))
-            if plan is not None:
-                schedule = (
-                    "gradient_test()"
-                    if isinstance(plan, spec_lib.Gradients)
-                    else "spec_test(batches=1)"
-                )
-                missing.append(f'    "{name}": {schedule},')
-        if missing:
-            package = args.block.removeprefix("//").split(":")[0]
-            build_file = f"{package}/BUILD.bazel" if package else "BUILD.bazel"
-            parser.error(
-                f"{args.spec} has declared measurements without explicit Bazel "
-                f"scheduling. Add entries to ledare_block(test_schedule=...) "
-                f"in {build_file}:\n" + "\n".join(missing) + "\n"
-                "Choose batches to distribute measurements over Bazel actions "
-                "(batches=1 is valid), or spec_test(workers=1) to explicitly "
-                "run them in process. Larger workers values reserve the "
-                "corresponding CPUs per shard."
-            )
     layout = layout_generator(args.layout, generator) if args.layout else None
 
     pdk = pdk_lib.load(args.pdk)
@@ -495,25 +500,52 @@ def main(argv: Sequence[str]) -> int:
         )
     dut = with_places(dut, layout, params, pdk)
     instance = spec_class(dut, pdk, params, layout_size(layout, params, pdk))
-    measured = None
-    if batching or args.measurement_input:
-        measurement_run = measurement_lib.MeasurementRun(instance, report, args.test[0])
-        if batching:
-            if os.environ.get("LEDARE_WORKERS", "1") != "1":
-                raise ValueError("measurement actions must use one CPU")
-            batch = measurement_run.batch(
-                args.measurement_batch_index, args.measurement_batch_count
+
+    def input_file(path: str) -> Path:
+        return Path(path) if args.input_paths else _runfile(path)
+
+    results = (
+        preparation_lib.Results([Path(path) for path in args.simulation_results])
+        if args.input_paths
+        else preparation_lib.Results.from_runfiles(args.simulation_results)
+    )
+    if planning:
+        catalog = preparation_lib.Catalog(instance)
+        previous = (
+            preparation_pb2.Preparation.FromString(
+                input_file(args.simulation_previous).read_bytes()
             )
-            Path(args.measurement_output).write_bytes(
-                batch.SerializeToString(deterministic=True)
-            )
-            return 0
-        batches = [
-            measurement_pb2.MeasurementBatch.FromString(_runfile(path).read_bytes())
-            for path in args.measurement_input
-        ]
-        measured = {args.test[0]: measurement_run.collect(batches)}
-    run = SpecRun(instance, report, measured)
+            if args.simulation_previous
+            else None
+        )
+        plan = preparation_lib.plan_batch(
+            catalog,
+            previous,
+            results,
+            Path(args.simulation_requests_out),
+            args.simulation_batch_index,
+            args.simulation_batch_count,
+            args.simulation_stages,
+        )
+        if args.simulation_final:
+            if any(not item.complete for item in plan.invocations) or any(
+                Path(args.simulation_requests_out).iterdir()
+            ):
+                raise ValueError(
+                    "a measurement exceeded the allocated simulation stages"
+                )
+        Path(args.simulation_plan_out).write_bytes(
+            plan.SerializeToString(deterministic=True)
+        )
+        return 0
+    prepared = (
+        preparation_pb2.Preparation.FromString(
+            input_file(args.simulation_manifest).read_bytes()
+        )
+        if args.simulation_manifest
+        else None
+    )
+    run = SpecRun(instance, report, prepared, results)
 
     suite = unittest.TestSuite()
 
@@ -546,7 +578,7 @@ def main(argv: Sequence[str]) -> int:
         # a gradient shifts each where it is, whether or not a test uses
         # one.
         suite.addTest(type("Places", (unittest.TestCase,), {"runTest": check_places})())
-    suite.addTests(run.condition_cases(args.test, args.skip_test))
+    suite.addTests(run.condition_cases(args.test))
     if not run.tests():
         print(f"{args.spec} has no tests (methods decorated with @spec)")
         return 1
@@ -558,6 +590,7 @@ def main(argv: Sequence[str]) -> int:
         shard_index=int(os.environ.get("TEST_SHARD_INDEX", "0")),
     )
     result = unittest.TextTestRunner(verbosity=2).run(suite)
+    run.close()
     summarize(report)
     _print_summary(report)
     _write_report(report)

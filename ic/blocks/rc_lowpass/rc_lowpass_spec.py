@@ -5,6 +5,7 @@ from __future__ import annotations
 from ic.blocks.rc_lowpass.rc_lowpass_bench import RcLowpassBench
 from ic.blocks.rc_lowpass.rc_lowpass_pb2 import RcLowpassParams
 from ic.ledare import units
+from ic.ledare.spec.bench import BenchUse, use
 from ic.ledare.spec.conditions import Condition, corners, temperatures
 from ic.ledare.spec.spec import Spec, expect, spec
 
@@ -24,10 +25,21 @@ _MAX_AREA_M2 = {"sky130A": 1.25 * 696e-12, "gf180mcuD": 1.25 * 599e-12}
 
 
 class RcLowpassSpec(Spec[RcLowpassParams]):
-    @spec(corners() * temperatures(-40, 27, 125))
-    def test_cutoff(self, condition: Condition) -> None:
+    def _bench(self, condition: Condition) -> RcLowpassBench:
+        return RcLowpassBench(self.dut, condition)
+
+    def _cutoff_bench(self, condition: Condition) -> BenchUse[RcLowpassBench]:
         target = self.params.target_cutoff.hertz
-        bench = RcLowpassBench(self.dut, condition)
+        return use(
+            self._bench(condition),
+            RcLowpassBench.cutoff_frequency.call(target / 100, target * 100),
+            RcLowpassBench.passband_gain_db.call(target / 100),
+            RcLowpassBench.input_capacitance.call(target / 100),
+        )
+
+    @spec(corners() * temperatures(-40, 27, 125), benches=(_cutoff_bench,))
+    def test_cutoff(self, condition: Condition, bench: RcLowpassBench) -> None:
+        target = self.params.target_cutoff.hertz
         cutoff = bench.cutoff_frequency(target / 100, target * 100)
         expect(cutoff, "cutoff", "Hz").within_relative(target, 0.15)
         gain = bench.passband_gain_db(target / 100)

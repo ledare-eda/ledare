@@ -37,6 +37,24 @@ class PurityTest(unittest.TestCase):
         problems = check_source("import ic.ledare.sim.netlister\n", "b.py")
         self.assertIn("may not import ic.ledare.sim.netlister", problems[0])
 
+    def test_simulation_execution_is_framework_owned(self) -> None:
+        for source in (
+            "from ic.ledare.sim.simulator import _Simulator\n",
+            "result = condition.simulator.run(bench, analyses)\n",
+            "result = condition._simulator.run(bench, analyses)\n",
+            "from ic.ledare.spec.conditions import _monte_carlo_conditions\n",
+            "from ic.ledare.spec.preparation import prepare\n",
+        ):
+            with self.subTest(source=source):
+                self.assertTrue(check_source(source, "b.py"))
+        self.assertEqual(
+            check_source(
+                "from ic.ledare.spec.conditions import monte_carlo\nfrom ic.ledare.spec.bench import measurement, Simulation\n",
+                "b.py",
+            ),
+            [],
+        )
+
     def test_forbidden_names(self) -> None:
         problems = check_source("data = open('f').read()\n", "b.py")
         self.assertEqual(problems, ["b.py:1: block code may not use open (file I/O)"])

@@ -20,13 +20,15 @@ from ic.blocks import process
 from ic.blocks.ota.ota_bench import OtaBench
 from ic.blocks.ota.ota_pb2 import OtaParams
 from ic.ledare.schematic.schematic import Block
+from ic.ledare.spec.bench import BenchUse, use
 from ic.ledare.spec.conditions import Condition, corners, supplies, temperatures
 from ic.ledare.spec.spec import (
+    BenchSamples,
     Gradients,
-    MeasuredValues,
     MonteCarlo,
     Spec,
     expect,
+    gradient_sensitivity,
     spec,
 )
 
@@ -116,11 +118,14 @@ class OtaLowOffsetSpec(Spec[OtaParams]):
         pair and the load."""
         return self._bench(condition).follower_testbench()
 
-    @spec(corners() * temperatures(-40, 27, 125))
-    def test_frequency_response(self, condition: Condition) -> None:
+    @spec(
+        corners() * temperatures(-40, 27, 125),
+        benches=((_bench, OtaBench.follower.call()),),
+    )
+    def test_frequency_response(self, condition: Condition, bench: OtaBench) -> None:
         """Open-loop gain, unity-gain frequency and phase margin, driving
         the load, as a follower of the reference."""
-        follower = self._bench(condition).follower()
+        follower = bench.follower()
         expect(follower.dc_gain_db, "dc_gain", "dB").at_least(
             _MIN_DC_GAIN_DB[self.pdk.name]
         )
@@ -131,15 +136,25 @@ class OtaLowOffsetSpec(Spec[OtaParams]):
             _MIN_PHASE_MARGIN_DEG
         )
 
-    @spec(corners() * temperatures(-40, 27, 125) * supplies(0.9, 1.0, 1.1))
-    def test_operating_point(self, condition: Condition) -> None:
+    def _nominal_follower(self, condition: Condition) -> BenchUse[OtaBench]:
+        return use(
+            self._bench(
+                replace(condition, corner="tt", temperature_c=27.0, supply_scale=1.0)
+            ),
+            OtaBench.follower.call(),
+        )
+
+    @spec(
+        corners() * temperatures(-40, 27, 125) * supplies(0.9, 1.0, 1.1),
+        benches=((_bench, OtaBench.follower.call()), _nominal_follower),
+    )
+    def test_operating_point(
+        self, condition: Condition, bench: OtaBench, nominal: OtaBench
+    ) -> None:
         """The supply current, and the offset without mismatch: its value,
         and how far it is from the part the divider absorbs, its value at
         the nominal condition scaled with the supply."""
-        follower = self._bench(condition).follower()
-        nominal = self._bench(
-            replace(condition, corner="tt", temperature_c=27.0, supply_scale=1.0)
-        )
+        follower = bench.follower()
         absorbed = condition.supply_scale * nominal.follower().offset
         bias = self.params.bias_current.amperes
         expected = bias * (1 + self.params.tail_ratio)
@@ -156,14 +171,17 @@ class OtaLowOffsetSpec(Spec[OtaParams]):
             0, _MAX_SYSTEMATIC_DRIFT * self._reference(condition)
         )
 
-    @spec(corners() * temperatures(-40, 27, 125))
-    def test_output_swing(self, condition: Condition) -> None:
+    @spec(
+        corners() * temperatures(-40, 27, 125),
+        benches=((_bench, OtaBench.transfer_curve.call(span=0.01, step=5e-05)),),
+    )
+    def test_output_swing(self, condition: Condition, bench: OtaBench) -> None:
         """The output range over which the open-loop gain is at least half
         its peak, around the reference."""
         # Steps of 50 uV are 11 mV of output at a gain of 47 dB, finer than
         # the base OTA's, and on sky130A's extracted netlist each curve took
         # 50 s rather than 100 s with steps of 20 uV.
-        curve = self._bench(condition).transfer_curve(span=10e-3, step=50e-6)
+        curve = bench.transfer_curve(span=10e-3, step=50e-6)
         reference = self._reference(condition)
         expect(curve.high, "output_high", "V").at_least((1 + _OUTPUT_RANGE) * reference)
         expect(curve.low, "output_low", "V").at_most((1 - _OUTPUT_RANGE) * reference)
@@ -175,15 +193,17 @@ class OtaLowOffsetSpec(Spec[OtaParams]):
             _MAX_AREA_M2[self.pdk.name]
         )
 
-    def measure_offset(self, condition: Condition) -> float:
-        return self._bench(condition).follower().offset
+    def measure_offset(self, condition: Condition, bench: OtaBench) -> float:
+        return bench.follower().offset
 
-    @spec(measurements=MonteCarlo("measure_offset", _SAMPLES))
-    def test_offset(self, condition: Condition, values: MeasuredValues) -> None:
+    @spec(benches=(MonteCarlo((_bench, OtaBench.follower.call()), _SAMPLES),))
+    def test_offset(self, condition: Condition, values: BenchSamples[OtaBench]) -> None:
         """Input-referred offset from device mismatch, over Monte Carlo
         samples at the nominal condition."""
 
-        offsets = np.array(values.scalars())
+        offsets = np.array(
+            [self.measure_offset(bench.condition, bench) for bench in values]
+        )
         reference = self._reference(condition)
         expect(3 * float(np.std(offsets, ddof=1)), "offset_3sigma", "V").at_most(
             _MAX_OFFSET_3SIGMA * reference
@@ -192,18 +212,22 @@ class OtaLowOffsetSpec(Spec[OtaParams]):
             _MAX_SYSTEMATIC_OFFSET
         )
 
-    def measure_gradient(self, condition: Condition) -> float:
-        return self._bench(condition).offset()
+    def measure_gradient(self, condition: Condition, bench: OtaBench) -> float:
+        return bench.offset()
 
-    @spec(measurements=Gradients("measure_gradient"))
-    def test_gradient(self, condition: Condition, values: MeasuredValues) -> None:
+    @spec(benches=(Gradients((_bench, OtaBench.offset.call())),))
+    def test_gradient(
+        self, condition: Condition, values: BenchSamples[OtaBench]
+    ) -> None:
         """Offset per unit of a linear gradient across the die, of threshold
         and of current factor, worst over its direction, NMOS and PMOS each
         with its own (see `per_gradient`): what the pair's and the load's
         quads cancel, which Monte Carlo mismatch doesn't model. A plain
         pair at these sizes gives 139 um on sky130A, beyond its limit, and
         23.4 um on gf180mcuD, within it (see README.md)."""
-        gradient = values.gradient()
+        gradient = gradient_sensitivity(
+            [self.measure_gradient(bench.condition, bench) for bench in values]
+        )
         budget = _GRADIENT_SHARE * _MAX_OFFSET_3SIGMA * self._reference(condition)
         expect(gradient.threshold.worst, "offset_per_threshold_gradient", "m").at_most(
             budget / process.THRESHOLD_GRADIENT_V_PER_M[self.pdk.name]

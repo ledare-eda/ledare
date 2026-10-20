@@ -10,7 +10,7 @@ package(default_visibility = ["//visibility:public"])
 
 exports_files([
     "gradient_cases.bzl",
-    "measurement.bzl",
+    "simulation.bzl",
 ])
 
 gradient_cases_python(name = "_gradient_cases")
@@ -18,6 +18,7 @@ gradient_cases_python(name = "_gradient_cases")
 py_library(
     name = "spec",
     srcs = [
+        "bench.py",
         "conditions.py",
         "spec.py",
         ":_gradient_cases",
@@ -27,6 +28,7 @@ py_library(
         "//ic/ledare/pdk",
         "//ic/ledare/schematic",
         "//ic/ledare/sim:gradient",
+        "//ic/ledare/sim:session_py_pb2",
         "//ic/ledare/sim:simulator",
         "//ic/ledare/spec:spec_report_py_pb2",
         "//tools/python:protobuf",
@@ -34,21 +36,11 @@ py_library(
 )
 
 py_library(
-    name = "measurements",
-    srcs = ["measurements.py"],
-    deps = [
-        ":measurement_py_pb2",
-        ":spec",
-        ":spec_report_py_pb2",
-    ],
-)
-
-py_library(
     name = "runner",
     srcs = ["runner.py"],
     deps = [
-        ":measurement_py_pb2",
-        ":measurements",
+        ":preparation",
+        ":preparation_py_pb2",
         ":spec",
         "//ic/ledare:parallel",
         "//ic/ledare:parameters",
@@ -84,24 +76,6 @@ py_test(
         "//ic/ledare/spec:spec_report_py_pb2",
         "//tools/python:protobuf",
         "//tools/python:sharded_unittest",
-    ],
-)
-
-py_test(
-    name = "measurements_test",
-    size = "small",
-    srcs = ["measurements_test.py"],
-    deps = [
-        ":measurement_py_pb2",
-        ":measurements",
-        ":runner",
-        ":spec",
-        ":spec_report_py_pb2",
-        "//ic/ledare:parameters_py_pb2",
-        "//ic/ledare/pdk",
-        "//ic/ledare/pdk:gf180mcuD_descriptor",
-        "//ic/ledare/pdk:sky130A_descriptor",
-        "//ic/ledare/schematic",
     ],
 )
 
@@ -173,13 +147,64 @@ py_proto_library(
     deps = [":spec_report_proto"],
 )
 
+alias(
+    name = "bench",
+    actual = ":spec",
+)
+
 proto_library(
-    name = "measurement_proto",
-    srcs = ["measurement.proto"],
-    deps = [":spec_report_proto"],
+    name = "preparation_proto",
+    srcs = ["preparation.proto"],
 )
 
 py_proto_library(
-    name = "measurement_py_pb2",
-    deps = [":measurement_proto"],
+    name = "preparation_py_pb2",
+    deps = [":preparation_proto"],
+)
+
+py_library(
+    name = "preparation",
+    srcs = ["preparation.py"],
+    deps = [
+        ":bench",
+        ":preparation_py_pb2",
+        ":spec",
+        "//ic/ledare:parallel",
+        "//ic/ledare/pdk",
+        "//ic/ledare/sim:kernel_lib",
+        "//ic/ledare/sim:rawfile",
+        "//ic/ledare/sim:session_py_pb2",
+        "//ic/ledare/sim:simulator",
+        "//tools/python:protobuf",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+py_binary(
+    name = "preparation_merge",
+    srcs = ["preparation_merge.py"],
+    deps = [":preparation"],
+)
+
+py_test(
+    name = "preparation_test",
+    size = "small",
+    srcs = ["preparation_test.py"],
+    deps = [
+        ":preparation",
+        ":preparation_py_pb2",
+        ":runner",
+        ":spec",
+        ":spec_report_py_pb2",
+        "//ic/ledare:parameters_py_pb2",
+        "//ic/ledare/circuit:circuit_py_pb2",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:gf180mcuD_descriptor",
+        "//ic/ledare/pdk:sky130A_descriptor",
+        "//ic/ledare/schematic",
+        "//ic/ledare/schematic:parts",
+        "//ic/ledare/sim:kernel_lib",
+        "//ic/ledare/sim:session_py_pb2",
+        "//ic/ledare/sim:simulator",
+    ],
 )

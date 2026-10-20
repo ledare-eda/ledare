@@ -58,6 +58,7 @@ from ic.ledare.layout import dummies as dummies_lib
 from ic.ledare.parallel import map_conditions
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.schematic.schematic import Block, Generator
+from ic.ledare.spec import preparation, preparation_pb2
 from ic.ledare.spec.spec import Spec
 
 
@@ -511,7 +512,23 @@ def check_symmetry(args: argparse.Namespace, outputs: Path) -> bool:
         return False
     package = circuit_pb2.Package.FromString(_runfile(args.circuit).read_bytes())
     operating = None
-    if getattr(args, "calibration_plan", None):
+    if getattr(args, "simulation_manifest", None):
+        instance = (
+            _spec(args, pdk, package)
+            if args.spec and mirror.needs_operating_point(package)
+            else None
+        )
+        catalog = calibration.catalog(pdk, package, spice, instance)
+        planned = preparation_pb2.Preparation.FromString(
+            _runfile(args.simulation_manifest).read_bytes()
+        )
+        results = preparation.Results.from_runfiles(args.simulation_results)
+        catalog.validate(planned, complete=True)
+        arguments = catalog.bind(("bench", 0), planned, results)
+        if arguments:
+            assert isinstance(arguments[0], calibration._CalibrationBench)
+            operating = arguments[0].operating_point()
+    elif getattr(args, "calibration_plan", None):
         if args.spec and mirror.needs_operating_point(package):
             _spec(args, pdk, package)
         planned = calibration_pb2.CalibrationPlan.FromString(
@@ -549,8 +566,35 @@ def plan_symmetry(args: argparse.Namespace, outputs: Path) -> bool:
         if mirror.needs_operating_point(package)
         else None
     )
-    planned = calibration.plan(pdk, package, spice, instance)
-    Path(args.out).write_bytes(planned.SerializeToString(deterministic=True))
+    if getattr(args, "simulation_plan_out", None):
+        catalog = calibration.catalog(pdk, package, spice, instance)
+        previous = (
+            preparation_pb2.Preparation.FromString(
+                Path(args.simulation_previous).read_bytes()
+            )
+            if args.simulation_previous
+            else None
+        )
+        planned = preparation.plan_batch(
+            catalog,
+            previous,
+            preparation.Results([Path(path) for path in args.simulation_results]),
+            Path(args.simulation_requests_out),
+            args.simulation_batch_index,
+            args.simulation_batch_count,
+            args.simulation_stages,
+        )
+        if args.simulation_final and (
+            any(not item.complete for item in planned.invocations)
+            or any(Path(args.simulation_requests_out).iterdir())
+        ):
+            raise ValueError("symmetry calibration exceeded its allocated stages")
+        Path(args.simulation_plan_out).write_bytes(
+            planned.SerializeToString(deterministic=True)
+        )
+    else:
+        planned = calibration.plan(pdk, package, spice, instance)
+        Path(args.out).write_bytes(planned.SerializeToString(deterministic=True))
     return True
 
 
@@ -576,7 +620,18 @@ def main(argv: Sequence[str]) -> int:
         command.add_argument("--generator")
         command.add_argument("--spec")
         command.add_argument("--params")
-    planning.add_argument("--out", required=True)
+    planning.add_argument("--out")
+    planning.add_argument("--input-paths", action="store_true")
+    planning.add_argument("--simulation-plan-out")
+    planning.add_argument("--simulation-requests-out")
+    planning.add_argument("--simulation-previous")
+    planning.add_argument("--simulation-batch-index", type=int, default=0)
+    planning.add_argument("--simulation-batch-count", type=int, default=1)
+    planning.add_argument("--simulation-stages", type=int, default=3)
+    planning.add_argument("--simulation-final", action="store_true")
+    for command in (symmetry, planning):
+        command.add_argument("--simulation-manifest")
+        command.add_argument("--simulation-results", action="append", default=[])
     symmetry.add_argument("--calibration-plan")
     symmetry.add_argument("--calibration-batch", action="append", default=[])
     symmetry.add_argument(

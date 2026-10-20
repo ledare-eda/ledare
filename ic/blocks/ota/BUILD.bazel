@@ -1,7 +1,7 @@
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_test.bzl", "py_test")
-load("//ic/ledare:ledare.bzl", "gradient_test", "ledare_block", "spec_test")
+load("//ic/ledare:ledare.bzl", "ledare_block", "simulation_schedule")
 load("//ic/ledare:parallel.bzl", "parallel_py_test")
 
 package(default_visibility = ["//visibility:public"])
@@ -90,10 +90,6 @@ ledare_block(
         "sky130A": "params/sky130A.textproto",
     },
     spec = "ota_spec:OtaSpec",
-    symmetry_batches = 16,
-    test_schedule = {
-        "test_offset": spec_test(batches = 16),
-    },
     deps = [":ota_py_pb2"],
 )
 
@@ -101,9 +97,6 @@ ledare_block(
 # parameters, with the base's schematic, bench and layout.
 ledare_block(
     name = "ota_fast",
-    # On a loaded machine, its spec on sky130A took 255 s before layout and
-    # more than medium's 300 s after it (85 s alone).
-    size = "large",
     srcs = ["ota_fast_spec.py"],
     generator = "ota:ota",
     # See README.md, "Matching".
@@ -117,10 +110,6 @@ ledare_block(
         "sky130A": "params/ota_fast/sky130A.textproto",
     },
     spec = "ota_fast_spec:OtaFastSpec",
-    symmetry_batches = 16,
-    test_schedule = {
-        "test_offset": spec_test(batches = 16),
-    },
     deps = [
         ":ota",
         ":ota_py_pb2",
@@ -132,12 +121,6 @@ ledare_block(
 # quads), with the base's schematic and bench.
 ledare_block(
     name = "ota_low_offset",
-    # 100 Monte Carlo samples, twice the base OTA's, and on sky130A an
-    # extracted netlist with 12950 resistors, whose simulations take 30 to
-    # 60 s each. On a loaded machine its post-layout spec took longer than
-    # 900 s, and with a shard per test method, the output range's took
-    # 700 s and the offset's 580 s.
-    size = "enormous",
     srcs = [
         "ota_low_offset_layout.py",
         "ota_low_offset_spec.py",
@@ -167,15 +150,9 @@ ledare_block(
         "gf180mcuD": "params/ota_low_offset/gf180mcuD.textproto",
         "sky130A": "params/ota_low_offset/sky130A.textproto",
     },
-    # The expensive methods have separate scheduling below.
-    shard_count = 6,
+    # Some extracted DC sweeps take over 900 s; checks only read their results.
+    simulations = simulation_schedule(timeout = 3600),
     spec = "ota_low_offset_spec:OtaLowOffsetSpec",
-    symmetry_batches = 16,
-    test_schedule = {
-        "test_gradient": gradient_test(),
-        "test_offset": spec_test(batches = 16),
-        "test_output_swing": spec_test(shard_count = 8),
-    },
     deps = [
         ":ota",
         ":ota_py_pb2",

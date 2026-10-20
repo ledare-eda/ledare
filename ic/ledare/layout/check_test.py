@@ -463,7 +463,7 @@ class CheckTest(unittest.TestCase):
                 f"V{name}", parts.vsource(condition.vdd / 2), p=f"d_{name}", n="gnd"
             )
             bench.add(name, device, d=f"d_{name}", g="g", s="gnd")
-        result = condition.simulator.op(bench.build("bench", [ground("gnd")]))
+        result = condition._simulator.op(bench.build("bench", [ground("gnd")]))
         schematic = abs(result.scalar_i("VSCHEMATIC"))
         layout = abs(result.scalar_i("VLAYOUT"))
         self.assertGreater(schematic, 1e-6)

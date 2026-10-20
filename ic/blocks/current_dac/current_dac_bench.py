@@ -21,6 +21,7 @@ from ic.ledare.circuit import circuit_pb2
 from ic.ledare.schematic import parts
 from ic.ledare.schematic.schematic import GROUND, Block, Netlist, ground
 from ic.ledare.sim.simulator import IntegrationMethod, Op, Tran
+from ic.ledare.spec.bench import Bench, MeasurementData, Simulation, measurement
 from ic.ledare.spec.conditions import Condition
 
 _CONTROLS = (("a", "an"), ("b", "bn"), ("c", "cn"))
@@ -237,7 +238,7 @@ class CodeTransition:
         )
 
 
-class CurrentDacBench:
+class CurrentDacBench(Bench):
     def __init__(self, dut: Block, condition: Condition, reference: float) -> None:
         if not math.isfinite(reference) or reference <= 0:
             raise ValueError("reference must be finite and positive")
@@ -328,23 +329,36 @@ class CurrentDacBench:
                 )
         return netlist.build("testbench", [ground(GROUND)])
 
-    def operating_point(
+    def _prepare_operating_point(
         self,
         code: int,
         output_voltage: float,
         *,
         output_negative_voltage: float | None = None,
         receiver_resistance_ohms: float = 0.0,
-    ) -> OperatingPoint:
-        (result,) = self.condition.simulator.run(
-            self.testbench(
+    ) -> Simulation:
+        return Simulation(
+            bench=self.testbench(
                 code,
                 output_voltage,
                 output_negative_voltage=output_negative_voltage,
                 receiver_resistance_ohms=receiver_resistance_ohms,
             ),
-            [Op()],
+            condition=self.condition,
+            analyses=[Op()],
         )
+
+    @measurement(prepare=_prepare_operating_point)
+    def operating_point(
+        self,
+        data: MeasurementData,
+        code: int,
+        output_voltage: float,
+        *,
+        output_negative_voltage: float | None = None,
+        receiver_resistance_ohms: float = 0.0,
+    ) -> OperatingPoint:
+        (result,) = data.sessions[0]
         return OperatingPoint(
             outp_a=result.scalar_i("AP"),
             outn_a=result.scalar_i("AN"),
@@ -352,29 +366,23 @@ class CurrentDacBench:
             supply_current_a=-result.scalar_i("VDD"),
         )
 
-    def transfer(
+    def _prepare_transfer(
         self,
         output_voltage: float | None = None,
         *,
         output_negative_voltage: float | None = None,
         receiver_resistance_ohms: float = 0.0,
-    ) -> TransferCurve:
-        """Eight equilibrium points in one session, with one physical array.
-
-        Programming this bench's controls between operating points avoids
-        loading SKY130's models eight times. The provided simulator sets
-        each Monte Carlo seed before the whole sequence, retaining one
-        realization across codes. No DAC is replicated for the measurement.
-        """
+    ) -> Simulation:
         level = self.condition.vdd / 2 if output_voltage is None else output_voltage
-        points = self.condition.simulator.run(
-            self.testbench(
+        return Simulation(
+            bench=self.testbench(
                 0,
                 level,
                 output_negative_voltage=output_negative_voltage,
                 receiver_resistance_ohms=receiver_resistance_ohms,
             ),
-            [
+            condition=self.condition,
+            analyses=[
                 Op(
                     sources={
                         f"V{control.upper()}": self.condition.vdd
@@ -387,6 +395,24 @@ class CurrentDacBench:
                 for code in range(_CODES)
             ],
         )
+
+    @measurement(prepare=_prepare_transfer)
+    def transfer(
+        self,
+        data: MeasurementData,
+        output_voltage: float | None = None,
+        *,
+        output_negative_voltage: float | None = None,
+        receiver_resistance_ohms: float = 0.0,
+    ) -> TransferCurve:
+        """Eight equilibrium points in one session, with one physical array.
+
+        Programming this bench's controls between operating points avoids
+        loading SKY130's models eight times. The provided simulator sets
+        each Monte Carlo seed before the whole sequence, retaining one
+        realization across codes. No DAC is replicated for the measurement.
+        """
+        points = data.sessions[0]
         return TransferCurve(
             outp_a=np.array([point.scalar_i("AP") for point in points]),
             outn_a=np.array([point.scalar_i("AN") for point in points]),
@@ -395,12 +421,12 @@ class CurrentDacBench:
             reference_a=self.reference,
         )
 
-    def transition(
+    def _prepare_transition(
         self,
         before_code: int,
         after_code: int,
-        rise_s: float = 1e-9,
-        observe_s: float = 600e-9,
+        rise_s: float = 1e-09,
+        observe_s: float = 6e-07,
         *,
         skew_s: float = 0.0,
         output_voltage: float | None = None,
@@ -408,22 +434,7 @@ class CurrentDacBench:
         receiver_resistance_ohms: float = 100.0,
         max_step_s: float | None = None,
         method: IntegrationMethod = "gear",
-    ) -> CodeTransition:
-        """Ramp a code's controls into the defined finite-impedance receiver.
-
-        Each output sees `receiver_resistance_ohms` to its voltage source:
-        100 ohms by default, at most 4 mV of nominal DC drop. The final DC
-        target uses exactly the same resistance and receiver voltages.
-
-        The true controls start together after a twenty-edge-time hold.
-        A positive `skew_s` delays the complements; a negative one advances
-        them. Times in the result begin at the end of the later edges.
-        This characterizes overlap and dead time without a digital decoder.
-        `max_step_s` can refine the default internal step, a thousandth
-        of the observation window. Gear integration, the default `method`,
-        damps numerical RC ringing; fast peaks and initial band entry need
-        a refined step. Refined edge checks also use `method="trapezoidal"`.
-        """
+    ) -> tuple[Simulation, Simulation]:
         _check_code(before_code)
         _check_code(after_code)
         if before_code == after_code:
@@ -466,18 +477,65 @@ class CurrentDacBench:
         maximum = observe_s / 1000
         if max_step_s is not None:
             maximum = min(maximum, max_step_s)
-        (result,) = self.condition.simulator.run(
-            bench,
-            [
-                Tran(
-                    min(rise_s / 50, maximum),
-                    end + observe_s,
-                    maximum,
-                    method=method,
-                )
-            ],
+        return (
+            Simulation(
+                bench=bench,
+                condition=self.condition,
+                analyses=[
+                    Tran(
+                        min(rise_s / 50, maximum),
+                        end + observe_s,
+                        maximum,
+                        method=method,
+                    )
+                ],
+            ),
+            self._prepare_operating_point(
+                after_code,
+                level,
+                output_negative_voltage=output_negative_voltage,
+                receiver_resistance_ohms=receiver_resistance_ohms,
+            ),
         )
-        target = self.operating_point(
+
+    @measurement(prepare=_prepare_transition)
+    def transition(
+        self,
+        data: MeasurementData,
+        before_code: int,
+        after_code: int,
+        rise_s: float = 1e-09,
+        observe_s: float = 6e-07,
+        *,
+        skew_s: float = 0.0,
+        output_voltage: float | None = None,
+        output_negative_voltage: float | None = None,
+        receiver_resistance_ohms: float = 100.0,
+        max_step_s: float | None = None,
+        method: IntegrationMethod = "gear",
+    ) -> CodeTransition:
+        """Ramp a code's controls into the defined finite-impedance receiver.
+
+        Each output sees `receiver_resistance_ohms` to its voltage source:
+        100 ohms by default, at most 4 mV of nominal DC drop. The final DC
+        target uses exactly the same resistance and receiver voltages.
+
+        The true controls start together after a twenty-edge-time hold.
+        A positive `skew_s` delays the complements; a negative one advances
+        them. Times in the result begin at the end of the later edges.
+        This characterizes overlap and dead time without a digital decoder.
+        `max_step_s` can refine the default internal step, a thousandth
+        of the observation window. Gear integration, the default `method`,
+        damps numerical RC ringing; fast peaks and initial band entry need
+        a refined step. Refined edge checks also use `method="trapezoidal"`.
+        """
+        level = self.condition.vdd / 2 if output_voltage is None else output_voltage
+        start = 20 * rise_s + abs(skew_s)
+        end = start + max(0.0, skew_s) + rise_s
+        (result,) = data.sessions[0]
+        target = type(self).operating_point.read(
+            self,
+            MeasurementData(sessions=(data.sessions[1],)),
             after_code,
             level,
             output_negative_voltage=output_negative_voltage,

@@ -1,8 +1,8 @@
-"""Renders spec reports as a datasheet, combining method groups and shards.
+"""Renders spec reports as a datasheet, combining any check shards.
 
     bazel run //ic/ledare/spec:datasheet -- \\
-        bazel-testlogs/ic/blocks/inverter/inverter_sky130A/shard_*/test.outputs/spec_report*.textproto \\
-        bazel-testlogs/ic/blocks/inverter/inverter_gf180mcuD/shard_*/test.outputs/spec_report*.textproto
+        bazel-testlogs/ic/blocks/inverter/inverter_sky130A/test.outputs/spec_report*.textproto \\
+        bazel-testlogs/ic/blocks/inverter/inverter_gf180mcuD/test.outputs/spec_report*.textproto
 
 Relative paths are taken from the directory `bazel run` was started in.
 """

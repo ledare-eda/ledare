@@ -27,7 +27,9 @@ from ic.ledare import parameters
 from ic.ledare.layout import extracted, names, parasitics, verification_pb2
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.schematic.schematic import Block
+from ic.ledare.spec.bench import use
 from ic.ledare.spec.conditions import Condition, nominal
+from ic.ledare.spec.preparation import prepare
 from ic.ledare.sweep import sweep_pb2
 
 _CONTROLS = {"a", "an", "b", "bn", "c", "cn"}
@@ -174,7 +176,12 @@ def _variant(
 
 
 def _static(label: str, block: Block, condition: Condition, reference: float) -> None:
-    curve = CurrentDacBench(block, condition, reference).transfer()
+    curve = prepare(
+        use(
+            CurrentDacBench(block, condition, reference),
+            CurrentDacBench.transfer.call(),
+        )
+    ).transfer()
     print(
         "STATIC",
         label,
@@ -207,6 +214,18 @@ def _transition(
     fine: bool = False,
 ) -> dict[str, float]:
     observe = 50e-9 if fine else 600e-9
+    bench = prepare(
+        use(
+            bench,
+            CurrentDacBench.transition.call(
+                before,
+                after,
+                skew_s=skew,
+                observe_s=observe,
+                max_step_s=20e-12 if fine else None,
+            ),
+        )
+    )
     result = bench.transition(
         before,
         after,

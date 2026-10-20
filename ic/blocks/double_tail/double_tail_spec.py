@@ -9,6 +9,7 @@ from ic.blocks import process
 from ic.blocks.cdac.sar_adc import COLUMN_WIDTH_M
 from ic.blocks.double_tail.double_tail_bench import DoubleTailBench
 from ic.blocks.double_tail.double_tail_pb2 import DoubleTailParams
+from ic.ledare.spec.bench import BenchUse, use
 from ic.ledare.spec.conditions import (
     Condition,
     corners,
@@ -17,12 +18,13 @@ from ic.ledare.spec.conditions import (
     temperatures,
 )
 from ic.ledare.spec.spec import (
+    BenchSamples,
     Gradients,
-    MeasuredValues,
+    MonteCarlo,
     Spec,
-    evaluate,
     expect,
     expect_true,
+    gradient_sensitivity,
     spec,
 )
 
@@ -128,8 +130,15 @@ class DoubleTailSpec(Spec[DoubleTailParams]):
             clkb_delay_s=clkb_delay_s,
         )
 
-    @spec(_DECISION_CONDITIONS)
-    def test_decisions(self, condition: Condition) -> None:
+    def _decisions_bench(self, condition: Condition) -> BenchUse[DoubleTailBench]:
+        common_mode = condition["common_mode"] * condition.vdd
+        sequence = [_INPUT, -_INPUT, -_INPUT, _INPUT, _INPUT]
+        return use(
+            self._bench(condition), DoubleTailBench.cycles.call(sequence, common_mode)
+        )
+
+    @spec(_DECISION_CONDITIONS, benches=(_decisions_bench,))
+    def test_decisions(self, condition: Condition, bench: DoubleTailBench) -> None:
         """Small inputs of either sign are resolved within the time limit,
         moving the inputs little, and the outputs and the input stage reset
         in between. Each sign follows each sign once, and the residual is
@@ -137,7 +146,6 @@ class DoubleTailSpec(Spec[DoubleTailParams]):
         takes."""
         common_mode = condition["common_mode"] * condition.vdd
         sequence = [_INPUT, -_INPUT, -_INPUT, _INPUT, _INPUT]
-        bench = self._bench(condition)
         cycles = bench.cycles(sequence, common_mode)
         expect_true(
             all(c.decision == (1 if c.input_difference > 0 else -1) for c in cycles),
@@ -177,41 +185,73 @@ class DoubleTailSpec(Spec[DoubleTailParams]):
         expect(size.width, "width", "m").at_most(COLUMN_WIDTH_M[self.pdk.name])
         expect(size.area, "area", "m^2").at_most(_MAX_AREA_M2[self.pdk.name])
 
-    @spec(_DECISION_CONDITIONS)
-    def test_late_clkb(self, condition: Condition) -> None:
+    def _late_clkb_bench(self, condition: Condition) -> BenchUse[DoubleTailBench]:
+        common_mode = condition["common_mode"] * condition.vdd
+        delay = _CLKB_LATE_FRACTION * _CLOCK_PERIOD_S[self.pdk.name]
+        sequence = [_INPUT, -_INPUT, _INPUT, -_INPUT]
+        return use(
+            self._bench(condition, delay),
+            DoubleTailBench.cycles.call(sequence, common_mode),
+        )
+
+    @spec(_DECISION_CONDITIONS, benches=(_late_clkb_bench,))
+    def test_late_clkb(self, condition: Condition, bench: DoubleTailBench) -> None:
         """With clkb as late as the clock generator may make it, inputs of
         either sign in turn are still decided correctly. (The decisions take
         longer, where the margin is smallest by more than clkb is late; the
         time limit is for the clocks' nominal timing.)"""
         common_mode = condition["common_mode"] * condition.vdd
-        delay = _CLKB_LATE_FRACTION * _CLOCK_PERIOD_S[self.pdk.name]
         sequence = [_INPUT, -_INPUT, _INPUT, -_INPUT]
-        cycles = self._bench(condition, delay).cycles(sequence, common_mode)
+        cycles = bench.cycles(sequence, common_mode)
         expect_true(
             all(c.decision == (1 if c.input_difference > 0 else -1) for c in cycles),
             "correct_decisions_late_clkb",
         )
 
-    @spec(sweep("common_mode", 0.5, 0.8))
-    def test_systematic_offset(self, condition: Condition) -> None:
+    def _systematic_offset_bench(
+        self, condition: Condition
+    ) -> BenchUse[DoubleTailBench]:
+        common_mode = condition["common_mode"] * condition.vdd
+        return use(
+            self._bench(condition),
+            DoubleTailBench.offset.call(common_mode, span=0.006, steps=60),
+        )
+
+    @spec(sweep("common_mode", 0.5, 0.8), benches=(_systematic_offset_bench,))
+    def test_systematic_offset(
+        self, condition: Condition, bench: DoubleTailBench
+    ) -> None:
         """Without mismatch, the offset that the layout's asymmetry gives
         (the schematic is symmetric)."""
         common_mode = condition["common_mode"] * condition.vdd
-        offset = self._bench(condition).offset(common_mode, span=6e-3, steps=60)
+        offset = bench.offset(common_mode, span=6e-3, steps=60)
         expect(offset, "systematic_offset", "V").within(0, _MAX_SYSTEMATIC_OFFSET)
 
-    @spec()
-    def test_offset(self, condition: Condition) -> None:
+    def _offset_bench(self, condition: Condition) -> BenchUse[DoubleTailBench]:
+        return use(
+            self._bench(condition),
+            DoubleTailBench.offset.call(
+                _OFFSET_COMMON_MODE * condition.vdd, span=0.06, steps=60
+            ),
+        )
+
+    @spec(benches=(MonteCarlo(_offset_bench, samples=30),))
+    def test_offset(
+        self, condition: Condition, samples: BenchSamples[DoubleTailBench]
+    ) -> None:
         """Input-referred offset from device mismatch, over Monte Carlo
         samples at the nominal condition and a common mode of 0.6 of the
         supply, where the StrongARM's spec measured it when these sizes were
         chosen; it now measures it at half the supply (see README.md)."""
-        common_mode = _OFFSET_COMMON_MODE * condition.vdd
 
-        def offset(sample: Condition) -> float:
-            return self._bench(sample).offset(common_mode, span=60e-3, steps=60)
-
-        offsets = np.array(evaluate(offset, condition.monte_carlo(30)))
+        offsets = np.array(
+            [
+                bench.offset(
+                    _OFFSET_COMMON_MODE * bench.condition.vdd, span=0.06, steps=60
+                )
+                for bench in samples
+            ]
+        )
         expect(3 * float(np.std(offsets, ddof=1)), "offset_3sigma", "V").at_most(
             _MAX_OFFSET_3SIGMA
         )
@@ -219,13 +259,21 @@ class DoubleTailSpec(Spec[DoubleTailParams]):
             _MAX_MEAN_OFFSET
         )
 
-    def measure_gradient(self, condition: Condition) -> float:
-        return self._bench(condition).regeneration_offset(
-            _OFFSET_COMMON_MODE * condition.vdd
+    def _gradient_bench(self, condition: Condition) -> BenchUse[DoubleTailBench]:
+        return use(
+            self._bench(condition),
+            DoubleTailBench.regeneration_offset.call(
+                _OFFSET_COMMON_MODE * condition.vdd
+            ),
         )
 
-    @spec(measurements=Gradients("measure_gradient"))
-    def test_gradient(self, condition: Condition, values: MeasuredValues) -> None:
+    def measure_gradient(self, condition: Condition, bench: DoubleTailBench) -> float:
+        return bench.regeneration_offset(_OFFSET_COMMON_MODE * condition.vdd)
+
+    @spec(benches=(Gradients(_gradient_bench),))
+    def test_gradient(
+        self, condition: Condition, values: BenchSamples[DoubleTailBench]
+    ) -> None:
         """Offset per unit of a linear gradient across the die, of threshold
         and of current factor, worst over its direction, NMOS and PMOS each
         with its own (see `per_gradient`), at the common mode of test_offset:
@@ -244,7 +292,9 @@ class DoubleTailSpec(Spec[DoubleTailParams]):
         sky130A), and of the current factor's nothing on gf180mcuD (11.5 to
         12.4 uV per %/mm) and little on sky130A (see README.md, "Gradients"
         and "Plain pair or quad")."""
-        gradient = values.gradient()
+        gradient = gradient_sensitivity(
+            [self.measure_gradient(bench.condition, bench) for bench in values]
+        )
         budget = _GRADIENT_SHARE * _MAX_OFFSET_3SIGMA
         expect(gradient.threshold.worst, "offset_per_threshold_gradient", "m").at_most(
             budget / process.THRESHOLD_GRADIENT_V_PER_M[self.pdk.name]

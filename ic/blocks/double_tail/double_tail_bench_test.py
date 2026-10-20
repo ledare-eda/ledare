@@ -29,8 +29,10 @@ from ic.ledare.schematic import parts
 from ic.ledare.schematic.schematic import Block
 from ic.ledare.sim.gradient import Gradient, Parameter, Polarity
 from ic.ledare.spec import runner
+from ic.ledare.spec.bench import use
 from ic.ledare.spec.conditions import Condition, nominal
-from ic.ledare.spec.spec import CURRENT_FACTOR_GRADIENT, THRESHOLD_GRADIENT, evaluate
+from ic.ledare.spec.preparation import prepare
+from ic.ledare.spec.spec import CURRENT_FACTOR_GRADIENT, THRESHOLD_GRADIENT
 from tools.python import sharded_unittest
 
 _PARAMS = "_main/ic/blocks/double_tail/params/{}.textproto"
@@ -113,7 +115,14 @@ def _share(bench: DoubleTailBench) -> float:
     """How much of the sources' difference reaches the inputs' difference
     at clk's rising edge, as the inputs' own capacitance shares the DAC's
     steps: from two cycles at 1 mV and two at -1 mV."""
-    cycles = bench.cycles([1e-3, 1e-3, -1e-3, -1e-3], _common_mode(bench.condition))
+    cycles = prepare(
+        use(
+            bench,
+            DoubleTailBench.cycles.call(
+                [0.001, 0.001, -0.001, -0.001], _common_mode(bench.condition)
+            ),
+        )
+    ).cycles([0.001, 0.001, -0.001, -0.001], _common_mode(bench.condition))
     return (cycles[1].input_at_edge - cycles[3].input_at_edge) / 2e-3
 
 
@@ -124,13 +133,17 @@ def _around(
     cycles about it, in one transient: (each one's inputs' difference at
     clk's rising edge less the offset, its decision), from the lowest up."""
     common_mode = _common_mode(bench.condition)
-    found = bench.regeneration_offset(common_mode)
+    found = prepare(
+        use(bench, DoubleTailBench.regeneration_offset.call(common_mode))
+    ).regeneration_offset(common_mode)
     # The first cycle starts from the initial operating point, where the
     # DAC's top plates are at the sources; the steps after it reach them
     # in the DAC's share.
     first = found + _AROUND[0]
     sources = [first + (d - _AROUND[0]) / share for d in _AROUND]
-    cycles = bench.cycles([first, *sources], common_mode)[1:]
+    cycles = prepare(
+        use(bench, DoubleTailBench.cycles.call([first, *sources], common_mode))
+    ).cycles([first, *sources], common_mode)[1:]
     return found, [(c.input_at_edge - found, c.decision) for c in cycles]
 
 
@@ -176,7 +189,9 @@ class _Case(unittest.TestCase):
             spec, condition = _spec(pdk)
             share = _share(spec._bench(condition))
             conditions = [replace(condition, gradient=g) for g in gradients]
-            results = evaluate(lambda c: _around(spec._bench(c), share), conditions)
+            results = map_conditions(
+                lambda c: _around(spec._bench(c), share), conditions
+            )
             for gradient, (offset, around) in zip(gradients, results):
                 found[(pdk, gradient)] = offset
                 self.check(around, pdk=pdk, gradient=gradient.describe(), found=offset)
@@ -187,7 +202,12 @@ class OffsetTest(_Case):
     def test_the_symmetric_schematic_has_none(self) -> None:
         for pdk in _PDKS:
             spec, condition = _spec(pdk)
-            offset = spec._bench(condition).regeneration_offset(_common_mode(condition))
+            offset = prepare(
+                use(
+                    spec._bench(condition),
+                    DoubleTailBench.regeneration_offset.call(_common_mode(condition)),
+                )
+            ).regeneration_offset(_common_mode(condition))
             with self.subTest(pdk=pdk, offset=offset):
                 self.assertLess(abs(offset), 0.1e-6)
 

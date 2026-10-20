@@ -1,7 +1,7 @@
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_test.bzl", "py_test")
-load("//ic/ledare:ledare.bzl", "gradient_test", "ledare_block", "spec_test")
+load("//ic/ledare:ledare.bzl", "ledare_block", "simulation_schedule")
 load("//ic/ledare:parallel.bzl", "parallel_py_test")
 
 package(default_visibility = ["//visibility:public"])
@@ -45,7 +45,6 @@ _CLOCKED = {"same drops": "unchecked: a clocked comparator has no DC operating p
 
 ledare_block(
     name = "double_tail",
-    size = "large",
     srcs = [
         "double_tail.py",
         "double_tail_bench.py",
@@ -95,15 +94,14 @@ ledare_block(
         "gf180mcuD": "params/gf180mcuD.textproto",
         "sky130A": "params/sky130A.textproto",
     },
-    # Independent decision conditions use one CPU per shard.
-    shard_count = 8,
+    simulations = simulation_schedule(
+        planning_batches = 16,
+        stages = 4,
+    ),
     spec = "double_tail_spec:DoubleTailSpec",
-    test_schedule = {
-        "test_gradient": gradient_test(),
-        "test_offset": spec_test(workers = 8),
-    },
     deps = [
         ":double_tail_py_pb2",
+        ":measurements_py_pb2",
         "//ic/blocks:process",
         "//ic/blocks/cdac:sar_adc",
     ],
@@ -140,6 +138,7 @@ parallel_py_test(
         "//ic/ledare/schematic:parts",
         "//ic/ledare/sim:gradient",
         "//ic/ledare/spec",
+        "//ic/ledare/spec:preparation",
         "//ic/ledare/spec:runner",
         "//tools/python:sharded_unittest",
         "@rules_python//python/runfiles",
@@ -167,4 +166,14 @@ py_test(
         "//tools/python:protobuf",
         "@rules_python//python/runfiles",
     ],
+)
+
+proto_library(
+    name = "measurements_proto",
+    srcs = ["measurements.proto"],
+)
+
+py_proto_library(
+    name = "measurements_py_pb2",
+    deps = [":measurements_proto"],
 )

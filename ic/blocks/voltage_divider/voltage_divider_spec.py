@@ -25,23 +25,32 @@ _MAX_AREA_M2 = {"sky130A": 1.25 * 54.7e-12, "gf180mcuD": 1.25 * 53.6e-12}
 
 
 class VoltageDividerSpec(Spec[VoltageDividerParams]):
-    @spec(corners() * temperatures(-40, 27, 125))
-    def test_ratio(self, condition: Condition) -> None:
+    def _bench(self, condition: Condition) -> VoltageDividerBench:
+        return VoltageDividerBench(self.dut, condition)
+
+    @spec(
+        corners() * temperatures(-40, 27, 125),
+        benches=((_bench, VoltageDividerBench.measure.call()),),
+    )
+    def test_ratio(self, condition: Condition, bench: VoltageDividerBench) -> None:
         p = self.params
-        measured = VoltageDividerBench(self.dut, condition).measure()
+        measured = bench.measure()
         target = p.bottom_units / (p.top_units + p.bottom_units)
         expect(measured.ratio, "ratio").within_relative(target, 0.001)
 
-    @spec(corners() * temperatures(-40, 27, 125))
-    def test_current(self, condition: Condition) -> None:
+    @spec(
+        corners() * temperatures(-40, 27, 125),
+        benches=((_bench, VoltageDividerBench.measure.call()),),
+    )
+    def test_current(self, condition: Condition, bench: VoltageDividerBench) -> None:
         """The current that the divider draws from its input, the supply."""
-        measured = VoltageDividerBench(self.dut, condition).measure()
+        measured = bench.measure()
         expect(measured.current, "current_budget", "A").at_most(
             _MAX_CURRENT[self.pdk.name]
         )
 
-    @spec()
-    def test_resistance(self, condition: Condition) -> None:
+    @spec(benches=((_bench, VoltageDividerBench.measure.call()),))
+    def test_resistance(self, condition: Condition, bench: VoltageDividerBench) -> None:
         """The total resistance is close to the estimate from the PDK's sheet
         and end resistance, at the nominal condition."""
         p = self.params
@@ -50,7 +59,7 @@ class VoltageDividerSpec(Spec[VoltageDividerParams]):
         squares = units.length_nm(p.unit_length) / width
         unit = resistor.sheet_resistance.ohms * squares + resistor.end_resistance.ohms
         estimate = unit * (p.top_units + p.bottom_units)
-        measured = VoltageDividerBench(self.dut, condition).measure()
+        measured = bench.measure()
         expect(measured.total_resistance, "total_resistance", "ohm").within_relative(
             estimate, 0.1
         )

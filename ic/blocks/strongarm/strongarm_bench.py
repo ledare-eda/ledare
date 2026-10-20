@@ -14,11 +14,20 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from ic.blocks.strongarm.measurements_pb2 import RegenerationState, ThresholdState
 from ic.ledare import analysis
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.schematic import parts
 from ic.ledare.schematic.schematic import GROUND, Block, Netlist, ground
-from ic.ledare.sim.simulator import IntegrationMethod, Result
+from ic.ledare.sim.simulator import IntegrationMethod, Result, Tran
+from ic.ledare.spec.bench import (
+    Bench,
+    Done,
+    MeasurementData,
+    Simulation,
+    Step,
+    measurement,
+)
 from ic.ledare.spec.conditions import Condition
 
 _EDGE_FRACTION = 0.02
@@ -119,7 +128,7 @@ def _decision_bracket(cycles: Sequence[Cycle]) -> OffsetBracket:
     return OffsetBracket(lower, upper, undecided)
 
 
-class StrongArmBench:
+class StrongArmBench(Bench):
     def __init__(
         self,
         dut: Block,
@@ -139,16 +148,12 @@ class StrongArmBench:
             raise ValueError("max_step_s must be finite and positive")
         self.method = method
 
-    def _simulate(
+    def _prepare_cycles(
         self, differences: Sequence[float], common_mode: float
-    ) -> tuple[Result, list[float]]:
-        """Runs one cycle per input difference. Returns the result and the
-        times of the clock's rising edges."""
+    ) -> Simulation:
         vdd = self.condition.vdd
         period = self.period
         edge = period * _EDGE_FRACTION
-        rising = [period / 2 + k * period for k in range(len(differences))]
-        # Change the inputs a quarter period into each reset phase.
         times = [0.0]
         positive = [common_mode + differences[0] / 2]
         negative = [common_mode - differences[0] / 2]
@@ -203,14 +208,27 @@ class StrongArmBench:
         netlist.add("CLN", parts.capacitor(self.load), a="outn", b=GROUND)
         bench = netlist.build("testbench", [ground(GROUND)])
         stop = period * len(differences)
-        result = self.condition.simulator.tran(
-            bench, self.max_step, stop, max_step_s=self.max_step, method=self.method
+        return Simulation(
+            bench=bench,
+            condition=self.condition,
+            analyses=(
+                Tran(self.max_step, stop, max_step_s=self.max_step, method=self.method),
+            ),
         )
-        return result, rising
 
-    def cycles(self, differences: Sequence[float], common_mode: float) -> list[Cycle]:
+    @measurement(prepare=_prepare_cycles)
+    def _simulate(
+        self, data: MeasurementData, differences: Sequence[float], common_mode: float
+    ) -> tuple[Result, list[float]]:
+        rising = [self.period / 2 + k * self.period for k in range(len(differences))]
+        return data.sessions[0][0], rising
+
+    @measurement(prepare=_prepare_cycles)
+    def cycles(
+        self, data: MeasurementData, differences: Sequence[float], common_mode: float
+    ) -> list[Cycle]:
         """Decisions for a sequence of input differences, one per cycle."""
-        result, rising = self._simulate(differences, common_mode)
+        result, rising = type(self)._simulate.read(self, data, differences, common_mode)
         return self._cycles(result, rising, differences)
 
     def _cycles(
@@ -255,12 +273,24 @@ class StrongArmBench:
             )
         return cycles
 
-    def offset(self, common_mode: float, span: float, steps: int) -> float:
+    def _prepare_offset(
+        self, common_mode: float, span: float, steps: int
+    ) -> Simulation:
+        differences = [float(d) for d in np.linspace(-span, span, steps)]
+        return self._prepare_cycles(differences, common_mode)
+
+    @measurement(prepare=_prepare_offset)
+    def offset(
+        self, data: MeasurementData, common_mode: float, span: float, steps: int
+    ) -> float:
         """The input-referred offset: the input difference at which the
         decisions change from -1 to +1, found by stepping the difference from
         -span to +span over `steps` cycles. Accurate to span / steps."""
         differences = [float(d) for d in np.linspace(-span, span, steps)]
-        decisions = [c.decision for c in self.cycles(differences, common_mode)]
+        decisions = [
+            c.decision
+            for c in type(self).cycles.read(self, data, differences, common_mode)
+        ]
         # Undecided (metastable) cycles near the threshold are skipped: the
         # offset lies between the last -1 and the first +1 after it.
         last_negative: int | None = None
@@ -273,7 +303,45 @@ class StrongArmBench:
             f"the decisions never change from -1 to +1 within +-{span} V: {decisions}"
         )
 
-    def decision_threshold(self, common_mode: float) -> OffsetBracket:
+    def _start_threshold(self, common_mode: float) -> Step:
+        coarse = [float(v) for v in np.linspace(-10e-3, 10e-3, 41)]
+        return Step(
+            simulations=(self._prepare_cycles([coarse[-1], *coarse], common_mode),),
+            state=ThresholdState(differences=coarse),
+        )
+
+    def _advance_threshold(
+        self, data: MeasurementData, common_mode: float
+    ) -> Step | Done:
+        state = data.state_as(ThresholdState)
+        differences = list(state.differences)
+        cycles = type(self).cycles.read(
+            self, data, [differences[-1], *differences], common_mode
+        )[1:]
+        found = _decision_bracket(cycles)
+        if state.fine:
+            return Done(
+                state=ThresholdState(
+                    lower=found.lower, upper=found.upper, undecided=found.undecided
+                )
+            )
+        half = max(0.75e-3, found.half_width + 25e-6)
+        steps = math.ceil(2 * half / 25e-6)
+        fine = [
+            float(v)
+            for v in np.linspace(
+                found.midpoint - half, found.midpoint + half, steps + 1
+            )
+        ]
+        return Step(
+            simulations=(self._prepare_cycles([fine[-1], *fine], common_mode),),
+            state=ThresholdState(differences=fine, fine=True),
+        )
+
+    @measurement(prepare=_start_threshold, advance=_advance_threshold, max_stages=2)
+    def decision_threshold(
+        self, data: MeasurementData, common_mode: float
+    ) -> OffsetBracket:
         """Decision-based threshold, without extrapolating regeneration.
 
         A 41-point scan over +/-10 mV locates the transition, then a scan
@@ -283,19 +351,41 @@ class StrongArmBench:
         measured cycle also follows a full reset. Both use the ordinary
         clock period, output load and decision window of `cycles`.
         """
-        coarse = [float(v) for v in np.linspace(-10e-3, 10e-3, 41)]
-        found = _decision_bracket(self.cycles([coarse[-1], *coarse], common_mode)[1:])
-        half = max(0.75e-3, found.half_width + 25e-6)
-        steps = math.ceil(2 * half / 25e-6)
-        fine = [
-            float(v)
-            for v in np.linspace(
-                found.midpoint - half, found.midpoint + half, steps + 1
-            )
-        ]
-        return _decision_bracket(self.cycles([fine[-1], *fine], common_mode)[1:])
+        state = data.state_as(ThresholdState)
+        return OffsetBracket(state.lower, state.upper, state.undecided)
 
-    def regeneration_offset(self, common_mode: float) -> float:
+    def _regeneration_step(
+        self, common_mode: float, middle: float, step: float, refinements: int
+    ) -> Step:
+        differences = [middle + step, middle - step, middle, middle + step]
+        return Step(
+            simulations=(self._prepare_cycles(differences, common_mode),),
+            state=RegenerationState(
+                centre_v=middle, step_v=step, refinements=refinements
+            ),
+        )
+
+    def _start_regeneration(self, common_mode: float) -> Step:
+        return self._regeneration_step(common_mode, 0.0, _SPAN, 0)
+
+    def _advance_regeneration(
+        self, data: MeasurementData, common_mode: float
+    ) -> Step | Done:
+        state = data.state_as(RegenerationState)
+        found = self._regeneration(data, common_mode, state.centre_v, state.step_v)
+        middle = state.centre_v
+        if state.refinements == _CENTRINGS or (
+            state.refinements > 0 and abs(found - middle) <= _CENTRED
+        ):
+            return Done(state=RegenerationState(offset_v=found))
+        return self._regeneration_step(common_mode, found, _STEP, state.refinements + 1)
+
+    @measurement(
+        prepare=_start_regeneration,
+        advance=_advance_regeneration,
+        max_stages=1 + _CENTRINGS,
+    )
+    def regeneration_offset(self, data: MeasurementData, common_mode: float) -> float:
         """The input-referred offset from where the latch's regeneration
         starts, for what a small change, such as a gradient across the die,
         does to the offset without mismatch, which `offset` resolves only
@@ -311,15 +401,11 @@ class StrongArmBench:
         than it reads, and the decisions of four samples tried, two on each
         PDK, changed 6 to 108 uV from it. Raises ValueError if the offset
         is more than 10 mV from zero."""
-        found = self._regeneration(common_mode, 0.0, _SPAN)
-        for _ in range(_CENTRINGS):
-            middle = found
-            found = self._regeneration(common_mode, middle, _STEP)
-            if abs(found - middle) <= _CENTRED:
-                break
-        return found
+        return data.state_as(RegenerationState).offset_v
 
-    def _regeneration(self, common_mode: float, middle: float, step: float) -> float:
+    def _regeneration(
+        self, data: MeasurementData, common_mode: float, middle: float, step: float
+    ) -> float:
         """The offset from the regeneration's start, from three cycles at
         input differences of `middle` less `step`, `middle` and `middle`
         plus `step`, after one at the last's, which starts from the initial
@@ -330,7 +416,7 @@ class StrongArmBench:
         `analysis.regeneration_offset`). Raises ValueError if the offset is
         further than `step` from `middle`."""
         differences = [middle + step, middle - step, middle, middle + step]
-        result, rising = self._simulate(differences, common_mode)
+        result, rising = type(self)._simulate.read(self, data, differences, common_mode)
         outputs = np.real(result.v("outp")) - np.real(result.v("outn"))
         return analysis.regeneration_offset(
             result.x,

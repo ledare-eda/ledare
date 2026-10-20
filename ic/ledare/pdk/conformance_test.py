@@ -41,8 +41,12 @@ from ic.ledare.schematic.parts import DevicePart, Part
 from ic.ledare.schematic.schematic import Block, Netlist, ground, inout
 from ic.ledare.sim.gradient import Gradient, Place, Places, Polarity
 from ic.ledare.sim.simulator import Ac, Op
-from ic.ledare.spec.conditions import Condition, corners, nominal
-from ic.ledare.spec.spec import evaluate
+from ic.ledare.spec.conditions import (
+    Condition,
+    _monte_carlo_conditions,
+    corners,
+    nominal,
+)
 
 PDK = ""
 
@@ -72,7 +76,7 @@ def _currents(
     condition: Condition, devices: Sequence[tuple[str, Part]], polarity: int
 ) -> dict[str, float]:
     bench = _mosfet_bench(devices, polarity, condition.vdd)
-    result = condition.simulator.op(bench)
+    result = condition._simulator.op(bench)
     return {name: abs(result.scalar_i(f"V{name}")) for name, _ in devices}
 
 
@@ -88,7 +92,7 @@ def _passives(
     bench.add("VC", parts.vsource(0, ac=1.0), p="c", n="gnd")
     bench.add("C", capacitor, a="c", b="gnd")
     block = bench.build("conformance", [ground("gnd")])
-    op, ac = condition.simulator.run(block, [Op(), Ac(frequency, frequency, 1)])
+    op, ac = condition._simulator.run(block, [Op(), Ac(frequency, frequency, 1)])
     resistance = 1 / abs(op.scalar_i("VR"))
     capacitance = abs(complex(ac.i("VC")[0])) / (2 * math.pi * frequency)
     return resistance, capacitance
@@ -153,7 +157,7 @@ def _gate_voltages(
             bench.add(f"I{name}", parts.isource(current), p=drain, n="gnd")
         bench.add(f"E{name}", parts.vcvs(1e3), p=gate, n="gnd", cp=drain, cn="ref")
     bench.add("DUT", _fingers(devices), **connections)
-    result = condition.simulator.op(bench.build("conformance", [ground("gnd")]))
+    result = condition._simulator.op(bench.build("conformance", [ground("gnd")]))
     return {name: result.scalar_v(f"g_{name}") for name, _, _ in devices}
 
 
@@ -170,7 +174,7 @@ def _drain_currents(condition: Condition, devices: _Placed) -> dict[str, float]:
         bench.add(f"V{name}", parts.vsource(vdd / 2), p=drain, n="gnd")
         connections |= {drain: drain, f"g_{name}": "g"}
     bench.add("DUT", _fingers(devices), **connections)
-    result = condition.simulator.op(bench.build("conformance", [ground("gnd")]))
+    result = condition._simulator.op(bench.build("conformance", [ground("gnd")]))
     return {name: abs(result.scalar_i(f"V{name}")) for name, _, _ in devices}
 
 
@@ -239,7 +243,7 @@ def _gradient_runs(pdk_name: str) -> dict[_Run, dict[str, float]]:
         runs[("drain currents", f"current factor {polarity}", 0)] = partial(
             _drain_currents, replace(condition, gradient=factor), devices
         )
-    for k, sample in enumerate(condition.monte_carlo(_SAMPLES)):
+    for k, sample in enumerate(_monte_carlo_conditions(condition, _SAMPLES)):
         runs[("sample", "none", k)] = partial(_drain_currents, sample, devices[:2])
         for name, (gradient, _) in _SAMPLE_GRADIENTS.items():
             runs[("sample", name, k)] = partial(
@@ -281,8 +285,8 @@ class ConformanceTest(unittest.TestCase):
         ]
         without = _currents(_nominal(self.pdk), pair, circuit_pb2.NMOS)
         self.assertEqual(without["A"], without["B"])
-        samples = _nominal(self.pdk).monte_carlo(3)
-        first = evaluate(lambda c: _currents(c, pair, circuit_pb2.NMOS), samples)
+        samples = _monte_carlo_conditions(_nominal(self.pdk), 3)
+        first = map_conditions(lambda c: _currents(c, pair, circuit_pb2.NMOS), samples)
         self.assertTrue(all(s["A"] != s["B"] for s in first))
         self.assertEqual(len({s["A"] for s in first}), 3)
 
@@ -296,8 +300,10 @@ class ConformanceTest(unittest.TestCase):
                 self.core.nmos(w=4 * self.finger, l=self.length, fingers=4),
             ),
         ]
-        samples = _nominal(self.pdk).monte_carlo(24)
-        measured = evaluate(lambda c: _currents(c, devices, circuit_pb2.NMOS), samples)
+        samples = _monte_carlo_conditions(_nominal(self.pdk), 24)
+        measured = map_conditions(
+            lambda c: _currents(c, devices, circuit_pb2.NMOS), samples
+        )
 
         def spread(name: str) -> float:
             values = [m[name] for m in measured]

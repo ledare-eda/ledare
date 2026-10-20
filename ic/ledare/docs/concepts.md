@@ -93,8 +93,8 @@ blocks, so that building on an unfinished block can't hide the failure.
 
 Block code is deliberately restricted. It may compute whatever it needs, but it
 may not have side effects: no file or network I/O, no running tools directly,
-no reading environment variables, no unseeded randomness. The only way to
-simulate is through the simulator handle the framework passes in.
+no reading environment variables, no unseeded randomness. Simulation is declared
+through bench measurements and executed by the framework before their checks run.
 
 This makes every generator a pure function, so its output can be hashed and
 cached, and every simulation can be memoized and parallelized by the framework.
@@ -263,75 +263,39 @@ manufacturable module cannot contain them, even indirectly.
 
 ## Specs
 
-A spec is written like a unit test, in Arrange-Act-Assert style:
+A spec declares conditions and bench work, then checks prepared measurements:
 
 ```python
 class InverterSpec(Spec):
-    @spec(corners() * temperatures(-40, 125) * supplies(0.9, 1.1))
-    def test_static_levels(self, condition: Condition) -> None:
-        curve = InverterBench(self.dut, condition).transfer_curve()
+    def _bench(self, condition: Condition) -> InverterBench:
+        return InverterBench(self.dut, condition)
+
+    @spec(pvt, benches=((_bench, InverterBench.transfer_curve.call()),))
+    def test_static_levels(self, condition: Condition, bench: InverterBench) -> None:
+        curve = bench.transfer_curve()
         expect(curve.high, "output_high", "V").at_least(0.95 * condition.vdd)
-        expect(curve.low, "output_low", "V").at_most(0.05 * condition.vdd)
 ```
 
-Two things make it more than a unit test:
+The factory configures a bench; `.call()` declares a typed measurement without
+executing it. Checks receive prepared benches and cannot discover more solver
+work. Undeclared calls fail. A bench separates pure request construction from
+pure result interpretation; methods still return ordinary domain objects.
 
-* **Conditions are declared, not looped over.** The framework runs each test
-  once per condition (corner, temperature, supply, and block-specific
-  dimensions), in parallel Bazel test shards, and knows the space of
-  conditions. Each shard uses one CPU by default. A block can assign methods
-  their own shard counts and bounded worker pools with `test_schedule` in
-  `BUILD.bazel`: declared Monte Carlo statistics and gradient measurements
-  distribute samples over single-CPU build actions, followed by their check.
-  Callback-based calculations can reserve a bounded worker pool per shard.
-  Nested evaluations share the same budget. See
-  [Running](writing_a_block.md#running).
-* **Expectations record instead of aborting.** Every `expect` records its value,
-  limit and margin. The test still fails if any expectation fails, but the
-  result is a structured report: for each expectation, the worst margin and the
-  condition where it occurred.
+Conditions combine with `*`. `MonteCarlo(declaration, samples=100)` supplies an
+ordered population of prepared benches for a statistic, and
+`Gradients(declaration)` supplies all sixteen signed gradient cases. The check
+reduces complete populations with its original sample counts, seeds and units.
+Expectations record values and margins instead of aborting at the first failure.
 
-Monte Carlo variation works the same way. `monte_carlo(100)` as conditions
-makes every sample a condition that must pass, which is a yield check. For
-statistics such as a 3σ offset, a spec can name a measurement separately
-from the check that combines its samples:
-
-```python
-def measure_offset(self, sample: Condition) -> float:
-    return ComparatorBench(self.dut, sample).offset()
-
-@spec(measurements=MonteCarlo("measure_offset", 100))
-def test_offset(self, condition: Condition, values: MeasuredValues) -> None:
-    offsets = np.array(values.scalars())
-    expect(3 * np.std(offsets, ddof=1), "offset_3sigma", "V").at_most(5e-3)
-```
-
-Sample k always gets the same random values, so Monte Carlo results are
-reproducible and cacheable like everything else. With `spec_test(batches=N)`
-in BUILD, Bazel schedules N single-CPU measurement actions, each writing a
-declared protobuf output. The final test combines every sample before
-checking its statistics. The batch count can exceed eight to use remote
-workers; the simulator's samples that share a session stay together. Each
-declared measurement method must choose `batches` or explicitly choose
-`workers` in BUILD's `test_schedule`; forgetting this is an error before
-the Bazel runner builds or simulates the circuit. A value of one is valid:
-`batches=1` uses one measurement action, and `workers=1` explicitly runs the
-measurements in the check's process. Sweeps run the same sampling plan in
-their process with their explicit worker budget. Existing callback-based
-`evaluate` remains available.
-
-`@spec(measurements=Gradients("measure_offset"))` uses the same pipeline for
-sixteen signed gradient cases. BUILD identifies the method with
-`"test_gradient": gradient_test()`, whose default batch count comes from the
-same framework case definition as Python; no count is repeated in blocks.
-An optional `gradient_test(batches=N)` changes grouping without changing the
-required measurements. The check calls `values.gradient()` (or
-`values.gradients()` for keyed values) to compute the original finite
-differences. `symmetry_batches` similarly distributes the symmetry test's
-unit-mismatch calibrations after a single-CPU operating-point planning
-action. The final symmetry check combines all samples; every generated
-gradient and symmetry action uses one CPU. See
-[Running](writing_a_block.md#running) for BUILD declarations.
+Bazel owns distinct complete solver sessions before check sharding, so identical
+requests from different methods share one action. Framework edits producing the
+same instructions reuse those actions. Adaptive measurements declare bounded
+Step/Done transitions with explicit protobuf state; checks and transitions are
+never replayed. Each block/PDK has one check target per schematic or extracted
+circuit, defaulting to one shard. The shared pool is a build dependency, so a
+cold run selecting one method still prepares the whole pool. Sweeps execute
+the same declared protocol.
+See [Declared bench measurements](simulations.md) for the API and BUILD controls.
 
 Monte Carlo mismatch doesn't depend on where a device is, so it can't
 show what a common centroid buys. A gradient across the die can: a
@@ -346,7 +310,7 @@ the gradients that every spec assumes, an assumption about the process
 that `ic/blocks/process.py` states once:
 
 ```python
-gradient = per_gradient(self.measure_offset, condition)
+gradient = gradient_sensitivity([bench.offset() for bench in benches])
 expect(gradient.threshold.worst, "offset_per_threshold_gradient", "m").at_most(
     budget / process.THRESHOLD_GRADIENT_V_PER_M[self.pdk.name]
 )
@@ -426,7 +390,7 @@ shows the spec's results before and after layout:
 
 ```sh
 bazel run //ic/ledare/spec:datasheet -- \
-    bazel-testlogs/ic/blocks/inverter/inverter_sky130A{,_postlayout}/shard_*/test.outputs/spec_report*.textproto
+    bazel-testlogs/ic/blocks/inverter/inverter_sky130A{,_postlayout}/test.outputs/spec_report*.textproto
 ```
 
 ## Sweeps
@@ -559,7 +523,7 @@ test's "no unrelated metal", which a precise group asks for, while the
 spec after layout sees what the moved columns cost (see
 [layout.md](layout.md#groups-and-columns-kept-clear)). What a cross-coupled quad,
 whose nets cross, buys over a plain pair is another matter: its reward
-is the offset under gradients, which a spec measures with `per_gradient`
+is the offset under gradients, which a spec measures with `Gradients`
 (see [Specs](#specs)). Common centroids and cross-coupled quads have a
 rule, a check (the matching test's common centroid) and, where a spec
 measures gradients, something that rewards them; but they are stated
@@ -675,12 +639,13 @@ proposed on its own, as the plan was
 
 ## Simulation
 
-The framework turns circuits into hierarchical SPICE netlists, runs ngspice,
-and parses the results into typed waveform objects. Results hold the
-testbench's nets and its sources' currents, and nets inside instances that a
-bench asks for. Recent simulations are memoized by the content hash of the
-netlist and the analysis, so many expectations can share one expensive
-transient run.
+The framework lowers declared requests to canonical SPICE instructions. A small
+solver kernel consumes those instructions and model files, and persists validated
+waveforms with volatile headers removed. Its dependencies exclude bench, spec
+and framework analysis code. Results hold testbench nets, source currents, and
+explicitly probed internal nets. Ordered analyses and seeded session grouping
+retain their existing circuit and mismatch state. Typed readers interpret the
+completed, read-only data. See [simulations.md](simulations.md).
 
 ## Tooling
 

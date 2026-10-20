@@ -7,8 +7,9 @@ import numpy as np
 from ic.blocks.current_mirror.current_mirror_bench import CurrentMirrorBench
 from ic.blocks.current_mirror.current_mirror_pb2 import CurrentMirrorParams
 from ic.ledare.schematic.schematic import Block
+from ic.ledare.spec.bench import BenchUse, use
 from ic.ledare.spec.conditions import Condition, corners, sweep, temperatures
-from ic.ledare.spec.spec import Spec, evaluate, expect, spec
+from ic.ledare.spec.spec import BenchSamples, MonteCarlo, Spec, expect, spec
 
 # The input current at which test_mismatch simulates the mirror, in amperes.
 _TYPICAL_INPUT = 10e-6
@@ -34,6 +35,9 @@ _MAX_AREA_M2 = {"sky130A": 1.25 * 36.6e-12, "gf180mcuD": 1.25 * 52.4e-12}
 
 
 class CurrentMirrorSpec(Spec[CurrentMirrorParams]):
+    def _bench(self, condition: Condition) -> CurrentMirrorBench:
+        return CurrentMirrorBench(self.dut, condition)
+
     def operating_point(self, condition: Condition) -> Block:
         """10 uA in and the output at half the supply, as test_mismatch
         simulates the mirror: where the symmetry test compares the drops
@@ -41,26 +45,36 @@ class CurrentMirrorSpec(Spec[CurrentMirrorParams]):
         bench = CurrentMirrorBench(self.dut, condition)
         return bench.testbench(_TYPICAL_INPUT, condition.vdd / 2)
 
+    def _ratio_bench(self, condition: Condition) -> BenchUse[CurrentMirrorBench]:
+        input_current = condition["iin"]
+        return use(
+            self._bench(condition),
+            CurrentMirrorBench.output_current.call(input_current, condition.vdd / 2),
+        )
+
     @spec(
         corners()
         * temperatures(-40, 27, 125)
-        * sweep("iin", _LOWEST_INPUT, _HIGHEST_INPUT)
+        * sweep("iin", _LOWEST_INPUT, _HIGHEST_INPUT),
+        benches=(_ratio_bench,),
     )
-    def test_ratio(self, condition: Condition) -> None:
+    def test_ratio(self, condition: Condition, bench: CurrentMirrorBench) -> None:
         input_current = condition["iin"]
-        output = CurrentMirrorBench(self.dut, condition).output_current(
-            input_current, condition.vdd / 2
-        )
+        output = bench.output_current(input_current, condition.vdd / 2)
         ratio = output / input_current
         expect(ratio, "current_ratio").within_relative(self.params.ratio, 0.1)
 
-    @spec(corners() * temperatures(-40, 27, 125))
-    def test_current(self, condition: Condition) -> None:
+    def _current_bench(self, condition: Condition) -> BenchUse[CurrentMirrorBench]:
+        return use(
+            self._bench(condition),
+            CurrentMirrorBench.output_current.call(_HIGHEST_INPUT, condition.vdd / 2),
+        )
+
+    @spec(corners() * temperatures(-40, 27, 125), benches=(_current_bench,))
+    def test_current(self, condition: Condition, bench: CurrentMirrorBench) -> None:
         """The output's current at the highest input of test_ratio, with the
         output at half the supply."""
-        output = CurrentMirrorBench(self.dut, condition).output_current(
-            _HIGHEST_INPUT, condition.vdd / 2
-        )
+        output = bench.output_current(_HIGHEST_INPUT, condition.vdd / 2)
         expect(output, "current_budget", "A").at_most(
             _MAX_OUTPUT_CURRENT[self.pdk.name]
         )
@@ -72,19 +86,27 @@ class CurrentMirrorSpec(Spec[CurrentMirrorParams]):
             _MAX_AREA_M2[self.pdk.name]
         )
 
-    @spec()
-    def test_mismatch(self, condition: Condition) -> None:
+    def _mismatch_bench(self, condition: Condition) -> BenchUse[CurrentMirrorBench]:
+        return use(
+            self._bench(condition),
+            CurrentMirrorBench.output_current.call(_TYPICAL_INPUT, condition.vdd / 2),
+        )
+
+    @spec(benches=(MonteCarlo(_mismatch_bench, samples=40),))
+    def test_mismatch(
+        self, condition: Condition, samples: BenchSamples[CurrentMirrorBench]
+    ) -> None:
         """The spread of the current ratio from device mismatch, over Monte
         Carlo samples at the nominal condition."""
-        input_current = _TYPICAL_INPUT
         target = self.params.ratio
 
-        def ratio(sample: Condition) -> float:
-            bench = CurrentMirrorBench(self.dut, sample)
-            output = bench.output_current(input_current, sample.vdd / 2)
-            return output / input_current
-
-        ratios = np.array(evaluate(ratio, condition.monte_carlo(40)))
+        ratios = np.array(
+            [
+                bench.output_current(_TYPICAL_INPUT, bench.condition.vdd / 2)
+                / _TYPICAL_INPUT
+                for bench in samples
+            ]
+        )
         three_sigma = 3 * float(np.std(ratios, ddof=1)) / target
         expect(three_sigma, "ratio_3sigma").at_most(0.15)
         expect(float(np.mean(ratios)), "ratio_mean").within_relative(target, 0.1)

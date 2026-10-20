@@ -5,12 +5,17 @@ from __future__ import annotations
 import unittest
 
 from ic.ledare.circuit import circuit_pb2
+from ic.ledare.parallel import map_conditions
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.schematic import parts
 from ic.ledare.schematic.schematic import GROUND, Block, Netlist, ground
 from ic.ledare.sim import simulator as simulation
-from ic.ledare.spec.conditions import Condition, monte_carlo, nominal
-from ic.ledare.spec.spec import evaluate
+from ic.ledare.spec.conditions import (
+    Condition,
+    _monte_carlo_conditions,
+    monte_carlo,
+    nominal,
+)
 
 
 def _pair_bench(pdk: pdk_lib.Pdk) -> Block:
@@ -37,21 +42,21 @@ class MonteCarloTest(unittest.TestCase):
         self.assertEqual(
             samples[0].describe(), "tt, 27 °C, vdd 3.3 V, mismatch sample 1"
         )
-        simulator = samples[1].simulator
+        simulator = samples[1]._simulator
         self.assertEqual(simulator.params, (("sw_stat_mismatch", "1"),))
         # GF180MCU loads models quickly: one sample per session.
         self.assertEqual((simulator.seed, simulator.session_seeds), (2, (2,)))
         # SKY130 simulates eight samples per session.
         sky130 = pdk_lib.load("sky130A")
-        tenth = list(monte_carlo(10).resolve(sky130))[9].simulator
+        tenth = list(monte_carlo(10).resolve(sky130))[9]._simulator
         self.assertEqual((tenth.seed, tenth.session_seeds), (10, tuple(range(9, 17))))
 
     def test_samples_vary_and_repeat(self) -> None:
-        samples = self.nominal.monte_carlo(4)
-        currents = evaluate(
-            lambda c: c.simulator.op(_pair_bench(c.pdk)).scalar_i("VD"), samples
+        samples = _monte_carlo_conditions(self.nominal, 4)
+        currents = map_conditions(
+            lambda c: c._simulator.op(_pair_bench(c.pdk)).scalar_i("VD"), samples
         )
-        nominal_current = self.nominal.simulator.op(_pair_bench(self.pdk)).scalar_i(
+        nominal_current = self.nominal._simulator.op(_pair_bench(self.pdk)).scalar_i(
             "VD"
         )
         # Mismatch changes the total current from sample to sample...
@@ -59,8 +64,8 @@ class MonteCarloTest(unittest.TestCase):
         self.assertTrue(all(abs(c / nominal_current - 1) < 0.2 for c in currents))
         # ...and the same sample gives the same result, in a new session.
         simulation.clear_cache()
-        again = evaluate(
-            lambda c: c.simulator.op(_pair_bench(c.pdk)).scalar_i("VD"), samples
+        again = map_conditions(
+            lambda c: c._simulator.op(_pair_bench(c.pdk)).scalar_i("VD"), samples
         )
         self.assertEqual(currents, again)
 
@@ -69,13 +74,13 @@ class MonteCarloTest(unittest.TestCase):
         its own gets the same random values as in a batch."""
         sky130 = pdk_lib.load("sky130A")
         (nominal_sky130,) = nominal.resolve(sky130)
-        samples = nominal_sky130.monte_carlo(3)
+        samples = _monte_carlo_conditions(nominal_sky130, 3)
 
         def current(condition: Condition) -> float:
             bench = _pair_bench(condition.pdk)
-            return condition.simulator.op(bench).scalar_i("VD")
+            return condition._simulator.op(bench).scalar_i("VD")
 
-        batch = evaluate(current, samples)
+        batch = map_conditions(current, samples)
         self.assertEqual(len(set(batch)), 3)
         simulation.clear_cache()
         self.assertEqual(current(samples[2]), batch[2])

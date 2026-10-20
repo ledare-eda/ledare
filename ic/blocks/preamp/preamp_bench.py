@@ -21,7 +21,8 @@ from ic.ledare import analysis
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.schematic import parts
 from ic.ledare.schematic.schematic import GROUND, Block, Netlist, ground
-from ic.ledare.sim.simulator import Ac, Dc, Op, Result
+from ic.ledare.sim.simulator import Ac, Dc, Op, Result, Tran
+from ic.ledare.spec.bench import Bench, MeasurementData, Simulation, measurement
 from ic.ledare.spec.conditions import Condition
 
 # The AC analysis: from far below the outputs' pole to far above it.
@@ -56,7 +57,7 @@ class Measurements:
     offset: float
 
 
-class PreampBench:
+class PreampBench(Bench):
     def __init__(
         self,
         dut: Block,
@@ -71,12 +72,18 @@ class PreampBench:
         self.common_mode = common_mode
         self.load_farads = load_farads
 
-    def measure(self) -> Measurements:
+    def _prepare_measure(self) -> Simulation:
+        return Simulation(
+            bench=self.testbench(),
+            condition=self.condition,
+            analyses=[Op(), Ac(_AC_START_HZ, _AC_STOP_HZ, 20), self._sweep()],
+        )
+
+    @measurement(prepare=_prepare_measure)
+    def measure(self, data: MeasurementData) -> Measurements:
         """The operating point, the differential frequency response and the
         offset, in one simulation."""
-        op, ac, dc = self.condition.simulator.run(
-            self.testbench(), [Op(), Ac(_AC_START_HZ, _AC_STOP_HZ, 20), self._sweep()]
-        )
+        (op, ac, dc) = data.sessions[0]
         response = np.asarray(ac.v("outp")) - np.asarray(ac.v("outn"))
         return Measurements(
             gain_db=float(analysis.db(response)[0]),
@@ -88,13 +95,44 @@ class PreampBench:
             offset=self._offset(dc),
         )
 
-    def offset(self) -> float:
+    def _prepare_offset(self) -> Simulation:
+        return Simulation(
+            bench=self.testbench(), condition=self.condition, analyses=[self._sweep()]
+        )
+
+    @measurement(prepare=_prepare_offset)
+    def offset(self, data: MeasurementData) -> float:
         """The input-referred offset, from the sweep alone: for Monte Carlo
         samples, which need nothing else."""
-        (dc,) = self.condition.simulator.run(self.testbench(), [self._sweep()])
+        (dc,) = data.sessions[0]
         return self._offset(dc)
 
-    def recovery(self, period_s: float, large: float, small: float) -> float:
+    def _prepare_recovery(
+        self, period_s: float, large: float, small: float
+    ) -> Simulation:
+        differences = [0.0, large, -small, -small, -large, small]
+        edge = period_s * _EDGE_FRACTION
+        times = [0.0]
+        levels = [differences[0]]
+        for k in range(1, len(differences)):
+            times += [k * period_s, k * period_s + edge]
+            levels += [differences[k - 1], differences[k]]
+        return Simulation(
+            bench=self.testbench(list(zip(times, levels))),
+            condition=self.condition,
+            analyses=(
+                Tran(
+                    period_s / 400,
+                    len(differences) * period_s,
+                    max_step_s=period_s / 400,
+                ),
+            ),
+        )
+
+    @measurement(prepare=_prepare_recovery)
+    def recovery(
+        self, data: MeasurementData, period_s: float, large: float, small: float
+    ) -> float:
         """How far the outputs differ in the direction of a small input half
         a clock period after it follows a large one of the other sign.
 
@@ -106,18 +144,7 @@ class PreampBench:
         period into the second, in volts.
         """
         differences = [0.0, large, -small, -small, -large, small]
-        edge = period_s * _EDGE_FRACTION
-        times = [0.0]
-        levels = [differences[0]]
-        for k in range(1, len(differences)):
-            times += [k * period_s, k * period_s + edge]
-            levels += [differences[k - 1], differences[k]]
-        result = self.condition.simulator.tran(
-            self.testbench(list(zip(times, levels))),
-            period_s / 400,
-            len(differences) * period_s,
-            max_step_s=period_s / 400,
-        )
+        result = data.sessions[0][0]
         output_difference = np.real(result.v("outp")) - np.real(result.v("outn"))
         return min(
             float(np.sign(differences[k]))

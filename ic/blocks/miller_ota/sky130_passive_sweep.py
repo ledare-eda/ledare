@@ -16,6 +16,7 @@ from unittest.mock import patch
 
 from google.protobuf import text_format
 
+from ic.blocks.miller_ota.miller_ota_bench import MillerOtaBench
 from ic.blocks.miller_ota.miller_ota_spec import (
     _MIN_PHASE_MARGIN_DEG,
     _OUTPUT_RANGE,
@@ -29,11 +30,10 @@ from ic.ledare.sweep import sweep
 
 
 class Sky130PassiveSpec(MillerOtaSpec):
-    @spec(pvt)
-    def test_output_swing(self, condition: Condition) -> None:
+    @spec(pvt, benches=(MillerOtaSpec._output_swing_bench,))
+    def test_output_swing(self, condition: Condition, bench: MillerOtaBench) -> None:
         """The standard gain checks and the phase margin at both endpoints."""
-        super().test_output_swing(condition)
-        bench = self._bench(condition)
+        super().test_output_swing(condition, bench)
         for name, level in zip(("low", "high"), _OUTPUT_RANGE[self.pdk.name]):
             measured = bench.open_loop(level * condition.vdd)
             expect(

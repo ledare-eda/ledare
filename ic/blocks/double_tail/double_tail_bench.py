@@ -23,11 +23,20 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from ic.blocks.double_tail.measurements_pb2 import RegenerationState
 from ic.ledare import analysis
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.schematic import parts
 from ic.ledare.schematic.schematic import GROUND, Block, Netlist, ground
-from ic.ledare.sim.simulator import Result
+from ic.ledare.sim.simulator import Result, Tran
+from ic.ledare.spec.bench import (
+    Bench,
+    Done,
+    MeasurementData,
+    Simulation,
+    Step,
+    measurement,
+)
 from ic.ledare.spec.conditions import Condition
 
 # The clock edges take this fraction of a period, as the StrongARM's
@@ -99,7 +108,7 @@ class Cycle:
     energy: float
 
 
-class DoubleTailBench:
+class DoubleTailBench(Bench):
     def __init__(
         self,
         dut: Block,
@@ -117,16 +126,12 @@ class DoubleTailBench:
         # How much later than clk's edges clkb's are.
         self.clkb_delay = clkb_delay_s
 
-    def _simulate(
+    def _prepare_cycles(
         self, differences: Sequence[float], common_mode: float
-    ) -> tuple[Result, list[float]]:
-        """Runs one cycle per input difference. Returns the result and the
-        times of clk's rising edges."""
+    ) -> Simulation:
         vdd = self.condition.vdd
         period = self.period
         edge = period * _EDGE_FRACTION
-        rising = [period / 2 + k * period for k in range(len(differences))]
-        # Change the inputs a quarter period into each reset phase.
         times = [0.0]
         positive = [common_mode + differences[0] / 2]
         negative = [common_mode - differences[0] / 2]
@@ -186,18 +191,26 @@ class DoubleTailBench:
         netlist.add("CLN", parts.capacitor(self.load), a="outn", b=GROUND)
         bench = netlist.build("testbench", [ground(GROUND)])
         stop = period * len(differences)
-        result = self.condition.simulator.tran(
-            bench,
-            period / 400,
-            stop,
-            max_step_s=period / 400,
+        return Simulation(
+            bench=bench,
+            condition=self.condition,
+            analyses=(Tran(period / 400, stop, max_step_s=period / 400),),
             probes=["DUT.fn", "DUT.fp"],
         )
-        return result, rising
 
-    def cycles(self, differences: Sequence[float], common_mode: float) -> list[Cycle]:
+    @measurement(prepare=_prepare_cycles)
+    def _simulate(
+        self, data: MeasurementData, differences: Sequence[float], common_mode: float
+    ) -> tuple[Result, list[float]]:
+        rising = [self.period / 2 + k * self.period for k in range(len(differences))]
+        return data.sessions[0][0], rising
+
+    @measurement(prepare=_prepare_cycles)
+    def cycles(
+        self, data: MeasurementData, differences: Sequence[float], common_mode: float
+    ) -> list[Cycle]:
         """Decisions for a sequence of input differences, one per cycle."""
-        result, rising = self._simulate(differences, common_mode)
+        result, rising = type(self)._simulate.read(self, data, differences, common_mode)
         vdd = self.condition.vdd
         t = result.x
         outp = np.real(result.v("outp"))
@@ -262,13 +275,22 @@ class DoubleTailBench:
             )
         return cycles
 
-    def offset(self, common_mode: float, span: float, steps: int) -> float:
+    def _prepare_offset(
+        self, common_mode: float, span: float, steps: int
+    ) -> Simulation:
+        differences = [float(d) for d in np.linspace(-span, span, steps)]
+        return self._prepare_cycles(differences, common_mode)
+
+    @measurement(prepare=_prepare_offset)
+    def offset(
+        self, data: MeasurementData, common_mode: float, span: float, steps: int
+    ) -> float:
         """The input-referred offset: the difference between the inputs at
         clk's rising edge (as measured) at which the decisions change from -1
         to +1, found by stepping the sources' difference from -span to +span
         over `steps` cycles. Accurate to about span / steps."""
         differences = [float(d) for d in np.linspace(-span, span, steps)]
-        cycles = self.cycles(differences, common_mode)
+        cycles = type(self).cycles.read(self, data, differences, common_mode)
         # Undecided (metastable) cycles near the threshold are skipped: the
         # offset lies between the last -1 and the first +1 after it.
         last_negative: Cycle | None = None
@@ -282,7 +304,39 @@ class DoubleTailBench:
             f"the decisions never change from -1 to +1 within +-{span} V: {decisions}"
         )
 
-    def regeneration_offset(self, common_mode: float) -> float:
+    def _regeneration_step(
+        self, common_mode: float, middle: float, step: float, refinements: int
+    ) -> Step:
+        differences = [middle, middle - step, middle, middle + step]
+        return Step(
+            simulations=(self._prepare_cycles(differences, common_mode),),
+            state=RegenerationState(
+                centre_v=middle, step_v=step, refinements=refinements
+            ),
+        )
+
+    def _start_regeneration(self, common_mode: float) -> Step:
+        return self._regeneration_step(common_mode, 0.0, _SPAN, 0)
+
+    def _advance_regeneration(
+        self, data: MeasurementData, common_mode: float
+    ) -> Step | Done:
+        state = data.state_as(RegenerationState)
+        found, middle = self._regeneration(
+            data, common_mode, state.centre_v, state.step_v
+        )
+        if state.refinements == _CENTRINGS or (
+            state.refinements > 0 and abs(found - middle) <= _CENTRED
+        ):
+            return Done(state=RegenerationState(offset_v=found))
+        return self._regeneration_step(common_mode, found, _STEP, state.refinements + 1)
+
+    @measurement(
+        prepare=_start_regeneration,
+        advance=_advance_regeneration,
+        max_stages=1 + _CENTRINGS,
+    )
+    def regeneration_offset(self, data: MeasurementData, common_mode: float) -> float:
         """The input-referred offset from where the latch's regeneration
         starts, for what a small change, such as a gradient across the die,
         does to the offset without mismatch, which `offset` resolves only
@@ -299,15 +353,10 @@ class DoubleTailBench:
         mismatch acts later than it reads, and the decisions of four
         samples tried, two on each PDK, changed 5 to 124 uV from it. Raises
         ValueError if the offset is more than about 10 mV from zero."""
-        found, middle = self._regeneration(common_mode, 0.0, _SPAN)
-        for _ in range(_CENTRINGS):
-            found, middle = self._regeneration(common_mode, found, _STEP)
-            if abs(found - middle) <= _CENTRED:
-                break
-        return found
+        return data.state_as(RegenerationState).offset_v
 
     def _regeneration(
-        self, common_mode: float, middle: float, step: float
+        self, data: MeasurementData, common_mode: float, middle: float, step: float
     ) -> tuple[float, float]:
         """The offset from the regeneration's start, from three cycles at
         the sources' differences of `middle` less `step`, `middle` and
@@ -323,7 +372,7 @@ class DoubleTailBench:
         the edge. Raises ValueError if the offset is outside the cycles'
         inputs' differences."""
         differences = [middle, middle - step, middle, middle + step]
-        result, rising = self._simulate(differences, common_mode)
+        result, rising = type(self)._simulate.read(self, data, differences, common_mode)
         t = result.x
         inputs = np.real(result.v("inp")) - np.real(result.v("inn"))
         outputs = np.real(result.v("outp")) - np.real(result.v("outn"))

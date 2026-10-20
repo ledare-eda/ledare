@@ -2,7 +2,7 @@ load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_test.bzl", "py_test")
-load("//ic/ledare:ledare.bzl", "gradient_test", "ledare_block", "spec_test")
+load("//ic/ledare:ledare.bzl", "ledare_block", "simulation_schedule")
 load("//ic/ledare:parallel.bzl", "parallel_py_test")
 
 package(default_visibility = ["//visibility:public"])
@@ -57,7 +57,6 @@ _NMOS_LATCH = {
 
 ledare_block(
     name = "strongarm",
-    size = "large",
     srcs = [
         "strongarm.py",
         "strongarm_bench.py",
@@ -90,13 +89,13 @@ ledare_block(
         "gf180mcuD": "params/gf180mcuD.textproto",
         "sky130A": "params/sky130A.textproto",
     },
+    simulations = simulation_schedule(
+        planning_batches = 16,
+        stages = 4,
+    ),
     spec = "strongarm_spec:StrongArmSpec",
-    test_schedule = {
-        "test_gradient": gradient_test(),
-        "test_offset": spec_test(workers = 8),
-        "test_systematic_offset": spec_test(shard_count = 10),
-    },
     deps = [
+        ":measurements_py_pb2",
         ":strongarm_py_pb2",
         "//ic/blocks:process",
         "//ic/blocks/cdac:sar_adc",
@@ -134,6 +133,7 @@ parallel_py_test(
         "//ic/ledare/schematic:parts",
         "//ic/ledare/sim:gradient",
         "//ic/ledare/spec",
+        "//ic/ledare/spec:preparation",
         "//ic/ledare/spec:runner",
         "//tools/python:sharded_unittest",
         "@rules_python//python/runfiles",
@@ -191,6 +191,7 @@ py_binary(
         "//ic/ledare/schematic",
         "//ic/ledare/sim:simulator",
         "//ic/ledare/spec",
+        "//ic/ledare/spec:preparation",
         "//ic/ledare/sweep:sweep_py_pb2",
         "//tools/python:protobuf",
         "@pypi//numpy",
@@ -209,6 +210,16 @@ py_test(
         "//ic/ledare/layout:verification_py_pb2",
         "//ic/ledare/schematic",
     ],
+)
+
+proto_library(
+    name = "measurements_proto",
+    srcs = ["measurements.proto"],
+)
+
+py_proto_library(
+    name = "measurements_py_pb2",
+    deps = [":measurements_proto"],
 )
 
 # Each shard draws, verifies and characterizes one extracted PDK/style case.

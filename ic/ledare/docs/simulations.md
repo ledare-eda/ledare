@@ -1,0 +1,211 @@
+# Declared bench measurements
+
+Specs declare their bench work before their checks run. The framework prepares
+that work and injects benches whose measurement methods read completed data.
+Checks cannot start simulations or discover additional work.
+
+## Ordinary specs
+
+A bench factory constructs a configured bench. Refer to the unbound factory
+inside the spec class; `self` does not exist while decorators are evaluated.
+The outer tuple needs its trailing comma:
+
+```python
+class OtaSpec(Spec[OtaParams]):
+    def _bench(self, condition: Condition) -> OtaBench:
+        return OtaBench(
+            self.dut, condition, self.params.bias_current.amperes,
+            condition.vdd / 2, _LOAD_FARADS,
+        )
+
+    @spec(pvt, benches=((_bench, OtaBench.follower.call()),))
+    def test_gain(self, condition: Condition, bench: OtaBench) -> None:
+        follower = bench.follower()
+        expect(follower.dc_gain_db, "gain", "dB").at_least(40)
+```
+
+`OtaBench.follower.call()` is a typed declaration, not an invocation. A bench
+can declare several methods or argument combinations in the same tuple:
+
+```python
+benches=((_bench, OtaBench.follower.call(), OtaBench.loop.call()),)
+```
+
+The decorator's bench order is the order of the injected arguments after
+`condition`. The normal method signatures and domain return types remain
+available to the type checker. Undeclared methods or argument combinations
+raise an error; they never fall back to running a solver. Argument identity
+preserves types and signed zeros; positional/keyword spelling and omitted
+defaults are normalized through the preparation signature.
+
+When measurement arguments depend on the condition or parameters, use a
+factory returning `BenchUse` instead of evaluating them in the decorator:
+
+```python
+def _swing(self, condition: Condition) -> BenchUse[OtaBench]:
+    return use(
+        self._bench(condition),
+        OtaBench.transfer_curve.call(span=condition.vdd / 10, step=1e-4),
+    )
+
+@spec(pvt, benches=(_swing,))
+def test_swing(self, condition: Condition, bench: OtaBench) -> None:
+    curve = bench.transfer_curve(span=condition.vdd / 10, step=1e-4)
+    expect(curve.high, "high", "V").at_least(0.7 * condition.vdd)
+```
+
+## Bench preparation and reading
+
+A bench inherits `Bench`. A preparation method returns a `Simulation`, or a
+tuple of independent simulations. The decorated reader receives their results
+in the same order in `MeasurementData.sessions`:
+
+```python
+class OtaBench(Bench):
+    def _prepare_follower(self) -> Simulation:
+        return Simulation(
+            bench=self.follower_testbench(),
+            condition=self.condition,
+            analyses=(Op(), Ac(_AC_START_HZ, _AC_STOP_HZ, 20)),
+        )
+
+    @measurement(prepare=_prepare_follower)
+    def follower(self, data: MeasurementData) -> Follower:
+        op, ac = data.sessions[0]
+        return read_follower(op, ac)
+```
+
+`Simulation`, `MeasurementData`, `Bench`, `BenchUse`, `use`, `measurement`,
+`Step` and `Done` live in `ic.ledare.spec.bench`. Typed analyses and `Result`
+live in `ic.ledare.sim.simulator`; it exposes no public immediate simulator.
+Simulation results provide `v`, `i`, `scalar_v`, `scalar_i` and `x` as before.
+Vectors are read-only. Domain objects such as `Follower` and `Weights` are
+ordinary Python values and do not require protobuf serialization.
+
+Preparation and reading are pure computation. Bench constructors contain
+configuration, not mutable execution state. Configuration uses values, circuit
+blocks, conditions and protobuf messages. No files, environment, subprocesses
+or unseeded randomness belong in block code. Standalone framework tools and
+numerical bench tests can explicitly execute `use(...)` declarations through
+`ic.ledare.spec.preparation.prepare`; this executor cannot be imported by blocks.
+
+Several independent sessions do not require an adaptive workflow. The current
+DAC's transition preparation returns a transient request and a final-state
+operating-point request. Its reader combines the two completed sessions. The
+final target remains independent of the transient's last sample.
+
+## Populations
+
+Wrap a bench declaration in `MonteCarlo` or `Gradients`, from
+`ic.ledare.spec.spec`:
+
+```python
+@spec(benches=(MonteCarlo((_bench, CdacBench.weights.call()), samples=50),))
+def test_mismatch(
+    self, condition: Condition, benches: BenchSamples[CdacBench]
+) -> None:
+    dnl = np.stack([bench.weights().dnl() for bench in benches])
+    expect(3 * float(dnl.std(axis=0, ddof=1).max()), "dnl_3sigma", "LSB").at_most(
+        _MAX_MISMATCH_LSB
+    )
+```
+
+Every sample is prepared exactly once and supplied in sample order. Sample k
+has seed k; mismatch defaults to true and process variation to false. Complete
+SKY130 sessions retain their eight seeds, including unused seeds in the final
+session. Sample counts and statistical reductions do not depend on scheduling.
+Nominal results and mismatch samples remain different requests.
+
+`Gradients(declaration)` supplies the sixteen signed cases in the framework's
+stable order. Use `gradient_sensitivity([bench.offset() for bench in benches])`
+for scalar values, or `gradient_sensitivities([...])` for mappings of values.
+These preserve the original central differences, reference gradients and units.
+Case IDs do not change random seeds. There is no condition sampling or
+simulation callback API inside a check.
+
+## Adaptive measurements
+
+A measurement whose next request depends on a result declares an `advance`
+function and `max_stages`. Preparation returns `Step(simulations=..., state=...)`.
+After each step, `advance` receives its completed sessions and protobuf state,
+and returns another `Step` or `Done(state=...)`. The reader receives the final
+state and the last step's sessions. Every transition runs once; the check and
+previous transitions are never replayed.
+
+The state message belongs to the bench's package. It must carry everything
+needed between stages; changing fields on `self` cannot carry workflow state.
+`data.state_as(MessageClass)` checks the state's type. A step must contain at
+least one simulation. An early `Done` produces no later solver requests, and
+requesting more than `max_stages` is an error.
+
+The [StrongARM bench](../../blocks/strongarm/strongarm_bench.py) demonstrates
+both forms: `decision_threshold` performs a coarse and a result-centred fine
+scan, while `regeneration_offset` performs one coarse scan and up to three
+centring scans with the existing early-stop rule. Their state messages are in
+[measurements.proto](../../blocks/strongarm/measurements.proto). Their specs
+use the same declaration and ordinary method call as any other measurement.
+
+## Bazel ownership and caching
+
+`ledare_block` creates one shared simulation pool per PDK and schematic/extracted
+circuit, before sharding checks. Ordinary measurements and populations require
+one stage by default. Adaptive benches need enough BUILD capacity:
+
+```starlark
+load("//ic/ledare:ledare.bzl", "ledare_block", "simulation_schedule")
+
+ledare_block(
+    # Existing generator, spec, parameters, sources and dependencies...
+    name = "strongarm",
+    simulations = simulation_schedule(
+        stages = 4,
+        planning_batches = 16,
+        timeout = 300,
+    ),
+)
+```
+
+`stages` bounds solver depth; Python `max_stages` describes the measurement's
+contract. An insufficient BUILD capacity fails before any solve. The final
+planning round requires all workflows to be complete. `planning_batches`
+partitions preparation and transitions, not solver sessions. Every solve uses
+one CPU and a finite process-group deadline. Stage boundaries are barriers.
+
+Planning emits binary protobuf requests. Each distinct complete session gets
+one canonical request file and one Bazel action through `map_directory`.
+Identical requests in later stages reference earlier results. Analyses, probes,
+initialization and seed grouping remain part of the request. Partially
+overlapping sweeps and different probe sets are not automatically combined.
+
+Solver actions depend on their request, model files, pinned ngspice and the
+small execution kernel. They do not import framework, bench, spec or waveform
+analysis code. Framework edits that produce identical requests reuse completed
+solver actions. Waveforms are persisted with volatile headers removed. Failed
+or missing analyses fail their action; no error becomes a successful sample.
+Post-layout spec planning still requires verified extraction.
+
+Each block/PDK has one schematic check target and, with a layout, one
+post-layout check target. They read prepared data and default to one shard and
+`size = "small"`. `ledare_block.shard_count` and `size` can adjust a whole
+check target when its result processing warrants it. They do not control
+simulation execution; `simulations` owns that scheduling.
+
+Select a method without adding BUILD targets:
+
+```sh
+bazel test //ic/blocks/ota:ota_gf180mcuD --test_arg=--test=test_offset
+```
+
+The runner's `--test` option can be repeated. It selects checks after their
+build dependencies, so a cold selected-method run still prepares the entire
+pool. There are no per-method measurement batches or inline worker settings.
+Symmetry calibration uses the same solver kernel through its voltage,
+held-device and mismatch stages.
+
+Sweeps and standalone `run_spec` execute the same protocol under their explicit
+worker budget, preparing only the selected methods. Framework numerical conformance tests can exercise the private
+solver directly to validate the kernel and model behavior.
+
+Standalone preparation gives each solver session a finite 3600-second deadline,
+allowing the existing slow extracted DC sweeps. Tools using `prepare(use(...))`
+can override it with `timeout=...`; Bazel pools use `simulation_schedule(timeout=...)`.

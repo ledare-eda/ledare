@@ -17,7 +17,7 @@ from dataclasses import dataclass, field, replace
 
 from ic.ledare.pdk.pdk import Pdk
 from ic.ledare.sim.gradient import Gradient
-from ic.ledare.sim.simulator import Simulator
+from ic.ledare.sim.simulator import _Simulator
 from ic.ledare.spec import spec_report_pb2
 
 ALL_CORNERS = ("tt", "ff", "ss", "fs", "sf")
@@ -48,7 +48,7 @@ class Condition:
     process: bool = False
     values: tuple[tuple[str, float], ...] = field(default=())
     # A gradient across the block under test, which shifts its fingers in
-    # proportion to where they are (see `spec.per_gradient`).
+    # proportion to where they are (see `spec.Gradients`).
     gradient: Gradient | None = None
 
     @property
@@ -59,7 +59,7 @@ class Condition:
         )
 
     @property
-    def simulator(self) -> Simulator:
+    def _simulator(self) -> _Simulator:
         """A simulator at this condition's corner and temperature, and for
         Monte Carlo samples, with the sample's random variation."""
         simulation = self.pdk.descriptor.simulation
@@ -69,7 +69,7 @@ class Condition:
         if self.process:
             params += [(p.name, p.value) for p in simulation.process_params]
         if not self.sample:
-            return Simulator(
+            return _Simulator(
                 self.pdk,
                 self.corner,
                 self.temperature_c,
@@ -78,7 +78,7 @@ class Condition:
             )
         session, _ = self.monte_carlo_session
         size = self._session_size
-        return Simulator(
+        return _Simulator(
             self.pdk,
             self.corner,
             self.temperature_c,
@@ -100,16 +100,6 @@ class Condition:
         if not self.sample:
             return (0, 0)
         return divmod(self.sample - 1, self._session_size)
-
-    def monte_carlo(
-        self, samples: int, *, mismatch: bool = True, process: bool = False
-    ) -> list[Condition]:
-        """Monte Carlo samples at this condition, e.g. to compute statistics
-        in a test (see `spec.evaluate`)."""
-        return [
-            replace(self, sample=sample, mismatch=mismatch, process=process)
-            for sample in range(1, samples + 1)
-        ]
 
     def __getitem__(self, name: str) -> float:
         """The value of a block-specific dimension."""
@@ -147,6 +137,18 @@ class Condition:
             ],
             sample=self.sample,
         )
+
+
+def _monte_carlo_conditions(
+    condition: Condition, samples: int, *, mismatch: bool = True, process: bool = False
+) -> list[Condition]:
+    """Framework-owned population expansion; block code declares MonteCarlo."""
+    if type(samples) is not int or samples < 1:
+        raise ValueError("samples must be a positive integer")
+    return [
+        replace(condition, sample=k, mismatch=mismatch, process=process)
+        for k in range(1, samples + 1)
+    ]
 
 
 @dataclass(frozen=True)
@@ -243,8 +245,8 @@ def monte_carlo(
 ) -> Conditions:
     """Monte Carlo samples, each a condition of its own. Every sample must meet
     the test's expectations, which makes this a yield check. For statistics
-    over samples (e.g. a 3-sigma offset) use `Condition.monte_carlo` in a test
-    instead."""
+    over samples (e.g. a 3-sigma offset), declare a `spec.MonteCarlo` bench
+    population instead."""
     return Conditions(
         tuple(
             (
