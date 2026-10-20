@@ -13,11 +13,13 @@ from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.pdk.pdk import Pdk
 from ic.ledare.schematic import parts
 from ic.ledare.schematic.intents import (
+    Aggressor,
     CommonCentroid,
     EqualCouplingPerUnit,
     Intent,
     Mirrored,
     ParasiticSymmetry,
+    Sensitive,
     Symmetric,
     WiringDropMatch,
     minimal_match,
@@ -30,6 +32,8 @@ from ic.ledare.schematic.schematic import (
     Netlist,
     PortSpec,
     SchematicError,
+    bias,
+    clock,
     draw,
     generator,
     ground,
@@ -963,6 +967,102 @@ class IntentsTest(unittest.TestCase):
         netlist = _diff_pair(self.pdk)
         netlist.add_intents(*intents)
         return netlist.build("pair", _PAIR_PORTS)
+
+    def test_coupling_classifications_are_additive_and_inspectable(self) -> None:
+        a = self.build(Sensitive("i1"), Aggressor("o1"), Aggressor("i1"))
+        b = self.build(
+            Aggressor("i1"), Aggressor("o1"), Sensitive("i1"), Sensitive("i1")
+        )
+        self.assertEqual(a.package, b.package)
+        self.assertNotEqual(a.name, self.build().name)
+        self.assertEqual(a.sensitive, {"i1"})
+        self.assertEqual(a.aggressors, {"i1", "o1"})
+        self.assertIn("coupling: i1: sensitive (from Sensitive)", a.describe_intents())
+        # Proto round trips retain the effective classifications without authoring metadata.
+        restored = Block(circuit_pb2.Package.FromString(a.package.SerializeToString()))
+        self.assertEqual(restored.sensitive, a.sensitive)
+        self.assertEqual(restored.aggressors, a.aggressors)
+
+    def test_coupling_role_defaults_are_not_serialized(self) -> None:
+        netlist = Netlist()
+        for net in ("bias", "clk", "signal", "vss"):
+            netlist.net(net)
+        ports = [bias("bias"), clock("clk"), inp("signal"), ground("vss")]
+        block = netlist.build("roles", ports)
+        self.assertEqual(block.sensitive, {"bias"})
+        self.assertEqual(block.aggressors, {"clk"})
+        self.assertEqual(list(block.module.netlist.constraints), [])
+        self.assertIn("from bias port", block.describe_intents())
+        netlist.add_intents(Sensitive("bias"))
+        explicit = netlist.build("roles", ports)
+        self.assertEqual(explicit.sensitive, block.sensitive)
+        self.assertNotEqual(explicit.name, block.name)
+        item = next(r for r in explicit.requirements if r.property == "sensitive")
+        self.assertEqual(item.sources, ("Sensitive", "bias port"))
+
+    def test_coupling_validation(self) -> None:
+        for intent, message in (
+            (Sensitive("typo"), "sensitive refers to unknown net 'typo'"),
+            (Aggressor("typo"), "aggressor refers to unknown net 'typo'"),
+            (Sensitive("vss"), "is a supply or ground"),
+            (Aggressor("vss"), "is a supply or ground"),
+        ):
+            with (
+                self.subTest(intent=intent),
+                self.assertRaisesRegex(CircuitError, message),
+            ):
+                self.build(intent)
+        with self.assertRaisesRegex(
+            CircuitError, "mirror image 'i2' must be sensitive"
+        ):
+            self.build(Symmetric(("M1", "M2")), Sensitive("i1"))
+        block = self.build(
+            Symmetric(("M1", "M2")), Sensitive("i1"), Sensitive("i2"), Aggressor("o1")
+        )
+        self.assertEqual(block.aggressors, {"o1"})
+
+    def test_coupling_intents_from_parameters(self) -> None:
+        @schematic(
+            params=units_pb2.Length,
+            ports=_PORTS,
+            drawing=_INVERTER,
+            intents=lambda p: [Sensitive("a"), Aggressor("y" if p.nm == 280 else "a")],
+        )
+        def classified(p: units_pb2.Length, pdk: Pdk) -> dict[str, Part]:
+            core = pdk.device_class("core")
+            return {
+                "MN": core.nmos(w=1000, l=units.length_nm(p)),
+                "MP": core.pmos(w=3000, l=units.length_nm(p)),
+            }
+
+        self.assertEqual(classified(units.nm(280), self.pdk).aggressors, {"y"})
+        self.assertEqual(classified(units.nm(560), self.pdk).aggressors, {"a"})
+
+    def test_coupling_defaults_participate_in_mirror_validation(self) -> None:
+        netlist = _diff_pair(self.pdk, ("M1", "M2"))
+        ports = [bias("i1"), *_PAIR_PORTS[1:]]
+        with self.assertRaisesRegex(CircuitError, "must be sensitive too"):
+            netlist.build("roles", ports)
+        netlist.add_intents(Sensitive("i2"))
+        self.assertEqual(netlist.build("roles", ports).sensitive, {"i1", "i2"})
+
+    def test_coupling_classifications_remain_local_in_hierarchy(self) -> None:
+        child = self.build(Sensitive("i1"), Aggressor("o1"))
+        netlist = Netlist()
+        netlist.add("X1", child, **{pin: pin for pin in child.pins})
+        parent = netlist.build("parent", _PAIR_PORTS)
+        self.assertEqual(parent.sensitive, set())
+        self.assertEqual(parent.aggressors, set())
+        self.assertEqual(parent.instance("X1").sensitive, {"i1"})
+        for kind in (Sensitive, Aggressor):
+            with (
+                self.subTest(kind=kind),
+                self.assertRaisesRegex(CircuitError, "supply or ground"),
+            ):
+                netlist = _diff_pair(self.pdk)
+                netlist.add_intents(kind("vdd"))
+                netlist.net("vdd")
+                netlist.build("parent", [*_PAIR_PORTS, supply("vdd")])
 
     def test_override_preserves_geometry_and_replaces_electrical(self) -> None:
         full = self.build(*precise_match(("M1", "M2")))

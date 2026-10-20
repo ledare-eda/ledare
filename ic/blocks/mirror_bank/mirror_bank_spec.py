@@ -115,8 +115,21 @@ _MAX_STEP_ERROR_20NS = {"gf180mcuD": 0.036, "sky130A": 0.056}
 _MAX_STEP_SETTLING_1PCT_S = {"gf180mcuD": 100e-9, "sky130A": 155e-9}
 _MAX_STEP_SETTLING_0P2PCT_S = {"gf180mcuD": 210e-9, "sky130A": 295e-9}
 
+# Sum of output-to-bias wiring capacitance at the adopted layout, with
+# about a quarter more. A regression ceiling, not a DAC budget.
+_MAX_IBIAS_COUPLING_F = {"gf180mcuD": 13.8e-15, "sky130A": 24.1e-15}
+
 
 class MirrorBankSpec(Spec[MirrorBankParams]):
+    @spec()
+    def test_coupling(self, condition: Condition) -> None:
+        """Wiring from outputs that may step together into the common bias."""
+        expect(
+            sum(abs(c) for c in self.coupling("ibias").values()),
+            "ibias_coupling",
+            "F",
+        ).at_most(_MAX_IBIAS_COUPLING_F[self.pdk.name])
+
     def _bench(self, condition: Condition) -> MirrorBankBench:
         return MirrorBankBench(
             self.dut, condition, self.params.reference_current.amperes

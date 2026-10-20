@@ -107,6 +107,33 @@ ledare_block(
     ],
 )
 
+# The full SKY130 post-layout spec is manual for its known decision-time
+# failures. Keep the independent extracted-coupling ceiling in //....
+py_test(
+    name = "double_tail_sky130A_coupling_test",
+    size = "small",
+    srcs = ["double_tail_coupling_test.py"],
+    data = [
+        "double_tail_sky130A.gds",
+        "double_tail_sky130A_extracted.spice",
+        "double_tail_sky130A_lvs_report.binarypb",
+        "params/sky130A.textproto",
+    ],
+    main = "double_tail_coupling_test.py",
+    deps = [
+        ":double_tail_library",
+        ":double_tail_py_pb2",
+        "//ic/ledare:parameters",
+        "//ic/ledare/layout:extracted",
+        "//ic/ledare/layout:verification_py_pb2",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:sky130A",
+        "//ic/ledare/spec:runner",
+        "//ic/ledare/spec:spec_report_py_pb2",
+        "@rules_python//python/runfiles",
+    ],
+)
+
 # The offset from the regeneration's start, which the gradient test
 # measures, against the decisions that it is the offset of, under
 # gradients and with an offset at the inputs. Large: each simulation on

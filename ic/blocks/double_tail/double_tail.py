@@ -28,7 +28,9 @@ from __future__ import annotations
 from ic.blocks.double_tail.double_tail_pb2 import DoubleTailParams
 from ic.ledare.pdk.pdk import Pdk
 from ic.ledare.schematic.intents import (
+    Aggressor,
     ParasiticSymmetry,
+    Sensitive,
     Symmetric,
     minimal_match,
     moderate_match,
@@ -65,6 +67,10 @@ from ic.ledare.schematic.schematic import (
         *moderate_match(("M7", "M8")),
         *moderate_match(("M9", "M10")),
         *minimal_match(("M3", "M4")),
+        # Integrating nodes and outputs are victims before regeneration
+        # and aggressors while swinging. Clock ports are aggressors by role.
+        *(Sensitive(net) for net in ("inp", "inn", "fn", "fp", "outp", "outn")),
+        *(Aggressor(net) for net in ("fn", "fp", "outp", "outn")),
     ],
     ports=[
         inp("inp"),

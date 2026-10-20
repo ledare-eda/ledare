@@ -597,20 +597,20 @@ proposed on its own, as the plan was
   connections. Miller supplies the integration and post-layout measure;
   rings still need a substrate-coupling measure, and the DAC supplies the
   requirements for checked two-dimensional patterns and dummy coverage.
-* **Sensitive nets and aggressors.** Which nets must stay quiet and
-  which switch is intent that no schematic states but through its ports'
-  roles, and the rows place each column where it is free, with no space
+* **Sensitive nets and aggressors.** `Sensitive(net)` and `Aggressor(net)`
+  in `intents=` classify local nets for `Spec.coupling`, including bias and
+  clock defaults read from port roles. The query measures extracted wiring
+  into each sensitive signal, as a signed difference for a mirrored victim.
+  The Spec explicitly supplies any limit and swing weights; a classification
+  alone adds no acceptance target. The rows still place columns with no space
   or shield between two nets: the mirror bank's `outd` runs beside
   `ibias`, and the double tail's outputs couple more to one input than
   to the other, which the symmetry test can't see (layout_coverage.md,
   "Aggressors and sensitive nets that the engine isn't told").
-  [proposals/coupling.md](proposals/coupling.md) proposes that the
-  schematic declare which nets are sensitive and which are aggressors, a
-  latch's outputs being both; that the spec measure the extracted
-  coupling that reaches a sensitive net's signal, aggressor by
-  aggressor, and weigh it by each aggressor's swing; and that the plan
-  state shields of the rows' columns, which a block chooses and a sweep
-  compares. It gates spacing of columns, the generator's own use of
+  [proposals/coupling.md](proposals/coupling.md)'s first step is built in
+  the mirror bank and double tail. It still proposes stack-local shields
+  of columns, chosen by a block and compared by a sweep. It gates spacing
+  of columns, the generator's own use of
   them, and spacing and shields of tracks, on blocks that would show
   what they buy: in the double tail's quad, pins that reach only their
   edge and crossings next to the quad did more than spacing.

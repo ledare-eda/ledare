@@ -143,6 +143,37 @@ blocks migrate with their old requirements intact. Adopting intentional
 asymmetry, including StrongARM two-track crossings, is a separate evidence-backed
 change to a block's requirements.
 
+## Sensitive nets and aggressors
+
+`Sensitive("inp")` and `Aggressor("out")` classify local nets for extracted
+wiring-coupling measurements. Add them to `intents=`, or use
+`netlist.add_intents(Sensitive("inp"), Aggressor("out"))`. Parameter-dependent
+declarations use the same `intents=` function as other intents. A net can be
+both; the double tail's integrating nodes and outputs are examples.
+
+`Block.sensitive` includes bias ports and `Block.aggressors` includes clock
+ports. These defaults are read from port roles, not stored as added constraints.
+Explicit declarations affect the module's content hash; defaults change no
+existing identity. Validation requires existing local nets, rejects supply and
+ground classifications, and requires a sensitive net's structural mirror image
+to be sensitive too. Aggressors need not include their images.
+
+`Spec.coupling(net)` returns farads by aggressor, excluding the victim and its
+image. For a victim with a distinct structural image it returns
+`C(aggressor, net) - C(aggressor, image)`; for a single-ended victim it returns
+the absolute capacitance. Values include extracted wiring only and are zero
+before layout. Querying a net that is not sensitive is an error. Extracted
+blocks retain source-schematic metadata so internal names and images remain
+available. A child's classifications remain local to that child.
+
+Classifications select a measurement; they do not carry numerical acceptance
+limits, alter routing or waive any other intent. The Spec explicitly records
+any coupling bound and supplies swings or other weights. There is no automatic
+coverage check requiring a bound for every sensitive net. Behavioral benches
+still check the resulting kickback, offset or settling. See
+[the coupling proposal](proposals/coupling.md#step-1-as-built) for the adopted
+blocks' regression ceilings and the future shielding design.
+
 ## Inspecting the contract
 
 `block.requirements` returns immutable records with `category`, `subject`,

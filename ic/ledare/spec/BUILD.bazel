@@ -25,6 +25,9 @@ py_library(
     ],
     deps = [
         "//ic/ledare:parallel",
+        "//ic/ledare/circuit",
+        "//ic/ledare/layout:names",
+        "//ic/ledare/layout:parasitics",
         "//ic/ledare/pdk",
         "//ic/ledare/schematic",
         "//ic/ledare/sim:gradient",
@@ -88,6 +91,21 @@ py_test(
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:gf180mcuD_descriptor",
         "//ic/ledare/sim:gradient",
+    ],
+)
+
+py_test(
+    name = "coupling_test",
+    size = "small",
+    srcs = ["coupling_test.py"],
+    deps = [
+        ":spec",
+        "//ic/ledare:parameters_py_pb2",
+        "//ic/ledare/layout:extracted",
+        "//ic/ledare/layout:verification_py_pb2",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:gf180mcuD_descriptor",
+        "//ic/ledare/schematic",
     ],
 )
 

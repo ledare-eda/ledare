@@ -149,7 +149,7 @@ def block(schematic: Block, spice: str, lvs: verification_pb2.LvsReport) -> Bloc
     )
     package = circuit_pb2.Package(top=name, modules=[module])
     validate.validate(package)
-    return Block(package)
+    return Block(package, schematic=schematic)
 
 
 def from_files(
@@ -202,4 +202,4 @@ def diagnostic(original: Block, label: str, transform: Callable[[str], str]) -> 
     )
     package = circuit_pb2.Package(top=module.name, modules=[module])
     validate.validate(package)
-    return Block(package)
+    return Block(package, schematic=original.schematic)

@@ -117,8 +117,36 @@ _MAX_ENERGY_J = {"sky130A": 1.25 * 1.01e-12, "gf180mcuD": 1.25 * 2.95e-12}
 # engine that makes cells a little larger passes.
 _MAX_AREA_M2 = {"sky130A": 1.25 * 223e-12, "gf180mcuD": 1.25 * 271e-12}
 
+# Coupling into the input difference, weighted by swing before the latch
+# commits: each output moves half the 0.1 VDD differential swing, the
+# integrating nodes half of 45 mV, and clocks the supply. The fixed charge
+# ceilings are the adopted layout's weighted coupling with a quarter more;
+# README.md records the measured baselines. They are regression limits,
+# not a new allocation of the kickback budget.
+_MAX_INPUT_COUPLING_C = {"gf180mcuD": 0.077e-15, "sky130A": 0.118e-15}
+
 
 class DoubleTailSpec(Spec[DoubleTailParams]):
+    @spec()
+    def test_coupling(self, condition: Condition) -> None:
+        """Aggressor wiring's charge into each input's differential signal."""
+        for net in ("inp", "inn"):
+            contributions = self.coupling(net)
+            swings = {
+                "outp": condition.vdd * 0.05,
+                "outn": condition.vdd * 0.05,
+                "fn": 0.0225,
+                "fp": 0.0225,
+                "clk": condition.vdd,
+                "clkb": condition.vdd,
+            }
+            charge = sum(
+                abs(c) * swings[aggressor] for aggressor, c in contributions.items()
+            )
+            expect(charge, f"{net}_coupling", "C").at_most(
+                _MAX_INPUT_COUPLING_C[self.pdk.name]
+            )
+
     def _bench(
         self, condition: Condition, clkb_delay_s: float = 0.0
     ) -> DoubleTailBench:

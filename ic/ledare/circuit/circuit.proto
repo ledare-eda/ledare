@@ -300,7 +300,21 @@ message Constraint {
     SymmetryPair symmetry = 2;
     MirroredPair mirrored = 3;
     MirrorParasitics mirror_parasitics = 4;
+    Sensitive sensitive = 5;
+    Aggressor aggressor = 6;
   }
+}
+
+// A net whose signal is sensitive to capacitive injection. Classification
+// selects Spec.coupling measurements; the Spec supplies a limit, if needed.
+message Sensitive {
+  string net = 1;
+}
+
+// A net that swings and can capacitively disturb sensitive signals.
+// A net may be both sensitive and an aggressor.
+message Aggressor {
+  string net = 1;
 }
 
 // Devices or instances with explicit geometric and electrical requirements:

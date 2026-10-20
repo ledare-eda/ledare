@@ -1,0 +1,156 @@
+"""Coupling measurements select declared signals and preserve extracted net identity."""
+
+from __future__ import annotations
+
+import unittest
+
+from ic.ledare.layout import extracted, verification_pb2
+from ic.ledare.parameters_pb2 import NoParameters
+from ic.ledare.pdk import pdk as pdk_lib
+from ic.ledare.schematic.intents import Aggressor, Sensitive, Symmetric
+from ic.ledare.schematic.schematic import Block, Netlist, bias, clock, ground, inp, out
+from ic.ledare.spec.conditions import Condition, nominal
+from ic.ledare.spec.spec import Spec, expect, record, spec
+
+
+def _extracted(source: Block, capacitors: str) -> Block:
+    spice = (
+        "* ledare: extracted from the GDS with sha256 test\n"
+        f".subckt {source.name} {' '.join(source.pins)}\n{capacitors}\n.ends\n"
+    )
+    return extracted.block(
+        source,
+        spice,
+        verification_pb2.LvsReport(
+            cell=source.name,
+            gds_sha256="test",
+            netlists_match=True,
+            properties_match=True,
+        ),
+    )
+
+
+class CouplingTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.pdk = pdk_lib.load("gf180mcuD")
+
+    def single(self) -> Block:
+        netlist = Netlist()
+        for net in ("ibias", "outd.n1", "missing", "clk", "vss"):
+            netlist.net(net)
+        netlist.add_intents(
+            Aggressor("outd.n1"), Aggressor("missing"), Aggressor("ibias")
+        )
+        return netlist.build(
+            "single", [bias("ibias"), clock("clk"), out("outd.n1"), ground("vss")]
+        )
+
+    def pair(self) -> Block:
+        netlist = Netlist()
+        unit = self.pdk.device_class("core").nmos(w=1000, l=500)
+        netlist.add("M1", unit, d="outp", g="inp", s="vss", b="vss")
+        netlist.add("M2", unit, d="outn", g="inn", s="vss", b="vss")
+        netlist.net("clk")
+        netlist.add_intents(
+            Symmetric(("M1", "M2")),
+            Sensitive("inp"),
+            Sensitive("inn"),
+            Aggressor("inp"),
+            Aggressor("inn"),
+            Aggressor("outp"),
+        )
+        return netlist.build(
+            "pair",
+            [
+                inp("inp"),
+                inp("inn"),
+                clock("clk"),
+                out("outp"),
+                out("outn"),
+                ground("vss"),
+            ],
+        )
+
+    def check(self, dut: Block) -> Spec[NoParameters]:
+        return Spec(dut, self.pdk, NoParameters())
+
+    def test_absolute_coupling_and_rc_nodes_in_farads(self) -> None:
+        source = self.single()
+        dut = _extracted(
+            source,
+            """
+C1 outd.n1 ibias.t0 2f
+C2 outd.n1.t2 ibias.n1 500a
+C3 clk.n0 ibias 3f
+C4 ibias.n1 ibias.t0 100f
+C5 vss ibias 10p
+Xmos outd.n1 ibias vss vss nfet w=1u l=1u
+""",
+        )
+        values = self.check(dut).coupling("ibias")
+        self.assertEqual(set(values), {"outd.n1", "missing", "clk"})
+        self.assertAlmostEqual(values["outd.n1"] / 1e-15, 2.5)
+        self.assertAlmostEqual(values["clk"] / 1e-15, 3)
+        self.assertEqual(values["missing"], 0)
+        self.assertEqual(dut.sensitive, source.sensitive)
+        self.assertEqual(dut.aggressors, source.aggressors)
+        self.assertEqual(dut.requirements, source.requirements)
+        diagnostic = extracted.diagnostic(
+            dut, "without_clock", lambda s: s.replace("C3 clk.n0 ibias 3f", "")
+        )
+        self.assertEqual(self.check(diagnostic).coupling("ibias")["clk"], 0)
+
+    def test_signed_differential_coupling_and_asymmetric_aggressors(self) -> None:
+        source = self.pair()
+        dut = _extracted(
+            source,
+            """
+C1 clk inp.n0 2f
+C2 clk inn.n1 5f
+C3 outp.t0 inp 4f
+C4 outp.n1 inn 1f
+C5 inp inn 99p
+""",
+        )
+        positive = self.check(dut).coupling("inp")
+        negative = self.check(dut).coupling("inn")
+        self.assertEqual(set(positive), {"clk", "outp"})
+        self.assertAlmostEqual(positive["clk"] / 1e-15, -3)
+        self.assertAlmostEqual(positive["outp"] / 1e-15, 3)
+        for net in positive:
+            self.assertAlmostEqual(negative[net] / 1e-15, -positive[net] / 1e-15)
+
+    def test_schematic_is_zero_but_bad_queries_still_fail(self) -> None:
+        for source, net in ((self.single(), "ibias"), (self.pair(), "inp")):
+            with self.subTest(source=source.name):
+                values = self.check(source).coupling(net)
+                self.assertTrue(values)
+                self.assertTrue(all(value == 0 for value in values.values()))
+                for bad in ("typo", "vss", "clk"):
+                    with self.assertRaisesRegex(ValueError, "not a sensitive net"):
+                        self.check(source).coupling(bad)
+        bare = Block(_extracted(self.single(), "").package)
+        with self.assertRaisesRegex(ValueError, "source schematic"):
+            self.check(bare).coupling("ibias")
+
+    def test_spec_expectation_checks_and_records_the_measured_coupling(self) -> None:
+        class CouplingSpec(Spec[NoParameters]):
+            @spec()
+            def test_coupling(self, condition: Condition) -> None:
+                expect(
+                    sum(abs(c) for c in self.coupling("ibias").values()),
+                    "coupling",
+                    "F",
+                ).at_most(1e-15)
+
+        dut = _extracted(self.single(), "C1 clk ibias 2f")
+        (condition,) = nominal.resolve(self.pdk)
+        report = record("test_coupling", condition)
+        CouplingSpec(dut, self.pdk, NoParameters()).test_coupling(condition)
+        (measurement,) = report.measurements
+        self.assertFalse(measurement.passed)
+        self.assertAlmostEqual(measurement.value / 1e-15, 2)
+
+
+if __name__ == "__main__":
+    unittest.main()
