@@ -32,7 +32,9 @@ DAC, which the spec doesn't measure (see below).
   the cell's width and area.
 
 The block has parameters for gf180mcuD only: on sky130A, its loads can't
-meet the spec (see below). The parameter file says why the sizes are what
+meet the spec (see below). The separate [resistor-load preamplifier](../resistor_preamp)
+implements the SKY130 alternative with the same ports and behavioral limits.
+The parameter file says why the sizes are what
 they are: a wide input pair towards weak inversion, for a high
 transconductance per current, loads as short as the PDK allows, and a
 tail current that weighs gain and recovery against the outputs' common

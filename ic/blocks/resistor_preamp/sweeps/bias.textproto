@@ -1,0 +1,10 @@
+# Compare the bias circuits with the same input pair and physical loads.
+pdk: "sky130A"
+tests: "test_frequency_response"
+tests: "test_operating_point"
+tests: "test_recovery"
+tests: "test_bias_headroom"
+tests: "test_area"
+variants { name: "plain_mirror" params: "replica_bias: false" }
+variants { name: "replica_long_bias" params: "bias { w { um: 16 } l { um: 1 } } tail_rows: 1" }
+variants { name: "chosen_replica" }

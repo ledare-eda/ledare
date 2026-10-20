@@ -5792,6 +5792,49 @@ interpreting a package-induced percentage excursion as a percentage per mm
 (the spatial profile and derivative matter); treating current-factor scaling
 as a mobility-only stress model (the multiplier also scales charge).
 
+**The SKY130 resistor-load preamplifier uses an input-pair replica to bias
+its tail.** `resistor_preamp` retains the existing preamp's SKY130 gain,
+bandwidth, load, common-mode, current-ratio, offset and recovery requirements.
+A plain diode-referenced tail mirror loses too much current at the low input
+common mode, particularly at sf, -40 °C and 0.9 of the supply. M6/M7 copy
+the input pair at `1 / tail_ratio` of its fingers, with the same finger
+width and length, and place M5's drain near the main tail's voltage. The
+selected ratio is eight, with 50 µA reference current; shorter bias devices
+reduce the loop's capacitance. Two parallel 3.4 µm poly strips per load
+reduce modeled body/contact mismatch at similar resistance to a single
+1.4 µm strip, whose hot-corner offset exceeded 15 mV. The model's `mult`
+scales mismatch; SPICE `m` scales conductance. Bias-node voltages are checked
+at balanced DC and throughout recovery, since an ideal reference source hides
+impossible compliance. Current and area exploration ceilings are 500 µA and
+1000 µm², explicitly provisional rather than allocated ADC budgets. The
+width is limited by the capacitor-array column. The block's README records
+the verification and the passive-model and ADC-integration limits.
+*Rejected:* widening the input pair and plain mirror until the tail behaves
+(adds capacitance and loses recovery/bandwidth); accepting a schematic-only
+pass (extracted capacitance invalidated the first candidates); reducing the
+load, gain or recovery requirements; widening the input pair alone to fix
+resistor-dominated offset at the cost of speed; calling a load-length
+sensitivity sweep a foundry resistor-process-corner validation.
+
+**Resistors around transistor rows use `DrawnRows`; this block needs no
+reserved-column extension.** The resistor-load preamp places its loads from
+the rows' bounding box and reported output columns, connects their bodies
+to the reported ground columns, and puts full-height supply columns outside
+both the rows and loads. The tail can occupy multiple rows, stated by the
+block's `tail_rows` parameter, to trade width for height. Output columns
+reach only upwards from the input rows, then extend as one continuous pin
+to the complete cell's top edge; separate adjacent pin records would prevent
+`Layout.connect` from finding a common via location. The input quad is
+a clear-column group; its own crossed input/output columns still cover 10.625%
+of its gates, recorded as a matching shortfall while electrical symmetry
+and MOS-gradient checks remain active. No existing layout or rows-engine
+rule changes for rows-scaffolding step 6.
+*Rejected:* recovering output coordinates by reading finished pins; copying
+rows placement/routing calculations into block code; adding a plan-level
+reservation for `vdd` when placing it outside the reported bounds suffices;
+hiding the quad's remaining metal overlap or treating unsupported resistor
+matching and spatial gradients as passing checks.
+
 ## Deferred
 
 * **Denser layouts.** Rows put every port on its own column, and every

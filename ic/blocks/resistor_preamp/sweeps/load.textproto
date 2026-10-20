@@ -1,0 +1,11 @@
+# Fixed bias, varied physical load geometry. These are not foundry
+# resistor process corners: length changes both resistance and capacitance.
+pdk: "sky130A"
+tests: "test_frequency_response"
+tests: "test_operating_point"
+tests: "test_recovery"
+tests: "test_bias_headroom"
+tests: "test_area"
+variants { name: "length_3p2" params: "load_length { um: 3.2 }" }
+variants { name: "length_3p4" }
+variants { name: "length_3p6" params: "load_length { um: 3.6 }" }

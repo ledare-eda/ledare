@@ -1,0 +1,14 @@
+# 400 uA nominal tail current from 50 uA of reference current. The replica
+# keeps the reference tail near the main tail's low drain voltage.
+input { w { um: 64 } l { um: 0.15 } fingers: 16 }
+bias { w { um: 4.8 } l { um: 0.3 } fingers: 2 }
+tail_ratio: 8
+bias_current { amperes: 50e-6 }
+replica_bias: true
+# Shorter bias devices reduce the loop's capacitance; two tail rows keep
+# the cell narrow. The poly loads trade common-mode margin against speed.
+tail_rows: 2
+# Parallel strips lower body/contact mismatch at similar effective resistance.
+load_length { um: 3.4 }
+load_multiplier: 2
+outputs_reach: TOP

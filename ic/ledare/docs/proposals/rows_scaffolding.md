@@ -176,11 +176,11 @@ make:
 | Preamplifier | each crossing net on two full-height pin columns: the second was 1.45 fF of each output's 10.5 fF of wiring on GF180MCU, and 1.5 % of its bandwidth | one pin per crossing net, in the engine (!27), which changed every layout with a crossing port |
 | Pictures with twins and lost nets | lost nets' tracks beside one net of a mirrored pair only: up to 2.75 times the tolerance (`above_no_twins`, SKY130) | lost nets' tracks made their own mirror images and kept to one side by tiers (!29), then ranked (!32); a lost net's column beside one net of a pair still fails, by 24.8 times (GF180MCU) |
 
-A fifth is on its way. On SKY130 the preamplifier needs resistor loads,
-which a picture can't hold. A scratch prototype draws the transistors as
-rows and the resistors above them, and finds the rows' output columns by
-reading the pins back out of the finished cell, because `rows` doesn't say
-where it put them.
+A fifth case was the SKY130 preamplifier's resistor loads, which a picture
+can't hold. The scratch prototype drew the transistors as rows and the
+resistors above them, finding the output columns by reading the pins back
+out of the finished cell because `rows` did not report their positions.
+[Step 6](#step-6-as-built) now uses `DrawnRows` for the production block.
 
 Each time, the author needed one decision, for one block, to be measured
 there before it became everyone's default. What it took was a change to
@@ -1681,7 +1681,7 @@ Each MR records its decision in decisions.md.
 | 3 (!49) | `Pins.BOTH`, and `Port`'s reach, unused; ports' `edge` in the schematic, which validation keeps a reach to; `pinning`'s checks in `finish`; `rows_check_test` cases (see [Pins as built](#pins-as-built)) | no (the golden gate) |
 | 4 (built) | The StrongARM's `outputs_crossing` parameter and sweeps; the one-layout-per-hierarchy check; explicit electrical intents accepting unequal output-to-supply capacitances while retaining other checks. GF180 adopts `TWO_TRACKS`, SKY130 keeps `FOUR_TRACKS` (see [Intentional asymmetry as built](#intentional-asymmetry-as-built)) | the StrongARM on GF180 |
 | 5 (!49) | the StrongARM, rather than the preamplifier, declares its ports' edges and chooses its pins' reach and its outputs' pins in its parameters, and a sweep compares them; its README and decisions.md record what it measured | the StrongARM, which adopts what the sweep favours |
-| 6 | the SKY130 resistor-load preamplifier on `DrawnRows`, once its circuit meets its spec | a new block |
+| 6 (built) | the SKY130 resistor-load preamplifier on `DrawnRows`, with its schematic and extracted spec checks passing (see [Step 6 as built](#step-6-as-built)) | a new block |
 
 Step 1 is 1a to 1c: plans become usable in 1c, which is why validation
 comes with them. Each option is added unused (2, 3), then chosen by a
@@ -1689,6 +1689,30 @@ block (4, 5): `TWO_TRACKS` by the StrongARM, whose outputs it was measured
 on, and `BOTH`, with the pins' reach, by the StrongARM too (see
 [Pins as built](#pins-as-built)). 2 and 3 can go in either order after
 1c, and each of 4 and 5 after its option.
+
+## Step 6 as built
+
+[`resistor_preamp`](../../../blocks/resistor_preamp) implements the SKY130
+resistor-load circuit. An input-pair replica biases its tail at the low
+input common mode; two longer parallel strips per load reduce hot-corner
+resistor mismatch. It retains the existing preamp's SKY130 gain, bandwidth,
+load, common-mode, current-ratio, offset, and recovery limits. Both schematic
+and extracted checks pass all 45 PVT conditions and 50 mismatch samples at
+each of 15 corner/temperature conditions. The README records the measured
+margins, provisional current/area budgets, and model-coverage limits.
+
+Its layout places and routes the resistor arrays from `DrawnRows.bbox`,
+`column`, and `reach`. Supply columns stand outside the reported bounds;
+`vdd` needs no reserved column in the rows plan for this block. The input
+quad uses a clear-column group, the tail occupies two rows, and output
+columns reach upwards and continue to the complete cell's top edge. A parent
+connection test checks that each extended output is one continuous pin.
+DRC, LVS, electrical symmetry, and MOS gradients pass. The measured input
+quad metal-overlap shortfall remains explicit; resistor matching rules and
+resistor spatial-gradient simulation remain unsupported.
+
+Step 6 adds no rows-engine rule or API. This completes the numbered steps;
+the tooling and directions under "Later" remain deferred.
 
 ## Partial-plan completion as built
 
@@ -1842,8 +1866,10 @@ every block's layout, and each took a framework MR.
   fix, a new PDK or a bug, recorded in decisions.md. Is that enough, or
   should stored plans (a solver's) join the golden set as textprotos when
   there are some?
-- **Columns for nets outside the rows,** such as the resistor-load
-  preamplifier's `vdd`: should a plan reserve them?
+- **Columns for nets outside the rows:** step 6 places the resistor-load
+  preamplifier's `vdd` columns outside `DrawnRows.bbox` and its loads, so
+  this block needs no plan reservation. A future block that needs such a
+  column inside the rows may still motivate one.
 - **Shared diffusion stated on a row** (`joins=`). With 4 bias fingers,
   the OTA's bias halves share `vss` at the axis, not `ibias`, which
   contradicts `ota_layout`'s docstring. Is stating it worth its
