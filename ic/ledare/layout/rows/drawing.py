@@ -44,11 +44,12 @@ from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout import mos
 from ic.ledare.layout.cell import Pin, Shape
 from ic.ledare.layout.geometry import Rect
-from ic.ledare.layout.rows import validating
+from ic.ledare.layout.rows import accessing, validating
 from ic.ledare.layout.rows.building import shifted
 from ic.ledare.layout.rows.channels import PackedChannel
 from ic.ledare.layout.rows.dimensions import Dimensions
 from ic.ledare.layout.rows.plan import (
+    Access,
     CellRow,
     Edge,
     Grouped,
@@ -120,6 +121,7 @@ class DrawnRows:
     # to the top of its highest, as the rows' routing counts them.
     groups: Mapping[str, Rect] = field(default_factory=dict)
     rows: tuple[RowPlacement, ...] = ()
+    accesses: tuple[accessing.Landing, ...] = ()
 
     @property
     def full(self) -> frozenset[Seg]:
@@ -149,6 +151,7 @@ def draw(
     ports: Sequence[str],
     edges: Mapping[str, Edge] | None = None,
     places: Mapping[str, int] | None = None,
+    accesses: Sequence[Access] = (),
 ) -> DrawnRows:
     """Draws `plan` (see the package's docstring) with `devices`, the
     schematic's MOSFETs by name. Every net in `ports` gets a column, its
@@ -158,7 +161,7 @@ def draw(
     a RowsError, after the row's source, if a row is too far from its tap,
     which shows only once the rows are stacked."""
     try:
-        return _draw(tech, plan, devices, ports, edges, places)
+        return _draw(tech, plan, devices, ports, edges, places, accesses)
     except (TechError, mos.MosError) as error:
         raise RowsError(str(error)) from error
 
@@ -170,25 +173,31 @@ def _draw(
     ports: Sequence[str],
     edges: Mapping[str, Edge] | None,
     places: Mapping[str, int] | None,
+    accesses: Sequence[Access],
 ) -> DrawnRows:
     # The rows planned, drawn each in its own coordinates and turned as the
     # plan turns them, their columns placed and their tracks' extents taken,
     # if the plan is valid.
     placement = plan.placement
-    valid = validating.checked(tech, placement, devices, ports, edges, places)
+    valid = validating.checked(tech, placement, devices, ports, edges, places, accesses)
     rows, built, routing = valid.rows, valid.built, valid.routing
     lost, twins = valid.lost, valid.placed.twins
     routes = routed(placement, built, valid.placed, routing)
     columns, channels = routes.columns, routes.channels
+    if valid.accesses:
+        built = accessing.widened_taps(tech, built, columns, routing)
+        built = accessing.reserve_rails(tech, built, valid.accesses, routing)
     # Place the rows bottom up, the taps across the whole width, and the
     # channels' tracks between the rows.
     offsets = stack(tech, rows, built, channels, routing)
     placed = [shifted(r, 0, dy) for r, dy in zip(built, offsets)]
     _widen_taps(tech, rows, placed, offsets, columns, routing)
+    if valid.accesses:
+        placed = accessing.reserve_rails(tech, placed, valid.accesses, routing)
     shapes: list[Shape] = []
     for r in placed:
         shapes.extend(r.shapes)
-    _place_channels(tech, channels, placed, routing)
+    place_channels(tech, channels, placed, routing)
     rails = {i: row.net for i, row in enumerate(rows) if isinstance(row, TapRow)}
     shapes.extend(
         wires(
@@ -257,6 +266,7 @@ def _draw(
             RowPlacement(row, built.active, built.kind)
             for row, built in zip(placement.cell_rows(), reversed(placed), strict=True)
         ),
+        accesses=accessing.landings(valid.accesses, placed, channels, routing),
     )
 
 
@@ -344,7 +354,7 @@ def _widen_taps(
             placed[i] = shifted(tap, 0, offsets[i])
 
 
-def _place_channels(
+def place_channels(
     tech: Tech,
     channels: Mapping[int, PackedChannel],
     placed: Sequence[mos.Row],

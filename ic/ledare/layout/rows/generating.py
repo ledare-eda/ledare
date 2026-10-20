@@ -84,12 +84,13 @@ from dataclasses import dataclass, replace
 
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout import mos
-from ic.ledare.layout.rows import mirroring, planning, validating
+from ic.ledare.layout.rows import accessing, mirroring, planning, validating
 from ic.ledare.layout.rows.building import facing, upright
 from ic.ledare.layout.rows.channels import Unit, must_be_below, overlap, units
 from ic.ledare.layout.rows.dimensions import Dimensions, dimensions
 from ic.ledare.layout.rows.picture import Line, parse
 from ic.ledare.layout.rows.plan import (
+    Access,
     CellRow,
     Channel,
     Crossing,
@@ -138,18 +139,21 @@ def complete(
     devices: Mapping[str, circuit_pb2.Mosfet],
     ports: Sequence[str],
     places: Mapping[str, int] | None = None,
+    accesses: Sequence[Access] = (),
 ) -> Plan[Stack]:
     """Complete an explicitly owned stack, retaining row identities and labels."""
     placement = plan.placement
     if placement.channels:
         # A completed/authored routing plan is checked, never overwritten.
-        validating.checked(tech, placement, devices, ports, places=places)
+        validating.checked(
+            tech, placement, devices, ports, places=places, accesses=accesses
+        )
         return plan
     if placement.twins or placement.crossings or placement.ports or placement.columns:
         raise RowsError(
             "partial local routing is unsupported; complete rows before editing routing"
         )
-    completed = _complete_rows(tech, placement.rows, devices, ports, places)
+    completed = _complete_rows(tech, placement.rows, devices, ports, places, accesses)
     return plan.with_placement(
         replace(
             completed,
@@ -166,6 +170,7 @@ def _complete_rows(
     devices: Mapping[str, circuit_pb2.Mosfet],
     ports: Sequence[str],
     global_places: Mapping[str, int] | None = None,
+    accesses: Sequence[Access] = (),
 ) -> Stack:
     """The plan that completes the partial plan `rows` (see the module's
     docstring) with `devices`, the schematic's MOSFETs by name, and
@@ -196,7 +201,15 @@ def _complete_rows(
             # error before any way is tried.
             ups = drafted.ways[0]
             _crossings(_segmented(drafted, ups).twisted, drafted.image, places)
-        return first_way(tech, drafted, drafted.ways, ports, places)
+        return first_way(
+            tech,
+            drafted,
+            drafted.ways,
+            ports,
+            places,
+            accesses=accesses,
+            devices=devices,
+        )
     except (TechError, mos.MosError) as error:
         raise RowsError(str(error)) from error
 
@@ -337,6 +350,9 @@ def first_way(
     ways: Sequence[tuple[bool, ...]],
     ports: Sequence[str],
     places: Sequence[_Placed] = (),
+    *,
+    accesses: Sequence[Access] = (),
+    devices: Mapping[str, circuit_pb2.Mosfet] | None = None,
 ) -> Stack:
     """The plan of the rows turned the first of `ways`, up to 256, whose
     channels' tracks can be ordered, with the crossings that `places`
@@ -346,7 +362,15 @@ def first_way(
     errors: list[RowsError] = []
     for ups in ways[:_TRIES]:
         try:
-            return plan_way(tech, drafted, ups, ports, places=places)
+            return plan_way(
+                tech,
+                drafted,
+                ups,
+                ports,
+                places=places,
+                accesses=accesses,
+                devices=devices,
+            )
         except RowsError as error:
             errors.append(error)
     turnings = stated(drafted.rows)
@@ -380,6 +404,8 @@ def plan_way(
     crossings: Sequence[Crossing] | None = None,
     reaches: Mapping[str, Reach] | None = None,
     places: Sequence[_Placed] = (),
+    accesses: Sequence[Access] = (),
+    devices: Mapping[str, circuit_pb2.Mosfet] | None = None,
 ) -> Stack:
     """The plan of the rows turned as `ups` says (sources and drains up or
     down, bottom up), with the generator's other choices: its twins,
@@ -426,11 +452,25 @@ def plan_way(
     )
     # Bottom up, as the engine has always ordered them, so that the error
     # is the lowest channel's that can't be ordered.
+    intervals = {
+        c: channel_extents(tech, c, segmented, columns, mates, lost, twins, routing)
+        for c in range(len(planned) + 1)
+    }
+    accessing.prepare(
+        tech,
+        accesses,
+        drafted.rows,
+        devices or {},
+        built,
+        segmented,
+        columns,
+        intervals,
+        mates,
+        routing,
+    )
     channels: list[Channel] = []
     for c in range(len(planned) + 1):
-        extents = channel_extents(
-            tech, c, segmented, columns, mates, lost, twins, routing
-        )
+        extents = intervals[c]
         lower, upper = segmented.lower[c], segmented.upper[c]
         tiers = _tiers(extents.own, lower, upper, lost, twins, routing)
         bands = order_tracks(

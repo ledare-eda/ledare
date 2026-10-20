@@ -9,7 +9,7 @@ from concurrent.futures import ThreadPoolExecutor
 from functools import partial
 from pathlib import Path
 
-from ic.ledare.layout import composition_cases
+from ic.ledare.layout import composition_cases, connection_cases
 from ic.ledare.layout import rows_check_test as checks
 from ic.ledare.layout.layout import DrawnComposition, Layout
 from ic.ledare.pdk import pdk as pdk_lib
@@ -19,6 +19,11 @@ class CompositionCheckTest(unittest.TestCase):
     def test_layouts(self) -> None:
         pdk = pdk_lib.load(checks.PDK)
         cases: dict[str, Callable[[], tuple[Layout, DrawnComposition]]] = {
+            "connected_stages": partial(connection_cases.stages, pdk),
+            "connected_fanout": partial(connection_cases.stages, pdk, fanout=True),
+            "connected_nested": partial(connection_cases.stages, pdk, nested=True),
+            "balanced_exit": partial(connection_cases.balanced, pdk),
+            "authored_lanes": partial(connection_cases.opposing, pdk, authored=True),
             "unequal_bottom": partial(composition_cases.unequal, pdk),
             "unequal_top": partial(composition_cases.unequal, pdk, align="top"),
             "nested": partial(composition_cases.unequal, pdk, nested=True),

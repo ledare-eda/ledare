@@ -87,7 +87,7 @@ from typing import get_args
 
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout import mos
-from ic.ledare.layout.rows import building, mirroring, planning
+from ic.ledare.layout.rows import accessing, building, mirroring, planning
 from ic.ledare.layout.rows import routing as routing_lib
 from ic.ledare.layout.rows.channels import (
     Unit,
@@ -98,6 +98,7 @@ from ic.ledare.layout.rows.channels import (
 )
 from ic.ledare.layout.rows.dimensions import Dimensions, dimensions
 from ic.ledare.layout.rows.plan import (
+    Access,
     CellRow,
     Columns,
     Crossing,
@@ -154,6 +155,7 @@ class Checked:
     lost: frozenset[str]
     placed: Placed
     routing: Dimensions
+    accesses: tuple[accessing.Demand, ...] = ()
 
 
 def validate(
@@ -163,6 +165,7 @@ def validate(
     ports: Sequence[str],
     edges: Mapping[str, Edge] | None = None,
     places: Mapping[str, int] | None = None,
+    accesses: Sequence[Access] = (),
 ) -> list[Problem]:
     """Every problem of `plan` with `devices`, the schematic's MOSFETs by
     name, and `ports` on this PDK, of which those in `edges` are joined by
@@ -170,7 +173,7 @@ def validate(
     docstring): the rows, then the twins, crossings and ports, then the
     columns, then the channels; a stage runs only if those before it have
     none."""
-    problems, _ = _validated(tech, plan, devices, ports, edges or {}, places)
+    problems, _ = _validated(tech, plan, devices, ports, edges or {}, places, accesses)
     return problems
 
 
@@ -181,11 +184,14 @@ def checked(
     ports: Sequence[str],
     edges: Mapping[str, Edge] | None = None,
     places: Mapping[str, int] | None = None,
+    accesses: Sequence[Access] = (),
 ) -> Checked:
     """`plan`'s rows, planned, built and routed up to packing their
     channels, if the plan is valid; a PlanError with its problems (see
     `validate`) if it isn't."""
-    problems, result = _validated(tech, plan, devices, ports, edges or {}, places)
+    problems, result = _validated(
+        tech, plan, devices, ports, edges or {}, places, accesses
+    )
     if result is None:
         raise PlanError.invalid(plan, problems)
     return result
@@ -198,6 +204,7 @@ def _validated(
     ports: Sequence[str],
     edges: Mapping[str, Edge],
     places: Mapping[str, int] | None = None,
+    accesses: Sequence[Access] = (),
 ) -> tuple[list[Problem], Checked | None]:
     problems = _rows(plan, devices, ports, places)
     if problems:
@@ -231,10 +238,22 @@ def _validated(
         if not error.kept:
             raise
         return [_no_room(plan, error, mates)], None
+    demands = accessing.prepare(
+        tech,
+        accesses,
+        cells,
+        devices,
+        built,
+        segmented,
+        placed.columns,
+        placed.extents,
+        mates,
+        routing,
+    )
     problems = _channels(plan, segmented, placed.extents, mates, twins, routing)
     if problems:
         return problems, None
-    return [], Checked(rows, built, image, lost, placed, routing)
+    return [], Checked(rows, built, image, lost, placed, routing, demands)
 
 
 # --- The rows -------------------------------------------------------------

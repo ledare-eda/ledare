@@ -5954,6 +5954,56 @@ ambiguous parallel transistors; weakening electrical equality to permit local
 geometric reflection. Small fixtures use explicit existing metal operations
 until the separate bounded-access/connection slice is implemented.
 
+**Declared connections use compact terminal/rail exits and ordered corridor
+lanes.** An access binds an exact stack, row occurrence, terminal or tap,
+expected net and exit side. A terminal extends its existing m2 track; a tap
+uses `rail_side`, an m1 extension with an outside via1/m2 landing at the
+rail's y. The full via footprint, including intermediate-pad minimum area,
+contributes to a fixed intrinsic envelope. Track extents and reflected mate
+stubs are demanded before channel ordering/validation; rail pads before row
+stacking. Root pins keep their reach to the final cell envelope,
+while internal nets retain only local routing and compact exits.
+*Rejected:* adding tall internal columns as access points; finding whichever
+same-net metal is convenient after drawing; recursive "outside all exits"
+bounds; extending tap diffusion to provide routing metal; an adjacent-channel
+rail technique in this first slice (side exits suffice for the concrete
+fixtures and need no synthetic channel). Other rail techniques can be added
+when a concrete attachment needs them.
+
+**Connection completion fills finite choices without geometric rescue.**
+Endpoints and sides are authored. Missing corridors use the unique adjacent
+join, missing lanes follow declaration order; explicit lane/channel choices
+are binding. One m2-arm/m3-trunk tree connects several endpoints across one
+gap. Nested children expose their boundary leaf stacks; hidden interior
+accesses require explicit intermediate routes. The first slice defers a
+child-export/path abstraction and passive/instance attachment demands. A
+complete declared plan must connect every shared net and use every access.
+Plans with no connection declarations retain the existing explicit-metal
+workflow. Positive, fanout, nested and reflected-mate fixtures pass physical
+checks on both PDKs; an opposing-arm fixture demonstrates default failure
+and a legal authored lane reorder.
+*Rejected:* endpoint search, iterative widening or circuit-specific routing
+repairs; silently mixing omitted shared-net demands with declared routing;
+implicit transit through intervening stacks; a general passive router before
+its attachment requirements have a concrete production case.
+
+**Connection certificates are checked against actual shapes.** Stored
+landing origins, segments, mate rectangles and track-y maps cannot certify
+themselves. Resolve the declarations afresh at the independently attributed
+row positions, then check conductor-union and cut coverage, lane capacity,
+root reach and spacing in the actual cell. Preserve same-net notch spacing
+and non-joinable capacitor-plate obstacles. Flattened, net-resolved instance
+shapes count as obstacles, but cannot certify a parent route; opaque external
+GDS exposes only its pins to this check. Explicit route arms/vias remain
+required even when another same-net path supplies global connectivity.
+Root reach is checked even without declared routes and uses the final cell
+bounds, including geometry added after composition. Shared internal exports
+are not schematic ports and do not require root pins.
+*Rejected:* trusting a cached generator shape list, accepting a different
+surviving same-net stub, or using global connectivity alone to prove a
+particular declared route; skipping root reach for imperative wiring or
+checking it only against the earlier composition bounds.
+
 ## Deferred
 
 * **Denser layouts.** Rows put every port on its own column, and every

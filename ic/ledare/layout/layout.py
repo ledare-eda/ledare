@@ -76,6 +76,7 @@ from google.protobuf.message import Message
 
 from ic.ledare.circuit import circuit_pb2, symmetry
 from ic.ledare.layout import (
+    connections,
     connectivity,
     frames,
     mos,
@@ -90,17 +91,20 @@ from ic.ledare.layout.geometry import Rect, Transform
 from ic.ledare.layout.rows import DrawnRows, composition
 from ic.ledare.layout.rows.composition import DrawnComposition, PlacedStack
 from ic.ledare.layout.rows.plan import (
+    Access,
     Beside,
     BodyRegion,
     CellRow,
     Channel,
     Columns,
+    Corridor,
     Crossing,
     CrossingPlace,
     Extent,
     Group,
     Grouped,
     Item,
+    Lane,
     Part,
     PartialRow,
     Pins,
@@ -108,6 +112,7 @@ from ic.ledare.layout.rows.plan import (
     PlanError,
     Port,
     Reach,
+    Route,
     Row,
     Sd,
     Seg,
@@ -118,15 +123,18 @@ from ic.ledare.layout.rows.plan import (
     Terminal,
     Transistors,
     Twins,
+    access,
     beside,
     cell_of,
     columns_from_proto,
+    corridor,
     crossing,
     group,
     grouped,
     located,
     pins_from_proto,
     reach_from_proto,
+    route,
     row,
     segs,
     stack,
@@ -143,6 +151,13 @@ from ic.ledare.pdk.pdk import Pdk
 from ic.ledare.schematic.schematic import Block, Generator, SchematicError
 
 __all__ = [
+    "Access",
+    "Corridor",
+    "Lane",
+    "Route",
+    "access",
+    "corridor",
+    "route",
     "Cell",
     "CellRow",
     "Channel",
@@ -1139,6 +1154,17 @@ class Layout:
                 self.schematic.package,
                 self._rows,
                 self._named_dummies(),
+            )
+            problems += connections.check(
+                self.tech,
+                self.cell,
+                self._rows,
+                self.schematic.module,
+                obstacle_shapes=(
+                    list(_flat(self.cell, self.schematic, "", {}))
+                    if self.cell.instances
+                    else None
+                ),
             )
         elif self._rows is not None:
             plan = self._rows.plan.placement

@@ -26,9 +26,11 @@ py_library(
     name = "rows",
     srcs = [
         "__init__.py",
+        "accessing.py",
         "building.py",
         "channels.py",
         "composition.py",
+        "connecting.py",
         "crossing.py",
         "dimensions.py",
         "drawing.py",

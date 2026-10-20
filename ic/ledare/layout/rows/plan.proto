@@ -27,8 +27,70 @@ message Plan {
   }
   repeated BodyRegion regions = 4;
   repeated TapCoverage coverage = 5;
+  repeated Access accesses = 6;
+  repeated Corridor corridors = 7;
+  repeated Route routes = 8;
   // Next unused graph ID; edits never recycle removed nodes' IDs.
   uint64 next_id = 2;
+}
+
+// Compact internal access; root pins remain the Stack's Port declarations.
+message Access {
+  uint64 id = 1;
+  string name = 2;
+  uint64 within = 3;
+  string net = 4;
+  oneof anchor {
+    Terminal terminal = 5;
+    uint64 tap = 6;
+  }
+  enum Side {
+    SIDE_UNSPECIFIED = 0;
+    LEFT = 1;
+    RIGHT = 2;
+  }
+  Side exit = 7;
+  enum Technique {
+    TECHNIQUE_UNSPECIFIED = 0;
+    TERMINAL_TRACK = 1;
+    RAIL_SIDE = 2;
+  }
+  Technique technique = 8;
+  enum Balance {
+    BALANCE_UNSPECIFIED = 0;
+    NONE = 1;
+    LOCAL_MATE = 2;
+  }
+  Balance balance = 9;
+  message Terminal {
+    uint64 row = 1;
+    string device = 2;
+    string pin = 3;
+    Stack.Part segment = 4;
+  }
+}
+
+message Corridor {
+  uint64 id = 1;
+  string name = 2;
+  uint64 within = 3;
+  uint64 left = 4;
+  uint64 right = 5;
+  repeated Lane lanes = 6;
+  message Lane {
+    uint64 id = 1;
+    string name = 2;
+  }
+}
+
+// A fixed m2-arm/m3-trunk tree. Completed plans name corridor and lane.
+message Route {
+  uint64 id = 1;
+  string name = 2;
+  string net = 3;
+  repeated uint64 endpoints = 4;
+  uint64 corridor = 5;
+  uint64 lane = 6;
 }
 
 message Beside {

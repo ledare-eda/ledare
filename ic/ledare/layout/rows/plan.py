@@ -1215,6 +1215,216 @@ def stacks(placement: Stack | Beside) -> tuple[Stack, ...]:
     return tuple(s for c in placement.children for s in stacks(c))
 
 
+@dataclass(frozen=True, kw_only=True)
+class Access(_Node):
+    """A terminal track or tap rail, exported to a bounded side landing."""
+
+    name: str
+    within: Stack
+    net: str
+    anchor: Terminal | Taps
+    exit: Literal["left", "right"]
+    technique: Literal["terminal_track", "rail_side"]
+    balance: Literal["none", "local_mate"] = "none"
+
+    def __post_init__(self) -> None:
+        super().__post_init__()
+        _connection_name(self.name)
+        if (
+            not isinstance(self.within, Stack)
+            or not isinstance(self.net, str)
+            or not self.net
+        ):
+            raise _failed(
+                self.source, self.name, "access needs an owning stack and net"
+            )
+        if self.exit not in ("left", "right") or self.balance not in (
+            "none",
+            "local_mate",
+        ):
+            raise _failed(self.source, self.name, "invalid access exit or balance")
+        if isinstance(self.anchor, Terminal):
+            r = self.anchor.row
+            r.terminal(self.anchor.device, self.anchor.pin, segment=self.anchor.segment)
+            if self.technique != "terminal_track":
+                raise _failed(
+                    self.source, self.name, "terminal access requires terminal_track"
+                )
+        elif isinstance(self.anchor, Taps):
+            r = self.anchor
+            if self.technique != "rail_side" or self.balance != "none":
+                raise _failed(
+                    self.source,
+                    self.name,
+                    "tap access requires rail_side without a mate",
+                )
+        else:
+            raise _failed(self.source, self.name, "anchor must be a terminal or tap")
+        if not any(r is row for row in self.within.cell_rows()):
+            raise _failed(
+                self.source, self.name, "anchor is foreign or stale in its stack"
+            )
+
+
+@dataclass(frozen=True)
+class Lane(_Node):
+    """An ordered corridor lane; its coordinate is derived from the PDK."""
+
+    name: str
+
+    def __post_init__(self) -> None:
+        super().__post_init__()
+        _connection_name(self.name)
+
+
+@dataclass(frozen=True, kw_only=True)
+class Corridor(_Node):
+    """Ordered routing lanes between adjacent direct composition children."""
+
+    name: str
+    within: Beside
+    between: tuple[Stack | Beside, Stack | Beside]
+    lanes: tuple[Lane, ...]
+
+    def __post_init__(self) -> None:
+        super().__post_init__()
+        _connection_name(self.name)
+        if (
+            not isinstance(self.within, Beside)
+            or not isinstance(self.between, tuple)
+            or len(self.between) != 2
+        ):
+            raise _failed(
+                self.source,
+                self.name,
+                "corridor needs two adjacent children of a composition",
+            )
+        if not any(
+            a is self.between[0] and b is self.between[1]
+            for a, b in zip(self.within.children, self.within.children[1:])
+        ):
+            raise _failed(
+                self.source,
+                self.name,
+                "corridor children must be current, adjacent and left-to-right",
+            )
+        if (
+            not isinstance(self.lanes, tuple)
+            or not self.lanes
+            or any(not isinstance(l, Lane) for l in self.lanes)
+        ):
+            raise _failed(self.source, self.name, "corridor needs a tuple of lanes")
+        if len({l.name for l in self.lanes}) != len(self.lanes):
+            raise _failed(self.source, self.name, "duplicate lane label")
+
+    def lane(self, name: str) -> Lane:
+        for lane in self.lanes:
+            if lane.name == name:
+                return lane
+        raise _failed(
+            _caller(),
+            self.name,
+            f"no lane {name!r}; available: {', '.join(l.name for l in self.lanes)}",
+        )
+
+
+@dataclass(frozen=True, kw_only=True)
+class Route(_Node):
+    """One same-net tree: m2 arms and an m3 trunk in an ordered lane."""
+
+    name: str
+    net: str
+    endpoints: tuple[Access, ...]
+    corridor: Corridor | None = None
+    lane: Lane | None = None
+
+    def __post_init__(self) -> None:
+        super().__post_init__()
+        _connection_name(self.name)
+        if not isinstance(self.net, str) or not self.net:
+            raise _failed(self.source, self.name, "route needs a net")
+        if (
+            not isinstance(self.endpoints, tuple)
+            or len(self.endpoints) < 2
+            or any(not isinstance(a, Access) for a in self.endpoints)
+        ):
+            raise _failed(self.source, self.name, "route needs at least two accesses")
+        if len({a._identity for a in self.endpoints}) != len(self.endpoints):
+            raise _failed(self.source, self.name, "duplicate route endpoint")
+        if any(a.net != self.net for a in self.endpoints):
+            raise _failed(self.source, self.name, "endpoint net differs from route net")
+        if self.corridor is not None and not isinstance(self.corridor, Corridor):
+            raise _failed(self.source, self.name, "invalid corridor")
+        if self.lane is not None and (
+            self.corridor is None
+            or not any(self.lane is l for l in self.corridor.lanes)
+        ):
+            raise _failed(
+                self.source, self.name, "lane is foreign or stale in its corridor"
+            )
+
+
+def _connection_name(name: str) -> None:
+    if not isinstance(name, str) or not re.fullmatch(r"[A-Za-z_][A-Za-z_0-9]*", name):
+        raise _failed(_caller(), "connection", "name must be an identifier")
+
+
+def access(
+    name: str,
+    *,
+    within: Stack,
+    net: str,
+    anchor: Terminal | Taps,
+    exit: Literal["left", "right"],
+    balance: Literal["none", "local_mate"] = "none",
+) -> Access:
+    return Access(
+        name=name,
+        within=within,
+        net=net,
+        anchor=anchor,
+        exit=exit,
+        technique="rail_side" if isinstance(anchor, Taps) else "terminal_track",
+        balance=balance,
+        source=_caller(),
+    )
+
+
+def corridor(
+    name: str,
+    *,
+    within: Beside,
+    between: tuple[Stack | Beside, Stack | Beside],
+    lanes: tuple[str, ...],
+) -> Corridor:
+    return Corridor(
+        name=name,
+        within=within,
+        between=between,
+        lanes=tuple(Lane(n, source=None) for n in lanes),
+        source=_caller(),
+    )
+
+
+def route(
+    name: str,
+    *,
+    net: str,
+    endpoints: tuple[Access, ...],
+    corridor: Corridor | None = None,
+    lane: Lane | None = None,
+) -> Route:
+    """Omitted corridor/lane choices are completed once, in declaration order."""
+    return Route(
+        name=name,
+        net=net,
+        endpoints=endpoints,
+        corridor=corridor,
+        lane=lane,
+        source=_caller(),
+    )
+
+
 @dataclass(frozen=True, kw_only=True, repr=False)
 class BodyRegion(_Node):
     """Binding membership of one local well or substrate service region.
@@ -1264,6 +1474,9 @@ class Plan[Placement: Stack | Beside](_Statement):
     placement: Placement
     regions: tuple[BodyRegion, ...] = ()
     coverage: tuple[TapCoverage, ...] = ()
+    accesses: tuple[Access, ...] = ()
+    corridors: tuple[Corridor, ...] = ()
+    routes: tuple[Route, ...] = ()
     _ids: tuple[tuple[object, int], ...] = field(default=(), compare=False, repr=False)
     _next_id: int = field(default=1, compare=False, repr=False)
 
@@ -1289,9 +1502,62 @@ class Plan[Placement: Stack | Beside](_Statement):
                 "Plan",
                 "explicit body choices currently require a composition",
             )
-        nodes = (*_nodes(self.placement), *self.regions)
+        for values, kind in (
+            (self.accesses, Access),
+            (self.corridors, Corridor),
+            (self.routes, Route),
+        ):
+            if not isinstance(values, tuple) or any(
+                not isinstance(v, kind) for v in values
+            ):
+                raise _failed(
+                    self.source, "Plan", f"expected a tuple of {kind.__name__} objects"
+                )
+        if isinstance(self.placement, Stack) and (
+            self.accesses or self.corridors or self.routes
+        ):
+            raise _failed(
+                self.source,
+                "Plan",
+                "declared connections currently require a composition",
+            )
+        nodes = self._graph_nodes()
         if len({n._identity for n in nodes}) != len(nodes):
             raise _failed(self.source, "Plan", "a graph node occurs more than once")
+        placements = _nodes(self.placement)
+        for a in self.accesses:
+            if not any(a.within is p for p in placements):
+                raise _failed(self.source, a.name, "access stack is foreign or stale")
+        for c in self.corridors:
+            if not any(c.within is p for p in placements):
+                raise _failed(
+                    self.source, c.name, "corridor composition is foreign or stale"
+                )
+        for r in self.routes:
+            if any(
+                not any(a is declared for declared in self.accesses)
+                for a in r.endpoints
+            ):
+                raise _failed(
+                    self.source,
+                    r.name,
+                    "route endpoint is undeclared, foreign or stale",
+                )
+            if r.corridor is not None and not any(
+                r.corridor is c for c in self.corridors
+            ):
+                raise _failed(
+                    self.source,
+                    r.name,
+                    "route corridor is undeclared, foreign or stale",
+                )
+        for label, values in (("route", self.routes), ("corridor", self.corridors)):
+            if len({v.name for v in values}) != len(values):
+                raise _failed(self.source, "Plan", f"duplicate {label} label")
+        if len({(a.within._identity, a.name) for a in self.accesses}) != len(
+            self.accesses
+        ):
+            raise _failed(self.source, "Plan", "duplicate access label in a stack")
         rows = [n for n in nodes if isinstance(n, (Transistors, Taps))]
         for region in self.regions:
             if (
@@ -1353,11 +1619,29 @@ class Plan[Placement: Stack | Beside](_Statement):
         )
         object.__setattr__(self, "_next_id", next_id)
 
-    def id_of(self, node: Stack | Beside | Group | CellRow | BodyRegion) -> int:
+    def _graph_nodes(self) -> tuple[_Node, ...]:
+        return (
+            *_nodes(self.placement),
+            *self.regions,
+            *self.accesses,
+            *(n for c in self.corridors for n in (c, *c.lanes)),
+            *self.routes,
+        )
+
+    def id_of(
+        self,
+        node: Stack
+        | Beside
+        | Group
+        | CellRow
+        | BodyRegion
+        | Access
+        | Corridor
+        | Lane
+        | Route,
+    ) -> int:
         """The ID of this exact node in this graph version."""
-        if not any(
-            candidate is node for candidate in (*_nodes(self.placement), *self.regions)
-        ):
+        if not any(candidate is node for candidate in self._graph_nodes()):
             raise _failed(_caller(), "id_of", "reference does not belong to this plan")
         return dict(self._ids)[node._identity]
 
@@ -1369,16 +1653,37 @@ class Plan[Placement: Stack | Beside](_Statement):
         """
         current = {n._identity: n for n in _nodes(placement)}
 
-        def member[Member: CellRow](old: Member) -> Member:
+        def member[Member: _Node](old: Member) -> Member:
             new = current.get(old._identity)
             if new is None or type(new) is not type(old):
                 raise _failed(
                     _caller(),
                     "with_placement",
-                    "a referenced body-region row was removed",
+                    "a referenced placement or body-region row was removed",
                 )
             return cast("Member", new)
 
+        accesses = tuple(
+            replace(
+                a,
+                within=member(a.within),
+                anchor=(
+                    replace(a.anchor, row=member(a.anchor.row))
+                    if isinstance(a.anchor, Terminal)
+                    else member(a.anchor)
+                ),
+            )
+            for a in self.accesses
+        )
+        corridors = tuple(
+            replace(
+                c,
+                within=member(c.within),
+                between=(member(c.between[0]), member(c.between[1])),
+            )
+            for c in self.corridors
+        )
+        rebound = self._rewired(accesses=accesses, corridors=corridors)
         return Plan(
             placement=placement,
             regions=tuple(
@@ -1389,12 +1694,81 @@ class Plan[Placement: Stack | Beside](_Statement):
                 TapCoverage(member(c.row), tuple(member(t) for t in c.taps))
                 for c in self.coverage
             ),
+            accesses=accesses,
+            corridors=corridors,
+            routes=rebound,
             _ids=self._ids,
             _next_id=self._next_id,
             source=self.source,
         )
 
+    def _rewired(
+        self, *, accesses: tuple[Access, ...], corridors: tuple[Corridor, ...]
+    ) -> tuple[Route, ...]:
+        refs = {
+            n._identity: n
+            for n in (*accesses, *corridors, *(l for c in corridors for l in c.lanes))
+        }
+
+        def current[Node: Access | Corridor | Lane](node: Node | None) -> Node | None:
+            if node is None:
+                return None
+            found = refs.get(node._identity)
+            if found is None or type(found) is not type(node):
+                raise _failed(
+                    _caller(),
+                    "Plan",
+                    "a referenced access, corridor or lane was removed",
+                )
+            return cast("Node", found)
+
+        return tuple(
+            replace(
+                r,
+                endpoints=tuple(cast("Access", current(a)) for a in r.endpoints),
+                corridor=current(r.corridor),
+                lane=current(r.lane),
+            )
+            for r in self.routes
+        )
+
+    def with_access(self, old: Access, new: Access) -> Plan[Placement]:
+        if (
+            not any(a is old for a in self.accesses)
+            or new._identity is not old._identity
+        ):
+            raise _failed(
+                _caller(),
+                "with_access",
+                "edit needs a current access and its retained identity",
+            )
+        accesses = tuple(new if a is old else a for a in self.accesses)
+        return replace(
+            self,
+            accesses=accesses,
+            routes=self._rewired(accesses=accesses, corridors=self.corridors),
+        )
+
+    def with_corridor(self, old: Corridor, new: Corridor) -> Plan[Placement]:
+        if (
+            not any(c is old for c in self.corridors)
+            or new._identity is not old._identity
+        ):
+            raise _failed(
+                _caller(),
+                "with_corridor",
+                "edit needs a current corridor and its retained identity",
+            )
+        corridors = tuple(new if c is old else c for c in self.corridors)
+        return replace(
+            self,
+            corridors=corridors,
+            routes=self._rewired(accesses=self.accesses, corridors=corridors),
+        )
+
     def describe(self) -> str:
+        if self.accesses or self.corridors or self.routes:
+            return _connection_description(self)
         text = (
             Stack.describe(self.placement)
             if isinstance(self.placement, Stack)
@@ -1445,6 +1819,67 @@ class Plan[Placement: Stack | Beside](_Statement):
 def stack(name: str, *, rows: tuple[Item, ...]) -> Stack:
     """An explicit local placement/routing frame, with rows from top to bottom."""
     return Stack(name=name, rows=rows_of(rows, _frame()), source=_caller())
+
+
+def _connection_description(plan: Plan) -> str:
+    """Executable constructor text, with scoped bindings for shared references."""
+    refs: dict[object, str] = {}
+
+    def visit(node: Stack | Beside, path: str) -> None:
+        refs[node._identity] = path
+        if isinstance(node, Stack):
+            for k, r in enumerate(node.cell_rows()):
+                refs[r._identity] = f"{path}.cell_rows()[{k}]"
+        else:
+            for k, c in enumerate(node.children):
+                visit(c, f"{path}.children[{k}]")
+
+    visit(plan.placement, "p")
+
+    def ref(node: _Node) -> str:
+        return refs[node._identity]
+
+    def tuple_code(values: Sequence[str]) -> str:
+        return "(" + "".join(v + "," for v in values) + ")"
+
+    accesses = []
+    for a in plan.accesses:
+        t = a.anchor
+        anchor = (
+            f"{ref(t.row)}.terminal({t.device!r}, {t.pin!r}, segment={t.segment!r})"
+            if isinstance(t, Terminal)
+            else ref(t)
+        )
+        accesses.append(
+            f"Access(name={a.name!r}, within={ref(a.within)}, net={a.net!r}, anchor={anchor}, exit={a.exit!r}, technique={a.technique!r}, balance={a.balance!r})"
+        )
+    corridors = [
+        f"corridor({c.name!r}, within={ref(c.within)}, between=({ref(c.between[0])}, {ref(c.between[1])}), lanes={tuple(l.name for l in c.lanes)!r})"
+        for c in plan.corridors
+    ]
+    for i, a in enumerate(plan.accesses):
+        refs[a._identity] = f"a[{i}]"
+    for i, c in enumerate(plan.corridors):
+        refs[c._identity] = f"c[{i}]"
+        for j, lane in enumerate(c.lanes):
+            refs[lane._identity] = f"c[{i}].lanes[{j}]"
+    routes = [
+        f"route({r.name!r}, net={r.net!r}, endpoints={tuple_code([ref(a) for a in r.endpoints])}, corridor={ref(r.corridor) if r.corridor else 'None'}, lane={ref(r.lane) if r.lane else 'None'})"
+        for r in plan.routes
+    ]
+    regions = [
+        f"BodyRegion(kind={r.kind!r}, bulk={r.bulk!r}, members={tuple_code([ref(m) for m in r.members])})"
+        for r in plan.regions
+    ]
+    coverage = [
+        f"TapCoverage({ref(c.row)}, {tuple_code([ref(t) for t in c.taps])})"
+        for c in plan.coverage
+    ]
+    return (
+        f"(lambda p: (lambda a, c: Plan(placement=p, regions={tuple_code(regions)}, "
+        f"coverage={tuple_code(coverage)}, accesses=a, corridors=c, routes={tuple_code(routes)}))"
+        f"({tuple_code(accesses)}, {tuple_code(corridors)}))({plan.placement.describe()})"
+    )
 
 
 def segs(labels: str) -> tuple[Seg, ...]:
@@ -1976,6 +2411,56 @@ def to_proto(plan: Plan) -> plan_pb2.Plan:
         result.coverage.add(
             row=plan.id_of(coverage.row), taps=[plan.id_of(t) for t in coverage.taps]
         )
+    for a in plan.accesses:
+        saved = result.accesses.add(
+            id=plan.id_of(a),
+            name=a.name,
+            within=plan.id_of(a.within),
+            net=a.net,
+            exit=plan_pb2.Access.LEFT if a.exit == "left" else plan_pb2.Access.RIGHT,
+            technique=plan_pb2.Access.TERMINAL_TRACK
+            if a.technique == "terminal_track"
+            else plan_pb2.Access.RAIL_SIDE,
+            balance=plan_pb2.Access.NONE
+            if a.balance == "none"
+            else plan_pb2.Access.LOCAL_MATE,
+        )
+        if isinstance(a.anchor, Terminal):
+            saved.terminal.row = plan.id_of(a.anchor.row)
+            saved.terminal.device = a.anchor.device
+            saved.terminal.pin = a.anchor.pin
+            saved.terminal.segment = {
+                "whole": _P.WHOLE,
+                "left": _P.LEFT,
+                "right": _P.RIGHT,
+            }[a.anchor.segment]
+        else:
+            saved.tap = plan.id_of(a.anchor)
+    for c in plan.corridors:
+        saved = result.corridors.add(
+            id=plan.id_of(c),
+            name=c.name,
+            within=plan.id_of(c.within),
+            left=plan.id_of(c.between[0]),
+            right=plan.id_of(c.between[1]),
+        )
+        for lane in c.lanes:
+            saved.lanes.add(id=plan.id_of(lane), name=lane.name)
+    for r in plan.routes:
+        if r.corridor is None or r.lane is None:
+            raise _failed(
+                _caller(),
+                r.name,
+                "complete the route's corridor and lane before storage",
+            )
+        result.routes.add(
+            id=plan.id_of(r),
+            name=r.name,
+            net=r.net,
+            endpoints=[plan.id_of(a) for a in r.endpoints],
+            corridor=plan.id_of(r.corridor),
+            lane=plan.id_of(r.lane),
+        )
     return result
 
 
@@ -1992,9 +2477,9 @@ def from_proto(message: plan_pb2.Plan) -> Plan:
         placement = _placement_read(stored)
         pairs = list(zip(_nodes(placement), _placement_nodes(stored), strict=True))
         ids = [(node._identity, saved.id) for node, saved in pairs]
-        by_id = {saved.id: node for node, saved in pairs}
+        by_id: dict[int, _Node] = {saved.id: node for node, saved in pairs}
 
-        def member[Member: CellRow](value: int, expected: type[Member]) -> Member:
+        def member[Member: _Node](value: int, expected: type[Member]) -> Member:
             node = by_id.get(value)
             if not isinstance(node, expected):
                 raise _Wrong(f"reference {value} does not name a {expected.__name__}")
@@ -2033,10 +2518,110 @@ def from_proto(message: plan_pb2.Plan) -> Plan:
                     tuple(member(i, Taps) for i in saved.taps),
                 )
             )
+        accesses = []
+        for saved in message.accesses:
+            _known(saved, f"access {saved.name}")
+            if saved.WhichOneof("anchor") == "terminal":
+                t = saved.terminal
+                _known(t, f"access {saved.name} terminal")
+                anchor: Terminal | Taps = member(t.row, Transistors).terminal(
+                    t.device,
+                    cast('Literal["g", "d", "s", "b"]', t.pin),
+                    segment=_from_enum(
+                        _P.Part.DESCRIPTOR,
+                        {"whole": _P.WHOLE, "left": _P.LEFT, "right": _P.RIGHT},
+                        t.segment,
+                        "terminal segment",
+                    ),
+                )
+            elif saved.WhichOneof("anchor") == "tap":
+                anchor = member(saved.tap, Taps)
+            else:
+                raise _Wrong("access has no anchor")
+            a = Access(
+                name=saved.name,
+                within=member(saved.within, Stack),
+                net=saved.net,
+                anchor=anchor,
+                exit=_from_enum(
+                    plan_pb2.Access.Side.DESCRIPTOR,
+                    {"left": plan_pb2.Access.LEFT, "right": plan_pb2.Access.RIGHT},
+                    saved.exit,
+                    "exit",
+                ),
+                technique=_from_enum(
+                    plan_pb2.Access.Technique.DESCRIPTOR,
+                    {
+                        "terminal_track": plan_pb2.Access.TERMINAL_TRACK,
+                        "rail_side": plan_pb2.Access.RAIL_SIDE,
+                    },
+                    saved.technique,
+                    "access technique",
+                ),
+                balance=_from_enum(
+                    plan_pb2.Access.Balance.DESCRIPTOR,
+                    {
+                        "none": plan_pb2.Access.NONE,
+                        "local_mate": plan_pb2.Access.LOCAL_MATE,
+                    },
+                    saved.balance,
+                    "access balance",
+                ),
+                source=None,
+            )
+            accesses.append(a)
+            ids.append((a._identity, saved.id))
+            by_id[saved.id] = a
+        corridors = []
+        for saved in message.corridors:
+            _known(saved, f"corridor {saved.name}")
+            lanes = []
+            for stored_lane in saved.lanes:
+                _known(stored_lane, f"corridor {saved.name} lane {stored_lane.name}")
+                lane = Lane(stored_lane.name, source=None)
+                lanes.append(lane)
+                ids.append((lane._identity, stored_lane.id))
+                by_id[stored_lane.id] = lane
+            left = (
+                member(saved.left, Stack)
+                if isinstance(by_id.get(saved.left), Stack)
+                else member(saved.left, Beside)
+            )
+            right = (
+                member(saved.right, Stack)
+                if isinstance(by_id.get(saved.right), Stack)
+                else member(saved.right, Beside)
+            )
+            c = Corridor(
+                name=saved.name,
+                within=member(saved.within, Beside),
+                between=(left, right),
+                lanes=tuple(lanes),
+                source=None,
+            )
+            corridors.append(c)
+            ids.append((c._identity, saved.id))
+            by_id[saved.id] = c
+        routes = []
+        for saved in message.routes:
+            _known(saved, f"route {saved.name}")
+            r = Route(
+                name=saved.name,
+                net=saved.net,
+                endpoints=tuple(member(i, Access) for i in saved.endpoints),
+                corridor=member(saved.corridor, Corridor),
+                lane=member(saved.lane, Lane),
+                source=None,
+            )
+            routes.append(r)
+            ids.append((r._identity, saved.id))
         return Plan(
             placement=placement,
             regions=tuple(regions),
             coverage=tuple(coverage),
+            accesses=tuple(accesses),
+            corridors=tuple(corridors),
+            routes=tuple(routes),
             _ids=tuple(ids),
             _next_id=message.next_id,
             source=None,

@@ -220,7 +220,7 @@ class ChannelsTest(unittest.TestCase):
                 routing = dimensions(tech)
                 placed = [_extent("nmos", -500, 1000), _extent("nmos", 4005, 5000)]
                 channel = PackedChannel(count=2)
-                drawing._place_channels(tech, {1: channel}, placed, routing)
+                drawing.place_channels(tech, {1: channel}, placed, routing)
                 lowest, highest = channel.y0, channel.y0 + routing.pitch
                 self.assertEqual(channel.y0 % tech.grid, 0)
                 self.assertLess(abs((lowest - 1000) - (4005 - highest)), 2 * tech.grid)
@@ -236,7 +236,7 @@ class ChannelsTest(unittest.TestCase):
                 routing = dimensions(tech)
                 placed = [_extent("nmos", -500, 1000), _extent("nmos", 4000, 5000)]
                 below, above = PackedChannel(count=3), PackedChannel(count=2)
-                drawing._place_channels(tech, {0: below, 2: above}, placed, routing)
+                drawing.place_channels(tech, {0: below, 2: above}, placed, routing)
                 self.assertEqual(below.y0 + 2 * routing.pitch, -500 - routing.margin)
                 self.assertEqual(above.y0, 5000 + routing.margin)
 
