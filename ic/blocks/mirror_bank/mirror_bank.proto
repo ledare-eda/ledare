@@ -30,6 +30,9 @@ message MirrorBankParams {
   Dummies dummies = 5;
   // How the layout's rows are turned. Unset: OPEN.
   Turning turning = 6;
+  // Flank ibias's m3 column with grounded columns tied to the tap rails.
+  // A layout choice, compared against the unshielded bank by a sweep.
+  bool ibias_shield = 7;
 
   enum Dummies {
     DUMMIES_UNSPECIFIED = 0;

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from ic.blocks.mirror_bank.mirror_bank import mirror_bank, schematic_dummy
 from ic.blocks.mirror_bank.mirror_bank_pb2 import MirrorBankParams
-from ic.ledare.layout.layout import Item, Layout, Sd, layout, row, tap
+from ic.ledare.layout.layout import Item, Layout, Sd, layout, row, stack, tap
 
 # The array's rows from the top, a name a finger, without the dummies at
 # their ends.
@@ -50,12 +50,18 @@ def mirror_bank_layout(p: MirrorBankParams, layout: Layout) -> None:
             rows.append(row(f"MD {left} | {right} MD", sd=sd))
         else:
             rows.append(row(names, sd=sd, dummies=1))
-    layout.rows(
-        tap("vss"),
-        *rows[0:2],
-        tap("vss"),
-        *rows[2:4],
-        tap("vss"),
-        *rows[4:6],
-        tap("vss"),
+    core = stack(
+        "core",
+        rows=(
+            tap("vss"),
+            *rows[0:2],
+            tap("vss"),
+            *rows[2:4],
+            tap("vss"),
+            *rows[4:6],
+            tap("vss"),
+        ),
     )
+    if p.ibias_shield:
+        core = core.shield("ibias", by="vss")
+    layout.rows(core)

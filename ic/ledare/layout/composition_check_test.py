@@ -20,12 +20,22 @@ class CompositionCheckTest(unittest.TestCase):
         pdk = pdk_lib.load(checks.PDK)
         cases: dict[str, Callable[[], tuple[Layout, DrawnComposition]]] = {
             "connected_stages": partial(connection_cases.stages, pdk),
+            "shielded_connections": partial(
+                connection_cases.stages, pdk, shielded=True
+            ),
             "connected_fanout": partial(connection_cases.stages, pdk, fanout=True),
             "connected_nested": partial(connection_cases.stages, pdk, nested=True),
             "balanced_exit": partial(connection_cases.balanced, pdk),
             "authored_lanes": partial(connection_cases.opposing, pdk, authored=True),
             "unequal_bottom": partial(composition_cases.unequal, pdk),
             "unequal_top": partial(composition_cases.unequal, pdk, align="top"),
+            "shielded_bottom": partial(composition_cases.unequal, pdk, shielded=True),
+            "shielded_top": partial(
+                composition_cases.unequal, pdk, align="top", shielded=True
+            ),
+            "shielded_nested": partial(
+                composition_cases.unequal, pdk, nested=True, shielded=True
+            ),
             "nested": partial(composition_cases.unequal, pdk, nested=True),
             "split_pair": partial(composition_cases.split_pair, pdk),
             "crossings_and_dummies": partial(

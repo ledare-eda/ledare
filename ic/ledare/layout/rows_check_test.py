@@ -183,6 +183,7 @@ class _Rows:
     places: tuple[tuple[int, str], ...] = ()
     dummies: tuple[tuple[int, int], ...] = ()
     groups: tuple[tuple[str, int, int, Columns], ...] = ()
+    shields: tuple[tuple[str, str], ...] = ()
 
 
 def _in_groups(
@@ -1125,9 +1126,33 @@ def edge_chain_layout(p: NoParameters, layout: Layout) -> None:
 
 # --- Running the cases -----------------------------------------------------
 
+
 # Cases of one polarity, each checked with NMOS ("<name>_n") and PMOS
 # ("<name>_p"), and cases of both.
+def _shielded(t: _Kind, *, mode: str) -> _Rows:
+    """An axis column, a mirrored pair, or neighbours sharing shield metal."""
+    mirrored = mode == "pair"
+    devices = {
+        "M1": (t(2000, fingers=2), "outp", "inp" if mirrored else "a", t.bulk, t.bulk),
+        "M2": (t(2000, fingers=2), "outn", "inn" if mirrored else "b", t.bulk, t.bulk),
+    }
+    middle = "M1 | M2" if mirrored else "M1 | M1\nM2 | M2"
+    nets = ("inp",) if mirrored else (("a", "b") if mode == "shared" else ("a",))
+    return _Rows(
+        _block(
+            f"shield_{mode}_{t.name}",
+            devices,
+            pairs=(("M1", "M2"),) if mirrored else (),
+        ),
+        f"tap {t.bulk}\n{middle}\ntap {t.bulk}",
+        shields=tuple((n, t.bulk) for n in nets),
+    )
+
+
 _ONE: dict[str, Callable[[_Kind], _Rows]] = {
+    "shield_axis": functools.partial(_shielded, mode="axis"),
+    "shield_pair": functools.partial(_shielded, mode="pair"),
+    "shield_shared": functools.partial(_shielded, mode="shared"),
     "fingers": _fingers,
     "widths": _widths,
     "lengths": _lengths,
@@ -1195,7 +1220,10 @@ def _cases(pdk: pdk_lib.Pdk) -> dict[str, Callable[[], _Case]]:
                 assert not case.places, "groups of rows with places among them"
                 items = _in_groups(items, case.groups)
             if case.edit is None:
-                layout.rows(stack("core", rows=(*items,)))
+                core = stack("core", rows=(*items,))
+                for net, by in case.shields:
+                    core = core.shield(net, by=by)
+                layout.rows(core)
             else:
                 layout.rows(
                     case.edit(layout.plan(stack("core", rows=(*items,))).placement)
@@ -1440,6 +1468,16 @@ class RowsCheckTest(unittest.TestCase):
 
     def test_via_stacks(self) -> None:
         self._passes("vias")
+
+    def test_shielded_columns(self) -> None:
+        self._passes(
+            "shield_axis_n",
+            "shield_axis_p",
+            "shield_pair_n",
+            "shield_pair_p",
+            "shield_shared_n",
+            "shield_shared_p",
+        )
 
     def test_wires_between_blocks(self) -> None:
         self._passes("chain")

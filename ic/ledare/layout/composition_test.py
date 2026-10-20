@@ -5,15 +5,131 @@ from dataclasses import replace
 from typing import Any, cast
 
 from ic.ledare.layout import composition_cases, frames
-from ic.ledare.layout.cell import Cell
+from ic.ledare.layout.cell import Cell, Shape
 from ic.ledare.layout.geometry import Rect, Transform
 from ic.ledare.layout.layout import Layout, LayoutError, PlanError, beside
 from ic.ledare.layout.rows import plan as plan_module
+from ic.ledare.layout.rows.dimensions import dimensions
 from ic.ledare.layout.rows.plan import Plan, TapCoverage, Taps, from_proto, to_proto
 from ic.ledare.layout.rows.testing import tech
 
 
 class CompositionTest(unittest.TestCase):
+    def test_shields_follow_exported_columns_beyond_each_local_frame(self) -> None:
+        for pdk in ("sky130A", "gf180mcuD"):
+            for align in ("bottom", "top"):
+                with self.subTest(pdk=pdk, align=align):
+                    layout, drawn = composition_cases.unequal(
+                        tech(pdk).pdk, align=align, nested=True, shielded=True
+                    )
+                    layout.finish()
+                    self.assertEqual(
+                        to_proto(from_proto(to_proto(drawn.plan))), to_proto(drawn.plan)
+                    )
+
+    def test_missing_shield_extension_fails_with_a_fractured_victim(self) -> None:
+        for pdk in ("sky130A", "gf180mcuD"):
+            for align in ("bottom", "top"):
+                with self.subTest(pdk=pdk, align=align):
+                    layout, drawn = composition_cases.unequal(
+                        tech(pdk).pdk, align=align, nested=True, shielded=True
+                    )
+                    self.assertEqual(
+                        frames.check(
+                            layout.tech, layout.cell, layout.schematic.package, drawn
+                        ),
+                        [],
+                    )
+                    frame = drawn.stacks[-1]
+                    self.assertNotEqual(frame.transform.x, 0)
+                    self.assertLess(frame.bbox.height, drawn.bbox.height)
+                    column = next(
+                        s
+                        for s in frame.local.shields
+                        if s.x not in frame.local.column("vss")
+                    )
+                    x = column.x + frame.transform.x
+                    victim_x = column.victim_x + frame.transform.x
+
+                    def fractured(rect: Rect) -> tuple[Rect, ...]:
+                        cuts = sorted(
+                            {rect.y0, rect.y1}
+                            | {
+                                y
+                                for y in (
+                                    frame.bbox.y0 - layout.tech.grid,
+                                    frame.bbox.y0,
+                                    frame.bbox.y1,
+                                    frame.bbox.y1 + layout.tech.grid,
+                                )
+                                if rect.y0 < y < rect.y1
+                            }
+                        )
+                        return tuple(
+                            Rect(rect.x0, low, rect.x1, high)
+                            for low, high in zip(cuts, cuts[1:])
+                        )
+
+                    # The victim remains continuous, including its root pin,
+                    # but its outer tiles no longer overlap the local frame.
+                    layout.cell.shapes[:] = [
+                        replace(s, rect=r)
+                        for s in layout.cell.shapes
+                        for r in (
+                            fractured(s.rect)
+                            if s.layer == "m3"
+                            and s.net == column.victim.net
+                            and s.rect.cx == victim_x
+                            else (s.rect,)
+                        )
+                    ]
+                    layout.cell.pins[:] = [
+                        replace(p, rect=r)
+                        for p in layout.cell.pins
+                        for r in (
+                            fractured(p.rect)
+                            if p.layer == "m3"
+                            and p.net == column.victim.net
+                            and p.rect.cx == victim_x
+                            else (p.rect,)
+                        )
+                    ]
+                    self.assertEqual(
+                        frames.check(
+                            layout.tech, layout.cell, layout.schematic.package, drawn
+                        ),
+                        [],
+                    )
+                    width = dimensions(layout.tech).column
+                    changed: list[Shape] = []
+                    removed = False
+                    for s in layout.cell.shapes:
+                        if (
+                            s.layer == "m3"
+                            and s.net == column.net
+                            and s.rect.cx == x
+                            and s.rect.width == width
+                            and (s.rect.y0 < frame.bbox.y0 or s.rect.y1 > frame.bbox.y1)
+                        ):
+                            removed = True
+                            r = s.rect
+                            low, high = (
+                                max(r.y0, frame.bbox.y0),
+                                min(r.y1, frame.bbox.y1),
+                            )
+                            if low < high:
+                                changed.append(
+                                    Shape(s.layer, Rect(r.x0, low, r.x1, high), s.net)
+                                )
+                        else:
+                            changed.append(s)
+                    self.assertTrue(removed)
+                    layout.cell.shapes[:] = changed
+                    with self.assertRaisesRegex(
+                        LayoutError, f"shield {column.victim.net} by vss.*continuous m3"
+                    ):
+                        layout.finish()
+
     def test_unequal_frames_on_both_pdks(self) -> None:
         for pdk in ("sky130A", "gf180mcuD"):
             for align in ("bottom", "top"):

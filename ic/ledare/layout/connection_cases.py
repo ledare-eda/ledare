@@ -19,7 +19,12 @@ from ic.ledare.schematic.schematic import Netlist, ground, inout, supply
 
 
 def stages(
-    pdk: Pdk, *, fanout: bool = False, fingers: int = 24, nested: bool = False
+    pdk: Pdk,
+    *,
+    fanout: bool = False,
+    fingers: int = 24,
+    nested: bool = False,
+    shielded: bool = False,
 ) -> tuple[Layout, DrawnComposition]:
     core = pdk.device_class("core")
     netlist = Netlist()
@@ -67,6 +72,9 @@ def stages(
             tap("vss", name="ground"),
         ),
     )
+    if shielded:
+        left = left.shield("in", by="vss")
+        right = right.shield("out", by="vss")
     placement = beside("stages", left, right)
     source = access(
         "signal",

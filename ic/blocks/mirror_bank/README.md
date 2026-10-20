@@ -202,11 +202,11 @@ nominal supply, before and after layout on both PDKs. It records the bias
 kick and, for each of `outa`, `outb` and `outc`, the magnitude of the
 current error 20 ns after the ramp and recovery within 1 % and 0.2 %.
 They appear in the normal spec reports and sweeps. The limits are fixed
-regression ceilings from the present layout, with about a quarter more,
+regression ceilings from the unshielded layout when they were set, with about a quarter more,
 rounded outwards; changing parameters doesn't move them. A DAC's error
 budget and sampling time still have to set its acceptance limits.
 
-The baselines and limits below are the worst of both directions and all
+The unshielded baselines and fixed limits below are the worst of both directions and all
 three unaffected outputs, at the parameter files' 5 µA reference current.
 
 | PDK, netlist | Bias kick (mV) | Current error at 20 ns (%) | Recovery within 1 % (ns) | Within 0.2 % (ns) |
@@ -232,13 +232,63 @@ persistent error that must never count as recovered.
 
 The schematic classifies all four outputs as `Aggressor` in `intents=`;
 `ibias` is sensitive by its bias-port role. `test_coupling` sums their
-extracted wiring capacitances to `ibias`: 11.05026 fF on GF180MCU and
+extracted wiring capacitances to `ibias`. At the unshielded baseline when its
+limits were set, these totaled 11.05026 fF on GF180MCU and
 19.28045 fF on SKY130. Fixed limits of 13.8 and 24.1 fF give about a quarter
 more. Before layout the query records zero, excluding intrinsic MOS capacitance.
 This assumes outputs may step together; it is a regression ceiling, not a DAC's
 charge or sampling-error budget. The output-step checks above continue to
-measure the circuit's response. Classifying nets does not change their routing;
-column shields remain proposed.
+measure the circuit's response. The explicit [column shield](#column-shielding)
+changes the routing; the classifications select the measurement.
+
+## Column shielding
+
+Both parameter files choose `ibias_shield: true`. The layout states
+`core.shield("ibias", by="vss")` before completing its stack: grounded
+`m3` columns flank `ibias` one pitch away, tied to all four tap rails.
+`outd` moves from one pitch to two pitches away. No channel tracks are added,
+and the cell's dimensions are unchanged. `finish` checks continuous shield
+metal and each rail's via stack from the drawn cell.
+
+The retained sweeps compare `ibias_shield: false` and `true` through coupling,
+nominal output-step and area specs, matching, DRC, LVS and extraction on each
+PDK. The normal block tests check all electrical specs on the adopted layouts:
+
+```sh
+bazel run //ic/blocks/mirror_bank:mirror_bank_sweep -- \
+  ic/blocks/mirror_bank/sweeps/gf180mcuD_shield.textproto
+bazel run //ic/blocks/mirror_bank:mirror_bank_sweep -- \
+  ic/blocks/mirror_bank/sweeps/sky130A_shield.textproto
+```
+
+On GF180MCU, output-to-bias wiring totals 8.14833 fF against the unshielded
+11.05026 fF; `outd` contributes 3.37388 against 6.26036 fF. The worst of both
+nominal step directions gives 5.422 mV bias kick against 7.115 mV, 2.078 %
+current error at 20 ns against 2.832 %, and `outa` settling to 1 % in
+60.55 ns against 77.75 ns, to 0.2 % in 150.15 ns against 166.95 ns.
+The cell remains 68.98 × 31.41 µm. All electrical Spec limits stay fixed.
+
+On SKY130, output-to-bias wiring totals 16.32657 fF against the unshielded
+19.28045 fF; `outd` contributes 6.62093 against 9.56077 fF. The worst of both
+nominal step directions gives 5.258 mV bias kick against 6.185 mV, 3.758 %
+current error at 20 ns against 4.424 %, and `outa` settling to 1 % in
+111.95 ns against 123.15 ns, to 0.2 % in 223.15 ns against 234.35 ns.
+The cell remains 66.74 × 26.845 µm. The paired sweeps' shielded results on
+both PDKs reproduce the verified extraction and normal post-layout SpecReport.
+
+The tradeoff is metal coverage of the matched array's gates. GF180MCU now
+covers 7 % of M0's, 4.81 % of M4's and 2.62 % of M1/M2/M3's with `m3`,
+adding a `same metal` shortfall. Shielding is chosen for the measured
+coupling and settling benefit. SKY130's already unequal coverage grows to
+8.88 % over M0, 6.22 % over M4 and 3.56 % over M1/M2/M3.
+`known_mismatches` explicitly records this geometric shortfall on both PDKs.
+The electrical tests do not model metal-induced stress,
+and this choice does not claim equal coverage or an application noise budget.
+The other matching shortfalls remain checked and recorded.
+
+The output-step and coupling figures above this section, and the layout
+listing and result tables below, retain the unshielded baseline measured
+when those limits were set. This section records the shielding change.
 
 ## Sizes
 
@@ -543,7 +593,7 @@ sky130A; the rules each group falls short of are those that
 
 | Group | Level | Meets | Falls short of |
 |---|---|---|---|
-| M0 to M4 | precise | minimal | same diffusion lengths (29.7 / 29.8 % apart), dispersion (105 / 110 % of the group's mean squared distance from its centroid), no unrelated metal (3.5 / 4.12 % of M0's gate area); same metal on sky130A (3.56 to 4.75 % of the members' gate areas) |
+| M0 to M4 | precise | minimal | same diffusion lengths (29.7 / 29.8 % apart), dispersion (105 / 110 % of the group's mean squared distance from its centroid), no unrelated metal (3.5 / 4.12 % of M0's gate area); same metal, including the grounded flanks' unequal coverage ([Column shielding](#column-shielding)) |
 | M1, M2 | precise | moderate | no unrelated metal (2.62 / 3.25 % of each one's gate area) |
 
 The array meets common centroid (every member's centroid within 10 nm of
@@ -572,8 +622,9 @@ members have the six centre units have smaller moments, wherever the
 reference is; another arrangement of the units in the rows, not of the
 reference, would be needed (finding 7). `outd`'s columns run over the
 reference's gates, and
-on sky130A the columns over the array cover the members' gates
-unequally. The outputs are the bank's own nets, its members' drains,
+the grounded flanks add unequal gate-metal coverage on both PDKs, as
+[Column shielding](#column-shielding) records; the unshielded SKY130 baseline
+already had unequal coverage. The outputs are the bank's own nets, its members' drains,
 which a group whose columns are clear (proposals/groups.md's step 10)
 lets cross its rows: a scratch layout with the bank's rows kept clear
 has the same metal over its gates, in a cell of the same size; and the
@@ -586,7 +637,9 @@ After layout, the symmetry test (`:mirror_bank_<pdk>_symmetry`)
 compares the members by precise's parasitic rules, at the operating
 point that the spec names (`operating_point` in `mirror_bank_spec.py`:
 the reference current in and the outputs at half the supply, as
-`test_ratios` and `test_matching` simulate the bank). The same drops are
+`test_ratios` and `test_matching` simulate the bank). The following numerical
+comparisons retain the unshielded baseline; [Column shielding](#column-shielding)
+records the adopted shield's coupling changes. The same drops are
 within their limits, a tenth of two units' random offset scaled to the
 members' fingers: the reference's sources' mean potential on `vss` and
 `outd`'s are 10.3 µV apart on gf180mcuD (limit 68.1 µV), and the

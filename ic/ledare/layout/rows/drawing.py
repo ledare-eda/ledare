@@ -62,10 +62,10 @@ from ic.ledare.layout.rows.plan import (
     grouped,
 )
 from ic.ledare.layout.rows.planning import Row, TapRow
-from ic.ledare.layout.rows.routing import routed
+from ic.ledare.layout.rows.routing import ShieldColumn, routed, shield_columns
 from ic.ledare.layout.rows.stacking import implants_and_wells, stack
 from ic.ledare.layout.rows.taps import check_distances
-from ic.ledare.layout.rows.wiring import wires
+from ic.ledare.layout.rows.wiring import shield_wires, wires
 from ic.ledare.layout.tech import Tech, TechError
 
 
@@ -122,6 +122,7 @@ class DrawnRows:
     groups: Mapping[str, Rect] = field(default_factory=dict)
     rows: tuple[RowPlacement, ...] = ()
     accesses: tuple[accessing.Landing, ...] = ()
+    shields: tuple[ShieldColumn, ...] = ()
 
     @property
     def full(self) -> frozenset[Seg]:
@@ -184,14 +185,19 @@ def _draw(
     lost, twins = valid.lost, valid.placed.twins
     routes = routed(placement, built, valid.placed, routing)
     columns, channels = routes.columns, routes.channels
+    shielding = shield_columns(
+        placement.shields, valid.placed.mates, columns, routing.column_pitch
+    )
     if valid.accesses:
-        built = accessing.widened_taps(tech, built, columns, routing)
+        built = accessing.widened_taps(
+            tech, built, columns, routing, [s.x for s in shielding]
+        )
         built = accessing.reserve_rails(tech, built, valid.accesses, routing)
     # Place the rows bottom up, the taps across the whole width, and the
     # channels' tracks between the rows.
     offsets = stack(tech, rows, built, channels, routing)
     placed = [shifted(r, 0, dy) for r, dy in zip(built, offsets)]
-    _widen_taps(tech, rows, placed, offsets, columns, routing)
+    _widen_taps(tech, rows, placed, offsets, columns, routing, [s.x for s in shielding])
     if valid.accesses:
         placed = accessing.reserve_rails(tech, placed, valid.accesses, routing)
     shapes: list[Shape] = []
@@ -231,6 +237,7 @@ def _draw(
         if twins[n] in ports and n not in ports
     }
     shapes.extend(_reaching(port_twins, columns, shapes, bbox, routing))
+    shapes.extend(shield_wires(tech, shielding, shapes, placed, rails, routing))
     reach = {**pinned, **port_twins}
     check_distances(tech, rows, placed)
     extent = Rect.bounding(s.rect for s in shapes)
@@ -256,7 +263,12 @@ def _draw(
             for c in reversed(range(top + 1))
         ),
         description=_describe(rows, placed, channels, columns, reach, lost, twins)
-        + _groups_described(groups, regions),
+        + _groups_described(groups, regions)
+        + "".join(
+            f"\nshield {s.victim} at x = {s.victim_x / 1000:g} um "
+            f"by {s.net} at x = {s.x / 1000:g} um"
+            for s in shielding
+        ),
         shapes=tuple(shapes),
         pins=tuple(pins),
         fingers=dict(fingers),
@@ -267,6 +279,7 @@ def _draw(
             for row, built in zip(placement.cell_rows(), reversed(placed), strict=True)
         ),
         accesses=accessing.landings(valid.accesses, placed, channels, routing),
+        shields=shielding,
     )
 
 
@@ -337,6 +350,7 @@ def _widen_taps(
     offsets: Sequence[int],
     columns: Mapping[Seg, list[int]],
     routing: Dimensions,
+    shield_x: Sequence[int] = (),
 ) -> None:
     """Draws the `placed` tap rows again, across the cell's extent: the
     rows' diffusion, including the 1 um taps' from x = 0, and the
@@ -345,6 +359,7 @@ def _widen_taps(
     for x_list in columns.values():
         xs += [x - routing.column // 2 for x in x_list]
         xs += [x + routing.column // 2 for x in x_list]
+    xs += [x + side * routing.column // 2 for x in shield_x for side in (-1, 1)]
     left, right = min(xs), max(xs)
     for i, row in enumerate(rows):
         if isinstance(row, TapRow):

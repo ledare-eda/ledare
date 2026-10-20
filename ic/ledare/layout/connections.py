@@ -114,7 +114,12 @@ def check(
             accesses=own,
         )
         routed = routing.routed(frame.stack, valid.built, valid.placed, valid.routing)
-        built = accessing.widened_taps(tech, valid.built, routed.columns, d)
+        shielding = routing.shield_columns(
+            frame.stack.shields, valid.placed.mates, routed.columns, d.column_pitch
+        )
+        built = accessing.widened_taps(
+            tech, valid.built, routed.columns, d, [s.x for s in shielding]
+        )
         built = accessing.reserve_rails(tech, built, valid.accesses, d)
         placed = [
             shifted(r, 0, p.active.y0 - r.active.y0)

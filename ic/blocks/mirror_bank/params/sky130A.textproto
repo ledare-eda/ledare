@@ -28,6 +28,10 @@ reference_units: 2
 # rails through the substrate (README.md, Dummies).
 dummies: ROWS
 turning: PAIRS_FACING
+# The shielding sweep reduces output-to-bias coupling and nominal step kick
+# and settling in the same area. The grounded flanks add unequal gate-metal
+# coverage, recorded explicitly in Matching and known_mismatches.
+ibias_shield: true
 # 2.5 uA per unit, an overdrive of about 0.2 V: more current would match
 # better and need more room below the outputs.
 reference_current { amperes: 5e-6 }

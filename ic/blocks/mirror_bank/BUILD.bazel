@@ -34,7 +34,9 @@ _REFERENCE_METAL = "outd's columns run over the reference's gates; " + _COLUMNS
 
 # The outputs' drains, of 4, 4, 8 and 16 fingers, with wiring of about one
 # length each.
-_COUPLING = "each output's drain wiring is about as long whatever its number of fingers, so per finger the outputs couple unalike to vss and ibias, which a ratioed group's members can't be wired alike for short of lengthening the smaller outputs' wiring (README.md, Matching)"
+_COUPLING = "the grounded flanks of ibias reduce outd's coupling to it, but each output's drain wiring is still about as long whatever its number of fingers, so per finger the outputs couple unalike to vss and ibias, which a ratioed group's members can't be wired alike for short of lengthening the smaller outputs' wiring (README.md, Column shielding and Matching)"
+
+_SHIELD_METAL = "ibias's grounded flanks and the displaced output columns cover the reference's and outputs' gates unequally; the shield is adopted for the measured reduction in coupling, nominal step kick and settling in the same area (README.md, Column shielding); equal metal coverage remains an explicit geometric shortfall, which the electrical specs do not model"
 
 ledare_block(
     name = "mirror_bank",
@@ -53,6 +55,7 @@ ledare_block(
                 "no unrelated metal": _REFERENCE_METAL,
                 "same coupling": _COUPLING,
                 "same diffusion lengths": _DIFFUSION,
+                "same metal": _SHIELD_METAL,
             },
             "M1/M2": _UNIT_OUTPUTS,
         },
@@ -62,7 +65,7 @@ ledare_block(
                 "no unrelated metal": _REFERENCE_METAL,
                 "same coupling": _COUPLING,
                 "same diffusion lengths": _DIFFUSION,
-                "same metal": "the columns over the array cover 3.56 to 4.75 % of the members' gate areas; nothing asks the rows for the same metal over each member, and " + _COLUMNS,
+                "same metal": _SHIELD_METAL,
             },
             "M1/M2": _UNIT_OUTPUTS,
         },

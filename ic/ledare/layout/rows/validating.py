@@ -131,10 +131,13 @@ from ic.ledare.layout.rows.routing import (
     Place,
     Placed,
     Segments,
+    column_extent,
     crossed,
     keep_outs,
     place_segments,
     segments,
+    shield_columns,
+    shield_map,
     twin_map,
     wanted_columns,
 )
@@ -227,6 +230,7 @@ def _validated(
     twins = twin_map(plan.twins)
     mates = mirroring.mates(segmented.every(), {**image, **twins})
     problems = _columns(plan, segmented, ports, mates, twins, nets)
+    problems += shields(plan, segmented, ports, mates, twins)
     if problems:
         return problems, None
     keep = keep_outs(grouped(plan.rows), rows, built)
@@ -249,6 +253,12 @@ def _validated(
         placed.extents,
         mates,
         routing,
+        [
+            s.x
+            for s in shield_columns(
+                plan.shields, mates, placed.columns, routing.column_pitch
+            )
+        ],
     )
     problems = _channels(plan, segmented, placed.extents, mates, twins, routing)
     if problems:
@@ -1190,6 +1200,92 @@ def _unkept(port: Port, edge: Edge | None) -> tuple[str, str]:
 
 
 # --- The columns ----------------------------------------------------------
+
+
+def shields(
+    plan: Stack,
+    segmented: Segments,
+    ports: Collection[str],
+    mates: Mapping[Seg, Seg],
+    twins: Mapping[str, str],
+) -> list[Problem]:
+    """Shield declarations, column existence and a tap rail in every extent.
+
+    Layout additionally checks the shield net's schematic supply/ground role;
+    the rows library consumes device nets and tap rows rather than port roles.
+    """
+    if not plan.shields:
+        return []
+    wanted = wanted_columns(segmented.places, ports, mates, twins)
+    pinned = routing_lib.pins(
+        segmented.places, ports, segmented.twisted, plan.crossings, plan.ports
+    )
+    rails = {
+        (len(plan.cell_rows()) - 1 - k): row.net
+        for k, row in enumerate(plan.cell_rows())
+        if isinstance(row, Taps)
+    }
+    problems: list[Problem] = []
+    seen: set[str] = set()
+    effective: dict[str, str] = {}
+    for k, shield in enumerate(plan.shields):
+        path = f"shields[{k}]"
+        if shield.net in seen:
+            problems.append(
+                Problem(path, f"{shield.net} is shielded twice", "list it once")
+            )
+            continue
+        seen.add(shield.net)
+        if shield.net == shield.by:
+            problems.append(
+                Problem(path, "a net cannot shield itself", "choose a supply or ground")
+            )
+            continue
+        if shield.by not in rails.values():
+            problems.append(
+                Problem(
+                    path,
+                    f"{shield.by} has no tap rail",
+                    "choose a supply or ground with a tap row",
+                )
+            )
+            continue
+        local = shield_map((shield,), mates)
+        for net, by in local.items():
+            if net in effective and effective[net] != by:
+                problems.append(
+                    Problem(
+                        path,
+                        f"{net} has conflicting shields: {effective[net]} and {by}",
+                        "choose one shield net for the pair",
+                    )
+                )
+                continue
+            effective[net] = by
+            columns = sorted(s for s in wanted if s.net == net)
+            if not columns:
+                problems.append(
+                    Problem(
+                        path,
+                        f"{net} has no column",
+                        "shield a net with a column in these rows",
+                    )
+                )
+            for s in columns:
+                low, high = column_extent(
+                    s, segmented.places, pinned, mates, twins, segmented.count
+                )
+                if not any(
+                    n == by and low <= 2 * i + 1 <= high for i, n in rails.items()
+                ):
+                    problems.append(
+                        Problem(
+                            path,
+                            f"{s}'s column has no {by} tap rail in its extent",
+                            "add a tap row inside the shielded column's extent",
+                        )
+                    )
+    return problems
 
 
 def _columns(

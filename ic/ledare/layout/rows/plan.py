@@ -79,6 +79,7 @@ __all__ = [
     "Terminal",
     "Sd",
     "Seg",
+    "Shield",
     "Source",
     "Style",
     "Taps",
@@ -532,6 +533,17 @@ class Channel(_Statement):
         return f"Channel({_tuple([_segs_code(band) for band in self.bands])})"
 
 
+@dataclass(frozen=True, repr=False)
+class Shield(_Statement):
+    """Columns of `net` and its image flanked by grounded/supply columns."""
+
+    net: str
+    by: str = field(kw_only=True)
+
+    def __repr__(self) -> str:
+        return f"Shield({_quote(self.net)}, by={_quote(self.by)})"
+
+
 @dataclass(frozen=True, kw_only=True, repr=False)
 class Stack(_Node):
     """A plan of transistors in rows (see the module's docstring and
@@ -546,6 +558,7 @@ class Stack(_Node):
     ports: tuple[Port, ...] = ()  # each port of the rows once
     columns: tuple[Seg, ...] = ()  # in placing order
     channels: tuple[Channel, ...] = ()  # from the top down, len(rows) + 1
+    shields: tuple[Shield, ...] = ()
 
     def __post_init__(self) -> None:
         super().__post_init__()
@@ -1042,6 +1055,26 @@ class Stack(_Node):
         ports = self.ports[:k] + (new,) + self.ports[k + 1 :]
         return replace(self, ports=ports, source=source)
 
+    def shield(self, net: str, *, by: str) -> Stack:
+        """Flank every column of `net` and its image by `by`, a pitch away.
+
+        State shields before completing the stack so column placement can
+        reserve them. The schematic and tap-rail requirements are validated
+        when the stack is completed or drawn.
+        """
+        source = _caller()
+        call = _call("shield", net, by=by)
+        for held in self.shields:
+            if held.net == net:
+                if held.by == by:
+                    return self
+                raise _failed(source, call, f"{net} is already shielded by {held.by}")
+        return replace(
+            self,
+            shields=(*self.shields, Shield(net, by=by, source=source)),
+            source=source,
+        )
+
     def with_columns(self, columns: str | Sequence[Seg]) -> Stack:
         """A new placing order for the columns: labels separated by spaces,
         as `segs` reads them, or segments. Which segment of a pair is listed
@@ -1110,6 +1143,8 @@ class Stack(_Node):
         lines += _listed("twins", [f"{twins!r}," for twins in self.twins])
         lines += _listed("crossings", [f"{c!r}," for c in self.crossings])
         lines += _listed("ports", [f"{p!r}," for p in self.ports])
+        if self.shields:
+            lines += _listed("shields", [f"{s!r}," for s in self.shields])
         lines.append(f"    columns={_segs_code(self.columns)},")
         lines += _listed("channels", channels)
         lines.append(")")
@@ -2668,6 +2703,8 @@ def columns_from_proto(value: int) -> Columns:
 
 def _message(plan: Stack) -> plan_pb2.Stack:
     message = _P(name=plan.name)
+    for shield in plan.shields:
+        message.shields.add(net=shield.net, by=shield.by)
     for k, row in enumerate(plan.rows):
         message.rows.append(_row_message(row, f"rows[{k}]"))
     for twins in plan.twins:
@@ -2766,6 +2803,10 @@ def _to_enum(values: Mapping[_Choice, _Value], choice: _Choice, where: str) -> _
 
 def _plan(message: plan_pb2.Stack) -> Stack:
     _known(message, "the plan")
+    shields = []
+    for k, shield in enumerate(message.shields):
+        _known(shield, f"shields[{k}]")
+        shields.append(Shield(shield.net, by=shield.by, source=None))
     rows = [_row_from(row, f"rows[{k}]") for k, row in enumerate(message.rows)]
     twins: list[Twins] = []
     for k, t in enumerate(message.twins):
@@ -2819,6 +2860,7 @@ def _plan(message: plan_pb2.Stack) -> Stack:
         ports=tuple(ports),
         columns=columns,
         channels=tuple(channels),
+        shields=tuple(shields),
         source=None,
     )
 
@@ -3296,7 +3338,7 @@ def _listing(
     return lines
 
 
-_PATH = re.compile(r"(twins|crossings|ports|columns|channels)\[(\d+)\]")
+_PATH = re.compile(r"(twins|crossings|ports|columns|channels|shields)\[(\d+)\]")
 # A path among a plan's rows: "rows[2]", "rows[2].rows[1]".
 _ROWS_PATH = re.compile(r"rows\[\d+\](?:\.rows\[\d+\])*")
 
@@ -3340,6 +3382,8 @@ def _statement(plan: Stack, path: str) -> tuple[Source, str]:
         return plan.crossings[k].source, repr(plan.crossings[k])
     if name == "ports" and k < len(plan.ports):
         return plan.ports[k].source, repr(plan.ports[k])
+    if name == "shields" and k < len(plan.shields):
+        return plan.shields[k].source, repr(plan.shields[k])
     if name == "columns" and k < len(plan.columns):
         return None, f"{path} {plan.columns[k]}"
     if name == "channels" and k < len(plan.channels):

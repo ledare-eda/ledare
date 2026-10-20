@@ -73,6 +73,29 @@ def _height_um(layout: Layout) -> float:
 class DummiesTest(unittest.TestCase):
     maxDiff = None
 
+    def test_bias_shield_is_a_layout_choice_in_the_same_area(self) -> None:
+        for pdk_name in _PDKS:
+            with self.subTest(pdk=pdk_name):
+                pdk = pdk_lib.load(pdk_name)
+                params = _params(pdk_name, ROWS, PAIRS_FACING)
+                params.ibias_shield = False
+                source = mirror_bank(params, pdk)
+                baseline = mirror_bank_layout.draw(params, pdk)
+                params.ibias_shield = True
+                shielded = mirror_bank_layout.draw(params, pdk)
+                self.assertEqual(mirror_bank(params, pdk).package, source.package)
+                self.assertEqual(shielded.cell.bbox, baseline.cell.bbox)
+                self.assertEqual(shielded.drawn, baseline.drawn)
+                self.assertIsNotNone(shielded._rows)
+                self.assertIsNotNone(baseline._rows)
+                assert isinstance(shielded._rows, DrawnRows)
+                assert isinstance(baseline._rows, DrawnRows)
+                self.assertFalse(baseline._rows.plan.placement.shields)
+                self.assertEqual(
+                    [(s.net, s.by) for s in shielded._rows.plan.placement.shields],
+                    [("ibias", "vss")],
+                )
+
     def test_the_schematics_dummy_or_the_rows_own(self) -> None:
         """MD, a finger at each end of each of the six rows, or the rows'
         own, which the schematic doesn't have and the cell reports: 12

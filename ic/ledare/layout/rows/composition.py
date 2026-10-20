@@ -15,6 +15,7 @@ from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout.cell import Pin, Shape
 from ic.ledare.layout.geometry import Rect, Transform
 from ic.ledare.layout.rows import accessing, connecting, drawing, generating
+from ic.ledare.layout.rows.dimensions import dimensions
 from ic.ledare.layout.rows.plan import (
     Beside,
     BodyRegion,
@@ -340,6 +341,7 @@ def draw(
         )
 
     bodies(plan, devices, complete=False)
+    routing = dimensions(tech)
 
     def column_rect(frame: PlacedStack, seg: Seg, x: int) -> Rect:
         """The actual local column footprint, including its via pads."""
@@ -352,6 +354,22 @@ def draw(
             raise RowsError(f"stack {frame.stack.name}: missing {seg} column")
         return frame.transform.rect(Rect.bounding(own))
 
+    def flanks(frame: PlacedStack, seg: Seg, x: int, rect: Rect) -> list[Shape]:
+        return [
+            Shape(
+                "m3",
+                Rect(
+                    s.x + frame.transform.x - routing.column // 2,
+                    rect.y0,
+                    s.x + frame.transform.x + routing.column // 2,
+                    rect.y1,
+                ),
+                s.net,
+            )
+            for s in frame.local.shields
+            if s.victim == seg and s.victim_x == x
+        ]
+
     def shapes(frames: Sequence[PlacedStack], envelope: Rect) -> list[Shape]:
         result = [s.transformed(f.transform) for f in frames for s in f.local.shapes]
         # Reserve exported columns AND their unpinned twins through the envelope
@@ -362,6 +380,9 @@ def draw(
                     r = column_rect(f, seg, x)
                     result.append(
                         Shape("m3", Rect(r.x0, envelope.y0, r.x1, envelope.y1), seg.net)
+                    )
+                    result.extend(
+                        flanks(f, seg, x, Rect(r.x0, envelope.y0, r.x1, envelope.y1))
                     )
         return result
 
@@ -443,6 +464,7 @@ def draw(
                     bbox.y1 if reach in ("full", "top") else rect.y1,
                 )
                 drawn.append(Shape("m3", rect, seg.net))
+                drawn.extend(flanks(f, seg, local_x, rect))
                 if seg.net in ports and any(
                     p.net == seg.net and p.rect.x0 <= x < p.rect.x1 for p in f.pins
                 ):

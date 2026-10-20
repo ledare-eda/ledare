@@ -29,8 +29,8 @@ from ic.ledare.layout.rows.channels import PackedChannel
 from ic.ledare.layout.rows.crossing import twist_shapes
 from ic.ledare.layout.rows.dimensions import Dimensions
 from ic.ledare.layout.rows.mirroring import seg
-from ic.ledare.layout.rows.plan import Seg
-from ic.ledare.layout.rows.routing import End
+from ic.ledare.layout.rows.plan import RowsError, Seg
+from ic.ledare.layout.rows.routing import End, ShieldColumn
 from ic.ledare.layout.tech import Tech
 
 
@@ -175,6 +175,71 @@ def wires(
                 )
             )
     return shapes
+
+
+def shield_wires(
+    tech: Tech,
+    columns: Sequence[ShieldColumn],
+    shapes: Sequence[Shape],
+    placed: Sequence[mos.Row],
+    rails: Mapping[int, str],
+    routing: Dimensions,
+) -> list[Shape]:
+    """Flank the actual victim extents, connecting shields only to tap rails.
+
+    Merge overlapping shields at one x; disjoint extents stay disjoint. Shields
+    never add tracks or land on the supply net's ordinary channel tracks.
+    """
+    intervals: dict[tuple[str, int], list[tuple[int, int]]] = defaultdict(list)
+    for column in columns:
+        victim = [
+            s.rect
+            for s in shapes
+            if s.layer == "m3"
+            and s.net == column.victim.net
+            and s.rect.cx == column.victim_x
+            and s.rect.width == routing.column
+        ]
+        if not victim:
+            raise RowsError(f"{column.victim} has no drawn column to shield")
+        extent = Rect.bounding(victim)
+        intervals[column.net, column.x].append((extent.y0, extent.y1))
+    drawn: list[Shape] = []
+    for (net, x), spans in sorted(intervals.items()):
+        merged: list[tuple[int, int]] = []
+        for low, high in sorted(spans):
+            if merged and low <= merged[-1][1]:
+                merged[-1] = (merged[-1][0], max(high, merged[-1][1]))
+            else:
+                merged.append((low, high))
+        for low, high in merged:
+            contacts = [
+                rail.cy
+                for i, n in rails.items()
+                for rail in [placed[i].rail]
+                if n == net and rail is not None and low <= rail.cy <= high
+            ]
+            if not contacts:
+                raise RowsError(
+                    f"shield {net} at x = {x / 1000:g} um has no tap rail in its extent"
+                )
+            drawn.append(
+                Shape(
+                    "m3",
+                    Rect(
+                        x - routing.column // 2,
+                        low,
+                        x + routing.column // 2,
+                        high,
+                    ),
+                    net,
+                )
+            )
+            for y in contacts:
+                drawn.extend(
+                    primitives.via(tech, "m1", "m3", x, y, net, landed=("m1", "m3"))
+                )
+    return drawn
 
 
 def _clusters(straps: list[Rect], clearance: int) -> list[list[Rect]]:

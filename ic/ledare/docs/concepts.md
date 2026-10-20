@@ -602,14 +602,13 @@ proposed on its own, as the plan was
   clock defaults read from port roles. The query measures extracted wiring
   into each sensitive signal, as a signed difference for a mirrored victim.
   The Spec explicitly supplies any limit and swing weights; a classification
-  alone adds no acceptance target. The rows still place columns with no space
-  or shield between two nets: the mirror bank's `outd` runs beside
-  `ibias`, and the double tail's outputs couple more to one input than
-  to the other, which the symmetry test can't see (layout_coverage.md,
-  "Aggressors and sensitive nets that the engine isn't told").
-  [proposals/coupling.md](proposals/coupling.md)'s first step is built in
-  the mirror bank and double tail. It still proposes stack-local shields
-  of columns, chosen by a block and compared by a sweep. It gates spacing
+  alone adds no acceptance target. Stack-local `shield(net, by=...)` flanks
+  columns with grounded or supply metal, checked from the drawn cell,
+  including each tap-rail connection. Blocks choose it explicitly and sweeps
+  measure its coupling and behavioral costs. [proposals/coupling.md](proposals/coupling.md)'s
+  first two steps are built: classifications and measurements in the mirror
+  bank and double tail, and column shields offered by the mirror bank.
+  The proposal gates spacing
   of columns, the generator's own use of
   them, and spacing and shields of tracks, on blocks that would show
   what they buy: in the double tail's quad, pins that reach only their
