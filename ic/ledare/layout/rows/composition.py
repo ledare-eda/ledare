@@ -1,8 +1,8 @@
 """Independent local stacks, own body regions and deterministic composition.
 
-Routing stays local. Nets present in several stacks receive local pins, which
-an author must join using Layout's existing metal operations. Bounded access
-and inter-stack routing declarations are a subsequent layer of the plan.
+Local routing incorporates declared bounded exits before packing. Ordered
+corridors connect adjacent children. Plans without connection declarations
+export shared nets for explicit wiring with Layout's metal operations.
 """
 
 from __future__ import annotations
@@ -14,7 +14,7 @@ from dataclasses import dataclass, replace
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout.cell import Pin, Shape
 from ic.ledare.layout.geometry import Rect, Transform
-from ic.ledare.layout.rows import drawing, generating
+from ic.ledare.layout.rows import accessing, connecting, drawing, generating
 from ic.ledare.layout.rows.plan import (
     Beside,
     BodyRegion,
@@ -62,13 +62,19 @@ def nets(stack: Stack, devices: Mapping[str, circuit_pb2.Mosfet]) -> frozenset[s
 
 
 def local_ports(
-    placement: Beside, devices: Mapping[str, circuit_pb2.Mosfet], ports: Sequence[str]
+    placement: Beside,
+    devices: Mapping[str, circuit_pb2.Mosfet],
+    ports: Sequence[str],
+    *,
+    declared: bool = False,
 ) -> dict[object, tuple[str, ...]]:
     """Root ports and nets shared with another frame, in deterministic order."""
     leaves = stacks(placement)
     each = {s._identity: nets(s, devices) for s in leaves}
     count = Counter(n for ns in each.values() for n in ns)
-    exported = set(ports) | {n for n, count in count.items() if count > 1}
+    exported = set(ports) | (
+        {n for n, count in count.items() if count > 1} if not declared else set()
+    )
     order = [*ports, *sorted(exported - set(ports))]
     return {
         s._identity: tuple(n for n in order if n in each[s._identity]) for s in leaves
@@ -194,6 +200,10 @@ def complete(
     devices: Mapping[str, circuit_pb2.Mosfet],
     ports: Sequence[str],
 ) -> Plan[Beside]:
+    plan = connecting.complete(plan)
+    connecting.validate(
+        plan, {s._identity: nets(s, devices) for s in stacks(plan.placement)}
+    )
     counts = occurrences(plan.placement)
     for name, count in counts.items():
         if name not in devices:
@@ -203,7 +213,7 @@ def complete(
             raise RowsError(
                 f"{name} has {total} fingers, which can't be split evenly between its {count} places in the module"
             )
-    exported = local_ports(plan.placement, devices, ports)
+    exported = local_ports(plan.placement, devices, ports, declared=bool(plan.routes))
 
     def visit(node: Stack | Beside) -> Stack | Beside:
         if isinstance(node, Stack):
@@ -211,7 +221,12 @@ def complete(
                 placement=node, _ids=plan._ids, _next_id=plan._next_id, source=None
             )
             result = generating.complete(
-                tech, local, devices, exported[node._identity], counts
+                tech,
+                local,
+                devices,
+                exported[node._identity],
+                counts,
+                accesses=tuple(a for a in plan.accesses if a.within is node),
             ).placement
             return result
         return replace(node, children=tuple(visit(c) for c in node.children))
@@ -259,6 +274,15 @@ class DrawnComposition:
     fingers: Mapping[str, int]
     dummies: tuple[circuit_pb2.Mosfet, ...]
     description: str
+    corridors: tuple[connecting.PlacedCorridor, ...] = ()
+
+    @property
+    def accesses(self) -> tuple[accessing.Landing, ...]:
+        return tuple(
+            a.moved(f.transform.x, f.transform.y)
+            for f in self.stacks
+            for a in f.local.accesses
+        )
 
     def stack(self, stack: Stack) -> PlacedStack:
         """Select by a current stack reference from this completed plan."""
@@ -268,6 +292,26 @@ class DrawnComposition:
         raise RowsError("stack reference does not belong to this drawn plan")
 
 
+@dataclass(frozen=True)
+class _Packed:
+    frames: tuple[PlacedStack, ...]
+    wires: tuple[Shape, ...] = ()
+    corridors: tuple[connecting.PlacedCorridor, ...] = ()
+
+    @property
+    def bbox(self) -> Rect:
+        return Rect.bounding(
+            [*(f.bbox for f in self.frames), *(s.rect for s in self.wires)]
+        )
+
+    def moved(self, dx: int, dy: int) -> _Packed:
+        return _Packed(
+            tuple(f.moved(dx, dy) for f in self.frames),
+            tuple(s.transformed(Transform(dx, dy)) for s in self.wires),
+            tuple(c.moved(dx) for c in self.corridors),
+        )
+
+
 def draw(
     tech: Tech,
     plan: Plan[Beside],
@@ -275,15 +319,24 @@ def draw(
     ports: Sequence[str],
     edges: Mapping[str, Edge],
 ) -> DrawnComposition:
+    connecting.validate(
+        plan, {s._identity: nets(s, devices) for s in stacks(plan.placement)}
+    )
     counts = occurrences(plan.placement)
-    exported = local_ports(plan.placement, devices, ports)
+    exported = local_ports(plan.placement, devices, ports, declared=bool(plan.routes))
     local: dict[object, drawing.DrawnRows] = {}
     for s in stacks(plan.placement):
         projection = Plan(
             placement=s, _ids=plan._ids, _next_id=plan._next_id, source=None
         )
         local[s._identity] = drawing.draw(
-            tech, projection, devices, exported[s._identity], edges, counts
+            tech,
+            projection,
+            devices,
+            exported[s._identity],
+            edges,
+            counts,
+            accesses=tuple(a for a in plan.accesses if a.within is s),
         )
 
     bodies(plan, devices, complete=False)
@@ -312,31 +365,69 @@ def draw(
                     )
         return result
 
-    def place(node: Stack | Beside) -> list[PlacedStack]:
+    def place(node: Stack | Beside) -> _Packed:
         if isinstance(node, Stack):
-            return [PlacedStack(local[node._identity])]
+            return _Packed((PlacedStack(local[node._identity]),))
         children = [place(c) for c in node.children]
-        first = Rect.bounding(f.bbox for f in children[0])
-        aligned: list[list[PlacedStack]] = []
+        first = children[0].bbox
+        aligned: list[_Packed] = []
         for child in children:
-            box = Rect.bounding(f.bbox for f in child)
+            box = child.bbox
             dy = first.y0 - box.y0 if node.align == "bottom" else first.y1 - box.y1
-            aligned.append([f.moved(0, dy) for f in child])
-        envelope = Rect.bounding(f.bbox for child in aligned for f in child)
+            aligned.append(child.moved(0, dy))
+        envelope = Rect.bounding(child.bbox for child in aligned)
         placed = aligned[0]
-        for child in aligned[1:]:
-            box = Rect.bounding(f.bbox for f in child)
+        for index, child in enumerate(aligned[1:], 1):
+            box = child.bbox
+            envelope = envelope.union(placed.bbox)
             dx = max(
-                max(f.bbox.x1 for f in placed) - box.x0,
-                clearance(tech, shapes(placed, envelope), shapes(child, envelope)),
+                placed.bbox.x1 - box.x0,
+                clearance(
+                    tech,
+                    shapes(placed.frames, envelope) + list(placed.wires),
+                    shapes(child.frames, envelope) + list(child.wires),
+                ),
             )
+            gap = next(
+                (
+                    c
+                    for c in plan.corridors
+                    if c.within is node and c.between[1] is node.children[index]
+                ),
+                None,
+            )
+            lanes = ()
+            if gap is not None:
+                lane = connecting.lane_positions(tech, gap, placed.bbox.x1)
+                lanes = (lane,)
+                dx = max(dx, connecting.right_edge(tech, lane) - box.x0)
             dx = tech.snap_up(dx)
-            placed += [f.moved(dx, 0) for f in child]
+            child = child.moved(dx, 0)
+            frames = placed.frames + child.frames
+            landings = tuple(
+                a.moved(f.transform.x, f.transform.y)
+                for f in frames
+                for a in f.local.accesses
+            )
+            wires = (
+                connecting.draw(
+                    tech, [r for r in plan.routes if r.corridor is gap], lanes, landings
+                )
+                if gap
+                else []
+            )
+            placed = _Packed(
+                frames,
+                placed.wires + child.wires + tuple(wires),
+                placed.corridors + child.corridors + lanes,
+            )
         return placed
 
-    frames = tuple(place(plan.placement))
-    bbox = Rect.bounding(f.bbox for f in frames)
-    drawn = [s.transformed(f.transform) for f in frames for s in f.local.shapes]
+    packed = place(plan.placement)
+    frames, bbox = packed.frames, packed.bbox
+    drawn = [s.transformed(f.transform) for f in frames for s in f.local.shapes] + list(
+        packed.wires
+    )
     pins: list[Pin] = []
     for f in frames:
         for seg, reach in f.local.reach.items():
@@ -371,4 +462,5 @@ def draw(
             f"stack {f.stack.name}, axis x = {f.transform.x / 1000:g} um\n{f.local.description}"
             for f in frames
         ),
+        packed.corridors,
     )

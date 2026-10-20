@@ -420,13 +420,73 @@ recognises actual fingers and checks unique row attribution, local reflection,
 well membership, contacted tap coverage and the existing row techniques in
 each frame. DRC/LVS and extracted matching remain separate required checks.
 
-Common nets receive local column exports, but **inter-stack wires must still
-be drawn explicitly** with the existing metal API. Root ports retain their
-reach through the composition envelope; adding geometry afterwards does not
-replan them. Bounded accesses, automatic declared connections and shared wells
-are the subsequent slices in [groups.md](proposals/groups.md). The fixture
-[composition_cases.py](../layout/composition_cases.py) shows working examples;
-its coordinate-based straps are test wiring, not the planned routing API.
+### Declared connections between stacks
+
+Construct compact accesses against the stack and its named row or tap, then
+connect those objects. For example, for two stages with internal net `link`:
+
+```python
+source = access("signal", within=first, net="link",
+                anchor=first.row("n").terminal("MN0", "d"), exit="right")
+sink = access("signal", within=second, net="link",
+              anchor=second.row("n").terminal("MN1", "g"), exit="left")
+plan = layout.plan(Plan(
+    placement=beside("stages", first, second),
+    accesses=(source, sink),
+    routes=(route("signal", net="link", endpoints=(source, sink)),),
+))
+```
+
+This excerpt shows the signal only: declare connections for **every shared
+net**, including supplies. [`connection_cases.py`](../layout/connection_cases.py)
+contains complete examples. A terminal access selects a row occurrence,
+device, pin and optional `segment="left"`/`"right"` for a split track. The
+expected net is checked against the schematic. It extends that existing m2
+track to a finite landing outside the intrinsic local conductors. A tap
+anchor, such as `first.tap("ground")`, instead chooses `rail_side`: a short
+m1 rail extension, outside via1 and m2 landing at the rail's y. It does not
+widen the tap diffusion. Both reserve their full footprint before local
+channel and row packing. `balance="local_mate"` adds a reflected stub on the
+local mate's net; it requires a mate and outward, noncrossing extensions,
+and makes no claim about full-route parasitic balance.
+
+A route has m2 arms and one m3 trunk with via2 landings. Its endpoints must
+face one gap between adjacent children. Several endpoints provide fanout.
+Missing corridors are created at that gap; missing lanes follow route
+declaration order. Authored choices are binding, and completion never
+retries a different anchor, order or path. To select the order explicitly:
+
+```python
+gap = corridor("gap", within=placement, between=(first, second),
+               lanes=("ground", "signal", "power"))
+signal = route("signal", net="link", endpoints=(source, sink),
+               corridor=gap, lane=gap.lane("signal"))
+```
+
+Include `gap` in `Plan.corridors`. To reorder an existing completed corridor,
+use `plan.with_corridor(gap, replace(gap, lanes=(...)))` with its current lane
+objects; `with_access` similarly rewrites route references after an access
+edit. `Plan.with_placement` rewrites row/stack references by retained identity.
+Old external references remain stale. Serialize a completed plan with
+`to_proto`; `describe()` recreates its choices with fresh identities.
+
+Nested joins support the boundary leaf stacks facing the gap. A hidden
+interior access cannot cross another child implicitly. Routes through more
+than one gap need explicit intermediate accesses and routes; the general
+child-export/path API and passive/instance attachment demands remain future
+work. Geometry added afterwards does not trigger replanning.
+
+With declared connections, internal nets are no longer exported as local
+full-height pins. Actual root pins keep their declared reach to the final
+cell envelope, including later geometry, whether or not routes are declared.
+`finish` checks the declared landing, mate, route,
+via coverage and clearance from the cell's actual shapes, including later
+obstacles, including transformed child-instance shapes. Opaque external GDS
+provides only its exposed pin geometry to this check. A different same-net
+connection cannot substitute for a required path. DRC/LVS and extracted matching remain separate checks. A composition
+without connection declarations still exports shared nets for explicit
+metal wiring, as in [`composition_cases.py`](../layout/composition_cases.py).
+Shared wells remain a later slice in [groups.md](proposals/groups.md).
 
 ### Completing a partial plan
 

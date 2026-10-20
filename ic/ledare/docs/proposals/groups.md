@@ -4,8 +4,10 @@ Status: the single-stack migration (!91) and the independent-stack/own-region
 slice are implemented. `Plan` owns a `Stack` or nested `Beside` composition,
 with local routing, typed references and plan-local IDs. Composed stacks have
 independent axes, dimensions and row counts, explicit local body membership
-and tap coverage, and module-wide finger allocation. Bounded inter-stack
-connections, shared-well construction and Miller adoption remain next steps.
+and tap coverage, and module-wide finger allocation. Bounded terminal/rail
+accesses and declared adjacent-corridor trees are also implemented, including fanout and exposed boundary stacks at nested joins.
+Passive/instance attachment demands, hidden child-access export paths,
+shared-well construction and Miller adoption remain next steps.
 Existing single-stack helpers retain their syntax and geometry.
 
 Original steps 1 (Python row items), 2 (crossings beside rows), 3 (serial
@@ -192,7 +194,7 @@ The original step numbers are retained for references elsewhere:
 | 2: crossings beside rows | Built in !56; crossings remain local to their stack. |
 | 3: groups that share | Serial annotations and nesting built in !69. They inherit the enclosing stack's frame and region. |
 | 4: own extent | Independent stack extents, explicit local body membership and tap coverage are implemented. Shared wells remain a later construction. |
-| 5: beside | Whole stacks with independent axes and unequal row counts are implemented. Bounded connections remain next. One-row stacks cover rows beside rows. Miller supplies the integration case and post-layout measure. |
+| 5: beside | Whole stacks with independent axes and unequal row counts are implemented. Bounded adjacent-corridor connections are implemented. One-row stacks cover rows beside rows. Miller supplies the integration case and post-layout measure. |
 | 6: checked pattern claims | Evidence gate open through the DAC; implement claims checked from actual channels, independently of helpers. |
 | 7: arrangement helpers | After claims, generate rows plus claims, including compatible diffusion neighbours and explicit rejection of unsupported ratios. |
 | 8: dummy rows | After helpers, extend row-end dummies to checked array coverage, without requiring rings. |
@@ -204,14 +206,18 @@ The implementation sequence for 4 and 5 is:
 1. **One production model (completed in !91).** Migrate all current callers,
    storage, queries and edits; test ownership and ID stability; preserve
    geometry and run the whole repository's checks.
-2. **Independent stacks and own regions (implemented in this slice).** Build unequal side-by-side
-   stacks in one module cell, with explicit frame attribution, global finger
+2. **Independent stacks and own regions (implemented in !95).** Build
+   unequal side-by-side stacks in one module cell, with explicit frame attribution, global finger
    allocation and independent shape checks. Prove legal local wells/taps and
    rejected coverage cases on both PDKs. There is no general router yet.
-3. **Bounded accesses and declared connections.** Collect demands before
-   packing; implement terminal and rail exits, corridors, fanout, passive
-   attachments and nested exports. Demonstrate an authored alternative when
-   the deterministic default fails, including the edit cases below.
+3. **Bounded accesses and declared connections (first slice implemented).**
+   Terminal-track and tap-rail exits reserve their demands before local
+   packing; ordered corridors join adjacent children with m2 arms/m3 trunks.
+   Fanout and the exposed boundary stacks of nested joins are supported.
+   Both PDKs exercise a failing default with an authored lane-order solution,
+   resizing, identity edits and actual-geometry mutation checks. Passive and
+   instance attachment demands and paths exporting hidden child accesses are
+   separate follow-ups, needed before a complete Miller composition.
 4. **Shared-well construction.** Exercise the rectangular band on unequal
    inverters and Miller before adopting it. Keep local taps initially.
    Publish the area and physical checks, including rejected sharing cases.
@@ -221,8 +227,8 @@ The implementation sequence for 4 and 5 is:
    post-layout Spec on both PDKs. StrongARM and the OTAs follow as measured
    cases, not assumed wins. No existing tolerance or waiver is relaxed.
 
-Each step is a reviewable implementation MR. Physical evaluation of the band
-can proceed alongside connection work; its production API should settle only
+Each step may be split into reviewable implementation MRs. Physical
+evaluation of the band can proceed alongside connection work; its production API should settle only
 after that evidence. Later techniques and generalizations follow concrete
 layouts rather than committing all exploratory code at once.
 
@@ -567,7 +573,6 @@ signal_out = access(
     net="y",
     anchor=core.row("load").terminal("M4", "d", segment="whole"),
     exit="right",
-    technique="terminal_track",
     balance="local_mate",
 )
 signal_in = access(
@@ -576,7 +581,6 @@ signal_in = access(
     net="y",
     anchor=second.row("driver").terminal("M6", "g", segment="whole"),
     exit="left",
-    technique="terminal_track",
 )
 stage_gap = corridor(
     "gap",
@@ -590,7 +594,6 @@ signal = route(
     endpoints=(signal_out, signal_in),
     corridor=stage_gap,
     lane=stage_gap.lane("signal"),
-    technique="m2_m3_tree",
 )
 plan = Plan(
     placement=placement,
@@ -619,15 +622,37 @@ route has balanced parasitics.
 
 `m2_m3_tree` joins outward-facing m2 arms to an m3 trunk in the named
 corridor, with PDK vias. Several endpoints on one trunk provide fanout.
-A rail access must refer to a tap/rail and a channel-exit technique explicitly;
-it cannot pretend the terminal-track primitive supports direct rail exits.
-Lane and channel orders are binding. Crossings need a declared technique.
+The implemented `rail_side` primitive selects a named tap and extends its
+m1 rail sideways to an outside via1 and compact m2 landing, at the tap's y.
+It does not create an adjacent channel track. Its complete metal and via
+footprint counts in row spacing before stacking; tap diffusion stays at its
+intrinsic width. `access` chooses `terminal_track` for a terminal and
+`rail_side` for a tap, and stores the technique explicitly in the plan.
+`Route` currently has one construction, the m2/m3 tree. Lane and channel
+orders are binding. Crossings need a declared technique.
 
 Each resolved access returns its ID, net, layer, frame, exit side and bounded
 landing geometry. The parent may attach the declared wire/via there; it
 cannot select another terminal or a different side. Multiple access names
 may reach the same net, such as separate signal and compensation exits.
 They are internal geometry, not module pins or new schematic nets.
+
+The first connection slice is exercised in
+[`connection_cases.py`](../../layout/connection_cases.py). Once connections
+are declared, every access must participate and every net shared by stacks
+must have a declared connecting path. Internal nets receive only their local
+routing and bounded exits; they are not promoted to full-height local ports.
+Root ports retain their reach to the final cell envelope, including later
+geometry. This is checked even for a plan with no connection declarations,
+which can still use the existing imperative metal API.
+
+Corridors belong to an adjacent pair of direct children of a `Beside`. A
+nested child can expose its boundary leaf stack directly to that gap. An
+interior stack hidden behind another child needs an explicit series of
+connections through child gaps; a hidden-access export/path abstraction is
+not implemented. Each route in this slice spans one gap; fanout may include
+several anchors on either of its two boundary stacks. No obstacle search,
+implicit transit or alternative topology is attempted.
 
 The compact-access experiment established the need to declare compensation's
 entry and placement: removing the tall internal `y` column also removes the
@@ -680,11 +705,14 @@ The separate-well path supports the demonstrated Miller alignment. The band
 path is a new recommendation requiring the construction spike above; more
 coupled relations need a separately specified evaluation rule.
 
-The generic route default chooses a fixed adjacent corridor, stable endpoint
-selection and lane order. Existing local row completion remains available.
-Defaults must record their selected anchors and techniques in the completed
-plan. Failure asks the author to change the plan; it does not activate a
-circuit-specific rescue or simulation inside layout generation.
+The implemented default fills an omitted corridor at the unique adjacent
+join faced by the **authored** endpoints, then fills omitted lanes in route
+declaration order. It does not choose anchors or exit sides. A named lane
+is preferred when it matches the route's name; otherwise an existing
+corridor's first unused lane is used. An explicit corridor must have enough
+lanes. The completed plan records every choice and is idempotent. Existing
+local row completion remains available. Failure asks the author to change
+the plan; it does not activate a circuit-specific rescue or simulation inside layout generation.
 
 ## What survives an edit
 
@@ -717,8 +745,9 @@ placement and wrong endpoint/lane ownership. The probe tests the reference
 semantics, not geometric feasibility, static type checking, serialization or
 the whole-plan editing implementation. The single-stack ownership, selector, stale-reference and deterministic
 storage cases are now production regressions in `rows/graph_test.py`.
-Cross-stack and route cases remain gates for the composition implementation;
-the probe itself is not production code.
+Cross-stack and route reference, edit, storage and geometry cases are now
+production regressions in `layout/connection_test.py`; the probe itself is
+not production code.
 
 ## Checks and composition scope
 
