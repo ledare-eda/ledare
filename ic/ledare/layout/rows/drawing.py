@@ -52,9 +52,9 @@ from ic.ledare.layout.rows.plan import (
     Edge,
     Grouped,
     Part,
+    Plan,
     Reach,
     RowsError,
-    RowsPlan,
     Seg,
     grouped,
 )
@@ -72,7 +72,7 @@ class DrawnRows:
     rows' coordinates (the axis at x = 0)."""
 
     # The plan drawn: generated, edited or written.
-    plan: RowsPlan
+    plan: Plan
     # The extent of the rows' shapes.
     bbox: Rect
     # The x of each segment's "m3" columns' centres, from the left.
@@ -132,7 +132,7 @@ class DrawnRows:
 
 def draw(
     tech: Tech,
-    plan: RowsPlan,
+    plan: Plan,
     devices: Mapping[str, circuit_pb2.Mosfet],
     ports: Sequence[str],
     edges: Mapping[str, Edge] | None = None,
@@ -152,7 +152,7 @@ def draw(
 
 def _draw(
     tech: Tech,
-    plan: RowsPlan,
+    plan: Plan,
     devices: Mapping[str, circuit_pb2.Mosfet],
     ports: Sequence[str],
     edges: Mapping[str, Edge] | None,
@@ -160,10 +160,11 @@ def _draw(
     # The rows planned, drawn each in its own coordinates and turned as the
     # plan turns them, their columns placed and their tracks' extents taken,
     # if the plan is valid.
-    valid = validating.checked(tech, plan, devices, ports, edges)
+    placement = plan.placement
+    valid = validating.checked(tech, placement, devices, ports, edges)
     rows, built, routing = valid.rows, valid.built, valid.routing
     lost, twins = valid.lost, valid.placed.twins
-    routes = routed(plan, built, valid.placed, routing)
+    routes = routed(placement, built, valid.placed, routing)
     columns, channels = routes.columns, routes.channels
     # Place the rows bottom up, the taps across the whole width, and the
     # channels' tracks between the rows.
@@ -210,7 +211,7 @@ def _draw(
     reach = {**pinned, **port_twins}
     check_distances(tech, rows, placed)
     extent = Rect.bounding(s.rect for s in shapes)
-    groups = grouped(plan.rows)
+    groups = grouped(placement.rows)
     regions = {g.group.name: _region(g, placed, extent) for g in groups}
     fingers: dict[str, int] = defaultdict(int)
     for r in placed:

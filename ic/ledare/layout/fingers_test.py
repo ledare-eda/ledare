@@ -23,8 +23,9 @@ from ic.ledare.layout.cell import Cell
 from ic.ledare.layout.fingers import Edge, Finger, FingerError, Side
 from ic.ledare.layout.geometry import Rect, Transform
 from ic.ledare.layout.layout import Item, Layout, Transistors, layout, tap
-from ic.ledare.layout.rows import RowsError, RowsPlan, mirroring, planning, testing
+from ic.ledare.layout.rows import RowsError, Stack, mirroring, planning, testing
 from ic.ledare.layout.rows.drawing import DrawnRows
+from ic.ledare.layout.rows.plan import stack
 from ic.ledare.layout.tech import Tech
 from ic.ledare.parameters_pb2 import NoParameters
 from ic.ledare.pdk import pdk as pdk_lib
@@ -90,7 +91,7 @@ def _sides(group: mos.Group) -> list[tuple[str, Side | None]]:
 
 
 def _planned(
-    plan: RowsPlan, devices: Mapping[str, circuit_pb2.Mosfet]
+    plan: Stack, devices: Mapping[str, circuit_pb2.Mosfet]
 ) -> list[planning.MosRow]:
     """The transistor rows of `plan`, bottom up, as the library plans
     them."""
@@ -103,7 +104,7 @@ def _planned(
 
 
 def _flips(
-    plan: RowsPlan, devices: Mapping[str, circuit_pb2.Mosfet]
+    plan: Stack, devices: Mapping[str, circuit_pb2.Mosfet]
 ) -> list[list[tuple[str, Side | None]]]:
     """The fingers of each transistor row of `plan`, bottom up, from left
     to right, with their sources' sides, as the rows' flips put them: a
@@ -139,7 +140,7 @@ def _numbered(groups: Sequence[mos.Group]) -> list[int]:
     return runs
 
 
-def _runs(plan: RowsPlan, devices: Mapping[str, circuit_pb2.Mosfet]) -> list[list[int]]:
+def _runs(plan: Stack, devices: Mapping[str, circuit_pb2.Mosfet]) -> list[list[int]]:
     """The run of diffusion of each finger of each transistor row of
     `plan`, bottom up, from left to right, numbered from 0 in each row. A
     mirrored row's right half is its images' runs, mirrored, and its two
@@ -233,11 +234,11 @@ class RowsTest(unittest.TestCase):
             {d.name: d.mosfet.fingers for d in cell.dummies}, _dummies(found), name
         )
         self.assertEqual({f.direction for f in found}, {"y"}, name)
-        self.assertEqual(_rows(found), _flips(drawn.plan, devices), name)
+        self.assertEqual(_rows(found), _flips(drawn.plan.placement, devices), name)
         # The lengths of diffusion at a run's ends and between runs don't
         # depend on the gates' length.
         d = mos.dimensions(tech, min(m.length_nm for m in devices.values()))
-        clusters, runs = _clusters(found), _runs(drawn.plan, devices)
+        clusters, runs = _clusters(found), _runs(drawn.plan.placement, devices)
         for k, (row, numbers) in enumerate(zip(clusters, runs, strict=True)):
             self._check_runs(f"{name}, row {k}", row, numbers, d)
         return found
@@ -329,7 +330,7 @@ class RowsTest(unittest.TestCase):
                 checked.add(name)
                 with self.subTest(pdk=pdk_name, case=name):
                     layout_ = Layout(block, pdk)
-                    drawn = layout_.rows(*items)
+                    drawn = layout_.rows(stack("core", rows=(*items,)))
                     cell = layout_.finish()
                     found = self._check(
                         name, layout_.tech, cell, block.package, drawn, _mosfets(block)
@@ -401,7 +402,7 @@ class RowsTest(unittest.TestCase):
                 row = rows[k]
                 assert isinstance(row, Transistors)
                 rows[k] = dataclasses.replace(row, dummies=count)
-            layout_.rows(*rows)
+            layout_.rows(stack("core", rows=(*rows,)))
             found = fingers_lib.fingers(layout_.finish(), case.block.package)
             with self.subTest(pdk=pdk_name):
                 pair = [f for f in found if f.device in ("M3", "M4")]
@@ -436,7 +437,7 @@ class RowsTest(unittest.TestCase):
 def _laid_out(pdk: Pdk, rows: rows_check_test._Rows) -> list[Finger]:
     """The fingers of a rows_check_test case's rows, laid out on `pdk`."""
     layout_ = Layout(rows.block, pdk)
-    layout_.rows(*testing.rows_of(rows.picture))
+    layout_.rows(stack("core", rows=(*testing.rows_of(rows.picture),)))
     return fingers_lib.fingers(layout_.finish(), rows.block.package)
 
 
@@ -834,7 +835,17 @@ def stage(p: NoParameters, pdk: Pdk, netlist: Netlist) -> None:
 
 @layout(schematic=stage)
 def stage_layout(p: NoParameters, layout: Layout) -> None:
-    layout.rows(tap("vdd"), "MP", "MN", tap("vss"))
+    layout.rows(
+        stack(
+            "core",
+            rows=(
+                tap("vdd"),
+                "MP",
+                "MN",
+                tap("vss"),
+            ),
+        )
+    )
 
 
 # Each instance's orientation: its rotation, and whether it is mirrored.

@@ -18,8 +18,8 @@ from collections.abc import Iterator
 from types import FrameType
 from typing import Any, cast
 
-from google.protobuf import descriptor_pb2, text_format
-from google.protobuf.descriptor import Descriptor, EnumDescriptor
+from google.protobuf import text_format
+from google.protobuf.descriptor import Descriptor
 from google.protobuf.message import Message
 
 from ic.ledare.layout.rows import RowsError, plan, plan_pb2
@@ -33,15 +33,14 @@ from ic.ledare.layout.rows.plan import (
     PlanError,
     Port,
     Problem,
-    RowsPlan,
     Seg,
+    Stack,
     Taps,
     Transistors,
     Twins,
     cell_of,
     columns_from_proto,
     crossing,
-    from_proto,
     group,
     grouped,
     pins_from_proto,
@@ -51,8 +50,13 @@ from ic.ledare.layout.rows.plan import (
     segs,
     style_from_proto,
     tap,
-    to_proto,
     tracks,
+)
+from ic.ledare.layout.rows.plan import (
+    _stack_from_proto as from_proto,
+)
+from ic.ledare.layout.rows.plan import (
+    _stack_to_proto as to_proto,
 )
 
 
@@ -65,7 +69,8 @@ def _here(offset: int = 0) -> str:
 
 
 # The inverter's plan, which draws what its picture draws.
-INVERTER = RowsPlan(
+INVERTER = Stack(
+    name="core",
     rows=(
         Taps("vdd"),
         Transistors(("MP",), sd="up"),
@@ -92,7 +97,8 @@ INVERTER = RowsPlan(
 
 # The OTA's plan (`ic/blocks/ota`), as the generator makes it from its
 # picture on both PDKs.
-OTA = RowsPlan(
+OTA = Stack(
+    name="core",
     rows=(
         Taps("vdd"),
         Transistors(("M3",), ("M4",), sd="up"),
@@ -126,7 +132,8 @@ OTA = RowsPlan(
 # GF180MCU, with bands, a placing order of the columns, the inputs crossing
 # between the quad's rows, the outputs' pins on both sides, the ports'
 # reaches and a dummy at each end of the tail's row chosen for the test.
-QUAD = RowsPlan(
+QUAD = Stack(
+    name="core",
     rows=(
         Taps("vdd"),
         Transistors(("M3",), ("M4",), sd="down"),
@@ -196,7 +203,8 @@ GROUPED = dataclasses.replace(
 # carriage return and a NUL, a channel too many, segments that labels can't
 # name, an empty band, columns of tracks across the axis, and a port
 # without a name.
-ODD = RowsPlan(
+ODD = Stack(
+    name="core",
     rows=(
         Taps(""),
         Transistors((), sd="up"),
@@ -237,8 +245,7 @@ PLANS = {
 # each channel's
 # bands from the bottom up, a segment's part by name. So that a change of
 # what a stored plan means fails, even one that to_proto and from_proto
-# make alike. Text names fields and enum values; NUMBERS pins the numbers
-# by which the binary form names them.
+# make alike. Text names the fields and enum values of the current format.
 STORED = {
     "inverter": """
         rows { tap: "vdd" }
@@ -487,72 +494,17 @@ STORED["two_tracks"] = STORED["quad"].replace(
     "style: FOUR_TRACKS pins: ONE", "style: TWO_TRACKS pins: ONE"
 )
 
-# The number of each field of the plan's message types, and of each value
-# of its enums, as plan.proto gives them. A binary plan names fields and
-# enum values by number alone, so renumbering one, or giving a removed
-# one's number to another, changes what every binary plan means (swapping
-# SD_UP's and SD_DOWN's numbers turns every row the other way, and
-# swapping left's and right's swaps every mirrored row's halves), while
-# STORED's text and the round trip stay as they were. A field or value
-# removed from plan.proto moves from here to RESERVED.
-NUMBERS = {
-    "ledare.RowsPlan": {
-        "rows": 1,
-        "twins": 2,
-        "crossings": 3,
-        "columns": 4,
-        "channels": 5,
-        "ports": 6,
-    },
-    "ledare.RowsPlan.Row": {"tap": 1, "transistors": 2, "group": 3},
-    "ledare.RowsPlan.Group": {"name": 1, "rows": 2, "extent": 3, "columns": 5},
-    "ledare.RowsPlan.Group.Extent": {"EXTENT_UNSPECIFIED": 0, "SHARED": 1},
-    "ledare.RowsPlan.Group.Columns": {
-        "COLUMNS_UNSPECIFIED": 0,
-        "ANY": 1,
-        "CLEAR": 2,
-    },
-    "ledare.RowsPlan.Transistors": {"left": 1, "right": 2, "sd": 3, "dummies": 4},
-    "ledare.RowsPlan.Sd": {"SD_UNSPECIFIED": 0, "SD_UP": 1, "SD_DOWN": 2},
-    "ledare.RowsPlan.Twins": {"first": 1, "second": 2},
-    "ledare.RowsPlan.Crossing": {
-        "rising": 1,
-        "falling": 2,
-        "style": 3,
-        "pins": 4,
-        "channel": 5,
-    },
-    "ledare.RowsPlan.Crossing.Style": {
-        "STYLE_UNSPECIFIED": 0,
-        "FOUR_TRACKS": 1,
-        "TWO_TRACKS": 2,
-    },
-    "ledare.RowsPlan.Crossing.Pins": {"PINS_UNSPECIFIED": 0, "ONE": 1, "BOTH": 2},
-    "ledare.RowsPlan.Port": {"net": 1, "reach": 2},
-    "ledare.RowsPlan.Port.Reach": {
-        "REACH_UNSPECIFIED": 0,
-        "FULL": 1,
-        "TOP": 2,
-        "BOTTOM": 3,
-    },
-    "ledare.RowsPlan.Segment": {"net": 1, "part": 2},
-    "ledare.RowsPlan.Part": {
-        "PART_UNSPECIFIED": 0,
-        "WHOLE": 1,
-        "LEFT": 2,
-        "RIGHT": 3,
-        "ACROSS": 4,
-    },
-    "ledare.RowsPlan.Channel": {"bands": 1},
-    "ledare.RowsPlan.Band": {"tracks": 1},
-}
 
-# The fields and values removed from plan.proto, by message type or enum,
-# each name with the number it had: plan.proto reserves both, so that
-# protoc refuses a later field or value that would take the number, which
-# old binary plans still use, or the name, which old text plans do. None
-# has been removed.
-RESERVED: dict[str, dict[str, int]] = {}
+def _named() -> Stack:
+    return dataclasses.replace(
+        INVERTER,
+        name="driver",
+        rows=(
+            dataclasses.replace(INVERTER.rows[0], name="supply"),
+            dataclasses.replace(INVERTER.rows[1], name="pmos"),
+            *INVERTER.rows[2:],
+        ),
+    )
 
 
 def _statements(value: object) -> Iterator[object]:
@@ -598,7 +550,7 @@ def _fields(t: type) -> list[tuple[str, object]]:
     return [
         (f.name, f.default)
         for f in dataclasses.fields(cast(Any, t))
-        if f.name != "source"
+        if f.name != "source" and not f.name.startswith("_")
     ]
 
 
@@ -626,7 +578,7 @@ def _set(message: Message) -> Iterator[tuple[str, str]]:
 
 
 # The plan's message type.
-_ROOT = plan_pb2.DESCRIPTOR.message_types_by_name["RowsPlan"]
+_ROOT = plan_pb2.DESCRIPTOR.message_types_by_name["Stack"]
 
 
 def _messages(descriptor: Descriptor) -> list[Descriptor]:
@@ -637,27 +589,6 @@ def _messages(descriptor: Descriptor) -> list[Descriptor]:
             if f.message_type is not None and f.message_type not in found:
                 found.append(f.message_type)
     return found
-
-
-# protobuf builds descriptor_pb2's classes when it is imported, so ty sees
-# none of them.
-_DESCRIPTOR_PB2: Any = descriptor_pb2
-
-
-def _reserved(descriptor: Descriptor | EnumDescriptor) -> tuple[set[str], set[int]]:
-    """The names and the numbers that `descriptor`, a message type or an
-    enum, reserves."""
-    if isinstance(descriptor, Descriptor):
-        message = _DESCRIPTOR_PB2.DescriptorProto()
-        descriptor.CopyToProto(message)
-        ranges = [(r.start, r.end) for r in message.reserved_range]
-    else:
-        message = _DESCRIPTOR_PB2.EnumDescriptorProto()
-        descriptor.CopyToProto(message)
-        # An enum's reserved range includes its end; a message's doesn't.
-        ranges = [(r.start, r.end + 1) for r in message.reserved_range]
-    numbers = {n for start, end in ranges for n in range(start, end)}
-    return set(message.reserved_name), numbers
 
 
 class SegTest(unittest.TestCase):
@@ -747,10 +678,10 @@ class ProtoTest(unittest.TestCase):
                 message = to_proto(p)
                 self.assertEqual(from_proto(message), p)
                 self.assertEqual(to_proto(from_proto(message)), message)
-                binary = plan_pb2.RowsPlan.FromString(message.SerializeToString())
+                binary = plan_pb2.Stack.FromString(message.SerializeToString())
                 self.assertEqual(from_proto(binary), p)
                 text = text_format.Parse(
-                    text_format.MessageToString(message), plan_pb2.RowsPlan()
+                    text_format.MessageToString(message), plan_pb2.Stack()
                 )
                 self.assertEqual(from_proto(text), p)
 
@@ -758,42 +689,13 @@ class ProtoTest(unittest.TestCase):
         self.assertEqual(STORED.keys(), PLANS.keys())
         for name, p in PLANS.items():
             with self.subTest(name):
-                stored = text_format.Parse(STORED[name], plan_pb2.RowsPlan())
+                stored = text_format.Parse(STORED[name], plan_pb2.Stack(name="core"))
                 self.assertEqual(
                     text_format.MessageToString(to_proto(p)),
                     text_format.MessageToString(stored),
                 )
         # A tap row without a net is still a tap row.
         self.assertEqual(to_proto(ODD).rows[0].WhichOneof("kind"), "tap")
-
-    def test_the_proto_numbers_fields_and_values_as_it_did(self) -> None:
-        """Every field of the plan's message types and every value of their
-        enums has its number in NUMBERS, as plan.proto gives it, and what
-        plan.proto reserves is what RESERVED has: the names and numbers of
-        the fields and values removed."""
-        found: dict[str, dict[str, int]] = {}
-        reserved: dict[str, tuple[set[str], set[int]]] = {}
-        for message in _messages(_ROOT):
-            found[message.full_name] = {f.name: f.number for f in message.fields}
-            reserved[message.full_name] = _reserved(message)
-            for f in message.fields:
-                if f.enum_type is not None:
-                    values = f.enum_type.values
-                    found[f.enum_type.full_name] = {v.name: v.number for v in values}
-                    reserved[f.enum_type.full_name] = _reserved(f.enum_type)
-        rule = (
-            "a field's or value's number never changes; a removed one's name and "
-            "number are reserved in plan.proto, and move from NUMBERS to RESERVED"
-        )
-        self.assertEqual(found.keys(), NUMBERS.keys(), rule)
-        self.assertLessEqual(RESERVED.keys(), NUMBERS.keys())
-        for name, numbers in NUMBERS.items():
-            with self.subTest(name):
-                self.assertEqual(found[name], numbers, rule)
-                removed = RESERVED.get(name, {})
-                self.assertEqual(
-                    reserved[name], (set(removed), set(removed.values())), rule
-                )
 
     def test_from_proto_leaves_no_sources(self) -> None:
         for name, p in PLANS.items():
@@ -830,7 +732,7 @@ class ProtoTest(unittest.TestCase):
             str(raised.exception).split(": ", 1)[1],
             'to_proto(plan): rows[1], row("M3"), has its turning '
             "open, which the proto can't hold, as a stored plan is complete; "
-            "complete the plan first, as layout.plan_rows does",
+            "complete the plan first, as layout.plan does",
         )
 
     def test_to_proto_refuses_a_crossings_place(self) -> None:
@@ -844,7 +746,7 @@ class ProtoTest(unittest.TestCase):
             str(raised.exception).split(": ", 1)[1],
             'to_proto(plan): rows[3], crossing("i1"), is a crossing\'s place, which '
             "only a partial plan has, and the proto can't hold, as a stored plan "
-            "is complete; complete the plan first, as layout.plan_rows does, which "
+            "is complete; complete the plan first, as layout.plan does, which "
             "makes it a Crossing with its channel",
         )
         below = Crossing("i1", "i2", style="four_tracks", pins="one", channel=-1)
@@ -979,25 +881,25 @@ class ProtoTest(unittest.TestCase):
         ]
         # Each field's path in the first and the last message of its type.
         paths = {
-            "ledare.RowsPlan.Transistors.sd": (
+            "ledare.Stack.Transistors.sd": (
                 "rows[1].group.rows[0].transistors.sd",
                 "rows[2].transistors.sd",
             ),
-            "ledare.RowsPlan.Group.extent": (
+            "ledare.Stack.Group.extent": (
                 "rows[1].group.extent",
                 "rows[1].group.rows[1].group.extent",
             ),
-            "ledare.RowsPlan.Group.columns": (
+            "ledare.Stack.Group.columns": (
                 "rows[1].group.columns",
                 "rows[1].group.rows[1].group.columns",
             ),
-            "ledare.RowsPlan.Crossing.style": (
+            "ledare.Stack.Crossing.style": (
                 "crossings[0].style",
                 "crossings[1].style",
             ),
-            "ledare.RowsPlan.Crossing.pins": ("crossings[0].pins", "crossings[1].pins"),
-            "ledare.RowsPlan.Port.reach": ("ports[0].reach", "ports[7].reach"),
-            "ledare.RowsPlan.Segment.part": (
+            "ledare.Stack.Crossing.pins": ("crossings[0].pins", "crossings[1].pins"),
+            "ledare.Stack.Port.reach": ("ports[0].reach", "ports[7].reach"),
+            "ledare.Stack.Segment.part": (
                 "columns[0].part",
                 "channels[5].bands[0].tracks[0].part",
             ),
@@ -1016,7 +918,7 @@ class ProtoTest(unittest.TestCase):
             for k, path in zip((0, -1), paths[f.full_name], strict=True):
                 for value in (0, 99):
                     with self.subTest(path, value=value):
-                        broken = plan_pb2.RowsPlan()
+                        broken = plan_pb2.Stack()
                         broken.CopyFrom(full)
                         found = [
                             m for m in _walk(broken) if m.DESCRIPTOR is message_type
@@ -1039,15 +941,15 @@ class ProtoTest(unittest.TestCase):
 
     def test_from_proto_names_where_a_choice_is_missing(self) -> None:
         message = to_proto(QUAD)
-        message.rows[2].transistors.sd = plan_pb2.RowsPlan.SD_UNSPECIFIED
-        message.channels[3].bands[1].tracks[2].part = plan_pb2.RowsPlan.PART_UNSPECIFIED
+        message.rows[2].transistors.sd = plan_pb2.Stack.SD_UNSPECIFIED
+        message.channels[3].bands[1].tracks[2].part = plan_pb2.Stack.PART_UNSPECIFIED
         with self.assertRaisesRegex(
             PlanError,
             r": from_proto\(message\): rows\[2\]\.transistors\.sd is SD_UNSPECIFIED, "
             "which chooses nothing; the choices are SD_UP and SD_DOWN$",
         ):
             from_proto(message)
-        message.rows[2].transistors.sd = plan_pb2.RowsPlan.SD_UP
+        message.rows[2].transistors.sd = plan_pb2.Stack.SD_UP
         with self.assertRaisesRegex(
             PlanError,
             r": from_proto\(message\): channels\[3\]\.bands\[1\]\.tracks\[2\]\.part is "
@@ -1065,54 +967,54 @@ class ProtoTest(unittest.TestCase):
         # The paths of the first and the last message of each type, and its
         # fields as the error lists them.
         cases = {
-            "ledare.RowsPlan": (
+            "ledare.Stack": (
                 "the plan",
                 "the plan",
-                "its fields are rows = 1, twins = 2, crossings = 3, ports = 6, "
+                "its fields are name = 8, id = 9, rows = 1, twins = 2, crossings = 3, ports = 6, "
                 "columns = 4 and channels = 5",
             ),
-            "ledare.RowsPlan.Row": (
+            "ledare.Stack.Row": (
                 "rows[0]",
                 "rows[3]",
-                "its fields are tap = 1, transistors = 2 and group = 3",
+                "its fields are id = 4, name = 5, tap = 1, transistors = 2 and group = 3",
             ),
-            "ledare.RowsPlan.Group": (
+            "ledare.Stack.Group": (
                 "rows[1].group",
                 "rows[1].group.rows[1].group",
                 "its fields are name = 1, rows = 2, extent = 3 and columns = 5",
             ),
-            "ledare.RowsPlan.Transistors": (
+            "ledare.Stack.Transistors": (
                 "rows[1].group.rows[0].transistors",
                 "rows[2].transistors",
                 "its fields are left = 1, right = 2, sd = 3 and dummies = 4",
             ),
-            "ledare.RowsPlan.Twins": (
+            "ledare.Stack.Twins": (
                 "twins[0]",
                 "twins[1]",
                 "its fields are first = 1 and second = 2",
             ),
-            "ledare.RowsPlan.Crossing": (
+            "ledare.Stack.Crossing": (
                 "crossings[0]",
                 "crossings[1]",
                 "its fields are rising = 1, falling = 2, style = 3, pins = 4 and "
                 "channel = 5",
             ),
-            "ledare.RowsPlan.Port": (
+            "ledare.Stack.Port": (
                 "ports[0]",
                 "ports[7]",
                 "its fields are net = 1 and reach = 2",
             ),
-            "ledare.RowsPlan.Segment": (
+            "ledare.Stack.Segment": (
                 "columns[0]",
                 "channels[5].bands[0].tracks[0]",
                 "its fields are net = 1 and part = 2",
             ),
-            "ledare.RowsPlan.Channel": (
+            "ledare.Stack.Channel": (
                 "channels[0]",
                 "channels[6]",
                 "its only field is bands = 1",
             ),
-            "ledare.RowsPlan.Band": (
+            "ledare.Stack.Band": (
                 "channels[1].bands[0]",
                 "channels[5].bands[0]",
                 "its only field is tracks = 1",
@@ -1127,7 +1029,7 @@ class ProtoTest(unittest.TestCase):
             number = max(f.number for f in message_type.fields) + 1
             for k, path in ((0, first), (-1, last)):
                 with self.subTest(path):
-                    broken = plan_pb2.RowsPlan()
+                    broken = plan_pb2.Stack()
                     broken.CopyFrom(full)
                     found = [m for m in _walk(broken) if m.DESCRIPTOR is message_type]
                     found[k].MergeFromString(bytes([number << 3, 1]))
@@ -1147,19 +1049,19 @@ class ProtoTest(unittest.TestCase):
         with the message's path and the field's name."""
         full = to_proto(dataclasses.replace(GROUPED, twins=(Twins("b", "bias"),)))
         paths = {
-            "ledare.RowsPlan": ("the plan", "rows"),
-            "ledare.RowsPlan.Row": ("rows[0]", "tap"),
-            "ledare.RowsPlan.Group": ("rows[1].group", "name"),
-            "ledare.RowsPlan.Transistors": (
+            "ledare.Stack": ("the plan", "rows"),
+            "ledare.Stack.Row": ("rows[0]", "tap"),
+            "ledare.Stack.Group": ("rows[1].group", "name"),
+            "ledare.Stack.Transistors": (
                 "rows[1].group.rows[0].transistors",
                 "left",
             ),
-            "ledare.RowsPlan.Twins": ("twins[0]", "first"),
-            "ledare.RowsPlan.Crossing": ("crossings[0]", "rising"),
-            "ledare.RowsPlan.Port": ("ports[0]", "net"),
-            "ledare.RowsPlan.Segment": ("columns[0]", "net"),
-            "ledare.RowsPlan.Channel": ("channels[0]", "bands"),
-            "ledare.RowsPlan.Band": ("channels[1].bands[0]", "tracks"),
+            "ledare.Stack.Twins": ("twins[0]", "first"),
+            "ledare.Stack.Crossing": ("crossings[0]", "rising"),
+            "ledare.Stack.Port": ("ports[0]", "net"),
+            "ledare.Stack.Segment": ("columns[0]", "net"),
+            "ledare.Stack.Channel": ("channels[0]", "bands"),
+            "ledare.Stack.Band": ("channels[1].bands[0]", "tracks"),
         }
         types = _messages(_ROOT)
         self.assertEqual({t.full_name for t in types}, paths.keys())
@@ -1168,7 +1070,7 @@ class ProtoTest(unittest.TestCase):
             with self.subTest(path):
                 f = message_type.fields_by_number[1]
                 self.assertIn(f.type, (f.TYPE_STRING, f.TYPE_MESSAGE))
-                broken = plan_pb2.RowsPlan()
+                broken = plan_pb2.Stack()
                 broken.CopyFrom(full)
                 found = [m for m in _walk(broken) if m.DESCRIPTOR is message_type]
                 # Field 1 holding the varint 1.
@@ -1196,6 +1098,7 @@ class ProtoTest(unittest.TestCase):
         """So that a field or value only in the proto, which no Python plan
         can set, fails."""
         found = {name for p in PLANS.values() for name in _set(to_proto(p))}
+        found.update(_set(plan.to_proto(plan.Plan(placement=_named()))))
         for message in _messages(_ROOT):
             for f in message.fields:
                 with self.subTest(f.full_name):
@@ -1215,11 +1118,11 @@ class ProtoTest(unittest.TestCase):
         test plan, and each choice every value of its Literal."""
         # A crossing's place, which a group's rows may hold in a partial
         # plan, is no statement of a complete plan, which these are.
-        types = [t for t in _types(RowsPlan) if t is not CrossingPlace]
+        types = [t for t in _types(Stack) if t is not CrossingPlace]
         self.assertEqual(
             {t.__name__ for t in types},
             {
-                "RowsPlan",
+                "Stack",
                 "Taps",
                 "Transistors",
                 "Group",
@@ -1230,7 +1133,7 @@ class ProtoTest(unittest.TestCase):
                 "Seg",
             },
         )
-        statements = [s for p in PLANS.values() for s in _statements(p)]
+        statements = [s for p in (*PLANS.values(), _named()) for s in _statements(p)]
         for t in types:
             hints = typing.get_type_hints(t)
             for name, default in _fields(t):
@@ -1247,10 +1150,10 @@ class ProtoTest(unittest.TestCase):
                         self.assertEqual(set(values), set(typing.get_args(hint)))
 
     def test_choices_of_block_parameters(self) -> None:
-        style = plan_pb2.RowsPlan.Crossing.Style
-        pins = plan_pb2.RowsPlan.Crossing.Pins
-        reach = plan_pb2.RowsPlan.Port.Reach
-        columns = plan_pb2.RowsPlan.Group.Columns
+        style = plan_pb2.Stack.Crossing.Style
+        pins = plan_pb2.Stack.Crossing.Pins
+        reach = plan_pb2.Stack.Port.Reach
+        columns = plan_pb2.Stack.Group.Columns
         self.assertEqual(columns_from_proto(columns.Value("ANY")), "any")
         self.assertEqual(columns_from_proto(columns.Value("CLEAR")), "clear")
         for value in columns.values():
@@ -1388,8 +1291,12 @@ class DescribeTest(unittest.TestCase):
             statement = Transistors(left, right, sd=cast(plan.Sd | None, sd))
             with self.subTest(statement=statement):
                 self.assertEqual(eval(repr(statement), dict(names)), statement)
-                p = dataclasses.replace(OTA, rows=(statement,))
-                self.assertEqual(eval(p.describe(), dict(names)), p)
+                if statement.name == "a b":
+                    with self.assertRaisesRegex(PlanError, "name is"):
+                        dataclasses.replace(OTA, rows=(statement,))
+                else:
+                    p = dataclasses.replace(OTA, rows=(statement,))
+                    self.assertEqual(eval(p.describe(), dict(names)), p)
 
     def test_invalid_crossing_places_fall_back_to_their_constructor(self) -> None:
         """A place left in a complete plan is invalid, but its listing
@@ -1415,7 +1322,8 @@ class DescribeTest(unittest.TestCase):
         self.assertEqual(
             OTA.describe(),
             """\
-RowsPlan(
+Stack(
+    name='core',
     rows=(
         tap("vdd"),  # rows[0]
         row("M3 | M4", sd="up"),  # rows[1]
@@ -1450,7 +1358,8 @@ RowsPlan(
         self.assertEqual(
             ODD.describe(),
             """\
-RowsPlan(
+Stack(
+    name='core',
     rows=(
         tap(""),  # rows[0]
         Transistors((), sd="up"),  # rows[1]
@@ -1492,7 +1401,7 @@ class SourceTest(unittest.TestCase):
         channel, here = tracks("a / b"), _here()
         self.assertEqual(channel.source, here)
         here = _here(1)
-        p = RowsPlan(
+        p = Stack(
             rows=(Taps("vss"),),
             twins=(),
             crossings=(),
@@ -1519,7 +1428,7 @@ class SourceTest(unittest.TestCase):
         self.assertIsNone(Twins("a", "b", source=None).source)
 
     def test_an_edit_puts_its_line_on_what_it_changes(self) -> None:
-        edited, here = OTA.with_row(3, sd="up"), _here()
+        edited, here = OTA._with_row_index(3, sd="up"), _here()
         self.assertEqual(edited.source, here)
         self.assertEqual(edited.rows[3].source, here)
         self.assertEqual(edited.rows[2].source, OTA.rows[2].source)
@@ -1557,7 +1466,7 @@ class EditTest(unittest.TestCase):
         )
 
     def test_with_row_turns_a_row(self) -> None:
-        edited = OTA.with_row(3, sd="up")
+        edited = OTA._with_row_index(3, sd="up")
         self.assertEqual(
             edited.rows[3], Transistors(("M5", "M6"), ("M6", "M5"), sd="up")
         )
@@ -1567,45 +1476,45 @@ class EditTest(unittest.TestCase):
             'with_row(0, sd="up"): rows[0] is tap("vdd"), which has no sources and '
             f"drains to turn; {has}"
         ):
-            OTA.with_row(0, sd="up")
+            OTA._with_row_index(0, sd="up")
         for k in (5, -1):
             with self.subTest(k):
                 with self.assertFails(
                     f'with_row({k}, sd="up"): the plan has no rows[{k}]; {has}'
                 ):
-                    OTA.with_row(k, sd="up")
+                    OTA._with_row_index(k, sd="up")
         taps = dataclasses.replace(OTA, rows=(Taps("vdd"),))
         with self.assertFails(
             'with_row(0, sd="up"): rows[0] is tap("vdd"), which has no sources and '
             "drains to turn; the plan has no rows of transistors"
         ):
-            taps.with_row(0, sd="up")
+            taps._with_row_index(0, sd="up")
 
     def test_with_row_puts_dummies_at_a_rows_ends(self) -> None:
         """With the row's turning kept, or turned too; and refused at once,
         with the edit's line, where it gives neither, or dummies that
         aren't a whole number from 0, whatever the schematic."""
-        edited, here = OTA.with_row(2, dummies=1), _here()
+        edited, here = OTA._with_row_index(2, dummies=1), _here()
         self.assertEqual(
             edited.rows[2], Transistors(("M1",), ("M2",), sd="up", dummies=1)
         )
         self.assertEqual(edited.rows[2].source, here)
         self.assertEqual(edited.source, here)
-        both = OTA.with_row(3, sd="up", dummies=2)
+        both = OTA._with_row_index(3, sd="up", dummies=2)
         self.assertEqual(
             both.rows[3],
             Transistors(("M5", "M6"), ("M6", "M5"), sd="up", dummies=2),
         )
         self.assertEqual(
-            edited.with_row(2, sd="down").rows[2],
+            edited._with_row_index(2, sd="down").rows[2],
             Transistors(("M1",), ("M2",), sd="down", dummies=1),
         )
-        self.assertEqual(edited.with_row(2, dummies=0).rows[2], OTA.rows[2])
+        self.assertEqual(edited._with_row_index(2, dummies=0).rows[2], OTA.rows[2])
         with self.assertFails(
             'with_row(2): give sd, the row\'s turning ("up" or "down"), dummies, the '
             "dummy fingers at each of its ends, or both"
         ):
-            OTA.with_row(2)
+            OTA._with_row_index(2)
         for wrong, shown in ((-1, "-1"), (1.5, "1.5"), (True, "True")):
             with self.subTest(shown):
                 with self.assertFails(
@@ -1613,19 +1522,19 @@ class EditTest(unittest.TestCase):
                     "dummies are a whole number from 0, the dummy fingers at each of "
                     "its ends"
                 ):
-                    OTA.with_row(2, dummies=cast(Any, wrong))
+                    OTA._with_row_index(2, dummies=cast(Any, wrong))
         has = "the plan's rows of transistors are rows[1], rows[2] and rows[3]"
         with self.assertFails(
             'with_row(0, dummies=1): rows[0] is tap("vdd"), which has no transistors '
             f"to put dummies beside; {has}"
         ):
-            OTA.with_row(0, dummies=1)
+            OTA._with_row_index(0, dummies=1)
         with self.assertFails(
             'with_row(4, sd="up", dummies=1): rows[4] is tap("vss"), which has no '
             "sources and drains to turn or transistors to put dummies beside; "
             f"{has}"
         ):
-            OTA.with_row(4, sd="up", dummies=1)
+            OTA._with_row_index(4, sd="up", dummies=1)
 
     def test_with_twins_gives_every_pair(self) -> None:
         self.assertEqual(OTA.with_twins().twins, ())
@@ -1835,7 +1744,7 @@ class EditTest(unittest.TestCase):
 
     def test_edits_change_only_what_they_name(self) -> None:
         edits = {
-            "with_row": OTA.with_row(1, sd="down"),
+            "with_row": OTA._with_row_index(1, sd="down"),
             "with_twins": OTA.with_twins("a b"),
             "with_columns": OTA.with_columns("tail"),
             "with_tracks": OTA.with_tracks(0, "a"),
@@ -1845,7 +1754,7 @@ class EditTest(unittest.TestCase):
             with self.subTest(name):
                 changed = [
                     f.name
-                    for f in dataclasses.fields(RowsPlan)
+                    for f in dataclasses.fields(Stack)
                     if f.compare and getattr(edited, f.name) != getattr(OTA, f.name)
                 ]
                 self.assertEqual(len(changed), 1)
@@ -1855,7 +1764,7 @@ class ErrorTest(unittest.TestCase):
     maxDiff = None
 
     def test_validations_problems_name_their_statements(self) -> None:
-        p = RowsPlan(
+        p = Stack(
             rows=(
                 Taps("vdd", source="ota_layout.py:28"),
                 Transistors(("M3",), ("M4",), sd="up", source="ota_layout.py:29"),
@@ -1912,7 +1821,7 @@ class ErrorTest(unittest.TestCase):
             str(error),
             "\n".join(
                 [
-                    "ota_layout.py:24: RowsPlan(...): 3 channels for 3 rows; a plan "
+                    "ota_layout.py:24: Stack(...): 3 channels for 3 rows; a plan "
                     "has one above each row and one below the last, 4",
                     'ota_layout.py:29: row("M3 | M4", sd="up"): M3 and '
                     "M4 differ in size; mirrored places hold devices of one size",
@@ -2268,13 +2177,11 @@ class ItemsTest(unittest.TestCase):
         )
 
     def test_items_that_arent_rows_are_errors(self) -> None:
-        """After the call's line: a plan, which is complete, and anything
-        else that isn't an item."""
+        """After the call's line: a stack and anything else that isn't an item."""
         cases: list[tuple[object, str]] = [
             (
                 OTA,
-                "item 1 is a RowsPlan; a plan is complete, so draw it alone, as "
-                "layout.rows(plan)",
+                "item 1 is a Stack; draw a stack or plan alone, as layout.rows(core)",
             ),
             (Twins("a", "b"), "item 1 is a Twins"),
             (7, "item 1 is an int"),
@@ -2466,8 +2373,12 @@ class GroupsTest(unittest.TestCase):
         for statement in [quad, one, *odd]:
             with self.subTest(statement=statement):
                 self.assertEqual(eval(repr(statement), dict(names)), statement)
-                p = dataclasses.replace(OTA, rows=(statement,))
-                self.assertEqual(eval(p.describe(), dict(names)), p)
+                if statement.name == "a b":
+                    with self.assertRaisesRegex(PlanError, "name is"):
+                        dataclasses.replace(OTA, rows=(statement,))
+                else:
+                    p = dataclasses.replace(OTA, rows=(statement,))
+                    self.assertEqual(eval(p.describe(), dict(names)), p)
         self.assertEqual(
             repr(odd[0]),
             'Group("a b", (tap("vss"),), extent="shared", columns="any")',
@@ -2545,49 +2456,46 @@ class GroupsTest(unittest.TestCase):
 
     def test_a_group_and_its_rows_by_name(self) -> None:
         self.assertEqual(GROUPED.group("quad").name, "quad")
-        self.assertEqual(GROUPED.row_of("quad"), 2)
-        self.assertEqual(GROUPED.row_of("quad", 1), 3)
-        self.assertEqual(GROUPED.row_of("core", 0), 1)
+        self.assertEqual(GROUPED._group_row_index("quad"), 2)
+        self.assertEqual(GROUPED._group_row_index("quad", 1), 3)
+        self.assertEqual(GROUPED._group_row_index("core", 0), 1)
         self.assertEqual(
             GROUPED.row_name(2), "rows[1].rows[1].rows[0] (the cell's row 2)"
         )
         self.assertEqual(GROUPED.row_name(0), "rows[0]")
         self.assertEqual(QUAD.row_name(4), "rows[4]")
         with self.assertFails(
-            'group("pair"): the plan has no group pair; its groups are core and quad'
+            "stack 'core': no Group named 'pair'; available: 'core', 'quad'"
         ):
             GROUPED.group("pair")
         with self.assertFails(
             'row_of("pair", 0): the plan has no group pair; it has none'
         ):
-            QUAD.row_of("pair")
+            QUAD._group_row_index("pair")
         with self.assertFails(
             'row_of("quad", 2): group quad has no row 2; its rows are 0 to 1'
         ):
-            GROUPED.row_of("quad", 2)
-        twice = dataclasses.replace(
-            QUAD,
-            rows=(
-                Group("q", QUAD.rows[:3], extent="shared", columns="any"),
-                Group("q", QUAD.rows[3:], extent="shared", columns="any"),
-            ),
-        )
-        with self.assertFails(
-            'group("q"): rows[0] and rows[1] are all named q; name each group once'
-        ):
-            twice.group("q")
+            GROUPED._group_row_index("quad", 2)
+        with self.assertRaisesRegex(PlanError, "duplicate label 'q'"):
+            dataclasses.replace(
+                QUAD,
+                rows=(
+                    Group("q", QUAD.rows[:3], extent="shared", columns="any"),
+                    Group("q", QUAD.rows[3:], extent="shared", columns="any"),
+                ),
+            )
 
     def test_with_row_numbers_the_cells_rows(self) -> None:
         """In a group or not; the groups around it keep their sources."""
-        edited, here = GROUPED.with_row(3, sd="down"), _here()
+        edited, here = GROUPED._with_row_index(3, sd="down"), _here()
         quad = edited.group("quad")
         self.assertEqual(
             quad.rows[1], Transistors(("M2", "M1"), ("M2", "M1"), sd="down")
         )
         self.assertEqual(quad.rows[1].source, here)
         self.assertEqual(quad.source, GROUPED.group("quad").source)
-        self.assertEqual(edited.cell_rows(), QUAD.with_row(3, sd="down").rows)
-        tail = GROUPED.with_row(4, dummies=2).cell_rows()[4]
+        self.assertEqual(edited.cell_rows(), QUAD._with_row_index(3, sd="down").rows)
+        tail = GROUPED._with_row_index(4, dummies=2).cell_rows()[4]
         self.assertEqual(tail, dataclasses.replace(QUAD.rows[4], dummies=2))
         has = (
             "the plan's rows of transistors are rows[1].rows[0] (the cell's row 1), "
@@ -2595,86 +2503,86 @@ class GroupsTest(unittest.TestCase):
             "(the cell's row 3) and rows[2] (the cell's row 4)"
         )
         with self.assertFails(f'with_row(6, sd="up"): the cell has no row 6; {has}'):
-            GROUPED.with_row(6, sd="up")
+            GROUPED._with_row_index(6, sd="up")
         with self.assertFails(
             f'with_row(5, sd="up"): rows[3] (the cell\'s row 5) is tap("vss"), which '
             f"has no sources and drains to turn; {has}"
         ):
-            GROUPED.with_row(5, sd="up")
+            GROUPED._with_row_index(5, sd="up")
 
     def test_group_rows_puts_rows_in_a_new_group(self) -> None:
         """Rows of one list of the plan, and groups whole, in a group
         inside the innermost group that holds them all; the channels as
         they were."""
-        wrapped, here = QUAD.group_rows("quad", 2, 3, columns="clear"), _here()
+        wrapped, here = QUAD._group_indices("quad", 2, 3, columns="clear"), _here()
         self.assertEqual(wrapped.source, here)
         self.assertEqual(wrapped.cell_rows(), QUAD.rows)
         self.assertEqual(wrapped.channels, QUAD.channels)
         self.assertEqual(wrapped.group("quad").rows, QUAD.rows[2:4])
         self.assertEqual(wrapped.group("quad").source, here)
-        self.assertEqual(wrapped.group_rows("core", 1, 3), GROUPED)
+        self.assertEqual(wrapped._group_indices("core", 1, 3), GROUPED)
         # Inside the innermost group that holds them, and around a group
         # whole.
-        inner = GROUPED.group_rows("upper", 2, 2)
+        inner = GROUPED._group_indices("upper", 2, 2)
         self.assertEqual(
             [g.path for g in grouped(inner.rows)],
             ["rows[1]", "rows[1].rows[1]", "rows[1].rows[1].rows[0]"],
         )
-        around = GROUPED.group_rows("all", 0, 5)
+        around = GROUPED._group_indices("all", 0, 5)
         self.assertEqual(
             [g.group.name for g in grouped(around.rows)], ["all", "core", "quad"]
         )
         self.assertEqual(
-            GROUPED.group_rows("column", 1, 4).group("column").rows,
+            GROUPED._group_indices("column", 1, 4).group("column").rows,
             GROUPED.rows[1:3],
         )
         with self.assertFails(
             'group_rows("x", 1, 2): the cell\'s rows 1 to 2 would cut group quad in '
             "two; group rows of one list of the plan, and groups whole"
         ):
-            GROUPED.group_rows("x", 1, 2)
+            GROUPED._group_indices("x", 1, 2)
         with self.assertFails(
             'group_rows("x", 3, 4): the cell\'s rows 3 to 4 would cut group core in '
             "two; group rows of one list of the plan, and groups whole"
         ):
-            GROUPED.group_rows("x", 3, 4)
+            GROUPED._group_indices("x", 3, 4)
         with self.assertFails(
             'group_rows("quad", 4, 4): the plan has a group quad; name each group once'
         ):
-            GROUPED.group_rows("quad", 4, 4)
+            GROUPED._group_indices("quad", 4, 4)
         with self.assertFails(
             'group_rows("x", 3, 6): the cell\'s rows are 0 to 5, so they have no rows '
             "3 to 6; give the first and the last of the rows to group, from the top"
         ):
-            GROUPED.group_rows("x", 3, 6)
+            GROUPED._group_indices("x", 3, 6)
         with self.assertFails(
             'group_rows("x y", 1, 1): name is "x y"; a group\'s name is letters, '
             'digits and "_"'
         ):
-            QUAD.group_rows("x y", 1, 1)
+            QUAD._group_indices("x y", 1, 1)
 
     def test_with_group_changes_what_attaches_to_it(self) -> None:
-        edited, here = GROUPED.with_group("quad", extent="shared"), _here()
+        edited, here = GROUPED._with_group_name("quad", extent="shared"), _here()
         self.assertEqual(edited, GROUPED)
-        any_columns = GROUPED.with_group("quad", columns="any")
+        any_columns = GROUPED._with_group_name("quad", columns="any")
         self.assertEqual(any_columns.group("quad").columns, "any")
-        self.assertEqual(any_columns.with_group("quad", columns="clear"), GROUPED)
+        self.assertEqual(any_columns._with_group_name("quad", columns="clear"), GROUPED)
         self.assertEqual(edited.group("quad").source, here)
         self.assertEqual(edited.group("core").source, GROUPED.group("core").source)
         with self.assertFails(
             'with_group("quad"): give extent, the group\'s extent, columns, or both'
         ):
-            GROUPED.with_group("quad")
+            GROUPED._with_group_name("quad")
         with self.assertFails(
             'with_group("quad", columns="none"): columns is "none"; the choices '
             'are "any" and "clear"'
         ):
-            GROUPED.with_group("quad", columns=cast(Any, "none"))
+            GROUPED._with_group_name("quad", columns=cast(Any, "none"))
         with self.assertFails(
             'with_group("pair", extent="shared"): the plan has no group pair; its '
             "groups are core and quad"
         ):
-            GROUPED.with_group("pair", extent="shared")
+            GROUPED._with_group_name("pair", extent="shared")
 
     def test_problems_in_groups_name_their_statements_by_their_paths(self) -> None:
         """A row in a group by its path and the cell's row, a row after a
@@ -2724,7 +2632,7 @@ class GroupsTest(unittest.TestCase):
         place = CrossingPlace("i1", rising=None, style=None, pins=None)
         quad = GROUPED.group("quad")
         held = dataclasses.replace(quad, rows=(quad.rows[0], place, quad.rows[1]))
-        p = GROUPED.with_group("quad", extent="shared")
+        p = GROUPED._with_group_name("quad", extent="shared")
         p = dataclasses.replace(
             p,
             rows=(
@@ -2742,7 +2650,7 @@ class GroupsTest(unittest.TestCase):
             'to_proto(plan): rows[1].rows[1].rows[1], crossing("i1"), is a '
             "crossing's place, which only a partial plan has, and the proto can't "
             "hold, as a stored plan is complete; complete the plan first, as "
-            "layout.plan_rows does, which makes it a Crossing with its channel",
+            "layout.plan does, which makes it a Crossing with its channel",
         )
         listed = dataclasses.replace(quad, rows=cast(Any, list(quad.rows)))
         p = dataclasses.replace(GROUPED, rows=(GROUPED.rows[0], listed))

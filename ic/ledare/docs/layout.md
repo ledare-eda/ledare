@@ -33,8 +33,8 @@ what these four ways can express, and how each can be checked.
 
 ## Rows
 
-A block gives `layout.rows` its rows as items, from the top of the layout
-down:
+A block gives `layout.rows` items from the top of the layout down. They
+make one stack named `core`:
 
 ```python
 layout.rows(
@@ -328,7 +328,7 @@ Limits, for now:
 ## Plans
 
 Beyond its rules, the rows engine decides six things for a block's rows,
-and a **plan** (`RowsPlan`) states them as data:
+and a **plan** (`Plan`) stores them in its placement `Stack`:
 
 * which way each row of transistors is turned: sources and drains up and
   gates down (`sd="up"`), or the other way round;
@@ -350,18 +350,31 @@ and a **plan** (`RowsPlan`) states them as data:
 
 A block draws its rows in one of three ways, all drawn by the same rules:
 
-1. items, `layout.rows(...)`: a partial plan, which the engine completes,
-   a quick default that works but isn't always the best layout, and draws
-   (see [Completing a partial plan](#completing-a-partial-plan));
-2. the items' completed plan, edited: `layout.plan_rows(...)`, with the
-   same items, then edits, then `layout.rows(plan)`. Only what an edit
-   names changes; nothing else is decided again;
-3. a plan written in full: `layout.rows(RowsPlan(...))`.
+1. `layout.rows(tap("vdd"), "MP", "MN", tap("vss"))`: complete the items'
+   open choices and draw the resulting plan;
+2. `core = layout.stack(...)`: complete a stack without drawing, edit its
+   local choices, then draw `layout.rows(core)`;
+3. `layout.rows(Plan(placement=Stack(...)))`: draw a complete authored plan.
+
+Both item helpers create a stack named `core`; `layout.stack` accepts a
+different `name=`. They use the same completion and drawing as explicit
+plans. The standalone `stack(name, rows=...)` constructor leaves choices
+open: `layout.rows(stack(...))` completes and draws it, and
+`layout.plan(stack_or_plan)` completes it without drawing and returns a
+`Plan`.
+
+`plan.placement` holds the stack. `core.row("load")`, `core.tap("well_top")`
+and `core.group("pair")` select current objects by kind and local label.
+Rows and taps are named with `name=`; labels are unique through a stack's
+serial annotations. Editors check exact object membership. Keep the returned
+plan and use `with_placement` to retain logical node IDs through edits; old
+references do not silently retarget. Protobuf stores those IDs and their
+allocation history. `describe()` recreates the choices with fresh IDs.
 
 Block code imports the plan's names from `ic.ledare.layout.layout`, the
 only module of the layout packages that it may import: the items `tap`,
-`row`, `group` and `crossing`, `Item`, and `CrossingPlace`, which
-`crossing` makes; `RowsPlan`, its statements `Taps`, `Transistors`,
+`row`, `group`, `crossing` and `stack`, `Item`, and `CrossingPlace`, which
+`crossing` makes; `Plan`, `Stack`, and its statements `Taps`, `Transistors`,
 `Group`, `Twins`, `Crossing`, `Port` and `Channel`, `Seg`, `segs` and
 `tracks`, the choices' types (`Sd`, `Style`, `Pins`, `Reach`, `Extent`,
 `Columns`), a segment's side (`Part`), `Row` and `CellRow`, `grouped`,
@@ -426,16 +439,19 @@ layout.rows(
 The tail row's sources and drains, on `tail`, `vss` and `ibias`, then
 face the channel above it, and the engine orders the columns and every
 channel's tracks for that turning. Turning the row of the completed plan
-instead, with `plan.with_row(4, sd="up")`, decides nothing again: the
+instead, with `core.with_row(core.row("tail"), sd="up")` (name the tail row first),
+decides nothing again: the
 channel still lists the tracks it had, and validation says which no
 longer fit (see [What a plan must state](#what-a-plan-must-state)).
 `ic/blocks/preamp/preamp_layout_test.py` checks both.
 
-`layout.plan_rows(...)` takes the same items and returns the completed
-plan, which is also the `drawn.plan` of `layout.rows(...)`. A plan with a
-turning open (`Transistors(..., sd=None)`), or with a crossing's place
-among its rows, is partial: `layout.rows` refuses to draw it, naming the
-row and the line that wrote it, and `to_proto` refuses to store it.
+`layout.plan(stack(...))` returns the completed `Plan`, which is also
+`drawn.plan` after drawing. `layout.plan(plan)` validates an already completed
+plan without changing its choices. A stack with open turnings or crossing
+places can be completed; other local routing must be either entirely open
+or complete. Partially supplied routing is rejected rather than overwritten.
+`layout.rows(plan)` draws only completed plans. Storage likewise requires
+completed turnings and crossing choices.
 
 ### What the library decides
 
@@ -610,25 +626,25 @@ fF to vdd, 0.58 of the symmetry test's tolerance, on GF180MCU). To try the
 outputs there instead:
 
 ```python
-plan = layout.plan_rows(
+core = layout.stack(
     tap("vdd"),
     "M3 | M4",
     "M1 M2 | M1 M2",
     "M2 M1 | M2 M1",
-    "M5 M0 | M0 M5",
+    row("M5 M0 | M0 M5", name="tail"),
     tap("vss"),
 )
-plan = plan.crossings_from_bottom("outn", "inn")
-layout.rows(plan)
+core = core.crossings_from_bottom("outn", "inn")
+layout.rows(core)
 ```
 
 The rows, the columns and the tracks are the engine's for these rows at
 these sizes, and the crossings are above the top channel's tracks either
 way, so the edited plan is valid. The edits:
 
-* `with_row(4, sd="up")` turns row 4 (from the top, from 0), and nothing
+* `with_row(core.row("tail"), sd="up")` turns the named tail row, and nothing
   else (stating the turning in the items decides the rest for it), and
-  `with_row(4, dummies=1)` puts a dummy at each of its ends (a row that
+  `with_row(core.row("tail"), dummies=1)` puts a dummy at each of its ends (a row that
   ends on another net than its bulk then needs its dummies' gates on the
   bulk's track or rail, which validation checks the channels for);
 * `with_twins("out x")` gives every pair of twins (the OTA's; the
@@ -649,7 +665,10 @@ way, so the edited plan is valid. The edits:
 * `with_tracks(4, "inn(L) inp(R) inp(L) inn(R) / ibias")` gives channel
   4's tracks, its bands separated by `/`.
 
-Each returns a new plan. An edit that names a row, a channel or a
+Each returns a new stack, which `layout.rows(core)` draws as edited. When
+editing an existing `Plan`, use `plan.with_placement(core)` to preserve its
+ID history, then draw that plan.
+An edit that names a row, a channel or a
 crossing that the plan doesn't have fails at once, with its own line, and
 so does one that is wrong whatever the schematic (a segment listed twice,
 a net in two pairs of twins):
@@ -684,29 +703,31 @@ The inverter's, which draws what its items draw:
 
 ```python
 layout.rows(
-    RowsPlan(
-        rows=(
-            Taps("vdd"),
-            Transistors(("MP",), sd="up"),
-            Transistors(("MN",), sd="down"),
-            Taps("vss"),
-        ),
-        twins=(),
-        crossings=(),
-        ports=(
-            Port("a", reach="full"),
-            Port("y", reach="full"),
-            Port("vdd", reach="full"),
-            Port("vss", reach="full"),
-        ),
-        columns=segs("a vdd vss y"),
-        channels=(
-            tracks(),  # above vdd's taps
-            tracks("y"),  # MP's drain
-            tracks("a"),  # the gates
-            tracks("y"),  # MN's drain
-            tracks(),  # below vss's taps
-        ),
+    Plan(
+        placement=Stack(
+            rows=(
+                Taps("vdd"),
+                Transistors(("MP",), sd="up"),
+                Transistors(("MN",), sd="down"),
+                Taps("vss"),
+            ),
+            twins=(),
+            crossings=(),
+            ports=(
+                Port("a", reach="full"),
+                Port("y", reach="full"),
+                Port("vdd", reach="full"),
+                Port("vss", reach="full"),
+            ),
+            columns=segs("a vdd vss y"),
+            channels=(
+                tracks(),  # above vdd's taps
+                tracks("y"),  # MP's drain
+                tracks("a"),  # the gates
+                tracks("y"),  # MN's drain
+                tracks(),  # below vss's taps
+            ),
+        )
     )
 )
 ```
@@ -744,15 +765,15 @@ import "ic/ledare/layout/rows/plan.proto";
 message StrongArmParams {
   ...
   // How far the outputs' pins reach; unset: as the rows engine plans them.
-  ledare.RowsPlan.Port.Reach outputs_reach = 6;
+  ledare.Stack.Port.Reach outputs_reach = 6;
   ...
   // Which of the outputs' columns are pins; unset: one, as the engine plans.
-  ledare.RowsPlan.Crossing.Pins outputs_pins = 8;
+  ledare.Stack.Crossing.Pins outputs_pins = 8;
 }
 ```
 
 ```python
-plan = layout.plan_rows(
+core = layout.stack(
     tap("vdd"),
     "M9 M7 M5 | M6 M8 M10",
     "M3       | M4",
@@ -762,10 +783,10 @@ plan = layout.plan_rows(
 )
 if p.HasField("outputs_reach"):
     reach = reach_from_proto(p.outputs_reach)
-    plan = plan.port("outp", reach=reach).port("outn", reach=reach)
+    core = core.port("outp", reach=reach).port("outn", reach=reach)
 if p.HasField("outputs_pins"):
-    plan = plan.crossing("outn", pins=pins_from_proto(p.outputs_pins))
-layout.rows(plan)
+    core = core.crossing("outn", pins=pins_from_proto(p.outputs_pins))
+layout.rows(core)
 ```
 
 ### Pins and the edges a parent joins
@@ -900,7 +921,7 @@ less (their READMEs' "Plain pair or quad").
 `Crossing.style` chooses `"four_tracks"` (the default) or `"two_tracks"`,
 also stated by `crossing("inp", style="two_tracks")` among the rows or
 by an edit, `plan.crossing("outn", style="two_tracks")`. A stored plan
-uses `RowsPlan.Crossing.Style.FOUR_TRACKS` or `TWO_TRACKS`, converted by
+uses `Stack.Crossing.Style.FOUR_TRACKS` or `TWO_TRACKS`, converted by
 `style_from_proto` for block parameters.
 
 On two tracks, the rising net crosses straight on the lower track and
@@ -944,11 +965,13 @@ layout.rows(
 ```
 
 A group's rows are items, read as a call's are, so its row strings name
-their lines in it; groups nest; and its name, unique among the plan's
-groups, names it in the plan's edits (`plan.with_group("pair",
-columns="clear")`, `plan.group_rows("pair", 3, 3)`, `plan.row_of("pair")`)
-and in the rows' description, which ends with a line per group and its
-region. A group changes nothing else: its rows, turned and routed as
+their lines in it; groups nest; and its name is unique among the stack's
+named groups, rows and taps.
+Select it with `core.group("pair")`; edit it with
+`core.with_group(core.group("pair"), columns="clear")`. To wrap a run,
+use `core.group_rows("pair", first_row, last_row)` with current row references.
+Its name also appears in the rows' description, which ends with a line per
+group and its region. A group changes nothing else: its rows, turned and routed as
 without it, and a plan whose rows are put in a group that shares, with
 its columns any, draws what it drew. An edit that makes a group clear
 moves columns that the plan's channels were listed for, so that a twin
@@ -974,7 +997,7 @@ a plan that a block edits or writes, and a block's own column
 (`layout.column`) across a clear group's rows, or over its end regions
 beside the gates, is refused too.
 
-A block offers it by a parameter of type `ledare.RowsPlan.Group.Columns`
+A block offers it by a parameter of type `ledare.Stack.Group.Columns`
 (import `ic/ledare/layout/rows/plan.proto` in its proto), which
 `columns_from_proto` reads, and puts the rows in a group only where the
 parameter says clear, so that its layout without it is drawn as before

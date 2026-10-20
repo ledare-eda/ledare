@@ -1559,6 +1559,107 @@ with a deliberate type error checks that the tag works.
 
 ## Layout
 
+**A plan owns explicit placement nodes; the first migration has one stack.**
+`Plan(placement=Stack(...))` replaces `RowsPlan`. `stack(name, rows=...)`
+reads row items; `Layout.plan` completes a `Stack` or `Plan`, and
+`Layout.rows` draws a completed plan or completes a stack. The stack owns
+its local turnings, twins, crossings, ports, columns and channels. Existing
+blocks, protobuf enum references, queries, edits and tests migrate together.
+The local geometry algorithms and their golden cells stay unchanged. The old
+reader and `RowsPlan` format are removed. This provides
+one production model to extend with independent stacks rather than making
+composition an alternative execution path. Partial routing is rejected;
+completion validates a completed plan without overwriting authored choices.
+*Rejected:* compatibility adapters and parallel old/new plan formats (no
+compatibility requirement, and two paths would need ongoing reconciliation);
+implementing side-by-side row parts on a global axis first (the intended unit
+is a stack with its own frame, including a one-row stack); introducing GDS
+hierarchy or schematic modules to represent placement groups.
+
+**Simple blocks need not spell out their placement graph.** Variadic
+`layout.rows(*items)` completes and draws one stack named `core`.
+`layout.stack(*items, name="core")` completes the same local choices without
+drawing, returning a `Stack` for its existing port, crossing and row editors;
+`layout.rows(core)` draws the edited choices. Both use the ordinary `Plan`
+completion and drawing path, and preserve the items' source locations.
+The standalone `stack(name, rows=...)` constructor leaves choices open;
+`layout.plan(stack_or_plan)` returns a completed `Plan`. Plan-local IDs and
+their allocation history belong to that plan: edit an existing plan with
+`with_placement`, rather than extracting its stack to start a fresh plan.
+This keeps basic block code as concise as before while allowing an explicit
+graph where ownership and composition matter.
+*Rejected:* requiring an explicit stack wrapper and plan replacement in every
+block (boilerplate unrelated to its layout choices); forwarding every stack
+editor onto `Plan` (duplicates the local API and becomes ambiguous with
+multiple stacks); restoring `RowsPlan` or a second execution path.
+
+**References are objects selected within a stack, not global names.**
+Rows and taps have optional labels. `core.row("load")`, `core.tap("well_top")`
+and `core.group("pair")` return specific types; a missing or wrong-kind label
+fails with the receiver and available choices. Labels are unique through
+serial annotations in a stack. The ordered `rows` tuple remains the authored
+tree. Editors take current row/group objects and reject equal-looking foreign
+or stale references. `row.terminal(device, pin, segment=...)` anchors all
+places of that device in the selected row/segment; net and physical access
+resolution wait for the composition evaluator. Constructors register nothing.
+*Rejected:* unresolved dotted paths, dynamic attributes and a hidden active
+plan; `rows["load"]` (overloads an existing ordered heterogeneous tuple);
+index-based public row edits (insertion changes what an index selects).
+Local track/channel indices remain in this migration, to be replaced by
+row-relative references in the composition API where they cross boundaries.
+
+**Logical IDs survive immutable edits and storage, without mutable handles.**
+Each placement node has an in-memory lineage token. Constructors create one;
+immutable replacement keeps it, so replacing a row is a new version of that
+row, not a second occurrence. Repeating a lineage in one placement is rejected.
+`Plan` assigns IDs in declaration order, and `with_placement` preserves IDs
+of retained nodes and allocates fresh IDs above the stored high-water mark.
+Serialization writes only plan-local numeric IDs, never tokens or addresses.
+Loading validates positive unique IDs and the next unused ID and reconstructs
+owned objects. Editors require the exact object in the current graph; keeping
+an ID does not retarget a caller's old reference. Independent plans can reuse
+immutable fragments without a global ownership registry. `describe()` recreates
+choices with fresh IDs; protobuf preserves edit history. Source metadata is
+not stored. Completed plans are the persisted format in this slice.
+*Rejected:* IDs derived from names or positions (renaming/insertion breaks
+identity); process-global counters or memory addresses (nondeterministic
+storage); name/value equality as ownership (accepts foreign or stale nodes);
+mutating handles in place (couples independent variants); preserving deleted
+node IDs for reuse (stale references could name a different node).
+
+**Composition is planned as explicit demands and bounded evaluation.**
+[groups.md](proposals/groups.md) is the maintained proposal, incorporating
+the separate review draft. Independent stacks will have local frames and
+routing, with module-wide finger allocation and independent geometry checks.
+Accesses, routes, pin and passive attachments declare demands before packing.
+A deterministic default records its choices; unsupported or conflicting
+choices fail for an author or offline optimizer to change. There is no
+circuit-specific rescue search inside layout generation. This migration does
+not implement those physical mechanisms.
+*Rejected:* one global axis, implicit same-net conductor selection, and
+freezing child geometry before parent connections are known. A finite set of
+composable techniques is the goal; useful concrete techniques can precede
+further generalization once their shared requirements are known.
+
+**A shared well is binding; start with a rectangular band.**
+The planned `well` declaration requires its members to occupy one legal
+connected well. The first construction coordinates contiguous PMOS/tap runs
+of adjacent sibling stacks before they are packed: use the largest enclosed
+run height, keep shorter runs compact at the band's bottom, and place foreign
+rows outside its complete boundary. Local implants, rails and tap coverage
+remain explicit. A shared well alone neither removes taps nor proves service.
+Unequal inverters and Miller must establish legality, edit behavior and area
+on both PDKs before adoption. This is a planned technique, not physical
+support in the single-stack migration.
+*Rejected:* opportunistically merging independently drawn wells (a declaration
+could silently change meaning); enlarging rectangles over foreign diffusion;
+satisfying extra alignments through unspecified iteration. Connected local
+rectangles with a declared joining strip remain a later valid alternative,
+requiring checks for overlap, neck width, notches and complete-boundary
+clearance. Their rejection for the first implementation is a scope choice,
+not a claim that only rectangular bands can be supported.
+
+
 **Ledare draws layouts itself, and layouts are data.** A layout is a cell
 of rectangles on named layers, each with the net it belongs to, in integer
 nanometers (`ic/ledare/layout/cell.proto`); generators build cells with

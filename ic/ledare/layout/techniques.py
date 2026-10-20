@@ -29,7 +29,7 @@ from collections.abc import Collection, Mapping
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout.cell import Shape
 from ic.ledare.layout.geometry import Rect
-from ic.ledare.layout.rows.plan import RowsPlan, Taps, Transistors, grouped
+from ic.ledare.layout.rows.plan import Stack, Taps, Transistors, grouped
 
 # The rows' active layers, whose bands are the rows.
 _ACTIVE = ("diff", "tap")
@@ -53,7 +53,7 @@ def bands(shapes: Collection[Shape], rows: Rect) -> list[tuple[int, int]]:
     return joined[::-1]
 
 
-def misplaced(shapes: Collection[Shape], rows: Rect, plan: RowsPlan) -> list[str]:
+def misplaced(shapes: Collection[Shape], rows: Rect, plan: Stack) -> list[str]:
     """How the crossings that rows drew from `plan`, within `rows`, their
     extent, differ from where the plan states them, from the cell's
     `shapes`: each net of a pair that crosses has "m2" across the axis,
@@ -138,7 +138,7 @@ def misplaced(shapes: Collection[Shape], rows: Rect, plan: RowsPlan) -> list[str
 def undummied(
     shapes: Collection[Shape],
     rows: Rect,
-    plan: RowsPlan,
+    plan: Stack,
     devices: Mapping[str, circuit_pb2.Mosfet],
 ) -> list[str]:
     """How the dummy fingers that rows drew from `plan`, within `rows`,
@@ -203,7 +203,7 @@ def undummied(
 def uncleared(
     shapes: Collection[Shape],
     rows: Rect,
-    plan: RowsPlan,
+    plan: Stack,
     devices: Mapping[str, circuit_pb2.Mosfet],
 ) -> list[str]:
     """How the shapes within `rows`, their extent, break the groups of

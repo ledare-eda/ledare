@@ -92,7 +92,7 @@ straps (both twins') all come from one row, kept to one side of the
 tracks of nets with images, as far as the straps allow (see
 `generating`).
 
-The engine is in two parts, which meet at a plan (`plan.RowsPlan`): the
+The engine is in two parts, which meet at a `plan.Plan` containing a local `plan.Stack`: the
 decisions that the layout depends on beyond the library's rules (which way
 each row is turned, its dummies, the twins, the crossings and their
 channels, how far each port's pins reach, the order in which columns are
@@ -102,9 +102,9 @@ turning stated or open, and the places where pairs cross, by the
 heuristics above; the library (`drawing.draw`) draws any plan that
 validates (`validating.validate`), by its rules, the same whoever made it:
 the generator, a block that edits a completed plan or writes its own, or
-later a solver. `Layout.rows` draws items as
-`draw(complete(rows_of(items)))`, and a plan as `draw(plan)`;
-`Layout.plan_rows` gives the items' completed plan.
+later a solver. `Layout.rows` completes row items or an explicit stack before
+drawing, and draws a completed plan as `draw(plan)`. `Layout.stack` completes
+items into an editable local `Stack`; `Layout.plan` returns the completed `Plan`.
 
 The generator runs the library's steps on the rows, so that it raises
 their errors itself and decides from the geometry that will be drawn:
@@ -194,14 +194,16 @@ from ic.ledare.layout.rows.plan import (
     Group,
     Item,
     PartialRow,
+    Plan,
     PlanError,
     Problem,
     Row,
     RowsError,
-    RowsPlan,
+    Stack,
     cell_of,
     group,
     rows_of,
+    stack,
 )
 from ic.ledare.layout.rows.validating import validate
 
@@ -211,11 +213,12 @@ __all__ = [
     "Item",
     "Line",
     "PartialRow",
+    "Plan",
     "PlanError",
     "Problem",
     "Row",
     "RowsError",
-    "RowsPlan",
+    "Stack",
     "cell_of",
     "complete",
     "draw",
@@ -225,5 +228,6 @@ __all__ = [
     "parse",
     "picture_rows",
     "rows_of",
+    "stack",
     "validate",
 ]

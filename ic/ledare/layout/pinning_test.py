@@ -16,6 +16,7 @@ from ic.ledare.layout.cell import Pin
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.layout import Layout, LayoutError, tap
 from ic.ledare.layout.rows import drawing, testing
+from ic.ledare.layout.rows.plan import Plan, stack
 from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.schematic.intents import ParasiticSymmetry, Symmetric
@@ -95,7 +96,7 @@ class EdgesTest(unittest.TestCase):
         for name in _PDKS:
             with self.subTest(name):
                 layout = _layout(pdk_lib.load(name))
-                layout.rows(*_INVERTER)
+                layout.rows(stack("core", rows=(*_INVERTER,)))
                 cell = layout.finish()
                 self.assertEqual(
                     pinning.unreached(cell.pins, cell.bbox, {"a": "top", "y": "top"}),
@@ -127,7 +128,7 @@ class EdgesTest(unittest.TestCase):
         the cell taller than y's pin reaches."""
         pdk = pdk_lib.load("gf180mcuD")
         layout = _layout(pdk)
-        drawn = layout.rows(*_INVERTER)
+        drawn = layout.rows(stack("core", rows=(*_INVERTER,)))
         box = drawn.bbox
         layout.add("m1", Rect(box.x0, box.y1 + 1000, box.x0 + 1000, box.y1 + 2000))
         with self.assertRaisesRegex(
@@ -152,7 +153,7 @@ class PlannedTest(unittest.TestCase):
             with self.subTest(name):
                 pdk = pdk_lib.load(name)
                 layout = _layout(pdk)
-                plan = layout.plan_rows(*_INVERTER)
+                plan = layout.plan(stack("core", rows=(*_INVERTER,))).placement
                 plan = plan.port("a", reach="bottom").port("y", reach="top")
                 drawn = layout.rows(plan)
                 cell = layout.finish()
@@ -203,7 +204,7 @@ class PlannedTest(unittest.TestCase):
     def test_pins_short_of_what_the_plan_states(self) -> None:
         pdk = pdk_lib.load("gf180mcuD")
         layout = _layout(pdk)
-        drawn = layout.rows(*_INVERTER)
+        drawn = layout.rows(stack("core", rows=(*_INVERTER,)))
         box = drawn.bbox
         y0 = box.y0 + 1000
         short = [
@@ -212,7 +213,9 @@ class PlannedTest(unittest.TestCase):
             if pin.net == "vdd"
         ]
         self.assertEqual(
-            pinning.unplanned(Tech(pdk), short, drawn.shapes, box, drawn.plan),
+            pinning.unplanned(
+                Tech(pdk), short, drawn.shapes, box, drawn.plan.placement
+            ),
             [
                 f"vdd's pin at x = {pin.rect.cx / 1000:g} um, from y = "
                 f"{y0 / 1000:g} to {box.y1 / 1000:g} um, doesn't span the rows' "
@@ -230,7 +233,7 @@ class PlannedTest(unittest.TestCase):
         pdk = pdk_lib.load("sky130A")
         tech = Tech(pdk)
         layout = _layout(pdk)
-        plan = layout.plan_rows(*_INVERTER)
+        plan = layout.plan(stack("core", rows=(*_INVERTER,))).placement
         plan = plan.port("a", reach="bottom").port("y", reach="top")
         drawn = layout.rows(plan)
         box = drawn.bbox
@@ -292,7 +295,7 @@ class PlannedTest(unittest.TestCase):
         plan = picture.plan(
             (False, True), twins={"u": "w", "w": "u"}, reaches={"u": "top"}
         )
-        drawn = drawing.draw(tech, plan, devices, ["u"], {"u": "top"})
+        drawn = drawing.draw(tech, Plan(placement=plan), devices, ["u"], {"u": "top"})
         box = drawn.bbox
         self.assertEqual(
             pinning.unplanned(tech, drawn.pins, drawn.shapes, box, plan), []
@@ -339,7 +342,9 @@ class PlannedTest(unittest.TestCase):
         drawn = {}
         for pins in ("one", "both"):
             layout = Layout(block, pdk)
-            plan = layout.plan_rows(*rows).crossing("q", pins=pins)
+            plan = layout.plan(stack("core", rows=(*rows,))).placement.crossing(
+                "q", pins=pins
+            )
             layout.rows(plan)
             cell = layout.finish()
             drawn[pins] = (plan, cell)
@@ -397,7 +402,9 @@ class LayoutTest(unittest.TestCase):
         ):
             with self.subTest(edges=edges, port=port, reach=reach):
                 layout = _layout(pdk, edges)
-                plan = layout.plan_rows(*_INVERTER).port(port, reach=reach)
+                plan = layout.plan(stack("core", rows=(*_INVERTER,))).placement.port(
+                    port, reach=reach
+                )
                 with self.assertRaisesRegex(LayoutError, re.escape(wrong)):
                     layout.rows(plan)
                 self.assertEqual(layout.cell.shapes, [])
@@ -410,7 +417,9 @@ class LayoutTest(unittest.TestCase):
         it."""
         pdk = pdk_lib.load("gf180mcuD")
         layout = _layout(pdk)
-        plan = layout.plan_rows(*_INVERTER).port("y", reach="top")
+        plan = layout.plan(stack("core", rows=(*_INVERTER,))).placement.port(
+            "y", reach="top"
+        )
         drawn = layout.rows(plan)
         (pin,) = [p for p in drawn.pins if p.net == "y"]
         cut = min(
@@ -440,7 +449,7 @@ class LayoutTest(unittest.TestCase):
         """Its pins span the cell, which reaches both edges."""
         pdk = pdk_lib.load("gf180mcuD")
         layout = _layout(pdk)
-        layout.rows(*_INVERTER)
+        layout.rows(stack("core", rows=(*_INVERTER,)))
         layout.finish()
 
 

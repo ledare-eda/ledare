@@ -30,21 +30,26 @@ from ic.ledare.layout.rows.plan import (
     Group,
     Item,
     PartialRow,
+    Plan,
     Port,
     Row,
-    RowsPlan,
     Seg,
+    Stack,
     Taps,
     Transistors,
     Twins,
     crossing,
-    from_proto,
     group,
     rows_of,
     segs,
     tap,
-    to_proto,
     tracks,
+)
+from ic.ledare.layout.rows.plan import (
+    _stack_from_proto as from_proto,
+)
+from ic.ledare.layout.rows.plan import (
+    _stack_to_proto as to_proto,
 )
 from ic.ledare.schematic.schematic import Netlist
 
@@ -57,7 +62,7 @@ def _full(nets: str) -> tuple[Port, ...]:
 
 # The inverter's plan (`testing.INVERTER`), on both PDKs: its rows turned
 # to put each source on its tap's rail.
-INVERTER = RowsPlan(
+INVERTER = Stack(
     rows=(
         Taps("vdd"),
         Transistors(("MP",), sd="up"),
@@ -80,7 +85,7 @@ INVERTER = RowsPlan(
 # A five-transistor OTA's (`testing.MIRROR_LOAD`), on both PDKs: x and out,
 # which have no image, are twins; the inputs' columns are placed first, with
 # inp's, then the twins', then those that span the most.
-MIRROR_LOAD = RowsPlan(
+MIRROR_LOAD = Stack(
     rows=(
         Taps("vdd"),
         Transistors(("M3",), ("M4",), sd="up"),
@@ -104,7 +109,7 @@ MIRROR_LOAD = RowsPlan(
 
 # A cross-coupled quad's (`testing.QUAD`) on gf180mcuD: its inputs and its
 # outputs cross, in the order of their names, i1 and o1 rising.
-QUAD = RowsPlan(
+QUAD = Stack(
     rows=(
         Taps("vdd"),
         Transistors(("M3",), ("M4",), sd="down"),
@@ -132,7 +137,7 @@ QUAD = RowsPlan(
 )
 
 
-def _plan(name: str, picture: str) -> RowsPlan:
+def _plan(name: str, picture: str) -> Stack:
     """The generator's plan of `testing`'s picture `picture` on PDK `name`,
     with its ports."""
     tech = testing.tech(name)
@@ -266,12 +271,12 @@ class CompleteTest(unittest.TestCase):
                         expected = generating.generate(tech, picture, devices, ports)
                     except RowsError as error:
                         with self.assertRaises(RowsError) as raised:
-                            generating.complete(tech, rows, devices, ports)
+                            generating._complete_rows(tech, rows, devices, ports)
                         self.assertEqual(
                             _unsourced(str(raised.exception)), _unsourced(str(error))
                         )
                         continue
-                    plan = generating.complete(tech, rows, devices, ports)
+                    plan = generating._complete_rows(tech, rows, devices, ports)
                     self.assertEqual(plan, expected)
                     self.assertEqual(plan.describe(), expected.describe())
                     planned += 1
@@ -302,7 +307,9 @@ class CompleteTest(unittest.TestCase):
                 ]
                 for kind, partial in (("some", some), ("all", plan.rows)):
                     with self.subTest(name, picture=k, stated=kind):
-                        completed = generating.complete(tech, partial, devices, ports)
+                        completed = generating._complete_rows(
+                            tech, partial, devices, ports
+                        )
                         self.assertEqual(completed, plan)
                 stated += 1
         self.assertGreater(stated, 150)
@@ -327,7 +334,7 @@ class CompleteTest(unittest.TestCase):
                     text, devices, ports = testing.pictures(tech.pdk)[picture]
                     rows = list(testing.rows_of(text))
                     rows[k] = dataclasses.replace(rows[k], sd="up" if up else "down")
-                    plan = generating.complete(tech, rows, devices, ports)
+                    plan = generating._complete_rows(tech, rows, devices, ports)
                     generated = generating.generate(tech, text, devices, ports)
                     self.assertNotEqual(plan.rows[k], generated.rows[k])
                     self.assertEqual(plan.rows[k], rows[k])
@@ -342,7 +349,7 @@ class CompleteTest(unittest.TestCase):
                         plan, generating.first_way(tech, drawn.draft, ways, ports)
                     )
                     self.assertEqual(validate(tech, plan, devices, ports), [])
-                    drawing.draw(tech, plan, devices, ports)
+                    drawing.draw(tech, Plan(placement=plan), devices, ports)
 
     def test_a_rows_dummies_are_kept(self) -> None:
         """Dummies at the ends of the tests' pictures' rows, stated in some
@@ -377,7 +384,7 @@ class CompleteTest(unittest.TestCase):
                         stated[k] = rng.choice((1, 2))
                         rows[k] = dataclasses.replace(rows[k], dummies=stated[k])
                 with self.subTest(name, picture=picture, dummies=stated):
-                    plan = generating.complete(tech, rows, devices, ports)
+                    plan = generating._complete_rows(tech, rows, devices, ports)
                     for k, row in enumerate(plan.rows):
                         if isinstance(row, Transistors):
                             self.assertEqual(row.dummies, stated.get(k, 0))
@@ -396,7 +403,7 @@ class CompleteTest(unittest.TestCase):
                         )
                         unchanged += 1
                     self.assertEqual(validate(tech, plan, devices, ports), [])
-                    drawn = drawing.draw(tech, plan, devices, ports)
+                    drawn = drawing.draw(tech, Plan(placement=plan), devices, ports)
                     # A row's two outer ends, each half's if it is mirrored.
                     self.assertEqual(
                         sum(m.fingers for m in drawn.dummies),
@@ -413,7 +420,7 @@ class CompleteTest(unittest.TestCase):
             dataclasses.replace(r, source=f"ota_layout.py:{25 + k}")
             for k, r in enumerate(testing.rows_of(text))
         )
-        plan = generating.complete(tech, rows, devices, ports)
+        plan = generating._complete_rows(tech, rows, devices, ports)
         self.assertEqual([r.source for r in plan.rows], [r.source for r in rows])
         others = [plan, *plan.twins, *plan.crossings, *plan.channels]
         self.assertEqual({s.source for s in others}, {None})
@@ -423,7 +430,7 @@ class CompleteTest(unittest.TestCase):
         with self.assertRaisesRegex(
             RowsError, "^there are no rows; give them from the top down$"
         ):
-            generating.complete(tech, (), {}, [])
+            generating._complete_rows(tech, (), {}, [])
 
     def test_rows_that_route_no_way_say_which_were_turned(self) -> None:
         """`STUCK`'s straps cross however its rows are turned: with one
@@ -446,7 +453,7 @@ class CompleteTest(unittest.TestCase):
                 with self.assertRaisesRegex(
                     RowsError, rf"^channels\[\d+\]: .*{re.escape(tried)}{advice}"
                 ):
-                    generating.complete(tech, partial, devices, [])
+                    generating._complete_rows(tech, partial, devices, [])
 
 
 def _runs(rows: Sequence[Row]) -> list[tuple[int, int]]:
@@ -508,14 +515,14 @@ class GroupsTest(unittest.TestCase):
                             )
                         except RowsError as error:
                             with self.assertRaises(RowsError) as raised:
-                                generating.complete(tech, partial, devices, ports)
+                                generating._complete_rows(tech, partial, devices, ports)
                             self.assertEqual(
                                 _unsourced(str(raised.exception)),
                                 _unsourced(str(error)),
                             )
                             continue
-                        plan = generating.complete(tech, partial, devices, ports)
-                        grouped = expected.group_rows("outer", a, b).group_rows(
+                        plan = generating._complete_rows(tech, partial, devices, ports)
+                        grouped = expected._group_indices("outer", a, b)._group_indices(
                             "inner", a + c, a + d
                         )
                         self.assertEqual(plan, grouped)
@@ -535,15 +542,15 @@ class GroupsTest(unittest.TestCase):
                 text, devices, ports = testing.pictures(tech.pdk)["quad"]
                 rows = testing.rows_of(text)
                 pair = group(name="pair", columns="clear", rows=tuple(rows[2:4]))
-                plan = generating.complete(
+                plan = generating._complete_rows(
                     tech, (*rows[:2], pair, *rows[4:]), devices, ports
                 )
                 plain = generating.generate(tech, text, devices, ports)
                 self.assertEqual(plan.cell_rows(), plain.rows)
                 self.assertEqual(plan.crossings, plain.crossings)
                 self.assertEqual(plan.group("pair").columns, "clear")
-                drawn = drawing.draw(tech, plan, devices, ports)
-                before = drawing.draw(tech, plain, devices, ports)
+                drawn = drawing.draw(tech, Plan(placement=plan), devices, ports)
+                before = drawing.draw(tech, Plan(placement=plain), devices, ports)
                 self.assertEqual(before.column("b"), (0,))
                 half = dimensions(tech).column // 2
                 # The quad's rows' diffusion, from the drawn rows' bands.
@@ -574,22 +581,22 @@ class GroupsTest(unittest.TestCase):
                 rows = testing.rows_of(text)
                 pair = group(name="pair", rows=(rows[2], crossing("i1"), rows[3]))
                 partial = (*rows[:2], pair, *rows[4:])
-                plan = generating.complete(tech, partial, devices, ports)
+                plan = generating._complete_rows(tech, partial, devices, ports)
                 self.assertEqual(plan.crossings[0].channel, 3)
                 flat: list[PartialRow] = [*rows]
                 flat.insert(3, crossing("i1"))
                 self.assertEqual(
                     plan,
-                    generating.complete(tech, flat, devices, ports).group_rows(
-                        "pair", 2, 3
-                    ),
+                    generating._complete_rows(
+                        tech, flat, devices, ports
+                    )._group_indices("pair", 2, 3),
                 )
                 self.assertEqual(validate(tech, plan, devices, ports), [])
 
 
 def _placed(
     name: str, *places: tuple[int, PartialRow]
-) -> tuple[list[PartialRow], RowsPlan]:
+) -> tuple[list[PartialRow], Stack]:
     """`testing.QUAD`'s rows on PDK `name`, with `places` inserted, each at
     its index among the rows (those at one index in the order given), and
     the generator's plan of the picture."""
@@ -608,14 +615,14 @@ class PlacesTest(unittest.TestCase):
 
     maxDiff = None
 
-    def _complete(self, name: str, rows: list[PartialRow]) -> RowsPlan:
+    def _complete(self, name: str, rows: list[PartialRow]) -> Stack:
         """The completion of `rows`, of `testing.QUAD`'s devices, which
         validates and draws."""
         tech = testing.tech(name)
         _, devices, ports = testing.pictures(tech.pdk)["quad"]
-        plan = generating.complete(tech, rows, devices, ports)
+        plan = generating._complete_rows(tech, rows, devices, ports)
         self.assertEqual(validate(tech, plan, devices, ports), [])
-        drawing.draw(tech, plan, devices, ports)
+        drawing.draw(tech, Plan(placement=plan), devices, ports)
         return plan
 
     def test_a_pair_crosses_where_its_place_stands(self) -> None:
@@ -706,7 +713,7 @@ class PlacesTest(unittest.TestCase):
             with self.subTest(message):
                 rows, _ = _placed("sky130A", *places)
                 with self.assertRaises(RowsError) as raised:
-                    generating.complete(tech, rows, devices, ports)
+                    generating._complete_rows(tech, rows, devices, ports)
                 self.assertEqual(str(raised.exception), message)
 
 
@@ -776,16 +783,16 @@ class StoredTest(unittest.TestCase):
                     stored = from_proto(to_proto(plan))
                     self.assertEqual(stored, plan)
                     try:
-                        drawn = drawing.draw(tech, plan, devices, ports)
+                        drawn = drawing.draw(tech, Plan(placement=plan), devices, ports)
                     except RowsError as error:
                         with self.assertRaises(RowsError) as raised:
-                            drawing.draw(tech, stored, devices, ports)
+                            drawing.draw(tech, Plan(placement=stored), devices, ports)
                         line, message = str(error).split(": ", 1)
                         self.assertRegex(line, r"^line \d+$")
                         self.assertEqual(str(raised.exception), message)
                         far += 1
                         continue
-                    again = drawing.draw(tech, stored, devices, ports)
+                    again = drawing.draw(tech, Plan(placement=stored), devices, ports)
                     self.assertEqual(again.shapes, drawn.shapes)
                     self.assertEqual(again.pins, drawn.pins)
                     self.assertEqual(again.description, drawn.description)

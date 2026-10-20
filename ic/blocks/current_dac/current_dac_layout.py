@@ -52,7 +52,7 @@ def current_dac_layout(p: CurrentDacParams, layout: Layout) -> None:
         sources.append(row(names_in_row, sd=sd, dummies=p.dummies))
         if index % 2:
             sources.append(tap("vss"))
-    plan = layout.plan_rows(
+    core = layout.stack(
         tap("vss"),
         "MCp MCn | MCn MCp",
         tap("vss"),
@@ -66,7 +66,7 @@ def current_dac_layout(p: CurrentDacParams, layout: Layout) -> None:
         ),
     )
     for net in ("a", "an", "b", "bn", "c", "cn", "vdd", "ibias"):
-        plan = plan.port(net, reach="bottom")
+        core = core.port(net, reach="bottom")
     for net in ("outp", "outn"):
-        plan = plan.port(net, reach="top")
-    layout.rows(plan)
+        core = core.port(net, reach="top")
+    layout.rows(core)

@@ -18,6 +18,7 @@ from ic.ledare.layout.fingers import fingers
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.layout import Item, Layout, layout, row, tap
 from ic.ledare.layout.layout import group as rows_group
+from ic.ledare.layout.rows.plan import stack
 from ic.ledare.parameters_pb2 import NoParameters
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.pdk.pdk import Pdk
@@ -101,7 +102,7 @@ def _pair(
 
 def _drawn(block: Block, pdk: Pdk, *items: Item) -> Cell:
     layout_ = Layout(block, pdk)
-    layout_.rows(*items)
+    layout_.rows(stack("core", rows=(*items,)))
     return layout_.finish()
 
 
@@ -891,7 +892,7 @@ def quad(p: NoParameters, pdk: Pdk, netlist: Netlist) -> None:
 
 @layout(schematic=quad)
 def quad_layout(p: NoParameters, layout: Layout) -> None:
-    layout.rows(*QUAD)
+    layout.rows(stack("core", rows=(*QUAD,)))
 
 
 @generator(params=NoParameters, ports=_PAIR_PORTS)

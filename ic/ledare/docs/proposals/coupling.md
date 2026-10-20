@@ -1,5 +1,10 @@
 # Proposal: sensitive nets and aggressors, kept apart or shielded
 
+The API examples in this earlier proposal predate the explicit `Plan` and
+`Stack` migration. See [layout.md](../layout.md#plans) for the implemented
+API and [groups.md](groups.md) for the current composition design.
+
+
 The implemented schematic declaration API is now [intents](../intents.md).
 Matching presets expand into separate geometric and electrical requirements;
 structural symmetry no longer implicitly requests parasitic equality. Earlier

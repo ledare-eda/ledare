@@ -16,6 +16,7 @@ from ic.ledare.layout import places
 from ic.ledare.layout.cell import Cell
 from ic.ledare.layout.fingers import fingers
 from ic.ledare.layout.layout import Item, Layout, layout, row, tap
+from ic.ledare.layout.rows.plan import stack
 from ic.ledare.parameters_pb2 import NoParameters
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.pdk.pdk import Pdk
@@ -62,7 +63,7 @@ def pair(p: NoParameters, pdk: Pdk, netlist: Netlist) -> None:
 
 @layout(schematic=pair)
 def plain_pair(p: NoParameters, layout: Layout) -> None:
-    layout.rows(*PLAIN)
+    layout.rows(stack("core", rows=(*PLAIN,)))
 
 
 def _pair(pdk: Pdk) -> Block:
@@ -71,7 +72,7 @@ def _pair(pdk: Pdk) -> Block:
 
 def _drawn(block: Block, pdk: Pdk, *items: Item) -> Cell:
     layout = Layout(block, pdk)
-    layout.rows(*items)
+    layout.rows(stack("core", rows=(*items,)))
     return layout.finish()
 
 

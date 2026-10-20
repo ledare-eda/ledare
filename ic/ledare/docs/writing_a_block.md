@@ -438,7 +438,7 @@ def inverter_layout(p: InverterParams, layout: Layout) -> None:
 * Each row string names the schematic's devices in a row, left to right;
   sizes come from the schematic. `tap("vdd")` rows tie the transistors'
   bulks. `|` makes a symmetric layout whose two halves are mirror images,
-  as in `ic/blocks/strongarm/strongarm_layout.py`. `tap`, `row` and
+  as in `ic/blocks/strongarm/strongarm_layout.py`. `stack`, `tap`, `row` and
   `crossing` come from `ic.ledare.layout.layout`, and the rest is Python:
   comments, and helpers that return rows.
 * Rows place and route everything by net and give every port a pin. A
@@ -451,7 +451,7 @@ def inverter_layout(p: InverterParams, layout: Layout) -> None:
   [Where a pair crosses](layout.md#where-a-pair-crosses)); the rest (the
   order of a channel's tracks, which net of a pair that crosses the axis
   has its pin on which side, how far a port's pin reaches) by editing the
-  plan that the engine completes from the items (`layout.plan_rows`), or
+  plan that the engine completes from an explicit stack (`layout.plan`), or
   in a plan of its own, drawn with `layout.rows(plan)`; see
   [Plans](layout.md#plans).
 * A port's pin spans the cell's height unless the schematic says at which

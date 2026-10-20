@@ -112,9 +112,9 @@ from ic.ledare.layout.rows.plan import (
     Problem,
     Reach,
     RowsError,
-    RowsPlan,
     Sd,
     Seg,
+    Stack,
     Style,
     Taps,
     Transistors,
@@ -158,7 +158,7 @@ class Checked:
 
 def validate(
     tech: Tech,
-    plan: RowsPlan,
+    plan: Stack,
     devices: Mapping[str, circuit_pb2.Mosfet],
     ports: Sequence[str],
     edges: Mapping[str, Edge] | None = None,
@@ -175,7 +175,7 @@ def validate(
 
 def checked(
     tech: Tech,
-    plan: RowsPlan,
+    plan: Stack,
     devices: Mapping[str, circuit_pb2.Mosfet],
     ports: Sequence[str],
     edges: Mapping[str, Edge] | None = None,
@@ -191,7 +191,7 @@ def checked(
 
 def _validated(
     tech: Tech,
-    plan: RowsPlan,
+    plan: Stack,
     devices: Mapping[str, circuit_pb2.Mosfet],
     ports: Sequence[str],
     edges: Mapping[str, Edge],
@@ -238,7 +238,7 @@ def _validated(
 
 
 def _rows(
-    plan: RowsPlan,
+    plan: Stack,
     devices: Mapping[str, circuit_pb2.Mosfet],
     ports: Sequence[str],
 ) -> list[Problem]:
@@ -253,7 +253,7 @@ def _rows(
         Problem(
             path,
             "a crossing's place is a partial plan's, not a row",
-            "layout.plan_rows completes a partial plan, which makes it a "
+            "layout.plan completes a partial plan, which makes it a "
             "Crossing with its channel, and layout.rows(plan) draws a complete one",
         )
         for path, row in _statements(plan.rows)
@@ -286,7 +286,7 @@ def _statements(
     return found
 
 
-def _groups(plan: RowsPlan) -> list[Problem]:
+def _groups(plan: Stack) -> list[Problem]:
     """The problems of the plan's groups: a name that isn't letters, digits
     and "_", or that another group has too; rows that aren't a tuple, or
     that hold no row of transistors, in the group or in a group inside it;
@@ -351,7 +351,7 @@ def _groups(plan: RowsPlan) -> list[Problem]:
 
 
 def _cell_problems(
-    plan: RowsPlan,
+    plan: Stack,
     rows: Sequence[CellRow],
     devices: Mapping[str, circuit_pb2.Mosfet],
     ports: Sequence[str],
@@ -407,7 +407,7 @@ def _cell_problems(
                 Problem(
                     path,
                     "its turning is open",
-                    "a plan to draw states every turning: layout.plan_rows "
+                    "a plan to draw states every turning: layout.plan "
                     "completes a partial plan, and layout.rows(plan) draws a "
                     "complete one",
                 )
@@ -859,7 +859,7 @@ def _nets(rows: Sequence[planning.Row], mirrored: bool = False) -> set[str]:
 
 
 def _twins(
-    plan: RowsPlan,
+    plan: Stack,
     image: Mapping[str, str],
     lost: Collection[str],
     nets: Collection[str],
@@ -929,7 +929,7 @@ def _lost(lost: Collection[str]) -> str:
 
 
 def _crossings(
-    plan: RowsPlan,
+    plan: Stack,
     image: Mapping[str, str],
     lost: Collection[str],
     segmented: Segments,
@@ -1065,7 +1065,7 @@ def _uncrossed(
 
 
 def _pins(
-    plan: RowsPlan,
+    plan: Stack,
     ports: Sequence[str],
     edges: Mapping[str, Edge],
     image: Mapping[str, str],
@@ -1164,7 +1164,7 @@ def _unkept(port: Port, edge: Edge | None) -> tuple[str, str]:
 
 
 def _columns(
-    plan: RowsPlan,
+    plan: Stack,
     segmented: Segments,
     ports: Collection[str],
     mates: Mapping[Seg, Seg],
@@ -1245,7 +1245,7 @@ def _columns(
     return problems
 
 
-def _no_room(plan: RowsPlan, error: NoRoom, mates: Mapping[Seg, Seg]) -> Problem:
+def _no_room(plan: Stack, error: NoRoom, mates: Mapping[Seg, Seg]) -> Problem:
     """The problem of a column that no x within the search's reach keeps
     off the clear groups' spans that take it (`error`), named by the
     column that places it and the groups' statements, with their lines."""
@@ -1348,7 +1348,7 @@ def _where(rows: Sequence[CellRow], places: Collection[Place]) -> str:
 
 
 def _channels(
-    plan: RowsPlan,
+    plan: Stack,
     segmented: Segments,
     extents: Mapping[int, Extents],
     mates: Mapping[Seg, Seg],
@@ -1460,7 +1460,7 @@ def _bands(
 
 
 def _straps(
-    plan: RowsPlan,
+    plan: Stack,
     k: int,
     bands: Sequence[Sequence[Seg]],
     tracks: Mapping[Seg, tuple[int, int]],

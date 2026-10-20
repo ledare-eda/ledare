@@ -16,11 +16,12 @@ from ic.ledare.layout.layout import (
     LayoutError,
     LayoutGenerator,
     Pin,
+    Plan,
     PlanError,
     Port,
     Rect,
-    RowsPlan,
     Shape,
+    Stack,
     Taps,
     Transistors,
     group,
@@ -31,6 +32,7 @@ from ic.ledare.layout.layout import (
     tracks,
 )
 from ic.ledare.layout.rows import testing
+from ic.ledare.layout.rows.plan import stack, to_proto
 from ic.ledare.parameters_pb2 import NoParameters
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.schematic.intents import (
@@ -90,17 +92,22 @@ def inverter(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
 @layout(schematic=inverter)
 def inverter_layout(p: units_pb2.Length, layout: Layout) -> None:
     layout.rows(
-        tap("vdd"),
-        "MP",
-        "MN",
-        tap("vss"),
+        stack(
+            "core",
+            rows=(
+                tap("vdd"),
+                "MP",
+                "MN",
+                tap("vss"),
+            ),
+        )
     )
 
 
 @layout(schematic=inverter)
 def other_inverter_layout(p: units_pb2.Length, layout: Layout) -> None:
     """Another layout of `inverter`, with the NMOS below its tap."""
-    layout.rows(*_rows(testing.INVERTER_BELOW_TAP))
+    layout.rows(stack("core", rows=(*_rows(testing.INVERTER_BELOW_TAP),)))
 
 
 @generator(
@@ -187,7 +194,7 @@ class RowsTest(unittest.TestCase):
         pdk = pdk_lib.load("gf180mcuD")
         drawing = Layout(inverter(units.um(1), pdk), pdk)
         self.assertEqual(drawing.describe(), "")
-        drawn = drawing.rows(*_rows(_INVERTER))
+        drawn = drawing.rows(stack("core", rows=(*_rows(_INVERTER),)))
         self.assertEqual(drawn.bbox, drawing.cell.bbox)
         self.assertIn("pmos MPx1 (sources and drains up)", drawing.describe())
         self.assertEqual(drawn.description, drawing.describe())
@@ -199,12 +206,12 @@ class RowsTest(unittest.TestCase):
         pdk = pdk_lib.load("gf180mcuD")
         drawing = Layout(inverter(units.um(1), pdk), pdk)
         self.assertEqual(drawing.plans, ())
-        drawn = drawing.rows(*_rows(_INVERTER))
+        drawn = drawing.rows(stack("core", rows=(*_rows(_INVERTER),)))
         self.assertEqual(drawing.plans, (drawn.plan,))
         self.assertIs(drawing.plans[0], drawn.plan)
         drawn_by = inverter_layout.draw(units.um(1), pdk)
         self.assertEqual(len(drawn_by.plans), 1)
-        self.assertEqual(drawn_by.plans[0].cell_rows()[0], Taps("vdd"))
+        self.assertEqual(drawn_by.plans[0].placement.cell_rows()[0], Taps("vdd"))
 
     def test_rows_errors_name_the_block(self) -> None:
         pdk = pdk_lib.load("gf180mcuD")
@@ -212,12 +219,12 @@ class RowsTest(unittest.TestCase):
         with self.assertRaisesRegex(
             LayoutError, f"{block.name}: M9 is not a MOSFET of the schematic"
         ):
-            Layout(block, pdk).rows(*_rows("MN M9\ntap vss"))
+            Layout(block, pdk).rows(stack("core", rows=(*_rows("MN M9\ntap vss"),)))
 
 
-def _generated(layout: Layout, picture: str) -> RowsPlan:
+def _generated(layout: Layout, picture: str) -> Stack:
     """The rows engine's plan of `picture` for `layout`'s schematic, made
-    without the check of the picture's pairs that `plan_rows` makes."""
+    without the check of the picture's pairs that `plan` makes."""
     devices = layout._mosfets()
     rows = rows_lib.picture_rows(rows_lib.parse(picture))
     ports = layout._rows_ports(rows, devices)
@@ -225,7 +232,7 @@ def _generated(layout: Layout, picture: str) -> RowsPlan:
 
 
 class PlansTest(unittest.TestCase):
-    """Rows drawn from a plan: one that `plan_rows` makes of a picture, which
+    """Rows drawn from a plan: one that `plan` makes of a picture, which
     a block may edit, or one that a block writes."""
 
     def test_a_pictures_plan_draws_what_the_picture_draws(self) -> None:
@@ -242,12 +249,14 @@ class PlansTest(unittest.TestCase):
             ):
                 with self.subTest(name, picture=picture):
                     by_picture = Layout(block, pdk)
-                    by_picture.rows(*_rows(picture))
+                    by_picture.rows(stack("core", rows=(*_rows(picture),)))
                     by_plan = Layout(block, pdk)
-                    plan = by_plan.plan_rows(*_rows(picture))
+                    plan = by_plan.plan(
+                        stack("core", rows=(*_rows(picture),))
+                    ).placement
                     self.assertEqual(by_plan.describe(), "")
                     drawn = by_plan.rows(plan)
-                    self.assertIs(drawn.plan, plan)
+                    self.assertIs(drawn.plan.placement, plan)
                     self.assertEqual(by_plan.describe(), by_picture.describe())
                     self.assertEqual(
                         by_plan.finish().proto(), by_picture.finish().proto()
@@ -256,7 +265,7 @@ class PlansTest(unittest.TestCase):
     def test_a_plan_written_by_hand_draws_what_its_picture_draws(self) -> None:
         """The inverter's, as layout.md writes it, with the names that
         block code imports from the layout module."""
-        plan = RowsPlan(
+        plan = Stack(
             rows=(
                 Taps("vdd"),
                 Transistors(("MP",), sd="up"),
@@ -285,19 +294,19 @@ class PlansTest(unittest.TestCase):
                 pdk = pdk_lib.load(name)
                 block = inverter(units.um(1), pdk)
                 by_picture = Layout(block, pdk)
-                by_picture.rows(*_rows(_INVERTER))
+                by_picture.rows(stack("core", rows=(*_rows(_INVERTER),)))
                 by_plan = Layout(block, pdk)
                 by_plan.rows(plan)
                 self.assertEqual(by_plan.finish().proto(), by_picture.finish().proto())
 
-    def test_plan_rows_checks_the_pictures_pairs_first(self) -> None:
+    def test_plan_checks_the_pictures_pairs_first(self) -> None:
         pdk = pdk_lib.load("sky130A")
         layout = Layout(_differential(pdk, load=False, pairs=True), pdk)
         with self.assertRaisesRegex(
             LayoutError,
             "line 1: M1 is mirrored to M0, but the schematic pairs it with M2",
         ):
-            layout.plan_rows(*_rows("M1 | M0\nM2\ntap vss"))
+            layout.plan(stack("core", rows=(*_rows("M1 | M0\nM2\ntap vss"),))).placement
 
     def test_a_plans_pairs_are_checked_in_a_plans_words(self) -> None:
         """After its row's source, its statement; and "the plan mirrors".
@@ -319,7 +328,11 @@ class PlansTest(unittest.TestCase):
         self.assertEqual(str(raised.exception), message)
         self.assertEqual(layout.describe(), "")
         self.assertEqual(list(layout.cell.flat()), [])
-        layout.rows(layout.plan_rows(*_rows("M1 | M2\nM0 | M0\ntap vss")))
+        layout.rows(
+            layout.plan(
+                stack("core", rows=(*_rows("M1 | M2\nM0 | M0\ntap vss"),))
+            ).placement
+        )
         undeclared = Layout(_differential(pdk, load=False, pairs=False), pdk)
         picture = "M1 | M2\nM0 | M0\ntap vss"
         with self.assertRaisesRegex(
@@ -336,7 +349,9 @@ class PlansTest(unittest.TestCase):
         than the pair check's, which would name the picture's `|`."""
         pdk = pdk_lib.load("sky130A")
         layout = Layout(_differential(pdk, load=False, pairs=True), pdk)
-        plan = layout.plan_rows(*_rows("M1 | M2\nM0 | M0\ntap vss"))
+        plan = layout.plan(
+            stack("core", rows=(*_rows("M1 | M2\nM0 | M0\ntap vss"),))
+        ).placement
         row = Transistors(("M1",), ("M2", "M0"), sd="up", source=None)
         plan = dataclasses.replace(plan, rows=(row, *plan.rows[1:]))
         with self.assertRaises(LayoutError) as raised:
@@ -354,7 +369,11 @@ class PlansTest(unittest.TestCase):
     def test_an_edit_that_names_what_the_plan_lacks_fails_at_once(self) -> None:
         """With a PlanError from the edit, naming its line here."""
         pdk = pdk_lib.load("sky130A")
-        plan = Layout(inverter(units.um(1), pdk), pdk).plan_rows(*_rows(_INVERTER))
+        plan = (
+            Layout(inverter(units.um(1), pdk), pdk)
+            .plan(stack("core", rows=(*_rows(_INVERTER),)))
+            .placement
+        )
         with self.assertRaisesRegex(
             PlanError,
             r'^layout_test\.py:\d+: crossings_from_bottom\("out"\): out crosses '
@@ -380,9 +399,12 @@ class PlansTest(unittest.TestCase):
             "Item",
             "Part",
             "Pins",
+            "Plan",
             "PlanError",
+            "Terminal",
+            "stack",
             "Row",
-            "RowsPlan",
+            "Stack",
             "Sd",
             "Seg",
             "Style",
@@ -426,12 +448,102 @@ class ItemsTest(unittest.TestCase):
             tap("vss"),
         )
         by_picture = Layout(self.block, self.pdk)
-        by_picture.rows(*_rows(_INVERTER))
+        by_picture.rows(stack("core", rows=(*_rows(_INVERTER),)))
         self.assertEqual(self.layout.finish().proto(), by_picture.finish().proto())
         self.assertEqual(
-            [r.source for r in drawn.plan.rows],
+            [r.source for r in drawn.plan.placement.rows],
             [f"layout_test.py:{line + k}" for k in range(1, 5)],
         )
+
+    def test_helpers_match_explicit_plans_on_both_pdks(self) -> None:
+        for pdk_name in ("sky130A", "gf180mcuD"):
+            with self.subTest(pdk=pdk_name):
+                pdk = pdk_lib.load(pdk_name)
+                netlist = Netlist()
+                _inverter(units.um(1), pdk, netlist)
+                block = netlist.build(
+                    "inverter",
+                    [inp("a"), out("y", edge="top"), supply("vdd"), ground("vss")],
+                )
+                items = (
+                    tap("vdd"),
+                    group(name="devices", rows=(row("MP", name="pullup"), "MN")),
+                    tap("vss"),
+                )
+                explicit = Layout(block, pdk)
+                plan = explicit.plan(stack("core", rows=items))
+                automatic = Layout(block, pdk)
+                drawn = automatic.rows(*items)
+                self.assertEqual(to_proto(drawn.plan), to_proto(plan))
+
+                edited = Layout(block, pdk)
+                core = edited.stack(*items)
+                self.assertEqual(edited.plans, ())
+                self.assertEqual(edited.drawn, {})
+                self.assertEqual(core, plan.placement)
+                pullup = core.row("pullup")
+                core = core.port("y", reach="top")
+                self.assertIs(core.row("pullup"), pullup)
+                drawn = edited.rows(core)
+                self.assertIs(drawn.plan.placement, core)
+                explicit.rows(
+                    plan.with_placement(plan.placement.port("y", reach="top"))
+                )
+                self.assertEqual(edited.finish().proto(), explicit.finish().proto())
+                self.assertEqual(to_proto(drawn.plan), to_proto(explicit.plans[0]))
+
+    def test_stack_helper_keeps_names_and_source_locations(self) -> None:
+        line = _line(1)
+        core = self.layout.stack(
+            tap("vdd", name="supply"),
+            row("MP", name="pullup"),
+            "MN",
+            tap("vss"),
+            name="inverter",
+        )
+        self.assertEqual(core.name, "inverter")
+        self.assertEqual(core.source, f"layout_test.py:{line}")
+        self.assertEqual(core.tap("supply").net, "vdd")
+        self.assertEqual(core.row("pullup").source, f"layout_test.py:{line + 2}")
+        self.assertEqual(core.rows[2].source, f"layout_test.py:{line + 3}")
+        self.layout.rows(core)
+        self.layout.finish()
+
+    def test_drawing_an_existing_plan_keeps_its_id_history(self) -> None:
+        core = self.layout.stack(tap("vdd"), "MP", "MN", tap("vss"))
+        plan = self.layout.plan(core)
+        old_ids = [plan.id_of(r) for r in core.cell_rows()]
+        replacement = tap("vss")
+        core = dataclasses.replace(core, rows=(*core.rows[:-1], replacement))
+        plan = plan.with_placement(core)
+        self.assertGreater(plan.id_of(replacement), max(old_ids))
+        drawn = self.layout.rows(plan)
+        self.assertIs(drawn.plan, plan)
+        self.layout.finish()
+
+    def test_helpers_report_bad_items_at_the_callers_line(self) -> None:
+        for helper in (self.layout.rows, self.layout.stack):
+            line = _line(2)
+            with self.assertRaises(LayoutError) as raised:
+                helper(
+                    tap("vdd"),
+                    "MP | MN | MP",
+                )
+            self.assertIn(
+                f'{self.block.name}: layout_test.py:{line + 2}: "MP | MN | MP"',
+                str(raised.exception),
+            )
+            items = (tap("vdd"), "MP", "MN")
+            line = _line(2)
+            with self.assertRaises(LayoutError) as raised:
+                helper(*items)
+            self.assertIn(
+                f'{self.block.name}: layout_test.py:{line}, item 2: no `tap("vss")`',
+                str(raised.exception),
+            )
+            with self.assertRaisesRegex(LayoutError, "there are no rows"):
+                helper()
+        self.assertEqual(self.layout.describe(), "")
 
     def test_groups_draw_their_rows_as_the_rows_without_them(self) -> None:
         """Rows in a group that shares its extent draw what they draw
@@ -439,24 +551,29 @@ class ItemsTest(unittest.TestCase):
         drawn holds the group, its row strings' sources their lines here."""
         line = _line(1)
         drawn = self.layout.rows(
-            tap("vdd"),
-            group(
-                name="core",
+            stack(
+                "core",
                 rows=(
-                    "MP",
-                    "MN",
+                    tap("vdd"),
+                    group(
+                        name="core",
+                        rows=(
+                            "MP",
+                            "MN",
+                        ),
+                    ),
+                    tap("vss"),
                 ),
-            ),
-            tap("vss"),
+            )
         )
         plain = Layout(self.block, self.pdk)
-        plain.rows(*_rows(_INVERTER))
+        plain.rows(stack("core", rows=(*_rows(_INVERTER),)))
         self.assertEqual(self.layout.finish().proto(), plain.finish().proto())
-        core = drawn.plan.group("core")
-        self.assertEqual(core.source, f"layout_test.py:{line + 2}")
+        core = drawn.plan.placement.group("core")
+        self.assertEqual(core.source, f"layout_test.py:{line + 5}")
         self.assertEqual(
             [r.source for r in core.rows],
-            [f"layout_test.py:{line + 5}", f"layout_test.py:{line + 6}"],
+            [f"layout_test.py:{line + 8}", f"layout_test.py:{line + 9}"],
         )
         self.assertEqual(
             self.layout.describe().splitlines()[:-1], plain.describe().splitlines()
@@ -468,22 +585,29 @@ class ItemsTest(unittest.TestCase):
         )
         self.assertEqual(set(drawn.groups), {"core"})
         self.assertEqual(
-            self.layout.plan_rows(
-                tap("vdd"), group(name="core", rows=("MP", "MN")), tap("vss")
-            ),
-            drawn.plan,
+            self.layout.plan(
+                stack(
+                    "core",
+                    rows=(
+                        tap("vdd"),
+                        group(name="core", rows=("MP", "MN")),
+                        tap("vss"),
+                    ),
+                )
+            ).placement,
+            drawn.plan.placement,
         )
 
     def test_a_stated_turning_is_kept(self) -> None:
         """The PMOS with its sources and drains down, away from its tap,
-        where the rows engine turns them up: `plan_rows` completes the rest
+        where the rows engine turns them up: `plan` completes the rest
         for it, and `rows` draws the same as the plan."""
         items = (tap("vdd"), row("MP", sd="down"), "MN", tap("vss"))
-        plan = self.layout.plan_rows(*items)
+        plan = self.layout.plan(stack("core", rows=(*items,))).placement
         self.assertEqual(plan.rows[1], Transistors(("MP",), sd="down"))
         self.assertEqual(plan.rows[1].source, items[1].source)
-        drawn = self.layout.rows(*items)
-        self.assertEqual(drawn.plan, plan)
+        drawn = self.layout.rows(stack("core", rows=(*items,)))
+        self.assertEqual(drawn.plan.placement, plan)
         self.assertIn("pmos MPx1 (sources and drains down)", drawn.description)
         by_plan = Layout(self.block, self.pdk)
         by_plan.rows(plan)
@@ -494,13 +618,18 @@ class ItemsTest(unittest.TestCase):
         line = _line(2)
         with self.assertRaises(LayoutError) as raised:
             self.layout.rows(
-                tap("vdd"),
-                "MP",
-                "MN",
+                stack(
+                    "core",
+                    rows=(
+                        tap("vdd"),
+                        "MP",
+                        "MN",
+                    ),
+                )
             )
         self.assertEqual(
             str(raised.exception),
-            f'{self.block.name}: layout_test.py:{line + 3}: no `tap("vss")` row '
+            f'{self.block.name}: layout_test.py:{line + 6}: no `tap("vss")` row '
             "reaches these NMOS transistors' bulk without crossing a well",
         )
 
@@ -509,27 +638,37 @@ class ItemsTest(unittest.TestCase):
         two axes, a picture of several rows, and a row with options whose
         sides differ."""
         line = _line(2)
-        with self.assertRaises(LayoutError) as raised:
+        with self.assertRaises(PlanError) as raised:
             self.layout.rows(
-                tap("vdd"),
-                "MP | MN | MP",
+                stack(
+                    "core",
+                    rows=(
+                        tap("vdd"),
+                        "MP | MN | MP",
+                    ),
+                )
             )
         self.assertEqual(
             str(raised.exception),
-            f'{self.block.name}: layout_test.py:{line + 2}: "MP | MN | MP": it has 2 '
+            f'layout_test.py:{line + 5}: "MP | MN | MP": it has 2 '
             'axes; a row has at most one "|"',
         )
         line = _line(2)
-        with self.assertRaises(LayoutError) as raised:
+        with self.assertRaises(PlanError) as raised:
             self.layout.rows(
-                """
+                stack(
+                    "core",
+                    rows=(
+                        """
                 tap vdd
                 MP
-                """
+                """,
+                    ),
+                )
             )
         self.assertEqual(
             str(raised.exception),
-            f"{self.block.name}: layout_test.py:{line + 1}: "
+            f"layout_test.py:{line + 4}: "
             '"\\n                tap vdd\\n                MP\\n                ": '
             "a row string is one row; give each row as an item of its own, from "
             'the top down, as tap("vdd"), "M3 | M4", "M1 | M2", tap("vss")',
@@ -550,28 +689,38 @@ class ItemsTest(unittest.TestCase):
         block = _differential(pdk, load=False, pairs=True)
         line = _line(2)
         with self.assertRaises(LayoutError) as raised:
-            Layout(block, pdk).plan_rows(
-                "M1 | M0",
-                "M2",
-                tap("vss"),
-            )
+            Layout(block, pdk).plan(
+                stack(
+                    "core",
+                    rows=(
+                        "M1 | M0",
+                        "M2",
+                        tap("vss"),
+                    ),
+                )
+            ).placement
         self.assertEqual(
             str(raised.exception),
-            f"{block.name}: layout_test.py:{line + 1}: M1 is mirrored to M0, but the "
-            f"schematic pairs it with M2; layout_test.py:{line + 2}: the schematic "
+            f"{block.name}: layout_test.py:{line + 4}: M1 is mirrored to M0, but the "
+            f"schematic pairs it with M2; layout_test.py:{line + 5}: the schematic "
             "pairs M2 with M1, but M2 is in no row with an axis",
         )
 
     def test_a_plan_with_a_turning_open_isnt_drawn(self) -> None:
         """Validation names the row's statement and the line that wrote
-        it; `plan_rows` completes such a plan."""
+        it; `plan` completes such a plan."""
         line = _line(1)
-        plan = self.layout.plan_rows(
-            tap("vdd"),
-            "MP",
-            "MN",
-            tap("vss"),
-        )
+        plan = self.layout.plan(
+            stack(
+                "core",
+                rows=(
+                    tap("vdd"),
+                    "MP",
+                    "MN",
+                    tap("vss"),
+                ),
+            )
+        ).placement
         rows = (
             plan.rows[0],
             dataclasses.replace(plan.rows[1], sd=None),
@@ -581,34 +730,26 @@ class ItemsTest(unittest.TestCase):
             self.layout.rows(dataclasses.replace(plan, rows=rows))
         self.assertTrue(
             str(raised.exception).startswith(
-                f"{self.block.name}: layout_test.py:{line + 2}: "
+                f"{self.block.name}: layout_test.py:{line + 5}: "
                 'row("MP"): its turning is open; a plan to draw '
-                "states every turning: layout.plan_rows completes a partial plan, "
+                "states every turning: layout.plan completes a partial plan, "
                 "and layout.rows(plan) draws a complete one\n\nPlan:\n"
             ),
             str(raised.exception),
         )
         self.assertEqual(self.layout.describe(), "")
 
-    def test_a_plan_is_drawn_alone(self) -> None:
-        """And there are rows to draw; each error after the call's line."""
-        plan = self.layout.plan_rows(tap("vdd"), "MP", "MN", tap("vss"))
-        with self.assertRaises(LayoutError) as raised:
-            self.layout.rows(cast(Any, plan), tap("vdd"))
-        self.assertEqual(
-            str(raised.exception),
-            f"{self.block.name}: layout_test.py:{_line(-3)}: item 0 is a RowsPlan; a "
-            "plan is complete, so draw it alone, as layout.rows(plan); an item is "
-            'a row string, such as "M1 | M2", a row that tap(...) or row(...) '
-            "makes, a crossing(...) or a group(...)",
-        )
-        with self.assertRaises(LayoutError) as raised:
-            self.layout.rows()
-        self.assertEqual(
-            str(raised.exception),
-            f"{self.block.name}: layout_test.py:{_line(-3)}: there are no rows; give "
-            "them from the top down",
-        )
+    def test_a_stack_cannot_be_used_as_a_row(self) -> None:
+        core = stack("core", rows=(tap("vdd"), "MP", "MN", tap("vss")))
+        with self.assertRaisesRegex(PlanError, "item 0 is a Stack"):
+            stack("other", rows=(cast(Any, core), tap("vdd")))
+        with self.assertRaisesRegex(PlanError, "there are no rows"):
+            stack("empty", rows=())
+        for value in (core, Plan(placement=core)):
+            with self.assertRaisesRegex(LayoutError, "draw a stack or plan alone"):
+                self.layout.rows(cast(Any, value), tap("vss"))
+            with self.assertRaisesRegex(LayoutError, "draw a stack or plan alone"):
+                self.layout.stack(cast(Any, value), tap("vss"))
         self.assertEqual(self.layout.describe(), "")
 
 
@@ -719,7 +860,7 @@ class PairsTest(unittest.TestCase):
         mirrored: bool = False,
     ) -> None:
         block = _differential(self.pdk, load, pairs, mirrored)
-        Layout(block, self.pdk).rows(*_rows(picture))
+        Layout(block, self.pdk).rows(stack("core", rows=(*_rows(picture),)))
 
     def test_pairs_mirrored(self) -> None:
         self._rows("M1 | M2\nM0 | M0\ntap vss")
@@ -753,15 +894,29 @@ class PairsTest(unittest.TestCase):
         row without an axis is named by that row's line."""
         block = _differential(self.pdk, False, True, False)
         Layout(block, self.pdk).rows(
-            group(name="pair", rows=("M1 | M2",)), "M0 | M0", tap("vss")
+            stack(
+                "core",
+                rows=(
+                    group(name="pair", rows=("M1 | M2",)),
+                    "M0 | M0",
+                    tap("vss"),
+                ),
+            )
         )
         line = _line(3)
         with self.assertRaises(LayoutError) as raised:
             Layout(block, self.pdk).rows(
-                group(name="pair", rows=("M1 M2",)), "M0 | M0", tap("vss")
+                stack(
+                    "core",
+                    rows=(
+                        group(name="pair", rows=("M1 M2",)),
+                        "M0 | M0",
+                        tap("vss"),
+                    ),
+                )
             )
         self.assertIn(
-            f"layout_test.py:{line}: the schematic pairs M1 with M2, but M1 is in "
+            f"layout_test.py:{line + 3}: the schematic pairs M1 with M2, but M1 is in "
             "no row with an axis",
             str(raised.exception),
         )
@@ -808,7 +963,9 @@ class PairsTest(unittest.TestCase):
             r"the rows mirror \(M1, M2\), which with \(R1, R2\) is a "
             "symmetry of the circuit: declare them",
         ):
-            Layout(block, self.pdk).rows(*_rows("M1 | M2\nM0 | M0\ntap vss"))
+            Layout(block, self.pdk).rows(
+                stack("core", rows=(*_rows("M1 | M2\nM0 | M0\ntap vss"),))
+            )
 
     def test_a_symmetry_beside_a_pair_mirrored_for_matching(self) -> None:
         """The bias's current mirror is mirrored only to match it, which
@@ -820,7 +977,9 @@ class PairsTest(unittest.TestCase):
             r"symmetry of the circuit: declare them as symmetric pairs in the "
             r"schematic; add ParasiticSymmetry\(\) to require equal parasitics$",
         ):
-            Layout(block, self.pdk).rows(*_rows("M1 | M2\nM5 | M6\ntap vss"))
+            Layout(block, self.pdk).rows(
+                stack("core", rows=(*_rows("M1 | M2\nM5 | M6\ntap vss"),))
+            )
 
     def test_a_mirrored_pair_that_is_a_symmetry(self) -> None:
         """A pair declared mirrored, but which is a symmetry with the
@@ -879,7 +1038,9 @@ class PairsTest(unittest.TestCase):
             "neither pairs nor mirrors, and which are no symmetry of the "
             "circuit: declare them as mirrored pairs",
         ):
-            Layout(block, self.pdk).rows(*_rows("M3 | M4\nM1 | M2\nM0 | M0\ntap vss"))
+            Layout(block, self.pdk).rows(
+                stack("core", rows=(*_rows("M3 | M4\nM1 | M2\nM0 | M0\ntap vss"),))
+            )
 
     def test_a_mirrored_pair_must_be_mirrored(self) -> None:
         cases = {
@@ -917,7 +1078,7 @@ class FinishTest(unittest.TestCase):
         return text
 
     def test_every_device_and_port(self) -> None:
-        self.layout.rows(*_rows("MN\ntap vss"))
+        self.layout.rows(stack("core", rows=(*_rows("MN\ntap vss"),)))
         text = self._fails(
             "port vdd has no pin",
             "MP has 1 fingers in the schematic but 0 in the layout",
@@ -927,19 +1088,34 @@ class FinishTest(unittest.TestCase):
         self.assertTrue(text.endswith(f"\n\nRows:\n{self.layout.describe()}"), text)
 
     def test_one_set_of_rows(self) -> None:
-        """From items or a plan, once: a plan that `plan_rows` makes draws
+        """From items or a plan, once: a plan that `plan` makes draws
         nothing."""
-        plan = self.layout.plan_rows(tap("vdd"), "MP")
-        self.layout.rows("MN", tap("vss"))
-        for again in ((tap("vdd"), "MP"), (plan,)):
+        plan = self.layout.plan(
+            stack(
+                "core",
+                rows=(
+                    tap("vdd"),
+                    "MP",
+                ),
+            )
+        ).placement
+        self.layout.rows(
+            stack(
+                "core",
+                rows=(
+                    "MN",
+                    tap("vss"),
+                ),
+            )
+        )
+        for again in (stack("again", rows=(tap("vdd"), "MP")), plan):
             with self.subTest(again=again):
                 with self.assertRaisesRegex(
                     LayoutError,
                     f"^{self.layout.schematic.name}: rows draws one set of rows per "
-                    "cell, at the origin; put every row in one call of rows, or in "
-                    "one plan$",
+                    "cell, at the origin; put every row in one plan$",
                 ):
-                    self.layout.rows(*again)
+                    self.layout.rows(again)
 
     def test_dummies_are_reported_in_the_cell(self) -> None:
         """The rows' dummies, as `dummies` gives them, each named in the
@@ -947,7 +1123,17 @@ class FinishTest(unittest.TestCase):
         have as a name; a block without them reports none. The inverter's
         rows end on their bulks (MP's source, vdd) and on y."""
         layout = Layout(inverter(units.um(1), self.pdk), self.pdk)
-        layout.rows(tap("vdd"), row("MP", dummies=1), "MN", tap("vss"))
+        layout.rows(
+            stack(
+                "core",
+                rows=(
+                    tap("vdd"),
+                    row("MP", dummies=1),
+                    "MN",
+                    tap("vss"),
+                ),
+            )
+        )
         self.assertEqual(
             sorted((m.d, m.g, m.fingers) for m in layout.dummies),
             [("vdd", "vdd", 1), ("y", "vdd", 1)],
@@ -962,14 +1148,22 @@ class FinishTest(unittest.TestCase):
         netlist.add("dummy3", nmos, d="y", g="a", s="vss", b="vss")
         named = netlist.build("named", [inp("a"), out("y"), ground("vss")])
         layout = Layout(named, self.pdk)
-        layout.rows(row("dummy1 dummy3", dummies=1), tap("vss"))
+        layout.rows(
+            stack(
+                "core",
+                rows=(
+                    row("dummy1 dummy3", dummies=1),
+                    tap("vss"),
+                ),
+            )
+        )
         # The row ends on y at both ends, so its two dummies are one entry.
         self.assertEqual([d.name for d in layout.finish().dummies], ["dummy2"])
-        self.layout.rows(*_rows(_INVERTER))
+        self.layout.rows(stack("core", rows=(*_rows(_INVERTER),)))
         self.assertFalse(self.layout.finish().dummies)
 
     def test_short(self) -> None:
-        self.layout.rows(*_rows(_INVERTER))
+        self.layout.rows(stack("core", rows=(*_rows(_INVERTER),)))
         self.layout.add("m2", Rect(100_000, 0, 101_000, 1000), "a")
         self.layout.add("m2", Rect(101_000, 0, 102_000, 1000), "y")
         self._fails(
@@ -980,7 +1174,7 @@ class FinishTest(unittest.TestCase):
         )
 
     def test_open(self) -> None:
-        self.layout.rows(*_rows(_INVERTER))
+        self.layout.rows(stack("core", rows=(*_rows(_INVERTER),)))
         self.layout.add("m1", Rect(100_000, 0, 101_000, 1000), "a")
         self._fails(
             re.escape("a is in 2 unconnected pieces, e.g. at "),
@@ -988,13 +1182,13 @@ class FinishTest(unittest.TestCase):
         )
 
     def test_pins_are_on_shapes_of_their_net(self) -> None:
-        self.layout.rows(*_rows(_INVERTER))
+        self.layout.rows(stack("core", rows=(*_rows(_INVERTER),)))
         (y,) = [pin for pin in self.layout.cell.pins if pin.net == "y"]
         self.layout.pin("a", "m3", y.rect)
         self._fails(re.escape(f"pin a at m3 {y.rect} is not on a shape of its net"))
 
     def test_shapes_are_on_the_grid(self) -> None:
-        self.layout.rows(*_rows(_INVERTER))
+        self.layout.rows(stack("core", rows=(*_rows(_INVERTER),)))
         self.layout.add("m2", Rect(100_000, 0, 101_002, 1000), "a")
         self._fails(re.escape("off the 5 nm grid: m2 (100, 0)-(101.002, 1) um (a)"))
 

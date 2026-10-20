@@ -76,12 +76,13 @@ from ic.ledare.layout.rows.plan import (
     Group,
     Part,
     Pins,
+    Plan,
     Port,
     Reach,
     Row,
-    RowsPlan,
     Sd,
     Seg,
+    Stack,
     Style,
     Taps,
     Transistors,
@@ -114,7 +115,7 @@ def _drawables(tech: Tech, rng: random.Random) -> list[tuple[str, testing.Drawab
     return found
 
 
-def _edges(plan: RowsPlan) -> dict[str, Edge]:
+def _edges(plan: Stack) -> dict[str, Edge]:
     """The edges where a parent joins the ports of `plan` whose pins reach
     one edge only: the edge they reach, which their reach keeps."""
     edges: dict[str, Edge] = {}
@@ -126,7 +127,7 @@ def _edges(plan: RowsPlan) -> dict[str, Edge]:
     return edges
 
 
-def _ways(picture: testing.Picture) -> list[tuple[tuple[bool, ...], RowsPlan]]:
+def _ways(picture: testing.Picture) -> list[tuple[tuple[bool, ...], Stack]]:
     """The generator's plans of the first `WAYS` ways of turning the rows
     of `picture`, those of them that route."""
     found = []
@@ -146,7 +147,7 @@ class _Planner:
         self,
         picture: testing.Picture,
         ups: tuple[bool, ...],
-        base: RowsPlan,
+        base: Stack,
         rng: random.Random,
     ) -> None:
         self.picture = picture
@@ -155,7 +156,7 @@ class _Planner:
         self.rng = rng
         self.routing = dimensions(picture.tech)
 
-    def plan(self) -> RowsPlan | None:
+    def plan(self) -> Stack | None:
         """A plan at random, or None if its twins leave a channel whose
         straps can't be ordered."""
         try:
@@ -226,7 +227,7 @@ class _Planner:
             reaches[port] = reaches.get(mate, self.rng.choice(choices))
         return reaches
 
-    def _columns(self, plan: RowsPlan, placed: routing.Placed) -> tuple[Seg, ...]:
+    def _columns(self, plan: Stack, placed: routing.Placed) -> tuple[Seg, ...]:
         """`plan`'s columns, permuted or not, each pair's other listed or
         not."""
         wanted = routing.wanted_columns(
@@ -293,8 +294,8 @@ class _Planner:
 
 
 def _broken(
-    rng: random.Random, plan: RowsPlan, nets: Sequence[str], ports: Sequence[str]
-) -> tuple[RowsPlan, list[str]]:
+    rng: random.Random, plan: Stack, nets: Sequence[str], ports: Sequence[str]
+) -> tuple[Stack, list[str]]:
     """`plan` with one change at random that may break a rule, and the
     ports, with a net added at random to some."""
     rows, channels = list(plan.rows), list(plan.channels)
@@ -341,7 +342,7 @@ def _broken(
         i = rng.choice(turnable)
         row = cast(Transistors, rows[i])
         sd: Sd = "down" if row.sd == "up" else "up"
-        return plan.with_row(i, sd=sd), list(ports)
+        return plan._with_row_index(i, sd=sd), list(ports)
     if change == 6:
         twins = Twins(rng.choice(nets), rng.choice([*nets, "nowhere"]), source=None)
         return dataclasses.replace(plan, twins=(*plan.twins, twins)), list(ports)
@@ -367,7 +368,7 @@ def _broken(
             plan, rows=tuple(rows), channels=tuple(channels)
         ), list(ports)
     if change == 11:
-        rows.insert(r, rows[r])
+        rows.insert(r, dataclasses.replace(rows[r], _identity=object()))
         if rng.random() < 0.5:
             channels.insert(k, Channel(source=None))
         return dataclasses.replace(
@@ -434,7 +435,7 @@ class PlansTest(unittest.TestCase):
         self,
         tech: Tech,
         drawn: DrawnRows,
-        plan: RowsPlan,
+        plan: Stack,
         devices: Mapping[str, circuit_pb2.Mosfet],
         ports: Sequence[str],
     ) -> None:
@@ -457,7 +458,7 @@ class PlansTest(unittest.TestCase):
                 valid.routing,
             ),
         )
-        self.assertIs(drawn.plan, plan)
+        self.assertIs(drawn.plan.placement, plan)
         self.assertEqual(connectivity.check(drawn.shapes, tech), [])
         drawn_devices = {
             name
@@ -568,7 +569,7 @@ class PlansTest(unittest.TestCase):
             for title, (text, devices, ports) in _drawables(tech, rng):
                 picture = testing.Picture(tech, text, devices, ports)
                 for ups, base in _ways(picture):
-                    generated = drawing.draw(tech, base, devices, ports)
+                    generated = drawing.draw(tech, Plan(placement=base), devices, ports)
                     planner = _Planner(picture, ups, base, rng)
                     for trial in range(PLANS):
                         plan = planner.plan()
@@ -581,7 +582,9 @@ class PlansTest(unittest.TestCase):
                             )
                             self.assertEqual(problems, [], plan)
                             try:
-                                drawn = drawing.draw(tech, plan, devices, ports, edges)
+                                drawn = drawing.draw(
+                                    tech, Plan(placement=plan), devices, ports, edges
+                                )
                             except RowsError as error:
                                 # A crossing's four tracks between a row and
                                 # its tap may put it out of reach, which
@@ -614,7 +617,7 @@ class PlansTest(unittest.TestCase):
                     plan = generating.generate(tech, text, devices, ports)
                 except RowsError:
                     continue
-                plain = drawing.draw(tech, plan, devices, ports)
+                plain = drawing.draw(tech, Plan(placement=plan), devices, ports)
                 rows = plan.rows
                 runs = [
                     (a, b)
@@ -631,9 +634,11 @@ class PlansTest(unittest.TestCase):
                     ]
                     c, d = rng.choice(inner)
                     with self.subTest(name, picture=title, run=(a, b), inner=(c, d)):
-                        grouped = plan.group_rows("outer", a, b)
-                        grouped = grouped.group_rows("inner", c, d)
-                        drawn = drawing.draw(tech, grouped, devices, ports)
+                        grouped = plan._group_indices("outer", a, b)
+                        grouped = grouped._group_indices("inner", c, d)
+                        drawn = drawing.draw(
+                            tech, Plan(placement=grouped), devices, ports
+                        )
                         self.assertEqual(drawn.shapes, plain.shapes)
                         self.assertEqual(drawn.pins, plain.pins)
                         self.assertEqual(drawn.bbox, plain.bbox)
@@ -697,7 +702,7 @@ class PlansTest(unittest.TestCase):
                     plan = generating.generate(tech, text, devices, ports)
                 except RowsError:
                     continue
-                plain = drawing.draw(tech, plan, devices, ports)
+                plain = drawing.draw(tech, Plan(placement=plan), devices, ports)
                 rows = plan.rows
                 runs = [
                     (a, b)
@@ -706,7 +711,7 @@ class PlansTest(unittest.TestCase):
                     if any(isinstance(r, Transistors) for r in rows[a : b + 1])
                 ]
                 for a, b in rng.sample(runs, min(3, len(runs))):
-                    edited = plan.group_rows("pair", a, b, columns="clear")
+                    edited = plan._group_indices("pair", a, b, columns="clear")
                     crossed += bool(
                         techniques.uncleared(plain.shapes, plain.bbox, edited, devices)
                     )
@@ -714,7 +719,7 @@ class PlansTest(unittest.TestCase):
                     group = Group(
                         "pair", partial[a : b + 1], extent="shared", columns="clear"
                     )
-                    completed = generating.complete(
+                    completed = generating._complete_rows(
                         tech, (*partial[:a], group, *partial[b + 1 :]), devices, ports
                     )
                     for kind, clear in (("edited", edited), ("completed", completed)):
@@ -735,7 +740,9 @@ class PlansTest(unittest.TestCase):
                                 stale += 1
                                 continue
                             self.assertEqual(problems, [])
-                            drawn = drawing.draw(tech, clear, devices, ports)
+                            drawn = drawing.draw(
+                                tech, Plan(placement=clear), devices, ports
+                            )
                             self._check(tech, drawn, clear, devices, ports)
                             self.assertEqual(
                                 techniques.uncleared(
@@ -767,7 +774,9 @@ class PlansTest(unittest.TestCase):
                             tech, changed, devices, changed_ports
                         )
                         try:
-                            drawn = drawing.draw(tech, changed, devices, changed_ports)
+                            drawn = drawing.draw(
+                                tech, Plan(placement=changed), devices, changed_ports
+                            )
                         except PlanError as error:
                             self.assertNotEqual(problems, [])
                             self.assertEqual(error.problems, tuple(problems))

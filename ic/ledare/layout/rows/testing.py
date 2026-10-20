@@ -39,7 +39,7 @@ from ic.ledare.layout.rows import (
 from ic.ledare.layout.rows.dimensions import dimensions
 from ic.ledare.layout.rows.drawing import DrawnRows
 from ic.ledare.layout.rows.picture import parse
-from ic.ledare.layout.rows.plan import CellRow, Crossing, Reach, RowsError, RowsPlan
+from ic.ledare.layout.rows.plan import CellRow, Crossing, Plan, Reach, RowsError, Stack
 from ic.ledare.layout.rows.routing import Routes
 from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import pdk as pdk_lib
@@ -512,7 +512,7 @@ def draw(
     """`picture` drawn as `Layout.rows` draws it: the generator's plan of
     it, drawn by the library."""
     plan = generating.generate(tech, picture, devices, ports)
-    return drawing.draw(tech, plan, devices, ports)
+    return drawing.draw(tech, Plan(placement=plan), devices, ports)
 
 
 class Picture:
@@ -569,7 +569,7 @@ class Picture:
         twins: Mapping[str, str] | None = None,
         crossings: Sequence[Crossing] | None = None,
         reaches: Mapping[str, Reach] | None = None,
-    ) -> RowsPlan:
+    ) -> Stack:
         """The generator's plan of the rows turned as `ups` says; with
         `twins` (each twin's twin, both ways), `crossings` and `reaches` (by
         port) as given, if they are, and the generator's columns and tracks
@@ -584,7 +584,7 @@ class Picture:
             reaches=reaches,
         )
 
-    def resolved(self, plan: RowsPlan) -> tuple[list[planning.Row], Routes]:
+    def resolved(self, plan: Stack) -> tuple[list[planning.Row], Routes]:
         """`plan`'s rows, planned (bottom up, turned as it turns them), and
         their routing (`routing.resolve`), without validating the plan.
         `draw` runs the same steps with validation's checks between them
@@ -606,7 +606,7 @@ class Picture:
         )
         return rows, routes
 
-    def placed(self, plan: RowsPlan) -> routing.Placed:
+    def placed(self, plan: Stack) -> routing.Placed:
         """`plan`'s routing as far as placing its columns and taking its
         tracks' extents (`routing.place`), which validation gives `draw`
         too: what a plan's channels must list, whatever they list."""

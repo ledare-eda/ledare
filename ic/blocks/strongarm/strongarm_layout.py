@@ -8,7 +8,7 @@ from ic.ledare.layout.layout import (
     CrossingPlace,
     Item,
     Layout,
-    RowsPlan,
+    Stack,
     columns_from_proto,
     crossing,
     group,
@@ -47,18 +47,18 @@ def strongarm_layout(p: StrongArmParams, layout: Layout) -> None:
     on SKY130 under the same electrical contract.
     See README.md.
     """
-    plan = _rows(p, layout)
+    core = _rows(p, layout)
     if p.HasField("outputs_reach"):
         reach = reach_from_proto(p.outputs_reach)
-        plan = plan.port("outp", reach=reach).port("outn", reach=reach)
+        core = core.port("outp", reach=reach).port("outn", reach=reach)
     if p.HasField("inputs_reach"):
         reach = reach_from_proto(p.inputs_reach)
-        plan = plan.port("inp", reach=reach).port("inn", reach=reach)
+        core = core.port("inp", reach=reach).port("inn", reach=reach)
     if p.HasField("outputs_pins"):
-        plan = plan.crossing("outn", pins=pins_from_proto(p.outputs_pins))
+        core = core.crossing("outn", pins=pins_from_proto(p.outputs_pins))
     if p.HasField("outputs_crossing"):
-        plan = plan.crossing("outn", style=style_from_proto(p.outputs_crossing))
-    layout.rows(plan)
+        core = core.crossing("outn", style=style_from_proto(p.outputs_crossing))
+    layout.rows(core)
 
 
 def _pair(p: StrongArmParams, *rows: Item) -> tuple[Item, ...]:
@@ -72,10 +72,10 @@ def _pair(p: StrongArmParams, *rows: Item) -> tuple[Item, ...]:
     return rows
 
 
-def _rows(p: StrongArmParams, layout: Layout) -> RowsPlan:
+def _rows(p: StrongArmParams, layout: Layout) -> Stack:
     """The rows' plan, with the input pair as the parameters choose."""
     if p.input_pair != StrongArmParams.CROSS_COUPLED_QUAD:
-        return layout.plan_rows(
+        return layout.stack(
             tap("vdd"),
             "M9 M7 M5 | M6 M8 M10",
             "M3       | M4",
@@ -92,7 +92,7 @@ def _rows(p: StrongArmParams, layout: Layout) -> RowsPlan:
         between = places
     elif p.quad_crossings == StrongArmParams.BELOW_QUAD:
         below = places
-    return layout.plan_rows(
+    return layout.stack(
         tap("vdd"),
         "M9 M7 M5 | M6 M8 M10",
         "M3       | M4",

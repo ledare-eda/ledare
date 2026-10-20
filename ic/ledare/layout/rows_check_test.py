@@ -45,12 +45,13 @@ from ic.ledare.layout.layout import (
     Layout,
     LayoutError,
     PartialRow,
-    RowsPlan,
+    Stack,
     crossing,
     layout,
     tap,
 )
 from ic.ledare.layout.rows import testing
+from ic.ledare.layout.rows.plan import stack
 from ic.ledare.layout.tech import Tech
 from ic.ledare.parameters_pb2 import NoParameters
 from ic.ledare.pdk import pdk as pdk_lib
@@ -178,7 +179,7 @@ class _Rows:
     block: Block
     picture: str
     asymmetric: str = ""
-    edit: Callable[[RowsPlan], RowsPlan] | None = None
+    edit: Callable[[Stack], Stack] | None = None
     places: tuple[tuple[int, str], ...] = ()
     dummies: tuple[tuple[int, int], ...] = ()
     groups: tuple[tuple[str, int, int, Columns], ...] = ()
@@ -536,7 +537,7 @@ def _quad_mixed_tracks(n: _Kind, p: _Kind) -> _Rows:
         _quad(n, p),
         edit=lambda plan: plan.crossing(
             "i1", style="two_tracks", pins="both", channel=3
-        ).group_rows("quad", 2, 3, columns="clear"),
+        )._group_indices("quad", 2, 3, columns="clear"),
         asymmetric="the inputs cross on one track each between the quad's rows",
     )
 
@@ -591,7 +592,7 @@ def _quad_at_edges(n: _Kind, p: _Kind) -> _Rows:
     pairs = (("M1", "M2"), ("M3", "M4"))
     block = _block("quad_at_edges", devices, ("t",), pairs, edges=edges)
 
-    def edit(plan: RowsPlan) -> RowsPlan:
+    def edit(plan: Stack) -> Stack:
         for net, edge in edges.items():
             plan = plan.port(net, reach=edge)
         return plan.crossing("o1", pins="both")
@@ -625,7 +626,7 @@ def _quad_crossing_beside(n: _Kind, p: _Kind) -> _Rows:
     between the quad and the loads above it, which their drains join."""
     block = _quad_block(n, p, "quad_crossing_beside")
 
-    def edit(plan: RowsPlan) -> RowsPlan:
+    def edit(plan: Stack) -> Stack:
         return plan.crossing("i1", channel=3).crossing("o1", channel=2)
 
     return _Rows(block, _quad(n, p).picture, edit=edit)
@@ -908,7 +909,7 @@ def _mirror_load_at_edges(n: _Kind, p: _Kind) -> _Rows:
         edges=edges,
     )
 
-    def edit(plan: RowsPlan) -> RowsPlan:
+    def edit(plan: Stack) -> Stack:
         for net, edge in edges.items():
             plan = plan.port(net, reach=edge)
         return plan
@@ -988,7 +989,17 @@ def _vias(pdk: pdk_lib.Pdk) -> _Case:
     }
     block = _block("vias", devices)
     layout = Layout(block, pdk)
-    box = layout.rows(tap("vdd"), "MP", "MN", tap("vss")).bbox
+    box = layout.rows(
+        stack(
+            "core",
+            rows=(
+                tap("vdd"),
+                "MP",
+                "MN",
+                tap("vss"),
+            ),
+        )
+    ).bbox
     rail = max(
         (s.rect for s in layout.cell.shapes if s.layer == "m1" and s.net == "vss"),
         key=lambda r: r.width,
@@ -1025,7 +1036,17 @@ def stage(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
 
 @layout(schematic=stage)
 def stage_layout(p: units_pb2.Length, layout: Layout) -> None:
-    layout.rows(tap("vdd"), "MP", "MN", tap("vss"))
+    layout.rows(
+        stack(
+            "core",
+            rows=(
+                tap("vdd"),
+                "MP",
+                "MN",
+                tap("vss"),
+            ),
+        )
+    )
 
 
 @generator(params=NoParameters, ports=_STAGE_PORTS)
@@ -1068,7 +1089,17 @@ def edge_stage(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
 def edge_stage_layout(p: units_pb2.Length, layout: Layout) -> None:
     """The input's pin from the bottom edge to the gates, and the
     output's from the NMOS drain to the top edge."""
-    plan = layout.plan_rows(tap("vdd"), "MP", "MN", tap("vss"))
+    plan = layout.plan(
+        stack(
+            "core",
+            rows=(
+                tap("vdd"),
+                "MP",
+                "MN",
+                tap("vss"),
+            ),
+        )
+    ).placement
     layout.rows(plan.port("a", reach="bottom").port("y", reach="top"))
 
 
@@ -1164,9 +1195,11 @@ def _cases(pdk: pdk_lib.Pdk) -> dict[str, Callable[[], _Case]]:
                 assert not case.places, "groups of rows with places among them"
                 items = _in_groups(items, case.groups)
             if case.edit is None:
-                layout.rows(*items)
+                layout.rows(stack("core", rows=(*items,)))
             else:
-                layout.rows(case.edit(layout.plan_rows(*items)))
+                layout.rows(
+                    case.edit(layout.plan(stack("core", rows=(*items,))).placement)
+                )
             module = case.block.module
             pairs = symmetry.pairs(module) or symmetry.mirrored(module)
             return _Case(
