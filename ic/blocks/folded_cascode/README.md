@@ -659,7 +659,7 @@ and the same well edges: the quads and the mirror's ABBA BAAB (finding
 2) do what they are drawn for. Their rows' end fingers have no dummies
 (finding 8): the layout doesn't put the rows' dummies there (`row(...,
 dummies=1)`, step 6 of
-[matching_proposal.md](../../ledare/docs/matching_proposal.md)). With a
+[proposals/matching.md](../../ledare/docs/proposals/matching.md)). With a
 dummy at each end of every row, the input pair, the sinks, their diode's
 group and the mirror meet the dummies rule, but the cell is 8 % larger,
 and the rows that end on `bpc` and `ibias` need their dummies' gates
@@ -668,7 +668,7 @@ routed to `vss`. And other nets' columns run over their gates: `bnc`'s,
 the input pair's and the sinks' (`out` is the aggressor, finding 4), and
 mostly the other side's folding node's over the mirror's. Every port's
 pin is a column over the whole cell. The layout doesn't put the quads in
-groups whose columns are clear (groups_proposal.md's step 10): in a
+groups whose columns are clear (proposals/groups.md's step 10): in a
 scratch layout with the input pair, the sinks and the mirror each so
 kept, the other nets' columns stand beside them and what crosses their
 gates is their own nets' (the other side's folding node over the input
@@ -887,7 +887,7 @@ on sky130A (91.86 against 84.67 µm), with the same phase margin (74.49°
 against 74.40° at tt on gf180mcuD) and the same symmetry. An error that
 named the four-place order where a mirrored pair is each its own image,
 and a line in layout.md, would serve every block. Since this finding,
-matching_proposal.md (!43) names ABBA BAAB among the arrangements of its
+proposals/matching.md (!43) names ABBA BAAB among the arrangements of its
 precise level, and concepts.md (!45) cites the finding as a reason to
 name techniques rather than orders of places; both say where layout is
 to go, and the error and layout.md still say nothing of it.
@@ -1096,7 +1096,7 @@ extracted transistors carry no stress or well-proximity parameters (no
 `sa` or `sb`), so the post-layout spec sees no edge effects either way.
 Dummies had to be schematic devices, tied off, which LVS and the
 simulations would then see. Since step 6 of
-[matching_proposal.md](../../ledare/docs/matching_proposal.md) a row
+[proposals/matching.md](../../ledare/docs/proposals/matching.md) a row
 states dummies at its ends (`row(..., dummies=1)`), which the layout
 reports for LVS and the schematic doesn't have; what they would cost
 this layout is in [Matching](#matching), and it doesn't choose them

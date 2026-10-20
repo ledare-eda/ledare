@@ -67,7 +67,7 @@ gf180mcuD and three on sky130A, which `known_mismatches` in
 
 * **Dummies.** M2's two outer fingers end the row's diffusion. The rows
   can draw a dummy at each end (`row("M2 M1 M2", dummies=1)`; step 6 of
-  [matching_proposal.md](../../ledare/docs/matching_proposal.md)), and
+  [proposals/matching.md](../../ledare/docs/proposals/matching.md)), and
   the row ends on `vss`, so they would be tied where they are, all their
   terminals on `vss`, routing nothing: they meet this rule and bring the
   diffusion lengths below to 29.6 % apart on gf180mcuD and 30.0 % on
@@ -85,14 +85,14 @@ gf180mcuD and three on sky130A, which `known_mismatches` in
   SKY130's have it, but no netlist gives them SA and SB, so the spec
   doesn't see it. Given those of this layout, they would move the ratio
   by −5.8 % at tt, against the limit of 10 %, and with a dummy at each end
-  of the row by −1.5 %, at 30 % apart (matching_proposal.md, "STI stress
+  of the row by −1.5 %, at 30 % apart (proposals/matching.md, "STI stress
   (LOD) on SKY130"): dummies bring a ratioed mirror's members closer, not
   together.
 * **Same metal, on sky130A.** `iin`'s and `vss`'s columns run over the
   middle of the row, where M1 is, and cover 3.75 % of its gate area,
   against 1.88 % of M2's under `iout`'s and `vss`'s; on gf180mcuD no
   column crosses the gates. They are the group's own nets, which a group
-  whose columns are clear (groups_proposal.md's step 10) lets cross its
+  whose columns are clear (proposals/groups.md's step 10) lets cross its
   rows: a scratch layout with the row kept clear has the same metal over
   it, in a cell of the same size. Nothing asks the rows for the same
   metal over each member.

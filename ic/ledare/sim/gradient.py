@@ -20,7 +20,7 @@ statistics, but other values, and as ngspice draws them in the order of
 the instances' names, the devices named after its fingers draw other
 values too. So under a gradient such a block's sample k is another
 sample than without one; an extracted netlist's fingers, devices
-already, keep theirs. See ic/ledare/docs/gradient_proposal.md.
+already, keep theirs. See ic/ledare/docs/proposals/gradient.md.
 """
 
 from __future__ import annotations

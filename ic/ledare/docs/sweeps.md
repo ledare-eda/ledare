@@ -84,7 +84,7 @@ limit: a decision takes more than its output's load's C V² (54 fJ).
 
 A spec that measures its offset under gradients across the die
 (`per_gradient`, as the StrongARM's and the other specs of the blocks
-that gradient_proposal.md's step 5 lists do) gives what a picture buys in the
+that proposals/gradient.md's step 5 lists do) gives what a picture buys in the
 spec's own terms, the offset per unit of gradient, as columns of the
 table like any other expectation, before and after layout:
 `offset_per_threshold_gradient` in µm (µV of offset per mV/mm) and

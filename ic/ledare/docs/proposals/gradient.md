@@ -5,16 +5,16 @@ gradient test: the low-offset OTA, the preamplifier, the StrongARM, the
 double tail, the folded cascode and the mirror bank, whose specs read
 the gradients that they assume from one statement, `ic/blocks/process.py`;
 the comparators find their offset from where their regeneration starts.
-The later [current-steering DAC](../../blocks/current_dac/README.md#7-the-two-dimensional-centroid-buys-measured-gradient-headroom)
+The later [current-steering DAC](../../../blocks/current_dac/README.md#7-the-two-dimensional-centroid-buys-measured-gradient-headroom)
 also bounds signed DNL/INL sensitivities, comparing its common centroid
 with grouped sources. Its results supplement the historical tables below.
 [As built](#as-built) says where the code departs from this proposal and
 what it measured, and the comparators' choice of their plain pairs over
 their quads among it. Step 1, the fingers recognised in the drawn cell,
-is matching_proposal.md's step 2 (`ic/ledare/layout/fingers.py`).
+is matching.md's step 2 (`ic/ledare/layout/fingers.py`).
 It takes up the gradient model that
-[matching_proposal.md](matching_proposal.md#not-yet-at-all) leaves for
-later. The decisions are in [decisions.md](decisions.md): "Gradients
+[matching.md](matching.md#not-yet-at-all) leaves for
+later. The decisions are in [decisions.md](../decisions.md): "Gradients
 across a block are conditions of its spec, which measures what changes
 per unit of gradient" and the five after it, "An extracted netlist says
 where each transistor is", and "The comparators keep their plain input
@@ -222,7 +222,7 @@ the low-offset OTA's spec, its Monte Carlo samples and the symmetry test
 pass the base OTA's plain pair at its sizes as well as its quads
 (`ic/blocks/ota/README.md`, finding 10), and a search that varies the
 picture would drop the quads, which cost wiring
-([concepts.md](concepts.md#where-layout-is-going-techniques-stated-not-drawn)).
+([concepts.md](../concepts.md#where-layout-is-going-techniques-stated-not-drawn)).
 The PDKs publish no gradients. But the offset that a gradient causes is
 linear in it, so a gradient of an assumed size measures a layout's
 offset per unit of gradient exactly, and compares layouts by it whatever
@@ -329,28 +329,28 @@ device of unit fingers shifts by g times its centroid's projection on u,
 and a pair's two devices differ by g times the distance between their
 centroids along u. So a plain pair, each half on its side of the axis,
 differs by the full distance. Interdigitated (ABAB) with k fingers a
-place, the pair's centroids are k pitches apart (matching_proposal.md):
+place, the pair's centroids are k pitches apart (matching.md):
 about the axis with two places a member (`M1 M2 | M1 M2`), half the full
 distance; at two fingers a place, the finest step at which a
 source-coupled pair's places share their diffusion, two pitches. A
 common centroid (a quad, or ABBA BAAB in one row) differs not at all, in
-any direction. matching_proposal.md's checks measure these distances in
+any direction. matching.md's checks measure these distances in
 the drawn cell. Its dispersion rule compares the members' second moments
 along x and along y, which decide what is left of a quadratic gradient's
 x² and y² terms; it leaves out the xy term, which no quad of two rows
 cancels.
 
-The [DAC's first- and second-moment example](../../blocks/current_dac/README.md#3-equal-centroids-leave-unequal-second-moments-and-diffusion-extents)
+The [DAC's first- and second-moment example](../../../blocks/current_dac/README.md#3-equal-centroids-leave-unequal-second-moments-and-diffusion-extents)
 shows this distinction in a ratioed two-dimensional array: both its
 common centroid and grouped control meet the chosen linear-gradient
 allocation, with much more margin for the centroid, yet the centroid's
 second moments remain unequal. Its
-[internal-diffusion-edge example](../../blocks/current_dac/README.md#1-a-centroid-does-not-determine-how-the-fingers-share-diffusion)
+[internal-diffusion-edge example](../../../blocks/current_dac/README.md#1-a-centroid-does-not-determine-how-the-fingers-share-diffusion)
 also shows why a first-moment check cannot replace the dummies and
 diffusion-length rules. The gradient tests differentiate each signed
 code error before reducing over codes and direction; differentiating a
 maximum absolute error can hide its response. These findings open
-[groups steps 6 to 8](groups_proposal.md#dac-requirements-for-steps-6-to-8),
+[groups steps 6 to 8](groups.md#dac-requirements-for-steps-6-to-8),
 without adding a second-order gradient or edge/stress model.
 
 ### What Ledare simulates
@@ -359,7 +359,7 @@ Corners, temperatures and supplies, and Monte Carlo mismatch, drawn per
 device (per finger after extraction) from its area, as the PDKs' models
 give it. Nothing depends on where a device is. The schematic's netlist
 has no places, and neither has the extracted one (`X4 tail.t13 inp.t3
-x.t11 vss.t17 nfet_03v3 ...`), so matching_proposal.md notes that a
+x.t11 vss.t17 nfet_03v3 ...`), so matching.md notes that a
 gradient model must "either match extracted fingers to recognised ones
 or apply the offsets to the schematic's netlist, finger by finger". The
 spike does both.
@@ -382,7 +382,7 @@ other, and the worst is the length of (L_x, L_y).
 
 ### Fingers and their places
 
-From the drawn cell (`Cell.flat`), as matching_proposal.md's step 2 will:
+From the drawn cell (`Cell.flat`), as matching.md's step 2 will:
 a finger is a `diff` shape without a net; its gate is the net of the
 `poly` over it; its source and drain are the nets of the `diff` beside
 it; and its device is the schematic MOSFET with those nets. The spike
@@ -593,7 +593,7 @@ Of current factor, in µV per %/mm:
   agree between 1 and 10 µV/µm within 0.0003 µm, but at 100 µV/µm
   SKY130's one-row centroid's figure along x is 0.052 µm rather than
   0.021 µm: shifts of ±8.5 mV along a 170 µm row reach the third order,
-  which its members' third moments don't cancel (matching_proposal.md,
+  which its members' third moments don't cancel (matching.md,
   compactness). The part even in g, which the odd part leaves out, is at
   most 0.006 µV at 10 µV/µm for the plain and interdigitated pairs, but
   for the quads 0.055 µV against their 0.30 µV (SKY130, at 135°); at
@@ -660,7 +660,7 @@ concepts.md asks of each technique a check that the layout does it and
 something that rewards it. For common centroids, interdigitation and
 quads:
 
-- **The check** is matching_proposal.md's: its geometric checks read the
+- **The check** is matching.md's: its geometric checks read the
   drawn cell in seconds and say whether a group is a common centroid,
   interdigitated or side by side. For a gradient of threshold or of
   current factor they measure the members' difference exactly (the
@@ -687,7 +687,7 @@ layout.
 
 - **Before layout**, the framework draws the block's layout in process
   (`LayoutGenerator.draw`, as the golden test does, without PDK files)
-  and recognises its fingers (matching_proposal.md's step 2). A block
+  and recognises its fingers (matching.md's step 2). A block
   without a layout generator has no places, and a gradient test fails on
   it, saying so.
 - **After layout**, extraction matches each device of Magic's `.res.ext`
@@ -793,7 +793,7 @@ shifts.
 
 ### The matching levels
 
-matching_proposal.md's levels are intent: which techniques a group's
+matching.md's levels are intent: which techniques a group's
 layout must use, checked from the drawn cell. A bound on offset per unit
 of gradient for moderate and precise groups is already in them, in the
 form a group allows:
@@ -822,7 +822,7 @@ question.
 
 - **Stress at the diffusion's ends.** The STI stress of the
   length-of-diffusion effect depends on each finger's distances to its
-  diffusion's ends, not on its place: matching_proposal.md's
+  diffusion's ends, not on its place: matching.md's
   diffusion-length rule, and SA and SB per finger in SKY130's netlists,
   are for it. Stress from the package or the die's edge is a gradient
   across a block, and acts on MOSFETs mostly through their mobility (the
@@ -830,7 +830,7 @@ question.
   current factor's gradients, one per polarity, cover it to first order,
   where the threshold's alone would cover little of it.
 - **Well proximity.** It depends on a finger's distance to the well's
-  edges, and neither PDK models it: matching_proposal.md's well-edge rule
+  edges, and neither PDK models it: matching.md's well-edge rule
   stands in.
 - **Nonlinear gradients.** The figure is for linear ones. The same
   sources apply any profile, and the spike measured the second order of
@@ -839,7 +839,7 @@ question.
   axis) and y² (each pair is in rows of its own), but for 0.4 µm² on
   GF180MCU and 9.8 µm² on SKY130, mostly the common shift that x² gives
   fingers far from the centre. The quads leave xy, 24 µm² (GF180MCU) and
-  42 µm² (SKY130), as matching_proposal.md says no quad of two rows
+  42 µm² (SKY130), as matching.md says no quad of two rows
   cancels it, where the one-row centroid leaves 0.04 µm² or less. The
   xy of the plain pair and of the two interdigitated pictures (12, 22 and
   14 µm² on GF180MCU, 486, 274 and 68 µm² on SKY130) is each group's
@@ -883,13 +883,13 @@ decisions.md.
 
 | MR | What | Tests |
 |---|---|---|
-| 1 | Fingers from a cell: matching_proposal.md's step 2, shared | Its own |
+| 1 | Fingers from a cell: matching.md's step 2, shared | Its own |
 | 2 | Places: from the drawn cell before layout; from Magic's `.res.ext` after it, written beside the extracted netlist and given to the extracted block | Every block's extracted devices on both PDKs map one to one onto drawn fingers, with their nets; a device in no channel and two in one; a placed block in a parent |
 | 3 | The gradient in conditions and the netlister: gate sources and current-factor sources in extracted modules, schematic modules split into fingers | A conformance test per PDK, at the fingers rather than through a bench, whose gain A/(1 + A) a figure would be short by: two diode-connected fingers at known places and one current differ in gate voltage by g times their distance, and two at one gate voltage in current by that fraction; sources of 0 V and F sources of gain 0 leave a Monte Carlo sample as it is; a schematic split into fingers gives its offset unchanged within 10 nV |
 | 4 | `per_gradient`, of threshold and of current factor, and writing_a_block.md's section on specs | Synthetic measures: linear, with a common shift, with a second order; the worst over polarities |
 | 5 | The low-offset OTA's spec gets a gradient test, with its limits and the gradients they assume stated per PDK; its README compares the five pictures; then the other blocks whose pairs or arrays are common centroids or plain by choice (the preamplifier, the StrongARM, the double tail, the folded cascode, the mirror bank) | The quads pass on both PDKs. A test draws the plain picture at the low-offset sizes and expects its figures before layout to be at least 100 times the quads' (as extracted here, 930 and 2500 times for the threshold, 260 and 2300 for the current factor): the regression of finding 10, whatever gradient the spec assumes. Whether the plain picture also fails the spec's limits depends on that gradient: at the example limit above it fails on SKY130 and passes on GF180MCU, where finding 10 was found |
 
-1 can go beside matching_proposal.md's step 1; 2 needs 1; 3 needs 2; 4
+1 can go beside matching.md's step 1; 2 needs 1; 3 needs 2; 4
 needs 3; 5 needs 4. Later, each when a block needs it: second-order
 profiles, gradients of resistors and capacitors, and temperature
 gradients with each device's coefficient.
@@ -1004,7 +1004,7 @@ devices outside groups needn't be so small a part.
   depending on each device's current density and length (above).
 - **The second order.** An option of `per_gradient` with a curvature
   about the group's or the cell's centre; and whether precise should ask
-  for a cancelled xy term, with matching_proposal.md's open question on
+  for a cancelled xy term, with matching.md's open question on
   the cross term of dispersion.
 - **The origin.** The cell's centre makes the common centroids' figures
   0.01 to 0.06 µm and 0.02 to 0.11 µV per %/mm, mostly from common

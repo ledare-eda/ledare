@@ -236,7 +236,7 @@ why, as it lists a rule that it leaves unchecked, such as the drops
 without an operating point (`known_mismatches`, which both tests read).
 Groups of resistors, capacitors and instances aren't checked yet.
 Where the rules and their tolerances come from is in
-[matching_proposal.md](matching_proposal.md).
+[proposals/matching.md](proposals/matching.md).
 
 A level bounds the members' difference under a gradient across the die,
 in the form a group allows: for unit fingers, their difference of
@@ -480,7 +480,7 @@ times the quads', tell the two apart. For a common centroid that
 first-order term is about zero, and what is left depends on how the
 fingers are spread and where the cell's centre is, which a second-order
 measure would have to rank. The blocks drawn with common centroids or
-quads, or with plain pairs by choice, that gradient_proposal.md's step 5
+quads, or with plain pairs by choice, that proposals/gradient.md's step 5
 lists have such a test, and the reward can fall short of the cost: the
 comparators' specs find their plain pairs' offset from the gradients
 assumed a fortieth of their limits or less, where their quads cost
@@ -493,7 +493,7 @@ designers do (a common centroid); a *statement* is how a block says it
 uses one; a *rule* is the library's, which draws a statement; a *check*
 is made from the drawn cell and says whether the layout does what was
 stated or what intent asks for (what
-[matching_proposal.md](matching_proposal.md) calls the rules that a
+[proposals/matching.md](proposals/matching.md) calls the rules that a
 matching level switches on are checks in this sense); and *intent* is
 what the schematic says must hold. A plan's validation and the spec check too, in
 the wider sense of the bullet on cheap and expensive checks below.
@@ -570,8 +570,8 @@ brings and which it leaves for later.
 
 Some of what the direction needs is in no design yet. Each is to be
 proposed on its own, as the plan was
-([rows_scaffolding.md](rows_scaffolding.md)) and matching is
-([matching_proposal.md](matching_proposal.md)):
+([proposals/rows_scaffolding.md](proposals/rows_scaffolding.md)) and matching is
+([proposals/matching.md](proposals/matching.md)):
 
 * **A unit above the row.** Several techniques belong to a group of
   devices rather than to a row or to the cell: a guard ring around a
@@ -585,7 +585,7 @@ proposed on its own, as the plan was
   each across the cell"). So a plan needs a group of rows, placed beside
   other groups in one cell, for such techniques to attach to. Dummies at
   the ends of a row's diffusion stay the row's.
-  [groups_proposal.md](groups_proposal.md) proposes groups one above the
+  [proposals/groups.md](proposals/groups.md) proposes groups one above the
   other, after rows written in Python as a partial plan that the
   generator completes. Groups that share their extent, and keep-outs on
   them (`columns="clear"`), are built; it gates rows beside rows, rings
@@ -599,7 +599,7 @@ proposed on its own, as the plan was
   `ibias`, and the double tail's outputs couple more to one input than
   to the other, which the symmetry test can't see (layout_coverage.md,
   "Aggressors and sensitive nets that the engine isn't told").
-  [coupling_proposal.md](coupling_proposal.md) proposes that the
+  [proposals/coupling.md](proposals/coupling.md) proposes that the
   schematic declare which nets are sensitive and which are aggressors, a
   latch's outputs being both; that the spec measure the extracted
   coupling that reaches a sensitive net's signal, aggressor by
@@ -613,7 +613,7 @@ proposed on its own, as the plan was
   order of places, which a search would vary place by place, mostly among
   orders that are no common centroid, and nothing says which order is
   which technique: a mirrored pair in one mirrored row is a common
-  centroid only as ABBA BAAB (matching_proposal.md, finding !40/2). A
+  centroid only as ABBA BAAB (proposals/matching.md, finding !40/2). A
   choice that names the technique and its parameters (a cross-coupled
   quad of M1 and M2, a dummy at each end) is what a designer chooses
   among, and what a search should; the rows stay the form that people
@@ -626,13 +626,13 @@ proposed on its own, as the plan was
   search can drop most variants before DRC, LVS, extraction and
   simulation, by a scorecard of each layout's measures (size, each net's
   wiring capacitance, the symmetry test's worst ratio) weighted by the
-  spec's sensitivities to each net's parasitics, which rows_scaffolding.md
+  spec's sensitivities to each net's parasitics, which proposals/rows_scaffolding.md
   lists among its later directions.
 * **Models of what techniques buy.** SA and SB for each finger in
-  SKY130's netlists (matching_proposal.md, "Not yet at all"), so that a
+  SKY130's netlists (proposals/matching.md, "Not yet at all"), so that a
   search sees what dummies gain, not only what they cost. Linear
   gradients across a block are conditions of its spec
-  ([gradient_proposal.md](gradient_proposal.md)), which the specs of the
+  ([proposals/gradient.md](proposals/gradient.md)), which the specs of the
   blocks that its step 5 lists, drawn with common centroids and quads, or
   with plain pairs by choice, bound; second-order profiles, temperature
   gradients and gradients of resistors and capacitors are not yet.

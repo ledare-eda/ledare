@@ -861,7 +861,7 @@ places a side (`M1 M2 | M1 M2`), the pair's six fingers would be three a
 place, whose mirrored halves face opposite ways: a third of M1's sources
 on the left and two thirds of M2's, so it would meet interdigitation,
 its centroids 7.6 / 6.8 µm apart, and fall short of the current
-direction instead (matching_proposal.md, "Pictures compared"). In three
+direction instead (proposals/matching.md, "Pictures compared"). In three
 places a side, `M1 M2 M1 | M2 M1 M2`, they are two a place, which meets
 both: drawn by the rows in scratch code and measured by the matching
 rules, its centroids are 5.04 / 4.56 µm apart, 0.18 of the group's
@@ -870,7 +870,7 @@ extent, with half of each member's sources on the left, in a cell
 a place, which meets both too (0.29 of its extent). Neither picture has
 been through DRC, LVS and the spec. No row's ends have dummies. The rows
 can draw them (`row(..., dummies=1)`; step 6 of
-[matching_proposal.md](../../ledare/docs/matching_proposal.md)): with a
+[proposals/matching.md](../../ledare/docs/proposals/matching.md)): with a
 dummy at each end of every row, the pair and the load meet the dummies
 rule, but the pair's rows end on `tail`, so their dummies' gates, on
 `vss`, are routed, the tail's row turns the other way, and the cell is
@@ -1073,7 +1073,7 @@ the quads" and "The three OTAs after layout").
    every finger alike. Decision: a picture's names are the schematic's
    devices (and taps), each finger one of a device's. Picture vocabulary.
    Since step 6 of
-   [matching_proposal.md](../../ledare/docs/matching_proposal.md), a row
+   [proposals/matching.md](../../ledare/docs/proposals/matching.md), a row
    states its dummies (`row(..., dummies=1)`), which the layout reports
    for LVS rather than the schematic having them; with them, the quads
    meet the dummies rule but for the load's fingers at the axis on

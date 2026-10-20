@@ -21,11 +21,11 @@ py_proto_library(
     deps = [":strongarm_proto"],
 )
 
-_DUMMIES = "the layout doesn't put the rows' dummies at its rows' ends yet (row(..., dummies=1), matching_proposal.md, step 6): with a dummy at each end of every row the pair meets this rule, but its row ends on the tail and the latches' rows on the internal nodes M1.d and M10.d, so the dummies' gates are routed to the supplies, their diffusion loads those nodes, every row turns the other way, and the cell is 22 % larger on sky130A and 26 % on gf180mcuD, for a decision that the spec times; a parameter and a sweep after layout would have to show that worth it"
+_DUMMIES = "the layout doesn't put the rows' dummies at its rows' ends yet (row(..., dummies=1), proposals/matching.md, step 6): with a dummy at each end of every row the pair meets this rule, but its row ends on the tail and the latches' rows on the internal nodes M1.d and M10.d, so the dummies' gates are routed to the supplies, their diffusion loads those nodes, every row turns the other way, and the cell is 22 % larger on sky130A and 26 % on gf180mcuD, for a decision that the spec times; a parameter and a sweep after layout would have to show that worth it"
 
 # The pair kept clear of other nets' columns, which the parameters offer
 # (input_pair_columns: CLEAR) and the parameter files don't choose.
-_CLEAR = "the parameters offer the pair in a group whose columns are clear (input_pair_columns: CLEAR, groups_proposal.md, step 10), which meets this rule, but the clock's column, on the axis over the pair's tail, then stands as two, beside the pair's ends, with vdd's"
+_CLEAR = "the parameters offer the pair in a group whose columns are clear (input_pair_columns: CLEAR, proposals/groups.md, step 10), which meets this rule, but the clock's column, on the axis over the pair's tail, then stands as two, beside the pair's ends, with vdd's"
 
 # vdd's pin, over the cell's height, as the schematic lets a parent join
 # the supplies anywhere.

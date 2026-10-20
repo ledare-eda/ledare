@@ -18,15 +18,15 @@ py_proto_library(
     deps = [":folded_cascode_proto"],
 )
 
-_DUMMIES = "the layout doesn't put the rows' dummies at its rows' ends yet (row(..., dummies=1), matching_proposal.md, step 6): with a dummy at each end of every row the input pair, the sinks, their diode's group and the mirror meet this rule, but the cell is 8 % larger, and the rows that end on bpc and ibias need their dummies' gates routed to vss; a parameter and a sweep after layout would have to show that worth it"
+_DUMMIES = "the layout doesn't put the rows' dummies at its rows' ends yet (row(..., dummies=1), proposals/matching.md, step 6): with a dummy at each end of every row the input pair, the sinks, their diode's group and the mirror meet this rule, but the cell is 8 % larger, and the rows that end on bpc and ibias need their dummies' gates routed to vss; a parameter and a sweep after layout would have to show that worth it"
 
-_COLUMNS = "nothing asks the rows for the same metal over each member, and a group whose columns are clear (groups_proposal.md, step 10) keeps only other nets' columns off its rows"
+_COLUMNS = "nothing asks the rows for the same metal over each member, and a group whose columns are clear (proposals/groups.md, step 10) keeps only other nets' columns off its rows"
 
 # The input pair, the sinks and the mirror: common centroids, without
 # dummies, under other nets' columns.
 _QUAD = {
     "dummies": _DUMMIES,
-    "no unrelated metal": "the rows run other nets' columns over the gates, ports' pins among them; the layout doesn't put the quads in groups whose columns are clear (groups_proposal.md, step 10): with the input pair, the sinks and the mirror each in one, the other nets' columns stand beside them, and what crosses their gates is their own nets' (the folding nodes over the input pair's and the sinks' other member, 2.0 and 1.17 % of the gate area, the mirror's drains over its, 5.25 %), but the cell is 28 % larger, 4452 um^2, past its area limit of 4336 um^2; a parameter and a sweep after layout would have to show it worth it",
+    "no unrelated metal": "the rows run other nets' columns over the gates, ports' pins among them; the layout doesn't put the quads in groups whose columns are clear (proposals/groups.md, step 10): with the input pair, the sinks and the mirror each in one, the other nets' columns stand beside them, and what crosses their gates is their own nets' (the folding nodes over the input pair's and the sinks' other member, 2.0 and 1.17 % of the gate area, the mirror's drains over its, 5.25 %), but the cell is 28 % larger, 4452 um^2, past its area limit of 4336 um^2; a parameter and a sweep after layout would have to show it worth it",
 }
 
 ledare_block(

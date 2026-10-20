@@ -333,7 +333,7 @@ class RowsTest(unittest.TestCase):
         """A current mirror's `M2 M1 M2`, M2 twice M1: a common centroid,
         but M2's outer fingers have far less diffusion beyond them than M1's
         (about 67 % apart, which SKY130's models turn into -5.8 % of the
-        ratio; see matching_proposal.md)."""
+        ratio; see proposals/matching.md)."""
         for pdk_name in PDKS:
             pdk = pdk_lib.load(pdk_name)
             block = _mirror(pdk)

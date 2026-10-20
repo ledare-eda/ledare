@@ -793,7 +793,7 @@ M0's fingers in the pair's array (its gaps, 3.4 / 2.48 µm, are within the
 Each half's run of diffusion ends at the row's end and beside M0, whose
 narrower fingers share none of it (finding 7), so dummies at the row's
 ends (`row(..., dummies=1)`, step 6 of
-[matching_proposal.md](../../ledare/docs/matching_proposal.md)) would
+[proposals/matching.md](../../ledare/docs/proposals/matching.md)) would
 leave the inner ends. The layout doesn't choose them: with a dummy at
 each end of every row, the NMOS latch would meet the dummies rule on
 gf180mcuD, but its row ends on the outputs, which its dummies would load,
@@ -804,7 +804,7 @@ on sky130A. On gf180mcuD `clkb`'s and `vdd`'s columns run over
 the pair's gates, 28 % of each one's gate area (`clkb`'s pins are the
 inputs' neighbours there, finding 6); on sky130A only the inputs' own
 columns cross them. The layout doesn't put the pair in a group whose
-columns are clear (groups_proposal.md's step 10): in a scratch layout
+columns are clear (proposals/groups.md's step 10): in a scratch layout
 with the pair so kept, the other nets' columns stand beside it and none
 crosses its gates, but the cell is 36 % larger on gf180mcuD, 369 µm²,
 past its area limit of 339 µm² (23 % on sky130A, where nothing would
@@ -1164,7 +1164,7 @@ into the inputs best, and comes back as the comparator resets.
    an outer finger has and an inner one hasn't. Engine decision: a row
    holds only the transistors that the picture names, with nothing at its
    ends. *Picture-vocabulary*. Since step 6 of
-   [matching_proposal.md](../../ledare/docs/matching_proposal.md), a row
+   [proposals/matching.md](../../ledare/docs/proposals/matching.md), a row
    states its dummies (`row(..., dummies=1)`), which the layout reports
    for LVS rather than the schematic having them; here they would stand
    outside the pair, not between its halves and M0 (finding 7), and
