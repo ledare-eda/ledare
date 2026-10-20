@@ -142,6 +142,78 @@ ordinary Spec continues to judge circuit behavior; characterizations and
 layout techniques can proceed independently. These decisions supersede the
 implicit electrical coupling of pairs and grades described in older entries.
 
+**Parasitic symmetry supports named capacitance exceptions, local to each
+requirement.** `ParasiticSymmetry(exclude_capacitances=(("outp", "vdd"),))`
+removes the equality of that unordered net pair and its mirror image from
+this declaration only. All other selected capacitance and resistance
+comparisons remain, including those involving new nets or extraction-only
+substrate nodes. A `nets` inclusion list can further limit the scope.
+Another declaration requiring the same comparison restores it, and an
+independent group coupling requirement still runs when mirror equality
+no longer covers it. This preserves !83's additive, order-independent
+composition.
+
+The circuit proto stores named net pairs, not an enumeration of all other
+nets. Canonicalization merges the scopes by property, retaining an exception
+only if no contributing declaration requires that comparison. Reversed pairs,
+either mirror side, duplicates and declaration order give the same contract
+and hash. Contract inspection exposes the effective exclusions and their
+contributing declarations. Invalid exclusions are preserved for validation
+even alongside an unrestricted requirement: both nets must exist, differ,
+and identify a nontrivial mirror comparison within the declaration's scope;
+capacitance must be enabled. Partial mirrored maps use the same symmetric
+fallback as the checker.
+
+*Rejected:* global removal intents or last-declaration-wins overrides (could
+erase another declaration's requirement); excluding whole nets (would also
+remove unrelated couplings); compiling exceptions to an inclusion list
+(new nets would silently escape the contract); accepting misspelled,
+out-of-scope or self-mirrored exclusions as no-ops (would hide a mistaken
+contract); adding resistance exceptions without a use case.
+
+**StrongARM accepts unequal output-to-supply capacitances through its electrical
+contract.** Its five structural pairs and geometric/group requirements stay.
+`ParasiticSymmetry(exclude_capacitances=(("outp", "vdd"), ("outp", "vss")))`
+removes exactly the two output-to-supply equalities and retains every other
+capacitance and resistance comparison. The contract is fixed across PDKs
+and crossing styles. A small StrongARM regression checks the exceptions
+and retained couplings; framework tests cover composition, validation,
+identity, resistance and independent group requirements. The earlier
+inclusion-list implementation needed an exhaustive net inventory and a
+guard against extraction-only nodes; named exceptions remove that dependency.
+
+The extracted circuit's ordinary Spec bounds the effect of unequal output
+loads with unchanged decision, delay, energy, Monte Carlo, gradient and
+systematic-offset checks. The ±1.5 mV threshold endpoint and 125 µV half-width
+limits remain provisional regression guards, not an ADC allocation. Numerical
+refinement still explicitly tests both crossing styles. Raw imbalances and
+the clock/load cancellation diagnostics stay in the README; accepting the
+trade-off does not establish history independence or performance under
+different source, clock, load or reset conditions.
+
+Both retained sweeps pass DRC, LVS, the selected mirror checks and every
+schematic/extracted Spec condition. GF180 adopts two tracks: area 240.66
+rather than 257.09 µm², worst decision 653.2 rather than 695.3 ps, greatest
+energy 1.468 rather than 1.508 pJ, and greatest systematic-offset bracket
+magnitude 350 µV rather than 1.05 mV. SKY130 retains four: two tracks save
+2.9 % area but worsen delay, energy and the offset bracket, with input-history
+dependence in the retained near-threshold probe. The rows engine's default
+remains four tracks. This closes the intentional-asymmetry part of
+proposals/rows_scaffolding.md's step 4 using !83's intents with named
+capacitance exceptions.
+
+*Rejected:* removing all capacitance requirements (would lose useful
+regression checks on inputs, clock and internal nodes); selecting outputs
+or supplies in the capacitance intent (the selector includes every comparison
+touching those nets, restoring the two equalities being removed); a contract
+conditional on `outputs_crossing` (a technique must meet the circuit's
+requirements, not choose them); fitted capacitance budgets or a global
+tolerance relaxation (the measured cancellation has a circuit-specific
+effect); `known_asymmetries` (would disable the entire ordinary symmetry
+test); enumerating every non-exempt net in an inclusion list (obscures the
+contract and can omit new couplings); adopting two tracks on both PDKs for
+uniformity (the measured trade-offs differ).
+
 **ASCII drawings for hand-designed cells, code for generated structure.** Both
 produce the same circuit representation. Drawings are readable for humans in
 a way connection lists are not; generated structure (arrays, binary weighting)
@@ -5401,8 +5473,8 @@ valid choice); treating every scheduling entry as permission to run inline
 enforcing the requirement in `SpecRun` or `evaluate` (would also reject
 sweeps, standalone callers and legitimate serial nested evaluations).
 
-**Two-track crossings are an explicit, unused option, measured before an
-asymmetry policy is chosen.** `RowsPlan.Crossing.Style.TWO_TRACKS = 2`
+**Two-track crossings were introduced as an explicit, unused option, measured
+before adoption.** `RowsPlan.Crossing.Style.TWO_TRACKS = 2`
 (`"two_tracks"`) gives each net one straight `m2` track of its own above
 the channel's other tracks, the rising net lower. Four tracks remain
 the default and keep their enum value and geometry. Mixed styles stack
@@ -5460,8 +5532,10 @@ here and the circuit decides their effect (proposals/coupling.md,
 check, not a claim that every difference within one percentage has the
 same cost. Intentional acceptance should be scoped to actual
 comparisons, keep all others checked, and leave behavioral budgets in
-the spec; this experiment leaves its representation open and does not
-adopt two tracks. The one-layout-per-hierarchy part of
+the spec. The experiment initially left its representation open; !83's
+explicit intents and "StrongARM accepts unequal output-to-supply
+capacitances through its electrical contract" above now resolve it and
+adopt two tracks on GF180. The one-layout-per-hierarchy part of
 proposals/rows_scaffolding.md's step 4 is now built separately (see
 "A module has one layout within a hierarchy").
 *Rejected:* restoring the old packing of crossing tracks with the

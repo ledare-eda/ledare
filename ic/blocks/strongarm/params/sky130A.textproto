@@ -62,6 +62,13 @@ reset { w { um: 1 } l { um: 0.15 } }
 # other column costs 2 ps (see README.md, "Pins").
 outputs_reach: TOP
 inputs_reach: BOTTOM
+# Keep four tracks: two save 2.9 % area but decide 0.8 % later, use
+# 1.8 % more energy, and increase the greatest systematic-offset bracket
+# magnitude from 500 to 875 uV. Their closer output pins displace the
+# clock from the axis and increase its wiring capacitance. The same
+# electrical contract applies to both (README.md, "Electrical contract
+# and crossing choice").
+outputs_crossing: FOUR_TRACKS
 # The input pair is a plain mirrored pair rather than the cross-coupled
 # quad that the layout offers: after layout, the quad crossing next to it
 # decides 19 ps later (405 rather than 386 ps), takes 7.5 % more energy a

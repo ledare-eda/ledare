@@ -4,9 +4,9 @@
 # Post-layout times below are of the earlier, glayout-based layout, whose
 # wiring loaded the outputs more, and the offsets are at a common mode of
 # 0.6 of the supply, where the spec measured them then. The current layout
-# decides in 695 ps at worst (ss, 125 C, a common mode of 0.8 of the
+# decides in 653 ps at worst (ss, 125 C, a common mode of 0.8 of the
 # supply), against the 1.5 ns limit. At half the supply, where the spec
-# measures it now, the 3-sigma offset is 18.5 mV (16.3 mV after layout),
+# measures it now, the 3-sigma offset is 18.5 mV (16.0 mV after layout),
 # against 30 mV: a standard deviation from 30 samples is within 0.80 to
 # 1.34 times the estimate at 95 % confidence, so at most 24.8 mV, and these
 # sizes stay. At 0.8 of the supply it is 45 mV (50 samples); with a 2 um
@@ -44,6 +44,14 @@ reset { w { um: 1 } l { um: 0.28 } }
 # "Pins").
 outputs_reach: TOP
 inputs_reach: BOTTOM
+# Two tracks save 6.4 % area (240.66 rather than 257.09 um^2), decide
+# 6.1 % sooner (653.2 rather than 695.3 ps), and use 1.468 rather than
+# 1.508 pJ at worst. Across the 30 systematic-offset conditions, the
+# greatest bracket magnitude falls from 1.05 mV to 350 uV. The schematic
+# retains all resistance and other capacitance equalities, while the
+# Spec bounds the effect of unequal output-to-supply loads on both
+# crossing styles (README.md, "Electrical contract and crossing choice").
+outputs_crossing: TWO_TRACKS
 # The input pair is a plain mirrored pair: the cross-coupled quad that the
 # layout offers needs a pair that its four places split, which six
 # multipliers aren't. At eight, after layout, the quad crossing next to it

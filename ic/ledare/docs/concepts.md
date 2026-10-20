@@ -536,6 +536,11 @@ symmetry of the circuit, which validation checks. Their parasitic requirements
 are separate: `ParasiticSymmetry()` asks for
 mirror equality, and a matching preset emits its own electrical requirements.
 An author can refine those requirements while retaining the structural ones.
+`ParasiticSymmetry(exclude_capacitances=(("outp", "vdd"),))` removes only
+that pair's comparison with its mirror image from this declaration, keeping
+other capacitance and resistance comparisons. Another declaration can still
+require the excluded comparison. Named exceptions express "everything except"
+without enumerating the rest of the circuit's nets (see [Schematic intents](intents.md)).
 Such a change is a change to the circuit's contract, applying to every layout
 variant; it does not depend on the layout's crossing style, does not fit a new
 capacitance limit to a measured shortfall, and does not waive the ordinary Spec.

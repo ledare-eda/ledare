@@ -7,6 +7,27 @@ load("//ic/ledare:parallel.bzl", "parallel_py_test")
 
 package(default_visibility = ["//visibility:public"])
 
+py_test(
+    name = "strongarm_intents_test",
+    size = "small",
+    srcs = ["strongarm_intents_test.py"],
+    data = [
+        "params/gf180mcuD.textproto",
+        "params/sky130A.textproto",
+    ],
+    deps = [
+        ":strongarm",
+        ":strongarm_py_pb2",
+        "//ic/ledare:parameters",
+        "//ic/ledare/layout:mirror",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:gf180mcuD",
+        "//ic/ledare/pdk:sky130A",
+        "//tools/python:protobuf",
+        "@rules_python//python/runfiles",
+    ],
+)
+
 proto_library(
     name = "strongarm_proto",
     srcs = ["strongarm.proto"],

@@ -13,15 +13,25 @@ nodes while the clock is low. `outp` ends high when `inp` is above `inn`.
   across the die changes it by, from where the latch's regeneration
   starts.
 * `strongarm_layout.py`: the layout, rows of transistors whose two halves
-  are mirror images (`"M1 | M2"`, ...), so that the two sides' nets get the
-  same parasitics; the symmetry tests (`:strongarm_<pdk>_symmetry`) check
-  that they do. Its plan's pins reach as the parameters choose, toward the
-  edges where the schematic says that a SAR ADC joins the ports. See below.
+  are mirror images (`"M1 | M2"`, ...). The symmetry tests
+  (`:strongarm_<pdk>_symmetry`) check the electrical equalities declared
+  by the schematic, allowing unequal output-to-supply capacitances
+  under the contract below. Its plan's pins reach as the parameters choose,
+  toward the edges where the schematic says that a SAR ADC joins the ports.
+  See below.
 * `strongarm_spec.py`: correct decisions for ±5 mV inputs, decision time,
   reset level and the energy of a decision over corners, temperatures and
   common-mode levels; the 3-sigma offset from mismatch over 30 Monte Carlo
   samples, with the inputs at half the supply; the offset per unit of a
-  gradient across the die; and the cell's width and area.
+  gradient across the die; the deterministic decision-threshold bracket;
+  and the cell's width and area.
+
+The parameter files choose a two-track output crossing on gf180mcuD and
+four tracks on sky130A. [Electrical contract and crossing choice](#electrical-contract-and-crossing-choice)
+records the acceptance and evidence. Earlier sizing, pin, quad and clear-column
+experiments below retain their four-track baselines unless they explicitly
+compare crossing styles; the [post-layout summary](#post-layout) describes
+the adopted parameters.
 
 ## Spec
 
@@ -394,12 +404,13 @@ cell, as its column runs from the tail's gates to the PMOS row's anyway.
 ### Two-track crossing experiment
 
 The layout offers `outputs_crossing: FOUR_TRACKS` or `TWO_TRACKS`, the
-plan's enum, with four tracks still the default. Two tracks put each
+plan's enum, with four tracks when the field is unset. Two tracks put each
 output on one straight `m2` track above the channel's other tracks and
 need no room for steps beside the axis. They save wiring but give the
-outputs different surroundings. This is an experiment, not a new
-symmetry level or a waiver: the parameter files keep four tracks, and
-the symmetry test keeps its existing tolerances.
+outputs different surroundings. The original experiment below used
+unrestricted parasitic symmetry and kept four tracks in both parameter
+files. The subsequent [contract and adoption](#electrical-contract-and-crossing-choice)
+retain the checker's tolerances and choose two tracks on GF180.
 
 The sweep files in `experiments/two_track_<pdk>.textproto` compare just
 that choice, keeping device sizes, crossing channel, pin sides, pin
@@ -524,11 +535,65 @@ The extracted difference and its circuit consequence must be reported
 separately; a universal "strict" or "relaxed" percentage would not rank
 these layouts by their offset. The experiment introduces no
 `NetSymmetry` constraint and leaves the symmetric and mirrored part
-relationships unchanged. The next acceptance mechanism should name
-particular accepted comparisons, leave every other comparison running,
-and keep the electrical budgets in the block's spec. The sweep alone
-does not resolve that API, and the parameter files do not adopt two
-tracks while it remains open.
+relationships unchanged. The explicit intents introduced in !83 now
+express the contract below, retaining the other comparisons and keeping
+behavioral limits in the ordinary Spec.
+
+### Electrical contract and crossing choice
+
+StrongARM keeps its five structural `Symmetric` pairs and every matching
+group requirement. Its electrical contract applies to both PDKs and every
+layout variant, independently of `outputs_crossing`:
+
+```python
+ParasiticSymmetry(
+    exclude_capacitances=(("outp", "vdd"), ("outp", "vss")),
+)
+```
+
+This retains all resistance and capacitance comparisons except two:
+`outp`–`vdd` against `outn`–`vdd`, and `outp`–`vss` against `outn`–`vss`.
+Each named pair identifies its comparison with its mirror image; the
+output-to-output capacitor is its own mirror image. New nets, including
+extraction-only substrate nodes, remain covered without listing them.
+The small block regression checks the named exceptions and several
+retained couplings, while framework tests cover canonicalization,
+validation, additive composition, resistance and independent group checks.
+
+The input pair's independent `EqualCouplingPerUnit` and the input and
+latch groups' `WiringDropMatch` requirements remain. Exclusions refine
+only this declaration; another declaration requiring the same comparison
+would still enforce it. The three wiring-drop rules remain reported
+unchecked because this clocked circuit has no declared DC operating point.
+
+Unequal output loads are accepted as a circuit trade-off: the extracted
+Spec measures their effect on decisions, delay, energy, random and gradient
+offset, and the deterministic threshold. No new capacitance tolerance is
+fitted to the measured differences. The existing ±1.5 mV threshold endpoint
+and 125 µV half-width guards remain provisional regression limits; the
+history and application limitations below still apply. The extracted
+netlists and the original capacitance measurements above retain the
+imbalances explicitly.
+
+Rerunning both retained sweeps under this contract gives passing DRC, LVS,
+every retained mirror comparison, and every schematic and extracted Spec
+condition for all four PDK/style combinations. GF180 has 118 mirror
+comparisons instead of 120, SKY130 187 instead of 189; the ten/nine known
+geometric matching shortfalls and three unchecked wiring drops are
+unchanged.
+
+The gf180mcuD parameter file adopts `TWO_TRACKS`: area falls from 257.09 to
+240.66 µm², worst decision time from 695.3 to 653.2 ps, greatest energy
+from 1.508 to 1.468 pJ, and the largest systematic-offset bracket magnitude
+from 1.05 mV to 350 µV. The sky130A file explicitly keeps `FOUR_TRACKS`:
+two tracks save 2.9 % area but increase worst delay by 0.8 %, energy by
+1.8 %, and the largest offset bracket magnitude from 500 to 875 µV.
+The retained two-track SKY130 history probe also shows that a ramp's
+bracket does not bound every preceding-input sequence.
+
+The rows engine's unset default remains four tracks. Numerical refinement
+tests explicitly select both styles, so adoption does not replace their
+four-track reference cases.
 
 ### Systematic offset and numerical refinement
 
@@ -553,10 +618,10 @@ greatest bracket magnitudes are 500 and 875 µV, with half-widths at most
 matching results are unchanged from the experiment: ten shortfalls on
 gf180mcuD, nine on sky130A, and the same three unchecked wiring drops.
 
-The ordinary symmetry checks remain unchanged: the two-track layout
-still fails the two output-to-supply capacitance comparisons on each
-PDK, as the experiment above records. These circuit checks introduce
-no capacitance-intent declaration or asymmetry acceptance policy.
+These circuit checks were introduced before the electrical contract
+above, when the two-track layout still failed the two output-to-supply
+capacitance equalities on each PDK. Their conditions and limits are
+unchanged by adoption.
 
 The extracted convergence regression covers four selected cases, including
 the greatest GF180 offset and SKY130's widest brackets. Each freshly drawn
@@ -868,10 +933,10 @@ edges (see "Pins" for what that changed).
   (finding 7).
 * **Area.** 9.9 × 15.7 µm on sky130A (155 µm²; 188 µm² with every pin
   over the cell's height, 224 µm² with the earlier picture and sizes) and
-  13.5 × 19.1 µm on gf180mcuD (257 µm²; 307 µm² with the earlier
-  picture). The pair's row sets the width on both. On sky130A the tail's
-  and vss's columns stood outside it while every pin spanned the cell,
-  and made the cell 2.5 µm wider (findings 5 and 12); with the inputs'
+  13.5 × 17.9 µm on gf180mcuD (241 µm² with two tracks; 257 µm² with four,
+  307 µm² with the earlier picture). The pair's row sets the width on both.
+  On sky130A the tail's and vss's columns stood outside it while every pin
+  spanned the cell, and made the cell 2.5 µm wider (findings 5 and 12); with the inputs'
   pins reaching only the bottom, they are 1.26 µm nearer the axis,
   inside it (see "Pins"). The PMOS row uses a third of the pair's row on
   sky130A (half on gf180mcuD) and the NMOS latch's a fifth or less, and
@@ -888,10 +953,10 @@ edges (see "Pins" for what that changed).
 
 The layout passes DRC, LVS and the symmetry test on both PDKs. Its two
 halves are mirror images, except where the outputs cross over to the other
-side's latch gates, above the rows, on four `m2` tracks, each on a track
-of its own where it crosses the axis (see "Nets that cross the axis" in
-[decisions.md](../../ledare/docs/decisions.md); findings 10 and 11 say
-what that costs). Each output has one pin, on one side of the axis, from
+side's latch gates, above the rows, on two `m2` tracks on gf180mcuD and
+four on sky130A. The [electrical contract](#electrical-contract-and-crossing-choice)
+allows unequal output-to-supply capacitances and retains the other
+mirror comparisons. Each output has one pin, on one side of the axis, from
 the NMOS latch's drains, in the channel between the pair and the NMOS
 latch, to the top edge, and each input one from the pair's gates to the
 bottom edge.
@@ -900,15 +965,15 @@ Before and after layout, the worst case over each test's conditions:
 
 | | gf180mcuD | post-layout | sky130A | post-layout | Limit |
 |---|---|---|---|---|---|
-| Worst decision time | 526 ps | 695 ps | 255 ps | 386 ps | 1.5 ns, 500 ps |
-| 3-sigma offset | 18.5 mV | 16.3 mV | 10.6 mV | 8.2 mV | 30 mV |
-| Mean offset | 1.08 mV | 0.75 mV | 1.02 mV | 0.07 mV | 5 mV |
+| Worst decision time | 526 ps | 653 ps | 255 ps | 386 ps | 1.5 ns, 500 ps |
+| 3-sigma offset | 18.5 mV | 16.0 mV | 10.6 mV | 8.2 mV | 30 mV |
+| Mean offset | 1.08 mV | 1.02 mV | 1.02 mV | 0.07 mV | 5 mV |
 | Reset level, of the supply | 1.00 | 1.00 | 1.00 | 1.00 | 0.95 |
-| Energy per decision | 1.27 pJ | 1.51 pJ | 0.356 pJ | 0.403 pJ | 1.89 pJ, 0.504 pJ |
+| Energy per decision | 1.27 pJ | 1.47 pJ | 0.356 pJ | 0.403 pJ | 1.89 pJ, 0.504 pJ |
 | Offset per threshold gradient | 6.38 µm | 6.34 µm | 4.73 µm | 4.71 µm | 300 µm |
-| Offset per current-factor gradient | 9.76 µV per %/mm | 10.0 µV per %/mm | 1.74 µV per %/mm | 2.10 µV per %/mm | 3 mV per %/mm |
+| Offset per current-factor gradient | 9.76 µV per %/mm | 9.84 µV per %/mm | 1.74 µV per %/mm | 2.10 µV per %/mm | 3 mV per %/mm |
 | Width | 13.46 µm | | 9.89 µm | | 57.58 µm, 37.575 µm |
-| Area | 257 µm² | | 155 µm² | | 321 µm², 194 µm² |
+| Area | 241 µm² | | 155 µm² | | 321 µm², 194 µm² |
 
 The worst decisions are at ss and 125 °C on both PDKs, with a common mode
 of 0.8 of the supply on gf180mcuD and 0.5 on sky130A. The offsets are at

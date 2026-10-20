@@ -23,7 +23,7 @@ from ic.ledare.layout.layout import (
 @layout(schematic=strongarm)
 def strongarm_layout(p: StrongArmParams, layout: Layout) -> None:
     """The two sides of the comparator in mirror image about a vertical
-    axis, so that their nets have the same parasitics: the PMOS reset
+    axis, with parasitic matching where the schematic requires it: the PMOS reset
     switches and latch in one row at the top, in the well of the supply's
     tap, sharing diffusion where neighbours have fingers of one width (on
     gf180mcuD, the 2 um latch stands apart from the 1 um switches); below
@@ -43,7 +43,8 @@ def strongarm_layout(p: StrongArmParams, layout: Layout) -> None:
     pair's rows keep other nets' columns beside them, in a group whose
     columns are clear (the clock's and the supply's, whose pins span the
     cell). The outputs may cross on two tracks rather than four, by
-    `outputs_crossing`, for exploration; the parameter files keep four.
+    `outputs_crossing`; the parameter files choose two on GF180 and four
+    on SKY130 under the same electrical contract.
     See README.md.
     """
     plan = _rows(p, layout)

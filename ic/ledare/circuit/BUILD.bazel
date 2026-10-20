@@ -12,6 +12,7 @@ py_library(
     srcs = [
         "canonical.py",
         "devices.py",
+        "electrical.py",
         "requirements.py",
         "symmetry.py",
         "validate.py",

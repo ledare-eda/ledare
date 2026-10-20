@@ -80,7 +80,14 @@ class QuadTest(unittest.TestCase):
                 )
                 self.assertEqual(
                     plain.crossings,
-                    (Crossing("outn", "outp", style="four_tracks", pins="one"),),
+                    (
+                        Crossing(
+                            "outn",
+                            "outp",
+                            style="two_tracks" if pdk == "gf180mcuD" else "four_tracks",
+                            pins="one",
+                        ),
+                    ),
                 )
 
     def test_a_quad_needs_fingers_that_split_between_its_places(self) -> None:
@@ -122,17 +129,26 @@ class ClearTest(unittest.TestCase):
 
 
 class CrossingTest(unittest.TestCase):
-    def test_default_keeps_four_tracks_and_two_tracks_work_with_clear_groups(
+    def test_adopted_styles_and_unset_default_and_clear_groups(
         self,
     ) -> None:
         for name in ("gf180mcuD", "sky130A"):
             pdk = pdk_lib.load(name)
             plain = strongarm_layout(_params(name), pdk)
+            chosen = "TWO_TRACKS" if name == "gf180mcuD" else "FOUR_TRACKS"
             self.assertEqual(
+                strongarm_layout(
+                    _params(name, f"outputs_crossing: {chosen}"), pdk
+                ).fingerprint(),
+                plain.fingerprint(),
+            )
+            unset = _params(name)
+            unset.ClearField("outputs_crossing")
+            self.assertEqual(
+                strongarm_layout(unset, pdk).fingerprint(),
                 strongarm_layout(
                     _params(name, "outputs_crossing: FOUR_TRACKS"), pdk
                 ).fingerprint(),
-                plain.fingerprint(),
             )
             for pins in ("ONE", "BOTH"):
                 for clear in ("ANY", "CLEAR"):

@@ -7,7 +7,7 @@ import unittest
 from typing import Any, cast
 
 from ic.ledare import parameters_pb2, units, units_pb2
-from ic.ledare.circuit import circuit_pb2, devices, requirements, symmetry
+from ic.ledare.circuit import canonical, circuit_pb2, devices, requirements, symmetry
 from ic.ledare.circuit.validate import CircuitError
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.pdk.pdk import Pdk
@@ -1070,6 +1070,112 @@ class IntentsTest(unittest.TestCase):
                 ParasiticSymmetry(),
                 ParasiticSymmetry(nets=("typo",)),
             )
+
+    def test_capacitance_exclusions_are_canonical_and_inspectable(self) -> None:
+        structural = Symmetric(("M1", "M2"))
+        expected = self.build(
+            structural,
+            ParasiticSymmetry(exclude_capacitances=(("o1", "vss"), ("i1", "t"))),
+        )
+        for pairs in (
+            (("t", "i2"), ("vss", "o2")),
+            (("o2", "vss"), ("i1", "t"), ("vss", "o1")),
+        ):
+            with self.subTest(pairs=pairs):
+                actual = self.build(
+                    ParasiticSymmetry(exclude_capacitances=pairs, source="author"),
+                    structural,
+                )
+                self.assertEqual(actual.package, expected.package)
+                self.assertEqual(canonical.canonicalize(actual.package), actual.package)
+                capacitance = next(
+                    r
+                    for r in actual.requirements
+                    if r.property == "mirror-equivalent capacitance"
+                )
+                self.assertEqual(
+                    capacitance.exclude_capacitances, (("i1", "t"), ("o1", "vss"))
+                )
+                self.assertEqual(capacitance.sources, ("author",))
+                self.assertIn("except i1–t, o1–vss", actual.describe_intents())
+        full = self.build(structural, ParasiticSymmetry())
+        self.assertNotEqual(expected.name, full.name)
+
+    def test_other_declarations_restore_excluded_comparisons(self) -> None:
+        structural = Symmetric(("M1", "M2"))
+        excluded = ParasiticSymmetry(exclude_capacitances=(("o1", "vss"),))
+        full = self.build(structural, ParasiticSymmetry())
+        for restoration in (
+            ParasiticSymmetry(),
+            ParasiticSymmetry(nets=("o2",), resistance=False),
+        ):
+            for declarations in ((excluded, restoration), (restoration, excluded)):
+                with self.subTest(declarations=declarations):
+                    actual = self.build(structural, *declarations)
+                    self.assertEqual(actual.package, full.package)
+        # An unrelated inclusion contributes no equality on the excluded pair.
+        unchanged = self.build(
+            structural, excluded, ParasiticSymmetry(nets=("i1",), resistance=False)
+        )
+        self.assertEqual(unchanged.package, self.build(structural, excluded).package)
+        # Two global declarations retain only their common exceptions.
+        overlap = self.build(
+            structural,
+            excluded,
+            ParasiticSymmetry(exclude_capacitances=(("o2", "vss"), ("i2", "vss"))),
+        )
+        self.assertEqual(overlap.package, self.build(structural, excluded).package)
+
+    def test_scoped_exclusions_combine_by_actual_comparison(self) -> None:
+        structural = Symmetric(("M1", "M2"))
+        a = ParasiticSymmetry(
+            nets=("o1",),
+            resistance=False,
+            exclude_capacitances=(("o1", "vss"),),
+        )
+        b = ParasiticSymmetry(
+            nets=("vss",),
+            resistance=False,
+            exclude_capacitances=(("i1", "vss"),),
+        )
+        expected = self.build(
+            structural,
+            ParasiticSymmetry(
+                nets=("vss", "o1"),
+                resistance=False,
+                exclude_capacitances=(("i2", "vss"),),
+            ),
+        )
+        for declarations in ((a, b), (b, a), (a, b, a)):
+            self.assertEqual(
+                self.build(structural, *declarations).package, expected.package
+            )
+
+    def test_invalid_exclusions_survive_union_for_validation(self) -> None:
+        for value, message in (
+            (ParasiticSymmetry(exclude_capacitances=(("o1", "typo"),)), "unknown net"),
+            (ParasiticSymmetry(exclude_capacitances=(("o1", "o1"),)), "distinct nets"),
+            (
+                ParasiticSymmetry(exclude_capacitances=(("o1", "o2"),)),
+                "own mirror image",
+            ),
+            (
+                ParasiticSymmetry(nets=("i1",), exclude_capacitances=(("o1", "vss"),)),
+                "outside the selected nets",
+            ),
+            (
+                ParasiticSymmetry(
+                    capacitance=False, exclude_capacitances=(("o1", "vss"),)
+                ),
+                "capacitance enabled",
+            ),
+        ):
+            for extra in ((), (ParasiticSymmetry(),)):
+                with (
+                    self.subTest(value=value, extra=extra),
+                    self.assertRaisesRegex(CircuitError, message),
+                ):
+                    self.build(Symmetric(("M1", "M2")), value, *extra)
 
     def test_requirements_survive_hierarchy(self) -> None:
         child = self.build(*precise_match(("M1", "M2"), electrical=()))

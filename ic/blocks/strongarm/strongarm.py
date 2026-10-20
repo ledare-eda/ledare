@@ -46,7 +46,13 @@ from ic.ledare.schematic.schematic import (
         Symmetric(("M5", "M6")),
         Symmetric(("M7", "M8")),
         Symmetric(("M9", "M10")),
-        ParasiticSymmetry(),
+        # Both crossing styles keep all other parasitic comparisons.
+        # Output-to-supply capacitances may differ: the ordinary Spec
+        # bounds their circuit effect (README.md, "Electrical contract
+        # and crossing choice"). This contract is independent of the plan.
+        ParasiticSymmetry(
+            exclude_capacitances=(("outp", "vdd"), ("outp", "vss")),
+        ),
         *precise_match(("M1", "M2")),
         *moderate_match(("M3", "M4")),
         *moderate_match(("M5", "M6")),

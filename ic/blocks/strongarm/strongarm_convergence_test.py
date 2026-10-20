@@ -51,11 +51,9 @@ def _check(
 ) -> None:
     pdk = pdk_lib.load(pdk_name)
     source = _runfile(f"_main/ic/blocks/strongarm/params/{pdk_name}.textproto")
-    params = parameters.parse(
-        source.read_text()
-        + ("\noutputs_crossing: TWO_TRACKS\n" if variant == "two" else ""),
-        StrongArmParams,
-    )
+    params = parameters.parse(source.read_text(), StrongArmParams)
+    # Pin both cases independently of the PDK's adopted crossing style.
+    text_format.Merge(f"outputs_crossing: {variant.upper()}_TRACKS", params)
     schematic = strongarm(params, pdk)
     cell = strongarm_layout.draw(params, pdk).cell
     with tempfile.TemporaryDirectory() as temporary:
