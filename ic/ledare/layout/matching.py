@@ -60,7 +60,7 @@ Precise, also:
 * no unrelated metal: at most 1 % of any member's gate area under metal of
   nets other than its own terminals'.
 
-ic/ledare/docs/matching_proposal.md has the measurements that the
+ic/ledare/docs/proposals/matching.md has the measurements that the
 tolerances come from.
 
 `report` measures every group of the cell's module, and of the blocks
@@ -146,7 +146,7 @@ RULES: dict[str, Level] = {
     "no unrelated metal": "precise",
 }
 
-# The tolerances, from matching_proposal.md's measurements: each between
+# The tolerances, from proposals/matching.md's measurements: each between
 # what the arrangements that do what its rule is for measure and what those
 # that don't measure.
 # Members whose nearest fingers are this far apart are joined: a default

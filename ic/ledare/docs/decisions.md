@@ -48,7 +48,7 @@ geometric core moves to Rust, whole.** The rows engine's concepts still
 change: twins, lost nets' tracks and their tiers, the four-track crossing
 and one pin per crossing net all came in the last weeks (!21, !25, !27,
 !29, !32), and a split into a generator, a plan format and a library that
-draws any plan is proposed (see [rows_scaffolding.md](rows_scaffolding.md)).
+draws any plan is proposed (see [proposals/rows_scaffolding.md](proposals/rows_scaffolding.md)).
 Ported now, it would be ported twice; in Python, a block's author can read
 and step through the code that draws the block; and speed is no reason
 yet, as a block's layout generator takes 2 to 21 ms and a random picture
@@ -479,7 +479,7 @@ Hastings's grades of matching, each here a set of layout techniques that
 asks for everything the one below it does, not a mismatch (see "Symmetry
 and matching" in [concepts.md](concepts.md); what each level asks of a
 layout, and how it is to be checked, is in
-[matching_proposal.md](matching_proposal.md)). The level is required
+[proposals/matching.md](proposals/matching.md)). The level is required
 (`LEVEL_UNSPECIFIED` is invalid), as a group without one says nothing that
 a check can act on. Circuit validation also rejects unknown numeric level
 values, which proto3 preserves: it names the value and group before a
@@ -1048,7 +1048,7 @@ and Monte Carlo passed a plain pair as well as its quads (finding 10 of
 `ic/blocks/ota/README.md`), and a search would drop the quads, which cost
 wiring. Neither PDK publishes a gradient, but a small one moves a
 measurement in proportion to it, so a figure per unit of gradient
-compares layouts whatever its real size (gradient_proposal.md). A
+compares layouts whatever its real size (proposals/gradient.md). A
 `Condition` may carry a `Gradient` (ic/ledare/sim/gradient.py): a
 parameter, threshold or current factor; a polarity; a direction; and a
 size, in V/m or a fraction per metre, about the centre of the block's
@@ -1083,7 +1083,7 @@ and needs many samples for what sixteen simulations show); a gradient
 size per PDK in its descriptor (the PDKs publish none, and the figure per
 unit of gradient needs none: the size that a spec assumes is the
 design's, which `ic/blocks/process.py` states for every spec since
-gradient_proposal.md's step 5, below); gradients after layout only (the
+proposals/gradient.md's step 5, below); gradients after layout only (the
 test before layout would have nothing to measure; and the drawn cell gives
 the low-offset OTA's plain pair the extracted netlist's figures within
 0.1 %, and its quads, a thousand times smaller, figures 2 to 10 % below the
@@ -1139,7 +1139,7 @@ their currents differ by 0.05 % either way at 1 %/mm; and that sources of
 1e-9, and 1 %/mm scales them as it scales the nominal ones.
 *Rejected:* a current-controlled source across the channel, which takes
 b of the current that a source of 0 V in series with the drain senses,
-as gradient_proposal.md proposed (at DC it gives the multiplier's figures,
+as proposals/gradient.md proposed (at DC it gives the multiplier's figures,
 the OTA's within 0.0001 µV per %/mm, but in a transient the drain's
 current includes its charging current, of which it takes b too, from the
 drain to the source: the
@@ -1236,7 +1236,7 @@ to the members' random σ, as the drops' rule is).
 and gives each a tenth of its budget.** The blocks whose pairs or arrays
 are drawn to cancel gradients, or plain by choice, have a gradient test:
 the low-offset OTA, the preamplifier, the StrongARM, the double tail,
-the folded cascode and the mirror bank (gradient_proposal.md's step 5).
+the folded cascode and the mirror bank (proposals/gradient.md's step 5).
 The size of a gradient is an assumption about the process, not about a
 block: the blocks of one die see one. So `ic/blocks/process.py` states it
 once, per PDK, as `ic/blocks/cdac/sar_adc.py` states what the converter
@@ -1289,7 +1289,7 @@ find their offset by a step search over decisions, good to the step,
 2 mV, where a gradient's offset is microvolts (the StrongARM's plain
 pair: 4.7 µm, 47 µV at 10 mV/mm). So their benches find it from the
 regeneration's start (`regeneration_offset`, from
-`analysis.regeneration_offset`), as gradient_proposal.md's probe did:
+`analysis.regeneration_offset`), as proposals/gradient.md's probe did:
 three cycles, after one that starts from the initial operating point;
 the outputs' difference in each at the time when the first of them to
 do so reaches a twentieth of the supply, so that none is read beyond it;
@@ -2432,7 +2432,7 @@ half nets routed on each side of the axis apart. That is 852 entries, 21 of
 them errors. Since !56 it also pins `testing`'s quad with its inputs'
 crossing placed in each of its seven channels, and both its pairs between
 its rows in either order, on each PDK: 18 entries more (see "A pair crosses
-the axis in the channel that its plan names"). Since matching_proposal.md's
+the axis in the channel that its plan names"). Since proposals/matching.md's
 step 6 it also pins six of the pictures (`INVERTER`, `PAIR`, `MIRROR`,
 `QUAD`, `MIRROR_LOAD` and `TURNED`) with one and with two dummies at each
 end of every row, and the dummies that the rows report with them, which
@@ -2918,7 +2918,7 @@ a plan with a turning open, naming the row and its line, and `to_proto`
 refuses to store one, as a stored plan is complete. So a block that
 wants a row turned otherwise states it and gets the columns and the
 tracks decided for it, which `with_row` on a completed plan leaves stale
-(rows_scaffolding.md's "Completing a partial plan"; the preamplifier's
+(proposals/rows_scaffolding.md's "Completing a partial plan"; the preamplifier's
 tail row turned up, as layout.md writes it, completes and draws on
 GF180MCU, which `preamp_layout_test` checks). A turning stays optional,
 as the reason that the picture had for leaving it out holds for most
@@ -3031,7 +3031,7 @@ would meet two forms of one row, one of which `rows_of` refuses, and the
 golden files pin errors to show such changes, not to prevent them).
 
 **The coupling proposal passes plan constraints separately from row
-items.** In [coupling_proposal.md](coupling_proposal.md), shields and
+items.** In [proposals/coupling.md](proposals/coupling.md), shields and
 spacing are proposed through a keyword-only `constraints=` sequence on
 `Layout.rows` and `Layout.plan_rows`. Rows, taps and crossing places stay
 positional items: their order says where something is drawn, whereas
@@ -3200,7 +3200,7 @@ condition, where above the rows it takes 588 ps, too slow at one of its
 up beside the outputs (4.2 rather than 6.6 fF of wiring on each); the
 plain pair takes 386 ps in half the area. No block adopts the
 quad: what it buys, offset under process gradients, no model had, and
-the assumed-gradient measure (gradient_proposal.md, built in parallel)
+the assumed-gradient measure (proposals/gradient.md, built in parallel)
 was to measure it; the choice is to be made with both sides measured, so
 the parameter files left the options unset. That measure has since
 been built, the comparators' specs measure their gradients with it, and
@@ -3411,7 +3411,7 @@ library moves beside it; the quad kept clear; and the StrongARM's pair
 kept clear, whose clock's column, on the axis over the tail, and
 supply's pins stand beside it on gf180mcuD (on sky130A, at its earlier
 sizes, they are beside it already). *Rejected:* a keep-out on a row
-(matching_proposal.md's step 7, `Transistors(..., clear=)`):
+(proposals/matching.md's step 7, `Transistors(..., clear=)`):
 one keep-out is enough, and a group is where the other techniques of a
 matched group attach (a pattern, dummies around, a ring), as a quad of
 two rows is one group, not two rows each kept clear apart; the span of
@@ -3543,7 +3543,7 @@ whatever the others' problems. Each message says what is wrong and what
 would be valid, in the plan's words (a statement as code, a channel by its
 index from the top and the rows beside it, the x of straps that meet), so
 that a block's author can fix it without the engine's code. The rules are
-the design's (rows_scaffolding.md), and three it didn't list: mirror
+the design's (proposals/rows_scaffolding.md), and three it didn't list: mirror
 images have as many fingers per place (`planning` refuses a picture
 otherwise); a row's `sd` and a crossing's `style` and `pins` are within
 their `Literal`s, which only code that ty doesn't check can break, and
@@ -3648,7 +3648,7 @@ Each technique comes with a way to state it; the library's rule that
 draws it; a check, made from the drawn cell, that the layout does it; and
 something that rewards it: a model in simulation, or until there is one,
 intent in the schematic that asks for it, as matched groups' levels ask
-for dummies (matching_proposal.md). A search keeps only what
+for dummies (proposals/matching.md). A search keeps only what
 something rewards: on GF180MCU, the low-offset OTA's Monte Carlo passes a
 plain pair as well as its quads, since it has none of the gradients that
 the quads cancel (`ic/blocks/ota/README.md`, finding 10), which its spec
@@ -4554,7 +4554,7 @@ comparing (fewer nodes, but a pass over the netlist that the comparison
 doesn't need, and long wires would still be many nodes).
 
 **A cell's transistor fingers are recognised from its shapes.** The checks
-of matched groups (matching_proposal.md) measure fingers: where each
+of matched groups (proposals/matching.md) measure fingers: where each
 member's are, which way their current flows, how much diffusion is
 beyond them, which wells are near. `fingers.py` finds every MOSFET finger
 of a finished cell and of the cells placed in it from what `cell.proto`
@@ -4576,7 +4576,7 @@ nets, whatever their polarity or cell; LVS merges those of one cell and
 length), is an error, and so is a device with other than its fingers
 times its multiplier: the matching rules would otherwise measure members
 with fingers missing. The rows' own dummies,
-when a plan can draw them (matching_proposal.md's step 6), are to be
+when a plan can draw them (proposals/matching.md's step 6), are to be
 reported by the layout, and taken as such. Its tests check, on
 `testing`'s pictures, on the 800 random pictures of the rows engine's
 golden test that can be laid out (`testing.random_pictures`, which both
@@ -4625,7 +4625,7 @@ from the drawn cell.** `:<block>_<pdk>_matching`
 golden test does, so it needs neither PDK files nor extraction and takes
 about a second; recognises the cell's fingers (`fingers.py`); and
 measures each group of transistors of the block's module by every rule
-of its level, with the tolerances of matching_proposal.md: unit devices,
+of its level, with the tolerances of proposals/matching.md: unit devices,
 gate direction and distance (minimal); current direction,
 interdigitation, dummies, the same diffusion lengths and the same metal
 (moderate); common centroid, dispersion, compactness, the same well
@@ -4634,7 +4634,7 @@ edges and no unrelated metal (precise). Its `MatchingReport`
 measured in words, and the highest level that each group meets; the test
 prints the rules that fall short. Groups of resistors, capacitors and
 instances are listed as not checked until they have rules of their own.
-On today's blocks, with the groups that matching_proposal.md assumed
+On today's blocks, with the groups that proposals/matching.md assumed
 added to their modules by a scratch probe, the test gives the verdicts of
 the proposal's probe on all 94 groups and PDKs that it measures, and its
 numbers, in 1 to 85 ms per layout: the current mirror's diffusion
@@ -4654,7 +4654,7 @@ sheet of metal that a capacitor array can put over transistors; a dummy,
 which compactness lets into a group's array, is a MOSFET whose source
 and drain are one net and whose gate is on its bulk, as the mirror bank's
 `MD` was, or one that the layout reports, as the rows' own dummies are
-since matching_proposal.md's step 6; the well-edge sum is averaged over
+since proposals/matching.md's step 6; the well-edge sum is averaged over
 each channel at 5 × 5 points; and centroids within 10 nm of each other
 are interdigitated whatever the group's extent, so that a group in one
 row passes along y.
@@ -4666,7 +4666,7 @@ sweep's `match` column counts the rules that the groups fall short of
 *Rejected:* measuring the golden test's variants too (the golden test
 recognises their fingers already, and a block lists its shortfalls for
 its parameters); the rows' account of what they drew, or failing
-`Layout.rows` for a picture that falls short (matching_proposal.md's
+`Layout.rows` for a picture that falls short (proposals/matching.md's
 "Rejected"); a test target per rule (thirteen per block and PDK for what
 one report says); the worst layer for no unrelated metal (other nets'
 `m3` over half a gate and `m4` over the other half would pass); the
@@ -4713,7 +4713,7 @@ every shortfall is the parent's. `ic/ledare/known_failure_test`'s
 across its gates, and lists only what the wire adds (the purity lint lets
 the framework's test blocks import each other, as it lets `ic.blocks`).
 *Rejected:* only the rules that a parent's shapes can change, the rest
-being the block's own test's, as matching_proposal.md proposed (a block
+being the block's own test's, as proposals/matching.md proposed (a block
 at sizes that no test of its own draws can fall short of any rule:
 current direction depends on the fingers a place); leaving to the
 block's test whatever the cell one level down falls short of by itself,
@@ -4751,7 +4751,7 @@ side by side, lists its four shortfalls, one with `$`, `|` and `'` in its
 reason, and passes; `known_mismatches_test` there gets the same
 arguments and checks that they parse to the reasons as written.
 *Rejected:* `known_asymmetries`' form, or a list by group only
-(matching_proposal.md's "Rejected"); a file of shortfalls beside the
+(proposals/matching.md's "Rejected"); a file of shortfalls beside the
 BUILD file (the BUILD file is where a block records what it is known to
 fail, and a file would need a format and a target of its own); a file of
 the entries, written from the BUILD file's dict by a rule and given to
@@ -4765,7 +4765,7 @@ need quoting).
 **The symmetry test compares the members of matched groups, by their
 wiring at the block's operating point.** For each matched group of
 MOSFETs in the block's own module, the symmetry test compares its members
-by the parasitic rules of the group's level (matching_proposal.md, "From
+by the parasitic rules of the group's level (proposals/matching.md, "From
 the extracted parasitics"), also in a block without pairs, where it used
 to compare nothing (the current mirror). It compares two members on each
 net that they share, every member's gate or one of every member's source
@@ -4955,7 +4955,7 @@ not only at a row's end; other nets' columns cross 15 of the 16 precise
 cases' gates; the OTAs' moderate pairs and loads and the StrongARM's and
 the double tail's input pairs are plain pairs; mirrored single fingers
 face opposite ways; and a ratioed mirror's ends have shorter diffusion.
-matching_proposal.md's steps 6 and 7, dummies and gates clear of
+proposals/matching.md's steps 6 and 7, dummies and gates clear of
 columns, are what most of the entries wait on.
 *Rejected:* levels lowered to what the layouts meet (the tests would pass
 and say nothing of what a layout lacks, and steps 6 and 7 would have
@@ -4970,7 +4970,7 @@ double tail's were); one reason per rule for every block (a rule falls
 short for different reasons in different groups, a missing dummy at a
 row's end, at the axis or beside fingers of another width, and the
 reason is what tells a reader what would fix it); one change per block,
-as matching_proposal.md planned (the same declarations and reasons nine
+as proposals/matching.md planned (the same declarations and reasons nine
 times over, reviewed more easily together); the drops listed as
 unchecked in the blocks that have a DC operating point, rather than
 named (a spec that could name one and doesn't is what the symmetry test
@@ -4984,8 +4984,8 @@ precise group have a gate beside it on both sides, and the only dummies
 were the mirror bank's MD, a schematic device that the picture named at
 its rows' ends, with a parameter that only the layout needs, its gate a
 net that the rows routed and that steered their turning (its finding 2).
-matching_proposal.md's step 6 makes dummies at a row's ends a plan option,
-on which groups_proposal.md's step 8 (rows of dummies around an array)
+proposals/matching.md's step 6 makes dummies at a row's ends a plan option,
+on which proposals/groups.md's step 8 (rows of dummies around an array)
 builds. A plan's `Transistors(..., dummies=n)` (plan.proto's `uint32
 dummies = 4`, 0 for none) puts n dummy fingers at each outer end of the
 row's diffusion, each half's outer end in a mirrored row, so that the
@@ -5086,7 +5086,7 @@ listed in `known_mismatches`. And no block but the mirror bank chooses
 them yet: with a dummy at each end of every row (a scratch probe on the
 blocks' parameters), the current mirror's row, which ends on `vss`, meets
 the dummies rule and brings its diffusion lengths from 68 to 30 % apart
-on SKY130 (−5.8 % to −1.5 % of the ratio, by matching_proposal.md's
+on SKY130 (−5.8 % to −1.5 % of the ratio, by proposals/matching.md's
 measure), but its cell is 31 % larger, past its area limit of a quarter
 more; the OTAs', the Miller OTA's, the preamplifier's, the comparators'
 and the folded cascode's rows end on tails, drains and bias nets, so
@@ -5438,14 +5438,14 @@ the net correspondence; a separate `NetSymmetry` with a generic
 `STRICT` or `RELAXED` tolerance would describe a different concept
 without establishing an electrical budget. Matching's levels select
 physical checks, while the extraction already measures the parasitics
-here and the circuit decides their effect (coupling_proposal.md,
+here and the circuit decides their effect (proposals/coupling.md,
 "Not a level"). The current tolerances remain a useful regression
 check, not a claim that every difference within one percentage has the
 same cost. Intentional acceptance should be scoped to actual
 comparisons, keep all others checked, and leave behavioral budgets in
 the spec; this experiment leaves its representation open and does not
 adopt two tracks. The one-layout-per-hierarchy change of
-rows_scaffolding.md's step 4 also remains separate.
+proposals/rows_scaffolding.md's step 4 also remains separate.
 *Rejected:* restoring the old packing of crossing tracks with the
 channel's other tracks (would compare packing and crossing geometry
 together, and leave their order to the columns); changing the default
@@ -5477,7 +5477,7 @@ use it; intrinsic MOS capacitance remains in the device models. Absolute
 control-to-bias coupling in the DAC and signed output-to-clock differences
 in StrongARM query the same data, without pretending the DAC has mirrored
 victims. This measurement primitive implements neither sensitive/aggressor
-declarations nor routing policy from coupling_proposal.md. Static supply
+declarations nor routing policy from proposals/coupling.md. Static supply
 loading and swinging-aggressor coupling also remain distinct quantities.
 The 25 uV input scan step is resolution, not numerical convergence evidence
 or an application offset allocation.

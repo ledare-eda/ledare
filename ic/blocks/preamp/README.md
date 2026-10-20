@@ -303,7 +303,7 @@ The quad meets common centroid (0 nm apart), dispersion, compactness
 and the same well edges: what it is drawn for. Two of each member's
 eight fingers are at its rows' ends, with no gate beyond them: the
 layout doesn't put the rows' dummies there (`row(..., dummies=1)`, step
-6 of [matching_proposal.md](../../ledare/docs/matching_proposal.md)).
+6 of [proposals/matching.md](../../ledare/docs/proposals/matching.md)).
 With a dummy at each end of every row the quad and the loads meet the
 dummies rule, but the quad's rows end on `tail` and the tail mirror's on
 `ibias`, so their dummies' gates, on `vss`, are routed, the tail
@@ -315,7 +315,7 @@ M1's eight fingers, in the upper row (7.50 %), and `outp`'s pin, a
 column over the whole cell right of the axis (1.56 %); over M2's,
 `outn`'s, their mirror images. They are the quad's own drains, each
 over the other member's gates, which a group whose columns are clear
-(groups_proposal.md's step 10) lets cross its rows: a scratch layout
+(proposals/groups.md's step 10) lets cross its rows: a scratch layout
 with the quad kept clear has the same 9.06 % under them, in a cell 2 %
 larger. The loads are a plain mirrored pair, `M3 | M4`: with two fingers
 each, interdigitated in their mirrored row they would have one a place,

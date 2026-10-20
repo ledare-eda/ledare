@@ -104,7 +104,7 @@ def _unit(pdk: pdk_lib.Pdk, polarity: circuit_pb2.Polarity) -> circuit_pb2.Mosfe
 class UnitSigmaTest(unittest.TestCase):
     def test_the_current_mirrors_unit(self) -> None:
         """Two of the current mirror's units at 5 uA, as
-        matching_proposal.md measured them: 5.2 mV apart at one sigma on
+        proposals/matching.md measured them: 5.2 mV apart at one sigma on
         GF180MCU, about 7 mV um over the root of their area, as Pelgrom's
         law has it."""
         pdk = pdk_lib.load("gf180mcuD")

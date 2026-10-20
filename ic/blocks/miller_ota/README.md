@@ -704,7 +704,7 @@ Where the rows drawn differ from those wanted, and why:
   below the pair, the pair is 15.5 µm from its tap on sky130A (15 µm
   allowed) and 27.84 µm on gf180mcuD (20 µm allowed).
 * **No dummies.** The rows draw them where a row states them
-  (`row(..., dummies=1)`, matching_proposal.md's step 6), but this
+  (`row(..., dummies=1)`, proposals/matching.md's step 6), but this
   layout doesn't yet (finding 8).
 
 ### Keeping columns off the pair and the mirror
@@ -924,7 +924,7 @@ The schematic's matched groups (`intents=` in `miller_ota.py`; see
   one standard error of a 50-sample estimate. That leaves little for what
   a level is for, the offset from gradients, metal over the gates and
   wells' edges, which this block's spec doesn't measure
-  (matching_proposal.md). The
+  (proposals/matching.md). The
   folded cascode, which serves the same stage with the same limit,
   declares its pair, sinks and mirror precise too. gf180mcuD has more
   room (7.91 against 16.5 mV after layout), but the level is the
@@ -1069,7 +1069,7 @@ gf180mcuD (14.64 and 37.08 µm), as wide as the row ends' 34.6 and
 is made flatter, as the row ends needed; on gf180mcuD the area would
 shrink about as the row ends' does, 13 %.
 
-Three things the block shows that step 5's design (groups_proposal.md,
+Three things the block shows that step 5's design (proposals/groups.md,
 "The library", rule 7) doesn't cover; its outline now marks the first
 open:
 
@@ -1264,7 +1264,7 @@ a wire's current.
 ### 8. No dummies
 
 *Picture-vocabulary when measured: the rows drew no dummies. Since
-matching_proposal.md's step 6 a row states them (`row(..., dummies=1)`),
+proposals/matching.md's step 6 a row states them (`row(..., dummies=1)`),
 which this layout doesn't yet: a trade-off.*
 
 The pair's and the mirror's rows end in one finger of each member, where

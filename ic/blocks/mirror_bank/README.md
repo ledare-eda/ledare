@@ -434,7 +434,7 @@ current.
 A dummy finger at each end of every row gives the end units the gate
 beside them that the others have (item 3). The rows draw their own
 (`row(..., dummies=1)`, step 6 of
-[matching_proposal.md](../../ledare/docs/matching_proposal.md)): a
+[proposals/matching.md](../../ledare/docs/proposals/matching.md)): a
 finger of the units' width and length beside each row's end unit,
 sharing its source region on `vss`, its outer region joined to that one
 and its gate tied to its outer region, all on `m1` where it is, so that
@@ -547,7 +547,7 @@ are 29.7 % apart; on sky130A, 8.54 against 25.11 µm, 29.8 % apart, which
 SKY130's models, given those SA and SB, turn into a move of `outa`'s,
 `outb`'s and `outc`'s ratios by −1880 ppm at tt against the reference,
 about six times the +305 ppm that the wiring moves them post-layout
-([matching_proposal.md](../../ledare/docs/matching_proposal.md), "STI
+([proposals/matching.md](../../ledare/docs/proposals/matching.md), "STI
 stress (LOD) on SKY130"). GF180MCU's models leave the effect out. And
 the reference's fingers are all near the array's middle and the
 outputs' around them, so the reference's second moments along x are
@@ -562,7 +562,7 @@ reference, would be needed (finding 7). `outd`'s columns run over the
 reference's gates, and
 on sky130A the columns over the array cover the members' gates
 unequally. The outputs are the bank's own nets, its members' drains,
-which a group whose columns are clear (groups_proposal.md's step 10)
+which a group whose columns are clear (proposals/groups.md's step 10)
 lets cross its rows: a scratch layout with the bank's rows kept clear
 has the same metal over its gates, in a cell of the same size; and the
 unit outputs share their rows with the other units, so no group holds
@@ -742,7 +742,7 @@ something the engine isn't told (intent), or can't be said in a picture
    tap's own net costs it as much as any other net's.
 
 2. **Dummies were schematic devices, and their gates couldn't be tied
-   where they are.** (So it was, with MD; since matching_proposal.md's
+   where they are.** (So it was, with MD; since proposals/matching.md's
    step 6, the rows' own dummies are tied where they are, and the
    layout uses them: see [Dummies](#dummies).) A picture had no dummy,
    so MD was in the schematic, with a parameter that only the layout

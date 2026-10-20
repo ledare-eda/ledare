@@ -61,7 +61,7 @@ message RowsPlan {
   }
 
   // Rows that the plan treats as one, and what attaches to them
-  // (ic/ledare/docs/groups_proposal.md). A plan without groups is stored
+  // (ic/ledare/docs/proposals/groups.md). A plan without groups is stored
   // as it was before them.
   message Group {
     // Unique in the plan: letters, digits and "_".
@@ -71,7 +71,7 @@ message RowsPlan {
     repeated Row rows = 2;
     Extent extent = 3;
     // (4 is for a guard ring's net, and 6 for a claim of the pattern that
-    // the rows are, which groups_proposal.md designs and which aren't
+    // the rows are, which proposals/groups.md designs and which aren't
     // built.)
     Columns columns = 5;
 

@@ -1,6 +1,6 @@
 # Proposal: sensitive nets and aggressors, kept apart or shielded
 
-The implemented schematic declaration API is now [intents](intents.md).
+The implemented schematic declaration API is now [intents](../intents.md).
 Matching presets expand into separate geometric and electrical requirements;
 structural symmetry no longer implicitly requests parasitic equality. Earlier
 API sketches and measurements below remain design history. This migration does
@@ -12,19 +12,19 @@ budget remains gated (see [Step 6 as built](#step-6-as-built)). The merged
 [standalone current-steering DAC](#the-standalone-dacs-coupling-evidence)
 adds measured coupling and routing costs, but does not use the mirror bank
 or supply that mapping. Nothing of steps 1 to 5 is built. It designs what
-[layout_coverage.md](layout_coverage.md)'s gap summary counts among the
+[layout_coverage.md](../layout_coverage.md)'s gap summary counts among the
 gaps that the stress-test findings hit most often, "Aggressors and
 sensitive nets that the engine isn't told" (7 findings: !33/2, !33/6,
 !34/3, !36/3, !36/4, !36/6, !36/10, and the StrongARM's !33/10, which
 came after that count), and which
-[matching_proposal.md](matching_proposal.md) and
-[groups_proposal.md](groups_proposal.md) leave to a proposal of its own:
+[matching.md](matching.md) and
+[groups.md](groups.md) leave to a proposal of its own:
 how a block says which of its nets must stay quiet and which switch, how
 the rows keep the two apart or put a grounded wire between them, and how
 each is checked and measured. It builds on the plan of
 [rows_scaffolding.md](rows_scaffolding.md) and its placing of columns
-(layout.md, ["What the library decides"](layout.md#what-the-library-decides)),
-on groups_proposal.md's keep-outs (its step 10, built by !69,
+(layout.md, ["What the library decides"](../layout.md#what-the-library-decides)),
+on groups.md's keep-outs (its step 10, built by !69,
 `columns="clear"` on a group, and its library's rule 5), and on the port
 roles and edges that a schematic declares (!49). A scratch spike
 measured what spacing and shielding buy and cost, on the mirror bank and
@@ -207,7 +207,7 @@ What comes now and what waits:
 | Gated | 3. `Spacing` of columns | a block where it pays over the shield and what is built: the double tail's quad gains more from pins at their edges and crossings below it | blocks declare their ports' edges and choose their crossings' channels |
 | Gated | 4. The generator places columns from the declaration | blocks whose coupling is in columns that nothing built reaches (in the six blocks whose READMEs measure an aggressor, most is in the transistors' wiring or in pins and crossings that edges and crossing channels shorten), and the scorecard of cheap checks | blocks state shields by hand, step 2 |
 | Gated | 5. Spacing and shields of tracks | a block where tracks carry a share of the coupling that a bench sees (the double tail's tracks on SKY130 carry about a fifth of `fn`'s coupling to `clkb`, alike on both sides) | raw shapes, as the capacitor array draws them |
-| Built in part | 6. The mirror bank's step bench and nominal regression check; the application limit remains gated | finding 3; the standalone DAC now supplies separate array evidence | the bank still needs a use that maps its voltage steps, receiver load, source impedance and sampling-error allocation into its step test; the DAC opens groups_proposal's steps 6 to 8, but does not instantiate the bank |
+| Built in part | 6. The mirror bank's step bench and nominal regression check; the application limit remains gated | finding 3; the standalone DAC now supplies separate array evidence | the bank still needs a use that maps its voltage steps, receiver load, source impedance and sampling-error allocation into its step test; the DAC opens groups proposal's steps 6 to 8, but does not instantiate the bank |
 
 Planes under sensitive wiring, and moving a net's columns to another
 layer, are rejected for now: nothing measures what a plane buys, and the
@@ -268,10 +268,10 @@ findings:
   channel that a `crossing(...)` item names (!56). Both shorten columns
   that run past other nets; the double tail declares no edges, and its
   quad crosses above the rows unless its parameters say otherwise.
-- **Keep-outs**, built by !69 as groups_proposal.md's step 10: a group
+- **Keep-outs**, built by !69 as groups.md's step 10: a group
   whose columns are `clear` keeps the columns of nets that aren't its
   own off its rows' span, a rule of `place_columns` (its rule 5). It
-  serves matching_proposal.md's "no unrelated metal", other nets' metal
+  serves matching.md's "no unrelated metal", other nets' metal
   over matched gates.
 
 ### What the checks see
@@ -287,7 +287,7 @@ findings:
   mirror symmetry doesn't make equal and which the outputs' swing turns
   into a difference between the inputs (!36/4).
 - **The same coupling**, which the symmetry test checks for a precise
-  matched group since matching_proposal.md's step 5: each member's
+  matched group since matching.md's step 5: each member's
   drain's capacitance to each net that the members share, per finger,
   within the same 0.01 fF and 1 %. In the mirror bank that is the
   outputs' coupling to `ibias` (and to `vss`): 0.28, 0.28, 0.32 and
@@ -305,7 +305,7 @@ findings:
 - **The matching test**'s "no unrelated metal" counts other nets' metal
   over a precise group's gates, and so the gate area that an aggressor's
   column crosses: the double tail's latch clock `clkb` over its input
-  pair on GF180MCU (28 %, matching_proposal.md). It doesn't see a
+  pair on GF180MCU (28 %, matching.md). It doesn't see a
   column beside a wire.
 
 ### What a schematic already says
@@ -844,12 +844,12 @@ Goals:
   statements come unused, with the golden hashes unchanged; then a block
   chooses them through its parameters, and a sweep compares them.
 - **One rule for where columns stand.** Shields and spacing extend
-  `place_columns` beside the keep-outs of groups_proposal's step 10, so
+  `place_columns` beside the keep-outs of groups proposal's step 10, so
   that a column's free places are one computation.
 
 Non-goals:
 
-- **Substrate coupling.** Guard rings are groups_proposal's step 9,
+- **Substrate coupling.** Guard rings are groups proposal's step 9,
   gated on a measure of substrate coupling that nothing has: Magic's
   substrate is no model of it (!34/1). Wells only as wide as their rows
   are its steps 3 and 4. This proposal is about capacitance between
@@ -931,7 +931,7 @@ Non-goals:
 
 ### Not a level
 
-matching_proposal.md gives matched groups levels, sets of techniques,
+matching.md gives matched groups levels, sets of techniques,
 because "a layout can't be checked against [a mismatch target] without
 a model of what the layout does to it". Coupling has that model: the
 extraction gives each capacitance between two nets, and the two-wire
@@ -1120,7 +1120,7 @@ layout.rows(
 
 ### The rules
 
-To layout.md's "What the library decides", beside groups_proposal's
+To layout.md's "What the library decides", beside groups proposal's
 rule 5:
 
 - **The columns' x.** A column's free places are those at least a
@@ -1151,11 +1151,11 @@ rule 5:
   on GF180MCU, and a shield keeps a neighbour from the inputs' columns
   beside the group. All three are limits on where `place_columns` may
   put a column, so they are one search: this proposal's step 2 adds its
-  limit to the search that groups_proposal's step 10 built in !69.
+  limit to the search that groups proposal's step 10 built in !69.
 - **Rings** are about the substrate, which nothing here measures. A
   tap row across the cell is also a grounded rail between two channels,
   a capacitive shield too, which the extraction would see; an own
-  extent narrows it to the island's width (groups_proposal.md, step 4),
+  extent narrows it to the island's width (groups.md, step 4),
   which leaves the channels' tracks beyond it unshielded. The spike
   didn't measure that shield; where a block's tracks couple (step 5
   here), the extraction is the measure of what an own extent's narrower
@@ -1242,7 +1242,7 @@ them.
 Dependencies: 2's `Spec.coupling` measure needs 1; its rule and the
 mirror bank's transient bench do not.
 2 adds its limit to where `place_columns` puts a column, beside the
-keep-outs that groups_proposal's step 10 built in !69. 3 adds its limit
+keep-outs that groups proposal's step 10 built in !69. 3 adds its limit
 to the same search. 4 needs 1 and 2, and 3 if it spaces. 5 needs 2.
 Step 6's bench and nominal regression check need neither step 1 nor a
 DAC; its application limits need the DAC.
@@ -1264,7 +1264,7 @@ and after layout on both PDKs. It records the bias kick, each other
 output's error 20 ns after the ramp, and recovery within 1 % and 0.2 %.
 The fixed ceilings come from the present layout, with about a quarter
 more, and protect against regressions; they are no DAC's budget. The
-[block's README](../../blocks/mirror_bank/README.md#output-steps) gives
+[block's README](../../../blocks/mirror_bank/README.md#output-steps) gives
 the baselines, limits and time-step check, and decisions.md records why
 the measurement and these ceilings come before application limits. The
 stimulus, loads, reference source and limit at a sampling time remain
@@ -1273,7 +1273,7 @@ declaration remain proposals.
 
 ### The standalone DAC's coupling evidence
 
-The merged [current-steering DAC](../../blocks/current_dac/README.md#6-keeping-digital-columns-outside-costs-area-and-drive-energy)
+The merged [current-steering DAC](../../../blocks/current_dac/README.md#6-keeping-digital-columns-outside-costs-area-and-drive-energy)
 compares clear and inside digital columns on the same circuit. Keeping
 the six control columns outside the source group costs 14.7 % area on
 GF180MCU and 17.9 % on SKY130, and reduces their direct wiring coupling
@@ -1287,7 +1287,7 @@ capacitors in each PDK's inside layout. Its 20 ns current error falls by
 factors of 103 on GF180MCU and 69 on SKY130, identifying that wiring
 coupling as the main cause of the slow residual. Intrinsic MOS
 capacitances and all other wiring remain. The
-[characterization tool](../../blocks/current_dac/characterize.py) verifies
+[characterization tool](../../../blocks/current_dac/characterize.py) verifies
 the physical baseline against its GDS/LVS provenance, then renames the
 diagnostic copy and removes that provenance. The intervention is causal
 evidence, not a layout that passed physical checks.
@@ -1308,7 +1308,7 @@ spacing/shields has been compared here. Substrate rings remain gated on
 a substrate-coupling model; the DAC's return-network diagnostic does not
 validate substrate isolation. Higher-order gradients and edge/stress
 effects are likewise unmeasured, as the
-[groups requirements](groups_proposal.md#dac-requirements-for-steps-6-to-8)
+[groups requirements](groups.md#dac-requirements-for-steps-6-to-8)
 explain. The earlier spike's tables above retain their original conditions.
 
 ## Rejected
@@ -1379,7 +1379,7 @@ before and after layout, and is what a sweep ranks by.
 with no driver, a node between two clocked devices). Whether the mirror
 bank's outputs switch depends on its use, a DAC or a bias bank, which
 the circuit doesn't say; and an inference would be the picture's code
-checked against itself, as matching_proposal rejects for groups.
+checked against itself, as matching proposal rejects for groups.
 
 **A grounded plane under sensitive wiring.** Magic leaves the coupling
 between two neighbours on one layer as it was over a plane, and adds

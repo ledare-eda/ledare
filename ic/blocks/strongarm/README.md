@@ -958,7 +958,7 @@ crossing next to it", Gradients and "Plain pair or quad"). On gf180mcuD
 the pair's six fingers each can't be split between a quad's four
 places. Its outermost fingers end the row's diffusion: the layout
 doesn't put the rows' dummies there (`row(..., dummies=1)`, step 6 of
-[matching_proposal.md](../../ledare/docs/matching_proposal.md)). With a
+[proposals/matching.md](../../ledare/docs/proposals/matching.md)). With a
 dummy at each end of every row the pair meets the dummies rule, but its
 row ends on `tail` and the latches' rows on the internal nodes `M1.d`
 and `M10.d`, so the dummies' gates are routed to the supplies, their
@@ -990,7 +990,7 @@ share no diffusion with the reset switches' 1 µm ones beside them
 the axis, with a gate beside them on both sides.
 
 The test tells the pictures above apart as the spec can't
-(matching_proposal.md, "Pictures compared"): the pair interdigitated in
+(proposals/matching.md, "Pictures compared"): the pair interdigitated in
 one row, `M1 M2 | M1 M2`, meets interdigitation, its centroids 3.1 /
 2.3 µm apart, but on gf180mcuD, with three fingers a place, falls short
 of the current direction instead; `M0 M1 M3 | M4 M2 M0` has them 9.7 /
@@ -1334,7 +1334,7 @@ Distances between columns and pins are from centre to centre.
    only the schematic's devices and taps, and its axis mirrors one half
    onto the other (see "A picture's axis mirrors the schematic's pairs"
    in decisions.md). *Classification:* picture-vocabulary. Since step 6
-   of [matching_proposal.md](../../ledare/docs/matching_proposal.md) a
+   of [proposals/matching.md](../../ledare/docs/proposals/matching.md) a
    row states dummies at its ends (`row(..., dummies=1)`), which the
    layout reports for LVS; what they would cost this layout is in
    Matching.

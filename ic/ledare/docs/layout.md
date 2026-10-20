@@ -1231,7 +1231,7 @@ point that the spec names, from moderate up, and at precise their
 drains' coupling to the nets that they share, where the pairs don't
 compare it; `known_mismatches` lists those as it lists the others, and
 the symmetry test reads them. Where the rules and their tolerances come
-from is in [matching_proposal.md](matching_proposal.md).
+from is in [proposals/matching.md](proposals/matching.md).
 
 The fingers also give a spec the places that a gradient across the die
 shifts (`ic/ledare/layout/places.py`; see "Gradients across the die" in

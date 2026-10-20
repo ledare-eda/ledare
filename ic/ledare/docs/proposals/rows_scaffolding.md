@@ -9,7 +9,7 @@ far each port's pins reach, the intent it keeps and a check of both from
 the drawn cell: see [Pins as built](#pins-as-built). It follows decisions
 agreed on 2026-10-15, and the answers to four of its open questions
 agreed for step 1 (see [Open questions](#open-questions)). When a step
-below is merged, its decision goes into [decisions.md](decisions.md) and
+below is merged, its decision goes into [decisions.md](../decisions.md) and
 this file is updated. The code it describes as today's is `main` before
 step 1a, with MR !32 (`t3code/rows-tier-rank`, which changes how
 `channels.assign_tracks` ranks tiered tracks) and the golden hashes (!35,
@@ -1706,7 +1706,7 @@ folded-cascode OTA, a double-tail comparator, a mirror bank, and OTA and
 StrongARM variants. What their layouts need decides which options come
 after the first two.
 
-**Groups of rows.** [groups_proposal.md](groups_proposal.md) proposes a
+**Groups of rows.** [groups.md](groups.md) proposes a
 unit above the row, a group of rows to which guard rings, wells as wide
 as their rows, dummies and named patterns attach, starting with rows
 written in Python as a partial plan, which the generator completes (the

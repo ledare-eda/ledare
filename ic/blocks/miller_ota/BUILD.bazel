@@ -21,7 +21,7 @@ py_proto_library(
     deps = [":miller_ota_proto"],
 )
 
-_DUMMIES = "each interdigitated row's end fingers, one of each member, end its diffusion; the layout doesn't put the rows' dummies at its rows' ends yet (row(..., dummies=1), matching_proposal.md, step 6): with a dummy at each end of every row the pair and the mirror meet this rule, but the pair's row ends on the tail, so its dummies' gates are routed to vdd, the tail's row turns the other way, and the cell is 3.4 % larger on gf180mcuD and 3.3 % on sky130A; a parameter and a sweep after layout would have to show that worth it (README.md, finding 8)"
+_DUMMIES = "each interdigitated row's end fingers, one of each member, end its diffusion; the layout doesn't put the rows' dummies at its rows' ends yet (row(..., dummies=1), proposals/matching.md, step 6): with a dummy at each end of every row the pair and the mirror meet this rule, but the pair's row ends on the tail, so its dummies' gates are routed to vdd, the tail's row turns the other way, and the cell is 3.4 % larger on gf180mcuD and 3.3 % on sky130A; a parameter and a sweep after layout would have to show that worth it (README.md, finding 8)"
 
 _CENTROID = "interdigitated in one mirrored row, two places per member (M1 M2 | M1 M2, M3 M4 | M3 M4), whose centroids are apart along it, 0.27 to 0.29 of the group's extent; four places per member, as ABBA BAAB, would put them together, which the block doesn't try, as every post-layout measurement of README.md is of these rows"
 

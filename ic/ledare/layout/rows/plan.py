@@ -17,7 +17,7 @@ items list rows: channel k is above row k, and the last is below the
 bottom row.
 
 A plan's rows may be groups (`Group`): a named run of rows, which may hold
-groups of its own, and what attaches to it (groups_proposal.md): its
+groups of its own, and what attaches to it (proposals/groups.md): its
 extent, "shared" so far, the rows drawn as if it weren't a group, and its
 columns, "any", or "clear", the columns of nets that aren't its own kept
 beside its rows. The cell's rows (`RowsPlan.cell_rows`) are the plan's rows
@@ -429,7 +429,7 @@ class CrossingPlace(_Statement):
 @dataclass(frozen=True, repr=False)
 class Group(_Statement):
     """A run of a plan's rows that the plan treats as one, named `name`,
-    and what attaches to it (groups_proposal.md): `rows`, from the top
+    and what attaches to it (proposals/groups.md): `rows`, from the top
     down, which may be groups of their own, and in a partial plan places
     where pairs cross, which completing takes out; its extent, "shared",
     the only one so far, which draws the rows around it and its own as if

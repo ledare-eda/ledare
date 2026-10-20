@@ -19,7 +19,7 @@ py_proto_library(
     deps = [":mirror_bank_proto"],
 )
 
-_COLUMNS = "the outputs are the bank's own nets, its members' drains, which a group whose columns are clear (groups_proposal.md, step 10) lets cross its rows: the bank kept clear has the same metal over its gates, in a cell of the same size"
+_COLUMNS = "the outputs are the bank's own nets, its members' drains, which a group whose columns are clear (proposals/groups.md, step 10) lets cross its rows: the bank kept clear has the same metal over its gates, in a cell of the same size"
 
 _UNIT_OUTPUTS = {"no unrelated metal": "the other outputs' columns run over the unit outputs' gates; the unit outputs share their rows with the bank's other units, so no group holds them alone, and " + _COLUMNS}
 
