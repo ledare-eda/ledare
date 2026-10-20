@@ -8,6 +8,11 @@ the comparators find their offset from where their regeneration starts.
 The later [current-steering DAC](../../../blocks/current_dac/README.md#7-the-two-dimensional-centroid-buys-measured-gradient-headroom)
 also bounds signed DNL/INL sensitivities, comparing its common centroid
 with grouped sources. Its results supplement the historical tables below.
+The current API declares measurements with `Gradients(...)` and reduces
+their prepared results with `gradient_sensitivity` or
+`gradient_sensitivities`; the original callback API, `per_gradient`, has
+been removed. [Remaining work](#remaining-work) separates extensions and
+open choices from the completed implementation.
 [As built](#as-built) says where the code departs from this proposal and
 what it measured, and the comparators' choice of their plain pairs over
 their quads among it. Step 1, the fingers recognised in the drawn cell,
@@ -65,13 +70,18 @@ built's, are of `main` at e3aa89c, made by a scratch spike that the
   allocated against the module's existing names, ignoring case as SPICE
   does, with numbered suffixes only where needed. Thus a legal net such
   as `XMN_f0_gradient_gate` cannot become the generated gate node too.
-- **`per_gradient`** (step 4) is as proposed, in `ic/ledare/spec/spec.py`,
-  with `Sensitivity` per parameter: each polarity's (x, y) and `worst`,
-  the sum of the polarities' lengths.
+- **Declared gradient measurements** (step 4) use `Gradients(...)` in
+  `@spec(benches=...)`, in `ic/ledare/spec/spec.py`. The check receives
+  `BenchSamples` in the sixteen cases' stable order, and
+  `gradient_sensitivity` reduces their measurements to `Sensitivity`
+  per parameter: each polarity's (x, y) and `worst`, the sum of the
+  polarities' lengths. This preserves the original `per_gradient`
+  calculation; solver work is now declared before checks run and cached
+  in separate Bazel actions. See [Declared bench measurements](../simulations.md).
 - **The low-offset OTA** (step 5) assumes 10 mV/mm of threshold and
   1 %/mm of current factor, and lets the offset from each be a tenth of
   its budget for mismatch, on top of the random offset, so both together
-  add at most a fifth to it: the example limits of "`per_gradient`"
+  add at most a fifth to it: the example limits of the sensitivity check
   below, 32.2 µm and 322 µV per %/mm on GF180MCU, 17.6 µm and 176 µV
   per %/mm on SKY130. Its README compares the quads with the plain pair,
   as measured by the spec's test, which match the spike's figures: the
@@ -88,9 +98,9 @@ built's, are of `main` at e3aa89c, made by a scratch spike that the
   the blocks of one die share. Each spec lets each gradient's change be
   a tenth of its budget for the random change at 3 sigma, as the
   low-offset OTA's does, on top of the random change, which its Monte
-  Carlo test still bounds by the whole budget. `per_gradients` measures
-  several quantities from the same sixteen simulations: the mirror bank's
-  four outputs' ratios.
+  Carlo test still bounds by the whole budget. `gradient_sensitivities`
+  reduces several quantities from the same sixteen cases: the mirror
+  bank's four outputs' ratios.
 - **The other blocks** (step 5): the preamplifier's offset from its sweep,
   the folded cascode's from its follower's operating point, the
   comparators' from where their regeneration starts (below), and each of
@@ -124,7 +134,7 @@ built's, are of `main` at e3aa89c, made by a scratch spike that the
   then a millivolt apart about what they found, until it is within
   50 µV of their middle, each read when the first of them reaches a
   twentieth of the supply. Under each polarity's threshold and
-  current-factor gradients of `per_gradient` along x, it moves as the
+  current-factor reference gradients along x, it moves as the
   input at which the decisions change does, which a scratch probe found by
   bisection to 0.03 µV: within 0.3 % of the NMOS's threshold figure,
   0.005 µm of the PMOS's and 0.08 µV per %/mm of the current factor's.
@@ -217,18 +227,21 @@ Common centroids, interdigitation and cross-coupled quads are drawn to
 cancel gradients across the die: a threshold voltage and a current factor
 that change steadily with position, from the oxide's thickness, the
 doping, mechanical stress or the temperature, so that devices far apart
-differ systematically. Nothing in Ledare models gradients. So on GF180MCU
-the low-offset OTA's spec, its Monte Carlo samples and the symmetry test
-pass the base OTA's plain pair at its sizes as well as its quads
+differ systematically. Before this work Ledare had no gradient model.
+On GF180MCU the low-offset OTA's spec, its Monte Carlo samples and the
+symmetry test passed the base OTA's plain pair at its sizes as well as
+its quads
 (`ic/blocks/ota/README.md`, finding 10), and a search that varies the
 picture would drop the quads, which cost wiring
 ([concepts.md](../concepts.md#where-layout-is-going-techniques-stated-not-drawn)).
-The PDKs publish no gradients. But the offset that a gradient causes is
-linear in it, so a gradient of an assumed size measures a layout's
-offset per unit of gradient exactly, and compares layouts by it whatever
-the real size.
+The PDKs publish no gradients. But for small gradients the offset is
+approximately linear, so a reference gradient measures a layout's
+offset per unit of gradient and compares layouts without knowing the
+real size. [Published measurements](#published-measurements) provide
+process- and package-specific evidence for the scale, without calibrating
+either supported PDK.
 
-This proposal adds:
+Ledare now provides:
 
 - **The places of the fingers.** Where each MOSFET finger of a block is:
   before layout from its drawn cell, after it from Magic's extraction,
@@ -237,20 +250,21 @@ This proposal adds:
 - **A gradient in simulation.** Each finger's gate voltage shifted in
   proportion to its place along a direction, by a source in series with
   its gate, which acts as a shift of its threshold voltage; or its
-  current scaled so, by a current-controlled source across its channel,
-  which acts as a change of its current factor. Both work on both PDKs
-  and leave their Monte Carlo mismatch as it is. NMOS and PMOS get
-  gradients of their own.
-- **`per_gradient` in specs.** A measurement's change per unit of
-  gradient, of threshold and of current factor, worst over the direction,
-  from sixteen simulations (each parameter and polarity along x and along
-  y, each way), as `evaluate` gives Monte Carlo statistics. The spec
+  current scaled by its instance multiplier, which acts as a change of
+  its current factor and charges. Both work on both PDKs and preserve a
+  finger's mismatch draw; splitting a schematic's multi-finger device
+  changes its sample's draws, as [As built](#as-built) explains. NMOS
+  and PMOS get gradients of their own.
+- **Declared gradient measurements in specs.** A measurement's change
+  per unit of gradient, of threshold and of current factor, worst over
+  the direction, from sixteen simulations (each parameter and polarity
+  along x and along y, each way), declared with `Gradients(...)`. The spec
   states its limits; sweeps and datasheets show them as they show every
   expectation.
-- **The matching levels as they are.** For a matched group of unit
-  fingers, the members' difference of threshold, or of current factor,
-  per unit of gradient is the distance between their centroids, which the
-  levels' geometric checks already bound. What that difference does to
+- **Independent geometric matching requirements.** For a matched group
+  of unit fingers, the members' difference of threshold, or of current
+  factor, per unit of gradient is the distance between their centroids,
+  which the matching checks already bound. What that difference does to
   the block's offset depends on the circuit, so a bound on it is the
   spec's.
 
@@ -357,12 +371,11 @@ without adding a second-order gradient or edge/stress model.
 
 Corners, temperatures and supplies, and Monte Carlo mismatch, drawn per
 device (per finger after extraction) from its area, as the PDKs' models
-give it. Nothing depends on where a device is. The schematic's netlist
-has no places, and neither has the extracted one (`X4 tail.t13 inp.t3
-x.t11 vss.t17 nfet_03v3 ...`), so matching.md notes that a
-gradient model must "either match extracted fingers to recognised ones
-or apply the offsets to the schematic's netlist, finger by finger". The
-spike does both.
+give it. Those models have no dependence on a device's place. Ledare adds
+that dependence when a declared condition carries a `Gradient`: places
+come from the drawn cell before layout and the extraction's device-point
+comments after it, and the netlister shifts each finger. Both paths are
+implemented; the spike below describes how they were established.
 
 ### Why per unit of gradient
 
@@ -382,7 +395,7 @@ other, and the worst is the length of (L_x, L_y).
 
 ### Fingers and their places
 
-From the drawn cell (`Cell.flat`), as matching.md's step 2 will:
+From the drawn cell (`Cell.flat`), as matching.md's implemented step 2 does:
 a finger is a `diff` shape without a net; its gate is the net of the
 `poly` over it; its source and drain are the nets of the `diff` beside
 it; and its device is the schematic MOSFET with those nets. The spike
@@ -654,6 +667,10 @@ the quads' 0.11 and 0.04 µV.
 
 ## How it becomes part of Ledare
 
+The following describes the current implementation. The spike above is
+historical, including its current-controlled source; Ledare uses instance
+multipliers instead.
+
 ### A spec condition and a check, for different things
 
 concepts.md asks of each technique a check that the layout does it and
@@ -690,11 +707,15 @@ layout.
   and recognises its fingers (matching.md's step 2). A block
   without a layout generator has no places, and a gradient test fails on
   it, saying so.
-- **After layout**, extraction matches each device of Magic's `.res.ext`
-  to a drawn finger, as the spike does, and writes the places beside the
-  netlist, which `extracted.block` gives the block. A device in no
-  channel, or two in one, is an error naming them, as an unnamed net is
-  (`names.check`).
+- **After layout**, extraction writes each device's point from Magic's
+  `.res.ext` into the netlist as a `* ledare: device ... at ...` comment.
+  `places.extracted` matches it to the drawn channel and uses the
+  channel's centre. Missing points or devices, duplicate devices in a
+  channel and mismatched nets are errors naming them. Every post-layout
+  spec checks this correspondence, even without a gradient test.
+- **Dummies** are checked against their drawn channels and nets after
+  extraction, but excluded from the gradient's places: the schematic
+  has no dummy devices, and the extracted ones stay off.
 - **Blocks of blocks**: the places are the flat cell's (`Cell.flat` gives
   each finger's path). The extracted netlist is flat already. Before
   layout, instances of one module are at different places, so under a
@@ -708,47 +729,69 @@ fraction per metre), about the cell's centre. Its simulator gives each
 finger of that polarity, for the threshold, a source in series with its
 gate, of the size times its place's distance from the centre along the
 direction (lowering an NMOS gate, raising a PMOS one); for the current
-factor, a source of 0 V in series with its channel and an F source
-across it, of gain minus the size times that distance (as built, the
-finger's instance multiplier times one minus that; see
-[As built](#as-built)). In an extracted
+factor, its instance multiplier times one minus the size times that
+distance. The multiplier scales charges too; it is not a mobility-only
+model. In an extracted
 module it edits the device lines, as the spike does; in a schematic
 module it writes each MOSFET as one device per finger (the finger's
 width, `nf=1`, the junctions shared evenly), each with its sources.
-Without a gradient, netlists are as they are today.
+Without a gradient, this transformation leaves the netlist unchanged.
 
 ### `per_gradient`
 
+This was the original API name. Its current replacement declares the
+measurement and reduces prepared results:
+
 ```python
-@spec()
-def test_gradient(self, condition: Condition) -> None:
-    """Offset per unit of a linear gradient across the die, of threshold
-    and of current factor, worst over its direction, NMOS and PMOS each
-    with its own."""
+from ic.blocks import process
+from ic.blocks.ota.ota_bench import OtaBench
+from ic.ledare.spec.conditions import Condition
+from ic.ledare.spec.spec import (
+    BenchSamples,
+    Gradients,
+    expect,
+    gradient_sensitivity,
+    spec,
+)
 
-    def offset(c: Condition) -> float:
-        return self._bench(c).follower().offset
 
-    gradient = per_gradient(offset, condition)
+# In a Spec whose _bench factory returns an OtaBench:
+@spec(benches=(Gradients((_bench, OtaBench.offset.call())),))
+def test_gradient(self, condition: Condition, benches: BenchSamples[OtaBench]) -> None:
+    gradient = gradient_sensitivity([bench.offset() for bench in benches])
+    budget = _GRADIENT_SHARE * _MAX_OFFSET_3SIGMA
     expect(
         gradient.threshold.worst, "offset_per_threshold_gradient", "m"
-    ).at_most(_MAX_OFFSET_PER_THRESHOLD_GRADIENT)
+    ).at_most(budget / process.THRESHOLD_GRADIENT_V_PER_M[self.pdk.name])
     expect(
         gradient.current_factor.worst,
         "offset_per_current_factor_gradient",
         "V/(%/mm)",
-    ).at_most(_MAX_OFFSET_PER_CURRENT_FACTOR_GRADIENT)
+    ).at_most(budget / process.CURRENT_FACTOR_GRADIENT_PERCENT_PER_MM[self.pdk.name])
 ```
 
-`per_gradient(measure, condition)` measures at sixteen conditions, each
+Here the offset budget is in volts; the low-offset OTA's actual spec
+converts its relative reference-voltage budget to volts first.
+`Gradients(declaration)` prepares sixteen conditions, each
 parameter and polarity along x and along y, at ±10 µV/µm of threshold or
-±1 %/mm of current factor, in parallel as `evaluate` does, and returns
+±1 %/mm of current factor. `gradient_sensitivity` returns
 for each parameter each polarity's (L_x, L_y), the odd parts, and
 `worst`, the sum of the two polarities' lengths. A measurement in volts
 gives, for the threshold, V per V/m, a length, which reports print in
 µm, and for the current factor V per %/mm, which they print in µV per
-%/mm. It costs sixteen simulations of the measurement, against the 100
-that the low-offset OTA's Monte Carlo test takes.
+%/mm. `gradient_sensitivities` reduces keyed measurements from those same
+cases. `BenchSamples.gradient` and `.gradients` offer the same reductions.
+The declaration requires sixteen measurement cases, against the 100
+that the low-offset OTA's Monte Carlo test takes. Bazel shares identical
+complete solver sessions across declarations, independently of check
+sharding; the checks themselves run no solver. See
+[Declared bench measurements](../simulations.md) for the execution model.
+
+The reference sizes above control finite-difference precision; the
+physical assumptions in `ic/blocks/process.py` control the limits.
+They have the same numerical values today but different roles. Changing
+an assumed physical gradient does not require changing the reference
+used to measure sensitivity.
 
 - **Why 10 µV/µm, 1 %/mm and both signs**: small enough that SKY130's
   one-row centroid's third order stays out (above), and large enough that
@@ -793,8 +836,9 @@ shifts.
 
 ### The matching levels
 
-matching.md's levels are intent: which techniques a group's
-layout must use, checked from the drawn cell. A bound on offset per unit
+The matching presets (`moderate_match`, `precise_match`) expand into
+explicit intent requirements, checked from the drawn cell; checkers do
+not infer rules from a stored level. A bound on difference per unit
 of gradient for moderate and precise groups is already in them, in the
 form a group allows:
 
@@ -809,14 +853,14 @@ form a group allows:
   the bench: how much each group's difference counts (0.12 or 0.65 for
   the load's threshold here, as much as the pair's for its current
   factor) and what common shifts do (the quads' 0.02 to 0.05 µm). A
-  level is declared in the schematic, which has no bench, so that bound
-  is the spec's.
+  requirement is declared in the schematic, which has no bench, so that
+  bound is the spec's.
 
-So the levels keep their geometric checks, and a block whose group is
-precise because of an offset target states that target per unit of
-gradient in its spec. Whether a level should ask for such a test, or a
-bound relative to the random mismatch as the drops' rule is, is an open
-question.
+So the presets keep their geometric requirements, and a block whose
+group is precise because of an offset target states that target per
+unit of gradient in its spec. Whether a preset should ask for such a
+test, or a bound relative to the random mismatch as the drops' rule is,
+is an open question.
 
 ## What it can't capture
 
@@ -878,21 +922,20 @@ question.
 
 ## Steps
 
-Each step is an MR with its tests, and records its decision in
-decisions.md.
+All five steps are complete. This is their implementation record; the
+historical plan's differences are recorded below and in decisions.md.
 
-| MR | What | Tests |
+| Step | Implemented | Tests |
 |---|---|---|
 | 1 | Fingers from a cell: matching.md's step 2, shared | Its own |
-| 2 | Places: from the drawn cell before layout; from Magic's `.res.ext` after it, written beside the extracted netlist and given to the extracted block | Every block's extracted devices on both PDKs map one to one onto drawn fingers, with their nets; a device in no channel and two in one; a placed block in a parent |
-| 3 | The gradient in conditions and the netlister: gate sources and current-factor sources in extracted modules, schematic modules split into fingers | A conformance test per PDK, at the fingers rather than through a bench, whose gain A/(1 + A) a figure would be short by: two diode-connected fingers at known places and one current differ in gate voltage by g times their distance, and two at one gate voltage in current by that fraction; sources of 0 V and F sources of gain 0 leave a Monte Carlo sample as it is; a schematic split into fingers gives its offset unchanged within 10 nV |
-| 4 | `per_gradient`, of threshold and of current factor, and writing_a_block.md's section on specs | Synthetic measures: linear, with a common shift, with a second order; the worst over polarities |
-| 5 | The low-offset OTA's spec gets a gradient test, with its limits and the gradients they assume stated per PDK; its README compares the five pictures; then the other blocks whose pairs or arrays are common centroids or plain by choice (the preamplifier, the StrongARM, the double tail, the folded cascode, the mirror bank) | The quads pass on both PDKs. A test draws the plain picture at the low-offset sizes and expects its figures before layout to be at least 100 times the quads' (as extracted here, 930 and 2500 times for the threshold, 260 and 2300 for the current factor): the regression of finding 10, whatever gradient the spec assumes. Whether the plain picture also fails the spec's limits depends on that gradient: at the example limit above it fails on SKY130 and passes on GF180MCU, where finding 10 was found |
+| 2 | Places: from the drawn cell before layout; device points embedded in the extracted netlist after it | Every block's post-layout spec checks extracted devices against drawn fingers and nets; error cases, fingers, multipliers and placed blocks have framework tests |
+| 3 | Gradients in conditions and netlisting: gate sources and instance multipliers; schematics split into fingers | Per-PDK conformance tests check gate shifts at fixed drain voltage/current, current scaling at equal terminal voltages, one-finger Monte Carlo draws and split-versus-whole current within 1e-6 |
+| 4 | Sixteen-case sensitivity reduction, now using `Gradients` and prepared measurements; writing_a_block.md's guide | Synthetic measures: linear, with a common shift and a second order; the worst over polarities; keyed measurements |
+| 5 | Gradient checks for the low-offset OTA, preamplifier, StrongARM, double tail, folded cascode and mirror bank; shared process assumptions; READMEs compare their drawn picture with its control | Both PDKs' OTA quads pass; `ota_gradient_test` requires the plain pair's sensitivities to be nonzero and at least 100 times the quads', and checks which limits the plain pair fails |
 
-1 can go beside matching.md's step 1; 2 needs 1; 3 needs 2; 4
-needs 3; 5 needs 4. Later, each when a block needs it: second-order
-profiles, gradients of resistors and capacitors, and temperature
-gradients with each device's coefficient.
+The dependency order was 1, 2, 3, 4, 5. Second-order profiles,
+gradients of resistors and capacitors, and temperature gradients with
+each device's coefficient remain extensions for a block that needs them.
 
 Steps 1 to 4 are built, 2 to 4 in one MR with step 5's first part, the
 low-offset OTA's gradient test, its README's comparison of the quads
@@ -963,7 +1006,8 @@ show, so that a layout's figure is a statistic rather than a number.
 
 **A gradient size per PDK in its descriptor.** The PDKs publish none, and
 the figure per unit of gradient needs none. A spec that assumes a size
-states it beside its limit.
+reads the shared assumption in `ic/blocks/process.py` and states how much
+of its budget that gradient may consume.
 
 **The centroids' distance as the only measure.** It is exact for a
 group's difference of threshold or of current factor and stays the
@@ -979,6 +1023,102 @@ checks are the bound that a group allows.
 device; here the tail and bias added at most 0.0005 µm, but a block's
 devices outside groups needn't be so small a part.
 
+## Published measurements
+
+A literature search on 2026-10-20 found measured spatial mismatch in
+other CMOS processes, but no public spatial-gradient characterization of
+the SKY130 or GF180MCU core devices in the sources reviewed. The numbers
+below are evidence about scale and mechanisms; they do not calibrate
+`ic/blocks/process.py`.
+
+### Distance coefficients and a deterministic gradient
+
+The measured distance coefficients commonly appear in a pair-mismatch
+model, with separation D and each transistor's channel area WL:
+
+```text
+variance(ΔVT)     = AVT² / WL + SVT² D²
+variance(Δβ / β) = Aβ²  / WL + Sβ²  D²
+```
+
+Here β is the current factor, and S is a coefficient of the standard
+deviation of a pair's difference, per unit of separation. A linear
+deterministic gradient g instead gives ΔP = g · Δr. Moving from measured
+S to a bound on |g| requires a distribution, directional convention and
+coverage target; it is not a change of units alone. The A coefficients
+describe local random mismatch and have different units; they cannot
+substitute for S. See equations (5), (7) and (10) of the
+[original Pelgrom paper](https://ewh.ieee.org/r5/denver/sscs/References/1989_10_Pelgrom.pdf).
+
+### Measured values
+
+- **Pelgrom, Duinmaijer and Welbers, “Matching properties of MOS
+  transistors,” IEEE JSSC 24(5), 1989, pp. 1433–1439.** Table I on
+  p. 1437 reports a 2.5 µm n-well process with 50 nm gate oxide. Both
+  NMOS and PMOS have SVT = 4 µV/µm = **4 mV/mm = 4 V/m**, and
+  Sβ = 2 × 10⁻⁶/µm = **0.2 %/mm**. These are measured distance
+  coefficients, rather than worst-case gradient amplitudes.
+  [Paper, Table I](https://ewh.ieee.org/r5/denver/sscs/References/1989_10_Pelgrom.pdf#page=5).
+- **Bastos, Steyaert, Pergoot and Sansen, “Influence of die attachment
+  on MOS transistor matching,” IEEE Transactions on Semiconductor
+  Manufacturing 10(2), 1997, pp. 209–218.** The experiment uses a
+  0.7 µm process, 2.2 mm square dies and 50 dies per wafer, with
+  separations up to 750 µm. Section VI finds no statistically significant
+  threshold degradation with distance on wafer and a weak current-factor
+  distance coefficient of **0.05 %/mm**. Polyimide attachment gives
+  similar results. Au–Si eutectic attachment gives **0.2 %/mm** for the
+  spread in current-factor mismatch, plus a curved systematic profile
+  reaching **+0.5 % for NMOS and −0.8 % for PMOS** relative mismatch.
+  Those last two numbers are excursions, not gradients per millimetre;
+  Section VI explicitly distinguishes their spread from a wafer-gradient
+  measurement. [Paper, Section VI and Figs. 6–12](https://www.researchgate.net/publication/3283619_Influence_of_die_attachment_on_MOS_transistor_matching),
+  [DOI](https://doi.org/10.1109/66.572070).
+
+### What this supports
+
+The current 10 V/m (10 mV/mm) and 1 %/mm assumptions are numerically
+2.5 and 5 times the respective Pelgrom distance coefficients. Those
+ratios are not confidence levels or evidence of a safe bound for another
+process. The packaging measurements also show why a bare-wafer number
+cannot cover a package-induced spatial profile by itself. Stress acts
+through mobility, for which the current-factor multiplier's charge
+scaling is another limitation, especially in a clocked comparator.
+
+Keep the physical assumptions explicit until measurements for the
+intended process and package support a replacement. Characterization
+would need repeated devices at known two-dimensional positions, enough
+device areas to separate the local random term, both polarities and the
+device classes used, and multiple dies and wafers. Fitting spatial
+slopes and curvature before and after packaging would then let the
+design choose coverage and a gradient-error allocation. A sensitivity
+per unit of gradient remains useful while that information is missing;
+changing that physical allocation need not change the numerical
+reference gradient used for finite differences.
+
+## Remaining work
+
+The original implementation has no unfinished step. The following are
+extensions or policy choices, rather than prerequisites for its existing
+linear-gradient checks:
+
+- **Physical calibration:** obtain spatial measurements for the actual
+  process, device class and intended package, and choose how they map to
+  the spec's gradient bounds and error budget. The
+  [published measurements](#published-measurements) above provide scales
+  and counterexamples to transferring one process's numbers unchanged.
+- **Model extensions:** second-order profiles including xy, device-specific
+  temperature coefficients, resistor/capacitor value gradients, and a
+  mobility-only model that does not scale charges. The current
+  current-factor multiplier is not that model.
+- **Interpretation and intent:** decide whether matching presets require
+  a behavioral gradient test; whether separate device classes, wells or
+  biases need separate gradients; and how to distinguish common shifts
+  from mismatch when comparing layouts near the cancellation floor.
+- **Optional retained experiments:** the spike's two interdigitated OTA
+  pictures and its one-row centroid have no automated circuit comparison.
+  The retained OTA regression compares the plain pair with quads. Keeping
+  the other three would extend coverage, rather than finish step 5.
+
 ## Open questions
 
 - **What gradients the specs assume, and how their offset combines with
@@ -992,9 +1132,9 @@ devices outside groups needn't be so small a part.
   die's hot side or near its edge should assume more, stay open. At these
   sizes only the low-offset OTA's spec needs its quads (ic/blocks/README.md,
   "Gradients").
-- **Should a precise level ask for a gradient test?** Validation could
+- **Should the precise preset ask for a gradient test?** Validation could
   require that a block with a precise group have a spec with
-  `per_gradient`. Or a level could bound the group's difference at a
+  `Gradients`. Or a requirement could bound the group's difference at a
   reference gradient relative to the members' random σ, as the drops'
   rule is (a tenth of σ): at 1 mV/mm the GF180MCU plain pair's 20 µV
   would pass that against its σ of about 0.76 mV, at 10 mV/mm not.
@@ -1002,7 +1142,7 @@ devices outside groups needn't be so small a part.
   Thick-oxide devices, and PMOS in separate wells, may see other process
   gradients; and a temperature gradient is per device, its coefficient
   depending on each device's current density and length (above).
-- **The second order.** An option of `per_gradient` with a curvature
+- **The second order.** An extension of `Gradients` with a curvature
   about the group's or the cell's centre; and whether precise should ask
   for a cancelled xy term, with matching.md's open question on
   the cross term of dispersion.

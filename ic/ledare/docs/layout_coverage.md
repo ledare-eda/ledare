@@ -85,7 +85,7 @@ which the StrongARM offers for an experiment without adopting it.
   sees a parasitic only through what the spec measures.
 * MC: Monte Carlo in the spec, random mismatch per device (per finger
   after extraction). It has no gradients.
-* grad: a spec's test under gradients across the die (`per_gradient`,
+* grad: a spec's test under gradients across the die (`Gradients`,
   proposals/gradient.md), which shifts each finger's threshold or current
   factor by its place along a direction, before layout at the places of
   the drawn cell and after it at the extracted devices', and bounds the

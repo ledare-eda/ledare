@@ -571,7 +571,7 @@ shortfalls are listed with the geometric rules' (`known_mismatches`,
   [gradient.md](gradient.md) proposes the model, with
   a spike that does both; its steps 2 to 5 built it, for linear
   gradients of threshold and current factor, with both: a spec measures
-  its offset per unit of gradient (`per_gradient`), and the specs of the
+  its offset per unit of gradient (`Gradients`), and the specs of the
   blocks that its step 5 lists bound it.
 - **STI stress (the LOD effect).** GF180MCU's models have it set to
   zero. SKY130's have it (`kvth0` = 9.8e-9 V·m and `ku0` = −2.7e-8 m in
