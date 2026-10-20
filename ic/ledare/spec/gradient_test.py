@@ -1,4 +1,4 @@
-"""Tests for `per_gradient`, on measurements made up of a gradient's parts:
+"""Tests for gradient reduction, on measurements made up of a gradient's parts:
 what it gets from a linear one, and what it leaves out."""
 
 from __future__ import annotations
@@ -10,7 +10,11 @@ import unittest
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.sim.gradient import Gradient
 from ic.ledare.spec.conditions import Condition, nominal
-from ic.ledare.spec.spec import per_gradient, per_gradients
+from ic.ledare.spec.spec import (
+    gradient_conditions,
+    gradient_sensitivities,
+    gradient_sensitivity,
+)
 
 
 def _condition() -> Condition:
@@ -51,7 +55,9 @@ class PerGradientTest(unittest.TestCase):
                 seen.append(c.gradient)
             return 1e-3 + _linear(c.gradient)
 
-        result = per_gradient(measure, _condition())
+        result = gradient_sensitivity(
+            [measure(c) for c in gradient_conditions(_condition())]
+        )
         # Each parameter and polarity along x and y, both ways: sixteen.
         self.assertEqual(len(set(seen)), 16)
         self.assertEqual({(g.dx, g.dy) for g in seen}, {(1.0, 0.0), (0.0, 1.0)})
@@ -74,7 +80,9 @@ class PerGradientTest(unittest.TestCase):
                 2e-3 + _linear(c.gradient) + 1e-9 * g * g + 3e-9 * g * g * c.gradient.dy
             )
 
-        result = per_gradient(measure, _condition())
+        result = gradient_sensitivity(
+            [measure(c) for c in gradient_conditions(_condition())]
+        )
         self.assertAlmostEqual(result.threshold.nmos_x, -20e-6, delta=1e-15)
         self.assertAlmostEqual(result.threshold.nmos_y, 3e-6, delta=1e-15)
         self.assertAlmostEqual(result.current_factor.pmos_x, 15e-6, delta=1e-15)
@@ -88,7 +96,9 @@ class PerGradientTest(unittest.TestCase):
             sign = 1.0 if c.gradient.polarity == "nmos" else -1.0
             return sign * 30e-6 * c.gradient.size * c.gradient.dx
 
-        result = per_gradient(measure, _condition())
+        result = gradient_sensitivity(
+            [measure(c) for c in gradient_conditions(_condition())]
+        )
         self.assertAlmostEqual(result.threshold.nmos_x, 30e-6, delta=1e-15)
         self.assertAlmostEqual(result.threshold.pmos_x, -30e-6, delta=1e-15)
         self.assertAlmostEqual(result.threshold.worst, 60e-6, delta=1e-15)
@@ -103,7 +113,9 @@ class PerGradientTest(unittest.TestCase):
                 calls.append(c)
             return {"a": _linear(c.gradient), "b": -2 * _linear(c.gradient)}
 
-        result = per_gradients(measure, _condition())
+        result = gradient_sensitivities(
+            [measure(c) for c in gradient_conditions(_condition())]
+        )
         self.assertEqual(len(calls), 16)
         self.assertEqual(set(result), {"a", "b"})
         self.assertAlmostEqual(result["a"].threshold.nmos_x, -20e-6, delta=1e-15)
@@ -120,7 +132,9 @@ class PerGradientTest(unittest.TestCase):
             return {"a": 0.0} if c.gradient.size > 0 else {"b": 0.0}
 
         with self.assertRaises(ValueError):
-            per_gradients(measure, _condition())
+            gradient_sensitivities(
+                [measure(c) for c in gradient_conditions(_condition())]
+            )
 
     def test_the_conditions_are_the_given_one_with_a_gradient(self) -> None:
         condition = _condition()
@@ -130,7 +144,7 @@ class PerGradientTest(unittest.TestCase):
             conditions.append(c)
             return 0.0
 
-        per_gradient(measure, condition)
+        gradient_sensitivity([measure(c) for c in gradient_conditions(condition)])
         for c in conditions:
             self.assertEqual(c.corner, condition.corner)
             self.assertEqual(c.temperature_c, condition.temperature_c)

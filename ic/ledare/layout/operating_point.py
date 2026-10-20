@@ -29,6 +29,7 @@ import numpy as np
 
 from ic.ledare.circuit import circuit_pb2, devices
 from ic.ledare.layout import mirror, names
+from ic.ledare.parallel import map_conditions
 from ic.ledare.schematic import parts
 from ic.ledare.schematic.schematic import (
     GROUND,
@@ -37,8 +38,9 @@ from ic.ledare.schematic.schematic import (
     SchematicError,
     ground,
 )
-from ic.ledare.spec.conditions import Condition, nominal
-from ic.ledare.spec.spec import Spec, evaluate
+from ic.ledare.sim.simulator import Result
+from ic.ledare.spec.conditions import Condition, _monte_carlo_conditions, nominal
+from ic.ledare.spec.spec import Spec
 
 # Monte Carlo samples of two units: a standard deviation from 100 samples is
 # known to about 7 %.
@@ -143,7 +145,25 @@ def device_currents(
             if len(where) > 1
         }
     )
-    point = condition.simulator.op(bench, probes)
+    point = condition._simulator.op(bench, probes)
+    held = held_devices(bench, dut, point)
+    result = condition._simulator.op(held)
+    return read_currents(bench, dut, result)
+
+
+def current_probes(bench: Block, dut: Block) -> list[str]:
+    return sorted(
+        {
+            ".".join(where)
+            for _, _, nets in _flat_devices(bench, dut)
+            for where in nets.values()
+            if len(where) > 1
+        }
+    )
+
+
+def held_devices(bench: Block, dut: Block, point: Result) -> Block:
+    found = _flat_devices(bench, dut)
 
     def voltage(where: _Where) -> float:
         return point.scalar_v(where[-1], inside=where[:-1])
@@ -160,7 +180,13 @@ def device_currents(
                 n=GROUND,
             )
         copies.place(f"D{k}", _Copy(device), held)
-    result = condition.simulator.op(copies.build("currents", [ground(GROUND)]))
+    return copies.build("currents", [ground(GROUND)])
+
+
+def read_currents(
+    bench: Block, dut: Block, result: Result
+) -> dict[str, dict[str, float]]:
+    found = _flat_devices(bench, dut)
     # A source's current flows from p through it to n, so it is what flows
     # out of the device at its terminal.
     return {
@@ -180,8 +206,9 @@ def unit_sigma(
     length, diode-connected with its source on its bulk and fed `amperes`,
     over `samples` Monte Carlo samples of mismatch at `condition`."""
     bench = unit_bench(unit, amperes)
-    differences = evaluate(
-        lambda sample: unit_difference(sample, bench), condition.monte_carlo(samples)
+    differences = map_conditions(
+        lambda sample: unit_difference(sample, bench),
+        _monte_carlo_conditions(condition, samples),
     )
     return float(np.std(differences, ddof=1))
 
@@ -208,7 +235,7 @@ def unit_bench(unit: circuit_pb2.Mosfet, amperes: float) -> Block:
 
 def unit_difference(condition: Condition, bench: Block) -> float:
     """One mismatch sample's signed gate-voltage difference, in volts."""
-    point = condition.simulator.op(bench)
+    point = condition._simulator.op(bench)
     return point.scalar_v("g1") - point.scalar_v("g2")
 
 

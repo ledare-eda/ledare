@@ -15,13 +15,15 @@ from ic.blocks import process
 from ic.blocks.current_dac.current_dac_bench import CurrentDacBench, TransferCurve
 from ic.blocks.current_dac.current_dac_pb2 import CurrentDacParams
 from ic.ledare.schematic.schematic import Block
+from ic.ledare.spec.bench import BenchUse, use
 from ic.ledare.spec.conditions import Condition, pvt, sweep
 from ic.ledare.spec.spec import (
+    BenchSamples,
     Gradients,
-    MeasuredValues,
     MonteCarlo,
     Spec,
     expect,
+    gradient_sensitivities,
     spec,
 )
 
@@ -96,15 +98,29 @@ class CurrentDacSpec(Spec[CurrentDacParams]):
         expect(curve.gain_error, "gain_error").within(0, _MAX_GAIN_ERROR)
         expect(curve.offset_lsb, "offset", "LSB").within(0, _MAX_OFFSET_LSB)
 
-    @spec(pvt * sweep("output_case", *range(len(_OUTPUT_CASES))))
-    def test_transfer(self, condition: Condition) -> None:
+    def _transfer_bench(self, condition: Condition) -> BenchUse[CurrentDacBench]:
+        positive, negative, resistance = _OUTPUT_CASES[int(condition["output_case"])]
+        return use(
+            self._bench(condition),
+            CurrentDacBench.transfer.call(
+                positive * condition.vdd,
+                output_negative_voltage=negative * condition.vdd,
+                receiver_resistance_ohms=resistance,
+            ),
+        )
+
+    @spec(
+        pvt * sweep("output_case", *range(len(_OUTPUT_CASES))),
+        benches=(_transfer_bench,),
+    )
+    def test_transfer(self, condition: Condition, bench: CurrentDacBench) -> None:
         """PVT linearity, absolute gain and offset, and every code's current.
 
         The fixed current ceiling prevents a variant improving matching
         simply by raising its reference without paying for that current.
         """
         positive, negative, resistance = _OUTPUT_CASES[int(condition["output_case"])]
-        curve = self._bench(condition).transfer(
+        curve = bench.transfer(
             positive * condition.vdd,
             output_negative_voltage=negative * condition.vdd,
             receiver_resistance_ohms=resistance,
@@ -129,25 +145,31 @@ class CurrentDacSpec(Spec[CurrentDacParams]):
             _MAX_AREA_M2[self.pdk.name]
         )
 
-    def measure_linearity(self, condition: Condition) -> dict[str, float]:
+    def measure_linearity(
+        self, condition: Condition, bench: CurrentDacBench
+    ) -> dict[str, float]:
         """Signed errors for one array realization, never an absolute maximum."""
-        return self._bench(condition).transfer().linearity()
+        return bench.transfer().linearity()
 
-    @spec(measurements=MonteCarlo("measure_linearity", _SAMPLES))
-    def test_matching(self, condition: Condition, values: MeasuredValues) -> None:
+    @spec(benches=(MonteCarlo((_bench, CurrentDacBench.transfer.call()), _SAMPLES),))
+    def test_matching(
+        self, condition: Condition, values: BenchSamples[CurrentDacBench]
+    ) -> None:
         """Worst per-code 3-sigma spread at nominal PVT, from 100 samples.
 
         This is a standard deviation for each signed DNL or INL entry,
         not a yield claim on the maximum error across an entire transfer.
         Systematic error is checked independently by test_transfer.
         """
-        samples = values.mappings()
+        samples = [self.measure_linearity(bench.condition, bench) for bench in values]
         for name in samples[0]:
             spread = 3 * float(np.std([sample[name] for sample in samples], ddof=1))
             expect(spread, f"{name}_3sigma", "LSB").at_most(_MAX_MATCHING_3SIGMA_LSB)
 
-    @spec(measurements=Gradients("measure_linearity"))
-    def test_gradient(self, condition: Condition, values: MeasuredValues) -> None:
+    @spec(benches=(Gradients((_bench, CurrentDacBench.transfer.call())),))
+    def test_gradient(
+        self, condition: Condition, values: BenchSamples[CurrentDacBench]
+    ) -> None:
         """Each gradient's worst direction consumes at most 0.025 LSB.
 
         Central finite differences are taken on each signed code error
@@ -158,7 +180,9 @@ class CurrentDacSpec(Spec[CurrentDacParams]):
         budget = _GRADIENT_SHARE * _MAX_MATCHING_3SIGMA_LSB
         threshold = budget / process.THRESHOLD_GRADIENT_V_PER_M[self.pdk.name]
         factor = budget / process.CURRENT_FACTOR_GRADIENT_PERCENT_PER_MM[self.pdk.name]
-        for name, gradient in values.gradients().items():
+        for name, gradient in gradient_sensitivities(
+            [self.measure_linearity(bench.condition, bench) for bench in values]
+        ).items():
             expect(
                 gradient.threshold.worst,
                 f"{name}_per_threshold_gradient",
@@ -170,8 +194,26 @@ class CurrentDacSpec(Spec[CurrentDacParams]):
                 "LSB/(%/mm)",
             ).at_most(factor)
 
-    @spec(pvt * sweep("transition", *range(len(_TRANSITIONS))))
-    def test_code_transition(self, condition: Condition) -> None:
+    def _code_transition_bench(self, condition: Condition) -> BenchUse[CurrentDacBench]:
+        before, after = _TRANSITIONS[int(condition["transition"])]
+        return use(
+            self._bench(condition),
+            CurrentDacBench.transition.call(
+                before,
+                after,
+                rise_s=1e-09,
+                observe_s=_OBSERVE_S,
+                receiver_resistance_ohms=_RECEIVER_RESISTANCE_OHMS,
+            ),
+        )
+
+    @spec(
+        pvt * sweep("transition", *range(len(_TRANSITIONS))),
+        benches=(_code_transition_bench,),
+    )
+    def test_code_transition(
+        self, condition: Condition, bench: CurrentDacBench
+    ) -> None:
         """Full-scale and major-carry updates into the 100-ohm receiver.
 
         Both digital polarities ramp in 1 ns with zero relative skew.
@@ -179,7 +221,7 @@ class CurrentDacSpec(Spec[CurrentDacParams]):
         this spec assumes the parent supplies the stated complementary edges.
         """
         before, after = _TRANSITIONS[int(condition["transition"])]
-        response = self._bench(condition).transition(
+        response = bench.transition(
             before,
             after,
             rise_s=1e-9,

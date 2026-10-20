@@ -12,8 +12,17 @@ from ic.blocks.cdac.sar_adc import STAGE_LOAD_FARADS
 from ic.blocks.folded_cascode.folded_cascode_bench import FoldedCascodeBench
 from ic.blocks.folded_cascode.folded_cascode_pb2 import FoldedCascodeParams
 from ic.ledare.schematic.schematic import Block
+from ic.ledare.spec.bench import BenchUse, use
 from ic.ledare.spec.conditions import Condition, pvt
-from ic.ledare.spec.spec import Gradients, MeasuredValues, Spec, evaluate, expect, spec
+from ic.ledare.spec.spec import (
+    BenchSamples,
+    Gradients,
+    MonteCarlo,
+    Spec,
+    expect,
+    gradient_sensitivity,
+    spec,
+)
 
 # The converter's resolution: the stage must be accurate to half its LSB,
 # 2^-9 of the full scale.
@@ -134,11 +143,21 @@ class FoldedCascodeSpec(Spec[FoldedCascodeParams]):
         low, high = _OUTPUT_RANGE[self.pdk.name]
         return (high - low) * condition.vdd
 
-    @spec(pvt)
-    def test_frequency_response(self, condition: Condition) -> None:
+    def _frequency_response_bench(
+        self, condition: Condition
+    ) -> BenchUse[FoldedCascodeBench]:
+        return use(
+            self._bench(condition),
+            FoldedCascodeBench.open_loop.call(_OUTPUT_IDLE * condition.vdd),
+        )
+
+    @spec(pvt, benches=(_frequency_response_bench,))
+    def test_frequency_response(
+        self, condition: Condition, bench: FoldedCascodeBench
+    ) -> None:
         """Open-loop gain, unity-gain frequency and phase margin, driving
         the load, with the output where it idles."""
-        measured = self._bench(condition).open_loop(_OUTPUT_IDLE * condition.vdd)
+        measured = bench.open_loop(_OUTPUT_IDLE * condition.vdd)
         expect(measured.dc_gain_db, "dc_gain", "dB").at_least(_MIN_DC_GAIN_DB)
         expect(measured.unity_gain_hz, "unity_gain_frequency", "Hz").at_least(
             _MIN_UNITY_GAIN_HZ
@@ -147,10 +166,12 @@ class FoldedCascodeSpec(Spec[FoldedCascodeParams]):
             _MIN_PHASE_MARGIN_DEG
         )
 
-    @spec(pvt)
-    def test_operating_point(self, condition: Condition) -> None:
+    @spec(pvt, benches=(_frequency_response_bench,))
+    def test_operating_point(
+        self, condition: Condition, bench: FoldedCascodeBench
+    ) -> None:
         """The supply current, and the offset without mismatch."""
-        measured = self._bench(condition).open_loop(_OUTPUT_IDLE * condition.vdd)
+        measured = bench.open_loop(_OUTPUT_IDLE * condition.vdd)
         bias = self.params.bias_current.amperes
         # The sinks, and three bias branches besides the bias current's own.
         expected = bias * (2 * self.params.sink_ratio + 4)
@@ -171,10 +192,19 @@ class FoldedCascodeSpec(Spec[FoldedCascodeParams]):
             _MAX_AREA_M2[self.pdk.name]
         )
 
-    @spec(pvt)
-    def test_output_swing(self, condition: Condition) -> None:
+    def _output_swing_bench(self, condition: Condition) -> BenchUse[FoldedCascodeBench]:
+        low, high = _OUTPUT_RANGE[self.pdk.name]
+        return use(
+            self._bench(condition),
+            FoldedCascodeBench.open_loop.call(low * condition.vdd),
+            FoldedCascodeBench.open_loop.call(high * condition.vdd),
+        )
+
+    @spec(pvt, benches=(_output_swing_bench,))
+    def test_output_swing(
+        self, condition: Condition, bench: FoldedCascodeBench
+    ) -> None:
         """The open-loop gain at the ends of the output's range."""
-        bench = self._bench(condition)
         low, high = _OUTPUT_RANGE[self.pdk.name]
         at_low = bench.open_loop(low * condition.vdd)
         at_high = bench.open_loop(high * condition.vdd)
@@ -185,12 +215,26 @@ class FoldedCascodeSpec(Spec[FoldedCascodeParams]):
             _MIN_DC_GAIN_DB
         )
 
-    @spec(pvt)
-    def test_settling(self, condition: Condition) -> None:
+    def _settling_bench(self, condition: Condition) -> BenchUse[FoldedCascodeBench]:
+        low, high = _OUTPUT_RANGE[self.pdk.name]
+        return use(
+            self._bench(condition),
+            FoldedCascodeBench.settling.call(
+                low * condition.vdd,
+                high * condition.vdd,
+                _SAMPLING_FARADS,
+                _FEEDBACK_FARADS,
+                _SETTLING_S,
+                _ACCURACY * self._full_scale(condition),
+            ),
+        )
+
+    @spec(pvt, benches=(_settling_bench,))
+    def test_settling(self, condition: Condition, bench: FoldedCascodeBench) -> None:
         """The stage's output steps across its range and back, and settles
         within half an LSB in the settling time."""
         low, high = _OUTPUT_RANGE[self.pdk.name]
-        settling = self._bench(condition).settling(
+        settling = bench.settling(
             low * condition.vdd,
             high * condition.vdd,
             _SAMPLING_FARADS,
@@ -201,15 +245,22 @@ class FoldedCascodeSpec(Spec[FoldedCascodeParams]):
         expect(settling.rising_s, "settling_time_rising", "s").at_most(_SETTLING_S)
         expect(settling.falling_s, "settling_time_falling", "s").at_most(_SETTLING_S)
 
-    @spec()
-    def test_offset(self, condition: Condition) -> None:
+    def _offset_bench(self, condition: Condition) -> BenchUse[FoldedCascodeBench]:
+        return use(
+            self._bench(condition),
+            FoldedCascodeBench.offset.call(_OUTPUT_IDLE * condition.vdd),
+        )
+
+    @spec(benches=(MonteCarlo(_offset_bench, samples=_SAMPLES),))
+    def test_offset(
+        self, condition: Condition, samples: BenchSamples[FoldedCascodeBench]
+    ) -> None:
         """Input-referred offset from device mismatch, over Monte Carlo
         samples at the nominal condition, with the output where it idles."""
 
-        def offset(sample: Condition) -> float:
-            return self._bench(sample).offset(_OUTPUT_IDLE * sample.vdd)
-
-        offsets = np.array(evaluate(offset, condition.monte_carlo(_SAMPLES)))
+        offsets = np.array(
+            [bench.offset(_OUTPUT_IDLE * bench.condition.vdd) for bench in samples]
+        )
         full_scale = self._full_scale(condition)
         limit = _MAX_OFFSET_3SIGMA * full_scale
         expect(3 * float(np.std(offsets, ddof=1)), "offset_3sigma", "V").at_most(limit)
@@ -221,11 +272,21 @@ class FoldedCascodeSpec(Spec[FoldedCascodeParams]):
             _MAX_SYSTEMATIC_OFFSET * full_scale + limit / math.sqrt(_SAMPLES)
         )
 
-    def measure_gradient(self, condition: Condition) -> float:
-        return self._bench(condition).offset(_OUTPUT_IDLE * condition.vdd)
+    def _gradient_bench(self, condition: Condition) -> BenchUse[FoldedCascodeBench]:
+        return use(
+            self._bench(condition),
+            FoldedCascodeBench.offset.call(_OUTPUT_IDLE * condition.vdd),
+        )
 
-    @spec(measurements=Gradients("measure_gradient"))
-    def test_gradient(self, condition: Condition, values: MeasuredValues) -> None:
+    def measure_gradient(
+        self, condition: Condition, bench: FoldedCascodeBench
+    ) -> float:
+        return bench.offset(_OUTPUT_IDLE * condition.vdd)
+
+    @spec(benches=(Gradients(_gradient_bench),))
+    def test_gradient(
+        self, condition: Condition, values: BenchSamples[FoldedCascodeBench]
+    ) -> None:
         """Offset per unit of a linear gradient across the die, of threshold
         and of current factor, worst over its direction, NMOS and PMOS each
         with its own (see `per_gradient`), with the output where it idles:
@@ -234,7 +295,9 @@ class FoldedCascodeSpec(Spec[FoldedCascodeParams]):
         common centroids give 0.21 um and 0.21 uV per %/mm; the three pairs
         drawn plain, 51 um and 54 uV per %/mm, which pass the limits by
         3.3 and 31 times (see README.md, "Gradients")."""
-        gradient = values.gradient()
+        gradient = gradient_sensitivity(
+            [self.measure_gradient(bench.condition, bench) for bench in values]
+        )
         budget = _GRADIENT_SHARE * _MAX_OFFSET_3SIGMA * self._full_scale(condition)
         expect(gradient.threshold.worst, "offset_per_threshold_gradient", "m").at_most(
             budget / process.THRESHOLD_GRADIENT_V_PER_M[self.pdk.name]

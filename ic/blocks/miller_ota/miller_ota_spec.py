@@ -11,8 +11,9 @@ from ic.blocks.cdac.sar_adc import STAGE_LOAD_FARADS
 from ic.blocks.miller_ota.miller_ota_bench import MillerOtaBench
 from ic.blocks.miller_ota.miller_ota_pb2 import MillerOtaParams
 from ic.ledare.schematic.schematic import Block
+from ic.ledare.spec.bench import BenchUse, use
 from ic.ledare.spec.conditions import Condition, pvt
-from ic.ledare.spec.spec import Spec, evaluate, expect, spec
+from ic.ledare.spec.spec import BenchSamples, MonteCarlo, Spec, expect, spec
 
 # The converter's resolution: the stage must be accurate to half its LSB,
 # 2^-9 of the full scale.
@@ -108,11 +109,21 @@ class MillerOtaSpec(Spec[MillerOtaParams]):
         low, high = _OUTPUT_RANGE[self.pdk.name]
         return (high - low) * condition.vdd
 
-    @spec(pvt)
-    def test_frequency_response(self, condition: Condition) -> None:
+    def _frequency_response_bench(
+        self, condition: Condition
+    ) -> BenchUse[MillerOtaBench]:
+        return use(
+            self._bench(condition),
+            MillerOtaBench.open_loop.call(_OUTPUT_IDLE * condition.vdd),
+        )
+
+    @spec(pvt, benches=(_frequency_response_bench,))
+    def test_frequency_response(
+        self, condition: Condition, bench: MillerOtaBench
+    ) -> None:
         """Open-loop gain, unity-gain frequency and phase margin, driving
         the load, with the output where it idles."""
-        measured = self._bench(condition).open_loop(_OUTPUT_IDLE * condition.vdd)
+        measured = bench.open_loop(_OUTPUT_IDLE * condition.vdd)
         expect(measured.dc_gain_db, "dc_gain", "dB").at_least(_MIN_DC_GAIN_DB)
         expect(measured.unity_gain_hz, "unity_gain_frequency", "Hz").at_least(
             _MIN_UNITY_GAIN_HZ
@@ -121,10 +132,10 @@ class MillerOtaSpec(Spec[MillerOtaParams]):
             _MIN_PHASE_MARGIN_DEG
         )
 
-    @spec(pvt)
-    def test_operating_point(self, condition: Condition) -> None:
+    @spec(pvt, benches=(_frequency_response_bench,))
+    def test_operating_point(self, condition: Condition, bench: MillerOtaBench) -> None:
         """The supply current, and the offset without mismatch."""
-        measured = self._bench(condition).open_loop(_OUTPUT_IDLE * condition.vdd)
+        measured = bench.open_loop(_OUTPUT_IDLE * condition.vdd)
         p = self.params
         expected = p.bias_current.amperes * (1 + p.tail_ratio + p.source_ratio)
         expect(measured.supply_current, "supply_current", "A").within_relative(
@@ -137,10 +148,17 @@ class MillerOtaSpec(Spec[MillerOtaParams]):
             0, _MAX_SYSTEMATIC_OFFSET * self._full_scale(condition)
         )
 
-    @spec(pvt)
-    def test_output_swing(self, condition: Condition) -> None:
+    def _output_swing_bench(self, condition: Condition) -> BenchUse[MillerOtaBench]:
+        low, high = _OUTPUT_RANGE[self.pdk.name]
+        return use(
+            self._bench(condition),
+            MillerOtaBench.open_loop.call(low * condition.vdd),
+            MillerOtaBench.open_loop.call(high * condition.vdd),
+        )
+
+    @spec(pvt, benches=(_output_swing_bench,))
+    def test_output_swing(self, condition: Condition, bench: MillerOtaBench) -> None:
         """The open-loop gain at the ends of the output's range."""
-        bench = self._bench(condition)
         low, high = _OUTPUT_RANGE[self.pdk.name]
         at_low = bench.open_loop(low * condition.vdd)
         at_high = bench.open_loop(high * condition.vdd)
@@ -151,14 +169,29 @@ class MillerOtaSpec(Spec[MillerOtaParams]):
             _MIN_DC_GAIN_DB
         )
 
-    @spec(pvt)
-    def test_slewing(self, condition: Condition) -> None:
+    def _slewing_bench(self, condition: Condition) -> BenchUse[MillerOtaBench]:
+        low, high = _OUTPUT_RANGE[self.pdk.name]
+        full_scale = self._full_scale(condition)
+        return use(
+            self._bench(condition),
+            MillerOtaBench.step.call(
+                low * condition.vdd,
+                high * condition.vdd,
+                _SAMPLING_FARADS,
+                _FEEDBACK_FARADS,
+                _SETTLING_S,
+                _ACCURACY * full_scale,
+            ),
+        )
+
+    @spec(pvt, benches=(_slewing_bench,))
+    def test_slewing(self, condition: Condition, bench: MillerOtaBench) -> None:
         """The stage's output steps across its range and back: it slews
         across the full scale in its share of the phase, and settles within
         half an LSB in the phase."""
         low, high = _OUTPUT_RANGE[self.pdk.name]
         full_scale = self._full_scale(condition)
-        step = self._bench(condition).step(
+        step = bench.step(
             low * condition.vdd,
             high * condition.vdd,
             _SAMPLING_FARADS,
@@ -174,15 +207,22 @@ class MillerOtaSpec(Spec[MillerOtaParams]):
             _SETTLING_S
         )
 
-    @spec()
-    def test_offset(self, condition: Condition) -> None:
+    def _offset_bench(self, condition: Condition) -> BenchUse[MillerOtaBench]:
+        return use(
+            self._bench(condition),
+            MillerOtaBench.offset.call(_OUTPUT_IDLE * condition.vdd),
+        )
+
+    @spec(benches=(MonteCarlo(_offset_bench, samples=_SAMPLES),))
+    def test_offset(
+        self, condition: Condition, samples: BenchSamples[MillerOtaBench]
+    ) -> None:
         """Input-referred offset from device mismatch, over Monte Carlo
         samples at the nominal condition, with the output where it idles."""
 
-        def offset(sample: Condition) -> float:
-            return self._bench(sample).offset(_OUTPUT_IDLE * sample.vdd)
-
-        offsets = np.array(evaluate(offset, condition.monte_carlo(_SAMPLES)))
+        offsets = np.array(
+            [bench.offset(_OUTPUT_IDLE * bench.condition.vdd) for bench in samples]
+        )
         full_scale = self._full_scale(condition)
         limit = _MAX_OFFSET_3SIGMA * full_scale
         expect(3 * float(np.std(offsets, ddof=1)), "offset_3sigma", "V").at_most(limit)

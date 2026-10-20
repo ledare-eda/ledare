@@ -1,7 +1,46 @@
+load("@protobuf//bazel:proto_library.bzl", "proto_library")
+load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 
 package(default_visibility = ["//visibility:public"])
+
+proto_library(
+    name = "session_proto",
+    srcs = ["session.proto"],
+)
+
+py_proto_library(
+    name = "session_py_pb2",
+    deps = [":session_proto"],
+)
+
+py_library(
+    name = "kernel_lib",
+    srcs = ["kernel.py"],
+    deps = [
+        ":session_py_pb2",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+py_binary(
+    name = "kernel",
+    data = ["//tools/ngspice"],
+    main_module = "ic.ledare.sim.kernel",
+    deps = [":kernel_lib"],
+)
+
+py_test(
+    name = "kernel_test",
+    size = "small",
+    srcs = ["kernel_test.py"],
+    deps = [
+        ":kernel_lib",
+        ":session_py_pb2",
+    ],
+)
 
 py_library(
     name = "gradient",
@@ -31,8 +70,10 @@ py_library(
     data = ["//tools/ngspice"],
     deps = [
         ":gradient",
+        ":kernel_lib",
         ":netlister",
         ":rawfile",
+        ":session_py_pb2",
         "//ic/ledare/circuit:circuit_py_pb2",
         "//ic/ledare/pdk",
         "//ic/ledare/schematic",

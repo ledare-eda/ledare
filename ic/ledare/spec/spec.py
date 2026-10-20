@@ -1,16 +1,20 @@
 """Specifications: what a block must achieve, written like unit tests.
 
 A spec is a class deriving from `Spec`. Its tests are methods decorated with
-`@spec(conditions)`, which the framework runs once per condition. Tests follow
-Arrange-Act-Assert: set up a bench, measure, and state expectations with
-`expect`. An expectation records its value, limit and margin instead of
+`@spec(conditions, benches=...)`, which the framework runs once per condition
+with prepared benches. Tests read their measurements and state expectations
+with `expect`. An expectation records its value, limit and margin instead of
 aborting, so every expectation is evaluated at every condition; a test fails
 if any of its expectations fails.
 
     class InverterSpec(Spec):
-        @spec(corners() * supplies(0.9, 1.1))
-        def test_output_levels(self, condition: Condition) -> None:
-            vtc = InverterBench(self.dut, condition).transfer_curve()
+        def _bench(self, condition: Condition) -> InverterBench:
+            return InverterBench(self.dut, condition)
+
+        @spec(corners() * supplies(0.9, 1.1),
+              benches=((_bench, InverterBench.transfer_curve.call()),))
+        def test_output_levels(self, condition: Condition, bench: InverterBench) -> None:
+            vtc = bench.transfer_curve()
             expect(vtc.high, "vout_high", "V").at_least(0.95 * condition.vdd)
 
 A spec also bounds what the block costs, which is all that keeps a search
@@ -24,16 +28,16 @@ import contextvars
 import math
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
-from typing import Generic, TypeVar, get_args, get_origin
+from typing import Generic, TypeVar, get_args, get_origin, overload
 
 from google.protobuf.message import Message
 
-from ic.ledare.parallel import map_conditions
 from ic.ledare.pdk.pdk import Pdk
 from ic.ledare.schematic.schematic import Block
 from ic.ledare.sim.gradient import Gradient, Parameter, Polarity
 from ic.ledare.spec import spec_report_pb2
 from ic.ledare.spec._gradient_cases import GRADIENT_CASES as _GRADIENT_CASES
+from ic.ledare.spec.bench import Bench, BenchUse, MeasurementCall, use
 from ic.ledare.spec.conditions import Condition, Conditions, nominal
 
 P = TypeVar("P", bound=Message)
@@ -128,72 +132,29 @@ def params_type(spec_class: type) -> type[Message] | None:
     return None
 
 
-MeasurementValue = float | dict[str, float]
-
-
-def measurement_value(value: object) -> MeasurementValue:
-    """The numeric values that a measurement can transfer between actions."""
-    if isinstance(value, Mapping):
-        if not all(isinstance(key, str) for key in value):
-            raise TypeError("measurement keys must be strings")
-        return {key: float(item) for key, item in value.items()}
-    if not isinstance(value, (int, float)):
-        raise TypeError("a measurement must return a number or a mapping of numbers")
-    return float(value)
-
-
-@dataclass(frozen=True)
-class MeasuredValues:
-    """All samples of one condition, in sample order, ready for its check."""
-
-    values: tuple[MeasurementValue, ...]
-
-    def scalars(self) -> list[float]:
-        if not all(isinstance(value, float) for value in self.values):
-            raise TypeError("expected scalar measurements")
-        return [value for value in self.values if isinstance(value, float)]
-
-    def mappings(self) -> list[dict[str, float]]:
-        if not all(isinstance(value, dict) for value in self.values):
-            raise TypeError("expected keyed measurements")
-        return [value for value in self.values if isinstance(value, dict)]
-
-    def gradient(self) -> GradientSensitivity:
-        """Reduce the sixteen scalar gradient cases, including both signs."""
-        return gradient_sensitivity(self.scalars())
-
-    def gradients(self) -> dict[str, GradientSensitivity]:
-        """Reduce several keyed measurements from the same sixteen cases."""
-        return gradient_sensitivities(self.mappings())
-
-
 @dataclass(frozen=True)
 class MonteCarlo:
-    """A named measurement, separated from the check that combines its samples.
+    """A prepared bench population, sampled with explicit variation flags.
 
-    Use as ``@spec(measurements=MonteCarlo("measure_offset", 100))``. The
-    measurement method takes a sampled Condition and returns a number or a
-    string-keyed mapping of numbers. The test takes ``(condition, values)``,
-    where values is MeasuredValues. BUILD's ``spec_test(batches=N)`` runs the
-    measurements in N single-CPU actions; sweeps evaluate the same plan in
-    their process, using their explicit worker budget.
+    ``@spec(benches=(MonteCarlo((_bench, Bench.offset.call()), 100),))``
+    injects ``BenchSamples[Bench]``. Checks read each prepared bench and
+    combine its domain values. Sample k has seed k; scheduling does not
+    change the population or the PDK's complete simulator sessions.
     """
 
-    measure: str
+    bench: object
     samples: int
     mismatch: bool = True
     process: bool = False
 
     def __post_init__(self) -> None:
-        if not self.measure or self.measure.startswith("test_"):
-            raise ValueError("name a measurement method, separate from the test")
         if type(self.samples) is not int or self.samples < 1:
             raise ValueError("MonteCarlo.samples must be a positive integer")
 
     def conditions(self, condition: Condition) -> list[Condition]:
-        return condition.monte_carlo(
-            self.samples, mismatch=self.mismatch, process=self.process
-        )
+        return [
+            self.condition(condition, sample) for sample in range(1, self.samples + 1)
+        ]
 
     def condition(self, condition: Condition, sample: int) -> Condition:
         """One sample without materializing the other actions' work."""
@@ -204,26 +165,19 @@ class MonteCarlo:
 
 @dataclass(frozen=True)
 class Gradients:
-    """A named measurement at each framework-defined signed gradient case.
+    """Prepared benches at the framework's sixteen signed gradient cases.
 
-    ``@spec(measurements=Gradients("measure_offset"))`` passes MeasuredValues
-    to the test, which calls ``values.gradient()`` or ``values.gradients()``.
-    The reference gradients, cases, units and reduction are the same as
-    ``per_gradient`` and ``per_gradients``. BUILD uses ``gradient_test()`` to
-    default to one case per action for a nominal-only method; an optional
-    ``batches=`` override changes scheduling, never the required cases.
+    ``@spec(benches=(Gradients((_bench, Bench.offset.call())),))`` injects
+    ``BenchSamples[Bench]`` in stable case order. Reduce measured values
+    with ``benches.gradient(values)`` or ``benches.gradients(mappings)``.
     """
 
-    measure: str
+    bench: object
 
     @property
     def samples(self) -> int:
         """Number of measurements; their IDs do not change Monte Carlo seeds."""
         return len(_GRADIENT_CASES)
-
-    def __post_init__(self) -> None:
-        if not self.measure or self.measure.startswith("test_"):
-            raise ValueError("name a measurement method, separate from the test")
 
     def conditions(self, condition: Condition) -> list[Condition]:
         return gradient_conditions(condition)
@@ -235,19 +189,19 @@ class Gradients:
 F = TypeVar("F", bound=Callable[..., None])
 
 _CONDITIONS_ATTRIBUTE = "_ledare_conditions"
-_MEASUREMENTS_ATTRIBUTE = "_ledare_measurements"
+_BENCHES_ATTRIBUTE = "_ledare_benches"
 
 
 def spec(
     conditions: Conditions = nominal,
     *,
-    measurements: MonteCarlo | Gradients | None = None,
+    benches: tuple[object, ...] = (),
 ) -> Callable[[F], F]:
     """Marks a method of a Spec as a test, run at each of `conditions`."""
 
     def decorator(method: F) -> F:
         setattr(method, _CONDITIONS_ATTRIBUTE, conditions)
-        setattr(method, _MEASUREMENTS_ATTRIBUTE, measurements)
+        setattr(method, _BENCHES_ATTRIBUTE, benches)
         return method
 
     return decorator
@@ -260,10 +214,58 @@ def conditions_of(method: object) -> Conditions | None:
     return value if isinstance(value, Conditions) else None
 
 
-def measurements_of(method: object) -> MonteCarlo | Gradients | None:
-    """The test's explicit sampling plan, if it has one."""
-    value = getattr(method, _MEASUREMENTS_ATTRIBUTE, None)
-    return value if isinstance(value, (MonteCarlo, Gradients)) else None
+def benches_of(method: object) -> tuple[object, ...]:
+    """The bench declarations of a spec method, in injection order."""
+    return getattr(method, _BENCHES_ATTRIBUTE, ())
+
+
+B = TypeVar("B", bound=Bench)
+
+
+@dataclass(frozen=True)
+class BenchSamples(Sequence[B]):
+    """Complete prepared population in the framework's stable case order."""
+
+    benches: tuple[B, ...]
+
+    def __len__(self) -> int:
+        return len(self.benches)
+
+    @overload
+    def __getitem__(self, index: int) -> B: ...
+
+    @overload
+    def __getitem__(self, index: slice) -> tuple[B, ...]: ...
+
+    def __getitem__(self, index: int | slice) -> B | tuple[B, ...]:
+        return self.benches[index]
+
+    def gradient(self, values: Sequence[float]) -> GradientSensitivity:
+        return gradient_sensitivity(values)
+
+    def gradients(
+        self, values: Sequence[Mapping[K, float]]
+    ) -> dict[K, GradientSensitivity]:
+        return gradient_sensitivities(values)
+
+
+def declared_use(declaration: object, instance: Spec, condition: Condition) -> BenchUse:
+    """Resolve a shorthand or factory without running any measurement reader."""
+    if isinstance(declaration, tuple):
+        if len(declaration) < 2:
+            raise TypeError("a bench tuple needs a factory and measurement calls")
+        factory, *calls = declaration
+        if not callable(factory) or not all(
+            isinstance(c, MeasurementCall) for c in calls
+        ):
+            raise TypeError("expected (bench_factory, Bench.method.call(...), ...)")
+        return use(factory(instance, condition), *calls)
+    if not callable(declaration):
+        raise TypeError("expected a bench declaration factory")
+    result = declaration(instance, condition)
+    if not isinstance(result, BenchUse):
+        raise TypeError("a bench declaration factory must return use(bench, ...)")
+    return result
 
 
 @dataclass
@@ -362,34 +364,7 @@ def expect(value: float, label: str, unit: str = "") -> Expectation:
 T = TypeVar("T")
 
 
-def evaluate(
-    measure: Callable[[Condition], T], conditions: Sequence[Condition]
-) -> list[T]:
-    """Measures at each of `conditions`, e.g. Monte Carlo samples:
-
-    offsets = evaluate(bench_offset, condition.monte_carlo(100))
-
-    Uses the test's declared worker budget (one by default). For a spec
-    method with expensive samples, set spec_test(workers=...) in the block's
-    test_schedule; for other tests use parallel_py_test(workers=...). Nested
-    evaluations share that budget rather than creating additional pools.
-    """
-    # Start one sample of each simulator session before the second of any, so
-    # that workers simulate different sessions instead of waiting for the
-    # same one (see Condition.monte_carlo_session).
-    order = sorted(
-        range(len(conditions)),
-        key=lambda i: tuple(reversed(conditions[i].monte_carlo_session)),
-    )
-    results: dict[int, T] = {}
-    for index, result in zip(
-        order, map_conditions(measure, [conditions[i] for i in order])
-    ):
-        results[index] = result
-    return [results[i] for i in range(len(conditions))]
-
-
-# The gradients at which `per_gradient` measures: 10 uV/um (10 mV/mm) of
+# The gradients at which `Gradients` measures: 10 uV/um (10 mV/mm) of
 # threshold and 1 %/mm of current factor, per metre. Small enough that what
 # they change is linear in them (a common centroid's third order along a
 # 170 um row shows at 100 uV/um), and large enough that ngspice's
@@ -438,7 +413,7 @@ class Sensitivity:
 @dataclass(frozen=True)
 class GradientSensitivity:
     """A measurement's change per unit of a linear gradient across the
-    block (`per_gradient`): of threshold, per V/m (a measurement in volts
+    block (`Gradients`): of threshold, per V/m (a measurement in volts
     gives a length, 1e-6 m being 1 uV of it per mV/mm), and of current
     factor, per %/mm."""
 
@@ -446,53 +421,7 @@ class GradientSensitivity:
     current_factor: Sensitivity
 
 
-def per_gradient(
-    measure: Callable[[Condition], float], condition: Condition
-) -> GradientSensitivity:
-    """How much `measure` at `condition` changes per unit of a linear
-    gradient across the block under test, of the threshold and of the
-    current factor of its fingers, each polarity's on its own:
-
-        def offset(c: Condition) -> float:
-            return self._bench(c).follower().offset
-
-        gradient = per_gradient(offset, condition)
-        expect(gradient.threshold.worst, "offset_per_threshold_gradient",
-               "m").at_most(32e-6)
-
-    It measures at sixteen conditions, as `evaluate` does: each
-    parameter and polarity along x and along y, at plus and minus
-    THRESHOLD_GRADIENT or CURRENT_FACTOR_GRADIENT about the centre of the
-    block's cell, and takes the part odd in the gradient, which leaves out
-    what is second order in it. The block under test needs the places of
-    its fingers, which a block with a layout generator has, before and
-    after layout (see ic/ledare/sim/gradient.py). Neither PDK publishes a
-    gradient, but a small one moves a measurement in proportion to it, so
-    a spec can bound the change per unit of gradient whatever its real
-    size, or the change at a size that it assumes.
-    """
-    return per_gradients(lambda c: {"": measure(c)}, condition)[""]
-
-
 K = TypeVar("K")
-
-
-def per_gradients(
-    measure: Callable[[Condition], Mapping[K, float]], condition: Condition
-) -> dict[K, GradientSensitivity]:
-    """`per_gradient` of several measurements that one simulation gives,
-    by key, from the same sixteen simulations: each output's ratio of a
-    mirror bank, say.
-
-        def ratios(c: Condition) -> dict[str, float]:
-            currents = self._bench(c).operating_point(v).currents
-            return {net: currents[net] / reference for net in outputs}
-
-        for net, gradient in per_gradients(ratios, condition).items(): ...
-
-    Every condition's measurement has the same keys.
-    """
-    return gradient_sensitivities(evaluate(measure, gradient_conditions(condition)))
 
 
 _GradientCase = tuple[Parameter, Polarity, str, float]

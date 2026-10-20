@@ -17,7 +17,8 @@ from ic.ledare import analysis
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.schematic import parts
 from ic.ledare.schematic.schematic import GROUND, Block, Netlist, ground
-from ic.ledare.sim.simulator import Dc, Op
+from ic.ledare.sim.simulator import Dc, Op, Tran
+from ic.ledare.spec.bench import Bench, MeasurementData, Simulation, measurement
 from ic.ledare.spec.conditions import Condition
 
 # The 0 V source that measures each output's current, by output net.
@@ -131,7 +132,7 @@ class OutputStep:
         )
 
 
-class MirrorBankBench:
+class MirrorBankBench(Bench):
     def __init__(self, dut: Block, condition: Condition, reference: float) -> None:
         self.dut = dut
         self.condition = condition
@@ -162,9 +163,19 @@ class MirrorBankBench:
         netlist.add("VOUT", parts.vsource(output_voltage), p="vo", n=GROUND)
         return netlist
 
-    def operating_point(self, output_voltage: float) -> OperatingPoint:
+    def _prepare_operating_point(self, output_voltage: float) -> Simulation:
+        return Simulation(
+            bench=self.testbench(output_voltage),
+            condition=self.condition,
+            analyses=[Op()],
+        )
+
+    @measurement(prepare=_prepare_operating_point)
+    def operating_point(
+        self, data: MeasurementData, output_voltage: float
+    ) -> OperatingPoint:
         """The outputs' currents with every output at `output_voltage`."""
-        (result,) = self.condition.simulator.run(self.testbench(output_voltage), [Op()])
+        (result,) = data.sessions[0]
         return OperatingPoint(
             currents={
                 net: result.scalar_i(source) for net, source in _AMMETERS.items()
@@ -172,16 +183,25 @@ class MirrorBankBench:
             input_voltage=result.scalar_v("ibias"),
         )
 
-    def output_curve(self, stop: float | None = None) -> OutputCurve:
+    def _prepare_output_curve(self, stop: float | None = None) -> Simulation:
+        vdd = self.condition.vdd
+        return Simulation(
+            bench=self.testbench(0.0),
+            condition=self.condition,
+            analyses=[Dc("VOUT", 0.0, max(vdd, stop or vdd), _SWEEP_STEP)],
+        )
+
+    @measurement(prepare=_prepare_output_curve)
+    def output_curve(
+        self, data: MeasurementData, stop: float | None = None
+    ) -> OutputCurve:
         """The outputs' currents with every output swept from 0 to the
         supply. The simulation sweeps them to `stop` volts if that is
         higher: the bench has no supply, so conditions that differ only in
         the supply then simulate the same deck, which the simulator runs
         once."""
         vdd = self.condition.vdd
-        (result,) = self.condition.simulator.run(
-            self.testbench(0.0), [Dc("VOUT", 0.0, max(vdd, stop or vdd), _SWEEP_STEP)]
-        )
+        (result,) = data.sessions[0]
         # The points up to the supply, which are a whole number of steps.
         kept = result.x <= vdd + _SWEEP_STEP / 2
         return OutputCurve(
@@ -192,8 +212,60 @@ class MirrorBankBench:
             },
         )
 
+    def _prepare_output_step(
+        self,
+        output: str,
+        before_v: float,
+        after_v: float,
+        rise_s: float,
+        observe_s: float,
+        *,
+        max_step_s: float | None = None,
+    ) -> Simulation:
+        if output not in _AMMETERS:
+            raise ValueError(
+                f"unknown output {output!r}; choose one of {tuple(_AMMETERS)}"
+            )
+        if not all(math.isfinite(v) for v in (before_v, after_v)):
+            raise ValueError("output voltages must be finite")
+        if not all(math.isfinite(t) and t > 0 for t in (rise_s, observe_s)):
+            raise ValueError("rise_s and observe_s must be finite and positive")
+        if max_step_s is not None and (
+            not math.isfinite(max_step_s) or max_step_s <= 0
+        ):
+            raise ValueError("max_step_s must be finite and positive")
+        start = 20 * rise_s
+        end = start + rise_s
+        level = self.condition.vdd / 2
+        probe = parts.vsource(
+            level - before_v,
+            transient=[
+                (0.0, level - before_v),
+                (start, level - before_v),
+                (end, level - after_v),
+            ],
+        )
+        netlist = self._netlist(level)
+        for net, source in _AMMETERS.items():
+            netlist.add(
+                source, probe if net == output else parts.vsource(0.0), p="vo", n=net
+            )
+        bench = netlist.build("testbench", [ground(GROUND)])
+        maximum = min(rise_s / 10, observe_s / 1000)
+        if max_step_s is not None:
+            maximum = min(maximum, max_step_s)
+        return Simulation(
+            bench=bench,
+            condition=self.condition,
+            analyses=(
+                Tran(min(rise_s / 50, maximum), end + observe_s, max_step_s=maximum),
+            ),
+        )
+
+    @measurement(prepare=_prepare_output_step)
     def output_step(
         self,
+        data: MeasurementData,
         output: str,
         before_v: float,
         after_v: float,
@@ -212,47 +284,9 @@ class MirrorBankBench:
         `max_step_s` can refine it. Both voltages must be finite, and
         times finite and positive.
         """
-        if output not in _AMMETERS:
-            raise ValueError(
-                f"unknown output {output!r}; choose one of {tuple(_AMMETERS)}"
-            )
-        if not all(math.isfinite(v) for v in (before_v, after_v)):
-            raise ValueError("output voltages must be finite")
-        if not all(math.isfinite(t) and t > 0 for t in (rise_s, observe_s)):
-            raise ValueError("rise_s and observe_s must be finite and positive")
-        if max_step_s is not None and (
-            not math.isfinite(max_step_s) or max_step_s <= 0
-        ):
-            raise ValueError("max_step_s must be finite and positive")
         start = 20 * rise_s
         end = start + rise_s
-        level = self.condition.vdd / 2
-        # The probe runs from the common voltage to the output, so its
-        # voltage is level minus the wanted output voltage. Its current
-        # is still the current into the bank, as in the DC bench.
-        probe = parts.vsource(
-            level - before_v,
-            transient=[
-                (0.0, level - before_v),
-                (start, level - before_v),
-                (end, level - after_v),
-            ],
-        )
-        netlist = self._netlist(level)
-        for net, source in _AMMETERS.items():
-            netlist.add(
-                source, probe if net == output else parts.vsource(0.0), p="vo", n=net
-            )
-        bench = netlist.build("testbench", [ground(GROUND)])
-        maximum = min(rise_s / 10, observe_s / 1000)
-        if max_step_s is not None:
-            maximum = min(maximum, max_step_s)
-        result = self.condition.simulator.tran(
-            bench,
-            min(rise_s / 50, maximum),
-            end + observe_s,
-            max_step_s=maximum,
-        )
+        result = data.sessions[0][0]
         return OutputStep(
             output=output,
             time=result.x - end,

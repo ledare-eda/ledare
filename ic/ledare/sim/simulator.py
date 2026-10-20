@@ -1,10 +1,10 @@
 """Runs testbenches in ngspice.
 
-A `Simulator` is bound to a PDK, a corner and a temperature. Benches get one
-from the framework and use it to run analyses of testbench Blocks. Each call
-runs one ngspice session, in which all requested analyses share the (for some
-PDKs slow) loading of device models. Results are cached by the text of the
-deck, so repeating a recent simulation is free.
+Analyses and Result are the block-facing types. Declared bench preparation
+uses the framework-owned `_Simulator` to compile a canonical SessionRequest;
+the independent kernel executes it in a separate Bazel action. Framework
+numerical tests can also execute the private solver directly, with a bounded
+in-process session cache.
 
 Results hold the voltages of the testbench's nets and the currents of its
 voltage sources; nets inside instances only if they are asked for (`probes`).
@@ -16,7 +16,7 @@ after layout: an extracted netlist names the nets inside the blocks of the
 layout as ngspice does when it flattens the schematic (`XX1.mid`; see
 ic/ledare/layout/names.py).
 
-A simulator may have a gradient across the die (`Simulator.gradient`),
+A simulator may have a gradient across the die (`_Simulator.gradient`),
 which shifts each finger of the testbench's blocks that have the places of
 their fingers (`Block.places`) by where it is (see gradient.py).
 """
@@ -26,8 +26,6 @@ from __future__ import annotations
 import hashlib
 import math
 import re
-import subprocess
-import tempfile
 import threading
 from collections import OrderedDict
 from collections.abc import Mapping, Sequence
@@ -35,7 +33,7 @@ from dataclasses import dataclass, field
 from numbers import Real
 from pathlib import Path
 from types import MappingProxyType
-from typing import Literal
+from typing import Literal, Protocol
 
 import numpy as np
 import numpy.typing as npt
@@ -44,7 +42,7 @@ from python.runfiles import runfiles
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.schematic.schematic import Block
-from ic.ledare.sim import netlister, rawfile
+from ic.ledare.sim import kernel, netlister, rawfile, session_pb2
 from ic.ledare.sim.gradient import Gradient, Place
 
 _NGSPICE = "_main/tools/ngspice/ngspice"
@@ -58,8 +56,7 @@ def _number(value: float) -> str:
     return repr(float(value))
 
 
-class SimulationError(RuntimeError):
-    """ngspice failed, or an analysis did not produce results."""
+SimulationError = kernel.SimulationError
 
 
 @dataclass(frozen=True)
@@ -178,7 +175,11 @@ class Tran:
     plot_prefix = "transient analysis"
 
 
-Analysis = Op | Dc | Ac | Tran
+class Analysis(Protocol):
+    @property
+    def plot_prefix(self) -> str: ...
+
+    def command(self) -> str: ...
 
 
 @dataclass(frozen=True)
@@ -257,7 +258,7 @@ _locks_lock = threading.Lock()
 
 
 @dataclass(frozen=True)
-class Simulator:
+class _Simulator:
     """Runs analyses at one corner and temperature of a PDK."""
 
     pdk: pdk_lib.Pdk | None
@@ -323,6 +324,10 @@ class Simulator:
             # After mc_source too, which re-reads the circuit.
             lines.append(save)
             for index, analysis in enumerate(analyses):
+                # A failed analysis must not write the previous plot, even
+                # when both analyses have the same plot type. Circuit state
+                # and the current mismatch realization remain in place.
+                lines.append("destroy all")
                 if isinstance(analysis, Op):
                     lines.extend(_source_commands(bench, analysis.sources))
                 lines.append(analysis.command())
@@ -370,53 +375,47 @@ class Simulator:
             raise SimulationError(f"seed {self.seed} is not in its session")
         return self.session_seeds or (self.seed,)
 
+    def request(
+        self, bench: Block, analyses: Sequence[Analysis], probes: Sequence[str] = ()
+    ) -> session_pb2.SessionRequest:
+        """Canonical solver instructions, independent of execution paths."""
+        if bench.module.kind != circuit_pb2.Module.TESTBENCH:
+            raise SimulationError(f"{bench.name} is not a testbench")
+        if not analyses:
+            raise SimulationError("a simulation needs at least one analysis")
+        deck = self.deck(bench, analyses, Path(kernel.OUTPUT), probes)
+        if self.pdk is not None:
+            deck = deck.replace(str(pdk_lib.root(self.pdk)), kernel.MODELS)
+        return session_pb2.SessionRequest(
+            deck=deck,
+            spiceinit=self.pdk.descriptor.simulation.spiceinit if self.pdk else (),
+            outputs=[
+                session_pb2.Output(
+                    name=f"{seed}_{index}.raw", plot_prefix=a.plot_prefix
+                )
+                for seed in self._seeds
+                for index, a in enumerate(analyses)
+            ],
+        )
+
     def _simulate(
         self, bench: Block, analyses: Sequence[Analysis], probes: Sequence[str]
     ) -> list[list[rawfile.Plot]]:
         ngspice, environment = _ngspice()
-        with tempfile.TemporaryDirectory(prefix="ledare-sim-") as temporary:
-            directory = Path(temporary)
-            deck = directory / "deck.cir"
-            deck.write_text(self.deck(bench, analyses, directory, probes))
-            # ngspice reads .spiceinit from the working directory, or else
-            # from HOME, which points here so the user's own is never read.
-            spiceinit = list(
-                self.pdk.descriptor.simulation.spiceinit if self.pdk else []
-            )
-            (directory / ".spiceinit").write_text(
-                "".join(f"{line}\n" for line in spiceinit)
-            )
-            completed = subprocess.run(
-                [ngspice, "-b", str(deck)],
-                cwd=directory,
-                env={**environment, "HOME": str(directory)},
-                capture_output=True,
-                text=True,
-                check=False,
-            )
-            log = completed.stdout + completed.stderr
-            if completed.returncode != 0:
-                raise SimulationError(f"ngspice failed:\n{_tail(log)}")
-            per_seed: list[list[rawfile.Plot]] = []
-            for seed in self._seeds:
-                plots: list[rawfile.Plot] = []
-                for index, analysis in enumerate(analyses):
-                    path = directory / f"{seed}_{index}.raw"
-                    if not path.exists():
-                        raise SimulationError(
-                            f"{analysis} produced no results:\n{_tail(log)}"
-                        )
-                    found = rawfile.read(path.read_bytes())
-                    # After a failed analysis ngspice writes the previous
-                    # plot, so check that each file holds the analysis it
-                    # should.
-                    if len(found) != 1 or not found[0].name.lower().startswith(
-                        analysis.plot_prefix
-                    ):
-                        raise SimulationError(f"{analysis} failed:\n{_tail(log)}")
-                    plots.append(found[0])
-                per_seed.append(plots)
-            return per_seed
+        result = kernel.execute(
+            self.request(bench, analyses, probes),
+            pdk_lib.root(self.pdk) if self.pdk else Path("."),
+            ngspice,
+            environment,
+        )
+        waveforms = {wave.name: wave.raw for wave in result.waveforms}
+        return [
+            [
+                rawfile.read(waveforms[f"{seed}_{index}.raw"])[0]
+                for index in range(len(analyses))
+            ]
+            for seed in self._seeds
+        ]
 
     def op(
         self,

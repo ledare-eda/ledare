@@ -10,8 +10,17 @@ from ic.blocks.cdac.sar_adc import COLUMN_WIDTH_M
 from ic.blocks.preamp.preamp_bench import PreampBench
 from ic.blocks.preamp.preamp_pb2 import PreampParams
 from ic.ledare.schematic.schematic import Block
+from ic.ledare.spec.bench import BenchUse, use
 from ic.ledare.spec.conditions import Condition, corners, pvt, temperatures
-from ic.ledare.spec.spec import Gradients, MeasuredValues, Spec, evaluate, expect, spec
+from ic.ledare.spec.spec import (
+    BenchSamples,
+    Gradients,
+    MonteCarlo,
+    Spec,
+    expect,
+    gradient_sensitivity,
+    spec,
+)
 
 # The StrongARM's clock period, as its spec has it, in seconds.
 _CLOCK_PERIOD_S = {"sky130A": 2e-9, "gf180mcuD": 5e-9}
@@ -121,20 +130,20 @@ class PreampSpec(Spec[PreampParams]):
         drops in the wiring of its pair and loads."""
         return self._bench(condition).testbench()
 
-    @spec(pvt)
-    def test_frequency_response(self, condition: Condition) -> None:
+    @spec(pvt, benches=((_bench, PreampBench.measure.call()),))
+    def test_frequency_response(self, condition: Condition, bench: PreampBench) -> None:
         """Differential gain and bandwidth, driving the load."""
-        measured = self._bench(condition).measure()
+        measured = bench.measure()
         expect(measured.gain_db, "gain", "dB").at_least(_MIN_GAIN_DB)
         expect(measured.bandwidth_hz, "bandwidth", "Hz").at_least(
             _MIN_BANDWIDTH_HZ[self.pdk.name]
         )
 
-    @spec(pvt)
-    def test_operating_point(self, condition: Condition) -> None:
+    @spec(pvt, benches=((_bench, PreampBench.measure.call()),))
+    def test_operating_point(self, condition: Condition, bench: PreampBench) -> None:
         """The outputs' common mode, the supply current, and the offset
         without mismatch."""
-        measured = self._bench(condition).measure()
+        measured = bench.measure()
         low, high = _OUTPUT_COMMON_MODE
         expect(measured.output_common_mode, "output_common_mode", "V").between(
             low * condition.vdd, high * condition.vdd
@@ -158,26 +167,41 @@ class PreampSpec(Spec[PreampParams]):
         expect(size.width, "width", "m").at_most(COLUMN_WIDTH_M[self.pdk.name])
         expect(size.area, "area", "m^2").at_most(_MAX_AREA_M2[self.pdk.name])
 
-    @spec(pvt)
-    def test_recovery(self, condition: Condition) -> None:
+    def _recovery_bench(self, condition: Condition) -> BenchUse[PreampBench]:
+        return use(
+            self._bench(condition),
+            PreampBench.recovery.call(
+                _CLOCK_PERIOD_S[self.pdk.name],
+                _LARGE_INPUT * condition.vdd,
+                _SMALL_INPUT,
+            ),
+        )
+
+    @spec(pvt, benches=(_recovery_bench,))
+    def test_recovery(self, condition: Condition, bench: PreampBench) -> None:
         """After a large input for a clock period, a small one of the other
         sign still reaches the StrongARM at its next decision."""
-        difference = self._bench(condition).recovery(
+        difference = bench.recovery(
             _CLOCK_PERIOD_S[self.pdk.name],
             _LARGE_INPUT * condition.vdd,
             _SMALL_INPUT,
         )
         expect(difference, "output_after_large_input", "V").at_least(_SMALL_INPUT)
 
-    @spec(corners() * temperatures(-40, 27, 125))
-    def test_offset(self, condition: Condition) -> None:
+    def _offset_bench(self, condition: Condition) -> BenchUse[PreampBench]:
+        return use(self._bench(condition), PreampBench.offset.call())
+
+    @spec(
+        corners() * temperatures(-40, 27, 125),
+        benches=(MonteCarlo(_offset_bench, samples=_SAMPLES),),
+    )
+    def test_offset(
+        self, condition: Condition, samples: BenchSamples[PreampBench]
+    ) -> None:
         """Input-referred offset from device mismatch, over Monte Carlo
         samples at each corner and temperature."""
 
-        def offset(sample: Condition) -> float:
-            return self._bench(sample).offset()
-
-        offsets = np.array(evaluate(offset, condition.monte_carlo(_SAMPLES)))
+        offsets = np.array([bench.offset() for bench in samples])
         expect(3 * float(np.std(offsets, ddof=1)), "offset_3sigma", "V").at_most(
             _MAX_OFFSET_3SIGMA
         )
@@ -185,11 +209,13 @@ class PreampSpec(Spec[PreampParams]):
             _MAX_MEAN_OFFSET
         )
 
-    def measure_gradient(self, condition: Condition) -> float:
-        return self._bench(condition).offset()
+    def measure_gradient(self, condition: Condition, bench: PreampBench) -> float:
+        return bench.offset()
 
-    @spec(measurements=Gradients("measure_gradient"))
-    def test_gradient(self, condition: Condition, values: MeasuredValues) -> None:
+    @spec(benches=(Gradients((_bench, PreampBench.offset.call())),))
+    def test_gradient(
+        self, condition: Condition, values: BenchSamples[PreampBench]
+    ) -> None:
         """Offset per unit of a linear gradient across the die, of threshold
         and of current factor, worst over its direction, NMOS and PMOS each
         with its own (see `per_gradient`): what the input pair's quad
@@ -197,7 +223,9 @@ class PreampSpec(Spec[PreampParams]):
         the quad gives 0.40 um and 1.2 uV per %/mm, what the loads, a plain
         mirrored pair, leave; the pair drawn plain, 4.1 um and 3.9 uV per
         %/mm, a 37th of the limits or less (see README.md, "Gradients")."""
-        gradient = values.gradient()
+        gradient = gradient_sensitivity(
+            [self.measure_gradient(bench.condition, bench) for bench in values]
+        )
         budget = _GRADIENT_SHARE * _MAX_OFFSET_3SIGMA
         expect(gradient.threshold.worst, "offset_per_threshold_gradient", "m").at_most(
             budget / process.THRESHOLD_GRADIENT_V_PER_M[self.pdk.name]

@@ -35,11 +35,12 @@ from ic.ledare.schematic import parts
 from ic.ledare.schematic.schematic import Block
 from ic.ledare.sim.gradient import Gradient, Parameter, Polarity
 from ic.ledare.spec import runner
+from ic.ledare.spec.bench import use
 from ic.ledare.spec.conditions import Condition, nominal
+from ic.ledare.spec.preparation import prepare
 from ic.ledare.spec.spec import (
     CURRENT_FACTOR_GRADIENT,
     THRESHOLD_GRADIENT,
-    evaluate,
     record,
 )
 from tools.python import sharded_unittest
@@ -121,9 +122,13 @@ def _around(bench: StrongArmBench) -> tuple[float, list[tuple[float, int]]]:
     cycles at inputs about it, in one transient: (each input less the
     offset, its decision), from the lowest up."""
     common_mode = _common_mode(bench.condition)
-    found = bench.regeneration_offset(common_mode)
+    found = prepare(
+        use(bench, StrongArmBench.regeneration_offset.call(common_mode))
+    ).regeneration_offset(common_mode)
     inputs = [found + d for d in _AROUND]
-    cycles = bench.cycles([inputs[0], *inputs], common_mode)[1:]
+    cycles = prepare(
+        use(bench, StrongArmBench.cycles.call([inputs[0], *inputs], common_mode))
+    ).cycles([inputs[0], *inputs], common_mode)[1:]
     return found, [(c.input_difference - found, c.decision) for c in cycles]
 
 
@@ -159,7 +164,7 @@ class _Case(unittest.TestCase):
         for pdk in _PDKS:
             spec, condition = _spec(pdk)
             conditions = [replace(condition, gradient=g) for g in gradients]
-            results = evaluate(lambda c: _around(spec._bench(c)), conditions)
+            results = map_conditions(lambda c: _around(spec._bench(c)), conditions)
             for gradient, (offset, around) in zip(gradients, results):
                 found[(pdk, gradient)] = offset
                 self.check(around, pdk=pdk, gradient=gradient.describe(), found=offset)
@@ -170,7 +175,12 @@ class OffsetTest(_Case):
     def test_the_symmetric_schematic_has_none(self) -> None:
         for pdk in _PDKS:
             spec, condition = _spec(pdk)
-            offset = spec._bench(condition).regeneration_offset(_common_mode(condition))
+            offset = prepare(
+                use(
+                    spec._bench(condition),
+                    StrongArmBench.regeneration_offset.call(_common_mode(condition)),
+                )
+            ).regeneration_offset(_common_mode(condition))
             with self.subTest(pdk=pdk, offset=offset):
                 self.assertLess(abs(offset), 0.1e-6)
 
@@ -247,7 +257,7 @@ class DecisionBracketTest(unittest.TestCase):
                 with mock.patch.object(
                     StrongArmBench, "decision_threshold", return_value=bracket
                 ):
-                    spec.test_systematic_offset(condition)
+                    spec.test_systematic_offset(condition, spec._bench(condition))
                 self.assertEqual(
                     [m.label for m in recording.measurements if not m.passed], failed
                 )
@@ -259,7 +269,12 @@ class DecisionThresholdTest(unittest.TestCase):
             spec, condition = _spec(pdk)
             bench = spec._bench(condition)
             results = map_conditions(
-                lambda common: bench.decision_threshold(common * condition.vdd),
+                lambda common: prepare(
+                    use(
+                        bench,
+                        StrongArmBench.decision_threshold.call(common * condition.vdd),
+                    )
+                ).decision_threshold(common * condition.vdd),
                 (0.5, 0.8),
             )
             for common, bracket in zip((0.5, 0.8), results, strict=True):
@@ -283,7 +298,13 @@ class DecisionThresholdTest(unittest.TestCase):
                 for volts in sources
             ]
             found = map_conditions(
-                lambda bench: bench.decision_threshold(_common_mode(condition)), benches
+                lambda bench: prepare(
+                    use(
+                        bench,
+                        StrongArmBench.decision_threshold.call(_common_mode(condition)),
+                    )
+                ).decision_threshold(_common_mode(condition)),
+                benches,
             )
             for volts, bracket in zip(sources, found, strict=True):
                 with self.subTest(pdk=pdk, source=volts):

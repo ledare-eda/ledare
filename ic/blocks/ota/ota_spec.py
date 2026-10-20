@@ -8,7 +8,7 @@ from ic.blocks.ota.ota_bench import OtaBench
 from ic.blocks.ota.ota_pb2 import OtaParams
 from ic.ledare.schematic.schematic import Block
 from ic.ledare.spec.conditions import Condition, corners, temperatures
-from ic.ledare.spec.spec import MeasuredValues, MonteCarlo, Spec, expect, spec
+from ic.ledare.spec.spec import BenchSamples, MonteCarlo, Spec, expect, spec
 
 # The load the OTA drives, in farads.
 _LOAD_FARADS = 1e-12
@@ -51,11 +51,14 @@ class OtaSpec(Spec[OtaParams]):
         pair and the load."""
         return self._bench(condition).follower_testbench()
 
-    @spec(corners() * temperatures(-40, 27, 125))
-    def test_frequency_response(self, condition: Condition) -> None:
+    @spec(
+        corners() * temperatures(-40, 27, 125),
+        benches=((_bench, OtaBench.follower.call()),),
+    )
+    def test_frequency_response(self, condition: Condition, bench: OtaBench) -> None:
         """Open-loop gain, unity-gain frequency and phase margin, driving
         the load, as a follower of half the supply."""
-        follower = self._bench(condition).follower()
+        follower = bench.follower()
         pdk = self.pdk.name
         expect(follower.dc_gain_db, "dc_gain", "dB").at_least(_MIN_DC_GAIN_DB[pdk])
         expect(follower.unity_gain_hz, "unity_gain_frequency", "Hz").at_least(
@@ -65,10 +68,13 @@ class OtaSpec(Spec[OtaParams]):
             _MIN_PHASE_MARGIN_DEG
         )
 
-    @spec(corners() * temperatures(-40, 27, 125))
-    def test_operating_point(self, condition: Condition) -> None:
+    @spec(
+        corners() * temperatures(-40, 27, 125),
+        benches=((_bench, OtaBench.follower.call()),),
+    )
+    def test_operating_point(self, condition: Condition, bench: OtaBench) -> None:
         """The supply current, and the offset without mismatch."""
-        follower = self._bench(condition).follower()
+        follower = bench.follower()
         bias = self.params.bias_current.amperes
         expected = bias * (1 + self.params.tail_ratio)
         expect(follower.supply_current, "supply_current", "A").within_relative(
@@ -81,11 +87,14 @@ class OtaSpec(Spec[OtaParams]):
             0, _MAX_SYSTEMATIC_OFFSET
         )
 
-    @spec(corners() * temperatures(-40, 27, 125))
-    def test_output_swing(self, condition: Condition) -> None:
+    @spec(
+        corners() * temperatures(-40, 27, 125),
+        benches=((_bench, OtaBench.transfer_curve.call(span=0.05, step=0.0001)),),
+    )
+    def test_output_swing(self, condition: Condition, bench: OtaBench) -> None:
         """The output range over which the open-loop gain is at least half
         its peak."""
-        curve = self._bench(condition).transfer_curve(span=50e-3, step=0.1e-3)
+        curve = bench.transfer_curve(span=50e-3, step=0.1e-3)
         vdd = condition.vdd
         expect(curve.high, "output_high", "V").at_least(0.7 * vdd)
         expect(curve.low, "output_low", "V").at_most(0.4 * vdd)
@@ -97,15 +106,17 @@ class OtaSpec(Spec[OtaParams]):
             _MAX_AREA_M2[self.pdk.name]
         )
 
-    def measure_offset(self, condition: Condition) -> float:
-        return self._bench(condition).follower().offset
+    def measure_offset(self, condition: Condition, bench: OtaBench) -> float:
+        return bench.follower().offset
 
-    @spec(measurements=MonteCarlo("measure_offset", 50))
-    def test_offset(self, condition: Condition, values: MeasuredValues) -> None:
+    @spec(benches=(MonteCarlo((_bench, OtaBench.follower.call()), 50),))
+    def test_offset(self, condition: Condition, values: BenchSamples[OtaBench]) -> None:
         """Input-referred offset from device mismatch, over Monte Carlo
         samples at the nominal condition."""
 
-        offsets = np.array(values.scalars())
+        offsets = np.array(
+            [self.measure_offset(bench.condition, bench) for bench in values]
+        )
         expect(3 * float(np.std(offsets, ddof=1)), "offset_3sigma", "V").at_most(
             _MAX_OFFSET_3SIGMA[self.pdk.name]
         )

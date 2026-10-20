@@ -2,7 +2,7 @@ load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_test.bzl", "py_test")
-load("//ic/ledare:ledare.bzl", "ledare_block", "spec_test")
+load("//ic/ledare:ledare.bzl", "ledare_block")
 
 package(default_visibility = ["//visibility:public"])
 
@@ -45,12 +45,6 @@ _MISMATCHES = {
 
 ledare_block(
     name = "miller_ota",
-    # On sky130A, 45 conditions of an open loop at three output levels and
-    # of a step each way, and 50 Monte Carlo samples: the spec took longer
-    # than medium's 300 s, and in 4 shards its shards after layout took up
-    # to 775 s on a loaded machine (205 s on an idle one), too near large's
-    # 900 s.
-    size = "enormous",
     srcs = [
         "miller_ota.py",
         "miller_ota_bench.py",
@@ -68,13 +62,7 @@ ledare_block(
         "gf180mcuD": "params/gf180mcuD.textproto",
         "sky130A": "params/sky130A.textproto",
     },
-    # More independent PVT cases; each default shard still uses one CPU.
-    shard_count = 16,
     spec = "miller_ota_spec:MillerOtaSpec",
-    symmetry_batches = 16,
-    test_schedule = {
-        "test_offset": spec_test(workers = 8),
-    },
     deps = [
         ":miller_ota_py_pb2",
         "//ic/blocks/cdac:sar_adc",

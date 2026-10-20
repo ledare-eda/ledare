@@ -41,6 +41,7 @@ ALLOWED_MODULES = (
     "ic.ledare.schematic.intents",
     "ic.ledare.schematic.schematic",
     "ic.ledare.sim.simulator",
+    "ic.ledare.spec.bench",
     "ic.ledare.spec.conditions",
     "ic.ledare.spec.spec",
     "ic.ledare.units",
@@ -67,6 +68,10 @@ FORBIDDEN_NAMES = {
 
 # Names that must not be imported from allowed modules.
 FORBIDDEN_IMPORTS = {
+    (
+        "ic.ledare.sim.simulator",
+        "_Simulator",
+    ): "immediate simulation; declare bench measurements",
     ("ic.ledare.pdk.pdk", "root"): "reading PDK files",
     ("ic.ledare.pdk.pdk", "load"): "loading PDKs (the framework passes one in)",
 }
@@ -74,6 +79,8 @@ FORBIDDEN_IMPORTS = {
 # Names that must not be imported from any module, since allowed modules may
 # themselves import them (e.g. `from ic.ledare.spec.spec import os`).
 FORBIDDEN_IMPORTED_NAMES = {
+    "_monte_carlo_conditions": "inline sampling; declare a MonteCarlo population",
+    "_Simulator": "immediate simulation; declare bench measurements",
     "Path": "file I/O",
     "environ": "reading the environment",
     "os": "the operating system",
@@ -88,6 +95,8 @@ FORBIDDEN_IMPORTED_NAMES = {
 # Attributes that reach the outside world through allowed modules, e.g.
 # numpy's file functions or a framework module's own imports.
 FORBIDDEN_ATTRIBUTES = {
+    "simulator": "immediate simulation; declare bench measurements",
+    "_simulator": "immediate simulation; declare bench measurements",
     "environ": "reading the environment",
     "fromfile": "file I/O",
     "genfromtxt": "file I/O",

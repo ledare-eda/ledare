@@ -37,8 +37,8 @@ from ic.ledare.sim.simulator import (
     IntegrationMethod,
     Op,
     SimulationError,
-    Simulator,
     Tran,
+    _Simulator,
     probe_vector,
 )
 
@@ -106,7 +106,7 @@ class SourceUpdateTest(unittest.TestCase):
     def test_voltage_current_partial_updates_and_separate_runs(self) -> None:
         bench = _source_bench()
         original = bench.package.SerializeToString()
-        simulator = Simulator(None)
+        simulator = _Simulator(None)
         points = simulator.run(
             bench,
             [
@@ -135,7 +135,7 @@ class SourceUpdateTest(unittest.TestCase):
     def test_dc_updates_retain_real_ac_and_transient_waveforms(self) -> None:
         bench = _source_bench(waveforms=True)
         original = bench.package.SerializeToString()
-        op, ac, transient = Simulator(None).run(
+        op, ac, transient = _Simulator(None).run(
             bench,
             [
                 Op(sources={"drive": 3, "bias": 2e-3}),
@@ -162,7 +162,7 @@ class SourceUpdateTest(unittest.TestCase):
         analyses = [Op(), Op(sources={"drive": 3, "bias": 2e-3}), Op()]
         for seed in (1, 2):
             with self.subTest(seed=seed):
-                simulator = Simulator(None, seed=seed, session_seeds=(1, 2))
+                simulator = _Simulator(None, seed=seed, session_seeds=(1, 2))
                 baseline, updated, retained = simulator.run(bench, analyses)
                 self.assertAlmostEqual(baseline.scalar_v("voltage"), 1)
                 self.assertAlmostEqual(baseline.scalar_v("current"), 2)
@@ -188,7 +188,7 @@ class SourceUpdateTest(unittest.TestCase):
         self.assertEqual(keyed[reordered], "snapshot")
         self.assertEqual(len({analysis, reordered, changed}), 2)
         self.assertEqual(len({Op(), Op(sources={})}), 1)
-        bench, simulator = _source_bench(), Simulator(None)
+        bench, simulator = _source_bench(), _Simulator(None)
         deck = simulator.deck(bench, [analysis], Path("/out"))
         self.assertEqual(deck, simulator.deck(bench, [reordered], Path("/out")))
         self.assertNotEqual(deck, simulator.deck(bench, [changed], Path("/out")))
@@ -202,13 +202,16 @@ class SourceUpdateTest(unittest.TestCase):
 
     def test_empty_updates_preserve_the_original_deck(self) -> None:
         bench = _source_bench()
-        deck = Simulator(None).deck(bench, [Op()], Path("/out"))
+        deck = _Simulator(None).deck(bench, [Op()], Path("/out"))
         control = deck.split(".control\n", 1)[1].splitlines()
         self.assertEqual(control[0], "set filetype=binary")
         self.assertTrue(control[1].startswith("save "))
-        self.assertEqual(control[2:], ["op", "write /out/0_0.raw all", ".endc", ".end"])
         self.assertEqual(
-            deck, Simulator(None).deck(bench, [Op(sources={})], Path("/out"))
+            control[2:],
+            ["destroy all", "op", "write /out/0_0.raw all", ".endc", ".end"],
+        )
+        self.assertEqual(
+            deck, _Simulator(None).deck(bench, [Op(sources={})], Path("/out"))
         )
 
     def test_invalid_source_requests_fail_before_simulation(self) -> None:
@@ -246,18 +249,18 @@ class SourceUpdateTest(unittest.TestCase):
             Op(sources={"drive": 1, "Drive": 2})
         bench = _source_bench()
         with patch.object(
-            Simulator, "_simulate", side_effect=AssertionError("simulated")
+            _Simulator, "_simulate", side_effect=AssertionError("simulated")
         ):
             for name in ("missing", "DRIVE", "Vdrive"):
                 with self.subTest(name=name):
                     with self.assertRaisesRegex(
                         SimulationError, "exact schematic source name"
                     ):
-                        Simulator(None).op(bench, sources={name: 1})
+                        _Simulator(None).op(bench, sources={name: 1})
             with self.assertRaisesRegex(SimulationError, "not an independent"):
-                Simulator(None).op(bench, sources={"voltage_load": 1})
+                _Simulator(None).op(bench, sources={"voltage_load": 1})
             with self.assertRaisesRegex(SimulationError, "top-level device"):
-                Simulator(None).op(_divider(_halves()), sources={"DUT": 1})
+                _Simulator(None).op(_divider(_halves()), sources={"DUT": 1})
             dependent = Netlist(kind=circuit_pb2.Module.TESTBENCH)
             dependent.add(
                 "voltage", parts.vcvs(2), p="out", n=GROUND, cp="in", cn=GROUND
@@ -269,7 +272,7 @@ class SourceUpdateTest(unittest.TestCase):
             for name in ("voltage", "current"):
                 with self.subTest(name=name):
                     with self.assertRaisesRegex(SimulationError, "not an independent"):
-                        Simulator(None).op(invalid, sources={name: 1})
+                        _Simulator(None).op(invalid, sources={name: 1})
 
 
 class TransientMethodTest(unittest.TestCase):
@@ -290,14 +293,14 @@ class TransientMethodTest(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "integration method"):
                     Tran(0.1, 1.0, method=cast(IntegrationMethod, method))
                 with self.assertRaisesRegex(ValueError, "integration method"):
-                    Simulator(None).tran(
+                    _Simulator(None).tran(
                         _rc_bench(), 0.1, 1.0, method=cast(IntegrationMethod, method)
                     )
 
     def test_real_methods_are_isolated_between_analyses_and_seeds(self) -> None:
         tau = _R * _C
         bench = _rc_bench()
-        simulator = Simulator(None)
+        simulator = _Simulator(None)
         default = Tran(tau / 20, 5 * tau, tau / 10)
         gear = replace(default, method="gear")
         times = tau * np.array([0.25, 0.5, 1.0, 2.0, 4.0])
@@ -322,8 +325,8 @@ class TransientMethodTest(unittest.TestCase):
         analyses = [default, gear, Op(), default, gear]
         for simulator in (
             simulator,
-            Simulator(None, seed=1, session_seeds=(1, 2)),
-            Simulator(None, seed=2, session_seeds=(1, 2)),
+            _Simulator(None, seed=1, session_seeds=(1, 2)),
+            _Simulator(None, seed=2, session_seeds=(1, 2)),
         ):
             with self.subTest(seed=simulator.seed):
                 results = simulator.run(bench, analyses)
@@ -345,12 +348,12 @@ class TransientMethodTest(unittest.TestCase):
 
 class IdealCircuitTest(unittest.TestCase):
     def test_operating_point(self) -> None:
-        result = Simulator(None).op(_rc_bench())
+        result = _Simulator(None).op(_rc_bench())
         self.assertAlmostEqual(result.scalar_v("out"), 1.0, places=6)
         self.assertAlmostEqual(result.scalar_i("VIN"), 0.0, places=9)
 
     def test_ac_cutoff(self) -> None:
-        result = Simulator(None).ac(_rc_bench(), 1.0, 1e5, points_per_decade=200)
+        result = _Simulator(None).ac(_rc_bench(), 1.0, 1e5, points_per_decade=200)
         magnitude = np.abs(result.v("out"))
         cutoff = 1 / (2 * math.pi * _R * _C)
         measured = float(np.interp(1 / math.sqrt(2), magnitude[::-1], result.x[::-1]))
@@ -358,29 +361,36 @@ class IdealCircuitTest(unittest.TestCase):
 
     def test_transient_time_constant(self) -> None:
         tau = _R * _C
-        result = Simulator(None).tran(
+        result = _Simulator(None).tran(
             _rc_bench(), tau / 100, 5 * tau, max_step_s=tau / 100
         )
         value = float(np.interp(tau, result.x, np.real(result.v("out"))))
         self.assertAlmostEqual(value, 1 - math.exp(-1), delta=0.01)
 
     def test_several_analyses_in_one_session(self) -> None:
-        op, dc = Simulator(None).run(_rc_bench(), [Op(), Dc("VIN", 0, 2, 0.5)])
+        op, dc = _Simulator(None).run(_rc_bench(), [Op(), Dc("VIN", 0, 2, 0.5)])
         self.assertAlmostEqual(op.scalar_v("out"), 1.0)
         np.testing.assert_allclose(np.real(dc.v("out")), [0, 0.5, 1, 1.5, 2], atol=1e-9)
 
     def test_numpy_numbers(self) -> None:
         # np.float64 is a float, but numpy 1's type stubs don't say so.
         start, stop = cast(float, np.float64(0)), cast(float, np.float64(1))
-        result = Simulator(None).dc(_rc_bench(), "VIN", start, stop, 0.5)
+        result = _Simulator(None).dc(_rc_bench(), "VIN", start, stop, 0.5)
         np.testing.assert_allclose(np.real(result.v("out")), [0, 0.5, 1], atol=1e-9)
 
     def test_failed_analysis_is_an_error(self) -> None:
         with self.assertRaises(SimulationError):
-            Simulator(None).dc(_rc_bench(), "NOPE", 0, 1, 0.1)
+            _Simulator(None).dc(_rc_bench(), "NOPE", 0, 1, 0.1)
+
+    def test_failed_middle_analysis_cannot_write_an_earlier_plot(self) -> None:
+        with self.assertRaises(SimulationError):
+            _Simulator(None).run(
+                _rc_bench(),
+                [Dc("VIN", 0, 1, 0.5), Dc("NOPE", 0, 1, 0.5), Dc("VIN", 0, 2, 0.5)],
+            )
 
     def test_unknown_vector_lists_known_ones(self) -> None:
-        result = Simulator(None).op(_rc_bench())
+        result = _Simulator(None).op(_rc_bench())
         with self.assertRaisesRegex(KeyError, "v\\(out\\)"):
             result.v("missing")
 
@@ -492,10 +502,10 @@ class GradientTest(unittest.TestCase):
         with self.assertRaisesRegex(
             SimulationError, "no block in it has the places of its fingers"
         ):
-            Simulator(None, gradient=self._GRADIENT).op(_rc_bench())
+            _Simulator(None, gradient=self._GRADIENT).op(_rc_bench())
 
     def test_blocks_of_one_module_have_the_same_places(self) -> None:
-        simulator = Simulator(pdk_lib.load("sky130A"), gradient=self._GRADIENT)
+        simulator = _Simulator(pdk_lib.load("sky130A"), gradient=self._GRADIENT)
         # The deck, which names its output files in a directory that it
         # doesn't write to.
         deck = simulator.deck(self._inverters(1e5, 1e5), [Op()], Path("/out"))
@@ -511,7 +521,7 @@ class ProbeTest(unittest.TestCase):
     def test_nets_named_with_dots(self) -> None:
         bench = _divider(_halves())
         self.assertEqual(probe_vector(bench, "DUT.R1.b"), "v(xDUT.R1.b)")
-        result = Simulator(None).op(bench, probes=["DUT.R1.b"])
+        result = _Simulator(None).op(bench, probes=["DUT.R1.b"])
         self.assertAlmostEqual(result.scalar_v("R1.b", inside=["DUT"]), 2 / 3)
 
     def test_nets_inside_spice_text_are_flat(self) -> None:
@@ -523,7 +533,7 @@ class ProbeTest(unittest.TestCase):
         extracted = _divider(_extracted_halves())
         self.assertEqual(probe_vector(schematic, "DUT.X1.R1.b"), "v(xDUT.xX1.R1.b)")
         self.assertEqual(probe_vector(extracted, "DUT.X1.mid"), "v(xDUT.XX1.mid)")
-        result = Simulator(None).op(extracted, probes=["DUT.X1.mid"])
+        result = _Simulator(None).op(extracted, probes=["DUT.X1.mid"])
         self.assertAlmostEqual(result.scalar_v("mid", inside=["DUT", "X1"]), 2 / 3)
 
     def test_probes_must_name_nets(self) -> None:
@@ -568,7 +578,7 @@ class PdkCircuitTest(unittest.TestCase):
         references: list[float] = []
         for seed in (1, 2):
             with self.subTest(seed=seed):
-                simulator = Simulator(
+                simulator = _Simulator(
                     pdk, params=params, seed=seed, session_seeds=(1, 2)
                 )
                 points = simulator.run(bench, analyses)
@@ -592,7 +602,7 @@ class PdkCircuitTest(unittest.TestCase):
                 )
                 # The same seed also has the same realization without the
                 # other seed or source updates in its session.
-                alone = Simulator(pdk, params=params, seed=seed).op(bench)
+                alone = _Simulator(pdk, params=params, seed=seed).op(bench)
                 self.assertAlmostEqual(
                     reference, alone.scalar_i("reference"), delta=1e-12
                 )
@@ -608,7 +618,7 @@ class PdkCircuitTest(unittest.TestCase):
                 pdk = pdk_lib.load(name)
                 vdd = pdk.device_class("core").nominal_supply
                 dut = inverter(NoParameters(), pdk)
-                result = Simulator(pdk).dc(
+                result = _Simulator(pdk).dc(
                     _bench(dut, vdd, 0), "VIN", 0, vdd, vdd / 100
                 )
                 vout = np.real(result.v("out"))
@@ -620,13 +630,13 @@ class PdkCircuitTest(unittest.TestCase):
     def test_nets_inside_instances(self) -> None:
         pdk = pdk_lib.load("gf180mcuD")
         dut = buffer(NoParameters(), pdk)
-        result = Simulator(pdk).op(_bench(dut, 3.3, 0), probes=["DUT.mid"])
+        result = _Simulator(pdk).op(_bench(dut, 3.3, 0), probes=["DUT.mid"])
         self.assertGreater(result.scalar_v("mid", inside=["DUT"]), 3.2)
         self.assertLess(result.scalar_v("out"), 0.1)
 
     def test_results_have_the_testbench_nets_and_sources(self) -> None:
         pdk = pdk_lib.load("gf180mcuD")
-        result = Simulator(pdk).op(_bench(buffer(NoParameters(), pdk), 3.3, 0))
+        result = _Simulator(pdk).op(_bench(buffer(NoParameters(), pdk), 3.3, 0))
         # Not the nets inside instances, unless probed.
         self.assertEqual(
             sorted(result.plot.vectors),
@@ -644,7 +654,7 @@ class PdkCircuitTest(unittest.TestCase):
             (p.name, p.value) for p in pdk.descriptor.simulation.mismatch_params
         )
         for seed in (1, 2):
-            result = Simulator(
+            result = _Simulator(
                 pdk, params=mismatch, seed=seed, session_seeds=(1, 2)
             ).op(bench)
             self.assertEqual(len(result.plot.vectors), 5, sorted(result.plot.vectors))

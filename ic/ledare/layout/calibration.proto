@@ -31,3 +31,10 @@ message CalibrationBatch {
     double volts = 3;
   }
 }
+
+// Explicit state for voltage, held-device and mismatch stages.
+message CalibrationState {
+  uint32 phase = 1;
+  CalibrationPlan plan = 2;
+  CalibrationBatch batch = 3;
+}

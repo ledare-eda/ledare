@@ -17,7 +17,7 @@ from ic.blocks.ota.ota_bench import OtaBench
 from ic.blocks.ota.ota_pb2 import OtaParams
 from ic.ledare.schematic.schematic import Block
 from ic.ledare.spec.conditions import Condition, corners, temperatures
-from ic.ledare.spec.spec import MeasuredValues, MonteCarlo, Spec, expect, spec
+from ic.ledare.spec.spec import BenchSamples, MonteCarlo, Spec, expect, spec
 
 # The load, in farads: an on-chip sampling capacitor of 100 fF, whose kT/C
 # noise is 0.2 mV rms, rather than the base OTA's 1 pF. At 1 pF the
@@ -70,11 +70,13 @@ class OtaFastSpec(Spec[OtaParams]):
         pair and the load."""
         return self._bench(condition).follower_testbench()
 
-    @spec(corners() * temperatures(-40, 27, 125))
-    def test_frequency_response(self, condition: Condition) -> None:
+    @spec(
+        corners() * temperatures(-40, 27, 125),
+        benches=((_bench, OtaBench.follower.call(), OtaBench.loop.call()),),
+    )
+    def test_frequency_response(self, condition: Condition, bench: OtaBench) -> None:
         """Open-loop gain, and the unity-gain frequency and phase margin of
         the loop, driving the load, as a follower of half the supply."""
-        bench = self._bench(condition)
         expect(bench.follower().dc_gain_db, "dc_gain", "dB").at_least(_MIN_DC_GAIN_DB)
         # The follower's own loop, whose output `inn`'s capacitance loads:
         # the open-loop bench, which holds `inn`, gives 8 to 15 % more.
@@ -86,10 +88,13 @@ class OtaFastSpec(Spec[OtaParams]):
             _MIN_PHASE_MARGIN_DEG
         )
 
-    @spec(corners() * temperatures(-40, 27, 125))
-    def test_operating_point(self, condition: Condition) -> None:
+    @spec(
+        corners() * temperatures(-40, 27, 125),
+        benches=((_bench, OtaBench.follower.call()),),
+    )
+    def test_operating_point(self, condition: Condition, bench: OtaBench) -> None:
         """The supply current, and the offset without mismatch."""
-        follower = self._bench(condition).follower()
+        follower = bench.follower()
         bias = self.params.bias_current.amperes
         expected = bias * (1 + self.params.tail_ratio)
         expect(follower.supply_current, "supply_current", "A").within_relative(
@@ -102,14 +107,17 @@ class OtaFastSpec(Spec[OtaParams]):
             0, _MAX_SYSTEMATIC_OFFSET
         )
 
-    @spec(corners() * temperatures(-40, 27, 125))
-    def test_output_swing(self, condition: Condition) -> None:
+    @spec(
+        corners() * temperatures(-40, 27, 125),
+        benches=((_bench, OtaBench.transfer_curve.call(span=0.2, step=0.00025)),),
+    )
+    def test_output_swing(self, condition: Condition, bench: OtaBench) -> None:
         """The output range over which the open-loop gain is at least half
         its peak."""
         # Four times the base OTA's span of 50 mV, as the gain is about a
         # quarter of its gain: the output must still reach where the gain
         # falls to half. Steps of 0.25 mV are 9 to 15 mV of output.
-        curve = self._bench(condition).transfer_curve(span=200e-3, step=0.25e-3)
+        curve = bench.transfer_curve(span=200e-3, step=0.25e-3)
         vdd = condition.vdd
         expect(curve.high, "output_high", "V").at_least(0.7 * vdd)
         expect(curve.low, "output_low", "V").at_most(0.4 * vdd)
@@ -121,15 +129,17 @@ class OtaFastSpec(Spec[OtaParams]):
             _MAX_AREA_M2[self.pdk.name]
         )
 
-    def measure_offset(self, condition: Condition) -> float:
-        return self._bench(condition).follower().offset
+    def measure_offset(self, condition: Condition, bench: OtaBench) -> float:
+        return bench.follower().offset
 
-    @spec(measurements=MonteCarlo("measure_offset", 50))
-    def test_offset(self, condition: Condition, values: MeasuredValues) -> None:
+    @spec(benches=(MonteCarlo((_bench, OtaBench.follower.call()), 50),))
+    def test_offset(self, condition: Condition, values: BenchSamples[OtaBench]) -> None:
         """Input-referred offset from device mismatch, over Monte Carlo
         samples at the nominal condition."""
 
-        offsets = np.array(values.scalars())
+        offsets = np.array(
+            [self.measure_offset(bench.condition, bench) for bench in values]
+        )
         expect(3 * float(np.std(offsets, ddof=1)), "offset_3sigma", "V").at_most(
             _MAX_OFFSET_3SIGMA
         )

@@ -23,7 +23,9 @@ from ic.ledare.layout import extracted, names, parasitics
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.schematic.schematic import Block
 from ic.ledare.sim.simulator import IntegrationMethod
+from ic.ledare.spec.bench import use
 from ic.ledare.spec.conditions import Condition
+from ic.ledare.spec.preparation import prepare
 from ic.ledare.sweep import sweep_pb2
 
 
@@ -111,12 +113,16 @@ def characterize(
             method=methods[case.integration],
         )
         result.max_step_s = bench.max_step
-        bracket = bench.decision_threshold(common)
+        bracket = prepare(
+            use(bench, StrongArmBench.decision_threshold.call(common))
+        ).decision_threshold(common)
         result.lower_v, result.upper_v = bracket.lower, bracket.upper
         result.undecided = bracket.undecided
         if case.trace_inputs_v:
             differences = [case.trace_inputs_v[-1], *case.trace_inputs_v]
-            raw, rising = bench._simulate(differences, common)
+            raw, rising = prepare(
+                use(bench, StrongArmBench._simulate.call(differences, common))
+            )._simulate(differences, common)
             cycles = bench._cycles(raw, rising, differences)[1:]
             for cycle, start in zip(cycles, rising[1:], strict=True):
                 window = (raw.x >= start) & (raw.x <= start + bench.period * 0.48)

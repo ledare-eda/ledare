@@ -3,10 +3,10 @@
 load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
-load("//ic/ledare/layout:calibration.bzl", "calibration_batch", "calibration_plan")
-load("//ic/ledare/spec:gradient_cases.bzl", "GRADIENT_CASES")
-load("//ic/ledare/spec:measurement.bzl", "measurement_batch")
+load("//ic/ledare/spec:simulation.bzl", "simulation_pool", _simulation_schedule = "simulation_schedule")
 load(":parallel.bzl", "parallel_py_test")
+
+simulation_schedule = _simulation_schedule
 
 _FRAMEWORK_DEPS = [
     "//ic/ledare:analysis",
@@ -120,130 +120,47 @@ _matching_tested = rule(
     },
 )
 
-def spec_test(shard_count = 1, workers = None, size = None, batches = None, batch_timeout = None):
-    """Scheduling for one method in ledare_block's test_schedule.
-
-    Independent method/condition cases use `shard_count` Bazel actions.
-    A method's indivisible Monte Carlo or gradient calculation can use
-    `workers` CPUs, reserved per shard, without changing its statistic.
-
-    Args:
-      shard_count: Positive number of Bazel shards for this method's conditions.
-      workers: Optional positive worker limit and CPU reservation for each shard
-        (default one). Without batches, an explicit value also selects in-process
-        execution of declared measurements, including workers=1 for serial work.
-      size: Optional test size, overriding the block's timeout and memory estimate.
-      batches: Optional number of single-CPU measurement actions,
-        across all this method's conditions. Requires an explicit MonteCarlo or Gradients
-        plan on the method and workers=1. No upper limit of eight.
-      batch_timeout: Seconds per measurement action; defaults to the test size's
-        usual timeout. Independent of the final check's timeout.
-
-    Returns:
-      Scheduling options for one entry in ledare_block's test_schedule.
-    """
-    if type(shard_count) != "int" or shard_count < 1:
-        fail("spec_test.shard_count must be a positive integer")
-    inline_measurements = workers != None and batches == None
-    workers = 1 if workers == None else workers
-    if type(workers) != "int" or workers < 1:
-        fail("spec_test.workers must be a positive integer")
-    if batches != None:
-        if type(batches) != "int" or batches < 1:
-            fail("spec_test.batches must be a positive integer")
-        if workers != 1:
-            fail("measurement batches and their check each use one CPU; set workers=1")
-    if batch_timeout != None and (type(batch_timeout) != "int" or batch_timeout < 1 or batches == None):
-        fail("batch_timeout needs batches and a positive number of seconds")
-    return struct(
-        shard_count = shard_count,
-        workers = workers,
-        size = size,
-        batches = batches,
-        batch_timeout = batch_timeout,
-        inline_measurements = inline_measurements,
+def _spec_check(name, args, data, deps, size, shard_count, tags, measurement_args, params, pdk, simulations, extracted = None, lvs = None):
+    pool = name + "_simulations"
+    tool = pool + "_plan"
+    py_binary(
+        name = tool,
+        testonly = True,
+        main_module = "ic.ledare.spec.runner",
+        deps = deps,
+        tags = tags + ["manual"],
     )
-
-def gradient_test(shard_count = 1, size = None, batches = None, batch_timeout = None):
-    """Scheduling for a method declaring @spec(measurements=Gradients(...)).
-
-    Defaults to one batch per gradient case, from the same definition Python
-    uses. Across multiple outer conditions each batch can contain more work.
-    Batching never changes the cases required by the gradient check.
-
-    Args:
-      shard_count: Shards of the final check's outer conditions (default one).
-      size: Optional test size for the final check.
-      batches: Optional positive batch count overriding the framework default.
-      batch_timeout: Optional positive deadline in seconds per measurement action.
-
-    Returns:
-      Scheduling options for one entry in ledare_block's test_schedule.
-    """
-    return spec_test(
-        shard_count = shard_count,
-        size = size,
-        batches = len(GRADIENT_CASES) if batches == None else batches,
-        batch_timeout = batch_timeout,
+    simulation_pool(
+        name = pool,
+        testonly = True,
+        runner = ":" + tool,
+        args = measurement_args,
+        params = params,
+        extracted = extracted,
+        lvs = lvs,
+        models = "//ic/ledare/pdk:" + pdk + "_simulation",
+        model_root = "//ic/ledare/pdk:" + pdk + "_root",
+        stages = simulations.stages,
+        planning_batches = simulations.planning_batches,
+        timeout = simulations.timeout,
+        tags = tags + ["manual"],
     )
-
-def _spec_tests(name, args, data, deps, size, shard_count, schedule, tags, measurement_args, params, extracted = None, lvs = None):
-    default = name + "_conditions" if schedule else name
+    labels = []
+    for group in ["manifest"] + ["results_%d" % stage for stage in range(simulations.stages)]:
+        label = pool + "_" + group
+        native.filegroup(name = label, testonly = True, srcs = [":" + pool], output_group = group, tags = tags + ["manual"])
+        labels.append(":" + label)
+    prepared_args = ["--simulation-manifest=$(rlocationpath " + labels[0] + ")"] + ["--simulation-results=$(rlocationpath " + label + ")" for label in labels[1:]]
     parallel_py_test(
-        name = default,
+        name = name,
         size = size,
         shard_count = shard_count,
         main_module = "ic.ledare.spec.runner",
-        args = args + ["--skip-test=" + method for method in sorted(schedule)],
-        data = data,
+        args = args + prepared_args,
+        data = data + labels,
         deps = deps,
         tags = tags,
     )
-    tests = [":" + default]
-    for method, options in sorted(schedule.items()):
-        target = name + "_" + method
-        batch_labels = []
-        if options.batches != None:
-            tool = target + "_measure"
-            py_binary(
-                name = tool,
-                testonly = True,
-                main_module = "ic.ledare.spec.runner",
-                deps = deps,
-                tags = tags + ["manual"],
-            )
-            for index in range(options.batches):
-                batch = target + "_samples_" + str(index)
-                measurement_batch(
-                    name = batch,
-                    testonly = True,
-                    runner = ":" + tool,
-                    args = measurement_args + ["--test=" + method],
-                    params = params,
-                    extracted = extracted,
-                    lvs = lvs,
-                    index = index,
-                    count = options.batches,
-                    timeout = options.batch_timeout or {"enormous": 3600, "large": 900, "medium": 300, "small": 60}[options.size or size],
-                    tags = tags + ["manual"],
-                )
-                batch_labels.append(":" + batch)
-        parallel_py_test(
-            name = target,
-            workers = options.workers,
-            size = options.size or size,
-            shard_count = options.shard_count,
-            main_module = "ic.ledare.spec.runner",
-            args = args + ["--test=" + method] + (["--inline-measurements"] if options.inline_measurements else []) + ["--measurement-input=$(rlocationpath " + batch + ")" for batch in batch_labels],
-            data = data + batch_labels,
-            deps = deps,
-            tags = tags,
-        )
-        tests.append(":" + target)
-    if schedule:
-        # Keep the public label checking every method, including the ones
-        # with separate CPU budgets, when it is explicitly requested.
-        native.test_suite(name = name, tests = tests, tags = tags)
 
 def ledare_block(
         name,
@@ -256,10 +173,9 @@ def ledare_block(
         known_asymmetries = {},
         known_mismatches = {},
         deps = [],
-        size = "medium",
-        shard_count = 8,
-        test_schedule = {},
-        symmetry_batches = 1,
+        size = "small",
+        shard_count = 1,
+        simulations = None,
         symmetry_batch_timeout = 300,
         visibility = None):
     """An IC block: its code, and tests that check it against its spec.
@@ -379,23 +295,16 @@ def ledare_block(
         block's parameters for that PDK.
       deps: Further dependencies, e.g. the block's params proto library and
         other blocks.
-      size: Size of the spec tests.
-      shard_count: Shards of each spec test (default 8); method/condition cases
+      size: Size of the prepared-data spec checks (default small).
+      shard_count: Shards of each spec check (default 1); method/condition cases
         are spread over them, each shard running on one CPU.
-      test_schedule: Method name to spec_test(...) options. Each override
-        becomes a separate test target, so expensive statistics can reserve
-        workers without charging those CPUs to the other conditions. The
-        public spec label becomes a test_suite containing every group.
-        Declared measurements require an explicit batches or workers choice;
-        gradient_test() supplies a default batch count for gradient methods.
-      symmetry_batches: Single-CPU measurement actions per symmetry calibration
-        (default 1), across all units and bias currents. Sessions stay together.
+      simulations: simulation_schedule(...) options for the shared pool:
+        maximum stage depth, planning batches and per-action timeout. Solver
+        sessions are deduplicated before check sharding; every solve uses one CPU.
       symmetry_batch_timeout: Seconds for planning and each calibration action
         (default 300). The final symmetry check uses the medium test timeout.
       visibility: Visibility of the library.
     """
-    if type(symmetry_batches) != "int" or symmetry_batches < 1:
-        fail("symmetry_batches must be a positive integer")
     if type(symmetry_batch_timeout) != "int" or symmetry_batch_timeout < 1:
         fail("symmetry_batch_timeout must be a positive integer")
     package = native.package_name()
@@ -403,10 +312,6 @@ def ledare_block(
     spec_module, _, spec_class = spec.partition(":")
     layout_module, _, layout_function = (layout or "").partition(":")
     layout_reference = _module(package, layout_module) + ":" + layout_function
-
-    for method in test_schedule:
-        if not method.startswith("test_") or not method.replace("_", "").isalnum():
-            fail("test_schedule keys must be test method names, got %r" % method)
 
     for pdk in known_postlayout_failures:
         if not layout or pdk not in params:
@@ -474,7 +379,6 @@ def ledare_block(
             known_mismatches,
             generator,
             spec,
-            symmetry_batches,
             symmetry_batch_timeout,
         )
 
@@ -491,22 +395,23 @@ def ledare_block(
             "//ic/ledare/pdk:" + pdk,
             "//ic/ledare/spec:runner",
         ]
-        _spec_tests(
+        _spec_check(
             name = name + "_" + pdk,
             args = runner_args,
             data = [params_file],
             deps = runner_deps,
             size = size,
             shard_count = shard_count,
-            schedule = test_schedule,
             tags = [],
+            pdk = pdk,
+            simulations = simulations or simulation_schedule(),
             measurement_args = [arg for arg in runner_args if not arg.startswith("--params=")],
             params = params_file,
         )
         if layout:
             extracted = name + "_" + pdk + "_extracted.spice"
             lvs_report = name + "_" + pdk + "_lvs_report.binarypb"
-            _spec_tests(
+            _spec_check(
                 name = name + "_" + pdk + "_postlayout",
                 args = runner_args + [
                     "--extracted=$(rlocationpath " + extracted + ")",
@@ -516,8 +421,9 @@ def ledare_block(
                 deps = runner_deps,
                 size = size,
                 shard_count = shard_count,
-                schedule = test_schedule,
                 tags = ["manual"] if pdk in known_postlayout_failures else [],
+                pdk = pdk,
+                simulations = simulations or simulation_schedule(),
                 measurement_args = [arg for arg in runner_args if not arg.startswith("--params=")],
                 params = params_file,
                 extracted = extracted,
@@ -620,7 +526,6 @@ def _layout(
         known_mismatches,
         generator,
         spec,
-        symmetry_batches,
         symmetry_batch_timeout):
     # The layout's targets are private to the package: elsewhere, a layout is
     # only used through name_<pdk>_gds, which exists only if the block passes
@@ -808,8 +713,7 @@ def _layout(
         spec_module, _, spec_class = spec.partition(":")
         symmetry_name = name + "_" + pdk + "_symmetry"
         plan_tool = symmetry_name + "_plan_tool"
-        batch_tool = symmetry_name + "_batch_tool"
-        plan = symmetry_name + "_plan"
+        pool = symmetry_name + "_simulations"
         py_binary(
             name = plan_tool,
             testonly = True,
@@ -818,16 +722,8 @@ def _layout(
             tags = ["manual"],
             visibility = private,
         )
-        py_binary(
-            name = batch_tool,
-            testonly = True,
-            main_module = "ic.ledare.layout.calibration",
-            deps = ["//ic/ledare/layout:calibration", "//ic/ledare/pdk:" + pdk],
-            tags = ["manual"],
-            visibility = private,
-        )
-        calibration_plan(
-            name = plan,
+        simulation_pool(
+            name = pool,
             testonly = True,
             runner = ":" + plan_tool,
             args = [
@@ -839,26 +735,19 @@ def _layout(
             params = params_file,
             circuit = circuit,
             extracted = extracted,
+            models = "//ic/ledare/pdk:" + pdk + "_simulation",
+            model_root = "//ic/ledare/pdk:" + pdk + "_root",
+            stages = 3,
+            planning_batches = 1,
             timeout = symmetry_batch_timeout,
             tags = ["manual"],
             visibility = private,
         )
-        batch_labels = []
-        for index in range(symmetry_batches):
-            batch = symmetry_name + "_batch_" + str(index)
-            calibration_batch(
-                name = batch,
-                testonly = True,
-                runner = ":" + batch_tool,
-                plan = ":" + plan,
-                pdk = pdk,
-                index = index,
-                count = symmetry_batches,
-                timeout = symmetry_batch_timeout,
-                tags = ["manual"],
-                visibility = private,
-            )
-            batch_labels.append(":" + batch)
+        simulation_labels = []
+        for group in ["manifest", "results_0", "results_1", "results_2"]:
+            label = pool + "_" + group
+            native.filegroup(name = label, testonly = True, srcs = [":" + pool], output_group = group, tags = ["manual"])
+            simulation_labels.append(":" + label)
         parallel_py_test(
             name = symmetry_name,
             # Simulations are declared dependencies; this one-CPU test
@@ -873,9 +762,9 @@ def _layout(
                 "--generator=" + _module(package, generator_module) + ":" + generator_function,
                 "--spec=" + _module(package, spec_module) + ":" + spec_class,
                 "--params=$(rlocationpath " + params_file + ")",
-                "--calibration-plan=$(rlocationpath :" + plan + ")",
-            ] + ["--calibration-batch=$(rlocationpath " + batch + ")" for batch in batch_labels] + known_mismatches_args(_read_by("symmetry", known_mismatches.get(pdk, {}))),
-            data = [extracted, circuit, params_file, ":" + plan] + batch_labels,
+                "--simulation-manifest=$(rlocationpath " + simulation_labels[0] + ")",
+            ] + ["--simulation-results=$(rlocationpath " + label + ")" for label in simulation_labels[1:]] + known_mismatches_args(_read_by("symmetry", known_mismatches.get(pdk, {}))),
+            data = [extracted, circuit, params_file] + simulation_labels,
             deps = [
                 ":" + library,
                 "//ic/ledare/layout:check",

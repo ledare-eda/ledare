@@ -29,7 +29,8 @@ from ic.ledare import analysis
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.schematic import parts
 from ic.ledare.schematic.schematic import GROUND, Block, Netlist, ground
-from ic.ledare.sim.simulator import Ac, Op
+from ic.ledare.sim.simulator import Ac, Op, Tran
+from ic.ledare.spec.bench import Bench, MeasurementData, Simulation, measurement
 from ic.ledare.spec.conditions import Condition
 
 # The follower's feedback: it resonates, at 1 / (2 pi sqrt(LF CF)), far
@@ -98,7 +99,7 @@ class Settling:
     output: np.ndarray
 
 
-class FoldedCascodeBench:
+class FoldedCascodeBench(Bench):
     def __init__(
         self,
         dut: Block,
@@ -113,13 +114,18 @@ class FoldedCascodeBench:
         self.input_level = input_level
         self.load_farads = load_farads
 
-    def open_loop(self, output_level: float) -> OpenLoop:
+    def _prepare_open_loop(self, output_level: float) -> Simulation:
+        return Simulation(
+            bench=self.follower_testbench(output_level),
+            condition=self.condition,
+            analyses=[Op(), Ac(_AC_START_HZ, _AC_STOP_HZ, 20)],
+        )
+
+    @measurement(prepare=_prepare_open_loop)
+    def open_loop(self, data: MeasurementData, output_level: float) -> OpenLoop:
         """The operating point and open-loop frequency response with the
         output held at `output_level`, in one simulation."""
-        op, ac = self.condition.simulator.run(
-            self.follower_testbench(output_level),
-            [Op(), Ac(_AC_START_HZ, _AC_STOP_HZ, 20)],
-        )
+        (op, ac) = data.sessions[0]
         response = np.asarray(ac.v("out"))
         frequency = ac.x
         magnitude_db = analysis.db(response)
@@ -140,14 +146,22 @@ class FoldedCascodeBench:
             phase_margin_deg=180.0 + phase_at_unity,
         )
 
-    def offset(self, output_level: float) -> float:
+    def _prepare_offset(self, output_level: float) -> Simulation:
+        return Simulation(
+            bench=self.follower_testbench(output_level),
+            condition=self.condition,
+            analyses=(Op(),),
+        )
+
+    @measurement(prepare=_prepare_offset)
+    def offset(self, data: MeasurementData, output_level: float) -> float:
         """The input-referred offset with the output held at
         `output_level`, from the operating point alone: for Monte Carlo
         samples, which need nothing else."""
-        op = self.condition.simulator.op(self.follower_testbench(output_level))
+        op = data.sessions[0][0]
         return op.scalar_v("inp") - op.scalar_v("inn")
 
-    def settling(
+    def _prepare_settling(
         self,
         low: float,
         high: float,
@@ -155,11 +169,7 @@ class FoldedCascodeBench:
         feedback_farads: float,
         settling_s: float,
         tolerance: float,
-    ) -> Settling:
-        """The stage's output steps from `low` to about `high` and back, as
-        the sampling capacitor's plate steps down and up by as much times
-        the feedback capacitor over it; how long each step takes to settle
-        within `tolerance` of where it ends, a phase later."""
+    ) -> Simulation:
         swing = (high - low) * feedback_farads / sampling_farads
         edge = settling_s * _EDGE_FRACTION
         rise = settling_s / 2
@@ -179,7 +189,30 @@ class FoldedCascodeBench:
         netlist.add("CF", parts.capacitor(feedback_farads), a="inn", b="out")
         bench = netlist.build("testbench", [ground(GROUND)])
         step = settling_s * _STEP_FRACTION
-        result = self.condition.simulator.tran(bench, step, stop, max_step_s=step)
+        return Simulation(
+            bench=bench,
+            condition=self.condition,
+            analyses=(Tran(step, stop, max_step_s=step),),
+        )
+
+    @measurement(prepare=_prepare_settling)
+    def settling(
+        self,
+        data: MeasurementData,
+        low: float,
+        high: float,
+        sampling_farads: float,
+        feedback_farads: float,
+        settling_s: float,
+        tolerance: float,
+    ) -> Settling:
+        """The stage's output steps from `low` to about `high` and back, as
+        the sampling capacitor's plate steps down and up by as much times
+        the feedback capacitor over it; how long each step takes to settle
+        within `tolerance` of where it ends, a phase later."""
+        rise = settling_s / 2
+        fall = rise + _PHASE * settling_s
+        result = data.sessions[0][0]
         time = result.x
         output = np.real(result.v("out"))
         settled_high = analysis.value_at(time, output, fall)

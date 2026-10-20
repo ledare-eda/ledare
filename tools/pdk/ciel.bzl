@@ -28,6 +28,13 @@ def _ciel_pdk_impl(rctx):
     visibility = ["//visibility:public"],
 )
 
+# Only model inputs belong in cached solver actions.
+filegroup(
+    name = "{variant}_simulation",
+    srcs = ["PDK_ROOT"] + glob(["{variant}/libs.tech/ngspice/**", "{variant}/libs.ref/**/spice/**"], allow_empty = True),
+    visibility = ["//visibility:public"],
+)
+
 # KLayout's DRC decks: gf180mcu's in tech/drc, sky130's in drc.
 filegroup(
     name = "{variant}_klayout_drc",

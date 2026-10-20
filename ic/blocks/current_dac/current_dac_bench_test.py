@@ -6,7 +6,6 @@ import math
 import unittest
 from dataclasses import replace
 from pathlib import Path
-from unittest.mock import Mock, patch
 
 import numpy as np
 from python.runfiles import runfiles
@@ -20,8 +19,10 @@ from ic.blocks.current_dac.current_dac_bench import (
 from ic.blocks.current_dac.current_dac_pb2 import CurrentDacParams
 from ic.ledare import parameters
 from ic.ledare.pdk import pdk as pdk_lib
-from ic.ledare.sim.simulator import Op, Simulator
+from ic.ledare.sim.simulator import Op
+from ic.ledare.spec.bench import use
 from ic.ledare.spec.conditions import nominal
+from ic.ledare.spec.preparation import prepare
 
 _REFERENCE_A = 5e-6
 
@@ -150,17 +151,7 @@ class CodeTransitionTest(unittest.TestCase):
 class BenchTest(unittest.TestCase):
     def test_transfer_programs_every_control_for_every_code(self) -> None:
         bench = _bench("gf180mcuD")
-        point = Mock()
-        point.scalar_i.return_value = 0.0
-        point.scalar_v.return_value = 1.0
-        with patch.object(
-            Simulator, "run", autospec=True, return_value=[point] * 8
-        ) as run:
-            bench.transfer()
-        run.assert_called_once()
-        call = run.call_args
-        assert call is not None
-        _, _, analyses = call.args
+        analyses = bench._prepare_transfer().analyses
         self.assertEqual(len(analyses), 8)
         names = ("VA", "VAN", "VB", "VBN", "VC", "VCN")
         levels = (
@@ -176,6 +167,7 @@ class BenchTest(unittest.TestCase):
         for code, (analysis, expected) in enumerate(zip(analyses, levels, strict=True)):
             with self.subTest(code=code):
                 self.assertIs(type(analysis), Op)
+                assert isinstance(analysis, Op)
                 self.assertEqual(
                     analysis.sources,
                     {
@@ -192,7 +184,7 @@ class BenchTest(unittest.TestCase):
             bench = _bench(name)
             condition, reference = bench.condition, bench.reference
             with self.subTest(pdk=name):
-                (point,) = condition.simulator.run(
+                (point,) = condition._simulator.run(
                     bench.testbench(
                         5,
                         0.35 * condition.vdd,
@@ -213,7 +205,7 @@ class BenchTest(unittest.TestCase):
                     self.assertAlmostEqual(
                         point.scalar_v(control), condition.vdd if high else 0.0
                     )
-                curve = bench.transfer()
+                curve = prepare(use(bench, CurrentDacBench.transfer.call())).transfer()
                 self.assertTrue(np.all(np.diff(curve.outp_a) > 0))
                 self.assertTrue(np.all(np.diff(curve.outn_a) < 0))
                 total = curve.outp_a + curve.outn_a
@@ -223,10 +215,20 @@ class BenchTest(unittest.TestCase):
                 # Each code must see the same physical realization of M0.
                 # A second seed must differ, so a disabled mismatch model
                 # cannot make this correlation check pass vacuously.
-                first_sample, second_sample = condition.monte_carlo(2)
-                sampled = CurrentDacBench(bench.dut, first_sample, reference).transfer()
-                another = CurrentDacBench(
-                    bench.dut, second_sample, reference
+                first_sample, second_sample = [
+                    replace(condition, sample=k, mismatch=True) for k in (1, 2)
+                ]
+                sampled = prepare(
+                    use(
+                        CurrentDacBench(bench.dut, first_sample, reference),
+                        CurrentDacBench.transfer.call(),
+                    )
+                ).transfer()
+                another = prepare(
+                    use(
+                        CurrentDacBench(bench.dut, second_sample, reference),
+                        CurrentDacBench.operating_point.call(0, condition.vdd / 2),
+                    )
                 ).operating_point(0, condition.vdd / 2)
                 self.assertLess(float(np.ptp(sampled.input_voltage_v)), 1e-8)
                 self.assertGreater(
@@ -234,11 +236,24 @@ class BenchTest(unittest.TestCase):
                     1e-6,
                 )
 
-                coarse = bench.transition(3, 4)
-                fine = bench.transition(3, 4, max_step_s=50e-12)
-                falling = bench.transition(4, 3)
+                coarse = prepare(
+                    use(bench, CurrentDacBench.transition.call(3, 4))
+                ).transition(3, 4)
+                fine = prepare(
+                    use(bench, CurrentDacBench.transition.call(3, 4, max_step_s=5e-11))
+                ).transition(3, 4, max_step_s=5e-11)
+                falling = prepare(
+                    use(bench, CurrentDacBench.transition.call(4, 3))
+                ).transition(4, 3)
                 loaded_points = {
-                    code: bench.operating_point(
+                    code: prepare(
+                        use(
+                            bench,
+                            CurrentDacBench.operating_point.call(
+                                code, condition.vdd / 2, receiver_resistance_ohms=100
+                            ),
+                        )
+                    ).operating_point(
                         code, condition.vdd / 2, receiver_resistance_ohms=100
                     )
                     for code in (3, 4)
@@ -278,8 +293,22 @@ class BenchTest(unittest.TestCase):
                 # Sampled recovery converges with a coarser step than the
                 # nanosecond peak and initial band entry. Refine those
                 # measurements in a shorter window.
-                peak_coarse = bench.transition(3, 4, observe_s=50e-9, max_step_s=20e-12)
-                peak_fine = bench.transition(3, 4, observe_s=50e-9, max_step_s=10e-12)
+                peak_coarse = prepare(
+                    use(
+                        bench,
+                        CurrentDacBench.transition.call(
+                            3, 4, observe_s=5e-08, max_step_s=2e-11
+                        ),
+                    )
+                ).transition(3, 4, observe_s=5e-08, max_step_s=2e-11)
+                peak_fine = prepare(
+                    use(
+                        bench,
+                        CurrentDacBench.transition.call(
+                            3, 4, observe_s=5e-08, max_step_s=1e-11
+                        ),
+                    )
+                ).transition(3, 4, observe_s=5e-08, max_step_s=1e-11)
                 self.assertAlmostEqual(
                     peak_coarse.bias_kick_v,
                     peak_fine.bias_kick_v,
@@ -297,12 +326,19 @@ class BenchTest(unittest.TestCase):
                 )
                 # A second integration method guards against Gear merely
                 # damping a real edge response. Compare at a refined step.
-                trapezoidal = bench.transition(
-                    3,
-                    4,
-                    observe_s=50e-9,
-                    max_step_s=10e-12,
-                    method="trapezoidal",
+                trapezoidal = prepare(
+                    use(
+                        bench,
+                        CurrentDacBench.transition.call(
+                            3,
+                            4,
+                            observe_s=50e-9,
+                            max_step_s=10e-12,
+                            method="trapezoidal",
+                        ),
+                    )
+                ).transition(
+                    3, 4, observe_s=50e-9, max_step_s=10e-12, method="trapezoidal"
                 )
                 self.assertAlmostEqual(
                     peak_fine.bias_kick_v,
@@ -324,8 +360,12 @@ class BenchTest(unittest.TestCase):
         repeat with a 50 ps maximum time step.
         """
         bench = _bench("gf180mcuD", supply_scale=1.1)
-        coarse = bench.transition(0, 7)
-        fine = bench.transition(0, 7, max_step_s=50e-12)
+        coarse = prepare(use(bench, CurrentDacBench.transition.call(0, 7))).transition(
+            0, 7
+        )
+        fine = prepare(
+            use(bench, CurrentDacBench.transition.call(0, 7, max_step_s=5e-11))
+        ).transition(0, 7, max_step_s=5e-11)
         for response in (coarse, fine):
             late = response.time >= 500e-9
             self.assertGreater(int(np.count_nonzero(late)), 100)

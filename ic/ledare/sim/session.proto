@@ -1,0 +1,26 @@
+syntax = "proto3";
+
+package ledare.sim;
+
+// The solver's complete instructions. Paths use the two literal placeholders
+// @LEDARE_MODELS@ and @LEDARE_OUTPUT@, resolved only by the execution kernel.
+message SessionRequest {
+  string deck = 1;
+  repeated string spiceinit = 2;
+  repeated Output outputs = 3;
+}
+
+message Output {
+  string name = 1;
+  string plot_prefix = 2;
+}
+
+message Waveform {
+  string name = 1;
+  bytes raw = 2;
+}
+
+message SessionResult {
+  string request_digest = 1;
+  repeated Waveform waveforms = 2;
+}

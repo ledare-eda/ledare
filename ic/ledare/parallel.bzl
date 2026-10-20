@@ -5,7 +5,7 @@ load("@rules_python//python:py_test.bzl", "py_test")
 def parallel_py_test(name, workers = 1, env = {}, tags = [], **kwargs):
     """Declare a test's worker limit and CPU reservation together.
 
-    The test must use `map_conditions` (or `spec.evaluate`) for its parallel
+    The test must use `map_conditions` for its parallel
     work. Nested evaluations share this budget. Each Bazel shard reserves
     `workers` CPUs; use more single-worker shards for independent cases.
 

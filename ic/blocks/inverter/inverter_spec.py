@@ -39,9 +39,15 @@ _MAX_AREA_M2 = {"sky130A": 1.25 * 24.4e-12, "gf180mcuD": 1.25 * 30.6e-12}
 
 
 class InverterSpec(Spec[InverterParams]):
-    @spec(corners() * temperatures(-40, 125) * supplies(0.9, 1.1))
-    def test_static_levels(self, condition: Condition) -> None:
-        curve = InverterBench(self.dut, condition).transfer_curve()
+    def _bench(self, condition: Condition) -> InverterBench:
+        return InverterBench(self.dut, condition)
+
+    @spec(
+        corners() * temperatures(-40, 125) * supplies(0.9, 1.1),
+        benches=((_bench, InverterBench.transfer_curve.call()),),
+    )
+    def test_static_levels(self, condition: Condition, bench: InverterBench) -> None:
+        curve = bench.transfer_curve()
         vdd = condition.vdd
         expect(curve.high, "output_high", "V").at_least(0.95 * vdd)
         expect(curve.low, "output_low", "V").at_most(0.05 * vdd)
@@ -50,11 +56,19 @@ class InverterSpec(Spec[InverterParams]):
         )
         expect(curve.gain, "peak_gain").at_least(5)
 
-    @spec(corners())
-    def test_delay(self, condition: Condition) -> None:
+    @spec(
+        corners(),
+        benches=(
+            (
+                _bench,
+                InverterBench.propagation_delay.call(_LOAD_FARADS),
+                InverterBench.energy_per_cycle.call(_LOAD_FARADS),
+            ),
+        ),
+    )
+    def test_delay(self, condition: Condition, bench: InverterBench) -> None:
         """The delay driving the load, and the energy that a cycle of the
         input takes from the supply."""
-        bench = InverterBench(self.dut, condition)
         delay = bench.propagation_delay(_LOAD_FARADS)
         expect(delay, "delay_10ff", "s").at_most(_MAX_DELAY_S[self.pdk.name])
         load_cv2 = _LOAD_FARADS * condition.vdd**2

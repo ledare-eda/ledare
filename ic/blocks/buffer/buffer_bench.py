@@ -10,7 +10,8 @@ from ic.ledare import analysis
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.schematic import parts
 from ic.ledare.schematic.schematic import GROUND, Block, Netlist, ground
-from ic.ledare.sim.simulator import Result
+from ic.ledare.sim.simulator import Dc, Result, Tran
+from ic.ledare.spec.bench import Bench, MeasurementData, Simulation, measurement
 from ic.ledare.spec.conditions import Condition
 
 # The transient of a cycle of the input: it rises at 1 ns and falls at 5 ns,
@@ -37,7 +38,7 @@ class Delays:
     falling: float
 
 
-class BufferBench:
+class BufferBench(Bench):
     def __init__(self, dut: Block, condition: Condition) -> None:
         self.dut = dut
         self.condition = condition
@@ -50,10 +51,19 @@ class BufferBench:
         netlist.add("CL", parts.capacitor(load_farads), a="out", b=GROUND)
         return netlist.build("testbench", [ground(GROUND)])
 
-    def transfer_curve(self) -> TransferCurve:
+    def _prepare_transfer_curve(self) -> Simulation:
         vdd = self.condition.vdd
         bench = self._bench(parts.vsource(0), 0)
-        result = self.condition.simulator.dc(bench, "VIN", 0, vdd, vdd / 400)
+        return Simulation(
+            bench=bench,
+            condition=self.condition,
+            analyses=(Dc("VIN", 0, vdd, vdd / 400),),
+        )
+
+    @measurement(prepare=_prepare_transfer_curve)
+    def transfer_curve(self, data: MeasurementData) -> TransferCurve:
+        vdd = self.condition.vdd
+        result = data.sessions[0][0]
         vin = result.x
         vout = np.real(result.v("out"))
         return TransferCurve(
@@ -63,9 +73,7 @@ class BufferBench:
             gain=float(np.max(np.gradient(vout, vin))),
         )
 
-    def _cycle(self, load_farads: float) -> Result:
-        """A transient over one cycle of the input, which rises at 1 ns and
-        falls at 5 ns, driving a capacitive load."""
+    def _prepare_cycle(self, load_farads: float) -> Simulation:
         vdd = self.condition.vdd
         edge = 20e-12
         vin = parts.vsource(
@@ -80,11 +88,20 @@ class BufferBench:
                 period_s=10e-9,
             ),
         )
-        return self.condition.simulator.tran(
-            self._bench(vin, load_farads), 1e-12, _CYCLE_S, max_step_s=5e-12
+        return Simulation(
+            bench=self._bench(vin, load_farads),
+            condition=self.condition,
+            analyses=(Tran(1e-12, _CYCLE_S, max_step_s=5e-12),),
         )
 
-    def energy_per_cycle(self, load_farads: float) -> float:
+    @measurement(prepare=_prepare_cycle)
+    def _cycle(self, data: MeasurementData, load_farads: float) -> Result:
+        """A transient over one cycle of the input, which rises at 1 ns and
+        falls at 5 ns, driving a capacitive load."""
+        return data.sessions[0][0]
+
+    @measurement(prepare=_prepare_cycle)
+    def energy_per_cycle(self, data: MeasurementData, load_farads: float) -> float:
         """The energy that a cycle of the input, a rising and a falling
         edge, takes from the supply, in joules, driving a capacitive load:
         the load's charge, and the buffer's own: the second inverter's
@@ -92,16 +109,17 @@ class BufferBench:
         current through each inverter's two transistors while its input
         passes between their thresholds. The input's source drives the
         first inverter's gates."""
-        result = self._cycle(load_farads)
+        result = type(self)._cycle.read(self, data, load_farads)
         # ngspice's current of a source flows from p through it to n: the
         # supply's into the circuit is its negative.
         charge = analysis.integral(result.x, -np.real(result.i("VDD")), 0, _CYCLE_S)
         return self.condition.vdd * charge
 
-    def delays(self, load_farads: float) -> Delays:
+    @measurement(prepare=_prepare_cycle)
+    def delays(self, data: MeasurementData, load_farads: float) -> Delays:
         """The propagation delays driving a capacitive load."""
         vdd = self.condition.vdd
-        result = self._cycle(load_farads)
+        result = type(self)._cycle.read(self, data, load_farads)
         t = result.x
         half = vdd / 2
         input_rise = analysis.crossing(t, result.v("in"), half, "rising")

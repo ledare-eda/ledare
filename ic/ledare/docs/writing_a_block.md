@@ -152,73 +152,45 @@ def inverter(p: InverterParams, pdk: Pdk) -> dict[str, Part]:
 
 ## Bench
 
-A bench measures the block at a condition. It builds a testbench with the
-block as `DUT`, ideal sources and loads, and simulates it with
-`condition.simulator`. When every pin connects directly to a named net,
-use Python, keeping each part's value and connections on the same call:
+A bench inherits `Bench` and separates request construction from result
+interpretation. It builds a testbench containing the block as `DUT`, ideal
+sources and loads, and returns `Simulation` instructions. The framework executes
+those instructions before checks receive the bench:
 
 ```python
-from ic.ledare.circuit import circuit_pb2
-from ic.ledare.schematic import parts
-from ic.ledare.schematic.schematic import GROUND, Block, Netlist, ground
-
-
-class InverterBench:
-    def __init__(self, dut: Block, condition: Condition) -> None: ...
-
-    def _bench(self, vin: parts.IdealPart, load_farads: float) -> Block:
-        netlist = Netlist(kind=circuit_pb2.Module.TESTBENCH)
-        netlist.add("VDD", parts.vsource(self.condition.vdd), p="vdd", n=GROUND)
-        netlist.add("VIN", vin, p="in", n=GROUND)
-        netlist.add("DUT", self.dut, a="in", y="out", vdd="vdd", vss=GROUND)
-        netlist.add("CL", parts.capacitor(load_farads), a="out", b=GROUND)
-        return netlist.build("testbench", [ground(GROUND)])
-
-    def transfer_curve(self) -> TransferCurve:
+class InverterBench(Bench):
+    def _prepare_transfer_curve(self) -> Simulation:
         vdd = self.condition.vdd
         bench = self._bench(parts.vsource(0), 0)
-        result = self.condition.simulator.dc(bench, "VIN", 0, vdd, vdd / 200)
+        return Simulation(bench, self.condition, (Dc("VIN", 0, vdd, vdd / 200),))
+
+    @measurement(prepare=_prepare_transfer_curve)
+    def transfer_curve(self, data: MeasurementData) -> TransferCurve:
+        result = data.sessions[0][0]
+        # Existing pure waveform analysis returns TransferCurve.
         ...
 ```
 
-* `Netlist.add(name, part, **nets)` connects each named pin to its net.
-  Use `Netlist.place(name, part, mapping)` for a pin whose name is a Python
-  keyword, such as the RC low-pass filter's `in`:
-  `netlist.place("DUT", self.dut, {"in": "in", "out": "out", "vss": GROUND})`.
-* Ideal elements require `Netlist(kind=circuit_pb2.Module.TESTBENCH)`.
-  Finish with `netlist.build("testbench", [ground(GROUND)])`;
-  `GROUND` is `"gnd"`, the simulator's ground net.
-* If a bench's drawing shows topology through its wires and arrangement,
-  use `testbench(drawing, parts)` instead. Its ground is the net labeled
-  `[gnd]`. Choose by what the drawing communicates, as for generators.
-* `Simulator` runs `op`, `dc`, `ac` and `tran`, or several analyses in one
-  session with `run`. Results give voltages by net (`result.v("out")`) and
-  currents through voltage sources (`result.i("VDD")`). Identical simulations
-  are cached.
-* Transient analyses default to trapezoidal integration. Select Gear with
-  `Tran(step_s=1e-12, stop_s=50e-9, method="gear")`, or the same `method=`
-  keyword on `Simulator.tran`. Each analysis selects its own method, so a
-  Gear run cannot change a later default analysis in the same session.
-  Choose the method and refine the internal step against the quantity
-  being measured; selecting Gear alone does not establish convergence.
-* To measure several operating points with one model load and mismatch
-  realization, pass analyses such as `Op(sources={"VIN": 0.5})` and
-  `Op(sources={"VIN": 1.0})` to one `Simulator.run`. The same `sources=`
-  keyword is available on `Simulator.op`. Keys are exact top-level bench
-  device names, without adding SPICE prefixes; only independent voltage and
-  current sources are accepted. Values are finite DC volts or amperes.
-  Mappings are copied and immutable. Updates persist for later analyses
-  in that seed until overwritten; AC magnitudes and transient waveforms
-  retain their definitions. Each seed reload and each separate run starts
-  from the schematic source values. Write every relevant control at each
-  code to make a transfer independent of the preceding code.
-* Nets inside the block are saved only if a simulation probes them, by path:
-  `probes=["DUT.mid"]` (or `"DUT.X1.mid"` inside a block of the block), then
-  `result.v("mid", inside=["DUT"])`. The same probe works after layout: the
-  extracted netlist names nets as the schematic does, and a net that wire
-  resistance splits into a network is probed at one point of it.
-* `ic/ledare/analysis.py` has measurement helpers: crossings, cutoff
-  frequency, settling time.
+Use `Netlist(kind=circuit_pb2.Module.TESTBENCH)` for ideal parts, with
+`add(name, part, **nets)` or `place(name, part, mapping)`. Finish with
+`build("testbench", [ground(GROUND)])`. Use `testbench(drawing, parts)` when a
+drawing communicates the topology better. `Simulation` takes ordered `Op`,
+`Dc`, `Ac` or `Tran` analyses, plus optional internal probes such as `DUT.mid`.
+Results retain `v`, `i`, `scalar_v`, `scalar_i` and `x`; vectors are read-only.
+
+A preparation may return several independent simulations. A result-dependent
+sequence uses explicit protobuf state with bounded `Step`/`Done` transitions.
+See [Declared bench measurements](simulations.md) for declarations, populations,
+adaptive examples and Bazel cache ownership.
+
+`Op(sources={"VIN": voltage})` changes named top-level sources before an
+operating point. Updates preserve AC/transient definitions, persist within the
+ordered session, and start afresh for every Monte Carlo seed. Use exact schematic
+source names, not SPICE prefixes. `Tran(..., method="gear")` selects Gear;
+the default is `"trapezoidal"`, selected explicitly for each transient so that
+one analysis cannot change a later analysis's integration method. Both options
+are part of the declared `Simulation` request.
+
 
 For switching and multi-code measurements, the
 [current-steering DAC bench](../../blocks/current_dac/current_dac_bench.py)
@@ -262,9 +234,12 @@ The requirements, as test methods run at each of their conditions:
 
 ```python
 class InverterSpec(Spec):
-    @spec(corners() * temperatures(-40, 125) * supplies(0.9, 1.1))
-    def test_static_levels(self, condition: Condition) -> None:
-        curve = InverterBench(self.dut, condition).transfer_curve()
+    def _bench(self, condition: Condition) -> InverterBench:
+        return InverterBench(self.dut, condition)
+
+    @spec(pvt, benches=((_bench, InverterBench.transfer_curve.call()),))
+    def test_static_levels(self, condition: Condition, bench: InverterBench) -> None:
+        curve = bench.transfer_curve()
         expect(curve.high, "output_high", "V").at_least(0.95 * condition.vdd)
 ```
 
@@ -278,13 +253,10 @@ class InverterSpec(Spec):
   and its parameters, and `self.layout_size()` the size of its layout (see
   [What the block costs](#what-the-block-costs)). Limits that differ
   between PDKs go in a dict keyed by `self.pdk.name`.
-* For statistics over Monte Carlo samples, declare a named measurement with
-  `@spec(measurements=MonteCarlo("measure_offset", n))`, and take
-  `values: MeasuredValues` as the test's second argument (see
-  [Running](#running)). `evaluate(measure, condition.monte_carlo(n))`
-  also remains available for callbacks within a process. Measure the effect
-  of gradients across the die with `per_gradient(measure, condition)` (see
-  [Gradients across the die](#gradients-across-the-die)).
+* For statistics, wrap a bench declaration in `MonteCarlo(declaration, samples=n)`
+  or `Gradients(declaration)`. The check receives `BenchSamples[BenchType]` and
+  computes its statistic over prepared data. There are no inline simulation or
+  condition sampling callbacks. See [simulations.md](simulations.md).
 * A block with matched groups of MOSFETs at moderate or above names a
   typical DC operating point, a testbench of one of its benches at the
   inputs its tests use, by overriding `operating_point`. A bench that
@@ -315,12 +287,12 @@ a finger is. What common centroids, interdigitation and cross-coupled
 quads cancel is a gradient across the die: a threshold voltage or a
 current factor that changes steadily with position. A spec whose block
 draws them for an offset, or whose offset a gradient across its layout
-would move, measures its offset under gradients with `per_gradient`:
+would move, declares its offset measurements under gradients:
 
 ```python
-@spec()
-def test_gradient(self, condition: Condition) -> None:
-    gradient = per_gradient(lambda c: self._bench(c).offset(), condition)
+@spec(benches=(Gradients((_bench, OtaBench.offset.call())),))
+def test_gradient(self, condition: Condition, benches: BenchSamples[OtaBench]) -> None:
+    gradient = gradient_sensitivity([bench.offset() for bench in benches])
     budget = _GRADIENT_SHARE * _MAX_OFFSET_3SIGMA
     expect(gradient.threshold.worst, "offset_per_threshold_gradient", "m").at_most(
         budget / process.THRESHOLD_GRADIENT_V_PER_M[self.pdk.name]
@@ -332,13 +304,13 @@ def test_gradient(self, condition: Condition) -> None:
     ).at_most(budget / process.CURRENT_FACTOR_GRADIENT_PERCENT_PER_MM[self.pdk.name])
 ```
 
-`per_gradient(measure, condition)` measures at sixteen conditions, each
+`Gradients(declaration)` prepares sixteen conditions, each
 with a `Gradient` of threshold or current factor, of NMOS or PMOS
 fingers, along x or y, both ways, about the centre of the block's cell,
-and returns the measurement's change per V/m of threshold gradient (a
+and `gradient_sensitivity` returns the measurement's change per V/m of threshold gradient (a
 measurement in volts gives metres: 1 µm is 1 µV per mV/mm) and per %/mm
 of current factor, for each polarity along x and along y. `worst` adds
-the two polarities' worst directions. `per_gradients` does the same for
+the two polarities' worst directions. `gradient_sensitivities` reduces
 several measurements that one simulation gives, by key, such as the
 mirror bank's four outputs' ratios. Neither PDK publishes a gradient, so
 the size is an assumption about the process, which every spec reads from
@@ -735,160 +707,51 @@ def buffer_layout(p: BufferParams, layout: Layout) -> None:
 bazel test //ic/blocks/inverter:all
 ```
 
-Each spec test runs method/condition cases across eight Bazel shards by
-default (`ledare_block.shard_count`). Each shard uses one CPU by default,
-prints the worst value and margin among its conditions, and writes its partial report
-as `spec_report_<shard>.textproto` to its undeclared outputs under
-`bazel-testlogs/ic/blocks/inverter/inverter_sky130A/shard_<n>_of_8/`.
-Simulating on SKY130 takes seconds per ngspice session, mostly loading models;
-GF180MCU is much faster.
+Each block/PDK has one schematic spec check and, with a layout, one post-layout
+check. Each uses one CPU, defaults to one shard and `size = "small"`, prints
+the worst value and margin among its conditions, and writes a report to its
+undeclared outputs under
+`bazel-testlogs/ic/blocks/inverter/inverter_sky130A/test.outputs/`.
+These checks read prepared results; ngspice runs in separate Bazel actions.
+`ledare_block.shard_count` and `size` adjust a whole check target if its result
+processing warrants it.
 
-If the default shards don't balance the work, declare the expensive methods
-in the block's `BUILD.bazel`:
+Configure simulation preparation independently of check execution:
 
 ```starlark
-load("//ic/ledare:ledare.bzl", "gradient_test", "ledare_block", "spec_test")
+load("//ic/ledare:ledare.bzl", "ledare_block", "simulation_schedule")
 
 ledare_block(
-    # ... generator, spec, parameters, layout and dependencies ...
+    # Existing block definition...
     name = "amplifier",
-    shard_count = 8,
-    test_schedule = {
-        "test_output_swing": spec_test(shard_count = 16),
-        "test_offset": spec_test(batches = 16),
-        "test_matching": spec_test(batches = 64, shard_count = 5),
-        "test_gradient": gradient_test(),
-    },
-    symmetry_batches = 16,
+    simulations = simulation_schedule(stages = 1, planning_batches = 8, timeout = 300),
 )
 ```
 
-Use `shard_count` for independent method/condition cases: the sixteen
-output-swing shards each use one CPU and can run concurrently with other
-Bazel actions. Use `batches` for Monte Carlo or gradient methods with an explicit plan:
+Simulation requests from every check share one pool before sharding. Distinct
+complete sessions run as independent single-CPU Bazel actions, with a finite
+deadline. Increase `stages` for adaptive bench measurements and
+`planning_batches` for request preparation concurrency. Sample counts, seeds and
+gradient cases belong to Python declarations and do not depend on scheduling.
+The [simulation guide](simulations.md) covers ordinary, population and adaptive
+bench APIs, request/result artifacts and cache behavior.
 
-```python
-from ic.ledare.spec.spec import MeasuredValues, MonteCarlo, expect, spec
+For a focused check, select a method through the runner rather than BUILD:
 
-def measure_offset(self, sample: Condition) -> float:
-    return self._bench(sample).offset()
-
-@spec(measurements=MonteCarlo("measure_offset", 100))
-def test_offset(self, condition: Condition, values: MeasuredValues) -> None:
-    offsets = np.array(values.scalars())
-    expect(3 * float(np.std(offsets, ddof=1)), "offset_3sigma", "V").at_most(5e-3)
+```sh
+bazel test //ic/blocks/inverter:inverter_sky130A --test_arg=--test=test_static_levels
 ```
 
-The named method takes a sampled condition and returns a number, or a
-string-keyed mapping of numbers (read with `values.mappings()`). Keep
-expectations in the check, which receives all its samples in sample order.
-Every sample contributes to the original full statistic. The sample count,
-seeds and mismatch/process flags (`MonteCarlo(..., mismatch=True,
-process=False)`) are independent of the BUILD batch count.
+The `--test` argument can be repeated. Selection applies after build dependencies,
+so a cold selected-method run still prepares the shared simulation pool. If a
+check opts into multiple shards, its method/condition cases are partitioned
+between them, and each shard writes a partial report in `shard_<n>_of_<count>/`.
 
-Every method with `@spec(measurements=...)` must have an explicit scheduling
-choice in `test_schedule`: `spec_test(batches=N)`, `gradient_test()` for
-gradient measurements, or `spec_test(workers=N)` for in-process evaluation.
-`batches=1` and `workers=1` are valid deliberate choices. A bare
-`spec_test()` or an entry that only sets `shard_count` or `size` doesn't
-choose how to run measurements. The Bazel runner fails before building or
-simulating the circuit if the choice is missing, naming the methods and
-the BUILD entries to add. Only the methods selected by that target need
-scheduling; the default group excludes methods with their own targets.
-Sweeps and standalone `run_spec` callers still evaluate plans in process.
-
-`batches=64` creates 64 single-CPU build actions across all of this method's
-outer conditions, followed by its single-CPU check shards. Bazel chooses how
-many actions run locally or remotely; the batch count has no eight-action
-limit. Keep samples that share an ngspice session in the same batch:
-SKY130's 100 samples have 13 sessions of eight (the final session also
-simulates its unused seeds), so at most 13 batches do useful work per outer
-condition. GF180MCU has one sample per session. Choose enough batches for the
-available workers without creating many empty actions. A batch is
-`:<block>_<pdk>_test_offset_samples_<index>`, with a declared `.binpb` output
-and a 512 MB memory estimate. Each has a finite timeout, defaulting to the
-test size's usual timeout; set `batch_timeout=600`, for example, to change
-it. Failed simulations fail their action, so they can be retried. The check
-rejects missing, duplicate and inconsistent samples or batches.
-
-These measurements are build dependencies of the check. Building that test
-also computes its samples; `--test_filter` filters the check after its inputs
-are built. Select the method's target to avoid building unrelated sample
-groups. Tests with `batches` require `workers=1`. Sweeps and other in-process
-callers run the same plan through their explicit worker budget.
-
-For gradients, name the measurement and keep the original sensitivity check:
-
-```python
-from ic.ledare.spec.spec import Gradients, MeasuredValues, expect, spec
-
-def measure_gradient(self, condition: Condition) -> float:
-    return self._bench(condition).offset()
-
-@spec(measurements=Gradients("measure_gradient"))
-def test_gradient(self, condition: Condition, values: MeasuredValues) -> None:
-    gradient = values.gradient()
-    expect(gradient.threshold.worst, "offset_per_threshold_gradient", "m").at_most(32e-6)
-```
-
-`Gradients` measures threshold and current factor, NMOS and PMOS, x and y,
-positive and negative: sixteen cases per outer condition. Declare the method
-in BUILD with `"test_gradient": gradient_test()`. The helper derives its
-default batch count from the same case definition that Python uses, giving
-one case per action for a nominal-only method. Blocks do not repeat the case
-count. For more outer conditions or different startup costs, override the
-scheduling with `gradient_test(batches=N)`; it still measures every required
-case at every outer condition. This does not set the number of symmetry
-calibration samples or batches, which are a separate Monte Carlo plan.
-`values.gradient()` uses the same reference gradients, signed finite
-differences and units as `per_gradient`. For a keyed measurement, use
-`values.gradients()` to get one
-sensitivity per key. Seeds stay unchanged; case IDs are not Monte Carlo
-sample numbers. Within a case, adaptive simulation steps remain sequential.
-Sweeps also support these declarations using their explicit worker budget.
-
-`symmetry_batches` chooses the number of single-CPU calibration actions per
-symmetry target, across all its distinct unit geometries and bias currents;
-its default is one. Blocks that previously used eight workers use sixteen
-batches. One single-CPU planning action first computes the operating point
-and identifies the required calibrations. Each calibration keeps its original
-100 mismatch samples, with SKY130 sessions kept together. All batches then
-feed a single-CPU symmetry check that computes the full standard deviations
-and applies the original limits. Units that are off or not compared require
-no samples. Increase `symmetry_batches` to distribute more sessions over
-remote workers. `symmetry_batch_timeout` bounds both planning and each batch
-in seconds (default 300); the final check has the medium test timeout.
-
-For calculations that still use callbacks within a process, `workers=8`
-bounds the worker pool and reserves eight CPUs per shard. Nested evaluations
-share its budget. Callback-based `evaluate` remains serial unless the
-target explicitly reserves more workers. The optional `size` in `spec_test`
-changes the check's timeout and memory estimate independently of the CPU
-count.
-
-The CPU reservation is a scheduling estimate. The pinned
-[Bazel resource manager](https://github.com/bazelbuild/bazel/blob/9.3.0/src/main/java/com/google/devtools/build/lib/actions/ResourceManager.java#L647-L664)
-deliberately permits some overallocation: it admits a CPU request when 60 %
-of that request fits, then records the full amount. Thus
-`--local_resources=cpu=N` is a soft budget; each action's worker pool still
-has the declared bound. Choose worker counts that fit the machines and
-resource budgets where the tests run.
-
-The same schedule applies before and after layout, on every PDK. Scheduled
-methods get their own targets, e.g. `:amplifier_sky130A_test_offset`; other
-cases run in `:amplifier_sky130A_conditions`. The public
-`:amplifier_sky130A` label becomes a test suite containing all these groups,
-so testing it still checks every method. Misspelled or removed method names
-fail the runner rather than silently dropping coverage. Reports live under
-each group's target directory, with an extra `shard_*` directory for targets
-with multiple shards. Pass reports from all the groups to the datasheet;
-it merges groups and shards into one column per block, PDK and netlist.
-
-For a standalone Python test that uses `evaluate` or `map_conditions`, use
-`parallel_py_test` from `//ic/ledare:parallel.bzl` with `workers = N`. It sets
-the worker limit and Bazel's `cpu:N` tag together. Don't create a second
-pool inside a measurement: it would bypass the shared budget. Standalone
-sweep binaries choose their own limits; `test_schedule` controls Bazel tests.
+Symmetry calibration also uses declared solver actions, through voltage,
+held-device and mismatch stages. `symmetry_batch_timeout` bounds each action
+(default 300 seconds). Standalone sweep binaries execute the same declaration
+protocol under their explicit worker limits. Generic framework calculations use
+`map_conditions` and `parallel_py_test(workers=N)` with a shared nested budget.
 
 To explore changes to the parameters, sweep them: `:inverter_sweep` checks
 many variants at once, through layout and post-layout simulation, and
@@ -899,8 +762,8 @@ To compare a block across PDKs, render the reports as a datasheet:
 
 ```sh
 bazel run //ic/ledare/spec:datasheet -- \
-    bazel-testlogs/ic/blocks/inverter/inverter_{sky130A,gf180mcuD}/shard_*/test.outputs/spec_report*.textproto
+    bazel-testlogs/ic/blocks/inverter/inverter_{sky130A,gf180mcuD}/test.outputs/spec_report*.textproto
 ```
 
-The datasheet combines a block's group and shard reports into one column,
+The datasheet combines a block's reports, including any shards, into one column,
 summing evaluation and failure counts and keeping the worst margin across them.

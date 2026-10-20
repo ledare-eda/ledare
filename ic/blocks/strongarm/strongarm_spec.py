@@ -8,14 +8,16 @@ from ic.blocks import process
 from ic.blocks.cdac.sar_adc import COLUMN_WIDTH_M
 from ic.blocks.strongarm.strongarm_bench import StrongArmBench
 from ic.blocks.strongarm.strongarm_pb2 import StrongArmParams
+from ic.ledare.spec.bench import BenchUse, use
 from ic.ledare.spec.conditions import Condition, corners, sweep, temperatures
 from ic.ledare.spec.spec import (
+    BenchSamples,
     Gradients,
-    MeasuredValues,
+    MonteCarlo,
     Spec,
-    evaluate,
     expect,
     expect_true,
+    gradient_sensitivity,
     spec,
 )
 
@@ -88,14 +90,23 @@ class StrongArmSpec(Spec[StrongArmParams]):
     # hold the inputs, to 0.8 of it, which a preamplifier's outputs may reach.
     # The supply is held at its nominal value: at 0.9 of it, sky130A decides
     # too slowly, before and after layout (see README.md).
-    @spec(corners() * temperatures(-40, 125) * sweep("common_mode", 0.5, 0.8))
-    def test_decisions(self, condition: Condition) -> None:
+    def _decisions_bench(self, condition: Condition) -> BenchUse[StrongArmBench]:
+        common_mode = condition["common_mode"] * condition.vdd
+        sequence = [_INPUT, -_INPUT, _INPUT, -_INPUT]
+        return use(
+            self._bench(condition), StrongArmBench.cycles.call(sequence, common_mode)
+        )
+
+    @spec(
+        corners() * temperatures(-40, 125) * sweep("common_mode", 0.5, 0.8),
+        benches=(_decisions_bench,),
+    )
+    def test_decisions(self, condition: Condition, bench: StrongArmBench) -> None:
         """Small inputs of either sign are resolved within the time limit, and
         the outputs reset to the supply in between; and the energy that a
         decision takes."""
         common_mode = condition["common_mode"] * condition.vdd
         sequence = [_INPUT, -_INPUT, _INPUT, -_INPUT]
-        bench = self._bench(condition)
         cycles = bench.cycles(sequence, common_mode)
         expect_true(
             all(c.decision == (1 if c.input_difference > 0 else -1) for c in cycles),
@@ -128,16 +139,29 @@ class StrongArmSpec(Spec[StrongArmParams]):
         expect(size.width, "width", "m").at_most(COLUMN_WIDTH_M[self.pdk.name])
         expect(size.area, "area", "m^2").at_most(_MAX_AREA_M2[self.pdk.name])
 
-    @spec(corners() * temperatures(-40, 27, 125) * sweep("common_mode", 0.5, 0.8))
-    def test_systematic_offset(self, condition: Condition) -> None:
+    def _systematic_offset_bench(
+        self, condition: Condition
+    ) -> BenchUse[StrongArmBench]:
+        return use(
+            self._bench(condition),
+            StrongArmBench.decision_threshold.call(
+                condition["common_mode"] * condition.vdd
+            ),
+        )
+
+    @spec(
+        corners() * temperatures(-40, 27, 125) * sweep("common_mode", 0.5, 0.8),
+        benches=(_systematic_offset_bench,),
+    )
+    def test_systematic_offset(
+        self, condition: Condition, bench: StrongArmBench
+    ) -> None:
         """The deterministic decision threshold, with no Monte Carlo
         mismatch or gradient, over process, temperature and common mode.
         The full resolved bracket must lie within the regression guard;
         unresolved cycles widen it and may fail the precision guard.
         """
-        bracket = self._bench(condition).decision_threshold(
-            condition["common_mode"] * condition.vdd
-        )
+        bracket = bench.decision_threshold(condition["common_mode"] * condition.vdd)
         expect(bracket.lower, "threshold_lower", "V").at_least(
             -_MAX_SYSTEMATIC_OFFSET_V
         )
@@ -146,20 +170,33 @@ class StrongArmSpec(Spec[StrongArmParams]):
             _MAX_THRESHOLD_HALF_WIDTH_V
         )
 
-    @spec()
-    def test_offset(self, condition: Condition) -> None:
+    def _offset_bench(self, condition: Condition) -> BenchUse[StrongArmBench]:
+        return use(
+            self._bench(condition),
+            StrongArmBench.offset.call(
+                _OFFSET_COMMON_MODE * condition.vdd, span=0.06, steps=60
+            ),
+        )
+
+    @spec(benches=(MonteCarlo(_offset_bench, samples=30),))
+    def test_offset(
+        self, condition: Condition, samples: BenchSamples[StrongArmBench]
+    ) -> None:
         """Input-referred offset from device mismatch, over Monte Carlo
         samples at the nominal condition and a common mode of half the
         supply, where the comparator decides on a capacitor DAC's top plates.
         The offset grows with the common mode, beyond the limit at 0.8 of
         the supply; a preamplifier, which alone drives the inputs that high,
         divides it by its gain (see README.md)."""
-        common_mode = _OFFSET_COMMON_MODE * condition.vdd
 
-        def offset(sample: Condition) -> float:
-            return self._bench(sample).offset(common_mode, span=60e-3, steps=60)
-
-        offsets = np.array(evaluate(offset, condition.monte_carlo(30)))
+        offsets = np.array(
+            [
+                bench.offset(
+                    _OFFSET_COMMON_MODE * bench.condition.vdd, span=0.06, steps=60
+                )
+                for bench in samples
+            ]
+        )
         expect(3 * float(np.std(offsets, ddof=1)), "offset_3sigma", "V").at_most(
             _MAX_OFFSET_3SIGMA
         )
@@ -167,13 +204,21 @@ class StrongArmSpec(Spec[StrongArmParams]):
             _MAX_MEAN_OFFSET
         )
 
-    def measure_gradient(self, condition: Condition) -> float:
-        return self._bench(condition).regeneration_offset(
-            _OFFSET_COMMON_MODE * condition.vdd
+    def _gradient_bench(self, condition: Condition) -> BenchUse[StrongArmBench]:
+        return use(
+            self._bench(condition),
+            StrongArmBench.regeneration_offset.call(
+                _OFFSET_COMMON_MODE * condition.vdd
+            ),
         )
 
-    @spec(measurements=Gradients("measure_gradient"))
-    def test_gradient(self, condition: Condition, values: MeasuredValues) -> None:
+    def measure_gradient(self, condition: Condition, bench: StrongArmBench) -> float:
+        return bench.regeneration_offset(_OFFSET_COMMON_MODE * condition.vdd)
+
+    @spec(benches=(Gradients(_gradient_bench),))
+    def test_gradient(
+        self, condition: Condition, values: BenchSamples[StrongArmBench]
+    ) -> None:
         """Offset per unit of a linear gradient across the die, of threshold
         and of current factor, worst over its direction, NMOS and PMOS each
         with its own (see `per_gradient`), at a common mode of half the
@@ -189,7 +234,9 @@ class StrongArmSpec(Spec[StrongArmParams]):
         less; the quad that the parameters offer, on sky130A only, 0.09 to
         0.10 um and 0.24 to 0.26 uV per %/mm, in twice the area (see
         README.md, "Gradients" and "Plain pair or quad")."""
-        gradient = values.gradient()
+        gradient = gradient_sensitivity(
+            [self.measure_gradient(bench.condition, bench) for bench in values]
+        )
         budget = _GRADIENT_SHARE * _MAX_OFFSET_3SIGMA
         expect(gradient.threshold.worst, "offset_per_threshold_gradient", "m").at_most(
             budget / process.THRESHOLD_GRADIENT_V_PER_M[self.pdk.name]

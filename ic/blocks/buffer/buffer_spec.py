@@ -35,9 +35,15 @@ _MAX_AREA_M2 = {"sky130A": 1.25 * 108e-12, "gf180mcuD": 1.25 * 134e-12}
 
 
 class BufferSpec(Spec[BufferParams]):
-    @spec(corners() * temperatures(-40, 125) * supplies(0.9, 1.1))
-    def test_static_levels(self, condition: Condition) -> None:
-        curve = BufferBench(self.dut, condition).transfer_curve()
+    def _bench(self, condition: Condition) -> BufferBench:
+        return BufferBench(self.dut, condition)
+
+    @spec(
+        corners() * temperatures(-40, 125) * supplies(0.9, 1.1),
+        benches=((_bench, BufferBench.transfer_curve.call()),),
+    )
+    def test_static_levels(self, condition: Condition, bench: BufferBench) -> None:
+        curve = bench.transfer_curve()
         vdd = condition.vdd
         expect(curve.low, "output_low", "V").at_most(0.05 * vdd)
         expect(curve.high, "output_high", "V").at_least(0.95 * vdd)
@@ -46,11 +52,19 @@ class BufferSpec(Spec[BufferParams]):
         )
         expect(curve.gain, "peak_gain").at_least(20)
 
-    @spec(corners())
-    def test_delay(self, condition: Condition) -> None:
+    @spec(
+        corners(),
+        benches=(
+            (
+                _bench,
+                BufferBench.delays.call(_LOAD_F),
+                BufferBench.energy_per_cycle.call(_LOAD_F),
+            ),
+        ),
+    )
+    def test_delay(self, condition: Condition, bench: BufferBench) -> None:
         """The delays driving the load, and the energy that a cycle of the
         input takes from the supply."""
-        bench = BufferBench(self.dut, condition)
         delays = bench.delays(_LOAD_F)
         limit = _MAX_DELAY_S[self.pdk.name]
         expect(delays.rising, "rising_delay_100ff", "s").at_most(limit)

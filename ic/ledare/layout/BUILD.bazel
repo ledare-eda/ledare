@@ -496,6 +496,8 @@ py_library(
         "//ic/ledare/pdk",
         "//ic/ledare/schematic",
         "//ic/ledare/spec",
+        "//ic/ledare/spec:preparation",
+        "//ic/ledare/spec:preparation_py_pb2",
         "//tools/python:protobuf",
         "@rules_python//python/runfiles",
     ],
@@ -513,6 +515,7 @@ py_library(
         "//ic/ledare/circuit:circuit_py_pb2",
         "//ic/ledare/schematic",
         "//ic/ledare/schematic:parts",
+        "//ic/ledare/sim:simulator",
         "//ic/ledare/spec",
         "@pypi//numpy",
     ],
@@ -930,8 +933,6 @@ py_test(
     ]
 ]
 
-exports_files(["calibration.bzl"])
-
 proto_library(
     name = "calibration_proto",
     srcs = ["calibration.proto"],
@@ -954,6 +955,8 @@ py_library(
         "//ic/ledare/circuit:circuit_py_pb2",
         "//ic/ledare/pdk",
         "//ic/ledare/spec",
+        "//ic/ledare/spec:preparation",
+        "//ic/ledare/spec:preparation_py_pb2",
         "@pypi//numpy",
     ],
 )

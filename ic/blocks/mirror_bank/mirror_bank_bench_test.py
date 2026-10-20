@@ -14,7 +14,9 @@ from ic.blocks.mirror_bank.mirror_bank_bench import MirrorBankBench, OutputStep
 from ic.blocks.mirror_bank.mirror_bank_pb2 import MirrorBankParams
 from ic.ledare import analysis, parameters
 from ic.ledare.pdk import pdk as pdk_lib
+from ic.ledare.spec.bench import use
 from ic.ledare.spec.conditions import nominal
+from ic.ledare.spec.preparation import prepare
 
 
 def _response(current: list[float]) -> OutputStep:
@@ -87,6 +89,16 @@ class BenchTest(unittest.TestCase):
                 mirror_bank(params, pdk), condition, params.reference_current.amperes
             )
             low, high = condition.vdd / 2 - 0.5, condition.vdd / 2 + 0.5
+            bench = prepare(
+                use(
+                    bench,
+                    MirrorBankBench.output_step.call("outd", low, high, 1e-9, 400e-9),
+                    MirrorBankBench.output_step.call(
+                        "outd", low, high, 1e-9, 400e-9, max_step_s=50e-12
+                    ),
+                    MirrorBankBench.output_step.call("outc", high, low, 1e-9, 400e-9),
+                )
+            )
             coarse = bench.output_step("outd", low, high, 1e-9, 400e-9)
             fine = bench.output_step("outd", low, high, 1e-9, 400e-9, max_step_s=50e-12)
             falling = bench.output_step("outc", high, low, 1e-9, 400e-9)
@@ -131,13 +143,39 @@ class BenchTest(unittest.TestCase):
                         delta=max(200e-12, 0.005 * settled),
                     )
             with self.assertRaisesRegex(ValueError, "unknown output"):
-                bench.output_step("ibias", low, high, 1e-9, 400e-9)
+                prepare(
+                    use(
+                        bench,
+                        MirrorBankBench.output_step.call(
+                            "ibias", low, high, 1e-9, 400e-9
+                        ),
+                    )
+                )
             with self.assertRaisesRegex(ValueError, "finite"):
-                bench.output_step("outd", math.nan, high, 1e-9, 400e-9)
+                prepare(
+                    use(
+                        bench,
+                        MirrorBankBench.output_step.call(
+                            "outd", math.nan, high, 1e-9, 400e-9
+                        ),
+                    )
+                )
             with self.assertRaisesRegex(ValueError, "finite and positive"):
-                bench.output_step("outd", low, high, 0, 400e-9)
+                prepare(
+                    use(
+                        bench,
+                        MirrorBankBench.output_step.call("outd", low, high, 0, 400e-9),
+                    )
+                )
             with self.assertRaisesRegex(ValueError, "max_step_s"):
-                bench.output_step("outd", low, high, 1e-9, 400e-9, max_step_s=-1e-12)
+                prepare(
+                    use(
+                        bench,
+                        MirrorBankBench.output_step.call(
+                            "outd", low, high, 1e-9, 400e-9, max_step_s=-1e-12
+                        ),
+                    )
+                )
 
 
 if __name__ == "__main__":
