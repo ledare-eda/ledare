@@ -100,6 +100,7 @@ from ic.ledare.layout.rows.plan import (
     RowsError,
     Seg,
     Shield,
+    Spacing,
     Stack,
     Twins,
     grouped,
@@ -202,9 +203,18 @@ class NoRoom(RowsError):
     clear groups' spans `kept` (those that keep it off) take x that it
     would have; none, if no group keeps it off."""
 
-    def __init__(self, segment: Seg, kept: Sequence[KeepOut]) -> None:
+    def __init__(
+        self, segment: Seg, kept: Sequence[KeepOut], spacings: Sequence[Spacing] = ()
+    ) -> None:
         self.segment = segment
         self.kept = tuple(kept)
+        self.spacings = tuple(spacings)
+        if not kept and spacings:
+            super().__init__(
+                f"no room for {segment}'s column within {reach()} column pitches; "
+                f"required spacings: {', '.join(map(repr, spacings))}"
+            )
+            return
         if not kept:
             super().__init__("no room for a column")
             return
@@ -315,6 +325,7 @@ def place_segments(
         keep,
         plan.crossings,
         plan.shields,
+        plan.spacings,
     )
     extents = {
         c: channel_extents(tech, c, segmented, columns, mates, lost, twins, routing)
@@ -773,6 +784,25 @@ def shield_map(shields: Sequence[Shield], mates: Mapping[Seg, Seg]) -> dict[str,
     return result
 
 
+def spacing_pairs(
+    spacings: Sequence[Spacing], mates: Mapping[Seg, Seg]
+) -> dict[tuple[str, str], int]:
+    """Unordered net pairs and their strongest bound, including joint images.
+
+    Expand each pair simultaneously, rather than independently closing each
+    set: spacing outn from inp also spaces outp from inn, not outn from inn.
+    """
+    image = {s.net: other.net for s, other in mates.items()}
+    result: dict[tuple[str, str], int] = {}
+    for spacing in spacings:
+        for a in spacing.a:
+            for b in spacing.b:
+                for first, second in ((a, b), (image.get(a, a), image.get(b, b))):
+                    key = (min(first, second), max(first, second))
+                    result[key] = max(result.get(key, 0), spacing.pitches)
+    return result
+
+
 @dataclass(frozen=True)
 class ShieldColumn:
     """A shield's x and the ordinary column whose physical extent it follows."""
@@ -812,6 +842,7 @@ def place_columns(
     keep: Sequence[KeepOut] = (),
     crossings: Sequence[Crossing] = (),
     shields: Sequence[Shield] = (),
+    spacings: Sequence[Spacing] = (),
 ) -> dict[Seg, list[int]]:
     """The x of each column, placed in `order`, each at the nearest free x
     to where it should be: a segment whose mirror image or twin needs a
@@ -839,6 +870,7 @@ def place_columns(
     # may share exactly one x, allowing neighbouring victims to share a shield.
     taken: list[tuple[str, int, int, int]] = []  # (net, x, low, high)
     by = shield_map(shields, mates)
+    apart = spacing_pairs(spacings, mates)
     pitch = routing.column_pitch
     half = routing.column // 2
 
@@ -869,7 +901,11 @@ def place_columns(
             if not clear(net, x, low, high):
                 return False
             for other_net, tx, tl, th in [*taken, *proposed[:k]]:
-                if high < tl or low > th or abs(x - tx) >= pitch:
+                if high < tl or low > th:
+                    continue
+                key = (min(net, other_net), max(net, other_net))
+                required = apart.get(key, 1) * pitch
+                if abs(x - tx) >= required:
                     continue
                 if x != tx or net != other_net:
                     return False
@@ -884,7 +920,7 @@ def place_columns(
         except NoRoom:
             other = mates.get(s, s)
             kept = keeping(s.net, *extent(s)) + keeping(other.net, *extent(other))
-            raise NoRoom(s, list(dict.fromkeys(kept))) from None
+            raise NoRoom(s, list(dict.fromkeys(kept)), spacings) from None
 
     def median(values: list[int]) -> int:
         ordered = sorted(values)

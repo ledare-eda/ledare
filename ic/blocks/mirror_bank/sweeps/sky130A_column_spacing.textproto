@@ -1,0 +1,7 @@
+# proto-file: ic/ledare/sweep/sweep.proto
+# proto-message: ledare.Sweep
+pdk: "sky130A"
+variants { name: "bank" }
+tests: "test_area"
+tests: "test_coupling"
+tests: "test_output_step"

@@ -159,6 +159,15 @@ message Stack {
   repeated Channel channels = 5;
   // Local routing requirements, independent of row and column order.
   repeated Shield shields = 10;
+  repeated Spacing spacings = 11;
+
+  message Spacing {
+    // Every pair across these sets, plus each pair's simultaneous routing image.
+    repeated string a = 1;
+    repeated string b = 2;
+    // Minimum centre-to-centre separation in column pitches where y overlaps.
+    uint32 pitches = 3;
+  }
 
   message Shield {
     // Every column of this net and its routing image is flanked by `by`.

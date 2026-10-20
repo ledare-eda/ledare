@@ -80,6 +80,7 @@ __all__ = [
     "Sd",
     "Seg",
     "Shield",
+    "Spacing",
     "Source",
     "Style",
     "Taps",
@@ -544,6 +545,50 @@ class Shield(_Statement):
         return f"Shield({_quote(self.net)}, by={_quote(self.by)})"
 
 
+@dataclass(frozen=True, repr=False)
+class Spacing(_Statement):
+    """Minimum column separation between two sets of nets and their images."""
+
+    a: str | tuple[str, ...]
+    b: str | tuple[str, ...]
+    pitches: int = field(kw_only=True)
+
+    def __post_init__(self) -> None:
+        super().__post_init__()
+        groups: list[tuple[str, ...]] = []
+        for group in (self.a, self.b):
+            nets = (group,) if isinstance(group, str) else group
+            if (
+                not isinstance(nets, tuple)
+                or not nets
+                or any(
+                    not isinstance(net, str) or not net or net.isspace() for net in nets
+                )
+            ):
+                raise _failed(
+                    self.source,
+                    "Spacing",
+                    "each side needs a net or a nonempty tuple of nets",
+                )
+            groups.append(tuple(sorted(set(nets))))
+        if set(groups[0]) & set(groups[1]):
+            raise _failed(
+                self.source, "Spacing", "the two sets of nets must be disjoint"
+            )
+        if type(self.pitches) is not int or not 1 <= self.pitches <= 2**32 - 1:
+            raise _failed(
+                self.source, "Spacing", "pitches must be a positive uint32 integer"
+            )
+        a, b = sorted(groups)
+        object.__setattr__(self, "a", a)
+        object.__setattr__(self, "b", b)
+
+    def __repr__(self) -> str:
+        a = self.a[0] if len(self.a) == 1 else self.a
+        b = self.b[0] if len(self.b) == 1 else self.b
+        return _call("Spacing", a, b, pitches=self.pitches)
+
+
 @dataclass(frozen=True, kw_only=True, repr=False)
 class Stack(_Node):
     """A plan of transistors in rows (see the module's docstring and
@@ -559,6 +604,7 @@ class Stack(_Node):
     columns: tuple[Seg, ...] = ()  # in placing order
     channels: tuple[Channel, ...] = ()  # from the top down, len(rows) + 1
     shields: tuple[Shield, ...] = ()
+    spacings: tuple[Spacing, ...] = ()
 
     def __post_init__(self) -> None:
         super().__post_init__()
@@ -1075,6 +1121,21 @@ class Stack(_Node):
             source=source,
         )
 
+    def spacing(
+        self, a: str | tuple[str, ...], b: str | tuple[str, ...], *, pitches: int
+    ) -> Stack:
+        """Keep columns of the two net sets at least `pitches` apart.
+
+        Applies where their extents overlap, also to the simultaneous routing
+        images/twins of both sets. State it before completing the stack so
+        track ordering can use the constrained column positions.
+        """
+        source = _caller()
+        statement = Spacing(a, b, pitches=pitches, source=source)
+        if statement in self.spacings:
+            return self
+        return replace(self, spacings=(*self.spacings, statement), source=source)
+
     def with_columns(self, columns: str | Sequence[Seg]) -> Stack:
         """A new placing order for the columns: labels separated by spaces,
         as `segs` reads them, or segments. Which segment of a pair is listed
@@ -1145,6 +1206,8 @@ class Stack(_Node):
         lines += _listed("ports", [f"{p!r}," for p in self.ports])
         if self.shields:
             lines += _listed("shields", [f"{s!r}," for s in self.shields])
+        if self.spacings:
+            lines += _listed("spacings", [f"{s!r}," for s in self.spacings])
         lines.append(f"    columns={_segs_code(self.columns)},")
         lines += _listed("channels", channels)
         lines.append(")")
@@ -2705,6 +2768,8 @@ def _message(plan: Stack) -> plan_pb2.Stack:
     message = _P(name=plan.name)
     for shield in plan.shields:
         message.shields.add(net=shield.net, by=shield.by)
+    for spacing in plan.spacings:
+        message.spacings.add(a=spacing.a, b=spacing.b, pitches=spacing.pitches)
     for k, row in enumerate(plan.rows):
         message.rows.append(_row_message(row, f"rows[{k}]"))
     for twins in plan.twins:
@@ -2807,6 +2872,14 @@ def _plan(message: plan_pb2.Stack) -> Stack:
     for k, shield in enumerate(message.shields):
         _known(shield, f"shields[{k}]")
         shields.append(Shield(shield.net, by=shield.by, source=None))
+    spacings = []
+    for k, spacing in enumerate(message.spacings):
+        _known(spacing, f"spacings[{k}]")
+        spacings.append(
+            Spacing(
+                tuple(spacing.a), tuple(spacing.b), pitches=spacing.pitches, source=None
+            )
+        )
     rows = [_row_from(row, f"rows[{k}]") for k, row in enumerate(message.rows)]
     twins: list[Twins] = []
     for k, t in enumerate(message.twins):
@@ -2861,6 +2934,7 @@ def _plan(message: plan_pb2.Stack) -> Stack:
         columns=columns,
         channels=tuple(channels),
         shields=tuple(shields),
+        spacings=tuple(spacings),
         source=None,
     )
 
@@ -3338,7 +3412,9 @@ def _listing(
     return lines
 
 
-_PATH = re.compile(r"(twins|crossings|ports|columns|channels|shields)\[(\d+)\]")
+_PATH = re.compile(
+    r"(twins|crossings|ports|columns|channels|shields|spacings)\[(\d+)\]"
+)
 # A path among a plan's rows: "rows[2]", "rows[2].rows[1]".
 _ROWS_PATH = re.compile(r"rows\[\d+\](?:\.rows\[\d+\])*")
 
@@ -3384,6 +3460,8 @@ def _statement(plan: Stack, path: str) -> tuple[Source, str]:
         return plan.ports[k].source, repr(plan.ports[k])
     if name == "shields" and k < len(plan.shields):
         return plan.shields[k].source, repr(plan.shields[k])
+    if name == "spacings" and k < len(plan.spacings):
+        return plan.spacings[k].source, repr(plan.spacings[k])
     if name == "columns" and k < len(plan.columns):
         return None, f"{path} {plan.columns[k]}"
     if name == "channels" and k < len(plan.channels):

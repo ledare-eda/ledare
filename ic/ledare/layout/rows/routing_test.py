@@ -11,6 +11,7 @@ import random
 import unittest
 from collections import defaultdict
 from collections.abc import Collection, Mapping, Sequence
+from unittest.mock import patch
 
 from ic.ledare.layout.rows import RowsError, generating, planning, testing
 from ic.ledare.layout.rows.building import turned
@@ -22,6 +23,7 @@ from ic.ledare.layout.rows.plan import (
     Port,
     Reach,
     Seg,
+    Spacing,
     Transistors,
     grouped,
 )
@@ -724,6 +726,7 @@ def _placed_columns(
     twisted: Collection[str] = (),
     reaches: Mapping[str, Reach] | None = None,
     keep: Sequence[KeepOut] = (),
+    spacings: Sequence[Spacing] = (),
 ) -> dict[Seg, list[int]]:
     """The columns of the segments in `places`, with their terminals at
     `terminal_x`, between `count` rows, placed in the generator's order:
@@ -762,6 +765,7 @@ def _placed_columns(
         frozenset(s for s in every if s.net in centred),
         dimensions(tech),
         keep,
+        spacings=spacings,
     )
 
 
@@ -818,6 +822,57 @@ class PinsTest(unittest.TestCase):
 class PlacedColumnsTest(unittest.TestCase):
     """`place_columns` on segments made for the purpose, in the generator's
     order."""
+
+    def test_spacing_uses_overlapping_extents_and_pin_reach(self) -> None:
+        places = {
+            Seg("a"): [("channel", 0), ("channel", 1)],
+            Seg("b"): [("channel", 2), ("channel", 3)],
+        }
+        for pdk in testing.PDKS:
+            tech = testing.tech(pdk)
+            pitch = dimensions(tech).column_pitch
+            cases: tuple[tuple[tuple[str, ...], dict[str, Reach], bool], ...] = (
+                ((), {}, False),
+                (("a", "b"), {}, True),
+                (("a", "b"), {"a": "bottom", "b": "top"}, False),
+                (("a", "b"), {"a": "top", "b": "bottom"}, True),
+            )
+            for ports, reaches, overlap in cases:
+                with self.subTest(pdk=pdk, reaches=reaches, ports=ports):
+                    columns = _placed_columns(
+                        tech,
+                        places,
+                        {},
+                        ports,
+                        reaches=reaches,
+                        spacings=(Spacing("a", "b", pitches=4),),
+                    )
+                    distance = abs(columns[Seg("a")][0] - columns[Seg("b")][0])
+                    if overlap:
+                        self.assertGreaterEqual(distance, 4 * pitch)
+                    else:
+                        self.assertEqual(distance, 0)
+            # A shared endpoint (one channel) is overlap too.
+            touching = {**places, Seg("b"): [("channel", 1), ("channel", 2)]}
+            columns = _placed_columns(
+                tech, touching, {}, spacings=(Spacing("a", "b", pitches=4),)
+            )
+            self.assertGreaterEqual(
+                abs(columns[Seg("a")][0] - columns[Seg("b")][0]), 4 * pitch
+            )
+
+    def test_spacing_failure_is_bounded_and_names_its_statement(self) -> None:
+        tech = testing.tech("sky130A")
+        places = {Seg("a"): [("channel", 0)], Seg("b"): [("channel", 0)]}
+        with patch("ic.ledare.layout.rows.routing._REACH", 3):
+            with self.assertRaisesRegex(NoRoom, r"b.*within 3 column pitches.*Spacing"):
+                _placed_columns(
+                    tech,
+                    places,
+                    {},
+                    ("a", "b"),
+                    spacings=(Spacing("a", "b", pitches=10),),
+                )
 
     def test_segments_in_two_places_sides_and_ports_have_columns(self) -> None:
         """Segments in more than one place have columns, as do the sides of

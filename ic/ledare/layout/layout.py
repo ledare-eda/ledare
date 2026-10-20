@@ -145,6 +145,9 @@ from ic.ledare.layout.rows.plan import (
     tap,
     tracks,
 )
+from ic.ledare.layout.rows.plan import (
+    Spacing as Spacing,
+)
 from ic.ledare.layout.rows.routing import shield_map
 from ic.ledare.layout.spacing import Obstacle as _Obstacle
 from ic.ledare.layout.spacing import clearance as _clearance
@@ -1212,6 +1215,9 @@ class Layout:
                 self.cell.shapes, self._rows.bbox, plan, self._mosfets()
             )
             problems += techniques.unshielded(
+                self.tech, self.cell.shapes, self._rows.bbox, plan, self._mosfets()
+            )
+            problems += techniques.unspaced(
                 self.tech, self.cell.shapes, self._rows.bbox, plan, self._mosfets()
             )
         if not problems:

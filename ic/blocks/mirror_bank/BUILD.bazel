@@ -1,5 +1,7 @@
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+load("@rules_python//python:py_binary.bzl", "py_binary")
+load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//ic/ledare:ledare.bzl", "ledare_block")
 
@@ -124,6 +126,69 @@ py_test(
         "//ic/ledare/layout",
         "//ic/ledare/layout:fingers",
         "//ic/ledare/pdk",
+        "//ic/ledare/pdk:gf180mcuD",
+        "//ic/ledare/pdk:sky130A",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+# Retained evidence for coupling proposal step 3. The ordinary block's
+# parameters, generator, layout, spec, golden cells and exceptions stay put.
+py_library(
+    name = "column_spacing",
+    srcs = ["column_spacing.py"],
+    deps = [
+        ":mirror_bank",
+        ":mirror_bank_py_pb2",
+        "//ic/ledare/layout",
+        "//ic/ledare/layout/rows",
+        "//ic/ledare/sweep",
+    ],
+)
+
+py_binary(
+    name = "column_spacing_sweep",
+    srcs = ["column_spacing_main.py"],
+    args = [
+        "--block=//ic/blocks/mirror_bank:mirror_bank",
+        "--generator=ic.blocks.mirror_bank.mirror_bank:mirror_bank",
+        "--spec=ic.blocks.mirror_bank.mirror_bank_spec:MirrorBankSpec",
+        "--params=gf180mcuD=$(rlocationpath :params/gf180mcuD.textproto)",
+        "--params=sky130A=$(rlocationpath :params/sky130A.textproto)",
+        "--magic=$(rlocationpath //tools/magic)",
+        "--netgen=$(rlocationpath @eda//:netgen)",
+        "--klayout=$(rlocationpath //tools/klayout:strmrun)",
+    ],
+    data = [
+        "params/gf180mcuD.textproto",
+        "params/sky130A.textproto",
+        "//tools/klayout:strmrun",
+        "//tools/magic",
+        "@eda//:netgen",
+    ],
+    main = "column_spacing_main.py",
+    deps = [
+        ":column_spacing",
+        "//ic/ledare/pdk:gf180mcuD",
+        "//ic/ledare/pdk:sky130A",
+    ],
+)
+
+py_test(
+    name = "column_spacing_test",
+    size = "small",
+    srcs = ["column_spacing_test.py"],
+    data = [
+        "params/gf180mcuD.textproto",
+        "params/sky130A.textproto",
+    ],
+    deps = [
+        ":column_spacing",
+        ":mirror_bank",
+        ":mirror_bank_py_pb2",
+        "//ic/ledare:parameters",
+        "//ic/ledare/layout:matching",
+        "//ic/ledare/layout/rows",
         "//ic/ledare/pdk:gf180mcuD",
         "//ic/ledare/pdk:sky130A",
         "@rules_python//python/runfiles",

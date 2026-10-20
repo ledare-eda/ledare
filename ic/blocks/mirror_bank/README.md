@@ -290,6 +290,139 @@ The output-step and coupling figures above this section, and the layout
 listing and result tables below, retain the unshielded baseline measured
 when those limits were set. This section records the shielding change.
 
+## Column spacing and shielding
+
+The bank supplies a qualifying trade-off for step 3 of
+[the coupling proposal](../../ledare/docs/proposals/coupling.md#column-spacing-evidence):
+spacing improves the measured transient while preserving a geometric matching
+requirement that the tested shields lose on GF180MCU. Lower coupling alone
+does not rank the alternatives.
+
+The retained [experiment](column_spacing.py) draws the same schematic, sizes,
+six rows, dummies and turning as the parameter files. `d2` through `d20`
+keep each `outd` column at least that many column pitches from `ibias` on the
+axis, using `core.spacing("outd", "ibias", pitches=k)` before completion.
+The study explicitly disables the parameter files' adopted
+`ibias_shield` for these unshielded variants. `shield` uses the production
+`Stack.shield` implementation, adding a grounded column a pitch to either side of `ibias`,
+keeping the existing ground columns, and reserves their space before packing
+tracks. Each guard joins all four existing tap rails; it does not lengthen
+the channel tracks to tie them. `moved_shield` instead moves the existing
+ground columns there, as the original spike did. These are bounded experiment
+layouts using the production spacing and shield statements. The moved-ground
+control alone instruments terminal positions in the placer. The ordinary
+parameter files continue to choose shielding without added spacing.
+
+The numbers below are the worst of both 1 V output-step directions and all
+three unaffected outputs, using the ordinary nominal bench above. All these
+GF180MCU layouts pass DRC and LVS, with no mirror-parasitic mismatches.
+They occupy the same 2166.66 µm². Metal imbalance is the largest difference
+between members' fractional gate coverage on one layer, in percentage points;
+the existing `same metal` requirement allows at most 1.
+
+| GF180MCU routing | `outd`–`ibias` (fF) | Bias kick (mV) | Recovery within 1 % (ns) | Metal imbalance (%) |
+|---|---:|---:|---:|---:|
+| Baseline, or existing clear bank group | 6.26036 | 7.115 | 77.75 | 0.875 |
+| Fastest ordinary column order | 5.56286 | 6.692 | 74.15 | 0.000 |
+| Two pitches | 5.13712 | 6.460 | 71.55 | 0.875 |
+| Five pitches | 4.35822 | 6.006 | 66.95 | 0.875 |
+| Ten pitches | 4.00466 | 5.800 | 64.75 | 0.875 |
+| Added shield | 3.37388 | 5.422 | 60.55 | 4.375 |
+| Moved ground columns as shield | 3.39230 | 5.439 | 60.75 | 4.375 |
+
+The existing clear group draws the baseline cell: all the bank's column nets
+are its own. Enumerating all 720 orders of the six column entries gives
+28 distinct physical cells. Each GF180MCU cell was checked through DRC, LVS,
+matching and the selected nominal spec tests. The fastest order is
+`outd vss ibias outa(R) outc outa(L)`, retained as `best_order`. It also
+equalizes the metal coverage and reduces the worst unrelated-metal coverage
+from 3.5 to 2.625 %, still a shortfall. Ten pitches give a further 0.892 mV
+kick reduction and 9.4 ns earlier recovery. Their 0.875 % metal imbalance
+still passes the unchanged 1 % limit; unrelated-metal coverage remains the
+baseline's 3.5 %. This is a trade-off across several matching measures and
+loading, not dominance of every score.
+
+The simpler `outd_axis` control gives the same rounded kick and recovery,
+with 0.875 % metal imbalance. `outc_axis` loses `same metal` and exceeds
+the coupling regression ceiling; `vss_axis` loses `same metal` with no
+useful transient gain. Thus the existing keep-out and the complete column-order
+search do not provide the spacing variant's transient result.
+
+Ten pitches reduce the baseline kick by 18.5 % and recovery time by 16.7 %.
+They give up 0.378 mV and 4.2 ns against the added shield while keeping
+`same metal` passing. Wiring loads, summed over all extracted capacitor
+elements touching each net, also differ:
+
+| GF180MCU routing | Total `ibias` wiring C (fF) | Total `outd` wiring C (fF) | `ibias`–`vss` (fF) |
+|---|---:|---:|---:|
+| Baseline | 85.16733 | 14.57397 | 74.11707 |
+| Fastest ordinary order | 85.95240 | 12.61558 | 75.23390 |
+| Ten pitches | 83.08735 | 13.04085 | 74.18277 |
+| Added shield | 85.53947 | 14.65597 | 77.39114 |
+| Moved shield | 84.08921 | 14.93459 | 75.91814 |
+
+These loads exclude intrinsic MOS capacitance. The grounded shield is not
+electrically free, even where its columns fit inside the existing width.
+The original spike's comparison remains valid for its stated stimulus; this
+comparison uses the current bench, both step directions, and matching checks
+that were missing from its spacing-versus-shield conclusion.
+
+This does not make the bank fully matched: its existing diffusion-length,
+dispersion, unrelated-metal and per-finger coupling shortfalls remain.
+Two through ten pitches add no geometric shortfall; larger distances can:
+15 pitches give 4.375 % metal imbalance on GF180MCU, and 20 also raise the
+unrelated-metal coverage. On SKY130 the baseline already fails `same metal`
+at 1.1875 %; two through ten pitches preserve that value, while the added
+shield raises it to 5.3125 % and the moved shield to 5.15625 %.
+These are checks of geometry, not a simulated numerical mismatch penalty.
+
+The selected SKY130 nominal replays also pass DRC, LVS, mirror equality and
+their selected area, coupling and output-step tests. They confirm the smaller
+transient gain without claiming that the already-failed coverage requirement
+passes:
+
+| SKY130 routing | Area (µm²) | `outd`–`ibias` (fF) | Bias kick (mV) | Recovery within 1 % (ns) | Metal imbalance (%) |
+|---|---:|---:|---:|---:|---:|
+| Baseline / clear group | 1791.64 | 9.56077 | 6.185 | 123.15 | 1.1875 |
+| Existing order with `outd` on the axis | 1791.64 | 7.83526 | 5.633 | 116.95 | 1.1875 |
+| Two pitches | 1791.64 | 8.43090 | 5.831 | 119.15 | 1.1875 |
+| Ten pitches | 1791.64 | 7.42778 | 5.518 | 115.35 | 1.1875 |
+| Added shield | 1791.64 | 6.62093 | 5.258 | 111.95 | 5.3125 |
+
+Ten pitches load `ibias`/`outd` with 108.531/19.272 fF of wiring C.
+The production shield preserves area on both PDKs. The
+GF180MCU result, where spacing preserves a passing matching requirement,
+is the qualifying case for the proposal's gate.
+
+The replay of ten pitches, the fastest ordinary order and both shields on
+GF180MCU also passes the unchanged spec's PVT ratios, output range,
+linear gradients, area, coupling
+and nominal output-step tests. The study does not use Monte Carlo sampling
+differences to rank metal coverage, which the mismatch model does not
+represent. The ordinary block's full tests remain checked, with no new
+matching exceptions, changed limits or adopted parameter values.
+
+Reproduce a selected technique through the ordinary sweep protocol:
+
+```sh
+timeout 1800 bazelisk run //ic/blocks/mirror_bank:column_spacing_sweep -- \
+  --technique=d10 \
+  ic/blocks/mirror_bank/sweeps/gf180mcuD_column_spacing.textproto \
+  --out=scratch/column_spacing/gf180mcuD_d10
+```
+
+Repeat with `baseline`, `clear`, `best_order`, `outd_axis`, `shield` and
+`moved_shield`; `d2`, `d3`, `d5`, `d15`, `d20`, `outc_axis` and `vss_axis` retain the
+other controls. Use the SKY130 sweep file for that PDK; it selects the three
+nominal tests used for the ten-pitch and added-shield rows. The baseline,
+clear, two-pitch and order controls were additionally checked with PVT ratios.
+Each output directory contains the complete ordinary `SweepReport`,
+physical reports, GDS and
+untouched extraction. The unit tests compare the baseline and clear cells
+with the unshielded production layout and the shield with the adopted layout,
+measure spacing from the actual pins, check the metal
+coverage result and ensure the moved-ground instrumentation is removed.
+
 ## Sizes
 
 Both PDKs use the same sizes; the parameter files say why. At a given

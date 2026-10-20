@@ -35,6 +35,7 @@ from ic.ledare.layout.rows.plan import (
     Problem,
     Seg,
     Shield,
+    Spacing,
     Stack,
     Taps,
     Transistors,
@@ -227,6 +228,7 @@ ODD = Stack(
 
 # One plan of each kind; `odd` isn't valid.
 PLANS = {
+    "spaced": Stack(rows=(), spacings=(Spacing("a", ("b", "c"), pitches=3),)),
     "inverter": INVERTER,
     "ota": OTA,
     "quad": QUAD,
@@ -249,6 +251,9 @@ PLANS = {
 # what a stored plan means fails, even one that to_proto and from_proto
 # make alike. Text names the fields and enum values of the current format.
 STORED = {
+    "spaced": """
+spacings { a: "a" b: "b" b: "c" pitches: 3 }
+""",
     "inverter": """
         rows { tap: "vdd" }
         rows { transistors { left: "MP" sd: SD_UP } }
@@ -970,6 +975,8 @@ class ProtoTest(unittest.TestCase):
             dataclasses.replace(GROUPED, twins=twins)
             .shield("a", by="vss")
             .shield("b", by="vdd")
+            .spacing("a", "b", pitches=2)
+            .spacing("bias", "t", pitches=3)
         )
         # The paths of the first and the last message of each type, and its
         # fields as the error lists them.
@@ -978,7 +985,7 @@ class ProtoTest(unittest.TestCase):
                 "the plan",
                 "the plan",
                 "its fields are name = 8, id = 9, rows = 1, twins = 2, crossings = 3, ports = 6, "
-                "columns = 4, channels = 5 and shields = 10",
+                "columns = 4, channels = 5, shields = 10 and spacings = 11",
             ),
             "ledare.Stack.Row": (
                 "rows[0]",
@@ -1010,6 +1017,11 @@ class ProtoTest(unittest.TestCase):
                 "ports[0]",
                 "ports[7]",
                 "its fields are net = 1 and reach = 2",
+            ),
+            "ledare.Stack.Spacing": (
+                "spacings[0]",
+                "spacings[1]",
+                "its fields are a = 1, b = 2 and pitches = 3",
             ),
             "ledare.Stack.Shield": (
                 "shields[0]",
@@ -1060,9 +1072,9 @@ class ProtoTest(unittest.TestCase):
         from a corrupt message, or a field whose type was changed. Refused
         with the message's path and the field's name."""
         full = to_proto(
-            dataclasses.replace(GROUPED, twins=(Twins("b", "bias"),)).shield(
-                "a", by="vss"
-            )
+            dataclasses.replace(GROUPED, twins=(Twins("b", "bias"),))
+            .shield("a", by="vss")
+            .spacing("a", "b", pitches=2)
         )
         paths = {
             "ledare.Stack": ("the plan", "rows"),
@@ -1076,6 +1088,7 @@ class ProtoTest(unittest.TestCase):
             "ledare.Stack.Crossing": ("crossings[0]", "rising"),
             "ledare.Stack.Port": ("ports[0]", "net"),
             "ledare.Stack.Shield": ("shields[0]", "net"),
+            "ledare.Stack.Spacing": ("spacings[0]", "a"),
             "ledare.Stack.Segment": ("columns[0]", "net"),
             "ledare.Stack.Channel": ("channels[0]", "bands"),
             "ledare.Stack.Band": ("channels[1].bands[0]", "tracks"),
@@ -1147,6 +1160,7 @@ class ProtoTest(unittest.TestCase):
                 "Crossing",
                 "Port",
                 "Shield",
+                "Spacing",
                 "Channel",
                 "Seg",
             },

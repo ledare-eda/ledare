@@ -852,6 +852,21 @@ py_test(
     ],
 )
 
+py_test(
+    name = "spacings_test",
+    size = "small",
+    srcs = ["spacings_test.py"],
+    deps = [
+        ":cells",
+        ":layout",
+        ":techniques",
+        "//ic/ledare/layout/rows",
+        "//ic/ledare/layout/rows:testing",
+        "//ic/ledare/pdk",
+        "//ic/ledare/schematic",
+    ],
+)
+
 # Runs Magic, netgen and KLayout on known good and bad layouts, on each PDK.
 [
     parallel_py_test(
