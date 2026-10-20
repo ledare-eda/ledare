@@ -653,7 +653,7 @@ class Layout:
                 f"{name}: {origin.generator.name} doesn't make {block.name} from "
                 "the parameters it was made from"
             )
-        cell = _block_cell(generator, origin.params, self.pdk)
+        cell = generator(origin.params, self.pdk)
         return self.cell.place(name, cell)
 
     def side_by_side(self, *instances: Instance) -> Rect:
@@ -1009,12 +1009,21 @@ class Layout:
 
     def finish(self) -> Cell:
         """The finished layout, after checking that it has every device,
-        block and port of the schematic, and that its shapes connect as
-        their nets say; with the dummies that its rows drew reported in
-        it (`Cell.dummies`), each named `dummy1`, `dummy2`, ..., by a
+        block and port of the schematic, that each module has one layout
+        in its hierarchy, and that its shapes connect as their nets say;
+        with the dummies that its rows drew reported in it
+        (`Cell.dummies`), each named `dummy1`, `dummy2`, ..., by a
         number that no device or instance of the module has as its
         name."""
         name = self.schematic.name
+        try:
+            cells = self.cell.cells()
+        except CellError as error:
+            raise LayoutError(f"{name}: {error}") from error
+        # Share equal children within this hierarchy without changing the
+        # frozen cells in layout generators' caches.
+        for instance in self.cell.instances:
+            instance.cell = cells[instance.cell.name]
         for devices in self._devices:
             for shape in devices.shapes:
                 self.cell.add(shape.layer, shape.rect, shape.net)
@@ -1371,29 +1380,6 @@ def _clearance(tech: Tech, left: list[Shape], right: list[Shape]) -> int:
                 if b.y0 < a.y1 + space and a.y0 < b.y1 + space:
                     need = max(need, a.x1 + space - b.x0)
     return need
-
-
-# The cells of blocks that other blocks' layouts place, by PDK and module
-# name, with their fingerprints. A GDS has one cell per name, so a module
-# has one layout.
-_block_cells: dict[tuple[str, str], tuple[Cell, str]] = {}
-
-
-def _block_cell(generator: LayoutGenerator[Any], params: Message, pdk: Pdk) -> Cell:
-    """The cell of the block that `generator` lays out with `params`, for a
-    layout that places it."""
-    cell = generator(params, pdk)
-    key = (pdk.name, cell.name)
-    known = _block_cells.get(key)
-    if known is None:
-        _block_cells[key] = (cell, cell.fingerprint())
-        return cell
-    if known[0] is not cell and known[1] != cell.fingerprint():
-        raise LayoutError(
-            f"{cell.name} has two different layouts; a block's layout may only "
-            "depend on its circuit"
-        )
-    return known[0]
 
 
 class LayoutGenerator(Generic[P]):

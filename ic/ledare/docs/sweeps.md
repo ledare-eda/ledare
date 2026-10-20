@@ -143,9 +143,13 @@ bazel run //<package>:<block>_sweep -- <sweep file> [--out DIR] [--jobs N] [--wo
 ```
 
 * Paths are relative to where you run `bazel run`.
-* Each variant runs in its own process, `--jobs` at a time, and simulates
-  `--workers` conditions at a time (default 4). By default `--jobs` is as
-  many as the CPUs and the available memory allow: an ngspice session with
+* Worker processes check `--jobs` variants at a time, reusing each worker
+  for several variants; with `--jobs=1`, each variant gets its own process.
+  Each variant simulates `--workers` conditions at a time (default 4).
+  Layout consistency is checked within each variant's hierarchy, so a
+  worker may check different layouts of the same circuit in separate
+  variants. By default `--jobs` is as many as the CPUs and the available
+  memory allow: an ngspice session with
   SKY130's models takes about 0.8 GB. If a worker process dies (usually for
   lack of memory), its variant reports it; lower `--jobs` or `--workers`.
   Nested condition and sample evaluations share the worker limit, including
