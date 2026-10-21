@@ -21,6 +21,21 @@ class PurityTest(unittest.TestCase):
         )
         self.assertEqual(check_source(source, "block.py"), [])
 
+    def test_public_routing_constructions_are_allowed(self) -> None:
+        self.assertEqual(
+            check_source(
+                "from ic.ledare.layout.routing import Design, Path, lower\n",
+                "layout.py",
+            ),
+            [],
+        )
+        self.assertTrue(
+            check_source(
+                "from ic.ledare.layout.routing.lowering import os\n", "layout.py"
+            )
+        )
+        self.assertTrue(check_source("from pathlib import Path\n", "layout.py"))
+
     def test_forbidden_imports(self) -> None:
         problems = check_source("import os\nfrom subprocess import run\n", "b.py")
         self.assertEqual(

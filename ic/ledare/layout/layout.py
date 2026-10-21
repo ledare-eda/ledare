@@ -47,8 +47,8 @@ at their ends, which the schematic doesn't have, reported in it
 (`Cell.dummies`), for LVS and the checks that compare its devices with the
 schematic's.
 
-Block code may import only this module of the layout packages, so it
-re-exports what a block needs to write its rows and to write or read a
+Block code may import this module and the public `ic.ledare.layout.routing`
+package. This module re-exports what a block needs to write its rows and to write or read a
 plan: the items `tap`, `row`, `group` and `crossing`, `Item`, and
 `CrossingPlace`, which `crossing` makes; `Plan`, `stack`, `Stack` and its
 statements (`Taps`, `Transistors`, `Group`, `Twins`, `Crossing`, `Port`,

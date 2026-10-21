@@ -91,11 +91,15 @@ d.order("output_channel", "bottom_to_top", [ground_bound, output.spine, device_b
 # lower(layout, d.finish().graph(), native.pins, native.objects)
 ```
 
-The complete [current-mirror specimen](../layout/routing/mirror_case.py) routes
-all nets and calls `finish`, without private Layout access or a reference automatic
-layout. Its tests cover M2/M3 output collectors and zero/one dummy finger at each
-end, with DRC/LVS on both PDKs. It is a test fixture; the production block's
-layout and parameters have not changed or been electrically requalified.
+The [current-mirror block](../../blocks/current_mirror/current_mirror_layout.py)
+uses native rows and authored M1/M2 routing as its default, without private Layout
+access or automatic routing. Its [qualification](../../blocks/current_mirror/qualification/README.md)
+compares it with the retained automatic implementation using the unchanged spec.
+The [routing test adapter](../layout/routing/mirror_case.py) calls that same
+block-owned construction: eight fixtures cover M2/M3 collectors and zero/one
+dummy at each end of the nominal row, with DRC/LVS and geometry goldens on both
+PDKs. These extra fixtures do not extend the block's electrical qualification.
+The helper rejects dummy configurations whose gates need separate routing.
 
 `place_rows` takes one flat picture, top to bottom. Each row and tap needs a
 unique name (letters, digits and underscores); transistor rows must state `sd`.

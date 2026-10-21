@@ -580,9 +580,12 @@ explicit; local spatial orders and point correspondence constrain metric lowerin
 The lowering boundary is already placed native geometry. `Layout.place_rows`
 provides that geometry from named row declarations, sharing the existing device
 builders, body rules and spacing calculation without automatic routing. Row
-orientation and minimum gaps are explicit. Automatic rows remains available;
-whole-block default adoption and electrical qualification are separate steps. Geometry regression tests and DRC/LVS protect the
-transferred specimens; they do not establish matching or electrical qualification.
+orientation and minimum gaps are explicit. Automatic rows remains available.
+The [current mirror](../../blocks/current_mirror/README.md) is the first block
+to use authored routing by default, with separate matching, parasitic and
+electrical qualification against its unchanged spec. Geometry regression tests
+and DRC/LVS also protect the routing specimens; those checks alone do not
+establish matching or electrical qualification for other blocks or parameters.
 
 Some of what the direction needs is in no design yet. Each is to be
 proposed on its own, as the plan was

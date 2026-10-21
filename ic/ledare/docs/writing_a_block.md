@@ -445,7 +445,11 @@ measurement's plain name, as `supply_current` checks the OTA's bias:
 ## Layout generator
 
 A function from the block's parameters to its layout, drawn with
-`ic.ledare.layout.layout`. For transistors, rows written in Python, from
+`ic.ledare.layout.layout`. Authored routing may also import the public
+`ic.ledare.layout.routing` package (see [routing.md](routing.md) and the
+[current mirror](../../blocks/current_mirror/current_mirror_layout.py)); internal
+layout modules remain outside the block import boundary. For transistors,
+automatic rows are written in Python, from
 the top down:
 
 ```python
