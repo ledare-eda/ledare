@@ -10,7 +10,9 @@ from python.runfiles import runfiles
 
 from ic.blocks.mirror_bank.column_spacing import LAYOUTS
 from ic.blocks.mirror_bank.mirror_bank import mirror_bank
-from ic.blocks.mirror_bank.mirror_bank_layout import mirror_bank_layout
+from ic.blocks.mirror_bank.mirror_bank_layout import (
+    automatic_mirror_bank_layout as mirror_bank_layout,
+)
 from ic.blocks.mirror_bank.mirror_bank_pb2 import MirrorBankParams
 from ic.ledare import parameters
 from ic.ledare.layout import matching
@@ -44,7 +46,7 @@ class ColumnSpacingTest(unittest.TestCase):
                     self.assertEqual(cell.dummies, original.dummies)
                     self.assertEqual(cell.bbox, original.bbox)
 
-    def test_shield_control_draws_the_adopted_production_cell(self) -> None:
+    def test_shield_control_draws_the_automatic_reference_cell(self) -> None:
         for name in ("gf180mcuD", "sky130A"):
             with self.subTest(pdk=name):
                 p, pdk = _params(name), pdk_lib.load(name)

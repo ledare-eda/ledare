@@ -8,8 +8,8 @@ transistor, so that the ratios don't depend on the unit's size or edges:
 the reference is two units, and the outputs two, two, four and eight.
 The layout puts a dummy finger at each end of its rows, the rows' own,
 all its terminals on `vss`, which the schematic doesn't have (see
-[Dummies](#dummies)); its parameters can still choose MD instead, a
-schematic dummy, which it replaced.
+[Dummies](#dummies)); the retained automatic generator can still draw MD
+instead, a schematic dummy, for the historical comparison. The authored default requires ROWS.
 
 * `mirror_bank.py`: the schematic, with (M1, M2) as symmetric pairs:
   swapping the two unit outputs, with their ports, maps the circuit to
@@ -22,7 +22,9 @@ schematic dummy, which it replaced.
   to the supply. `output_step` ramps any output either way with the
   others held at half the supply, retaining the waveforms and measuring
   the bias kick, current errors and recovery (see [Output steps](#output-steps)).
-* `mirror_bank_layout.py`: the layout (see below).
+* `mirror_bank_layout.py`: public native placement and the default layout.
+* `bank_authored_layout.py`: the complete authored routing, balanced crossing
+  and typed helper records, ported from `t3/routing-research-checkpoint`.
 * `mirror_bank_spec.py`: with the reference current of the parameters
   (5 µA): each output's ratio to the reference with the outputs at half
   the supply, and the input's voltage, over corners, temperatures (-40,
@@ -39,6 +41,28 @@ schematic dummy, which it replaced.
 The output ports are named by letters, not by their weights (`out1a`):
 a parent's drawing connects a block's pins by pin lists, whose labels are
 lower-case letters only.
+
+## Authored routing
+
+The default uses `Layout.place_rows` and the public routing API for the complete
+six-row bank. The unit-output crossing uses schematic assistance and composed
+reflections/half-turns. Mirrored bias and ground collectors balance its surrounding
+metal; every row pair has two ground feeds to preserve the bank's wiring-drop
+matching. The old generator is retained as `automatic_mirror_bank_layout` for
+explicit comparisons and the historical studies below.
+
+See [qualification](qualification/README.md) for the supported parameter topology,
+full-spec sweeps, parasitic comparison and reproduction commands. The default
+uses ROWS dummies, PAIRS_FACING turning and four reference fingers. Other dummy,
+turning and contact-count arrangements need a different authored construction;
+they raise a named error and do not silently use automatic routing.
+
+The authored cell is 72.71 × 29.12 µm (2117 µm²) on GF180 and
+70.435 × 25.05 µm (1764 µm²) on SKY130. The unchanged device array has its original
+placement and dummies; external columns make the cell wider and removing the
+above-array crossing makes it shorter. Unit-output pins are local M2 crossing
+wires; other ports are segments of external M3 trunks. They are not the old
+full-height pin columns. Parent wiring must use their actual layers and extents.
 
 ## Context and spec
 
@@ -243,6 +267,10 @@ changes the routing; the classifications select the measurement.
 
 ## Column shielding
 
+This and the following column-spacing study describe the retained **automatic
+reference**. Their generators explicitly call `automatic_mirror_bank_layout`;
+their numerical comparisons do not describe the authored default.
+
 Both parameter files choose `ibias_shield: true`. The layout states
 `core.shield("ibias", by="vss")` before completing its stack: grounded
 `m3` columns flank `ibias` one pitch away, tied to all four tap rails.
@@ -441,6 +469,10 @@ so that each output has an even number of units, which a common-centroid
 array places in pairs about its middle.
 
 ## Layout
+
+The following picture and routing findings document the automatic reference.
+The native transistor picture is also used by the authored default; its routing,
+pin extents and qualification are described [above](#authored-routing).
 
 ### The picture wanted
 
@@ -720,14 +752,13 @@ The schematic's matched groups (`intents=` in `mirror_bank.py`; see
   themselves: a DAC's LSB and its dummy LSB, which a group of their own
   keeps checked by the rules that the bank falls short of.
 
-What the layout meets (`:mirror_bank_<pdk>_matching`, gf180mcuD /
-sky130A; the rules each group falls short of are those that
-`known_mismatches` in `BUILD.bazel` lists):
+What the authored default meets (`:mirror_bank_<pdk>_matching`, GF180 /
+SKY130; the remaining shortfalls are listed in `known_mismatches`):
 
 | Group | Level | Meets | Falls short of |
 |---|---|---|---|
-| M0 to M4 | precise | minimal | same diffusion lengths (29.7 / 29.8 % apart), dispersion (105 / 110 % of the group's mean squared distance from its centroid), no unrelated metal (3.5 / 4.12 % of M0's gate area); same metal, including the grounded flanks' unequal coverage ([Column shielding](#column-shielding)) |
-| M1, M2 | precise | moderate | no unrelated metal (2.62 / 3.25 % of each one's gate area) |
+| M0 to M4 | precise | minimal | same diffusion lengths (29.7 / 29.8 % apart), dispersion (105 / 110 % of the group's mean squared distance from its centroid), same metal from the extra middle-pair collectors |
+| M1, M2 | precise | precise | None |
 
 The array meets common centroid (every member's centroid within 10 nm of
 the others'), interdigitation, the current direction, compactness and
@@ -753,18 +784,11 @@ row's centre unit straddles the axis and is its own image, so M1 and M2,
 each other's images, can only be end units (309 µm²), and whichever
 members have the six centre units have smaller moments, wherever the
 reference is; another arrangement of the units in the rows, not of the
-reference, would be needed (finding 7). `outd`'s columns run over the
-reference's gates, and
-the grounded flanks add unequal gate-metal coverage on both PDKs, as
-[Column shielding](#column-shielding) records; the unshielded SKY130 baseline
-already had unequal coverage. The outputs are the bank's own nets, its members' drains,
-which a group whose columns are clear (proposals/groups.md's step 10)
-lets cross its rows: a scratch layout with the bank's rows kept clear
-has the same metal over its gates, in a cell of the same size; and the
-unit outputs share their rows with the other units, so no group holds
-them alone. The unit outputs meet moderate, and every precise
-rule between themselves but one: `outb`'s and `outc`'s columns run over
-M1's gates, and `outa`'s and `outc`'s over M2's.
+reference, would be needed (finding 7). The authored routing puts the columns
+outside the array, so neither group has unrelated metal over its gates. The
+middle pair's extra bias collectors still give M0, M1 and M2 more M2 coverage than
+M3 and M4, leaving the bank's same-metal shortfall. The unit outputs have equal
+coverage and now meet every precise geometric requirement.
 
 After layout, the symmetry test (`:mirror_bank_<pdk>_symmetry`)
 compares the members by precise's parasitic rules, at the operating
@@ -772,7 +796,8 @@ point that the spec names (`operating_point` in `mirror_bank_spec.py`:
 the reference current in and the outputs at half the supply, as
 `test_ratios` and `test_matching` simulate the bank). The following numerical
 comparisons retain the unshielded baseline; [Column shielding](#column-shielding)
-records the adopted shield's coupling changes. The same drops are
+records the automatic shield's coupling changes; current authored measurements
+are in [qualification](qualification/README.md). The same drops are
 within their limits, a tenth of two units' random offset scaled to the
 members' fingers: the reference's sources' mean potential on `vss` and
 `outd`'s are 10.3 µV apart on gf180mcuD (limit 68.1 µV), and the
@@ -789,6 +814,9 @@ on `ibias`, is left out, as a diode is, and the unit outputs' coupling
 is left to the symmetry test's pairs, which find them alike.
 
 ### Gradients
+
+The numerical comparison below is the retained automatic-reference study.
+The authored default runs the same gradient checks in its full qualification.
 
 The spec's gradient test measures each output's ratio, with the outputs
 at half the supply, at tt, 27 °C and the nominal supply, under linear
@@ -837,6 +865,8 @@ worst over the direction, before / after layout, gf180mcuD; sky130A:
   resistors (11,072 since the rows' dummies replaced it; finding 9).
 
 ## Layout findings
+
+These findings retain the measurements and tradeoffs of the automatic reference.
 
 Measured on gf180mcuD unless an entry says otherwise. A "scratch copy" is
 the same picture laid out by the same engine with one decision changed

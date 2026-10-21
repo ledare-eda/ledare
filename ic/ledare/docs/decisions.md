@@ -6402,6 +6402,58 @@ selected measurements are not full qualification. *Rejected:* promoting the
 archived private row reconstruction with these optional helpers, or bundling
 unqualified whole-block migrations into a diagnostic facility.
 
+
+**Port the complete mirror bank to public native placement and authored routing.**
+The block owns `bank_authored_layout.py`, including its typed `AccessFeed` records,
+intent-selected unit-output terminals and composed partial transforms. Six native
+rows, four taps and explicit envelope gaps replace the archived private
+freeze/reconstruction adapter. The nominal device placement and dummies remain
+those of the reference; collectors and external M3 trunks replace automatic
+routing. `automatic_mirror_bank_layout` retains the previous generator for paired
+qualification and historical turning/column studies, never as a default fallback.
+*Rejected:* importing the research package into production; recovering native
+placement by first drawing automatic routes; duplicating counterpart net names;
+switching only the crossing while leaving the rest on the old routing path.
+
+**Balance the crossing's surroundings as well as its own construction.**
+Equal access dimensions and via counts left two capacitance mismatches in the
+archived bank. An explicit half-turn now relates the crossing tracks in the
+native terminal frame. Reflecting the middle pair's bias and ground collector
+constructions in y balances their surrounding conductors. The additional ground
+feed must also be supplied to each outer row pair: adding it only in the middle
+passes the unit-output parasitic comparisons but fails the bank-wide wiring-drop
+requirement. The final construction keeps the original electrical limits and
+parasitic tolerances, and removes the now-obsolete unrelated-metal exceptions.
+The ratioed bank's unequal diffusion, second moments, gate-metal coverage and
+per-finger coupling remain explicit shortfalls; unit-output balance does not
+establish matching of differently weighted outputs.
+*Rejected:* excluding bias/ground capacitances from schematic intent; increasing
+comparison tolerances; treating selected electrical tests as full qualification;
+adding a wiring-drop exception for the new middle-only ground-feed imbalance;
+changing the generic lowerer's objective to silently balance this block.
+
+**State the bank's supported contact topology rather than falling back silently.**
+The authored construction requires ROWS dummies, PAIRS_FACING orientation and
+four reference fingers, one per named placement; the unit-output query deliberately
+requires one source/drain contact per selected net in each middle row. Unsupported
+arrangements fail with a named error before placement. Width/length probes and
+full-spec sweeps document discrete qualification points on both PDKs; golden
+size mutations outside that topology retain their errors. The retained automatic
+generator still supports the historical dummy and orientation experiments.
+*Rejected:* choosing an arbitrary contact of a resized output; claiming every
+parameter value is qualified because the nominal layout passes; preserving a
+hidden automatic route through parameters while intending to retire that API.
+
+**Size the bank's geometry golden for its complete authored construction.**
+`ledare_block.layout_golden_size` defaults to small; the bank selects medium.
+Its multi-row transforms and the golden's width/length variants exceed the
+small test's minute under concurrent simulation load. The medium test retains a
+finite five-minute bound; the metric solver keeps its existing 30-second budget.
+Other blocks' golden sizes, circuit limits and comparison tolerances are unchanged.
+*Rejected:* overriding timeouts only in local commands, so ordinary `bazel test
+//...` still times out; raising every block's golden timeout; removing size
+mutations or suppressing constraint failures to reduce the regression's work.
+
 ## Deferred
 
 * **Denser layouts.** Rows put every port on its own column, and every
