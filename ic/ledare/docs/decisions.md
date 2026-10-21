@@ -6310,6 +6310,32 @@ promising to recover arbitrary original Python. *Rejected:* making geometric
 reflection an electrical-matching claim; changing solver objectives during a
 package extraction; treating unchanged bounding boxes as equivalent geometry.
 
+**Expose native rows before authored routing, with explicit spacing.**
+`Layout.place_rows` consumes the existing named `row` and `tap` objects, top to
+bottom, with stated transistor orientations. It shares device building, native
+row validation, implant/well construction and the spacing calculation with
+`Layout.rows`, but never completes a routing plan. Public results resolve the
+original declaration objects and expose real terminal windows, supporting metal,
+active regions, envelopes and named bindings. Layout owns finger/dummy
+registration and preserves schematic pair checks, tap reach, dummy placement and
+normal finish checks. The automatic routing geometry goldens are unchanged.
+*Rejected:* drawing automatic routes merely to recover placement; allowing groups,
+stacks or completed plans while ignoring their routing directives; duplicating
+MOS/tap geometry in the routing package; registering devices from block code via
+private Layout fields.
+
+**Minimum native-envelope gaps are placement choices, not inferred capacity.**
+A gap list specifies nonnegative integer nm between adjacent rows, top to bottom;
+omission means zero additional space, with PDK clearances still enforced. Tap
+rails span native diffusion, and routing cannot move the rows. Insufficient
+space requires a placement or routing edit. This is an initial flat-stack
+contract, not a claim that every useful placement is expressible yet.
+*Rejected:* using automatic routing track counts to silently reserve space;
+choosing orientations by topology search; adding a joint placement/routing solver
+before a concrete need. The complete current-mirror specimen validates the public
+boundary with M2/M3 collectors and dummies on both PDKs; adopting it as a block
+default remains separate from this placement integration.
+
 ## Deferred
 
 * **Denser layouts.** Rows put every port on its own column, and every

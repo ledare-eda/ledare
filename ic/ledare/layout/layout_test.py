@@ -1602,5 +1602,92 @@ class GeneratorTest(unittest.TestCase):
             layout(schematic=two)(missing_pin_layout)(units.um(1), self.pdk)
 
 
+class NativeRowsTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.pdk = pdk_lib.load("gf180mcuD")
+        self.layout = Layout(nfet(NoParameters(), self.pdk), self.pdk)
+        self.rows = (row("M1", name="device", sd="up"), tap("s", name="ground"))
+
+    def test_native_rows_register_fingers_but_export_no_ports(self) -> None:
+        native = self.layout.place_rows(*self.rows)
+        self.assertEqual(self.layout.drawn, {"M1": 1})
+        self.assertEqual(self.layout.plans, ())
+        self.assertFalse(self.layout.cell.pins)
+        self.assertEqual(tuple(self.layout.cell.shapes), native.shapes)
+        with self.assertRaisesRegex(LayoutError, "port d, g, s has no pin"):
+            self.layout.finish()
+        self.assertIn("Native rows", self.layout.describe())
+
+    def test_native_geometry_errors_use_the_layout_error_contract(self) -> None:
+        core = self.pdk.device_class("core")
+        netlist = Netlist()
+        netlist.add(
+            "M1", core.nmos(w=220, l=core.min_length_nm), d="d", g="g", s="s", b="s"
+        )
+        block = netlist.build("narrow", [inout("d"), inp("g"), ground("s")])
+        for method in ("rows", "place_rows"):
+            target = Layout(block, self.pdk)
+            with self.assertRaisesRegex(
+                LayoutError, "^narrow.*: fingers 220 nm wide are too narrow"
+            ):
+                getattr(target, method)(*self.rows)
+            self.assertFalse(target.cell.shapes)
+            self.assertFalse(target.drawn)
+
+    def test_failed_placement_can_be_corrected(self) -> None:
+        with self.assertRaisesRegex(LayoutError, "requires sd"):
+            self.layout.place_rows(
+                dataclasses.replace(self.rows[0], sd=None), self.rows[1]
+            )
+        self.assertFalse(self.layout.cell.shapes)
+        self.assertFalse(self.layout.drawn)
+        self.layout.place_rows(*self.rows)
+
+    def test_one_rows_placement_per_cell_in_either_api(self) -> None:
+        for first in ("rows", "place_rows"):
+            for second in ("rows", "place_rows"):
+                with self.subTest(first=first, second=second):
+                    target = Layout(nfet(NoParameters(), self.pdk), self.pdk)
+                    getattr(target, first)(*self.rows)
+                    with self.assertRaisesRegex(LayoutError, "one set of rows"):
+                        getattr(target, second)(*self.rows)
+
+    def test_plan_and_group_cannot_silently_lose_routing_directives(self) -> None:
+        for item in (stack("core", rows=self.rows), group(name="core", rows=self.rows)):
+            with self.assertRaisesRegex(LayoutError, "only named row"):
+                self.layout.place_rows(cast(Any, item))
+
+    def test_native_rows_keep_schematic_pair_checks(self) -> None:
+        picture = (
+            row("M1 | M2", name="pair", sd="up"),
+            row("M0 | M0", name="tail", sd="down"),
+            tap("vss", name="ground"),
+        )
+        undeclared = Layout(_differential(self.pdk, load=False, pairs=False), self.pdk)
+        with self.assertRaisesRegex(LayoutError, "schematic"):
+            undeclared.place_rows(*picture)
+        self.assertFalse(undeclared.cell.shapes)
+        declared = Layout(_differential(self.pdk, load=False, pairs=True), self.pdk)
+        declared.place_rows(*picture)
+        self.assertEqual(declared.drawn, {"M0": 2, "M1": 2, "M2": 2})
+
+    def test_native_dummy_check_survives_authored_routing(self) -> None:
+        native = self.layout.place_rows(
+            dataclasses.replace(self.rows[0], dummies=1), self.rows[1]
+        )
+        for net in ("d", "g", "s"):
+            shape = next(s for s in native.shapes if s.layer == "m1" and s.net == net)
+            self.layout.cell.pin(net, shape.layer, shape.rect)
+        # A geometry edit loses one of the promised end fingers. Finish must
+        # still check the declaration even though there is no routed Plan.
+        channels = sorted(
+            (s for s in self.layout.cell.shapes if s.layer == "diff" and not s.net),
+            key=lambda s: s.rect.x0,
+        )
+        self.layout.cell.shapes.remove(channels[0])
+        with self.assertRaisesRegex(LayoutError, "dummy|dummies"):
+            self.layout.finish()
+
+
 if __name__ == "__main__":
     unittest.main()

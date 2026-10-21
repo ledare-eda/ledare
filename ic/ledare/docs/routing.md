@@ -7,11 +7,10 @@ that construction using the PDK rules and checks the modeled clearances.
 Depend on `//ic/ledare/layout/routing` in Bazel.
 
 This is an additional routing interface. `Layout.rows` still supplies its usual
-automatic placement and routing. This first integration does not expose native
-row placement, replace existing block layouts, or choose a topology for you.
-It can be used directly with placed passive terminals and other explicit metal
-windows. Device geometry, taps, wells and guard rings belong to the surrounding
-layout construction.
+automatic placement and routing. `Layout.place_rows` supplies native transistor
+placement for authored routing, alongside placed passive terminals and other
+explicit metal windows. Device geometry, taps, wells and guard rings belong to
+the surrounding layout construction.
 
 ## Authoring and lowering
 
@@ -65,6 +64,72 @@ layers and access sides remain explicit. Bundle sources are supplied left to
 right. Native access expects a fixed-x landing window covered by real same-net
 metal; `native_ports.vertical_window` can derive that window from a native strap
 and its supporting shapes. It does not obtain or place rows.
+
+## Native transistor rows
+
+Use the existing named row declarations, with explicit source/drain orientation:
+
+```python
+from ic.ledare.layout.layout import row, tap
+
+mirror = row("M2 M1 M2", name="mirror", sd="down")
+ground = tap("vss", name="ground")
+native = layout.place_rows(mirror, ground, gaps=[2000])
+devices = native.row(mirror)
+rail = native.row(ground).rail
+assert rail is not None
+
+d = Design("mirror")
+drains = d.bundle(
+    "drains", sources=devices.sources("iout", kind="sd"), layer="m1",
+)
+output = d.collect("output", drains, layer="m2", side="down")
+ground_bound = d.obstacle(rail.obstacle)
+device_bound = d.obstacle(devices.obstacle)
+d.order("output_channel", "bottom_to_top", [ground_bound, output.spine, device_bound])
+# Add the remaining connections and port exports before lowering:
+# lower(layout, d.finish().graph(), native.pins, native.objects)
+```
+
+The complete [current-mirror specimen](../layout/routing/mirror_case.py) routes
+all nets and calls `finish`, without private Layout access or a reference automatic
+layout. Its tests cover M2/M3 output collectors and zero/one dummy finger at each
+end, with DRC/LVS on both PDKs. It is a test fixture; the production block's
+layout and parameters have not changed or been electrically requalified.
+
+`place_rows` takes one flat picture, top to bottom. Each row and tap needs a
+unique name (letters, digits and underscores); transistor rows must state `sd`.
+The existing `|` mirror picture, diffusion sharing, finger splitting and
+`dummies` work as in automatic rows. The returned result resolves a row through
+its original Python declaration, not an equal copy. Contacts have stable names,
+real M1 landing windows, supporting rectangles and escape directions; `.sources`
+selects bundle bindings in physical left-to-right order. Tap rails are also named
+contacts. These bindings in `native.pins` are **not exported module pins**.
+The author must connect and export every required net.
+
+`gaps` lists minimum distances in integer nanometres between adjacent native
+row envelopes, in the same top-to-bottom order. Omit it for zero additional
+space. The placer increases these minima for PDK device, implant and well
+clearances and snaps upward to the grid; it also checks tap reach and maximum
+body-contact distance. Tap rails span the native diffusion width. Native rows
+keep their usual horizontal origin and the bottom row its primitive vertical
+origin. No routing capacity is inferred: if a construction cannot fit, edit its
+routing or the declared gap. Lowering cannot move the native rows.
+
+`native.objects` contains `row.<name>` active-region bounds,
+`native.<contact-name>` supporting rectangles (including rails), and
+`metal.<row-name>.<net>` per-net M1 bounding boxes. `.obstacle` on a row or contact
+returns the corresponding name. A bounding box can contain empty space; native
+shapes in the Layout remain the physical clearance obstacles. The result also
+exposes the native shapes, actual row envelopes and finger/dummy accounting.
+
+The rows engine validates devices, body topology and mirrored pairs before any
+shapes are added. Layout registers real and dummy fingers, retains the picture
+for errors, and checks promised dummy placement, port exports, device counts and
+connectivity in `finish`. As with automatic rows, one cell gets one row picture.
+`Stack`, groups, crossings and completed plans are rejected by this placement
+entry point: their routing directives would otherwise be silently discarded.
+A native result has no automatic routing `Plan` and adds nothing to `Layout.plans`.
 
 ## Orders and counterpart construction
 
@@ -123,15 +188,16 @@ membership and native-access bounds for inspection.
 
 This is conservative modeled clearance, not a complete DRC engine. Arbitrary
 polygon unions, every same-net notch case, general hierarchy, automatic layer
-selection, topology search and native row placement are outside this first
-integration. Terminal windows and fixed-object bounds must describe the actual
+selection, topology search and placement of grouped or composed row stacks remain
+outside this interface. Terminal windows and fixed-object bounds must describe the actual
 placed geometry. Inspect the finished cell and run the normal verification flow.
 A geometrically reflected route can still have unequal surroundings and parasitics.
 
 Golden tests pin the transferred physical specimens. Review intentional geometry
 changes using the existing [golden workflow](layout.md#changing-what-layout-code-draws),
 including `//ic/ledare/layout/routing:geometry_golden_test -- --dump=...` and
-`--update`. They detect changes; they do not promise identical layouts across
+`--update`. `//ic/ledare/layout/routing:mirror_golden_test` also pins all eight
+native-row/current-mirror variants. They detect changes; they do not promise identical layouts across
 all future PDK and framework changes.
 
 ## Implementation and migration
@@ -139,8 +205,10 @@ all future PDK and framework changes.
 The supported package separates `authoring.py`, `graph.py`, `transforms.py`,
 `orders.py`, `constraints.py`, `metric.py` and `lowering.py`. Production code has no
 dependency on the research package or blocks. Tests use placed passive devices
-and synthetic native metal. `native_ports.py` contains only a terminal-window
-utility, not the experimental private rows adapter.
+and synthetic native metal. A separate test-only current-mirror fixture exercises
+native rows; it does not add a block dependency to the production routing library.
+The terminal-window utility lives in `layout/native_ports.py`, shared with rows;
+`routing/native_ports.py` preserves its earlier import and LayoutError contract.
 
 Thin compatibility imports in `experiments/layout_structure` retain the active
 research entry points. The complete research history is checkpointed separately
@@ -148,8 +216,8 @@ at `b5873ab` (`t3/routing-research-checkpoint`); it is not part of this core MR.
 Legacy sketch scheduling, pairing proposal generation, intent queries, geometric
 inspection and whole-block experimental workflows are not promoted here.
 
-The next integration is a rows-owned native-placement result with public terminal
-and obstacle handles and correct device/body registration. It must avoid routing
-with the old engine merely to discard those routes. Row-spacing policy is part
-of that next design, not an implicit dependency of this routing core. Adoption
-of a complete block follows its own parameter and electrical qualification.
+Native placement is owned by `rows/native.py`, using the same device builders,
+body validation and spacing calculation as automatic rows. It does not run the
+automatic planner/router and discard its wires. The automatic rows goldens remain
+unchanged. Adoption as a block default follows its own parameter and electrical
+qualification.

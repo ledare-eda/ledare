@@ -412,6 +412,17 @@ def _cell_problems(
                 f"{len(rows) + 1}",
             )
         )
+    return problems + native_problems(rows, devices, ports, global_places)
+
+
+def native_problems(
+    rows: Sequence[CellRow],
+    devices: Mapping[str, circuit_pb2.Mosfet],
+    ports: Sequence[str],
+    global_places: Mapping[str, int] | None = None,
+) -> list[Problem]:
+    """Device, orientation, finger, symmetry and body checks before routing."""
+    problems: list[Problem] = []
     transistors = [(k, r) for k, r in enumerate(rows) if isinstance(r, Transistors)]
     if not transistors:
         problems.append(

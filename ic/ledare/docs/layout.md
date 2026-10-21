@@ -33,9 +33,10 @@ what these four ways can express, and how each can be checked.
 
 Explicit [routing constructions](routing.md) provide another choice once native
 terminals are placed: named straight wires, vias, paths, groups, transforms and
-local order lists lowered to geometry. This interface currently accepts placed
-terminal windows and obstacles; it does not replace the automatic rows flow or
-expose native row placement yet.
+local order lists lowered to geometry. `layout.place_rows` draws native devices,
+taps and wells from named, oriented rows for that interface, with explicit minimum
+row gaps and public terminal bindings. See [native transistor rows](routing.md#native-transistor-rows).
+`layout.rows` continues to supply automatic placement and routing.
 
 ## Rows
 
