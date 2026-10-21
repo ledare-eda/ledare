@@ -6286,6 +6286,30 @@ available space); reading classifications again when drawing a completed plan
 case or improved electrical performance to accept this completion policy;
 adding an estimator or a new plan format without a consumer.
 
+**Extract the routing-construction core on placed terminals first.**
+`layout/routing` owns typed authoring, retained groups and paths, graph values,
+spatial orders, transforms, metric constraints and geometry lowering. Explicit
+metal layers, topology and obstacle-side choices stay above lowering; bounded
+metric solving assigns coordinates, and clearance proofs use the original
+constraints rather than an optimizer's selected solution. Names remain inspectable
+while layout Python uses typed object references. Thin imports preserve the active
+research entry points, but the production dependency graph excludes experiments,
+blocks, baseline-generation workflows and private row reconstruction. *Rejected:*
+promoting the whole research package; requiring source round-trip or automatic
+routing before integration; using an already routed rows result as a public
+placement API. Native placement through rows and block-default changes are later
+steps, with separate qualification.
+
+**Preserve physical meaning while extracting the core.** Pre-extraction resistor
+specimens pin bends, branches, doglegs and explicit layer transitions on both PDKs
+using the existing golden format and update workflow. Transferred tests exercise
+native access bounds, straight-run normalization, partial correspondence, ambiguous
+orders, contradictory constraints and typed reference ownership. DRC/LVS check the
+finished specimens. The constructor exporter uses supported module paths, without
+promising to recover arbitrary original Python. *Rejected:* making geometric
+reflection an electrical-matching claim; changing solver objectives during a
+package extraction; treating unchanged bounding boxes as equivalent geometry.
+
 ## Deferred
 
 * **Denser layouts.** Rows put every port on its own column, and every

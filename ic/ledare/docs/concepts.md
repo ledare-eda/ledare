@@ -573,6 +573,15 @@ has come: each technique, whether a block can state it, and what checks
 it. A proposal that adds a technique says which of the four things it
 brings and which it leaves for later.
 
+An explicit [routing-construction API](routing.md) now records a chosen physical
+structure between circuit requirements and rectangles. Typed Python objects name
+terminals, wires, vias, paths and transformed groups. Layers and topology stay
+explicit; local spatial orders and point correspondence constrain metric lowering.
+The supported boundary is already placed native geometry. Automatic rows remains
+available, while a public native-placement boundary and whole-block adoption are
+separate integration steps. Geometry regression tests and DRC/LVS protect the
+transferred specimens; they do not establish matching or electrical qualification.
+
 Some of what the direction needs is in no design yet. Each is to be
 proposed on its own, as the plan was
 ([proposals/rows_scaffolding.md](proposals/rows_scaffolding.md)) and matching is

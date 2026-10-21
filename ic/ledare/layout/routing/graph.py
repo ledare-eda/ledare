@@ -1,0 +1,154 @@
+"""Named straight-segment graph after construction expansion.
+
+Layers, connectivity, local orders and point correspondence are already chosen.
+The graph contains no placed coordinates; lower() binds it to native geometry.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+from dataclasses import dataclass
+from pprint import pformat
+from typing import Literal
+
+from ic.ledare.layout.cell import Shape
+from ic.ledare.layout.layout import LayoutError
+from ic.ledare.layout.routing.orders import SpatialOrder
+
+Direction = Literal["right", "left", "up", "down"]
+
+
+@dataclass(frozen=True)
+class Pin:
+    name: str
+    source: str
+    # True requires qualifying native metal; auto uses it when available,
+    # otherwise a selected access sizes its landing (or a plain wire its run).
+    native_area: bool | Literal["auto"] = False
+
+
+@dataclass(frozen=True)
+class Junction:
+    name: str
+    layer: str
+
+
+@dataclass(frozen=True)
+class Via:
+    name: str
+    bottom: str
+    top: str
+    at: str | None = None
+
+
+Node = Pin | Junction | Via
+
+
+@dataclass(frozen=True)
+class Segment:
+    name: str
+    layer: str
+    start: str
+    end: str
+    direction: Direction
+
+    @property
+    def horizontal(self) -> bool:
+        return self.direction in ("right", "left")
+
+
+@dataclass(frozen=True)
+class Export:
+    net: str
+    segment: str
+
+
+@dataclass(frozen=True)
+class Correspondence:
+    """Node counterparts about the midpoint of two native pin-window centres.
+
+    mirror_x reflects x and preserves y; mirror_y does the converse. half_turn
+    reflects both. This constrains point geometry, not electrical matching.
+    """
+
+    name: str
+    pairs: tuple[tuple[str, str], ...]
+    about: tuple[str, str]
+    transform: Literal["mirror_x", "mirror_y", "half_turn"] = "half_turn"
+
+
+@dataclass(frozen=True)
+class NativeAccess:
+    """A straight escape whose landing stays in the native contact's clear lane."""
+
+    name: str
+    pin: str
+    landing: str
+    side: Literal["up", "down"]
+    envelope: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class AccessBound:
+    access: str
+    obstacle: Shape
+    side: Literal["above", "below"]
+    limit: int
+
+
+@dataclass(frozen=True)
+class Graph:
+    nodes: tuple[Node, ...]
+    segments: tuple[Segment, ...]
+    orders: tuple[SpatialOrder, ...] = ()
+    exports: tuple[Export, ...] = ()
+    correspondences: tuple[Correspondence, ...] = ()
+    accesses: tuple[NativeAccess, ...] = ()
+
+    def python(self) -> str:
+        body = pformat(self, width=88, sort_dicts=False)
+        return (
+            "from ic.ledare.layout.routing.graph import Graph, Pin, Junction, Via, Segment, Export, Correspondence, NativeAccess\n"
+            "from ic.ledare.layout.routing.orders import SpatialOrder\n\n"
+            "def build() -> Graph:\n"
+            + "\n".join("    " + line for line in ("return " + body).splitlines())
+            + "\n"
+        )
+
+
+@dataclass(frozen=True)
+class Leg:
+    name: str
+    direction: Direction
+
+
+@dataclass(frozen=True)
+class Path:
+    name: str
+    nodes: tuple[Junction, ...]
+    segments: tuple[Segment, ...]
+
+    def segment(self, leg: str) -> str:
+        name = f"{self.name}.{leg}"
+        if name not in {s.name for s in self.segments}:
+            raise LayoutError(f"{self.name}: unknown leg {leg}")
+        return name
+
+    def turn(self, after: str) -> str:
+        name = f"{self.name}.after_{after}"
+        if name not in {n.name for n in self.nodes}:
+            raise LayoutError(f"{self.name}: no turn after {after}")
+        return name
+
+
+def path(name: str, start: str, end: str, *, layer: str, legs: Sequence[Leg]) -> Path:
+    """Pure named expansion. Layer transitions remain explicit Via nodes."""
+    if not legs or len({leg.name for leg in legs}) != len(legs):
+        raise LayoutError(f"{name}: path needs nonempty, uniquely named legs")
+    nodes = tuple(Junction(f"{name}.after_{leg.name}", layer) for leg in legs[:-1])
+    ends = (start, *(n.name for n in nodes), end)
+    segments = tuple(
+        Segment(f"{name}.{leg.name}", layer, ends[i], ends[i + 1], leg.direction)
+        for i, leg in enumerate(legs)
+    )
+    return Path(name, nodes, segments)

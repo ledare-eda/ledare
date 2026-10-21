@@ -1,0 +1,49 @@
+"""Local lists compose spatial constraints without supplying a global order."""
+
+import unittest
+
+from ic.ledare.layout.routing.constraints import Constraints
+from ic.ledare.layout.routing.metric import ConstraintError
+from ic.ledare.layout.routing.orders import bottom_to_top, left_to_right, top_to_bottom
+
+
+class OrdersTest(unittest.TestCase):
+    def test_list_copy_direction_and_transitivity(self) -> None:
+        items = ["C", "B", "A"]
+        order = top_to_bottom(items)
+        items.reverse()
+        self.assertEqual(order.axis, "y")
+        self.assertEqual(order.edges(), (("A", "B"), ("B", "C")))
+        self.assertEqual(bottom_to_top(items).edges(), order.edges())
+        c = Constraints(1)
+        for a, b in order.edges():
+            c.add(a, b, 1, "vertical list")
+        self.assertEqual(c.bound("A", "C"), 2)
+        self.assertIsNone(c.bound("C", "A"))
+
+    def test_independent_lists_do_not_choose_between_their_members(self) -> None:
+        c = Constraints(1)
+        for order in (left_to_right(["A", "B"]), left_to_right(["C", "D"])):
+            self.assertEqual(order.axis, "x")
+            for a, b in order.edges():
+                c.add(a, b, 1, "horizontal list")
+        self.assertEqual(c.bound("A", "B"), 1)
+        self.assertEqual(c.bound("C", "D"), 1)
+        self.assertIsNone(c.bound("B", "C"))
+        self.assertIsNone(c.bound("D", "A"))
+
+    def test_contradictory_local_lists_keep_their_names(self) -> None:
+        c = Constraints(1)
+        for name, items in (("upper", ["A", "B", "C"]), ("lower", ["C", "A"])):
+            for a, b in left_to_right(items).edges():
+                c.add(a, b, 1, name)
+        with self.assertRaisesRegex(
+            ConstraintError, "contradictory geometry"
+        ) as caught:
+            c.solve()
+        self.assertIn("upper", str(caught.exception))
+        self.assertIn("lower", str(caught.exception))
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,257 @@
+"""Native access bounds and retained collectors without OTA-specific knowledge."""
+
+from __future__ import annotations
+
+import unittest
+from collections import Counter
+from collections.abc import Callable
+from dataclasses import replace
+from typing import assert_type, cast
+
+from ic.ledare.layout import primitives
+from ic.ledare.layout.cell import Shape
+from ic.ledare.layout.geometry import Rect
+from ic.ledare.layout.layout import Layout, LayoutError
+from ic.ledare.layout.routing import graph as core
+from ic.ledare.layout.routing import segment_cases
+from ic.ledare.layout.routing.authoring import (
+    Access,
+    Collector,
+    Design,
+    Routing,
+)
+from ic.ledare.layout.routing.lowering import lower
+from ic.ledare.layout.routing.native_ports import vertical_window
+from ic.ledare.layout.routing.orders import bottom_to_top
+from ic.ledare.pdk import pdk as pdks
+
+
+class NativeAccessTest(unittest.TestCase):
+    def test_native_join_closes_only_subspacing_necks_on_both_sides(self) -> None:
+        for name in ("gf180mcuD", "sky130A"):
+            pdk = pdks.load(name)
+            fixture = segment_cases.prepare(pdk, "bend")
+            tech = fixture.layout.tech
+            half = -(-tech.width("m1") // (2 * tech.grid)) * tech.grid
+            pads = primitives.via(tech, "m1", "m2", 0, 0, "link", landed={"m1", "m2"})
+            m1 = next(s.rect for s in pads if s.layer == "m1")
+            m2 = next(s.rect for s in pads if s.layer == "m2")
+            for side in ("up", "down"):
+                for gap in (0, tech.grid, tech.space("m1")):
+                    layout = Layout(fixture.block, pdk)
+                    native = Rect(-1000, 0, 1000, 400)
+                    layout.add("m1", native, "link")
+                    y = -m1.y1 - gap if side == "down" else native.y1 - m1.y0 + gap
+                    pins = {
+                        "native": Shape("m1", Rect(-half, 0, half, 400), "link"),
+                        "anchor": Shape("m2", m2.moved(0, y), "link"),
+                    }
+                    graph = core.Graph(
+                        (
+                            core.Pin("native", "native", native_area=True),
+                            core.Pin("anchor", "anchor"),
+                            core.Via("landing", "m1", "m2", at="anchor"),
+                        ),
+                        (core.Segment("escape", "m1", "native", "landing", side),),
+                        accesses=(
+                            core.NativeAccess("access", "native", "landing", side),
+                        ),
+                    )
+                    drawn = lower(layout, graph, pins)
+                    patches = [s for n, s in drawn.shapes if n == "$native_join:access"]
+                    self.assertEqual(len(patches), int(0 < gap < tech.space("m1")))
+                    if patches:
+                        patch = patches[0].rect
+                        self.assertEqual(patch.height, gap)
+                        self.assertEqual(patch.width, m1.width)
+                        self.assertTrue(patch.touches(native))
+                        self.assertTrue(patch.touches(m1.moved(0, y)))
+
+    def test_native_binding_uses_real_metal_and_rejects_empty_or_wrong_net(
+        self,
+    ) -> None:
+        tech = segment_cases.prepare(pdks.load("gf180mcuD"), "bend").layout.tech
+        native = Shape("m1", Rect(-300, 0, 300, 2000), "link")
+        nominal = Shape("m1", Rect(-300, -1000, 300, 3000), "link")
+        window, support = vertical_window("port", nominal, [native], tech)
+        self.assertEqual(support, native.rect)
+        self.assertTrue(support.contains(window.rect))
+        self.assertEqual((window.rect.y0, window.rect.y1), (0, 2000))
+        for shapes in ([], [replace(native, net="b0")], [replace(native, layer="m2")]):
+            with self.assertRaisesRegex(LayoutError, "port: no covered"):
+                vertical_window("port", nominal, shapes, tech)
+
+    def test_collector_bounds_equal_explicit_orders_and_follow_moved_native_metal(
+        self,
+    ) -> None:
+        for name in ("gf180mcuD", "sky130A"):
+            pdk = pdks.load(name)
+            fixture = segment_cases.prepare(pdk, "bend")
+            tech = fixture.layout.tech
+            half = -(-tech.width("m1") // (2 * tech.grid)) * tech.grid
+            pins = {
+                n: Shape("m1", Rect(x - half, 0, x + half, 2000), "link")
+                for n, x in (("a", 0), ("b", 4000))
+            }
+            floor = Shape(
+                "m1",
+                Rect(-2000, -tech.space("m1") - 200, 6000, -tech.space("m1")),
+                "b0",
+            )
+            d = Design("collector")
+            terminals = d.bundle("terminals", sources=tuple(pins), layer="m1")
+            collector = d.collect("collector", terminals, layer="m2", side="up")
+            program = d.finish()
+            namespace: dict[str, object] = {}
+            exec(program.python(), namespace)
+            replay = cast(Callable[[], Routing], namespace["build"])()
+            self.assertEqual(replay.graph(), program.graph())
+            self.assertIsInstance(replay.definitions[-1], Collector)
+            snapshots = []
+            for offset in (0, -500):
+                native_floor = replace(floor, rect=floor.rect.moved(0, offset))
+                actual = Layout(fixture.block, pdk)
+                explicit = Layout(fixture.block, pdk)
+                for target in (actual, explicit):
+                    for shape in (*pins.values(), native_floor):
+                        target.add(shape.layer, shape.rect, shape.net)
+                before = tuple(actual.cell.shapes)
+                drawn = lower(actual, replay.graph(), pins)
+                if offset == 0:
+                    self.assertTrue(drawn.access_bounds)
+                    self.assertTrue(
+                        all(b.obstacle == native_floor for b in drawn.access_bounds)
+                    )
+                    manual = replace(
+                        program.graph(),
+                        accesses=(),
+                        orders=tuple(
+                            bottom_to_top(["floor", tap.name]) for tap in collector.taps
+                        ),
+                    )
+                    old = lower(explicit, manual, pins, {"floor": native_floor.rect})
+                    self.assertEqual(
+                        Counter(s for _, s in drawn.shapes),
+                        Counter(s for _, s in old.shapes),
+                    )
+                    reordered = Layout(fixture.block, pdk)
+                    for shape in reversed(before):
+                        reordered.add(shape.layer, shape.rect, shape.net)
+                    reverse_graph = replace(
+                        replay.graph(),
+                        accesses=tuple(reversed(replay.graph().accesses)),
+                    )
+                    reverse_drawn = lower(reordered, reverse_graph, pins)
+                    self.assertEqual(
+                        Counter(s for _, s in drawn.shapes),
+                        Counter(s for _, s in reverse_drawn.shapes),
+                    )
+                self.assertEqual(tuple(actual.cell.shapes[: len(before)]), before)
+                snapshots.append(dict((n, (x, y)) for n, x, y in drawn.points))
+            self.assertLess(
+                snapshots[1][collector.spine.name][1],
+                snapshots[0][collector.spine.name][1],
+            )
+            # A window straddling a nearby obstacle does not select above/below it.
+            blocked = Layout(fixture.block, pdk)
+            for pin in pins.values():
+                blocked.add(pin.layer, pin.rect, pin.net)
+            blocked.add("m1", Rect(half + tech.space("m1"), 500, 1000, 1500), "b0")
+            before = tuple(blocked.cell.shapes)
+            with self.assertRaisesRegex(LayoutError, "collector.access0:.*obstructs"):
+                lower(blocked, program.graph(), pins)
+            self.assertEqual(tuple(blocked.cell.shapes), before)
+
+            # A layer edit is lowered against the same actual native interface.
+            for layer in ("m2", "m3"):
+                edited = Design("layer_edit")
+                bundle = edited.bundle("ports", sources=tuple(pins), layer="m1")
+                chosen = edited.collect("bus", bundle, layer=layer, side="up")
+                layout = Layout(fixture.block, pdk)
+                for pin in pins.values():
+                    layout.add(pin.layer, pin.rect, pin.net)
+                lowered = lower(layout, edited.finish().graph(), pins)
+                self.assertTrue(
+                    any(
+                        s.layer == layer and n == chosen.wires[0].name
+                        for n, s in lowered.shapes
+                    )
+                )
+
+    def test_named_spines_layers_and_transformed_collector_survive_replay(self) -> None:
+        d = Design("references")
+        left = d.bundle("left", sources=["a", "b", "c"], layer="m1")
+        right = d.bundle("right", sources=["d", "e", "f"], layer="m1")
+        route = d.collect(
+            "route", left, layer="m2", side="up", spine=left.middle, spine_layer="m3"
+        )
+        other = d.transform(
+            "other",
+            route,
+            kind="half_turn",
+            attach=dict(zip(left.contacts, right.contacts, strict=True)),
+            about=(left.first, right.first),
+        )
+        copy = assert_type(other.counterpart(route), Collector)
+        self.assertEqual(copy.side, "down")
+        self.assertIs(copy.selection, right.middle)
+        self.assertEqual(copy.spine_layer, "m3")
+        self.assertEqual(len(copy.accesses), 3)
+        for access in copy.accesses:
+            assert_type(access, Access)
+            self.assertEqual(access.side, "down")
+            self.assertEqual(access.envelope, copy.taps)
+        d.export("port", "link", route.accesses[0].wire)
+        source = d.finish().python()
+        self.assertIn("collect(", source)
+        self.assertNotIn(".access0'", source)
+        namespace: dict[str, object] = {}
+        exec(source, namespace)
+        replay = cast(Callable[[], Routing], namespace["build"])()
+        self.assertEqual(replay.graph(), d.finish().graph())
+
+    def test_invalid_bundle_and_spine_choices_fail_before_registration(self) -> None:
+        d = Design("invalid")
+        for sources in ([], ["a", "a"]):
+            with self.assertRaisesRegex(LayoutError, "nonempty distinct"):
+                d.bundle("bad", sources=sources, layer="m1")
+        bundle = d.bundle("bundle", sources=["a", "b", "c", "d"], layer="m1")
+        foreign = Design("elsewhere").bundle("other", sources=["e"], layer="m1")
+        with self.assertRaisesRegex(LayoutError, "unique middle"):
+            _ = bundle.middle
+        with self.assertRaisesRegex(LayoutError, "expected one"):
+            _ = bundle.only
+        before = d.finish()
+        for selection in ((bundle.last, bundle.first), (bundle.first, bundle.last)):
+            with self.assertRaisesRegex(LayoutError, "adjacent"):
+                d.collect(
+                    "bad",
+                    bundle,
+                    layer="m2",
+                    side="up",
+                    spine=selection,
+                    spine_layer="m3",
+                )
+        with self.assertRaisesRegex(LayoutError, "foreign or stale"):
+            d.collect(
+                "bad",
+                bundle,
+                layer="m2",
+                side="up",
+                spine=foreign.only,
+                spine_layer="m3",
+            )
+        with self.assertRaisesRegex(LayoutError, "layers must ascend"):
+            d.collect(
+                "bad",
+                bundle,
+                layer="m2",
+                side="up",
+                spine=bundle.first,
+                spine_layer="m1",
+            )
+        self.assertEqual(d.finish(), before)
+
+
+if __name__ == "__main__":
+    unittest.main()
