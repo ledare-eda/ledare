@@ -39,7 +39,8 @@ drawn = lower(layout, routing.graph(), pins, objects)
 ```
 
 The terminals must be on the same schematic net (`link` here), which must be a
-module port if exported. `layout.finish()` still checks the completed cell;
+module port if exported. `export` also accepts a terminal: its placed window is
+then the port's pin, and it needs no wire of its own. `layout.finish()` still checks the completed cell;
 normal DRC, LVS, matching and the block's specification still apply. The
 `segment_cases.py` fixtures and `authoring_test.py` exercise this construction on
 both supported PDKs, including an exact comparison with the explicit graph.
@@ -114,6 +115,12 @@ crossing. It retains direct/reversed constructions and exact geometric inspectio
 Its plain-pair default is qualified against the full spec on both PDKs; SKY130
 uses the documented 7/28 um PMOS sizing. The explicit input quad retains automatic
 routing as a separate, historically characterized choice.
+
+The [voltage divider](../../blocks/voltage_divider/voltage_divider_layout.py)
+uses the same API on passive terminals: `Layout.resistors` places the units and
+their tap, straight M1 wires join them, and its ports' pins are on M1. Its
+[qualification](../../blocks/voltage_divider/qualification/README.md) compares it
+with the retained M3-column construction over the unchanged spec.
 
 `place_rows` takes one flat picture, top to bottom. Each row and tap needs a
 unique name (letters, digits and underscores); transistor rows must state `sd`.

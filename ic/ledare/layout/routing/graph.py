@@ -59,6 +59,8 @@ class Segment:
 
 @dataclass(frozen=True)
 class Export:
+    """A port pin on a selected segment, or on a Pin node's native window."""
+
     net: str
     segment: str
 

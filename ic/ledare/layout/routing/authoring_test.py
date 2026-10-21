@@ -52,6 +52,46 @@ class NamedTest(unittest.TestCase):
                     segment_cases.build(pdk, "dogleg").cell.fingerprint(),
                 )
 
+    def test_exported_terminal_is_the_pin_and_needs_no_wire_of_its_own(self) -> None:
+        for name in ("gf180mcuD", "sky130A"):
+            with self.subTest(pdk=name):
+                pdk = pdks.load(name)
+                f = segment_cases.prepare(pdk, "dogleg")
+                d = Design("link")
+                a = d.pin("a", source="R0.a")
+                d.export("link_port", "link", a)
+                source = d.finish()
+                namespace: dict[str, object] = {}
+                exec(source.python(), namespace)
+                replay = cast(Callable[[], Routing], namespace["build"])()
+                self.assertEqual(source.graph(), replay.graph())
+                drawn = lower(f.layout, replay.graph(), f.pins, f.objects)
+                self.assertEqual(drawn.shapes, ())
+                window = f.pins["R0.a"]
+                pins = [
+                    (p.layer, p.rect) for p in f.layout.cell.pins if p.net == "link"
+                ]
+                self.assertEqual(pins, [(window.layer, window.rect)])
+                ((_, x, y),) = [point for point in drawn.points if point[0] == "a"]
+                r = window.rect
+                self.assertTrue(r.x0 <= x <= r.x1 and r.y0 <= y <= r.y1, (x, y))
+
+    def test_unexported_terminal_without_a_wire_is_rejected(self) -> None:
+        pdk = pdks.load("gf180mcuD")
+        f = segment_cases.prepare(pdk, "dogleg")
+        d = Design("link")
+        d.pin("a", source="R0.a")
+        with self.assertRaisesRegex(LayoutError, "a: terminal has no incident"):
+            lower(f.layout, d.finish().graph(), f.pins, f.objects)
+
+    def test_exported_terminal_must_carry_the_port_net(self) -> None:
+        pdk = pdks.load("gf180mcuD")
+        f = segment_cases.prepare(pdk, "dogleg")
+        d = Design("link")
+        d.export("wrong_port", "vss", d.pin("a", source="R0.a"))
+        with self.assertRaisesRegex(LayoutError, "a is on link"):
+            lower(f.layout, d.finish().graph(), f.pins, f.objects)
+
     def test_leg_object_reference_survives_insertion_without_index_edits(self) -> None:
         d = Design("insertion")
         a = d.pin("a", source="a")

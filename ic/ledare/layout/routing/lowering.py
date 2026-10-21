@@ -436,16 +436,26 @@ def lower(
                 footprint.joins | joins,
             )
     # Every pin is a landing window, shrunk by its selected native footprints.
+    # An exported pin needs no routing of its own: its point is in its window.
+    exported = {e.segment for e in graph.exports}
     for name, terminal in terminals.items():
         native = [s.rect for s in caps[name] if s.layer == terminal.layer]
-        if not native:
+        if not native and name not in exported:
             raise LayoutError(
                 f"{name}: terminal has no incident segment or via on its layer"
             )
-        pad = Rect.bounding(native)
+        pad = Rect.bounding(native) if native else None
         for axis, low, high in (
-            ("x", terminal.rect.x0 - pad.x0, terminal.rect.x1 - pad.x1),
-            ("y", terminal.rect.y0 - pad.y0, terminal.rect.y1 - pad.y1),
+            (
+                "x",
+                terminal.rect.x0 - (pad.x0 if pad else 0),
+                terminal.rect.x1 - (pad.x1 if pad else 0),
+            ),
+            (
+                "y",
+                terminal.rect.y0 - (pad.y0 if pad else 0),
+                terminal.rect.y1 - (pad.y1 if pad else 0),
+            ),
         ):
             constraints.add(
                 "$zero",
@@ -783,13 +793,19 @@ def lower(
     segment_names = {s.name for s in graph.segments}
     ports = {p.name for p in layout.schematic.module.ports}
     for export in graph.exports:
-        if export.segment not in segment_names or export.net not in ports:
+        if export.net not in ports or (
+            export.segment not in segment_names and export.segment not in terminals
+        ):
             raise LayoutError(
-                f"export {export}: needs a selected segment and module port"
+                f"export {export}: needs a selected segment or pin and module port"
             )
-        shape = local_segments[export.segment]
-        if shape.net != export.net:
-            raise LayoutError(f"export {export}: segment is on {shape.net}")
+        net = (
+            terminals[export.segment].net
+            if export.segment in terminals
+            else local_segments[export.segment].net
+        )
+        if net != export.net:
+            raise LayoutError(f"export {export}: {export.segment} is on {net}")
     drawn = tuple(
         (f.owner, f.shape(coordinates))
         for f in sorted(footprints, key=lambda f: (f.owner, f.layer))
@@ -797,7 +813,11 @@ def lower(
     for _, shape in drawn:
         layout.add(shape.layer, shape.rect, shape.net)
     for export in graph.exports:
-        shape = local_segments[export.segment].shape(coordinates)
+        shape = (
+            terminals[export.segment]
+            if export.segment in terminals
+            else local_segments[export.segment].shape(coordinates)
+        )
         layout.cell.pin(export.net, shape.layer, shape.rect)
     return DrawnGraph(
         tuple((n, coordinates[n + ".x"], coordinates[n + ".y"]) for n in sorted(nodes)),

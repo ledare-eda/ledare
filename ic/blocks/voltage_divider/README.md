@@ -10,12 +10,16 @@ written as code: the chains follow from the parameters.
 * `voltage_divider_bench.py`: measures the ratio and the total resistance.
 * `voltage_divider_layout.py`: the layout: the matched unit resistors in one
   row, in the order of the chain, every other one turned over so that each
-  meets the next at the end they share, with the output's column over the
-  gap where the two legs meet and the input's and ground's on either side of
-  the row. Post-layout, the ratio is 0.05 % higher than in the schematic on
-  both PDKs, and the total resistance 0.3 % (SKY130) and 0.15 % (GF180MCU)
-  higher, from the wiring between the pins and the resistors' heads (the
-  heads themselves are in the models' end resistance).
+  meets the next at the end they share, where a straight M1 wire joins them,
+  and the last upright so that a straight M1 wire joins its ground end to the
+  substrate tap's rail below the row. The wires are authored with the
+  routing-construction API ([routing.md](../../ledare/docs/routing.md)); the
+  ports' pins are on M1, at the units' heads, rather than on M3 columns over
+  the cell's height. Post-layout, the ratio is within 0.004 % of the
+  schematic's on GF180MCU and 0.001 % on SKY130, and the total resistance
+  0.01 % (GF180MCU) and 0.23 % (SKY130) higher. The previous construction,
+  with the M3 columns, remains as `column_voltage_divider_layout`; its wiring
+  to the columns moved the ratio by 0.05 %.
 * `voltage_divider_spec.py`: the ratio is within 0.1 % over corners and
   temperatures; the total resistance is within 10 % of the estimate from the
   PDK's sheet and end resistance. The divider draws its input's voltage
@@ -24,10 +28,16 @@ written as code: the chains follow from the parameters.
   most a quarter more than it drew when the limit was set: 99.6 µA on
   SKY130 (at -40 °C, where its 18.1 kΩ is lowest) and 224 µA on GF180MCU
   (at 125 °C, 14.7 kΩ), before layout and within 0.4 µA after. Its area
-  may be at most a quarter more than the cell's, 5.32 × 10.29 µm on SKY130
-  and 6.84 × 7.84 µm on GF180MCU. As the divider of a reference, such as
+  may be at most a quarter more than the cell's when the limit was set,
+  5.32 × 10.29 µm on SKY130 and 6.84 × 7.84 µm on GF180MCU; the cell is now
+  2.64 × 10.135 µm and 4.92 × 7.84 µm. As the divider of a reference, such as
   the one that `ota_low_offset` buffers, it would draw several times the
   buffer's 30 µA: such a divider needs longer units.
+
+The [qualification record](qualification/README.md) compares the authored and
+column layouts over the full spec, at the nominal sizes and seven variants of
+the chain and the unit length on both PDKs, and says what the M1 pins mean for
+a parent.
 
 ## Matching
 

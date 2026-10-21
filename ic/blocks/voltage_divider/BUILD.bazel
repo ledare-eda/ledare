@@ -1,5 +1,7 @@
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+load("@rules_python//python:py_library.bzl", "py_library")
+load("@rules_python//python:py_test.bzl", "py_test")
 load("//ic/ledare:ledare.bzl", "ledare_block")
 
 package(default_visibility = ["//visibility:public"])
@@ -30,5 +32,62 @@ ledare_block(
         "sky130A": "params/sky130A.textproto",
     },
     spec = "voltage_divider_spec:VoltageDividerSpec",
+    deps = [
+        ":voltage_divider_py_pb2",
+        "//ic/ledare/layout/routing",
+    ],
+)
+
+py_library(
+    name = "layout_cases",
+    testonly = True,
+    srcs = ["layout_cases.py"],
     deps = [":voltage_divider_py_pb2"],
 )
+
+py_test(
+    name = "voltage_divider_layout_test",
+    size = "small",
+    srcs = ["voltage_divider_layout_test.py"],
+    deps = [
+        ":layout_cases",
+        ":voltage_divider",
+        "//ic/ledare/layout",
+        "//ic/ledare/pdk:gf180mcuD",
+        "//ic/ledare/pdk:sky130A",
+    ],
+)
+
+[
+    py_test(
+        name = "voltage_divider_layout_check_test_" + pdk,
+        size = "medium",
+        srcs = ["voltage_divider_layout_check_test.py"],
+        args = [
+            pdk,
+            "$(rlocationpath //tools/magic)",
+            "$(rlocationpath @eda//:netgen)",
+            "$(rlocationpath //tools/klayout:strmrun)",
+        ],
+        data = [
+            "//tools/klayout:strmrun",
+            "//tools/magic",
+            "@eda//:netgen",
+        ],
+        main = "voltage_divider_layout_check_test.py",
+        deps = [
+            ":layout_cases",
+            ":voltage_divider",
+            "//ic/ledare/layout:cells",
+            "//ic/ledare/layout:check",
+            "//ic/ledare/layout:dummies",
+            "//ic/ledare/layout:gds",
+            "//ic/ledare/pdk:" + pdk,
+            "@rules_python//python/runfiles",
+        ],
+    )
+    for pdk in [
+        "gf180mcuD",
+        "sky130A",
+    ]
+]

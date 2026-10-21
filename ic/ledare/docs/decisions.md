@@ -6510,6 +6510,44 @@ other blocks retain the small default. *Rejected:* removing finite limits, chang
 or compaction to avoid a timeout, or treating scheduling failures as stable
 unsupported parameter cases in goldens.
 
+**Adopt authored routing for the voltage divider.** The divider is the fourth
+block to use the routing-construction API by default, and the first without
+transistor rows: `Layout.resistors` still places the units and their tap, and
+straight M1 wires join neighbouring units and the last unit to the tap's rail.
+The research checkpoint's edited divider program is the starting point; its
+baseline generator, which sent every other joint over the array, is not ported,
+since the straight joint replaced it there. The last unit is upright for every
+chain length, turning the first over when the chain is even, so that the ground
+return stays a straight wire. The previous M3-column construction remains
+callable for paired sweeps. Parameters and spec limits are unchanged; the
+qualification record covers eight discrete points on both PDKs. *Rejected:* a
+path around the row for even chains, which would need an order and a detour where
+turning the units differently needs neither; keeping the research program's
+odd-only restriction.
+
+**Give the divider native M1 pins.** The ports' pins are on the units' M1
+terminals and joints, not on M3 columns over the cell's height. No block places
+the divider, the current mirror's authored pins are on M1 and M2 as well, and
+columns are the convention of automatic rows and the imperative `column` helper,
+which authored blocks should not need. The cost is a parent's: its `connect`
+must find a height that every joined pin shares, and its wiring to `vin` and
+`vss` is now outside the cell, in series with the chain. At the nominal sizes the
+ratio's post-layout error falls from 0.05 % to below 0.005 %, partly because that wiring moved out.
+*Rejected:* M3 columns drawn with `Layout.column` beside authored M1 joints,
+which keeps the old helper alive in a default layout; M3 columns built from
+routing wires and vias, whose extent to the cell's edges the routing API cannot
+state without the finished cell's bounds; deciding the interface for a parent
+that does not exist yet.
+
+**Export a native terminal as a port without a wire.** `Design.export` accepts a
+`Terminal` as well as a `Wire`; the port's pin is then the terminal's placed
+window, which already carries the net. Lowering accepts such a terminal without
+an incident segment or via, constraining its point to its window; an unexported
+terminal without one is still an error. The divider's input has nothing to
+connect inside the cell. *Rejected:* a stub wire whose only purpose is to carry
+the pin; pinning the terminal with `Layout.pin` outside the routing design, which
+would leave the retained `Routing` without the complete port interface.
+
 ## Deferred
 
 * **Denser layouts.** Rows put every port on its own column, and every
