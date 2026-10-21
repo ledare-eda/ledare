@@ -168,8 +168,10 @@ class Order(Named):
 
 @dataclass(frozen=True, eq=False)
 class Export(Named):
+    """A module port's pin: a wire's drawn shape, or a native terminal's window."""
+
     net: str
-    wire: Wire
+    at: Wire | Terminal
 
 
 def contents(item: Named) -> tuple[Named, ...]:
@@ -260,7 +262,7 @@ class Routing:
                     SpatialOrder(n.direction, tuple(i.name for i in n.items), n.name)
                 )
             elif isinstance(n, Export):
-                exports.append(core.Export(n.net, n.wire.name))
+                exports.append(core.Export(n.net, n.at.name))
         return core.Graph(
             tuple(nodes),
             tuple(wires),
@@ -345,7 +347,7 @@ class Routing:
             elif isinstance(n, Order):
                 call = f"order({args}, {n.direction!r}, [{', '.join(refs[m] for m in n.items)}])"
             elif isinstance(n, Export):
-                call = f"export({args}, {n.net!r}, {refs[n.wire]})"
+                call = f"export({args}, {n.net!r}, {refs[n.at]})"
             else:
                 raise LayoutError(f"unsupported definition {n}")
             refs[n] = variable
@@ -705,6 +707,8 @@ class Design:
     def finish(self) -> Routing:
         return Routing(self.name, tuple(self._definitions))
 
-    def export(self, name: str, net: str, wire: Wire) -> Export:
-        self._require(wire)
-        return self._add(Export(name, net, wire))
+    def export(self, name: str, net: str, at: Wire | Terminal) -> Export:
+        """Make `at` the pin of port `net`: a wire, or a native terminal whose
+        placed window already carries the net."""
+        self._require(at)
+        return self._add(Export(name, net, at))
