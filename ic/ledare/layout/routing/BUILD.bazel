@@ -1,0 +1,115 @@
+load("@rules_python//python:py_library.bzl", "py_library")
+load("@rules_python//python:py_test.bzl", "py_test")
+
+package(default_visibility = ["//visibility:public"])
+
+py_library(
+    name = "routing",
+    srcs = [
+        "__init__.py",
+        "authoring.py",
+        "constraints.py",
+        "graph.py",
+        "lowering.py",
+        "metric.py",
+        "native_ports.py",
+        "orders.py",
+        "transforms.py",
+    ],
+    deps = [
+        "//ic/ledare/layout",
+        "//ic/ledare/layout:cells",
+        "@pypi//numpy",
+        "@pypi//scipy",
+    ],
+)
+
+py_library(
+    name = "segment_cases",
+    testonly = True,
+    srcs = ["segment_cases.py"],
+    deps = [
+        ":routing",
+        "//ic/ledare:units",
+        "//ic/ledare/layout",
+        "//ic/ledare/layout:cells",
+        "//ic/ledare/pdk",
+        "//ic/ledare/schematic",
+    ],
+)
+
+[
+    py_test(
+        name = name + "_test",
+        size = "small",
+        srcs = [name + "_test.py"],
+        deps = [
+            ":routing",
+            ":segment_cases",
+            "//ic/ledare/layout",
+            "//ic/ledare/layout:cells",
+            "//ic/ledare/pdk:gf180mcuD",
+            "//ic/ledare/pdk:sky130A",
+            "@pypi//scipy",
+        ],
+    )
+    for name in [
+        "authoring",
+        "metric",
+        "native_access",
+        "orders",
+        "segments",
+    ]
+]
+
+[
+    py_test(
+        name = "segment_check_test_" + pdk,
+        size = "medium",
+        srcs = ["segment_check_test.py"],
+        args = [
+            pdk,
+            "$(rlocationpath //tools/magic)",
+            "$(rlocationpath @eda//:netgen)",
+            "$(rlocationpath //tools/klayout:strmrun)",
+        ],
+        data = [
+            "//tools/klayout:strmrun",
+            "//tools/magic",
+            "@eda//:netgen",
+        ],
+        main = "segment_check_test.py",
+        deps = [
+            ":segment_cases",
+            "//ic/ledare/layout:cells",
+            "//ic/ledare/layout:check",
+            "//ic/ledare/layout:gds",
+            "//ic/ledare/pdk:" + pdk,
+            "//ic/ledare/sim:netlister",
+            "@rules_python//python/runfiles",
+        ],
+    )
+    for pdk in [
+        "sky130A",
+        "gf180mcuD",
+    ]
+]
+
+py_test(
+    name = "geometry_golden_test",
+    size = "small",
+    srcs = ["geometry_golden_test.py"],
+    args = [
+        "--golden=$(rlocationpath geometry_golden.textproto)",
+        "--source=ic/ledare/layout/routing/geometry_golden.textproto",
+        "--target=//ic/ledare/layout/routing:geometry_golden_test",
+    ],
+    data = ["geometry_golden.textproto"],
+    tags = ["layout_golden"],
+    deps = [
+        ":segment_cases",
+        "//ic/ledare/layout:golden",
+        "//ic/ledare/pdk:gf180mcuD",
+        "//ic/ledare/pdk:sky130A",
+    ],
+)

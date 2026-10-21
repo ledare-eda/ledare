@@ -1,0 +1,609 @@
+"""Behavior of a single core across bends, branches, vias and spatial edits."""
+
+from __future__ import annotations
+
+import unittest
+from collections import Counter
+from collections.abc import Callable
+from dataclasses import replace
+from itertools import product
+from typing import cast
+from unittest.mock import patch
+
+from ic.ledare.layout import primitives
+from ic.ledare.layout.cell import Shape
+from ic.ledare.layout.geometry import Rect
+from ic.ledare.layout.layout import Layout, LayoutError
+from ic.ledare.layout.routing import segment_cases as cases
+from ic.ledare.layout.routing.constraints import Constraints
+from ic.ledare.layout.routing.graph import (
+    Correspondence,
+    Direction,
+    Export,
+    Graph,
+    Junction,
+    Leg,
+    Pin,
+    Segment,
+    Via,
+    path,
+)
+from ic.ledare.layout.routing.lowering import (
+    Expr,
+    Footprint,
+    _separated,
+    lower,
+    straight_runs,
+)
+from ic.ledare.layout.routing.metric import ConstraintError, UnspecifiedGeometry
+from ic.ledare.layout.routing.orders import left_to_right
+from ic.ledare.pdk import pdk as pdks
+
+KINDS: tuple[cases.Kind, ...] = ("bend", "transition", "branch", "dogleg")
+
+
+class SegmentsTest(unittest.TestCase):
+    def test_path_proofs_reject_contradictions_even_after_a_cached_query(self) -> None:
+        constraints = Constraints(1)
+        constraints.equal("a", "b", "shared collector track")
+        self.assertEqual(constraints.from_variable("a")["b"], 0)
+        # The contradiction is in a disconnected component. No clearance proof
+        # should use paths from an already inconsistent system of orders.
+        constraints.add("x", "y", 1, "x before y")
+        constraints.add("y", "x", 1, "y before x")
+        with self.assertRaisesRegex(ConstraintError, "x before y") as error:
+            constraints.from_variable("a")
+        self.assertIn("y before x", str(error.exception))
+
+    def test_native_area_requires_existing_qualified_metal(self) -> None:
+        for pdk_name in ("sky130A", "gf180mcuD"):
+            pdk = pdks.load(pdk_name)
+            fixture = cases.prepare(pdk, "bend")
+            tech = fixture.layout.tech
+            half = -(-tech.width("m2") // (2 * tech.grid)) * tech.grid
+            gap = 2 * tech.grid
+            pins = {
+                "a": Shape("m2", Rect(-half, -half, half, half), "link"),
+                "b": Shape("m2", Rect(gap - half, -half, gap + half, half), "link"),
+            }
+            graph = Graph(
+                (Pin("a", "a", native_area=True), Pin("b", "b")),
+                (Segment("short_escape", "m2", "a", "b", "right"),),
+            )
+            for kind in (
+                "missing",
+                "wrong_net",
+                "wrong_layer",
+                "small",
+                "valid",
+                "blocked",
+            ):
+                layout = Layout(fixture.block, pdk)
+                if kind != "missing":
+                    layout.add(
+                        "m3" if kind == "wrong_layer" else "m2",
+                        pins["a"].rect
+                        if kind == "small"
+                        else Rect(-2000, -2000, half, 2000),
+                        "b0" if kind == "wrong_net" else "link",
+                    )
+                if kind == "blocked":
+                    layout.add("m2", pins["b"].rect, "b0")
+                before = tuple(layout.cell.shapes)
+                if kind == "valid":
+                    drawn = lower(layout, graph, pins)
+                    wire = next(
+                        s for owner, s in drawn.shapes if owner == "short_escape"
+                    )
+                    self.assertLess(wire.rect.area, tech.area("m2"))
+                else:
+                    with self.assertRaisesRegex(
+                        LayoutError,
+                        "separation" if kind == "blocked" else "native area",
+                    ):
+                        lower(layout, graph, pins)
+                    self.assertEqual(tuple(layout.cell.shapes), before)
+
+    def test_automatic_native_area_credit_falls_back_to_sized_access(self) -> None:
+        for name in ("sky130A", "gf180mcuD"):
+            pdk = pdks.load(name)
+            fixture = cases.prepare(pdk, "bend")
+            tech = fixture.layout.tech
+            half = -(-tech.width("m2") // (2 * tech.grid)) * tech.grid
+            pin = Shape("m2", Rect(-half, -half, half, half), "link")
+            graph = Graph(
+                (Pin("a", "a", native_area="auto"), Junction("b", "m2")),
+                (Segment("escape", "m2", "a", "b", "right"),),
+            )
+            for qualified in (False, True):
+                with self.subTest(pdk=name, qualified=qualified):
+                    layout = Layout(fixture.block, pdk)
+                    layout.add(
+                        "m2",
+                        Rect(-2000, -2000, half, 2000) if qualified else pin.rect,
+                        "link",
+                    )
+                    drawn = lower(layout, graph, {"a": pin})
+                    wire = next(s for owner, s in drawn.shapes if owner == "escape")
+                    if qualified:
+                        self.assertLess(wire.rect.area, tech.area("m2"))
+                    else:
+                        self.assertGreaterEqual(wire.rect.area, tech.area("m2"))
+
+    def test_connected_via_pads_close_only_subspacing_run_notches(self) -> None:
+        for name in ("sky130A", "gf180mcuD"):
+            pdk = pdks.load(name)
+            fixture = cases.prepare(pdk, "bend")
+            tech = fixture.layout.tech
+            pads = primitives.via(tech, "m1", "m2", 0, 0, "link", landed={"m1", "m2"})
+            native = next(s.rect for s in pads if s.layer == "m1")
+            upper = next(s.rect for s in pads if s.layer == "m2")
+            for direction in ("right", "up"):
+                for close in (True, False):
+                    with self.subTest(pdk=name, direction=direction, close=close):
+                        space = tech.space("m2")
+                        gap = space - tech.grid if close else space + tech.grid
+                        distance = (
+                            upper.width if direction == "right" else upper.height
+                        ) + gap
+                        dx, dy = (
+                            (distance, 0) if direction == "right" else (0, distance)
+                        )
+                        layout = Layout(fixture.block, pdk)
+                        layout.add("m1", Rect(-2000, -2000, 4000, 4000), "link")
+                        graph = Graph(
+                            (
+                                Pin("a", "a", True),
+                                Pin("b", "b", True),
+                                Via("va", "m1", "m2", "a"),
+                                Via("vb", "m1", "m2", "b"),
+                            ),
+                            (
+                                Segment("bridge", "m2", "va", "vb", direction),
+                                Segment("native_bridge", "m1", "va", "vb", direction),
+                            ),
+                        )
+                        pins = {
+                            "a": Shape("m1", native, "link"),
+                            "b": Shape(
+                                "m1",
+                                Rect(
+                                    native.x0 + dx,
+                                    native.y0 + dy,
+                                    native.x1 + dx,
+                                    native.y1 + dy,
+                                ),
+                                "link",
+                            ),
+                        }
+                        drawn = lower(layout, graph, pins)
+                        fills = [
+                            s
+                            for owner, s in drawn.shapes
+                            if owner.startswith("$pad_join:") and s.layer == "m2"
+                        ]
+                        self.assertEqual(len(fills), int(close))
+                        if fills:
+                            rect = fills[0].rect
+                            self.assertEqual(
+                                (rect.width, rect.height),
+                                (gap, upper.height)
+                                if direction == "right"
+                                else (upper.width, gap),
+                            )
+
+    def test_cheap_separation_checks_all_axes_before_metric_queries(self) -> None:
+        constraints = Constraints(1)
+        constraints.add("a.y", "b.y", 5, "above")
+
+        def box(name: str) -> Footprint:
+            return Footprint(
+                name,
+                "m2",
+                name,
+                Expr(name + ".x", 0),
+                Expr(name + ".y", 0),
+                Expr(name + ".x", 2),
+                Expr(name + ".y", 2),
+            )
+
+        with patch.object(
+            constraints, "bound", side_effect=AssertionError("unnecessary metric query")
+        ):
+            self.assertTrue(_separated(constraints, box("a"), box("b"), 3))
+
+    def test_split_each_segment_keeps_bends_branches_and_vias(self) -> None:
+        for pdk_name, kind in product(("sky130A", "gf180mcuD"), KINDS):
+            pdk = pdks.load(pdk_name)
+            old = cases.build(pdk, kind)
+            graph = old.graph
+            for original in graph.segments:
+                joint = Junction(original.name + ".split", original.layer)
+                pieces = (
+                    replace(original, end=joint.name),
+                    replace(original, name=original.name + ".rest", start=joint.name),
+                )
+                split = replace(
+                    graph,
+                    nodes=(*graph.nodes, joint),
+                    segments=tuple(s for s in graph.segments if s is not original)
+                    + pieces,
+                )
+                prepared = cases.prepare(pdk, kind)
+                drawn = lower(prepared.layout, split, prepared.pins, prepared.objects)
+                self.assertEqual(
+                    Counter(s for _, s in drawn.shapes),
+                    Counter(s for _, s in old.drawn.shapes),
+                )
+                self.assertIn(joint.name, {n for n, _, _ in drawn.points})
+                # Exports retain the selected authored portion, even when metal
+                # is emitted as a single run. Other segment references survive.
+                self.assertGreaterEqual(
+                    next(
+                        set(members)
+                        for _, members in drawn.runs
+                        if original.name in members
+                    ),
+                    {original.name, original.name + ".rest"},
+                )
+
+    def test_reversing_endpoint_spelling_preserves_physical_geometry(self) -> None:
+        opposite: dict[Direction, Direction] = {
+            "up": "down",
+            "down": "up",
+            "left": "right",
+            "right": "left",
+        }
+        for pdk_name, kind in product(("sky130A", "gf180mcuD"), KINDS):
+            pdk = pdks.load(pdk_name)
+            original = cases.build(pdk, kind)
+            graph = replace(
+                original.graph,
+                segments=tuple(
+                    replace(
+                        s, start=s.end, end=s.start, direction=opposite[s.direction]
+                    )
+                    for s in original.graph.segments
+                ),
+            )
+            prepared = cases.prepare(pdk, kind)
+            drawn = lower(prepared.layout, graph, prepared.pins, prepared.objects)
+            self.assertEqual(
+                Counter(s for _, s in drawn.shapes),
+                Counter(s for _, s in original.drawn.shapes),
+            )
+            self.assertEqual(
+                Counter(prepared.layout.finish().pins), Counter(original.cell.pins)
+            )
+        # Two arms authored outward from a common contact form one straight run.
+        arms = (
+            Segment("down", "m1", "contact", "low", "down"),
+            Segment("up", "m1", "contact", "high", "up"),
+        )
+        runs = straight_runs(arms, {n: n for n in ("contact", "low", "high")})
+        self.assertEqual([[s.name for s in r] for r in runs], [["down", "up"]])
+
+    def test_run_area_still_rejects_a_too_short_split_wire(self) -> None:
+        for pdk_name in ("sky130A", "gf180mcuD"):
+            pdk = pdks.load(pdk_name)
+            fixture = cases.prepare(pdk, "bend")
+            layout = Layout(fixture.block, pdk)
+            grid = layout.tech.grid
+            width = -(-layout.tech.width("m2") // (2 * grid)) * 2 * grid
+            half = width // 2
+            gap = 2 * grid
+            pins = {
+                "a": Shape("m2", Rect(-half, -half, half, half), "link"),
+                "b": Shape("m2", Rect(gap - half, -half, gap + half, half), "link"),
+            }
+            graph = Graph(
+                (Pin("a", "a"), Pin("b", "b"), Junction("joint", "m2")),
+                (
+                    Segment("one", "m2", "a", "joint", "right"),
+                    Segment("two", "m2", "joint", "b", "right"),
+                ),
+            )
+            with self.assertRaisesRegex(ConstraintError, "minimum area"):
+                lower(layout, graph, pins)
+            self.assertEqual(len(layout.cell.shapes), 0)
+
+    def test_normalization_preserves_intermediate_branch_and_via_identity(self) -> None:
+        segments = (
+            Segment("one", "m2", "a", "joint", "right"),
+            Segment("two", "m2", "via", "b", "right"),
+            Segment("branch", "m2", "joint", "c", "up"),
+            Segment("lift", "m3", "via", "d", "up"),
+        )
+        aliases = {n: n for n in ("a", "b", "c", "d", "joint", "via")}
+        aliases["via"] = "joint"
+        runs = straight_runs(segments, aliases)
+        self.assertIn((segments[0], segments[1]), runs)
+        self.assertIn((segments[2],), runs)
+        self.assertIn((segments[3],), runs)
+        # A same-direction fork is not a selected straight continuation.
+        fork = Segment("fork", "m2", "joint", "c", "right")
+        self.assertTrue(
+            all(len(run) == 1 for run in straight_runs((*segments, fork), aliases))
+        )
+
+    def test_interior_joint_keeps_branch_via_order_and_export(self) -> None:
+        for pdk_name in ("sky130A", "gf180mcuD"):
+            pdk = pdks.load(pdk_name)
+            fixture = cases.prepare(pdk, "bend")
+            layout = Layout(fixture.block, pdk)
+            pins: dict[str, Shape] = {}
+            for name, layer, x, y in (
+                ("a", "m2", 0, 0),
+                ("b", "m2", 4000, 0),
+                ("c", "m2", 2000, 4000),
+                ("d", "m3", 2000, -4000),
+            ):
+                half = (
+                    -(-layout.tech.width(layer) // (2 * layout.tech.grid))
+                    * layout.tech.grid
+                )
+                pins[name] = Shape(
+                    layer, Rect(x - half, y - half, x + half, y + half), "link"
+                )
+            graph = Graph(
+                (
+                    *(Pin(n, n) for n in pins),
+                    Junction("joint", "m2"),
+                    Via("via", "m2", "m3", at="joint"),
+                ),
+                (
+                    Segment("one", "m2", "a", "joint", "right"),
+                    Segment("two", "m2", "via", "b", "right"),
+                    Segment("branch", "m2", "joint", "c", "up"),
+                    Segment("lift", "m3", "via", "d", "down"),
+                ),
+                (left_to_right(["limit", "joint"]),),
+                (Export("link", "two"),),
+            )
+            drawn = lower(layout, graph, pins, {"limit": Rect(0, 10000, 500, 11000)})
+            points = {n: (x, y) for n, x, y in drawn.points}
+            self.assertEqual(points["joint"], (2000, 0))
+            self.assertEqual(points["via"], points["joint"])
+            self.assertIn(("one", ("one", "two")), drawn.runs)
+            self.assertTrue(any(owner == "via" for owner, _ in drawn.shapes))
+            # A foreign-net obstacle inside the run must still be rejected.
+            blocked = Layout(fixture.block, pdk)
+            blocked.add("m2", Rect(900, -100, 1100, 100), "b0")
+            before = tuple(blocked.cell.shapes)
+            with self.assertRaisesRegex(UnspecifiedGeometry, "separation"):
+                lower(blocked, graph, pins, {"limit": Rect(0, 10000, 500, 11000)})
+            self.assertEqual(tuple(blocked.cell.shapes), before)
+
+    def test_native_pin_mirror_axes_and_missing_obstacle_order(self) -> None:
+        for transform in ("mirror_x", "mirror_y"):
+            f = cases.prepare(pdks.load("gf180mcuD"), "dogleg")
+            relation = Correspondence(
+                "native_centre", (("a", "a"),), ("a", "a"), transform
+            )
+            graph = replace(cases.program("dogleg"), correspondences=(relation,))
+            drawn = lower(f.layout, graph, f.pins, f.objects)
+            a = next((x, y) for n, x, y in drawn.points if n == "a")
+            axis = 0 if transform == "mirror_x" else 1
+            self.assertEqual(
+                a[axis], (f.pins["R0.a"].rect.cx, f.pins["R0.a"].rect.cy)[axis]
+            )
+        f = cases.prepare(pdks.load("gf180mcuD"), "dogleg")
+        # A correspondence does not authorize moving the spine past an obstacle.
+        with self.assertRaisesRegex(UnspecifiedGeometry, "separation"):
+            lower(f.layout, replace(graph, orders=()), f.pins, f.objects)
+
+    def test_reflected_constraints_against_integer_enumeration(self) -> None:
+        for grid, total, gap in product((1, 5), range(-2, 3), range(3)):
+            feasible = [
+                (a, b)
+                for a, b in product(range(-2, 3), repeat=2)
+                if a + b == total and b >= a + gap
+            ]
+            c = Constraints(grid)
+            for n in ("a", "b"):
+                c.add("$zero", n, -2 * grid, "lower")
+                c.add(n, "$zero", -2 * grid, "upper")
+            c.add("a", "b", gap * grid, "order")
+            c.reflected("a", "b", total * grid, "counterparts")
+            # Exercise an objective whose optimum is not the lexicographic one.
+            c.objective = {"a": -1, "b": 1}
+            if not feasible:
+                with self.assertRaises(ConstraintError):
+                    c.solve()
+                continue
+            values = c.solve()
+            expected = min(feasible, key=lambda ab: (ab[1] - ab[0], ab[0], ab[1]))
+            self.assertEqual(
+                (values["a"], values["b"]), tuple(v * grid for v in expected)
+            )
+            # Proofs quantify over every feasible placement, before compaction.
+            self.assertEqual(c.bound("a", "b"), min(b - a for a, b in feasible) * grid)
+            self.assertEqual(c.bound("b", "a"), min(a - b for a, b in feasible) * grid)
+
+    def test_reflection_does_not_choose_an_unspecified_side(self) -> None:
+        c = Constraints(5)
+        c.add("$zero", "a", -10, "lower")
+        c.add("a", "$zero", -10, "upper")
+        c.reflected("a", "b", 0, "counterparts")
+        values = c.solve()
+        self.assertLess(values["a"], values["b"])
+        self.assertLess(c.bound("a", "b") or 0, 0)
+        self.assertLess(c.bound("b", "a") or 0, 0)
+        odd = Constraints(5)
+        odd.reflected("a", "a", 5, "self-reflection")
+        with self.assertRaises(ConstraintError):
+            odd.solve()
+        with self.assertRaisesRegex(ConstraintError, "grid"):
+            Constraints(5).reflected("a", "b", 3, "off grid")
+
+    def test_same_core_and_path_expansion_on_both_pdks(self) -> None:
+        for pdk_name in ("sky130A", "gf180mcuD"):
+            for kind in KINDS:
+                with self.subTest(pdk=pdk_name, kind=kind):
+                    pdk = pdks.load(pdk_name)
+                    explicit = cases.build(pdk, kind)
+                    sugar = cases.build(pdk, kind, sugar=True)
+                    self.assertEqual(explicit.graph, sugar.graph)
+                    self.assertEqual(explicit.cell.proto(), sugar.cell.proto())
+                    namespace: dict[str, object] = {}
+                    exec(explicit.graph.python(), namespace)
+                    self.assertEqual(
+                        cast(Callable[[], Graph], namespace["build"])(), explicit.graph
+                    )
+                    self.assertEqual(
+                        sum(isinstance(n, Via) for n in explicit.graph.nodes),
+                        2 if kind == "transition" else 0,
+                    )
+
+    def test_reordering_declarations_does_not_change_geometry(self) -> None:
+        pdk = pdks.load("gf180mcuD")
+        reference = cases.build(pdk, "dogleg")
+        f = cases.prepare(pdk, "dogleg")
+        graph = replace(
+            reference.graph,
+            nodes=reference.graph.nodes[::-1],
+            segments=reference.graph.segments[::-1],
+        )
+        lower(f.layout, graph, f.pins, f.objects)
+        self.assertEqual(f.layout.finish().proto(), reference.cell.proto())
+
+    def test_bend_direction_conflict_names_segment_and_pins(self) -> None:
+        f = cases.prepare(pdks.load("gf180mcuD"), "bend")
+        graph = cases.program("bend")
+        bad = replace(graph.segments[0], direction="down")
+        with self.assertRaisesRegex(ConstraintError, "contradictory geometry") as error:
+            lower(
+                f.layout,
+                replace(graph, segments=(bad, graph.segments[1])),
+                f.pins,
+                f.objects,
+            )
+        self.assertIn("link.rise", str(error.exception))
+        self.assertIn("pin window", str(error.exception))
+
+    def test_layer_change_requires_explicit_via(self) -> None:
+        f = cases.prepare(pdks.load("gf180mcuD"), "bend")
+        graph = cases.program("bend")
+        with self.assertRaisesRegex(LayoutError, "declare a Via"):
+            lower(
+                f.layout,
+                replace(
+                    graph,
+                    segments=(
+                        replace(graph.segments[0], layer="m3"),
+                        graph.segments[1],
+                    ),
+                ),
+                f.pins,
+            )
+
+    def test_cross_net_branch_is_rejected(self) -> None:
+        f = cases.prepare(pdks.load("gf180mcuD"), "bend")
+        f.pins["R1.a"] = replace(f.pins["R1.a"], net="wrong")
+        with self.assertRaisesRegex(LayoutError, "exactly one named net"):
+            lower(f.layout, cases.program("bend"), f.pins)
+
+    def test_obstacle_needs_a_selected_side(self) -> None:
+        f = cases.prepare(pdks.load("gf180mcuD"), "dogleg")
+        a, b = f.pins["R0.a"].rect, f.pins["R1.a"].rect
+        gap = f.objects["R1"].x0 - f.objects["R0"].x1
+        x = f.objects["R0"].x1 + gap // 2
+        obstacle = Rect(x, a.y1 + gap // 2, x + gap // 4, b.y0 - gap // 2)
+        f.layout.add("m1", obstacle, "b0")
+        graph = replace(cases.program("dogleg"), orders=())
+        before = tuple(f.layout.cell.shapes)
+        with self.assertRaisesRegex(UnspecifiedGeometry, "separation"):
+            lower(f.layout, graph, f.pins, f.objects)
+        self.assertEqual(tuple(f.layout.cell.shapes), before)
+        f.objects["obstacle"] = obstacle
+        # No emission on failure; the same Layout can accept a selected repair.
+        graph = replace(
+            graph, orders=(left_to_right(["R0", "link.spine", "obstacle", "R1"]),)
+        )
+        lower(f.layout, graph, f.pins, f.objects)
+        # The artificial obstacle exercises compilation, not a qualified circuit.
+
+    def test_path_exposes_named_segments_and_turns(self) -> None:
+        route = path(
+            "signal",
+            "a",
+            "b",
+            layer="m3",
+            legs=[Leg("across", "right"), Leg("drop", "down")],
+        )
+        self.assertEqual(route.segment("drop"), "signal.drop")
+        self.assertEqual(route.turn("across"), "signal.after_across")
+        with self.assertRaisesRegex(LayoutError, "no turn"):
+            route.turn("drop")
+
+    def test_small_constraint_systems_against_integer_enumeration(self) -> None:
+        for ab, ba in product(range(-2, 3), repeat=2):
+            feasible = [
+                (a, b)
+                for a, b in product(range(-2, 3), repeat=2)
+                if b >= a + ab and a >= b + ba
+            ]
+            c = Constraints(1)
+            for name in ("a", "b"):
+                c.add("$zero", name, -2, "lower")
+                c.add(name, "$zero", -2, "upper")
+            c.add("a", "b", ab, "ab")
+            c.add("b", "a", ba, "ba")
+            with self.subTest(ab=ab, ba=ba):
+                if not feasible:
+                    with self.assertRaises(ConstraintError):
+                        c.solve()
+                else:
+                    solution = c.solve()
+                    self.assertIn((solution["a"], solution["b"]), feasible)
+                    self.assertEqual(solution["a"], min(a for a, _ in feasible))
+                    self.assertEqual(solution["b"], min(b for _, b in feasible))
+                    # Check relational proof bounds against the same oracle.
+                    bound = c.from_variable("a")["b"]
+                    self.assertEqual(bound, min(b - a for a, b in feasible))
+
+    def test_grid_bounds_and_missing_anchor(self) -> None:
+        c = Constraints(5)
+        c.add("$zero", "a", -13, "low")
+        c.add("a", "$zero", -7, "high")
+        self.assertEqual(c.solve()["a"], -10)
+        c.add("free", "a", 0, "one-sided bound")
+        with self.assertRaisesRegex(UnspecifiedGeometry, "free"):
+            c.solve()
+
+    def test_direct_via_landing_must_fit_native_terminal(self) -> None:
+        f = cases.prepare(pdks.load("gf180mcuD"), "bend")
+        original = cases.program("bend")
+        graph = replace(
+            original,
+            nodes=(original.nodes[0], Via("lift", "m1", "m3", at="a")),
+            segments=(),
+            exports=(),
+        )
+        with self.assertRaisesRegex(ConstraintError, "pin window"):
+            lower(f.layout, graph, f.pins)
+
+    def test_via_area_is_shared_only_on_incident_segment_layers(self) -> None:
+        pdk = pdks.load("gf180mcuD")
+        case = cases.build(pdk, "transition")
+        tech = cases.prepare(pdk, "transition").layout.tech
+        pads = {s.layer: s.rect for owner, s in case.drawn.shapes if owner == "a_lift"}
+        # M1 joins a long native arm; M2 is only an intermediate stack pad.
+        self.assertLess(pads["m1"].area, tech.area("m1"))
+        self.assertGreaterEqual(pads["m2"].area, tech.area("m2"))
+        arm = next(s for owner, s in case.drawn.shapes if owner == "native_a")
+        self.assertGreaterEqual(arm.rect.area, tech.area("m1"))
+
+    def test_difference_constraints_are_joint_not_draw_order(self) -> None:
+        c = Constraints(5)
+        c.add("a", "b", 20, "a before b")
+        c.add("$zero", "a", 10, "anchor a")
+        c.add("b", "$zero", -50, "limit b")
+        self.assertEqual(c.solve(), {"$zero": 0, "a": 10, "b": 30})
+        c.add("b", "a", 5, "b before a")
+        with self.assertRaisesRegex(ConstraintError, "b before a"):
+            c.solve()
+
+
+if __name__ == "__main__":
+    unittest.main()

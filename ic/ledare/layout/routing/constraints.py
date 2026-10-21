@@ -1,0 +1,136 @@
+"""Metric relations and separation proofs for a chosen routing topology."""
+
+from dataclasses import dataclass
+
+from ic.ledare.layout.routing.metric import (
+    ConstraintError,
+    IntegerMetric,
+    Row,
+    UnspecifiedGeometry,
+)
+
+
+@dataclass(frozen=True)
+class Edge:
+    before: str
+    after: str
+    distance: int
+    reason: str
+
+
+class Constraints:
+    """b >= a + distance. Grid rounding occurs before adding each edge."""
+
+    def __init__(self, grid: int) -> None:
+        self.grid = grid
+        self.edges: list[Edge] = []
+        self.variables: set[str] = {"$zero"}
+        self._paths: dict[str, dict[str, int]] = {}
+        self._differences_checked = False
+        self.sums: list[Row] = []
+        self.objective: dict[str, int] = {}
+        self.metric: IntegerMetric | None = None
+
+    def add(self, a: str, b: str, distance: int, reason: str) -> None:
+        self.variables.update((a, b))
+        self.edges.append(Edge(a, b, -(-distance // self.grid) * self.grid, reason))
+        self._paths.clear()
+        self._differences_checked = False
+
+    def equal(self, a: str, b: str, reason: str) -> None:
+        self.add(a, b, 0, reason)
+        self.add(b, a, 0, reason)
+
+    def reflected(self, a: str, b: str, total: int, reason: str) -> None:
+        if total % self.grid:
+            raise ConstraintError(f"{reason}: reflection is incompatible with the grid")
+        self.variables.update((a, b))
+        self.sums.append(
+            Row(((a, 1), (b, 1)), total // self.grid, total // self.grid, reason)
+        )
+
+    def bound(self, before: str, after: str) -> int | None:
+        if self.metric is None:
+            return self.from_variable(before).get(after)
+        if before == after:
+            return 0
+        value = self.metric.minimum({after: 1, before: -1})
+        return None if value is None else value * self.grid
+
+    def solve(self) -> dict[str, int]:
+        self.check_differences()
+        if self.sums:
+            rows = [
+                Row(
+                    ((e.after, 1), (e.before, -1)),
+                    e.distance // self.grid,
+                    None,
+                    e.reason,
+                )
+                for e in self.edges
+            ]
+            rows.extend(self.sums)
+            rows.append(Row((("$zero", 1),), 0, 0, "coordinate origin"))
+            self.metric = IntegerMetric(sorted(self.variables), rows)
+            return {
+                n: v * self.grid for n, v in self.metric.solve(self.objective).items()
+            }
+        values = self.from_variable("$zero")
+        missing = self.variables - values.keys()
+        if missing:
+            raise UnspecifiedGeometry(
+                f"no lower anchor for {sorted(missing)}; add a spatial relation to a terminal or placed object"
+            )
+        return values
+
+    def check_differences(self) -> None:
+        """Reject contradictory orders before using paths as clearance proofs."""
+        if self._differences_checked:
+            return
+        # First find positive cycles even in an unanchored coordinate component.
+        values = dict.fromkeys(self.variables, 0)
+        parents: dict[str, Edge] = {}
+        last = "$zero"
+        for _ in self.variables:
+            changed = False
+            for e in self.edges:
+                if values[e.after] < values[e.before] + e.distance:
+                    values[e.after] = values[e.before] + e.distance
+                    parents[e.after] = e
+                    last, changed = e.after, True
+            if not changed:
+                break
+        else:
+            for _ in self.variables:
+                last = parents[last].before
+            reasons: list[str] = []
+            start = last
+            while True:
+                e = parents[last]
+                reasons.append(e.reason)
+                last = e.before
+                if last == start:
+                    break
+            raise ConstraintError(
+                "contradictory geometry constraints:\n  "
+                + "\n  ".join(dict.fromkeys(reversed(reasons)))
+            )
+        self._differences_checked = True
+
+    def from_variable(self, start: str) -> dict[str, int]:
+        self.check_differences()
+        if start not in self._paths:
+            result = {start: 0}
+            for _ in range(len(self.variables) - 1):
+                changed = False
+                for e in self.edges:
+                    if e.before in result and (
+                        e.after not in result
+                        or result[e.after] < result[e.before] + e.distance
+                    ):
+                        result[e.after] = result[e.before] + e.distance
+                        changed = True
+                if not changed:
+                    break
+            self._paths[start] = result
+        return self._paths[start]

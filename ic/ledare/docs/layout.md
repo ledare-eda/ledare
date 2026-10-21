@@ -31,6 +31,12 @@ block can mix them.
 that designers use (common centroid, dummies, guard rings, ...) against
 what these four ways can express, and how each can be checked.
 
+Explicit [routing constructions](routing.md) provide another choice once native
+terminals are placed: named straight wires, vias, paths, groups, transforms and
+local order lists lowered to geometry. This interface currently accepts placed
+terminal windows and obstacles; it does not replace the automatic rows flow or
+expose native row placement yet.
+
 ## Rows
 
 A block gives `layout.rows` items from the top of the layout down. They
