@@ -12,9 +12,16 @@ from pathlib import Path
 from google.protobuf import text_format
 from python.runfiles import runfiles
 
-from ic.blocks.double_tail.double_tail_layout import double_tail_layout
+from ic.blocks.double_tail.double_tail_authored_layout import (
+    double_tail_authored_layout,
+)
+from ic.blocks.double_tail.double_tail_layout import (
+    automatic_double_tail_layout,
+    double_tail_layout,
+)
 from ic.blocks.double_tail.double_tail_pb2 import DoubleTailParams
 from ic.ledare import parameters
+from ic.ledare.layout import golden
 from ic.ledare.layout.layout import Crossing, DrawnRows, Stack
 from ic.ledare.pdk import pdk as pdk_lib
 
@@ -36,7 +43,7 @@ def _params(pdk: str, extra: str = "") -> DoubleTailParams:
 
 def _plan(pdk: str, extra: str) -> Stack:
     """The plan that the layout drew, with `extra` parameters."""
-    layout = double_tail_layout.draw(_params(pdk, extra), pdk_lib.load(pdk))
+    layout = automatic_double_tail_layout.draw(_params(pdk, extra), pdk_lib.load(pdk))
     drawn = layout._rows
     assert isinstance(drawn, DrawnRows)
     return drawn.plan.placement
@@ -59,6 +66,17 @@ class QuadTest(unittest.TestCase):
         for pdk in _PDKS:
             for crossings, channel in cases.items():
                 with self.subTest(pdk, crossings=crossings):
+                    params = _params(pdk, _quad(crossings))
+                    default = double_tail_layout.draw(params, pdk_lib.load(pdk))
+                    self.assertIsInstance(default._rows, DrawnRows)
+                    self.assertEqual(
+                        golden.cell_drawing(default.cell, {}, ""),
+                        golden.cell_drawing(
+                            automatic_double_tail_layout(params, pdk_lib.load(pdk)),
+                            {},
+                            "",
+                        ),
+                    )
                     plan = _plan(pdk, _quad(crossings))
                     self.assertEqual(
                         [(c.rising, c.falling, c.channel) for c in plan.crossings],
@@ -69,7 +87,20 @@ class QuadTest(unittest.TestCase):
                         ],
                     )
 
-    def test_a_plain_pair_is_drawn_as_without_the_parameters(self) -> None:
+    def test_plain_pair_defaults_to_authored_routing(self) -> None:
+        for name in _PDKS:
+            with self.subTest(pdk=name):
+                p = _params(name)
+                pdk = pdk_lib.load(name)
+                drawn = double_tail_layout.draw(p, pdk)
+                self.assertIsNotNone(drawn.native_rows)
+                self.assertFalse(drawn.plans)
+                self.assertEqual(
+                    golden.cell_drawing(drawn.cell, {}, ""),
+                    golden.cell_drawing(double_tail_authored_layout(p, pdk), {}, ""),
+                )
+
+    def test_automatic_plain_pair_retains_its_plan(self) -> None:
         """PLAIN, and the crossings' place, which a plain pair has none
         to cross, draw what the parameter files draw."""
         for pdk in _PDKS:

@@ -3,12 +3,12 @@
 from __future__ import annotations
 
 from ic.blocks.double_tail.double_tail import double_tail
+from ic.blocks.double_tail.double_tail_authored_layout import draw_double_tail
 from ic.blocks.double_tail.double_tail_pb2 import DoubleTailParams
 from ic.ledare.layout.layout import CrossingPlace, Layout, crossing, layout, tap
 
 
-@layout(schematic=double_tail)
-def double_tail_layout(p: DoubleTailParams, layout: Layout) -> None:
+def _automatic_rows(p: DoubleTailParams, layout: Layout) -> None:
     """The two stages one above the other, in mirror image about a
     vertical axis, with the ground's tap row between them: the latch stage
     at the top, its tail M11 at the ends of the PMOS latch's row so that
@@ -71,3 +71,18 @@ def double_tail_layout(p: DoubleTailParams, layout: Layout) -> None:
         "M3 | M4",
         tap("vdd"),
     )
+
+
+@layout(schematic=double_tail)
+def automatic_double_tail_layout(p: DoubleTailParams, layout: Layout) -> None:
+    """Previous automatic construction, retained for comparisons and quad layouts."""
+    _automatic_rows(p, layout)
+
+
+@layout(schematic=double_tail)
+def double_tail_layout(p: DoubleTailParams, layout: Layout) -> None:
+    """Author the plain pair's complete routing; retain the explicit quad choice."""
+    if p.input_pair == DoubleTailParams.CROSS_COUPLED_QUAD:
+        _automatic_rows(p, layout)
+    else:
+        draw_double_tail(p, layout)

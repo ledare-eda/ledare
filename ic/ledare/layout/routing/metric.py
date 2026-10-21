@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from time import monotonic
+from time import monotonic, process_time
 
 import numpy as np
 from scipy.optimize import Bounds, LinearConstraint, milp
@@ -39,15 +39,25 @@ class IntegerMetric:
     def __init__(self, names: Sequence[str], rows: Sequence[Row]) -> None:
         self.names = tuple(sorted(names))
         self.rows = tuple(rows)
-        self.deadline = monotonic() + 30
+        # Large block checks share CPUs with Bazel simulations. Bound actual
+        # solver work separately so descheduling does not exhaust that budget.
+        self.cpu_deadline = process_time() + 60
+        self.deadline = monotonic() + 300
         self._bounds: dict[tuple[tuple[str, int], ...], int | None] = {}
+
+    def _remaining(self) -> float:
+        cpu = self.cpu_deadline - process_time()
+        wall = self.deadline - monotonic()
+        if cpu <= 0:
+            raise LayoutError("metric solve exceeded its 60 CPU-second budget")
+        if wall <= 0:
+            raise LayoutError("metric solve exceeded its 300 wall-second budget")
+        return min(cpu, wall)
 
     def _optimize(
         self, objective: Mapping[str, int], fixed: Sequence[Row] = ()
     ) -> dict[str, int] | None:
-        remaining = self.deadline - monotonic()
-        if remaining <= 0:
-            raise LayoutError("metric solve exceeded its 30-second budget")
+        remaining = self._remaining()
         index = {n: i for i, n in enumerate(self.names)}
         rows = (*self.rows, *fixed)
         matrix = np.zeros((len(rows), len(index)))
@@ -69,9 +79,7 @@ class IntegerMetric:
             # Presolve can conflate these cases. A clearance query over the
             # original feasible set may legitimately be unbounded; distinguish
             # it without adding artificial bounds or accepting a chosen optimum.
-            remaining = self.deadline - monotonic()
-            if remaining <= 0:
-                raise LayoutError("metric solve exceeded its 30-second budget")
+            remaining = self._remaining()
             result = milp(
                 np.array([objective.get(n, 0) for n in self.names], dtype=float),
                 integrality=np.ones(len(index)),

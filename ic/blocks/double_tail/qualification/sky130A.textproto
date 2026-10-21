@@ -1,0 +1,4 @@
+# proto-file: ic/ledare/sweep/sweep.proto
+# proto-message: ledare.Sweep
+pdk: "sky130A"
+variants { name: "base" }
