@@ -8,6 +8,7 @@ from ic.blocks.ota.ota_pb2 import OtaParams
 from ic.ledare.layout.layout import (
     Item,
     Layout,
+    LayoutError,
     columns_from_proto,
     group,
     layout,
@@ -32,6 +33,8 @@ def ota_low_offset_layout(p: OtaParams, layout: Layout) -> None:
     See README.md for the layout that these rows stand for, and what the
     rows can't draw of it.
     """
+    if p.routing_gaps_nm:
+        raise LayoutError("routing_gaps_nm requires the authored OTA's plain rows")
     layout.rows(
         tap("vdd"),
         *_quad(p.load_columns, "load", "M3 M4 | M3 M4", "M4 M3 | M4 M3"),

@@ -104,7 +104,7 @@ entry in the block's `<block>_layout_golden.textproto`) updates it.
 | current_mirror | 37 / 52 µm² | 45.8 / 65.5 µm² | 40.6 / 40.9 µA out, at 20 µA in | 50.8 / 51.1 µA | What it took. It has no supply: what it costs is its output's current, `ratio` times its input's, which the output's load draws from its supply. |
 | rc_lowpass | 696 / 599 µm² | 870 / 749 µm² | 858 / 826 fF at its input | 1.07 / 1.03 pF | What it took. It is passive: what it costs its driver is the capacitance that the driver charges. |
 | voltage_divider | 27 / 39 µm² | 68.4 / 67.0 µm² | 99.6 / 224 µA from `vin` | 124.5 / 280 µA | What it took when the limits were set, before authored routing removed its M3 columns; no use is described. |
-| ota | 332 / 430 µm² | 415 / 538 µm² | 28.7 / 30.1 µA | 33 µA | Power: the 30 µA that the README gives the three OTAs. Area: what it took. |
+| ota | 334 / 393 µm² | 415 / 538 µm² | 28.7 / 30.1 µA | 33 µA | Power: the 30 µA that the README gives the three OTAs. Area: what it took. |
 | ota_fast | 184 / 285 µm² | 230 / 356 µm² | 28.3 / 31.1 µA | 33 µA | As the base OTA. |
 | ota_low_offset | 3536 / 1033 µm² | 4420 / 1291 µm² | 29.4 / 30.2 µA | 33 µA | As the base OTA; the README weighs the cell's width, but gives it no room. |
 | strongarm | 155 / 241 µm² | 194 / 321 µm², 37.575 / 57.58 µm wide | 0.403 / 1.47 pJ a decision | 0.504 / 1.89 pJ | Width: the array's column. Area and energy: what it took when the limits were set, before GF180 adopted two tracks. |

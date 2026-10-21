@@ -1,0 +1,7 @@
+# proto-file: ic/ledare/sweep/sweep.proto
+# proto-message: ledare.Sweep
+
+# Select ota_trunk_layout, ota_branch_layout or ota_m4_layout with --layout.
+# The full unchanged OTA spec; this is a qualification recipe, not a pass claim.
+pdk: "sky130A"
+variants { name: "base" }

@@ -76,6 +76,7 @@ ledare_block(
         "ota.py",
         "ota_bench.py",
         "ota_layout.py",
+        "ota_routing_layout.py",
         "ota_spec.py",
     ],
     generator = "ota:ota",
@@ -85,16 +86,21 @@ ledare_block(
         "sky130A": _OTA_MISMATCHES,
     },
     layout = "ota_layout:ota_layout",
+    layout_golden_size = "medium",
     params = {
         "gf180mcuD": "params/gf180mcuD.textproto",
         "sky130A": "params/sky130A.textproto",
     },
     spec = "ota_spec:OtaSpec",
-    deps = [":ota_py_pb2"],
+    deps = [
+        ":ota_py_pb2",
+        "//ic/ledare/layout/routing",
+    ],
 )
 
 # The same OTA, sized for bandwidth into a smaller load: its own spec and
-# parameters, with the base's schematic, bench and layout.
+# parameters, with the base's schematic and bench. Keep its automatic
+# layout: the authored construction doesn't support its ratio-nine tail.
 ledare_block(
     name = "ota_fast",
     srcs = ["ota_fast_spec.py"],
@@ -104,7 +110,7 @@ ledare_block(
         "gf180mcuD": _OTA_FAST_MISMATCHES,
         "sky130A": _OTA_FAST_MISMATCHES,
     },
-    layout = "ota_layout:ota_layout",
+    layout = "ota_layout:automatic_ota_layout",
     params = {
         "gf180mcuD": "params/ota_fast/gf180mcuD.textproto",
         "sky130A": "params/ota_fast/sky130A.textproto",
@@ -230,3 +236,85 @@ py_test(
         "@rules_python//python/runfiles",
     ],
 )
+
+py_test(
+    name = "ota_routing_layout_test",
+    size = "medium",
+    srcs = ["ota_routing_layout_test.py"],
+    data = [
+        "params/gf180mcuD.textproto",
+        "params/sky130A.textproto",
+    ],
+    deps = [
+        ":ota",
+        ":ota_py_pb2",
+        "//ic/ledare:parameters",
+        "//ic/ledare/layout",
+        "//ic/ledare/layout/routing",
+        "//ic/ledare/pdk:gf180mcuD",
+        "//ic/ledare/pdk:sky130A",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+py_test(
+    name = "ota_routing_golden_test",
+    size = "medium",
+    srcs = ["ota_routing_golden_test.py"],
+    args = [
+        "--golden=$(rlocationpath ota_routing_golden.textproto)",
+        "--source=ic/blocks/ota/ota_routing_golden.textproto",
+        "--target=//ic/blocks/ota:ota_routing_golden_test",
+    ],
+    data = [
+        "ota_routing_golden.textproto",
+        "params/gf180mcuD.textproto",
+        "params/sky130A.textproto",
+    ],
+    tags = ["layout_golden"],
+    deps = [
+        ":ota",
+        ":ota_py_pb2",
+        "//ic/ledare:parameters",
+        "//ic/ledare/layout",
+        "//ic/ledare/layout:golden",
+        "//ic/ledare/pdk:gf180mcuD",
+        "//ic/ledare/pdk:sky130A",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+[
+    py_test(
+        name = "ota_routing_check_test_" + pdk,
+        size = "medium",
+        srcs = ["ota_routing_check_test.py"],
+        args = [
+            pdk,
+            "$(rlocationpath //tools/magic)",
+            "$(rlocationpath @eda//:netgen)",
+            "$(rlocationpath //tools/klayout:strmrun)",
+        ],
+        data = [
+            "params/" + pdk + ".textproto",
+            "//tools/klayout:strmrun",
+            "//tools/magic",
+            "@eda//:netgen",
+        ],
+        main = "ota_routing_check_test.py",
+        deps = [
+            ":ota",
+            ":ota_py_pb2",
+            "//ic/ledare:parameters",
+            "//ic/ledare/layout:check",
+            "//ic/ledare/layout:dummies",
+            "//ic/ledare/layout:gds",
+            "//ic/ledare/pdk:" + pdk,
+            "@rules_python//python/runfiles",
+        ],
+    )
+    for pdk in [
+        "gf180mcuD",
+        "sky130A",
+    ]
+]

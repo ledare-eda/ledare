@@ -1,0 +1,16 @@
+# proto-file: ic/ledare/sweep/sweep.proto
+# proto-message: ledare.Sweep
+
+# Full-spec channel-gap comparison, with the original conservative point.
+# Run with --layout=ic.blocks.ota.ota_routing_layout:ota_trunk_layout.
+# "tight" is the adopted common-PDK point. "tighter" is GF180-only:
+# its geometry is infeasible on SKY130 with this routing construction.
+pdk: "gf180mcuD"
+variants { name: "wide" params: "routing_gaps_nm: [1500, 2000, 2000, 1000]" }
+variants { name: "top1200" params: "routing_gaps_nm: [1200, 2000, 2000, 1000]" }
+variants { name: "top1000" params: "routing_gaps_nm: [1000, 2000, 2000, 1000]" }
+variants { name: "top800" params: "routing_gaps_nm: [800, 2000, 2000, 1000]" }
+variants { name: "balanced" params: "routing_gaps_nm: [1000, 1500, 1500, 1000]" }
+variants { name: "compact" params: "routing_gaps_nm: [800, 1200, 1500, 800]" }
+variants { name: "tight" params: "routing_gaps_nm: [600, 1000, 1200, 600]" }
+variants { name: "tighter" params: "routing_gaps_nm: [500, 800, 1000, 500]" }

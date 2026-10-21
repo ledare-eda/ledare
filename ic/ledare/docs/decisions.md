@@ -6402,6 +6402,53 @@ selected measurements are not full qualification. *Rejected:* promoting the
 archived private row reconstruction with these optional helpers, or bundling
 unqualified whole-block migrations into a diagnostic facility.
 
+**Port the complete OTA construction as opt-in layout generators.** The OTA owns
+the checkpoint's bundles, collectors, partial reflections, diode/tail/supply
+connections and M3-trunk/M3-branch/M4-branch alternatives. Native placement uses
+`Layout.place_rows` with named, explicitly oriented rows and stated channel gaps,
+not the archived freeze/reconstruction adapter. The ordinary OTA sweep selects
+each generator through `--layout`, retaining the same schematic, parameters and
+specification. Physical tests and separate geometry goldens cover all six nominal
+PDK/output cases; electrical and matching qualification remain distinct. The
+automatic layout stays the default while that qualification is incomplete.
+*Rejected:* importing the private experimental adapter; copying automatic routes
+to recover native placement; changing the default or weakening the specification
+to accept an unfinished candidate; adding a second parameter selector when the
+existing sweep layout override already makes all three alternatives accessible.
+
+**Adopt the OTA's compact authored M3 trunk at the existing sizes.** A gap sweep
+compares stated native-envelope reserves through the unchanged spec and physical
+checks. The common-PDK construction uses 600, 1000, 1200 and 600 nm top to bottom;
+the next tighter screened point is geometrically infeasible on SKY130. Row gaps
+are an optional four-element parameter override, validated by native placement,
+so future sweeps can compare reserves without editing generators. Automatic rows
+and the low-offset quads reject that override. The old automatic generator stays
+explicitly selectable; the fast OTA retains it because its ratio-nine tail is
+outside this construction's topology. The low-offset gradient comparison also
+keeps its historical automatic reference. *Rejected:* relaxing area or electrical
+limits; choosing independent unqualified gaps per PDK; silently falling back to
+automatic routing for unsupported contacts; switching the fast or low-offset
+variants on the strength of the base OTA's qualification.
+
+**Keep full-height port access when adopting the authored OTA.** The standalone
+construction's local M1/M2/M3 segment exports do not preserve the unchanged
+no-edge port contract: a parent follower cannot join `inn` to `out`, and some
+local pins cannot accommodate a parent's via. The default lowers that same core
+without local exports and joins its anchors to full-height M3 columns using the
+public `column`, `wire` and `via` methods. Paired bias/supply columns and an
+unexported full-height `x` counterpart preserve the input surroundings. A parent
+follower regression connects every port on both PDKs. The three output specimens
+retain their local exports; their standalone qualification does not promise
+hierarchical pin compatibility. *Rejected:* silently changing the schematic's
+edge intent, keeping unconnectable pins because electrical simulation passes,
+or removing the local exports from an already drawn cell by mutating its pins.
+
+**Budget a block's layout golden independently of its prepared-data checks.**
+`layout_golden_size` defaults to small and lets the OTA reserve a medium timeout
+for its 38 complete authored layout/parameter cases. The metric solver retains its
+30-second per-object budget. *Rejected:* increasing every block's timeout or
+weakening the solver's bound to accommodate a larger regression suite.
+
 **Port the complete mirror bank to public native placement and authored routing.**
 The block owns `bank_authored_layout.py`, including its typed `AccessFeed` records,
 intent-selected unit-output terminals and composed partial transforms. Six native

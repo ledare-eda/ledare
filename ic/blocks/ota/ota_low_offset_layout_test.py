@@ -3,7 +3,7 @@ in a group whose columns are clear, or as the rows without a group, as
 README.md's "Keeping columns off the quads" compares them. Each draws and
 finishes, which checks from the drawn cell that no other net's column
 crosses a clear group's span, its rows and their diffusion's extent. And
-that the base OTA's layout, which ota and ota_fast draw with the same
+that the automatic reference layout, which ota_fast draws with the same
 parameters' message and which has no groups, refuses them clear."""
 
 from __future__ import annotations
@@ -14,7 +14,7 @@ from pathlib import Path
 from google.protobuf import text_format
 from python.runfiles import runfiles
 
-from ic.blocks.ota.ota_layout import ota_layout
+from ic.blocks.ota.ota_layout import automatic_ota_layout
 from ic.blocks.ota.ota_low_offset_layout import ota_low_offset_layout
 from ic.blocks.ota.ota_pb2 import OtaParams
 from ic.ledare import parameters
@@ -84,18 +84,20 @@ class ClearTest(unittest.TestCase):
             self.assertEqual(grouped(plain.rows), ())
 
 
-class BaseLayoutTest(unittest.TestCase):
+class AutomaticLayoutTest(unittest.TestCase):
     def test_the_base_layout_refuses_its_rows_clear(self) -> None:
         """Its pair and load are rows in no group, so CLEAR, which it
         wouldn't draw, is an error that names the parameter; ANY draws as
         unset does."""
         for pdk in PDKS:
             with self.subTest(pdk):
-                plain = ota_layout.draw(_params(pdk, variant=""), pdk_lib.load(pdk))
+                plain = automatic_ota_layout.draw(
+                    _params(pdk, variant=""), pdk_lib.load(pdk)
+                )
                 (plan,) = plain.plans
                 self.assertEqual(grouped(plan.placement.rows), ())
                 any_ = _params(pdk, "pair_columns: ANY load_columns: ANY", "")
-                (drawn,) = ota_layout.draw(any_, pdk_lib.load(pdk)).plans
+                (drawn,) = automatic_ota_layout.draw(any_, pdk_lib.load(pdk)).plans
                 self.assertEqual(drawn, plan)
                 for name in ("pair_columns", "load_columns"):
                     clear = _params(pdk, f"{name}: CLEAR", "")
@@ -104,7 +106,7 @@ class BaseLayoutTest(unittest.TestCase):
                         f"^{name} is CLEAR, which this layout doesn't draw: its "
                         "pair and load are rows in no group",
                     ):
-                        ota_layout.draw(clear, pdk_lib.load(pdk))
+                        automatic_ota_layout.draw(clear, pdk_lib.load(pdk))
 
 
 if __name__ == "__main__":

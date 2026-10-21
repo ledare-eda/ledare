@@ -23,7 +23,7 @@ from pathlib import Path
 from python.runfiles import runfiles
 
 from ic.blocks.ota.ota import ota
-from ic.blocks.ota.ota_layout import ota_layout
+from ic.blocks.ota.ota_layout import automatic_ota_layout
 from ic.blocks.ota.ota_low_offset_layout import ota_low_offset_layout
 from ic.blocks.ota.ota_low_offset_spec import OtaLowOffsetSpec
 from ic.blocks.ota.ota_pb2 import OtaParams
@@ -90,7 +90,7 @@ def _figures(
 class GradientTest(unittest.TestCase):
     def test_the_quads_cancel_what_the_plain_pair_takes(self) -> None:
         for pdk in ("gf180mcuD", "sky130A"):
-            plain = _figures(pdk, ota_layout, plain=True)
+            plain = _figures(pdk, automatic_ota_layout, plain=True)
             quads = _figures(pdk, ota_low_offset_layout, plain=False)
             for label, least in _PLAIN_AT_LEAST.items():
                 with self.subTest(pdk=pdk, figure=label):
