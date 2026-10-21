@@ -16,7 +16,9 @@ from functools import partial
 from unittest.mock import patch
 
 from ic.blocks.mirror_bank.mirror_bank import mirror_bank
-from ic.blocks.mirror_bank.mirror_bank_layout import mirror_bank_layout
+from ic.blocks.mirror_bank.mirror_bank_layout import (
+    automatic_mirror_bank_layout as mirror_bank_layout,
+)
 from ic.blocks.mirror_bank.mirror_bank_pb2 import MirrorBankParams
 from ic.ledare.layout.layout import DrawnRows, Layout, LayoutGenerator, Taps
 from ic.ledare.layout.rows import routing as routing_lib

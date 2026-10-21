@@ -177,7 +177,8 @@ def ledare_block(
         shard_count = 1,
         simulations = None,
         symmetry_batch_timeout = 300,
-        visibility = None):
+        visibility = None,
+        layout_golden_size = "small"):
     """An IC block: its code, and tests that check it against its spec.
 
     Creates:
@@ -304,6 +305,8 @@ def ledare_block(
       symmetry_batch_timeout: Seconds for planning and each calibration action
         (default 300). The final symmetry check uses the medium test timeout.
       visibility: Visibility of the library.
+      layout_golden_size: Size of the layout geometry regression (default small).
+        Larger authored constructions can use medium's finite timeout.
     """
     if type(symmetry_batch_timeout) != "int" or symmetry_batch_timeout < 1:
         fail("symmetry_batch_timeout must be a positive integer")
@@ -380,6 +383,7 @@ def ledare_block(
             generator,
             spec,
             symmetry_batch_timeout,
+            layout_golden_size,
         )
 
     for pdk, params_file in params.items():
@@ -526,7 +530,8 @@ def _layout(
         known_mismatches,
         generator,
         spec,
-        symmetry_batch_timeout):
+        symmetry_batch_timeout,
+        layout_golden_size):
     # The layout's targets are private to the package: elsewhere, a layout is
     # only used through name_<pdk>_gds, which exists only if the block passes
     # its spec post-layout.
@@ -541,7 +546,7 @@ def _layout(
     golden = native.glob([golden_file], allow_empty = True)
     py_test(
         name = name + "_layout_golden",
-        size = "small",
+        size = layout_golden_size,
         main_module = "ic.ledare.layout.block_golden",
         args = [
             "--layout=" + _module(package, layout_module) + ":" + layout_function,

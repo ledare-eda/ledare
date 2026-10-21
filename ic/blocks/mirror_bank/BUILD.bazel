@@ -21,10 +21,6 @@ py_proto_library(
     deps = [":mirror_bank_proto"],
 )
 
-_COLUMNS = "the outputs are the bank's own nets, its members' drains, which a group whose columns are clear (proposals/groups.md, step 10) lets cross its rows: the bank kept clear has the same metal over its gates, in a cell of the same size"
-
-_UNIT_OUTPUTS = {"no unrelated metal": "the other outputs' columns run over the unit outputs' gates; the unit outputs share their rows with the bank's other units, so no group holds them alone, and " + _COLUMNS}
-
 # The bank, in rows of three units: a row's centre unit straddles the axis
 # and is its own image, so the unit outputs, each other's images, can only
 # be end units (README.md, finding 7).
@@ -32,17 +28,16 @@ _DISPERSION = "with three units a row, a row's centre unit straddles the axis an
 
 _DIFFUSION = "the reference is centre units only and outa, outb and outc end units only, which have less diffusion beyond their outer gates; with three units a row, M1 and M2 can only be end units"
 
-_REFERENCE_METAL = "outd's columns run over the reference's gates; " + _COLUMNS
-
 # The outputs' drains, of 4, 4, 8 and 16 fingers, with wiring of about one
 # length each.
 _COUPLING = "the grounded flanks of ibias reduce outd's coupling to it, but each output's drain wiring is still about as long whatever its number of fingers, so per finger the outputs couple unalike to vss and ibias, which a ratioed group's members can't be wired alike for short of lengthening the smaller outputs' wiring (README.md, Column shielding and Matching)"
 
-_SHIELD_METAL = "ibias's grounded flanks and the displaced output columns cover the reference's and outputs' gates unequally; the shield is adopted for the measured reduction in coupling, nominal step kick and settling in the same area (README.md, Column shielding); equal metal coverage remains an explicit geometric shortfall, which the electrical specs do not model"
+_COLLECTOR_METAL = "the middle pair has mirrored bias and ground collectors to balance the unit outputs' surroundings; these add more m2 over M0, M1 and M2 than over M3 and M4 (qualification/README.md); equal coverage across the whole ratioed bank remains a geometric shortfall"
 
 ledare_block(
     name = "mirror_bank",
     srcs = [
+        "bank_authored_layout.py",
         "mirror_bank.py",
         "mirror_bank_bench.py",
         "mirror_bank_layout.py",
@@ -54,25 +49,22 @@ ledare_block(
         "gf180mcuD": {
             "M0/M1/M2/M3/M4": {
                 "dispersion": _DISPERSION,
-                "no unrelated metal": _REFERENCE_METAL,
                 "same coupling": _COUPLING,
                 "same diffusion lengths": _DIFFUSION,
-                "same metal": _SHIELD_METAL,
+                "same metal": _COLLECTOR_METAL,
             },
-            "M1/M2": _UNIT_OUTPUTS,
         },
         "sky130A": {
             "M0/M1/M2/M3/M4": {
                 "dispersion": _DISPERSION,
-                "no unrelated metal": _REFERENCE_METAL,
                 "same coupling": _COUPLING,
                 "same diffusion lengths": _DIFFUSION,
-                "same metal": _SHIELD_METAL,
+                "same metal": _COLLECTOR_METAL,
             },
-            "M1/M2": _UNIT_OUTPUTS,
         },
     },
     layout = "mirror_bank_layout:mirror_bank_layout",
+    layout_golden_size = "medium",
     params = {
         "gf180mcuD": "params/gf180mcuD.textproto",
         "sky130A": "params/sky130A.textproto",
@@ -81,6 +73,7 @@ ledare_block(
     deps = [
         ":mirror_bank_py_pb2",
         "//ic/blocks:process",
+        "//ic/ledare/layout/routing",
     ],
 )
 
@@ -132,8 +125,8 @@ py_test(
     ],
 )
 
-# Retained evidence for coupling proposal step 3. The ordinary block's
-# parameters, generator, layout, spec, golden cells and exceptions stay put.
+# Retained automatic-routing evidence for coupling proposal step 3.
+# Its explicit generator keeps the historical controls independent of the default.
 py_library(
     name = "column_spacing",
     srcs = ["column_spacing.py"],
@@ -194,3 +187,69 @@ py_test(
         "@rules_python//python/runfiles",
     ],
 )
+
+# Physical probes and retained relationships for the production construction.
+py_library(
+    name = "layout_cases",
+    testonly = True,
+    srcs = ["layout_cases.py"],
+    data = [
+        "params/gf180mcuD.textproto",
+        "params/sky130A.textproto",
+    ],
+    deps = [
+        ":mirror_bank_py_pb2",
+        "//ic/ledare:parameters",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+py_test(
+    name = "bank_authored_layout_test",
+    size = "medium",
+    srcs = ["bank_authored_layout_test.py"],
+    deps = [
+        ":layout_cases",
+        ":mirror_bank",
+        ":mirror_bank_py_pb2",
+        "//ic/ledare/layout",
+        "//ic/ledare/layout:fingers",
+        "//ic/ledare/layout:matching",
+        "//ic/ledare/layout/routing",
+        "//ic/ledare/pdk:gf180mcuD",
+        "//ic/ledare/pdk:sky130A",
+    ],
+)
+
+[
+    py_test(
+        name = "bank_authored_layout_check_test_" + pdk,
+        size = "medium",
+        srcs = ["bank_authored_layout_check_test.py"],
+        args = [
+            pdk,
+            "$(rlocationpath //tools/magic)",
+            "$(rlocationpath @eda//:netgen)",
+            "$(rlocationpath //tools/klayout:strmrun)",
+        ],
+        data = [
+            "//tools/klayout:strmrun",
+            "//tools/magic",
+            "@eda//:netgen",
+        ],
+        main = "bank_authored_layout_check_test.py",
+        deps = [
+            ":layout_cases",
+            ":mirror_bank",
+            "//ic/ledare/layout:check",
+            "//ic/ledare/layout:dummies",
+            "//ic/ledare/layout:gds",
+            "//ic/ledare/pdk:" + pdk,
+            "@rules_python//python/runfiles",
+        ],
+    )
+    for pdk in [
+        "gf180mcuD",
+        "sky130A",
+    ]
+]

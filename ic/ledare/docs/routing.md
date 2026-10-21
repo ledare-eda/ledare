@@ -101,6 +101,12 @@ dummy at each end of the nominal row, with DRC/LVS and geometry goldens on both
 PDKs. These extra fixtures do not extend the block's electrical qualification.
 The helper rejects dummy configurations whose gates need separate routing.
 
+The [mirror bank](../../blocks/mirror_bank/bank_authored_layout.py) also uses this
+API by default across six native transistor rows and four tap rails. It retains
+typed access/feed records, schematic-selected terminals and partial transforms.
+Its [qualification](../../blocks/mirror_bank/qualification/README.md) explains the
+additional environment balancing, contact-topology boundary and full-spec sweeps.
+
 `place_rows` takes one flat picture, top to bottom. Each row and tap needs a
 unique name (letters, digits and underscores); transistor rows must state `sd`.
 The existing `|` mirror picture, diffusion sharing, finger splitting and
@@ -322,7 +328,7 @@ at `b5873ab` (`t3/routing-research-checkpoint`); it is not part of this core MR.
 Legacy sketch scheduling, pairing proposal generation and whole-block experimental
 workflows remain outside the supported package. Intent assistance and geometric
 inspection now use the public native-placement and lowering results described above.
-Bank and comparator default adoption remain separate qualification tasks; see
+The comparator still needs separate default qualification; see
 [proposals/routing.md](proposals/routing.md).
 
 Native placement is owned by `rows/native.py`, using the same device builders,

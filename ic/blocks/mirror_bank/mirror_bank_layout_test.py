@@ -17,7 +17,9 @@ from pathlib import Path
 from python.runfiles import runfiles
 
 from ic.blocks.mirror_bank.mirror_bank import mirror_bank
-from ic.blocks.mirror_bank.mirror_bank_layout import mirror_bank_layout
+from ic.blocks.mirror_bank.mirror_bank_layout import (
+    automatic_mirror_bank_layout as mirror_bank_layout,
+)
 from ic.blocks.mirror_bank.mirror_bank_pb2 import MirrorBankParams
 from ic.ledare import parameters
 from ic.ledare.layout import fingers
