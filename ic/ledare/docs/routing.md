@@ -107,6 +107,14 @@ typed access/feed records, schematic-selected terminals and partial transforms.
 Its [qualification](../../blocks/mirror_bank/qualification/README.md) explains the
 additional environment balancing, contact-topology boundary and full-spec sweeps.
 
+The [double-tail comparator default](../../blocks/double_tail/qualification/README.md)
+uses the same public boundary for a complete two-stage layout: reflected supply
+and integrating-node trunks, paired output tracks and an explicit M4 feedback
+crossing. It retains direct/reversed constructions and exact geometric inspection.
+Its plain-pair default is qualified against the full spec on both PDKs; SKY130
+uses the documented 7/28 um PMOS sizing. The explicit input quad retains automatic
+routing as a separate, historically characterized choice.
+
 `place_rows` takes one flat picture, top to bottom. Each row and tap needs a
 unique name (letters, digits and underscores); transistor rows must state `sd`.
 The existing `|` mirror picture, diffusion sharing, finger splitting and

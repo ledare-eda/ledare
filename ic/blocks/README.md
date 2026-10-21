@@ -3,9 +3,9 @@
 Circuit blocks built with [Ledare](../ledare/docs/concepts.md). Each has a
 README describing it and its spec, and passes its spec on every PDK it has
 parameters for (currently sky130A and gf180mcuD for all of them but the
-preamp and the folded-cascode OTA, which have gf180mcuD only), except where
-its BUILD file records a known post-layout failure: the double tail decides
-too slowly after layout on sky130A, and other blocks can't use it.
+preamp and the folded-cascode OTA, which have gf180mcuD only). A block with a
+recorded post-layout failure cannot be used by other blocks; the double tail
+now passes on both PDKs with authored routing and its qualified SKY130 latch.
 
 | Block | What it shows |
 |---|---|
@@ -113,7 +113,7 @@ entry in the block's `<block>_layout_golden.textproto`) updates it.
 | preamp | - / 638 µm² | - / 798 µm², 57.58 µm wide | - / 168.9 µA | - / 184.8 µA | Width: the array's column. Power: the 168 µA of its parameter file. Area: what it took. |
 | mirror_bank | 1764 / 2117 µm² | 2240 / 2709 µm² | 45.3 / 45.3 µA, the reference's and the outputs' | 49.5 µA | Power: the 45 µA of its parameter file. It has no supply: what it costs is the current that its parent's supply feeds it. Area: what it took. |
 | current_dac | 3411 / 4058 µm² | 4265 / 5072.5 µm² | 45.410 / 45.482 µA static; 0.509 / 1.321 pJ per update from the control drivers | 49.5 µA; 9 / 16.5 pJ | Static current: the 45 µA design current plus 10 %. Drive: one extra 5 µA reference leg over a 1 µs update period at nominal supply. Area: the reference layout plus a quarter; no floorplan is assigned. |
-| double_tail | 223 / 271 µm² | 279 / 339 µm², 37.575 / 57.58 µm wide | 1.01 / 2.95 pJ a decision | 1.26 / 3.69 pJ | As the StrongARM, whose place in the converter it can take. |
+| double_tail | 199 / 302 µm² | 279 / 339 µm², 37.575 / 57.58 µm wide | 1.216 / 2.778 pJ a decision | 1.26 / 3.69 pJ | As the StrongARM, whose place in the converter it can take. |
 | folded_cascode | - / 3469 µm² | - / 4336 µm² | - / 557.3 µA | - / 616 µA | Power: the 560 µA of its parameter file, what settling and slewing need. Area: what it took. |
 | miller_ota | 1443 / 2177 µm² | 3500 µm² | 318 / 521 µA | 560 µA, and within 20 % of its bias | The folded cascode's stage: on gf180mcuD, no more area or current than the folded cascode takes for it (3469 µm², 557 µA), as neither has a floorplan or a budget of its own. On sky130A, where the folded cascode has no sizes for this stage, gf180mcuD's figures, for want of its own. |
 
@@ -167,14 +167,15 @@ sky130A / gf180mcuD; a µm is a µV of offset per mV/mm, and the mirror
 bank's figures are in ppm of a ratio's weight, and the current DAC's
 in µLSB of its signed DNL/INL entries. Each block's README has
 the figures before layout, each polarity's part and what each picture
-costs.
+costs. The double tail's quad column retains the automatic-layout study; its
+plain-pair column uses the authored default.
 
 | Block | Picture drawn | Budget, 3 sigma | Limits: threshold; current factor | Drawn | The other picture | The plain picture fails above |
 |---|---|---|---|---|---|---|
 | ota_low_offset | Quads of the pair and the load | 1.76 / 3.22 mV | 17.6 / 32.2 µm; 176 / 322 µV per %/mm | 0.056 / 0.025 µm; 0.036 / 0.108 µV per %/mm | Plain: 139 / 23.4 µm; 82.5 / 27.6 µV per %/mm | 1.3 / 14 mV/mm |
 | preamp | A quad of the pair, plain loads | - / 15 mV | - / 150 µm; - / 1.5 mV per %/mm | - / 0.398 µm; - / 1.18 µV per %/mm | Plain pair: - / 4.08 µm; - / 3.89 µV per %/mm | - / 370 mV/mm |
 | strongarm | A plain pair | 30 mV | 300 µm; 3 mV per %/mm | 4.71 / 6.34 µm; 2.10 / 10.0 µV per %/mm | Quad, crossing below it: 0.088 µm; 0.24 µV per %/mm / can't be drawn (six multipliers) | 637 / 473 mV/mm |
-| double_tail | A plain pair | 30 mV | 300 µm; 3 mV per %/mm | 4.00 / 6.92 µm; 1.02 / 9.64 µV per %/mm | Quad, crossing below it: 0.238 / 1.34 µm; 0.94 / 11.7 µV per %/mm | 751 / 434 mV/mm |
+| double_tail | A plain pair | 30 mV | 300 µm; 3 mV per %/mm | 4.06 / 6.93 µm; 1.18 / 9.63 µV per %/mm | Automatic-baseline quad study: 0.238 / 1.34 µm; 0.94 / 11.7 µV per %/mm | 738 / 433 mV/mm |
 | folded_cascode | Common centroids of the pair, the sinks and the mirror | - / 16.5 mV | - / 165 µm; - / 1.65 mV per %/mm | - / 0.211 µm; - / 0.206 µV per %/mm | Plain pairs: - / 50.7 µm; - / 54.1 µV per %/mm | - / 32.5 mV/mm |
 | mirror_bank | A common-centroid array | 3 % of a ratio | 300 ppm per mV/mm; 3000 ppm per %/mm | 0.019 / 0.018 ppm per mV/mm; 0.040 / 0.059 ppm per %/mm | Each transistor's units together: 155 / 110 ppm per mV/mm; 166 / 171 ppm per %/mm | 19.4 / 27.3 mV/mm |
 | current_dac | A common-centroid source array | 0.25 LSB | 2500 µLSB per mV/mm; 25 000 µLSB per %/mm | 0.072 / 0.020 µLSB per mV/mm; 0.053 / 0.063 µLSB per %/mm | Grouped sources: 281 / 223 µLSB per mV/mm; 302 / 345 µLSB per %/mm | 88.9 / 112 mV/mm |

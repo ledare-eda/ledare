@@ -583,7 +583,9 @@ builders, body rules and spacing calculation without automatic routing. Row
 orientation and minimum gaps are explicit. Automatic rows remains available.
 The [current mirror](../../blocks/current_mirror/README.md) is the first block
 to use authored routing by default, with separate matching, parasitic and
-electrical qualification against its unchanged spec. Geometry regression tests
+electrical qualification against its unchanged spec. The [double-tail comparator](../../blocks/double_tail/qualification/README.md)
+now uses it for its plain-pair default on both PDKs too, with independently
+qualified SKY130 latch sizing. Geometry regression tests
 and DRC/LVS also protect the routing specimens; those checks alone do not
 establish matching or electrical qualification for other blocks or parameters. Optional
 schematic queries now select intended net partners and unique contacts in an

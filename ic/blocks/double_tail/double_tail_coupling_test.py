@@ -1,4 +1,4 @@
-"""Keep SKY130's coupling regression active despite its known timing failures."""
+"""Focused extracted-coupling regression for the SKY130 comparator."""
 
 from __future__ import annotations
 

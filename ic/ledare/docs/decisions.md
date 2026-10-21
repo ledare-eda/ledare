@@ -6402,7 +6402,6 @@ selected measurements are not full qualification. *Rejected:* promoting the
 archived private row reconstruction with these optional helpers, or bundling
 unqualified whole-block migrations into a diagnostic facility.
 
-
 **Port the complete mirror bank to public native placement and authored routing.**
 The block owns `bank_authored_layout.py`, including its typed `AccessFeed` records,
 intent-selected unit-output terminals and composed partial transforms. Six native
@@ -6448,11 +6447,68 @@ hidden automatic route through parameters while intending to retire that API.
 `ledare_block.layout_golden_size` defaults to small; the bank selects medium.
 Its multi-row transforms and the golden's width/length variants exceed the
 small test's minute under concurrent simulation load. The medium test retains a
-finite five-minute bound; the metric solver keeps its existing 30-second budget.
+finite five-minute bound. At bank adoption the metric solver retained its
+30-second budget; the comparator's subsequent budget decision appears below.
 Other blocks' golden sizes, circuit limits and comparison tolerances are unchanged.
 *Rejected:* overriding timeouts only in local commands, so ordinary `bazel test
 //...` still times out; raising every block's golden timeout; removing size
 mutations or suppressing constraint failures to reduce the regression's work.
+
+**Port the comparator construction through native rows, retaining comparisons.**
+The double-tail block owns its complete authored routing, including paired supply
+trunks, direct/reversed feedback and paired outer-output tracks. Explicit PDK
+native-envelope gaps retain the nominal transistor row coordinates; tap rails
+span native diffusion instead of inheriting automatic-routing column extents.
+Clock-gate via pads have an explicit order below the PMOS tail collector so the
+chosen topology also works for wider PMOS fingers. The block returns public
+native/routing/lowering records for inspection; files belong to its analysis
+tool. Physical comparisons and goldens cover all four constructions on both PDKs,
+while unchanged-spec sweeps decide electrical qualification separately.
+*Rejected:* reconstructing private rows from an automatically routed cell;
+copying checkpoint geometry without accounting for public tap-rail extents;
+removing the simpler comparison constructions; inferring topology or adding
+framework machinery for this block; treating equal output metal areas or DRC/LVS
+as sufficient evidence for default adoption.
+
+**Adopt the qualified plain-pair comparator, retaining explicit alternatives.**
+The double tail now uses authored routing by default on both PDKs. SKY130 keeps
+its input stage and one-finger switches and uses a 7 um PMOS latch with a 28 um
+tail: the full unchanged spec passes at 496 ps worst decision and 1.216 pJ
+supply/clock energy. A larger 8/32 um latch passes timing but exceeds energy and
+adds a capacitance mismatch; two-finger switches are faster but also add an
+output/ground mismatch. The known SKY130 post-layout failure is removed, as is
+GF180's obsolete unrelated-metal exception. The explicit input quad still chooses
+the automatic construction; the former automatic generator remains named for
+reproducible comparisons. Default pins use their authored M1/M2/M3 layers; no
+port declares an edge contract. *Rejected:* relaxing timing, energy or parasitic
+intent; choosing the faster mismatched variants; silently routing a plain pair
+automatically when authored geometry fails; claiming that the old quad study
+qualifies it at the new SKY130 sizes.
+
+**Keep the comparator's parameter-dependent routes explicit.** Independent review
+exposed assumptions about single PMOS drain contacts and space beyond the last
+supply strap. Reflection uses corresponding extreme contacts; a narrow native
+rail gets an authored M1 extension for its supply via. Feedback branches can
+approach both gates from the axis side when their between-gate lane closes, and
+coincident ground straps share one explicit joint. Nominal geometry stays the
+same. The qualification notes disclose three remaining SKY130 golden boundaries
+(doubled input-tail fingers/multiplier and doubled PMOS latch length), where the
+automatic construction still draws. *Rejected:* silently selecting automatic
+routing after a lowering error, accepting an unproved separation, or implying
+that nominal electrical qualification covers arbitrary parameter choices.
+
+**Budget metric CPU work separately from scheduling delay.** A metric lowering
+keeps a 60 CPU-second work limit and a 300 wall-second outer limit, with each MILP
+call bounded by the smaller remaining budget. Parallel Bazel simulation exposed
+false failures from the former 30-second wall-only limit in otherwise identical
+nominal geometry. A subsequent parallel repository run also exhausted a 30 CPU-second
+work limit on nominal GF180, so the retained work budget is 60 CPU seconds.
+Objectives, integer validation and original-constraint clearance
+proofs are unchanged. The complete double-tail parameter golden can select a
+larger Bazel test size through `layout_golden_size`; the bank retains medium and
+other blocks retain the small default. *Rejected:* removing finite limits, changing geometric acceptance
+or compaction to avoid a timeout, or treating scheduling failures as stable
+unsupported parameter cases in goldens.
 
 ## Deferred
 

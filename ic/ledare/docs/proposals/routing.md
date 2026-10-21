@@ -18,14 +18,20 @@ from this page and [routing.md](../routing.md), not the archived private adapter
 | 3. First block (!107) | Current mirror uses authored routing by default, with a retained automatic comparison and [discrete qualification points](../../../blocks/current_mirror/qualification/README.md) |
 | 4. Optional assistance and inspection (!108) | Validated net queries, actual row declarations, pure union-based geometric reports and a complete native-row example; no block default changes |
 | 5. Mirror bank | Complete block-owned authored routing and public native placement; balanced crossing and surrounding collectors, with [full-spec qualification](../../../blocks/mirror_bank/qualification/README.md) |
+| 6. Double-tail adoption | Complete block-owned plain-pair default on both PDKs, with full-spec qualification and retained automatic/feedback comparisons |
 
-Comparator adoption remains a follow-up using the same qualification discipline:
-move construction into the block, replace private native reconstruction with
-public placement, cover parameter variants, inspect geometry/area/parasitics, and run the unchanged spec. Do not
-relax the comparator's restricted-library visibility to obtain a framework test.
-The archived comparator experiment still failed selected SKY130 timing conditions
-and did not cover Monte Carlo, gradients or delayed-clock qualification; it is
-not evidence for making that candidate a default.
+The [double-tail comparator](../../../blocks/double_tail/qualification/README.md)
+now owns complete authored routing and uses it by default for its plain input
+pair on both PDKs. Public native placement replaces private reconstruction.
+Paired supplies, direct/reversed/balanced comparisons, physical tests, geometry
+goldens and inspection are integrated. Full pre/post-layout qualification passes,
+including Monte Carlo, gradients and delayed clocks; SKY130's 7/28 um PMOS sizing
+resolves the old timing failure without changing the spec. The explicit input
+quad still uses the retained automatic path and needs its own migration and
+qualification at the new sizes before deleting that path.
+
+The archived comparator's selected measurements were not full
+qualification; the block's current qualification documents the new evidence.
 
 Baseline generation and a persistent routing schema can follow a concrete
 consumer. Python source remains the author-facing artifact; inspection reports

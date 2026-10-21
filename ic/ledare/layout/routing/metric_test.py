@@ -5,6 +5,7 @@ from unittest.mock import DEFAULT, patch
 
 from scipy.optimize import OptimizeResult, milp
 
+from ic.ledare.layout.layout import LayoutError
 from ic.ledare.layout.routing.metric import (
     ConstraintError,
     IntegerMetric,
@@ -13,6 +14,39 @@ from ic.ledare.layout.routing.metric import (
 
 
 class MetricTest(unittest.TestCase):
+    def test_scheduling_delay_does_not_exhaust_cpu_budget(self) -> None:
+        with (
+            patch("ic.ledare.layout.routing.metric.monotonic") as wall,
+            patch("ic.ledare.layout.routing.metric.process_time") as cpu,
+            patch("ic.ledare.layout.routing.metric.milp", wraps=milp) as solve,
+        ):
+            wall.return_value, cpu.return_value = 100, 10
+            metric = IntegerMetric(("a",), [Row((("a", 1),), 0, None, "anchor")])
+            wall.return_value, cpu.return_value = 200, 11
+            self.assertEqual(metric.minimum({"a": 1}), 0)
+            self.assertEqual(solve.call_args.kwargs["options"]["time_limit"], 59)
+
+    def test_cpu_and_wall_budgets_each_stop_before_a_solver_call(self) -> None:
+        for elapsed_wall, elapsed_cpu, reason in (
+            (1, 61, "60 CPU-second"),
+            (301, 1, "300 wall-second"),
+        ):
+            with (
+                self.subTest(reason=reason),
+                patch("ic.ledare.layout.routing.metric.monotonic") as wall,
+                patch("ic.ledare.layout.routing.metric.process_time") as cpu,
+                patch("ic.ledare.layout.routing.metric.milp") as solve,
+            ):
+                wall.return_value, cpu.return_value = 100, 10
+                metric = IntegerMetric(("a",), [Row((("a", 1),), 0, None, "anchor")])
+                wall.return_value, cpu.return_value = (
+                    100 + elapsed_wall,
+                    10 + elapsed_cpu,
+                )
+                with self.assertRaisesRegex(LayoutError, reason):
+                    metric.minimum({"a": 1})
+                solve.assert_not_called()
+
     def test_ambiguous_presolve_status_is_resolved_without_artificial_bounds(
         self,
     ) -> None:
@@ -39,7 +73,7 @@ class MetricTest(unittest.TestCase):
                 self.assertEqual(solve.call_count, 2)
                 self.assertFalse(solve.call_args.kwargs["options"]["presolve"])
                 self.assertLessEqual(
-                    solve.call_args.kwargs["options"]["time_limit"], 30
+                    solve.call_args.kwargs["options"]["time_limit"], 60
                 )
 
 

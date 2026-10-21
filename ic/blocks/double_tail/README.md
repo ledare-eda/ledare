@@ -26,7 +26,11 @@ outputs.
   reset; and the offset, by stepping the input difference, or, for what a
   gradient across the die changes it by, from where the latch's
   regeneration starts. `clkb` can be made late.
-* `double_tail_layout.py`: the layout (see below).
+* `double_tail_layout.py`: the authored plain-pair default, with the explicit
+  quad choice and `automatic_double_tail_layout` retained for comparisons.
+* `double_tail_authored_layout.py`: the complete public native-row/routing
+  construction, with paired supplies and outer-output tracks, retained comparison
+  constructions and an [inspection/qualification workflow](qualification/README.md).
 * `double_tail_spec.py`: the requirements (see below).
 
 Each PDK has its own sizes, and the parameter files say why each is what
@@ -66,7 +70,39 @@ its own delay at every corner, more than half an edge; outside it, the
 clock generator can make both phases from one edge, and has to keep them
 within half an edge of each other.
 
+## Authored routing default
+
+The plain input pair now uses public `Layout.place_rows` and authored M1–M4
+routing on both PDKs. Supply trunks and outer-output tracks are paired; the two
+feedback heights remain explicit. On SKY130, a 7 um PMOS latch and 28 um tail
+replace 4/16 um to meet the original timing limit. Both PDKs pass the complete
+pre/post-layout spec, including 30-sample Monte Carlo, gradients and delayed
+`clkb`, DRC/LVS and extracted parasitic checks. The former SKY130 known failure
+is removed. The explicit cross-coupled input quad keeps the automatic layout;
+its historical electrical comparisons do not qualify it at the new SKY130 sizes.
+
+| Current default | GF180 | SKY130 |
+|---|---:|---:|
+| Width x height (um) | 15.36 x 19.64 | 9.75 x 20.45 |
+| Area (um²) | 301.67 | 199.39 |
+| Worst post-layout decision (ps) | 587 | 496 |
+| Worst supply/clock energy (pJ) | 2.778 | 1.216 |
+| Post-layout offset, 3 sigma (mV) | 19.3 | 26.1 |
+| Post-layout mean magnitude (mV) | 2.44 | 1.19 |
+| Geometric matching shortfalls | 9 | 11 |
+| Parasitic mismatches | 0 | 0 |
+
+The [qualification](qualification/README.md) gives the unchanged-size routing
+comparison, SKY130 sizing sweep, remaining matching shortfalls, port-layer
+interface and reproducible inspection commands. The automatic-layout studies
+below retain their original sizes and measurements; their historical timing
+failure and M3 pin columns describe `automatic_double_tail_layout` at those
+sizes, rather than the current default.
+
 ## Spec
+
+The numerical motivation below retains the automatic baseline where the limits
+were set; current measurements are in the qualification above.
 
 The comparator is the StrongARM's alternative in the same SAR ADC, so the
 spec takes the StrongARM's clock period, input and limits, and adds what
@@ -161,22 +197,22 @@ the double tail is for:
 The clock ports supply aggressor defaults. `test_coupling` queries the wiring
 capacitance from each aggressor to an input less that to its mirror image.
 
-For `inp`, `fn` and `fp` contribute +0.66556 and −0.66556 fF on GF180MCU
-(+0.97184 and −0.97184 fF on SKY130); `outp` and `outn` contribute +0.09484
-and −0.09484 fF (+0.27962 and −0.27962 fF). Both clocks contribute zero in
-the adopted layouts. `inn` has the opposite signs.
+For `inp`, `fn` and `fp` contribute +0.30245 and −0.30245 fF on GF180MCU
+(+0.30171 and −0.30171 fF on SKY130); `outp` and `outn` contribute +0.01425
+and −0.01397 fF (+0.00481 and −0.00478 fF). Both clocks contribute zero.
+`inn` has the opposite signs. These are extracted wiring capacitances.
 
 The spec weights each output by half of a 0.1 VDD differential swing before
 the latch commits, each integrating node by half of 45 mV, and clocks by VDD.
-The sum of absolute contributions is 0.0612474 fC on GF180MCU and 0.0940644 fC
-on SKY130 at nominal supply. Fixed limits of 0.077 and 0.118 fC give a quarter
-more, rounded outwards. These weights and ceilings retain the coupling spike's
+The sum of absolute contributions is 0.0182666 fC on GF180MCU and 0.0144401 fC
+on SKY130 at nominal supply. The fixed limits remain 0.077 and 0.118 fC, a
+quarter above the original automatic baseline's 0.0612474 and 0.0940644 fC,
+rounded outwards. These weights and ceilings retain the coupling spike's
 regression comparison, not an application charge budget or a claim that coupling
 alone predicts kickback. The behavioral kickback and offset checks remain.
 Before layout the wiring query is zero; these declarations change no routing.
 `double_tail_sky130A_coupling_test` runs this check on the verified extraction
-under `bazel test //...`, independently of the full SKY130 post-layout spec's
-known decision-time failures.
+under `bazel test //...`, alongside the now-passing full SKY130 post-layout spec.
 
 ## Compared with the StrongARM
 
@@ -678,6 +714,12 @@ than below), and so are the columns: the inputs' are inside `fn`'s and
 
 ## Results
 
+The current authored default is summarized above and in the
+[qualification](qualification/README.md). The following results and sizing
+investigations are the original automatic baseline.
+
+### Automatic baseline
+
 The layout passes DRC, LVS and the symmetry test on both PDKs. Before and
 after layout, the worst case over each test's conditions:
 
@@ -705,9 +747,10 @@ at 0.9 of the supply at 5, at ss and both temperatures, at fs and -40 °C,
 and at sf and 125 °C, up to 0.88 ns at ss, -40 °C and a common mode of
 0.8 of the supply; and at the nominal supply at ss, -40 °C and a common
 mode of 0.8 (0.54 ns). At 1.1 of the supply every condition decides
-within 0.41 ns. The sky130A post-layout test is therefore tagged manual
-(`known_postlayout_failures` in `BUILD.bazel`), and
-`:double_tail_sky130A_gds` and the block fail to build for other blocks.
+within 0.41 ns. This baseline originally made the SKY130 post-layout test manual and blocked
+use by other blocks. Authored routing plus the qualified 7/28 um PMOS sizing
+resolves that failure; the normal SKY130 post-layout test and exported GDS now
+participate in the regular build.
 The StrongARM, which is tested at the nominal supply only, meets the same
 limit there after layout (398 ps at worst), with sizes chosen by
 post-layout sweeps; in this block's bench at ss and -40 °C it takes up to
@@ -800,7 +843,7 @@ sky130A; the rules each group falls short of are those that
 
 | Group | Level | Meets | Falls short of |
 |---|---|---|---|
-| M1, M2 | precise | minimal | interdigitation and common centroid (centroids 6.96 / 3.92 µm apart, 0.69 / 0.75 of the group's extent), dummies, compactness; no unrelated metal on gf180mcuD (28 % of each one's gate area) |
+| M1, M2 | precise | minimal | interdigitation and common centroid (centroids 6.96 / 3.92 µm apart, 0.69 / 0.75 of the group's extent), dummies, compactness |
 | M5, M6 | moderate | minimal | interdigitation; current direction and dummies on sky130A |
 | M7, M8 | moderate | minimal | current direction, interdigitation, dummies |
 | M9, M10 | moderate | minimal | interdigitation |
@@ -830,8 +873,8 @@ each end of every row, the NMOS latch would meet the dummies rule on
 gf180mcuD, but its row ends on the outputs, which its dummies would load,
 their gates routed to `vss`; rows turn the other way (three on
 gf180mcuD, two on sky130A), and the cell is 32 % larger on gf180mcuD
-(19 % on sky130A), for decisions that are already too slow post-layout
-on sky130A. On gf180mcuD `clkb`'s and `vdd`'s columns run over
+(19 % on sky130A), in that automatic-layout study. On the automatic GF180 baseline, `clkb`'s and
+`vdd`'s columns ran over
 the pair's gates, 28 % of each one's gate area (`clkb`'s pins are the
 inputs' neighbours there, finding 6); on sky130A only the inputs' own
 columns cross them. The layout doesn't put the pair in a group whose
@@ -840,7 +883,9 @@ with the pair so kept, the other nets' columns stand beside it and none
 crosses its gates, but the cell is 36 % larger on gf180mcuD, 369 µm²,
 past its area limit of 339 µm² (23 % on sky130A, where nothing would
 move off its gates), for decisions that the spec times; a parameter and
-a sweep after layout would have to show it worth it.
+a sweep after layout would have to show it worth it. The authored default
+keeps those columns away and passes "no unrelated metal" without enlarging the
+automatic clear-group picture.
 
 The switches and the latches are each side's on its own side of the
 axis. A single finger each side (the NMOS latch, and on sky130A the
@@ -864,6 +909,9 @@ levels, and find every parasitic alike; the input pair's same coupling
 is theirs too.
 
 ### Gradients
+
+This quad investigation retains the automatic baseline. The current authored
+default's sensitivities are in the qualification above.
 
 What the quad is drawn for, a gradient across the die that changes the
 pair's halves alike, the spec's gradient test measures (see Spec): the

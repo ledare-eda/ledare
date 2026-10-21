@@ -42,22 +42,15 @@ precharge { w { um: 1 } l { um: 0.15 } }
 switches { w { um: 3 } l { um: 0.15 } }
 # 2 um made decisions slower (433 rather than 400 ps, with 2 um switches).
 latch_n { w { um: 1 } l { um: 0.15 } }
-# With a 4 um tail and a 1 um PMOS latch, the latch settled at its
-# metastable point at ss, -40 C and 1.62 V, both outputs at 0.65 V, where
-# both its NMOS and its PMOS are near their thresholds, and didn't decide
-# within the evaluation phase. Four times both decide at every condition.
-# With an earlier sizing (the 2 x 0.3 um pair and 1 um switches), a 6 um
-# PMOS latch and a 24 um tail decided faster (417 rather than 466 ps) but
-# had more offset (55 rather than 37 mV). With the sizes here, they have
-# as little offset (26.8 rather than 26.3 mV after layout) and decide in
-# 401 rather than 440 ps, and 706 rather than 877 ps after layout, but
-# take a sixth more energy and still miss the limit after layout, as
-# larger latches do; from a 48 um tail on, which decides in as little as
-# 550 ps after layout, they also miss the offset limit (see README.md).
-# The tail's fingers are 2 um wide, as the PMOS latch's are, so that the
-# layout shares their diffusion.
-latch_p { w { um: 4 } l { um: 0.15 } fingers: 2 }
-tail2 { w { um: 16 } l { um: 0.15 } fingers: 8 }
+# The authored-routing sweep needs a larger latch for the 500 ps limit.
+# Keeping a 4 um PMOS latch and 16 um tail takes 601 ps after layout;
+# 6/24 um takes 516 ps. This 7/28 um choice takes 496 ps, with 1.216 pJ
+# worst-case supply/clock energy below the unchanged 1.2625 pJ limit.
+# 8/32 um reaches 480 ps but exceeds that energy limit and adds an output
+# capacitance mismatch. The 3.5 um fingers of the PMOS latch and its tail
+# share diffusion. Full qualification is recorded in qualification/README.md.
+latch_p { w { um: 7 } l { um: 0.15 } fingers: 2 }
+tail2 { w { um: 28 } l { um: 0.15 } fingers: 8 }
 # The input pair is a plain mirrored pair rather than the cross-coupled
 # quad that the layout offers: after layout, the quad fails more of the
 # spec than the plain pair, wherever its pairs cross (decisions over

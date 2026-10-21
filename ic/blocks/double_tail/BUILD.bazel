@@ -1,5 +1,6 @@
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//ic/ledare:ledare.bzl", "ledare_block", "simulation_schedule")
 load("//ic/ledare:parallel.bzl", "parallel_py_test")
@@ -47,6 +48,7 @@ ledare_block(
     name = "double_tail",
     srcs = [
         "double_tail.py",
+        "double_tail_authored_layout.py",
         "double_tail_bench.py",
         "double_tail_layout.py",
         "double_tail_spec.py",
@@ -55,7 +57,7 @@ ledare_block(
     # See README.md, "Matching".
     known_mismatches = {
         "gf180mcuD": {
-            "M1/M2": _PAIR | _CLOCKED | {"no unrelated metal": "clkb's and vdd's columns run over 28 % of each member's gate area; the layout doesn't put the pair in a group whose columns are clear (proposals/groups.md, step 10): in one, they stand beside it and no other net's metal crosses its gates, but the cell is 36 % larger, 369 um^2, past its area limit of 339 um^2, for a decision that the spec times; a parameter and a sweep after layout would have to show it worth it"},
+            "M1/M2": _PAIR | _CLOCKED,
             "M5/M6": _CLOCKED | {"interdigitation": _TWO_FINGERS},
             "M7/M8": _CLOCKED | {
                 "current direction": _MIRRORED,
@@ -79,17 +81,8 @@ ledare_block(
             "M9/M10": _CLOCKED | {"interdigitation": _TWO_FINGERS},
         },
     },
-    known_postlayout_failures = {
-        # Post-layout, decisions are too slow for the 500 ps limit at 6 of
-        # the 60 conditions: at 0.9 of the supply at 5 (ss, fs and sf), up
-        # to 0.88 ns at ss, -40 C and a common mode of 0.8 of the supply,
-        # and at the nominal supply at ss, -40 C and a common mode of 0.8
-        # (0.54 ns); at 1.1 of the supply, every condition decides within
-        # 0.41 ns. The outputs' wiring (7.8 fF each, 2.0 fF of it their
-        # pins' stubs through the input stage) is more than their load.
-        "sky130A": "decisions are too slow post-layout",
-    },
     layout = "double_tail_layout:double_tail_layout",
+    layout_golden_size = "large",
     params = {
         "gf180mcuD": "params/gf180mcuD.textproto",
         "sky130A": "params/sky130A.textproto",
@@ -104,11 +97,11 @@ ledare_block(
         ":measurements_py_pb2",
         "//ic/blocks:process",
         "//ic/blocks/cdac:sar_adc",
+        "//ic/ledare/layout/routing",
     ],
 )
 
-# The full SKY130 post-layout spec is manual for its known decision-time
-# failures. Keep the independent extracted-coupling ceiling in //....
+# Keep the focused extracted-coupling regression alongside the full spec.
 py_test(
     name = "double_tail_sky130A_coupling_test",
     size = "small",
@@ -121,7 +114,7 @@ py_test(
     ],
     main = "double_tail_coupling_test.py",
     deps = [
-        ":double_tail_library",
+        ":double_tail",
         ":double_tail_py_pb2",
         "//ic/ledare:parameters",
         "//ic/ledare/layout:extracted",
@@ -153,7 +146,7 @@ parallel_py_test(
     shard_count = 3,
     workers = 4,
     deps = [
-        ":double_tail_library",
+        ":double_tail",
         ":double_tail_py_pb2",
         "//ic/ledare:parallel",
         "//ic/ledare:parameters",
@@ -176,17 +169,18 @@ parallel_py_test(
 # pairs cross above the rows, between the quad's rows or below them.
 py_test(
     name = "double_tail_layout_test",
-    size = "small",
+    size = "medium",
     srcs = ["double_tail_layout_test.py"],
     data = [
         "params/gf180mcuD.textproto",
         "params/sky130A.textproto",
     ],
     deps = [
-        ":double_tail_library",
+        ":double_tail",
         ":double_tail_py_pb2",
         "//ic/ledare:parameters",
         "//ic/ledare/layout",
+        "//ic/ledare/layout:golden",
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:gf180mcuD",
         "//ic/ledare/pdk:sky130A",
@@ -203,4 +197,90 @@ proto_library(
 py_proto_library(
     name = "measurements_py_pb2",
     deps = [":measurements_proto"],
+)
+
+py_binary(
+    name = "double_tail_inspection",
+    srcs = ["double_tail_inspection.py"],
+    data = [
+        "params/gf180mcuD.textproto",
+        "params/sky130A.textproto",
+    ],
+    deps = [
+        ":double_tail",
+        ":double_tail_py_pb2",
+        "//ic/ledare:parameters",
+        "//ic/ledare/layout",
+        "//ic/ledare/layout:gds",
+        "//ic/ledare/layout/routing:inspection",
+        "//ic/ledare/pdk:gf180mcuD",
+        "//ic/ledare/pdk:sky130A",
+        "//tools/python:protobuf",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+[
+    py_test(
+        name = "double_tail_authored_layout_test_" + pdk,
+        size = "medium",
+        srcs = ["double_tail_authored_layout_test.py"],
+        args = [
+            pdk,
+            "$(rlocationpath //tools/magic)",
+            "$(rlocationpath @eda//:netgen)",
+            "$(rlocationpath //tools/klayout:strmrun)",
+        ],
+        data = [
+            "params/" + pdk + ".textproto",
+            "//tools/klayout:strmrun",
+            "//tools/magic",
+            "@eda//:netgen",
+        ],
+        main = "double_tail_authored_layout_test.py",
+        deps = [
+            ":double_tail",
+            ":double_tail_py_pb2",
+            "//ic/ledare:parameters",
+            "//ic/ledare/layout",
+            "//ic/ledare/layout:cells",
+            "//ic/ledare/layout:check",
+            "//ic/ledare/layout:dummies",
+            "//ic/ledare/layout:gds",
+            "//ic/ledare/layout/routing:inspection",
+            "//ic/ledare/pdk:" + pdk,
+            "@rules_python//python/runfiles",
+        ],
+    )
+    for pdk in [
+        "gf180mcuD",
+        "sky130A",
+    ]
+]
+
+py_test(
+    name = "double_tail_authored_golden",
+    size = "medium",
+    srcs = ["double_tail_authored_golden.py"],
+    args = [
+        "--golden=$(rlocationpath double_tail_authored_golden.textproto)",
+        "--source=ic/blocks/double_tail/double_tail_authored_golden.textproto",
+        "--target=//ic/blocks/double_tail:double_tail_authored_golden",
+    ],
+    data = [
+        "double_tail_authored_golden.textproto",
+        "params/gf180mcuD.textproto",
+        "params/sky130A.textproto",
+    ],
+    tags = ["layout_golden"],
+    deps = [
+        ":double_tail",
+        ":double_tail_py_pb2",
+        "//ic/ledare:parameters",
+        "//ic/ledare/layout",
+        "//ic/ledare/layout:golden",
+        "//ic/ledare/pdk:gf180mcuD",
+        "//ic/ledare/pdk:sky130A",
+        "@rules_python//python/runfiles",
+    ],
 )

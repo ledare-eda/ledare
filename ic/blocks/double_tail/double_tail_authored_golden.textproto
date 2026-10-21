@@ -1,0 +1,21 @@
+# proto-file: ic/ledare/layout/golden.proto
+# proto-message: ledare.GoldenFile
+#
+# Golden hashes of what layout code draws, an entry per line: the
+# SHA-256 of what a layout's canonical form draws, facts about it,
+# and the SHA-256 of its rows' description; or why it can't be
+# drawn. Written by
+#   //ic/blocks/double_tail:double_tail_authored_golden
+# After a change to what layout code draws, update every golden
+# file with
+#   bazel run //ic/ledare/layout:golden_update
+# See "Changing what layout code draws" in ic/ledare/docs/layout.md.
+
+entries { name: "gf180mcuD paired_supply=False feedback=direct" drawn { sha256: "33ad8a7292850ccb2d69c679b04072500dd2803f131eda015cf30faa27baceb1" shapes: 652 pins: 8 cells: 1 bbox { x0: -7.02 y0: -0.16 x1: 7.68 y1: 19.48 } description_sha256: "8f50eef39ee89d9fc9de88bbcc3b553ac507d7fbad5445f419c903733aaeae45" } }
+entries { name: "gf180mcuD paired_supply=True feedback=direct" drawn { sha256: "590e4bd2a2afb8e364b578e47e3afb142ad759100b76e08163f68bead19e7752" shapes: 667 pins: 8 cells: 1 bbox { x0: -7.68 y0: -0.16 x1: 7.68 y1: 19.48 } description_sha256: "8f50eef39ee89d9fc9de88bbcc3b553ac507d7fbad5445f419c903733aaeae45" } }
+entries { name: "gf180mcuD paired_supply=True feedback=reversed" drawn { sha256: "bbaa1934e45d3887af11948c07c4fb6d1a88202aff6718c49846af79777946fd" shapes: 667 pins: 8 cells: 1 bbox { x0: -7.68 y0: -0.16 x1: 7.68 y1: 19.48 } description_sha256: "8f50eef39ee89d9fc9de88bbcc3b553ac507d7fbad5445f419c903733aaeae45" } }
+entries { name: "gf180mcuD paired_supply=True feedback=balanced" drawn { sha256: "79b814049f7d84278145e323927368438cd2a0744305da27c30e29080cbdbcf8" shapes: 677 pins: 8 cells: 1 bbox { x0: -7.68 y0: -0.16 x1: 7.68 y1: 19.48 } description_sha256: "8f50eef39ee89d9fc9de88bbcc3b553ac507d7fbad5445f419c903733aaeae45" } }
+entries { name: "sky130A paired_supply=False feedback=direct" drawn { sha256: "fe43bf260e8e3f438eb006aa679c49bb06255b0a2c2a6fef96c451d5b2248363" shapes: 1200 pins: 8 cells: 1 bbox { x0: -4.245 y0: -0.18 x1: 4.875 y1: 20.27 } description_sha256: "f2190b75359e0171f72bd5fe72ecad3699d0ee988998b58bec0ff94238ae10c1" } }
+entries { name: "sky130A paired_supply=True feedback=direct" drawn { sha256: "bbe501e845adf4e16530fae551ec22c1371067c047f277a46129b88374cf4ba7" shapes: 1215 pins: 8 cells: 1 bbox { x0: -4.875 y0: -0.18 x1: 4.875 y1: 20.27 } description_sha256: "f2190b75359e0171f72bd5fe72ecad3699d0ee988998b58bec0ff94238ae10c1" } }
+entries { name: "sky130A paired_supply=True feedback=reversed" drawn { sha256: "6397067b2231d4fe91e5c29403f4f2bd8b6038bc57c0fdbe416941f51b8afeb6" shapes: 1215 pins: 8 cells: 1 bbox { x0: -4.875 y0: -0.18 x1: 4.875 y1: 20.27 } description_sha256: "f2190b75359e0171f72bd5fe72ecad3699d0ee988998b58bec0ff94238ae10c1" } }
+entries { name: "sky130A paired_supply=True feedback=balanced" drawn { sha256: "c5c16910e0b86ce601cc36b7c9f971cd9f94f0fca5313f7de5597f5acbf58dd9" shapes: 1225 pins: 8 cells: 1 bbox { x0: -4.875 y0: -0.18 x1: 4.875 y1: 20.27 } description_sha256: "f2190b75359e0171f72bd5fe72ecad3699d0ee988998b58bec0ff94238ae10c1" } }
