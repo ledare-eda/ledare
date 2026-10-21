@@ -164,6 +164,7 @@ py_library(
         "connectivity.py",
         "geometry.py",
         "mos.py",
+        "native_ports.py",
         "passives.py",
         "primitives.py",
         "spacing.py",

@@ -54,12 +54,29 @@ def stack(
     """The y offset of each row: far enough above the one below for the
     channel between them and for the rules between their shapes, and
     for its well to be apart from the one below."""
+    gaps = [
+        2 * routing.margin + (channels[i].count - 1) * routing.pitch
+        if channels[i].count
+        else 0
+        for i in range(1, len(rows))
+    ]
+    return native_offsets(tech, built, gaps)
+
+
+def native_offsets(
+    tech: Tech, built: Sequence[mos.Row], gaps: Sequence[int]
+) -> list[int]:
+    """Place native rows bottom up, with minimum gaps between their envelopes.
+
+    Gaps are in nm, one per adjacent pair, before the PDK clearances are
+    imposed. No routing choices enter this calculation.
+    """
+    if len(gaps) != len(built) - 1:
+        raise ValueError("one gap is required between each pair of native rows")
     offsets = [0]
-    for i in range(1, len(rows)):
+    for i in range(1, len(built)):
         a, b = built[i - 1], built[i]
-        count = channels[i].count
-        need = 2 * routing.margin + max(count - 1, 0) * routing.pitch if count else 0
-        gap = need
+        gap = gaps[i - 1]
         # Rules between the two rows' shapes: the space between shapes of
         # one layer, and the rules between layers.
         tops = _extremes(a.shapes, max, lambda r: r.y1)

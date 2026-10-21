@@ -28,6 +28,7 @@ from __future__ import annotations
 from collections import defaultdict
 from collections.abc import Sequence
 
+from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout import mos
 from ic.ledare.layout.cell import Shape
 from ic.ledare.layout.geometry import Rect
@@ -196,3 +197,27 @@ def facing(rows: Sequence[Row], drawn: Sequence[mos.Row]) -> list[mos.Row]:
         turned(r) if isinstance(row, MosRow) and not row.up else r
         for row, r in zip(rows, drawn, strict=True)
     ]
+
+
+def gathered(dummies: Sequence[circuit_pb2.Mosfet]) -> tuple[circuit_pb2.Mosfet, ...]:
+    """`dummies`, those on one set of nets and of one size as one MOSFET
+    with their fingers added up, in the order of their nets and sizes."""
+    found: dict[tuple[object, ...], circuit_pb2.Mosfet] = {}
+    for m in dummies:
+        key = (
+            m.d,
+            m.g,
+            m.s,
+            m.b,
+            m.cell,
+            m.device_class,
+            m.polarity,
+            m.finger_width_nm,
+            m.length_nm,
+        )
+        if key in found:
+            found[key].fingers += m.fingers
+        else:
+            found[key] = circuit_pb2.Mosfet()
+            found[key].CopyFrom(m)
+    return tuple(found[key] for key in sorted(found, key=str))

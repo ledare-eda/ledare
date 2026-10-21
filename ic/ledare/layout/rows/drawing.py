@@ -45,6 +45,7 @@ from ic.ledare.layout import mos
 from ic.ledare.layout.cell import Pin, Shape
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.rows import accessing, validating
+from ic.ledare.layout.rows.building import gathered as gathered
 from ic.ledare.layout.rows.building import shifted
 from ic.ledare.layout.rows.channels import PackedChannel
 from ic.ledare.layout.rows.dimensions import Dimensions
@@ -318,30 +319,6 @@ def _groups_described(groups: Sequence[Grouped], regions: Mapping[str, Rect]) ->
             f"to {region.y1 / 1000:g} um"
         )
     return "".join(f"\n{line}" for line in lines)
-
-
-def gathered(dummies: Sequence[circuit_pb2.Mosfet]) -> tuple[circuit_pb2.Mosfet, ...]:
-    """`dummies`, those on one set of nets and of one size as one MOSFET
-    with their fingers added up, in the order of their nets and sizes."""
-    found: dict[tuple[object, ...], circuit_pb2.Mosfet] = {}
-    for m in dummies:
-        key = (
-            m.d,
-            m.g,
-            m.s,
-            m.b,
-            m.cell,
-            m.device_class,
-            m.polarity,
-            m.finger_width_nm,
-            m.length_nm,
-        )
-        if key in found:
-            found[key].fingers += m.fingers
-        else:
-            found[key] = circuit_pb2.Mosfet()
-            found[key].CopyFrom(m)
-    return tuple(found[key] for key in sorted(found, key=str))
 
 
 def _widen_taps(

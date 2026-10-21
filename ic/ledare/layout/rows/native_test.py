@@ -1,0 +1,94 @@
+"""Native geometry, spacing and validation independent of automatic routing."""
+
+from __future__ import annotations
+
+import dataclasses
+import unittest
+
+from ic.ledare.layout.rows import native, testing
+from ic.ledare.layout.rows.plan import RowsError, row, tap
+
+
+class NativeTest(unittest.TestCase):
+    def test_inverter_body_geometry_and_explicit_gaps(self) -> None:
+        for pdk in testing.PDKS:
+            with self.subTest(pdk=pdk):
+                tech = testing.tech(pdk)
+                declarations = (
+                    tap("vdd", name="power"),
+                    row("MP", name="pmos", sd="down", dummies=1),
+                    row("MN", name="nmos", sd="up", dummies=1),
+                    tap("vss", name="ground"),
+                )
+                gaps = (1001, 2003, 3007)
+                result = native.place(
+                    tech, declarations, testing.inverter(tech.pdk), gaps=gaps
+                )
+                self.assertEqual(result.fingers, {"MP": 1, "MN": 1})
+                self.assertEqual(sum(d.fingers for d in result.dummies), 4)
+                for upper, lower, gap in zip(result.rows, result.rows[1:], gaps):
+                    self.assertGreaterEqual(upper.envelope.y0 - lower.envelope.y1, gap)
+                wells = [s.rect for s in result.shapes if s.layer == "nwell"]
+                self.assertEqual(len(wells), 1)
+                self.assertTrue(wells[0].contains(result.row(declarations[1]).active))
+                self.assertFalse(wells[0].overlaps(result.row(declarations[2]).active))
+                for r in result.rows:
+                    contacts = (*r.contacts, *((r.rail,) if r.rail else ()))
+                    for c in contacts:
+                        self.assertTrue(c.region.contains(c.shape.rect), c)
+                        self.assertTrue(
+                            any(
+                                s.layer == c.shape.layer
+                                and s.net == c.shape.net
+                                and s.rect.contains(c.shape.rect)
+                                for s in result.shapes
+                            ),
+                            c,
+                        )
+                        self.assertEqual(result.pins[c.name], c.shape)
+                for r, up in ((result.rows[1], False), (result.rows[2], True)):
+                    for c in r.contacts:
+                        self.assertEqual(c.up, up if c.kind == "sd" else not up)
+                with self.assertRaisesRegex(RowsError, "does not belong"):
+                    result.row(dataclasses.replace(declarations[0]))
+
+    def test_mirrored_rows_split_fingers_and_expose_dummy_gates(self) -> None:
+        for pdk in testing.PDKS:
+            tech = testing.tech(pdk)
+            pair = row("M1 | M2", name="pair", sd="up", dummies=1)
+            tail = row("M0 | M0", name="tail", sd="down")
+            result = native.place(
+                tech, (pair, tail, tap("vss", name="ground")), testing.pair(tech.pdk)
+            )
+            self.assertEqual(result.fingers, {"M0": 2, "M1": 2, "M2": 2})
+            self.assertEqual(len(result.row(pair).sources("vss", kind="gate")), 2)
+            self.assertEqual(sum(d.fingers for d in result.dummies), 2)
+            for r in result.rows:
+                xs = [c.shape.rect.cx for c in r.contacts]
+                self.assertEqual(xs, sorted(xs))
+
+    def test_reject_invalid_placement_before_building(self) -> None:
+        tech = testing.tech("gf180mcuD")
+        devices = testing.mirror(tech.pdk)
+        transistors = row("M1 M2", name="mirror", sd="down")
+        ground = tap("vss", name="ground")
+        for declarations, gaps, message in (
+            ((), (), "no row has transistors"),
+            ((row("M1 M2", sd="down"), ground), (), "requires each row"),
+            ((row("M1 M2", name="mirror"), ground), (), "requires sd"),
+            ((transistors, tap("vss", name="mirror")), (), "repeats row name"),
+            ((transistors,), (), "tap"),
+            ((transistors, ground), (0, 0), "one gap"),
+            ((transistors, ground), (-1,), "nonnegative integer"),
+            ((transistors, ground), (True,), "nonnegative integer"),
+            ((transistors, ground), (1_000_000,), "nearest.*tap"),
+            ((row("missing", name="bad", sd="up"), ground), (), "not a MOSFET"),
+            ((row("M1 M1", name="bad", sd="up"), ground), (), "can't be split"),
+        ):
+            with self.subTest(declarations=declarations, gaps=gaps):
+                with self.assertRaisesRegex(RowsError, message):
+                    native.place(tech, declarations, devices, gaps=gaps)
+
+
+if __name__ == "__main__":
+    unittest.main()

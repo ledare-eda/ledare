@@ -577,9 +577,11 @@ An explicit [routing-construction API](routing.md) now records a chosen physical
 structure between circuit requirements and rectangles. Typed Python objects name
 terminals, wires, vias, paths and transformed groups. Layers and topology stay
 explicit; local spatial orders and point correspondence constrain metric lowering.
-The supported boundary is already placed native geometry. Automatic rows remains
-available, while a public native-placement boundary and whole-block adoption are
-separate integration steps. Geometry regression tests and DRC/LVS protect the
+The lowering boundary is already placed native geometry. `Layout.place_rows`
+provides that geometry from named row declarations, sharing the existing device
+builders, body rules and spacing calculation without automatic routing. Row
+orientation and minimum gaps are explicit. Automatic rows remains available;
+whole-block default adoption and electrical qualification are separate steps. Geometry regression tests and DRC/LVS protect the
 transferred specimens; they do not establish matching or electrical qualification.
 
 Some of what the direction needs is in no design yet. Each is to be

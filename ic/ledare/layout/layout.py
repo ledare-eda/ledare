@@ -18,6 +18,9 @@ at the level that suits the block:
   say, from what they join to its top or bottom edge, where the schematic
   says that a parent joins them. It returns what it drew, and where
   (`DrawnRows`), so that a block can draw beside the rows.
+* `place_rows`: named, explicitly oriented row/tap declarations drawn as native
+  devices and body geometry, with minimum row gaps and terminal bindings for
+  authored routing (see ic/ledare/docs/routing.md).
 * `instance`, `side_by_side` and `connect`: the layouts of the blocks the
   schematic instantiates, made from their own parameters, placed side by
   side, and wires joining their pins by net on "m4".
@@ -90,7 +93,9 @@ from ic.ledare.layout.cell import Cell, CellError, Instance, Pin, Shape
 from ic.ledare.layout.geometry import Rect, Transform
 from ic.ledare.layout.rows import DrawnRows, composition
 from ic.ledare.layout.rows import mirroring as rows_mirroring
+from ic.ledare.layout.rows import native as native_rows
 from ic.ledare.layout.rows.composition import DrawnComposition, PlacedStack
+from ic.ledare.layout.rows.native import NativeContact, NativeRow, NativeRows
 from ic.ledare.layout.rows.plan import (
     Access,
     Beside,
@@ -164,6 +169,9 @@ from ic.ledare.pdk.pdk import Pdk
 from ic.ledare.schematic.schematic import Block, Generator, SchematicError
 
 __all__ = [
+    "NativeContact",
+    "NativeRow",
+    "NativeRows",
     "Passive",
     "PassiveStack",
     "PassiveTerminal",
@@ -260,6 +268,7 @@ class Layout:
         self._descriptions: list[str] = []
         # The rows, once drawn, whose pins `finish` checks against their plan.
         self._rows: DrawnRows | DrawnComposition | None = None
+        self._native_rows: NativeRows | None = None
         # The dummy transistors that the rows drew (`Transistors.dummies`),
         # which `finish` names and reports in the cell.
         self._dummies: list[circuit_pb2.Mosfet] = []
@@ -422,6 +431,35 @@ class Layout:
         self._dummies += drawn.dummies
         self._descriptions.append(drawn.description)
         self._rows = drawn
+        return drawn
+
+    def place_rows(
+        self, *rows: Transistors | Taps, gaps: Sequence[int] = ()
+    ) -> NativeRows:
+        """Draw native devices, taps and wells for explicitly authored routing.
+
+        Rows are named row(...) and tap(...) objects, from top to bottom.
+        Every transistor row states sd. Gaps, if supplied, are nonnegative
+        integer nm between adjacent native envelopes in that same order;
+        PDK clearances can enlarge them. No routing is generated, no pins
+        exported, and later routing cannot change the placement.
+        """
+        if self._descriptions:
+            raise LayoutError(
+                f"{self.schematic.name}: rows/place_rows draws one set of rows per cell"
+            )
+        try:
+            drawn = native_rows.place(self.tech, rows, self._mosfets(), gaps=gaps)
+            self._check_pairs(rows, planned=True)
+        except rows_lib.RowsError as error:
+            raise LayoutError(f"{self.schematic.name}: {error}") from error
+        for shape in drawn.shapes:
+            self.cell.add(shape.layer, shape.rect, shape.net)
+        for device, fingers in drawn.fingers.items():
+            self._drawn[device] = self._drawn.get(device, 0) + fingers
+        self._dummies += drawn.dummies
+        self._descriptions.append(drawn.description)
+        self._native_rows = drawn
         return drawn
 
     def _check_shields(self, plan: Stack) -> None:
@@ -1251,6 +1289,14 @@ class Layout:
             )
             problems += techniques.unspaced(
                 self.tech, self.cell.shapes, self._rows.bbox, plan, self._mosfets()
+            )
+        if self._native_rows is not None:
+            native = self._native_rows
+            problems += techniques.undummied(
+                self.cell.shapes,
+                native.bbox,
+                Stack(name="native", rows=tuple(r.declaration for r in native.rows)),
+                self._mosfets(),
             )
         if not problems:
             shapes = list(_flat(self.cell, self.schematic, "", {}))
