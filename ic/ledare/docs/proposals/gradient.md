@@ -19,11 +19,13 @@ their quads among it. Step 1, the fingers recognised in the drawn cell,
 is matching.md's step 2 (`ic/ledare/layout/fingers.py`).
 It takes up the gradient model that
 [matching.md](matching.md#not-yet-at-all) leaves for
-later. The decisions are in [decisions.md](../decisions.md): "Gradients
+later. The decisions are in [decisions/](../decisions/): "Gradients
 across a block are conditions of its spec, which measures what changes
-per unit of gradient" and the five after it, "An extracted netlist says
-where each transistor is", and "The comparators keep their plain input
-pairs, which their parameter files state". The measurements below, but for As
+per unit of gradient" and the entries after it in specs.md; "An
+extracted netlist says where each transistor is" in verification.md; and
+"A clocked comparator's offset under a gradient is found from where its
+regeneration starts" and "The comparators keep their plain input pairs,
+which their parameter files state" in blocks.md. The measurements below, but for As
 built's, are of `main` at e3aa89c, made by a scratch spike that the
 [appendix](#appendix-the-spike) describes.
 
@@ -204,7 +206,7 @@ rows, up to a fifth more after layout):
   and its energy limit. The StrongARM's kicks back less on SKY130 (460
   rather than 643 µV), the double tail's 1.5 to 1.7 times as much. So
   the parameter files state the plain pairs, and no quad wins on either
-  PDK: decisions.md, "The comparators keep their plain input pairs", and
+  PDK: decisions/blocks.md, "The comparators keep their plain input pairs", and
   the READMEs' "Plain pair or quad".
 - The offset from the regeneration's start resolves what a step search
   can't: the schematics' offsets without mismatch are within 0.1 µV of
@@ -923,7 +925,7 @@ is an open question.
 ## Steps
 
 All five steps are complete. This is their implementation record; the
-historical plan's differences are recorded below and in decisions.md.
+historical plan's differences are recorded below and in decisions/specs.md.
 
 | Step | Implemented | Tests |
 |---|---|---|

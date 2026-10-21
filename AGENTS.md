@@ -3,8 +3,33 @@
 ## Before changing Ledare
 
 Read [ic/ledare/docs/concepts.md](ic/ledare/docs/concepts.md) and
-[ic/ledare/docs/decisions.md](ic/ledare/docs/decisions.md). Record new design
-decisions in `decisions.md`, with the reason and the rejected alternatives.
+[ic/ledare/docs/decisions.md](ic/ledare/docs/decisions.md), the decisions that
+every change must respect. Before changing an area (the rows engine, authored
+routing, extraction, a block or adding one, ...), also read its file in
+[ic/ledare/docs/decisions/](ic/ledare/docs/decisions/); decisions.md lists
+them.
+
+## Recording decisions
+
+Every agent reads concepts.md and decisions.md before every change, so keep
+them short:
+
+- Record a design decision in its area's file in `ic/ledare/docs/decisions/`,
+  with the reason and the rejected alternatives. A decision is a choice that
+  later changes must respect, not an account of what a change did.
+- Add a decision to decisions.md only if a change anywhere in Ledare could go
+  wrong without it, and then in a few lines that link to the full entry. One
+  that matters only within one area or for one block never goes there.
+- When a decision replaces or changes an earlier one, edit or remove the
+  earlier entry (git keeps its history) rather than adding one that
+  contradicts it.
+- Not every change needs an entry. A test's size or a timeout is explained in
+  a comment beside it in the BUILD file. That a block adopted a technique
+  goes in its README and on the proposal's status page, and measurements,
+  qualification results and sweep tables in the block's README or the MR
+  description; a decision cites them in a sentence.
+- concepts.md explains ideas. Don't add status to it, such as which blocks
+  use a technique.
 
 ## Bazel
 

@@ -1061,7 +1061,7 @@ something the engine isn't told (intent), or can't be said in a picture
    ratios move by -17 and +14 ppm, no longer alike). The two still match
    each other, as the symmetry test checks. Decision: the channel of the
    crossing, always the one above the rows. Classification: trade-off:
-   decisions.md rejected the channel nearest the rows that use the nets
+   decisions/rows.md rejected the channel nearest the rows that use the nets
    for the preamplifier, whose upper row it moved past the latch-up
    distance from its tap; here that channel already holds both nets'
    tracks, and each middle row has its tap row on its other side.
@@ -1076,7 +1076,7 @@ something the engine isn't told (intent), or can't be said in a picture
    is its own image has a column on the axis or a pair either side, and
    every port's columns are pins over the cell's height (a net that
    crosses its image has had one pin since "A net that crosses the axis
-   has one pin" in decisions.md). Classification: trade-off: one of
+   has one pin" in decisions/rows.md). Classification: trade-off: one of
    the pair could span only the channels it joins, as the other side of a
    crossing net does, for less capacitance, at the cost of different
    surroundings for the columns beside the two.
@@ -1190,7 +1190,7 @@ something the engine isn't told (intent), or can't be said in a picture
    The symmetry test's dense pseudo-inverse of each net's network took
    689 s, eleven times its limit; it now solves the network sparsely, in
    1.0 s ("Resistances between terminals come from a sparse factorization
-   of the net's network" in decisions.md). Simulating it is slow: with
+   of the net's network" in decisions/verification.md). Simulating it is slow: with
    MD's netlist, one at a time, a sweep of the outputs took 16 s against
    7 s before layout, an operating point 10 s against 7 s, and 100 Monte
    Carlo samples 156 s against 99 s, so that the sky130A post-layout spec
@@ -1222,7 +1222,7 @@ something the engine isn't told (intent), or can't be said in a picture
     device of whatever length the schematic gave it (the units', so far);
     the rows' own dummies are always of the end finger's length, and a
     shorter one would need an option that the rows library hasn't
-    (decisions.md, "A row's dummies are a statement of its plan", leaves
+    (decisions/rows.md, "A row's dummies are a statement of its plan", leaves
     it for later), or MD (`dummies: SCHEMATIC`) of a length of its own,
     which the schematic doesn't offer. The units' length is kept for the
     stress that the diffusion's edge puts on a channel: with it, an end

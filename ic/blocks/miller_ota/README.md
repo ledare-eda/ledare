@@ -880,7 +880,7 @@ spec's test with more samples) give 9.53 and 9.38 mV after layout, and
 offset after layout is 12 to 13 % below the limit with either layout,
 rather than the 32 % and 6 % that the 50 samples give.
 
-So the parameter files choose clear on both PDKs (decisions.md, "The
+So the parameter files choose clear on both PDKs (decisions/blocks.md, "The
 blocks offer their precise groups kept clear, and adopt it where it
 costs little").
 
@@ -1282,7 +1282,7 @@ made it one keyword.
 `ibias` at the top edge, and the engine is told so (`Layout.rows` gets
 the ports' edges and refuses a plan whose pins don't reach them), but it
 plans every pin over the cell's height whatever edge the port names.
-decisions.md keeps "full" as the generator's default so that the golden
+decisions/rows.md keeps "full" as the generator's default so that the golden
 hashes stay unchanged, a reason of migration, not of design; pins that
 reach the edge the schematic names would be better for every block that
 names one, as !33/2, !38/2, !36/3 and !40/4 measured too. The plan's
@@ -1434,7 +1434,7 @@ the larger coupling): without it, the inputs' couplings to `out` differ
 by 0.039 fF on sky130A, 2.7 times the tolerance, as the other order puts
 all of `inp`'s columns on the compensation's side. *Decision:* the
 crossing stays above the top row, where the rows put a pair that no item
-places; decisions.md rejected the channel nearest the rows as the
+places; decisions/rows.md rejected the channel nearest the rows as the
 engine's rule on other blocks' measurements
 (a quad's row pushed past the latch-up distance, outputs coupled more
 next to their own tracks). Here a crossing in the

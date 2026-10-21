@@ -7,7 +7,8 @@
 // no map fields, so the binary encoding of a canonical Package is stable and
 // can be hashed; see ic/ledare/circuit/canonical.py.
 //
-// See ic/ledare/docs/concepts.md and decisions.md for the reasoning.
+// See ic/ledare/docs/concepts.md, decisions.md and decisions/schematics.md for
+// the reasoning.
 
 syntax = "proto3";
 

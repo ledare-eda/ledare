@@ -203,7 +203,7 @@ inputs' four, next to the vdd tap row. Both nets of a pair run on its
 outer two tracks, from their columns towards the axis, as mirror images,
 and each crosses the axis on one of the inner two, a track of its own (see
 "Nets that cross the axis" and "A net that crosses the axis has one pin"
-in [decisions.md](../../ledare/docs/decisions.md)). The crossing is the
+in [decisions/rows.md](../../ledare/docs/decisions/rows.md)). The crossing is the
 only place whose shapes aren't mirror images, and it still gives the
 mirror images of nets the same parasitics: the symmetry test
 (`:preamp_gf180mcuD_symmetry`) passes, and none of the 249 capacitances

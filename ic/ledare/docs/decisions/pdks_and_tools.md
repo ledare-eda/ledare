@@ -1,0 +1,128 @@
+# Ledare design decisions: PDKs and tools
+
+Where PDKs come from and how they are checked, how the EDA tools are built
+and run, and type checking of scratch code.
+
+The decisions that every change must respect are in
+[../decisions.md](../decisions.md); this file has the rest for its area,
+and the full entries that some of those summarise. Entries refer to each
+other by title; a title that isn't in this file is in another file of
+this directory or in ../decisions.md. A new entry records a choice that
+later changes must respect, with the reason and the rejected
+alternatives; see "Recording decisions" in AGENTS.md.
+
+## PDKs
+
+**Every PDK passes a conformance suite.** The PDK and simulator pitfalls
+recorded in ../decisions.md and netlists_and_simulation.md are fixed in descriptors and the netlister, where blocks can't
+hit them. `ic/ledare/pdk/conformance_test.py` guards against them coming back
+(or appearing in a new PDK) by checking physical invariants through the whole
+stack: fingers match parallel devices, mismatch scales with parallel devices,
+mismatch is present and reproducible, corners order NMOS and PMOS currents as
+named, and resistors and capacitors are typical at every corner and match the
+descriptor's estimates. Its first run found SKY130's reversed corner names.
+
+**PDKs from ciel releases.** Pinned by open_pdks commit; the same files are used
+by the simulator, DRC and LVS.
+*Rejected:* gdsfactory's PDK pip packages (`sky130` depends on the proprietary
+`gdsfactoryplus`; they would also be a second, separately versioned source of
+PDK data).
+
+## Tools
+
+**ngspice built from source by Bazel.** Hermetic, relocatable, and usable with
+remote execution. Includes KLU and OSDI.
+
+**netgen from a pinned conda package.** Fetched by Bazel, installed offline
+by a pinned micromamba. No container runtime needed.
+*Rejected:* Docker or rootless runc (needs user namespaces, large images);
+building netgen from source (not needed yet; with Tcl built for Magic, it
+would be a smaller job than Magic was).
+
+**Magic built from source, without Tk.** Magic's releases fix things that
+change Ledare's results: 8.3.679 corrected sidewall coupling, which open_pdks'
+tech files had double with older Magic, and conda-forge was still at 8.3.678.
+Building it also lets Ledare patch it. Ledare only runs Magic in batch mode
+(`-dnull`), so it is built as `configure --without-tk --without-x` builds it:
+Tcl only, no X11 libraries, and `magicdnull` as the interpreter. Tcl is built
+from source too (`//tools/tcl`): the Bazel Central Registry has none, and the
+conda package has no headers or stub library. As for ngspice, configure's
+checks run against Bazel's toolchain (`rules_cc_autoconf`). Moving to 8.3.685
+left DRC results, LVS netlists and resistor networks unchanged for every
+block on both PDKs, and took 20 to 47 % off coupling capacitances: the
+inverter's post-layout delay fell by 4 to 5 %, and the StrongARM's decision
+time on GF180MCU from 1.04 to 0.93 ns.
+*Rejected:* a version-bump PR to conda-forge's feedstock (a dependency on
+someone merging it, for every release, and no way to patch); linking against
+the conda environment's Tcl (it has no headers); building Tk and X11 (a GUI
+Ledare doesn't use).
+
+**The conda environment is relocated after installing, and is a Bazel input.**
+Conda writes the install path, which differs per machine, into scripts and
+binaries. The repository rule replaces it: scripts get an environment
+variable the tool wrappers set, binaries a shorter, nonexistent placeholder,
+padded with NULs to the string's length. netgen and Tcl take what they need
+from environment variables instead (`CAD_ROOT`, `TCL_LIBRARY`), and netgen's
+startup script is passed on
+its command line (so netgen runs only with `-batch`, not reading commands from
+stdin). The result is the same on every machine, so actions that use
+the tools can run remotely and share a cache. The wrappers find the
+environment in their runfiles.
+*Rejected:* calling the tools by absolute path, with the environment outside
+Bazel's inputs (no remote execution, no shared cache); baking the tools into a
+remote worker image at a fixed path (an image to maintain, and local and
+remote setups would differ); rewriting binaries to `/proc/self/fd/<n>`, a
+directory descriptor the wrapper keeps open (breaks when a program closes
+inherited descriptors).
+
+**KLayout built from source by Bazel, without Qt.** For PDK DRC decks written
+for KLayout (GF180MCU's signoff deck). The decks are Ruby, so the build embeds
+a prebuilt relocatable Ruby (bazel-contrib/portable-ruby, as rules_ruby uses)
+and runs decks with `strmrun`. Without Qt there is no `RBA::Application`, which
+GF180MCU's deck asks for KLayout's version; a patch to the PDK skips that check.
+See `tools/klayout/README.md`.
+*Rejected:* the `klayout` pip package (built without Ruby, so it cannot run the
+decks); conda packages (none on conda-forge; litex-hub's is 0.28.17 from 2024,
+and the newest, 0.30.7 on a personal channel, is before the 0.30.9 that the
+GF180MCU deck wants for parallel runs); klayout.org's `.deb` and `.rpm`
+packages (need the host's Qt 5, Ruby and Python libraries); Nix or container
+images (need Nix or a container runtime on the host); building Ruby from source
+(its build bootstraps itself through a `miniruby`, which is a large Bazel port
+for no gain over a pinned prebuilt release).
+
+**Tools get the runfiles environment.** The wrappers of Magic, netgen and
+KLayout find their files in the runfiles. Tests set `RUNFILES_DIR`, but
+binaries run with `bazel run` (such as sweeps) don't pass it to their
+subprocesses, so `eda.py` adds the runfiles variables to the tools'
+environment.
+
+**Tools run in UTC.** Magic reads a GDS cell's date in the local time zone
+(with `mktime`) and writes it into the cell's `.ext` file, and Bazel doesn't
+pass `TZ` to actions and tests, so the date came from the machine's
+`/etc/localtime`. Netlists have no date, but LVS tests keep their `.ext`
+files in their outputs, which would then differ between machines in
+different time zones. `eda.py` sets `TZ=UTC` for Magic, netgen and KLayout,
+as it sets the runfiles variables; the extraction test runs in three time
+zones.
+*Rejected:* `--action_env=TZ=UTC` and `--test_env=TZ=UTC` in `.bazelrc`
+(every action's cache key changes, and `bazel run` binaries such as sweeps
+don't get it); Magic's `gds datestamp` (it replaces the GDS's dates rather
+than reading them the same everywhere, and covers only Magic); patching
+Magic to read dates as UTC (`timegm`; a patch for what an environment
+variable does).
+
+**Throwaway code can skip type checking.** Scratch code is for exploring and
+is thrown away; type errors in it only slow that down. Targets tagged
+`no-typecheck` skip ty on their own sources (their dependencies are still
+checked), and `manual` keeps them out of `//...`; see AGENTS.md. A target
+with a deliberate type error checks that the tag works.
+
+## Deferred
+
+* **Low-threshold devices.** The PDKs' descriptors have core and
+  thick-oxide devices only, and rows draw core ones. SKY130's core PMOS
+  threshold, 1.04 V at fs and -40 °C, keeps the outputs of the
+  preamplifier's diode-connected loads below the StrongARM's input range
+  there, whatever their size, so the preamplifier has no SKY130
+  parameters; its low-threshold PMOS would need a device class, and rows
+  that draw its marker layer (`lvtn`).

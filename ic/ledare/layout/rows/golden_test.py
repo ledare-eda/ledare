@@ -30,7 +30,7 @@ are routed turned another way than the cheapest, or not at all. The
 pictures that the stages' tests still draw inline aren't pinned, nor are
 all the layouts of the layout package's tests (rows_check_test, layout_test,
 hierarchy_test, check_test and the passives' tests in ic/ledare/layout):
-see "The rows engine's golden test" in ic/ledare/docs/decisions.md.
+see "The rows engine's golden test" in ic/ledare/docs/decisions/rows.md.
 
     golden_test --golden=<rlocation> --source=<path> --target=<label>
                 [--update] [--dump=<dir>]

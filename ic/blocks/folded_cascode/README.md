@@ -846,7 +846,7 @@ margin moves by 0.24° (gf180mcuD) and 0.14° (sky130A), both down. The
 crossing above the rows was chosen for the StrongARM and the
 preamplifier, whose crossing nets have terminals in nearly every row,
 and because crossings between rows pushed rows past the latch-up
-distance (decisions.md, "A net that crosses the axis has one pin"). Here
+distance (decisions/rows.md, "A net that crosses the axis has one pin"). Here
 the critical crossing nets' rows are in the lower half,
 and the mirror's in the upper; no one channel is near all of them, and
 the best channel depends on where a block's crossing nets are and which
@@ -871,7 +871,7 @@ parasitics differ on gf180mcuD, 0 of 2951 on sky130A). Refusing ABBA is
 right: it would put all of M9 at the row's ends and all of M10 in the
 middle, and `p1` and `p2` wouldn't be mirror images for the symmetry
 test to compare. And the error's words are the engine's: a device that
-is its own mirror image is "on the axis" (decisions.md, "A picture's axis
+is its own mirror image is "on the axis" (decisions/rows.md, "A picture's axis
 mirrors the schematic's pairs"; `picture.images`, "the device itself if
 it is on the axis"), as M9's centroid is, though its fingers are at the
 row's ends, which is what a reader sees. What is missing is a way to
@@ -879,7 +879,7 @@ the order that works: the error doesn't point to ABBA BAAB; layout.md
 names common centroids only in pointing to layout_coverage.md, whose
 entry for one row gives `M1 M2 | M2 M1` for a row with an axis, the
 order refused here for a mirrored pair (the entry's devices are each
-their own image); and decisions.md shows one with an axis only as a
+their own image); and decisions/rows.md shows one with an axis only as a
 cross-coupled quad in two rows (the preamplifier's input pair). A first
 draft of this layout, written before layout_coverage.md, drew the mirror
 as one: 10.1 µm taller on gf180mcuD (95.30 against 85.16 µm) and 7.2 µm
@@ -913,7 +913,7 @@ own rows are; the width of a well on a supply makes no difference to the
 circuit.
 
 A narrower well would give up two things. Its tap row would be as narrow
-(a well's taps are in it), and decisions.md ("Taps are rows of the
+(a well's taps are in it), and decisions/rows.md ("Taps are rows of the
 picture") records that tap rows span the cell so that they also shield
 rows from each other. Here that is worth little: the input pair's tap
 row is on `tail`, which moves with the inputs' common mode, and a `tap
@@ -936,7 +936,7 @@ block choose.
 
 *Intent: where a parent connects `out`, and which nets are aggressors
 and which sensitive. The twins' columns are a trade-off that
-decisions.md records, and which input is beside `out` follows from the
+decisions/rows.md records, and which input is beside `out` follows from the
 ports' names.*
 
 `out` is a port, so its pin is a column over the cell's height, and `x`,
@@ -952,7 +952,7 @@ another column is between them, 0.86 and 1.06 fF).
 That the neighbour of `out` is `inp`, the reference, rather than `inn`,
 the virtual ground, is the ports' names: a net that crosses the axis has
 one pin, the left column of the net whose name comes first and the right
-one of its image (decisions.md, "A net that crosses the axis has one
+one of its image (decisions/rows.md, "A net that crosses the axis has one
 pin"), so `inn` has its pin at -3.06 µm and `inp` at 3.06 µm, and `out`'s
 column, on the side of the mirror's output, is at 3.95 µm. With the
 reference input named `inm`, which comes before `inn`, and nothing else
@@ -998,11 +998,11 @@ the axis on gf180mcuD (`ibias` at 0, `vdd` at ±0.56 µm, `vss` at
 ±1.12 µm, `inn` at -3.06 µm, `inp` at 3.06 µm, `out` at 3.95 µm) and
 within 8.2 µm on sky130A. Two decisions put them there. Every port's pin
 is an `m3` column over the cell's height, which a parent reaches with
-`m4` anywhere along it (decisions.md, "Pins are the ports of a block's
+`m4` anywhere along it (decisions/layout_library.md, "Pins are the ports of a block's
 cell, on its edges' reach"). And the router places each column as near
 the middle of its net's terminals as it can, mirror images and twins
 first, then the columns that span the most, so ports' among the first
-(`rows/routing.py`; decisions.md, "Mirror images' columns are on the side
+(`rows/routing.py`; decisions/rows.md, "Mirror images' columns are on the side
 of both's terminals off the axis"): in rows centred on the axis, the
 middles of the ports' terminals are near it. A parent's supply straps
 along the top and bottom cross the supplies' columns anyway, so for them

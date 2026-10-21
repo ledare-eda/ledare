@@ -242,7 +242,7 @@ image's does, and the lowest and highest tracks are mirror images. Two nets
 that swap sides can't be mirror images where they cross the axis, but they
 cross it only on the middle two tracks, which are each other's image turned
 half a turn, so the two get the same parasitics (see
-[decisions.md](decisions.md)); apart from nets with no image (see below),
+[decisions/rows.md](decisions/rows.md)); apart from nets with no image (see below),
 the crossings are the only place where the layout isn't symmetric. Each
 pair of such nets has four tracks of its own, the pairs one above the
 other. If the net is a port, only one of its two columns is its pin:
@@ -321,7 +321,7 @@ Limits, for now:
   `m`'s and not `o`'s made their capacitances to `x` differ by 25 times the
   tolerance on GF180MCU). Keeping columns a few pitches apart barely helps:
   a port's column runs as far as its pin, the whole height unless a plan makes
-  it reach one edge, and its field reaches far (see `decisions.md`). Make nets
+  it reach one edge, and its field reaches far (see `decisions/rows.md`). Make nets
   with images whose columns would pass such nets' columns or tracks internal
   where they can be, so that their columns stay in their rows (in
   `rows_check_test`'s `above_no_twins`, making `c` and `e` internal took the
@@ -655,7 +655,7 @@ completed turnings and crossing choices.
 The library draws every plan that validates by the same rules, whoever
 made it: they are the contract that a plan relies on. They change only
 for a DRC fix, a new PDK or a bug, each recorded in
-[decisions.md](decisions.md), and the golden hashes show every layout
+[decisions/rows.md](decisions/rows.md), and the golden hashes show every layout
 that a change moves (see
 [Changing what layout code draws](#changing-what-layout-code-draws)).
 From the plan, the schematic and the PDK's rules, the library decides:
@@ -1209,7 +1209,7 @@ if p.pair_columns and columns_from_proto(p.pair_columns) == "clear":
 
 The low-offset OTA keeps its pair's quad clear, the Miller OTA its pair
 and mirror; the StrongARM offers its pair kept clear and doesn't choose
-it. Their READMEs compare them, and decisions.md says why each chose as
+it. Their READMEs compare them, and decisions/blocks.md says why each chose as
 it did ("The blocks offer their precise groups kept clear, and adopt it
 where it costs little").
 
@@ -1625,7 +1625,7 @@ no pinned picture has; and the resistors, capacitors and via stacks of
 `passives_test.py`, `passives_check_test.py` and `primitives_test.py`. A
 change meant to draw the same compares what those draw before and after
 it, as well as running the golden tests (see "The rows engine's golden
-test" in [decisions.md](decisions.md)).
+test" in [decisions/rows.md](decisions/rows.md)).
 
 An entry is the SHA-256 of a layout's canonical form (`Drawing` in
 `ic/ledare/layout/golden.proto`: every cell's shapes, pins, placements

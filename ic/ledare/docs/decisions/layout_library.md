@@ -1,0 +1,658 @@
+# Ledare design decisions: the layout library
+
+What a layout is, resistors and capacitors, hierarchy and pins, GDS, and
+golden tests. The automatic rows engine is in [rows.md](rows.md), authored
+routing in [authored_routing.md](authored_routing.md), and DRC, LVS and
+extraction in [verification.md](verification.md).
+
+The decisions that every change must respect are in
+[../decisions.md](../decisions.md); this file has the rest for its area,
+and the full entries that some of those summarise. Entries refer to each
+other by title; a title that isn't in this file is in another file of
+this directory or in ../decisions.md. A new entry records a choice that
+later changes must respect, with the reason and the rejected
+alternatives; see "Recording decisions" in AGENTS.md.
+
+## The layout library
+
+**The layout engine stays in Python until its model holds; then its
+geometric core moves to Rust, whole.** The rows engine's concepts still
+change: twins, lost nets' tracks and their tiers, the four-track crossing
+and one pin per crossing net all came in the last weeks (!21, !25, !27,
+!29, !32), and a split into a generator, a plan format and a library that
+draws any plan is proposed (see [proposals/rows_scaffolding.md](../proposals/rows_scaffolding.md)).
+Ported now, it would be ported twice; in Python, a block's author can read
+and step through the code that draws the block; and speed is no reason
+yet, as a block's layout generator takes 2 to 21 ms and a random picture
+of two to four rows 4 to 6 ms. The geometric core (`tech`, `geometry`,
+`primitives`, `mos`, the rows engine, `connectivity`, and `cell`'s `Shape`
+and `Pin`, which they return) moves to Rust behind PyO3 when one of these
+holds: the plan model has held through three or four new blocks without
+its concepts changing; enumerating and scoring plans starts, where
+thousands of plans per picture at 5 to 20 ms each take minutes; or the
+engine's bugs keep being of the kind types catch. The port is mechanical,
+module by module, gated by the golden hashes of every block, test picture
+and random picture, with the Python engine as the reference until the two
+agree everywhere. From then, Rust owns everything that computes geometry,
+and Python everything that runs block code or external tools. So the rest
+of the geometry follows the core, by the same rule, calling it through the
+extension until it does: `passives` (resistors and capacitors) and
+`Layout`'s wiring and spacing (`connect`'s via stacks, `side_by_side`, the
+clearances). `Layout` itself, which block code calls, and the code that
+writes GDS and runs the checks' tools stay in Python. So that the port
+stays mechanical, the engine's stages stay functions of plain data, the
+plan's proto holds nothing that only Python has, and the rows' validator
+returns plain data (a path into the plan, what is wrong and what would be
+valid), which Python renders with the statement and where it was written.
+Unlike the schematic parser, which runs once per drawing and is cached by
+it, the core is called in-process from block code, so it must be an
+extension, and its stubs for ty are part of the port's cost: they cover
+the types that Python code and block code use (`Rect`, `Transform`,
+`Tech`, `Shape` and `Pin`, about 40 methods today) and the entry points
+that `Layout` calls. *Rejected:* Rust for the rows engine alone (it draws
+every row with `tech`, `geometry`, `primitives` and `mos`, which would
+then exist in both languages, kept in step); a subprocess per call, as the
+parser is (layout generators call the core many times per block, each
+time with the PDK's rules and the shapes drawn so far); staying in Python
+for good (enumeration and a solver need the speed, and Rust's types show
+what Python's don't: a stage that changes data that other stages read
+must take it as `&mut`, where `routing.routed` sets `MosRow.up` on the
+rows it is given without its signature saying so).
+
+**Ledare draws layouts itself, and layouts are data.** A layout is a cell
+of rectangles on named layers, each with the net it belongs to, in integer
+nanometers (`ic/ledare/layout/cell.proto`); generators build cells with
+`ic.ledare.layout.layout`, and the framework writes them to GDS with gdstk.
+Primitives (contacts, vias, transistor rows, taps) are drawn from rules in
+the PDK's descriptor. Ledare used glayout (on gdsfactory 7.7) at first. Its
+transistors couldn't share diffusion, every device had its own tie ring and
+wires across its row, and its PDK rules disagree with the signoff decks
+(GF180MCU's top metal and MIM option); its routing joined ports named by
+strings, so mistakes only showed in DRC and LVS; and it pinned numpy 1.24
+and KLayout 0.29, with 56 more packages. On the StrongARM on GF180MCU, the
+first layout drawn with rows decided in 0.75 ns post-layout where glayout's
+took 0.93 ns (0.82 ns now that its outputs cross on four tracks, to have
+the same parasitics).
+*Rejected:* gdsfactory 9 or kfactory (global PDK state, a fast-moving API,
+and layouts that are objects, not data); BAG3 (YAML, per-PDK plugins,
+heavy); Layout21 and Substrate (Rust, without a Python API for block code);
+staying with glayout and working around it.
+
+**Layers have Ledare's names, the same on every PDK.** `m1` is the first
+metal everywhere, `li` SKY130's local interconnect, `contact` the cut from
+diffusion and poly to the first conductor above it. The descriptor maps them
+to GDS layers and gives their rules (`LayoutRules` in `pdk.proto`), with the
+signoff deck's rule names in comments, so one implementation of each
+primitive draws every PDK. A test runs the primitives through each PDK's
+DRC and LVS over a range of sizes.
+*Rejected:* the PDKs' own layer names (block code would differ per PDK);
+glayout's convention of calling SKY130's `li` "met1", which shifts every
+metal by one.
+
+## Techniques
+
+**Layout techniques are to be stated, not drawn, each with a rule, a check
+and something that rewards it.** The layout vocabulary, above all the
+rows' plans, grows so that a block can state most of the techniques that
+designers use: mirror symmetry, common centroid, interdigitation, dummies,
+crossing styles, pin placement, guard rings. A block offers its
+alternatives as choices in its parameters, and a sweep compares them
+after layout. An agent, perhaps with a solver, can then explore a block's
+sizes and techniques together (see
+[concepts.md](../concepts.md#where-layout-is-going-techniques-stated-not-drawn)).
+Each technique comes with a way to state it; the library's rule that
+draws it; a check, made from the drawn cell, that the layout does it; and
+something that rewards it: a model in simulation, or until there is one,
+intent in the schematic that asks for it, as matched groups' levels ask
+for dummies (proposals/matching.md). A search keeps only what
+something rewards: on GF180MCU, the low-offset OTA's Monte Carlo passes a
+plain pair as well as its quads, since it has none of the gradients that
+the quads cancel (`ic/blocks/ota/README.md`, finding 10), which its spec
+has measured since gradients became conditions (see "Gradients across a
+block are conditions of its spec"). A technique
+may come in with fewer of the four, for blocks to choose by hand; a search
+chooses it only once it has all four. Intent stays in the schematic and
+techniques in the layout; mirrored pairs deliberately constrain the physical
+relationship too, as "Mirrored pairs keep their structural intent" explains.
+Shapes stay available for what the
+vocabulary can't say. What the direction still needs (a group of rows
+above the row, techniques chosen by name, checks from cheap to expensive
+with a scorecard, and models of what techniques buy) is listed in
+concepts.md, each to be proposed on its own.
+*Rejected:* inferring constraints from the netlist and leaving placement
+and routing to an algorithm (ALIGN's and MAGICAL's way, and the automatic
+placement that "Transistors are drawn in rows, from a picture" rejects:
+the technique is then the algorithm's, and a designer's constraints mean
+something only relative to its other choices, as "The rows' decisions are
+a plan" says of overrides that an engine re-solves around); a designer's
+procedure as code (BAG's way, rejected for sizing in "Optimizers live
+outside generators": each generator's placing and routing code is a
+technique of its own, which another block can't choose and which nothing
+but the spec checks); shapes as the space that agents explore (too large
+to search, and nothing checks what a shape is for); techniques that
+nothing rewards (a search drops them).
+
+## Resistors and capacitors
+
+**Resistors and MIM capacitors are drawn from rules in the PDK's
+descriptor.** `ic/ledare/layout/passives.py` draws the schematic's PDK
+resistors and capacitors at their sizes from the descriptor's
+`ResistorLayout` and `CapacitorLayout`. A resistor is a strip: the body
+between two heads with contacts, and markers around parts of it, each a
+layer grown by an amount past a part (SKY130's RPM, PSDM and NPC around the
+whole strip, GF180MCU's RES_MK and SAB around the body and its PPLUS around
+the heads), widened to its layer's minimum width and area; a MIM capacitor
+is a top plate over a bottom plate, both reached from the metal above. The
+rules are those of the PDKs' own generators (Magic's), with DRC and LVS of
+several sizes on both PDKs as the check. The body is a layer of its own,
+`resistor`, on poly's GDS layer but not a conductor, so that the
+connectivity check doesn't join the ends; the cut from a MIM capacitor's
+top plate is `capm_via`, on the via's GDS layer, so that it joins the plate
+and not the bottom plate under it. *Rejected:* glayout's (it has no poly
+resistor, and its GF180MCU MIM capacitor is option A's, which Magic doesn't
+see on gf180mcuD); the PDKs' generators (Tcl in Magic and Python in
+KLayout, not data, and SKY130's draws RPM too narrow for its own DRC);
+recipes in code per PDK (the rules would be in Python rather than the
+descriptor, and every new PDK would need code).
+
+**Resistors are drawn in rows with a substrate tap.** Resistors placed
+together are matched ones, so they are drawn side by side at the space
+where their markers merge (between 0.4 and 1.2 um apart, GF180MCU's would
+fail PP.2, SB.2 or HRES.1), with the markers that reach past the gaps as
+one shape. Each multiplier is a strip, and a device's strips are joined at
+their ends, so it has one shape per terminal. The body terminal is the
+substrate under the resistors, which Magic names `VSUBS` unless a tap ties
+it to a net, so a p-tap below the heads ties it to the resistors' body net,
+with its implant joined to theirs (the gap between them is narrower than
+the implant's space). The body net is then the substrate's, so `finish`
+checks that the substrate, and each n-well, has taps of one net (taps on
+two nets short them, which LVS reports only as netlists that don't match);
+resistors over an n-well, with its net as their body, aren't drawn.
+*Rejected:* a resistor at a time, placed by the block (every block would
+have to know the spaces at which markers merge); a tap ring (more area for
+nothing LVS or extraction needs); taps along the sides (the tap's implant
+would meet GF180MCU's salicide block, which HRES.10 allows to overlap the
+implant by exactly 0.1 um); refusing a body that isn't the block's ground
+port (rows' taps, and those of blocks placed together, short the substrate
+just the same, so the check is the cell's, on its flattened shapes).
+
+**MIM capacitors keep their width along x.** Magic extracts a MIM
+capacitor's width as its extent along x, so turning one by a quarter swaps
+its width and length, which netgen reports as a property error unless it is
+square; `Devices.orient` refuses it. The bottom plate's cuts are beside the
+top plate, on the left or right, and both terminals are on the metal above
+the bottom plate (`m4` on SKY130, `m5` on GF180MCU), as in the PDKs'
+generators. GF180MCU's CAP_MK covers the top plate only: Magic drops the
+Via4s inside CAP_MK over Metal4, which would leave the bottom plate
+unconnected (the PDK's KLayout generator draws it over the whole bottom
+plate). A multiplier's top plates share one bottom plate.
+
+**MIM capacitors keep the foundry's fill out from under them.** GF180MCU's
+DCF.1a asks for diffusion (the dummy COMP of fill) in every 20 µm square of
+a cell larger than 40 µm, except under NDMY. A capacitor has no diffusion
+under it, so one of 40 × 40 µm, alone in a cell, failed DRC.
+`LayoutRules.fill_exclusion` names the layer that keeps fill out (NDMY;
+SKY130 has none), and `passives.capacitor` covers the bottom plate with it,
+so that the capacitor's surroundings are the same wherever it is placed.
+NDMY shapes must be 20 µm apart or merged (DE.4), the layer's space, which
+`side_by_side` keeps between blocks; a shape must be under 15000 µm² (DE.3),
+about 120 × 120 µm, which DRC reports for a larger capacitor.
+*Rejected:* leaving out the deck's dummy rules, as the density rules are (a
+chip's fill would then put dummy diffusion under capacitors, depending on
+what is around them); NDMY only over capacitors large enough to fail alone
+(in a block, a smaller one can be part of an empty 20 µm square); splitting
+the NDMY of a capacitor larger than DE.3 allows (more code for capacitors
+of 30 pF and more, which no block has).
+
+**Layout places resistors and capacitors like blocks.** `Layout.resistors`
+and `Layout.capacitor` return the devices drawn at the origin, as `Devices`
+that the generator moves, turns and places by their bounding boxes, as it
+does instances of blocks, and their shapes join the cell when it is
+finished. Each counts as drawn as many times as its multiplier, which
+`finish` checks. *Rejected:* a position as an argument (the generator
+couldn't place a device by its size, which it only knows once drawn).
+
+**Blocks with passives put their pins on columns over the cell's height.**
+`Layout.column` draws a vertical wire of a net over the whole height of the
+finished cell, its pin if the net is a port, as rows do; `Layout.route`
+joins a terminal to it with a wire on the terminal's layer and vias. A
+capacitor's metals are those a parent's wires use (`m3` and `m4` on
+SKY130, `m4` and `m5` on GF180MCU), so a parent that joins the pins across
+a block with a capacitor must pass beside its plates, which `connect` does
+(see below). *Rejected:* pins only beside the capacitor, where those metals
+are free (a parent could reach them only there, and the rule would be the
+block's alone).
+
+**Capacitor arrays place their units one at a time.**
+`Layout.capacitor_unit` draws one of a capacitor's multipliers on a bottom
+plate of its own, where `Layout.capacitor` draws them side by side on one:
+a common-centroid array spreads each capacitor's units over the array,
+among other capacitors' units. Each unit counts as one of the device's
+multipliers, which `finish` checks, and LVS merges the parallel units into
+the schematic's `m`. A wire on a bottom plate must be as wide as the via
+pads on it: a wider pad is a notch in the plate, which GF180MCU's MIMTM.1
+and SKY130's capm.11 measure as other metal near the plate (a check with
+a narrower wire failed both). *Rejected:* neighbouring units of a
+capacitor on a shared bottom plate (they would differ from the others in
+their surroundings, and in a common-centroid array few units of a
+capacitor are neighbours); a device per unit in the schematic (the
+schematic would follow the layout, and simulate more devices).
+
+**Blocks without transistors tie their substrate with a tap.** Magic names
+the substrate of a cell without taps after a point in it (e.g.
+`w_n337_240#`), a node inside the extracted subcircuit, which floats. In
+the capacitor array, the top plate's capacitance to the substrate then
+reached the bottom plates through it: the LSB was 2.4 % heavier than its
+share, the DNL 0.08 to 0.10 LSB instead of 0.005, and the gain looked
+like 1. `Layout.substrate_tap` draws a p-tap, which names the substrate
+after its net, and the array has a ground port for it, `vss`, which no
+device of the schematic uses; LVS matches it as a pin. *Rejected:*
+leaving the substrate floating; tying it to ground in testbenches (it is a
+node inside the subcircuit).
+
+**Large areas without diffusion keep fill out.** GF180MCU's DCF.1a asks for
+diffusion (the dummy COMP of fill) in every 20 µm square of a cell larger
+than 40 µm, except under NDMY. A block alone has no fill, so the capacitor
+array failed it. `LayoutRules.fill_exclusion` names the layer that keeps
+fill out (GF180MCU's NDMY; SKY130 has none), which `Layout.exclude_fill`
+draws, over the whole array: fill under capacitors would change their
+parasitics and their matching anyway. *Rejected:* leaving out the deck's
+dummy rules, as the density rules are (nothing would check them, and the
+array would still need NDMY in a chip); drawing COMP fill in the block
+(the chip's fill does that).
+
+## Hierarchy and pins
+
+**A layout is a cell per module: flat, except for the blocks it
+instantiates.** A layout is one cell named after its schematic module,
+`inverter_<hash>`, which is also the name of the LVS reference subcircuit, so
+a layout can't be checked against the wrong schematic. Everything a layout
+generator draws is in it; the blocks it places with `Layout.instance` are
+references to their cells. The
+GDS hierarchy is then the circuit's: netgen pairs each cell with the
+subcircuit of the same name and compares it on its own, then the cells above
+it with it as a black box, so an error is reported in the block it is in, and
+a block used many times is drawn once. Magic's DRC (`drc listall`) lists the
+errors inside subcells too. Tests check on both PDKs that LVS of two
+instances of a cell matches, and fails for a wrong connection between them,
+and that DRC finds an error inside a cell that is used twice. *Rejected:* flattening everything (LVS errors would no longer
+say which block they are in, and an array's cell would be repeated); cells
+for primitives (they aren't modules, so their names wouldn't pair them with
+subcircuits).
+
+**Blocks' layouts are made from the parameters their schematic was made
+from.** A block remembers the generator and parameters that made it
+(`Block.origin`, not part of the circuit and its hash) and the blocks placed
+in it (`Block.instance`). `Layout.instance("X1", inverter_layout)` makes X1's
+layout with those parameters, after checking that `inverter_layout` lays out
+the generator that made X1, so the sizes of the blocks inside a block are
+written once, in the schematic, as the sizes of devices are. The layout
+generator is passed explicitly, so a block can have more than one, and the
+dependency is in the code. *Rejected:* passing the parameters to
+`Layout.instance` again (written twice, and computed parameters computed
+twice); a registry from schematic to layout generators (filled by importing,
+and one layout per block).
+
+**A block's layout is made in the process that needs it, not read from its
+GDS.** The parent may use a block with other sizes than the block's own
+parameter files, and block code doesn't read files. Layout generators are
+cached like schematic generators, so a cell is made once per process.
+*Rejected:* depending on the child's `name_<pdk>_gds` target (only for its own
+parameters, and file I/O in block code).
+
+**A module has one layout within a hierarchy.** A GDS has one cell per
+name, so two different cells of one module can't both be in it. A block
+may offer layout-only parameters, and independent hierarchies may choose
+different layouts of the same circuit. `Layout.finish` checks its whole
+hierarchy with `Cell.cells`, whose fingerprints include descendants, and
+reports a name conflict as a `LayoutError` before checking connections.
+Equal cells (including parameters written differently, such as `um: 0.84`
+and `nm: 840`, that make the same circuit and layout) are one cell in the
+library; the parent's equal direct children share a cell object too.
+Finishing a parent changes only its own placements, leaving frozen child
+cells and the layout generators' caches alone.
+
+This replaces the process-wide `_block_cells` registry: sweep workers
+can check several variants, and a previous layout, successful or failed,
+must not constrain a later independent hierarchy. Tests check both PDKs,
+independent variants with their generator caches retained, direct and
+nested conflicts at `finish`, and a valid hierarchy after a failed one.
+*Rejected:* keeping a process-wide registry (the result depends on which
+variant ran first); clearing it per top-level call (nested calls and
+cached cells still need a hierarchy check); a worker process per variant
+(unnecessary isolation, incompatible with the sweep's fork pool through
+`max_tasks_per_child`, and no help to callers outside sweeps); naming
+cells after their layout as well (they would no longer pair with
+subcircuits by name).
+
+**Cells drawn elsewhere are cells too, but no generator places one yet.** A
+cell in `cell.proto` is either geometry or `ExternalGds`: a GDS file's
+contents, the cell in it, named after the module so that LVS pairs it with
+its subcircuit, and its pins, which are all a parent needs to connect to it.
+It is for blocks drawn by hand or by another tool, as `ExternalSpice` is for
+netlists. `gds.py` writes such a cell as it is, with its subcells, and
+refuses names that clash with other cells; `finish` checks a parent's
+connections to its pins. Block code can't read files, so a block can't
+provide its GDS yet (see Deferred in ../decisions.md). *Rejected:* reading a GDS into
+geometry (its shapes have no nets, which every shape of Ledare's cells
+has); leaving it out of the format until a block needs one (it is small and
+tested, and the format's readers already handle both kinds).
+
+**Pins are the ports of a block's cell, on its edges' reach.** A pin is a
+rectangle of a port's net on a conductor; the cell's pins are what a block
+placing it connects to, by net (`Instance.pins("y")`), without knowing how
+it is drawn inside. Rows put every port's pin on a column over the whole
+height of the cell, on `m3`, and leave `m4` and above free, so a block
+placing cells side by side can join any of their pins with one `m4` wire
+across them (`Layout.connect`), which is in turn a pin of its own cell. A
+net that crosses the axis has a column on each side, and one pin (see
+"A net that crosses the axis has one pin"). A plan may make a pin reach
+only the top or the bottom edge, where the schematic says that a parent
+joins its port, and both of a crossing port's columns pins (see "A
+port's pins reach over the cell's height, or from what they join to one
+edge, as the plan states").
+`finish` checks that every pin is on a shape of its net.
+*Rejected:* pins at points (a parent's wire must then go to that point,
+around whatever is in the way); a general router for blocks of blocks (not
+needed by side-by-side blocks, and hard to keep predictable).
+
+**Blocks side by side are as close as the rules between their shapes allow.**
+`Layout.side_by_side` places blocks from left to right, their bottoms level,
+and moves each until its shapes keep the PDK's spacing rules (on one layer,
+and between layers, such as n-well to diffusion) from those of the blocks
+before it, horizontally wherever two shapes are closer together vertically
+than the rule. The buffer's inverters are then as far apart as their n-wells
+must be (1.27 µm on SKY130, 1.4 µm on GF180MCU), where its glayout layout had
+a fixed 4 µm gap. `Layout.connect` puts a net's wire at the lowest height
+where it and its vias keep the rules' space from the shapes drawn so far (in
+the cell, inside the blocks placed in it, and the resistors and capacitors
+that join the cell when it is finished), and where the vias' pads stay on the
+pins. The space between two shapes on one layer is the layer's, or more next
+to wide metal (`wide_width_nm` and `wide_space_nm` of a `Layer`: SKY130's
+met1.3b, met2.3b, met3.3d and met4.5b, GF180MCU's M1.2b to M4.2b and MT.2b),
+or a capacitor's `space_nm` next to its bottom plate, which both
+`side_by_side` and `connect` recognise as the shape on the plate's metal under
+a top plate, as the DRC decks do. A wire keeps it from shapes of its own net
+too, unless it joins them: DRC measures space between shapes, not nets, and a
+bottom plate can't be joined at all. With only the layer's space from other
+nets, a parent's wires across two blocks with capacitors passed `finish` and
+failed DRC on both PDKs (MIMTM.1 and M4.2b; met4.5b and met4.2).
+*Rejected:* a gap chosen by the block (a guess, wider than the rules
+need on one PDK and maybe too narrow on another); cells that abut and share
+their wells (their rows would have to be drawn to fit together); placing
+`connect`'s wires a pitch from the ones it drew before (it assumed they were
+all as wide as the new one, and missed shapes inside the blocks); keep-outs
+around capacitors carried in the cell's data (a new kind of shape, where
+the rules already say it from the shapes).
+
+**Where a parent joins a port is the schematic's, on the port, and a
+plan's pins must keep it.** A port declares the edge where a parent
+joins it, `out("outp", edge="top")` (`Port.edge` in circuit.proto, `TOP`
+or `BOTTOM`); a port that declares none may be joined anywhere along the
+cell's height. The edges are the cell's own, before a parent turns it.
+That is intent, which the layout's technique must keep, so it is in the
+schematic, as symmetric and mirrored pairs are ("the schematic says what
+must hold, and the layout's techniques say how", concepts.md): a search
+varies how far pins reach within the edges that the schematic declares,
+and can't settle on pins that serve no parent. A parent reads it from
+the module of the block it places (`Block.edges`), as it reads the
+ports. It is part of the circuit and its hash, so a block that declares
+other edges is another module, with a cell of its own: two parents that
+join one block at different edges get two cells, as "A module has one
+layout" requires. Validation refuses a reach that doesn't keep the
+edge, naming both (stage 2, with the twins and crossings): `"top"` keeps
+only `edge="top"`, `"bottom"` only `edge="bottom"`, and `"full"`, which
+reaches both, any, an undeclared one included. `finish` checks from the
+drawn cell that each port with an edge has a pin that reaches it,
+whoever drew the pins (rows, `column`, `pin` or `connect`), so a block
+that draws above its rows, or a block of blocks whose port is a
+`connect` wire across it, can't declare an edge that its pins don't
+reach. `connect` already put its wire at a height that all the pins it
+joins reach; `hierarchy_test` joins two inverters whose outputs' pins
+reach the top and inputs' the bottom, side by side, the first's output
+and the second's input between the first's NMOS drain and the second's
+gates, and `rows_check_test`'s `chain_at_edges` checks such a chain with
+DRC and LVS. Pins that don't overlap are refused as before, with where
+each runs (`hierarchy_test` raises one inverter beside the other, so that
+its output's pin, reaching the top, starts above the other's input's).
+*Rejected:* the edge in the layout generator, as an argument of `@layout`
+or a call of `Layout` (one module could then have two layouts, which one
+GDS can't hold, and a parent would ask the child's layout generator
+rather than its module); the block's parameters (a sweep would vary the
+intent that is to bound it); the parent saying where it joins each
+instance (a block's cell is drawn once, from its own module, for every
+instance); a `Constraint`, as pairs are (a port has one edge, and on the
+port nothing needs checking: no second declaration, no port that
+doesn't exist); a port without a declared edge as one that a plan may
+shorten to either edge (a search would then cut every block's pins
+toward edges that no parent asked for, and pins that reach opposite
+edges may leave a parent no height where `connect` can join them; a
+block whose parent is known declares the edge in one word).
+
+**`finish` checks the pins from the drawn cell.** `pinning.unreached`
+checks that each port with an edge has a pin that reaches that edge of
+the cell's bounding box. `pinning.unplanned` checks that the pins that
+the rows drew are what their plan states: a `"full"` pin spans the rows'
+height; a `"top"` pin reaches their top, and its other end is exactly
+where its column ends at its lowest cut to the metal below, half the
+pin's width or the cut's pad on the pin's layer past the cut's centre,
+as `primitives.via` draws the pad from the PDK's rules, a twin's cuts on
+the mirrored column counting with half the width (`"bottom"` likewise);
+and a crossing port's pins are on the sides that its `pins` say. It
+reads the pins and the cell's cuts and the plan's statements, not the
+routing's data, so that it holds whoever chose the technique, and takes
+milliseconds, so it runs on every cell. Writing it found that a twin
+port's pin runs past its own last cut, to its twin's, as twins' columns
+reach as far as each other's vias; the check counts the twin's. On
+`plans_test`'s random plans, now with random reaches (mirror images' and
+twins' alike) and pins on one side or both, it finds nothing, and the
+rows' pins and twins' columns end where the `m3` drawn before them does;
+`pinning_test` changes pins to break each rule (a pin short of its edge,
+or past or short of its column's end, by one grid step too, a twin
+port's pin short of its twin's cut, a pin over no cut, a crossing port's
+pins on the wrong sides) and it finds each, and adds a via stack under a
+pin's column below its end, joined to the column and its track, which
+`finish` refuses for the pin alone.
+*Rejected:* checking in `draw` (the library would check what it just
+drew from its own data, which a check from the cell is meant not to
+trust); a Bazel test per block (the check needs the plan, which isn't
+stored, and takes milliseconds); the reach that `DrawnRows.reach` reports
+(what the routing says, not what the cell has); a grid step of slack at
+a pin's end (no layout drawn needs it, and it would pass a pin one step
+too long or too short).
+
+## GDS and rendering
+
+**Pins are pin-layer rectangles with labels, inside the metal.** Magic only
+makes ports from labels on pin shapes (SKY130's `met1.pin`, GF180MCU's
+`metal2.label` layer). A pin is drawn on the pin layer over its rectangle,
+which is on a shape of its net, with the label at its centre, so it adds no
+metal that could violate rules: on GF180MCU, Magic reads the pin layer as
+metal and KLayout's deck doesn't.
+
+**GDS files are written in 1 nm units.** GF180MCU's KLayout DRC deck
+requires 1 nm (rule `DBU`), though both PDKs' manufacturing grid is 5 nm.
+Shapes stay on the PDK's grid, which `finish` checks for the cell's
+shapes, pins and placements: the GF180MCU deck's off-grid rules check it too,
+but SKY130's Magic deck doesn't (Magic rounds what it reads to its grid).
+*Rejected:* leaving out the deck's `DBU` rule (it is a requirement of the PDK);
+rescaling the GDS for DRC (DRC would check a different file than the one that
+is used).
+
+**Layouts are rendered to PNG by KLayout's view, with the PDK's layer
+properties.** Looking at a layout is how to see why it is large or where a
+wire runs, and coding agents can read images but can't run a GUI. The pip
+`klayout` package's `LayoutView` renders without Qt or a display, and the
+PDKs' `.lyp` files give the colours and patterns designers know from
+KLayout. The descriptor names the file (`klayout_layer_properties`); the
+PDK's KLayout files are otherwise left out of its targets, so of them the
+tool's runfiles get only the `.lyp`. Each block gets a `<block>_<pdk>_render`
+genrule, tagged manual: it is cheap, but nothing checks it, and building
+every block's images in `//...` would be waste.
+*Rejected:* drawing polygons with matplotlib or gdstk's SVG output (own
+colour scheme, and SVG is not an image agents can read); the KLayout we
+build from source (it is limited to `strmrun`, without the layout view,
+libpng or Python); a test that writes the image to its outputs (a render is
+not a check, and tests are for checks).
+
+## Golden tests
+
+**Golden hashes pin the blocks' layouts and the rows engine's pictures.**
+So that a change meant to draw the same, such as splitting the rows engine
+into a generator of plans and a library that draws them, or a port, can
+show that it does, golden tests draw their entries (every block's layout,
+with variants of its sizes, and pictures of rows: see the next two
+decisions for what they pin, and what they don't) and put each in a
+canonical form (`Drawing` in `golden.proto`: the cells, sorted by name,
+each with its shapes sorted by layer, net and rectangle, its placements by
+name and its pins, also those of a cell drawn elsewhere, by net, layer and
+rectangle; what was drawn of each device; the bounding box; and
+`describe()`). A textproto golden file beside the test has an entry per
+line: the SHA-256 of the Drawing without its description, the numbers of
+shapes, pins and cells, the bounding box in um and the SHA-256 of the
+description; or the error of an entry that can't be drawn. The
+description is hashed apart so that a change that rewords it, as the split
+may, changes only the description's hashes, and the others still show
+that nothing drawn changed; only an entry that `Layout.finish` fails would
+show another error, as `finish` puts the description below what is wrong,
+and none of the pinned errors is one of those. A cell's name is part of
+its Drawing, as it is of the GDS, and placements name the cells they
+place; a block's cells are named after the hash of their schematic's
+circuit (`ota_7694ef19bb9d`, as `Layout`'s errors name them too), so a
+change to a block's schematic, or to the circuit format, that draws the
+same shapes changes every entry of the block and of the blocks that place
+it, each as "the drawing differs, its facts don't", and its diff shows
+the schematic's change beside them. Nothing in a Drawing depends on the
+order in which it was drawn or on `PYTHONHASHSEED`, and nothing in it is a
+float; but the description prints columns' positions in um with Python's
+`%g`, which a port has to reproduce to match its hashes. What is hashed is
+the bytes that Python's protobuf writes for the Drawing with
+`deterministic=True`: each message's fields in the order of their numbers,
+a scalar that is 0 or empty left out and a message field written whenever
+it is set, even if empty. `golden.proto` says so where a port will read
+it, as protobuf doesn't promise those bytes across languages: a port
+writes them whatever its own protobuf library does. An error is pinned
+word for word, as its type's name and its message, with the numbers that
+some messages print with `%g` (such as how far the nearest tap row is): a
+port has to give the same errors, and a change that rewords one shows it
+as another error, both texts in the golden file's diff for its reviewer
+to read. A failing test names each entry that changed and how (which
+facts did, or that the drawing or only the description differs, or how
+the error changed, on one line with its line breaks as `\n`, from where
+the errors first differ if that is past the 160 characters shown), and
+writes the golden file it would write into its outputs, with every error
+in full; `--dump` writes each entry's Drawing with a shape, pin or
+placement per line, so that a diff of two runs shows each one that
+changed whole, with its layer and net. `layout:golden_test`,
+`block_golden_test` and `golden_update_test` test the machinery itself,
+so that a mistake in it doesn't first show when the golden files are
+needed.
+*Rejected:* hashing GDS bytes (they follow the order in which shapes were
+added, which a refactor may change without changing the layout, and say
+nothing of the fingers drawn or the plan); checking in GDS files (binary
+diffs that say nothing, of megabytes); the drawings themselves as golden
+files (hundreds of thousands of lines to review, where a hash with facts
+says which layouts changed and `--dump` how); hashing only the shapes (a
+change to the fingers drawn or to the plan's description would pass); one
+hash of the drawing and its description (rewording the plan would change
+the hash of every entry with rows, and the update would accept any shape
+that the same change moved); pinning only an error's type (a picture that
+fails for another reason, another net shorted or another rule broken,
+would pass); hashing an error's message apart, as the description is (the
+diff would show that an error changed, not what it says now; the
+description is hashed as every entry with rows has one, of many lines,
+where errors are few); showing only an error's first line
+(`Layout.finish` puts only the cell's name there); leaving cells' names out
+of the Drawing, so that a schematic's change that draws the same shapes
+changes no hash (the placements would have to name their cells otherwise,
+and the GDS, which has the names, would differ all the same); dumping a
+Drawing as `text_format` prints it, a field per line (a diff shows the
+number that changed, such as `y0: 3765`, without its shape's layer or
+net).
+
+**A block's golden test varies each `MosfetSize` one way at a time.** Each
+block with a layout has a golden test, `<block>_layout_golden`, made by
+`ledare_block` in its package, so that the StrongARM, whose library only
+its package and scratch code can use, has one too: its layout on every PDK
+of its parameters, with the cells of the blocks it places, and variants of
+its sizes. A variant changes one `MosfetSize` field (in nested messages and
+repeated fields too, not in maps) in one of six ways, each for what it
+makes the rows engine do: one more finger as wide as the others, and twice
+the multiplier, change how many fingers are drawn and, with their parity,
+which way finger groups are flipped to share diffusion; twice the fingers,
+each half as wide, does so at the same total width; twice the length
+changes the gates' pitch; all four move columns and change the channels'
+tracks; and fingers 3/2 and 2/3 as wide, rounded down to the 5 nm grid,
+change the rows' heights, 2/3 giving some of the StrongARM's fingers
+(`latch_n`'s and `reset`'s on GF180MCU, all but `input`'s on SKY130) and
+the preamplifier's inputs an odd number of grid steps, which no block's own
+sizes have. Of the blocks' 114 variants, 107 are drawn and 7 pin errors
+(fingers that can't be split between a device's places, and the
+preamplifier's wider inputs, past the latch-up distance from its tap); 23
+of the 107 flip finger groups otherwise than the blocks' own parameters, 26
+put the columns in another order, and 22 the channels' tracks. None turns
+the rows another way: which way they turn follows the picture, which the
+rows engine's own golden test varies. Blocks without `MosfetSize` fields
+have no variants: the inverter, the buffer and the current mirror are
+sized by `Length`s and numbers, and the CDAC, the RC lowpass and the
+voltage divider draw resistors and capacitors. What other sizes of their
+transistors would make the rows engine do, the other blocks' variants do;
+their resistors and capacitors are pinned only as their own parameters
+draw them.
+*Rejected:* varying `Length` and number fields too (a width, a spacing, a
+resistor's length and a ratio look alike to a test that doesn't know the
+block, so a change could mean nothing to it); combinations of changes
+(their number grows as a power of the changes', and each does what its
+parts do); more steps of a change, such as two or three more fingers (they
+do again what the first does, at an entry each); random sizes (an entry's
+name wouldn't say what was changed, so a failing one wouldn't say what the
+engine does otherwise); one golden test for all blocks (it would need every
+block's library, past the known-failure gate).
+
+**One tool updates every golden file, finding the tests by their tag.**
+After a change meant to draw something else, `bazel run
+//ic/ledare/layout:golden_update` finds the tests under `//ic` tagged
+`layout_golden` with `bazel query`, builds them at once, and runs each with
+`bazel run <test> -- --update`, which writes its golden file into the
+source tree through `BUILD_WORKSPACE_DIRECTORY`; the change is committed
+with its golden files, so that its diff shows which layouts changed. A new
+block's test, which `ledare_block` makes and tags, is found without a list
+to edit. Running bazel inside `bazel run` works, as `bazel run` runs its
+binary once the command is done and Bazel's lock is free, and only `bazel
+run` gives a test the source tree to write into. Options after `--`, such
+as `--local_resources=cpu=4`, go to the inner `bazel build` and `bazel
+run`, and `$BAZEL` names the bazel to run, such as bazelisk. A golden file
+that can't be parsed, such as one that a merge of two changes to what is
+drawn left conflicts in, fails its test, which says so, and `--update`
+writes it anew, as the merged golden file is what the merged code draws.
+*Rejected:* a script outside Bazel (one more way of running things, which
+would query and run the tests through Bazel all the same); a list of the
+golden tests kept by hand (a new block's test would be missed until someone
+noticed); updating from `bazel test`, or from one test of every file (a
+test can't write into the source tree); a merge driver for golden files
+(each clone would have to set it up, and what it merged would still have
+to be checked against what the merged code draws).
+
+> The metric solver's budget that the entry below keeps is now 60 CPU-seconds,
+> within 300 wall-seconds: see "Budget metric CPU work separately from
+> scheduling delay" in authored_routing.md.
+
+**Budget a block's layout golden independently of its prepared-data checks.**
+`layout_golden_size` defaults to small and lets the OTA reserve a medium timeout
+for its 38 complete authored layout/parameter cases. The metric solver retains its
+30-second per-object budget. *Rejected:* increasing every block's timeout or
+weakening the solver's bound to accommodate a larger regression suite.
+
+## Deferred
+
+* **Pinning the remaining layout test cases.** The rows golden test now
+  pins the shared latch in a row, taps between devices and inverter below
+  its tap. It doesn't draw the other pictures that the rows engine's
+  stages' tests draw inline, nor all the layouts of the layout package's
+  tests: the other cases of
+  `layout/rows_check_test.py`, and what `layout_test`, `hierarchy_test`,
+  `check_test`, `passives_test`, `passives_check_test` and
+  `primitives_test` draw. Moving them into `testing`, or where a golden
+  test can draw them, would pin them too, so that a change meant to draw
+  the same needn't compare them by
+  hand (see "The rows engine's golden test").

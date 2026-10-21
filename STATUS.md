@@ -27,8 +27,8 @@ Delete this file once you've read it.
 ## Where to start
 
 * `ic/ledare/docs/concepts.md`, then `writing_a_block.md`, then
-  `decisions.md` (every design decision with its reason, including the
-  findings below).
+  `decisions.md` (the essential design decisions; `decisions/` has the
+  rest).
 * `ic/blocks/README.md` lists the blocks and what each demonstrates.
 * `bazel test //ic/blocks/strongarm:all`, then look at the summary in
   `bazel-testlogs/ic/blocks/strongarm/strongarm_sky130A/test.log` and the
@@ -57,8 +57,8 @@ Delete this file once you've read it.
 ## Findings
 
 Ordered by how much they would have hurt if missed. Each is handled in the
-code, documented in `decisions.md` or the PDK descriptors, and most are
-covered by tests.
+code, documented in `decisions.md`, `decisions/` or the PDK descriptors, and
+most are covered by tests.
 
 1. **sky130 + ngspice is wrong with `nf > 1`.** Model bins are selected by
    total width but evaluated per finger: `w=8 nf=2` gave 16 times the current

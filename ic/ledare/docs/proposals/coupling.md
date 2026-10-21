@@ -295,7 +295,7 @@ findings:
 - **Shields.** `Stack.shield(net, by=...)` adds grounded or supply column
   flanks, checked from the drawn metal and tap-rail vias. Track shields remain
   explicit shapes. Tap rows across a stack put a grounded
-  rail between the channels above and below them, and decisions.md gives
+  rail between the channels above and below them, and decisions/rows.md gives
   that as one reason for them ("Taps are rows of the picture"). The
   capacitor array draws grounded tracks at the edges of every channel
   with raw shapes (`ic/blocks/cdac/cdac_layout.py`): its DNL after layout
@@ -986,7 +986,7 @@ from ic.ledare.schematic.intents import (
   and lints act on": matched groups, symmetric and mirrored pairs), and
   are part of its content, so a block that declares its nets gets a new
   module name and its golden entries new hashes with the same shapes
-  (decisions.md, on groups). A block that declares nothing keeps its
+  (decisions/schematics.md, on groups). A block that declares nothing keeps its
   name, whatever its ports' roles.
 
 `Block.requirements` and `describe_intents()` expose these as coupling
@@ -1312,8 +1312,8 @@ are done:
 
 ## Steps
 
-Each step is an MR with its tests, and records its decision in
-decisions.md. Explicit techniques come in unused; a block chooses them through
+Each step is an MR with its tests, and records any decision that
+it makes in decisions/. Explicit techniques come in unused; a block chooses them through
 its parameters and a sweep compares them. Step 4 changes completion defaults,
 while completed/authored plans retain their stored choices.
 
@@ -1581,7 +1581,7 @@ output's error 20 ns after the ramp, and recovery within 1 % and 0.2 %.
 The fixed ceilings come from the unshielded baseline when set, with about a quarter
 more, and protect against regressions; they are no DAC's budget. The
 [block's README](../../../blocks/mirror_bank/README.md#output-steps) gives
-the baselines, limits and time-step check, and decisions.md records why
+the baselines, limits and time-step check, and decisions/blocks.md records why
 the measurement and these ceilings come before application limits. The
 stimulus, loads, reference source and limit at a sampling time remain
 the DAC's to specify. Nothing is drawn differently. Declarations and the cheap

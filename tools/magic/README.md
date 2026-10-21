@@ -56,7 +56,7 @@ resistor network as capacitance to substrate and leaves out the net's own
 capacitance to substrate; nets that their network replaces lose their
 capacitance, and labelled nets get their coupling twice (see "Each net keeps
 the capacitance Magic extracts for it" in
-[decisions.md](../../ic/ledare/docs/decisions.md)). With the patch:
+[decisions/verification.md](../../ic/ledare/docs/decisions/verification.md)). With the patch:
 
 - the network's nodes share the net's capacitance to substrate, by area;
 - a net that keeps its node has its lumped capacitance to substrate taken off
@@ -98,7 +98,7 @@ network to every net between devices' terminals. `extresist` starts a net's
 network from its driver, a transistor's source or drain, or a port, so a net
 with neither, such as one between two resistors, got none, while the same
 kind of net on a port did (see "Every net between devices gets a resistor
-network" in [decisions.md](../../ic/ledare/docs/decisions.md)). With the
+network" in [decisions/verification.md](../../ic/ledare/docs/decisions/verification.md)). With the
 patch, a net that has no driver but the source or drain terminals of devices
 (a resistor's ends are those) starts its network from its own location, as a
 drivepoint's net does. Nets that have a driver are unchanged, and so are
@@ -114,7 +114,7 @@ transistor less than twice as wide as long counted as 0 and drove nothing,
 and transistors whose W/L truncated to the same integer counted the same.
 Without this patch or the one above, a net between narrow transistors,
 without a port, got no network (see "A net's driver is its strongest
-transistor" in [decisions.md](../../ic/ledare/docs/decisions.md)). L stays
+transistor" in [decisions/verification.md](../../ic/ledare/docs/decisions/verification.md)). L stays
 twice the length, which halves every ordinary transistor's W/L and so
 doesn't change which is largest. With the patch above, the fix only moves
 where such a net's network starts, which renumbers its inner nodes but gives
@@ -129,7 +129,7 @@ body, so the net's network had the head too: 50.7 ohms per end of contacts
 on SKY130 (90.2 of contacts and poly for a turned resistor), and 7.1 of
 contacts and poly on GF180MCU (see "Extraction leaves
 resistors' heads to their models" in
-[decisions.md](../../ic/ledare/docs/decisions.md)). With the patch,
+[decisions/verification.md](../../ic/ledare/docs/decisions/verification.md)). With the patch,
 `extresist modelheads <device> ...` names such resistors (Ledare names the
 cells of the descriptor's classes with `heads_in_model`), and the tiles of a
 terminal type beside the body of a device extracted as one of them are

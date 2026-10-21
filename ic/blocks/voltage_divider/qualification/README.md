@@ -53,7 +53,7 @@ units and at the bottom when it has an even number (3 + 1: `vin` at the
 bottom, `out` at the top). No block places the
 divider, so nothing depends on the old interface. A parent's `connect` still
 accepts pins below M4, but its wire must find a height that all the joined pins
-share. See `decisions.md`, "Give the divider native M1 pins".
+share. See `decisions/blocks.md`, "Give the divider native M1 pins".
 
 ## Qualified points and boundary probes
 
