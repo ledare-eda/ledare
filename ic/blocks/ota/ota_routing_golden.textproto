@@ -1,0 +1,19 @@
+# proto-file: ic/ledare/layout/golden.proto
+# proto-message: ledare.GoldenFile
+#
+# Golden hashes of what layout code draws, an entry per line: the
+# SHA-256 of what a layout's canonical form draws, facts about it,
+# and the SHA-256 of its rows' description; or why it can't be
+# drawn. Written by
+#   //ic/blocks/ota:ota_routing_golden_test
+# After a change to what layout code draws, update every golden
+# file with
+#   bazel run //ic/ledare/layout:golden_update
+# See "Changing what layout code draws" in ic/ledare/docs/layout.md.
+
+entries { name: "gf180mcuD trunk" drawn { sha256: "4f3e9505d7e43915f705f6679259289ba69fbf856658e96fd19704a5cffe2b56" shapes: 617 pins: 6 cells: 1 bbox { x0: -15.73 y0: -0.16 x1: 15.73 y1: 12.34 } description_sha256: "1b7e316e849ab4f9a56c6b53882385cd41f9b253921b28e9429138df250f12e1" } }
+entries { name: "gf180mcuD branch" drawn { sha256: "8503a0ca0d667f138895fc21b02740bc4271d5c13ccabd60c84676e8bb5b03fe" shapes: 618 pins: 6 cells: 1 bbox { x0: -15.73 y0: -0.16 x1: 15.73 y1: 12.34 } description_sha256: "1b7e316e849ab4f9a56c6b53882385cd41f9b253921b28e9429138df250f12e1" } }
+entries { name: "gf180mcuD m4" drawn { sha256: "d23d192c790bdffe2ec25147283f68f231d60d043ed2e62145c65a22034005b9" shapes: 622 pins: 6 cells: 1 bbox { x0: -15.73 y0: -0.16 x1: 15.73 y1: 12.34 } description_sha256: "1b7e316e849ab4f9a56c6b53882385cd41f9b253921b28e9429138df250f12e1" } }
+entries { name: "sky130A trunk" drawn { sha256: "37c526461f825016eabb646fae64425c1f7ebc379624eb1486ebc626e2cf288e" shapes: 1246 pins: 6 cells: 1 bbox { x0: -13.985 y0: -0.125 x1: 13.985 y1: 11.825 } description_sha256: "6fe769ecf35099e653bb0be498303bf30eee649ec3544bb4e3ff8d09f8473233" } }
+entries { name: "sky130A branch" drawn { sha256: "daa76d898f9d47926fd47e3f11b209b0716a6b567125bb3c0e3b823edf3192fb" shapes: 1247 pins: 6 cells: 1 bbox { x0: -13.985 y0: -0.125 x1: 13.985 y1: 11.825 } description_sha256: "6fe769ecf35099e653bb0be498303bf30eee649ec3544bb4e3ff8d09f8473233" } }
+entries { name: "sky130A m4" drawn { sha256: "7f0177d0ede9932ab3b772945a1bc5c880d8e9c21cab15207ce44a07ea39cbfd" shapes: 1251 pins: 6 cells: 1 bbox { x0: -13.985 y0: -0.125 x1: 13.985 y1: 11.825 } description_sha256: "6fe769ecf35099e653bb0be498303bf30eee649ec3544bb4e3ff8d09f8473233" } }

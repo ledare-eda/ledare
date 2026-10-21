@@ -102,6 +102,12 @@ dummy at each end of the nominal row, with DRC/LVS and geometry goldens on both
 PDKs. These extra fixtures do not extend the block's electrical qualification.
 The helper rejects dummy configurations whose gates need separate routing.
 
+The [OTA construction](../../blocks/ota/README.md#authored-routing-alternatives)
+adds native bundles, collectors and partially reflected groups. Its compact M3
+trunk is the default at the checked-in sizes after full spec qualification on
+both PDKs; M3-branch and M4 alternatives share that qualification. The automatic
+reference remains selectable.
+
 The [mirror bank](../../blocks/mirror_bank/bank_authored_layout.py) also uses this
 API by default across six native transistor rows and four tap rails. It retains
 typed access/feed records, schematic-selected terminals and partial transforms.

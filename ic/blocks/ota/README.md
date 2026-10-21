@@ -19,7 +19,10 @@ diode-connected M6, `tail_ratio` times. `out` rises when `inp` rises above
   frequency and phase margin (AC) in one simulation; the follower's loop
   gain with `inn` joined to `out`, as in use (`loop`); and the open-loop
   DC transfer curve, for the output range over which it still amplifies.
-* `ota_layout.py`: the layout (see below).
+* `ota_layout.py`: the default authored M3-trunk layout and the retained
+  `automatic_ota_layout` reference (see below).
+* `ota_routing_layout.py`: three complete constructions using the public native-row
+  and routing APIs (see [Authored routing alternatives](#authored-routing-alternatives)).
 * `ota_spec.py`: with the bias current of the parameters (10 µA), a
   1 pF load and the inputs at half the supply, over corners and
   temperatures (-40, 27 and 125 °C): DC gain, unity-gain frequency, phase
@@ -59,8 +62,19 @@ M5 M6 | M6 M5
 tap vss
 ```
 
-The input pair and the load are drawn in mirror image about the axis, so
-that their two sides have the same wiring, and the tail and the bias
+The default uses native rows with authored routing and the reflected M3 drain
+trunk as its output. At the checked-in sizes it is 31.46 × 12.50 µm
+(393.25 µm²) on gf180mcuD and 27.97 × 11.95 µm (334.2415 µm²) on sky130A.
+Both PDKs pass the complete unchanged pre- and post-layout spec, DRC and LVS;
+the four existing dummy/interdigitation matching shortfalls remain. The
+[authored construction](#authored-routing-alternatives) below gives its full
+qualification and comparison with the automatic reference.
+
+### Automatic reference layout
+
+The following measurements describe the retained `automatic_ota_layout`, before
+the switch to authored routing. The input pair and the load are drawn in mirror
+image about the axis, so that their two sides have the same wiring, and the tail and the bias
 transistor are centred on the axis below them, the bias transistor's
 halves sharing their drain on it. The load's gates are `x` on both sides,
 but its drains are `x` and `out`, so `x` and `out` have no single mirror
@@ -123,6 +137,140 @@ up in an integer, so fingers 2 µm wide and long count as 0. Ledare's Magic
 starts the network of a net without a driver from the net itself (see
 "Every net between devices gets a resistor network" in
 [decisions.md](../../ledare/docs/decisions.md)).
+
+## Authored routing alternatives
+
+`ota_routing_layout.py` ports the complete construction from
+`t3/routing-research-checkpoint` (`b5873ab`), originally
+`ic/ledare/experiments/layout_structure/ota_stage_layout.py`. Three layout
+generators are selectable through the normal OTA sweep's `--layout` argument:
+
+* `ota_trunk_layout` exports the reflected M3 drain trunk.
+* `ota_branch_layout` exports an asymmetric M3 output branch.
+* `ota_m4_layout` lifts that branch to M4 with an explicit M3/M4 via.
+
+The construction retains native-contact bundles, M2 collectors with selected M3
+spines, a reflected drain network and a separately reflected input route. The
+left-only load diode connection and output-only branch stay outside those
+reflections. M1 straps join the supply contacts to their native tap rails; the
+bias diode and central tail network are also routed here. `draw_ota` returns the
+native placement, retained routing and named lowering result for inspection.
+No automatic routing or private layout fields are used.
+
+`ota_layout` uses the M3 trunk by default; `automatic_ota_layout` retains the old
+implementation for comparison and for `ota_fast`. The default joins the core's
+anchors to full-height M3 port columns, as its unchanged no-edge schematic ports
+require for `Layout.instance` and `Layout.connect`. Bias and supply columns are
+paired and the internal `x` trunk extends alongside the output, preserving the
+input surroundings. A parent follower regression ties `inn` to `out` and joins
+every parent port on both PDKs. The three standalone output specimens retain
+their local segment exports; use the normal `ota_layout` for hierarchical
+composition rather than treating a specimen as a drop-in pin interface.
+
+`Layout.place_rows` places the named row picture directly, with source/drain contacts up for the pair and load,
+and down for the tail/bias row. Minimum native-envelope gaps, top to bottom, are
+600, 1000, 1200 and 600 nm (vdd/load, load/pair, pair/bias, bias/vss). These explicit
+channel reserves replace the experiment's frozen automatic placement.
+
+The initial port used 1500, 2000, 2000 and 1000 nm, making SKY130 too tall for its
+415 µm² area budget. The checked-in `sweeps/routing_gaps_gf180mcuD.textproto`
+compares eight gap tuples through the full spec, DRC, LVS and matching; all eight
+pass on GF180. The selected tuple also passes the complete checks on SKY130,
+where the next tighter screened tuple (500, 800, 1000, 500 nm) has contradictory
+geometry constraints. This is a qualified common-PDK point, not a proof of
+minimum area. An empty `routing_gaps_nm` uses this default. A nonempty override
+must contain four nonnegative integer-nm values; the automatic and low-offset
+layouts reject it rather than ignore it.
+
+| Area | gf180mcuD | sky130A |
+|---|---|---|
+| Automatic reference | 430.3728 µm² | 332.0039 µm² |
+| Initial authored port | 490.776 µm² | 420.9485 µm² |
+| Compact authored default (all three outputs) | 393.25 µm² (31.46 × 12.50 µm) | 334.2415 µm² (27.97 × 11.95 µm) |
+| Unchanged limit | 537.5 µm² | 415 µm² |
+
+Compaction saves 19.9 % of the initial authored area on GF180 and 20.6 % on
+SKY130. Against the automatic reference the new default is 8.6 % smaller on GF180
+and 0.67 % larger on SKY130, with 26.8 % and 19.5 % of the area budgets remaining.
+
+Physical regression tests check all three alternatives on both PDKs through
+connectivity, DRC and LVS. Separate goldens pin their complete geometry. Tests
+also check retained bundle/collector/reflection structure, exported layers,
+constructor replay, unchanged native and non-output geometry, rejection of
+missing spatial orders before route emission, and retention of the trunk's core
+geometry in the default with its full-height pins. The six nominal specimens and
+the normal default at those same sizes are the physical and electrical
+qualification boundary. Other sizes can change contact topology or exhaust a
+channel; selectors reject unsupported singleton/spine arrangements. For example,
+`tail_ratio: 4` needs a new spine selection, doubled input/load lengths can
+contradict the chosen drain alignment, and doubled bias fingers need a new tail
+spine. The parameter golden records these named failures; there is no silent
+fallback. Like the automatic reference, these plain rows refuse
+`pair_columns: CLEAR` and `load_columns: CLEAR`. The fast OTA keeps automatic
+routing for its ratio-nine tail, and the low-offset OTA keeps its grouped quads.
+
+Fresh full-spec sweeps qualify all three compact alternatives at the nominal
+sizes on both PDKs: 15 corner/temperature evaluations per AC/DC/swing measure and
+50 mismatch samples, before and after extraction. All 123 evaluations, including
+area, pass in every report. Every alternative passes all 70 mirror-parasitic
+comparisons and both groups' wiring-drop checks, with exactly the four existing
+geometric shortfalls: missing end dummies and interdigitation of the pair and
+load. No specification limit or matching exception is changed.
+
+For the default trunk, worst extracted results compare as follows:
+
+| Measure | GF180 automatic → default | SKY130 automatic → default | Unchanged limit |
+|---|---|---|---|
+| DC gain | 51.160 → 51.160 dB | 43.351 → 43.350 dB | ≥45 / ≥40 dB |
+| Unity-gain frequency | 12.712 → 12.728 MHz | 16.455 → 16.474 MHz | ≥10 MHz |
+| Phase margin | 79.66 → 79.74° | 76.16 → 76.25° | ≥60° |
+| Supply current, range over conditions | 29.592–30.085 → 29.593–30.086 µA | 27.019–28.657 → 27.017–28.657 µA | 24–33 µA |
+| Absolute offset without mismatch | 1.704 → 1.705 mV | 3.317 → 3.317 mV | ≤5 mV |
+| Output low / high | 1.140 / 2.686 → 1.140 / 2.686 V | 0.553 / 1.389 → 0.553 / 1.389 V | low ≤0.4, high ≥0.7 of supply |
+| 3-sigma offset (50 samples) | 4.208 → 4.555 mV | 4.665 → 5.948 mV | ≤10 mV |
+
+The default with full-height M3 pins separately passes all 123 evaluations,
+DRC, LVS and symmetry on both PDKs through the normal block tests. These numbers
+come from those default post-layout SpecReports, rather than the standalone
+trunk sweeps. The standalone specimens retain their separate qualification in the six
+sweep reports.
+
+Extraction changes device enumeration; this single 50-sample comparison does not
+establish a systematic change in mismatch performance. The qualification does
+not extend to other sizes or remove the geometric matching requirements.
+
+Run the full unchanged specification for each construction with the checked-in
+sweep recipes (a completed sweep reports failures as well as passes):
+
+```sh
+for pdk in gf180mcuD sky130A; do
+  for output in trunk branch m4; do
+    timeout 1200s env USE_BAZEL_VERSION=9.3.0 bazelisk run //ic/blocks/ota:ota_sweep -- \
+      ic/blocks/ota/sweeps/routing_$pdk.textproto \
+      --layout=ic.blocks.ota.ota_routing_layout:ota_${output}_layout \
+      --out=scratch/ota_routing_${pdk}_${output}
+  done
+done
+```
+
+Reports, GDS and verified extracted netlists stay in each output directory.
+Use `--layout=ic.blocks.ota.ota_layout:automatic_ota_layout` for the automatic
+comparison. To repeat the eight-point GF180 gap screen, use
+`sweeps/routing_gaps_gf180mcuD.textproto` with the trunk generator.
+For a shorter probe, copy a recipe into `scratch/` and select the spec's test
+methods there; selecting `test_area` still runs DRC, LVS and matching, but makes
+no electrical-spec claim. Render a sweep's GDS with
+`//ic/ledare/layout:render -- --gds=... --pdk=... --out=scratch/ota.png`.
+
+```sh
+timeout 240s env USE_BAZEL_VERSION=9.3.0 bazelisk test \
+  //ic/blocks/ota:ota_routing_layout_test \
+  //ic/blocks/ota:ota_routing_golden_test \
+  //ic/blocks/ota:ota_routing_check_test_gf180mcuD \
+  //ic/blocks/ota:ota_routing_check_test_sky130A
+timeout 180s env USE_BAZEL_VERSION=9.3.0 bazelisk run \
+  //ic/blocks/ota:ota_routing_golden_test -- --update
+```
 
 ## Variants
 
@@ -768,7 +916,10 @@ for a sweep through DRC, LVS and the spec to weigh.
 
 ## The three OTAs after layout
 
-The same schematic and the same engine, three targets. The wiring's
+This historical comparison uses the automatic reference for `ota` and the
+unchanged layouts of `ota_fast` and `ota_low_offset`. The compact authored
+`ota` default is qualified [above](#authored-routing-alternatives). The same
+schematic and the same automatic rows engine, three targets. The wiring's
 capacitance is from the extracted netlists; the changes are at tt and
 27 °C, after layout against before (gf180mcuD / sky130A), of the
 open-loop bench's unity-gain frequency and phase margin for `ota` and
