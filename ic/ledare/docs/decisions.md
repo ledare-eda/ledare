@@ -6367,6 +6367,41 @@ is a routing object, not a filesystem path. Internal layout imports and filesyst
 `Path` remain forbidden. *Rejected:* allowing all layout internals, or making
 block authors bypass the purity check to use the supported construction API.
 
+
+**Keep intent assistance optional and bound to the authoring context.**
+`MatchedNets` validates full flat circuit symmetry and directly scoped parasitic
+requirements, including additive capacitance exclusions. Both public construction
+forms validate; device matching alone cannot manufacture a net pair. The query
+retains its schematic identity and snapshot, and terminal selection resolves the
+actual row declaration through `Layout.native_rows`. One atomic native bundle
+prevents a missing, ambiguous or colliding second terminal from leaving partial
+state. Layers, escape sides, topology, orders and physical frames remain explicit.
+*Rejected:* querying intents implicitly during lowering; selecting the first of
+several contacts; accepting another schematic merely because net strings match;
+silently extending partial correspondence or descending through hierarchy.
+
+**Inspect exact geometric unions with explicit scope and candidate provenance.**
+The optional `routing:inspection` library accepts named lowering results and a
+native-geometry snapshot, with an explicit reflection/half-turn frame, layer list
+and radius. It compares rectangle unions and clipped surroundings without
+changing geometry. Unmapped neighbors are reported, and unsupported hierarchy or
+partial intent selection raises an error. The report uses a package-owned proto;
+normalized runs retain every contributing segment name as candidate provenance,
+not exact per-segment attribution. Native row shapes use geometric owner names.
+*Rejected:* summing overlapping rectangles; choosing a physical frame from circuit
+symmetry; presenting equal geometry as matching/signoff; calling the viewing
+radius a coupling cutoff; requiring a persistent routing schema or Python source
+round-trip to provide useful inspection.
+
+**Separate assistance integration from further block adoption.** A complete
+native-row specimen checks explicit versus assisted construction equivalence,
+inspection and DRC/LVS on both PDKs. Existing block defaults and geometry goldens
+stay unchanged. The bank and comparator need independent parameter, matching and
+electrical qualification before changing defaults; the archived comparator's
+selected measurements are not full qualification. *Rejected:* promoting the
+archived private row reconstruction with these optional helpers, or bundling
+unqualified whole-block migrations into a diagnostic facility.
+
 ## Deferred
 
 * **Denser layouts.** Rows put every port on its own column, and every

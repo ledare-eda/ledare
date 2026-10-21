@@ -3,6 +3,8 @@
 See ic/ledare/docs/routing.md for the supported boundary and an example.
 """
 
+from ic.ledare.layout.routing.assistance import MatchedNets as MatchedNets
+from ic.ledare.layout.routing.assistance import TerminalPair as TerminalPair
 from ic.ledare.layout.routing.authoring import (
     Access as Access,
 )

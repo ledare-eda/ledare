@@ -585,7 +585,13 @@ The [current mirror](../../blocks/current_mirror/README.md) is the first block
 to use authored routing by default, with separate matching, parasitic and
 electrical qualification against its unchanged spec. Geometry regression tests
 and DRC/LVS also protect the routing specimens; those checks alone do not
-establish matching or electrical qualification for other blocks or parameters.
+establish matching or electrical qualification for other blocks or parameters. Optional
+schematic queries now select intended net partners and unique contacts in an
+explicit native row; they leave physical choices to layout Python. Geometric
+inspection compares route unions and nearby metal in a chosen frame and reports
+construction provenance. These diagnostics do not replace extracted electrical
+checks. See [routing integration](proposals/routing.md) for the remaining
+block-adoption gates.
 
 Some of what the direction needs is in no design yet. Each is to be
 proposed on its own, as the plan was
