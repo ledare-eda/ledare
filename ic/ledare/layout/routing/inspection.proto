@@ -1,0 +1,47 @@
+syntax = "proto3";
+
+package ledare.routing;
+
+// Geometric evidence, never a capacitance estimate or matching verdict.
+message Inspection {
+  string net = 1;
+  string counterpart = 2;
+  string transform = 3;
+  // Reflection is x' = x_sum_nm - x and/or y' = y_sum_nm - y.
+  sint64 x_sum_nm = 4;
+  sint64 y_sum_nm = 5;
+  int64 radius_nm = 6;
+  repeated string layers = 7;
+  repeated Comparison comparisons = 8;
+  repeated string unmapped_nets = 9;
+  // Why schematic intent selected this pair; no electrical check is performed.
+  bool selected_for_capacitance = 10;
+  bool selected_for_resistance = 11;
+}
+
+message Comparison {
+  enum Role {
+    ROUTE = 0;
+    ENVIRONMENT = 1;
+  }
+  Role role = 1;
+  string net = 2;
+  string counterpart = 3;
+  string layer = 4;
+  int64 area_nm2 = 5;
+  int64 counterpart_area_nm2 = 6;
+  // Rectangles describe non-overlapping union differences in the first
+  // net's frame. Owners on either side keep their original construction names.
+  repeated Difference differences = 7;
+}
+
+message Difference {
+  bool counterpart_only = 1;
+  sint64 x0 = 2;
+  sint64 y0 = 3;
+  sint64 x1 = 4;
+  sint64 y1 = 5;
+  // Candidate contributors to the union: a normalized run retains all its
+  // segment aliases, without localizing which alias generated this rectangle.
+  repeated string owners = 6;
+}

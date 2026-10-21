@@ -1,3 +1,6 @@
+load("@protobuf//bazel:proto_library.bzl", "proto_library")
+load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 
@@ -7,6 +10,7 @@ py_library(
     name = "routing",
     srcs = [
         "__init__.py",
+        "assistance.py",
         "authoring.py",
         "constraints.py",
         "graph.py",
@@ -17,8 +21,10 @@ py_library(
         "transforms.py",
     ],
     deps = [
+        "//ic/ledare/circuit",
         "//ic/ledare/layout",
         "//ic/ledare/layout:cells",
+        "//ic/ledare/schematic",
         "@pypi//numpy",
         "@pypi//scipy",
     ],
@@ -189,5 +195,114 @@ py_test(
         "//ic/ledare/layout:golden",
         "//ic/ledare/pdk:gf180mcuD",
         "//ic/ledare/pdk:sky130A",
+    ],
+)
+
+proto_library(
+    name = "inspection_proto",
+    srcs = ["inspection.proto"],
+)
+
+py_proto_library(
+    name = "inspection_py_pb2",
+    deps = [":inspection_proto"],
+)
+
+py_library(
+    name = "inspection",
+    srcs = ["inspection.py"],
+    deps = [
+        ":inspection_py_pb2",
+        ":routing",
+        "//ic/ledare/layout",
+        "//ic/ledare/layout:cells",
+        "//ic/ledare/schematic",
+    ],
+)
+
+[
+    py_test(
+        name = name + "_test",
+        size = "small",
+        srcs = [name + "_test.py"],
+        deps = [
+            ":assistance_case",
+            ":inspection",
+            ":inspection_py_pb2",
+            ":routing",
+            "//ic/ledare:units",
+            "//ic/ledare/layout",
+            "//ic/ledare/layout:cells",
+            "//ic/ledare/pdk:gf180mcuD",
+            "//ic/ledare/pdk:sky130A",
+            "//ic/ledare/schematic",
+            "//tools/python:protobuf",
+        ],
+    )
+    for name in [
+        "assistance",
+        "inspection",
+    ]
+]
+
+py_library(
+    name = "assistance_case",
+    testonly = True,
+    srcs = ["assistance_case.py"],
+    deps = [
+        ":routing",
+        "//ic/ledare:units",
+        "//ic/ledare/layout",
+        "//ic/ledare/layout:cells",
+        "//ic/ledare/pdk",
+        "//ic/ledare/schematic",
+    ],
+)
+
+[
+    py_test(
+        name = "assistance_check_test_" + pdk,
+        size = "medium",
+        srcs = ["assistance_check_test.py"],
+        args = [
+            pdk,
+            "$(rlocationpath //tools/magic)",
+            "$(rlocationpath @eda//:netgen)",
+            "$(rlocationpath //tools/klayout:strmrun)",
+        ],
+        data = [
+            "//tools/klayout:strmrun",
+            "//tools/magic",
+            "@eda//:netgen",
+        ],
+        main = "assistance_check_test.py",
+        deps = [
+            ":assistance_case",
+            "//ic/ledare/layout:cells",
+            "//ic/ledare/layout:check",
+            "//ic/ledare/layout:gds",
+            "//ic/ledare/pdk:" + pdk,
+            "//ic/ledare/layout:dummies",
+            "@rules_python//python/runfiles",
+        ],
+    )
+    for pdk in [
+        "sky130A",
+        "gf180mcuD",
+    ]
+]
+
+py_binary(
+    name = "inspection_example",
+    testonly = True,
+    srcs = ["inspection_example.py"],
+    deps = [
+        ":assistance_case",
+        ":inspection",
+        "//ic/ledare/layout:cells",
+        "//ic/ledare/layout:gds",
+        "//ic/ledare/pdk:gf180mcuD",
+        "//ic/ledare/pdk:sky130A",
+        "//tools/python:protobuf",
     ],
 )

@@ -172,6 +172,108 @@ their structure in `Routing.definitions` until `graph()` expansion. `python()`
 exports a constructor program for inspection/replay; it does not recover original
 functions, loops or comments, and is not a promised persistent source format.
 
+
+## Optional schematic assistance
+
+`MatchedNets` is an opt-in query in layout Python. It selects a net's counterpart
+from declared full circuit symmetry and parasitic-symmetry scope. It does not
+choose a row, layer, escape side, topology, order or physical transformation:
+
+```python
+from ic.ledare.layout.routing import Design, MatchedNets
+
+# inputs is the actual row(...) declaration already passed to place_rows.
+d = Design("routing")
+pair = MatchedNets.from_schematic(layout.schematic, "inp")
+contacts = pair.terminals(d, "inputs", layout, row=inputs, kind="gate")
+arm = d.access("input_access", contacts.a, layer="m2", side="up")
+mate = d.transform(
+    "other_input", arm, kind="mirror_x",
+    attach={contacts.a: contacts.b}, about=(contacts.a, contacts.b),
+)
+# Add explicit orders, remaining connections and exports before lowering.
+```
+
+The query requires a flat schematic with a distinct counterpart. Partial
+`Mirrored` relationships and hierarchy raise named errors; matching groups alone
+do not identify a net pair. A `ParasiticSymmetry` declaration must cover the whole
+module or directly select either net. Resistance-only intent is sufficient.
+Capacitance-only intent must leave at least one nontrivial comparison involving
+the pair after that declaration's exclusions; another declaration may add a
+comparison back. The query's `capacitance` and `resistance` flags explain selection,
+not achieved matching. It does not apply electrical exceptions as geometry rules.
+
+Both `MatchedNets(block, net)` and `from_schematic` validate. A query retains its
+schematic object and module snapshot. Terminal selection rejects another or
+changed schematic, a row declaration not owned by this layout, and zero or
+multiple contacts of the requested kind. Authors must explicitly select or
+collect ambiguous contacts. Selection records one named bundle atomically, in
+physical left-to-right order; returned `.a` and `.b` follow the requested net pair,
+including queries in the reverse direction. No failed selection leaves a partial
+construction. The public `layout.native_rows` accessor returns the result of
+`place_rows`, or `None` for layouts that have not used that entry point.
+
+## Geometric inspection
+
+Analysis tools can depend on `//ic/ledare/layout/routing:inspection` and compare
+an intent-selected pair in an explicitly chosen physical frame:
+
+```python
+from ic.ledare.layout.routing.inspection import Frame, describe, inspect
+
+report = inspect(
+    layout.schematic, drawn, native,
+    net="inp", frame=Frame("mirror_x", x_sum_nm=0, y_sum_nm=0),
+    layers=("m1", "m2", "via1"), radius_nm=1000,
+)
+print(describe(report))
+```
+
+Here `drawn` is the `DrawnGraph` returned by `lower` and `native` is the
+pre-routing `NativeRows` result. Other placed primitives can supply a sequence of
+`(owner_name, Shape)` pairs instead. Inputs must describe the same flat schematic
+and coordinate frame. Include all relevant native/environment geometry; the
+inspector does not discover omitted metal or traverse a hierarchy. It never
+changes the schematic, graph or cell. File writing belongs in the analysis tool,
+not a block's layout generator.
+
+`Frame` uses integer nm sums: reflection in x is `x' = x_sum_nm - x`, reflection
+in y is analogous, and a half turn reflects both. The frame is the author's
+choice. Route comparisons use exact rectangle unions, so overlapping via pads,
+duplicated shapes and equivalent segment splits do not invent differences.
+Nearby metal is clipped to the union of both routes' projected neighborhoods in
+the first net's frame. Unmapped or unlabeled neighboring nets are reported rather
+than assumed symmetric. Both selected nets must have geometry in the requested
+layers; an empty selection is an error, not evidence of agreement.
+
+The report is `ledare.routing.Inspection` in the package's `inspection.proto`.
+It retains per-layer route/environment union areas, residual rectangles and
+candidate owner names. Native rows get stable names from layer, net and rectangle
+coordinates. Normalized runs retain all their constituent segment aliases; these
+are possible contributors, not exact attribution of each residual rectangle to
+one original segment. Output order is independent of input shape enumeration.
+
+The radius is viewing scope, not an electrical coupling cutoff. Equal routes can
+have unequal surroundings, and equal geometry is not electrical qualification.
+The report does not check matching groups, capacitance, resistance, device stress
+or the block's spec; electrical exceptions remain the verifier's responsibility.
+
+A complete two-transistor example exercises selection, explicit reflection,
+lowering and inspection together. Assisted and explicit versions have identical
+retained graphs and finished geometry, and both query directions pass DRC/LVS on
+both PDKs. Generate its GDS and textproto reports with the pinned Bazel version:
+
+```sh
+timeout 180s bazelisk run //ic/ledare/layout/routing:inspection_example -- \
+  --pdk=gf180mcuD --out="$PWD/scratch/inspection_example"
+timeout 180s bazelisk run //ic/ledare/layout:render -- \
+  --pdk=gf180mcuD --gds="$PWD/scratch/inspection_example/layout.gds" \
+  --out="$PWD/scratch/inspection_example/layout.png"
+```
+
+Use `--explicit` to reproduce the hand-selected counterpart, and `--pdk=sky130A`
+for the other PDK. This is a framework specimen, not a newly qualified block.
+
 ## Lowering boundary and limits
 
 The input graph has explicit connectivity, layers, directions, orders and point
@@ -217,8 +319,11 @@ The terminal-window utility lives in `layout/native_ports.py`, shared with rows;
 Thin compatibility imports in `experiments/layout_structure` retain the active
 research entry points. The complete research history is checkpointed separately
 at `b5873ab` (`t3/routing-research-checkpoint`); it is not part of this core MR.
-Legacy sketch scheduling, pairing proposal generation, intent queries, geometric
-inspection and whole-block experimental workflows are not promoted here.
+Legacy sketch scheduling, pairing proposal generation and whole-block experimental
+workflows remain outside the supported package. Intent assistance and geometric
+inspection now use the public native-placement and lowering results described above.
+Bank and comparator default adoption remain separate qualification tasks; see
+[proposals/routing.md](proposals/routing.md).
 
 Native placement is owned by `rows/native.py`, using the same device builders,
 body validation and spacing calculation as automatic rows. It does not run the

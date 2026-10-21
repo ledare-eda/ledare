@@ -279,6 +279,15 @@ class Layout:
         # Capacitors drawn a unit at a time (capacitor_unit).
         self._unit_capacitors: set[str] = set()
 
+    @property
+    def native_rows(self) -> NativeRows | None:
+        """This layout's native placement, or None before place_rows is called.
+
+        This is the same immutable result returned by place_rows, not a
+        reconstruction from routed shapes or automatic rows.
+        """
+        return self._native_rows
+
     # --- Transistors -------------------------------------------------------
 
     def stack(self, *items: Item, name: str = "core") -> Stack:
