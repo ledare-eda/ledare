@@ -1642,6 +1642,15 @@ only the description differs, or how the error changed. It also writes the
 golden file that `--update` would write, with every error in full, to
 `bazel-testlogs/<package>/<test>/test.outputs/`.
 
+Expensive block goldens can set `ledare_block.layout_golden_shard_count`
+(default one). Bazel distributes the ordered PDK/size variants round-robin,
+and each shard draws only its own entries, retaining checks of the golden
+file's complete entry order and membership. Failed shards write partial files
+named `<block>_layout_golden.shard_<i>_of_<n>.textproto` under
+`bazel-testlogs/<package>/<test>/shard_<i>_of_<n>/test.outputs/`.
+`bazel run <test> -- --update` and `--dump` still draw every entry; updates
+cannot run with multiple shards.
+
 A block's golden test also recognises the transistor fingers of each
 layout it draws (`ic/ledare/layout/fingers.py`; see [Checks](#checks)),
 and fails, naming the entries, if they aren't the schematic's devices'.

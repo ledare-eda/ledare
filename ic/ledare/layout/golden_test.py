@@ -480,6 +480,34 @@ def _entries(width: int = 100) -> list[golden.Entry]:
     ]
 
 
+class ShardTest(unittest.TestCase):
+    def test_reads_bazel_coordinates_and_acknowledges_sharding(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            status = Path(directory) / "shard_status"
+            with mock.patch.dict(
+                os.environ,
+                {
+                    "TEST_TOTAL_SHARDS": "3",
+                    "TEST_SHARD_INDEX": "1",
+                    "TEST_SHARD_STATUS_FILE": str(status),
+                },
+            ):
+                shard = golden.Shard.from_env()
+            self.assertTrue(status.is_file())
+            self.assertEqual(list(shard.select(range(8))), [1, 4, 7])
+
+    def test_without_bazel_coordinates_selects_every_entry(self) -> None:
+        with mock.patch.dict(os.environ, clear=True):
+            self.assertEqual(golden.Shard.from_env(), golden.Shard())
+        self.assertEqual(list(golden.Shard().select(range(4))), [0, 1, 2, 3])
+
+    def test_rejects_invalid_coordinates(self) -> None:
+        for count, index in ((0, 0), (2, -1), (2, 2)):
+            with self.subTest(count=count, index=index):
+                with self.assertRaisesRegex(ValueError, "invalid test shard"):
+                    golden.Shard(count, index)
+
+
 class RunTest(unittest.TestCase):
     def setUp(self) -> None:
         self.directory = Path(self.enterContext(tempfile.TemporaryDirectory()))
@@ -504,19 +532,95 @@ class RunTest(unittest.TestCase):
         path.write_text(f"<<<<<<< ours\n{ours}=======\n{theirs}>>>>>>> theirs\n")
         return f"--golden={path}"
 
-    def _run(self, entries: Sequence[golden.Entry], *argv: str) -> tuple[int, str]:
+    def _run(
+        self,
+        entries: Sequence[golden.Entry],
+        *argv: str,
+        shard: golden.Shard = golden.Shard(),
+    ) -> tuple[int, str]:
         args = golden.parser().parse_args(
             [f"--source={SOURCE}", f"--target={TARGET}", *argv]
         )
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
-            status = golden.run(args, entries)
+            status = golden.run(args, entries, shard=shard)
         return status, out.getvalue()
 
     def test_the_same_entries_pass(self) -> None:
         status, out = self._run(_entries(), self._golden_file(_entries()))
         self.assertEqual(status, 0)
         self.assertEqual(out, f"3 entries, as in {SOURCE}\n")
+
+    def test_shards_compare_only_their_entries_and_allow_empty_shards(self) -> None:
+        entries = _entries()
+        golden_file = self._golden_file(entries)
+        for index in range(4):
+            shard = golden.Shard(4, index)
+            selected = list(shard.select(entries))
+            status, _ = self._run(selected, golden_file, shard=shard)
+            with self.subTest(index=index):
+                self.assertEqual(status, 0)
+
+    def test_shards_preserve_entry_changes_and_inventory_checks(self) -> None:
+        before = _entries()
+        golden_file = self._golden_file(before)
+        variants = (
+            _entries(105),
+            before + [golden.failed("new", ValueError("new"))],
+            before[:2],
+            before[::-1],
+            [before[0], before[0], before[2]],
+        )
+        for after in variants:
+            statuses = []
+            for index in range(2):
+                shard = golden.Shard(2, index)
+                status, _ = self._run(
+                    list(shard.select(after)), golden_file, shard=shard
+                )
+                statuses.append(status)
+            with self.subTest(names=[entry.name for entry in after]):
+                self.assertIn(1, statuses)
+
+    def test_shards_do_not_hide_duplicates_in_the_golden_file(self) -> None:
+        entries = _entries()
+        golden_file = self._golden_file([entries[0], entries[1], entries[0]])
+        status, out = self._run(
+            [entries[0], entries[2]], golden_file, shard=golden.Shard(2, 0)
+        )
+        self.assertEqual(status, 1)
+        self.assertIn("more than once in the golden file", out)
+
+    def test_shards_label_partial_outputs_and_use_the_shards_path(self) -> None:
+        outputs = self.directory / "outputs"
+        outputs.mkdir()
+        os.environ["TEST_UNDECLARED_OUTPUTS_DIR"] = str(outputs)
+        selected = _entries(105)[::2]
+        status, out = self._run(
+            selected, self._golden_file(_entries()), shard=golden.Shard(2, 0)
+        )
+        self.assertEqual(status, 1)
+        file = "x_layout_golden.shard_1_of_2.textproto"
+        self.assertIn("This shard's partial golden file", out)
+        self.assertIn(
+            "bazel-testlogs/ic/blocks/x/x_layout_golden/"
+            f"shard_1_of_2/test.outputs/{file}",
+            out,
+        )
+        self.assertEqual(
+            golden.parse((outputs / file).read_text()),
+            [golden.golden(entry) for entry in selected],
+        )
+
+    def test_sharded_update_cannot_overwrite_the_complete_golden_file(self) -> None:
+        os.environ["BUILD_WORKSPACE_DIRECTORY"] = str(self.directory)
+        source = self.directory / SOURCE
+        source.parent.mkdir(parents=True)
+        source.write_text("complete golden file")
+        status, out = self._run(_entries()[::2], "--update", shard=golden.Shard(2, 0))
+        self.assertEqual(status, 2)
+        self.assertIn("--update needs every entry", out)
+        self.assertEqual(source.read_text(), "complete golden file")
 
     def test_without_a_golden_file_it_fails_and_says_how_to_write_one(self) -> None:
         status, out = self._run(_entries())

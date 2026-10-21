@@ -82,6 +82,7 @@ ledare_block(
         },
     },
     layout = "double_tail_layout:double_tail_layout",
+    layout_golden_shard_count = 16,
     layout_golden_size = "large",
     params = {
         "gf180mcuD": "params/gf180mcuD.textproto",

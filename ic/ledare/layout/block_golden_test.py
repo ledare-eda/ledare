@@ -10,11 +10,12 @@ import copy
 import io
 import unittest
 from typing import cast
+from unittest import mock
 
 from google.protobuf.message import Message
 
 from ic.ledare.circuit import circuit_pb2
-from ic.ledare.layout import block_golden
+from ic.ledare.layout import block_golden, golden
 from ic.ledare.layout.block_golden_test_pb2 import Params, Stage
 from ic.ledare.layout.cell import Cell
 from ic.ledare.layout.geometry import Rect
@@ -177,6 +178,57 @@ class _Generator:
 
 
 class EntriesTest(unittest.TestCase):
+    def test_shards_partition_pdks_and_variants_in_order(self) -> None:
+        generator = cast(LayoutGenerator[Message], _Generator())
+        params: dict[str, Message] = {
+            "sky130A": Params(input=_size(1000, fingers=2)),
+            "gf180mcuD": Params(input=_size(2000)),
+        }
+        complete = list(block_golden.entries(generator, params))
+        for count in (1, 3, len(complete) + 1):
+            shards = [
+                list(
+                    block_golden.entries(
+                        generator, params, shard=golden.Shard(count, index)
+                    )
+                )
+                for index in range(count)
+            ]
+            with self.subTest(count=count):
+                for index, entries in enumerate(shards):
+                    self.assertEqual(entries, complete[index::count])
+                self.assertEqual(sum(map(len, shards)), len(complete))
+
+    def test_unassigned_variants_are_neither_made_nor_drawn(self) -> None:
+        generator = _Generator()
+        params: dict[str, Message] = {"sky130A": Params(input=_size(1000))}
+        # The nominal entry is in shard zero; every size mutation is elsewhere.
+        with (
+            mock.patch.object(block_golden, "_varied", side_effect=AssertionError),
+            mock.patch.object(generator, "draw", wraps=generator.draw) as draw,
+        ):
+            entries = list(
+                block_golden.entries(
+                    cast(LayoutGenerator[Message], generator),
+                    params,
+                    shard=golden.Shard(7, 0),
+                )
+            )
+        self.assertEqual([entry.name for entry in entries], ["sky130A"])
+        draw.assert_called_once()
+
+    def test_unrecognised_fingers_belong_only_to_their_shard(self) -> None:
+        generator = cast(LayoutGenerator[Message], _Generator())
+        params: dict[str, Message] = {"sky130A": Params(input=_size(1000))}
+        for index in range(7):
+            unrecognised: list[str] = []
+            list(
+                block_golden.entries(
+                    generator, params, unrecognised, shard=golden.Shard(7, index)
+                )
+            )
+            self.assertEqual(len(unrecognised), int(index == 6))
+
     def test_entries(self) -> None:
         generator = cast(LayoutGenerator[Message], _Generator())
         params: dict[str, Message] = {"sky130A": Params(input=_size(1000, fingers=2))}

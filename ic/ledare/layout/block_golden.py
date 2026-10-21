@@ -39,6 +39,10 @@ layout and its variants. `--update` writes the golden file all the same,
 and names those layouts without failing, so that golden_update goes on to
 the other blocks' files; the test fails until their fingers are the
 schematic's.
+
+Bazel shards draw disjoint round-robin subsets of the ordered entries,
+selecting callbacks before making parameters or drawing layouts. `bazel run`
+has no shard coordinates, so `--update` and `--dump` still draw every entry.
 """
 
 from __future__ import annotations
@@ -144,12 +148,12 @@ def variants(params: Message, grid: int) -> Iterator[tuple[str, Callable[[], Mes
 def _entry(
     name: str,
     generator: LayoutGenerator[Message],
-    params: Message,
+    make: Callable[[], Message],
     pdk: pdk_lib.Pdk,
     unrecognised: list[str],
 ) -> golden.Entry:
     try:
-        layout = generator.draw(params, pdk)
+        layout = generator.draw(make(), pdk)
     except ValueError as error:
         return golden.failed(name, error)
     try:
@@ -164,22 +168,32 @@ def entries(
     generator: LayoutGenerator[Message],
     params: dict[str, Message],
     unrecognised: list[str] | None = None,
+    *,
+    shard: golden.Shard = golden.Shard(),
 ) -> Iterator[golden.Entry]:
     """What `generator` draws on each PDK from its `params`, by the PDK's
     name, and from their variants. The fingers of a layout that aren't
-    the schematic's go into `unrecognised`, by entry (see fingers.py)."""
+    the schematic's go into `unrecognised`, by entry (see fingers.py).
+    Only entries assigned to `shard` are made and drawn."""
     found = [] if unrecognised is None else unrecognised
+    pending: list[Callable[[], golden.Entry]] = []
     for pdk_name, p in params.items():
         pdk = pdk_lib.load(pdk_name)
-        yield _entry(pdk.name, generator, p, pdk, found)
+        pending.append(
+            functools.partial(
+                _entry,
+                pdk.name,
+                generator,
+                functools.partial(copy.deepcopy, p),
+                pdk,
+                found,
+            )
+        )
         for variant, make in variants(p, pdk.grid_nm):
             name = f"{pdk.name} {variant}"
-            try:
-                varied = make()
-            except ValueError as error:
-                yield golden.failed(name, error)
-                continue
-            yield _entry(name, generator, varied, pdk, found)
+            pending.append(functools.partial(_entry, name, generator, make, pdk, found))
+    for make_entry in shard.select(pending):
+        yield make_entry()
 
 
 def _runfile(rlocation: str) -> Path:
@@ -195,6 +209,7 @@ def main() -> None:
     p.add_argument("--layout", required=True, help="module:generator")
     p.add_argument("--params", action="append", default=[], help="pdk=rlocation")
     args = p.parse_args()
+    shard = golden.Shard.from_env()
     module, _, attribute = args.layout.partition(":")
     generator = getattr(importlib.import_module(module), attribute)
     if not isinstance(generator, LayoutGenerator):
@@ -206,7 +221,9 @@ def main() -> None:
             _runfile(rlocation).read_text(), generator.schematic.params_type, rlocation
         )
     unrecognised: list[str] = []
-    status = golden.run(args, entries(generator, params, unrecognised))
+    status = golden.run(
+        args, entries(generator, params, unrecognised, shard=shard), shard=shard
+    )
     sys.exit(report(status, unrecognised, args.update))
 
 
