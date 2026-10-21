@@ -10,7 +10,9 @@ transistor `ratio` times as large.
 * `current_mirror_layout.py`: the layout, one row above a substrate tap, with
   the output transistor's fingers split in two around the input
   transistor's (`M2 M1 M2`), so that both have their centre in the middle
-  of the row and a gradient along it changes both alike.
+  of the row and a gradient along it changes both alike. Native row placement
+  supplies contacts; authored M1 connections and one M2 output collector route
+  them. The previous automatic generator remains available for comparison.
 * `current_mirror_spec.py`: the current ratio over corners, temperatures and
   input currents, with the output at half the supply; the 3-sigma spread of
   the ratio from device mismatch, over 40 Monte Carlo samples; and what
@@ -36,16 +38,23 @@ layout (the worst case over each test's conditions):
 
 | | sky130A | sky130A post-layout | gf180mcuD | gf180mcuD post-layout |
 |---|---|---|---|---|
-| Current ratio (target 2) | 2.060 | 2.059 | 2.081 | 2.081 |
-| Output current at 20 µA in (at most 50.8 µA, 51.1 µA) | 40.6 µA | 40.5 µA | 40.9 µA | 40.9 µA |
-| Area (at most 45.8 µm², 65.5 µm²) | 36.6 µm² | | 52.4 µm² | |
-| 3-sigma ratio spread | 11.7 % | 10.0 % | 8.7 % | 9.7 % |
+| Current ratio (target 2) | 2.060 | 2.060 | 2.081 | 2.081 |
+| Output current at 20 µA in (at most 50.8 µA, 51.1 µA) | 40.6 µA | 40.6 µA | 40.9 µA | 40.9 µA |
+| Area (at most 45.8 µm², 65.5 µm²) | 40.9 µm² | | 51.8 µm² | |
+| 3-sigma ratio spread | 11.7 % | 10.0 % | 8.7 % | 8.5 % |
 
 The spread differs after layout although the wiring hardly changes the
 currents: extraction gives every finger a device of its own, which draw
 other random values than the schematic's devices with multipliers (whose
 mismatch the PDK scales by the multiplier), and a standard deviation from
 40 samples is only known to about 11 %.
+
+The [qualification record](qualification/README.md) gives paired automatic/authored
+area and parasitic comparisons, reproducible full-spec sweeps, and the tested
+parameter points. Nominal sizes, the tested nearby widths and lengths, and ratio 1 pass on
+both PDKs with the existing matching exceptions. Odd-finger variants add a
+current-direction shortfall; three and four fingers exceed area limits. Passing
+DRC/LVS alone does not qualify those variants.
 
 ## Matching
 
@@ -61,9 +70,9 @@ for finger.
 The layout meets minimal on both PDKs, and of moderate's rules the
 current direction (half of each member's sources on the left),
 interdigitation (`M2 M1 M2` puts both centroids in the middle of the
-row) and, on gf180mcuD, the same metal. It falls short of two on
-gf180mcuD and three on sky130A, which `known_mismatches` in
-`BUILD.bazel` lists:
+row) and the same metal on both PDKs. Authored routing removes the old SKY130
+metal-over-gate imbalance. It falls short of two rules on both PDKs, which
+`known_mismatches` in `BUILD.bazel` lists:
 
 * **Dummies.** M2's two outer fingers end the row's diffusion. The rows
   can draw a dummy at each end (`row("M2 M1 M2", dummies=1)`; step 6 of
@@ -73,10 +82,10 @@ gf180mcuD and three on sky130A, which `known_mismatches` in
   diffusion lengths below to 29.6 % apart on gf180mcuD and 30.0 % on
   sky130A. But each is a finger 1 µm long beside the 1 µm gap to the
   next, and the cell grows from 9.94 to 12.98 µm wide on gf180mcuD
-  (8.18 to 10.74 µm on sky130A), 31 % in area, past the spec's limit of
-  a quarter more than the cell drawn without them. So the layout doesn't
-  choose them; a use that gave the mirror more room, or a ratio error
-  that the spec could see (it can't: below), would.
+  (8.18 to 10.74 µm on sky130A), 31 % in area, past the unchanged limits of
+  65.5 µm² and 45.75 µm², set from the historical automatic layout. So the
+  layout doesn't choose them; a use that gave the mirror more room, or a ratio
+  error that the spec could see (it can't: below), would.
 * **Same diffusion lengths.** M2's outer fingers are at the diffusion's
   ends and M1's in its middle, so BSIM4's stress term, 1/(SA + L/2) +
   1/(SB + L/2), averages 0.865 per µm over M2's fingers and 0.433 over
@@ -88,21 +97,13 @@ gf180mcuD and three on sky130A, which `known_mismatches` in
   of the row by −1.5 %, at 30 % apart (proposals/matching.md, "STI stress
   (LOD) on SKY130"): dummies bring a ratioed mirror's members closer, not
   together.
-* **Same metal, on sky130A.** `iin`'s and `vss`'s columns run over the
-  middle of the row, where M1 is, and cover 3.75 % of its gate area,
-  against 1.88 % of M2's under `iout`'s and `vss`'s; on gf180mcuD no
-  column crosses the gates. They are the group's own nets, which a group
-  whose columns are clear (proposals/groups.md's step 10) lets cross its
-  rows: a scratch layout with the row kept clear has the same metal over
-  it, in a cell of the same size. Nothing asks the rows for the same
-  metal over each member.
 
 After layout, the symmetry test (`:current_mirror_<pdk>_symmetry`)
 compares M1's and M2's wiring by moderate's parasitic rule, the same
 drops, at the operating point that the spec names (`operating_point` in
 `current_mirror_spec.py`: 10 µA in and the output at half the supply, as
 `test_mismatch` simulates the mirror). Their sources' mean potentials on
-`vss` are 4.31 µV apart on gf180mcuD and 58.4 µV on sky130A, at about
+`vss` are 11.2 µV apart on gf180mcuD and 45.9 µV on sky130A, at about
 5.1 µA a finger, within a tenth of two units' random offset scaled to
 their fingers (317 and 293 µV; two units are 5.18 and 4.78 mV apart at
 one sigma); their gates' are within it too.

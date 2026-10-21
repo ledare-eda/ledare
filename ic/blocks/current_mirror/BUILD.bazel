@@ -1,5 +1,7 @@
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+load("@rules_python//python:py_library.bzl", "py_library")
+load("@rules_python//python:py_test.bzl", "py_test")
 load("//ic/ledare:ledare.bzl", "ledare_block")
 
 package(default_visibility = ["//visibility:public"])
@@ -37,7 +39,6 @@ ledare_block(
         "sky130A": {"M1/M2": {
             "dummies": _DUMMIES,
             "same diffusion lengths": _DIFFUSION,
-            "same metal": "the pins' columns run over the middle of the row, where M1 is, and cover more of its gates than of M2's; they are the group's own nets, iin's and iout's, which a group whose columns are clear (proposals/groups.md, step 10) lets cross its rows (kept clear, the mirror has the same metal, in a cell of the same size), and nothing asks the rows for the same metal over each member",
         }},
     },
     layout = "current_mirror_layout:current_mirror_layout",
@@ -46,5 +47,63 @@ ledare_block(
         "sky130A": "params/sky130A.textproto",
     },
     spec = "current_mirror_spec:CurrentMirrorSpec",
+    deps = [
+        ":current_mirror_py_pb2",
+        "//ic/ledare/layout/routing",
+    ],
+)
+
+py_library(
+    name = "layout_cases",
+    testonly = True,
+    srcs = ["layout_cases.py"],
     deps = [":current_mirror_py_pb2"],
 )
+
+py_test(
+    name = "current_mirror_layout_test",
+    size = "small",
+    srcs = ["current_mirror_layout_test.py"],
+    deps = [
+        ":current_mirror",
+        ":layout_cases",
+        "//ic/ledare/layout",
+        "//ic/ledare/layout:fingers",
+        "//ic/ledare/pdk:gf180mcuD",
+        "//ic/ledare/pdk:sky130A",
+    ],
+)
+
+[
+    py_test(
+        name = "current_mirror_layout_check_test_" + pdk,
+        size = "medium",
+        srcs = ["current_mirror_layout_check_test.py"],
+        args = [
+            pdk,
+            "$(rlocationpath //tools/magic)",
+            "$(rlocationpath @eda//:netgen)",
+            "$(rlocationpath //tools/klayout:strmrun)",
+        ],
+        data = [
+            "//tools/klayout:strmrun",
+            "//tools/magic",
+            "@eda//:netgen",
+        ],
+        main = "current_mirror_layout_check_test.py",
+        deps = [
+            ":current_mirror",
+            ":layout_cases",
+            "//ic/ledare/layout:cells",
+            "//ic/ledare/layout:check",
+            "//ic/ledare/layout:dummies",
+            "//ic/ledare/layout:gds",
+            "//ic/ledare/pdk:" + pdk,
+            "@rules_python//python/runfiles",
+        ],
+    )
+    for pdk in [
+        "gf180mcuD",
+        "sky130A",
+    ]
+]

@@ -118,7 +118,7 @@ FORBIDDEN_ATTRIBUTES = {
 
 
 def _allowed(module: str) -> bool:
-    return any(
+    return module == "ic.ledare.layout.routing" or any(
         module == name or module.startswith(name + ".") for name in ALLOWED_MODULES
     )
 
@@ -175,6 +175,8 @@ def check_source(source: str, filename: str) -> list[str]:
                 reason = FORBIDDEN_IMPORTS.get(
                     (module, alias.name)
                 ) or FORBIDDEN_IMPORTED_NAMES.get(alias.name)
+                if module == "ic.ledare.layout.routing" and alias.name == "Path":
+                    reason = None  # A retained wire path, not pathlib.Path.
                 if reason:
                     problems.append(
                         f"{where}: block code may not import {module}.{alias.name} "

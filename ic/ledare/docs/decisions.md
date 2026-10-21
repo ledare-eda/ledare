@@ -6336,6 +6336,37 @@ before a concrete need. The complete current-mirror specimen validates the publi
 boundary with M2/M3 collectors and dummies on both PDKs; adopting it as a block
 default remains separate from this placement integration.
 
+
+**Adopt authored routing one complete block at a time.** The interleaved current
+mirror owns its native-row/M1/M2 construction and uses it by default. The core's
+mirror regression fixtures call that construction through a test-only adapter,
+so there is one implementation and no production dependency from routing to
+blocks. The previous automatic generator remains callable for paired sweeps.
+Parameters, electrical limits and the two existing dummy/diffusion matching
+exceptions are unchanged; SKY130's obsolete same-metal exception is removed.
+Geometry goldens, physical parameter tests and paired full-spec sweeps establish
+the documented discrete qualification points. Larger or odd-finger cases remain
+useful boundary probes, not implicitly qualified variants. *Rejected:* adopting
+all experimental blocks together; weakening limits to pass a new default;
+claiming that DRC/LVS alone qualifies every accepted parameter combination.
+
+**Keep terminal-specific topology in the block construction.** Odd finger groups
+can expose multiple native gate bars. The mirror joins every bar and reference
+drain with M1, merging coincident x positions and connecting the resulting points
+in physical order. It explicitly reserves a 2 um collector channel rather than
+searching placements during lowering. This favors an inspectable first adoption
+over minimum area; the SKY130 area overhead and parasitic tradeoffs are recorded
+in the block's qualification. The optional regression-fixture dummies require
+native ties to VSS; isolated dummy gates raise a named error. *Rejected:* relying
+on the nominal row's single gate/drain contact; silently leaving dummy gates
+open; adding new routing or topology-inference machinery for this block.
+
+**Allow block authors to import the public routing package.** The purity boundary
+admits exactly `ic.ledare.layout.routing`, alongside `layout.layout`; its `Path`
+is a routing object, not a filesystem path. Internal layout imports and filesystem
+`Path` remain forbidden. *Rejected:* allowing all layout internals, or making
+block authors bypass the purity check to use the supported construction API.
+
 ## Deferred
 
 * **Denser layouts.** Rows put every port on its own column, and every
