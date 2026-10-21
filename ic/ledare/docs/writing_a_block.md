@@ -600,6 +600,10 @@ devices'. A new block writes that file with
 `bazel run //ic/blocks/inverter:inverter_layout_golden -- --update`, and a
 change that draws something else updates it (see
 [Changing what layout code draws](layout.md#changing-what-layout-code-draws)).
+For an expensive geometry regression, set `layout_golden_shard_count` on
+`ledare_block` to spread its PDK/size variants across Bazel shards (default
+one). `layout_golden_size` sets each shard's finite timeout independently.
+Updates and dumps through `bazel run` still include every entry.
 These targets are private to the block's package; elsewhere, the layout is
 `:inverter_sky130A_gds`. If a block is known to fail its spec post-layout on a
 PDK, `known_postlayout_failures` records why, tags that test manual, and makes

@@ -178,7 +178,8 @@ def ledare_block(
         simulations = None,
         symmetry_batch_timeout = 300,
         visibility = None,
-        layout_golden_size = "small"):
+        layout_golden_size = "small",
+        layout_golden_shard_count = 1):
     """An IC block: its code, and tests that check it against its spec.
 
     Creates:
@@ -307,6 +308,8 @@ def ledare_block(
       visibility: Visibility of the library.
       layout_golden_size: Size of the layout geometry regression (default small).
         Larger authored constructions can use medium's finite timeout.
+      layout_golden_shard_count: Shards of the layout geometry regression
+        (default 1); PDK/size variants are spread over them before drawing.
     """
     if type(symmetry_batch_timeout) != "int" or symmetry_batch_timeout < 1:
         fail("symmetry_batch_timeout must be a positive integer")
@@ -384,6 +387,7 @@ def ledare_block(
             spec,
             symmetry_batch_timeout,
             layout_golden_size,
+            layout_golden_shard_count,
         )
 
     for pdk, params_file in params.items():
@@ -531,7 +535,8 @@ def _layout(
         generator,
         spec,
         symmetry_batch_timeout,
-        layout_golden_size):
+        layout_golden_size,
+        layout_golden_shard_count):
     # The layout's targets are private to the package: elsewhere, a layout is
     # only used through name_<pdk>_gds, which exists only if the block passes
     # its spec post-layout.
@@ -547,6 +552,7 @@ def _layout(
     py_test(
         name = name + "_layout_golden",
         size = layout_golden_size,
+        shard_count = layout_golden_shard_count,
         main_module = "ic.ledare.layout.block_golden",
         args = [
             "--layout=" + _module(package, layout_module) + ":" + layout_function,

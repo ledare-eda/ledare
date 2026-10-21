@@ -26,8 +26,9 @@ import hashlib
 import os
 import re
 import sys
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
+from itertools import islice
 from pathlib import Path
 
 from google.protobuf import text_format
@@ -41,6 +42,34 @@ from ic.ledare.layout.geometry import Rect
 
 # Updates every golden file at once.
 UPDATE_ALL = "bazel run //ic/ledare/layout:golden_update"
+
+
+@dataclass(frozen=True)
+class Shard:
+    """A Bazel shard's round-robin share of an ordered entry list."""
+
+    count: int = 1
+    index: int = 0
+
+    def __post_init__(self) -> None:
+        if self.count <= 0 or not 0 <= self.index < self.count:
+            raise ValueError("invalid test shard coordinates")
+
+    @classmethod
+    def from_env(cls) -> Shard:
+        """Read Bazel's coordinates and acknowledge support for sharding."""
+        shard = cls(
+            count=int(os.environ.get("TEST_TOTAL_SHARDS", "1")),
+            index=int(os.environ.get("TEST_SHARD_INDEX", "0")),
+        )
+        status_file = os.environ.get("TEST_SHARD_STATUS_FILE")
+        if status_file:
+            Path(status_file).touch()
+        return shard
+
+    def select[T](self, entries: Iterable[T]) -> Iterator[T]:
+        """Select entries before evaluating any expensive layout callbacks."""
+        return islice(entries, self.index, None, self.count)
 
 
 @dataclass(frozen=True)
@@ -408,17 +437,28 @@ def _entries(count: int) -> str:
     return f"{count} entr{'y' if count == 1 else 'ies'}"
 
 
-def _test_outputs(target: str) -> str:
+def _test_outputs(target: str, shard: Shard) -> str:
     """Where Bazel keeps the outputs of test `target`, in the workspace."""
     package, _, name = target.removeprefix("//").partition(":")
-    return f"bazel-testlogs/{package}/{name}/test.outputs"
+    directory = f"bazel-testlogs/{package}/{name}"
+    if shard.count > 1:
+        directory += f"/shard_{shard.index + 1}_of_{shard.count}"
+    return directory + "/test.outputs"
 
 
-def run(args: argparse.Namespace, made: Iterable[Entry]) -> int:
+def run(
+    args: argparse.Namespace, made: Iterable[Entry], *, shard: Shard = Shard()
+) -> int:
     """Compares the entries `made` with the golden file, or writes it with
     `--update`; returns the exit status. If they differ, the golden file
     that `--update` would write goes into the test's outputs. A golden file
-    that can't be parsed fails the test, and `--update` writes it anew."""
+    that can't be parsed fails the test, and `--update` writes it anew.
+    With `shard`, `made` contains only that shard's entries; their positions
+    in the complete sequence select the corresponding golden entries too.
+    Sharded tests write partial golden files; updates must be unsharded."""
+    if args.update and shard.count > 1:
+        print("--update needs every entry: run it unsharded with bazel run")
+        return 2
     entries = list(made)
     names = [e.name for e in entries]
     repeated = sorted({n for n in names if names.count(n) > 1})
@@ -435,6 +475,8 @@ def run(args: argparse.Namespace, made: Iterable[Entry]) -> int:
         # markers that a merge of two changes to what is drawn leaves, fails
         # the test, and --update writes it anew.
         old, unreadable = None, f"{args.source} can't be parsed: {error}"
+    if old is not None:
+        old = list(shard.select(old))
     found = differences(old or [], new)
     count = tally(old or [], new)
     content = text(new, args.target)
@@ -458,7 +500,10 @@ def run(args: argparse.Namespace, made: Iterable[Entry]) -> int:
     if old is not None and not found:
         print(f"{_entries(len(new))}, as in {args.source}")
         return 0
-    file = Path(args.source).name
+    source = Path(args.source)
+    file = source.name
+    if shard.count > 1:
+        file = f"{source.stem}.shard_{shard.index + 1}_of_{shard.count}{source.suffix}"
     outputs = os.environ.get("TEST_UNDECLARED_OUTPUTS_DIR")
     if outputs:
         Path(outputs, file).write_text(content)
@@ -475,8 +520,11 @@ def run(args: argparse.Namespace, made: Iterable[Entry]) -> int:
         print("directory before and after the change, and diff them:")
         print(f"  bazel run {args.target} -- --dump=<directory>")
         if outputs:
-            print("The golden file this test would write, with every error in")
-            print(f"full, is {_test_outputs(args.target)}/{file}")
+            if shard.count > 1:
+                print("This shard's partial golden file, with every error in")
+            else:
+                print("The golden file this test would write, with every error in")
+            print(f"full, is {_test_outputs(args.target, shard)}/{file}")
         print("If the change is intended, update every golden file with")
     print(f"  {UPDATE_ALL}")
     print(f"or this one with\n  bazel run {args.target} -- --update")
