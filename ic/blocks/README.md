@@ -194,7 +194,7 @@ centroids keep them, as their groups are precise, which the matching
 test holds them to; the comparators keep their plain pairs, as their
 quads would cost decision time, energy and 1.4 to 2.5 times the area,
 and the double tail's kickback, for microvolts (see "Plain pair or quad"
-in their READMEs, and decisions.md). A gradient test costs sixteen
+in their READMEs, and decisions/blocks.md). A gradient test costs sixteen
 simulations of its measurement, the comparators' two transients each:
 with four at once, under 10 s on gf180mcuD before and after layout, and
 22 to 31 s on sky130A for the mirror bank, where the models take

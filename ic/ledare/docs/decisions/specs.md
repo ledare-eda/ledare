@@ -1,0 +1,553 @@
+# Ledare design decisions: specs
+
+What a spec bounds (area, power, offsets under gradients across the die),
+the operating point it names, and sweeps. How measurements run is in
+[netlists_and_simulation.md](netlists_and_simulation.md).
+
+The gradient entries name `per_gradient`, `per_gradients` and `evaluate`,
+which declared measurements replaced: gradient cases are now `Gradients(...)`
+populations in `@spec(benches=...)` (see "Bench measurements declare solver
+work before checks run" in netlists_and_simulation.md).
+
+The decisions that every change must respect are in
+[../decisions.md](../decisions.md); this file has the rest for its area,
+and the full entries that some of those summarise. Entries refer to each
+other by title; a title that isn't in this file is in another file of
+this directory or in ../decisions.md. A new entry records a choice that
+later changes must respect, with the reason and the rejected
+alternatives; see "Recording decisions" in AGENTS.md.
+
+## Sweeps
+
+**Sweeps run the block's own spec, through layout.** A sweep
+(`:<block>_sweep`, [sweeps.md](../sweeps.md)) checks variants of a block's
+parameters with the spec's tests at all their conditions, before and after
+layout, with DRC and LVS. Exploring the StrongARM by hand showed why each
+part matters: five hand-picked conditions missed the real worst one, so a
+change predicted to reach 1.28 ns reached 1.34 ns (with the extraction of
+the time); and without LVS, a layout whose n-well wasn't connected to the
+supply looked 10 % faster than it was. Variants are textproto merged over the block's parameter file, so a
+sweep states only what changes, and the result is a parameter file to copy.
+Each variant runs in a process of its own, as many at once as the CPUs and
+memory allow, and the report keeps every measurement. *Rejected:* a sweep
+with its own conditions or figures of merit, which would drift from the
+spec; a Bazel target per variant, which builds one at a time and can't be
+generated from a grid.
+
+## Area and power
+
+**A spec bounds the area of the layout that the block's layout generator
+draws.** A sweep or a search ranks the variants that a block's intent
+allows by its spec alone, so the spec states what a variant may cost as
+well as what it must do: without a limit on area, the biggest variants
+tend to win ([sweeps.md](../sweeps.md)). A spec test measures the layout
+with `self.layout_size()`: the width, height and area of the cell that
+the block's layout generator draws from the spec's parameters, its
+bounding box over every shape, pin and placed block, which is what a
+parent places and what a sweep's table gives as its size. It limits them
+with `expect` like any other measurement, in SI units:
+`expect(size.area, "area", "m^2").at_most(400e-12)`. The margin is then
+in the report, the sweep's table and the datasheet, where a search sees
+it as it sees the others. The runner draws the layout in the test's
+process, once, the first time a test asks, with the layout generator
+that `ledare_block` or the sweep names, after checking that it lays out
+the block's schematic; layout generators are pure and take
+milliseconds, and tests that don't measure the layout don't draw it. The
+tests before and after layout both measure it, as their layout is the
+same cell, so a block whose layout outgrows its limit fails its spec test
+without waiting for DRC, LVS and extraction, and a sweep with
+`schematic_only` screens area too. The cost is that the spec test before
+layout depends on the layout generator as well: a layout that can't be
+drawn (a `LayoutError`, or a picture that doesn't fit a sweep variant's
+sizes) fails the tests there that measure it, as it fails the layout.
+`ic/ledare/layout_size_test` checks that `ledare_block` passes the layout
+generator to both tests. The
+datasheet and the sweep's table raise a prefix to the power of its unit's
+first symbol, which the prefix belongs to, so that 4.3e-10 m^2 reads
+430 µm^2 and 1e-4 A/V^2 reads 100 µA/V^2.
+*Rejected:* measuring area only after layout, from the drawn cell (a
+layout that outgrows its limit would be found only after DRC, LVS and
+extraction, and a `schematic_only` sweep couldn't screen area; a layout
+that can't be drawn already fails the block's layout and everything after
+it, so failing its area test before layout as well hides nothing);
+reading the cell's size from the GDS after layout (only the
+post-layout test has the GDS, and it holds the same cell); a limit
+declared as data on the spec, which the framework checks (an area is a
+measurement like any other, and specs are tests that record
+expectations; see "Arrange-Act-Assert specs"); the area of the devices'
+gates or diffusion (a parent places the cell, and the devices' area
+follows from their sizes, which the schematic has); the cell itself for
+specs (they need only its size, and would depend on the layout library's
+types); area in µm², as layouts are discussed (every other measurement
+is in SI units, and the reports' prefixes would apply to µm again: a
+block 2000 µm wide is not 2 kµm wide).
+
+**A spec bounds power with a fixed limit on what its bench measures.** A
+block's power is its supply current where it idles, or for a block that
+switches the energy that a cycle takes, which only its bench knows how
+to set up: the OTA's bench reads the current of its testbench's `VDD`
+source, which also feeds the bias current, and a comparator's depends on
+its clock and on each cycle's inputs. A bench integrates a switching
+block's supply current over a cycle of a transient
+(`analysis.integral`), and a clocked block's clocks' too: the charge that
+a clock's source drives into the block, which a driver takes from its
+supply and returns to ground. The clocks take a sixth to a quarter of the
+comparators' energy per decision, and a larger tail would move more of
+it there. A block without a supply costs what drives it: the current
+that it draws through its ports (the mirrors, the divider), or the
+capacitance that it presents (the capacitor array, the RC filter). So
+the framework adds nothing for power but the integral: a bench measures
+it, and the spec limits it, as `ota_fast`'s `supply_current_budget`
+does. A limit relative to the parameters, such as the OTA's supply
+current within 20 % of its bias current times 1 + `tail_ratio`, checks
+that the bias works, not what it costs: a variant that doubles the bias
+current passes it. A spec keeps such a check for what it checks, and
+bounds the supply current besides. A budget bounds a measurement from
+above only, so a measurement that a bench gets wrong, with the sign of
+a source's current flipped or an integral's window cut short, passes
+it, and silently disables the limit; so where a bench's cost
+measurement has no other check, the spec bounds it from below too, by
+what physics gives: a gate's cycle takes at least its load's C V², as
+the supply charges the load once; a comparator's decision more than its
+output's load's C V², which it charges or recharges; the RC filter's
+input at least its capacitor's plates' capacitance at the PDK's
+density. A floor catches a flipped sign, and a window that loses the
+load's charge, as a gate's cut short does; the comparators' floor is
+less than a tenth of a decision's energy, so a window that misses one
+of their phases can still clear it.
+*Rejected:* the framework measuring the current into the block's supply
+ports in every simulation (it would need a source in series with every
+supply port of every testbench, and a clocked block's power is over
+cycles that only its bench knows); a power limit relative to the
+parameters (it moves with the variant it should bound); a clocked
+block's energy from its supply alone (a variant would move its cost onto
+its clocks' drivers, which nothing bounds); a charge per cycle rather
+than an energy (the supply's and the clocks' charges add only where
+both swing to one voltage, and an energy reads alike for an inverter and
+a comparator); for the floors, a unit test of each bench against an
+ideal device (a gate or a comparator has no ideal stand-in that its
+bench's netlist accepts, and the spec's floor checks the measurement at
+every condition, after layout too), or a two-sided limit on the
+budget's label (a value's margin is to the nearer end, so where a block
+takes little its margin would be to the floor, and a search would read
+less energy as less margin).
+
+**A block's costs are found by their labels.** A spec labels the limit on
+its layout's area `area`, and on its width `width` where a floorplan
+gives it room; the fixed limit on its supply current
+`supply_current_budget`, and on the energy that a cycle takes
+`energy_budget`; and for a block without a supply, the limit on the
+current that it draws through its ports `current_budget`, and on the
+capacitance that it presents `capacitance_budget`
+([writing_a_block.md](../writing_a_block.md#what-the-block-costs)), so that
+reports, sweeps' tables and a scorecard of what blocks cost find them
+alike in every block; labels are already the keys by which reports are
+compared over time. A floor that checks a cost's measurement has the
+measurement's plain name, `energy` or `capacitance`, as `supply_current`
+is the OTAs' check that their bias works: it is not a cost, and a
+search shouldn't read its margin as one. The capacitor array's `width`
+is at least the column that it gives the blocks above it, the one width
+limit that is a floor. *Rejected:* a field on the expectation that marks
+it as a cost rather than a performance (nothing reads it yet, and while
+specs keep to the labels it says no more than they do; it can be added
+when a reader, such as a search that weighs costs against performance,
+needs more than the label).
+
+**Every block's spec bounds its area and power: from its use, its design,
+or what it took.** A search ranks the variants that a block's intent
+allows by its spec alone, and without limits on what a variant costs the
+biggest tend to win, so every block's spec has them, though no README
+gives a block the room that it has in a floorplan, or the converter a
+power budget. A limit comes from the first of these that the block has:
+
+* A budget that its use gives. The capacitor array's column bounds the
+  widths of the comparators and the preamplifier, which stand in it; the
+  switched-capacitor stage's load bounds the array's capacitance, with
+  its top plate's to `vss`, at the load less 100 fF for the wiring
+  between them. Each is one constant (`ic/blocks/cdac/sar_adc.py`) that
+  the specs on both sides read, and the giver's spec holds its side too:
+  the array's cell is at least as wide as the column, so that a narrower
+  array fails rather than leaving the blocks above it a column that it
+  no longer has. Every block on a side reads its constant: the folded
+  cascode's spec and its alternative's, the Miller OTA's, both drive the
+  stage's load. And a gate's load bounds the energy of its
+  cycle at twice the load's C V²: the load's, and as much again for the
+  gate's own capacitance, the current through both transistors at each
+  edge and its wiring. That is a budget, not a rule of fanout. Were a gate's
+  drains to have its input's capacitance, one that drives at least that
+  much would have no more of its own than its load; but the current and
+  the wiring come on top, and the PDKs' devices differ. After layout the
+  limit is reached at a fanout of about 1.2 on SKY130 and 1.3 on
+  GF180MCU, by the charge that the input's source drives in: 2.3 and 1.5
+  times the inverter's widths (ic/blocks/inverter, "What it costs"). A
+  chain has more capacitance of its own than a gate: a buffer's is the
+  second inverter's gates and both inverters' drains, within its load's
+  only where each stage has a fanout of at least 1 + √2, about 2.4 (the
+  buffer's first has 3.0, and its second 9.2 on SKY130 and 6.3 on
+  GF180MCU). And an alternative for a use is bounded by what the block it
+  stands in for takes: the Miller OTA by the folded cascode's area and
+  current for the same stage on GF180MCU, and on SKY130, where the folded
+  cascode has no sizes, by the same, for want of its own. *Rejected,*
+  for the stage's load: a load of the alternative's own, 2 pF on both
+  PDKs, as the Miller OTA first had, to leave room for a larger array on
+  sky130A, where the load is 1 pF: its spec then checked a load that the
+  array's spec doesn't hold the array to, and a change of the constant
+  would leave it behind.
+* The current that its design is for, as its README or parameter file
+  gives it, with 10 % more: the OTAs' 30 µA, at which their README
+  compares them, is held to 33 µA, and the preamplifier's 168 µA, the
+  folded-cascode OTA's 560 µA and the mirror bank's 45 µA likewise.
+* Otherwise, what it took when the limit was set, the worst over the
+  spec's conditions before and after layout, with a quarter more. That
+  bounds what a variant may add: within the quarter it passes as the
+  block does (twice the inverter's NMOS passes on GF180MCU, at 34.2
+  against 38.3 µm²), beyond it it fails. It also lets a change of layout
+  code that makes a cell a little larger pass without a new limit: since
+  the golden files came (6fd9f52), no change of the rows engine has
+  moved a block's cell, and the StrongARM's own changes moved its cell
+  by 16 % (its new layout, 5fb7514) and 18 % (its pins, !49), both
+  smaller. The spec's comment says that the limit is what the block
+  took, so that a search reads it as a budget, not as what a use
+  requires, and a change that needs more raises it, with its reason.
+
+[ic/blocks/README.md](../../../blocks/README.md#area-and-power) lists each
+block's limits and where they come from. This replaces the rule that a
+block whose README gives no context has no limit, under which only the
+OTAs' supply currents were bounded.
+*Rejected:* no limit where no use gives one (a search over such a block,
+most of them, lets the biggest variant win, which is what the limits are
+for; the objection to limits near what a block takes, that they fail a
+change of layout code for no reason that its use gives, is met by the
+quarter's room and by the comment that says what the limit is); a copy
+of the array's width in each spec of a block in its column (nothing
+would notice when the array got narrower, and the copies would still
+read as the array's width); a power budget for the converter from a
+figure of merit, divided among its blocks (no README gives one, and
+dividing it is as much a choice as the quarter, and harder to see as
+one: the folded-cascode stage alone draws 1.85 mW, 0.72 pJ per
+conversion step of an 8-bit converter at 10 MS/s); a floorplan made up
+for the converter, such as a quarter of the array's area for the
+comparator (likewise); the comparator's energy
+over a conversion against switching the array once, the array's C V²
+over its five decisions (0.415 pJ on sky130A at its nominal supply: the
+StrongARM takes 0.403 pJ at its worst condition, and the double tail,
+its alternative, half as much again as the limit at the nominal
+condition and 2.4 times as much at its worst, so the limit would rank
+the two by a rule of thumb that no use states); a tenth's room rather
+than a quarter (a single change of a block's own layout has moved its
+cell by 16 and 18 %, and one that grew a cell as much would fail a
+tenth; a quarter is as much a choice, with room for such a change);
+for a gate's energy, what it took with a quarter more, as for blocks
+without a budget (61.6 fJ on SKY130 and 235 fJ on GF180MCU, against
+the 64.8 and 218 fJ of twice the load's C V²: about as much, but it
+would follow the gate's size rather than what its load asks of it); a
+factor that states a fanout, such as what an inverter of fanout 1 takes
+after layout (about 2.1 times its load's C V² on SKY130 and 2.2 times on
+GF180MCU: a number per PDK from one inverter's layout and models, which
+would move with them and still read as a rule; twice the load's C V² is
+one round budget, and the inverter's README gives the fanout that it
+asks on each PDK).
+
+## Operating point
+
+**A spec names its block's operating point.** `Spec.operating_point`
+returns a testbench that places the block under test once, at a typical
+DC operating point, as one of the spec's benches does at the inputs that
+its tests use (a current mirror's 10 µA in, as its mismatch test runs);
+or None, the default, for a block that has none to name, such as a
+clocked comparator. The symmetry test, and a sweep, simulate it at the
+nominal condition with the block's schematic under test, for each
+device's current, at which they compare the drops in the wiring of the
+block's matched groups (see "The symmetry test compares the members of
+matched groups" in verification.md). The spec knows which inputs are typical, and its
+benches build the testbench already. ngspice gives the voltages of the
+block's nets, as probes, but currents only of the testbench's voltage
+sources, and both PDKs write their MOSFETs as subcircuits, whose inner
+devices they name each their own way. So each device's current is that of
+a copy of it in a testbench of its own, each terminal held by a voltage
+source at the voltage that the operating point gives its net: a device
+draws the same current at the same voltages, and the sources' currents
+are its terminals'. Of the current mirror, the diode's drain current is
+the 10 µA fed in, to the nanoampere. A block whose groups ask for the
+drops and whose spec names no operating point fails its symmetry test,
+unless `known_mismatches` lists the drops for each such group with why
+(a clocked comparator's latch, which has no DC operating point; see "The
+symmetry test reads the parasitic rules of `known_mismatches`"), and so
+does one whose operating point leaves a group's members off (below 1 nA
+a finger, where no current sets their drops): the drops are then never
+computed, and a change to the members' wiring would go unnoticed.
+*Rejected:* reading a device's current inside its subcircuit
+(`@m.xdut.xm1.msky130_fd_pr__nfet_01v8[id]`), which depends on each PDK's
+subcircuits and on how ngspice applies a multiplier there; ammeters in
+series with the block's devices (ideal elements in a manufacturable
+module, and the simulator saves only the testbench's sources' currents);
+a bench and inputs named beside the spec in `ledare_block` (they are the
+spec's, whose benches build them); the operating point at every
+condition of the spec (the drops are held against the random spread at
+one, the nominal); passing a block whose spec names none, with its
+groups' drops reported as not checked (a spec that forgot to override
+`operating_point` would pass, with nothing but a line in the test's
+output to show it); failing it with no way out (a clocked comparator has
+no DC operating point to name, and its groups' pairs compare their
+wiring but for the pins of nets on the axis).
+
+## Gradients
+
+**Gradients across a block are conditions of its spec, which measures what
+changes per unit of gradient.** Common centroids, interdigitation and
+cross-coupled quads cancel gradients across the die, of threshold voltage
+and of current factor, which no model had, so the low-offset OTA's spec
+and Monte Carlo passed a plain pair as well as its quads (finding 10 of
+`ic/blocks/ota/README.md`), and a search would drop the quads, which cost
+wiring. Neither PDK publishes a gradient, but a small one moves a
+measurement in proportion to it, so a figure per unit of gradient
+compares layouts whatever its real size (proposals/gradient.md). A
+`Condition` may carry a `Gradient` (ic/ledare/sim/gradient.py): a
+parameter, threshold or current factor; a polarity; a direction; and a
+size, in V/m or a fraction per metre, about the centre of the block's
+cell. `per_gradient(measure, condition)` measures at sixteen conditions,
+as `evaluate` does, each parameter and polarity along x and
+along y at ±10 µV/µm or ±1 %/mm, and returns the parts odd in the
+gradient, per V/m for the threshold (a measurement in volts gives a
+length, 1 µm being 1 µV per mV/mm) and per %/mm for the current factor,
+with each parameter's `worst`: the sum of the two polarities' lengths
+of (x, y), the most that two gradients of size one, one per polarity,
+each in its own direction, move it by. A spec bounds the worst with
+`expect`, from its budget and the gradients that it assumes, and the
+figures are in its report, its datasheet and a sweep's table like any
+other measurement, before and after layout. Of the low-offset OTA at its
+sizes, the base OTA's plain pair gives 23.4 µm (gf180mcuD) and
+139.1 µm (sky130A) after layout, the quads 0.025 and 0.056 µm; per %/mm,
+27.6 and 82.5 µV against 0.11 and 0.04 µV, as the proposal's spike
+measured them. `ic/ledare/spec/gradient_test.py` checks the sixteen
+conditions on made-up measurements: linear, with a common shift and a
+second order, which the odd part leaves out, and with polarities whose
+parts cancel under one gradient, which `worst` adds.
+*Rejected:* a gradient of threshold alone (it counts an OTA load's
+difference by its transconductance over the pair's, 0.12 on gf180mcuD,
+where a gradient of current factor counts it as the pair's; and stress
+from the package acts mostly on the current factor); one gradient for
+NMOS and PMOS (the pair's part and the load's cancel by the sign
+convention's accident: SKY130's plain pair gives 139.1 µm per polarity
+and 28.9 µm with one gradient, and the polarities' dopings, wells and
+responses to stress differ); gradients as random variables in Monte Carlo
+(it mixes an assumed distribution of gradients into the random offset,
+and needs many samples for what sixteen simulations show); a gradient
+size per PDK in its descriptor (the PDKs publish none, and the figure per
+unit of gradient needs none: the size that a spec assumes is the
+design's, which `ic/blocks/process.py` states for every spec since
+proposals/gradient.md's step 5, below); gradients after layout only (the
+test before layout would have nothing to measure; and the drawn cell gives
+the low-offset OTA's plain pair the extracted netlist's figures within
+0.1 %, and its quads, a thousand times smaller, figures 2 to 10 % below the
+extracted netlist's, which adds the wiring's mismatch: both rank the
+pictures alike); a gradient over matched groups only (a real gradient
+shifts every device; the OTA's tail and bias add at most 0.0005 µm on the
+axis, but a block's other devices needn't be so small a part); measuring at
+one sign of the gradient (the part even in it is a fifth of what the quads
+leave at 10 µV/µm); a larger reference gradient (at 100 µV/µm SKY130's
+one-row common centroid's figure along a 170 µm row reaches the third
+order, 0.052 rather than 0.021 µm).
+
+**A finger's threshold is shifted by a source at its gate, and its
+current factor by its instance multiplier.** Under a threshold gradient,
+the netlist gives each finger of its polarity a voltage source in series
+with its gate, of the finger's shift s: an NMOS finger's gate voltage
+lowered by s, a PMOS finger's raised, which acts on its current as a rise
+of |Vth| by s does, in a transient as at DC. Under a current-factor
+gradient, it scales the finger's instance multiplier `m` by 1 - b: at the
+same terminal voltages its current falls by b, with its transconductance
+and output conductance, and so do its charges, as they would with its
+width or its gate oxide's capacitance, though not with a gradient of
+mobility, which stress gives and which leaves the charges as they are;
+but it adds no path between the finger's terminals, which the
+current-controlled source did (below). A positive shift weakens a finger
+of either polarity. Neither names anything inside a PDK's subcircuits:
+GF180MCU's pass `m` to their BSIM4 instance, and ngspice multiplies
+SKY130's, whose subcircuits don't declare it, by the instance's; and
+neither changes the parameter that counts parallel devices for the
+mismatch (`par`, `mult`), so a finger keeps the mismatch that it draws
+in a Monte Carlo sample. That keeps a sample's mismatch as it was in an
+extracted netlist, whose fingers are devices already, and in a schematic
+whose MOSFETs have a finger each. A schematic's MOSFET of several
+fingers or a multiplier, which a gradient has written a finger at a time
+(see "A block under test carries the places of its fingers" below),
+draws a mismatch per finger instead of one for the whole device: of the
+same statistics, as parallel devices vary like one of their area (the
+conformance test's mismatch scaling), but other values. And ngspice
+draws a sample's values in the order of the instances' names, so the
+devices named after its fingers draw other values too (a scratch probe
+on gf180mcuD: a four-finger NMOS split under a gradient left a
+one-finger NMOS named before it as it was, to the last digit, and moved
+a PMOS named after it by 0.4 to 0.6 %; named after both, it left both as
+they were). So for such a block, a sample under a gradient
+is another sample than without one, and what a gradient does to the
+samples is to be compared over samples, not sample by sample. Each
+PDK's conformance test checks, at two fingers 100 µm apart, that one
+current at one drain voltage needs gate voltages 1 mV apart at 10 mV/mm
+(the NMOS's further along higher, the PMOS's lower) and that the other
+polarity's gradient moves neither; that at the same terminal voltages
+their currents differ by 0.05 % either way at 1 %/mm; and that sources of
+0 V leave a Monte Carlo sample's currents of one-finger devices within
+1e-9, and 1 %/mm scales them as it scales the nominal ones.
+*Rejected:* a current-controlled source across the channel, which takes
+b of the current that a source of 0 V in series with the drain senses,
+as proposals/gradient.md proposed (at DC it gives the multiplier's figures,
+the OTA's within 0.0001 µV per %/mm, but in a transient the drain's
+current includes its charging current, of which it takes b too, from the
+drain to the source: the
+StrongARM's and the double tail's figures per %/mm on gf180mcuD, before
+layout, were 7.4 and 5.3 µV for their NMOS sensed at the drain, 23.9 and
+27.8 µV at the source, and 6.9 and 3.7 µV with the multiplier); `delvto`
+on the instance line (both PDKs wrap their models in subcircuits, which
+take only the parameters that they declare, and ignore it without a
+warning); `alter` of each BSIM4 instance's `delvto` (it is the models'
+own threshold shift and works, but on GF180MCU it replaces the mismatch
+that the subcircuit draws as the same parameter, so that gradients and
+Monte Carlo can't be combined, and it names the instance inside each
+PDK's subcircuit; on the OTA's figures it differs from the gate source by
+0.8 to 3.6 %, which ranks no layout differently); copies of the PDKs'
+subcircuits with a threshold parameter (copies of PDK code that changes
+with the PDK, and SKY130's subcircuit holds its model cards); `mulu0` by
+`alter` for the current factor (it replaces GF180MCU's mismatch of the
+current factor likewise); a finger's `w` (it moves the narrow-width
+effects too, and SKY130's models are binned by width).
+
+**Gradient netlists allocate unused internal names, ignoring case.**
+Splitting fingers and adding gate sources must not alias a circuit's
+existing nets or instances: an output named `XMN_f0_gradient_gate` used
+to become MN's gate too, without an error. The netlister reserves the
+module's names before writing fingers and sources, and uses the usual
+name when free, otherwise the first free `_1`, `_2`, ... suffix. Nets
+and instances have separate name sets. For extracted SPICE it reserves
+every token in each set, including ports and continued lines; reserving
+model and parameter tokens too can only skip an extra name. Allocation
+is deterministic and keeps the ordinary names where no collision exists.
+*Rejected:* a fixed reserved prefix (legal circuit names can still use
+it); rejecting collisions (a valid circuit can be simulated with unused
+internal names); parsing all of SPICE just to find its names (reserving
+tokens safely avoids introducing another parser).
+
+**A block under test carries the places of its fingers, from its drawn
+cell.** A gradient shifts each finger by where it is, which neither
+netlist says. So a block under test that has a layout generator carries
+its fingers' places (`Block.places`): for each, its device, its polarity
+and its channel's centre from the cell's centre, in nm, and in an
+extracted netlist its SPICE instance. They aren't part of the circuit, as
+`Block.origin` isn't, so a module's name, its hash and the golden files
+don't change, and the circuit doesn't depend on its layout. The runner,
+and a sweep through it, gives them to the block under test before layout
+from the fingers that `fingers.py` recognises in the cell that the layout
+generator draws in process, and after layout from the extracted
+netlist's devices found in the same cell (see "An extracted netlist says
+where each transistor is" in verification.md), both when a simulation first needs
+them, once, so that a spec without a gradient test doesn't draw the
+layout for them. Under a gradient, the netlister writes a schematic's
+MOSFETs a finger at a time, each with its share of the junctions and
+shifted (above), and the blocks that a placed block places in a
+subcircuit per instance (`<module>__X1`), as their fingers are at
+different places; in an extracted netlist, which has a device per
+finger, it shifts each finger on its line. A block without places can't
+be simulated under a gradient, which says so. Without a gradient,
+netlists are as they were. Written a finger at a time, a device carries
+its current written whole within 1e-6 on both PDKs (the conformance
+test), and costs no time that shows: the low-offset OTA's operating
+point on sky130A took 11 to 13 s split into its 70 fingers or whole,
+mostly loading the models, and 0.07 to 0.10 s on gf180mcuD. At the
+low-offset OTA's sizes, the plain pair's figures before layout are within
+0.1 % of those after; the quads', a thousand times smaller, are 2 to 10 %
+below them, as the extraction adds the wiring's mismatch.
+*Rejected:* places as part of the circuit (every layout change would
+rename the modules, and the schematic would depend on its layout);
+drawing the layout whenever a block under test is made (a spec without
+a gradient test would draw it for nothing); the places of matched groups
+only (see above); devices written whole, each with one shift at its
+centroid (a device's fingers are at different places, and a quad's
+members' fingers on both sides would get its centroid's shift, which a
+gradient across it doesn't give them).
+
+**The matching levels keep their geometric checks; a spec bounds the
+block's offset per unit of gradient.** For a group of unit fingers, the
+members' difference of threshold or current factor per unit of gradient,
+in the worst direction, is the distance between their centroids, which
+the matching test measures already: precise's common centroid, within
+10 nm along x and along y, bounds it at 0.014 µm, and moderate's
+interdigitation at 0.4 of the group's extent along each axis. What that
+difference does to the block's measurement depends on the circuit: the
+OTA's load counts 0.12 of its distance in the offset for the threshold on
+gf180mcuD and 0.65 on sky130A, but as much as the pair's for the current
+factor, and common shifts of its thresholds, which the quads leave,
+move the systematic offset (0.02 to 0.05 µm). A level is declared in the
+schematic, which has no bench, so that bound is the spec's.
+*Rejected:* a level's bound on the block's offset per unit of gradient
+(a level can't name a bench); validation that a block with a precise
+group has a spec with `per_gradient` (only the low-offset OTA's had one
+then; whether a level should ask for it is open, as is a bound relative
+to the members' random σ, as the drops' rule is).
+
+**Every spec assumes the gradients that `ic/blocks/process.py` states,
+and gives each a tenth of its budget.** The blocks whose pairs or arrays
+are drawn to cancel gradients, or plain by choice, have a gradient test:
+the low-offset OTA, the preamplifier, the StrongARM, the double tail,
+the folded cascode and the mirror bank (proposals/gradient.md's step 5).
+The size of a gradient is an assumption about the process, not about a
+block: the blocks of one die see one. So `ic/blocks/process.py` states it
+once, per PDK, as `ic/blocks/cdac/sar_adc.py` states what the converter
+gives the blocks around its array, and every spec reads it there: 10 mV/mm
+of threshold and 1 %/mm of current factor on both PDKs, each polarity a
+gradient of its own in any direction, the low-offset OTA's assumption
+until now. Each spec lets the change that each gradient causes be a
+tenth of its budget for the random change, at 3 sigma (the offset's, or
+the mirror bank's error of a ratio), as the low-offset OTA's did. It
+adds to the random change, which the spec's Monte Carlo test still
+bounds by the whole budget, so that at worst, both gradients in their
+worst directions add a fifth to it; the share is the same in every spec,
+so that the specs weigh a gradient alike. A limit is that share over the
+assumed gradient: of the comparators' 30 mV, 300 µm (µV of offset per
+mV/mm) and 3 mV per %/mm; of the preamplifier's 15 mV, 150 µm and
+1.5 mV; of the folded cascode's 16.5 mV (1 % of its full scale), 165 µm
+and 1.65 mV; of the mirror bank's 3 %, 300 µm/V (a ratio's error per V/m,
+0.03 % per mV/mm) and 0.3 % per %/mm; the low-offset OTA's as before.
+`per_gradients` gives several measurements from the same sixteen
+simulations, the mirror bank's four outputs' ratios, by key; each
+condition's measurement must have the same keys, or it raises
+ValueError. A spec's docstring and its README say what its picture and
+the other one give, the plain picture where it draws common centroids
+and the quad where it draws a plain pair
+([ic/blocks/README.md](../../../blocks/README.md#gradients) lists them).
+*Rejected:* each spec stating its own size, as the low-offset OTA's did
+(two specs of one die could assume two processes, and a block could
+assume the gradient that its picture passes); the PDK's descriptor, as
+above (it holds what the PDK publishes, which has no gradient, and the
+size is ours); the framework, beside `per_gradient`'s reference gradients
+(those are chosen for the simulator's numbers, linear and above its
+tolerances, and happen to be the same sizes; the assumption is the
+design's, which the framework doesn't make); a share per block chosen by
+what its picture gives (it would pass whatever is drawn); the mean
+offset's limit as the budget, a gradient being systematic on one die (its
+direction and size vary from die to die, as a random offset does, and
+the comparators' 5 mV mean limit is for the layout's own asymmetry);
+lowering the Monte Carlo limits to four fifths of the budget, so that
+the gradients' shares came out of it (a change of every spec's limit of
+its own, which the double tail's 26.3 mV after layout on sky130A, over
+four fifths of 30 mV, would fail); one `per_gradient` a measurement, for
+the mirror bank's four ratios (64 simulations of one operating point,
+where 16 give all four); a measurement that returns a tuple or an array
+(its parts unnamed, where the keys name the outputs that the limits'
+labels name).
+
+**Published spatial mismatch coefficients inform, but do not calibrate, the
+blocks' assumed gradient bounds.** The gradient proposal now records primary
+measurements, their process and package, units and statistical meaning. Its
+current API uses declared `Gradients` populations and prepared-data reductions;
+the historical spike remains labeled separately. The measured distance term
+describes the spread of pair differences, whereas `process.py` supplies a
+deterministic gradient bound in any direction. Replacing that bound needs
+applicable process and package data and an explicit coverage and budget choice.
+The physical assumption and the numerical finite-difference reference remain
+separate, even when their values coincide.
+*Rejected:* replacing SKY130 or GF180MCU assumptions with another process's
+distance coefficient (neither process nor coverage transfers automatically);
+interpreting a package-induced percentage excursion as a percentage per mm
+(the spatial profile and derivative matter); treating current-factor scaling
+as a mobility-only stress model (the multiplier also scales charge).

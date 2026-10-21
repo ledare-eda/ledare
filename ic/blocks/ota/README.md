@@ -136,7 +136,7 @@ reads a transistor's W/L as its width over twice its length and adds them
 up in an integer, so fingers 2 µm wide and long count as 0. Ledare's Magic
 starts the network of a net without a driver from the net itself (see
 "Every net between devices gets a resistor network" in
-[decisions.md](../../ledare/docs/decisions.md)).
+[decisions/verification.md](../../ledare/docs/decisions/verification.md)).
 
 ## Authored routing alternatives
 
@@ -282,7 +282,7 @@ spec, its own parameter files (`params/ota_fast/`,
 `ota_low_offset_layout_golden.textproto`) and, where its picture differs,
 its own layout generator; no file is in two blocks' `srcs` (see "A block
 sized for another target is another block" in
-[decisions.md](../../ledare/docs/decisions.md)). The schematic's mirrored
+[decisions/schematics.md](../../ledare/docs/decisions/schematics.md)). The schematic's mirrored
 pairs come with it, so both variants' pictures mirror the input pair and
 the load, whatever their targets need; its matched groups come with it
 too, but the pair's and the load's levels are in each block's parameters

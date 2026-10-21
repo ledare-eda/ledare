@@ -23,18 +23,19 @@ tied to the row's bulk and the layout reports in its cell, for LVS, the
 names check and the fingers; the mirror bank chooses them in place of
 its schematic dummy MD, and the other blocks' `known_mismatches` say
 what they would cost them ([Step 6 as built](#step-6-as-built)). Their
-decisions are in decisions.md ("Matched
-groups say which parts must match, and how well, by a level", the two
-after it, "A cell's transistor fingers are recognised from its shapes",
-"A layout's matched groups are measured by a test per block and PDK,
-from the drawn cell", and the two after it; "A spec names its block's
-operating point", "The symmetry test compares the members of matched
-groups, by their wiring at the block's operating point", "The symmetry
-test reads the parasitic rules of `known_mismatches`, and the matching
-test the others"; "Blocks declare their groups at the levels their
-targets ask for, and list what their layouts fall short of, each with
-why"; and "A row's dummies are a statement of its plan" and "The mirror
-bank's dummies are the rows'"). Step 7, gates clear of columns, isn't
+decisions are in [decisions/](../decisions/): in schematics.md,
+"Matched groups say which parts must match, and how well, by a level"
+and the two after it; in verification.md, "A cell's transistor fingers
+are recognised from its shapes", "A layout's matched groups are measured
+by a test per block and PDK, from the drawn cell" and the two after it,
+"The symmetry test compares the members of matched groups, by their
+wiring at the block's operating point" and "The symmetry test reads the
+parasitic rules of `known_mismatches`, and the matching test the
+others"; in specs.md, "A spec names its block's operating point"; in
+rows.md, "A row's dummies are a statement of its plan"; and in
+blocks.md, "Blocks declare their groups at the levels their targets ask
+for, and list what their layouts fall short of, each with why" and "The
+mirror bank's dummies are the rows'". Step 7, gates clear of columns, isn't
 built and won't be: the keep-out is groups.md's step 10, a
 group whose columns are clear, which is built (!69), so that there
 is one keep-out, on a group. The rest is a proposal; [Steps](#steps)
@@ -44,7 +45,7 @@ It builds on [layout_coverage.md](../layout_coverage.md) (MR !39) and on the
 rows plan of [rows_scaffolding.md](rows_scaffolding.md) (!28), whose steps
 1a and 1b are merged (!37, !41) and whose step 1c, plans that blocks can
 edit, is to come. When a step below is merged, its decision goes into
-[decisions.md](../decisions.md) and this file is updated. The measurements are
+[decisions/](../decisions/) and this file is updated. The measurements are
 of `main` at 7d00ab1 and of the folded cascode of the open MR !40, made by
 scratch probes that the [appendix](#appendix-the-probes) describes. The
 code that the Summary and the Background describe as today's is `main`
@@ -157,7 +158,7 @@ Three constraints (`Constraint` in `ic/ledare/circuit/circuit.proto`),
   (`ic/blocks/cdac/cdac.py`) and the voltage divider
   (`ic/blocks/voltage_divider/voltage_divider.py`) declare one each.
 
-decisions.md gives the groups their meaning in its entry on mirrored pairs,
+decisions/schematics.md gives the groups their meaning in its entry on mirrored pairs,
 where it rejects a `MatchGroup` of two as a mirrored pair: a group "still
 says only that parts must be matched, arranged however the layout likes".
 None of the three says how well.
@@ -277,9 +278,9 @@ where the others' are moderate: a low offset is its target (!38). So
 for the OTA, a level for the pair and one for the load in `OtaParams`, set
 to precise in `params/ota_low_offset/`. Levels in the parameters are part
 of the module's content, as its sizes are. Giving them beside the spec in
-`ledare_block` instead was rejected with step 1 (decisions.md, "Matched
+`ledare_block` instead was rejected with step 1 (decisions/schematics.md, "Matched
 groups say which parts must match, and how well, by a level"), and step 4
-made the OTA's fields of `ledare.MatchGroup.Level` (decisions.md, "A
+made the OTA's fields of `ledare.MatchGroup.Level` (decisions/schematics.md, "A
 family's levels are fields of its parameters").
 
 ### Levels
@@ -355,7 +356,7 @@ message MatchGroup {
 }
 ```
 
-`MatchGroup` already means what a matched group is, and decisions.md has
+`MatchGroup` already means what a matched group is, and decisions/schematics.md has
 recorded that meaning; a new message beside it would leave two ways to
 say that parts match. The level is required because a group without one
 says nothing that a check can act on. The two blocks that declare a group
@@ -866,7 +867,7 @@ The measurements point at two options of the plan (after !28's step 1c):
   compares the layout's devices with the schematic's must know them: LVS;
   the extraction's names check (`names.check`), which reports an
   extracted device that is no schematic device as a naming error, with
-  which the post-layout and symmetry tests fail (decisions.md); and the
+  which the post-layout and symmetry tests fail (decisions/verification.md); and the
   fingers' recognition (step 2), which takes a channel that matches no
   device as an error. The layout reports its dummies, each with its nets,
   as `Layout.drawn` reports each device's fingers, and each of those
@@ -877,7 +878,7 @@ The measurements point at two options of the plan (after !28's step 1c):
   its own nets' (the library placing crossing columns over its source and
   drain regions, or beside it). Not built: groups.md's step 10
   took its place, a group whose columns are clear, built in !69
-  (decisions.md, "A group whose columns are clear keeps other nets'
+  (decisions/rows.md, "A group whose columns are clear keeps other nets'
   columns beside its rows"). When this was written, every port's column
   spanned the cell as its pin, by a library rule that a parent's
   `Layout.connect` relied on. Since !49, how far a port's pin reaches is a
@@ -910,8 +911,8 @@ valid whatever produces the plan.
 
 ## Steps
 
-Each step is an MR with its tests, and records its decision in
-decisions.md.
+Each step is an MR with its tests, and records any decision that
+it makes in decisions/.
 
 | MR | What | Changes what is drawn | Tests |
 |---|---|---|---|
@@ -1011,7 +1012,7 @@ compared. The mirrors' step 4 was to declare their groups, name their
 operating points and list the mirror bank's bank for the same coupling
 (see below). With those groups added to their circuits by a scratch
 probe, the symmetry test gave the measurements above on both PDKs
-(decisions.md has the numbers). Of the framework's test blocks,
+(decisions/verification.md has the numbers). Of the framework's test blocks,
 `mismatched` lists the same coupling beside its geometric shortfalls, and
 the same drops, which its spec, naming no operating point, leaves
 unchecked. The symmetry test differs from the table in these ways:
@@ -1108,7 +1109,7 @@ these ways:
 - **Levels in the parameters** are fields of the circuit format's enum,
   `ledare.MatchGroup.Level` (the OTA's `input_matching` and
   `load_matching`), required, which `matching=` turns into levels with
-  `schematic.level` (decisions.md, "A family's levels are fields of its
+  `schematic.level` (decisions/schematics.md, "A family's levels are fields of its
   parameters").
 - **Dummies aren't only missing at the rows' ends.** Some of the fingers
   that the dummies rule finds at a diffusion's end are inside a row,
@@ -1221,13 +1222,13 @@ limit, stay possible (an open question).
 Pairs can't say a ratioed mirror, a bank or a group of three, and they
 say what is whose mirror image, which isn't how well parts match: the
 current mirror's `M2 M1 M2` matches a pair that no picture mirrors. It is
-the converse of decisions.md's rejection of a `MatchGroup` of two as a
+the converse of decisions/schematics.md's rejection of a `MatchGroup` of two as a
 mirrored pair.
 
 **Inferring groups.** From the circuit (alike devices on one gate and
 source): the StrongARM's reset switches M7 and M9 share `clk` and `vdd`
 without having to match, and the level can't be inferred at all. From the
-picture: the picture is what is checked, as decisions.md says when it
+picture: the picture is what is checked, as decisions/schematics.md says when it
 rejects deriving the symmetry map from the axis.
 
 **Checking matching only through the post-layout spec and Monte Carlo.**
@@ -1247,7 +1248,7 @@ with known shortfalls records the choice where it is made.
 
 **The numbers of one book.** The levels' names are Hastings's; what each
 asks for is set out above, and its tolerances come from Ledare's
-measurements, as decisions.md's tolerances of the symmetry test do. A
+measurements, as decisions/verification.md's tolerances of the symmetry test do. A
 book's figures depend on its process, and would tie the vocabulary to it.
 
 **`known_asymmetries`' form for shortfalls** (by PDK only, the test tagged
@@ -1283,15 +1284,15 @@ SKY130 (84 × 15 µm) for nothing that a gradient along either reaches.
 - **The pair declaration's name.** Resolved: `mirrored=` names the physical
   relationship, distinct from the groups and levels of `matching=`. The
   pair stays in the schematic as a structural requirement; its protobuf
-  field numbers are preserved. See [decisions.md](../decisions.md), "Mirrored
+  field numbers are preserved. See [decisions/schematics.md](../decisions/schematics.md), "Mirrored
   pairs keep their structural intent, with a name distinct from matching".
 - **Where variants that share a schematic set their levels.** Decided
   with step 1: in their parameters, with `matching=` a function of them
-  (decisions.md, "Matched groups say which parts must match, and how well,
+  (decisions/schematics.md, "Matched groups say which parts must match, and how well,
   by a level"), which rejects levels beside the spec in `ledare_block`
   (`matching = {"M1/M2": "precise"}`): they would say a group's level
   in two places, and leave the module without it. Step 4 made them
-  fields of `ledare.MatchGroup.Level` (decisions.md, "A family's levels
+  fields of `ledare.MatchGroup.Level` (decisions/schematics.md, "A family's levels
   are fields of its parameters"); the OTA's three variants are the case.
 - **The tolerances**: 0.4 of the extent, 10 nm, 5 % of the moments, 5 µm
   of empty gap, 2 % of the diffusion-length sum, 0.01 plus 2 % of the
@@ -1314,18 +1315,18 @@ SKY130 (84 × 15 µm) for nothing that a gradient along either reaches.
 - **Where the drops' operating point and σ come from.** Decided with
   step 5: a testbench of a typical operating point that each spec with
   groups of MOSFETs names (`Spec.operating_point`), and a Monte Carlo of
-  two units in the symmetry test (decisions.md, "A spec names its block's
-  operating point", which rejects a bench and inputs named beside the spec
-  in `ledare_block`, and "The symmetry test compares the members of
-  matched groups", which rejects a mismatch coefficient per device cell
-  in the PDK descriptor, about 7 mV·µm for both PDKs' core NMOS as the
-  probe measured it: the spread of a gate voltage depends on the bias as
-  well as the device).
+  two units in the symmetry test (decisions/specs.md, "A spec names its
+  block's operating point", which rejects a bench and inputs named
+  beside the spec in `ledare_block`, and decisions/verification.md, "The
+  symmetry test compares the members of matched groups", which rejects a
+  mismatch coefficient per device cell in the PDK descriptor, about 7
+  mV·µm for both PDKs' core NMOS as the probe measured it: the spread of
+  a gate voltage depends on the bias as well as the device).
 - **Dummies drawn by the rows and LVS.** Decided with step 6: the
   framework adds the layout's dummies, as its cells report them, to the
   netlist that LVS compares, and to nothing else; post-layout simulation
   has them from extraction, as devices that stay off and load the net of
-  the region they share (decisions.md, "A row's dummies are a statement
+  the region they share (decisions/rows.md, "A row's dummies are a statement
   of its plan", which rejects telling the PDKs' netgen setups to ignore
   devices whose terminals are all on one net: a dummy's terminals are on
   one net only where its row ends on the bulk, and netgen matches the
@@ -1335,10 +1336,10 @@ SKY130 (84 × 15 µm) for nothing that a gradient along either reaches.
   terminals don't exchange among themselves leaves it does: at the
   block's pin when it is drawn alone, where a parent connects the net in
   the parent (!34/1 measured both). Decided with step 5: the pin, which
-  stands in for the parent's connection (decisions.md, "The symmetry test
+  stands in for the parent's connection (decisions/verification.md, "The symmetry test
   compares the members of matched groups"); a parent's symmetry test
   doesn't compare its children's groups again with its own wiring, and
-  rejects a `known_mismatches` entry for one (decisions.md, "The symmetry
+  rejects a `known_mismatches` entry for one (decisions/verification.md, "The symmetry
   test reads the parasitic rules of `known_mismatches`"). It could, as its
   matching test does their geometric rules, once a block places one with
   groups of MOSFETs.

@@ -19,7 +19,7 @@ far each port's pins reach, the intent it keeps and a check of both from
 the drawn cell: see [Pins as built](#pins-as-built). It follows decisions
 agreed on 2026-10-15, and the answers to four of its open questions
 agreed for step 1 (see [Open questions](#open-questions)). Implementation
-decisions are recorded in [decisions.md](../decisions.md) and the as-built
+decisions are recorded in [decisions/rows.md](../decisions/rows.md) and the as-built
 sections below. The code it describes as today's is `main` before
 step 1a, with MR !32 (`t3code/rows-tier-rank`, which changes how
 `channels.assign_tracks` ranks tiered tracks) and the golden hashes (!35,
@@ -118,7 +118,7 @@ size variants, the tests' pictures and random pictures (!35, branch
 
 The ejection tooling of this proposal's first version (`:<block>_eject`,
 `--diff`, a builder that records source lines) is deferred, and so is a
-port of the engine to Rust (recorded in decisions.md). [Later](#later)
+port of the engine to Rust (recorded in decisions/layout_library.md). [Later](#later)
 says what would bring each back. The emitter comes in step 1:
 `RowsPlan.describe` lists a plan as the code that makes it, and its
 listing, evaluated with the plan's types in scope, gives the plan back.
@@ -521,7 +521,7 @@ message RowsPlan {
 
     enum Style {
       STYLE_UNSPECIFIED = 0;
-      // Four tracks of the pair's own (see decisions.md): each net crosses
+      // Four tracks of the pair's own (see decisions/rows.md): each net crosses
       // the axis on a middle track, and the lowest and highest tracks are
       // mirror images.
       FOUR_TRACKS = 1;
@@ -978,7 +978,7 @@ resolves the way it draws twice, at the end of `generate`'s search and
 again in `draw`, where today's `_draw` routes it once; `plan_rows`
 followed by `rows(plan)` does the same. That is one more building and
 routing of the rows per picture, a part of the 2 to 21 ms that a block's
-layout generator takes today (decisions.md), and as much more for each
+layout generator takes today (decisions/layout_library.md), and as much more for each
 picture of the golden gate and the random tests. 1b measures it; if it
 matters, `rows(picture)` can hand the routes of `generate`'s last way to
 `draw` rather than resolve them again, an internal shortcut that the
@@ -1281,7 +1281,7 @@ where it gets none, and its entry is then skipped.
 
 The library accepts any two nets without an image as twins; the generator
 pairs those that the rows map only to each other. So a plan may pair two
-nets of a larger group, which the generator doesn't (decisions.md:
+nets of a larger group, which the generator doesn't (decisions/rows.md:
 "which two pair is arbitrary"), and measure it.
 
 ### Tests
@@ -1359,7 +1359,7 @@ nets of a larger group, which the generator doesn't (decisions.md:
 
 ### Step 1c as built
 
-Step 1c (!44) is as above, but for these, each recorded in decisions.md
+Step 1c (!44) is as above, but for these, each recorded in decisions/rows.md
 ("Blocks draw plans", "A plan is validated before anything is drawn",
 "Plans that the generator doesn't make are drawn at random in the
 tests"):
@@ -1434,7 +1434,7 @@ choose it. Making one the generator's default would change every block
 drawn from a picture with that feature, and their golden hashes, which is
 what fixing each case in the engine did (see [Rejected](#rejected)); if
 measurements across blocks ever argue for it, that is a decision of its
-own, recorded in decisions.md with them.
+own, recorded in decisions/rows.md with them.
 
 **The two-track crossing.** `Style.TWO_TRACKS` (`"two_tracks"`): each net
 of the pair crosses the axis on one `m2` track of its own, from its left
@@ -1546,7 +1546,7 @@ variants { name: "two" params: "outputs_crossing: TWO_TRACKS" }
 
 The sweep's table then compares the two in size, DRC, LVS, symmetry and
 every measurement of the spec. A parameter like this changes the layout
-and not the circuit, which decisions.md's "A module has one layout" didn't
+and not the circuit, which decisions/layout_library.md's "A module has one layout" didn't
 allow for. A module's name is its circuit's hash, so both crossings make
 cells of one name, and a GDS has one cell per name: two instances of one
 circuit with different crossings in one parent must stay an error.
@@ -1602,7 +1602,7 @@ GF180 adopts `TWO_TRACKS`: 6.4 % less area, 6.1 % faster worst decisions,
 lower energy and a smaller worst systematic-offset bracket. SKY130 keeps
 `FOUR_TRACKS`: two tracks save only 2.9 % area and worsen delay, energy
 and the offset bracket. The rows engine's default remains four tracks.
-The StrongARM's README and decisions.md record the evidence and rationale.
+The StrongARM's README and decisions/blocks.md record the evidence and rationale.
 Named exceptions extend the existing intent API; no fitted capacitance
 budget, global tolerance relaxation or disabled symmetry test is introduced.
 
@@ -1633,7 +1633,7 @@ concepts.md asks of one ("Where layout is going"):
   port without an edge may be joined anywhere along the cell's height.
   Validation refuses a reach that doesn't keep the edge, naming both: a
   pin that reaches only the top keeps only `edge="top"`, `"bottom"` only
-  `edge="bottom"`, and `"full"` any. decisions.md says why the schematic
+  `edge="bottom"`, and `"full"` any. decisions/layout_library.md says why the schematic
   ("Where a parent joins a port is the schematic's").
 - **The rule.** A pin's column spans its places and on to its edge, so
   columns placed after it may take its x beyond its places (above its
@@ -1673,7 +1673,7 @@ says where it joins them.
 
 ## Steps
 
-Each MR records its decision in decisions.md.
+Each MR records any decision that it makes in decisions/.
 
 | MR | What | Changes what is drawn |
 |---|---|---|
@@ -1685,7 +1685,7 @@ Each MR records its decision in decisions.md.
 | Built | 2. `Style.TWO_TRACKS`, unused by parameter files; `rows_check_test` cases and a style check from the cell | no existing layout changes |
 | 3 (!49) | `Pins.BOTH`, and `Port`'s reach, unused; ports' `edge` in the schematic, which validation keeps a reach to; `pinning`'s checks in `finish`; `rows_check_test` cases (see [Pins as built](#pins-as-built)) | no (the golden gate) |
 | 4 (built) | The StrongARM's `outputs_crossing` parameter and sweeps; the one-layout-per-hierarchy check; explicit electrical intents accepting unequal output-to-supply capacitances while retaining other checks. GF180 adopts `TWO_TRACKS`, SKY130 keeps `FOUR_TRACKS` (see [Intentional asymmetry as built](#intentional-asymmetry-as-built)) | the StrongARM on GF180 |
-| 5 (!49) | the StrongARM, rather than the preamplifier, declares its ports' edges and chooses its pins' reach and its outputs' pins in its parameters, and a sweep compares them; its README and decisions.md record what it measured | the StrongARM, which adopts what the sweep favours |
+| 5 (!49) | the StrongARM, rather than the preamplifier, declares its ports' edges and chooses its pins' reach and its outputs' pins in its parameters, and a sweep compares them; its README and decisions/blocks.md record what it measured | the StrongARM, which adopts what the sweep favours |
 | 6 (built) | the SKY130 resistor-load preamplifier on `DrawnRows`, with its schematic and extracted spec checks passing (see [Step 6 as built](#step-6-as-built)) | a new block |
 
 Step 1 is 1a to 1c: plans become usable in 1c, which is why validation
@@ -1730,7 +1730,7 @@ choices, including columns and track orders. This is how a block turns
 a row and gets routing for that turning. Editing a completed plan with
 `with_row` still changes only that statement: it does not complete the
 plan again. See [Completing a partial plan](../layout.md#completing-a-partial-plan)
-and decisions.md, "Blocks write their rows in Python".
+and decisions/rows.md, "Blocks write their rows in Python".
 
 ## Later
 
@@ -1868,7 +1868,7 @@ every block's layout, and each took a framework MR.
 
 - **The library's rules as a contract.** The golden hashes catch any
   change; a change that moves a plan written by hand must then be a DRC
-  fix, a new PDK or a bug, recorded in decisions.md. Is that enough, or
+  fix, a new PDK or a bug, recorded in decisions/rows.md. Is that enough, or
   should stored plans (a solver's) join the golden set as textprotos when
   there are some?
 - **Columns for nets outside the rows:** step 6 places the resistor-load

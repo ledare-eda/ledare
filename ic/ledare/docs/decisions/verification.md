@@ -1,0 +1,933 @@
+# Ledare design decisions: verification
+
+DRC, LVS, extraction, post-layout specs, and the symmetry and matching
+tests.
+
+The decisions that every change must respect are in
+[../decisions.md](../decisions.md); this file has the rest for its area,
+and the full entries that some of those summarise. Entries refer to each
+other by title; a title that isn't in this file is in another file of
+this directory or in ../decisions.md. A new entry records a choice that
+later changes must respect, with the reason and the rejected
+alternatives; see "Recording decisions" in AGENTS.md.
+
+## DRC and LVS
+
+**The PDK's descriptor names its DRC decks: KLayout's for GF180MCU, Magic's
+and KLayout's for SKY130.** GF180MCU's signoff deck is KLayout's, and Magic's
+deck accepted an `lvpwell` layer without deep n-well in an early probe, so it
+is not a substitute. SKY130's signoff deck is Magic's, but Magic ignores the
+drawn implants (NSDM, PSDM) and nitride poly cut (NPC): it types diffusion
+with them and makes its own when it writes GDS, while Ledare's GDS goes to
+the masks as drawn. So SKY130's descriptor also names the PDK's KLayout deck
+of its manufacturing rules (`sky130A_mr.drc`, front end, back end and grid),
+which checks their width and space (npc.1, npc.2, nsdm.1, nsdm.2, psdm.1,
+psdm.2), NSDM and PSDM over the same diffusion, and diffusion contacts'
+space to NPC (licon.13). It takes half a second for a block. A layout passes
+if it passes every deck; a test checks that narrow implants fail on both
+PDKs. NPC's enclosure of poly contacts (licon.15, 0.1 µm) is in neither of
+SKY130's decks (the KLayout deck's licon.6 is for the SRAM core), so only the
+descriptor's rule, with which rows and resistors draw NPC, keeps it. Layout
+tests get both tools and run the decks the descriptor names. Magic still
+extracts and does LVS on both. *Rejected:* checking the implant rules in
+Python over the layout tests' layouts (they would be Ledare's reading of the
+rules, and blocks' layouts would go unchecked).
+
+**KLayout DRC leaves out the density rules, and counts the report's items.**
+GF180MCU's density rules (COMP, Poly2 and metal coverage: `DCF.1b`, `DCF.1d`,
+`PL.8`, `M1.4` to `MT.3`, `MT30.7`) are for whole dies, which fill shapes bring
+up to the required coverage; a block alone can't meet them, so the descriptor
+runs the deck with `decks=all,-density`. The deck exits successfully whether or
+not it finds violations (its own `exit` on failure is commented out), so
+violations are the items of the report it writes, and a failing run (nonzero
+exit, no report, or a report without rules, as when the options select none) is
+an error. A violation in a subcell is one item, however often the cell is used.
+Ledare passes the top cell, after checking there is exactly one.
+
+**DRC in Magic is the `drc(full)` deck, counted by error area.** Magic's default
+deck is `drc(fast)`, which skips rules. Its error count is per cell (an error
+in a subcell counts again in every cell using it), so violations are the error
+areas Magic lists for the top cell; a nonzero count with nothing listed is an
+error. The DRC and LVS code checks that the GDS has exactly one top cell:
+Magic silently creates an empty cell when asked to load one that doesn't
+exist, and an empty cell passes DRC.
+
+**Magic's DRC keeps drawn layers its rules need as mask hints.** For some
+layers, Magic's DRC checks a layer it makes up from its own types rather
+than the drawn one: SKY130's RPM is the resistor's poly grown by 0.2 um,
+0.75 um wide around a single 0.35 um resistor, so rpm.1 (1.27 um) failed
+however wide the drawn RPM was, and the PDK's own generated resistor fails
+it too. With `gds maskhints`, Magic keeps the drawn layer and checks the
+union. The descriptor lists the layers (`MagicDrc.mask_hints`: SKY130's
+`RPM`), and a test checks that a resistor fails rpm.1 without them.
+*Rejected:* `gds maskhints yes` (it also keeps the drawn HVI, which could
+change the results of 5 V devices); placing resistors in pairs, whose made
+up RPMs merge (a single resistor would still fail).
+
+**LVS is Magic extraction and netgen.** netgen exits successfully when the
+netlists differ, so the report's final result decides, and a property error
+(e.g. a different width) fails LVS too. Tests check that DRC and LVS catch a
+narrow wire, a different device size, a different connection and a different
+pin.
+
+## Post-layout specs
+
+**Post-layout results need a layout that passes LVS.** The extracted netlist
+of a layout that doesn't match its schematic simulates without complaint,
+and is wrong: an n-well not connected to the supply made a StrongARM look
+10 % faster than it was. So `extracted.block` takes the layout's LVS report
+along with its extracted netlist, and refuses one that doesn't pass, is of
+another cell, or is of another GDS: the report and the netlist each record
+the SHA-256 of the GDS they were made from (the netlist in a comment on its
+first line), which catches a stale passing report from before a layout
+change, when the cell name, made from the schematic, stays the same.
+`check.extract_verified` runs LVS and then extraction, on one CPU, and
+makes the block, for sweeps and scratch code. A post-layout `SpecReport`
+holds the LVS report, and datasheets mark one without a passing report
+**UNVERIFIED**. In Bazel, LVS is a build action, `name_<pdk>_lvs_report`,
+which writes its report whether or not the netlists match; the LVS test
+and the post-layout spec test read it, so LVS runs once and alongside
+extraction, and the spec test fails without simulating when the layout
+doesn't pass. The cost is that simulation also waits for LVS, which is
+quick next to it. *Rejected:* LVS and extraction in one action, one after
+the other (slower builds for large circuits); simulation as build actions
+with a test that only reads their results, so that it needn't wait for LVS
+(loses what Bazel gives tests: timeouts, sharding, retries,
+`--test_filter`, and `bazel build` would simulate); an LVS report as an
+argument without the GDS hash (nothing ties it to the netlist); wrapping
+the extracted netlist in a proto with the hash (it would no longer be a
+SPICE file to read in `bazel-bin`); checking only in sweeps (Bazel's
+post-layout tests and scratch code would still skip LVS).
+
+**A known post-layout failure is a manual test, not a red one.** When a
+block meets its spec in the schematic but not post-layout, the design needs
+work that may take a while, but `bazel test //...` must stay green.
+`known_postlayout_failures` in `ledare_block` tags such a test manual, with
+the reason in the BUILD file; the test still runs by name, and its report
+still shows what fails. So that a known failure can't go unnoticed, the
+layout can't be used either: a block's layout targets are private to its
+package, the layout is used elsewhere only through `name_<pdk>_gds`, and for
+a known failure that target fails to build, printing the reason. (It is
+tagged manual so that `bazel build //...` passes.)
+
+**A block with a known post-layout failure can't be used by other blocks.**
+Otherwise a parent would build on a block that isn't finished, and the only
+record of that would be a line in the child's BUILD file, which nobody
+reading the parent would look at. `name` is then a target that fails when
+anything depends on it, printing the reason, and the library is
+`name_library`, visible only to the block's package and to scratch code. The
+block's source files are private to its package, so they can't be used
+without the library either. This holds on every PDK, even those where the
+block passes: a parent can only use it once the failure is fixed, or once
+the block drops the parameters of the PDK where it fails. Changing a block
+that has parents so that it fails post-layout means fixing or removing the
+parents first; `bazel test //...` fails until then. A test of a block that is
+known to fail (`ic/ledare/known_failure_test`) checks that a parent can't be
+built.
+*Rejected:* relying on the parent's own post-layout spec (it can be marked
+as a known failure too, silencing the child's); private visibility (the
+error wouldn't say why, and invites widening the visibility); blocking only
+the PDKs where the block fails (a provider passing the known failures to
+parents, and parents accepting them in their BUILD files, which hides them
+again).
+
+**Retained extracted-circuit experiments share provenance and measurements.**
+The DAC and StrongARM characterization tools use `extracted.from_files` to
+bind passing LVS and the extraction fingerprint to the actual GDS bytes.
+Their circuit interventions use `extracted.diagnostic`: a distinct module
+and subcircuit, an explicit unverified label, and no `* ledare:` metadata
+(including device positions). The block owns which elements change; the
+framework owns discarding the physical identity. A diagnostic never becomes
+a verified extract by presenting the original LVS report. StrongARM retains
+its decision-threshold scan and all three capacitor equalizations in a
+textproto-driven tool, outside its pure block sources.
+
+`parasitics.capacitances` aggregates extracted wiring capacitors by known
+flat schematic nets in farads. Mirror checks and both characterization tools
+use it; intrinsic MOS capacitance remains in the device models. Absolute
+control-to-bias coupling in the DAC and signed output-to-clock differences
+in StrongARM query the same data, without pretending the DAC has mirrored
+victims. This measurement primitive implements neither sensitive/aggressor
+declarations nor routing policy from proposals/coupling.md. Static supply
+loading and swinging-aggressor coupling also remain distinct quantities.
+The 25 uV input scan step is resolution, not numerical convergence evidence
+or an application offset allocation.
+*Rejected:* copying the DAC's provenance/parsing machinery into StrongARM
+(would permit their checks to drift); retaining an extraction fingerprint on
+an edited circuit (false provenance); treating a diagnostic's electrical
+result as acceptance of a layout; deriving a universal capacitance or offset
+budget from the measured cancellation.
+
+## Extraction
+
+**Extraction: Magic, with coupling capacitances and wire resistance.** Every
+net becomes a network of resistors (`extract do resistance`), with its
+capacitance to the substrate spread over the network's nodes (see below).
+Magic's defaults leave out nets
+whose resistance it estimates at under 10 ohms or whose RC delay at under 1
+ps; both are off, as resistance matters at DC too (e.g. in a current
+mirror's sources) and the estimate leaves out contacts and vias: a GF180MCU
+transistor's drain wiring estimated under 10 ohms had 15. Resistance is not
+small: glayout's lowest routing layer on SKY130 is local interconnect, 12.8
+ohms per square, and its mirrored pairs reach their gates through poly, so
+the StrongARM has 100 to 800 ohms between an output and the latch's gates.
+With it, the inverter's post-layout delay at the slow corner grew by 18 %
+(SKY130) and 1 % (GF180MCU), and the StrongARM's decision time on GF180MCU
+by 2 %; simulating the StrongARM takes 5 times as long (a transient: 1.1 s
+against 0.2 s). Extraction is a build action, so its netlist is cached and
+can be looked at (`bazel-bin/.../name_<pdk>_extracted.spice`).
+
+**Post-layout netlists of hierarchical layouts are extracted flat.** The
+cells are flattened (`eda._flat`) before extraction with resistance, so that
+the capacitance and resistance of a wire don't depend on which cell it is
+in. The subcells' pins are labelled with their own nets' names, which would
+join nets of the same name in different blocks (Magic then makes pins
+`a_uq0`, ...), so they are left out; the nets inside the subcells keep their
+names with the path of their instances (see below). A test checks that a
+hierarchical layout extracted flat has the capacitance that Magic extracts
+hierarchically without resistance.
+*Rejected:* extracting with resistance hierarchically, cell by cell (not
+needed at these sizes, and not tested; see Deferred in ../decisions.md).
+
+**Extraction keeps every resistor.** When Magic prunes resistors under
+`minres` (default 1 ohm), it can merge a port's node into a neighbour, which
+keeps the neighbour's name and leaves the port connected to nothing. With
+`minres` at 1 milliohm it prunes nothing, and extraction fails if a pin of
+the netlist is unused. A test checks that a long wire adds its sheet
+resistance times its squares, within 5 %, between a pin and a transistor.
+
+**Each net keeps the capacitance Magic extracts for it, spread over its
+resistor network.** Magic's resistance extraction (`extresist`, still in
+8.3.685) got the networks' capacitance wrong: it spread only a net's
+coupling capacitance over the network, as capacitance to the substrate, and
+left out the net's own capacitance to the substrate. A net that its network
+replaces, which is any net without a label, lost its capacitance to the
+substrate and its coupling to other nets: the node between the stages of a
+two-inverter buffer had 2.4 fF instead of 5.4 on SKY130. A net with a label
+kept both and got its coupling a second time: the StrongARM's outputs had
+21.4 fF instead of 12.3 on GF180MCU (both with Magic 8.3.678). Ledare's Magic
+is patched (`tools/magic/extresist_capacitance.patch`): a network's nodes
+share the net's capacitance to the substrate by area, a net that keeps its
+node has its lumped copy taken off with an `adjust` record, and the coupling
+capacitances of a net that its network replaces go from the network's
+largest node. Correcting it made the inverter's post-layout delay 7 %
+shorter on both PDKs and the StrongARM's decision time on GF180MCU 22 %
+shorter; most of what had been attributed to wire resistance was the
+doubled coupling. A test checks that every net has the same capacitances
+with its network as without, labelled or not, in the same extraction:
+Magic's extraction for resistance fills the substrate with p-well, which on
+SKY130 gives "li" over each diffusion contact 1.3 aF to the substrate that
+extraction without resistance leaves out (1.5 to 2 % of the capacitance of
+the drains of the test's 4 um transistors).
+*Rejected:* correcting Magic's netlist afterwards, from its .ext and .res.ext
+files, which Ledare did at first, in Python (it relied on file formats and
+node names that Magic doesn't document and could change in any release; it
+spread coupling over the nodes of a net, which moved the StrongARM's decision
+time by 0.2 % and took twice as long to simulate); spreading coupling over
+the networks' nodes in the patch (Magic would have to keep every network
+until the end of a cell); labelling every net (no net would lose its
+capacitance, but coupling would still count twice).
+
+**Extraction gives the same netlist in every run.** Magic 8.3.685 wrote
+different files from the same layout from one run to the next (upstream
+issue #538). Some of its hash tables are keyed by where things are in memory,
+which address space layout randomization changes from run to run. Their
+order decided the order of coupling capacitances in the `.ext` files and
+netlists, and which triangles of resistors `extresist` turned into Ys, which
+changed the networks: the StrongARM's netlist on SKY130 had one node more or
+fewer from one run to the next. A build action that isn't deterministic
+gives different post-layout results on another machine or after a cache
+eviction, with nothing changed. Ledare's Magic is patched
+(`tools/magic/deterministic_extraction.patch`): coupling capacitances are
+written sorted by the names of their nodes, triangles are looked for in the
+order of a node's list of resistors, and devices are sorted by the names of
+their nodes rather than by their addresses. The flattened copy of a
+hierarchical layout is written with a fixed time, which Magic copies into its
+`.ext` file. A test extracts a layout three times and compares the files;
+without the patch, they differed most of the time on SKY130, and sometimes
+on GF180MCU.
+*Rejected:* running Magic without address randomization (`setarch -R`, or
+`personality(ADDR_NO_RANDOMIZE)` in its launcher; the order would still
+depend on addresses, which differ with the environment, the build and the
+machine, and Docker's default seccomp profile refuses the call); sorting
+Magic's files afterwards in Python (it would fix the order but not the
+networks, and it would depend on the files' formats again).
+
+**Every net between devices gets a resistor network.** `extresist` starts a
+net's network from its driver, a transistor's source or drain or a port, so
+a net with neither, such as one between two resistors, got no network, while
+the same kind of net on a port did: in the voltage divider, the ends of
+resistors on ports had the resistance of their heads and wiring (57 ohms
+each on SKY130, 7 on GF180MCU) and the ends between resistors had none,
+which moved the division ratio by 0.7 % on SKY130 and 0.15 % on GF180MCU.
+Ledare's Magic is patched (`tools/magic/extresist_device_nets.patch`): a net
+with devices' sources or drains (a resistor's ends are those) but no driver
+starts its network from its own location. The ratio is then about 0.05 %
+off on both PDKs. (Extraction counted the heads twice then, as the models
+have them; see "Extraction leaves resistors' heads to their models".) Nets
+that have a driver are unchanged: the extracted netlists of the inverter and
+the StrongARM are the same, byte for byte. A test checks a net between
+resistors.
+*Rejected:* leaving out the networks of ports' nets that only have passive
+devices (their wires would have no resistance either); balancing the ports'
+resistance in the divider's layout (it would depend on the PDK's contacts,
+and every block of resistors would meet the same error).
+
+**A net's driver is its strongest transistor.** `extresist` starts a net's
+network from its driver, the transistor, or transistors in parallel, with
+the largest W/L. Magic 8.3.685 adds their W/L up in an integer, and reads L
+from the gate's perimeter, twice the length, so a transistor less than twice
+as wide as long counted as 0 and drove nothing, and transistors whose W/L
+truncated to the same integer counted the same, the first in sort order
+taken. An OTA's mirror net `x`, between fingers 2 µm wide and long, had no
+network, and so no wiring resistance, until the patch for nets between
+devices started it from the net's own location. Ledare's Magic is patched
+(`tools/magic/extresist_driver_wl.patch`): the sum is a float. `x`'s network
+now starts from a transistor; it has the same resistors between the same
+terminals, and only its inner nodes are numbered differently. The other
+blocks' extracted netlists are the same, byte for byte. A test checks a net
+between narrow transistors, which fails with neither patch; none can tell
+this patch from the other, since the networks are the same but for their
+nodes' numbers. Magic still counts a transistor whose gate is on the net as
+well, such as a mirror's diode, twice, and a transistor with its source and
+drain on one net at its full W/L rather than half; neither is a truncation,
+and both only move where a network starts.
+*Rejected:* leaving it to the patch for nets between devices (narrow
+transistors' nets would still start from wherever Magic puts the node's
+location, and close drivers would still tie); reading the true L, from the
+device's `l=` parameter or the perimeter over its number of terminals (the
+same half scales every ordinary transistor, so the largest is the same).
+
+**Extraction leaves resistors' heads to their models.** The models of
+Ledare's resistors have the resistance of their heads, the poly at each end
+of the body with its contacts: SKY130's `res_high_po_0p35` has both in
+`rend` (`rcon`, 590 ohms), GF180MCU's `ppolyf_u_1k` in `rt1` and `rt2`. Magic's
+`extresist` started a resistor's end of its net at the edge of the body, so
+extraction counted the heads twice: on SKY130, 50.7 ohms per end of an
+upright resistor, where Magic counts a head's licon slot as three contacts
+(both ends, 2 % of a 5 µm resistor and 9 % of the shortest), and 90.2 per end
+of a turned one, whose head poly Magic gives another 39.5; on GF180MCU, 7.1
+either way, 4.0 of contacts and 3.1 of the poly between them and the body
+(0.3 % at 5 µm). The error depended on a
+resistor's length and orientation, so ratios of resistors of different
+lengths, or turned differently, were off too. Ledare's Magic is patched
+(`tools/magic/extresist_resistor_heads.patch`): `extresist modelheads` names
+the resistor devices whose models have their heads, and before a net's
+network is made, the tiles of a terminal type beside the body of such a
+device, as Magic extracted it, are marked as heads; contacts on them have no
+resistance and each is one node, with the head's area, so the resistor's
+ends join the network where the contacts meet the layer above. A head drawn
+as a rectangle is one tile, contacts included once Magic has dissolved them.
+A resistor class says whether its model has its heads (`heads_in_model` in
+the descriptor), and `extract_parasitics` names the cells of those that do.
+The extracted netlists of the blocks without resistors are the same, byte for
+byte. The voltage divider's post-layout total resistance is 0.3 % (SKY130)
+and 0.15 % (GF180MCU) over the schematic's, where it was 2 % and 0.4 %, and
+the RC low-pass's cutoff on SKY130 0.5 % higher. Tests check, with the
+resistor upright and turned, that each end of a resistor pinned on its pads
+has under 3 % of a head's model resistance between the pin and the resistor
+(6.9 ohms on SKY130 and 0.16 on GF180MCU, the wiring above the contacts),
+and over it when the class's model has no heads or another device is named;
+3 % is under the contacts alone, and under the head poly alone on GF180MCU and
+on SKY130 turned, so each half of the patch is tested. Another checks that a resistor's end has
+its head's capacitance.
+*Rejected:* every resistor of the tech file (many have wiring as their
+terminals, such as SKY130's `res_generic_m1` with metal1 or GF180MCU's
+`rm1`, and their models have no heads: a metal resistor's net would lose its
+metal's resistance); the devices of the body's tile type (SKY130 defines six
+`res_high_po` devices on `xhrpoly`, and naming one would take the others'
+heads too); a nonzero `end_resistance` as the descriptor's switch (it is an
+estimate, which a class whose model has no heads may well have, and its
+terminal wiring would then lose its resistance); marking the conductor
+connected to a head as well (unbounded, it took wires on the head's plane
+with it, and every head Ledare draws is one tile); no resistance for `xpc`
+in SKY130's tech file, the contact only its high-resistance poly resistors'
+heads have (it shares a line with `pc` in each of three groups of extraction
+variants, and GF180MCU's heads use `pc`, as gates do); a shorter `l` in
+extracted netlists, or a smaller head resistance in the models for
+post-layout simulation (`l` also sets the models' mismatch, capacitance and
+variation, and SKY130's heads have their own mismatch and GF180MCU's their
+own temperature coefficients); correcting the netlist afterwards in Python
+(as for capacitance, it would rely on Magic's undocumented node names);
+keeping the double count (resistors would be off by an amount that depends
+on their size and on the PDK's contacts).
+
+**Extracted netlists are in physical units.** For GF180MCU, Magic writes
+sizes in its internal units with `.option scale=5n`, which ngspice applies to
+the whole netlist and so rescales every other device in a testbench;
+`ext2spice scale off` avoids that. A test simulates an extracted transistor
+next to its schematic in one testbench and checks that they conduct the same
+current, which fails with Magic's default.
+
+**The extracted subcircuit is renamed `<module>_extracted`.** Magic names it
+after the top cell, which is the schematic module's name, so a netlist with
+both (e.g. a testbench comparing them, or a block using another block's
+schematic and layout) would define it twice. The netlister also rejects two
+modules with the same subcircuit name.
+
+**An extracted netlist says where each transistor is.** Magic's
+extraction keeps every finger as a device of its own, one per drawn
+channel, but its netlist says nothing of where they are. Its `.res.ext`
+file does: a `device` line per transistor, with a point of its channel
+(the lower left corner, in Magic's units, which `cif scale out` gives in
+micrometres) and its substrate, gate and other terminals as the nodes
+that the netlist's devices are on, before the nets are named. So
+`extract_parasitics` finds each of the netlist's transistors among them,
+by its model and its nodes (devices on the same four nodes, in parallel,
+are paired in order), and writes its point in nm as a comment line after
+the GDS's hash: `* ledare: device X4 at -9820 17420`
+(`eda.device_points`). `places.extracted` finds each device's channel in
+the drawn cell, the finger whose channel holds its point, and takes that
+finger's place, after checking that the finger is of the schematic
+device on the device's nets. A device in no channel, two devices in one,
+a device of other nets than its channel's device, a device without a
+point and a channel without a device are errors that name them. The
+post-layout spec test of every block with a layout generator has a test
+case, `Places`, that finds them, whether or not the spec simulates a
+gradient, so every extraction that a post-layout test makes is checked:
+on both PDKs for the blocks that have parameters for both, on gf180mcuD
+only for the folded cascode and the preamplifier, and for the double
+tail on sky130A, whose post-layout test is a known failure and so
+manual, only when that test is run by name. It takes
+under a second: 0.7 s for the folded cascode's 178 fingers on
+gf180mcuD, drawing the cell included, and 0.1 s or less for most blocks.
+*Rejected:* the places in a file of their own beside the netlist (one
+more output of the extraction, input of every post-layout test and
+sweep, which would have to be tied to the netlist as the LVS report is);
+matching the devices to the drawn cell in the extraction's action (it
+has the GDS, not the cell or the schematic's devices, which the spec's
+process draws anyway); Magic's points as the places (a corner of the
+channel, half a finger's width from its centre, whichever way the gate
+runs); the order of the netlist's devices (it is neither the `.ext`
+file's nor the `.res.ext` file's); LVS's netlists (netgen merges
+parallel fingers into one device, and the netlist extracted for it has
+no places either).
+
+## Net names
+
+**Layouts label every net with its schematic name.** Magic names a net
+without a label after a corner of it (`a_n2645_2430`), which changes when the
+layout does, so benches couldn't probe internal nets after layout, and
+reports and netlists were hard to read. Every shape of a cell has its net,
+so the GDS writer labels each of a cell's nets once, on one of its shapes on
+the lowest metal it is on, and names each reference after its instance (GDS
+property 61, which Magic reads as the instance's name). The nets of pins
+have only their pins' labels: Magic joins the pieces of a net that have one
+name, so a second label, at a device, would hide a break between it and the
+pin from LVS. The labels are on
+the metal's own layer (SKY130 `met1` 68/20, GF180MCU `Metal1` 34/0), which
+Magic reads as a net's name; only labels on pin shapes become pins. Each
+carries GDS property 1, `net`, which Magic ignores, so that extraction tells
+them from pins. A flat copy for naming leaves out the pin shapes of the
+blocks it places, on the PDK's pin layers, so that a parent's label on a
+block's pin doesn't make a pin of it. DRC and LVS pass as before on both
+PDKs.
+*Rejected:* recovering the names from netgen's matching after LVS (a
+translation after the fact, which depends on how netgen reports what it
+matched); a side file of labels next to the GDS (the GDS and LVS's netlists
+would still have Magic's names); telling pins from net labels by their
+geometry, as labels centred on a square (a via can be such a square, and a
+GDS not made by `Layout` would lose its pins).
+
+**Extraction checks the labels against the schematic.** A label is a claim
+that a wire is on a net, and LVS doesn't check it: it compares connections,
+not names. `names.check` compares each extracted device with the schematic's
+by its cell and the names of the nets on its terminals (a MOSFET's source and
+drain, and a resistor's or capacitor's ends, either way round), so a label on
+the wrong wire, a net without a label, or a schematic device missing from the
+netlist fails the extraction. Devices in parallel on the same nets can't be
+told apart, and are one. The layout step writes the block's circuit
+(`name_<pdk>_circuit.binpb`) for it. *Rejected:* trusting the labels (a label
+on the wrong wire would give a net the wrong name, and a bench would probe
+the wrong node, with nothing to say so).
+
+**Nets are extracted with only the pins labelled, then renamed.** Magic
+builds a net's resistor network around its labels: a labelled net keeps its
+node, and its coupling capacitances are on it. With every net labelled, the
+StrongARM's capacitances stayed the same, but its decision time on GF180MCU
+changed by 2.6 % and its mean offset from 1.76 to 0.81 mV (SKY130: 0.54 to
+0.34 mV), and the tail's resistances to the two input transistors differed by
+8 %, as the labels are at the same end of both sides' wires. So results would
+depend on where labels happen to be. `extract_parasitics` extracts with
+resistance from a copy of the layout with only its pins labelled, as before,
+and a second extraction, without resistance, from a copy with every label
+gives the nets' names: Magic puts a net at the same location (a point and a
+layer, in the node records of its .ext file, documented in ext(5)) whatever
+its labels. A net without a match, two nets at one location, or two nets with
+one name (a net in pieces that aren't connected) is an error. So is a net
+that `names.check` finds on the wrong devices, but it doesn't fail the
+extraction: the netlist keeps Magic's names and says why
+(`eda.naming_error`), and the post-layout and symmetry tests fail with it.
+A layout that doesn't pass LVS rarely has the schematic's nets, and its
+post-layout test says that it doesn't pass LVS, as before, rather than the
+build failing with the names. Post-layout
+results stayed the same, to the last digit, for the inverter, the buffer and
+the StrongARM on both PDKs, and a test checks that a layout's net labels
+change none of its resistors and capacitors. *Rejected:* extracting with the
+labels (above); one label per net, at a chosen place (it would still move the
+networks).
+
+**Nets inside blocks are named as ngspice names them in the schematic.** In a
+flat extraction, net `mid` of instance X1 is `XX1.mid`: the netlister writes
+X1 as subcircuit instance XX1, and ngspice names X1's net `xx1.mid` when it
+flattens the schematic. So a probe `DUT.X1.mid` finds it before and after
+layout, and `result.v("mid", inside=["DUT", "X1"])` reads it, without benches
+knowing which they have. The references to blocks carry their instance names
+as GDS property 61, which Magic also reads as the instance's name. Flattening
+for the names removes the squares of the blocks' pins: Magic makes a label on
+a pin shape a pin, so the parent's label at a block's pin would make it a pin
+of the flat cell. *Rejected:* `X1.mid`, which reads better but would need
+`Result.v` to know whether the block is extracted.
+
+**A net that wire resistance splits has a node with its name.** Magic names
+only the nodes of a net's network (`mid.n3`, `mid.t2`), so there was nothing
+to probe. The node that gets the net's name is the network's node with the
+most capacitance, where patched Magic puts the net's coupling capacitances,
+so it is found from the netlist alone. Elsewhere on the net, the voltage
+differs by the drop across the network's resistors. *Rejected:* the node
+nearest the net's location (it needs the undocumented .res.ext file); a
+device's terminal, such as the first schematic device's drain (the copies of
+a device with multipliers make the choice arbitrary).
+
+## The symmetry test
+
+**The mirror images of nets must have the same parasitics.**
+`name_<pdk>_symmetry` compares the extracted netlist through the schematic's
+mirror map (see `mirror.py`): each capacitance between two nets (or a net and
+the substrate) with that between their mirror images, and each resistance
+between two terminals of a net's network (a device's, as `M1.d`, or the
+pin's) with that between the terminals' mirror images. The copies of a
+device with multipliers are compared as sorted lists. A part's two ends are
+one terminal there, as either may be on a net's mirror image. The bulk terminals are
+left out, as no current flows through them, and so are pins of nets on the
+axis, which are on one side where the parent connects them. Terminals that
+the network doesn't connect are an error. With mirrored pairs, the map is
+partial (see above), and a net without a mirror image is left out, its
+capacitances and its resistances, unless the module has symmetric pairs too,
+whose symmetry compares it. Only a block whose own module has symmetric or
+mirrored pairs is compared through a mirror map: a parent without pairs
+needn't use a symmetric block symmetrically, and the block's own test
+checks it. (The members of the block's own matched groups are compared
+too, also without pairs; see "The symmetry test compares the members of
+matched groups".) Magic's extraction
+of a symmetric layout is not exactly symmetric: the first StrongARM layout's
+capacitances differed by up to 0.035 fF, 0.6 % (GF180MCU) and 0.012 fF,
+1.1 % (SKY130), and its resistances by up to 2 % (0.65 ohms on the tail,
+GF180MCU) and 1.3 % (19 of 1500 ohms between latch sources on vdd, SKY130). So capacitances may
+differ by 0.01 fF plus 1 %, which still finds the 0.3 fF (2.5 %) by which a
+shared tie ring made the StrongARM's outputs differ, and resistances by 1 ohm
+plus 2 %. A test extracts a mirrored pair and finds no difference, and one
+with a 5 µm wire on one drain and finds it. The test runs for every block
+with a layout, also one that is known to fail post-layout, and passes
+trivially without symmetric or mirrored pairs, or matched groups, which it
+compares too. Sweeps report it too, in column `sym`. The StrongARM drawn
+with rows failed it at first: its latch's outputs crossed once, on two
+tracks at different distances from the vdd
+rail, which gave them up to 16 % different capacitances to vdd and to vss
+(all else matched within 0.011 fF and 0.17 %). With the outputs crossing on
+four tracks (see "Nets that cross the axis"), it passes, as do the
+preamplifier, whose inputs and outputs both cross, and the pictures with
+crossings in `rows_check_test`. The OTA failed it at first, for another
+reason: `out` has no mirror image, so its pin column went where its
+terminals are, a column pitch outside `inn`'s, with nothing beside
+`inp`'s, and took some of `inn`'s field: `inn` had 7 % less capacitance to
+vss than `inp` (0.24 fF on GF180MCU, 0.27 fF on SKY130) and 31 % and 24 %
+less to vdd, while the other 68 parasitics compared, the tail's and the
+inputs' resistances among them, matched. With `x`'s column and tracks
+placed as `out`'s mirror images (see "Two nets without an image that the
+picture mirrors only to each other are twins"), it passes, within 0.004
+of the tolerance. `known_asymmetries` in `ledare_block` records why a
+layout is known to fail the test, and tags it manual, as
+`known_postlayout_failures` does the spec test.
+*Rejected:* comparing each net's total resistance (the pair test did; it
+says nothing about where the resistance is); comparing the geometry (only
+parasitics say what the circuit sees, and the routing of nets that cross
+the axis isn't symmetric); the resistance from the pin only
+(on a net on the axis, its pin is on one side).
+
+**Resistances between terminals come from a sparse factorization of the
+net's network.** The symmetry test compares the effective resistance
+between two terminals of a net's resistor network with that between their
+mirror images. It took the pseudo-inverse of the network's whole Laplacian
+(`numpy.linalg.pinv`, a singular value decomposition), whose time grows
+with the cube of the network's nodes. Magic's extraction gives a resistor
+per contact, and the mirror bank's (`ic/blocks/mirror_bank`) on SKY130,
+with gates 8 µm long contacted along their length and four rows of taps,
+has 10,172 resistors, 4,279 of them on its gate net and 5,823 on vss: its
+symmetry test, a small one (60 s), took 689 s on a loaded machine. Now one
+node of the part of the network that the terminals are in is grounded,
+which makes its Laplacian invertible, and a sparse LU factorization
+(scipy's `splu`) gives the columns of its inverse G at the terminals; the
+effective resistance between a and b is G[a, a] + G[b, b] - 2 G[a, b]
+(the grounded node's row and column of G are zero). It takes 1.0 s for
+the same netlist, with the same verdict on its 410 parasitics. Every
+other block's symmetry test, and `check_test` and `rows_check_test`, pass
+as before. A test checks it against the pseudo-inverse on random
+networks, and against the known resistances of a ladder of 20,000 rungs.
+*Rejected:* a larger size for the test (it would still grow with the
+cube of the contacts: twice as many, eight times as long); a dense solve
+of the grounded Laplacian (still cubic, and 128 MB for a net of 4,000
+nodes); merging resistors in parallel, as a contact array's, before
+comparing (fewer nodes, but a pass over the netlist that the comparison
+doesn't need, and long wires would still be many nodes).
+
+**The symmetry test compares the members of matched groups, by their
+wiring at the block's operating point.** For each matched group of
+MOSFETs in the block's own module, the symmetry test compares its members
+by the parasitic rules of the group's level (proposals/matching.md, "From
+the extracted parasitics"), also in a block without pairs, where it used
+to compare nothing (the current mirror). It compares two members on each
+net that they share, every member's gate or one of every member's source
+and drain. From moderate up, the same drops: each member's mean, over
+its fingers in the extracted netlist, of the potential of its terminal
+on the net, with every device's current at the block's operating point
+(above) flowing into the net at its terminals and out at the net's pin,
+which stands in for where a parent connects it (a net without a pin has
+currents that add up to zero, so any node will do). Two members of n_a
+and n_b unit fingers may differ
+by sigma * sqrt((1 / n_a + 1 / n_b) / 2) / 10, a tenth of the random
+spread of their gate voltages' difference, where sigma is that of two
+unit fingers, each diode-connected and fed the members' current per
+finger, over 100 Monte Carlo samples of mismatch at the nominal
+condition: an offset a tenth of the random one widens the offset's spread
+by half a percent. The drops compare members that are each other's
+mirror image too. The net that they share is then its own image, whose
+pin the pairs leave out, as it is on one side where a parent connects
+it; so the pairs compare the resistances between the members' terminals
+and other devices' on it, but never the members' drops to the pin, where
+the current that a mirror load's sources draw from the supply comes in.
+With 300 ohms to one of an OTA load's sources and 3 to the other, the
+pairs find nothing, and the drops find the sources 3 mV apart at 10 µA.
+At precise, the same coupling too: each member's drain's capacitance to
+the net per unit finger, within the capacitances' 0.01 fF plus 1 %; a
+member whose drain is on a net that the members share is left out, as a
+diode's is, on the gates' net, whose capacitance is every member's
+gate's; and two members that are each other's mirror image are left to
+the pairs, which compare the capacitances between their drains' nets and
+the net within the same tolerance, unless the mirrored pairs give one of
+those nets no image (`x` and `out` of an OTA). Groups of resistors,
+capacitors and instances are reported as not compared, as is a group
+whose members are in parallel, which the extracted netlist can't tell
+apart. The drops aren't computed without an operating point, or with the
+members off at it, below 1 nA a finger, where no current sets them: the
+test then fails unless `known_mismatches` lists them (see "A spec names
+its block's operating point"). The report lists every group, with each
+rule's number of comparisons, the worst of them and those over their
+limits, and sweeps count, in their `sym` column, the rules that groups
+fall short of (`1 short`) and those that a block leaves unchecked
+(`1 unchecked`), and show `-` where nothing was compared. With the groups
+that the blocks' authors would declare (step 4 of the proposal is
+theirs), it gives the proposal's measurements on both PDKs: the current
+mirror's members' sources 4.3 and 58 µV apart at 5 µA a finger
+(GF180MCU, SKY130), within 317 and 293 µV, two units being 5.18 and
+4.78 mV apart at one sigma; the mirror bank's reference's sources 10.4
+and 21.4 µV above `outc`'s, within 74.6 and 76.3 µV, and `outd`'s gates
+6.0 and 2.3 µV above the reference's; and its outputs' drains 0.282,
+0.281, 0.317 and 0.391 fF per finger to `ibias` on GF180MCU, 0.596,
+0.595, 0.619 and 0.598 fF on SKY130, which fall short of the same
+coupling, as their capacitances to `vss` per finger do (0.76 to 0.28 fF
+on GF180MCU, as `outd`'s 16 fingers have little more wiring than
+`outa`'s 4). The groups of mirror images that the proposal assumes are
+far within the drops' limits: the OTA's load's sources 0.06 and 1.6 µV
+apart on `vdd`, within
+170 and 215 µV, and its input pair's 0.13 and 0.53 µV on the tail; the
+low-offset OTA's, the preamplifier's, the folded cascode's and the mirror
+bank's unit outputs' at most 0.14 µV. The same coupling finds two of
+them short where the mirrored pairs give a drain's net no image: the
+low-offset OTA's input pair, its drains 0.133 and 0.211 fF per finger to
+the tail on GF180MCU (`x`, `out`), 0.123 and 0.594 fF on SKY130, and the
+folded cascode's load M9, M10, its drains 0.520 and 0.252 fF per finger
+to its gates' net `x`. With groups, the test takes seconds on GF180MCU
+and up to about 80 s on SKY130 (2 to 13 s, and 29 to 78 s, for the two
+mirrors on a shared machine), most of it the Monte Carlo, one for each
+unit and current per finger, so it is medium.
+*Rejected:* a limit in ohms, as the pairs' 1 ohm plus 2 % (a pair's mirror
+images can be wired alike, so that a difference beyond the extraction's
+asymmetry is a layout to fix, but a ratioed group's members can't be:
+the current mirror's 11.1 ohms on SKY130 would fail at 55 µV, a fiftieth
+of its members' random offset, and a group at 1 mA a finger would pass at
+1 mV); leaving the drops of members that are each other's mirror image
+to the pairs (they never compare those members' drops to the pin, so an
+OTA load's sources could be any distance from the supply's pin; what
+they do compare, the resistances to the other terminals, is part of the
+drops, so a difference there may be reported by both, each under its own
+limit); another reference than the pin for such members, such as a point
+on the axis (the extracted netlist has no coordinates, the pin is what a
+parent connects, and today's pins put the members within 1.6 µV of each
+other); comparing a placed block's groups again in its parent's test,
+with the parent's wiring (the block's own test compares them, with its
+pins standing in for the parent's connections, and no block places one
+with groups of MOSFETs yet); comparing a member's terminals on a net
+whichever they are (a cross-coupled latch's drain against its partner's
+gate says nothing about how they match); leaving a diode out of its
+gates' net only (on the sources' net, its drain's capacitance is that of
+every member's gate: 18.5 fF per finger in the mirror bank on GF180MCU,
+against its outputs' 0.28 to 0.76 fF); a mismatch coefficient per
+device cell in the PDK's descriptor instead of the Monte Carlo (the
+spread of a gate voltage
+depends on the bias as well as on the device); the extracted netlist's
+operating point (no easier to read, and the random spread that the drops
+are held against is the schematic's); a test of their own for the
+groups' parasitics (the symmetry test has the extracted netlist, the
+networks and their factorization).
+
+**The symmetry test reads the parasitic rules of `known_mismatches`, and
+the matching test the others.** `known_mismatches` lists the parasitic
+rules as it lists the geometric ones (see "Shortfalls are listed by PDK,
+group and rule" below), and with them what the block leaves unchecked
+(the drops, without an operating point): `{"sky130A": {"M1/M2":
+{"same coupling": "why"}}}`; a group is named by its members in any order
+(`M6/M5` is `M5/M6`, M9 before M10). `ledare_block` gives its entries
+for the parasitic rules, "same drops" and "same coupling" (named as the
+matching test names its rules, in lower case: "same metal"), to the
+symmetry test, and every other entry to the matching test, each as
+`--known=<group>|<rule>|<why>` (`known_mismatches_args`); so a misspelt
+rule reaches the matching test, which names it as no rule of either
+test's. The symmetry test passes if the groups fall short of, or leave
+unchecked, exactly those: it fails, naming them, on a rule that falls
+short or isn't checked and isn't listed, and on a listed one that the
+group meets, that its level doesn't ask for, or of a group that isn't
+compared (of resistors), that the block doesn't have, or of a placed
+block's group (`X1:M1/M2`), which its own block's test compares. Its
+output gives each listed rule's reason. A shortfall of matching is often
+a trade-off that lasts, so the test keeps running, and the block's other
+groups and rules stay checked. The blocks of `ic/blocks` list theirs
+since they declared their groups (see "Blocks declare their groups at the
+levels their targets ask for" in blocks.md): the mirror bank's bank, the
+low-offset OTA's pair and the folded cascode's mirror the same coupling,
+and the clocked comparators their groups' drops, unchecked.
+`ic/ledare/known_failure_test`'s `mismatched` block, a
+precise pair whose halves, side by side, couple their drains
+unalike to the source that they share, lists the same coupling with its
+four geometric shortfalls, and the same drops, which it leaves
+unchecked, as its spec names no operating point; so `bazel test //...`
+checks that each test gets its own entries from one dict. A temporary
+group on the current mirror, listed as falling short of the same drops
+with a reason holding `'` and `$`, failed its GF180MCU test as it
+should, naming the rule that it meets, with the reason intact;
+`check_test` runs the test so, with a spec that names an operating point
+and one that names none.
+*Rejected:* `known_asymmetries`' form, by PDK only, with the test tagged
+manual (a block that accepts a shortfall would leave its other groups
+unchecked for as long as it keeps it); by group only (a listed group's
+other rules would go unchecked); every entry passed to both tests, each
+ignoring the other's rules (neither could then tell a misspelt rule from
+the other test's); a dict of its own for the parasitic rules (a block
+would list one group's shortfalls in two places, under two forms, though
+both tests hold the group to the same level); the proposal's names, "the
+same drops" and "the same coupling" (one dict would name rules in two
+forms, and the matching test's departures from the proposal had already
+named these two `same drops` and `same coupling`); rejecting a listed
+rule that isn't checked (a clocked comparator could then neither name an
+operating point nor pass).
+
+## The matching test
+
+**A cell's transistor fingers are recognised from its shapes.** The checks
+of matched groups (proposals/matching.md) measure fingers: where each
+member's are, which way their current flows, how much diffusion is
+beyond them, which wells are near. `fingers.py` finds every MOSFET finger
+of a finished cell and of the cells placed in it from what `cell.proto`
+already says: a `diff` shape without a net is a channel, the `poly` that
+crosses it, past it on two opposite sides, is its gate and says which way
+it runs, and the `diff` shapes that touch its other two sides are its
+source and drain; the MOSFET of the cell's module with that gate and
+those two nets is its device. With each finger come the side its source
+is on (left or right of a gate along y, below or above one along x; none
+for a device whose source and drain are one net), the run of diffusion it
+is in (diffusion as wide as the channel, joined along its length, which
+gives its SA and SB), whether it is in an n-well, and the pieces of the
+n-wells' outline within 20 µm, nearest first. A placed block's fingers
+are found among its own cell's shapes, with its module's nets, and named
+by their path (`X1/M1`); their diffusion and wells are anyone's, as a
+parent's shapes beside a block's rows change them. A channel whose gate
+and nets are no device's, or two devices' (parallel devices on the same
+nets, whatever their polarity or cell; LVS merges those of one cell and
+length), is an error, and so is a device with other than its fingers
+times its multiplier: the matching rules would otherwise measure members
+with fingers missing. The rows' own dummies,
+when a plan can draw them (proposals/matching.md's step 6), are to be
+reported by the layout, and taken as such. Its tests check, on
+`testing`'s pictures, on the 800 random pictures of the rows engine's
+golden test that can be laid out (`testing.random_pictures`, which both
+tests draw), and on `rows_check_test`'s layouts, that each device has
+the fingers that the rows drew, with their sources where the rows' flips
+put them and their runs of diffusion where the rows share it or leave a
+gap, each run ending as far beyond its outer gates as the rows draw it;
+or, where two devices are on the same nets, that the error names them.
+They also check transistors drawn with shapes, gates both ways, and
+blocks placed mirrored and turned by quarters, and beside a parent's
+diffusion and wells.
+*Rejected:* the rows engine's own account of what it drew (`DrawnRows`,
+`Layout.drawn`), which would trust the code that the checks check, and
+miss transistors drawn with shapes and what a parent draws over or
+beside its blocks; finding each finger's gate and nets among the shapes
+of every cell at once, with nets named as in the top cell, as `finish`
+checks connections (a finger's device is its own module's, which its own
+cell's nets name); telling parallel devices apart by order (a guess
+that would put a ratio's fingers in the wrong member without saying so),
+or by implant and well (which tell apart only devices of different
+polarity or cell, which no block has on the same three nets, and no
+group may hold together); the n-wells' rectangles for their outline (a
+well drawn as several rectangles has edges inside it that are none).
+
+**Every block's golden test recognises its layouts' fingers.**
+`block_golden` runs `fingers` on each layout that it draws, of the
+block's parameters and of their variants, the blocks it places included,
+and fails, naming the entries, if they aren't the schematic's; the
+entries are pinned as before. `--update` writes the golden file all the
+same, and names those entries without failing, so that `golden_update`
+goes on to the other blocks' files; the test fails until they are fixed.
+So the recognition that the matching test relies on is tried on every
+block's layout, at sizes that change the fingers' parity and widths,
+where the matching test (below) draws only the layouts of the block's
+parameters. Every block and variant passes.
+*Rejected:* a test per block for the fingers alone (a target in every
+block's package, which the matching test would replace); the rows
+engine's test pictures only (blocks place blocks, put passives beside
+rows and draw rows that no test picture has); `--update` failing for
+fingers that aren't the schematic's too (`golden_update` would stop at
+the first such block, and leave the later blocks' files as they were).
+
+**A layout's matched groups are measured by a test per block and PDK,
+from the drawn cell.** `:<block>_<pdk>_matching`
+(`ic/ledare/layout/matching.py`) draws the layout in process, as the
+golden test does, so it needs neither PDK files nor extraction and takes
+about a second; recognises the cell's fingers (`fingers.py`); and
+measures each group of transistors of the block's module by every rule
+of its level, with the tolerances of proposals/matching.md: unit devices,
+gate direction and distance (minimal); current direction,
+interdigitation, dummies, the same diffusion lengths and the same metal
+(moderate); common centroid, dispersion, compactness, the same well
+edges and no unrelated metal (precise). Its `MatchingReport`
+(`verification.proto`) has each rule's value, limit and verdict, what was
+measured in words, and the highest level that each group meets; the test
+prints the rules that fall short. Groups of resistors, capacitors and
+instances are listed as not checked until they have rules of their own.
+On today's blocks, with the groups that proposals/matching.md assumed
+added to their modules by a scratch probe, the test gives the verdicts of
+the proposal's probe on all 94 groups and PDKs that it measures, and its
+numbers, in 1 to 85 ms per layout: the current mirror's diffusion
+lengths 66.5 and 68.1 % apart (GF180MCU, SKY130), the low-offset OTA's
+quads' centroids 0 µm apart and its plain pair's 20.2 and 84.5 µm, the
+mirror bank's bank 29.7 % apart on diffusion lengths, the folded
+cascode's input pair 14.7 % of its gate area under other nets' columns.
+Where the proposal left a choice open: no unrelated metal counts other
+nets' metal on every layer at once, as metal over a gate couples to it
+whatever its layer (the probe took the worst layer, which on today's
+blocks gives the same numbers, all of it being on `m3`), and names each
+member that has any with the nets over it, as a pair's halves under
+different nets couple to them unalike; the metal is every conductor that
+can lie over a channel: SKY130's local interconnect, `li`, its wiring
+layer below `m1`, then `m1` to `m5`, and MIM capacitors' top plates, a
+sheet of metal that a capacitor array can put over transistors; a dummy,
+which compactness lets into a group's array, is a MOSFET whose source
+and drain are one net and whose gate is on its bulk, as the mirror bank's
+`MD` was, or one that the layout reports, as the rows' own dummies are
+since proposals/matching.md's step 6; the well-edge sum is averaged over
+each channel at 5 × 5 points; and centroids within 10 nm of each other
+are interdigitated whatever the group's extent, so that a group in one
+row passes along y.
+A value is in its rule's own terms: micrometres for distances, percent of
+a mean or of the gate area, a fraction of the group's extent for
+interdigitation, a number of fingers for dummies and gate direction. A
+sweep's `match` column counts the rules that the groups fall short of
+(sweeps.md).
+*Rejected:* measuring the golden test's variants too (the golden test
+recognises their fingers already, and a block lists its shortfalls for
+its parameters); the rows' account of what they drew, or failing
+`Layout.rows` for a picture that falls short (proposals/matching.md's
+"Rejected"); a test target per rule (thirteen per block and PDK for what
+one report says); the worst layer for no unrelated metal (other nets'
+`m3` over half a gate and `m4` over the other half would pass); the
+routing metals alone (`li` over a gate is as near it as `m1`, and a MIM
+plate covers more of it than a wire does).
+
+**A placed block's groups are measured in the parent, and a shortfall
+is the block's only where the block's own test draws the cell placed.**
+A parent's wires run over the blocks it places, and its diffusion,
+transistors and wells can come beside them; and a parent places a block
+at sizes of its own, which the block's own matching test, drawing only
+the block's parameters, never sees (the buffer's second inverter is three
+times as wide as the inverter's). So the matching test also measures the
+groups of every block placed in the cell, by every rule of their levels,
+named by the instance's path as `Cell.flat` gives it (`X1:M1/M2`,
+`X1/X3:M1/M2`), with their nets as the parent names them. A rule that
+such a group falls short of is the placed block's (`inner`), and not
+counted, only if the cell of the parent's instance that holds the group,
+one level down (X1's for `X1/X3:M1/M2`), is one that its block's own
+matching test draws, and the group falls short of the rule there, by
+itself, by as much: no quantity that the verdict depends on is larger in
+the parent beyond rounding (the value; each layer's spread for the same
+metal, each member's share for no unrelated metal, the other devices'
+fingers in the array for compactness). That test reports it then, and
+the parent's `known_mismatches` can't list it. A shortfall that the
+parent's shapes add to, or of a block placed as a cell that no test of
+its own draws, counts against the parent, which lists it if it is on
+purpose. So a level of a hierarchy reports what its own shapes and sizes
+add, and what no other test sees. To know which cells blocks' own tests
+draw, `ledare_block` gives each block's library its layout generator and
+parameter files as data (`_block_params`, which adds nothing to the
+runfiles of what uses the library), and each matching test, in a file of
+arguments, those of every block that its library depends on, which an
+aspect gathers (`_matching_tested`); the test draws those whose module is
+placed in the cell and compares cells by their fingerprints. A test
+places a block of two transistors drawn side by side twice, as the cell
+its own test draws, with an `m4` wire over one member of the first: that
+group falls short of the same metal and of no unrelated metal in the
+parent, and both fall short of four rules by themselves, which are their
+block's; a wire over a member that a column of the block's own already
+crosses makes both metal rules the parent's; and placed as another cell,
+every shortfall is the parent's. `ic/ledare/known_failure_test`'s
+`mismatched_parent` places the `mismatched` block under a wire of `b`
+across its gates, and lists only what the wire adds (the purity lint lets
+the framework's test blocks import each other, as it lets `ic.blocks`).
+*Rejected:* only the rules that a parent's shapes can change, the rest
+being the block's own test's, as proposals/matching.md proposed (a block
+at sizes that no test of its own draws can fall short of any rule:
+current direction depends on the fingers a place); leaving to the
+block's test whatever the cell one level down falls short of by itself,
+whatever cell it is (the same: at other sizes, no test would report it);
+comparing verdicts rather than quantities (a parent's wire over a gate
+that a column of the block's own already crosses would never count);
+every shortfall counting in every parent (a block placed as its own test
+draws it would have its shortfalls listed again in every BUILD file up
+the hierarchy); comparing with the group's own block's cell rather than
+the instance one level down (what a block between adds would be reported
+again by every block above it); when the cell one level down isn't one
+that a block's test draws, comparing with the nearest cell further down
+that is (the report would have to say which; so this cell's test reports
+such shortfalls again, and its block lists them); the parameter files in
+the runfiles of the blocks' libraries (every spec test that uses a block
+would rerun when one changed).
+
+**Shortfalls are listed by PDK, group and rule, and the matching test is
+strict both ways.** `known_mismatches = {"sky130A": {"M1/M2":
+{"dummies": "why"}}}` in `ledare_block` lists the rules that a layout
+falls short of on purpose, with why; a group is named by its members in
+any order. The test passes if the rules that fall short are exactly
+those listed, and fails, naming each, if another one does, if a listed
+one doesn't, or if an entry names no group, a group that isn't checked,
+a rule that isn't measured for its group, or no reason (an empty reason
+would list nothing, and `ledare_block` fails on one first). Unlike
+`known_asymmetries`, the test isn't tagged manual, so a listed group's
+other rules stay checked: the low-offset OTA can list its quads' dummies
+and unrelated metal, and drawn as a plain pair it still fails, on common
+centroid. The entries reach the test as arguments,
+`--known=<group>|<rule>|<why>` (`known_mismatches_args`), quoted for
+Bazel's splitting of `args`, with `$` doubled for its make variables.
+`ic/ledare/known_failure_test`'s `mismatched` block, a precise pair drawn
+side by side, lists its four shortfalls, one with `$`, `|` and `'` in its
+reason, and passes; `known_mismatches_test` there gets the same
+arguments and checks that they parse to the reasons as written.
+*Rejected:* `known_asymmetries`' form, or a list by group only
+(proposals/matching.md's "Rejected"); a file of shortfalls beside the
+BUILD file (the BUILD file is where a block records what it is known to
+fail, and a file would need a format and a target of its own); a file of
+the entries, written from the BUILD file's dict by a rule and given to
+the test as data, which needs no quoting (a rule per block and PDK for
+what the macro can put in the test's `args` itself; the blocks that the
+test needs to know as drawn by their own tests come in a file only
+because an aspect gathers them, which a macro can't); the entries as JSON
+in one argument (Ledare has no JSON formats, and the argument would still
+need quoting).

@@ -642,7 +642,7 @@ than below), and so are the columns: the inputs' are inside `fn`'s and
   and resistances are compared, all within 0.49 of the tolerance; the
   closest are the outputs' resistances from the latch's drains to their
   pins (29.05 against 29.83 Ω), which differ by the `m3` between the
-  crossing's tracks, as decisions.md describes. On sky130A, 123 are
+  crossing's tracks, as decisions/rows.md describes. On sky130A, 123 are
   compared, within 0.40, the closest the outputs' capacitances to `vdd`
   (0.420 against 0.414 fF). Without mismatch the offset after layout is
   within one step of the measurement (0.2 mV) of zero. What the test
@@ -1100,7 +1100,7 @@ into the inputs best, and comes back as the comparator resets.
    pair crosses (always the channel above the top row).
    *Picture-vocabulary*: the picture can't say where a pair crosses; the
    right channel depends on the block (above the rows suits a one-stage
-   preamplifier, per stage suits this one; decisions.md weighed the
+   preamplifier, per stage suits this one; decisions/rows.md weighed the
    preamplifier only). Since then a plan states the channel and a
    `crossing(...)` item places it, and the parameters offer the quad
    crossing next to it: 698 rather than 730 ps with the sizes of the
@@ -1123,7 +1123,7 @@ into the inputs best, and comes back as the comparator resets.
    differences, which read a spread about 1 % larger). Engine decision: a
    crossing's track order (four tracks, both nets on each). *Intent*: the
    engine isn't told that a pair's differential capacitance matters; for
-   the StrongARM's outputs, decisions.md accepted 1 fF between them for
+   the StrongARM's outputs, decisions/rows.md accepted 1 fF between them for
    equal parasitics.
 
 3. **Every port's pin runs the whole height of the cell.** In a cell of

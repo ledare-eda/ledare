@@ -427,7 +427,7 @@ class ConformanceTest(unittest.TestCase):
         the nominal ones: neither names anything inside the PDK's
         subcircuits, nor the parameter that counts parallel devices for the
         mismatch. (A device of several fingers, split under a gradient,
-        draws a mismatch per finger, and so other values; see decisions.md.)"""
+        draws a mismatch per finger, and so other values; see decisions/specs.md.)"""
         runs = _gradient_runs(self.pdk.name)
         for k in range(_SAMPLES):
             plain = runs[("sample", "none", k)]

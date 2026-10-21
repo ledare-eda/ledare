@@ -380,7 +380,7 @@ the inputs' pins reaching the bottom too, for 1 ps.
 
 Both columns of each output as pins, as before one pin per crossing net
 (see "A net that crosses the axis has one pin" in
-[decisions.md](../../ledare/docs/decisions.md)), cost the most over the
+[decisions/rows.md](../../ledare/docs/decisions/rows.md)), cost the most over the
 cell's height: each output's second pin runs beside the other output's
 first one over the whole cell, so the outputs couple 2.53 rather than
 1.37 fF on sky130A, and the worst decision takes 504 ps, too slow at one
@@ -1281,7 +1281,7 @@ Distances between columns and pins are from centre to centre.
    -40 °C and 0.8, 359 rather than 369 ps. The clock's and the supplies'
    pins span the cell too. *Decision:* which columns are pins: every
    port's, over every row, so that a parent's `connect` can join it at any
-   height (see "A net that crosses the axis has one pin" in decisions.md).
+   height (see "A net that crosses the axis has one pin" in decisions/rows.md).
    *Classification:* trade-off: the SAR logic would join the outputs
    above the cell and the DAC the inputs below it, but another parent may
    want them elsewhere, and only the parent knows. Since then the
@@ -1308,7 +1308,7 @@ Distances between columns and pins are from centre to centre.
    its own tracks those of finding 11. *Decision:* the crossing's channel,
    above the top row. *Classification:* trade-off: in the preamplifier,
    whose crossing nets are in its upper rows, the channel above the rows
-   did best (see decisions.md); here the nets that cross are in the bottom
+   did best (see decisions/rows.md); here the nets that cross are in the bottom
    rows, and a crossing next to them would keep their columns short.
    Since then a plan states the channel and a `crossing(...)` item places
    it, and the parameters offer the quad crossing next to it: with the
@@ -1408,7 +1408,7 @@ Distances between columns and pins are from centre to centre.
    has a cost the spec can measure. *Decision:* a picture's rows hold
    only the schematic's devices and taps, and its axis mirrors one half
    onto the other (see "A picture's axis mirrors the schematic's pairs"
-   in decisions.md). *Classification:* picture-vocabulary. Since step 6
+   in decisions/rows.md). *Classification:* picture-vocabulary. Since step 6
    of [proposals/matching.md](../../ledare/docs/proposals/matching.md) a
    row states dummies at its ends (`row(..., dummies=1)`), which the
    layout reports for LVS; what they would cost this layout is in
@@ -1451,7 +1451,7 @@ Distances between columns and pins are from centre to centre.
     the symmetry test's tolerance, the same for every capacitance, whatever
     swings across it, which ranks this difference below those of the
     outputs' static capacitances to vdd and vss. *Classification:*
-    engine-bug: decisions.md rejected crossing on eight tracks in a
+    engine-bug: decisions/rows.md rejected crossing on eight tracks in a
     common-centroid order, which would cancel what is below and above the
     crossing to first order, because "what remains is already well within
     the tolerance"; what remains is what costs here, as the net beside it
@@ -1480,7 +1480,7 @@ Distances between columns and pins are from centre to centre.
     couplings, 29 ps in favour of two tracks as extracted and 10 ps in
     favour of four with the couplings equal. *Decision:* nets that cross
     the axis cross on four `m2` tracks (see "Nets that cross the axis" in
-    decisions.md). *Classification:* trade-off: symmetry against
+    decisions/rows.md). *Classification:* trade-off: symmetry against
     capacitance; here, about 2 % of the worst decision on sky130A for
     crossings that the symmetry test passes.
 12. **Columns go to the median of their terminals, in whole pitches.** On

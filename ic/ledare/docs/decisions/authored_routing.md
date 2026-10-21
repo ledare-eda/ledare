@@ -1,0 +1,146 @@
+# Ledare design decisions: authored routing
+
+Authored routing on placed terminals, and native row placement
+(`Layout.place_rows`). See [routing.md](../routing.md) for its use and
+[proposals/routing.md](../proposals/routing.md) for which blocks use it and
+what remains.
+
+The decisions that every change must respect are in
+[../decisions.md](../decisions.md); this file has the rest for its area,
+and the full entries that some of those summarise. Entries refer to each
+other by title; a title that isn't in this file is in another file of
+this directory or in ../decisions.md. A new entry records a choice that
+later changes must respect, with the reason and the rejected
+alternatives; see "Recording decisions" in AGENTS.md.
+
+## Authored routing
+
+**Extract the routing-construction core on placed terminals first.**
+`layout/routing` owns typed authoring, retained groups and paths, graph values,
+spatial orders, transforms, metric constraints and geometry lowering. Explicit
+metal layers, topology and obstacle-side choices stay above lowering; bounded
+metric solving assigns coordinates, and clearance proofs use the original
+constraints rather than an optimizer's selected solution. Names remain inspectable
+while layout Python uses typed object references. Thin imports preserve the active
+research entry points, but the production dependency graph excludes experiments,
+blocks, baseline-generation workflows and private row reconstruction. *Rejected:*
+promoting the whole research package; requiring source round-trip or automatic
+routing before integration; using an already routed rows result as a public
+placement API. Native placement through rows and block-default changes are later
+steps, with separate qualification.
+
+**Preserve physical meaning while extracting the core.** Pre-extraction resistor
+specimens pin bends, branches, doglegs and explicit layer transitions on both PDKs
+using the existing golden format and update workflow. Transferred tests exercise
+native access bounds, straight-run normalization, partial correspondence, ambiguous
+orders, contradictory constraints and typed reference ownership. DRC/LVS check the
+finished specimens. The constructor exporter uses supported module paths, without
+promising to recover arbitrary original Python. *Rejected:* making geometric
+reflection an electrical-matching claim; changing solver objectives during a
+package extraction; treating unchanged bounding boxes as equivalent geometry.
+
+**Expose native rows before authored routing, with explicit spacing.**
+`Layout.place_rows` consumes the existing named `row` and `tap` objects, top to
+bottom, with stated transistor orientations. It shares device building, native
+row validation, implant/well construction and the spacing calculation with
+`Layout.rows`, but never completes a routing plan. Public results resolve the
+original declaration objects and expose real terminal windows, supporting metal,
+active regions, envelopes and named bindings. Layout owns finger/dummy
+registration and preserves schematic pair checks, tap reach, dummy placement and
+normal finish checks. The automatic routing geometry goldens are unchanged.
+*Rejected:* drawing automatic routes merely to recover placement; allowing groups,
+stacks or completed plans while ignoring their routing directives; duplicating
+MOS/tap geometry in the routing package; registering devices from block code via
+private Layout fields.
+
+**Minimum native-envelope gaps are placement choices, not inferred capacity.**
+A gap list specifies nonnegative integer nm between adjacent rows, top to bottom;
+omission means zero additional space, with PDK clearances still enforced. Tap
+rails span native diffusion, and routing cannot move the rows. Insufficient
+space requires a placement or routing edit. This is an initial flat-stack
+contract, not a claim that every useful placement is expressible yet.
+*Rejected:* using automatic routing track counts to silently reserve space;
+choosing orientations by topology search; adding a joint placement/routing solver
+before a concrete need. The complete current-mirror specimen validates the public
+boundary with M2/M3 collectors and dummies on both PDKs; adopting it as a block
+default remains separate from this placement integration.
+
+**Adopt authored routing one complete block at a time.** The interleaved current
+mirror owns its native-row/M1/M2 construction and uses it by default. The core's
+mirror regression fixtures call that construction through a test-only adapter,
+so there is one implementation and no production dependency from routing to
+blocks. The previous automatic generator remains callable for paired sweeps.
+Parameters, electrical limits and the two existing dummy/diffusion matching
+exceptions are unchanged; SKY130's obsolete same-metal exception is removed.
+Geometry goldens, physical parameter tests and paired full-spec sweeps establish
+the documented discrete qualification points. Larger or odd-finger cases remain
+useful boundary probes, not implicitly qualified variants. *Rejected:* adopting
+all experimental blocks together; weakening limits to pass a new default;
+claiming that DRC/LVS alone qualifies every accepted parameter combination.
+
+**Keep terminal-specific topology in the block construction.** Odd finger groups
+can expose multiple native gate bars. The mirror joins every bar and reference
+drain with M1, merging coincident x positions and connecting the resulting points
+in physical order. It explicitly reserves a 2 um collector channel rather than
+searching placements during lowering. This favors an inspectable first adoption
+over minimum area; the SKY130 area overhead and parasitic tradeoffs are recorded
+in the block's qualification. The optional regression-fixture dummies require
+native ties to VSS; isolated dummy gates raise a named error. *Rejected:* relying
+on the nominal row's single gate/drain contact; silently leaving dummy gates
+open; adding new routing or topology-inference machinery for this block.
+
+**Keep intent assistance optional and bound to the authoring context.**
+`MatchedNets` validates full flat circuit symmetry and directly scoped parasitic
+requirements, including additive capacitance exclusions. Both public construction
+forms validate; device matching alone cannot manufacture a net pair. The query
+retains its schematic identity and snapshot, and terminal selection resolves the
+actual row declaration through `Layout.native_rows`. One atomic native bundle
+prevents a missing, ambiguous or colliding second terminal from leaving partial
+state. Layers, escape sides, topology, orders and physical frames remain explicit.
+*Rejected:* querying intents implicitly during lowering; selecting the first of
+several contacts; accepting another schematic merely because net strings match;
+silently extending partial correspondence or descending through hierarchy.
+
+**Inspect exact geometric unions with explicit scope and candidate provenance.**
+The optional `routing:inspection` library accepts named lowering results and a
+native-geometry snapshot, with an explicit reflection/half-turn frame, layer list
+and radius. It compares rectangle unions and clipped surroundings without
+changing geometry. Unmapped neighbors are reported, and unsupported hierarchy or
+partial intent selection raises an error. The report uses a package-owned proto;
+normalized runs retain every contributing segment name as candidate provenance,
+not exact per-segment attribution. Native row shapes use geometric owner names.
+*Rejected:* summing overlapping rectangles; choosing a physical frame from circuit
+symmetry; presenting equal geometry as matching/signoff; calling the viewing
+radius a coupling cutoff; requiring a persistent routing schema or Python source
+round-trip to provide useful inspection.
+
+**Separate assistance integration from further block adoption.** A complete
+native-row specimen checks explicit versus assisted construction equivalence,
+inspection and DRC/LVS on both PDKs. Existing block defaults and geometry goldens
+stay unchanged. The bank and comparator need independent parameter, matching and
+electrical qualification before changing defaults; the archived comparator's
+selected measurements are not full qualification. *Rejected:* promoting the
+archived private row reconstruction with these optional helpers, or bundling
+unqualified whole-block migrations into a diagnostic facility.
+
+**Budget metric CPU work separately from scheduling delay.** A metric lowering
+keeps a 60 CPU-second work limit and a 300 wall-second outer limit, with each MILP
+call bounded by the smaller remaining budget. Parallel Bazel simulation exposed
+false failures from the former 30-second wall-only limit in otherwise identical
+nominal geometry. A subsequent parallel repository run also exhausted a 30 CPU-second
+work limit on nominal GF180, so the retained work budget is 60 CPU seconds.
+Objectives, integer validation and original-constraint clearance
+proofs are unchanged. The complete double-tail parameter golden can select a
+larger Bazel test size through `layout_golden_size`; the bank retains medium and
+other blocks retain the small default. *Rejected:* removing finite limits, changing geometric acceptance
+or compaction to avoid a timeout, or treating scheduling failures as stable
+unsupported parameter cases in goldens.
+
+**Export a native terminal as a port without a wire.** `Design.export` accepts a
+`Terminal` as well as a `Wire`; the port's pin is then the terminal's placed
+window, which already carries the net. Lowering accepts such a terminal without
+an incident segment or via, constraining its point to its window; an unexported
+terminal without one is still an error. The divider's input has nothing to
+connect inside the cell. *Rejected:* a stub wire whose only purpose is to carry
+the pin; pinning the terminal with `Layout.pin` outside the routing design, which
+would leave the retained `Routing` without the complete port interface.

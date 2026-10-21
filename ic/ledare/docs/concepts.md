@@ -5,7 +5,8 @@ integrated circuit blocks. It targets open source PDKs (currently SKY130 and
 GF180MCU) and an entirely open source, hermetic toolchain driven by Bazel.
 
 This page explains the ideas behind the design. [decisions.md](decisions.md)
-records the individual choices and why they were made, and
+records the choices that every change must respect and why they were made,
+[decisions/](decisions/) the rest, a file per area, and
 [writing_a_block.md](writing_a_block.md) walks through a block's files.
 
 ## The theme: software engineering for IC design
@@ -581,19 +582,12 @@ The lowering boundary is already placed native geometry. `Layout.place_rows`
 provides that geometry from named row declarations, sharing the existing device
 builders, body rules and spacing calculation without automatic routing. Row
 orientation and minimum gaps are explicit. Automatic rows remains available.
-The [current mirror](../../blocks/current_mirror/README.md) is the first block
-to use authored routing by default, with separate matching, parasitic and
-electrical qualification against its unchanged spec. The
-[double-tail comparator](../../blocks/double_tail/qualification/README.md) uses it
-for its plain-pair default on both PDKs, with independently qualified SKY130 latch
-sizing, and the [voltage divider](../../blocks/voltage_divider/README.md) uses it
-on passive terminals. The
-[OTA](../../blocks/ota/README.md#authored-routing-alternatives) uses its compact
-authored M3 trunk with full-height M3 pins by default at the checked-in sizes,
-after complete qualification on both PDKs, retaining its existing geometric
-matching shortfalls. Geometry regression tests and DRC/LVS also protect the
-routing specimens; those checks alone do not
-establish matching or electrical qualification for other blocks or parameters. Optional
+Blocks adopt authored routing one at a time, each with its own matching,
+parasitic and electrical qualification against its unchanged spec;
+[routing integration](proposals/routing.md) lists which have. Geometry
+regression tests and DRC/LVS also protect the routing specimens; those checks
+alone do not establish matching or electrical qualification for other blocks or
+parameters. Optional
 schematic queries now select intended net partners and unique contacts in an
 explicit native row; they leave physical choices to layout Python. Geometric
 inspection compares route unions and nearby metal in a chosen frame and reports

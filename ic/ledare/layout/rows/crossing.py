@@ -23,7 +23,7 @@ twice and its mirror image the other net at the same heights, so the two
 see mirror images. Near the axis, within the steps, a strap passes the
 rising net on the second track and the falling one on the third, as its
 image does, which match only to first order; the symmetry test measures
-it (see decisions.md, "A pair crosses the axis in the channel that its
+it (see decisions/rows.md, "A pair crosses the axis in the channel that its
 plan names").
 """
 

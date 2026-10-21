@@ -20,6 +20,7 @@ from this page and [routing.md](../routing.md), not the archived private adapter
 | 5. Mirror bank | Complete block-owned authored routing and public native placement; balanced crossing and surrounding collectors, with [full-spec qualification](../../../blocks/mirror_bank/qualification/README.md) |
 | 6. Double-tail adoption | Complete block-owned plain-pair default on both PDKs, with full-spec qualification and retained automatic/feedback comparisons |
 | OTA construction and adoption | [Three complete generators](../../../blocks/ota/README.md#authored-routing-alternatives) own the checkpoint routing on public native rows; compact M3 trunk is the default after full unchanged specs on both PDKs; all six nominal alternatives pass DRC/LVS, symmetry and area with geometry goldens |
+| Voltage divider | Default authored M1 joints between placed resistor terminals, the first block without transistor rows, with native M1 pins; [qualification](../../../blocks/voltage_divider/qualification/README.md) |
 
 The [double-tail comparator](../../../blocks/double_tail/qualification/README.md)
 now owns complete authored routing and uses it by default for its plain input
