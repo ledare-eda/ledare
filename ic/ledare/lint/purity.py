@@ -117,8 +117,12 @@ FORBIDDEN_ATTRIBUTES = {
 }
 
 
+# Public packages whose internals stay private: a block imports the package.
+PUBLIC_PACKAGES = ("ic.ledare.layout.routing", "ic.ledare.layout.routing.pictures")
+
+
 def _allowed(module: str) -> bool:
-    return module == "ic.ledare.layout.routing" or any(
+    return module in PUBLIC_PACKAGES or any(
         module == name or module.startswith(name + ".") for name in ALLOWED_MODULES
     )
 

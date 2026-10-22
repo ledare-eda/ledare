@@ -31,6 +31,11 @@ outputs.
 * `double_tail_authored_layout.py`: the complete public native-row/routing
   construction, with paired supplies and outer-output tracks, retained comparison
   constructions and an [inspection/qualification workflow](qualification/README.md).
+* `double_tail_picture.py`: the authored construction's routing drawn as
+  three [routing pictures](../../ledare/docs/proposals/routing_pictures.md), a
+  prototype, in its balanced and direct feedback alternatives. Some tracks
+  land tens of nanometres from the authored ones; DRC and LVS pass on both
+  PDKs.
 * `double_tail_spec.py`: the requirements (see below).
 
 Each PDK has its own sizes, and the parameter files say why each is what

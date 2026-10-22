@@ -13,6 +13,10 @@ transistor `ratio` times as large.
   of the row and a gradient along it changes both alike. Native row placement
   supplies contacts; authored M1 connections and one M2 output collector route
   them. The previous automatic generator remains available for comparison.
+* `current_mirror_picture.py`: the same routing drawn as a [routing
+  picture](../../ledare/docs/proposals/routing_pictures.md), a prototype; its
+  test checks that it draws exactly what `current_mirror_layout.py` draws, in
+  every layout case on both PDKs.
 * `current_mirror_spec.py`: the current ratio over corners, temperatures and
   input currents, with the output at half the supply; the 3-sigma spread of
   the ratio from device mismatch, over 40 Monte Carlo samples; and what

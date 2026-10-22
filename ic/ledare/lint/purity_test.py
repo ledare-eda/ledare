@@ -36,6 +36,18 @@ class PurityTest(unittest.TestCase):
         )
         self.assertTrue(check_source("from pathlib import Path\n", "layout.py"))
 
+    def test_the_pictures_package_is_allowed_but_not_paths_below_it(self) -> None:
+        # Like the routing package: a dotted path into a module is refused;
+        # the lint does not resolve names imported from the package itself.
+        source = "from ic.ledare.layout.routing.pictures import expand, parse\n"
+        self.assertEqual(check_source(source, "layout.py"), [])
+        self.assertTrue(
+            check_source(
+                "from ic.ledare.layout.routing.pictures.picture import re\n",
+                "layout.py",
+            )
+        )
+
     def test_forbidden_imports(self) -> None:
         problems = check_source("import os\nfrom subprocess import run\n", "b.py")
         self.assertEqual(

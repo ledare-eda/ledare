@@ -25,6 +25,10 @@ instead, a schematic dummy, for the historical comparison. The authored default 
 * `mirror_bank_layout.py`: public native placement and the default layout.
 * `bank_authored_layout.py`: the complete authored routing, balanced crossing
   and typed helper records, ported from `t3/routing-research-checkpoint`.
+* `mirror_bank_picture.py`: the shielded authored routing drawn as a
+  [routing picture](../../ledare/docs/proposals/routing_pictures.md), a
+  prototype. It draws exactly what `draw_bank` draws on GF180MCU; on SKY130
+  two output tracks sit 135 nm higher. DRC and LVS pass on both PDKs.
 * `mirror_bank_spec.py`: with the reference current of the parameters
   (5 µA): each output's ratio to the reference with the outputs at half
   the supply, and the input's voltage, over corners, temperatures (-40,

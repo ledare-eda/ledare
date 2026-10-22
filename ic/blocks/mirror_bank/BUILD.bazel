@@ -41,6 +41,7 @@ ledare_block(
         "mirror_bank.py",
         "mirror_bank_bench.py",
         "mirror_bank_layout.py",
+        "mirror_bank_picture.py",
         "mirror_bank_spec.py",
     ],
     generator = "mirror_bank:mirror_bank",
@@ -74,6 +75,7 @@ ledare_block(
         ":mirror_bank_py_pb2",
         "//ic/blocks:process",
         "//ic/ledare/layout/routing",
+        "//ic/ledare/layout/routing/pictures",
     ],
 )
 
@@ -220,6 +222,62 @@ py_test(
         "//ic/ledare/pdk:sky130A",
     ],
 )
+
+py_test(
+    name = "mirror_bank_picture_test",
+    size = "medium",
+    srcs = ["mirror_bank_picture_test.py"],
+    data = [
+        "params/gf180mcuD.textproto",
+        "params/sky130A.textproto",
+    ],
+    deps = [
+        ":mirror_bank",
+        ":mirror_bank_py_pb2",
+        "//ic/ledare:parameters",
+        "//ic/ledare/layout",
+        "//ic/ledare/layout:cells",
+        "//ic/ledare/layout/routing/pictures",
+        "//ic/ledare/pdk:gf180mcuD",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+[
+    py_test(
+        name = "mirror_bank_picture_check_test_" + pdk,
+        size = "medium",
+        srcs = ["mirror_bank_picture_check_test.py"],
+        args = [
+            pdk,
+            "$(rlocationpath //tools/magic)",
+            "$(rlocationpath @eda//:netgen)",
+            "$(rlocationpath //tools/klayout:strmrun)",
+        ],
+        data = [
+            "params/gf180mcuD.textproto",
+            "params/sky130A.textproto",
+            "//tools/klayout:strmrun",
+            "//tools/magic",
+            "@eda//:netgen",
+        ],
+        main = "mirror_bank_picture_check_test.py",
+        deps = [
+            ":mirror_bank",
+            ":mirror_bank_py_pb2",
+            "//ic/ledare:parameters",
+            "//ic/ledare/layout:check",
+            "//ic/ledare/layout:dummies",
+            "//ic/ledare/layout:gds",
+            "//ic/ledare/pdk:" + pdk,
+            "@rules_python//python/runfiles",
+        ],
+    )
+    for pdk in [
+        "gf180mcuD",
+        "sky130A",
+    ]
+]
 
 [
     py_test(

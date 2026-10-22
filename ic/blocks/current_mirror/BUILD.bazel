@@ -27,6 +27,7 @@ ledare_block(
         "current_mirror.py",
         "current_mirror_bench.py",
         "current_mirror_layout.py",
+        "current_mirror_picture.py",
         "current_mirror_spec.py",
     ],
     generator = "current_mirror:current_mirror",
@@ -50,6 +51,7 @@ ledare_block(
     deps = [
         ":current_mirror_py_pb2",
         "//ic/ledare/layout/routing",
+        "//ic/ledare/layout/routing/pictures",
     ],
 )
 
@@ -58,6 +60,21 @@ py_library(
     testonly = True,
     srcs = ["layout_cases.py"],
     deps = [":current_mirror_py_pb2"],
+)
+
+py_test(
+    name = "current_mirror_picture_test",
+    size = "small",
+    srcs = ["current_mirror_picture_test.py"],
+    deps = [
+        ":current_mirror",
+        ":layout_cases",
+        "//ic/ledare/layout",
+        "//ic/ledare/layout:cells",
+        "//ic/ledare/layout/routing/pictures",
+        "//ic/ledare/pdk:gf180mcuD",
+        "//ic/ledare/pdk:sky130A",
+    ],
 )
 
 py_test(

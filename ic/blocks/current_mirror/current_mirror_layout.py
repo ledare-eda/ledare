@@ -20,6 +20,15 @@ class MirrorRouting:
     drawn: DrawnGraph
 
 
+def place_mirror(layout: Layout, *, dummies: int = 0) -> NativeRows:
+    """The M2/M1/M2 row over its tap; the 2 um channel holds the output."""
+    return layout.place_rows(
+        row("M2 M1 M2", name="mirror", sd="down", dummies=dummies),
+        tap("vss", name="ground"),
+        gaps=[2000],
+    )
+
+
 def draw_mirror(
     layout: Layout, *, layer: Literal["m2", "m3"] = "m2", dummies: int = 0
 ) -> MirrorRouting:
@@ -31,9 +40,8 @@ def draw_mirror(
     Optional dummies are supported only when native diffusion ties their gates
     to VSS; routing isolated dummy gates is outside this construction.
     """
-    mirror = row("M2 M1 M2", name="mirror", sd="down", dummies=dummies)
-    ground = tap("vss", name="ground")
-    native = layout.place_rows(mirror, ground, gaps=[2000])
+    native = place_mirror(layout, dummies=dummies)
+    mirror, ground = (r.declaration for r in native.rows)
     devices = native.row(mirror)
     if devices.sources("vss", kind="gate"):
         raise LayoutError(

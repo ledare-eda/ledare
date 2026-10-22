@@ -45,10 +45,11 @@ a dependency firewall, determinism tests, and ty type checking in strict mode.
 *Rejected:* relying on convention.
 
 **Allow block authors to import the public routing package.** The purity boundary
-admits exactly `ic.ledare.layout.routing`, alongside `layout.layout`; its `Path`
-is a routing object, not a filesystem path. Internal layout imports and filesystem
-`Path` remain forbidden. *Rejected:* allowing all layout internals, or making
-block authors bypass the purity check to use the supported construction API.
+admits exactly `ic.ledare.layout.routing` and `ic.ledare.layout.routing.pictures`,
+alongside `layout.layout`; the routing `Path` is a routing object, not a filesystem
+path. Internal layout imports and filesystem `Path` remain forbidden. *Rejected:*
+allowing all layout internals, or making block authors bypass the purity check to
+use the supported construction API.
 
 **Protobuf for every file format.** Textproto where humans read or write it,
 binary otherwise. Typed schemas catch mistakes at the boundaries between

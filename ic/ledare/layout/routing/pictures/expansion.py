@@ -1,0 +1,1550 @@
+"""Expand a routing picture into the routing IR, on placed native rows.
+
+The picture is a front end: everything it says becomes ``Design`` calls
+(bundles, collectors, accesses, pins, vias, wires, orders, exports) and
+point correspondences, which ``lower`` realizes as usual. Positions in the
+picture are ordinal; they become spatial orders between neighbours that face
+each other and could conflict, never coordinates.
+"""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field, replace
+from typing import Literal
+
+from ic.ledare.layout.layout import Layout
+from ic.ledare.layout.routing import graph as core
+from ic.ledare.layout.routing.authoring import (
+    Bundle,
+    Collector,
+    Design,
+    Junction,
+    Layer,
+    Obstacle,
+    OrderDirection,
+    Point,
+    Routing,
+    Terminal,
+    Via,
+    Wire,
+)
+from ic.ledare.layout.routing.lowering import DrawnGraph, lower
+from ic.ledare.layout.routing.metric import UnspecifiedGeometry
+from ic.ledare.layout.routing.orders import SpatialOrder
+from ic.ledare.layout.routing.pictures import glyphs
+from ic.ledare.layout.routing.pictures.picture import (
+    Band,
+    Cell,
+    Label,
+    Picture,
+    PictureError,
+    Run,
+)
+from ic.ledare.layout.rows.native import NativeRow, NativeRows
+
+Transform = Literal["mirror_x", "mirror_y", "half_turn"]
+
+
+@dataclass(frozen=True)
+class Symmetry:
+    """Elements that are each other's images under ``transform``.
+
+    ``pairs`` renames nets, column names and rows, each pair stated once. The
+    centre comes from renamed column and row pairs, or from ``center`` (a
+    column name). ``within`` limits the check to the lines from one row or
+    named line to another; ``about`` names two bundles, each as its row and
+    its label, ``row.net.sd`` or ``row.net.g``: the correspondence reflects
+    about the midpoint of their first contacts.
+    """
+
+    transform: Transform
+    pairs: Mapping[str, str]
+    center: str | None = None
+    within: tuple[str, str] | None = None
+    about: tuple[str, str] | None = None
+
+    def rename(self, name: str) -> str:
+        for a, b in self.pairs.items():
+            if name == a:
+                return b
+            if name == b:
+                return a
+        return name
+
+
+def mirror_x(
+    *,
+    center: str | None = None,
+    within: tuple[str, str] | None = None,
+    about: tuple[str, str] | None = None,
+    **pairs: str,
+) -> Symmetry:
+    return Symmetry("mirror_x", pairs, center, within, about)
+
+
+def mirror_y(
+    *,
+    within: tuple[str, str] | None = None,
+    about: tuple[str, str] | None = None,
+    **pairs: str,
+) -> Symmetry:
+    return Symmetry("mirror_y", pairs, None, within, about)
+
+
+def half_turn(
+    *,
+    center: str | None = None,
+    within: tuple[str, str] | None = None,
+    about: tuple[str, str] | None = None,
+    **pairs: str,
+) -> Symmetry:
+    return Symmetry("half_turn", pairs, center, within, about)
+
+
+@dataclass(frozen=True)
+class Expansion:
+    """The routing a picture states, and what its symmetry check found."""
+
+    routing: Routing
+    graph: core.Graph
+    asymmetric: tuple[str, ...]
+    points: Mapping[Cell, str]
+    # Lines and columns (first, last, first, last) each drawn object spans.
+    extents: Mapping[str, tuple[int, int, int, int]] = field(default_factory=dict)
+
+    def relate(self, a: str, b: str) -> SpatialOrder | None:
+        """The order the picture states between two objects, if it states one:
+        by line where they are on different lines, else left to right."""
+        ea, eb = self._extent(a), self._extent(b)
+        if ea is None or eb is None:
+            return None
+        if ea[1] < eb[0] or eb[1] < ea[0]:
+            low, high = (a, b) if ea[0] > eb[1] else (b, a)
+            return SpatialOrder(
+                "bottom_to_top", (low, high), f"picture: {low} below {high}"
+            )
+        if ea[3] < eb[2] or eb[3] < ea[2]:
+            left, right = (a, b) if ea[3] < eb[2] else (b, a)
+            return SpatialOrder(
+                "left_to_right", (left, right), f"picture: {left} left of {right}"
+            )
+        return None
+
+    def _extent(self, name: str) -> tuple[int, int, int, int] | None:
+        if name in self.extents:
+            return self.extents[name]
+        # A collector's own vias and escapes are drawn as the collector.
+        for owner, extent in self.extents.items():
+            if name.startswith(owner + "."):
+                return extent
+        return None
+
+
+_UNPROVEN = re.compile(r"^(\S+) \([^)]*\) and (\S+) \([^)]*\) lack a proven separation")
+
+
+@dataclass(frozen=True)
+class Drawn:
+    """A lowered expansion, and the orders ``draw`` added to it."""
+
+    lowered: DrawnGraph
+    completed: tuple[SpatialOrder, ...]
+
+
+def draw(
+    layout: Layout, expansion: Expansion, native: NativeRows, *, attempts: int = 40
+) -> Drawn:
+    """Lower an expansion. Where the separation proof names two objects that
+    no generated order relates, add the order the picture states between them
+    and lower again: the picture said it; the facing rules missed it. Each
+    added order costs one more lowering."""
+    graph = expansion.graph
+    completed: list[SpatialOrder] = []
+    for _ in range(attempts):
+        try:
+            lowered = lower(layout, graph, native.pins, native.objects)
+            return Drawn(lowered, tuple(completed))
+        except UnspecifiedGeometry as error:
+            match = _UNPROVEN.match(str(error))
+            order = expansion.relate(*match.groups()) if match else None
+            if order is None or any(o.items == order.items for o in graph.orders):
+                raise
+            completed.append(order)
+            graph = replace(graph, orders=(*graph.orders, order))
+    raise PictureError(f"no proof after {attempts} added orders")
+
+
+def expand(
+    picture: Picture,
+    native: NativeRows,
+    *,
+    name: str,
+    symmetry: Sequence[Symmetry] = (),
+) -> Expansion:
+    return _Expander(picture, native, name).expand(symmetry)
+
+
+def _error(cell: Cell, message: str) -> PictureError:
+    return PictureError(f"line {cell[0] + 1}, column {cell[1] + 1}: {message}")
+
+
+Orderable = Point | Wire | Obstacle
+
+
+@dataclass
+class _Item:
+    """Something drawn that an order can name, with its picture extent."""
+
+    ref: Orderable
+    lines: tuple[int, int]  # first and last line
+    cols: tuple[int, int]  # first and last column
+    layers: frozenset[str]
+    net: str
+    native: bool = False  # x fixed natively: no left-right order to another
+    band: str | None = None  # an obstacle's own row
+    left_ref: Orderable | None = None
+    right_ref: Orderable | None = None
+    ends: frozenset[str] = frozenset()  # the points it touches
+    cell: Cell | None = None  # a cell on its line, to find its track
+
+    def touches(self, other: _Item) -> bool:
+        mine = self.ends | {self.ref.name}
+        theirs = other.ends | {other.ref.name}
+        return bool(mine & theirs)
+
+
+@dataclass
+class _Attached:
+    label: Label
+    side: glyphs.Arm  # from the label towards what it touches
+    run: Run | None = None
+    node: Cell | None = None
+
+
+@dataclass
+class _Expander:
+    picture: Picture
+    native: NativeRows
+    name: str
+    design: Design = field(init=False)
+    rows: dict[str, NativeRow] = field(init=False)
+    points: dict[Cell, Point] = field(default_factory=dict)
+    wires: dict[int, Wire] = field(default_factory=dict)  # run index -> wire
+    buses: dict[int, Collector] = field(default_factory=dict)  # run index -> collector
+    consumed: set[int] = field(default_factory=set)  # runs realized otherwise
+    bundles: dict[tuple[str, str, str], Bundle] = field(default_factory=dict)
+    collectors: dict[int, Collector] = field(default_factory=dict)  # by label index
+    items: list[_Item] = field(default_factory=list)
+    run_nets: dict[int, str] = field(default_factory=dict)
+    node_nets: dict[Cell, str] = field(default_factory=dict)
+    names: set[str] = field(default_factory=set)
+    obstacles: dict[str, Obstacle] = field(default_factory=dict)
+    rail_obstacles: dict[str, Obstacle] = field(default_factory=dict)
+    tracks: dict[Cell, int] = field(default_factory=dict)
+    rail_pins: dict[tuple[str, int], Terminal] = field(default_factory=dict)
+    straps: dict[str, list[tuple[int, Wire]]] = field(default_factory=dict)
+    label_straps: dict[int, list[Wire]] = field(default_factory=dict)
+    port_nets: dict[Cell, str] = field(default_factory=dict)  # by label start
+
+    def __post_init__(self) -> None:
+        self.design = Design(self.name)
+        self.rows = {r.declaration.name: r for r in self.native.rows}
+
+    # Names --------------------------------------------------------------
+
+    def unique(self, base: str) -> str:
+        name, i = base, 1
+        while name in self.names:
+            i += 1
+            name = f"{base}.{i}"
+        self.names.add(name)
+        return name
+
+    @staticmethod
+    def at(cell: Cell) -> str:
+        return f"L{cell[0] + 1}C{cell[1] + 1}"
+
+    # Entry --------------------------------------------------------------
+
+    def expand(self, symmetry: Sequence[Symmetry]) -> Expansion:
+        self._check_rows()
+        attached = self._attachments()
+        self._trace_nets(attached)
+        for band in self.picture.bands:
+            row = self._row(band)
+            # A row is its active area; a tap row's m1 is also its rail.
+            self.obstacles[band.name] = self.design.obstacle(row.obstacle)
+            if row.rail is not None:
+                self.rail_obstacles[band.name] = self.design.obstacle(row.rail.obstacle)
+        self._collectors(attached)
+        self._accesses(attached)
+        self._annotations(attached)
+        self._landings()
+        self._stubs(attached)
+        self._generic()
+        self._exports(attached)
+        self._orders()
+        routing = self.design.finish()
+        graph = routing.graph()
+        correspondences = list(graph.correspondences)
+        # An element is asymmetric if no declared symmetry matches it: the
+        # bank's symmetries each cover part of it.
+        problems: dict[str, list[str]] = {}
+        matched: set[str] = set()
+        for i, s in enumerate(symmetry):
+            found, checked = self._correspond(s, i)
+            correspondences.extend(found)
+            for element, problem in checked.items():
+                if not problem:
+                    matched.add(element)
+                elif len(symmetry) == 1:
+                    problems.setdefault(element, []).append(problem)
+                else:
+                    label = f"{s.transform} {i}"
+                    problems.setdefault(element, []).append(f"{problem} ({label})")
+        # Which declaration was meant to match an element isn't known, so
+        # each one's reason is given.
+        asymmetric = dict.fromkeys(
+            "; ".join(reasons)
+            for element, reasons in problems.items()
+            if element not in matched
+        )
+        graph = replace(graph, correspondences=tuple(correspondences))
+        extents: dict[str, tuple[int, int, int, int]] = {}
+        for item in self.items:
+            extent = (*item.lines, *item.cols)
+            extents.setdefault(item.ref.name, extent)
+            if (
+                item.native
+                and isinstance(item.ref, Via)
+                and ".collect." in item.ref.name
+            ):
+                extents.setdefault(item.ref.name.rsplit(".", 1)[0], extent)
+        for cell, point in self.points.items():
+            extents.setdefault(point.name, (cell[0], cell[0], cell[1], cell[1]))
+        return Expansion(
+            routing,
+            graph,
+            tuple(asymmetric),
+            {cell: p.name for cell, p in self.points.items()},
+            extents,
+        )
+
+    def _check_rows(self) -> None:
+        names = [b.name for b in self.picture.bands]
+        for band in self.picture.bands:
+            if band.name not in self.rows:
+                raise _error((band.lines[0], 0), f"no placed row named {band.name}")
+        order = [r.declaration.name for r in self.native.rows]
+        if names != [n for n in order if n in names]:
+            raise PictureError(
+                f"rows are drawn in the order {names}, but placed in the order {order}"
+            )
+        missing = [n for n in order if n not in names]
+        if missing:
+            raise PictureError(f"placed rows {missing} are not drawn")
+
+    def _row(self, band: Band) -> NativeRow:
+        return self.rows[band.name]
+
+    # Attachments --------------------------------------------------------
+
+    def _attachments(self) -> list[_Attached]:
+        """What each label touches: a run's free end, or a via."""
+        found: list[_Attached] = []
+        p = self.picture
+        free_first = {r.first: r for r in p.runs if r.start is None}
+        free_last = {r.last: r for r in p.runs if r.end is None}
+        for label in p.labels:
+            if label.kind == "rail":
+                continue
+            line = label.line
+            start, end = label.span
+            if label.kind == "port":
+                start, end = label.start, label.end
+                inline = [
+                    r for r in p.runs if r.horizontal and (line, label.start) in r.cells
+                ]
+                if inline:
+                    found.append(_Attached(label, "r", run=inline[0]))
+                    continue
+                # A port right beside a column names that column.
+                sides: tuple[tuple[glyphs.Arm, Cell], ...] = (
+                    ("l", (line, start - 1)),
+                    ("r", (line, end + 1)),
+                )
+                beside = [
+                    (side, r)
+                    for side, cell in sides
+                    for r in p.runs
+                    if not r.horizontal and cell in r.cells
+                ]
+                if beside:
+                    found.append(_Attached(label, beside[0][0], run=beside[0][1]))
+                    continue
+            for side, cells in (
+                ("r", ((line, end + 1), (line, end + 2))),
+                ("l", ((line, start - 1), (line, start - 2))),
+            ):
+                for k, cell in enumerate(cells):
+                    if k == 1 and self._char(cells[0]) != " ":
+                        break
+                    run = (free_first if side == "r" else free_last).get(cell)
+                    if run is not None and run.horizontal:
+                        found.append(_Attached(label, side, run=run))
+                        break
+                    if cell in p.nodes and label.kind != "port":
+                        found.append(_Attached(label, side, node=cell))
+                        break
+            for col in range(label.start, label.end + 1):
+                below, above = (line + 1, col), (line - 1, col)
+                run = free_first.get(below)
+                if run is not None and not run.horizontal:
+                    found.append(_Attached(label, "d", run=run))
+                run = free_last.get(above)
+                if run is not None and not run.horizontal:
+                    found.append(_Attached(label, "u", run=run))
+        return found
+
+    def _char(self, cell: Cell) -> str:
+        line, col = cell
+        if 0 <= line < len(self.picture.lines):
+            row = self.picture.lines[line]
+            if 0 <= col < len(row):
+                return row[col]
+        return " "
+
+    # Nets ---------------------------------------------------------------
+
+    def _trace_nets(self, attached: Sequence[_Attached]) -> None:
+        parent: dict[str, str] = {}
+
+        def find(x: str) -> str:
+            parent.setdefault(x, x)
+            while parent[x] != x:
+                parent[x] = parent[parent[x]]
+                x = parent[x]
+            return x
+
+        def union(a: str, b: str) -> None:
+            parent[find(a)] = find(b)
+
+        def run_key(run: Run) -> str:
+            return f"run {run.index}"
+
+        def node_key(cell: Cell) -> str:
+            return f"node {cell[0]} {cell[1]}"
+
+        for run in self.picture.runs:
+            find(run_key(run))
+            for node in (run.start, run.end):
+                if node is not None:
+                    union(run_key(run), node_key(node))
+        named: dict[str, set[str]] = {}
+        for a in attached:
+            if a.run is not None:
+                key = run_key(a.run)
+            elif a.node is not None:
+                key = node_key(a.node)
+            else:
+                continue
+            if a.label.kind == "bundle" or (
+                a.label.kind == "port" and a.label.text != "@"
+            ):
+                named.setdefault(key, set()).add(a.label.net)
+        for cell, net in self.picture.rails.items():
+            for arm in ("l", "r"):
+                dl, dc = glyphs.STEP[arm]
+                other = (cell[0] + dl, cell[1] + dc)
+                if other in self.picture.nodes and net:
+                    named.setdefault(node_key(other), set()).add(net)
+        by_root: dict[str, set[str]] = {}
+        for key, nets in named.items():
+            by_root.setdefault(find(key), set()).update(nets)
+        for run in self.picture.runs:
+            nets = by_root.get(find(run_key(run)), set())
+            if len(nets) > 1:
+                raise _error(run.first, f"one conductor joins nets {sorted(nets)}")
+            self.run_nets[run.index] = next(iter(nets), "")
+        for cell in self.picture.nodes:
+            nets = by_root.get(find(node_key(cell)), set())
+            if len(nets) > 1:
+                raise _error(cell, f"one conductor joins nets {sorted(nets)}")
+            self.node_nets[cell] = next(iter(nets), "")
+
+    def net_of_run(self, run: Run) -> str:
+        return self.run_nets.get(run.index, "")
+
+    def net_of_node(self, cell: Cell) -> str:
+        return self.node_nets.get(cell, "")
+
+    # Bundles ------------------------------------------------------------
+
+    def _band_for(self, label: Label) -> Band:
+        """A label on a row's line names that row's contacts; on a channel line,
+        the row its escapes leave: below for ↑, above for ↓."""
+        band = self.picture.band_of(label.line)
+        if band is not None:
+            return band
+        bands = self.picture.bands
+        if label.arrow == "up":
+            below = [b for b in bands if b.lines[0] > label.line]
+            if below:
+                return below[0]
+        elif label.arrow == "down":
+            above = [b for b in bands if b.lines[-1] < label.line]
+            if above:
+                return above[-1]
+        raise _error(
+            (label.line, label.start),
+            f"{label.text}: on a channel line, ↑ or ↓ says whose contacts these are",
+        )
+
+    def bundle(self, label: Label, band: Band | None = None) -> Bundle:
+        band = band or self._band_for(label)
+        row = self._row(band)
+        key = (band.name, label.net, label.terminal_kind)
+        if key not in self.bundles:
+            sources = row.sources(label.net, kind=label.terminal_kind)
+            if not sources:
+                raise _error(
+                    (label.line, label.start),
+                    f"row {band.name} has no {label.terminal_kind} contacts on {label.net}",
+                )
+            self.bundles[key] = self.design.bundle(
+                self.unique(f"{band.name}.{label.net}.{label.terminal_kind}"),
+                sources=sources,
+                layer="m1",
+            )
+        return self.bundles[key]
+
+    def contact_x(self, terminal: Terminal) -> int:
+        return self.native.pins[terminal.source].rect.cx
+
+    def contact_y(self, terminal: Terminal) -> int:
+        return self.native.pins[terminal.source].rect.cy
+
+    # Collectors ---------------------------------------------------------
+
+    def _collectors(self, attached: Sequence[_Attached]) -> None:
+        by_run: dict[int, list[_Attached]] = {}
+        for a in attached:
+            if a.label.kind == "bundle" and a.run is not None and a.run.horizontal:
+                by_run.setdefault(a.run.index, []).append(a)
+        done: set[int] = set()
+        for a in attached:
+            if a.label.kind != "bundle" or a.run is None or not a.run.horizontal:
+                continue
+            if a.run.index in done:
+                continue
+            direction: glyphs.Arm = a.side
+            runs, nodes, far = self._chain(a.run, direction)
+            labels = [a]
+            for other in by_run.get(runs[-1].index, []):
+                if other is not a and other.label.text == a.label.text:
+                    labels.append(other)
+            if len(labels) == 1 and far is not None:
+                for other in attached:
+                    if other.node == far and other.label.text == a.label.text:
+                        labels.append(other)
+            both = len(labels) > 1 and labels[1].run is not None
+            band = self._band_for(a.label)
+            bundle = self.bundle(a.label, band)
+            side = self._side(a.label)
+            layer = runs[0].layer
+            if both:
+                interior = nodes
+                taps = interior
+                end_tap = None
+            else:
+                taps = nodes[:1]
+                end_tap = nodes[0] if nodes else None
+                runs = runs[:1]
+            spine, spine_layer = self._spine(bundle, taps, a, layer, both)
+            collector = self.design.collect(
+                self.unique(f"{bundle.name}.collect"),
+                bundle,
+                layer=_layer(layer),
+                side=side,
+                spine=spine,
+                spine_layer=spine_layer,
+            )
+            for run in runs:
+                self.consumed.add(run.index)
+                self.buses[run.index] = collector
+                done.add(run.index)
+            first, last = collector.taps[0], collector.taps[-1]
+            if both:
+                for cell in taps:
+                    if spine is not None:
+                        self.points[cell] = collector.spine
+                    elif len(collector.taps) % 2:
+                        self.points[cell] = collector.taps[len(collector.taps) // 2]
+                    else:
+                        raise _error(
+                            cell,
+                            f"{bundle.name}: an even bundle has no middle contact to "
+                            "join; rise from the gap instead, or join an end",
+                        )
+            elif end_tap is not None:
+                at_end = last if direction == "r" else first
+                self.points[end_tap] = collector.spine if spine is not None else at_end
+            # A via touching one of the collector's labels is its tap at that
+            # end: the left label's first contact, the right label's last.
+            ends = sorted(labels, key=lambda x: x.label.start)
+            for other in attached:
+                if other.node is None or other.node in self.points:
+                    continue
+                if not any(other.label is x.label for x in labels):
+                    continue
+                if other.label is ends[-1].label and other.side == "r":
+                    self.points[other.node] = last
+                elif other.label is ends[0].label and other.side == "l":
+                    self.points[other.node] = first
+            # A collector reaches as far as its labels: they sit on its contacts.
+            cols = sorted(
+                [c for run in runs for _, c in run.cells]
+                + [c for x in labels for c in x.label.span]
+            )
+            line = runs[0].cells[0][0]
+            self.collectors[id(a)] = collector
+            self.items.append(
+                _Item(
+                    first,
+                    (line, line),
+                    (cols[0], cols[-1]),
+                    frozenset({"m1", layer}),
+                    a.label.net,
+                    native=True,
+                    left_ref=first,
+                    right_ref=last,
+                    ends=frozenset(t.name for t in collector.taps)
+                    | {collector.spine.name},
+                    cell=runs[0].cells[0],
+                )
+            )
+
+    def _chain(
+        self, run: Run, direction: glyphs.Arm
+    ) -> tuple[list[Run], list[Cell], Cell | None]:
+        """Runs and vias along a line from a label, up to another label or the
+        first via that doesn't continue straight on."""
+        runs = [run]
+        nodes: list[Cell] = []
+        far: Cell | None = None
+        current = run
+        while True:
+            node = current.end if direction == "r" else current.start
+            if node is None:
+                break
+            nodes.append(node)
+            far = node
+            nxt = [
+                r
+                for r in self.picture.runs
+                if r.horizontal and (r.start if direction == "r" else r.end) == node
+            ]
+            if not nxt:
+                break
+            current = nxt[0]
+            runs.append(current)
+        return runs, nodes, far
+
+    def _side(self, label: Label) -> Literal["up", "down"]:
+        if label.arrow not in ("up", "down"):
+            raise _error(
+                (label.line, label.start),
+                f"{label.text}: a collected bundle needs ↑ or ↓ for its escapes",
+            )
+        return label.arrow
+
+    def _spine(
+        self,
+        bundle: Bundle,
+        taps: Sequence[Cell],
+        attached: _Attached,
+        layer: str,
+        both: bool,
+    ) -> tuple[Terminal | tuple[Terminal, Terminal] | None, Layer | None]:
+        if not taps:
+            return None, None
+        if len(taps) > 1:
+            raise _error(taps[1], "a collector has at most one via between its labels")
+        node = self.picture.nodes[taps[0]]
+        higher = [
+            lay
+            for arm, lay in node.arms.items()
+            if arm in "ud" and glyphs.layer_index(lay) > glyphs.layer_index(layer)
+        ]
+        if not higher:
+            return None, None
+        spine_layer = _layer(higher[0])
+        contacts = bundle.contacts
+        if both:
+            if len(contacts) % 2:
+                return contacts[len(contacts) // 2], spine_layer
+            k = len(contacts) // 2
+            return (contacts[k - 1], contacts[k]), spine_layer
+        end = contacts[-1] if attached.side == "r" else contacts[0]
+        return end, spine_layer
+
+    # Accesses -----------------------------------------------------------
+
+    def _accesses(self, attached: Sequence[_Attached]) -> None:
+        for a in attached:
+            if a.label.kind != "bundle":
+                continue
+            if a.node is not None and a.node not in self.points:
+                band = self._band_for(a.label)
+                self._access(a.label, band, a.node, self._side(a.label))
+            elif a.run is not None and not a.run.horizontal:
+                run = a.run
+                end = run.end if a.side == "d" else run.start
+                if end is None or end in self.points:
+                    continue  # a stub to a collector's via, or to a label: a join
+                if run.layer != "m1":
+                    raise _error(run.first, "a contact's stub is m1")
+                band = self.picture.band_of(a.label.line)
+                if band is None:
+                    raise _error(
+                        (a.label.line, a.label.start), "a stub leaves a row's label"
+                    )
+                self._access(a.label, band, end, "down" if a.side == "d" else "up")
+                self.consumed.add(run.index)
+
+    def _access(
+        self, label: Label, band: Band, cell: Cell, side: Literal["up", "down"]
+    ) -> None:
+        bundle = self.bundle(label, band)
+        terminal = self._own_contact(label, band, bundle)
+        node = self.picture.nodes[cell]
+        layers = [lay for arm, lay in node.arms.items() if lay != "m1"]
+        top = max(layers or ["m2"], key=glyphs.layer_index)
+        access = self.design.access(
+            self.unique(f"{bundle.name}.access"),
+            terminal,
+            layer=_layer(top),
+            side=side,
+        )
+        self.points[cell] = access.landing
+        self.items.append(self._point_item(access.landing, cell, native=True))
+
+    def _own_contact(self, label: Label, band: Band, bundle: Bundle) -> Terminal:
+        """One contact of a bundle: the only one, or, where a row's bundle is
+        labelled once per contact, the one in the same place left to right."""
+        if len(bundle.contacts) == 1:
+            return bundle.contacts[0]
+        same = sorted(
+            (other for other in self.picture.labels if other.text == label.text),
+            key=lambda other: other.start,
+        )
+        same = [o for o in same if self._band_for(o) == band]
+        if len(same) != len(bundle.contacts):
+            raise _error(
+                (label.line, label.start),
+                f"{label.text}: {len(bundle.contacts)} contacts, {len(same)} labels; "
+                "label each contact once, or collect them",
+            )
+        return bundle.contacts[[o is label for o in same].index(True)]
+
+    # Annotations: straps, diodes, joins ---------------------------------
+
+    def _annotations(self, attached: Sequence[_Attached]) -> None:
+        touching = {id(a.label) for a in attached if a.label.kind == "bundle"}
+        for label in self.picture.labels:
+            if label.kind != "bundle" or id(label) in touching:
+                continue
+            if label.diode:
+                self._diode(label)
+            elif label.arrow == "both":
+                self._join(label)
+            elif label.arrow in ("up", "down"):
+                self._rail_straps(label)
+            else:
+                raise _error((label.line, label.start), f"{label.text} touches nothing")
+
+    def _rail_straps(self, label: Label) -> None:
+        band = self.picture.band_of(label.line)
+        if band is None:
+            raise _error((label.line, label.start), "rail straps leave a row's line")
+        bands = list(self.picture.bands)
+        i = bands.index(band)
+        j = i + 1 if label.arrow == "down" else i - 1
+        if not 0 <= j < len(bands) or self._row(bands[j]).rail is None:
+            raise _error(
+                (label.line, label.start),
+                f"{label.text}: no tap row {label.arrow} from {band.name}",
+            )
+        tap = self._row(bands[j])
+        assert tap.rail is not None
+        bundle = self.bundle(label, band)
+        direction: Literal["up", "down"] = "down" if label.arrow == "down" else "up"
+        for terminal in bundle.contacts:
+            x = self.contact_x(terminal)
+            key = (tap.declaration.name, x)
+            if key not in self.rail_pins:
+                self.rail_pins[key] = self.design.pin(
+                    self.unique(f"{tap.declaration.name}.rail.{len(self.rail_pins)}"),
+                    source=tap.rail.name,
+                )
+            wire = self.design.wire(
+                self.unique(f"{bundle.name}.strap"),
+                terminal,
+                self.rail_pins[key],
+                layer="m1",
+                direction=direction,
+            )
+            self.straps.setdefault(tap.declaration.name, []).append((x, wire))
+            self.label_straps.setdefault(id(label), []).append(wire)
+
+    def _diode(self, label: Label) -> None:
+        band = self.picture.band_of(label.line)
+        if band is None:
+            raise _error((label.line, label.start), "a diode connection is on its row")
+        row = self._row(band)
+        sd = self.bundle(label, band)
+        gates = row.sources(label.net, kind="gate")
+        if not gates:
+            raise _error(
+                (label.line, label.start), f"{label.net} has no gate in {band.name}"
+            )
+        gate_key = (band.name, label.net, "gate")
+        if gate_key not in self.bundles:
+            self.bundles[gate_key] = self.design.bundle(
+                self.unique(f"{band.name}.{label.net}.gate"), sources=gates, layer="m1"
+            )
+        gate_bundle = self.bundles[gate_key]
+        # Each contact straps to the gate bar beside it, or to a joint where
+        # its group has no bar of its own; one m1 bus joins bars and joints.
+        points: dict[int, Point] = {self.contact_x(g): g for g in gate_bundle.contacts}
+        above = self.contact_y(gate_bundle.contacts[0]) > self.contact_y(sd.contacts[0])
+        for terminal in sd.contacts:
+            x = self.contact_x(terminal)
+            if x not in points:
+                points[x] = self.design.junction(
+                    self.unique(f"{sd.name}.diode_joint"), layer="m1"
+                )
+            wire = self.design.wire(
+                self.unique(f"{sd.name}.diode"),
+                terminal,
+                points[x],
+                layer="m1",
+                direction="up" if above else "down",
+            )
+            self.label_straps.setdefault(id(label), []).append(wire)
+        ordered = [points[x] for x in sorted(points)]
+        for left, right in zip(ordered, ordered[1:]):
+            self.design.wire(
+                self.unique(f"{sd.name}.diode_bus"),
+                left,
+                right,
+                layer="m1",
+                direction="right",
+            )
+
+    def _join(self, label: Label) -> None:
+        bands = list(self.picture.bands)
+        below = [b for b in bands if b.lines[0] > label.line]
+        above = [b for b in bands if b.lines[-1] < label.line]
+        if not below or not above:
+            raise _error((label.line, label.start), "a join sits between two rows")
+        low = self.bundle(label, below[0])
+        high = self.bundle(label, above[-1])
+        tops = {self.contact_x(t): t for t in high.contacts}
+        for terminal in low.contacts:
+            top = tops.get(self.contact_x(terminal))
+            if top is None:
+                raise _error(
+                    (label.line, label.start),
+                    f"{label.text}: {terminal.source} faces no contact above",
+                )
+            self.design.wire(
+                self.unique(f"{low.name}.join"),
+                terminal,
+                top,
+                layer="m1",
+                direction="up",
+            )
+
+    # Rail landings ------------------------------------------------------
+
+    def _landings(self) -> None:
+        p = self.picture
+        for cell, node in p.nodes.items():
+            if cell in self.points:
+                continue
+            for arm in ("l", "r"):
+                dl, dc = glyphs.STEP[arm]
+                rail = (cell[0] + dl, cell[1] + dc)
+                if rail not in p.rails:
+                    continue
+                band = p.band_of(cell[0])
+                assert band is not None
+                row = self._row(band)
+                if row.rail is None:
+                    raise _error(cell, f"{band.name} has no rail")
+                pin = self.design.pin(
+                    self.unique(f"{band.name}.landing.{self.at(cell)}"),
+                    source=row.rail.name,
+                )
+                top = max(node.layers or ("m2",), key=glyphs.layer_index)
+                via = self.design.via(
+                    self.unique(f"{band.name}.landing"),
+                    bottom="m1",
+                    top=_layer(top),
+                    at=pin,
+                )
+                self.points[cell] = via
+                straps = self.straps.get(band.name, [])
+                if straps:
+                    x, wire = (max if arm == "l" else min)(straps, key=lambda s: s[0])
+                    self.design.order(
+                        self.unique(f"{band.name}.landing_beside_straps"),
+                        "left_to_right",
+                        [wire, via] if arm == "l" else [via, wire],
+                    )
+                self.items.append(self._point_item(via, cell))
+
+    # Stubs: m1 from a collector's via to a facing contact -----------------
+
+    def _stubs(self, attached: Sequence[_Attached]) -> None:
+        # An m1 run between two labels straps one contact to the other.
+        ends: dict[int, list[_Attached]] = {}
+        for a in attached:
+            if a.label.kind == "bundle" and a.run is not None and not a.run.horizontal:
+                ends.setdefault(a.run.index, []).append(a)
+        for index, both in ends.items():
+            if len(both) != 2 or index in self.consumed:
+                continue
+            upper, lower = sorted(both, key=lambda x: x.label.line)
+            run = self.picture.runs[index]
+            if run.layer != "m1":
+                raise _error(run.first, "a strap between two contacts is m1")
+            low_band = self.picture.band_of(lower.label.line)
+            high_band = self.picture.band_of(upper.label.line)
+            if low_band is None or high_band is None:
+                raise _error(run.first, "a strap joins the labels of two rows")
+            low = self.bundle(lower.label, low_band)
+            high = self.bundle(upper.label, high_band)
+            pairs = self._facing_pairs(low, high, run.first)
+            for bottom, top in pairs:
+                self.wires[index] = self.design.wire(
+                    self.unique(f"{low.name}.strap"),
+                    bottom,
+                    top,
+                    layer="m1",
+                    direction="up",
+                )
+            self.consumed.add(index)
+        for a in attached:
+            if a.label.kind != "bundle" or a.run is None or a.run.horizontal:
+                continue
+            if a.run.index in self.consumed:
+                continue
+            run = a.run
+            node = run.end if a.side == "d" else run.start
+            if node is None or node not in self.points:
+                continue
+            band = self.picture.band_of(a.label.line)
+            if band is None:
+                raise _error(
+                    (a.label.line, a.label.start), "a stub leaves a row's label"
+                )
+            bundle = self.bundle(a.label, band)
+            via = self.points[node]
+            terminal = self._facing(bundle, via, (a.label.line, a.label.start))
+            # The stub runs up from whichever of the two is lower.
+            up = a.side == "u"
+            self.wires[run.index] = self.design.wire(
+                self.unique(f"{bundle.name}.stub"),
+                terminal if up else via,
+                via if up else terminal,
+                layer="m1",
+                direction="up",
+            )
+            self.consumed.add(run.index)
+
+    def _facing_pairs(
+        self, low: Bundle, high: Bundle, cell: Cell
+    ) -> list[tuple[Terminal, Terminal]]:
+        """Contacts straight above one another, or the only two there are."""
+        if len(low.contacts) == 1 and len(high.contacts) == 1:
+            return [(low.contacts[0], high.contacts[0])]
+        tops = {self.contact_x(t): t for t in high.contacts}
+        pairs = [
+            (t, tops[self.contact_x(t)])
+            for t in low.contacts
+            if self.contact_x(t) in tops
+        ]
+        if not pairs:
+            raise _error(cell, f"no contact of {low.name} faces one of {high.name}")
+        return pairs
+
+    def _facing(self, bundle: Bundle, point: Point, cell: Cell) -> Terminal:
+        """The contact straight above or below a collector's via."""
+        x = None
+        for collector in self.collectors.values():
+            for tap, contact in zip(
+                collector.taps, collector.bundle.contacts, strict=False
+            ):
+                if tap is point:
+                    x = self.contact_x(contact)
+            if collector.spine is point and collector.selection is not None:
+                sel = collector.selection
+                x = (
+                    self.contact_x(sel)
+                    if isinstance(sel, Terminal)
+                    else (self.contact_x(sel[0]) + self.contact_x(sel[1])) // 2
+                )
+        if x is None and len(bundle.contacts) == 1:
+            return bundle.contacts[0]
+        for terminal in bundle.contacts:
+            if self.contact_x(terminal) == x:
+                return terminal
+        raise _error(cell, f"{bundle.name}: no contact faces the via")
+
+    # Everything else: vias, bends, free ends, wires -----------------------
+
+    def _generic(self) -> None:
+        p = self.picture
+        for cell, node in sorted(p.nodes.items()):
+            if cell in self.points:
+                continue
+            if node.via:
+                layers = node.layers
+                if len(layers) < 2:
+                    raise _error(cell, "a via joins two layers; this one has one")
+                point: Point = self.design.via(
+                    self.unique(f"via.{self.at(cell)}"),
+                    bottom=_layer(layers[0]),
+                    top=_layer(layers[-1]),
+                )
+            else:
+                point = self.design.junction(
+                    self.unique(f"bend.{self.at(cell)}"), layer=_layer(node.layers[0])
+                )
+            self.points[cell] = point
+            self.items.append(self._point_item(point, cell))
+        for run in p.runs:
+            if run.index in self.consumed:
+                continue
+            ends: list[Point] = []
+            for node, free in ((run.start, run.first), (run.end, run.last)):
+                if node is not None:
+                    ends.append(self.points[node])
+                    continue
+                if free not in self.points:
+                    self.points[free] = self.design.junction(
+                        self.unique(f"end.{self.at(free)}"), layer=_layer(run.layer)
+                    )
+                ends.append(self.points[free])
+            start, end = ends
+            if run.horizontal:
+                wire = self.design.wire(
+                    self.unique(f"wire.{self.at(run.first)}"),
+                    start,
+                    end,
+                    layer=_layer(run.layer),
+                    direction="right",
+                )
+            else:
+                wire = self.design.wire(
+                    self.unique(f"wire.{self.at(run.first)}"),
+                    end,
+                    start,
+                    layer=_layer(run.layer),
+                    direction="up",
+                )
+            self.wires[run.index] = wire
+            touching = frozenset({start.name, end.name})
+            cols = [c for _, c in run.cells]
+            lines = [line for line, _ in run.cells]
+            if run.horizontal:
+                self.items.append(
+                    _Item(
+                        wire,
+                        (lines[0], lines[0]),
+                        (min(cols) - 1, max(cols) + 1),
+                        frozenset({run.layer}),
+                        self.net_of_run(run),
+                        ends=touching,
+                        cell=run.cells[0],
+                    )
+                )
+            else:
+                self.items.append(
+                    _Item(
+                        wire,
+                        (min(lines) - 1, max(lines) + 1),
+                        (cols[0], cols[0]),
+                        frozenset({run.layer}),
+                        self.net_of_run(run),
+                        ends=touching,
+                    )
+                )
+
+    def _point_item(self, point: Point, cell: Cell, native: bool = False) -> _Item:
+        layers: frozenset[str]
+        if isinstance(point, Via):
+            lo, hi = glyphs.layer_index(point.bottom), glyphs.layer_index(point.top)
+            layers = frozenset(glyphs.LAYERS[lo : hi + 1])
+        elif isinstance(point, Junction):
+            layers = frozenset({point.layer})
+        else:
+            layers = frozenset({"m1"})
+        return _Item(
+            point,
+            (cell[0], cell[0]),
+            (cell[1], cell[1]),
+            layers,
+            self.net_of_node(cell),
+            native=native,
+            cell=cell,
+        )
+
+    # Exports ------------------------------------------------------------
+
+    def _exports(self, attached: Sequence[_Attached]) -> None:
+        for a in attached:
+            if a.label.kind != "port":
+                continue
+            if a.run is not None:
+                wire = self.wires.get(a.run.index)
+                bus = self.buses.get(a.run.index)
+                if wire is None and bus is not None and bus.wires:
+                    wire = bus.wires[0]
+                net = self.net_of_run(a.run)
+                if wire is None:
+                    raise _error(
+                        (a.label.line, a.label.start), "this port's run draws no wire"
+                    )
+            elif a.node is not None:
+                raise _error(
+                    (a.label.line, a.label.start), "a port names a run, not a via"
+                )
+            else:
+                continue
+            name = a.label.net or net
+            self.port_nets[(a.label.line, a.label.start)] = name
+            if a.label.net and net and a.label.net != net:
+                raise _error(
+                    (a.label.line, a.label.start), f"@{a.label.net} is drawn on {net}"
+                )
+            self.design.export(self.unique(f"{name}_port"), name, wire)
+        # A port beside an annotation exports its first strap.
+        for label in self.picture.labels:
+            if label.kind != "port":
+                continue
+            if any(a.label is label for a in attached):
+                continue
+            owner = [
+                other
+                for other in self.picture.labels
+                if other.kind == "bundle"
+                and other.line == label.line
+                and 0 < label.start - other.span[1] <= 2
+            ]
+            straps = self.label_straps.get(id(owner[0])) if owner else None
+            if not straps:
+                raise _error((label.line, label.start), f"{label.text} touches nothing")
+            net = owner[0].net
+            if label.net and label.net != net:
+                raise _error(
+                    (label.line, label.start), f"{label.text} is drawn on {net}"
+                )
+            self.port_nets[(label.line, label.start)] = net
+            self.design.export(self.unique(f"{net}_port"), net, straps[0])
+
+    # Orders -------------------------------------------------------------
+
+    def _orders(self) -> None:
+        p = self.picture
+        self.tracks = self._tracks()
+        bands = {b.name: b for b in p.bands}
+        obstacle_items = [
+            _Item(
+                self.obstacles[b.name],
+                (b.lines[0], b.lines[-1]),
+                (b.left, b.right),
+                frozenset(glyphs.LAYERS),
+                "",
+                band=b.name,
+            )
+            for b in p.bands
+        ]
+        items = self.items
+        pairs: dict[tuple[OrderDirection, str, str], tuple[Orderable, Orderable]] = {}
+
+        def add(direction: OrderDirection, a: Orderable, b: Orderable) -> None:
+            pairs.setdefault((direction, a.name, b.name), (a, b))
+
+        def faces(a: _Item, b: _Item, across: bool = True) -> bool:
+            # Things that touch are one conductor; natively fixed x needs no
+            # left-right order. Even one net's separate vias need spacing.
+            if across and a.native and b.native:
+                return False
+            return not a.touches(b)
+
+        # Left to right on each line, layer by layer, between neighbours.
+        for line in range(len(p.lines)):
+            present = [i for i in items if i.lines[0] <= line <= i.lines[1]]
+            band = p.band_of(line)
+            outside: list[_Item] = []
+            if band is not None:
+                for o in obstacle_items:
+                    if o.band == band.name:
+                        outside.append(o)
+            for layer in glyphs.LAYERS:
+                row = [i for i in present if layer in i.layers]
+                row += outside
+                row.sort(key=lambda i: (i.cols[0], i.cols[1]))
+                for a, b in zip(row, row[1:]):
+                    if a.cols[1] >= b.cols[0] or not faces(a, b):
+                        continue
+                    if a.band is not None or b.band is not None:
+                        o, other = (a, b) if a.band is not None else (b, a)
+                        assert o.band is not None
+                        edge = bands[o.band]
+                        if edge.left < other.cols[0] <= other.cols[1] < edge.right:
+                            continue
+                    add("left_to_right", a.right_ref or a.ref, b.left_ref or b.ref)
+        # Bottom to top: each item and its nearest facing item above, per layer.
+        # A row's active area is the first thing a track below it faces.
+        everything = obstacle_items + [i for i in items if i.lines[0] == i.lines[1]]
+        for x in everything:
+            top = x.lines[0]
+            for layer in x.layers:
+                for line in range(top - 1, -1, -1):
+                    found = None
+                    for y in everything:
+                        if y is x or not (y.lines[0] <= line <= y.lines[1]):
+                            continue
+                        if y.cols[1] < x.cols[0] or y.cols[0] > x.cols[1]:
+                            continue
+                        if y.band is not None and x.band is None:
+                            own = p.band_of(x.lines[0])
+                            if own is not None and own.name == y.band:
+                                continue
+                        if x.band is not None and y.band is None:
+                            own = p.band_of(y.lines[0])
+                            if own is not None and own.name == x.band:
+                                continue
+                        if x.band is not None and y.band is not None:
+                            found = y
+                            break
+                        if (
+                            layer in y.layers
+                            or y.band is not None
+                            or x.band is not None
+                        ) and faces(x, y, across=False):
+                            found = y
+                            break
+                    if found is not None:
+                        if not (x.band is not None and found.band is not None):
+                            low, high = x.ref, found.ref
+                            # Two tracks that both rise to column vias face each
+                            # other there: their m2 is what overlaps.
+                            a, b = self._against(x), self._against(found)
+                            if a is not x.ref and b is not found.ref:
+                                low, high = a, b
+                            if x.band is not None:
+                                low = self._obstacle_for(x, found)
+                                high = self._against(found)
+                            if found.band is not None:
+                                high = self._obstacle_for(found, x)
+                                low = self._against(x)
+                            add("bottom_to_top", low, high)
+                        break
+        for (direction, _, _), (a, b) in sorted(pairs.items(), key=lambda kv: kv[0]):
+            self.design.order(
+                self.unique(f"order.{a.name}.{b.name}"), direction, [a, b]
+            )
+
+    def _tracks(self) -> dict[Cell, int]:
+        """Cells of runs and joints joined along one line: one track each."""
+        track: dict[Cell, int] = {}
+        for run in self.picture.runs:
+            if not run.horizontal:
+                continue
+            ends = [c for c in (run.start, run.end) if c is not None]
+            ids = {track[c] for c in (*run.cells, *ends) if c in track}
+            new = min(ids) if ids else run.index
+            for c in (*run.cells, *ends):
+                track[c] = new
+            for old in ids - {new}:
+                for c, t in list(track.items()):
+                    if t == old:
+                        track[c] = new
+        # A collector is one track, even where its labels split the line.
+        for collector in self.collectors.values():
+            own = {t.name for t in collector.taps} | {collector.spine.name}
+            cells = [c for c, point in self.points.items() if point.name in own]
+            cells += [
+                c
+                for i, b in self.buses.items()
+                if b is collector
+                for c in self.picture.runs[i].cells
+            ]
+            ids = {track[c] for c in cells if c in track}
+            if not ids:
+                continue
+            new = min(ids)
+            for c in cells:
+                track[c] = new
+            for c, t in list(track.items()):
+                if t in ids:
+                    track[c] = new
+        return track
+
+    def _against(self, item: _Item) -> Orderable:
+        """A track faces a row through its column via, if it rises to one:
+        that is the part of it that must stay out of the row; its contacts'
+        own vias are kept clear of native metal by their accesses."""
+        if item.band is not None or item.cell is None:
+            return item.ref
+        track = self.tracks.get(item.cell)
+        if track is None:
+            return item.ref
+        columns = [
+            point
+            for cell, point in sorted(self.points.items())
+            if self.tracks.get(cell) == track
+            and isinstance(point, Via)
+            and glyphs.layer_index(point.bottom) >= 1
+        ]
+        return columns[0] if columns else item.ref
+
+    def _obstacle_for(self, band_item: _Item, other: _Item) -> Orderable:
+        """A tap row's rail for anything with m1 in it, else the row."""
+        assert band_item.band is not None
+        rail = self.rail_obstacles.get(band_item.band)
+        ref = self._against(other)
+        if rail is None:
+            return band_item.ref
+        has_m1 = (
+            (isinstance(ref, Via) and ref.bottom == "m1")
+            or (isinstance(ref, Junction) and ref.layer == "m1")
+            or (isinstance(ref, Wire) and ref.layer == "m1")
+            or isinstance(ref, Terminal)
+        )
+        return rail if has_m1 else band_item.ref
+
+    # Symmetry -----------------------------------------------------------
+
+    def _correspond(
+        self, symmetry: Symmetry, index: int
+    ) -> tuple[list[core.Correspondence], dict[str, str]]:
+        """Pair each point with its image under ``symmetry``. Returns the
+        correspondence, and what was checked: each element (a point, or a port
+        on a paired net) with "" where its image matches, else why not."""
+        p = self.picture
+        flips_x = symmetry.transform in ("mirror_x", "half_turn")
+        flips_y = symmetry.transform in ("mirror_y", "half_turn")
+        twice_x = self._twice_x(symmetry) if flips_x else 0
+        twice_y = self._twice_y(symmetry) if flips_y else 0
+        first, last = self._within(symmetry)
+        flipped: dict[glyphs.Arm, glyphs.Arm] = {
+            "l": "r" if flips_x else "l",
+            "r": "l" if flips_x else "r",
+            "u": "d" if flips_y else "u",
+            "d": "u" if flips_y else "d",
+        }
+        pairs: list[tuple[str, str]] = []
+        checked: dict[str, str] = {}
+        for cell, point in sorted(self.points.items()):
+            if isinstance(point, Terminal) or not first <= cell[0] <= last:
+                continue
+            image = (
+                twice_y - cell[0] if flips_y else cell[0],
+                twice_x - cell[1] if flips_x else cell[1],
+            )
+            other = self.points.get(image)
+            if other is None or isinstance(other, Terminal):
+                checked[point.name] = f"{self.at(cell)} {point.name} has no image"
+                continue
+            if image < cell:
+                continue  # met from the other side
+            names = (point.name, other.name)
+            net, mate = self._net_at(cell), self._net_at(image)
+            if image == cell and symmetry.rename(net) != net:
+                checked[point.name] = (
+                    f"{self.at(cell)} {point.name} ({net}) is its own image, "
+                    f"but {net} pairs with {symmetry.rename(net)}"
+                )
+                continue
+            if symmetry.rename(net) != mate:
+                problem = (
+                    f"{self.at(cell)} {point.name} ({net}) faces {other.name} ({mate})"
+                )
+                checked.update(dict.fromkeys(names, problem))
+                continue
+            if image != cell:
+                pairs.append(names)
+            # Points pair by place and net, which is what the correspondence
+            # constrains. How each is drawn (a via or a bend, its arms and
+            # layers) should mirror too; where it doesn't, that's reported.
+            problem = ""
+            if cell in p.nodes and image in p.nodes:
+                node, mirror = p.nodes[cell], p.nodes[image]
+                arms = {flipped[a]: layer for a, layer in node.arms.items()}
+                if (node.via, arms, set(node.layers)) != (
+                    mirror.via,
+                    dict(mirror.arms),
+                    set(mirror.layers),
+                ):
+                    problem = (
+                        f"{self.at(cell)} {point.name} is drawn unlike its image "
+                        f"{other.name}"
+                    )
+            checked.update(dict.fromkeys(names, problem))
+        checked.update(self._ports(symmetry, flips_x, flips_y, twice_x, twice_y))
+        if not pairs:
+            return [], checked
+        about = self._about(symmetry)
+        if about is None:
+            raise PictureError(
+                f"{symmetry.transform}: no pair of native contacts gives its centre; "
+                "state about=(row.net.sd, row.net.sd)"
+            )
+        return [
+            core.Correspondence(
+                f"{self.name}.{symmetry.transform}.{index}",
+                tuple(pairs),
+                about,
+                symmetry.transform,
+            )
+        ], checked
+
+    def _net_at(self, cell: Cell) -> str:
+        if cell in self.picture.nodes:
+            return self.net_of_node(cell)
+        return self._free_net(cell)
+
+    def _ports(
+        self,
+        symmetry: Symmetry,
+        flips_x: bool,
+        flips_y: bool,
+        twice_x: int,
+        twice_y: int,
+    ) -> dict[str, str]:
+        """Ports on the nets ``symmetry`` pairs, and whether a port of the
+        paired net sits at each one's image."""
+        first, last = self._within(symmetry)
+        ports = [
+            (lb, self.port_nets.get((lb.line, lb.start), lb.net))
+            for lb in self.picture.labels
+            if lb.kind == "port" and first <= lb.line <= last
+        ]
+        checked: dict[str, str] = {}
+        for port, net in ports:
+            if symmetry.rename(net) == net:
+                continue
+            line = twice_y - port.line if flips_y else port.line
+            start, end = (
+                (twice_x - port.end, twice_x - port.start)
+                if flips_x
+                else (port.start, port.end)
+            )
+            found = any(
+                other.line == line
+                and mate == symmetry.rename(net)
+                and other.start <= end
+                and start <= other.end
+                for other, mate in ports
+            )
+            at = self.at((port.line, port.start))
+            key = f"{at} port {port.text}"
+            checked[key] = "" if found else f"{key} ({net}) has no image"
+        return checked
+
+    def _twice_x(self, symmetry: Symmetry) -> int:
+        p = self.picture
+        if symmetry.center is not None:
+            return 2 * p.column(symmetry.center)
+        twice = None
+        for a, b in symmetry.pairs.items():
+            if a in p.header.values() and b in p.header.values():
+                value = p.column(a) + p.column(b)
+                if twice is not None and twice != value:
+                    raise PictureError(f"columns {a} and {b} disagree on the centre")
+                twice = value
+        if twice is None:
+            raise PictureError(
+                f"{symmetry.transform} needs a pair of named columns, or a center"
+            )
+        return twice
+
+    def _twice_y(self, symmetry: Symmetry) -> int:
+        bands = {b.name: b for b in self.picture.bands}
+        for a, b in symmetry.pairs.items():
+            if a in bands and b in bands:
+                upper, lower = sorted(
+                    (bands[a], bands[b]), key=lambda band: band.lines[0]
+                )
+                return upper.lines[0] + lower.lines[-1]
+        if symmetry.within is None:
+            raise PictureError(
+                f"{symmetry.transform} needs a pair of rows, or within=(first, last)"
+            )
+        first, last = self._within(symmetry)
+        return first + last
+
+    def _within(self, symmetry: Symmetry) -> tuple[int, int]:
+        if symmetry.within is None:
+            return 0, len(self.picture.lines) - 1
+        lines: list[int] = []
+        for name in symmetry.within:
+            band = next((b for b in self.picture.bands if b.name == name), None)
+            if band is not None:
+                lines.extend(band.lines)
+                continue
+            named = [k for k, v in self.picture.line_names.items() if v == name]
+            if not named:
+                raise PictureError(f"no row or line named {name}")
+            lines.extend(named)
+        return min(lines), max(lines)
+
+    def _free_net(self, cell: Cell) -> str:
+        for run in self.picture.runs_at(cell):
+            return self.net_of_run(run)
+        return ""
+
+    def _contact(self, name: str) -> Terminal:
+        parts = name.split(".")
+        if len(parts) != 3 or not all(parts) or parts[2] not in ("sd", "g"):
+            raise PictureError(f"about: {name} isn't row.net.sd or row.net.g")
+        row, net, kind = parts
+        key = (row, net, "gate" if kind == "g" else "sd")
+        bundle = self.bundles.get(key)
+        if bundle is None:
+            raise PictureError(f"about: no drawn bundle {name}")
+        return bundle.contacts[0]
+
+    def _about(self, symmetry: Symmetry) -> tuple[str, str] | None:
+        """Two native contacts that are each other's images: their midpoint is
+        the centre of the correspondence."""
+        if symmetry.about is not None:
+            a, b = (self._contact(n) for n in symmetry.about)
+            return (a.name, b.name)
+        flips_x = symmetry.transform in ("mirror_x", "half_turn")
+        for (band, net, kind), bundle in sorted(self.bundles.items()):
+            mate_key = (symmetry.rename(band), symmetry.rename(net), kind)
+            if mate_key == (band, net, kind) or mate_key not in self.bundles:
+                continue
+            mate = self.bundles[mate_key]
+            if len(mate.contacts) != len(bundle.contacts):
+                continue
+            return (
+                bundle.contacts[0].name,
+                (mate.contacts[-1] if flips_x else mate.contacts[0]).name,
+            )
+        return None
+
+
+def _layer(layer: str) -> Layer:
+    if layer not in ("m1", "m2", "m3", "m4", "m5", "m6"):
+        raise PictureError(f"unknown layer {layer}")
+    return layer

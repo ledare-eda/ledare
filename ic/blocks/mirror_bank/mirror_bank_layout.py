@@ -92,14 +92,10 @@ class BankRouting:
     drawn: DrawnGraph
 
 
-def draw_bank(
-    p: MirrorBankParams,
-    layout: Layout,
-    *,
-    swap_outputs: bool = False,
-    reverse_tracks: bool = False,
-) -> BankRouting:
-    """Place six common-centroid rows and author their complete routing."""
+def place_bank(
+    p: MirrorBankParams, layout: Layout
+) -> tuple[NativeRows, dict[str, Transistors | Taps]]:
+    """Place six common-centroid rows between four tap rows."""
     if p.dummies != MirrorBankParams.ROWS or p.turning != MirrorBankParams.PAIRS_FACING:
         raise LayoutError(
             "authored bank requires ROWS dummies and PAIRS_FACING turning"
@@ -138,6 +134,18 @@ def draw_bank(
             gate_gap,
         ],
     )
+    return native, declarations
+
+
+def draw_bank(
+    p: MirrorBankParams,
+    layout: Layout,
+    *,
+    swap_outputs: bool = False,
+    reverse_tracks: bool = False,
+) -> BankRouting:
+    """Place six common-centroid rows and author their complete routing."""
+    native, declarations = place_bank(p, layout)
     routing = build(
         layout,
         native,
