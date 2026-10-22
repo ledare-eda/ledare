@@ -14,6 +14,7 @@ from collections.abc import Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass, field, replace
+from keyword import iskeyword
 from typing import Literal
 
 from ic.ledare.layout.layout import Layout
@@ -83,8 +84,14 @@ class Symmetry:
         return name
 
     def __str__(self) -> str:
-        """As a block declares it: ``mirror_x(x="out", inp="inn", X="O")``."""
-        words = [f'{a}="{b}"' for a, b in self.pairs.items()]
+        """As a block declares it: ``mirror_x(x="out", inp="inn", X="O")``,
+        with the pairs that a keyword can't name in a mapping first, as in
+        ``mirror_x({"M1.d": "M10.d"}, inp="inn")``."""
+        mapped = {a: b for a, b in self.pairs.items() if not _keyword(a)}
+        words = [f'{a}="{b}"' for a, b in self.pairs.items() if a not in mapped]
+        if mapped:
+            mapping = ", ".join(f'"{a}": "{b}"' for a, b in mapped.items())
+            words.insert(0, f"{{{mapping}}}")
         if self.center is not None:
             words.append(f'center="{self.center}"')
         for keyword, value in (("within", self.within), ("about", self.about)):
@@ -94,32 +101,58 @@ class Symmetry:
 
 
 def mirror_x(
+    names: Mapping[str, str] | None = None,
+    /,
     *,
     center: str | None = None,
     within: tuple[str, str] | None = None,
     about: tuple[str, str] | None = None,
     **pairs: str,
 ) -> Symmetry:
-    return Symmetry("mirror_x", pairs, center, within, about)
+    """A left-right mirror image, renaming ``pairs``; ``names`` holds pairs
+    that aren't identifiers, as nets named after a terminal (`M1.d`) are."""
+    return Symmetry("mirror_x", _pairs(names, pairs), center, within, about)
 
 
 def mirror_y(
+    names: Mapping[str, str] | None = None,
+    /,
     *,
     within: tuple[str, str] | None = None,
     about: tuple[str, str] | None = None,
     **pairs: str,
 ) -> Symmetry:
-    return Symmetry("mirror_y", pairs, None, within, about)
+    """A top-bottom mirror image; ``names`` as for ``mirror_x``."""
+    return Symmetry("mirror_y", _pairs(names, pairs), None, within, about)
 
 
 def half_turn(
+    names: Mapping[str, str] | None = None,
+    /,
     *,
     center: str | None = None,
     within: tuple[str, str] | None = None,
     about: tuple[str, str] | None = None,
     **pairs: str,
 ) -> Symmetry:
-    return Symmetry("half_turn", pairs, center, within, about)
+    """A half turn; ``names`` as for ``mirror_x``."""
+    return Symmetry("half_turn", _pairs(names, pairs), center, within, about)
+
+
+def _keyword(name: str) -> bool:
+    """Whether a declaration can rename ``name`` by keyword."""
+    return (
+        name.isidentifier()
+        and not iskeyword(name)
+        and name not in ("center", "within", "about")
+    )
+
+
+def _pairs(names: Mapping[str, str] | None, pairs: Mapping[str, str]) -> dict[str, str]:
+    both = sorted(set(names or {}) & set(pairs))
+    if both:
+        raise PictureError(f"renamed twice: {', '.join(both)}")
+    return {**(names or {}), **pairs}
 
 
 @dataclass(frozen=True)
@@ -1724,9 +1757,9 @@ class _Expander:
 
     def _contact(self, name: str) -> Terminal:
         parts = name.split(".")
-        if len(parts) != 3 or not all(parts) or parts[2] not in ("sd", "g"):
+        if len(parts) < 3 or not all(parts) or parts[-1] not in ("sd", "g"):
             raise PictureError(f"about: {name} isn't row.net.sd or row.net.g")
-        row, net, kind = parts
+        row, net, kind = parts[0], ".".join(parts[1:-1]), parts[-1]
         key = (row, net, "gate" if kind == "g" else "sd")
         bundle = self.bundles.get(key)
         if bundle is None:

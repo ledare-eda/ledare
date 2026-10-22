@@ -82,7 +82,9 @@ Each layer has one line style in both directions:
 
 A bundle label names contacts of a row: `net.sd` is all of the row's
 source/drain contacts on `net` (a row doesn't tell source from drain), and
-`net.g` all its gate contacts. The row isn't written:
+`net.g` all its gate contacts. A net named after a terminal, as the
+schematic names an unnamed internal node (`M1.d`), is written with its dot:
+`M1.d.sd`; the kind is always the last part. The row isn't written:
 
 - In a band, it's that band's row.
 - On a channel line, the arrow decides: `↑` is the row below, whose escapes
@@ -174,7 +176,9 @@ half_turn(outa="outb", center="P", within=("r3", "r2"),
           about=("r3.outa.sd", "r2.outb.sd"))
 ```
 
-- Each declaration renames nets, column names and row names in pairs. The axis
+- Each declaration renames nets, column names and row names in pairs, as
+  keywords, or in a mapping for names that aren't identifiers:
+  `mirror_x({"M1.d": "M10.d"}, inp="inn")`. The axis
   is midway between renamed columns or rows, or on the column `center` names.
   The check maps each element to its mirrored position in the text, about
   that axis, and compares it with what's drawn there, nets renamed: column

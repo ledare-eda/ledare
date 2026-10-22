@@ -19,6 +19,9 @@ nodes while the clock is low. `outp` ends high when `inp` is above `inn`.
   under the contract below. Its plan's pins reach as the parameters choose,
   toward the edges where the schematic says that a SAR ADC joins the ports.
   See below.
+* `strongarm_picture.py`: the plain pair routed from a routing picture
+  ([pictures.md](../../ledare/docs/pictures.md)), an alternative to the
+  default layout; see [The picture's layout](#the-pictures-layout).
 * `strongarm_spec.py`: correct decisions for ±5 mV inputs, decision time,
   reset level and the energy of a decision over corners, temperatures and
   common-mode levels; the 3-sigma offset from mismatch over 30 Monte Carlo
@@ -958,6 +961,52 @@ edges (see "Pins" for what that changed).
   at the cost of the pins' columns beyond the rows that use them (see the
   findings). The outputs' pins now reach only the top and the inputs' only
   the bottom (see "Pins").
+
+### The picture's layout
+
+`strongarm_picture_layout` places the plain pair's rows natively and
+routes them from the picture in `strongarm_picture.py`. The NMOS latch's
+gates face up, so that both latches' gates meet in the channel between
+them; each output's drains join on a trunk on its own side and its gates
+on a column on the other, and the outputs cross from trunk to column on
+two `m2` tracks above the supply's tap. The tail rises on the axis from
+M0 to the pair; the clock rises over the pair on two columns and then on
+the axis to the PMOS row's gates and the top edge. It isn't the default;
+its tests are `:strongarm_picture_test` and
+`:strongarm_picture_check_test_<pdk>`, and the sweep checks it with
+`--layout=ic.blocks.strongarm.strongarm_picture:strongarm_picture_layout`
+after the sweep file. Against the default, with the parameter files, after
+layout (worst over the spec's conditions; metal is the area of each
+layer's shapes, merged):
+
+| | gf180mcuD default | picture | sky130A default | picture |
+|---|---|---|---|---|
+| Cell | 13.46 × 17.88 µm, 240.7 µm² | 13.46 × 15.56 µm, 209.4 µm² | 9.89 × 15.655 µm, 154.8 µm² | 9.89 × 13.945 µm, 137.9 µm² |
+| `m2` / `m3` | 13.5 / 44.1 µm² | 18.8 / 18.1 µm² | 13.5 / 45.2 µm² | 10.1 / 17.2 µm² |
+| Worst decision | 653 ps | 649 ps | 386 ps | 370 ps |
+| Energy per decision | 1.47 pJ | 1.45 pJ | 403 fJ | 398 fJ |
+| Threshold without mismatch | -25 to 350 µV | -175 to 200 µV | -50 to 500 µV | -550 to 25 µV |
+| Wiring, `outp` / `outn` | 2.99 / 2.95 fF | 2.97 / 3.03 fF | 3.86 / 3.87 fF | 3.31 / 3.36 fF |
+| Pair's gates under other nets' `m3` | 1.33 % (vdd) | 8 % (clk) | 12.5 % (clk, vdd) | 2.5 % (clk) |
+
+Both pass DRC, LVS and every expectation of the spec. The symmetry test
+would find one difference in the picture's: the clock couples 3 % more to
+`outp` than to `outn` (0.530 against 0.513 fF on gf180mcuD, 0.633 against
+0.613 fF on sky130A), as `outn`'s track is the top one, where the clock's
+column ends. The tracks drawn instead between the tap and the PMOS row,
+`outn`'s beside the tap and `outp`'s beside the row, load `outn` with
+about 0.16 fF more to the supplies (which the electrical contract allows): its
+threshold reaches 4.03 mV on gf180mcuD and 2.15 mV on sky130A, beyond the
+spec's 1.5 mV, and its worst decision takes 752 ps on gf180mcuD.
+
+It isn't a drop-in for the default in a larger block yet:
+- its supply pins are short m1 stubs, one under another net's column, where
+  the default gives each supply two full-height m3 columns;
+- it ignores the parameters that choose the pins' reach and the outputs'
+  crossing for the rows engine, and refuses a clear pair;
+- its clock's 3 % stronger coupling to `outp` fails the schematic's
+  parasitic-symmetry intent, which isn't part of the spec, and no test runs
+  that check on it.
 
 ## Post-layout
 

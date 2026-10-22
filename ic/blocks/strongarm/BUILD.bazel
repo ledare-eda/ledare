@@ -2,7 +2,7 @@ load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_test.bzl", "py_test")
-load("//ic/ledare:ledare.bzl", "ledare_block", "simulation_schedule")
+load("//ic/ledare:ledare.bzl", "ledare_block", "picture_explain", "simulation_schedule")
 load("//ic/ledare:parallel.bzl", "parallel_py_test")
 
 package(default_visibility = ["//visibility:public"])
@@ -82,6 +82,7 @@ ledare_block(
         "strongarm.py",
         "strongarm_bench.py",
         "strongarm_layout.py",
+        "strongarm_picture.py",
         "strongarm_spec.py",
     ],
     generator = "strongarm:strongarm",
@@ -120,7 +121,20 @@ ledare_block(
         ":strongarm_py_pb2",
         "//ic/blocks:process",
         "//ic/blocks/cdac:sar_adc",
+        "//ic/ledare/layout/routing/pictures",
     ],
+)
+
+# What each element of the routing picture expands to, for reading it:
+# `bazel run //ic/blocks/strongarm:strongarm_picture_explain`.
+picture_explain(
+    name = "strongarm_picture_explain",
+    layout = "strongarm_picture:strongarm_picture_layout",
+    params = {
+        "gf180mcuD": "params/gf180mcuD.textproto",
+        "sky130A": "params/sky130A.textproto",
+    },
+    deps = [":strongarm"],
 )
 
 # The offset from the regeneration's start, which the gradient test
@@ -278,6 +292,71 @@ parallel_py_test(
         "//tools/python:protobuf",
         "//tools/python:sharded_unittest",
         "@pypi//numpy",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+# DRC and LVS for the layout drawn from the routing picture
+# (strongarm_picture.py), on each PDK's parameters. Medium: drawing it,
+# DRC and LVS took 45 to 60 s.
+[
+    py_test(
+        name = "strongarm_picture_check_test_" + pdk,
+        size = "medium",
+        srcs = ["strongarm_picture_check_test.py"],
+        args = [
+            pdk,
+            "$(rlocationpath //tools/magic)",
+            "$(rlocationpath @eda//:netgen)",
+            "$(rlocationpath //tools/klayout:strmrun)",
+        ],
+        data = [
+            "params/gf180mcuD.textproto",
+            "params/sky130A.textproto",
+            "//tools/klayout:strmrun",
+            "//tools/magic",
+            "@eda//:netgen",
+        ],
+        main = "strongarm_picture_check_test.py",
+        deps = [
+            ":strongarm",
+            ":strongarm_py_pb2",
+            "//ic/ledare:parameters",
+            "//ic/ledare/layout:check",
+            "//ic/ledare/layout:dummies",
+            "//ic/ledare/layout:gds",
+            "//ic/ledare/pdk:" + pdk,
+            "@rules_python//python/runfiles",
+        ],
+    )
+    for pdk in [
+        "gf180mcuD",
+        "sky130A",
+    ]
+]
+
+# The picture's kept form, its symmetry check's report, the orders that
+# draw() completes on each PDK, and what each edit that the edit tools
+# accept does to its routing. Medium: it draws the picture on both PDKs,
+# lowering it again for each order that draw() completes, and expands the
+# picture again for each edit, on both PDKs (10 s of its 11 s).
+py_test(
+    name = "strongarm_picture_test",
+    size = "medium",
+    srcs = ["strongarm_picture_test.py"],
+    data = [
+        "params/gf180mcuD.textproto",
+        "params/sky130A.textproto",
+    ],
+    deps = [
+        ":strongarm",
+        ":strongarm_py_pb2",
+        "//ic/ledare:parameters",
+        "//ic/ledare/layout",
+        "//ic/ledare/layout/routing/pictures",
+        "//ic/ledare/layout/routing/pictures:testing",
+        "//ic/ledare/pdk:gf180mcuD",
+        "//ic/ledare/pdk:sky130A",
         "@rules_python//python/runfiles",
     ],
 )

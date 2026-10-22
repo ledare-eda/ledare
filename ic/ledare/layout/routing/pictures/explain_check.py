@@ -18,9 +18,12 @@ from collections.abc import Sequence
 
 from ic.ledare.layout.routing.pictures import explain
 
-# The picture's first line under the ruler, then each section's heading.
+# The picture's first line under the ruler: its number, 1, within the
+# first four columns (the ruler's own 1s stand further in), then the line,
+# blank up to its first element where it names no row; then each
+# section's heading.
 PARTS = (
-    re.compile(r"^ *1  \S", re.MULTILINE),
+    re.compile(r"^ {0,3}1  .*\S", re.MULTILINE),
     re.compile(r"^Elements, by line and column:\n  L\d+C\d+  ", re.MULTILINE),
     re.compile(
         r"^Contacts on \S+, left to right: .*\n  \S+ (sd|gate)\n ", re.MULTILINE
