@@ -1,8 +1,10 @@
-"""DRC and LVS for the drawn OTA, including sizes the authored code rejects.
+"""DRC and LVS for the OTA's layout, including sizes its authored routing
+rejected before the picture replaced it.
 
 The picture's tail spines sit in the middle of their bundles, so an even
-number of tail contacts (a ratio-four tail, doubled bias fingers) moves the
-spine into the gap between the middle two instead of failing a selector.
+number of tail contacts (a ratio-four tail, doubled bias fingers or
+multiplier) moves the spine into the gap between the middle two instead of
+failing a selector.
 """
 
 from __future__ import annotations
@@ -17,8 +19,8 @@ from pathlib import Path
 from python.runfiles import runfiles
 
 from ic.blocks.ota.ota import ota
+from ic.blocks.ota.ota_layout import ota_layout
 from ic.blocks.ota.ota_pb2 import OtaParams
-from ic.blocks.ota.ota_picture import ota_picture_layout
 from ic.ledare import parameters
 from ic.ledare.layout import check, dummies, gds
 from ic.ledare.layout.tech import Tech
@@ -43,10 +45,15 @@ def _bias_fingers(p: OtaParams) -> None:
     p.bias.fingers *= 2
 
 
+def _bias_multiplier(p: OtaParams) -> None:
+    p.bias.multiplier *= 2
+
+
 CASES: tuple[tuple[str, Callable[[OtaParams], None]], ...] = (
     ("nominal", lambda p: None),
     ("tail_ratio_4", _ratio_four),
     ("bias_fingers_doubled", _bias_fingers),
+    ("bias_multiplier_doubled", _bias_multiplier),
 )
 
 
@@ -59,7 +66,7 @@ class OtaPictureCheckTest(unittest.TestCase):
             with self.subTest(variant=name):
                 p = parameters.parse(text, OtaParams)
                 change(p)
-                cell = ota_picture_layout(p, pdk)
+                cell = ota_layout(p, pdk)
                 block = ota(p, pdk)
                 directory = root / name
                 directory.mkdir(parents=True, exist_ok=True)

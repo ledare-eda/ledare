@@ -491,8 +491,9 @@ the next tighter screened point is geometrically infeasible on SKY130. Row gaps
 are an optional four-element parameter override, validated by native placement,
 so future sweeps can compare reserves without editing generators. Automatic rows
 and the low-offset quads reject that override. The old automatic generator stays
-explicitly selectable; the fast OTA retains it because its ratio-nine tail is
-outside this construction's topology. The low-offset gradient comparison also
+explicitly selectable; the fast OTA retains it, being qualified with it. (The
+construction, now drawn from the OTA's picture, draws the fast OTA's ratio-nine
+tail on GF180MCU, unqualified; on SKY130 its port columns don't fit.) The low-offset gradient comparison also
 keeps its historical automatic reference. *Rejected:* relaxing area or electrical
 limits; choosing independent unqualified gaps per PDK; silently falling back to
 automatic routing for unsupported contacts; switching the fast or low-offset

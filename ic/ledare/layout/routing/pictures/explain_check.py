@@ -1,0 +1,58 @@
+"""The test that picture_explain (ic/ledare/ledare.bzl) makes beside a block's
+explain binary: the binary's main, run with the binary's arguments for each
+PDK that it has parameters for, and for its layout and each other one
+named, prints every part of its explanation.
+
+Usage: explain_check --layout=module:generator --params=<pdk>=<path> ...
+    [--also=module:generator ...]
+"""
+
+from __future__ import annotations
+
+import contextlib
+import io
+import re
+import sys
+from collections.abc import Sequence
+
+from ic.ledare.layout.routing.pictures import explain
+
+# The picture's first line under the ruler, then each section's heading.
+PARTS = (
+    re.compile(r"^ *1  \S", re.MULTILINE),
+    re.compile(r"^Elements, by line and column:\n  L\d+C\d+  ", re.MULTILINE),
+    re.compile(r"^Symmetry:", re.MULTILINE),
+    re.compile(r"^Asymmetric:", re.MULTILINE),
+    re.compile(r"^Orders generated: \d+$", re.MULTILINE),
+)
+
+
+def main(argv: Sequence[str]) -> int:
+    layouts = [
+        argument.split("=", 1)[1]
+        for argument in argv
+        if argument.startswith(("--layout=", "--also="))
+    ]
+    common = [a for a in argv if not a.startswith(("--layout=", "--also="))]
+    pdks = [
+        argument.removeprefix("--params=").split("=", 1)[0]
+        for argument in common
+        if argument.startswith("--params=")
+    ]
+    failed = False
+    for layout in layouts:
+        for pdk in pdks:
+            printed = io.StringIO()
+            with contextlib.redirect_stdout(printed):
+                status = explain.main([*common, f"--layout={layout}", f"--pdk={pdk}"])
+            text = printed.getvalue()
+            missing = [part.pattern for part in PARTS if not part.search(text)]
+            if status or missing:
+                print(f"{layout} on {pdk}: exit status {status}, missing {missing}:")
+                print(text)
+                failed = True
+    return 1 if failed or not pdks or not layouts else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

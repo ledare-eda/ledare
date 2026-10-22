@@ -1,21 +1,49 @@
-"""The drawn OTA is kept formatted and draws exactly what draw_ota draws."""
+"""The OTA's pictures are kept formatted, its symmetry and explanation are as
+drawn, and every edit that the edit tools accept keeps its routing, on both
+PDKs, but for the edits that change what its symmetry check finds, which it
+pins.
+
+What the pictures draw is pinned by //ic/blocks/ota:ota_routing_golden_test
+(all three outputs) and the block's layout golden.
+"""
 
 import textwrap
 import unittest
-from collections import Counter
+from collections.abc import Sequence
 from pathlib import Path
 
 from python.runfiles import runfiles
 
+from ic.blocks.ota import ota_picture
 from ic.blocks.ota.ota import ota
 from ic.blocks.ota.ota_pb2 import OtaParams
-from ic.blocks.ota.ota_picture import ROUTING, SYMMETRY, draw_ota_picture
-from ic.blocks.ota.ota_routing_layout import draw_ota, place_ota
+from ic.blocks.ota.ota_picture import (
+    OUTPUT_BRANCH,
+    OUTPUT_M4,
+    OUTPUT_TRUNK,
+    ROUTING,
+    SYMMETRY,
+    routing,
+)
+from ic.blocks.ota.ota_routing_layout import ota_trunk_layout, place_ota
 from ic.ledare import parameters
-from ic.ledare.layout.cell import Cell
-from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.layout import Layout
-from ic.ledare.layout.routing.pictures import PictureError, expand, mirror_x, parse
+from ic.ledare.layout.routing.pictures import (
+    Expansion,
+    Explained,
+    Picture,
+    PictureError,
+    Symmetry,
+    expand,
+    explaining,
+    mirror_x,
+    overlay,
+    parse,
+)
+from ic.ledare.layout.routing.pictures.testing import (
+    Composition,
+    assert_edits_keep_routing,
+)
 from ic.ledare.pdk import pdk as pdks
 
 
@@ -25,14 +53,6 @@ def params(name: str) -> OtaParams:
     path = files.Rlocation(f"_main/ic/blocks/ota/params/{name}.textproto")
     assert path is not None
     return parameters.parse(Path(path).read_text(), OtaParams)
-
-
-def geometry(
-    cell: Cell,
-) -> tuple[Counter[tuple[str, Rect, str]], Counter[tuple[str, str, Rect]]]:
-    shapes = Counter((s.layer, s.rect, s.net) for s in cell.shapes)
-    pins = Counter((p.net, p.layer, p.rect) for p in cell.pins)
-    return shapes, pins
 
 
 def without_stub(net: str) -> str:
@@ -53,29 +73,42 @@ def without_stub(net: str) -> str:
     return "\n".join(lines)
 
 
-class OtaPictureTest(unittest.TestCase):
-    def test_picture_is_kept_formatted(self) -> None:
-        source = textwrap.dedent(ROUTING).strip("\n") + "\n"
-        self.assertEqual(parse(ROUTING).formatted(), source)
+# How many edits the tools accept on each picture, and what they do. A
+# column inserted or deleted right of O lengthens or shortens the inn stub
+# and not the inp stub: the symmetry check loses the pair of their free ends,
+# and reports both.
+EDITS = """
+ROUTING under OUTPUT_TRUNK
+  ROUTING: 22 same, 21 symmetry, 54 misaligned
+    symmetry: insert_columns 51-64, delete_columns 53-59
+  OUTPUT_TRUNK: 6 same, 92 misaligned
+ROUTING under OUTPUT_BRANCH
+  ROUTING: 23 same, 21 symmetry, 53 misaligned
+    symmetry: insert_columns 51-64, delete_columns 53-59
+  OUTPUT_BRANCH: 11 same, 89 misaligned
+ROUTING under OUTPUT_M4
+  ROUTING: 23 same, 21 symmetry, 53 misaligned
+    symmetry: insert_columns 51-64, delete_columns 53-59
+  OUTPUT_M4: 32 same, 89 misaligned
+"""
 
-    def test_draws_what_the_authored_ota_draws(self) -> None:
-        for pdk_name in ("gf180mcuD", "sky130A"):
-            with self.subTest(pdk=pdk_name):
-                pdk = pdks.load(pdk_name)
-                p = params(pdk_name)
-                authored = Layout(ota(p, pdk), pdk)
-                draw_ota(p, authored)
-                drawn = Layout(ota(p, pdk), pdk)
-                # The picture's orders suffice: draw() completes none.
-                self.assertEqual(draw_ota_picture(drawn).completed, ())
-                self.assertEqual(geometry(drawn.cell), geometry(authored.cell))
+
+class OtaPictureTest(unittest.TestCase):
+    def test_pictures_are_kept_formatted(self) -> None:
+        for picture, layers in (
+            (ROUTING, {}),
+            (OUTPUT_TRUNK, {"horizontal": "m4"}),
+            (OUTPUT_BRANCH, {"horizontal": "m4"}),
+            (OUTPUT_M4, {"horizontal": "m4"}),
+        ):
+            source = textwrap.dedent(picture).strip("\n") + "\n"
+            self.assertEqual(parse(picture, **layers).formatted(), source)
 
     def asymmetric(self, picture: str) -> tuple[str, ...]:
         pdk = pdks.load("gf180mcuD")
         layout = Layout(ota(params(pdk.name), pdk), pdk)
-        expansion = expand(
-            parse(picture), place_ota(layout), name="ota", symmetry=[SYMMETRY]
-        )
+        drawn = overlay(parse(picture), parse(OUTPUT_TRUNK, horizontal="m4"))
+        expansion = expand(drawn, place_ota(layout), name="ota", symmetry=[SYMMETRY])
         return expansion.asymmetric
 
     def test_only_the_diode_and_the_output_port_are_asymmetric(self) -> None:
@@ -113,6 +146,76 @@ class OtaPictureTest(unittest.TestCase):
             ):
                 stated = mirror_x(x="out", inp="inn", X="O", about=about)
                 expand(parse(ROUTING), native, name="ota", symmetry=[stated])
+
+    def test_explain_says_what_each_element_became(self) -> None:
+        pdk = pdks.load("gf180mcuD")
+        with explaining(), self.assertRaises(Explained) as caught:
+            ota_trunk_layout.draw(params(pdk.name), pdk)
+        text = caught.exception.expansion.explain()
+        for line in (
+            "L3C12  x.sd ↑: collector load.x.sd.collect: load's 2 x sd contacts on "
+            "m2, above them",
+            "L3C28  • spine of load.x.sd.collect, rising on m3 at contact 2 of 2",
+            "L5C51  @out: port out, exporting wire.L4C50",
+            "L13C10  ibias.sd+g: diode connection: bias's one ibias sd contact, "
+            "each strapped on m1 to the gate bar beside it or to a joint",
+            "L14C39  • spine of bias.tail.sd.collect, rising on m3 at the gap "
+            "between contact 1 of 2 and contact 2 of 2",
+        ):
+            self.assertIn(line, text)
+        self.assertIn(" 6  pair   [   x.sd ↑ ━━━━━━━━━•━━━━━━━━━━•", text)
+
+    def test_explain_reports_the_symmetry_check_and_the_orders(self) -> None:
+        pdk = pdks.load("gf180mcuD")
+        with explaining(), self.assertRaises(Explained) as caught:
+            ota_trunk_layout.draw(params(pdk.name), pdk)
+        expansion = caught.exception.expansion
+        text = expansion.explain()
+        orders = len(expansion.graph.orders)
+        self.assertIn(
+            "\nSymmetry:\n"
+            '  mirror_x 0, 4 pairs: mirror_x(x="out", inp="inn", X="O")\n'
+            "Asymmetric:\n"
+            "  L6C28 pair.x.sd.collect.via2 is drawn unlike its image "
+            "pair.out.sd.collect.via0\n"
+            "  L6C39 load.x.gate.access.via (x) is its own image, but x pairs "
+            "with out\n"
+            "  L5C51 port @out (out) has no image\n"
+            f"Orders generated: {orders}\n",
+            text,
+        )
+        # One line per order, to the end.
+        listed = text.split("\nOrders generated: ")[1].splitlines()[1:]
+        self.assertEqual(len(listed), orders)
+        self.assertIn("  load.x.gate.access.via below row.load", listed)
+        self.assertIn("  wire.L4C28 left of wire.L4C50", listed)
+
+    def test_accepted_edits_keep_the_routing(self) -> None:
+        # An edit to ROUTING or an output alone may move it against the
+        # other, which overlay() or expand() then refuses.
+        for pdk_name in ("gf180mcuD", "sky130A"):
+            with self.subTest(pdk=pdk_name):
+                self.edits_keep_the_routing(pdk_name)
+
+    def edits_keep_the_routing(self, pdk_name: str) -> None:
+        pdk = pdks.load(pdk_name)
+        native = place_ota(Layout(ota(params(pdk.name), pdk), pdk))
+
+        def expanded(picture: Picture, symmetry: Sequence[Symmetry]) -> Expansion:
+            return expand(picture, native, name="ota", symmetry=symmetry)
+
+        assert_edits_keep_routing(
+            self,
+            ota_picture,
+            [
+                (Composition(("ROUTING",), "OUTPUT_TRUNK"), routing("trunk")),
+                (Composition(("ROUTING",), "OUTPUT_BRANCH"), routing("branch")),
+                (Composition(("ROUTING",), "OUTPUT_M4"), routing("m4")),
+            ],
+            expanded,
+            symmetry=[SYMMETRY],
+            expected=EDITS,
+        )
 
 
 if __name__ == "__main__":

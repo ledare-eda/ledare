@@ -11,12 +11,13 @@ transistor `ratio` times as large.
   the output transistor's fingers split in two around the input
   transistor's (`M2 M1 M2`), so that both have their centre in the middle
   of the row and a gradient along it changes both alike. Native row placement
-  supplies contacts; authored M1 connections and one M2 output collector route
-  them. The previous automatic generator remains available for comparison.
-* `current_mirror_picture.py`: the same routing drawn as a [routing
-  picture](../../ledare/docs/proposals/routing_pictures.md), a prototype; its
-  test checks that it draws exactly what `current_mirror_layout.py` draws, in
-  every layout case on both PDKs.
+  supplies contacts, and the routing is drawn from the picture in
+  `current_mirror_picture.py`: M1 connections and one M2 output collector. The
+  previous automatic generator remains available for comparison.
+* `current_mirror_picture.py`: the routing as a [routing
+  picture](../../ledare/docs/pictures.md), with its output on M2, or on M3 in
+  `ROUTING_M3`. It replaced an authored construction that drew the same
+  geometry, which the layout golden pins.
 * `current_mirror_spec.py`: the current ratio over corners, temperatures and
   input currents, with the output at half the supply; the 3-sigma spread of
   the ratio from device mismatch, over 40 Monte Carlo samples; and what

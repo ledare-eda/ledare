@@ -1,0 +1,292 @@
+# Routing pictures
+
+A routing picture states a block's routing on its placed rows, the way you'd
+sketch it: which contacts are collected onto which track, where columns rise,
+where vias are, and what lies above, below, left or right of what. Positions
+mean order and nothing else: there are no distances, and columns aren't to
+scale. Python still places the rows and chooses sizes; the picture replaces
+the routing construction (see [routing.md](routing.md)).
+
+`parse` reads a picture, `expand` turns it into the routing IR on the block's
+placed rows (`Design` calls and spatial orders), and `draw` lowers that like
+any authored routing. Block code imports them from
+`ic.ledare.layout.routing.pictures`. The blocks drawn so far are the
+examples: `ic/blocks/{current_mirror,ota,mirror_bank,double_tail}/*_picture.py`.
+The design and its history are in
+[proposals/routing_pictures.md](proposals/routing_pictures.md).
+
+Pictures are written in ASCII, or edited with ASCII characters, and kept in
+Unicode, which `bazel run //:format` writes column for column. The parser
+reads both, and its errors give the line and column.
+
+## Lines
+
+Every line of a picture is one of these:
+
+| Line | Looks like | Means |
+|---|---|---|
+| Header | Only single capital letters, as the first line | Names the columns below each letter, once each. Names are for symmetry declarations, stacking and talking about the picture; they draw nothing. |
+| Row band | `name [ ... ]`, then more lines with brackets in the same columns | One placed row. Bands are drawn in placement order and every placed row is drawn. The brackets are the row's horizontal extent: columns outside them are outside the row, and a run may pass through a bracket to leave the row. A blank bracketed line is a spacer. |
+| Channel line | No brackets | One track level in the channel between the rows above and below it. Lines are ordered top to bottom as drawn. |
+| Named channel line | A name in the margin, no brackets | A channel line that overlays and `within=` can refer to. |
+
+Anything after `#` is a comment, such as the row's devices after a band
+(`]  # M3 M3 M4 | M4 M3 M3`). Comments aren't part of the picture, and may
+stand where a column is on other lines.
+
+Header names draw nothing. Renaming or swapping two of them changes only what
+the symmetry declarations and stacking read; to move a column, move its
+drawing. In a stack of pictures, each picture's header is not one of its
+lines, and the lines run on from one picture into the next.
+
+## Wires
+
+Each layer has one line style in both directions:
+
+| Layer | Horizontal | Vertical | Bends and tees |
+|---|---|---|---|
+| m1 | `─` | `│` | `┌ ┐ └ ┘ ├ ┤ ┬ ┴ ┼` |
+| m2 | `━` | `┃` | `┏ ┓ ┗ ┛ ┣ ┫ ┳ ┻ ╋` |
+| m3 | `═` | `║` | `╔ ╗ ╚ ╝ ╠ ╣ ╦ ╩ ╬` |
+| m4 | `┅` | `┇` | as m2 |
+| m5 | `┄` | `┆` | as m1 |
+
+- **`•` is a via, the only place where layers connect.** A via joins the runs
+  that touch it, on whatever layers they are, so two vias never touch: vias a
+  line or column apart are separated by a run if they connect and by a space
+  if they don't. Stacked vias are one `•`.
+- **Bends and tees** join runs of one layer, in that layer's style.
+- **Crossings don't connect.** Where box drawing has a glyph for the pair, a
+  crossing shows both lines: `┿` and `╂` for m1 or m5 across m2 or m4, `╪`
+  and `╫` for m1 or m5 across m3. Elsewhere it shows the upper layer's line
+  and interrupts the lower one.
+  - Those glyphs say neither line's layer, so each run must also show in a
+    cell of its own, drawn in its line. Where the upper run has no such cell
+    (a one-cell jog), the crossing shows the upper line instead.
+  - A run hidden under a crossing must show on both sides of it: a run that
+    ended out of sight would look like a tee onto the upper run, and a tee
+    reads as a junction. It may pass under a stack of crossings, and may leave
+    the picture at its top or bottom edge, to continue in a picture stacked or
+    overlaid on it.
+  - A run can't pass under a label. A column across a rail is drawn in its
+    own line; the rail shows on both sides.
+- **A rail** is a tap row's native m1, drawn `─` and named by its net on its
+  line: `vss [──────── vss ────────]`. Every `─` on that line is the rail, so a
+  via (a landing on the rail) or a column may interrupt it, and the line holds
+  no other m1. A run can't end at a rail; it lands on it with a via.
+- **Every run ends at something:** a via, a bend, a label or a port, or, for
+  a vertical run, the top or bottom edge of the picture.
+
+## Labels
+
+A bundle label names contacts of a row: `net.sd` is all of the row's
+source/drain contacts on `net` (a row doesn't tell source from drain), and
+`net.g` all its gate contacts. The row isn't written:
+
+- In a band, it's that band's row.
+- On a channel line, the arrow decides: `↑` is the row below, whose escapes
+  rise into the channel, and `↓` the row above.
+
+The arrow says which way the m1 leaves the contacts. A label touches a run's
+end or a via directly or one space away; a run or a via further off is not
+touched. What a label does depends on what it touches:
+
+| Touches | Is | Draws |
+|---|---|---|
+| A horizontal run | A **collector** | The contacts' m1 escapes and vias onto one track, of the run's layer, on the arrow's side of the contacts. The track runs from the label to its first via (see below), or, with no via, across all the contacts. A via touching the label's other side is the collector's end contact, not an access. |
+| Only a via | An **access** | One contact's escape to that via, on the arrow's side. A bundle of several contacts is labelled once per contact, the labels taken left to right. |
+| A vertical m1 run | A **stub** | To a via that is a collector's contact, m1 from the label's contact straight above or below that via. To any other via, an access landing there. Between two rows' labels, a strap from each contact to the one facing it. A stub's label needs no arrow: the run says which way it goes. |
+| Nothing, in a band, with `↑` or `↓` | **Rail straps** | Every contact strapped on m1 to the rail of the tap row on that side, next to the band. |
+| Nothing, in a band, written `net.sd+g` | A **diode connection** | Every sd contact strapped on m1 to the gate bar beside it (or to a joint), and the bars joined. |
+| Nothing, on a channel line, with `↕` | A **join** | Every contact of the row below strapped on m1 to the facing contact of the row above. |
+
+Annotations, the last three, have no position: which line of the band or
+channel they're on, and in what order, means nothing. Their straps aren't
+drawn, even where they cross a channel's tracks.
+
+**Which vias are drawn.** A collector's label stands for its contacts, each
+with its escape and its via, and none of those is drawn. A `•` on a collector
+is the contact that something else connects to: a spine rising to a column, a
+feed leaving for one, or a stub. Which contact it is depends on the labels:
+
+| Labels | The `•` is |
+|---|---|
+| On the left only | the last contact |
+| On the right only | the first contact |
+| On both sides | the middle contact (for an odd count; a spine rising on a higher layer may use the gap between the middle two) |
+| Touching a label (`• net.sd ↑`) | that label's end contact: the first for a left label, the last for a right one |
+
+A run continuing past that via is a separate wire, a feed.
+
+**Ports.** `@net` exports the wire it touches as the block's pin of `net`: a
+run it sits on (`━━@out━━`) or ends at (`@inp ━━•`), a column it stands right
+beside (`║@out`, `@ •` beside `║`), or, after an annotation (`vss.sd ↓ @vss`),
+the first of its straps. `@` alone takes the net from what it exports. A
+port's net that disagrees with the conductor's is an error.
+
+- The pin is that one wire, between the vias or bends at its ends, not the
+  whole conductor.
+- Where along a run a port stands doesn't matter. On a collector's track,
+  which is a wire between each pair of contacts, a port exports the first
+  of them.
+- Beside a stub that straps two rows' contacts, a port exports the first
+  strap, left to right.
+
+## Composing pictures
+
+- `stack(*texts)` puts pictures one above the other as one, for example a
+  block's two stages. Their header names must agree: a column has one name and
+  one position.
+- `overlay(base, top)` draws `top` over `base`'s lines: another layer in the
+  same place. `top`'s named lines are `base`'s lines of that name, and its
+  other lines follow on. Its header names stand where `base` has them. A via
+  of `top` on a via of `base` stacks on it; on a run of `base` it joins the run
+  there, unless that would touch a via of the run. A run of `top` over a via
+  or a run of `base` doesn't connect to it, as anywhere else. A bend can't sit
+  on metal below. An overlay may redraw a column of `base` to show where its
+  vias land; the redrawn run is the same conductor.
+- An overlay's line may name a line of `base` or a row, meaning the row's
+  first line, and a line and a row can't share a name. Of labels, an overlay
+  draws ports only. A port of the overlay touches a run of the overlay,
+  directly (no space between), or stands beside a column of either picture;
+  it ignores `base`'s runs under it, and follows none of `base`'s
+  annotations. `base`'s labels, in turn, ignore the overlay's runs and vias.
+  So an overlay may stand over `base`'s labels: the OTA's m4 output draws its
+  lift over the pair row's `out.sd` label. The OTA draws each of its three
+  outputs as an overlay of this kind.
+- A column of an overlay must stand on lines of `base` that follow on, as its
+  own lines do: `overlay` refuses one whose lines the naming spreads apart or
+  folds together.
+- `parse(text, horizontal="m2", vertical="m3")` sets the layers of ASCII runs
+  that carry no layer digit.
+
+## Symmetry
+
+`expand(..., symmetry=[...])` takes declarations of the picture's symmetry and
+checks the picture against them:
+
+```python
+mirror_x(x="out", inp="inn", X="O")   # left-right, renaming nets and columns
+mirror_y(r2="r3", within=("r3", "r2"))  # top-bottom, renaming rows
+half_turn(outa="outb", center="P", within=("r3", "r2"),
+          about=("r3.outa.sd", "r2.outb.sd"))
+```
+
+- Each declaration renames nets, column names and row names in pairs. The axis
+  is midway between renamed columns or rows, or on the column `center` names.
+  The check maps each element to its mirrored position in the text, about
+  that axis, and compares it with what's drawn there, nets renamed: column
+  names only locate the axis.
+- `within=(first, last)` limits it to the lines from one row or named line to
+  another.
+- `about=("r3.outa.sd", "r2.outb.sd")` names two bundles, each by its row and
+  then its label as drawn; the correspondence is centred on the midpoint of
+  their first contacts. `center` places the picture's axis, for pairing what
+  is drawn; `about` places the geometric centre that the lowering keeps.
+
+Each point whose image is drawn alike becomes a geometric correspondence for
+the lowering. `Expansion.asymmetric` lists every element that no declaration
+matches, with its position and why: no image, a different net, drawn unlike
+its image (a via against a bend, other arms, other layers), or a port without
+an image. Only ports on nets a declaration renames are compared. A block's
+test pins that list, so a new asymmetry is a test failure.
+
+An element that one declaration matches isn't listed, even where another
+loses it: a point may lose its image under one declaration and keep it under
+another, and its correspondence under the first drops out unreported. So
+explain gives each declaration's number of pairs too (see below).
+
+## What the expansion adds
+
+The relative positions become spatial orders between neighbours that face
+each other and could conflict, layer by layer. Where the lowering still can't
+prove a separation between two drawn objects, `draw` adds the order the
+picture states between them, lowers again, and returns the orders it added in
+`Drawn.completed`, which the block's test pins.
+
+## Writing
+
+| ASCII | Kept |
+|---|---|
+| `-` and `\|`, a digit inside a run for its layer (`--4--`), else the default | the layer's line |
+| `*` | `•`, or the bend or tee where runs of one layer meet |
+| `+` | a crossing |
+| `=` | a rail's `─` |
+| `^`, `v`, `:` | `↑`, `↓`, `↕` |
+
+Labels, ports, `+g` and comments are the same in both forms.
+
+## Reading and editing
+
+Positions count as the parser's messages do, `line L, column C`: lines from
+the first line below the header, columns from the left edge, both from 1. In
+stacked pictures, lines run on through all of them.
+
+- `bazel run //ic/blocks/<block>:<block>_picture_explain` prints the picture
+  (the base of an overlay: the overlay's elements are only in the list that
+  follows) with a ruler, then what each of its elements became, by line and
+  column (a collector's contacts, which contact a `•` is, where an access
+  lands, what a port exports), each symmetry declaration with the number of
+  pairs of points that it maps onto each other, the symmetry check's report
+  and the orders generated. Use it to check a reading of the picture. Append
+  `-- --pdk=sky130A` for the other PDK, or `-- --layout=module:generator` for
+  another picture layout of the block. It doesn't lower anything, so it works
+  on a picture that doesn't fit yet. In your own code, `expand(...).explain()`
+  gives the same text for any picture, a scratch one included.
+- `bazel run //ic/ledare/layout/routing/pictures:edit -- ruler FILE [NAME]
+  [FIRST-LAST]` prints a picture from a Python file with line numbers and a
+  column ruler, or only columns `FIRST` to `LAST` of a wide one.
+- `... :edit -- check FILE...` reads every picture in the files and reports
+  errors and pictures not in their kept form.
+- `... :edit -- insert-columns FILE NAME AT [COUNT]`, and `delete-columns`,
+  `insert-lines` and `delete-lines`, edit positions across the whole picture.
+  `AT` is a number, or for columns a name in the header.
+  - Runs, rails and bands across the boundary grow.
+  - On a line where the boundary falls in a label or between a label and what
+    it touches, the columns go in beside the label instead.
+  - An edit that would change what the picture says is refused: the runs and
+    what they join, the vias, the labels and what each touches, rails, bands
+    and names, and, from one line to another, which elements' columns overlap
+    and the order of one bundle's labels. So is deleting anything but blanks
+    and the middles of runs.
+  - The tools edit one constant at a time and count its lines on their own.
+    Explain and the parser's messages count through a stack, and an edit
+    isn't checked against a stack, an overlay or a symmetry declaration: run
+    `check` and the block's tests after one.
+  - A line or a column inserted or deleted inside a symmetric region (within
+    a declaration's lines, between its named columns or rows) can move its
+    axis by half a position. Points then lose their images and their
+    correspondences drop out, which can change what the block draws, and
+    where another declaration still matches them, no new position appears in
+    the asymmetric report. After such an edit, compare explain's symmetry
+    section, each declaration's number of pairs, with what it was, and run
+    the block's picture test.
+  - The picture is written back in its kept form.
+- `bazel run //:format -- FILE` rewrites the pictures in `*_picture.py` files
+  in their kept form, so a picture can be written or edited in ASCII.
+  `bazel run //:format.check` reports pictures that aren't.
+
+A picture in a block's Python is a module-level string constant that the
+module passes to `parse`, directly, through `stack`, or through a local name.
+The tools find pictures that way, with the layer defaults the call gives.
+
+A block's picture test checks the tools on its pictures with
+`assert_edits_keep_routing` (`pictures/testing.py`). It makes every edit of
+one line or column that they accept, at every position, and expands the
+block's composed picture with its symmetry declarations. Through the names
+that the edit moved, the edit must keep the routing graph, up to orders that
+the orders before imply, and the order that the picture states between any
+two drawn objects, from which `draw` completes orders; or move the picture
+against one it is stacked with or overlaid on, which composing or expanding
+them refuses. The test pins how many edits each picture takes with each
+outcome, and two kinds of edit by name: those that change the
+correspondences or the asymmetric report, or that the declarations refuse,
+and those that add an order which the orders before imply only where a
+column stands at its ends. It doesn't lower the edited pictures.
+
+**Errors.** `parse` and `expand` name the first problem and where it is, such
+as `line 6, column 41: m1 ends hidden under m2, so it looks joined to it`, or
+`L6C28 pair.x.sd.collect.via2 is drawn unlike its image` from the symmetry
+check. `draw` raises the lowering's own errors, which name the routing
+objects: `pair.x.sd.collect` is the pair row's `x.sd` collector, and
+`via.L8C46` the via drawn at line 8, column 46.

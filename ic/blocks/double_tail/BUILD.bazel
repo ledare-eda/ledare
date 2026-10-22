@@ -2,7 +2,7 @@ load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_test.bzl", "py_test")
-load("//ic/ledare:ledare.bzl", "ledare_block", "simulation_schedule")
+load("//ic/ledare:ledare.bzl", "ledare_block", "picture_explain", "simulation_schedule")
 load("//ic/ledare:parallel.bzl", "parallel_py_test")
 
 package(default_visibility = ["//visibility:public"])
@@ -104,6 +104,9 @@ ledare_block(
     ],
 )
 
+# Medium: it draws both feedback alternatives on both PDKs, and expands the
+# pictures again for each edit that the edit tools accept on them, on both
+# PDKs (6 s of its 13 s).
 py_test(
     name = "double_tail_picture_test",
     size = "medium",
@@ -118,6 +121,7 @@ py_test(
         "//ic/ledare:parameters",
         "//ic/ledare/layout",
         "//ic/ledare/layout/routing/pictures",
+        "//ic/ledare/layout/routing/pictures:testing",
         "//ic/ledare/pdk:gf180mcuD",
         "//ic/ledare/pdk:sky130A",
         "@rules_python//python/runfiles",
@@ -342,4 +346,19 @@ py_test(
         "//ic/ledare/pdk:sky130A",
         "@rules_python//python/runfiles",
     ],
+)
+
+# What each element of the routing picture expands to, for reading it:
+# `bazel run //ic/blocks/double_tail:double_tail_picture_explain`. Append
+# `-- --layout=ic.blocks.double_tail.double_tail_picture:double_tail_picture_direct_layout`
+# for the direct alternative.
+picture_explain(
+    name = "double_tail_picture_explain",
+    also = ["double_tail_picture:double_tail_picture_direct_layout"],
+    layout = "double_tail_picture:double_tail_picture_layout",
+    params = {
+        "gf180mcuD": "params/gf180mcuD.textproto",
+        "sky130A": "params/sky130A.textproto",
+    },
+    deps = [":double_tail"],
 )

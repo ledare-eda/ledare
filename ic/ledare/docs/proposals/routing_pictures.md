@@ -8,6 +8,8 @@ and an expansion into the routing IR, and the implemented pictures are in
 `ic/blocks/<block>/<block>_picture.py`. Where the implementation departs from
 the paper, a note marked **Implemented** says so, and
 [Implementation (prototype)](#implementation-prototype) gives the details.
+The notation as implemented, and the tools for reading and editing pictures,
+are in [pictures.md](../pictures.md).
 
 ## Why
 
@@ -693,6 +695,13 @@ include the column header.
 | Mirror bank | 1 picture, 37 lines, four symmetries | **Identical geometry** on GF180MCU. On SKY130 two lower output tracks sit 135 nm higher. The picture orders a column via against a feed that passes it, where the authored code proves their separation through access bounds instead (finding 2). DRC and LVS are clean on both PDKs. |
 | Double tail | 3 pictures of 14, 9 and 3 lines: two stacked stages and an m4 overlay, with a second overlay for the direct alternative | Draws on both PDKs, in both alternatives. About 120 shapes differ, because tracks move by tens of nm. DRC and LVS are clean on both PDKs, in both alternatives. |
 
+**Since:** the current mirror and the OTA are drawn from their pictures, and
+their authored routing is gone. The mirror's picture has a second version
+with its output on m3. The OTA draws each of its three outputs as an overlay:
+the trunk, an m3 branch and an m4 branch. Their goldens are unchanged, apart
+from error wording and two OTA sizes that now draw (DRC and LVS clean). That
+needed overlays to carry ports and to name rows.
+
 ### How orders are generated
 
 These rules emerged while matching the authored layouts:
@@ -889,6 +898,43 @@ reported.
    - exact reproduction of the double tail;
    - the agent read, edit and write tests.
 
+### Agent tests
+
+Five fresh agents each did one task with only the reference
+([pictures.md](../pictures.md)) and the tools. They didn't read the
+implementation, this proposal or the git history.
+
+| Task | Result |
+|---|---|
+| Read the bank: 10 questions on labels, vias, crossings, ports and the crossover | All correct. It also predicted the four vias the symmetry check reports. |
+| Read the double tail: 8 questions on the stack and the overlay | 7 correct. On the eighth it named the reported elements, plus a vdd port the check doesn't compare. |
+| Move the OTA's `@out` from its column to the out-side collector's track | Correct on the first try; DRC and LVS clean. |
+| Swap the bank's outc and outd columns | Correct, with the feeds redrawn to cross; DRC and LVS clean. |
+| Write the current mirror's picture from its authored code | Identical geometry in all 11 cases on both PDKs, on the first try. |
+
+They used about 410,000 tokens together. What they found hard is now in the
+reference:
+- when a label touching a via is an access, and when it is a collector's end
+  contact;
+- that runs as well as vias may stand one space from their label, and that
+  runs pass through brackets;
+- which wire a port exports: on a collector, the first segment, wherever the
+  port stands; beside a stub of straps, the first strap (the code exported the
+  last; it now exports the first, as a port after an annotation does);
+- that annotations' straps aren't drawn even where they cross tracks, and
+  that header names draw nothing, so swapping two letters moves nothing;
+- how the symmetry check finds an element's image, and that it compares only
+  ports on renamed nets.
+
+The ruler now prints a window of columns, which the column swap wanted. Two
+findings remain:
+- **An overlay may draw over a base label.** The double tail's `┻` at `T` on
+  `low` stands on `outn.g ↑`'s arrow. It reads, since the overlay is drawn
+  apart, but a combined view would hide the label. Refusing it means moving
+  `T`.
+- **No tool moves or swaps a column.** The swap had to redraw two channels by
+  hand.
+
 ### Decisions
 
 Two are decided and recorded:
@@ -936,9 +982,12 @@ What remains:
    implementation). **Done differently:** the rows, not the orders, were
    the cost; see finding 4.
 3. **A reading test:** read the pictures cold and predict the renders.
-4. **Agent tests:** read, edit and write.
+4. **Agent tests:** read, edit and write. **Done:** see
+   [Agent tests](#agent-tests).
 5. **Generative composition:** stamp the mirror bank's pair fragment from
    Python.
 6. **One block that hasn't been ported yet.**
 7. **The formatter in `bazel run //:format`,** so kept pictures stay formatted
-   without a test per block.
+   without a test per block. **Done:** `//:format` keeps them, and the tools
+   in [pictures.md](../pictures.md) read and edit them. The blocks keep their
+   tests, since `bazel test` doesn't run `//:format.check`.

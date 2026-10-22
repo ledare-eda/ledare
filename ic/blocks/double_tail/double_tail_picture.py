@@ -21,6 +21,7 @@ from ic.blocks.double_tail.double_tail_pb2 import DoubleTailParams
 from ic.ledare.layout.layout import Layout, LayoutError, layout
 from ic.ledare.layout.routing.pictures import (
     Drawn,
+    Picture,
     draw,
     expand,
     mirror_x,
@@ -28,6 +29,8 @@ from ic.ledare.layout.routing.pictures import (
     parse,
     stack,
 )
+
+Feedback = Literal["balanced", "direct"]
 
 LATCH = """
             V  O  F                       K  N                     P  L                       G  Q  W
@@ -77,20 +80,27 @@ low            •┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅�
 SYMMETRY = mirror_x(fn="fp", inp="inn", outp="outn", V="W", O="Q", F="G", K="L", N="P")
 
 
+def routing(feedback: Feedback = "balanced") -> Picture:
+    """The stages stacked, with the feedback crossing that ``feedback``
+    names over them."""
+    crossing = FEEDBACK if feedback == "balanced" else FEEDBACK_DIRECT
+    return overlay(
+        parse(stack(LATCH, INPUT)), parse(crossing, horizontal="m4", vertical="m3")
+    )
+
+
 def draw_double_tail_picture(
     p: DoubleTailParams,
     layout: Layout,
     *,
-    feedback: Literal["balanced", "direct"] = "balanced",
+    feedback: Feedback = "balanced",
 ) -> Drawn:
     if p.input_pair == DoubleTailParams.CROSS_COUPLED_QUAD:
         raise LayoutError("the drawn double tail has the plain input pair")
     native = place_double_tail(layout)
-    crossing = FEEDBACK if feedback == "balanced" else FEEDBACK_DIRECT
-    picture = overlay(
-        parse(stack(LATCH, INPUT)), parse(crossing, horizontal="m4", vertical="m3")
+    expansion = expand(
+        routing(feedback), native, name="double_tail", symmetry=[SYMMETRY]
     )
-    expansion = expand(picture, native, name="double_tail", symmetry=[SYMMETRY])
     return draw(layout, expansion, native)
 
 

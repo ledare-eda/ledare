@@ -1,3 +1,4 @@
+load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 
@@ -7,9 +8,11 @@ py_library(
     name = "pictures",
     srcs = [
         "__init__.py",
+        "editing.py",
         "expansion.py",
         "glyphs.py",
         "picture.py",
+        "sources.py",
     ],
     deps = [
         "//ic/ledare/layout",
@@ -17,9 +20,101 @@ py_library(
     ],
 )
 
+# The file I/O of `bazel run //:format` for pictures (tools/format), apart
+# from the library that block code imports.
+py_library(
+    name = "formatting",
+    srcs = ["formatting.py"],
+    deps = [":pictures"],
+)
+
+# The main module of a block's `<block>_picture_explain` binary (see
+# picture_explain in ic/ledare/ledare.bzl).
+py_library(
+    name = "explain",
+    srcs = ["explain.py"],
+    deps = [
+        ":pictures",
+        "//ic/ledare:parameters",
+        "//ic/ledare/layout",
+        "//ic/ledare/pdk",
+        "//tools/python:protobuf",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+# The main module of the test beside each `<block>_picture_explain` binary.
+py_library(
+    name = "explain_check",
+    testonly = True,
+    srcs = ["explain_check.py"],
+    deps = [":explain"],
+)
+
+# `bazel run //ic/ledare/layout/routing/pictures:edit -- ...` reads and edits
+# the pictures in a block's source (see ic/ledare/docs/pictures.md).
+py_binary(
+    name = "edit",
+    srcs = ["edit.py"],
+    deps = [":pictures"],
+)
+
 py_test(
     name = "picture_test",
     size = "small",
     srcs = ["picture_test.py"],
     deps = [":pictures"],
+)
+
+py_test(
+    name = "editing_test",
+    size = "small",
+    srcs = ["editing_test.py"],
+    deps = [":pictures"],
+)
+
+py_test(
+    name = "edit_test",
+    size = "small",
+    srcs = ["edit_test.py"],
+    deps = [
+        ":edit",
+        ":pictures",
+    ],
+)
+
+py_test(
+    name = "sources_test",
+    size = "small",
+    srcs = ["sources_test.py"],
+    deps = [
+        ":formatting",
+        ":pictures",
+    ],
+)
+
+# For tests of a block's pictures: every edit that the edit tools accept
+# keeps the block's routing graph, up to orders that the orders before
+# imply, and the orders that the picture states between drawn objects, or is
+# refused when the block composes its pictures. A block's test pins the
+# edits that change what its symmetry check finds (see pictures.md).
+py_library(
+    name = "testing",
+    testonly = True,
+    srcs = ["testing.py"],
+    deps = [
+        ":pictures",
+        "//ic/ledare/layout/routing",
+    ],
+)
+
+py_test(
+    name = "testing_test",
+    size = "small",
+    srcs = ["testing_test.py"],
+    deps = [
+        ":pictures",
+        ":testing",
+        "//ic/ledare/layout/routing",
+    ],
 )

@@ -19,14 +19,16 @@ diode-connected M6, `tail_ratio` times. `out` rises when `inp` rises above
   frequency and phase margin (AC) in one simulation; the follower's loop
   gain with `inn` joined to `out`, as in use (`loop`); and the open-loop
   DC transfer curve, for the output range over which it still amplifies.
-* `ota_layout.py`: the default authored M3-trunk layout and the retained
+* `ota_layout.py`: the default M3-trunk layout and the retained
   `automatic_ota_layout` reference (see below).
-* `ota_routing_layout.py`: three complete constructions using the public native-row
-  and routing APIs (see [Authored routing alternatives](#authored-routing-alternatives)).
-* `ota_picture.py`: the trunk construction's routing drawn as a [routing
-  picture](../../ledare/docs/proposals/routing_pictures.md), a prototype. It
-  draws exactly what `ota_trunk_layout` draws on both PDKs, and also routes
-  sizes the authored construction rejects (`ota_picture_check_test_<pdk>`).
+* `ota_routing_layout.py`: the native rows and three output alternatives,
+  drawn from the pictures (see [Routing alternatives](#routing-alternatives)).
+* `ota_picture.py`: the routing as a [routing
+  picture](../../ledare/docs/pictures.md), with each output as an overlay. It
+  replaced an authored construction that drew the same geometry for all three
+  outputs (`ota_routing_golden_test`), and it also routes sizes that
+  construction rejected: a ratio-four tail, doubled bias fingers or multiplier
+  (`ota_picture_check_test_<pdk>`).
 * `ota_spec.py`: with the bias current of the parameters (10 µA), a
   1 pF load and the inputs at half the supply, over corners and
   temperatures (-40, 27 and 125 °C): DC gain, unity-gain frequency, phase
@@ -66,12 +68,12 @@ M5 M6 | M6 M5
 tap vss
 ```
 
-The default uses native rows with authored routing and the reflected M3 drain
-trunk as its output. At the checked-in sizes it is 31.46 × 12.50 µm
+The default uses native rows with routing drawn from the picture, and the
+reflected M3 drain trunk as its output. At the checked-in sizes it is 31.46 × 12.50 µm
 (393.25 µm²) on gf180mcuD and 27.97 × 11.95 µm (334.2415 µm²) on sky130A.
 Both PDKs pass the complete unchanged pre- and post-layout spec, DRC and LVS;
 the four existing dummy/interdigitation matching shortfalls remain. The
-[authored construction](#authored-routing-alternatives) below gives its full
+[routing alternatives](#routing-alternatives) below give its full
 qualification and comparison with the automatic reference.
 
 ### Automatic reference layout
@@ -142,24 +144,27 @@ starts the network of a net without a driver from the net itself (see
 "Every net between devices gets a resistor network" in
 [decisions/verification.md](../../ledare/docs/decisions/verification.md)).
 
-## Authored routing alternatives
+## Routing alternatives
 
-`ota_routing_layout.py` ports the complete construction from
+`ota_routing_layout.py` draws the routing from `ota_picture.py`. The
+construction was first ported as authored routing from
 `t3/routing-research-checkpoint` (`b5873ab`), originally
-`ic/ledare/experiments/layout_structure/ota_stage_layout.py`. Three layout
-generators are selectable through the normal OTA sweep's `--layout` argument:
+`ic/ledare/experiments/layout_structure/ota_stage_layout.py`, and the picture
+replaced it with identical geometry. Three layout generators are selectable
+through the normal OTA sweep's `--layout` argument:
 
 * `ota_trunk_layout` exports the reflected M3 drain trunk.
 * `ota_branch_layout` exports an asymmetric M3 output branch.
 * `ota_m4_layout` lifts that branch to M4 with an explicit M3/M4 via.
 
-The construction retains native-contact bundles, M2 collectors with selected M3
-spines, a reflected drain network and a separately reflected input route. The
-left-only load diode connection and output-only branch stay outside those
-reflections. M1 straps join the supply contacts to their native tap rails; the
-bias diode and central tail network are also routed here. `draw_ota` returns the
-native placement, retained routing and named lowering result for inspection.
-No automatic routing or private layout fields are used.
+The picture draws native-contact bundles, M2 collectors with M3 spines, and a
+drain network and input route that its symmetry declaration reflects. The
+left-only load diode connection and the output stay outside that symmetry,
+which the picture's test pins. M1 straps join the supply contacts to their
+native tap rails; the bias diode and central tail network are also routed here.
+`draw_ota` returns the native placement, the expansion's routing and the
+lowering result for inspection. No automatic routing or private layout fields
+are used.
 
 `ota_layout` uses the M3 trunk by default; `automatic_ota_layout` retains the old
 implementation for comparison and for `ota_fast`. The default joins the core's
@@ -922,7 +927,7 @@ for a sweep through DRC, LVS and the spec to weigh.
 
 This historical comparison uses the automatic reference for `ota` and the
 unchanged layouts of `ota_fast` and `ota_low_offset`. The compact authored
-`ota` default is qualified [above](#authored-routing-alternatives). The same
+`ota` default is qualified [above](#routing-alternatives). The same
 schematic and the same automatic rows engine, three targets. The wiring's
 capacitance is from the extracted netlists; the changes are at tt and
 27 °C, after layout against before (gf180mcuD / sky130A), of the
