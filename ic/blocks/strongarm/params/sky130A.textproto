@@ -8,7 +8,16 @@
 # of wiring, as much as its 5 fF load, so sizes that look fast enough
 # before layout aren't: these were chosen by post-layout sweeps. With the
 # pins reaching the edges where a parent joins them (below), each output
-# has 3.9 fF.
+# has 3.9 fF. The default layout decides in 379 ps at worst after layout,
+# and its 3-sigma offset is 9.4 mV.
+#
+# The default layout is the routing picture (strongarm_picture.py). The
+# pins, the outputs' crossing, the input pair and its columns below are
+# the rows-engine layout's choices (strongarm_layout.py), the alternative,
+# and the figures in their comments are its: the picture draws the plain
+# pair, its own pins, which reach as these choose, and its own crossing,
+# on three levels, and refuses other choices of them (README.md, "The
+# picture's layout").
 
 # Eight multipliers of 2 um rather than two: the pair's current, which
 # discharges the internal nodes and then the outputs, sets the decision
@@ -86,4 +95,5 @@ input_pair: PLAIN
 # than the clock's and vdd's over 12.5 % of each member's, but the cell is
 # 12.0 x 16.1 um, 194 um^2, over the area limit of 193.75 um^2; it decides
 # in 388 rather than 386 ps (see README.md, "Keeping columns off the
-# pair").
+# pair"). In the picture, the clock's columns run over 2.5 % of each
+# member's, mirror images.

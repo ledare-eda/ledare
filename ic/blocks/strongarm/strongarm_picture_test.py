@@ -1,11 +1,13 @@
 """The StrongARM's picture is kept formatted, symmetric but for the outputs'
 steps and trunks' vias in their crossing and the clock's via under the
-tail's column, drawable, and keeps its routing through every edit that the
-edit tools accept, on both PDKs, but for the edits that change what its
-symmetry check finds, which it pins.
+tail's column, drawable, refuses the parameters' choices that it doesn't
+draw, and keeps its routing through every edit that the edit tools
+accept, on both PDKs, but for the edits that change what its symmetry
+check finds, which it pins.
 
-DRC, LVS and the parasitic-symmetry check are
-:strongarm_picture_check_test_<pdk>.
+The picture is the block's default layout, so DRC, LVS and the
+parasitic-symmetry check are the block's own (:strongarm_<pdk>_drc,
+:strongarm_<pdk>_lvs and :strongarm_<pdk>_symmetry).
 """
 
 import textwrap
@@ -24,6 +26,7 @@ from ic.blocks.strongarm.strongarm_picture import (
     draw_strongarm_picture,
     place_strongarm,
     routing,
+    undrawn,
 )
 from ic.ledare import parameters
 from ic.ledare.layout.layout import Layout, LayoutError
@@ -49,6 +52,18 @@ def params(name: str) -> StrongArmParams:
     path = files.Rlocation(f"_main/ic/blocks/strongarm/params/{name}.textproto")
     assert path is not None
     return parameters.parse(Path(path).read_text(), StrongArmParams)
+
+
+def with_choice(p: StrongArmParams, field: str, value: str) -> StrongArmParams:
+    """`p` with the enum `field` set to `value`, as a sweep's variant sets it."""
+    changed = StrongArmParams()
+    changed.CopyFrom(p)
+    descriptor = changed.DESCRIPTOR
+    assert descriptor is not None
+    enum = descriptor.fields_by_name[field].enum_type
+    assert enum is not None
+    setattr(changed, field, enum.values_by_name[value].number)
+    return changed
 
 
 # How many edits the tools accept on the picture, and what they do, alike on
@@ -213,13 +228,33 @@ class StrongArmPictureTest(unittest.TestCase):
         with self.assertRaisesRegex(PictureError, "renamed twice: inp"):
             mirror_x({"inp": "inn"}, inp="inn")
 
-    def test_refuses_the_quad(self) -> None:
-        pdk = pdks.load("sky130A")
-        p = params(pdk.name)
-        p.input_pair = StrongArmParams.CROSS_COUPLED_QUAD
-        layout = Layout(strongarm(p, pdk), pdk)
-        with self.assertRaisesRegex(LayoutError, "plain input pair"):
-            draw_strongarm_picture(p, layout)
+    def test_refuses_the_choices_that_it_does_not_draw(self) -> None:
+        # The parameter files' own choices and unset ones are the picture's;
+        # each other one is refused, by name, so that a sweep over it fails
+        # rather than drawing the same picture for each variant.
+        common = [
+            ("input_pair", "CROSS_COUPLED_QUAD"),
+            ("input_pair_columns", "CLEAR"),
+            ("outputs_reach", "FULL"),
+            ("outputs_reach", "BOTTOM"),
+            ("inputs_reach", "FULL"),
+            ("inputs_reach", "TOP"),
+            ("outputs_pins", "BOTH"),
+        ]
+        other_crossing = {"gf180mcuD": "FOUR_TRACKS", "sky130A": "TWO_TRACKS"}
+        for pdk_name, crossing in other_crossing.items():
+            pdk = pdks.load(pdk_name)
+            files = params(pdk_name)
+            self.assertEqual(undrawn(files, pdk_name), [])
+            self.assertEqual(undrawn(StrongArmParams(), pdk_name), [])
+            for field, value in [*common, ("outputs_crossing", crossing)]:
+                with self.subTest(pdk=pdk_name, field=field, value=value):
+                    p = with_choice(files, field, value)
+                    layout = Layout(strongarm(p, pdk), pdk)
+                    with self.assertRaisesRegex(
+                        LayoutError, f"doesn't draw {field}: {value}: .*--layout="
+                    ):
+                        draw_strongarm_picture(p, layout)
 
     def test_accepted_edits_keep_the_routing(self) -> None:
         for pdk_name in ("gf180mcuD", "sky130A"):

@@ -12,16 +12,19 @@ nodes while the clock is low. `outp` ends high when `inp` is above `inn`.
   offset by stepping the input difference, or, for what a gradient
   across the die changes it by, from where the latch's regeneration
   starts.
-* `strongarm_layout.py`: the layout, rows of transistors whose two halves
-  are mirror images (`"M1 | M2"`, ...). The symmetry tests
+* `strongarm_picture.py`: the layout, the plain pair routed from a
+  routing picture ([pictures.md](../../ledare/docs/pictures.md)); see
+  [The picture's layout](#the-pictures-layout). The symmetry tests
   (`:strongarm_<pdk>_symmetry`) check the electrical equalities declared
-  by the schematic, allowing unequal output-to-supply capacitances
-  under the contract below. Its plan's pins reach as the parameters choose,
-  toward the edges where the schematic says that a SAR ADC joins the ports.
-  See below.
-* `strongarm_picture.py`: the plain pair routed from a routing picture
-  ([pictures.md](../../ledare/docs/pictures.md)), an alternative to the
-  default layout; see [The picture's layout](#the-pictures-layout).
+  by the schematic, allowing unequal output-to-supply capacitances under
+  the contract below.
+* `strongarm_layout.py`: the rows-engine layout, the alternative to the
+  default, rows of transistors whose two halves are mirror images
+  (`"M1 | M2"`, ...). It draws what the parameters offer that the picture
+  doesn't: the input pair as a quad or kept clear of other nets' columns,
+  and the pins' reach and the outputs' crossing as they choose, toward the
+  edges where the schematic says that a SAR ADC joins the ports. See
+  below.
 * `strongarm_spec.py`: correct decisions for ±5 mV inputs, decision time,
   reset level and the energy of a decision over corners, temperatures and
   common-mode levels; the 3-sigma offset from mismatch over 30 Monte Carlo
@@ -29,12 +32,12 @@ nodes while the clock is low. `outp` ends high when `inp` is above `inn`.
   gradient across the die; the deterministic decision-threshold bracket;
   and the cell's width and area.
 
-The parameter files choose a two-track output crossing on gf180mcuD and
-four tracks on sky130A. [Electrical contract and crossing choice](#electrical-contract-and-crossing-choice)
+For the rows-engine layout, the parameter files choose a two-track output
+crossing on gf180mcuD and four tracks on sky130A. [Electrical contract and crossing choice](#electrical-contract-and-crossing-choice)
 records the acceptance and evidence. Earlier sizing, pin, quad and clear-column
 experiments below retain their four-track baselines unless they explicitly
 compare crossing styles; the [post-layout summary](#post-layout) describes
-the adopted parameters.
+the default layout, the picture's, at the adopted parameters.
 
 ## Spec
 
@@ -202,6 +205,25 @@ and, before layout, decides in 480 rather than 526 ps at worst at ss and
 125 °C, which a later change should try through layout.
 
 ## Layout
+
+The default layout is drawn from a routing picture ([The picture's
+layout](#the-pictures-layout), below), which passes the unchanged spec on
+both PDKs. Until it did, the rows engine drew the layout, and this section
+and those after it, up to The picture's layout, are about the rows-engine
+layout (`strongarm_layout.py`), which stays as the alternative: it draws
+the quad, the pair kept clear, and the pins and the outputs' crossing that
+the parameters choose, all of which the picture refuses but for the
+parameter files' own choices. Its tests are `:strongarm_layout_test`,
+`:strongarm_rows_check_test_<pdk>` (DRC, LVS and the symmetry test),
+`:strongarm_rows_matching_test_<pdk>`, `:strongarm_rows_layout_golden`,
+`:strongarm_convergence_test` and `:strongarm_bench_test`, and the last
+two check nothing of the picture's: the convergence test refines the
+simulation of the rows-engine layout's extraction (see "Systematic offset
+and numerical refinement"), and the bench test measures the gradients'
+offset at the fingers' places that it draws. The sweep checks it with
+`--layout=ic.blocks.strongarm.strongarm_layout:strongarm_layout` after the
+sweep file, as sweeps of the choices that the picture refuses, and of the
+sizes that it can't draw, need.
 
 The picture that analog layout principles ask for (Hastings, *The Art of
 Analog Layout*) would be:
@@ -417,11 +439,15 @@ retain the checker's tolerances and choose two tracks on GF180.
 
 The sweep files in `experiments/two_track_<pdk>.textproto` compare just
 that choice, keeping device sizes, crossing channel, pin sides, pin
-reach and the input pair's columns unchanged. Run, for example:
+reach and the input pair's columns unchanged. They need the rows-engine
+layout: the picture crosses on three levels whatever they choose, and
+refuses the crossing that the PDK's parameter file doesn't choose. Run,
+for example:
 
 ```sh
 bazel run //ic/blocks/strongarm:strongarm_sweep -- \
   ic/blocks/strongarm/experiments/two_track_gf180mcuD.textproto \
+  --layout=ic.blocks.strongarm.strongarm_layout:strongarm_layout \
   --jobs=1 --workers=2
 ```
 
@@ -978,24 +1004,25 @@ gf180mcuD, 2.15 µm on sky130A). The tail rises on the axis from M0 to the
 pair; the clock rises over the pair on two columns and then on the axis
 to the PMOS row's gates and the top edge. Arrows end the outputs', the
 clock's and the inputs' columns at the cell's edges, so that their pins
-reach the edges the schematic declares. It isn't the default; its tests
-are `:strongarm_picture_test` and `:strongarm_picture_check_test_<pdk>`
-(DRC, LVS and the symmetry test that `:strongarm_<pdk>_symmetry` runs on
-the default), and the sweep checks it with
-`--layout=ic.blocks.strongarm.strongarm_picture:strongarm_picture_layout`
-after the sweep file. Against the default, with the parameter files, after
-layout (worst over the spec's conditions; metal is the area of each
-layer's shapes, merged):
+reach the edges the schematic declares. It is the block's default layout:
+the block's DRC, LVS, symmetry, matching and golden tests and its spec
+after layout check it, with `:strongarm_picture_test` (the picture's kept
+form, its symmetry check's report, the orders that `draw()` completes, the
+parameters' choices that it refuses and what each accepted edit does) and
+`:strongarm_picture_explain_test`.
+Against the rows-engine layout, with the parameter files, after layout
+(worst over the spec's conditions; metal is the area of each layer's
+shapes, merged):
 
-| | gf180mcuD default | picture | sky130A default | picture |
+| | gf180mcuD picture | rows engine | sky130A picture | rows engine |
 |---|---|---|---|---|
-| Cell | 13.46 × 17.88 µm, 240.7 µm² | 13.46 × 17.55 µm, 236.2 µm² | 9.89 × 15.655 µm, 154.8 µm² | 9.89 × 15.915 µm, 157.4 µm² |
-| `m2` / `m3` | 13.5 / 44.1 µm² | 22.8 / 22.4 µm² | 13.5 / 45.2 µm² | 12.0 / 21.7 µm² |
-| Worst decision | 653 ps | 664 ps | 386 ps | 379 ps |
-| Energy per decision | 1.47 pJ | 1.46 pJ | 403 fJ | 401 fJ |
-| Threshold without mismatch | -25 to 350 µV | 25 to 175 µV | -50 to 500 µV | -75 to 225 µV |
-| Wiring, `outp` / `outn` | 2.99 / 2.95 fF | 3.34 / 3.35 fF | 3.86 / 3.87 fF | 3.77 / 3.77 fF |
-| Pair's gates under other nets' `m3` | 1.33 % (vdd) | 8 % (clk) | 12.5 % (clk, vdd) | 2.5 % (clk) |
+| Cell | 13.46 × 17.55 µm, 236.2 µm² | 13.46 × 17.88 µm, 240.7 µm² | 9.89 × 15.915 µm, 157.4 µm² | 9.89 × 15.655 µm, 154.8 µm² |
+| `m2` / `m3` | 22.8 / 22.4 µm² | 13.5 / 44.1 µm² | 12.0 / 21.7 µm² | 13.5 / 45.2 µm² |
+| Worst decision | 664 ps | 653 ps | 379 ps | 386 ps |
+| Energy per decision | 1.46 pJ | 1.47 pJ | 401 fJ | 403 fJ |
+| Threshold without mismatch | 25 to 175 µV | -25 to 350 µV | -75 to 225 µV | -50 to 500 µV |
+| Wiring, `outp` / `outn` | 3.34 / 3.35 fF | 2.99 / 2.95 fF | 3.77 / 3.77 fF | 3.86 / 3.87 fF |
+| Pair's gates under other nets' `m3` | 8 % (clk) | 1.33 % (vdd) | 2.5 % (clk) | 12.5 % (clk, vdd) |
 
 Both pass DRC, LVS, the symmetry test and every expectation of the spec.
 
@@ -1043,9 +1070,9 @@ equalizing the supplies' moved it the other way, by 2.58 to 3.03 mV and
 difference in their total capacitance to the supplies (77 and 68 aF). The
 layout met the spec's 1.5 mV only as one asymmetry cancelled another, and
 on gf180mcuD the clock's difference alone would have failed it. (The
-default's two tracks on gf180mcuD cancel too, with a clock difference of
-10.9 aF, within the symmetry test's tolerance; see "Two-track crossing
-experiment".) These didn't:
+rows-engine layout's two tracks on gf180mcuD cancel too, with a clock
+difference of 10.9 aF, within the symmetry test's tolerance; see
+"Two-track crossing experiment".) These didn't:
 - the tracks between the tap and the PMOS row, `outn`'s beside the tap and
   `outp`'s beside the row, as the port drew them first: `outn` had about
   0.16 fF more to the supplies, the threshold reached 4.03 mV on gf180mcuD
@@ -1061,10 +1088,10 @@ experiment".) These didn't:
   gates' column, so that both columns end alike: the symmetry test passed,
   but the supplies' difference, no longer cancelled, put the threshold at
   0.6 to 2.8 mV on gf180mcuD, where the worst decision took 706 ps;
-- four tracks, as the default crosses (decisions/rows.md, "Nets that cross
-  the axis"), with each output's top and bottom tracks joined by a column
-  of its own, as a picture can't draw the default's stubs, whose far ends
-  join nothing:
+- four tracks, as the rows engine crosses (decisions/rows.md, "Nets that
+  cross the axis"), with each output's top and bottom tracks joined by a
+  column of its own, as a picture can't draw the rows engine's stubs,
+  whose far ends join nothing:
   - with the joining columns between the trunks and the axis, five `m3`
     columns didn't fit between the PMOS row's internal-node landings on
     sky130A, and the layout didn't draw there;
@@ -1112,43 +1139,77 @@ on sky130A, most of it to the `vdd` tracks, a cell 2 µm higher (13 and
 against the four tracks with their columns outside the gates' columns, it
 decides 17.3 and 12.9 ps sooner in a cell 9 and 7 µm² larger.
 
-It isn't a drop-in for the default in a larger block yet:
-- its supply pins are short m1 stubs, one under another net's column, where
-  the default gives each supply two full-height m3 columns;
-- it ignores the parameters that choose the pins' reach and the outputs'
-  crossing for the rows engine, and refuses a clear pair.
+Its limits, which the rows-engine layout doesn't have:
+- its supply pins are short m1 stubs, one under another net's column,
+  where the rows engine gives each supply two full-height m3 columns (no
+  block places the StrongARM yet);
+- it draws its own pins and crossing, and refuses the parameters'
+  choices of them for the rows engine but for the parameter files' own:
+  the outputs' pins reaching other than the top edge (`outputs_reach`),
+  the inputs' other than the bottom edge (`inputs_reach`), both of each
+  output's columns as pins (`outputs_pins: BOTH`) and the crossing that
+  the PDK's parameter file doesn't choose (`outputs_crossing`), as it
+  refuses the quad (`input_pair`) and the pair kept clear
+  (`input_pair_columns`), so that a sweep over them fails rather than
+  drawing the same picture for each variant;
+- it draws fewer of the golden test's variants of the sizes: 46 of its 62,
+  where the rows engine draws 60 (neither draws the tail with an odd
+  number of fingers, as the native placement that both share splits a
+  mirrored row's fingers evenly between its sides):
+  - the NMOS latch with more fingers or a multiplier: the picture writes
+    one label for `M1.d`'s contact, so a second contact fails
+    (`M1.d.sd: 2 contacts, 1 labels`); collecting them might draw it;
+  - the reset switches with more fingers or a multiplier, on gf180mcuD:
+    the internal node's column A must stand outside the wider PMOS row
+    while over the pair's outermost drain;
+  - the reset switches with more fingers or a multiplier, on sky130A: the
+    picture's fixed gaps, as it draws them with 1.5 µm more;
+  - the tail with twice its fingers or a multiplier on sky130A: the
+    inputs' columns, beyond the tail row's ends, no longer reach the
+    pair's outermost gates;
+
+  sweeps of these sizes need the rows-engine layout too;
+- the numerical refinement (`:strongarm_convergence_test`) and the bench
+  test's gradients (`:strongarm_bench_test`) check only the rows-engine
+  layout (see "Layout").
+
 ## Post-layout
 
-The layout passes DRC, LVS and the symmetry test on both PDKs. Its two
-halves are mirror images, except where the outputs cross over to the other
-side's latch gates, above the rows, on two `m2` tracks on gf180mcuD and
-four on sky130A. The [electrical contract](#electrical-contract-and-crossing-choice)
+The layout, the picture's, passes DRC, LVS, the symmetry test and the
+matching test on both PDKs. Its two halves are mirror images, except
+where the outputs cross over to the other side's latch gates, above the
+rows, on three levels between two `vdd` tracks, `outn`'s route `outp`'s
+turned half a turn. The [electrical contract](#electrical-contract-and-crossing-choice)
 allows unequal output-to-supply capacitances and retains the other
-mirror comparisons. Each output has one pin, on one side of the axis, from
-the NMOS latch's drains, in the channel between the pair and the NMOS
-latch, to the top edge, and each input one from the pair's gates to the
-bottom edge.
+mirror comparisons; here they differ by at most 5 aF. Each output has one
+pin, its trunk from its crossing track up to the top edge, each input one
+from the pair's gates to the bottom edge, and the clock one on the axis
+from the PMOS row's gates to the top edge.
 
-Before and after layout, the worst case over each test's conditions:
+Before and after layout, the worst case over each test's conditions (the
+area and the gradients before layout are the picture's too, which the
+spec draws):
 
 | | gf180mcuD | post-layout | sky130A | post-layout | Limit |
 |---|---|---|---|---|---|
-| Worst decision time | 526 ps | 653 ps | 255 ps | 386 ps | 1.5 ns, 500 ps |
-| 3-sigma offset | 18.5 mV | 16.0 mV | 10.6 mV | 8.2 mV | 30 mV |
-| Mean offset | 1.08 mV | 1.02 mV | 1.02 mV | 0.07 mV | 5 mV |
+| Worst decision time | 526 ps | 664 ps | 255 ps | 379 ps | 1.5 ns, 500 ps |
+| 3-sigma offset | 18.5 mV | 11.2 mV | 10.6 mV | 9.4 mV | 30 mV |
+| Mean offset | 1.08 mV | 0.81 mV | 1.02 mV | 1.02 mV | 5 mV |
+| Threshold without mismatch | -25 to 25 µV | 25 to 175 µV | -25 to 25 µV | -75 to 225 µV | ±1.5 mV |
 | Reset level, of the supply | 1.00 | 1.00 | 1.00 | 1.00 | 0.95 |
-| Energy per decision | 1.27 pJ | 1.47 pJ | 0.356 pJ | 0.403 pJ | 1.89 pJ, 0.504 pJ |
-| Offset per threshold gradient | 6.38 µm | 6.34 µm | 4.73 µm | 4.71 µm | 300 µm |
-| Offset per current-factor gradient | 9.76 µV per %/mm | 9.84 µV per %/mm | 1.74 µV per %/mm | 2.10 µV per %/mm | 3 mV per %/mm |
+| Energy per decision | 1.27 pJ | 1.46 pJ | 0.356 pJ | 0.401 pJ | 1.89 pJ, 0.504 pJ |
+| Offset per threshold gradient | 6.38 µm | 6.34 µm | 4.73 µm | 4.70 µm | 300 µm |
+| Offset per current-factor gradient | 9.76 µV per %/mm | 9.43 µV per %/mm | 1.74 µV per %/mm | 2.05 µV per %/mm | 3 mV per %/mm |
 | Width | 13.46 µm | | 9.89 µm | | 57.58 µm, 37.575 µm |
-| Area | 241 µm² | | 155 µm² | | 321 µm², 194 µm² |
+| Area | 236 µm² | | 157 µm² | | 321 µm², 194 µm² |
 
 The worst decisions are at ss and 125 °C on both PDKs, with a common mode
 of 0.8 of the supply on gf180mcuD and 0.5 on sky130A. The offsets are at
-tt, 27 °C and half the supply (see "Spec" for other common modes). With
-every pin over the cell's height, as the critique and the findings below
-measure it, the worst decisions took 715 and 398 ps after layout (see
-"Pins").
+tt, 27 °C and half the supply (see "Spec" for other common modes). The
+rows-engine layout, at the same parameters, decided in 653 and 386 ps
+after layout, in 241 and 155 µm² (see The picture's layout); with every
+pin over the cell's height, as the critique and the findings below
+measure it, it took 715 and 398 ps (see "Pins").
 
 ## Matching
 
@@ -1174,7 +1235,7 @@ sky130A; the rules each group falls short of are those that
 
 | Group | Level | Meets | Falls short of |
 |---|---|---|---|
-| M1, M2 | precise | minimal | interdigitation and common centroid (centroids 6.12 / 4.64 µm apart, 0.55 / 0.53 of the group's extent), dummies, no unrelated metal (2.67 / 12.5 % of each one's gate area) |
+| M1, M2 | precise | minimal | interdigitation and common centroid (centroids 6.12 / 4.64 µm apart, 0.55 / 0.53 of the group's extent), dummies, no unrelated metal (8 / 2.5 % of each one's gate area, under the clock's columns) |
 | M3, M4 | moderate | minimal | current direction, interdigitation, dummies |
 | M5, M6 | moderate | minimal | current direction, interdigitation; dummies on gf180mcuD |
 | M7, M8; M9, M10 | minimal | minimal | |
@@ -1197,11 +1258,17 @@ row ends on `tail` and the latches' rows on the internal nodes `M1.d`
 and `M10.d`, so the dummies' gates are routed to the supplies, their
 diffusion loads those nodes, every row turns the other way, and the
 cell is 22 % larger on sky130A (26 % on gf180mcuD), for a decision that
-the spec times; the NMOS latch's single fingers would still end their
-runs at the axis. Other nets' columns run over its gates: on sky130A the
-clock's and `vdd`'s, over 12.5 % of each one's gate area (the clock's,
-an aggressor beside the inputs, over 1.04 %), and on gf180mcuD `vdd`'s,
-over 2.67 %. The outputs' pins reach only from the NMOS latch's drains
+the spec times (measured on the rows-engine layout); the NMOS latch's
+single fingers would still end their runs at the axis. In the picture,
+the default, the clock's columns C and D run over the pair's gates,
+over 8 % of each one's gate area on gf180mcuD and 2.5 % on sky130A, as
+the clock rises over the pair from the tail's gate to the PMOS row's; the
+picture keeps no columns clear and refuses the pair kept clear. In the
+rows-engine layout, which the rest of this paragraph is about, other
+nets' columns run over its gates: on sky130A the clock's and `vdd`'s,
+over 12.5 % of each one's gate area (the clock's, an aggressor beside the
+inputs, over 1.04 %), and on gf180mcuD `vdd`'s, over 1.33 %. The outputs'
+pins reach only from the NMOS latch's drains
 to the top edge (see "Pins"), so their columns no longer cross the pair,
 as they did when every pin spanned the cell, over 16.7 % and 1.67 %; on
 gf180mcuD `vdd`'s columns took the room beside them, nearer the axis.
@@ -1284,15 +1351,17 @@ reads, and the decisions of four samples changed 6 to 108 µV from it.
 Reading later, at a fifth of the supply, the figures were 1.1 and 3.5 %
 short of the decisions', as the latch saturates.
 
-Of the plain pair drawn and of the quad that the parameters offer
-(sky130A: on gf180mcuD the pair's six multipliers can't be split between
-four places), each polarity's part along x, before / after layout; along
-y every part is under 0.003 µm and 0.008 µV per %/mm:
+Of the plain pair, as the rows-engine layout draws it, and of the quad
+that the parameters offer (sky130A: on gf180mcuD the pair's six
+multipliers can't be split between four places), each polarity's part
+along x, before / after layout; along y every part is under 0.003 µm and
+0.008 µV per %/mm. The default layout's, the picture's, are in
+"Post-layout":
 
 | Input pair | PDK | Threshold: NMOS | PMOS | Worst (µm) | Current factor: NMOS | PMOS | Worst (µV per %/mm) |
 |---|---|---|---|---|---|---|---|
-| Plain (drawn) | gf180mcuD | -6.34 / -6.30 | +0.05 / +0.04 | 6.38 / 6.34 | -6.87 / -7.60 | +2.89 / +2.40 | 9.76 / 10.00 |
-| Plain (drawn) | sky130A | -4.72 / -4.70 | +0.01 / +0.01 | 4.73 / 4.71 | -1.42 / -1.88 | +0.32 / +0.22 | 1.74 / 2.10 |
+| Plain (rows engine) | gf180mcuD | -6.34 / -6.30 | +0.05 / +0.04 | 6.38 / 6.34 | -6.87 / -7.60 | +2.89 / +2.40 | 9.76 / 10.00 |
+| Plain (rows engine) | sky130A | -4.72 / -4.70 | +0.01 / +0.01 | 4.73 / 4.71 | -1.42 / -1.88 | +0.32 / +0.22 | 1.74 / 2.10 |
 | Quad, crossing below it | sky130A | -0.077 / -0.083 | +0.010 / +0.006 | 0.087 / 0.088 | -0.008 / -0.033 | +0.32 / +0.21 | 0.32 / 0.24 |
 | Quad, crossing between its rows | sky130A | -0.077 / -0.083 | +0.010 / +0.006 | 0.087 / 0.089 | -0.008 / -0.034 | +0.32 / +0.21 | 0.32 / 0.24 |
 | Quad, crossing above the rows | sky130A | -0.077 / -0.095 | +0.010 / +0.008 | 0.087 / 0.104 | -0.008 / -0.051 | +0.32 / +0.21 | 0.32 / 0.26 |
@@ -1321,7 +1390,8 @@ y every part is under 0.003 µm and 0.008 µV per %/mm:
 ### Plain pair or quad
 
 The parameter files state the plain pair (`input_pair: PLAIN`), by a
-sweep of the input pair's pictures through layout and the spec after it,
+sweep of the input pair's pictures, which the rows-engine layout drew,
+through layout and the spec after it,
 the gradient test included (worst over each test's conditions, after
 layout). The kickback, which the spec doesn't measure, is a scratch
 probe's: the inputs on the DAC's top plates, 640 fF on sky130A and
@@ -1332,7 +1402,7 @@ inputs, over the decision test's 20 conditions. On sky130A:
 
 | Input pair | Cell | Area | Decision | Kickback | Energy | Offset per threshold gradient | Per current-factor gradient | 3-sigma offset |
 |---|---|---|---|---|---|---|---|---|
-| Plain (drawn) | 9.9 × 15.7 µm | 155 µm² | 386 ps | 643 µV | 0.403 pJ | 4.71 µm | 2.10 µV per %/mm | 8.25 mV |
+| Plain (rows engine) | 9.9 × 15.7 µm | 155 µm² | 386 ps | 643 µV | 0.403 pJ | 4.71 µm | 2.10 µV per %/mm | 8.25 mV |
 | Quad, crossing below it | 12.0 × 26.7 µm | 321 µm², over the limit | 405 ps | 459 µV | 0.434 pJ | 0.088 µm | 0.24 µV per %/mm | 10.5 mV |
 | Quad, crossing between its rows | 12.0 × 26.7 µm | 321 µm², over the limit | 405 ps | 463 µV | 0.433 pJ | 0.089 µm | 0.24 µV per %/mm | 10.1 mV |
 | Quad, crossing above the rows | 13.3 × 26.7 µm | 354 µm², over the limit | 588 ps, over the limit at 1 of the 20 conditions | 520 µV | 0.444 pJ | 0.104 µm | 0.26 µV per %/mm | 7.5 mV |
@@ -1344,7 +1414,7 @@ plain pair at eight:
 
 | Input pair | Cell | Area | Decision | Kickback | Energy | Offset per threshold gradient | Per current-factor gradient | 3-sigma offset |
 |---|---|---|---|---|---|---|---|---|
-| Plain, six multipliers (drawn) | 13.5 × 19.1 µm | 257 µm² | 695 ps | 160 µV | 1.51 pJ | 6.34 µm | 10.0 µV per %/mm | 16.3 mV |
+| Plain, six multipliers (rows engine) | 13.5 × 19.1 µm | 257 µm² | 695 ps | 160 µV | 1.51 pJ | 6.34 µm | 10.0 µV per %/mm | 16.3 mV |
 | Plain, eight | 17.5 × 19.1 µm | 335 µm², over the limit | 697 ps | 162 µV | 1.72 pJ | 8.29 µm | 8.72 µV per %/mm | 12.0 mV |
 | Quad, eight, crossing below it | 11.2 × 32.4 µm | 363 µm², over the limit | 717 ps | 153 µV | 1.81 pJ | 0.246 µm | 2.81 µV per %/mm | 14.0 mV |
 | Quad, eight, crossing between its rows | 11.2 × 32.4 µm | 363 µm², over the limit | 722 ps | 157 µV | 1.81 pJ | 0.249 µm | 2.86 µV per %/mm | 10.8 mV |
