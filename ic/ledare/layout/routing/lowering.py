@@ -515,9 +515,26 @@ def lower(
         for name in order.items:
             if name not in extents or not extents[name]:
                 raise LayoutError(f"{label}: unknown or empty object {name}")
+        if order.layers:
+            for name in order.items:
+                if not any(
+                    not f.layer or f.layer in order.layers for f in extents[name]
+                ):
+                    raise LayoutError(
+                        f"{label}: {name} has no shape on {', '.join(order.layers)}"
+                    )
         for a, b in order.edges():
             for first in extents[a]:
                 for second in extents[b]:
+                    # With layers, an order separates its items where they
+                    # face: on one of its layers each, or against a
+                    # layerless object.
+                    if order.layers and not (
+                        not first.layer
+                        or not second.layer
+                        or (first.layer == second.layer and first.layer in order.layers)
+                    ):
+                        continue
                     gap = (
                         layer_space(tech, first.layer, second.layer)
                         if first.layer and second.layer
@@ -971,6 +988,19 @@ def _check_separation(
             tech.wide_space(b.layer, min(sb.rect.width, sb.rect.height)),
         )
     if _separated(constraints, a, b, gap):
+        # A proof through the metric solver rests on its optimum, of which
+        # only the point is checked exactly; a wrong optimum would claim too
+        # much clearance. A sound proof holds at every feasible point, the
+        # chosen coordinates among them.
+        r, s = sa.rect, sb.rect
+        apart = max(s.x0 - r.x1, r.x0 - s.x1, s.y0 - r.y1, r.y0 - s.y1)
+        if apart < gap:
+            found = f"overlap by {-apart} nm" if apart < 0 else f"are {apart} nm apart"
+            raise LayoutError(
+                f"{a.owner} ({a.layer}, {a.net}) and {b.owner} ({b.layer}, {b.net}) "
+                f"were proven {gap} nm apart but {found} at the chosen "
+                "coordinates: the metric solver returned a wrong bound"
+            )
         return
     raise UnspecifiedGeometry(
         f"{a.owner} ({a.layer}, {a.net}) and {b.owner} ({b.layer}, {b.net}) lack a proven separation; "

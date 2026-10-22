@@ -179,6 +179,7 @@ class Derived(Named):
 class Order(Named):
     direction: OrderDirection
     items: tuple[Point | Wire | Obstacle, ...]
+    layers: tuple[Layer, ...] = ()
 
 
 @dataclass(frozen=True, eq=False)
@@ -276,7 +277,12 @@ class Routing:
                 )
             elif isinstance(n, Order):
                 orders.append(
-                    SpatialOrder(n.direction, tuple(i.name for i in n.items), n.name)
+                    SpatialOrder(
+                        n.direction,
+                        tuple(i.name for i in n.items),
+                        n.name,
+                        tuple(n.layers),
+                    )
                 )
             elif isinstance(n, Export):
                 exports.append(core.Export(n.net, n.at.name))
@@ -364,7 +370,8 @@ class Routing:
                     if target not in refs:
                         refs[target] = f"{variable}.counterpart({refs[source]})"
             elif isinstance(n, Order):
-                call = f"order({args}, {n.direction!r}, [{', '.join(refs[m] for m in n.items)}])"
+                layers = f", layers={list(n.layers)!r}" if n.layers else ""
+                call = f"order({args}, {n.direction!r}, [{', '.join(refs[m] for m in n.items)}]{layers})"
             elif isinstance(n, Export):
                 call = f"export({args}, {n.net!r}, {refs[n.at]})"
             else:
@@ -731,9 +738,13 @@ class Design:
         name: str,
         direction: OrderDirection,
         items: Sequence[Point | Wire | Obstacle],
+        *,
+        layers: Sequence[Layer] = (),
     ) -> Order:
+        """Order ``items`` along an axis; with ``layers``, separate only their
+        shapes on those layers."""
         self._require(*items)
-        return self._add(Order(name, direction, tuple(items)))
+        return self._add(Order(name, direction, tuple(items), tuple(layers)))
 
     def finish(self) -> Routing:
         return Routing(self.name, tuple(self._definitions))

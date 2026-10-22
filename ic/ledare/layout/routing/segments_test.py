@@ -31,6 +31,7 @@ from ic.ledare.layout.routing.graph import (
 from ic.ledare.layout.routing.lowering import (
     Expr,
     Footprint,
+    _check_separation,
     _separated,
     lower,
     straight_runs,
@@ -211,6 +212,38 @@ class SegmentsTest(unittest.TestCase):
             constraints, "bound", side_effect=AssertionError("unnecessary metric query")
         ):
             self.assertTrue(_separated(constraints, box("a"), box("b"), 3))
+
+    def test_a_proof_is_checked_at_the_chosen_coordinates(self) -> None:
+        # The metric solver's optimum is a bound that only its point checks
+        # exactly. A wrong one claims clearance that the drawn shapes lack:
+        # the solver's fault, which draw() must not answer with an order.
+        layout = cases.prepare(pdks.load("gf180mcuD"), "dogleg").layout
+        constraints = Constraints(layout.tech.grid)
+
+        def box(name: str) -> Footprint:
+            return Footprint(
+                name,
+                "m2",
+                name,
+                Expr(name + ".x", 0),
+                Expr(name + ".y", 0),
+                Expr(name + ".x", 500),
+                Expr(name + ".y", 500),
+            )
+
+        a, b = box("a"), box("b")
+        for x, wrong in ((0, True), (5000, False)):
+            coordinates = {"a.x": 0, "a.y": 0, "b.x": x, "b.y": 0}
+            with (
+                self.subTest(x=x),
+                patch.object(constraints, "bound", return_value=10**6),
+            ):
+                if not wrong:
+                    _check_separation(layout, constraints, coordinates, a, b)
+                    continue
+                with self.assertRaisesRegex(LayoutError, "wrong bound") as caught:
+                    _check_separation(layout, constraints, coordinates, a, b)
+                self.assertNotIsInstance(caught.exception, UnspecifiedGeometry)
 
     def test_split_each_segment_keeps_bends_branches_and_vias(self) -> None:
         for pdk_name, kind in product(("sky130A", "gf180mcuD"), KINDS):

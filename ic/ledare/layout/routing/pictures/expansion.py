@@ -207,7 +207,8 @@ class Expansion:
         for order in self.graph.orders:
             a, b = order.items
             word = "below" if order.direction == "bottom_to_top" else "left of"
-            out.append(f"  {a} {word} {b}")
+            on = f" (on {', '.join(order.layers)})" if order.layers else ""
+            out.append(f"  {a} {word} {b}{on}")
         return "\n".join(out) + "\n"
 
     def contradictions(
@@ -311,7 +312,9 @@ def draw(
         except UnspecifiedGeometry as error:
             match = _UNPROVEN.match(str(error))
             order = expansion.relate(*match.groups()) if match else None
-            if order is None or any(o.items == order.items for o in graph.orders):
+            if order is None or any(
+                o.items == order.items and not o.layers for o in graph.orders
+            ):
                 raise
             completed.append(order)
             graph = replace(graph, orders=(*graph.orders, order))
@@ -413,8 +416,14 @@ def expand(
     *,
     name: str,
     symmetry: Sequence[Symmetry] = (),
+    layered_orders: bool = False,
 ) -> Expansion:
-    return _Expander(picture, native, name).expand(symmetry)
+    """The routing ``picture`` states on ``native``'s rows. With
+    ``layered_orders``, a generated order separates its two items only on
+    the layers where they face (a row faces on all), rather than on every
+    layer: layouts come out a little more compact, and no longer equal the
+    authored ones (see the proposal's finding 2)."""
+    return _Expander(picture, native, name, layered=layered_orders).expand(symmetry)
 
 
 def _error(cell: Cell, message: str) -> PictureError:
@@ -479,6 +488,7 @@ class _Expander:
     label_straps: dict[int, list[Wire]] = field(default_factory=dict)
     port_nets: dict[Cell, str] = field(default_factory=dict)  # by label start
     notes: list[tuple[Cell, str]] = field(default_factory=list)
+    layered: bool = False
     taken: list[tuple[str, Cell, str]] = field(default_factory=list)
     elements: dict[str, tuple[Cell, str]] = field(default_factory=dict)
 
@@ -1517,9 +1527,27 @@ class _Expander:
         ]
         items = self.items
         pairs: dict[tuple[OrderDirection, str, str], tuple[Orderable, Orderable]] = {}
+        # The layers each pair faces on; a row faces on all of them.
+        facing: dict[tuple[OrderDirection, str, str], set[str] | None] = {}
 
-        def add(direction: OrderDirection, a: Orderable, b: Orderable) -> None:
-            pairs.setdefault((direction, a.name, b.name), (a, b))
+        def add(
+            direction: OrderDirection,
+            a: Orderable,
+            b: Orderable,
+            layer: str | None = None,
+        ) -> None:
+            key = (direction, a.name, b.name)
+            pairs.setdefault(key, (a, b))
+            # A track faces through its column's via, which may lack the
+            # track's layer: an order on a layer one item lacks would
+            # constrain nothing, so it separates every layer instead.
+            shared = _layers(a) & _layers(b) & ({layer} if layer else set())
+            if not shared:
+                facing[key] = None
+            elif key not in facing:
+                facing[key] = set(shared)
+            elif (known := facing[key]) is not None:
+                known.update(shared)
 
         def faces(a: _Item, b: _Item, across: bool = True) -> bool:
             # Things that touch are one conductor; natively fixed x needs no
@@ -1550,7 +1578,12 @@ class _Expander:
                         edge = bands[o.band]
                         if edge.left < other.cols[0] <= other.cols[1] < edge.right:
                             continue
-                    add("left_to_right", a.right_ref or a.ref, b.left_ref or b.ref)
+                    add(
+                        "left_to_right",
+                        a.right_ref or a.ref,
+                        b.left_ref or b.ref,
+                        layer,
+                    )
         # Bottom to top: each item and its nearest facing item above, per layer.
         # A row's active area is the first thing a track below it faces.
         everything = obstacle_items + [i for i in items if i.lines[0] == i.lines[1]]
@@ -1596,11 +1629,17 @@ class _Expander:
                             if found.band is not None:
                                 high = self._obstacle_for(found, x)
                                 low = self._against(x)
-                            add("bottom_to_top", low, high)
+                            add("bottom_to_top", low, high, layer)
                         break
-        for (direction, _, _), (a, b) in sorted(pairs.items(), key=lambda kv: kv[0]):
+        for key, (a, b) in sorted(pairs.items(), key=lambda kv: kv[0]):
+            layers = facing.get(key)
             self.design.order(
-                self.unique(f"order.{a.name}.{b.name}"), direction, [a, b]
+                self.unique(f"order.{a.name}.{b.name}"),
+                key[0],
+                [a, b],
+                layers=[_layer(layer) for layer in sorted(layers)]
+                if layers and self.layered
+                else (),
             )
 
     def _tracks(self) -> dict[Cell, int]:
@@ -1896,6 +1935,18 @@ class _Expander:
                 (mate.contacts[-1] if flips_x else mate.contacts[0]).name,
             )
         return None
+
+
+def _layers(ref: Orderable) -> set[str]:
+    """The layers an order's item has shapes on, as far as the picture
+    knows; none for a row, a rail or a native terminal, which an order
+    separates on every layer."""
+    if isinstance(ref, Via):
+        lo, hi = glyphs.layer_index(ref.bottom), glyphs.layer_index(ref.top)
+        return set(glyphs.LAYERS[lo : hi + 1])
+    if isinstance(ref, Junction | Wire):
+        return {ref.layer}
+    return set()
 
 
 def _layer(layer: str) -> Layer:

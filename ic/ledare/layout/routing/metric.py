@@ -103,10 +103,18 @@ class IntegerMetric:
             constraints=constraints,
             options={"time_limit": remaining, "mip_rel_gap": 0.0},
         )
-        if result.status == 4 and "unbounded or infeasible" in result.message:
+        if result.status in (2, 3) or (
+            result.status == 4 and "unbounded or infeasible" in result.message
+        ):
             # Presolve can conflate these cases. A clearance query over the
             # original feasible set may legitimately be unbounded; distinguish
             # it without adding artificial bounds or accepting a chosen optimum.
+            # Presolve can also call feasible rows infeasible, depending on
+            # the objective: one of the SKY130 bank's tie-breaks with layered
+            # orders, though the tie-break before it had found a point that
+            # met every row. So only the solver without presolve may call the
+            # constraints contradictory, or a query unbounded, which would
+            # leave a clearance unproven and have draw() add an order.
             remaining = self._remaining()
             result = milp(
                 np.array([objective.get(n, 0) for n in self.names], dtype=float),
@@ -164,6 +172,20 @@ class IntegerMetric:
             )
         return self._bounds[key]
 
+    def _again(
+        self, what: str, objective: Mapping[str, int], fixed: Sequence[Row]
+    ) -> dict[str, int] | None:
+        """A solve after the first, whose rows, the fixed ones included, the
+        point before it met: the solver can't rightly call them infeasible."""
+        try:
+            return self._optimize(objective, fixed)
+        except ConstraintError as error:
+            raise LayoutError(
+                f"the metric solver called {what} infeasible, though the point "
+                "before it met every row: a fault of the solver, not "
+                "contradictory geometry"
+            ) from error
+
     def solve(
         self, objective: Mapping[str, int], extent: Mapping[str, int] | None = None
     ) -> dict[str, int]:
@@ -178,7 +200,7 @@ class IntegerMetric:
             # A tie in the objective, such as a via's escape against the pin
             # below it while the pin's minimum area sets the cell's edge, goes
             # to the smaller cell, on every side alike.
-            values = self._optimize(extent, fixed)
+            values = self._again("the cell's extent", extent, fixed)
             if values is None:
                 raise UnspecifiedGeometry("the cell's extent is unbounded")
             least = sum(c * values[n] for n, c in extent.items())
@@ -187,7 +209,7 @@ class IntegerMetric:
         for name in self.names:
             if name == "$zero":
                 continue
-            selected = self._optimize({name: 1}, fixed)
+            selected = self._again(f"the tie-break for {name}", {name: 1}, fixed)
             if selected is None:
                 raise UnspecifiedGeometry(f"no lower anchor for {name}")
             values = selected

@@ -1,11 +1,13 @@
 """Unbounded clearance queries must not be confused with infeasible routing."""
 
 import unittest
+from itertools import chain, repeat
 from unittest.mock import DEFAULT, patch
 
 from scipy.optimize import OptimizeResult, milp
 
 from ic.ledare.layout.layout import LayoutError
+from ic.ledare.layout.routing.constraints import Constraints
 from ic.ledare.layout.routing.metric import (
     ConstraintError,
     IntegerMetric,
@@ -75,6 +77,83 @@ class MetricTest(unittest.TestCase):
                 self.assertLessEqual(
                     solve.call_args.kwargs["options"]["time_limit"], 60
                 )
+
+    def test_only_the_solver_without_presolve_calls_rows_infeasible_or_unbounded(
+        self,
+    ) -> None:
+        # Presolve called one of the SKY130 bank's tie-breaks infeasible with
+        # layered orders, though the tie-break before it had found a point
+        # that met every row; without presolve, the solver found the optimum.
+        # A wrong "unbounded" would leave a clearance unproven.
+        rows = {
+            "bounded": [Row((("a", 1),), 0, None, "a at least zero")],
+            "contradictory": [
+                Row((("a", 1),), 0, None, "a at least zero"),
+                Row((("a", -1),), 1, None, "a at most minus one"),
+            ],
+            "unbounded": [Row((("a", -1),), 0, None, "a at most zero")],
+        }
+        # Presolve's verdict, the rows, and what the solver without it finds.
+        cases: tuple[tuple[int, str, int | None], ...] = (
+            (2, "bounded", 0),
+            (2, "contradictory", None),
+            (3, "bounded", 0),
+            (3, "unbounded", None),
+        )
+        for status, kind, expected in cases:
+            wrong = OptimizeResult(status=status, message="presolve's verdict")
+            with (
+                self.subTest(status=status, rows=kind),
+                patch("ic.ledare.layout.routing.metric.monotonic", return_value=100),
+                patch("ic.ledare.layout.routing.metric.process_time") as cpu,
+                patch("ic.ledare.layout.routing.metric.milp", wraps=milp) as solve,
+            ):
+                # The CPU budget starts at 10 s; the first solve begins at 11,
+                # with 59 s left, and the retry at 31, with 39.
+                cpu.side_effect = chain([10, 11, 31], repeat(31))
+                metric = IntegerMetric(("a",), rows[kind])
+                solve.side_effect = [wrong, DEFAULT, DEFAULT]
+                if kind == "contradictory":
+                    with self.assertRaises(ConstraintError):
+                        metric.minimum({"a": 1})
+                else:
+                    self.assertEqual(metric.minimum({"a": 1}), expected)
+                first, retry = (c.kwargs["options"] for c in solve.call_args_list[:2])
+                self.assertEqual(first["time_limit"], 59)
+                self.assertFalse(retry["presolve"])
+                self.assertEqual(retry["time_limit"], 39)
+
+    def test_a_later_solve_called_infeasible_is_the_solvers_fault(self) -> None:
+        # The point before the extent's solve and each tie-break meets all of
+        # its rows, and the chosen point all of a clearance query's, so an
+        # infeasible verdict there says nothing about the geometry.
+        rows = [
+            Row((("a", 1),), 0, None, "a at least zero"),
+            Row((("b", 1), ("a", -1)), 0, None, "b at least a"),
+        ]
+        wrong = OptimizeResult(status=2, message="The problem is infeasible.")
+        for extent, what in ((None, "the tie-break for a"), ({"b": 1}, "extent")):
+            metric = IntegerMetric(("a", "b"), rows)
+            with (
+                self.subTest(what=what),
+                patch("ic.ledare.layout.routing.metric.milp", wraps=milp) as solve,
+            ):
+                solve.side_effect = [DEFAULT, wrong, wrong]
+                with self.assertRaisesRegex(LayoutError, what) as caught:
+                    metric.solve({"b": 1}, extent)
+                self.assertNotIsInstance(caught.exception, ConstraintError)
+        constraints = Constraints(1)
+        constraints.add("$zero", "a", 0, "a at least zero")
+        constraints.add("a", "b", 1, "b after a")
+        constraints.reflected("a", "b", 4, "a and b about two")
+        constraints.solve()
+        with (
+            self.subTest(what="clearance query"),
+            patch("ic.ledare.layout.routing.metric.milp", side_effect=[wrong, wrong]),
+            self.assertRaisesRegex(LayoutError, "clearance query b - a") as caught,
+        ):
+            constraints.bound("a", "b")
+        self.assertNotIsInstance(caught.exception, ConstraintError)
 
     def test_still_ambiguous_after_the_retry_asks_whether_it_is_feasible(
         self,
