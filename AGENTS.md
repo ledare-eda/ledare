@@ -56,6 +56,15 @@ raises names the nets of a short or an open, where they are in um, and
 shows the rows' description; fix the picture or the code that drew the shape
 before running DRC and LVS (see "When a layout fails" in layout.md).
 
+## Editing a routing picture
+
+Edit a block's routing pictures (`*_picture.py`) with `bazel run
+//ic/ledare/layout/routing/pictures:edit -- ...`: insert or delete columns
+and lines, move or swap columns, `check`, `ruler`. An edit that would change
+what the picture says is refused, but the tool checks only the constant it
+edits: after editing a stacked or overlaid picture, run `check` and the
+block's tests. See [ic/ledare/docs/pictures.md](ic/ledare/docs/pictures.md).
+
 ## Looking at a layout
 
 Look at a block's layout when working on it: `bazel build

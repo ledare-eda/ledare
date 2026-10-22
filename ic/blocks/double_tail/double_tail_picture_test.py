@@ -58,21 +58,42 @@ def params(name: str) -> DoubleTailParams:
 # inserted at 3, 7 or 8 of the latch adds an order between two columns that
 # then face each other, which the orders before imply only where a column
 # stands at its ends.
+# A move in one stage moves or passes a column that another picture names
+# or draws in on its lines, but for 15 of the input stage's, which move a
+# column off its image. The balanced crossing's turns T (41) and U (73),
+# moved alone, keep the routing but leave their images; its other moves,
+# and the direct crossing's, pass the latch's columns on its lines. Made in
+# all three pictures alike, every move or swap that each accepts moves a
+# column off its image under mirror_x, and four swaps put the balanced
+# crossing's bends on the latch's metal, which overlay() refuses.
 EDITS = """
 LATCH + INPUT under FEEDBACK
-  LATCH: 13 same, 75 misaligned
+  LATCH: 13 same, 77 misaligned
+    moves and swaps: 20 misaligned
     tolerated: insert_lines 3: wire.L2C13 left of wire.L3C43
     tolerated: insert_lines 7: wire.L5C16 left of wire.L3C43
     tolerated: insert_lines 8: wire.L5C16 left of wire.L5C98
-  INPUT: 10 same, 100 misaligned
+  INPUT: 10 same, 102 misaligned
+    moves and swaps: 15 symmetry, 23 misaligned
+    symmetry: move_column 48>(23 24 45-47 50 51) 66>(64 65 68-70 91 92), swap_columns 37>48
   FEEDBACK: 1 same, 182 misaligned
+    moves and swaps: 46 symmetry, 114 misaligned
+    symmetry: move_column 41>(18 20-40 43) 73>(72 75-95 97)
+  all alike: moves and swaps: 26 symmetry, 4 misaligned
+    symmetry: move_column 13>(15) 16>(15 18) 19>(18 21) 95>(94 97) 98>(97 100) 101>(100 103), swap_columns 13>16 27>32 32>37 37>41 37>48 45>46 45>48 48>49 65>66 66>69 68>69 73>77 77>82 82>87 98>101
 LATCH + INPUT under FEEDBACK_DIRECT
-  LATCH: 13 same, 75 misaligned
+  LATCH: 13 same, 77 misaligned
+    moves and swaps: 20 misaligned
     tolerated: insert_lines 3: wire.L2C13 left of wire.L3C43
     tolerated: insert_lines 7: wire.L5C16 left of wire.L3C43
     tolerated: insert_lines 8: wire.L5C16 left of wire.L5C98
-  INPUT: 10 same, 100 misaligned
+  INPUT: 10 same, 102 misaligned
+    moves and swaps: 15 symmetry, 23 misaligned
+    symmetry: move_column 48>(23 24 45-47 50 51) 66>(64 65 68-70 91 92), swap_columns 37>48
   FEEDBACK_DIRECT: 1 same, 184 misaligned
+    moves and swaps: 218 misaligned
+  all alike: moves and swaps: 26 symmetry
+    symmetry: move_column 13>(15) 16>(15 18) 19>(18 21) 95>(94 97) 98>(97 100) 101>(100 103), swap_columns 13>16 27>32 32>37 37>43 37>48 45>46 45>48 48>49 65>66 66>69 68>69 71>77 77>82 82>87 98>101
 """
 
 

@@ -37,8 +37,10 @@ stand where a column is on other lines.
 
 Header names draw nothing. Renaming or swapping two of them changes only what
 the symmetry declarations and stacking read; to move a column, move its
-drawing. In a stack of pictures, each picture's header is not one of its
-lines, and the lines run on from one picture into the next.
+drawing, which the edit tool's `move-column` and `swap-columns` do (see
+[Reading and editing](#reading-and-editing)). In a stack of pictures, each
+picture's header is not one of its lines, and the lines run on from one
+picture into the next.
 
 ## Wires
 
@@ -428,14 +430,19 @@ stacked pictures, lines run on through all of them.
 - `... :edit -- insert-columns FILE NAME AT [COUNT]`, and `delete-columns`,
   `insert-lines` and `delete-lines`, edit positions across the whole picture.
   `AT` is a number, or for columns a name in the header.
-  - Runs, rails and bands across the boundary grow.
+  - Runs, rails and bands across the boundary grow. A rail grows between
+    two of its cells, up to a via landing on it and through the columns
+    across it, so that it shows on both sides of each.
   - On a line where the boundary falls in a label or between a label and what
     it touches, the columns go in beside the label instead.
   - An edit that would change what the picture says is refused: the runs and
-    what they join, the vias, the labels and what each touches, rails, bands
-    and names, and, from one line to another, which elements' columns overlap
-    and the order of one bundle's labels. So is deleting anything but blanks
-    and the middles of runs.
+    what they join, the vias, the labels and what each touches, rails, bands,
+    names and edge arrows, and, from one line to another, which elements'
+    columns overlap and the order of one bundle's labels by their first
+    columns, the earlier line first where two start in one column, as the
+    expansion hands out the bundle's contacts. So is deleting anything but
+    blanks and the middles of runs, and inserting a line above an arrow at
+    the top edge.
   - The tools edit one constant at a time and count its lines on their own.
     Explain and the parser's messages count through a stack, and an edit
     isn't checked against a stack, an overlay or a symmetry declaration: run
@@ -450,6 +457,51 @@ stacked pictures, lines run on through all of them.
     the block's picture test.
   - An edit works on the picture's kept form, whose positions `ruler`
     shows, and writes it back in that form.
+- `... :edit -- move-column FILE NAME COLUMN BEFORE` moves a column to stand
+  just before column `BEFORE`, the columns between shifting one place towards
+  where it was; `... :edit -- swap-columns FILE NAME A B` swaps two. Columns
+  are numbers or header names. A column past the picture's end holds
+  nothing: moving it in inserts a column, as `insert-columns` does.
+  - What stands in the column moves with it: its vertical runs, vias, bends
+    and crossings, its edge arrows (↑ ↓), and its header name. A label that
+    touches only the column goes along at the same distance: a port beside
+    it, a label at one of its vias, a stub's label at the end of its run.
+  - Runs that end at one of its vias or bends lengthen or shorten, crossing
+    or no longer crossing the columns they pass, and keep an arrow (← →) at
+    their other end. Runs that it crosses keep
+    crossing it, and so does a rail: a column across a rail, or a via landing
+    on one, moves along it. Everything else keeps its place among the
+    columns that don't move.
+  - The picture then says what it said, but for where the moved column, and
+    what went along with it, stands against what it passed. Anything else is
+    refused, saying why:
+    - the column would cross a run or a rail it doesn't cross, or stop
+      crossing one (passing a via or the end of that run);
+    - a via would land on a run, splitting it, or a run would reach a via, a
+      label, a rail or another run;
+    - a via would pass the other end of its run;
+    - a label touches the column and something else, or would land on
+      something or next to another word;
+    - a via would come within a blank of a label, or the column right beside
+      a port, which would then touch it or stand between two columns;
+    - the column or a label would enter or leave a row through its bracket,
+      or the column would cross a run right beside one, where the run would
+      read as ending;
+    - a label would come before another of its bundle that it came after,
+      or after one it came before, the earlier line coming first where two
+      start in one column: that hands out the bundle's contacts;
+    - on a line where the column holds nothing, a label or a bracket stands
+      in it, or taking it out or putting it in would join two words or split
+      one;
+    - two header names would stand together.
+  - Where one column crosses the other's feed, two columns can't trade places
+    by moves; swap them. In the bank, `swap-columns FILE ROUTING C D` swaps
+    outc's and outd's columns, and outc's feeds cross outd's column to reach
+    their own.
+  - Header names shared with a stacked or overlaid picture say where the
+    pictures meet, and the move is checked against its own picture only:
+    make the same move in each picture that draws in the columns it moves or
+    passes, then run `check` and the block's tests.
 - `bazel run //:format -- FILE` rewrites the pictures in `*_picture.py` files
   in their kept form, so a picture can be written or edited in ASCII.
   `bazel run //:format.check` reports pictures that aren't.
@@ -470,7 +522,13 @@ them refuses. The test pins how many edits each picture takes with each
 outcome, and two kinds of edit by name: those that change the
 correspondences or the asymmetric report, or that the declarations refuse,
 and those that add an order which the orders before imply only where a
-column stands at its ends. It doesn't lower the edited pictures.
+column stands at its ends. It doesn't lower the edited pictures. It also
+makes every move of a column that holds something, to every place, and
+every swap of two, in each picture and in all the pictures of a
+composition alike, which may change only the orders between what went
+along with a moved column and what it passed. A move in one picture that
+the composition takes but that changes what it says, as the tool, which
+checks one picture, doesn't see, is pinned as unchecked.
 
 **Errors.** `parse` and `expand` name the first problem and where it is, such
 as `line 6, column 41: m1 ends hidden under m2, so it looks joined to it`, or

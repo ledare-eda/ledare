@@ -13,7 +13,7 @@ from __future__ import annotations
 import itertools
 import re
 import textwrap
-from collections.abc import Iterable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from itertools import pairwise
 from typing import Literal, NamedTuple
@@ -148,6 +148,12 @@ class Picture:
     # The arrows that end runs at the cell's edge, by cell: which edge each
     # run reaches. An arrow is its run's last cell.
     edges: Mapping[Cell, Side] = field(default_factory=dict)
+
+    @property
+    def width(self) -> int:
+        """The columns that the picture's lines and its header take."""
+        width = max((len(line) for line in self.lines), default=0)
+        return max(width, max(self.header) + 1) if self.header else width
 
     def band_of(self, line: int) -> Band | None:
         for band in self.bands:
@@ -1557,8 +1563,13 @@ def spans(picture: Picture) -> list[Span]:
     which its wire reaches; each cell of a vertical run; and a label, from
     its word to its arrow. What faces what across lines follows from which
     of these overlap (see columns_kept)."""
-    found = _spans(picture.nodes, picture.runs, picture.labels, picture.bands)
-    return [span for _, span in found]
+    return [span for _, span in element_spans(picture)]
+
+
+def element_spans(picture: Picture) -> list[tuple[object, Span]]:
+    """``spans``, each with the element it is of: a node, a run or a
+    label."""
+    return _spans(picture.nodes, picture.runs, picture.labels, picture.bands)
 
 
 def _spans(
@@ -1617,26 +1628,41 @@ def columns_kept(
     that face. Each of ``moved`` is compared with the rest of ``moved`` and
     with each of ``against``; without ``same_line``, only with those on
     other lines."""
+    return columns_changed(moved, against, same_line=same_line) is None
+
+
+def columns_changed(
+    moved: Sequence[tuple[Span, tuple[int, int]]],
+    against: Sequence[tuple[Span, tuple[int, int]]] = (),
+    *,
+    same_line: bool = True,
+    exempt: Callable[[int, int], bool] | None = None,
+) -> str | None:
+    """What of ``columns_kept`` the spans don't keep, in words, or None.
+    ``exempt`` (a move of columns) says, by their indices in ``moved``, the
+    pairs whose overlap may change; a bundle's order may not."""
     for i, ((kind, line, first, last, faces), (low, high)) in enumerate(moved):
-        for (other, line2, first2, last2, faces2), (low2, high2) in itertools.chain(
-            moved[i + 1 :], against
-        ):
+        others = itertools.chain(
+            enumerate(moved[i + 1 :], i + 1), ((-1, a) for a in against)
+        )
+        for j, ((other, line2, first2, last2, faces2), (low2, high2)) in others:
             if not same_line and line == line2:
                 continue
-            if (
-                faces
-                and faces2
-                and (first <= last2 and first2 <= last)
-                != (low <= high2 and low2 <= high)
-            ):
-                return False
             if (
                 kind
                 and kind == other
                 and ((first, line) < (first2, line2)) != ((low, line) < (low2, line2))
             ):
-                return False
-    return True
+                return "the order of a bundle's labels, which hands out its contacts"
+            if (
+                faces
+                and faces2
+                and (first <= last2 and first2 <= last)
+                != (low <= high2 and low2 <= high)
+                and not (exempt is not None and j >= 0 and exempt(i, j))
+            ):
+                return "which elements face each other from one line to another"
+    return None
 
 
 def stack(*texts: str) -> str:

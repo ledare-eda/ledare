@@ -59,7 +59,18 @@ def params(name: str) -> StrongArmParams:
 #   disagree;
 # - a column inserted between N and P, which every named pair straddles:
 #   the axis moves half a column off T, and the elements on it (the tail's
-#   column, the clock's vias and its arrow) lose their images.
+#   column, the clock's vias and its arrow) lose their images;
+# - a column inserted inside the outer columns, between the vdd rail and
+#   the via at either end of it (11 or 132): the rail grows up to the via,
+#   and the outer columns and the rail's landings lose their images;
+# - every move and swap of columns that the tools accept, each of which
+#   moves a column off its image, with its edge arrow: N or P a place to
+#   either side, column 115 a place right (its image, 27, can't move: the
+#   kept form puts vdd.sd in that column on line 12), two columns on one
+#   side swapped, and I and J, the input gates' columns, swapped, which
+#   trades their pairs.
+# A rail cell beside N's or P's column across the vdd rail (46, 96) may be
+# deleted, as one between two named columns on one side.
 # A line inserted at 4 or 14 adds an order between two columns that then
 # face each other, which the orders before imply only where a column stands
 # at its ends.
@@ -73,8 +84,9 @@ def params(name: str) -> StrongArmParams:
 # inserted below it, which keeps the routing too.
 EDITS = """
 ROUTING
-  ROUTING: 36 same, 44 symmetry
-    symmetry: insert_columns 25-29 43-47 68-71 96-109 115-125, delete_columns 25 43 45 97 116
+  ROUTING: 36 same, 48 symmetry
+    moves and swaps: 26 symmetry
+    symmetry: insert_columns 11 25-29 43-47 68-71 96-109 115-125 132, delete_columns 25 43 45 46 96 97 116, move_column 47>(46 49) 95>(94 97) 115>(117), swap_columns 17>33 17>125 27>29 29>33 29>35 33>35 50>51 50>54 50>58 51>54 54>58 84>88 84>92 88>91 88>92 91>92 107>109 107>113 109>113 109>125 113>115
     tolerated: insert_lines 4: wire.L1C95 left of wire.L4C132
     tolerated: insert_lines 14: wire.L1C71 left of wire.L14C95
 """

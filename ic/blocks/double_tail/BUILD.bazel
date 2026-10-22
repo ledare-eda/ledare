@@ -105,8 +105,8 @@ ledare_block(
 )
 
 # Medium: it draws both feedback alternatives on both PDKs, and expands the
-# pictures again for each edit that the edit tools accept on them, on both
-# PDKs (6 s of its 13 s).
+# pictures again for each edit, move and swap of columns that the edit tools
+# accept on them, on both PDKs (18 s of its 25 s).
 py_test(
     name = "double_tail_picture_test",
     size = "medium",

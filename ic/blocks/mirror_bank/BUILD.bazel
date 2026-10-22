@@ -224,8 +224,8 @@ py_test(
 )
 
 # Medium: it draws the bank twice, from its picture and as draw_bank does,
-# and expands the picture again for each edit that the edit tools accept on
-# it, on both PDKs (9 s of its 13 s).
+# and expands the picture again for each edit, move and swap of columns that
+# the edit tools accept on it, on both PDKs (17 s of its 20 s).
 py_test(
     name = "mirror_bank_picture_test",
     size = "medium",

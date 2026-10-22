@@ -4,10 +4,12 @@ leave what the block's routing says unchanged, or are pinned.
 The tools check an edit against the one picture they edit (editing.py), not
 against the pictures it is stacked with or overlaid on, nor against symmetry
 declarations. ``edit_outcomes`` makes every edit of one line or column that
-they accept, at every position of each picture constant, composes the edited
-constant as the block composes it, and expands it on the block's rows with
-the block's symmetry declarations. Through the names that the edit moved, it
-compares:
+they accept, at every position of each picture constant, and every move of
+a column that holds something to every place and every swap of two such
+columns: in each constant, and, where the block composes several, in all of
+them alike. It composes the edited constants as the block composes them, and
+expands the result on the block's rows with the block's symmetry
+declarations. Through the names that the edit moved, it compares:
 
 - the routing graph but its correspondences, up to orders that the orders
   before imply;
@@ -16,16 +18,20 @@ compares:
   lowering can't prove;
 - the symmetry check's correspondences and its report.
 
+A move or a swap of columns may change the orders, and the picture's
+orders, between what went along with a moved column and what it passed
+(``_Exempt``), and nothing else.
+
 It doesn't lower the edited pictures, which would take minutes per block:
 the lowering reads the graph, and ``draw`` the picture's orders. Lowering
 every edit that keeps all three, of the four picture blocks on both PDKs,
 drew the same geometry as before (!116).
 
 ``assert_edits_keep_routing`` asserts the result for a block's test: no edit
-may change the graph or the picture's orders, and how many edits each
-constant takes, with which verdict, is pinned, with the edits that change
-what the symmetry check finds and those that add an order only a wire at
-its ends implies.
+may change the graph or the picture's orders, and how many edits, moves and
+swaps each constant takes, with which verdict, is pinned, with those that
+change what the symmetry check finds and those that add an order only a
+wire at its ends implies.
 """
 
 from __future__ import annotations
@@ -36,14 +42,14 @@ import textwrap
 import unittest
 from bisect import bisect_left, bisect_right
 from collections import Counter
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, fields, replace
 from functools import cached_property
 from itertools import accumulate, combinations, pairwise
 from types import ModuleType
 from typing import Literal
 
-from ic.ledare.layout.routing.graph import Graph
+from ic.ledare.layout.routing.graph import Graph, Via
 from ic.ledare.layout.routing.orders import SpatialOrder
 from ic.ledare.layout.routing.pictures.editing import Edited, Operation, edited
 from ic.ledare.layout.routing.pictures.expansion import Expansion, Symmetry
@@ -69,6 +75,9 @@ _PLACED = re.compile(r"(?<![\w.])L\d+C\d+(?![0-9])")
 Expand = Callable[[Picture, Sequence[Symmetry]], Expansion]
 # An object's lines and columns in the picture: first, last, first, last.
 Extent = tuple[int, int, int, int]
+# The picture of an outcome whose move or swap was made in every constant of
+# the composition alike.
+ALIKE = "all alike"
 
 
 @dataclass(frozen=True)
@@ -107,12 +116,12 @@ class _Parsed:
         composition: Composition,
         sources: Mapping[str, Source],
         known: _Parsed | None = None,
-        changed: str = "",
+        changed: Collection[str] = (),
     ) -> _Parsed:
         """Parsed from ``sources``, or, but for ``changed``, ``known``'s."""
         own = {
             name: known.own[name]
-            if known is not None and name != changed
+            if known is not None and name not in changed
             else sources[name].parsed()
             for name in composition.names
         }
@@ -139,8 +148,15 @@ class _Parsed:
         return self.below if self.top is None else overlay(self.below, self.top)
 
 
-Verdict = Literal["same", "symmetry", "misaligned", "changed", "error"]
-VERDICTS: tuple[Verdict, ...] = ("same", "symmetry", "misaligned", "changed", "error")
+Verdict = Literal["same", "symmetry", "misaligned", "unchecked", "changed", "error"]
+VERDICTS: tuple[Verdict, ...] = (
+    "same",
+    "symmetry",
+    "misaligned",
+    "unchecked",
+    "changed",
+    "error",
+)
 
 
 @dataclass(frozen=True)
@@ -158,15 +174,27 @@ class Outcome:
       against the declarations, so a block's test pins these edits;
     - ``misaligned``: the edit moved its picture against a picture that it
       is stacked with or overlaid on, and the composition or the expansion
-      refused it, as documented;
+      refused it, as documented; or a move or a swap made in all constants
+      alike made them meet in a way that composing them refuses (an
+      overlay's bend on a run below), which the tools don't check;
+    - ``unchecked``: a move or a swap in one constant moved what it draws
+      against what another constant draws on the same lines, and the
+      composition takes it but says something else: what the tools, which
+      check one constant, don't check. A block's test pins these;
     - ``changed``: the graph or the picture's orders differ, as ``detail``
       says;
     - ``error``: an edit that kept its picture aligned failed to expand.
 
     ``tolerated`` lists the orders that the edit added which the orders
-    before imply only where a wire stands at its ends: true of its centre
-    line, but the lowering orders every footprint of a wire, its ends'
-    included, so a block's test pins them.
+    before imply only where a wire stands at its ends, and, for a move or a
+    swap, those it lost which the orders after imply only so: true of its
+    centre line, but the lowering orders every footprint of a wire, its
+    ends' included, so a block's test pins them. A move or a swap has ``to``, its
+    other column, and ``picture`` is ``ALIKE`` where it was made in every
+    constant of the composition. ``change`` is the first difference of a
+    changed or unchecked outcome without the names, which carry positions:
+    which field of the graph lost and gained how many, or the picture's
+    orders.
     """
 
     picture: str
@@ -175,9 +203,15 @@ class Outcome:
     verdict: Verdict
     detail: str = ""
     tolerated: tuple[str, ...] = ()
+    to: int | None = None
+    change: str = ""
+
+    @property
+    def where(self) -> str:
+        return f"{self.at}" if self.to is None else f"{self.at}>{self.to}"
 
     def __str__(self) -> str:
-        where = f"{self.picture} {self.operation} at {self.at}: {self.verdict}"
+        where = f"{self.picture} {self.operation} at {self.where}: {self.verdict}"
         tolerated = (
             f" (tolerating {', '.join(self.tolerated)})" if self.tolerated else ""
         )
@@ -191,13 +225,17 @@ def edit_outcomes(
     symmetry: Sequence[Symmetry] = (),
 ) -> list[Outcome]:
     """What each edit of one line or column that the tools accept on a
-    constant of ``composition``, at every position, does to the expansion
-    that ``expand`` gives for the composed picture with the declarations
-    ``symmetry``.
+    constant of ``composition``, at every position, and each move and swap
+    of the columns that hold something (``movable_columns``), in each
+    constant and in all alike, does to the expansion that ``expand`` gives
+    for the composed picture with the declarations ``symmetry``.
 
     Generated names carry positions, so the expansion before the edit is
     compared with each name moved as the edit moved its element. An order
-    that the edit adds is no change where the orders before it imply it.
+    that the edit adds is no change where the orders before it imply it. A
+    move or a swap may also lose an order that the orders after it imply,
+    and lose or add an order between what went along with a moved column
+    and what it passed (``_Exempt``).
     """
     found = {source.name: source for source in sources}
     before = _Parsed.of(composition, found)
@@ -206,78 +244,171 @@ def edit_outcomes(
     # Without the declarations, for an edit that they refuse.
     plain = expand(whole, ()) if symmetry else expansion
     outcomes: list[Outcome] = []
-    for name in composition.names:
-        source = found[name]
-        width = max(len(line) for line in before.own[name].lines)
-        lines = len(before.own[name].lines)
-        positions: list[tuple[Operation, int]] = [
-            *(("insert_columns", at) for at in range(1, width + 2)),
-            *(("delete_columns", at) for at in range(1, width + 1)),
-            *(("insert_lines", at) for at in range(1, lines + 1)),
-            *(("delete_lines", at) for at in range(1, lines + 1)),
-        ]
-        for operation, at in positions:
-            try:
-                edit = edited(
+    for names, operation, at, to in _tries(composition, before):
+        edits: dict[str, Edited] = {}
+        try:
+            for name in names:
+                source = found[name]
+                edits[name] = edited(
                     operation,
                     source.text,
                     at,
+                    to=to,
                     horizontal=source.horizontal,
                     vertical=source.vertical,
                 )
-            except PictureError:
-                continue  # refused
-            changed = {**found, name: replace(source, text=edit.text)}
-            after = _Parsed.of(composition, changed, before, name)
-            lift = _Lift(composition, before, after, name, edit)
-            refused: PictureError | None = None
+        except PictureError:
+            continue  # refused
+        if not edits:
+            continue
+        picture_name = names[0] if len(names) == 1 else ALIKE
+        changed = {
+            **found,
+            **{name: replace(found[name], text=e.text) for name, e in edits.items()},
+        }
+        after = _Parsed.of(composition, changed, before, edits.keys())
+        lift = _Lift(composition, before, after, edits)
+        refused: PictureError | None = None
+        composed = False
+        try:
+            picture = after.whole()
+            composed = True
             try:
-                picture = after.whole()
-                try:
-                    now = expand(picture, symmetry)
-                except PictureError as error:
-                    if not symmetry:
-                        raise
-                    # Do the symmetry declarations refuse it?
-                    now, refused = expand(picture, ()), error
+                now = expand(picture, symmetry)
             except PictureError as error:
-                verdict: Verdict = "error" if lift.aligned() else "misaligned"
-                outcomes.append(Outcome(name, operation, at, verdict, str(error)))
-                continue
-            renamed = lift.renaming(whole, picture)
-            compared: tuple[Verdict, str, tuple[str, ...]]
-            if refused is None:
-                compared = _compared(expansion, now, renamed)
-            else:
-                compared = _compared(plain, now, renamed)
-                if compared[0] == "same":
-                    compared = ("symmetry", str(refused), compared[2])
-            outcomes.append(Outcome(name, operation, at, *compared))
+                if not symmetry:
+                    raise
+                # Do the symmetry declarations refuse it?
+                now, refused = expand(picture, ()), error
+        except PictureError as error:
+            # Composing pictures moved alike may meet what neither drew
+            # alone, as an overlay's bend on a run below.
+            alike = len(names) > 1 and not composed
+            aligned = lift.aligned() and not alike
+            verdict: Verdict = "error" if aligned else "misaligned"
+            outcomes.append(
+                Outcome(picture_name, operation, at, verdict, str(error), to=to)
+            )
+            continue
+        renamed = lift.renaming(whole, picture)
+        base = expansion if refused is None else plain
+        exempt = None
+        if to is not None:
+            exempt = lift.exempt(base, now, renamed, (whole, picture))
+        verdict, detail, tolerated, change = _compared(base, now, renamed, exempt)
+        if refused is not None and verdict == "same":
+            verdict, detail = "symmetry", str(refused)
+        if verdict == "changed" and to is not None and not lift.aligned():
+            verdict = "unchecked"
+        outcomes.append(
+            Outcome(picture_name, operation, at, verdict, detail, tolerated, to, change)
+        )
     return outcomes
+
+
+def movable_columns(picture: Picture) -> list[int]:
+    """The columns of ``picture``, counted from 1, that hold something a move
+    or a swap of columns moves: a via, a bend, a vertical run or a header
+    name."""
+    held = {cell[1] for cell in picture.nodes} | set(picture.header)
+    held |= {
+        cell[1] for run in picture.runs if not run.horizontal for cell in run.cells
+    }
+    return sorted(col + 1 for col in held if col >= picture.margin)
+
+
+def _tries(
+    composition: Composition, before: _Parsed
+) -> list[tuple[tuple[str, ...], Operation, int, int | None]]:
+    """The edits to try: every edit of one line or column, and every move
+    and swap of the columns that hold something, in each constant; where
+    the composition has several, every move and swap in all of them alike."""
+    tries: list[tuple[tuple[str, ...], Operation, int, int | None]] = []
+    for name in composition.names:
+        own = before.own[name]
+        width, lines = own.width, len(own.lines)
+        tries += [
+            *(((name,), "insert_columns", at, None) for at in range(1, width + 2)),
+            *(((name,), "delete_columns", at, None) for at in range(1, width + 1)),
+            *(((name,), "insert_lines", at, None) for at in range(1, lines + 1)),
+            *(((name,), "delete_lines", at, None) for at in range(1, lines + 1)),
+        ]
+        tries += _moves((name,), [own])
+    if len(composition.names) > 1:
+        tries += _moves(composition.names, list(before.own.values()))
+    return tries
+
+
+def _moves(
+    names: tuple[str, ...], own: Sequence[Picture]
+) -> list[tuple[tuple[str, ...], Operation, int, int | None]]:
+    held = sorted({col for picture in own for col in movable_columns(picture)})
+    width = max(picture.width for picture in own)
+    moves: list[tuple[tuple[str, ...], Operation, int, int | None]] = [
+        (names, "move_column", col, to)
+        for col in held
+        for to in range(1, width + 2)
+        if to not in (col, col + 1)
+    ]
+    moves += [(names, "swap_columns", a, b) for a, b in combinations(held, 2)]
+    return moves
 
 
 def summary(composition: Composition, outcomes: Sequence[Outcome]) -> str:
     """What a block's test pins of the outcomes on one composition: for each
-    constant, how many accepted edits got each verdict, which edits change
-    what the symmetry check finds, and which add tolerated orders."""
+    constant, how many accepted edits got each verdict, and how many moves
+    and swaps did, there and in all constants alike; which change what the
+    symmetry check finds, or that the tools don't check, with the first
+    thing each of these changes; and which add tolerated orders, of those
+    that the composition takes."""
     out = [f"{composition}\n"]
-    for name in composition.names:
+    for name in (*composition.names, ALIKE):
         own = [o for o in outcomes if o.picture == name]
-        counts = Counter(o.verdict for o in own)
-        tally = ", ".join(f"{counts[v]} {v}" for v in VERDICTS if counts[v])
-        out.append(f"  {name}: {tally or 'no edit accepted'}\n")
-        edits: dict[Operation, list[int]] = {}
+        moves = [o for o in own if o.to is not None]
+        if name != ALIKE:
+            edits = [o for o in own if o.to is None]
+            out.append(f"  {name}: {_tally(edits) or 'no edit accepted'}\n")
+            if moves:
+                out.append(f"    moves and swaps: {_tally(moves)}\n")
+        elif moves:
+            out.append(f"  {ALIKE}: moves and swaps: {_tally(moves)}\n")
+        for verdict in ("symmetry", "unchecked"):
+            listed: dict[tuple[Operation, str], list[Outcome]] = {}
+            for o in own:
+                if o.verdict == verdict:
+                    what = "" if verdict == "symmetry" else o.change
+                    listed.setdefault((o.operation, what), []).append(o)
+            if listed:
+                said = ", ".join(
+                    f"{op} {_listed(o)}" + (f" ({what})" if what else "")
+                    for (op, what), o in listed.items()
+                )
+                out.append(f"    {verdict}: {said}\n")
         for o in own:
-            if o.verdict == "symmetry":
-                edits.setdefault(o.operation, []).append(o.at)
-        if edits:
-            listed = ", ".join(f"{op} {_spans(ats)}" for op, ats in edits.items())
-            out.append(f"    symmetry: {listed}\n")
-        for o in own:
-            if o.tolerated:
+            if o.tolerated and o.verdict in ("same", "symmetry"):
                 said = ", ".join(o.tolerated)
-                out.append(f"    tolerated: {o.operation} {o.at}: {said}\n")
+                out.append(f"    tolerated: {o.operation} {o.where}: {said}\n")
     return "".join(out)
+
+
+def _listed(outcomes: Sequence[Outcome]) -> str:
+    """Where outcomes of one operation were: positions, runs of consecutive
+    ones as ``first-last``; for a move, each column with the places it went
+    to, ``28>(27 30-37)``, and for a swap, each pair, ``29>41``."""
+    if outcomes[0].operation == "swap_columns":
+        return " ".join(o.where for o in outcomes)
+    if outcomes[0].to is None:
+        return _spans([o.at for o in outcomes])
+    places: dict[int, list[int]] = {}
+    for o in outcomes:
+        assert o.to is not None
+        places.setdefault(o.at, []).append(o.to)
+    return " ".join(f"{at}>({_spans(tos)})" for at, tos in places.items())
+
+
+def _tally(outcomes: Sequence[Outcome]) -> str:
+    counts = Counter(o.verdict for o in outcomes)
+    return ", ".join(f"{counts[v]} {v}" for v in VERDICTS if counts[v])
 
 
 def assert_edits_keep_routing(
@@ -289,14 +420,15 @@ def assert_edits_keep_routing(
     symmetry: Sequence[Symmetry] = (),
     expected: str,
 ) -> None:
-    """Assert that every edit of one line or column that the tools accept on
-    a picture of ``module`` keeps the graph and the picture's orders that
-    ``expand`` gives with ``symmetry``, or moves the picture against one it
-    is composed with and is refused when they are composed or expanded; and
-    that the outcomes are the ``summary`` of each composition in
-    ``expected``. Each composition comes with the picture the block
-    composes, which it must give, and together they must use every picture
-    that the tools find in ``module``."""
+    """Assert that every edit of one line or column, and every move or swap
+    of columns, that the tools accept on a picture of ``module`` keeps the
+    graph and the picture's orders that ``expand`` gives with ``symmetry``
+    (a move or a swap but for the orders between what went along with a
+    moved column and what it passed), or moves the picture against one it
+    is composed with; and that the outcomes are the ``summary`` of each
+    composition in ``expected``. Each composition comes with the picture
+    the block composes, which it must give, and together they must use
+    every picture that the tools find in ``module``."""
     found = pictures(inspect.getsource(module))
     test.assertEqual(
         {source.name for source in found},
@@ -316,31 +448,56 @@ def assert_edits_keep_routing(
         pinned += [
             f"{composition}: {o}"
             for o in outcomes
-            if o.verdict == "symmetry" or o.tolerated
+            if o.verdict in ("symmetry", "unchecked") or o.tolerated
         ]
+    # On a mismatch, the summary in full: where a change to the tools or to
+    # the pictures moved it rightly, pinning it again is copying it.
     test.assertEqual(
         "".join(summaries),
         textwrap.dedent(expected).lstrip("\n"),
-        "What each pinned edit did:\n" + "\n".join(pinned),
+        "What each pinned edit did:\n"
+        + "\n".join(pinned)
+        + "\nThe summary now:\n"
+        + "".join(summaries),
     )
 
 
+def _passes(edit: Edited, line: int, mine: Iterable[int], theirs: set[int]) -> bool:
+    """Whether ``edit`` moves a column of ``mine`` on ``line`` of the picture
+    it edits past one of ``theirs``, or onto one."""
+    for col in mine:
+        to = edit.move((line, col))
+        if to is not None and to[1] != col:
+            low, high = sorted((col, to[1]))
+            if any(low <= other <= high for other in theirs):
+                return True
+    return False
+
+
+def _vertical(picture: Picture, line: int) -> set[int]:
+    """The columns of ``picture``'s vias, bends and vertical runs on
+    ``line``."""
+    cells = picture.nodes.keys() | {
+        cell for run in picture.runs if not run.horizontal for cell in run.cells
+    }
+    return {col for at, col in cells if at == line}
+
+
 class _Lift:
-    """Where an edit of one constant moves the composed picture's cells."""
+    """Where an edit of some of a composition's constants moves the composed
+    picture's cells."""
 
     def __init__(
         self,
         composition: Composition,
         before: _Parsed,
         after: _Parsed,
-        name: str,
-        edit: Edited,
+        edits: Mapping[str, Edited],
     ) -> None:
         self.composition = composition
         self.before = before
         self.after = after
-        self.edited = name
-        self.edit = edit
+        self.edits = edits
         # Each stacked picture, and where its lines start before and after.
         self.starts: list[tuple[str, int, int]] = []
         old = new = 0
@@ -350,11 +507,19 @@ class _Lift:
             new += len(after.own[stacked].lines)
 
     def own(self, name: str, cell: Cell) -> Cell | None:
-        return self.edit.move(cell) if name == self.edited else cell
+        edit = self.edits.get(name)
+        return cell if edit is None else edit.move(cell)
+
+    def start(self, line: int) -> tuple[str, int, int]:
+        """The stacked picture that a line of the stacked pictures is drawn
+        in, with where its lines start before and after the edit: the first
+        for a line above them all, where an extent that reaches the top edge
+        starts."""
+        return next((s for s in reversed(self.starts) if s[1] <= line), self.starts[0])
 
     def stacked(self, cell: Cell) -> Cell | None:
         """A cell of the stacked pictures, moved with its own picture."""
-        name, old, new = next(s for s in reversed(self.starts) if s[1] <= cell[0])
+        name, old, new = self.start(cell[0])
         moved = self.own(name, (cell[0] - old, cell[1]))
         return None if moved is None else (moved[0] + new, moved[1])
 
@@ -366,46 +531,155 @@ class _Lift:
         return before, _over(self.after.below, self.after.top)
 
     def aligned(self) -> bool:
-        """Whether the edit kept its picture where the others meet it: in
-        the columns that another picture of the composition names, and,
-        for an overlay, its lines over the same lines below and its columns
-        on lines below that follow on."""
-        others = {
-            name
-            for other, picture in self.before.own.items()
-            if other != self.edited
-            for name in picture.header.values()
-        }
-
-        def shared(parsed: _Parsed) -> dict[str, int]:
-            header = parsed.own[self.edited].header
-            return {name: col for col, name in header.items() if name in others}
-
+        """Whether the edit kept its pictures where they meet: each header
+        name in one column wherever it is named; for an overlay, its lines
+        over the same lines below and its columns on lines below that follow
+        on; and, for an edit in one constant, nothing that it draws changing
+        sides against what another constant draws on the same line, nor a
+        via or a column on a line where it meets a stacked picture against
+        the vias and columns of that picture's line next to it, which a
+        column across the boundary joins; and, for a move or a swap, nothing
+        that another draws on its lines in the columns it moved or passed."""
         # Stacking checks only these, so the stack composes past here.
-        if shared(self.before) != shared(self.after):
+        columns: dict[str, set[int]] = {}
+        for picture in self.after.own.values():
+            for col, name in picture.header.items():
+                columns.setdefault(name, set()).add(col)
+        if any(len(cols) > 1 for cols in columns.values()):
             return False
-        if self.composition.top is None:
-            return True
-        lines, now = self.overlaid()
-        if now is None:
-            return False
-        # Column -1 is left of the picture: no edit deletes it.
-        for line, below in lines.items():
-            moved = self.own(self.composition.top, (line, -1))
-            under = self.stacked((below, -1))
-            if moved is None or under is None or now.get(moved[0]) != under[0]:
+        if self.composition.top is not None:
+            lines, now = self.overlaid()
+            if now is None:
                 return False
-        # A line that came in below between two lines that a column of the
-        # overlay stands on, or one of the overlay's own that comes to stand
-        # on a line with the next, which overlay() refuses.
-        top = self.after.top
-        assert top is not None
-        for run in top.runs:
-            if not run.horizontal:
-                ends = [c for c in (run.start, *run.cells, run.end) if c is not None]
-                if any(now[b[0]] != now[a[0]] + 1 for a, b in pairwise(ends)):
+            # Column -1 is left of the picture: no edit deletes it.
+            for line, below in lines.items():
+                moved = self.own(self.composition.top, (line, -1))
+                under = self.stacked((below, -1))
+                if moved is None or under is None or now.get(moved[0]) != under[0]:
                     return False
-        return True
+            # A line that came in below between two lines that a column of
+            # the overlay stands on, or one of the overlay's own that comes
+            # to stand on a line with the next, which overlay() refuses.
+            top = self.after.top
+            assert top is not None
+            for run in top.runs:
+                if not run.horizontal:
+                    ends = [
+                        c for c in (run.start, *run.cells, run.end) if c is not None
+                    ]
+                    if any(now[b[0]] != now[a[0]] + 1 for a, b in pairwise(ends)):
+                        return False
+        if len(self.edits) != 1:
+            return True
+        ((name, edit),) = self.edits.items()
+        own = self.before.own[name]
+        moved = edit.columns | edit.passed
+        for line, text in self._others_on_lines_of(name):
+            theirs = {col for col, char in enumerate(text) if not char.isspace()}
+            drawn = {c for c, char in enumerate(own.lines[line]) if not char.isspace()}
+            if theirs & moved or _passes(edit, line, drawn, theirs):
+                return False
+        return not any(
+            _passes(edit, line, _vertical(own, line), theirs)
+            for line, theirs in self._stacked_next_to(name)
+        )
+
+    def _stacked_next_to(self, name: str) -> list[tuple[int, set[int]]]:
+        """For a stacked constant, its first line and its last, each with
+        the columns of the vias and vertical runs that the picture stacked
+        next to it draws on the line it meets there."""
+        stacked = self.composition.stacked
+        if name not in stacked:
+            return []
+        at, own = stacked.index(name), self.before.own
+        found: list[tuple[int, set[int]]] = []
+        if at > 0:
+            above = own[stacked[at - 1]]
+            found.append((0, _vertical(above, len(above.lines) - 1)))
+        if at + 1 < len(stacked):
+            found.append((len(own[name].lines) - 1, _vertical(own[stacked[at + 1]], 0)))
+        return found
+
+    def _others_on_lines_of(self, name: str) -> list[tuple[int, str]]:
+        """The lines of the composition's other pictures drawn on the lines
+        of constant ``name``, an overlay's or those below an overlay, each
+        with the line of ``name`` it is drawn on."""
+        top = self.composition.top
+        if top is None:
+            return []
+        lines, _ = self.overlaid()
+        if name == top:
+            below = self.before.below.lines
+            return [(line, below[under]) for line, under in lines.items()]
+        first = next(old for stacked, old, _ in self.starts if stacked == name)
+        mine = range(first, first + len(self.before.own[name].lines))
+        over = self.before.own[top].lines
+        return [
+            (under - first, over[line])
+            for line, under in lines.items()
+            if under in mine
+        ]
+
+    def exempt(
+        self,
+        before: Expansion,
+        after: Expansion,
+        rename: Callable[[str], str],
+        drawn: tuple[Picture, Picture],
+    ) -> _Exempt:
+        """For a move or a swap of columns: which orders, named as after the
+        edit, it may lose or add, between the expansions of the composed
+        pictures ``drawn`` before and after it."""
+        picture = drawn[0]
+        top = self.composition.top
+        over = {below: line for line, below in self.overlaid()[0].items()}
+
+        def mine(cell: Cell, overlaid: bool) -> tuple[Edited, Cell] | None:
+            """The edit of the constant that a cell of the composed picture
+            is drawn in, if it was edited, with the cell there."""
+            if overlaid:
+                edit = self.edits.get(top) if top is not None else None
+                if edit is None or cell[0] not in over:
+                    return None
+                return edit, (over[cell[0]], cell[1])
+            name, old, _ = self.start(cell[0])
+            edit = self.edits.get(name)
+            return None if edit is None else (edit, (cell[0] - old, cell[1]))
+
+        def went(cell: Cell) -> bool:
+            """Whether the node at a cell of the composed picture went along
+            with a moved column."""
+            node = picture.nodes[cell]
+            sides = (
+                [True] if node.overlaid else [False, True] if node.stacked else [False]
+            )
+            for side in sides:
+                found = mine(cell, side)
+                if found is not None and found[0].move(found[1]) != found[0].shifted(
+                    found[1]
+                ):
+                    return True
+            return False
+
+        def shift(line: int | None, col: int) -> int:
+            """Where a column went on a line of the composed picture, or on
+            an edited constant's lines if None. On an overlay's lines, what
+            is drawn below shifts with an edited overlay too, which can only
+            exempt more."""
+            if line is None:
+                found: tuple[Edited, Cell] | None = (
+                    next(iter(self.edits.values())),
+                    (0, col),
+                )
+            else:
+                found = mine((line, col), False) or mine((line, col), True)
+            if found is None:
+                return col
+            moved = found[0].shifted(found[1])
+            return col if moved is None else moved[1]
+
+        passed = frozenset(z for edit in self.edits.values() for z in edit.passed)
+        return _Exempt(before, after, drawn, rename, went, shift, passed)
 
     def renaming(self, whole: Picture, after: Picture) -> Callable[[str], str]:
         """The names of ``whole``'s expansion, moved as the edit moved their
@@ -448,11 +722,24 @@ class _Lift:
         runs = {(r.horizontal, r.layer, c): r for r in after.runs for c in r.cells}
         for run in whole.runs:
             cells = (lift(cell, run.overlaid) for cell in run.cells)
+            # A run that a move of a column shortens leaves some of its cells,
+            # which a run that it lengthens may take: the run is the one that
+            # ends where its ends went.
             became = {
-                runs.get((run.horizontal, run.layer, cell))
+                found
                 for cell in cells
                 if cell is not None
+                and (found := runs.get((run.horizontal, run.layer, cell))) is not None
             }
+            if len(became) > 1:
+                start = run.start and lift(run.start, run.overlaid)
+                end = run.end and lift(run.end, run.overlaid)
+                became = {
+                    r
+                    for r in became
+                    if (start is None or r.start == start)
+                    and (end is None or r.end == end)
+                }
             now_run = became.pop() if len(became) == 1 else None
             first = now_run.first if now_run is not None else None
             last = now_run.last if now_run is not None else None
@@ -468,6 +755,229 @@ class _Lift:
             return _PLACED.sub(lambda match: moved[match.group(0)], text)
 
         return rename
+
+
+class _Exempt:
+    """Which orders a move or a swap of columns may lose or add, named as
+    after the edit: those between an item that went along with a moved
+    column and an item that it passed.
+
+    - An item went along if its extent after the edit isn't where the
+      columns that don't move put its extent before, or if it is the via
+      that the expansion orders in place of its track (a track faces another
+      through its first column via, ``_Expander._against``) and a node of
+      that track went along.
+    - An item was passed if a passed column is one of its ends, before or
+      after the edit: the first or last column of its extent, or, for a
+      point, of its track's. A row and its rail stand in their band, between
+      its brackets: by what moved on the band's lines they are passed only
+      by a move within the brackets or one past both of them (one that
+      crosses a bracket there enters or leaves the row), and by anything
+      else where a bracket was passed.
+    - The expansion orders an item against the first item that it faces on
+      the nearest line above. So an item that went along may lose or gain an
+      order with an item on a line where it faces an item it passed; and two
+      items may lose or gain their order where an item that went along
+      faces one of them on a line between theirs, before or after the edit.
+    """
+
+    def __init__(
+        self,
+        before: Expansion,
+        after: Expansion,
+        drawn: tuple[Picture, Picture],
+        rename: Callable[[str], str],
+        went: Callable[[Cell], bool],
+        shift: Callable[[int | None, int], int],
+        passed: frozenset[int],
+    ) -> None:
+        self.before, self.after = before, after
+        self.went_cell, self.shift = went, shift
+        self.passed = passed
+        self.shifted = {shift(None, z) for z in passed}
+        self.named: dict[str, str] = {}
+        for name in before.extents:
+            try:
+                self.named.setdefault(rename(name), name)
+            except KeyError:
+                continue  # a position that no element of the picture has
+        self.bands = (_band_extents(drawn[0]), _band_extents(drawn[1]))
+        for name in self.bands[0]:
+            self.named.setdefault(name, name)
+        self.tracks = (_tracks(drawn[0]), _tracks(drawn[1]))
+        self.columns = _first_columns(before, drawn[0])
+        self.orders = [
+            SpatialOrder(o.direction, tuple(map(rename, o.items)), rename(o.name))
+            for o in before.graph.orders
+        ] + list(after.graph.orders)
+
+    def extents(self, name: str) -> tuple[Extent | None, Extent | None]:
+        old = self.named.get(name)
+        found = None
+        if old is not None:
+            found = self.before.extents.get(old) or self.bands[0].get(old)
+        return found, self.after.extents.get(name) or self.bands[1].get(name)
+
+    def went(self, name: str) -> bool:
+        old, new = self.extents(name)
+        if old is None or new is None:
+            return False
+        l0, l1, c0, c1 = old
+        if (l0, l1, self.shift(l0, c0), self.shift(l1, c1)) != new:
+            return True
+        # The first column via of a track whose node went along.
+        track = self.columns.get((l0, c0)) if (l0, c0) == (l1, c1) else None
+        return track is not None and any(self.went_cell(cell) for cell in track)
+
+    def was_passed(self, name: str, by: str = "") -> bool:
+        """Whether ``name`` was passed, by the move of ``by`` if given."""
+        old, new = self.extents(name)
+        if old is not None and self.named.get(name) in self.bands[0]:
+            brackets = (old[2], old[3])
+            # A row or its rail, by what moved on its own lines: passed only
+            # by a move within its brackets, or by one carried across the
+            # whole row, past both. Crossing one bracket there enters or
+            # leaves the row, which is more than an order.
+            if self.lines(by) & set(range(old[0], old[1] + 1)):
+                within = all(brackets[0] < z < brackets[1] for z in self.passed)
+                across = set(brackets) <= self.passed
+                return bool(self.passed) and (within or across)
+            # By anything else, where a bracket was passed.
+            return any(z in brackets for z in self.passed)
+        for extent, cols, tracks in (
+            (old, self.passed, self.tracks[0]),
+            (new, self.shifted, self.tracks[1]),
+        ):
+            if extent is None:
+                continue
+            # Where one of its ends was passed: its own column, or its
+            # track's ends.
+            ends = {extent[2], extent[3]}
+            track = tracks.get((extent[0], extent[2]), frozenset())
+            if extent[0] == extent[1] and extent[2] == extent[3] and track:
+                ends |= {min(c for _, c in track), max(c for _, c in track)}
+            if ends & set(cols):
+                return True
+        return False
+
+    def lines(self, name: str) -> set[int]:
+        return {
+            line
+            for extent in self.extents(name)
+            if extent is not None
+            for line in range(extent[0], extent[1] + 1)
+        }
+
+    def facing(self, moved: str, other: str) -> bool:
+        """Whether, between lines, ``moved`` faces an item it passed on a
+        line of ``other``, before or after the edit."""
+        lines = self.lines(other)
+        return any(
+            o.axis == "y"
+            and moved in o.items
+            and (c := next(i for i in o.items if i != moved)) != other
+            and self.lines(c) & lines
+            and self.was_passed(c, moved)
+            for o in self.orders
+            if len(set(o.items)) == 2
+        )
+
+    def pair(self, a: str, b: str) -> bool:
+        """Whether one of two items went along and the other was passed."""
+        return (self.went(a) and self.was_passed(b, a)) or (
+            self.went(b) and self.was_passed(a, b)
+        )
+
+    def between(self, a: str, b: str) -> bool:
+        """Whether an item that went along faces ``a`` or ``b`` on a line
+        between theirs, before or after the edit, so that one of them faces
+        it instead of the other."""
+        lines = self.lines(a) | self.lines(b)
+        if not lines:
+            return False
+        low, high = min(lines), max(lines)
+        return any(
+            o.axis == "y"
+            and (a in o.items or b in o.items)
+            and any(
+                z not in (a, b)
+                and self.went(z)
+                and all(low <= line <= high for line in self.lines(z))
+                for z in o.items
+            )
+            for o in self.orders
+        )
+
+    def __call__(self, order: SpatialOrder) -> bool:
+        def allowed(a: str, b: str) -> bool:
+            if self.pair(a, b):
+                return True
+            return order.axis == "y" and (
+                (self.went(a) and self.facing(a, b))
+                or (self.went(b) and self.facing(b, a))
+                or self.between(a, b)
+            )
+
+        return all(allowed(a, b) for a, b in order.edges())
+
+
+def _tracks(picture: Picture) -> dict[Cell, frozenset[Cell]]:
+    """Each cell of a horizontal run or a node at its end, with the cells of
+    its track: the runs joined through nodes along one line, as the
+    expansion takes them."""
+    parent: dict[Cell, Cell] = {}
+
+    def find(cell: Cell) -> Cell:
+        while parent.setdefault(cell, cell) != cell:
+            cell = parent[cell]
+        return cell
+
+    for run in picture.runs:
+        if not run.horizontal:
+            continue
+        ends = [n for n in (run.start, run.end) if n is not None]
+        for cell in [*run.cells, *ends]:
+            parent[find(cell)] = find(run.first)
+    groups: dict[Cell, set[Cell]] = {}
+    for cell in parent:
+        groups.setdefault(find(cell), set()).add(cell)
+    return {cell: frozenset(groups[find(cell)]) for cell in parent}
+
+
+def _first_columns(
+    expansion: Expansion, picture: Picture
+) -> dict[Cell, frozenset[Cell]]:
+    """The first column via of each of ``picture``'s tracks, left to right,
+    with the nodes of its track: a via whose lowest layer is above m1, as
+    ``expansion`` made it, which it orders in place of the track
+    (``_Expander._against``)."""
+    vias = {node.name: node for node in expansion.graph.nodes if isinstance(node, Via)}
+    found: dict[Cell, frozenset[Cell]] = {}
+    seen: set[frozenset[Cell]] = set()
+    for track in _tracks(picture).values():
+        if track in seen:
+            continue
+        seen.add(track)
+        columns = sorted(
+            cell
+            for cell in track
+            if (via := vias.get(expansion.points.get(cell, ""))) is not None
+            and via.bottom != "m1"
+        )
+        if columns:
+            found[columns[0]] = frozenset(c for c in track if c in picture.nodes)
+    return found
+
+
+def _band_extents(picture: Picture) -> dict[str, Extent]:
+    """The extent of each row's and each tap's rail's obstacle: its band,
+    between its brackets."""
+    found: dict[str, Extent] = {}
+    for band in picture.bands:
+        extent = (band.lines[0], band.lines[-1], band.left, band.right)
+        found[f"row.{band.name}"] = extent
+        found[f"native.{band.name}.rail"] = extent
+    return found
 
 
 def _over(below: Picture, top: Picture | None) -> dict[int, int] | None:
@@ -511,53 +1021,79 @@ def _spans(numbers: Sequence[int]) -> str:
 
 
 def _compared(
-    before: Expansion, after: Expansion, rename: Callable[[str], str]
-) -> tuple[Verdict, str, tuple[str, ...]]:
+    before: Expansion,
+    after: Expansion,
+    rename: Callable[[str], str],
+    exempt: _Exempt | None = None,
+) -> tuple[Verdict, str, tuple[str, ...], str]:
     """The verdict on an expansion after an edit, against the one before
-    it with its names renamed, with the detail and the tolerated orders."""
+    it with its names renamed, with the detail, the tolerated orders and,
+    if changed, the first change without names (``Outcome.change``). For a
+    move or a swap of columns, ``exempt`` says which orders may change."""
     changes, tolerated = _differences(
         replace(before.graph, correspondences=()),
         replace(after.graph, correspondences=()),
         rename,
+        exempt,
     )
-    changes += _relations(before, after, rename)
+    changes += _relations(before, after, rename, exempt)
     if changes:
-        return "changed", "; ".join(changes), tolerated
+        detail = "; ".join(said for _, said in changes)
+        return "changed", detail, tolerated, changes[0][0]
     found = _correspondences(before.graph, after.graph, rename)
     old = Counter(rename(problem) for problem in before.asymmetric)
     new = Counter(after.asymmetric)
     if old != new:
         lost, gained = sorted((old - new).elements()), sorted((new - old).elements())
         found.append(f"asymmetric: lost {lost}, gained {gained}")
-    return ("symmetry" if found else "same"), "; ".join(found), tolerated
+    return ("symmetry" if found else "same"), "; ".join(found), tolerated, ""
 
 
 def _differences(
-    before: Graph, after: Graph, rename: Callable[[str], str]
-) -> tuple[list[str], tuple[str, ...]]:
+    before: Graph,
+    after: Graph,
+    rename: Callable[[str], str],
+    exempt: _Exempt | None = None,
+) -> tuple[list[tuple[str, str]], tuple[str, ...]]:
     """How graph ``after`` differs from ``before`` with its names renamed,
-    field by field, and the orders it adds that the orders before imply only
-    where a wire stands at its ends. An added order that they imply is no
-    difference."""
-    problems: list[str] = []
+    field by field, each without names and in full (``Outcome.change`` and
+    ``Outcome.detail``), and the orders it adds that the orders before imply
+    only where a wire stands at its ends. An added order that they imply is
+    no difference. For a move or a swap, nor is a lost order that ``exempt``
+    allows or that the orders after imply, and one they imply only where a
+    wire stands at its ends (a column's wires meeting at its vias) is
+    tolerated too."""
+    problems: list[tuple[str, str]] = []
     tolerated: list[str] = []
     for field in fields(before):
         old = Counter(rename(repr(v)) for v in getattr(before, field.name))
         new = Counter(repr(v) for v in getattr(after, field.name))
         lost, gained = sorted((old - new).elements()), sorted((new - old).elements())
-        if field.name == "orders" and gained:
+        if field.name == "orders" and (gained or lost):
             orders = [
                 SpatialOrder(o.direction, tuple(map(rename, o.items)), rename(o.name))
                 for o in before.orders
             ]
             added = [o for o in after.orders if repr(o) in gained]
             added = [o for o in added if not _implied(after, orders, o, ends=False)]
+            if exempt is not None:
+                added = [o for o in added if not exempt(o)]
+                gone = [o for o in orders if repr(o) in lost and not exempt(o)]
+                gone = [
+                    o for o in gone if not _implied(after, after.orders, o, ends=False)
+                ]
+                implied = [o for o in gone if _implied(after, after.orders, o)]
+                tolerated += [f"lost {_said(o)}" for o in implied]
+                lost = [repr(o) for o in gone if o not in implied]
             tolerated += [_said(o) for o in added if _implied(after, orders, o)]
             gained = [repr(o) for o in added if not _implied(after, orders, o)]
         if lost or gained:
             problems.append(
-                f"{field.name}: lost {len(lost)} {lost[:2]}, "
-                f"gained {len(gained)} {gained[:2]}"
+                (
+                    f"{field.name} lost {len(lost)}, gained {len(gained)}",
+                    f"{field.name}: lost {len(lost)} {lost[:2]}, "
+                    f"gained {len(gained)} {gained[:2]}",
+                )
             )
     return problems, tuple(tolerated)
 
@@ -638,10 +1174,17 @@ def _correspondences(
 
 
 def _relations(
-    before: Expansion, after: Expansion, rename: Callable[[str], str]
-) -> list[str]:
+    before: Expansion,
+    after: Expansion,
+    rename: Callable[[str], str],
+    exempt: _Exempt | None = None,
+) -> list[tuple[str, str]]:
     """Two drawn objects between which the picture states another order
-    after the edit (``Expansion.relate``), if any."""
+    after the edit (``Expansion.relate``), if any, as ``_differences`` gives
+    its differences. For a move or a swap of columns, the objects that
+    didn't go along with a column keep their orders, as the columns that
+    don't move keep theirs, and those between one that went along and one
+    it passed may change."""
     both: list[tuple[str, Extent, Extent]] = []
     for name, extent in before.extents.items():
         now = after.extents.get(rename(name))
@@ -652,13 +1195,21 @@ def _relations(
     if _kept(both, 0, 1) and _kept(both, 2, 3):
         return []
     # Relate compares columns only where lines overlap: compare each pair.
-    for (a, _, _), (b, _, _) in combinations(both, 2):
+    if exempt is None:
+        pairs = list(combinations(both, 2))
+    else:
+        went = [x for x in both if exempt.went(rename(x[0]))]
+        pairs = [(x, y) for x in went for y in both if y is not x]
+    for (a, _, _), (b, _, _) in pairs:
         was, now = before.relate(a, b), after.relate(rename(a), rename(b))
         old = rename(_said(was)) if was is not None else None
         new = _said(now) if now is not None else None
         if old != new:
+            if exempt is not None and exempt.pair(rename(a), rename(b)):
+                continue
             old = old or f"nothing between {rename(a)} and {rename(b)}"
-            return [f"the picture orders {old}, now {new or 'nothing'}"]
+            said = f"the picture orders {old}, now {new or 'nothing'}"
+            return [("the picture's orders", said)]
     return []
 
 
