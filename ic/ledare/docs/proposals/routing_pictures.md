@@ -1,0 +1,923 @@
+# Routing pictures (prototype)
+
+Status: a prototype. The notation and four blocks' drawings were first worked
+out on paper, expanded by hand and checked against each block's
+`Routing.python()` listing. The sections from "Notation v0" to "Findings from
+the paper prototype" are that paper design. It is now implemented as a parser
+and an expansion into the routing IR, and the implemented pictures are in
+`ic/blocks/<block>/<block>_picture.py`. Where the implementation departs from
+the paper, a note marked **Implemented** says so, and
+[Implementation (prototype)](#implementation-prototype) gives the details.
+
+## Why
+
+A layout file written against the routing API can't be read as a layout. Its
+geometry lives in references between named objects (bundles, counterparts,
+orders), and a reader has to assemble those mentally. A picture should let a
+reader see how the block will be drawn.
+
+The picture is a pure front end to the routing IR. Each picture expands into
+`Design` calls (`bundle`, `collect`, `access`, `wire`, `group`, `transform`,
+`order`, `export`), so the solver and lowering don't change. Where a picture
+needs something the IR can't say, that becomes a proposal to extend the IR.
+
+Each adopted block's `Routing.python()` listing is the oracle. A picture is
+right if its expansion matches the listing, up to naming.
+
+The prototype should answer these questions:
+
+- Can a whole block be drawn at a comfortable size, and how should larger blocks
+  be split?
+- What has to stay in Python?
+- Where does ASCII strain, especially on layers?
+- Can a human read the pictures, and can agents read, edit and write them?
+
+## Notation v0
+
+The picture shows the vertical order of rows and tracks, and the left-to-right
+order of things that face each other on a line. Positions mean nothing else:
+there are no distances and no alignment. Sizes, layers and other attributes
+come from Python, as they do for `@schematic`.
+
+| Element | Written | Means |
+|---|---|---|
+| Row band | `load [ ... ]`, one or more lines | A native row. Content inside the brackets is on the row. The row's device picture may follow as a comment. |
+| Rail | `vdd [==== rail ====]` | A tap row's rail. |
+| Track line | A line outside brackets | One track level in the channel between the bands above and below. Lines are ordered bottom to top as drawn. |
+| Wires | `=` horizontal m2, `\|` vertical m3, `:` vertical m1, `-` horizontal m1 | Defaults that Python sets. A digit inside a run overrides the layer, as in `==4==`. |
+| Junction | `*` | Runs meet here. It's a via where their layers differ. |
+| Crossing | `+` | Runs cross without connecting. They must be on different layers. |
+| Bundle | `net.sd`, `net.g` | All of the row's contacts of that net and kind. Inside a band it means that band's row. On a track line it means the row that the arrow points away from. |
+| Escape | `^`, `v` after a bundle | Direction of the m1 escapes from the contacts: the IR's `side`. |
+| Collector | A bundle touching an `=` run | `collect` the bundle onto the run. Escapes are implied and never drawn. |
+| Column | A capital letter on a run | A vertical wire's end. The same letter on several lines is the same wire, and pictures join by name. |
+| Spine | A column on a collector | Which contact it lands on depends on where the bundle label sits. Label only to the left: `last`. Only to the right: `first`. On both sides: middle (the middle contact for an odd count, the gap between the middle two for an even count). A run continuing past the spine on the unlabelled side is a separate wire. |
+| Access | A gate or contact label, `:` down or up to a `*` | `access` the terminal, landing at the `*`. |
+| Rail straps | `net.sd v` or `net.sd ^` with no run, in the band next to a rail | Strap every contact to the rail on m1. An annotation, with no position. |
+| Diode connection | `net.sd:g` | Strap every sd contact to the gate bar and join the bars. An annotation, with no position. |
+| Port | `@net` touching a wire | `export` that wire. On an annotation, it exports the first strap. |
+
+**Line kinds.** A line is one of three kinds, and which kind matters:
+
+- **Band lines**, inside brackets, are on a row. A track drawn there lies over
+  the row's contacts and gets no order relative to that row. Bracketed lines
+  without a name continue the band above them. Inside a band, routed tracks on
+  different lines are ordered as drawn. Native labels follow the row's layout
+  and are checked against it rather than solved.
+- **Track lines** are outside brackets and contain a horizontal run. Each one is
+  its own track level in the channel. It is ordered above the band below it,
+  below the band above it, and relative to the other track lines as drawn,
+  wherever the items face each other and share a layer.
+- **Spacer lines** are outside brackets and contain only vertical wires or
+  ports. They mean nothing on their own and are there for readability.
+
+So moving a track across a bracket changes the layout. The OTA's `load_x` is
+drawn on the load band. Drawn on a track line below the band, it would be
+ordered below the load row and pushed off the contacts into the channel.
+
+**Symmetry.** Python declares a renaming, for example
+`mirror_x(x="out", inp="inn", X="O")`. The axis is where the row pictures put
+their `|`. The parser pairs each element with its mirror image under the
+renaming:
+
+- Each pair becomes a `group` and a `transform`, with attach maps taken from
+  bundle correspondence.
+- Elements on the axis are their own images.
+- Elements without an image are reported as asymmetric. That list is useful in
+  review.
+
+**Implemented:** pairs of points become point correspondences, which the
+lowering enforces, rather than groups and transforms. The axis comes from a
+renamed pair of columns (`X` and `O` here) or rows, or from a declared `center`
+column, not from the row pictures' `|`. See
+[The symmetry check](#the-symmetry-check).
+
+**Orders.** The parser generates an order only between neighbours that face each
+other and share a layer:
+
+- Vertically, from line order. Horizontally, from left-to-right order on a line.
+- A via counts on both of its layers. Rows and rails count as m1 obstacles.
+- Items on a row get no order relative to that row.
+
+## Current mirror
+
+```text
+mirror [ vss.sd v @vss             iin.sd:g @iin             ]  M2 M1 M2
+           iout.sd v ============@iout============ iout.sd v
+ground [======================== rail =======================]
+```
+
+| Listing (`current_mirror_layout.py`, GF180 nominal) | Picture |
+|---|---|
+| `bundle` drains, diode, sources, gates | `iout.sd`, `iin.sd:g`, `vss.sd` |
+| `wire diode.strap0` m1 up to the gate, `export iin` | `iin.sd:g @iin` |
+| `collect output` (drains, m2, `side="down"`), `export iout` on its bus | `iout.sd v ====@iout==== iout.sd v` |
+| `pin supply.rail0..3`, `wire supply.strap0..3` m1 down, `export vss` | `vss.sd v @vss` |
+| `order output_channel` [ground rail, output, mirror row] | Line order: the track line between the ground band and the mirror band |
+
+The picture reproduces every statement in the listing. It's also count-generic
+where the Python isn't quite. For odd finger groups, `draw_mirror` joins
+separate gate bars and diode contacts by reading `native.pins[...].rect.cx`. In
+the picture, `sd:g` is a pattern, and its expansion does that joining once in
+the framework.
+
+## OTA
+
+```text
+vdd    [=========================== rail =============================]
+load   [ vdd.sd ^ @vdd                                                ]  M3 | M4
+       [   x.sd ^ =========X                     O========= out.sd ^  ]
+       [                   |         x.g         |                    ]
+                           |          :          |@out
+           x.sd ^ =========X==========*          O========= out.sd ^
+
+pair   [ tail.sd ^ ===================T=================== tail.sd ^  ]  M1 | M2
+       [                 inp.g        |        inn.g                  ]
+                           :          |          :
+             @inp =========*          |          *========= @inn
+                                      |
+bias   [ ibias.sd:g @ibias            |                               ]  M5 M6 | M6 M5
+       [ tail.sd v ===================T=================== tail.sd v  ]
+       [ vss.sd v @vss                                                ]
+vss    [=========================== rail =============================]
+```
+
+Python supplies `mirror_x(x="out", inp="inn", X="O")`.
+
+| Listing (`ota_routing_layout.py`, `build_routing`, GF180 nominal) | Picture |
+|---|---|
+| 12 `bundle`s | The bundle labels in their bands. |
+| `wire vss.strap0..3` and `vdd.strap0..4` with their rail pins, `export` vss and vdd | `vss.sd v @vss`, `vdd.sd ^ @vdd` |
+| `collect pair_x` (m2, up, `spine=last`, m3) | Channel line `x.sd ^ =========X`. The label is on the left only, so the spine is at the last contact. |
+| `collect load_x` (m2, up, `spine=last`, m3) | Load band `x.sd ^ =========X` |
+| `wire drain` m3 up | Column `X` |
+| `group drain_side`, `transform output_side` (mirror_x, attach x contacts reversed to out contacts, about first/last) | The `O` side, paired with the `X` side by the declared renaming |
+| `access load_gate` (m2, down) | `x.g` `:` `*` |
+| `wire diode_connection` m2 right | `X==========*`, which continues past the spine |
+| `collect bias_tail` (m2, down, spine in the gap between contacts 0 and 1) | Bias band `tail.sd v ===T=== tail.sd v`. Labels on both sides and an even count give the gap. |
+| `collect pair_tail` (m2, up, spine at contact 3 of 7) | Pair band `tail.sd ^ ===T=== tail.sd ^`. Labels on both sides and an odd count give the middle contact. |
+| `wire tail` m3 up | Column `T` |
+| `wire bias_diode`, `export ibias` | `ibias.sd:g @ibias` |
+| `collect input_left`, `junction input_tip`, `wire input_wire`, `group`, `transform input_right`, `export` inp and inn | `inp.g` `:` `*`, `@inp ====*`, and its mirror image |
+| `export out` on the `O` column | `@out` |
+| `order bias_tracks`, `load_tracks`, `input_channel`, `pair_tracks` | Generated from line order |
+| `order columns` [X, T, O] | Not reproduced. See finding 5. |
+
+## Notation v1: written in ASCII, reviewed in Unicode
+
+The pictures exist mainly to be reviewed, so git keeps them in Unicode.
+
+- Authors, agents included, write ASCII, or edit the Unicode with ASCII
+  characters.
+- A formatter rewrites each picture column for column.
+- The parser accepts both forms.
+- A throwaway script prototyped the formatter and produced the pictures below.
+
+**Implemented:** the formatter is `Picture.formatted()`. It isn't part of
+`bazel run //:format` yet, so each block's test checks that its pictures are
+kept formatted.
+
+The semantics are those of v0. Only the glyphs change.
+
+**Layers.** Each layer has one line style in both directions, so m3 can run
+horizontally and m2 vertically:
+
+| Layer | Horizontal | Vertical | Bends and branches |
+|---|---|---|---|
+| m1 | `─` | `│` | `┌ ┐ └ ┘ ├ ┤ ┬ ┴ ┼` |
+| m2 | `━` | `┃` | `┏ ┓ ┗ ┛ ┣ ┫ ┳ ┻ ╋` |
+| m3 | `═` | `║` | `╔ ╗ ╚ ╝ ╠ ╣ ╦ ╩ ╬` |
+| m4 | `┅` | `┇` | as m2 |
+| m5 | `┄` | `┆` | as m1 |
+
+**Connections.**
+
+- `•` is a via, and it is the only place where layers connect. Stacked vias are
+  drawn the same way.
+- A via connects to the runs that touch it, so two vias never touch. Vias on
+  adjacent lines or columns are separated by a run if they connect and by a
+  space if they don't. The parser rejects vias that touch.
+- Bends and branches within one layer use that layer's corners and tees, so the
+  line visibly joins and `•` counts exactly the vias.
+  **Implemented:** every `•` is a via, but not every via is drawn. A
+  collector's label stands for its contacts, each with its escape and its via;
+  a `•` on a collector is the contact that something else connects to.
+- Lines that meet any other way don't connect. In a crossing, the upper layer's
+  line continues and the lower one's is interrupted.
+- Column names go in a header line above the picture, never in the picture.
+
+**Implemented:** a crossing shows both lines where box drawing has a glyph for
+the pair, as `┿` does for m1 across m2. Elsewhere it shows the upper line, and
+the lower one must show on both sides of it. A run that ended out of sight
+would look like a tee, which reads as a junction (see
+[Notation added while implementing](#notation-added-while-implementing)).
+
+**Other glyphs.**
+
+- Bands: `name [ ... ]`
+- Rails: a tap's rail is m1 metal, drawn as an m1 line labelled with its net:
+  `[──── vdd ────]`
+- Escapes: `↑ ↓`
+- Diode connection: `sd↕g`. **Implemented:** written `sd+g` in both forms,
+  because `↕` also joins facing rows (see the bank).
+- Ports: `@net`
+- Row comments: the row's device picture after `#`, as in `]  # M3 | M4`.
+
+**Writing.**
+
+- Runs are `-` and `|`. A digit in a run sets its layer; otherwise Python's
+  default for that direction applies.
+- `*` joins runs. The formatter turns it into a corner, a tee or `•`.
+- `+` crosses two runs. Two runs on the same layer can't cross, and the
+  formatter rejects it. **Implemented:** right after `net.sd`, `+g` is a diode
+  connection instead.
+- A rail is drawn with `=`, which is native m1, and labelled with its net:
+  `ground [==== vss ====]`. A feed may continue from its end.
+- `^` and `v` give escape directions, and `sd:g` is a diode connection.
+  **Implemented:** the diode connection is `sd+g`, and `sd:g` is refused.
+
+```text
+mirror [ vss.sd ↓ @vss             iin.sd↕g @iin             ]  # M2 M1 M2
+           iout.sd ↓ ━━━━━━━━━━━━@iout━━━━━━━━━━━━ iout.sd ↓
+ground [───────────────────────── vss ─────────────────────────]
+```
+
+```text
+                           X          T          O
+vdd    [──────────────────────────── vdd ─────────────────────────────]
+load   [ vdd.sd ↑ @vdd                                                ]  # M3 | M4
+       [   x.sd ↑ ━━━━━━━━━•                     •━━━━━━━━━ out.sd ↑  ]
+       [                   ║         x.g         ║                    ]
+                           ║          │          ║@out
+           x.sd ↑ ━━━━━━━━━•━━━━━━━━━━•          •━━━━━━━━━ out.sd ↑
+
+pair   [ tail.sd ↑ ━━━━━━━━━━━━━━━━━━━•━━━━━━━━━━━━━━━━━━━ tail.sd ↑  ]  # M1 | M2
+       [                 inp.g        ║        inn.g                  ]
+                           │          ║          │
+             @inp ━━━━━━━━━•          ║          •━━━━━━━━━ @inn
+                                      ║
+bias   [ ibias.sd↕g @ibias            ║                               ]  # M5 M6 | M6 M5
+       [ tail.sd ↓ ━━━━━━━━━━━━━━━━━━━•━━━━━━━━━━━━━━━━━━━ tail.sd ↓  ]
+       [ vss.sd ↓ @vss                                                ]
+vss    [──────────────────────────── vss ─────────────────────────────]
+```
+
+**Implemented:** `ota_picture.py` draws this picture with one change. The pair
+row's `x.sd` collector is drawn on the pair band, above a blank bracketed spacer
+line, rather than on a channel line. Drawn on a channel line, as here, it is
+ordered above the pair row and off the row's contacts, and 36 shapes differ from
+the authored layout.
+
+The crossover, with m2 tracks and m3 columns (left), and the same picture with
+the layers swapped (right):
+
+```text
+    a               b           a               b
+    ║               ║           ┃               ┃
+    ║       •━━━━━━━•           ┃       •═══════•
+    ║       ║                   ┃       ┃
+    •━━━━━━━║━━━━━━━•           •═══════════════•
+            ║       ║                   ┃       ┃
+    •━━━━━━━•       ║           •═══════•       ┃
+    ║               ║           ┃               ┃
+    b               a           b               a
+```
+
+**Rendering check.** Every line below must end in the same column as the ASCII
+reference. If one doesn't, that glyph isn't single width in the font, as `■`
+wasn't in Chrome and Zed.
+
+```text
+|..........|  ASCII reference
+|─│┌┐└┘├┤┬┴|  m1
+|━┃┏┓┗┛┣┫┳┻|  m2
+|═║╔╗╚╝╠╣╦╩|  m3
+|┅┇┅┇┅┇┅┇┅┇|  m4
+|┄┆┄┆┄┆┄┆┄┆|  m5
+|┼╋╬•••••••|  joints and vias
+|┿╂╪╫┿╂╪╫┿╂|  crossings
+|↑↓↕↑↓↕↑↓↕↑|  arrows
+```
+
+ASCII fallbacks, if a set fails: `*` for vias, and `^ v` for escapes.
+
+## Mirror bank (v1)
+
+The six rows are three facing pairs, with a tap row below and above each pair.
+Every row's gate, vss and output contacts are collected on m2 and fed right to
+six m3 columns: a vss shield (`S`), ibias (`I`), another shield (`T`), vss (`V`),
+outc (`C`) and outd (`D`). The middle pair crosses outa and outb between its
+rows.
+
+```text
+                                                               S  I  T  V  C  D
+tap3   [──────────────────── vss ───────────────────────────•━━•━━━━━•━━•        ]
+                          ibias.g ↑ ━━━━━━━━━━━━━━━━━━━━━━━━━━━║━━•  ║  ║
+r5     [ vss.sd ↑ ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━║━━║━━║━━•        ]  # M4 M4 M4 | M4 M4 M4
+         outd.sd ↓ ━━━━━━━━━━━━━━━━━•━━━━━━━━━━━━━━━━━━━━━━━━━━║━━║━━║━━║━━━━━•
+         vss.sd ↕                   │                          ║  ║  ║  ║     ║
+         outc.sd ↑ ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━║━━║━━║━━║━━•  ║
+r4     [ vss.sd ↓ ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━║━━║━━║━━•  ║  ║  ]  # M3 M3 M4 | M4 M3 M3
+       [                         outd.sd                       ║  ║  ║  ║  ║  ║  ]
+                          ibias.g ↓ ━━━━━━━━━━━━━━━━━━━━━━━━━━━║━━•  ║  ║  ║  ║
+tap2   [──────────────────── vss ───────────────────────────•━━•━━║━━•━━•  ║  ║  ]
+                          ibias.g ↑ ━━━━━━━━━━━━━━━━━━━━━━━━━━━║━━•  ║  ║  ║  ║
+r3     [ vss.sd ↑ ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━║━━║━━║━━•  ║  ║  ]  # M1 M1 M0 | M0 M2 M2
+       [                 ibias.sd ↑ •━━━━━━━━━━━━━━━━━━━━━━━━━━║━━•  ║  ║  ║  ║  ]
+       [           outa.sd          │          outb.sd         ║  ║  ║  ║  ║  ║  ]
+                      │             │             │            ║  ║  ║  ║  ║  ║
+                      •━•           │           •━•            ║  ║  ║  ║  ║  ║
+                        ║           │           ║              ║  ║  ║  ║  ║  ║
+                    •━━━║━━━━━━━━━━━━━━@outb━━━━•              ║  ║  ║  ║  ║  ║
+         vss.sd ↕   ║   ║           │                          ║  ║  ║  ║  ║  ║
+                    ║   •━━━━━━━━━━━━━━@outa━━━━━━━━•          ║  ║  ║  ║  ║  ║
+                    ║               │               ║          ║  ║  ║  ║  ║  ║
+                    •━•             │             •━•          ║  ║  ║  ║  ║  ║
+                      │             │             │            ║  ║  ║  ║  ║  ║
+r2     [           outb.sd          │          outa.sd         ║  ║  ║  ║  ║  ║  ]  # M2 M2 M0 | M0 M1 M1
+       [                 ibias.sd ↓ •━━━━━━━━━━━━━━━━━━━━━━━━━━║━━•  ║  ║  ║  ║  ]
+       [ vss.sd ↓ ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━║━━║━━║━━•  ║  ║  ]
+                          ibias.g ↓ ━━━━━━━━━━━━━━━━━━━━━━━━━━━║━━•  ║  ║  ║  ║
+tap1   [──────────────────── vss ───────────────────────────•━━•━━║━━•━━•  ║@ ║@ ]
+                          ibias.g ↑ ━━━━━━━━━━━━━━━━━━━━━━━━━━━║━━•  ║  ║  ║  ║
+r1     [                         outd.sd                       ║  ║  ║  ║  ║  ║  ]  # M3 M3 M4 | M4 M3 M3
+       [ vss.sd ↑ ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━║━━║━━║━━•  ║  ║  ]
+         outc.sd ↓ ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━║━━║━━║━━║━━•  ║
+         vss.sd ↕                   │                          ║  ║@ ║  ║     ║
+         outd.sd ↑ ━━━━━━━━━━━━━━━━━•━━━━━━━━━━━━━━━━━━━━━━━━━━║━━║━━║━━║━━━━━•
+r0     [ vss.sd ↓ ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━║━━║━━║━━•        ]  # M4 M4 M4 | M4 M4 M4
+                          ibias.g ↓ ━━━━━━━━━━━━━━━━━━━━━━━━━━━║━━•  ║  ║@
+tap0   [──────────────────── vss ───────────────────────────•━━•━━━━━•━━•        ]
+```
+
+Python supplies `half_turn(outa="outb")` and `mirror_x(outa="outb")` for the
+crossing, and `mirror_y()` for the middle pair's collectors.
+
+**Implemented:** `mirror_bank_picture.py` declares four symmetries, each limited
+to the lines from `r3` to `r2`, including the local half turn of finding 1.
+
+| Listing (`bank_authored_layout.py`, GF180 nominal, about 200 statements) | Picture |
+|---|---|
+| Per tap: `pin` on the rail, landing `via`, m2 feeds through the `S`, `T` and `V` vias | `─── vss ───•━━•━━║━━•━━•` on each tap band. The feed passes under `I` at the inner taps. |
+| Per row: `collect` the ibias gate, feed to `I`, `order r*.gate_channel` | `ibias.g ↑`/`↓` on the gap lines between rows and taps |
+| Per row: `collect` vss, feed to `V`. The upper middle row's collector is a `mirror_y` `transform`. | `vss.sd ↑`/`↓` on the row bands |
+| Outer pairs: `collect` outd and outc, feed to `D` and `C`, `order pair*.channel` | The two channel lines in each outer pair |
+| Middle pair: `collect` the reference drain, feed to `I`; its `mirror_y` in the upper row; `order reference_inside_row` | `ibias.sd ↓`/`↑` on the middle rows' bands |
+| Crossing: one `access` with lift and feed, three derived copies (`mirror_x`, `half_turn`, `mirror_x`), two tracks (`half_turn`), four m3 risers, `order crossing_risers`, `order crossing_tracks`, `export` outa and outb | The 11 lines between `r3` and `r2` |
+| `wire pair*.vss.join0..3` (m1, contact to contact) | `vss.sd ↕` in each pair channel |
+| `wire pair0.outd.join`, `pair2.outd.join`, `pair1.ibias.join` (m1) | The `│` on the axis |
+| `wire *.trunk*` chains for ibias, vss, outc, outd and both shields | The six `║` columns, with a `•` wherever a chain links |
+| `export` ibias, vss, outc, outd on each chain's first segment | The `@` beside a column |
+| `order column_order` | Left-to-right order on the tap lines |
+
+**Findings from the bank:**
+
+1. **Everything in the listing could be drawn,** except for two points:
+   - A *local* symmetry. The lower-left access is a `half_turn` of the
+     upper-left one about a point on the left access column, not about the
+     block's centre. A global declaration can't say that, so the picture loses
+     the guarantee that the two accesses have equal dimensions.
+     **Implemented:** `half_turn(outa="outb", center="P", within=("r3", "r2"),
+     about=("r3.outa.sd", "r2.outb.sd"))` says it (see
+     [Notation added while implementing](#notation-added-while-implementing)).
+   - The *intent* of the shield. The old rows API stated
+     `core.shield("ibias", by="vss")` and `finish` checked the shield metal's
+     continuity and its ties to every rail. The picture shows `S I T`, and the
+     listing has nothing more than extra rail names. A declaration in Python
+     along the lines of `shield("I", by=("S", "T"))` would bring that check back.
+2. **The crossing is balanced, not symmetric.**
+   - The tracks are a `half_turn` pair and the accesses are mirror pairs.
+   - The risers are not images of one another under any transform. `a`'s
+     upper riser is long and its lower one short; `b`'s are the reverse.
+   - The totals per net are equal (1980 nm of riser and 34080 nm of track
+     each), but only a computation shows that.
+   - The picture makes the imbalance visible at a glance. The parser would
+     report the risers as unpaired. **Implemented:** it reports the vias where
+     the crossover's two feeds meet their risers, and the two ports on the
+     feeds.
+3. **Two notations were added:**
+   - `net.sd ↕` on a channel line joins every contact of that net to the facing
+     row's matching contact (written `net.sd :`).
+   - `@` alone beside a column exports that column's net on that segment.
+   Both are count-generic, where the listing writes four separate straps per
+   pair.
+4. **Band lines need ordering after all.** The middle row needs its vss
+   collector below its ibias collector (`reference_inside_row`). So inside a
+   band, routed tracks on different lines are ordered as drawn. Only the native
+   labels' line order is merely checked.
+5. **Upper-layer-through hides lower runs at crossings.** The m1 joins on the
+   axis vanish under each m2 track they pass. Continuity is still clear from the
+   `│` above and below, but it has to be inferred.
+   **Implemented:** m1 across m2 is drawn `┿`, so the joins stay visible. In
+   the implemented picture they end at their row's label just below two
+   tracks, where the upper line alone looked like a tee onto the track.
+6. **Size.** The picture is 37 lines by 82 columns, not counting the column
+   header, plus the row comments. The column region and its repeated
+   `║━━║━━║` crossings carry about half the visual weight. Every feed really does cross the shield and ibias columns, so
+   that is the true structure, not clutter. The picture replaces about 200
+   lines of Python and is still comfortable to read top to bottom.
+7. **Authoring went through a throwaway script.**
+   - The picture was generated by a scratch script that places runs, vias and
+     columns by character position.
+   - That is fine: coordinates are harmful when they're checked in, because
+     they don't survive changes to parameters or the PDK. The checked-in
+     picture is ordinal.
+   - A small drawing helper for agents, kept out of block code, may be worth
+     having.
+   - Diff noise from shifting columns is a cost worth accepting for the
+     readability.
+
+## Double tail (v1, three pictures)
+
+The double tail is drawn as three pictures. They are composed in Python, along
+these lines:
+
+```python
+latch = picture(LATCH)                      # vss tap up to vdd_top
+inputs = picture(INPUT)                     # input row down to vdd_bottom
+feedback = picture(FEEDBACK_BALANCED, horizontal="m4", vertical="m3")
+d.stack(latch, inputs)                      # top to bottom, columns joined by name
+d.overlay(feedback, on=latch)               # shares the lines `high`, `low` and columns O N P Q
+d.symmetry(mirror_x(fn="fp", inp="inn", outp="outn",
+                    V="W", O="Q", F="G", K="L", N="P", T="U"))
+```
+
+**Implemented:** `double_tail_picture.py` composes them as
+`overlay(parse(stack(LATCH, INPUT)), parse(FEEDBACK, horizontal="m4", vertical="m3"))`
+and passes the symmetry to `expand()`. `T` and `U` aren't paired. The crossing
+isn't mirror symmetric, and the check reports it (finding 6).
+
+The pictures split the block three ways:
+
+- **By stage.** The two stages are stacked. Columns that cross the boundary
+  (`V F G W`) are joined by name, not by character position.
+- **By layer.** The m4 feedback crossing lies directly over the m2 feedback
+  feeds, at the same heights, so the two can't share character cells. The
+  overlay shares the latch picture's named lines (`high`, `low`) and columns.
+  A point drawn as `•` in both pictures is one stacked via. For example, `P` on
+  `low` is the feedback lift (m2–m3) in the latch picture and `gate_p_cross`
+  (m3–m4) in the overlay.
+- **By alternative.** The four constructions differ only in the overlay
+  (balanced, direct, reversed) and in whether the paired supply column `V`
+  exists.
+
+Latch stage:
+
+```text
+             V  O  F            K      N                         P      L            G  Q  W
+vdd_top    [ •━━━━━━━━•─────────────────────────── vdd ───────────────────────────•━━━━━━━━•  ]
+             ║                  ╔═════════════════@clkb═════════════════╗                  ║
+latch_p    [ ║         vdd.sd ↑ ║                                       ║                  ║  ]  # M11 M9 | M10 M11
+           [ ║  •━━━━━━━━━━━━━━━║━━━━━━━━ outp.sd ↑   outn.sd ↑ ━━━━━━━━║━━━━━━━━━━━━━━━•  ║  ]
+           [ ║  ║ tail2.sd ↑ ━━━║━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━║━━━ tail2.sd ↑ ║  ║  ]
+           [ ║  ║               ║      outn.g               outp.g      ║               ║  ║  ]
+             ║  ║      clkb.g ↓ •         │                   │         • clkb.g ↓      ║  ║
+high         ║  ║                      •━━•                   •━━•                      ║  ║
+             ║  ║                      ║                         ║                      ║  ║
+low          ║  ║          outn.g ↑ •━━•                         •━━• outp.g ↑          ║  ║
+             ║  ║@ •━━━━━━━━━━━━━━━━━━━━━━━ fn.g ↑     fp.g ↑ ━━━━━━━━━━━━━━━━━━━━━━━• @║  ║
+latch_n    [ ║  •━━║━━━━━━━━━━━━━━━━━━━━ outp.sd ↓     outn.sd ↓ ━━━━━━━━━━━━━━━━━━━━║━━•  ║  ]  # M7 M5 | M6 M8
+           [ ║     ║   vss.sd ↓                                                      ║     ║  ]
+vss        [ ║     ║   ─────────────────────────── vss ───────────────────────────   ║     ║  ]
+```
+
+Input stage:
+
+```text
+             V     F                                                                 G     W
+             ║     ║                                                                 ║     ║
+input      [ ║     •━━━━━━━━━━━━━━━ fn.sd ↑   vss.sd ↑ @vss   fp.sd ↑ ━━━━━━━━━━━━━━━•     ║  ]  # M1 M0 | M0 M2
+           [ ║     ║   tail1.sd ↑ ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ tail1.sd ↑   ║     ║@ ]
+           [ ║     ║                              clk.g                              ║     ║  ]
+             ║     ║ @inp━━━━━━━• inp.g ↓           │@clk       inn.g ↓ •━━━━━━━@inn ║     ║
+precharge  [ ║     ║                              clk.g                              ║     ║  ]  # M3 | M4
+           [ ║     •━━━━━━━━━━━━━━━━━━━━━━━ fn.sd ↓   fp.sd ↓ ━━━━━━━━━━━━━━━━━━━━━━━•     ║  ]
+           [ ║         vdd.sd ↓                                                            ║  ]
+vdd_bottom [ •━━━━━━━━•─────────────────────────── vdd ───────────────────────────•━━━━━━━━•  ]
+```
+
+The m4 feedback overlay. The balanced default is followed by the direct
+alternative:
+
+```text
+                O                 T    N                         P    U                 Q
+high            •┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┓    •┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┳┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅•
+                ║                 ┇    ║                         ║    ┇                 ║
+low             •┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┻┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅•    ┗┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅•
+
+                O                      N                         P                      Q
+high            ║                      •┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅•
+                ║                      ║                         ║                      ║
+low             •┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅•                      ║
+```
+
+The ASCII source of each:
+
+```text
+             V  O  F            K      N                         P      L            G  Q  W
+vdd_top    [ *--------*=========================== vdd ===========================*--------*  ]
+             |                  *---3-------------@clkb-------------3---*                  |
+latch_p    [ |         vdd.sd ^ |                                       |                  |  ]  # M11 M9 | M10 M11
+           [ |  *---------------+-------- outp.sd ^   outn.sd ^ --------+---------------*  |  ]
+           [ |  | tail2.sd ^ ---+---------------------------------------+--- tail2.sd ^ |  |  ]
+           [ |  |               |      outn.g               outp.g      |               |  |  ]
+             |  |      clkb.g v *         1                   1         * clkb.g v      |  |
+high         |  |                      *--*                   *--*                      |  |
+             |  |                      |                         |                      |  |
+low          |  |          outn.g ^ *--*                         *--* outp.g ^          |  |
+             |  |@ *----------------------- fn.g ^     fp.g ^ -----------------------* @|  |
+latch_n    [ |  *--+-------------------- outp.sd v     outn.sd v --------------------+--*  |  ]  # M7 M5 | M6 M8
+           [ |     |   vss.sd v                                                      |     |  ]
+vss        [ |     |   =========================== vss ===========================   |     |  ]
+
+             V     F                                                                 G     W
+             |     |                                                                 |     |
+input      [ |     *--------------- fn.sd ^   vss.sd ^ @vss   fp.sd ^ ---------------*     |  ]  # M1 M0 | M0 M2
+           [ |     |   tail1.sd ^ ------------------------------------- tail1.sd ^   |     |@ ]
+           [ |     |                              clk.g                              |     |  ]
+             |     | @inp-------* inp.g v           1@clk       inn.g v *-------@inn |     |
+precharge  [ |     |                              clk.g                              |     |  ]  # M3 | M4
+           [ |     *----------------------- fn.sd v   fp.sd v -----------------------*     |  ]
+           [ |         vdd.sd v                                                            |  ]
+vdd_bottom [ *--------*=========================== vdd ===========================*--------*  ]
+
+                O                 T    N                         P    U                 Q
+high            *-----------------*    *-------------------------+----*-----------------*
+                |                 4    |                         |    4                 |
+low             *-----------------*----+-------------------------*    *-----------------*
+
+                O                      N                         P                      Q
+high            |                      *-------------------------+----------------------*
+                |                      |                         |                      |
+low             *----------------------+-------------------------*                      |
+```
+
+Columns:
+
+| Name | Net | Description |
+|---|---|---|
+| `V`, `W` | vdd | Paired trunks |
+| `O`, `Q` | outp, outn | Outer trunks |
+| `F`, `G` | fn, fp | Inter-stage trunks |
+| `K`, `L` | clkb | Risers into the m3 bar above `latch_p` |
+| `N`, `P` | outn, outp | Feedback gate spines |
+| `T`, `U` | outp, outn | m4 turns |
+
+| Listing (`double_tail_authored_layout.py`, GF180 nominal) | Picture |
+|---|---|
+| Supply straps on every row; the explicit `ground_center` joint shared by the input and latch vss straps | The `vdd.sd`/`vss.sd` annotations. The shared joint is an expansion detail of straps that coincide on one rail. |
+| `collect tail1`, `collect tail2` | `tail1.sd ↑`, `tail2.sd ↑` |
+| `wire clk` (m1), `export clk` | `clk.g │@clk clk.g` |
+| Input `access`, tip, wire, `mirror_x`, `export` inp and inn | `@inp━━━• inp.g ↓` and its image |
+| fn: three collectors with feeds left, `fn_lower`, `fn_upper` (m3), `mirror_x` | Column `F`, with a `•` on the precharge, input and latch_n lines |
+| outp: two collectors and feeds, three m3 trunk segments, two m3–m4 vias, m4 `outer_low`, `outer_high`, `turn`, `mirror_x` | Column `O` in the latch picture; `O` and `T` in the overlay |
+| Feedback: two `access`es, two lifts, two feeds, the spine, `mirror_x` | The `high` and `low` lines with `N` and `P` |
+| `gate_p_cross`, `gate_n_cross`, `cross_p`, `cross_n`, `order central_turns`, `order crossing_tracks` | The overlay |
+| clkb: two m3 `access`es, two risers, the bar, `export`, `order clkb_above_pmos` | `clkb.g ↓ •`, `K`, `L` and `@clkb` |
+| `order clkb_access_order*`, and the ten `clkb_tail2_order*` from a loop | Line order: the clkb line lies between `tail2` and `high` |
+| vdd: two landings, feeds and the trunk, with the paired `mirror_x` and `rail_landing` orders | The `•` at each rail's end, and columns `V` and `W` |
+| `order trunks`, `input_tail`, `output_tail`, `feedback_tracks`, `input_port_channel`, `precharge_channel`, `output_lower_channel`, `feedback_spine_lane` | Line order and left-to-right order |
+| `order clkb_access_lane*`, `turn_clock_lane*` | Not reproduced. See finding 4. |
+
+**Findings from the double tail:**
+
+1. **Splitting carries the scale.**
+   - Latch stage: 14 lines.
+   - Input stage: 9 lines.
+   - Overlay: 3 lines.
+
+   None of these counts includes the column header.
+
+   Each is about 90 columns wide. Together they replace 588 lines of Python
+   containing 18 orders, a loop that generates 10 more, and 5 transforms.
+2. **Pictures solve layer stacking by overlay.** Same-height runs on different
+   layers go in separate pictures that share named lines and columns. A shared
+   point is a stacked via.
+3. **The coordinate and rule reads disappear from what is checked in.** They
+   were `feed_width`, `feed_length`, `between_gates`, `half_wire`, `pad_width`
+   and `separate`.
+   - The picture states the outcomes. The spine lies between the gates (high via
+     < `P` < low via). The landing sits at the rail's end.
+   - The Python computed those choices with arithmetic. The other outcome (spine
+     on the axis side, an m1 rail extension) would be another picture.
+   - The choice then needs a mechanism, such as "the first alternative that
+     solves". That doesn't exist yet.
+4. **Some orders aren't reproduced.** `clkb_access_lane` and `turn_clock_lane`
+   relate items that never face each other on a line (the clkb via and the spine
+   lift; the clkb bar and the m4 turn). They look defensive, but a solver run has
+   to confirm that the geometry is unchanged. **Implemented:** the solver run
+   settles it. Without them, the lowering can't prove one separation on
+   GF180MCU: a clkb access via against outn's lift to `high`. There `draw()`
+   adds the vertical order the picture states (rule 6). `turn_clock_lane`
+   isn't needed on either PDK.
+5. **New notation was needed:**
+   - An arrow beside a via for an access whose via sits under its own gate:
+     `clkb.g ↓ •`. The m3 riser goes back up over the gate, so a drawn m1 stub
+     would share its cell.
+   - Named channel lines (`high`, `low`) in the margin.
+   - Per-picture layer defaults.
+   - A column header shared across pictures.
+6. **One symmetry declaration covers fn/fp, inp/inn, outp/outn and the paired
+   supply.** The parser would report the m4 crossing as asymmetric (`cross_p` on
+   `low`, `cross_n` on `high`), as it is, along with the vdd port.
+   **Implemented:** it reports the crossing. Its turns at `T` and `U` are drawn
+   as a corner and a tee, which aren't mirror images, and it stacks m4 on `N`'s
+   via on `high` but on `P`'s on `low`. Each pair is reported at its left
+   element, at `T` and `N`. It doesn't report the vdd port, because only ports
+   on nets that the symmetry pairs are compared.
+
+## Findings from the paper prototype
+
+1. **Bundles draw well, but individual contacts don't.**
+   - Contacts of different nets interleave along a row, and their count changes
+     with parameters, so a picture can't show them.
+   - Collectors therefore appear as labelled tracks with implied escapes.
+   - Wiring that belongs to a row (rail straps, diode connections) is written as
+     an annotation rather than drawn. This removes most of the clutter.
+2. **Spine position from label placement is count-generic.** The Python's
+   `.last` and `.middle` become "where the labels are". The even-count case,
+   where `.middle` raises, becomes the gap between the middle two contacts.
+3. **Detecting symmetry beats deriving it.**
+   - A renaming replaces the attach maps and `about` frames.
+   - The OTA's two separate transforms (output side, inputs) come from one
+     declaration.
+   - The asymmetric elements (the diode connection, `@out`) show up as what
+     doesn't pair.
+4. **The first layer strain appears.** The ibias diode strap (m1) and column `T`
+   (m3) are both at x = 0 on the axis, and one character cell can't hold both.
+   - Here it was worked around by making the strap an annotation.
+   - Real overlaps, such as a shield on the layer above a wire, will need
+     something else. Expect this in the mirror bank.
+5. **Generated orders differ from the hand-written ones.**
+   - `T` never faces `X` or `O`, so the picture gives X < `*` < O instead of the
+     listing's X < T < O. Native contacts fix all three columns' positions
+     anyway, so it should make no difference.
+   - The channel lines may also generate orders the listing doesn't state, such
+     as [pair row, pair_x track, load row].
+   - Only a solver run can confirm that the geometry is unchanged. That's the
+     first thing a parser prototype should check. **Implemented:** it is
+     unchanged, once `pair_x` is drawn on the pair band.
+6. **There's routing outside the IR.** The default `ota_layout` adds full-height
+   m3 port columns in `_port_columns` with coordinate arithmetic. A picture
+   would draw these as columns running to the cell edge.
+7. **Size.** The OTA is 16 lines by 72 columns, not counting the column header.
+   The current mirror is 3 lines.
+8. **One mark for connections helps most.** In ASCII, it was unclear whether
+   `==T==` with a `|` under the `T` was a connection or a name. v1 moves names
+   to a header and draws every via as `•`. That made the biggest difference to
+   reading.
+
+## Implementation (prototype)
+
+`ic/ledare/layout/routing/pictures/` turns pictures into routing:
+
+- `picture.py`:
+  - `parse()` reads the written ASCII, the kept Unicode, or a mix of the two.
+  - `Picture.formatted()` writes the kept form.
+  - `stack()` places pictures one above the other, and `overlay()` places one
+    over another.
+- `expansion.py`:
+  - `expand()` turns a picture into `Design` calls and point correspondences on
+    placed native rows, and checks the declared symmetry.
+  - `draw()` lowers the result. It completes orders from the separation proof
+    (rule 6) and returns the orders it added.
+
+The routing IR is unchanged. Each block keeps its authored layout and gains a
+picture layout beside it, `<block>_picture.py`, with tests. Line counts don't
+include the column header.
+
+| Block | Pictures | Result compared with the authored layout |
+|---|---|---|
+| Current mirror | 1 picture, 3 lines | **Identical geometry** in all 11 layout cases on both PDKs. The `sd+g` pattern absorbs `draw_mirror`'s coordinate reads. |
+| OTA | 1 picture, 16 lines | **Identical geometry** on both PDKs. The picture also routes `tail_ratio: 4` and doubled bias fingers, which the authored selectors reject. Both are DRC and LVS clean. |
+| Mirror bank | 1 picture, 37 lines, four symmetries | **Identical geometry** on GF180MCU. On SKY130 two lower output tracks sit 135 nm higher. The picture orders a column via against a feed that passes it, where the authored code proves their separation through access bounds instead (finding 2). DRC and LVS are clean on both PDKs. |
+| Double tail | 3 pictures of 14, 9 and 3 lines: two stacked stages and an m4 overlay, with a second overlay for the direct alternative | Draws on both PDKs, in both alternatives. About 120 shapes differ, because tracks move by tens of nm. DRC and LVS are clean on both PDKs, in both alternatives. |
+
+### How orders are generated
+
+These rules emerged while matching the authored layouts:
+
+1. **Facing neighbours.** Items that face each other on a line, or from one
+   line to the next, are ordered layer by layer. An item that touches another
+   is the same conductor, so the two get no order. Items on one net still need
+   spacing, for example two vias on a short feed.
+2. **A row comes first.** Scanning up from a track, a row's active area is the
+   first thing it meets. Things on that row's own lines face the track only
+   through the row.
+3. **Tracks rise to columns.** A horizontal track that rises to an m2/m3 column
+   via faces rows, and other tracks that rise too, through that via. Its
+   contacts' m1 vias are kept clear of native metal by their access bounds, as
+   in the authored code.
+4. **m1 against a rail.** Anything with m1 in it faces a tap row's rail;
+   anything else faces the tap row.
+5. **A collector is one track,** including where its labels split the line, and
+   it reaches as far as its labels do. Removing this rule changes 9 of the
+   bank's 180 generated orders and none of the four blocks' geometry. No test
+   guards it yet.
+6. **Completion from the proof.** Columns aren't to scale, so two vias drawn
+   diagonally apart can be physically close. When the lowering's separation
+   proof names a pair that no order relates, `draw()` adds the order the
+   picture states between them (line order, or left to right) and lowers
+   again. Only the double tail needs such orders. Its test pins them, and the
+   other blocks' tests assert that `draw()` adds none:
+
+   | Double tail | Generated orders | Added by `draw()` |
+   |---|---|---|
+   | Balanced, GF180MCU | 129 | The clkb gate access above outn's lift to `high`, and the outp m4 via on `O` left of the turn at `T` |
+   | Balanced, SKY130 | 129 | The m4 via on `O` left of the turn at `T` |
+   | Direct, GF180MCU | 118 | The clkb gate access above outn's lift to `high` |
+   | Direct, SKY130 | 118 | None |
+
+   Neither is an order its author wrote. The clkb order relates the same two
+   items as `clkb_access_lane`, but vertically where the author's is left to
+   right. The m4 order puts `O`'s via on `high` left of the turn at `T`. The
+   author's `central_turns` starts from `O`'s via on `low` instead, which the
+   paper's table expected the overlay's facing rules to reproduce.
+
+### The symmetry check
+
+`expand()` pairs each point (a via, a bend, or a run's free end) with the point
+at its image under each declared symmetry. The pairs become point
+correspondences, which the lowering enforces. `Expansion.asymmetric` lists each
+element that no declaration matches, with each declaration's reason:
+
+- a point with no point at its image;
+- a point whose image is on a net that the renaming doesn't pair with its own;
+- a point on the axis whose net the renaming changes;
+- a point drawn differently from its image: a via against a bend, or different
+  arms or layers;
+- a port on a paired net with no port of the paired net at its image.
+
+A point drawn differently from its image still pairs with it, so the geometry
+stays symmetric and only the report notes the difference. Ports on unpaired
+nets, such as supplies, aren't compared. Runs aren't compared either; their
+ends are.
+
+On the three blocks with a symmetry, the check reports exactly the known
+asymmetry, and their tests assert it:
+
+- the OTA's diode connection and `@out`;
+- the double tail's m4 crossing, in either alternative;
+- the bank's output crossover feeds and their ports. The bank's test asserts
+  only that everything reported lies on the crossover's two feed lines.
+
+The OTA's test also removes either input stub and checks that the other is
+reported.
+
+### Notation added while implementing
+
+- **End taps are drawn.** A collector's bus runs from its label to the first via.
+  That via is its end contact: the rising spine, or where a feed to a column
+  starts. A via touching a label is that bundle's contact at that end. The
+  label stands for every contact, each with its escape and its via, and a `•`
+  marks only the contact that something else connects to: the last one with
+  the label on the left, the first with it on the right, the middle one with
+  labels on both sides.
+- **Repeated labels.** A bundle labelled once per contact (`clkb.g` twice) gives
+  each label its own contact, left to right.
+- **Brackets mark a row's horizontal extent.** Columns outside the brackets are
+  outside the row and are ordered against it. A feed may pass through a
+  bracket.
+- **Rows may contain blank bracketed lines,** used as spacers.
+- **Named channel lines** are what an overlay's lines refer to.
+- **A port beside a column** names that column.
+- **A port without a name** (`@`) takes its net from what it exports: the run
+  or column it touches, or the straps of the label it follows.
+- **A diode connection is `net.sd+g`.** That leaves `↕` one meaning: joining
+  facing rows.
+- **Each column has one name,** used once in the header.
+- **Row comments** follow `#`.
+- **Layer digits** are 1 to 5.
+- **Crossings in the kept form** show both lines where box drawing has a glyph
+  for the pair: `┿` and `╂` for m1 or m5 across m2 or m4, and `╪` and `╫` for
+  m1 or m5 across m3. Elsewhere they show only the upper line.
+  - Those glyphs say neither line's layer, so a run must show its layer in a
+    cell of its own, drawn in its line (not a bracket or a port's word). Where
+    the upper run has no such cell, as in a one-cell jog, the crossing shows
+    the upper line instead. A lower run with no such cell would be hidden
+    entirely, and is refused.
+  - A column across a rail shows the column's line; the rail shows on both
+    sides of it.
+  - A run continues under a stack of other layers' glyphs in three cases: it
+    resumes beyond them, it ends there at a label or a via, or it leaves the
+    picture at its top or bottom edge (to continue in the picture it is stacked
+    or overlaid on).
+  - It may end out of sight only where the crossing shows both lines. Under the
+    upper line alone, its end would look like a tee, which reads as a
+    junction. So the double tail's overlays leave out the latch's m3 columns
+    where an m4 track passes over their ends.
+  - Two vias a line apart never connect through a run between them.
+  - A run can't pass under a label, which would hide it.
+- **A rail's line is all rail.** Once m1 on a row's line meets a bare net word,
+  every m1 cell on that line is the rail, so vias and columns may interrupt it.
+  - The line holds no other m1, and a rail always has its net's name.
+  - A run can't end at a rail. It lands on the rail with a via.
+- **Overlays.**
+  - An overlay's lines are matched to the base's by name, and its columns by
+    position. Its header names must stand where the base's do.
+  - A via of the overlay on a via below stacks on it.
+  - A via of the overlay on a run below joins the run, except next to a via of
+    that run, which it would touch.
+  - A bend of the overlay can't sit on metal below.
+- **Symmetry declarations.** `mirror_x`, `mirror_y` and `half_turn` rename nets,
+  columns and rows in pairs:
+  - `center` names the column that `mirror_x` or `half_turn` is about.
+  - `within=(first, last)` limits it to the lines from one row or named line to
+    another.
+  - `about=(row.net.sd, row.net.sd)` names two bundles, each by its row and
+    then its label as drawn. The midpoint of their first contacts is the
+    correspondence's centre.
+
+  The bank uses all three for its local half turn.
+
+### Findings
+
+1. **A picture can reproduce an authored layout exactly.** Three of the four
+   blocks do, the bank on one PDK. Where the results differ, the difference
+   comes only from which orders are stated. The authored code often relies on
+   implicit proofs through rows and access bounds, while the picture states
+   orders explicitly and sometimes more conservatively.
+2. **Layer-aware orders would close the remaining gaps.** An order separates
+   every layer of its two items, but the picture knows on which layer they
+   face. A trial that added `layers` to orders proved the remaining cases, but
+   it moved the optimum away from the authored layouts, so it was reverted for
+   this prototype. It is the most useful IR extension to take next.
+3. **Count-generic patterns move coordinate logic into the framework.** Examples
+   are the mirror's diode connection and the OTA's middle spine. The block's
+   picture then covers sizes the authored code rejects.
+4. **Picture layouts solve several times slower than the authored ones.**
+   Measured in one process, with expansion and lowering together:
+
+   | Layout | Authored | Picture |
+   |---|---|---|
+   | Bank, GF180MCU | 5.7 s | 43.0 s |
+   | Bank, SKY130 | 5.4 s | 41.0 s |
+   | Double tail, balanced, GF180MCU | 7.5 s | 43.9 s, 2 added orders |
+   | Double tail, balanced, SKY130 | 6.8 s | 26.7 s, 1 added order |
+   | Double tail, direct, GF180MCU | 5.3 s | 20.8 s, 1 added order |
+   | Double tail, direct, SKY130 | 6.3 s | 11.6 s |
+
+   - The picture generates many more orders. The bank has 180 where its author
+     wrote 15, and the balanced double tail has 129 where its author wrote 29
+     (33 on SKY130).
+   - Each order that `draw()` adds costs one more lowering.
+   - Not generating orders that a row or an access bound already implies may
+     recover some of the time. That is untried.
+5. **Not done:**
+   - a formatter wired into `bazel run //:format`;
+   - layer-aware orders;
+   - exact reproduction of the double tail;
+   - the agent read, edit and write tests.
+
+### Decisions
+
+Two are decided and recorded:
+
+1. **`draw()` completes orders from the lowering's proof** (rule 6), in
+   [authored_routing.md](../decisions/authored_routing.md).
+2. **Block code may import `ic.ledare.layout.routing.pictures`,** named in
+   [decisions.md](../decisions.md)'s purity boundary, with the reason and the
+   rejected alternative in [authored_routing.md](../decisions/authored_routing.md).
+   Like the routing package's, the check refuses a dotted path into a module
+   (`...pictures.picture`). It doesn't refuse a module imported by name from
+   the package (`from ...pictures import picture`).
+
+Two are still proposals:
+
+3. **Layer-aware orders in the IR** (finding 2). An order would name the
+   layers it separates.
+   - Why: the picture knows where items face, and the authored code gets the
+     same effect through access bounds.
+   - Rejected for now: inferring the layers inside the lowering. That changes
+     every existing block's proofs, not only the pictures'.
+4. **The notation added while implementing** (above), on top of notation v1.
+
+## Open questions
+
+- Glyphs: do `=`, `|`, `:` and `-` for layers read well, or is a layer letter
+  on every run clearer?
+- Brackets carry a lot of meaning for one character. Would it be clearer to
+  repeat the row name in the margin of every band line, so that a blank margin
+  means a channel line?
+- Where does the line between annotation and drawing fall?
+- Do channel labels need an explicit row (`pair.x.sd`) instead of the arrow
+  rule?
+- How are alternatives written, such as the OTA's trunk, branch and m4 outputs?
+  As separate pictures, or as one picture with swappable fragments?
+
+## Next
+
+The minimal parser is done (see [Implementation (prototype)](#implementation-prototype)).
+What remains:
+
+1. **Layer-aware orders** in the IR (finding 2 of the implementation), then
+   exact reproduction of the bank on SKY130 and of the double tail.
+2. **Fewer generated orders,** for solve time (finding 4 of the
+   implementation).
+3. **A reading test:** read the pictures cold and predict the renders.
+4. **Agent tests:** read, edit and write.
+5. **Generative composition:** stamp the mirror bank's pair fragment from
+   Python.
+6. **One block that hasn't been ported yet.**
+7. **The formatter in `bazel run //:format`,** so kept pictures stay formatted
+   without a test per block.

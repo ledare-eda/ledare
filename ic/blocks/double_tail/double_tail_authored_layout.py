@@ -531,6 +531,28 @@ class DoubleTailRouting:
     drawn: DrawnGraph
 
 
+def place_double_tail(layout: Layout) -> NativeRows:
+    """The two stages' rows, with explicit channel gaps."""
+    # Native-envelope gaps, top to bottom: upper supply, latch feedback,
+    # lower output collectors, integrating nodes/tail, input pins, precharge.
+    # These reproduce the checkpoint's characterized row coordinates without
+    # completing or reconstructing an automatic routing plan.
+    gaps = {
+        "gf180mcuD": (1450, 2060, 840, 1450, 840, 840),
+        "sky130A": (1060, 1520, 600, 1060, 600, 600),
+    }[layout.pdk.name]
+    return layout.place_rows(
+        tap("vdd", name="vdd_top"),
+        row("M11 M9 | M10 M11", name="latch_p", sd="up"),
+        row("M7 M5 | M6 M8", name="latch_n", sd="down"),
+        tap("vss", name="vss"),
+        row("M1 M0 | M0 M2", name="input", sd="up"),
+        row("M3 | M4", name="precharge", sd="down"),
+        tap("vdd", name="vdd_bottom"),
+        gaps=gaps,
+    )
+
+
 def draw_double_tail(
     p: DoubleTailParams,
     layout: Layout,
@@ -541,24 +563,7 @@ def draw_double_tail(
     """Place the plain input pair and route both stages without automatic rows."""
     if p.input_pair == DoubleTailParams.CROSS_COUPLED_QUAD:
         raise LayoutError("authored double tail requires the plain input pair")
-    # Native-envelope gaps, top to bottom: upper supply, latch feedback,
-    # lower output collectors, integrating nodes/tail, input pins, precharge.
-    # These reproduce the checkpoint's characterized row coordinates without
-    # completing or reconstructing an automatic routing plan.
-    gaps = {
-        "gf180mcuD": (1450, 2060, 840, 1450, 840, 840),
-        "sky130A": (1060, 1520, 600, 1060, 600, 600),
-    }[layout.pdk.name]
-    native = layout.place_rows(
-        tap("vdd", name="vdd_top"),
-        row("M11 M9 | M10 M11", name="latch_p", sd="up"),
-        row("M7 M5 | M6 M8", name="latch_n", sd="down"),
-        tap("vss", name="vss"),
-        row("M1 M0 | M0 M2", name="input", sd="up"),
-        row("M3 | M4", name="precharge", sd="down"),
-        tap("vdd", name="vdd_bottom"),
-        gaps=gaps,
-    )
+    native = place_double_tail(layout)
     routing = _routing(layout, native, paired_supply=paired_supply, feedback=feedback)
     drawn = lower(layout, routing.graph(), native.pins, native.objects)
     return DoubleTailRouting(native, routing, drawn)

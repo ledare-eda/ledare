@@ -23,6 +23,10 @@ diode-connected M6, `tail_ratio` times. `out` rises when `inp` rises above
   `automatic_ota_layout` reference (see below).
 * `ota_routing_layout.py`: three complete constructions using the public native-row
   and routing APIs (see [Authored routing alternatives](#authored-routing-alternatives)).
+* `ota_picture.py`: the trunk construction's routing drawn as a [routing
+  picture](../../ledare/docs/proposals/routing_pictures.md), a prototype. It
+  draws exactly what `ota_trunk_layout` draws on both PDKs, and also routes
+  sizes the authored construction rejects (`ota_picture_check_test_<pdk>`).
 * `ota_spec.py`: with the bias current of the parameters (10 µA), a
   1 pF load and the inputs at half the supply, over corners and
   temperatures (-40, 27 and 125 °C): DC gain, unity-gain frequency, phase

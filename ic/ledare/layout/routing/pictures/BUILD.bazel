@@ -1,0 +1,25 @@
+load("@rules_python//python:py_library.bzl", "py_library")
+load("@rules_python//python:py_test.bzl", "py_test")
+
+package(default_visibility = ["//visibility:public"])
+
+py_library(
+    name = "pictures",
+    srcs = [
+        "__init__.py",
+        "expansion.py",
+        "glyphs.py",
+        "picture.py",
+    ],
+    deps = [
+        "//ic/ledare/layout",
+        "//ic/ledare/layout/routing",
+    ],
+)
+
+py_test(
+    name = "picture_test",
+    size = "small",
+    srcs = ["picture_test.py"],
+    deps = [":pictures"],
+)

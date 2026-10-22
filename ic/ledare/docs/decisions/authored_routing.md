@@ -144,3 +144,19 @@ terminal without one is still an error. The divider's input has nothing to
 connect inside the cell. *Rejected:* a stub wire whose only purpose is to carry
 the pin; pinning the terminal with `Layout.pin` outside the routing design, which
 would leave the retained `Routing` without the complete port interface.
+
+**Block code imports the pictures package as it imports the routing package.**
+`ic.ledare.layout.routing.pictures` is a front end to the routing IR, made for
+layout code, so the purity boundary admits it beside `ic.ledare.layout.routing`.
+*Rejected:* re-exporting the pictures from `ic.ledare.layout.routing`, which would
+make the IR package depend on its own front end.
+
+**A picture's layout completes its orders from the lowering's proof.** `draw()`
+lowers a picture's expansion. Where the separation proof names two drawn objects
+that no generated order relates, it adds the order the picture states between
+them (by line, else left to right), lowers again, and returns the orders it added,
+which the block's test pins. Columns aren't to scale, so the picture can't tell
+which diagonal neighbours end up close; the proof can. *Rejected:* ordering every
+pair drawn diagonally apart: most never come close, and one such order conflicted
+with the bank's symmetry and made it infeasible. Making the author draw these
+orders: a picture has no way to show them.

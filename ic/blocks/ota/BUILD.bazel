@@ -76,6 +76,7 @@ ledare_block(
         "ota.py",
         "ota_bench.py",
         "ota_layout.py",
+        "ota_picture.py",
         "ota_routing_layout.py",
         "ota_spec.py",
     ],
@@ -95,6 +96,64 @@ ledare_block(
     deps = [
         ":ota_py_pb2",
         "//ic/ledare/layout/routing",
+        "//ic/ledare/layout/routing/pictures",
+    ],
+)
+
+[
+    py_test(
+        name = "ota_picture_check_test_" + pdk,
+        size = "medium",
+        srcs = ["ota_picture_check_test.py"],
+        args = [
+            pdk,
+            "$(rlocationpath //tools/magic)",
+            "$(rlocationpath @eda//:netgen)",
+            "$(rlocationpath //tools/klayout:strmrun)",
+        ],
+        data = [
+            "params/gf180mcuD.textproto",
+            "params/sky130A.textproto",
+            "//tools/klayout:strmrun",
+            "//tools/magic",
+            "@eda//:netgen",
+        ],
+        main = "ota_picture_check_test.py",
+        deps = [
+            ":ota",
+            ":ota_py_pb2",
+            "//ic/ledare:parameters",
+            "//ic/ledare/layout:check",
+            "//ic/ledare/layout:dummies",
+            "//ic/ledare/layout:gds",
+            "//ic/ledare/pdk:" + pdk,
+            "@rules_python//python/runfiles",
+        ],
+    )
+    for pdk in [
+        "gf180mcuD",
+        "sky130A",
+    ]
+]
+
+py_test(
+    name = "ota_picture_test",
+    size = "small",
+    srcs = ["ota_picture_test.py"],
+    data = [
+        "params/gf180mcuD.textproto",
+        "params/sky130A.textproto",
+    ],
+    deps = [
+        ":ota",
+        ":ota_py_pb2",
+        "//ic/ledare:parameters",
+        "//ic/ledare/layout",
+        "//ic/ledare/layout:cells",
+        "//ic/ledare/layout/routing/pictures",
+        "//ic/ledare/pdk:gf180mcuD",
+        "//ic/ledare/pdk:sky130A",
+        "@rules_python//python/runfiles",
     ],
 )
 

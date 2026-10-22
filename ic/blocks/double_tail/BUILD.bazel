@@ -51,6 +51,7 @@ ledare_block(
         "double_tail_authored_layout.py",
         "double_tail_bench.py",
         "double_tail_layout.py",
+        "double_tail_picture.py",
         "double_tail_spec.py",
     ],
     generator = "double_tail:double_tail",
@@ -99,8 +100,65 @@ ledare_block(
         "//ic/blocks:process",
         "//ic/blocks/cdac:sar_adc",
         "//ic/ledare/layout/routing",
+        "//ic/ledare/layout/routing/pictures",
     ],
 )
+
+py_test(
+    name = "double_tail_picture_test",
+    size = "medium",
+    srcs = ["double_tail_picture_test.py"],
+    data = [
+        "params/gf180mcuD.textproto",
+        "params/sky130A.textproto",
+    ],
+    deps = [
+        ":double_tail",
+        ":double_tail_py_pb2",
+        "//ic/ledare:parameters",
+        "//ic/ledare/layout",
+        "//ic/ledare/layout/routing/pictures",
+        "//ic/ledare/pdk:gf180mcuD",
+        "//ic/ledare/pdk:sky130A",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+[
+    py_test(
+        name = "double_tail_picture_check_test_" + pdk,
+        size = "medium",
+        srcs = ["double_tail_picture_check_test.py"],
+        args = [
+            pdk,
+            "$(rlocationpath //tools/magic)",
+            "$(rlocationpath @eda//:netgen)",
+            "$(rlocationpath //tools/klayout:strmrun)",
+        ],
+        data = [
+            "params/gf180mcuD.textproto",
+            "params/sky130A.textproto",
+            "//tools/klayout:strmrun",
+            "//tools/magic",
+            "@eda//:netgen",
+        ],
+        main = "double_tail_picture_check_test.py",
+        deps = [
+            ":double_tail",
+            ":double_tail_py_pb2",
+            "//ic/ledare:parameters",
+            "//ic/ledare/layout:check",
+            "//ic/ledare/layout:dummies",
+            "//ic/ledare/layout:gds",
+            "//ic/ledare/pdk:" + pdk,
+            "@rules_python//python/runfiles",
+        ],
+    )
+    for pdk in [
+        "gf180mcuD",
+        "sky130A",
+    ]
+]
 
 # Keep the focused extracted-coupling regression alongside the full spec.
 py_test(
