@@ -1,4 +1,18 @@
-"""DRC and LVS for the drawn StrongARM on its PDK's parameters."""
+"""DRC, LVS and the parasitic-symmetry check for the drawn StrongARM on its
+PDK's parameters.
+
+The layout is drawn, checked and extracted once, LVS and the extraction one
+after the other (tests run with one worker, LEDARE_WORKERS=1 in .bazelrc).
+The symmetry check is the one that the default layout's
+:strongarm_<pdk>_symmetry runs (`check symmetry` in
+ic/ledare/layout/check.py), on this layout's extraction, with the block's
+known shortfalls that its BUILD file gives as `--known`. That target also
+passes the simulations of its calibration (`--simulation-manifest` and
+`--simulation-results`), which measure the operating point that a spec
+names for its groups' drops; the StrongARM's spec names none, so without
+them the check is the same, and if it named one, the check would measure
+it itself (`operating_point.measure`).
+"""
 
 from __future__ import annotations
 
@@ -14,11 +28,12 @@ from ic.blocks.strongarm.strongarm import strongarm
 from ic.blocks.strongarm.strongarm_pb2 import StrongArmParams
 from ic.blocks.strongarm.strongarm_picture import strongarm_picture_layout
 from ic.ledare import parameters
-from ic.ledare.layout import check, dummies, gds
+from ic.ledare.layout import check, dummies, extracted, gds, verification_pb2
 from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import pdk as pdks
 
 PDK = MAGIC = NETGEN = KLAYOUT = ""
+KNOWN: list[str] = []
 
 
 def runfile(name: str) -> Path:
@@ -30,32 +45,74 @@ def runfile(name: str) -> Path:
 
 
 class StrongArmPictureCheckTest(unittest.TestCase):
-    def test_drawn_strongarm_passes_drc_and_lvs(self) -> None:
+    directory: Path
+    drc: verification_pb2.DrcReport
+    lvs: verification_pb2.LvsReport
+    netlist: Path | None
+    circuit: Path
+    params: Path
+
+    @classmethod
+    def setUpClass(cls) -> None:
         pdk = pdks.load(PDK)
-        text = runfile(f"_main/ic/blocks/strongarm/params/{PDK}.textproto").read_text()
-        p = parameters.parse(text, StrongArmParams)
+        cls.params = runfile(f"_main/ic/blocks/strongarm/params/{PDK}.textproto")
+        p = parameters.parse(cls.params.read_text(), StrongArmParams)
         cell = strongarm_picture_layout(p, pdk)
         block = strongarm(p, pdk)
-        directory = Path(
+        cls.directory = Path(
             os.environ.get("TEST_UNDECLARED_OUTPUTS_DIR") or tempfile.mkdtemp()
         )
-        drawing = directory / "layout.gds"
-        spice = directory / "schematic.spice"
+        drawing = cls.directory / "layout.gds"
         gds.write(cell, Tech(pdk), drawing)
-        spice.write_text(
-            dummies.netlist(block.package, dummies.by_module(cell), pdk.descriptor)
+        cls.circuit = cls.directory / "circuit.binpb"
+        cls.circuit.write_bytes(block.package.SerializeToString(deterministic=True))
+        cls.drc = check.drc_report(
+            pdk, drawing, cls.directory / "drc", runfile(MAGIC), runfile(KLAYOUT)
         )
-        drc = check.drc_report(
-            pdk, drawing, directory / "drc", runfile(MAGIC), runfile(KLAYOUT)
+        try:
+            post = check.extract_verified(
+                runfile(MAGIC),
+                runfile(NETGEN),
+                pdk,
+                drawing,
+                block,
+                cls.directory,
+                dummies.by_module(cell),
+            )
+        except extracted.UnverifiedError as error:
+            cls.lvs, cls.netlist = error.lvs, None
+        else:
+            cls.lvs, cls.netlist = post.lvs, post.netlist
+
+    def test_drawn_strongarm_passes_drc(self) -> None:
+        self.assertEqual(self.drc.violations, 0, self.drc)
+
+    def test_drawn_strongarm_passes_lvs(self) -> None:
+        self.assertTrue(self.lvs.netlists_match and self.lvs.properties_match, self.lvs)
+
+    def test_mirror_images_have_the_same_parasitics(self) -> None:
+        # The schematic's ParasiticSymmetry, but for the outputs' capacitances
+        # to the supplies, which it excludes, and the matched groups'
+        # parasitic rules, but for those that KNOWN lists.
+        self.assertIsNotNone(self.netlist, "no extraction: the layout fails LVS")
+        assert self.netlist is not None
+        status = check.main(
+            [
+                "symmetry",
+                f"--extracted={self.netlist}",
+                f"--circuit={self.circuit}",
+                f"--pdk={PDK}",
+                "--generator=ic.blocks.strongarm.strongarm:strongarm",
+                "--spec=ic.blocks.strongarm.strongarm_spec:StrongArmSpec",
+                f"--params={self.params}",
+                *KNOWN,
+            ]
         )
-        self.assertEqual(drc.violations, 0, drc)
-        lvs = check.lvs_report(
-            runfile(MAGIC), runfile(NETGEN), pdk, drawing, spice, directory / "lvs"
-        )
-        self.assertTrue(lvs.netlists_match and lvs.properties_match, lvs)
+        self.assertEqual(status, 0, "see symmetry_report.textproto")
 
 
 if __name__ == "__main__":
     PDK, MAGIC, NETGEN, KLAYOUT = sys.argv[1:5]
-    del sys.argv[1:5]
+    KNOWN = [arg for arg in sys.argv[5:] if arg.startswith("--known=")]
+    del sys.argv[1:]
     unittest.main()

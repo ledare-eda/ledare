@@ -2,7 +2,7 @@ load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_test.bzl", "py_test")
-load("//ic/ledare:ledare.bzl", "ledare_block", "picture_explain", "simulation_schedule")
+load("//ic/ledare:ledare.bzl", "known_mismatches_args", "ledare_block", "picture_explain", "simulation_schedule")
 load("//ic/ledare:parallel.bzl", "parallel_py_test")
 
 package(default_visibility = ["//visibility:public"])
@@ -296,20 +296,28 @@ parallel_py_test(
     ],
 )
 
-# DRC and LVS for the layout drawn from the routing picture
-# (strongarm_picture.py), on each PDK's parameters. Medium: drawing it,
-# DRC and LVS took 45 to 60 s.
+# The parasitic rules that the symmetry check reads, of every matched
+# group, which both layouts leave unchecked alike: the drops, without an
+# operating point.
+_UNCHECKED_DROPS = {group: _CLOCKED for group in ("M1/M2", "M3/M4", "M5/M6")}
+
+# DRC, LVS and the parasitic-symmetry check (the one that
+# :strongarm_<pdk>_symmetry runs) for the layout drawn from the routing
+# picture (strongarm_picture.py), on each PDK's parameters, the symmetry
+# check on an extraction that runs after LVS. Small: drawing the layout,
+# DRC, LVS, the extraction and the check took 6 to 10 s, at load averages
+# up to 30.
 [
     py_test(
         name = "strongarm_picture_check_test_" + pdk,
-        size = "medium",
+        size = "small",
         srcs = ["strongarm_picture_check_test.py"],
         args = [
             pdk,
             "$(rlocationpath //tools/magic)",
             "$(rlocationpath @eda//:netgen)",
             "$(rlocationpath //tools/klayout:strmrun)",
-        ],
+        ] + known_mismatches_args(_UNCHECKED_DROPS),
         data = [
             "params/gf180mcuD.textproto",
             "params/sky130A.textproto",
@@ -324,7 +332,10 @@ parallel_py_test(
             "//ic/ledare:parameters",
             "//ic/ledare/layout:check",
             "//ic/ledare/layout:dummies",
+            "//ic/ledare/layout:extracted",
             "//ic/ledare/layout:gds",
+            "//ic/ledare/layout:verification_py_pb2",
+            "//ic/ledare/pdk",
             "//ic/ledare/pdk:" + pdk,
             "@rules_python//python/runfiles",
         ],
@@ -339,7 +350,8 @@ parallel_py_test(
 # draw() completes on each PDK, and what each edit that the edit tools
 # accept does to its routing. Medium: it draws the picture on both PDKs,
 # lowering it again for each order that draw() completes, and expands the
-# picture again for each edit, on both PDKs (10 s of its 11 s).
+# picture again for each edit, on both PDKs; with the crossing on three
+# levels, it took 16 to 23 s.
 py_test(
     name = "strongarm_picture_test",
     size = "medium",

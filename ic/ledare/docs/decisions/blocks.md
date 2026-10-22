@@ -308,6 +308,49 @@ test); enumerating every non-exempt net in an inclusion list (obscures the
 contract and can omit new couplings); adopting two tracks on both PDKs for
 uniformity (the measured trade-offs differ).
 
+**The StrongARM's picture crosses its outputs on three levels between
+`vdd` tracks.** The gates' columns end on the middle track; `outp` steps up
+and `outn` down from it to cross the axis to their trunks, so that `outn`'s
+route is `outp`'s turned half a turn. Two `vdd` tracks above and below,
+joined by `vdd` columns that land on the rail just beyond the PMOS row's
+outermost straps, give each crossing track the other output on one side
+and `vdd` on the other.
+
+The picture's first crossing, on two tracks, failed the parasitic-symmetry
+intent, as the clock coupled 17 to 20 aF more to `outp`. Of the crossings
+tried that passed the intent, three failed the spec's threshold on
+GF180MCU: the clock rerouted outside the crossing with `outn`'s track
+stepping to `outp`'s line, and two tracks between `vdd` tracks, with or
+without a step that ends both gates' columns alike. Four tracks with each
+net's outer tracks joined by a column outside the gates' columns passed
+the spec on both PDKs in a smaller cell, but decided later, as its outputs
+coupled more to each other, and its threshold rested on the clock's and the
+supplies' differences cancelling. Three levels pass the intent and the
+spec with no difference to cancel: equalizing the clock's or the supplies'
+couplings moves the threshold by at most 0.23 mV. They cost a cell 2 µm
+higher and decisions 2.4 to 2.5 % slower than two tracks. Measurements:
+the block's README, "The picture's layout".
+
+The default's crossing on GF180MCU cancels too, its clock's difference
+within the symmetry test's tolerance, and the electrical contract above
+accepts that. This choice doesn't change it, and sets no rule against a
+cancellation: the picture needed another crossing because its own failed
+the intent.
+
+*Rejected:* the two tracks between the tap and the PMOS row that the port
+drew first (`outn` loaded more, failing the threshold on both PDKs); the
+clock on two columns outside the crossing (failing the intent the other
+way, as its column beside `outn`'s gates' column, which reached one track
+higher, coupled more to `outn`); that with `outn`'s track stepping, and
+the two tracks between `vdd` tracks (above); four tracks with the joining
+columns outside the gates' columns (above), between the trunks and the axis
+(they don't draw on SKY130), or between the gates' columns and the trunks
+(not simulated: `outp` had 102 to 116 aF more to `vss`, a cancellation
+larger than the outer columns'); excluding the clock's couplings from the
+intent, or a larger tolerance (the intent is the circuit's requirement,
+which a layout must meet rather than choose, as the contract entry above
+argues against a contract conditional on `outputs_crossing`).
+
 **A clocked comparator's offset under a gradient is found from where its
 regeneration starts, with cycles centred on it.** The comparators' specs
 find their offset by a step search over decisions, good to the step,

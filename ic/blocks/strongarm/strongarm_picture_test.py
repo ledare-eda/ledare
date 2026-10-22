@@ -1,10 +1,11 @@
 """The StrongARM's picture is kept formatted, symmetric but for the outputs'
-crossing and the clock's via under the tail's column, drawable, and keeps
-its routing through every edit that the edit tools accept, on both PDKs,
-but for the edits that change what its symmetry check finds, which it
-pins.
+steps and trunks' vias in their crossing and the clock's via under the
+tail's column, drawable, and keeps its routing through every edit that the
+edit tools accept, on both PDKs, but for the edits that change what its
+symmetry check finds, which it pins.
 
-The DRC/LVS check is :strongarm_picture_check_test_<pdk>.
+DRC, LVS and the parasitic-symmetry check are
+:strongarm_picture_check_test_<pdk>.
 """
 
 import textwrap
@@ -59,20 +60,22 @@ def params(name: str) -> StrongArmParams:
 # - a column inserted between N and P, which every named pair straddles:
 #   the axis moves half a column off T, and the elements on it (the tail's
 #   column, the clock's vias) lose their images.
-# A line inserted at 3 or 7 adds an order between two columns that then
+# A line inserted at 3 or 13 adds an order between two columns that then
 # face each other, which the orders before imply only where a column stands
 # at its ends.
 # The kept form writes each label's arrow against its word, so the words'
 # columns differ from the spaced form's; between N and P the tools refuse
 # the column edits that would change which labels and elements overlap from
 # one line to another, such as the latch's outp.g label over its outn
-# drain's landing.
+# drain's landing. The crossing on three levels changes no verdict of the
+# two tracks' edits: its six new lines add four accepted edits, each
+# keeping the routing.
 EDITS = """
 ROUTING
-  ROUTING: 31 same, 44 symmetry
+  ROUTING: 35 same, 44 symmetry
     symmetry: insert_columns 25-29 43-47 68-71 96-109 115-125, delete_columns 25 43 45 97 116
-    tolerated: insert_lines 3: wire.L1C95 left of wire.L3C101
-    tolerated: insert_lines 7: wire.L1C71 left of wire.L7C95
+    tolerated: insert_lines 3: wire.L1C95 left of wire.L3C132
+    tolerated: insert_lines 13: wire.L1C71 left of wire.L13C95
 """
 
 
@@ -82,9 +85,11 @@ class StrongArmPictureTest(unittest.TestCase):
         self.assertEqual(parse(ROUTING).formatted(), source)
 
     def test_only_the_crossing_and_the_clocks_via_are_asymmetric(self) -> None:
-        # The outputs cross on two tracks, outn's above outp's: each track's
-        # end vias are reported. The tail's gate is on the axis, under the
-        # tail's m3 column, so the clock's via is drawn beside it.
+        # The outputs cross on three levels: each steps from the middle one,
+        # outp up and outn down, and joins its trunk on its own, so the
+        # steps' bends and the trunks' vias are reported. The tail's gate
+        # is on the axis, under the tail's m3 column, so the clock's via is
+        # drawn beside it.
         pdk = pdks.load("gf180mcuD")
         layout = Layout(strongarm(params(pdk.name), pdk), pdk)
         expansion = expand(
@@ -96,11 +101,12 @@ class StrongArmPictureTest(unittest.TestCase):
         self.assertEqual(
             expansion.asymmetric,
             (
-                "L2C47 via.L2C47 has no image",
-                "L2C101 via.L2C101 has no image",
-                "L3C41 via.L3C41 has no image",
+                "L3C44 bend.L3C44 has no image",
                 "L3C95 via.L3C95 has no image",
-                "L17C73 tail.clk.gate.access.via has no image",
+                "L5C44 bend.L5C44 is drawn unlike its image bend.L5C98",
+                "L7C47 via.L7C47 has no image",
+                "L7C98 bend.L7C98 has no image",
+                "L23C73 tail.clk.gate.access.via has no image",
             ),
         )
 
@@ -111,20 +117,24 @@ class StrongArmPictureTest(unittest.TestCase):
         expansion = expand(routing(), native, name="strongarm", symmetry=[SYMMETRY])
         self.assertIn(
             "\nSymmetry:\n"
-            '  mirror_x 0, 19 pairs: mirror_x({"M1.d": "M10.d"}, inp="inn", '
+            '  mirror_x 0, 24 pairs: mirror_x({"M1.d": "M10.d"}, inp="inn", '
             'outp="outn", A="B", I="J", C="D", G="H", N="P")\n',
             expansion.explain(),
         )
 
     def test_draws_on_both_pdks(self) -> None:
         # The orders draw() completes from the lowering's proof, by PDK: the
-        # pair's internal-node collector below the clock's column C, and
-        # the input's gate below C's foot, on both; on gf180mcuD the
-        # latch's gate below the PMOS row's on the left, and outn's trunk's
-        # foot below the latch's source; on sky130A the latch's outn drain
-        # below its source.
-        clock_jog = ("bottom_to_top", ("pair.M1.d.sd.collect.via1", "via.L14C29"))
-        clock_inputs = ("bottom_to_top", ("pair.inp.gate.access.via", "via.L17C29"))
+        # pair's internal-node collector below the clock's column C, the
+        # input's gate below C's foot, the internal node's column's top
+        # below vdd's landing on the rail's left end, and G's via on the
+        # crossing's middle track left of outp's step, on both; on
+        # gf180mcuD the latch's gate below the PMOS row's on the left, and
+        # outn's trunk's foot below the latch's source; on sky130A the
+        # latch's outn drain below its source.
+        clock_jog = ("bottom_to_top", ("pair.M1.d.sd.collect.via1", "via.L20C29"))
+        clock_inputs = ("bottom_to_top", ("pair.inp.gate.access.via", "via.L23C29"))
+        landing = ("bottom_to_top", ("via.L12C11", "vdd.landing"))
+        step = ("left_to_right", ("via.L5C41", "wire.L4C44"))
         completed = {
             "gf180mcuD": [
                 clock_jog,
@@ -132,8 +142,10 @@ class StrongArmPictureTest(unittest.TestCase):
                     "bottom_to_top",
                     ("latch.outp.gate.access.via", "pmos.outp.gate.access.via"),
                 ),
-                ("bottom_to_top", ("via.L13C47", "latch.M1.d.sd.access.via")),
+                ("bottom_to_top", ("via.L19C47", "latch.M1.d.sd.access.via")),
                 clock_inputs,
+                landing,
+                step,
             ],
             "sky130A": [
                 clock_jog,
@@ -142,6 +154,8 @@ class StrongArmPictureTest(unittest.TestCase):
                     ("latch.outn.sd.access.via", "latch.M1.d.sd.access.via"),
                 ),
                 clock_inputs,
+                landing,
+                step,
             ],
         }
         for pdk_name, orders in completed.items():
