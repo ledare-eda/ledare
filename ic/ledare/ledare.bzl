@@ -817,9 +817,10 @@ def _layout(
 def picture_explain(name, layout, params, deps, also = []):
     """A binary that explains a block's routing picture, and its test.
 
-    It prints what each element of the picture expands to; see
-    ic/ledare/docs/pictures.md. `<name>_test` runs it for each PDK, for
-    `layout` and each of `also`.
+    It prints what each element of the picture expands to, and the rows'
+    contacts, on one PDK, then what the picture means differently on each
+    PDK of `params`; see ic/ledare/docs/pictures.md. `<name>_test` runs it
+    for each PDK, for `layout` and each of `also`.
 
     Args:
       name: the binary, `<block>_picture_explain` by convention.
@@ -827,7 +828,8 @@ def picture_explain(name, layout, params, deps, also = []):
         package. `bazel run :<name> -- --layout=<module.path:function>`
         explains another.
       params: the parameter file for each PDK, as for ledare_block. The
-        first PDK's are used unless `-- --pdk=<pdk>` says otherwise.
+        first PDK is explained in full unless `-- --pdk=<pdk>` says
+        otherwise; every PDK's picture is expanded to compare them.
       deps: the library that holds the layout generator.
       also: the block's other picture layouts, as `layout`, which the test
         explains too.
@@ -848,7 +850,8 @@ def picture_explain(name, layout, params, deps, also = []):
     )
 
     # The binary's main, run with its arguments for each PDK and each
-    # layout, prints every part of its explanation.
+    # layout, prints every part of its explanation, with no claim that the
+    # contacts contradict.
     py_test(
         name = name + "_test",
         size = "small",

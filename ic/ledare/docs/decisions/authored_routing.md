@@ -188,3 +188,30 @@ which diagonal neighbours end up close; the proof can. *Rejected:* ordering ever
 pair drawn diagonally apart: most never come close, and one such order conflicted
 with the bank's symmetry and made it infeasible. Making the author draw these
 orders: a picture has no way to show them.
+
+**`draw` checks a picture's left-to-right claims against the native contacts
+before lowering.** One picture serves every PDK, but its contacts are placed
+from each PDK's sizes, so the order of different nets' contacts can differ (the
+double tail's latch_n row), and a lowering that such an order makes infeasible
+names orders and vias, not the cause. An access, a collector's vias and a spine
+have their contacts' x or lie between two, a vertical run's ends share one, and
+rows are placed. So the expansion's orders and horizontal runs, followed through
+objects whose x is free, compare with the contacts, as do its columns; an order
+whose side they contradict, or a column whose ends they put at different x,
+raises a `PictureError` naming the elements, the contacts, their x and the PDK.
+The orders that `draw` adds from the lowering's proof are checked as it adds
+them. *Rejected:* comparing every pair of elements drawn apart (it would refuse
+pictures that lower, where contacts that nothing relates fall in another order
+on another PDK); checking spacing (the lowering's, with the rules it has);
+leaving columns to the lowering (its error named escapes and pin windows; the
+OTA's golden variants with a doubled length now record the column instead).
+
+**The explain binary compares a picture's meaning on every PDK by default.** It
+expands the picture with each PDK's parameters and reports where the notes
+differ apart from positions, marking differences only in what the relations
+that hold whatever the sizes absorb (a bundle's count, a first or last
+contact), each PDK's contradicted claims, and where the picture doesn't expand.
+A difference shows on the PDK one isn't looking at. *Rejected:* a flag for the
+comparison (it costs one expansion per PDK, and the flag would be forgotten);
+marking every difference of numbers alone (which contact faces a stub's via is
+a real difference).

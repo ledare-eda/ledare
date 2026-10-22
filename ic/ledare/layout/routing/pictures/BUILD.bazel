@@ -8,6 +8,7 @@ py_library(
     name = "pictures",
     srcs = [
         "__init__.py",
+        "contacts.py",
         "editing.py",
         "expansion.py",
         "glyphs.py",
@@ -64,6 +65,22 @@ py_test(
     size = "small",
     srcs = ["picture_test.py"],
     deps = [":pictures"],
+)
+
+py_test(
+    name = "contacts_test",
+    size = "small",
+    srcs = ["contacts_test.py"],
+    deps = [
+        ":explain",
+        ":pictures",
+        "//ic/ledare/layout",
+        "//ic/ledare/layout/routing",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:gf180mcuD",
+        "//ic/ledare/pdk:sky130A",
+        "//ic/ledare/schematic",
+    ],
 )
 
 py_test(

@@ -160,10 +160,47 @@ class OtaPictureTest(unittest.TestCase):
             "L13C10  ibias.sd+g: diode connection: bias's one ibias sd contact, "
             "each strapped on m1 to the gate bar beside it or to a joint",
             "L14C39  • spine of bias.tail.sd.collect, rising on m3 at the gap "
-            "between contact 1 of 2 and contact 2 of 2",
+            "between contacts 1 and 2 of 2 (x -3.04 and 3.04)",
         ):
             self.assertIn(line, text)
         self.assertIn(" 6  pair   [   x.sd ↑ ━━━━━━━━━•━━━━━━━━━━•", text)
+
+    def test_explain_gives_each_contacts_x_and_what_takes_it(self) -> None:
+        pdk = pdks.load("gf180mcuD")
+        with explaining(), self.assertRaises(Explained) as caught:
+            ota_trunk_layout.draw(params(pdk.name), pdk)
+        text = caught.exception.expansion.explain(pdk.name)
+        for line in (
+            "L3C28  • spine of load.x.sd.collect, rising on m3 at contact 2 of 2 "
+            "(x -2.52)",
+            "L9C26  inp.g: access pair.inp.gate.access: pair's inp gate contact 1 "
+            "of 1 (x -7.56), leaving down to L11C28 on m2",
+        ):
+            self.assertIn(line, text)
+        # Each row's contacts left to right, the bias's spine at the gap
+        # between its two tail contacts, which spans the diode's contact.
+        contacts = text.split("\nContacts on gf180mcuD, left to right: ")[1]
+        bias = contacts.split("\n  bias sd\n")[1].split("\n  bias gate\n")[0]
+        self.assertEqual(
+            [line.split()[:2] for line in bias.splitlines()],
+            [
+                ["-4.56", "vss"],
+                ["-3.04", "tail"],
+                ["-1.52", "vss"],
+                ["0.00", "ibias"],
+                ["0.00", "L14C39"],
+                ["1.52", "vss"],
+                ["3.04", "tail"],
+                ["4.56", "vss"],
+            ],
+        )
+        self.assertIn(
+            "0.00                L14C39 •, at the gap between tail 1 and 2", bias
+        )
+        self.assertIn("\n      -7.56  inp 1 of 1  L9C26 inp.g\n", contacts)
+        self.assertIn(
+            "\nLeft-to-right claims that the contacts contradict: none\n", text
+        )
 
     def test_explain_reports_the_symmetry_check_and_the_orders(self) -> None:
         pdk = pdks.load("gf180mcuD")
