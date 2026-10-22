@@ -43,9 +43,13 @@ from ic.ledare.layout.layout import (
     Layout,
     LayoutError,
     NativeRows,
+    Style,
     columns_from_proto,
     layout,
+    pins_from_proto,
+    reach_from_proto,
     row,
+    style_from_proto,
     tap,
 )
 from ic.ledare.layout.routing.pictures import (
@@ -127,18 +131,81 @@ def place_strongarm(layout: Layout) -> NativeRows:
     )
 
 
-def draw_strongarm_picture(p: StrongArmParams, layout: Layout) -> Drawn:
-    """Draw the plain pair from its picture. The picture chooses the pins
-    (the outputs' reaching the top edge, one each, and the inputs' the
-    bottom) and the outputs' crossing, whatever the parameters that choose
-    them for the rows engine say."""
+# The outputs' crossing that each PDK's parameter file chooses for the
+# rows-engine layout (params/<pdk>.textproto). The picture crosses on three
+# levels whatever outputs_crossing says, so it takes the file's choice and
+# refuses the other, so that a sweep over the crossing fails rather than
+# drawing the same picture for each.
+_FILES_CROSSING: dict[str, Style] = {
+    "gf180mcuD": "two_tracks",
+    "sky130A": "four_tracks",
+}
+
+_ROWS_ENGINE = "ic.blocks.strongarm.strongarm_layout:strongarm_layout"
+
+
+def _choice(p: StrongArmParams, field: str) -> str:
+    """`field: VALUE`, as a parameter file writes it."""
+    descriptor = p.DESCRIPTOR
+    assert descriptor is not None
+    enum = descriptor.fields_by_name[field].enum_type
+    assert enum is not None
+    return f"{field}: {enum.values_by_number[getattr(p, field)].name}"
+
+
+def undrawn(p: StrongArmParams, pdk: str) -> list[str]:
+    """The parameters' choices that the picture doesn't draw, which the
+    rows-engine layout does, each with why. An unset choice is the
+    picture's own."""
+    found = []
     if p.input_pair == StrongArmParams.CROSS_COUPLED_QUAD:
-        raise LayoutError("the drawn StrongARM has the plain input pair")
+        found.append(f"{_choice(p, 'input_pair')}: it draws the plain input pair")
     if p.HasField("input_pair_columns") and (
         columns_from_proto(p.input_pair_columns) == "clear"
     ):
+        found.append(
+            f"{_choice(p, 'input_pair_columns')}: its clock crosses the pair, "
+            "so it keeps no columns clear"
+        )
+    if p.HasField("outputs_reach") and reach_from_proto(p.outputs_reach) != "top":
+        found.append(
+            f"{_choice(p, 'outputs_reach')}: the outputs' pins reach the top "
+            "edge from their crossing (TOP)"
+        )
+    if p.HasField("inputs_reach") and reach_from_proto(p.inputs_reach) != "bottom":
+        found.append(
+            f"{_choice(p, 'inputs_reach')}: the inputs' pins reach the bottom "
+            "edge from the pair's gates (BOTTOM)"
+        )
+    if p.HasField("outputs_pins") and pins_from_proto(p.outputs_pins) != "one":
+        found.append(
+            f"{_choice(p, 'outputs_pins')}: each output has one pin, its trunk (ONE)"
+        )
+    crossing = _FILES_CROSSING.get(pdk)
+    if (
+        crossing is not None
+        and p.HasField("outputs_crossing")
+        and style_from_proto(p.outputs_crossing) != crossing
+    ):
+        found.append(
+            f"{_choice(p, 'outputs_crossing')}: it crosses the outputs on three "
+            f"levels, and takes only the parameter file's {crossing.upper()}, "
+            "the rows-engine layout's choice"
+        )
+    return found
+
+
+def draw_strongarm_picture(p: StrongArmParams, layout: Layout) -> Drawn:
+    """Draw the plain pair from its picture. The picture chooses the pins
+    (the outputs' reaching the top edge, one each, and the inputs' the
+    bottom) and the outputs' crossing, and refuses the parameters that
+    choose others for the rows engine (`undrawn`)."""
+    found = undrawn(p, layout.pdk.name)
+    if found:
         raise LayoutError(
-            "the drawn StrongARM's clock crosses the pair: it keeps no columns clear"
+            "the drawn StrongARM doesn't draw "
+            + "; ".join(found)
+            + f"; the rows-engine layout does (--layout={_ROWS_ENGINE})"
         )
     native = place_strongarm(layout)
     expansion = expand(routing(), native, name="strongarm", symmetry=[SYMMETRY])

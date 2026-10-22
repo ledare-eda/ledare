@@ -947,13 +947,14 @@ A fresh agent ported the StrongARM, until then laid out by the rows engine,
 with only the reference, the tools and the other pictures as examples. Its
 picture layout passes DRC, LVS and the block's whole spec after layout on
 both PDKs. It took five versions of the picture and eight sweeps. Its
-outputs first crossed on two tracks, in a cell 13 % smaller than the
-default on GF180MCU and 11 % on SKY130, but the symmetry test failed it on
+outputs first crossed on two tracks, in a cell 13 % smaller than the rows
+engine's on GF180MCU and 11 % on SKY130, but the symmetry test failed it on
 the clock's coupling to the outputs, whose difference cancelled the
 supplies' in the offset. They now cross on three levels between two `vdd`
-tracks, which passes the symmetry test, in a cell 2 % smaller than the
-default on GF180MCU and 2 % larger on SKY130 (the block's README has the
-measurements). What it found missing:
+tracks, which passes the symmetry test, in a cell 2 % smaller than the rows
+engine's on GF180MCU and 2 % larger on SKY130 (the block's README has the
+measurements). It has since become the block's default layout. What it
+found missing:
 - **Nets named after a terminal.** The schematic names unnamed internal
   nodes after a terminal (`M1.d`), which a label couldn't write. **Fixed:**
   a label's kind is its last part (`M1.d.sd`), and symmetry declarations take
@@ -987,6 +988,13 @@ measurements). What it found missing:
   supplies differed, the two cancelling in the offset. That crossing
   passed the spec, but decided later than one on three levels, which the
   StrongARM uses (its decision in decisions/blocks.md).
+- **Sizes that one picture can't draw.** The picture draws 46 of the
+  golden test's 62 size variants, where the rows engine draws 60. A label
+  names one contact, so an NMOS latch with more fingers, which gives the
+  internal node `M1.d` a second, fails; collecting them might draw it.
+  The fixed gaps don't fit wider reset switches on SKY130, and wider rows
+  move what a column must stand over past where it must stand (the
+  block's README, "The picture's layout", gives each).
 
 ### Decisions
 

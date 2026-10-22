@@ -107,7 +107,7 @@ entry in the block's `<block>_layout_golden.textproto`) updates it.
 | ota | 334 / 393 µm² | 415 / 538 µm² | 28.7 / 30.1 µA | 33 µA | Power: the 30 µA that the README gives the three OTAs. Area: what it took. |
 | ota_fast | 184 / 285 µm² | 230 / 356 µm² | 28.3 / 31.1 µA | 33 µA | As the base OTA. |
 | ota_low_offset | 3536 / 1033 µm² | 4420 / 1291 µm² | 29.4 / 30.2 µA | 33 µA | As the base OTA; the README weighs the cell's width, but gives it no room. |
-| strongarm | 155 / 241 µm² | 194 / 321 µm², 37.575 / 57.58 µm wide | 0.403 / 1.47 pJ a decision | 0.504 / 1.89 pJ | Width: the array's column. Area and energy: what it took when the limits were set, before GF180 adopted two tracks. |
+| strongarm | 157 / 236 µm² | 194 / 321 µm², 37.575 / 57.58 µm wide | 0.401 / 1.46 pJ a decision | 0.504 / 1.89 pJ | Width: the array's column. Area and energy: what the rows-engine layout took when the limits were set, before GF180 adopted two tracks; the default is now the routing picture. |
 | buffer | 108 / 134 µm² | 135 / 168 µm² | 436 / 1608 fJ a cycle, driving 100 fF | 648 / 2178 fJ | As the inverter; no use is described. |
 | cdac | 1790 / 3995 µm² | 2238 / 4994 µm², at least 37.575 / 57.58 µm wide | 682 / 1782 fF, the array's with its top plate's to `vss` | 0.9 / 1.9 pF | Capacitance: the switched-capacitor stage's load, less 100 fF for the wiring. Width: the column that it gives the comparator. Area: what it took. It has no supply: switching it takes its drivers' energy, in proportion to its capacitance. |
 | preamp | - / 638 µm² | - / 798 µm², 57.58 µm wide | - / 168.9 µA | - / 184.8 µA | Width: the array's column. Power: the 168 µA of its parameter file. Area: what it took. |
@@ -174,7 +174,7 @@ plain-pair column uses the authored default.
 |---|---|---|---|---|---|---|
 | ota_low_offset | Quads of the pair and the load | 1.76 / 3.22 mV | 17.6 / 32.2 µm; 176 / 322 µV per %/mm | 0.056 / 0.025 µm; 0.036 / 0.108 µV per %/mm | Plain: 139 / 23.4 µm; 82.5 / 27.6 µV per %/mm | 1.3 / 14 mV/mm |
 | preamp | A quad of the pair, plain loads | - / 15 mV | - / 150 µm; - / 1.5 mV per %/mm | - / 0.398 µm; - / 1.18 µV per %/mm | Plain pair: - / 4.08 µm; - / 3.89 µV per %/mm | - / 370 mV/mm |
-| strongarm | A plain pair | 30 mV | 300 µm; 3 mV per %/mm | 4.71 / 6.34 µm; 2.10 / 10.0 µV per %/mm | Quad, crossing below it: 0.088 µm; 0.24 µV per %/mm / can't be drawn (six multipliers) | 637 / 473 mV/mm |
+| strongarm | A plain pair | 30 mV | 300 µm; 3 mV per %/mm | 4.70 / 6.34 µm; 2.05 / 9.43 µV per %/mm | Quad, crossing below it: 0.088 µm; 0.24 µV per %/mm / can't be drawn (six multipliers) | 638 / 473 mV/mm |
 | double_tail | A plain pair | 30 mV | 300 µm; 3 mV per %/mm | 4.06 / 6.93 µm; 1.18 / 9.63 µV per %/mm | Automatic-baseline quad study: 0.238 / 1.34 µm; 0.94 / 11.7 µV per %/mm | 738 / 433 mV/mm |
 | folded_cascode | Common centroids of the pair, the sinks and the mirror | - / 16.5 mV | - / 165 µm; - / 1.65 mV per %/mm | - / 0.211 µm; - / 0.206 µV per %/mm | Plain pairs: - / 50.7 µm; - / 54.1 µV per %/mm | - / 32.5 mV/mm |
 | mirror_bank | A common-centroid array | 3 % of a ratio | 300 ppm per mV/mm; 3000 ppm per %/mm | 0.019 / 0.018 ppm per mV/mm; 0.040 / 0.059 ppm per %/mm | Each transistor's units together: 155 / 110 ppm per mV/mm; 166 / 171 ppm per %/mm | 19.4 / 27.3 mV/mm |

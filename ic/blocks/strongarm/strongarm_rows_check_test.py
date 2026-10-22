@@ -1,5 +1,6 @@
-"""DRC, LVS and the parasitic-symmetry check for the drawn StrongARM on its
-PDK's parameters.
+"""DRC, LVS and the parasitic-symmetry check for the StrongARM's
+rows-engine layout (strongarm_layout.py), the alternative to the default
+that its picture draws, on its PDK's parameters.
 
 The layout is drawn, checked and extracted once, LVS and the extraction one
 after the other (tests run with one worker, LEDARE_WORKERS=1 in .bazelrc).
@@ -25,8 +26,8 @@ from pathlib import Path
 from python.runfiles import runfiles
 
 from ic.blocks.strongarm.strongarm import strongarm
+from ic.blocks.strongarm.strongarm_layout import strongarm_layout
 from ic.blocks.strongarm.strongarm_pb2 import StrongArmParams
-from ic.blocks.strongarm.strongarm_picture import strongarm_picture_layout
 from ic.ledare import parameters
 from ic.ledare.layout import check, dummies, extracted, gds, verification_pb2
 from ic.ledare.layout.tech import Tech
@@ -44,7 +45,7 @@ def runfile(name: str) -> Path:
     return Path(value)
 
 
-class StrongArmPictureCheckTest(unittest.TestCase):
+class StrongArmRowsCheckTest(unittest.TestCase):
     directory: Path
     drc: verification_pb2.DrcReport
     lvs: verification_pb2.LvsReport
@@ -57,7 +58,7 @@ class StrongArmPictureCheckTest(unittest.TestCase):
         pdk = pdks.load(PDK)
         cls.params = runfile(f"_main/ic/blocks/strongarm/params/{PDK}.textproto")
         p = parameters.parse(cls.params.read_text(), StrongArmParams)
-        cell = strongarm_picture_layout(p, pdk)
+        cell = strongarm_layout(p, pdk)
         block = strongarm(p, pdk)
         cls.directory = Path(
             os.environ.get("TEST_UNDECLARED_OUTPUTS_DIR") or tempfile.mkdtemp()
@@ -84,10 +85,10 @@ class StrongArmPictureCheckTest(unittest.TestCase):
         else:
             cls.lvs, cls.netlist = post.lvs, post.netlist
 
-    def test_drawn_strongarm_passes_drc(self) -> None:
+    def test_rows_layout_passes_drc(self) -> None:
         self.assertEqual(self.drc.violations, 0, self.drc)
 
-    def test_drawn_strongarm_passes_lvs(self) -> None:
+    def test_rows_layout_passes_lvs(self) -> None:
         self.assertTrue(self.lvs.netlists_match and self.lvs.properties_match, self.lvs)
 
     def test_mirror_images_have_the_same_parasitics(self) -> None:

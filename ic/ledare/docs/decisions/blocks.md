@@ -126,19 +126,27 @@ reference buffer's output to its reference input (its finding 11). The
 Miller OTA keeps its pair and its mirror clear on both PDKs: on
 gf180mcuD the columns kept off fit within the width that its second
 stage's row sets, and on both `out`, which steps by the full scale, no
-longer crosses its first stage. The StrongARM keeps nothing clear: on
-sky130A the cell is over its area limit, and on gf180mcuD it takes 20 %
-more area, four fifths of that room, for `vdd`'s metal over 2.67 % of
-the pair's gates, a quiet net. Its clock's column, on the axis over the
-pair's tail, can't stand inside the pair's diffusion, so it stands as
-two, one beside each end of the pair. `vdd`'s metal over the pair, all
-of it on gf180mcuD and most of the 12.5 % on sky130A, is its pin's,
-which spans the cell as the schematic lets a parent join the supplies
-anywhere: a scratch layout of the same rows with `vdd`'s pin reaching
-the top edge only, where its tap row and the PMOS are, has none of
-other nets' metal over the pair on gf180mcuD and the clock's 1.04 % on
-sky130A, in the same cells; that needs the schematic to say where a
-parent joins `vdd`, which the StrongARM's README weighs. The 3-sigma
+longer crosses its first stage. The StrongARM keeps nothing clear. Its
+default layout, the routing picture, can't: its clock, an aggressor,
+rises from the tail's gate over the pair on two columns, mirror images
+that couple it to both inputs alike (see the keep-out rejected below),
+over 8 % of each member's gate area on gf180mcuD and 2.5 % on sky130A,
+and the picture refuses the pair kept clear, whose cost was measured in
+the rows-engine layout, the alternative. There, on sky130A, the cell is
+over its area limit, and on gf180mcuD it took 20 % more area, four
+fifths of that room, when the outputs crossed on four tracks, for
+`vdd`'s metal over 2.67 % of the pair's gates, a quiet net (1.33 % on
+the two tracks that the parameter file now chooses). Its clock's column,
+on the axis over the pair's tail, can't stand inside the pair's
+diffusion, so it stands as two, one beside each end of the pair.
+`vdd`'s metal over the pair, all of it on gf180mcuD and most of the
+12.5 % on sky130A, is its pin's, which spans the cell as the schematic
+lets a parent join the supplies anywhere: a scratch layout of the same
+rows with `vdd`'s pin reaching the top edge only, where its tap row and
+the PMOS are, has none of other nets' metal over the pair on gf180mcuD
+and the clock's 1.04 % on sky130A, in the same cells; that needs the
+schematic to say where a parent joins `vdd`, which the StrongARM's
+README weighs. The 3-sigma
 offsets of the specs' 30 to 100 Monte Carlo samples differ between layouts by sampling: the
 extracted netlists' devices draw other random values where the
 extraction lists them in another order (where it lists them in the same
@@ -292,9 +300,11 @@ energy 1.468 rather than 1.508 pJ, and greatest systematic-offset bracket
 magnitude 350 µV rather than 1.05 mV. SKY130 retains four: two tracks save
 2.9 % area but worsen delay, energy and the offset bracket, with input-history
 dependence in the retained near-threshold probe. The rows engine's default
-remains four tracks. This closes the intentional-asymmetry part of
-proposals/rows_scaffolding.md's step 4 using !83's intents with named
-capacitance exceptions.
+remains four tracks. These crossings are now the rows-engine layout's, the
+alternative: the default layout is the picture, which crosses on three
+levels whatever the parameters choose (below). This closes the
+intentional-asymmetry part of proposals/rows_scaffolding.md's step 4 using
+!83's intents with named capacitance exceptions.
 
 *Rejected:* removing all capacitance requirements (would lose useful
 regression checks on inputs, clock and internal nodes); selecting outputs
@@ -308,13 +318,41 @@ test); enumerating every non-exempt net in an inclusion list (obscures the
 contract and can omit new couplings); adopting two tracks on both PDKs for
 uniformity (the measured trade-offs differ).
 
-**The StrongARM's picture crosses its outputs on three levels between
-`vdd` tracks.** The gates' columns end on the middle track; `outp` steps up
-and `outn` down from it to cross the axis to their trunks, so that `outn`'s
-route is `outp`'s turned half a turn. Two `vdd` tracks above and below,
-joined by `vdd` columns that land on the rail just beyond the PMOS row's
-outermost straps, give each crossing track the other output on one side
-and `vdd` on the other.
+**The StrongARM's default layout is its picture, which crosses its
+outputs on three levels between `vdd` tracks.** The picture passes the
+unchanged spec after layout, DRC, LVS, the symmetry test and the matching
+test on both PDKs, falling short of the same matching rules as the
+rows-engine layout (with the clock's columns over the pair), so it is the
+block's layout, as blocks adopt authored routing one at a time once their
+specs qualify it (decisions.md). The rows-engine layout stays as the
+alternative, with its own DRC, LVS, symmetry, matching and golden tests,
+as it draws what the parameters offer that the picture refuses: the
+quad, the pair kept clear, and pins and crossings other than the
+parameter files' own. The picture refuses them, rather than ignoring
+them, so that a sweep over them fails rather than drawing the same
+picture for each variant; such sweeps, and sweeps of the 16 of the
+golden's 62 size variants that the picture can't draw, need
+`--layout=ic.blocks.strongarm.strongarm_layout:strongarm_layout`. The
+picture's other limits are in the README's "The picture's layout":
+supply pins that are m1 stubs, and the numerical refinement and the
+bench test's gradients checking only the rows-engine layout. *Rejected:*
+removing the rows-engine layout (the parameters' alternatives would have
+no layout to sweep); keeping it the default: it decides 11 ps sooner on
+GF180MCU, is 2.6 µm² smaller on SKY130, and has other nets' metal over
+1.33 % (`vdd`) rather than 8 % (the clock) of the pair's gates on
+GF180MCU, but it decides 7 ps later on SKY130, is 4.5 µm² larger on
+GF180MCU, has 12.5 % (the clock and `vdd`) rather than 2.5 % over the
+pair on SKY130, and its thresholds without mismatch spread wider (-25 to
+350 rather than 25 to 175 µV on GF180MCU, -50 to 500 rather than -75 to
+225 µV on SKY130); blocks adopt authored routing once their specs
+qualify it, and the picture's offset rests on no cancellation.
+
+The gates' columns end on the middle track; `outp` steps up and `outn`
+down from it to cross the axis to their trunks, so that `outn`'s route is
+`outp`'s turned half a turn. Two `vdd` tracks above and below, joined by
+`vdd` columns that land on the rail just beyond the PMOS row's outermost
+straps, give each crossing track the other output on one side and `vdd`
+on the other.
 
 The picture's first crossing, on two tracks, failed the parasitic-symmetry
 intent, as the clock coupled 17 to 20 aF more to `outp`. Of the crossings
@@ -331,11 +369,11 @@ couplings moves the threshold by at most 0.23 mV. They cost a cell 2 µm
 higher and decisions 2.4 to 2.5 % slower than two tracks. Measurements:
 the block's README, "The picture's layout".
 
-The default's crossing on GF180MCU cancels too, its clock's difference
-within the symmetry test's tolerance, and the electrical contract above
-accepts that. This choice doesn't change it, and sets no rule against a
-cancellation: the picture needed another crossing because its own failed
-the intent.
+The rows-engine layout's crossing on GF180MCU cancels too, its clock's
+difference within the symmetry test's tolerance, and the electrical
+contract above accepts that. This choice doesn't change it, and sets no
+rule against a cancellation: the picture needed another crossing because
+its own failed the intent.
 
 *Rejected:* the two tracks between the tap and the PMOS row that the port
 drew first (`outn` loaded more, failing the threshold on both PDKs); the
@@ -440,7 +478,9 @@ circuits.** Its bench optionally accepts a maximum step and integration
 method, forwarding them to the simulator API introduced by !79. The
 production default stays trapezoidal with 400 steps per period. Selected
 cases exercise both PDKs and crossing styles, the largest GF180 systematic
-offset and its cancellation example, and SKY130's widest brackets. They
+offset and its cancellation example, and SKY130's widest brackets, all
+in the rows-engine layout, which the picture has since replaced as the
+default: none refines the picture's extraction. They
 compare 400, 800 and 1600 steps per period and Gear at 1600, preserving
 negative/positive threshold endpoints and native output samples. Automated
 checks draw and verify their own GDS/LVS/extraction, allow at most one 25 uV
