@@ -5,6 +5,7 @@ import unittest
 from ic.ledare.layout.routing.pictures import (
     Picture,
     PictureError,
+    mirror_x,
     overlay,
     parse,
     stack,
@@ -593,6 +594,10 @@ class ErrorTest(unittest.TestCase):
         )
         self.assert_error(text, "m2 under m3 is drawn ║, not ┿")
 
+    def test_a_net_named_after_a_terminal_keeps_its_dot(self) -> None:
+        (label,) = parse("x [ M1.d.sd ^ --*  ]").labels
+        self.assertEqual((label.net, label.terminal_kind), ("M1.d", "sd"))
+
     def test_a_diode_connection_is_sd_plus_g(self) -> None:
         (label,) = [lb for lb in parse("m [ iin.sd+g @iin ]").labels if lb.diode]
         self.assertEqual((label.net, label.arrow), ("iin", None))
@@ -714,6 +719,30 @@ class OverlayTest(unittest.TestCase):
             overlay(base, parse("      A\nx       *-*", horizontal="m4"))
         with self.assertRaisesRegex(PictureError, "put column A at 3 and 6"):
             stack("  A\nx *", "     A\ny    *")
+
+
+class SymmetryTest(unittest.TestCase):
+    def test_a_declaration_reads_as_a_block_writes_it(self) -> None:
+        # Explain prints each declaration so; a dotted net goes in the
+        # mapping, as no keyword can name it.
+        stated = mirror_x({"M1.d": "M10.d"}, inp="inn", A="B", about=("r.a", "r.b"))
+        self.assertEqual(
+            str(stated),
+            'mirror_x({"M1.d": "M10.d"}, inp="inn", A="B", about=("r.a", "r.b"))',
+        )
+        self.assertEqual(str(mirror_x(x="out")), 'mirror_x(x="out")')
+
+    def test_any_name_reads_back(self) -> None:
+        # The mapping is positional only, so a pair may be named like it, and
+        # a Python keyword or another parameter's name goes in the mapping.
+        stated = mirror_x({"in": "out", "center": "edge"}, names="other")
+        self.assertEqual(
+            stated.pairs, {"in": "out", "center": "edge", "names": "other"}
+        )
+        self.assertEqual(
+            str(stated),
+            'mirror_x({"in": "out", "center": "edge"}, names="other")',
+        )
 
 
 if __name__ == "__main__":

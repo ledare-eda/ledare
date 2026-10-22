@@ -939,6 +939,36 @@ findings remain:
 - **No tool moves or swaps a column.** The swap had to redraw two channels by
   hand.
 
+### The StrongARM, ported by an agent
+
+A fresh agent ported the StrongARM, until then laid out by the rows engine,
+with only the reference, the tools and the other pictures as examples. Its
+picture layout passes DRC, LVS and the block's whole spec after layout on
+both PDKs. It is 13 % smaller than the default on GF180MCU and 11 % on SKY130
+(the block's README has the measurements). It took five versions of the
+picture and eight sweeps. What it found missing:
+- **Nets named after a terminal.** The schematic names unnamed internal
+  nodes after a terminal (`M1.d`), which a label couldn't write. **Fixed:**
+  a label's kind is its last part (`M1.d.sd`), and symmetry declarations take
+  a mapping for such names.
+- **Pins that reach the cell's edge.** A run drawn to the picture's edge has
+  a free end with no order, so the lowering ends it at its column's last via.
+  The block extends the edge pins after drawing and replaces the drawn ones,
+  as the resistor preamp does for its outputs. An edge marker in the notation
+  would be better.
+- **Contacts in a different order on each PDK.** A picture states one order,
+  so the agent printed the contacts' x to find topologies that hold on both
+  PDKs. **Since then,** explain lists each row's contacts with their x and
+  compares the PDKs, and `draw()` checks the picture's left-to-right claims
+  against the contacts (see pictures.md, "One picture on several PDKs"); the
+  StrongARM's contacts contradict none of its claims on either PDK.
+- **A collector's middle contact** is a contact for an odd count and a gap
+  for an even one, so it can differ between PDKs.
+- **Generated names in errors and pinned tests** (`via.L14C29`) change with
+  any edit that shifts lines.
+- **Drafting a 134-column picture** went through a script placing strings at
+  columns; the parser, `check` and `explain` were quick and accurate.
+
 ### Decisions
 
 Two are decided and recorded:
@@ -990,7 +1020,8 @@ What remains:
    [Agent tests](#agent-tests).
 5. **Generative composition:** stamp the mirror bank's pair fragment from
    Python.
-6. **One block that hasn't been ported yet.**
+6. **One block that hasn't been ported yet.** **Done:** the StrongARM; see
+   [The StrongARM, ported by an agent](#the-strongarm-ported-by-an-agent).
 7. **The formatter in `bazel run //:format`,** so kept pictures stay formatted
    without a test per block. **Done:** `//:format` keeps them, and the tools
    in [pictures.md](../pictures.md) read and edit them. The blocks keep their

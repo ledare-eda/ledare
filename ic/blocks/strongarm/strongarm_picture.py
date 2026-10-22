@@ -1,0 +1,155 @@
+"""The StrongARM's routing, drawn.
+
+The PMOS row's drains collect above it and its gates escape below it, as
+the NMOS latch's gates escape above that row and its drains below it, so
+that both latches' gates meet in the channel between them. Each output's
+drains join on a trunk on its own side (N, P), which rises to the top edge
+as its pin; its gates on the other side join on a column (G, H) beside
+them, and above the supply's tap the outputs cross on two m2 tracks from
+trunk to column. The internal nodes' columns (A, B) rise from the pair's
+outermost drains to the reset switches' drains, and join the latch's
+sources on the way. The tail rises from the tail transistor on the axis to
+the pair's sources; the clock leaves the tail's gate on m2 for two columns
+(C, D) that rise over the pair to the channel above it, and from there on
+the axis to the PMOS row's gates and the top edge. The inputs fall from the
+pair's gates to the bottom edge.
+
+The tail's gate is on the axis too, under the tail's column, so its via is
+drawn beside the column: a cell holds one of them.
+"""
+
+from __future__ import annotations
+
+from ic.blocks.strongarm.strongarm import strongarm
+from ic.blocks.strongarm.strongarm_pb2 import StrongArmParams
+from ic.ledare.layout.layout import (
+    Layout,
+    LayoutError,
+    NativeRows,
+    Rect,
+    columns_from_proto,
+    layout,
+    row,
+    tap,
+)
+from ic.ledare.layout.routing.pictures import (
+    Drawn,
+    Picture,
+    draw,
+    expand,
+    mirror_x,
+    parse,
+)
+
+ROUTING = """
+          A     I           C           G     N                       T                       P     H           D           J     B
+                                              ║@outn                  ║@clk              @outp║
+                                              •━━━━━━━━━━━━━━━━━━━━━━━║━━━━━━━━━━━━━━━━━━━━━━━║━━━━━•
+                                        •━━━━━║━━━━━━━━━━━━━━━━━━━━━━━║━━━━━━━━━━━━━━━━━━━━━━━•     ║
+vdd     [───────────────────────────────║─────║───────────────────────║──────── vdd ──────────║─────║───────────────────────────────]
+pmos                  [  vdd.sd↑ @vdd   ║     ║                       ║                       ║     ║                 ]  # M9 M7 M5 | M6 M8 M10
+          •━━━━━━━━━━━[━━━• M1.d.sd↑    ║     •━━━•━━━━ outn.sd↑      ║      outp.sd↑ ━━━━•━━━•     ║   M10.d.sd↑ •━━━]━━━━━━━━━━━•
+          ║                clk.g↓ •━━━━━║━━━━━║━━━━━━━━━━━━━━━━━━━━━━━•━━━━━━━━━━━━━━━━━━━━━━━║━━━━━║━━━━━• clk.g↓                ║
+          ║                             •━━━━━║━━━━━━• outp.g↓        ║        outn.g↓ •━━━━━━║━━━━━•                             ║
+          ║                             ║     ║                       ║                       ║     ║                             ║
+          ║                             •━━━━━║━━• outp.g↑            ║            outn.g↑ •━━║━━━━━•                             ║
+latch     ║                                [  ║                       ║                       ║  ]                                ║  # M3 | M4
+          •━━━━━━━━━━━━━━━━━━━━━• M1.d.sd↓    ║                       ║                       ║   M10.d.sd↓ •━━━━━━━━━━━━━━━━━━━━━•
+          ║                                   •━━━━━━━━━━• outn.sd↓   ║   outp.sd↓ •━━━━━━━━━━•                                   ║
+          ║                 •━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━•━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━•                 ║
+pair    [ •━━━━ M1.d.sd↑    ║                                                                                   ║   M10.d.sd↑ ━━━━• ]  # M1 | M2
+        [ tail.sd↑ ━━━━━━━━━║━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━•━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━║━━━━━━━━━ tail.sd↑ ]
+                            •━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━║━•━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━•
+                • inp.g↓                                              ║ │                                            inn.g↓ •
+tail            ║                                    [                ║clk.g           ]                                    ║  # M0 | M0
+                ║                                    [  tail.sd↓ ━━━━━•━━━━━ tail.sd↓  ]                                    ║
+                ║                                    [  vss.sd↓ @vss                   ]                                    ║
+vss     [───────║────────────────────────────────────────────────── vss ────────────────────────────────────────────────────║───────]
+                ║@inp                                                                                                   @inn║
+"""
+
+# The schematic doesn't name the internal nodes, so they are named after a
+# terminal, M1.d and M10.d, which a keyword can't write.
+SYMMETRY = mirror_x(
+    {"M1.d": "M10.d"}, inp="inn", outp="outn", A="B", I="J", C="D", G="H", N="P"
+)
+
+
+def routing() -> Picture:
+    """The StrongARM's picture, as draw_strongarm_picture expands it."""
+    return parse(ROUTING)
+
+
+def place_strongarm(layout: Layout) -> NativeRows:
+    """The plain pair's rows, with explicit channel gaps."""
+    # Native-envelope gaps, top to bottom, about the least that the picture
+    # fits in (200 to 300 nm less doesn't): none above the PMOS row, whose
+    # tracks are over it; the gates' channel; the internal nodes, the
+    # latch's drains and the clock's jog; the inputs and the tail's clock;
+    # none for the tail's straps.
+    gaps = {
+        "gf180mcuD": (0, 1500, 1200, 600, 0),
+        "sky130A": (0, 1300, 1300, 600, 0),
+    }.get(layout.pdk.name)
+    if gaps is None:
+        raise LayoutError(f"the drawn StrongARM has no gaps for {layout.pdk.name}")
+    return layout.place_rows(
+        tap("vdd", name="vdd"),
+        row("M9 M7 M5 | M6 M8 M10", name="pmos", sd="up"),
+        row("M3 | M4", name="latch", sd="down"),
+        row("M1 | M2", name="pair", sd="up"),
+        row("M0 | M0", name="tail", sd="down"),
+        tap("vss", name="vss"),
+        gaps=gaps,
+    )
+
+
+def draw_strongarm_picture(p: StrongArmParams, layout: Layout) -> Drawn:
+    """Draw the plain pair from its picture. The picture chooses the pins
+    (the outputs' reaching the top edge, one each, and the inputs' the
+    bottom) and the outputs' crossing, whatever the parameters that choose
+    them for the rows engine say."""
+    if p.input_pair == StrongArmParams.CROSS_COUPLED_QUAD:
+        raise LayoutError("the drawn StrongARM has the plain input pair")
+    if p.HasField("input_pair_columns") and (
+        columns_from_proto(p.input_pair_columns) == "clear"
+    ):
+        raise LayoutError(
+            "the drawn StrongARM's clock crosses the pair: it keeps no columns clear"
+        )
+    native = place_strongarm(layout)
+    expansion = expand(routing(), native, name="strongarm", symmetry=[SYMMETRY])
+    drawn = draw(layout, expansion, native)
+    _reach_edges(layout)
+    return drawn
+
+
+def _reach_edges(layout: Layout) -> None:
+    """Extend each edge port's pin, the end of its column, to the cell's
+    edge, where the schematic says that a parent joins the port. The
+    picture draws the column to its edge, but a run's free end gets no
+    order, and the lowering ends it at the column's last via (the clock's
+    in the channel below the PMOS row). Every other m3 above or below is a
+    column that the lowering kept clear of this one, so the extension
+    keeps clear of it too. A parent joins one continuous pin, so the
+    extended pin replaces the drawn one."""
+    box = layout.cell.bbox
+    for net, edge in sorted(layout.schematic.edges.items()):
+        pins = [pin for pin in layout.cell.pins if pin.net == net]
+        if not pins:
+            raise LayoutError(f"the picture exports no pin of {net}")
+        if edge == "top":
+            pin = max(pins, key=lambda pin: pin.rect.y1)
+            rect = Rect(pin.rect.x0, pin.rect.y0, pin.rect.x1, box.y1)
+        else:
+            pin = min(pins, key=lambda pin: pin.rect.y0)
+            rect = Rect(pin.rect.x0, box.y0, pin.rect.x1, pin.rect.y1)
+        layout.add(pin.layer, rect, net)
+        layout.cell.pins.remove(pin)
+        layout.pin(net, pin.layer, rect)
+
+
+@layout(schematic=strongarm)
+def strongarm_picture_layout(p: StrongArmParams, layout: Layout) -> None:
+    """The plain-pair StrongARM, routed from its picture."""
+    draw_strongarm_picture(p, layout)

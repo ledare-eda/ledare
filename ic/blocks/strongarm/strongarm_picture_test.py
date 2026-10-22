@@ -1,0 +1,220 @@
+"""The StrongARM's picture is kept formatted, symmetric but for the outputs'
+crossing and the clock's via under the tail's column, drawable, and keeps
+its routing through every edit that the edit tools accept, on both PDKs,
+but for the edits that change what its symmetry check finds, which it
+pins.
+
+The DRC/LVS check is :strongarm_picture_check_test_<pdk>.
+"""
+
+import textwrap
+import unittest
+from collections.abc import Sequence
+from pathlib import Path
+
+from python.runfiles import runfiles
+
+from ic.blocks.strongarm import strongarm_picture
+from ic.blocks.strongarm.strongarm import strongarm
+from ic.blocks.strongarm.strongarm_pb2 import StrongArmParams
+from ic.blocks.strongarm.strongarm_picture import (
+    ROUTING,
+    SYMMETRY,
+    draw_strongarm_picture,
+    place_strongarm,
+    routing,
+)
+from ic.ledare import parameters
+from ic.ledare.layout.layout import Layout, LayoutError
+from ic.ledare.layout.routing.pictures import (
+    Expansion,
+    Picture,
+    PictureError,
+    Symmetry,
+    expand,
+    mirror_x,
+    parse,
+)
+from ic.ledare.layout.routing.pictures.testing import (
+    Composition,
+    assert_edits_keep_routing,
+)
+from ic.ledare.pdk import pdk as pdks
+
+
+def params(name: str) -> StrongArmParams:
+    files = runfiles.Create()
+    assert files is not None
+    path = files.Rlocation(f"_main/ic/blocks/strongarm/params/{name}.textproto")
+    assert path is not None
+    return parameters.parse(Path(path).read_text(), StrongArmParams)
+
+
+# How many edits the tools accept on the picture, and what they do, alike on
+# both PDKs. The symmetry check finds otherwise after these:
+# - a column inserted or deleted between two named columns on one side of
+#   the axis (between G and N, P and H, H and D, D and J, or I and C): it
+#   moves the named pairs outside it and not those inside, so their centres
+#   disagree;
+# - a column inserted between N and P, which every named pair straddles:
+#   the axis moves half a column off T, and the elements on it (the tail's
+#   column, the clock's vias) lose their images.
+# A line inserted at 3 or 7 adds an order between two columns that then
+# face each other, which the orders before imply only where a column stands
+# at its ends.
+# The kept form writes each label's arrow against its word, so the words'
+# columns differ from the spaced form's; between N and P the tools refuse
+# the column edits that would change which labels and elements overlap from
+# one line to another, such as the latch's outp.g label over its outn
+# drain's landing.
+EDITS = """
+ROUTING
+  ROUTING: 31 same, 44 symmetry
+    symmetry: insert_columns 25-29 43-47 68-71 96-109 115-125, delete_columns 25 43 45 97 116
+    tolerated: insert_lines 3: wire.L1C95 left of wire.L3C101
+    tolerated: insert_lines 7: wire.L1C71 left of wire.L7C95
+"""
+
+
+class StrongArmPictureTest(unittest.TestCase):
+    def test_picture_is_kept_formatted(self) -> None:
+        source = textwrap.dedent(ROUTING).strip("\n") + "\n"
+        self.assertEqual(parse(ROUTING).formatted(), source)
+
+    def test_only_the_crossing_and_the_clocks_via_are_asymmetric(self) -> None:
+        # The outputs cross on two tracks, outn's above outp's: each track's
+        # end vias are reported. The tail's gate is on the axis, under the
+        # tail's m3 column, so the clock's via is drawn beside it.
+        pdk = pdks.load("gf180mcuD")
+        layout = Layout(strongarm(params(pdk.name), pdk), pdk)
+        expansion = expand(
+            parse(ROUTING),
+            place_strongarm(layout),
+            name="strongarm",
+            symmetry=[SYMMETRY],
+        )
+        self.assertEqual(
+            expansion.asymmetric,
+            (
+                "L2C47 via.L2C47 has no image",
+                "L2C101 via.L2C101 has no image",
+                "L3C41 via.L3C41 has no image",
+                "L3C95 via.L3C95 has no image",
+                "L17C73 tail.clk.gate.access.via has no image",
+            ),
+        )
+
+    def test_explain_gives_the_declaration_as_written(self) -> None:
+        # The dotted nets are in the mapping, as no keyword can name them.
+        pdk = pdks.load("gf180mcuD")
+        native = place_strongarm(Layout(strongarm(params(pdk.name), pdk), pdk))
+        expansion = expand(routing(), native, name="strongarm", symmetry=[SYMMETRY])
+        self.assertIn(
+            "\nSymmetry:\n"
+            '  mirror_x 0, 19 pairs: mirror_x({"M1.d": "M10.d"}, inp="inn", '
+            'outp="outn", A="B", I="J", C="D", G="H", N="P")\n',
+            expansion.explain(),
+        )
+
+    def test_draws_on_both_pdks(self) -> None:
+        # The orders draw() completes from the lowering's proof, by PDK: the
+        # pair's internal-node collector below the clock's column C, and
+        # the input's gate below C's foot, on both; on gf180mcuD the
+        # latch's gate below the PMOS row's on the left, and outn's trunk's
+        # foot below the latch's source; on sky130A the latch's outn drain
+        # below its source.
+        clock_jog = ("bottom_to_top", ("pair.M1.d.sd.collect.via1", "via.L14C29"))
+        clock_inputs = ("bottom_to_top", ("pair.inp.gate.access.via", "via.L17C29"))
+        completed = {
+            "gf180mcuD": [
+                clock_jog,
+                (
+                    "bottom_to_top",
+                    ("latch.outp.gate.access.via", "pmos.outp.gate.access.via"),
+                ),
+                ("bottom_to_top", ("via.L13C47", "latch.M1.d.sd.access.via")),
+                clock_inputs,
+            ],
+            "sky130A": [
+                clock_jog,
+                (
+                    "bottom_to_top",
+                    ("latch.outn.sd.access.via", "latch.M1.d.sd.access.via"),
+                ),
+                clock_inputs,
+            ],
+        }
+        for pdk_name, orders in completed.items():
+            with self.subTest(pdk=pdk_name):
+                pdk = pdks.load(pdk_name)
+                layout = Layout(strongarm(params(pdk_name), pdk), pdk)
+                drawn = draw_strongarm_picture(params(pdk_name), layout)
+                self.assertEqual(
+                    [(o.direction, o.items) for o in drawn.completed], orders
+                )
+                self.assertEqual(
+                    {p.net for p in layout.cell.pins},
+                    {"inp", "inn", "outp", "outn", "clk", "vdd", "vss"},
+                )
+                # A port a parent joins at an edge has one pin, reaching it.
+                box = layout.cell.bbox
+                for net, edge in layout.schematic.edges.items():
+                    (pin,) = [p for p in layout.cell.pins if p.net == net]
+                    reach = (
+                        pin.rect.y1 == box.y1
+                        if edge == "top"
+                        else (pin.rect.y0 == box.y0)
+                    )
+                    self.assertTrue(reach, (net, edge))
+
+    def test_about_names_a_dotted_net(self) -> None:
+        pdk = pdks.load("gf180mcuD")
+        native = place_strongarm(Layout(strongarm(params(pdk.name), pdk), pdk))
+        stated = mirror_x(
+            {"M1.d": "M10.d"},
+            inp="inn",
+            outp="outn",
+            A="B",
+            I="J",
+            C="D",
+            G="H",
+            N="P",
+            about=("pair.M1.d.sd", "pair.M10.d.sd"),
+        )
+        expansion = expand(parse(ROUTING), native, name="strongarm", symmetry=[stated])
+        self.assertTrue(expansion.graph.correspondences)
+        with self.assertRaisesRegex(PictureError, "renamed twice: inp"):
+            mirror_x({"inp": "inn"}, inp="inn")
+
+    def test_refuses_the_quad(self) -> None:
+        pdk = pdks.load("sky130A")
+        p = params(pdk.name)
+        p.input_pair = StrongArmParams.CROSS_COUPLED_QUAD
+        layout = Layout(strongarm(p, pdk), pdk)
+        with self.assertRaisesRegex(LayoutError, "plain input pair"):
+            draw_strongarm_picture(p, layout)
+
+    def test_accepted_edits_keep_the_routing(self) -> None:
+        for pdk_name in ("gf180mcuD", "sky130A"):
+            with self.subTest(pdk=pdk_name):
+                self.edits_keep_the_routing(pdk_name)
+
+    def edits_keep_the_routing(self, pdk_name: str) -> None:
+        pdk = pdks.load(pdk_name)
+        native = place_strongarm(Layout(strongarm(params(pdk.name), pdk), pdk))
+
+        def expanded(picture: Picture, symmetry: Sequence[Symmetry]) -> Expansion:
+            return expand(picture, native, name="strongarm", symmetry=symmetry)
+
+        assert_edits_keep_routing(
+            self,
+            strongarm_picture,
+            [(Composition(("ROUTING",)), routing())],
+            expanded,
+            symmetry=[SYMMETRY],
+            expected=EDITS,
+        )
+
+
+if __name__ == "__main__":
+    unittest.main()

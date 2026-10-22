@@ -100,11 +100,13 @@ class Label:
     def net(self) -> str:
         if self.kind == "port":
             return self.text[1:]
-        return self.text.split(".")[0]
+        # The kind is the last part: a net named after a terminal, as an
+        # unnamed internal node is (`M1.d`), keeps its dot.
+        return self.text.rsplit(".", 1)[0] if self.kind == "bundle" else self.text
 
     @property
     def terminal_kind(self) -> Kind:
-        suffix = self.text.split(".")[1] if "." in self.text else ""
+        suffix = self.text.rsplit(".", 1)[1] if "." in self.text else ""
         return "gate" if suffix == "g" else "sd"
 
 
@@ -207,8 +209,8 @@ class Picture:
         return "\n".join(text) + "\n"
 
 
-_WORD = re.compile(r"@[A-Za-z_]\w*|@|[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)?")
-_BUNDLE = re.compile(r"[A-Za-z_]\w*\.(sd|g)")
+_WORD = re.compile(r"@[A-Za-z_]\w*|@|[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*")
+_BUNDLE = re.compile(r"[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*\.(sd|g)")
 
 
 def parse(text: str, *, horizontal: str = "m2", vertical: str = "m3") -> Picture:
