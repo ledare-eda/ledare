@@ -5,7 +5,7 @@ No topology, layer or obstacle-side search is performed here.
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from itertools import combinations
 
@@ -16,13 +16,16 @@ from ic.ledare.layout.layout import Layout, LayoutError
 from ic.ledare.layout.routing.constraints import Constraints
 from ic.ledare.layout.routing.graph import (
     AccessBound,
+    Boundary,
     Graph,
     Junction,
     Pin,
     Segment,
+    Side,
     Via,
 )
 from ic.ledare.layout.routing.metric import ConstraintError, UnspecifiedGeometry
+from ic.ledare.layout.routing.transforms import transformed_side
 from ic.ledare.layout.spacing import layer_space
 
 
@@ -206,7 +209,7 @@ def lower(
                 raise LayoutError(f"{n.name}: unknown terminal {n.source}")
             terminals[n.name] = pins[n.source]
             layers[n.name] = {pins[n.source].layer}
-        elif isinstance(n, Junction):
+        elif isinstance(n, (Junction, Boundary)):
             layers[n.name] = {n.layer}
         else:
             if (
@@ -219,7 +222,7 @@ def lower(
                 tech.metals[tech.metals.index(n.bottom) : tech.metals.index(n.top) + 1]
             )
             if n.at is not None:
-                if n.at not in nodes or isinstance(nodes[n.at], Via):
+                if n.at not in nodes or not isinstance(nodes[n.at], (Pin, Junction)):
                     raise LayoutError(f"{n.name}: at must name a pin or junction")
                 links[n.name].add(n.at)
                 links[n.at].add(n.name)
@@ -243,6 +246,16 @@ def lower(
                 )
         links[s.start].add(s.end)
         links[s.end].add(s.start)
+    boundaries = {n.name: n for n in graph.nodes if isinstance(n, Boundary)}
+    for b in boundaries.values():
+        incident = [s for s in graph.segments if b.name in (s.start, s.end)]
+        if b.side not in _OUTWARD:
+            raise LayoutError(f"{b.name}: unknown side {b.side}")
+        if len(incident) != 1 or _towards(incident[0], b.name) != _OUTWARD[b.side]:
+            raise LayoutError(
+                f"{b.name}: a boundary ends one segment, which runs "
+                f"{_OUTWARD[b.side]} to it, at the cell's {b.side} edge"
+            )
     nets: dict[str, str] = {}
     for name in sorted(nodes):
         if name in nets:
@@ -340,11 +353,15 @@ def lower(
             tech.grid,
             f"{s.name}: positive {s.direction} length",
         )
-        for endpoint, coefficient in ((after, 1), (before, -1)):
-            variable = endpoint + "." + along
-            constraints.objective[variable] = (
-                constraints.objective.get(variable, 0) + coefficient
-            )
+        # A wire to a boundary is as long as the edge makes it: its length
+        # would trade with its other end's wires (a via's escape against
+        # the pin), so the edge's own term holds it instead (see _edges).
+        if s.start not in boundaries and s.end not in boundaries:
+            for endpoint, coefficient in ((after, 1), (before, -1)):
+                variable = endpoint + "." + along
+                constraints.objective[variable] = (
+                    constraints.objective.get(variable, 0) + coefficient
+                )
         for end in (s.start, s.end):
             cap = Shape(s.layer, Rect(-half, -half, half, half), nets[s.start])
             caps[end].append(cap)
@@ -469,6 +486,7 @@ def lower(
                 -high,
                 f"{name}: native {terminal.layer} pin window upper {axis}",
             )
+    _edges(layout, constraints, caps, boundaries.values())
     extents: dict[str, list[Footprint]] = {n: [] for n in names}
     for f in (
         *[f for f in footprints if f.owner not in local_segments],
@@ -530,10 +548,24 @@ def lower(
         for a, b in c.pairs:
             if a not in nodes or b not in nodes:
                 raise LayoutError(f"{c.name}: unknown counterpart {a}, {b}")
+            one, other = nodes[a], nodes[b]
+            if (isinstance(one, Boundary) or isinstance(other, Boundary)) and not (
+                isinstance(one, Boundary)
+                and isinstance(other, Boundary)
+                and transformed_side(one.side, c.transform) == other.side
+            ):
+                raise LayoutError(
+                    f"{c.name}: {a} and {b}: a boundary's counterpart under "
+                    f"{c.transform} is a boundary on the side it mirrors to"
+                )
             for axis, twice_total in (
                 ("x", first.x0 + first.x1 + second.x0 + second.x1),
                 ("y", first.y0 + first.y1 + second.y0 + second.y1),
             ):
+                if any(_across(nodes[n], axis) for n in (a, b)):
+                    # A boundary is at the cell's edge across its side,
+                    # where everything else puts it: no image moves it.
+                    continue
                 reason = f"{c.name}: {c.transform} {a}, {b} about {c.about} ({axis})"
                 if c.transform in ("half_turn", "mirror_" + axis):
                     if twice_total % 2:
@@ -819,6 +851,13 @@ def lower(
             else local_segments[export.segment].shape(coordinates)
         )
         layout.cell.pin(export.net, shape.layer, shape.rect)
+    # The edges are those of what is drawn now: `finish` checks that nothing
+    # drawn later moves them past these wires.
+    for s in graph.segments:
+        for end in (s.start, s.end):
+            if end in boundaries:
+                shape = local_segments[s.name].shape(coordinates)
+                layout._to_edges.append((s.name, boundaries[end].side, shape))
     return DrawnGraph(
         tuple((n, coordinates[n + ".x"], coordinates[n + ".y"]) for n in sorted(nodes)),
         drawn,
@@ -826,6 +865,91 @@ def lower(
         tuple((run[0].name, tuple(s.name for s in run)) for run in runs),
         tuple(access_bounds),
     )
+
+
+# The way a segment runs into a boundary on each side.
+_OUTWARD: dict[Side, str] = {
+    "top": "up",
+    "bottom": "down",
+    "left": "left",
+    "right": "right",
+}
+_OPPOSITE = {"up": "down", "down": "up", "left": "right", "right": "left"}
+
+
+def _towards(segment: Segment, node: str) -> str:
+    """The direction in which ``segment`` runs to its end ``node``."""
+    if node == segment.end:
+        return segment.direction
+    return _OPPOSITE[segment.direction]
+
+
+def _across(node: object, axis: str) -> bool:
+    """Whether ``node`` is a boundary on a side that ``axis`` crosses."""
+    if not isinstance(node, Boundary):
+        return False
+    return axis == ("y" if node.side in ("top", "bottom") else "x")
+
+
+def _edges(
+    layout: Layout,
+    constraints: Constraints,
+    caps: Mapping[str, Sequence[Shape]],
+    boundaries: Iterable[Boundary],
+) -> None:
+    """The cell's edges that ``boundaries`` reach, a variable for each side
+    ($top, $bottom, $left, $right): at or beyond every node's pads and every
+    shape drawn so far, of any layer, wells included, and exactly where each
+    boundary on that side ends its wire. The objective pulls each edge in,
+    to the extreme of everything else, or as far as a boundary's wire needs
+    for its minimum area, where its via is the outermost shape. They make
+    the lowering use the metric solve, which, among the objective's optima,
+    takes the smallest cell (``Constraints.extent``): a via's escape can tie
+    with the edge, where the pin's minimum area sets it."""
+    placed = {b.name: b.side for b in boundaries}
+    if not placed:
+        return
+    try:
+        drawn: Rect | None = layout._extent()
+    except LayoutError:
+        drawn = None  # nothing drawn yet: only the routing bounds the edges
+    for side in sorted(set(placed.values())):
+        edge = "$" + side
+        vertical = side in ("top", "bottom")
+        outward = side in ("top", "right")
+        axis = "y" if vertical else "x"
+        constraints.objective[edge] = constraints.extent[edge] = 1 if outward else -1
+        for name, pads in sorted(caps.items()):
+            if not pads:
+                continue
+            rects = [p.rect for p in pads]
+            if vertical:
+                reach = (
+                    max(r.y1 for r in rects) if outward else min(r.y0 for r in rects)
+                )
+            else:
+                reach = (
+                    max(r.x1 for r in rects) if outward else min(r.x0 for r in rects)
+                )
+            point = f"{name}.{axis}"
+            reason = f"{name} within the cell's {side} edge"
+            ends = placed.get(name) == side
+            if outward or ends:
+                constraints.add(point, edge, reach, reason)
+            if not outward or ends:
+                constraints.add(edge, point, -reach, reason)
+        if drawn is not None:
+            reason = f"shapes drawn before within the cell's {side} edge"
+            native = {
+                "top": drawn.y1,
+                "bottom": drawn.y0,
+                "right": drawn.x1,
+                "left": drawn.x0,
+            }[side]
+            if outward:
+                constraints.add("$zero", edge, native, reason)
+            else:
+                constraints.add(edge, "$zero", -native, reason)
 
 
 def _check_separation(

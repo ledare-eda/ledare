@@ -40,7 +40,8 @@ plan, draws what the engine drew before it was split:
   the top row, in the order of their names, below any that a place puts
   there.
 * The ports' pins: each port's over the cell's height ("full"), so that a
-  parent may join it anywhere, whatever edge the schematic declares.
+  parent may join it anywhere, whether the schematic declares the top
+  edge, the bottom or none (it refuses the left and right).
 * The columns' placing order: sensitive nets first, unclassified nets next,
   aggressors last. A mirror pair or twins are one unit; sensitivity of either
   takes precedence over aggression. Within each class, mirror images and twins
@@ -154,6 +155,9 @@ def complete(
 ) -> Plan[Stack]:
     """Complete an explicitly owned stack, retaining row identities and labels."""
     placement = plan.placement
+    refused = validating.sideways(ports, edges or {})
+    if refused:
+        raise RowsError("; ".join(f"{wrong}; {valid}" for wrong, valid in refused))
     if placement.channels:
         # A completed/authored routing plan is checked, never overwritten.
         validating.checked(

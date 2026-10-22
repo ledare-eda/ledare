@@ -164,12 +164,25 @@ class IntegerMetric:
             )
         return self._bounds[key]
 
-    def solve(self, objective: Mapping[str, int]) -> dict[str, int]:
+    def solve(
+        self, objective: Mapping[str, int], extent: Mapping[str, int] | None = None
+    ) -> dict[str, int]:
+        """The values that minimize ``objective``; among those, ``extent``
+        (the cell's, by its edges' variables); then each variable in turn."""
         values = self._optimize(objective)
         if values is None:
             raise UnspecifiedGeometry("metric compaction objective is unbounded")
         optimum = sum(c * values[n] for n, c in objective.items())
         fixed = [Row(tuple(sorted(objective.items())), optimum, optimum, "wire length")]
+        if extent:
+            # A tie in the objective, such as a via's escape against the pin
+            # below it while the pin's minimum area sets the cell's edge, goes
+            # to the smaller cell, on every side alike.
+            values = self._optimize(extent, fixed)
+            if values is None:
+                raise UnspecifiedGeometry("the cell's extent is unbounded")
+            least = sum(c * values[n] for n, c in extent.items())
+            fixed.append(Row(tuple(sorted(extent.items())), least, least, "extent"))
         # A mathematical tie-break, independent of solver enumeration order.
         for name in self.names:
             if name == "$zero":

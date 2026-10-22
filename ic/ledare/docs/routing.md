@@ -60,6 +60,17 @@ named point on one layer. A `via` explicitly chooses its bottom and top layers;
 expands to wires and junctions. Layer changes still require vias. Choosing a leg
 by its Python object, as above, avoids an index edit when another leg is inserted.
 
+A `boundary` is a point at an edge of the cell, `d.boundary("top", layer="m3",
+side="top")`, which one wire on its layer runs to (`up` to a top boundary, `left`
+to a left one). Lowering ends that wire where the cell's bounding box ends on that
+side: beyond every shape drawn so far, wells included, and the rest of the
+routing, or as far as the wire's minimum area needs. It proves the wire clear of
+the others over its whole length, and `finish` refuses a cell that something drawn
+after the lowering extends past it. Exported, it is a pin that reaches the edge
+where the schematic says a parent joins the port (`out("y", edge="top")`). A
+routing picture draws one as an arrow at a run's end
+([pictures.md](pictures.md#pins-at-the-cells-edge)).
+
 `bundle` names an ordered set of native contacts. `access` chooses a vertical
 escape side and landing layer. `collect` gathers a bundle onto a horizontal
 track, optionally choosing a contact or adjacent-contact gap for a raised spine.
@@ -310,11 +321,14 @@ for the other PDK. This is a framework specimen, not a newly qualified block.
 The input graph has explicit connectivity, layers, directions, orders and point
 correspondence. Lowering binds named terminals and objects to placed geometry.
 Coordinates are integer grid values. Difference constraints handle ordinary
-orders; reflected correspondence can use a bounded integer metric solve. Metric
-compaction and its tie-breaks may choose dimensions, but clearance proofs query
-the original constraints rather than treating a chosen optimum as an author order.
-The metric solver has a 30-second budget per solve object and checks its result
-with exact integer arithmetic before accepting geometry.
+orders; reflected correspondence and boundaries use a bounded integer metric
+solve. Among its optima, it pulls in each edge that a boundary reaches as far as
+it goes. Metric compaction and its tie-breaks may choose dimensions, but
+clearance proofs query the original constraints rather than treating a chosen
+optimum as an author order.
+The metric solver has a budget of 60 CPU seconds and 300 wall-clock seconds per
+solve object, and checks its result with exact integer arithmetic before
+accepting geometry.
 
 Straight-run normalization permits collinear splits, branches and intermediate
 vias without independently enforcing minimum area on every syntactic segment.

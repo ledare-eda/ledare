@@ -137,8 +137,9 @@ def inverter(p: InverterParams, pdk: Pdk) -> dict[str, Part]:
   remain mandatory before and after layout. Geometric/electrical checks of
   resistor, capacitor and instance matching are still unimplemented and
   reported as unchecked where applicable.
-* A port whose parent joins it at the cell's top or bottom edge says so:
-  `out("y", edge="top")`, `inp("a", edge="bottom")`. That is intent, like
+* A port whose parent joins it at an edge of the cell says so:
+  `out("y", edge="top")`, `inp("a", edge="bottom")`, or `"left"` or
+  `"right"`, which a picture's pins reach but the rows' don't. That is intent, like
   the pairs: the layout's pins must reach that edge (`finish` checks), and
   only then may a plan make them reach no further than it (see
   [Pins and the edges a parent joins](layout.md#pins-and-the-edges-a-parent-joins)).

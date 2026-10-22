@@ -75,8 +75,9 @@ Each layer has one line style in both directions:
   line: `vss [──────── vss ────────]`. Every `─` on that line is the rail, so a
   via (a landing on the rail) or a column may interrupt it, and the line holds
   no other m1. A run can't end at a rail; it lands on it with a via.
-- **Every run ends at something:** a via, a bend, a label or a port, or, for
-  a vertical run, the top or bottom edge of the picture.
+- **Every run ends at something:** a via, a bend, a label or a port, an
+  arrow to the cell's edge (see [Pins at the cell's edge](#pins-at-the-cells-edge)),
+  or, for a vertical run, the top or bottom edge of the picture.
 
 ## Labels
 
@@ -136,6 +137,66 @@ port's net that disagrees with the conductor's is an error.
 - Beside a stub that straps two rows' contacts, a port exports the first
   strap, left to right.
 
+## Pins at the cell's edge
+
+An arrow standing alone at a run's end, pointing away from the run, says
+that the run goes on to the cell's edge on that side. Here `out`'s pin
+rises from its collector's via to the cell's top edge:
+
+```text
+top       ↑@out
+          ║
+          •━━━━━ out.sd↑
+```
+
+- `↑` ends a vertical run at its top, on the picture's first line, and `↓`
+  at its bottom, on its last line; `←` ends a horizontal run at its left, in
+  the picture's leftmost column, and `→` at its right, in its rightmost.
+  The columns are those of everything drawn (runs, vias, labels, rows'
+  brackets, rails), not of names in the margin, the header or comments; in a
+  stack or an overlay, those of the pictures together. Nothing is drawn
+  beyond an arrow, so the picture's edge stands for the cell's.
+- The arrow is its run's last cell, and the run takes its layer from its
+  other cells: an arrow says no layer, so a run shows its layer in a cell of
+  its own, as a run under a crossing glyph does.
+- The lowering ends the run's metal where the cell's bounding box ends on
+  that side: beyond everything else drawn before `draw`, wells included,
+  or as far as the run's minimum area needs, where its via is the
+  outermost shape. It keeps the other wires clear of all of it, by the
+  orders that the picture states on the lines the run is drawn on. Draw
+  everything else before `draw`: `finish` refuses a cell that something
+  drawn later extends past the run.
+- An arrow, like a symmetry declaration, makes the lowering place the
+  whole picture by its wires' length; among the shortest routings, it
+  then pulls each edge that an arrow reaches in as far as it goes.
+  Without either, the lowering places each element as low and as far
+  left as its orders allow. So the first arrow in a picture without a
+  symmetry can move other nets' wires.
+- A port on the run exports it as on any run, so its pin reaches the edge:
+  a column with `↑` at its top reaches from its via to the top edge. A pin
+  is still the one wire a port exports: a column from `↓` to `↑` through a
+  via reaches over the cell's height, but as two wires.
+- `draw` checks the picture against the schematic before lowering: a port
+  that the schematic says a parent joins at an edge (`out("out",
+  edge="top")`, see [layout.md](layout.md#pins-and-the-edges-a-parent-joins))
+  and that the picture exports needs an arrow to that edge at the end of
+  its pin's wire, and `draw` says how to draw it otherwise. An arrow on a
+  port without an edge is allowed. A block that draws such a port's pin
+  itself doesn't export the port from its picture.
+- An arrow's image under a symmetry declaration is an arrow to the mirrored
+  edge: `↑` and `↓` swap under `mirror_y`, `←` and `→` under `mirror_x`,
+  and both under `half_turn`. Explain notes each arrow (`L1C11 ↑:
+  wire.L1C11 reaches the cell's top edge, m3`).
+- A label's arrow stands against its word. One a space apart is the
+  label's too, but on the picture's first or last line, where a column's
+  line meets it on the side it points away from, it could be either's, and
+  `parse` refuses it: write the label's arrow against its word, or move
+  the label.
+
+`parse` refuses an arrow away from the picture's edge, pointing into its
+run, ending a run of the other direction, in the middle of a run or at no
+run's end; the edit tools refuse an edit that leaves one so.
+
 ## Composing pictures
 
 - `stack(*texts)` puts pictures one above the other as one, for example a
@@ -193,9 +254,10 @@ half_turn(outa="outb", center="P", within=("r3", "r2"),
 Each point whose image is drawn alike becomes a geometric correspondence for
 the lowering. `Expansion.asymmetric` lists every element that no declaration
 matches, with its position and why: no image, a different net, drawn unlike
-its image (a via against a bend, other arms, other layers), or a port without
-an image. Only ports on nets a declaration renames are compared. A block's
-test pins that list, so a new asymmetry is a test failure.
+its image (a via against a bend, other arms, other layers, an arrow to
+another edge), or a port without an image. Only ports on nets a declaration
+renames are compared. A block's test pins that list, so a new asymmetry is a
+test failure.
 
 An element that one declaration matches isn't listed, even where another
 loses it: a point may lose its image under one declaration and keep it under
@@ -317,6 +379,7 @@ explains.
 | `+` | a crossing |
 | `=` | a rail's `─` |
 | `^`, `v`, `:` | `↑`, `↓`, `↕`, against the label's word |
+| `^`, `v`, `<`, `>` alone at a run's end | `↑`, `↓`, `←`, `→`: the run goes on to the cell's edge |
 
 Labels, ports, `+g` and comments are the same in both forms. An arrow may be
 written a space apart from its word (`x.sd ↑`), and `v` must be, as `x.sdv`

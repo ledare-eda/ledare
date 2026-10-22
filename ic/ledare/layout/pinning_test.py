@@ -14,7 +14,7 @@ from ic.ledare import units, units_pb2
 from ic.ledare.layout import connectivity, pinning
 from ic.ledare.layout.cell import Pin
 from ic.ledare.layout.geometry import Rect
-from ic.ledare.layout.layout import Layout, LayoutError, tap
+from ic.ledare.layout.layout import Layout, LayoutError, beside, tap
 from ic.ledare.layout.rows import drawing, testing
 from ic.ledare.layout.rows.plan import Plan, stack
 from ic.ledare.layout.tech import Tech
@@ -57,6 +57,34 @@ def inverter(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
 def anywhere(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
     """The inverter, whose parent joins its ports anywhere."""
     _inverter(p, pdk, netlist)
+
+
+@generator(params=units_pb2.Length, ports=_ports(a="left", y="right"))
+def sideways(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
+    """The inverter, whose parent joins its input at its left edge and its
+    output at its right, which the rows' columns don't reach."""
+    _inverter(p, pdk, netlist)
+
+
+@generator(
+    params=units_pb2.Length,
+    ports=[
+        inp("a0", edge="left"),
+        out("y0"),
+        inp("a1"),
+        out("y1"),
+        supply("vdd"),
+        ground("vss"),
+    ],
+)
+def two(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
+    """Two inverters, the first's input joined at the cell's left edge."""
+    core = pdk.device_class("core")
+    w, l = units.length_nm(p), core.min_length_nm
+    for i in (0, 1):
+        a, y = f"a{i}", f"y{i}"
+        netlist.add(f"MP{i}", core.pmos(w=2 * w, l=l), d=y, g=a, s="vdd", b="vdd")
+        netlist.add(f"MN{i}", core.nmos(w=w, l=l), d=y, g=a, s="vss", b="vss")
 
 
 def _layout(pdk: pdk_lib.Pdk, edges: bool = True) -> Layout:
@@ -122,6 +150,26 @@ class EdgesTest(unittest.TestCase):
                 "at most",
             ],
         )
+
+    def test_a_pin_short_of_its_left_or_right_edge(self) -> None:
+        box = Rect(0, 0, 10_000, 20_000)
+        pins = [
+            Pin("a", "m2", Rect(500, 1000, 10_000, 1300)),
+            Pin("y", "m2", Rect(0, 3000, 9_000, 3300)),
+            Pin("y", "m2", Rect(2000, 5000, 8_500, 5300)),
+        ]
+        self.assertEqual(
+            pinning.unreached(pins, box, {"a": "left", "y": "right"}),
+            [
+                "port a's pins don't reach the cell's left edge, at x = 0 um, "
+                "where the schematic says that a parent joins it: they reach "
+                "x = 0.5 um at least",
+                "port y's pins don't reach the cell's right edge, at x = 10 um, "
+                "where the schematic says that a parent joins it: they reach "
+                "x = 9 um at most",
+            ],
+        )
+        self.assertEqual(pinning.unreached(pins, box, {"a": "right", "y": "left"}), [])
 
     def test_finish_checks_the_edges_whoever_drew_the_pins(self) -> None:
         """Rows' pins reach the rows' edges; metal drawn above them makes
@@ -444,6 +492,43 @@ class LayoutTest(unittest.TestCase):
             + re.escape('lowest via2 cut, as Port("y", reach="top") says'),
         ):
             layout.finish()
+
+    def test_the_rows_refuse_a_port_joined_at_the_left_or_right(self) -> None:
+        """Their pins are columns. Completing the rows, drawing them and
+        drawing a plan completed for another schematic refuse it alike, as
+        a composition of stacks does."""
+        pdk = pdk_lib.load("gf180mcuD")
+
+        def refusal(net: str) -> str:
+            return re.escape(
+                f"the schematic says that a parent joins {net} at the cell's left "
+                "edge, but the rows engine reaches the top and bottom edges only: "
+                f'its pins are columns; declare edge="top", "bottom" or none on '
+                f"{net}, or route the block with a picture or authored routing"
+            )
+
+        refused = refusal("a")
+        core = stack("core", rows=(*_INVERTER,))
+        completed = _layout(pdk, edges=False).plan(core)
+        for draw in (
+            lambda layout: layout.plan(core),
+            lambda layout: layout.rows(core),
+            lambda layout: layout.rows(*_INVERTER),
+            lambda layout: layout.rows(completed),
+        ):
+            layout = Layout(sideways(units.um(1), pdk), pdk)
+            with self.assertRaisesRegex(LayoutError, refused):
+                draw(layout)
+            self.assertEqual(layout.cell.shapes, [])
+        composed = beside(
+            "two",
+            stack("s0", rows=(tap("vdd"), "MP0", "MN0", tap("vss"))),
+            stack("s1", rows=(tap("vdd"), "MP1", "MN1", tap("vss"))),
+        )
+        for method in ("plan", "rows"):
+            layout = Layout(two(units.um(1), pdk), pdk)
+            with self.assertRaisesRegex(LayoutError, refusal("a0")):
+                getattr(layout, method)(composed)
 
     def test_the_generators_plan_keeps_any_edge(self) -> None:
         """Its pins span the cell, which reaches both edges."""

@@ -3,8 +3,9 @@ reach the edge where its schematic says that a parent joins it
 (`unreached`), and that the pins of the cell's rows are what their plan
 states (`unplanned`).
 
-The edge where a parent joins a port, the cell's top or bottom, is intent,
-which the schematic declares on the port (`PortSpec.edge`); how far the
+The edge where a parent joins a port, the cell's top, bottom, left or
+right, is intent, which the schematic declares on the port
+(`PortSpec.edge`); how far the
 rows' pins reach (`Port`) and which columns of a pair of ports that cross
 the axis are pins (`Crossing.pins`) are technique, which the rows' plan
 states. Both are checked from the cell's pins and the cuts under them, not
@@ -37,16 +38,20 @@ def unreached(pins: Sequence[Pin], bbox: Rect, edges: Mapping[str, Edge]) -> lis
             continue
         if edge == "top":
             reached, limit = max(r.y1 for r in mine), bbox.y1
-            short = reached < limit
-        else:
+        elif edge == "bottom":
             reached, limit = min(r.y0 for r in mine), bbox.y0
-            short = reached > limit
-        if short:
-            most = "at most" if edge == "top" else "at least"
+        elif edge == "right":
+            reached, limit = max(r.x1 for r in mine), bbox.x1
+        else:
+            reached, limit = min(r.x0 for r in mine), bbox.x0
+        outward = edge in ("top", "right")
+        if reached < limit if outward else reached > limit:
+            most = "at most" if outward else "at least"
+            axis = "y" if edge in ("top", "bottom") else "x"
             problems.append(
                 f"port {net}'s pins don't reach the cell's {edge} edge, at "
-                f"y = {_um(limit)} um, where the schematic says that a parent "
-                f"joins it: they reach y = {_um(reached)} um {most}"
+                f"{axis} = {_um(limit)} um, where the schematic says that a parent "
+                f"joins it: they reach {axis} = {_um(reached)} um {most}"
             )
     return problems
 

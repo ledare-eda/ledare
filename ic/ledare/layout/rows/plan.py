@@ -161,9 +161,10 @@ Pins = Literal["one", "both"]  # a crossing port's pins: one side's, or both
 # How far a port's pins reach: over the cell's height, or from what the
 # column joins to the top or the bottom edge.
 Reach = Literal["full", "top", "bottom"]
-# Where the schematic says that a parent joins a port, at the cell's top or
-# bottom edge: intent, not the plan's, which a port's `reach` must keep.
-Edge = Literal["top", "bottom"]
+# Where the schematic says that a parent joins a port, at an edge of the
+# cell: intent, not the plan's, which a port's `reach` must keep. The rows'
+# pins are columns, which reach the top and bottom edges only.
+Edge = Literal["top", "bottom", "left", "right"]
 # A group's extent: "shared", the rows around it and its own drawn as if it
 # weren't a group. (An extent of its own, "own", isn't built yet.)
 Extent = Literal["shared"]
@@ -519,7 +520,8 @@ class Port(_Statement):
     its `Crossing` chooses), and the column of its twin, if it has one,
     reaches as they do. The schematic says where a parent joins the port
     (`Edge`): "top" and "bottom" each keep only their own edge, and "full"
-    keeps any."""
+    keeps either, or none; no reach keeps "left" or "right", which the
+    rows refuse."""
 
     net: str
     reach: Reach = field(kw_only=True)

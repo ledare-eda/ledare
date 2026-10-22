@@ -278,6 +278,10 @@ class Layout:
         self._columns: list[tuple[str, str, int, int]] = []
         # Capacitors drawn a unit at a time (capacitor_unit).
         self._unit_capacitors: set[str] = set()
+        # Wires that authored routing ended at the cell's edge (a routing
+        # Boundary, a picture's arrow), as drawn: (name, side, shape), which
+        # `finish` checks still reach it.
+        self._to_edges: list[tuple[str, str, Shape]] = []
 
     @property
     def native_rows(self) -> NativeRows | None:
@@ -1265,6 +1269,7 @@ class Layout:
         problems += pinning.unreached(
             self.cell.pins, self.cell.bbox, self.schematic.edges
         )
+        problems += self._short_of_edges()
         if isinstance(self._rows, DrawnComposition):
             problems += frames.check(
                 self.tech,
@@ -1336,6 +1341,29 @@ class Layout:
             circuit_pb2.Device(name=f"dummy{next(numbers)}", mosfet=mosfet)
             for mosfet in self._dummies
         ]
+
+    def _short_of_edges(self) -> list[str]:
+        """The wires that routing ended at the cell's edge but that no
+        longer reach it: something drawn after the routing extends the
+        cell, which the lowering couldn't see."""
+        box = self.cell.bbox
+        problems: list[str] = []
+        for name, side, shape in self._to_edges:
+            r = shape.rect
+            axis, reached, edge = {
+                "top": ("y", r.y1, box.y1),
+                "bottom": ("y", r.y0, box.y0),
+                "left": ("x", r.x0, box.x0),
+                "right": ("x", r.x1, box.x1),
+            }[side]
+            if reached != edge:
+                problems.append(
+                    f"{name} ({shape.layer}, {shape.net}) was routed to the cell's "
+                    f"{side} edge, at {axis} = {reached / 1000:g} um, but the cell "
+                    f"now ends at {axis} = {edge / 1000:g} um: draw what extends it "
+                    "before the routing"
+                )
+        return problems
 
     def _off_grid(self) -> list[str]:
         """The cell's shapes, pins and placements that are off the PDK's

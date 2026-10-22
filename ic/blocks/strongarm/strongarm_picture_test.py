@@ -59,8 +59,8 @@ def params(name: str) -> StrongArmParams:
 #   disagree;
 # - a column inserted between N and P, which every named pair straddles:
 #   the axis moves half a column off T, and the elements on it (the tail's
-#   column, the clock's vias) lose their images.
-# A line inserted at 3 or 13 adds an order between two columns that then
+#   column, the clock's vias and its arrow) lose their images.
+# A line inserted at 4 or 14 adds an order between two columns that then
 # face each other, which the orders before imply only where a column stands
 # at its ends.
 # The kept form writes each label's arrow against its word, so the words'
@@ -69,13 +69,14 @@ def params(name: str) -> StrongArmParams:
 # one line to another, such as the latch's outp.g label over its outn
 # drain's landing. The crossing on three levels changes no verdict of the
 # two tracks' edits: its six new lines add four accepted edits, each
-# keeping the routing.
+# keeping the routing. The line of the edge pins' arrows adds one, a line
+# inserted below it, which keeps the routing too.
 EDITS = """
 ROUTING
-  ROUTING: 35 same, 44 symmetry
+  ROUTING: 36 same, 44 symmetry
     symmetry: insert_columns 25-29 43-47 68-71 96-109 115-125, delete_columns 25 43 45 97 116
-    tolerated: insert_lines 3: wire.L1C95 left of wire.L3C132
-    tolerated: insert_lines 13: wire.L1C71 left of wire.L13C95
+    tolerated: insert_lines 4: wire.L1C95 left of wire.L4C132
+    tolerated: insert_lines 14: wire.L1C71 left of wire.L14C95
 """
 
 
@@ -101,12 +102,12 @@ class StrongArmPictureTest(unittest.TestCase):
         self.assertEqual(
             expansion.asymmetric,
             (
-                "L3C44 bend.L3C44 has no image",
-                "L3C95 via.L3C95 has no image",
-                "L5C44 bend.L5C44 is drawn unlike its image bend.L5C98",
-                "L7C47 via.L7C47 has no image",
-                "L7C98 bend.L7C98 has no image",
-                "L23C73 tail.clk.gate.access.via has no image",
+                "L4C44 bend.L4C44 has no image",
+                "L4C95 via.L4C95 has no image",
+                "L6C44 bend.L6C44 is drawn unlike its image bend.L6C98",
+                "L8C47 via.L8C47 has no image",
+                "L8C98 bend.L8C98 has no image",
+                "L24C73 tail.clk.gate.access.via has no image",
             ),
         )
 
@@ -131,10 +132,10 @@ class StrongArmPictureTest(unittest.TestCase):
         # gf180mcuD the latch's gate below the PMOS row's on the left, and
         # outn's trunk's foot below the latch's source; on sky130A the
         # latch's outn drain below its source.
-        clock_jog = ("bottom_to_top", ("pair.M1.d.sd.collect.via1", "via.L20C29"))
-        clock_inputs = ("bottom_to_top", ("pair.inp.gate.access.via", "via.L23C29"))
-        landing = ("bottom_to_top", ("via.L12C11", "vdd.landing"))
-        step = ("left_to_right", ("via.L5C41", "wire.L4C44"))
+        clock_jog = ("bottom_to_top", ("pair.M1.d.sd.collect.via1", "via.L21C29"))
+        clock_inputs = ("bottom_to_top", ("pair.inp.gate.access.via", "via.L24C29"))
+        landing = ("bottom_to_top", ("via.L13C11", "vdd.landing"))
+        step = ("left_to_right", ("via.L6C41", "wire.L5C44"))
         completed = {
             "gf180mcuD": [
                 clock_jog,
@@ -142,7 +143,7 @@ class StrongArmPictureTest(unittest.TestCase):
                     "bottom_to_top",
                     ("latch.outp.gate.access.via", "pmos.outp.gate.access.via"),
                 ),
-                ("bottom_to_top", ("via.L19C47", "latch.M1.d.sd.access.via")),
+                ("bottom_to_top", ("via.L20C47", "latch.M1.d.sd.access.via")),
                 clock_inputs,
                 landing,
                 step,

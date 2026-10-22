@@ -33,6 +33,9 @@ class Constraints:
         self._differences_checked = False
         self.sums: list[Row] = []
         self.objective: dict[str, int] = {}
+        # The cell's extent, by the edges that boundaries reach: among the
+        # objective's optima, the metric solve takes the smallest.
+        self.extent: dict[str, int] = {}
         self.metric: IntegerMetric | None = None
 
     def add(self, a: str, b: str, distance: int, reason: str) -> None:
@@ -62,7 +65,10 @@ class Constraints:
         )
 
     def bound(self, before: str, after: str) -> int | None:
-        if self.metric is None:
+        # Without reflections the relations are all differences, whose
+        # longest paths are the exact bounds, though the metric solve chose
+        # the coordinates (for the cell's edges).
+        if self.metric is None or not self.sums:
             return self.from_variable(before).get(after)
         if before == after:
             return 0
@@ -70,8 +76,12 @@ class Constraints:
         return None if value is None else value * self.grid
 
     def solve(self) -> dict[str, int]:
+        """Coordinates that meet every relation: the metric solve's, which
+        shortens the wires, where a reflection relates two of them or the
+        cell's edges are variables (``extent``), else each at the least
+        that the relations allow."""
         self.check_differences()
-        if self.sums:
+        if self.sums or self.extent:
             rows = [
                 Row(
                     ((e.after, 1), (e.before, -1)),
@@ -84,9 +94,8 @@ class Constraints:
             rows.extend(self.sums)
             rows.append(Row((("$zero", 1),), 0, 0, "coordinate origin"))
             self.metric = IntegerMetric(sorted(self.variables), rows)
-            return {
-                n: v * self.grid for n, v in self.metric.solve(self.objective).items()
-            }
+            solved = self.metric.solve(self.objective, self.extent)
+            return {n: v * self.grid for n, v in solved.items()}
         values = self.from_variable("$zero")
         missing = self.variables - values.keys()
         if missing:
