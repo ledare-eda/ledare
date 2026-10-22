@@ -339,9 +339,9 @@ class EditTest(unittest.TestCase):
             delete_columns(kept, 4)
         with self.assertRaisesRegex(PictureError, "change what the picture says"):
             delete_lines(kept, 1)
-        # The column grows past its arrow, which no longer ends it.
+        # A line above the arrow would leave it inside its run.
         with self.assertRaisesRegex(
-            PictureError, "after that edit: line 2, column 8: ↑ is in the middle"
+            PictureError, "^line 1, column 8: ↑ ends its run at the picture's top edge"
         ):
             insert_lines(kept, 1)
 

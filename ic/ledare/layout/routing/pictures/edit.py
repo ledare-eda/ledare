@@ -4,12 +4,25 @@ Usage, from the workspace (paths are relative to it):
     bazel run //ic/ledare/layout/routing/pictures:edit -- check FILE...
     bazel run //ic/ledare/layout/routing/pictures:edit -- ruler FILE [NAME] [FIRST-LAST]
     bazel run //ic/ledare/layout/routing/pictures:edit -- COMMAND FILE NAME AT [COUNT]
+    bazel run //ic/ledare/layout/routing/pictures:edit -- move-column FILE NAME COLUMN BEFORE
+    bazel run //ic/ledare/layout/routing/pictures:edit -- swap-columns FILE NAME A B
 
 COMMAND is insert-columns, delete-columns, insert-lines or delete-lines. NAME
 is the picture's constant; ruler may leave it out where FILE has one picture.
 AT is a line or column number, counted as the ruler counts, or for columns a
 name in the header. An edit refuses to change what the picture says, and
 writes the picture back in its kept form.
+
+move-column moves COLUMN to stand just before BEFORE, and swap-columns swaps
+A and B; each is a column number or a name in the header. What stands in a
+column moves with it: its vertical runs, vias, bends, edge arrows and header
+name, and the labels that touch only it, such as a port beside it. Runs that
+end at it lengthen or shorten; runs that cross it keep crossing it. Only its
+order against what it passes may change: anything else is refused, saying
+why. A column past the picture's end holds nothing: moving it in inserts a
+column, as insert-columns does.
+Edit one picture at a time: where it is stacked with others or under an
+overlay, make the same edit in each, then run check and the block's tests.
 """
 
 from __future__ import annotations
@@ -57,6 +70,10 @@ def _check(files: Sequence[str]) -> int:
     return status
 
 
+def _column(at: str) -> int | str:
+    return int(at) if at.isdigit() else at
+
+
 def _edit(command: str, picture: Source, at: str, count: int) -> str:
     layers = {"horizontal": picture.horizontal, "vertical": picture.vertical}
     if command in ("insert-lines", "delete-lines"):
@@ -72,8 +89,7 @@ def _edit(command: str, picture: Source, at: str, count: int) -> str:
             if command == "insert-columns"
             else editing.delete_columns
         )
-        column: int | str = int(at) if at.isdigit() else at
-        return edit_columns(picture.text, column, count, **layers)
+        return edit_columns(picture.text, _column(at), count, **layers)
     raise PictureError(f"unknown command {command}")
 
 
@@ -96,6 +112,22 @@ def main(argv: Sequence[str]) -> int:
                 first, _, last = window[0].partition("-")
                 columns = (int(first), int(last))
             print(picture.parsed().ruled(columns), end="")
+            return 0
+        if command in ("move-column", "swap-columns"):
+            if len(rest) != 3:
+                print(__doc__, file=sys.stderr)
+                return 2
+            picture = _picture(found, rest[0], file)
+            columns = (picture.text, _column(rest[1]), _column(rest[2]))
+            layers = {"horizontal": picture.horizontal, "vertical": picture.vertical}
+            if command == "move-column":
+                text = editing.move_column(*columns, **layers)
+                done = f"{command} {rest[1]} before {rest[2]}"
+            else:
+                text = editing.swap_columns(*columns, **layers)
+                done = f"{command} {rest[1]} and {rest[2]}"
+            _path(file).write_text(rewritten(source, {picture.name: text}))
+            print(f"{file}: {picture.name}: {done}")
             return 0
         if len(rest) < 2:
             print(__doc__, file=sys.stderr)

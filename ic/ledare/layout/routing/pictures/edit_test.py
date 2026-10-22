@@ -8,7 +8,11 @@ import unittest
 from pathlib import Path
 
 from ic.ledare.layout.routing.pictures import edit
-from ic.ledare.layout.routing.pictures.editing import insert_columns
+from ic.ledare.layout.routing.pictures.editing import (
+    insert_columns,
+    move_column,
+    swap_columns,
+)
 from ic.ledare.layout.routing.pictures.picture import parse
 from ic.ledare.layout.routing.pictures.sources import pictures
 
@@ -20,6 +24,16 @@ top  [  x.sd↑ ━━━━•      ]  # a row
                   ║   ║
                   ╚═══╝
 bot  [ ───── vss ─────── ]
+"""
+
+# Two output columns, each with its feed and a port beside it.
+OUTPUTS = """
+            C  D
+c   @c ━━━━━•  ║
+            ║  ║
+d   @d ━━━━━║━━•
+            ║  ║
+            ║@ ║@
 """
 
 SOURCE = f'''"""A block's picture."""
@@ -97,6 +111,35 @@ class EditTest(unittest.TestCase):
         status, _, err = self.run_edit("insert-columns", str(self.file))
         self.assertEqual(status, 2)
         self.assertIn(textwrap.dedent(edit.__doc__ or "").strip()[:40], err)
+        status, _, err = self.run_edit("swap-columns", str(self.file), "ROUTING", "A")
+        self.assertEqual(status, 2)
+        self.assertIn("move-column FILE NAME COLUMN BEFORE", err)
+
+    def test_columns_are_moved_and_swapped(self) -> None:
+        source = SOURCE.replace(ROUTING, OUTPUTS)
+        self.file.write_text(source)
+        status, out, _ = self.run_edit(
+            "swap-columns", str(self.file), "ROUTING", "C", "D"
+        )
+        self.assertEqual(status, 0, out)
+        self.assertEqual(out, f"{self.file}: ROUTING: swap-columns C and D\n")
+        swapped = swap_columns(OUTPUTS, "C", "D")
+        self.assertEqual(self.file.read_text(), source.replace(OUTPUTS, "\n" + swapped))
+        self.file.write_text(source)
+        status, out, _ = self.run_edit(
+            "move-column", str(self.file), "ROUTING", "13", "10"
+        )
+        self.assertEqual(out, f"{self.file}: ROUTING: move-column 13 before 10\n")
+        moved = move_column(OUTPUTS, "C", 10)
+        self.assertEqual(self.file.read_text(), source.replace(OUTPUTS, "\n" + moved))
+        # Past D's via, C would no longer cross D's feed: refused, and the
+        # file is left as it was.
+        status, _, err = self.run_edit(
+            "move-column", str(self.file), "ROUTING", "C", "18"
+        )
+        self.assertEqual(status, 1)
+        self.assertIn("would pass the via at column 16", err)
+        self.assertEqual(self.file.read_text(), source.replace(OUTPUTS, "\n" + moved))
 
 
 if __name__ == "__main__":

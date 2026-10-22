@@ -1,6 +1,7 @@
 """The drawn bank is kept formatted, draws what draw_bank draws, and keeps
 its routing through every edit that the edit tools accept, on both PDKs, but
-for the edits that change what its symmetry check finds, which it pins.
+for the edits that change what its symmetry check finds, which it pins; and
+the edit tool swaps its output columns.
 
 On GF180MCU the geometry is identical. On SKY130 the two lower outer output
 tracks sit 135 nm higher: the picture orders the vss feed below the output
@@ -38,6 +39,7 @@ from ic.ledare.layout.routing.pictures import (
     expand,
     parse,
 )
+from ic.ledare.layout.routing.pictures.editing import swap_columns
 from ic.ledare.layout.routing.pictures.testing import (
     Composition,
     assert_edits_keep_routing,
@@ -75,15 +77,24 @@ def geometry(
 # A line inserted above r4 or beside tap2 or tap1 adds an order between two
 # columns that then face each other, which the orders before imply only
 # where a column stands at its ends.
+# Moves and swaps of columns: column 41, the ibias accesses' vias, moved
+# off the half turns' axis loses their pair, as a column inserted there does;
+# the swaps of W (29) with 41 and of Z (57) with 67 move one column of a
+# named pair and not the other. The swaps of S with I and of I with T trade
+# orders between those columns, the tap rows and V, which the orders before
+# and after imply only where a column stands at its ends.
 EDITS = """
 ROUTING
-  ROUTING: 95 same, 47 symmetry
-    symmetry: insert_columns 26-41 43-57, delete_columns 48-51, insert_lines 13-18 21-26
+  ROUTING: 96 same, 47 symmetry
+    moves and swaps: 13 same, 24 symmetry
+    symmetry: insert_columns 26-41 43-57, delete_columns 48-51, insert_lines 13-18 21-26, move_column 41>(19-24 31-38 43 48-52 59 60), swap_columns 29>41 57>67
     tolerated: insert_lines 7: wire.L4C83 left of wire.L7C86
     tolerated: insert_lines 10: wire.L2C74 left of wire.L10C77
     tolerated: insert_lines 11: wire.L10C77 left of wire.L11C80
     tolerated: insert_lines 28: wire.L11C74 left of wire.L28C77
     tolerated: insert_lines 29: wire.L28C77 left of wire.L29C80
+    tolerated: swap_columns 74>77: lost wire.L10C74 left of via.L10C80, lost wire.L28C74 left of via.L28C80, row.tap1 left of wire.L28C74, row.tap2 left of wire.L10C74
+    tolerated: swap_columns 77>80: lost wire.L11C77 left of wire.L27C83, wire.L10C80 left of via.L10C83, wire.L28C80 left of via.L28C83
 """
 
 
@@ -112,6 +123,40 @@ class BankPictureTest(unittest.TestCase):
         self.assertTrue(expansion.asymmetric)
         for problem in expansion.asymmetric:
             self.assertRegex(problem, r"^L(18|20)C")
+
+    def test_the_edit_tool_swaps_the_output_columns(self) -> None:
+        # The agent test's column task, done by the edit tool: outc's and
+        # outd's columns swap places, and each row's feeds still reach their
+        # own net's column, whose port goes along with it.
+        pdk = pdks.load("gf180mcuD")
+        p = params(pdk.name)
+        native, _ = place_bank(p, Layout(mirror_bank(p, pdk), pdk))
+        swapped = parse(swap_columns(ROUTING, "C", "D"))
+        self.assertLess(swapped.column("D"), swapped.column("C"))
+        graph = expand(swapped, native, name="bank", symmetry=SYMMETRY).graph
+        exported = {export.segment: export.net for export in graph.exports}
+        segments = {segment.name: segment for segment in graph.segments}
+
+        def at(cell: tuple[int, int]) -> str:
+            return f"L{cell[0] + 1}C{cell[1] + 1}"
+
+        for name, net in (("C", "outc"), ("D", "outd")):
+            col = swapped.column(name)
+            (column,) = [
+                r for r in swapped.runs if not r.horizontal and r.first[1] == col
+            ]
+            self.assertEqual(exported[f"wire.{at(column.first)}"], net)
+            feeds = [
+                r
+                for r in swapped.runs
+                if r.horizontal and r.end is not None and r.end[1] == col
+            ]
+            self.assertEqual(len(feeds), 2)
+            for feed in feeds:
+                assert feed.end is not None
+                segment = segments[f"wire.{at(feed.first)}"]
+                self.assertIn(f".{net}.sd.collect.", segment.start)
+                self.assertEqual(segment.end, f"via.{at(feed.end)}")
 
     def test_accepted_edits_keep_the_routing(self) -> None:
         for pdk_name in ("gf180mcuD", "sky130A"):

@@ -937,7 +937,9 @@ findings remain:
   apart, but a combined view would hide the label. Refusing it means moving
   `T`.
 - **No tool moves or swaps a column.** The swap had to redraw two channels by
-  hand.
+  hand. **Done:** `move-column` and `swap-columns` (see
+  [pictures.md](../pictures.md)); `swap-columns` makes the bank's swap, which
+  draws with DRC and LVS clean on both PDKs.
 
 ### The StrongARM, ported by an agent
 

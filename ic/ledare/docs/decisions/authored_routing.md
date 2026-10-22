@@ -239,6 +239,21 @@ in the bank's crossing moves its axis, drops correspondences without a new
 entry in the asymmetric report, and changes what the bank draws); lowering
 every edit in the test, which takes minutes per block.
 
+**A move or a swap of columns changes only the moved columns' order against
+what they pass.** What stands in a column, and the labels that touch only
+it, go with it; runs that end at it stretch, and runs it crosses keep
+crossing it. A moved column that would cross another run, or stop crossing
+one, is refused, as is a label passing another of its bundle: those change
+which wire crosses which, or which contact a label takes. Each block's
+picture test expands every move and swap that the tool accepts, in each
+picture and in all of a composition's pictures alike, and allows changed
+orders only between what went along and what it passed. *Rejected:*
+letting the column cross what it lands on (passing a via on a run it
+crosses, it would cross a wire nobody drew there); moving a column with its
+gaps (a column of text moves predictably, and inserting or deleting columns
+sets the gaps); moving a column in every picture that shares it (the tool
+edits one constant; how a block composes its pictures is its code's).
+
 **A picture's layout completes its orders from the lowering's proof.** `draw()`
 lowers a picture's expansion. Where the separation proof names two drawn objects
 that no generated order relates, it adds the order the picture states between

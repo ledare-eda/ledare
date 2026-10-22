@@ -77,19 +77,38 @@ def without_stub(net: str) -> str:
 # column inserted or deleted right of O lengthens or shortens the inn stub
 # and not the inp stub: the symmetry check loses the pair of their free ends,
 # and reports both.
+# A move of X, or, in all three pictures alike, of X or O, moves a column
+# off its image under mirror_x. Other moves in one picture move or pass O,
+# which both pictures name, or a column that the other draws in on its
+# lines. Of OUTPUT_M4's lift (62) moved alone, three keep the routing, and
+# seven, over the pair's out collector, compose with ROUTING but join that
+# collector, which the tools, checking one picture, don't see (unchecked).
 EDITS = """
 ROUTING under OUTPUT_TRUNK
   ROUTING: 23 same, 21 symmetry, 54 misaligned
-    symmetry: insert_columns 51-64, delete_columns 53-59
+    moves and swaps: 9 symmetry, 15 misaligned
+    symmetry: insert_columns 51-64, delete_columns 53-59, move_column 28>(27 30-37)
   OUTPUT_TRUNK: 6 same, 92 misaligned
+    moves and swaps: 47 misaligned
+  all alike: moves and swaps: 24 symmetry
+    symmetry: move_column 28>(27 30-37) 50>(42-49 52-58)
 ROUTING under OUTPUT_BRANCH
   ROUTING: 24 same, 21 symmetry, 53 misaligned
-    symmetry: insert_columns 51-64, delete_columns 53-59
+    moves and swaps: 9 symmetry, 15 misaligned
+    symmetry: insert_columns 51-64, delete_columns 53-59, move_column 28>(27 30-37)
   OUTPUT_BRANCH: 11 same, 89 misaligned
+    moves and swaps: 45 misaligned
+  all alike: moves and swaps: 19 symmetry
+    symmetry: move_column 28>(27 30-37) 50>(42-49 52 53)
 ROUTING under OUTPUT_M4
   ROUTING: 24 same, 21 symmetry, 53 misaligned
-    symmetry: insert_columns 51-64, delete_columns 53-59
+    moves and swaps: 9 symmetry, 15 misaligned
+    symmetry: insert_columns 51-64, delete_columns 53-59, move_column 28>(27 30-37)
   OUTPUT_M4: 32 same, 89 misaligned
+    moves and swaps: 3 same, 54 misaligned, 7 unchecked
+    unchecked: move_column 62>(52-58) (nodes lost 2, gained 2)
+  all alike: moves and swaps: 24 symmetry
+    symmetry: move_column 28>(27 30-37) 50>(42-49 52-58)
 """
 
 
