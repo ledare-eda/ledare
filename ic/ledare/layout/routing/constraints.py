@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass
 
+from ic.ledare.layout.layout import LayoutError
 from ic.ledare.layout.routing.metric import (
     ConstraintError,
     IntegerMetric,
@@ -72,7 +73,16 @@ class Constraints:
             return self.from_variable(before).get(after)
         if before == after:
             return 0
-        value = self.metric.minimum({after: 1, before: -1})
+        try:
+            value = self.metric.minimum({after: 1, before: -1})
+        except ConstraintError as error:
+            # The metric exists once solve() has found a point that meets
+            # every row, so a clearance query's rows are feasible.
+            raise LayoutError(
+                f"the metric solver called the clearance query {after} - {before} "
+                "infeasible, though the chosen coordinates meet every row: a "
+                "fault of the solver, not contradictory geometry"
+            ) from error
         return None if value is None else value * self.grid
 
     def solve(self) -> dict[str, int]:

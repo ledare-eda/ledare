@@ -11,6 +11,7 @@ import textwrap
 import unittest
 from collections.abc import Sequence
 from pathlib import Path
+from unittest.mock import patch
 
 from python.runfiles import runfiles
 
@@ -28,12 +29,14 @@ from ic.blocks.ota.ota_picture import (
 from ic.blocks.ota.ota_routing_layout import ota_trunk_layout, place_ota
 from ic.ledare import parameters
 from ic.ledare.layout.layout import Layout
+from ic.ledare.layout.routing.constraints import Constraints
 from ic.ledare.layout.routing.pictures import (
     Expansion,
     Explained,
     Picture,
     PictureError,
     Symmetry,
+    draw,
     expand,
     explaining,
     mirror_x,
@@ -165,6 +168,48 @@ class OtaPictureTest(unittest.TestCase):
             ):
                 stated = mirror_x(x="out", inp="inn", X="O", about=about)
                 expand(parse(ROUTING), native, name="ota", symmetry=[stated])
+
+    def test_layered_orders_name_the_layers_where_items_face(self) -> None:
+        pdk = pdks.load("gf180mcuD")
+        native = place_ota(Layout(ota(params(pdk.name), pdk), pdk))
+        picture = overlay(parse(ROUTING), parse(OUTPUT_TRUNK, horizontal="m4"))
+        layered = expand(
+            picture, native, name="ota", symmetry=[SYMMETRY], layered_orders=True
+        ).graph.orders
+        plain = expand(picture, native, name="ota", symmetry=[SYMMETRY]).graph.orders
+        self.assertEqual([o.items for o in layered], [o.items for o in plain])
+        self.assertFalse(any(o.layers for o in plain))
+        for order in layered:
+            # An order against a row or a rail faces it on every layer.
+            against = any(
+                item.startswith("row.") or item.endswith(".rail")
+                for item in order.items
+            )
+            if against:
+                self.assertFalse(order.layers, order)
+        self.assertTrue(any(o.layers for o in layered))
+        # Lowered, a layered order separates fewer shape pairs, so the
+        # lowering states fewer rows; every one of its layers is one its
+        # items have, or the lowering refuses it. The rows are counted as
+        # stated: the lowering keeps only the largest distance between two
+        # variables, and on the OTA that leaves as many either way.
+        stated = []
+        for layered_orders in (False, True):
+            layout = Layout(ota(params(pdk.name), pdk), pdk)
+            native = place_ota(layout)
+            expansion = expand(
+                picture,
+                native,
+                name="ota",
+                symmetry=[SYMMETRY],
+                layered_orders=layered_orders,
+            )
+            with patch.object(
+                Constraints, "add", autospec=True, side_effect=Constraints.add
+            ) as add:
+                draw(layout, expansion, native)
+            stated.append(add.call_count)
+        self.assertLess(stated[1], stated[0])
 
     def test_explain_says_what_each_element_became(self) -> None:
         pdk = pdks.load("gf180mcuD")

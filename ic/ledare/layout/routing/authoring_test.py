@@ -59,6 +59,50 @@ class NamedTest(unittest.TestCase):
                     segment_cases.build(pdk, "dogleg").cell.fingerprint(),
                 )
 
+    def test_an_order_may_separate_only_some_layers(self) -> None:
+        # The dogleg's spine is m1 and its obstacles have no layer, so an
+        # order on m1 alone separates what the full order does.
+        pdk = pdks.load("gf180mcuD")
+        f = segment_cases.prepare(pdk, "dogleg")
+        d = Design("link")
+        a = d.pin("a", source="R0.a")
+        b = d.pin("b", source="R1.a")
+        left = d.obstacle("R0")
+        right = d.obstacle("R1")
+        spine = Leg("spine", "up")
+        route = d.path(
+            "link",
+            a,
+            b,
+            layer="m1",
+            legs=[Leg("leave", "right"), spine, Leg("enter", "right")],
+        )
+        d.order(
+            "channel",
+            "left_to_right",
+            [left, route.segment(spine), right],
+            layers=["m1"],
+        )
+        d.export("link_port", "link", route.segments[0])
+        source = d.finish()
+        namespace: dict[str, object] = {}
+        exec(source.python(), namespace)
+        replay = cast(Callable[[], Routing], namespace["build"])()
+        self.assertEqual(source.graph(), replay.graph())
+        self.assertEqual(replay.graph().orders[0].layers, ("m1",))
+        lower(f.layout, replay.graph(), f.pins, f.objects)
+        self.assertEqual(
+            f.layout.finish().fingerprint(),
+            segment_cases.build(pdk, "dogleg").cell.fingerprint(),
+        )
+        # On a layer the spine doesn't have, the order would separate
+        # nothing; it's refused rather than ignored.
+        orders = tuple(replace(o, layers=("m3",)) for o in source.graph().orders)
+        graph = replace(source.graph(), orders=orders)
+        g = segment_cases.prepare(pdk, "dogleg")
+        with self.assertRaisesRegex(LayoutError, "has no shape on m3"):
+            lower(g.layout, graph, g.pins, g.objects)
+
     def test_exported_terminal_is_the_pin_and_needs_no_wire_of_its_own(self) -> None:
         for name in ("gf180mcuD", "sky130A"):
             with self.subTest(pdk=name):

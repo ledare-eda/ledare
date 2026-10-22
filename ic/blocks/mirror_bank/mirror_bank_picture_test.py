@@ -36,6 +36,7 @@ from ic.ledare.layout.routing.pictures import (
     Expansion,
     Picture,
     Symmetry,
+    draw,
     expand,
     parse,
 )
@@ -112,6 +113,27 @@ class BankPictureTest(unittest.TestCase):
         # The picture's orders suffice: draw() completes none.
         self.assertEqual(draw_bank_picture(p, drawn).completed, ())
         self.assertEqual(geometry(drawn.cell), geometry(authored.cell))
+
+    def test_layered_orders_draw_the_bank_on_both_pdks(self) -> None:
+        # On SKY130 the solver's presolve once called one of the tie-breaks
+        # infeasible, which read as orders contradicting the symmetry (see
+        # metric.py). The layered orders need no completion on either PDK.
+        for pdk_name in ("gf180mcuD", "sky130A"):
+            with self.subTest(pdk=pdk_name):
+                pdk = pdks.load(pdk_name)
+                p = params(pdk.name)
+                layout = Layout(mirror_bank(p, pdk), pdk)
+                native, _ = place_bank(p, layout)
+                expansion = expand(
+                    routing(),
+                    native,
+                    name="bank",
+                    symmetry=SYMMETRY,
+                    layered_orders=True,
+                )
+                self.assertTrue(any(o.layers for o in expansion.graph.orders))
+                self.assertEqual(draw(layout, expansion, native).completed, ())
+                layout.finish()
 
     def test_only_the_output_crossover_is_asymmetric(self) -> None:
         # Its two feeds (lines 18 and 20) and their ports are drawn as the

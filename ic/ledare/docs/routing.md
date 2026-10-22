@@ -185,11 +185,22 @@ adjacency, set routing priority, or choose layers. Orders may refer to wires,
 points or fixed objects. Overlapping lists combine. Unrelated routes need no
 global order if their separation follows from the supplied constraints.
 
+An order separates every shape of one item from every shape of the next. With
+`layers=["m2"]` it separates only their shapes on the same one of those layers,
+and any of their shapes from a layerless object such as a row: where they face.
+An item with no shape on the order's layers is refused, since the order would
+separate nothing. Shapes the order no longer separates are still checked, and
+an unproven separation is still an error.
+
 Directions are `left_to_right`, `bottom_to_top` and `top_to_bottom`. A missing
 separation raises `UnspecifiedGeometry` with the relevant owners and layers.
 Contradictory coordinate constraints raise `ConstraintError` with their reasons.
 The caller can add an order or edit the chosen path; lowering does not choose a
-detour. Failed modeled structure/separation checks emit no routing shapes.
+detour. A fault of the metric solver raises a plain `LayoutError` instead, which
+asks for no edit: a solve after the first, or a clearance query, called
+infeasible, whose rows a point already found meets, or a proven separation that
+the chosen coordinates don't keep. Failed modeled structure/separation checks
+emit no routing shapes.
 
 `group` retains a local construction. `transform` derives a counterpart using
 `mirror_x`, `mirror_y` or `half_turn`, an explicit native attachment map and an
@@ -328,7 +339,9 @@ clearance proofs query the original constraints rather than treating a chosen
 optimum as an author order.
 The metric solver has a budget of 60 CPU seconds and 300 wall-clock seconds per
 solve object, and checks its result with exact integer arithmetic before
-accepting geometry.
+accepting geometry. Its presolve's verdicts of infeasible and unbounded are
+confirmed by solving again without presolve, and each separation proof is
+checked again at the chosen coordinates.
 
 Straight-run normalization permits collinear splits, branches and intermediate
 vias without independently enforcing minimum area on every syntactic segment.

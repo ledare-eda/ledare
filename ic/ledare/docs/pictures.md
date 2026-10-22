@@ -269,7 +269,10 @@ explain gives each declaration's number of pairs too (see below).
 ## What the expansion adds
 
 The relative positions become spatial orders between neighbours that face
-each other and could conflict, layer by layer. Where the lowering still can't
+each other and could conflict, layer by layer. Each order separates every
+layer of its items; with `expand(..., layered_orders=True)`, only the layers
+where they face, which compacts some layouts slightly (the proposal's finding
+2). Where the lowering still can't
 prove a separation between two drawn objects, `draw` adds the order the
 picture states between them, lowers again, and returns the orders it added in
 `Drawn.completed`, which the block's test pins.

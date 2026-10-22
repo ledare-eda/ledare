@@ -1152,7 +1152,7 @@ Its limits, which the rows-engine layout doesn't have:
   refuses the quad (`input_pair`) and the pair kept clear
   (`input_pair_columns`), so that a sweep over them fails rather than
   drawing the same picture for each variant;
-- it draws fewer of the golden test's variants of the sizes: 46 of its 62,
+- it draws fewer of the golden test's variants of the sizes: 49 of its 62,
   where the rows engine draws 60 (neither draws the tail with an odd
   number of fingers, as the native placement that both share splits a
   mirrored row's fingers evenly between its sides):
@@ -1162,11 +1162,14 @@ Its limits, which the rows-engine layout doesn't have:
   - the reset switches with more fingers or a multiplier, on gf180mcuD:
     the internal node's column A must stand outside the wider PMOS row
     while over the pair's outermost drain;
-  - the reset switches with more fingers or a multiplier, on sky130A: the
-    picture's fixed gaps, as it draws them with 1.5 µm more;
   - the tail with twice its fingers or a multiplier on sky130A: the
     inputs' columns, beyond the tail row's ends, no longer reach the
     pair's outermost gates;
+
+  the reset switches with more fingers or a multiplier on sky130A, which
+  failed as contradictory, were the solver's false infeasibility, and
+  draw since the metric solve confirms an infeasible verdict without
+  presolve (!120);
 
   sweeps of these sizes need the rows-engine layout too;
 - the numerical refinement (`:strongarm_convergence_test`) and the bench

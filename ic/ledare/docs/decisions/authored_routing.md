@@ -137,6 +137,38 @@ other blocks retain the small default. *Rejected:* removing finite limits, chang
 or compaction to avoid a timeout, or treating scheduling failures as stable
 unsupported parameter cases in goldens.
 
+**Only the solver without presolve calls a metric solve infeasible or
+unbounded.** HiGHS's presolve can call feasible rows infeasible, depending on
+the objective: with layered orders, it did so for one of the SKY130 bank's
+tie-breaks, though the tie-break before it had found a point that met every
+row, and without presolve the solver found the optimum. So a solve that
+presolve calls infeasible or unbounded is solved again without it, as an
+ambiguous verdict already was, and only that verdict counts: infeasible raises
+`ConstraintError`, and unbounded leaves a clearance unproven, for which `draw`
+adds an order. It costs a second solve only then; no picture block's lowering
+gets an unbounded verdict from presolve. Every solve after the first, and every
+clearance query, has rows that a point already found meets: the extent's solve
+and each tie-break the point before it, a query the chosen coordinates. So an
+infeasible verdict there is the solver's fault, and raises a `LayoutError`
+naming the solve or the query, not `ConstraintError`. *Rejected:* presolve off
+for every solve (every lowering slower, for a rare failure);
+taking the previous tie-break's point when the next one fails (the solver's
+path would fix the coordinates, not the tie-break); changing the bank's
+picture or orders to avoid it (its constraints held).
+
+**A clearance proof is checked at the chosen coordinates.** A proof through the
+metric solver rests on its optimum, and only the solver's point is checked
+exactly, which bounds the true minimum from above, not below: a wrong optimum
+would claim clearance that the drawn shapes lack, and only DRC would catch it.
+A sound proof holds at every feasible point, so `_check_separation` also
+requires the two shapes to be the proven space apart at the chosen
+coordinates, and raises a `LayoutError` where they aren't: not
+`UnspecifiedGeometry`, which tells an author to add a relation, where the
+fault is the solver's. The proofs that decide an access lane's envelope come
+before the solve, from exact difference paths, and don't rest on the solver.
+*Rejected:* solving every proof again without presolve (a second solve for
+each of them, where checking the point costs nothing); trusting the solver.
+
 **Export a native terminal as a port without a wire.** `Design.export` accepts a
 `Terminal` as well as a `Wire`; the port's pin is then the terminal's placed
 window, which already carries the net. Lowering accepts such a terminal without
@@ -253,6 +285,14 @@ crosses, it would cross a wire nobody drew there); moving a column with its
 gaps (a column of text moves predictably, and inserting or deleting columns
 sets the gaps); moving a column in every picture that shares it (the tool
 edits one constant; how a block composes its pictures is its code's).
+
+**An order may name the layers it separates.** `Design.order(..., layers=...)`
+separates two items' shapes only on the same one of those layers, and against
+layerless objects; without layers it separates every shape, as all authored
+orders do. The separation check still covers every shape pair, so a narrower
+order can't hide a clearance, and an item with no shape on the order's layers
+is refused. *Rejected:* inferring the layers inside the lowering, which would
+change every block's proofs.
 
 **A picture's layout completes its orders from the lowering's proof.** `draw()`
 lowers a picture's expansion. Where the separation proof names two drawn objects
