@@ -944,9 +944,14 @@ findings remain:
 A fresh agent ported the StrongARM, until then laid out by the rows engine,
 with only the reference, the tools and the other pictures as examples. Its
 picture layout passes DRC, LVS and the block's whole spec after layout on
-both PDKs. It is 13 % smaller than the default on GF180MCU and 11 % on SKY130
-(the block's README has the measurements). It took five versions of the
-picture and eight sweeps. What it found missing:
+both PDKs. It took five versions of the picture and eight sweeps. Its
+outputs first crossed on two tracks, in a cell 13 % smaller than the
+default on GF180MCU and 11 % on SKY130, but the symmetry test failed it on
+the clock's coupling to the outputs, whose difference cancelled the
+supplies' in the offset. They now cross on three levels between two `vdd`
+tracks, which passes the symmetry test, in a cell 2 % smaller than the
+default on GF180MCU and 2 % larger on SKY130 (the block's README has the
+measurements). What it found missing:
 - **Nets named after a terminal.** The schematic names unnamed internal
   nodes after a terminal (`M1.d`), which a label couldn't write. **Fixed:**
   a label's kind is its last part (`M1.d.sd`), and symmetry declarations take
@@ -968,6 +973,16 @@ picture and eight sweeps. What it found missing:
   any edit that shifts lines.
 - **Drafting a 134-column picture** went through a script placing strings at
   columns; the parser, `check` and `explain` were quick and accurate.
+- **A track that ends at nothing.** Every horizontal run ends at a via, a
+  bend, a label or a port (only a vertical one may end at the picture's
+  edge), so a picture can't draw the rows engine's crossing on four
+  tracks, whose tracks run from each net's column to just short of the
+  other net's step and end there. With each net's outer tracks joined by a
+  column instead, the clock's metal below the crossing still coupled more
+  to the lower middle track's net, and the outputs' couplings to the
+  supplies differed, the two cancelling in the offset. That crossing
+  passed the spec, but decided later than one on three levels, which the
+  StrongARM uses (its decision in decisions/blocks.md).
 
 ### Decisions
 

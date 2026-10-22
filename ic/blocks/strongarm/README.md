@@ -968,12 +968,18 @@ edges (see "Pins" for what that changed).
 routes them from the picture in `strongarm_picture.py`. The NMOS latch's
 gates face up, so that both latches' gates meet in the channel between
 them; each output's drains join on a trunk on its own side and its gates
-on a column on the other, and the outputs cross from trunk to column on
-two `m2` tracks above the supply's tap. The tail rises on the axis from
-M0 to the pair; the clock rises over the pair on two columns and then on
-the axis to the PMOS row's gates and the top edge. It isn't the default;
-its tests are `:strongarm_picture_test` and
-`:strongarm_picture_check_test_<pdk>`, and the sweep checks it with
+on a column on the other. Above the supply's tap the outputs cross from
+column to trunk on three levels between two `vdd` tracks: the gates'
+columns end on the middle track, from which `outp` steps up to the track
+above and `outn` down to the track below, each to cross the axis to its
+trunk. Two columns of `vdd` join the `vdd` tracks and land on the rail
+just beyond the PMOS row's outermost straps (2.84 µm from the axis on
+gf180mcuD, 2.15 µm on sky130A). The tail rises on the axis from M0 to the
+pair; the clock rises over the pair on two columns and then on the axis
+to the PMOS row's gates and the top edge. It isn't the default; its tests
+are `:strongarm_picture_test` and `:strongarm_picture_check_test_<pdk>`
+(DRC, LVS and the symmetry test that `:strongarm_<pdk>_symmetry` runs on
+the default), and the sweep checks it with
 `--layout=ic.blocks.strongarm.strongarm_picture:strongarm_picture_layout`
 after the sweep file. Against the default, with the parameter files, after
 layout (worst over the spec's conditions; metal is the area of each
@@ -981,33 +987,134 @@ layer's shapes, merged):
 
 | | gf180mcuD default | picture | sky130A default | picture |
 |---|---|---|---|---|
-| Cell | 13.46 × 17.88 µm, 240.7 µm² | 13.46 × 15.56 µm, 209.4 µm² | 9.89 × 15.655 µm, 154.8 µm² | 9.89 × 13.945 µm, 137.9 µm² |
-| `m2` / `m3` | 13.5 / 44.1 µm² | 18.8 / 18.1 µm² | 13.5 / 45.2 µm² | 10.1 / 17.2 µm² |
-| Worst decision | 653 ps | 649 ps | 386 ps | 370 ps |
-| Energy per decision | 1.47 pJ | 1.45 pJ | 403 fJ | 398 fJ |
-| Threshold without mismatch | -25 to 350 µV | -175 to 200 µV | -50 to 500 µV | -550 to 25 µV |
-| Wiring, `outp` / `outn` | 2.99 / 2.95 fF | 2.97 / 3.03 fF | 3.86 / 3.87 fF | 3.31 / 3.36 fF |
+| Cell | 13.46 × 17.88 µm, 240.7 µm² | 13.46 × 17.55 µm, 236.2 µm² | 9.89 × 15.655 µm, 154.8 µm² | 9.89 × 15.915 µm, 157.4 µm² |
+| `m2` / `m3` | 13.5 / 44.1 µm² | 22.8 / 22.4 µm² | 13.5 / 45.2 µm² | 12.0 / 21.7 µm² |
+| Worst decision | 653 ps | 664 ps | 386 ps | 379 ps |
+| Energy per decision | 1.47 pJ | 1.46 pJ | 403 fJ | 401 fJ |
+| Threshold without mismatch | -25 to 350 µV | 25 to 175 µV | -50 to 500 µV | -75 to 225 µV |
+| Wiring, `outp` / `outn` | 2.99 / 2.95 fF | 3.34 / 3.35 fF | 3.86 / 3.87 fF | 3.77 / 3.77 fF |
 | Pair's gates under other nets' `m3` | 1.33 % (vdd) | 8 % (clk) | 12.5 % (clk, vdd) | 2.5 % (clk) |
 
-Both pass DRC, LVS and every expectation of the spec. The symmetry test
-would find one difference in the picture's: the clock couples 3 % more to
-`outp` than to `outn` (0.530 against 0.513 fF on gf180mcuD, 0.633 against
-0.613 fF on sky130A), as `outn`'s track is the top one, where the clock's
-column ends. The tracks drawn instead between the tap and the PMOS row,
-`outn`'s beside the tap and `outp`'s beside the row, load `outn` with
-about 0.16 fF more to the supplies (which the electrical contract allows): its
-threshold reaches 4.03 mV on gf180mcuD and 2.15 mV on sky130A, beyond the
-spec's 1.5 mV, and its worst decision takes 752 ps on gf180mcuD.
+Both pass DRC, LVS, the symmetry test and every expectation of the spec.
+
+The picture first crossed the outputs on two `m2` tracks, `outn`'s above
+`outp`'s, in a cell 2 µm lower (209.4 and 137.9 µm²), which decided in 649
+and 370 ps with 1.45 pJ and 398 fJ. The symmetry test failed it on one
+coupling: the clock had 0.530 fF to `outp` and 0.513 fF to `outn` on
+gf180mcuD, and 0.633 and 0.613 fF on sky130A. The outputs' capacitances to
+the supplies, which the electrical contract lets differ, differed too:
+`outn` had 0.14 to 0.15 fF more to `vss` and `outp` 0.07 fF more to
+`vdd`. Cutting parts out of that layout and extracting it again showed
+where the clock's difference came from (clk–`outp` minus clk–`outn`; with
+metal cut out, each net's pieces joined by their labels):
+
+| Cut out | gf180mcuD | sky130A |
+|---|---|---|
+| Nothing | +17.0 aF | +20.4 aF |
+| The axis column above the PMOS row's gates | +8.7 aF | +10.7 aF |
+| The axis column from 0.3 µm below the crossing up | +16.3 aF | +19.2 aF |
+| The outputs' metal above the rail: both tracks, their vias and the columns' ends | 0 | 0 |
+| The clock's metal above the pair: the axis column and the PMOS row's gate track | +1.5 aF | +3.8 aF |
+
+So the crossing made the whole difference, but not where the clock's
+column passed its tracks or ended above `outn`'s, as this section said
+before: the clock's metal below the crossing, the axis column's end
+wherever it was and the PMOS row's gate track, faced `outp`'s track, the
+lower one, which hid `outn`'s, and Magic counts coupling across up to 8 µm
+(both PDKs' `sidehalo`). The difference cancelled the supplies' in the
+offset. With the couplings set to their means in the extracted netlist (the
+`strongarm_characterize` tool's interventions, which are diagnostics, not
+layouts), the threshold at a common mode of 0.8 was:
+
+| Two tracks | gf180mcuD, tt, 27 °C | fs, 125 °C | sky130A, tt, 27 °C | ss, -40 °C |
+|---|---|---|---|---|
+| As extracted | -25 to 0 µV | -25 to 0 µV | -425 to -400 µV | -550 to -400 µV |
+| The clock's couplings equal | 2.53 to 2.55 mV | 2.98 to 3.00 mV | 1.25 to 1.28 mV | 0.95 to 1.08 mV |
+| The supplies' couplings equal | -2.60 to -2.58 mV | -3.05 to -3.03 mV | -1.50 to -1.48 mV | -1.35 to -1.23 mV |
+| Both equal | -50 to -25 µV | -50 to -25 µV | 175 to 200 µV | 125 to 275 µV |
+
+Equalizing the clock's couplings moved the threshold (its bracket's
+middle) by 2.55 to 3.00 mV on gf180mcuD and 1.49 to 1.68 mV on sky130A,
+150 to 176 and 73 to 82 µV per aF of the clock's difference, and
+equalizing the supplies' moved it the other way, by 2.58 to 3.03 mV and
+0.81 to 1.08 mV, 34 to 39 and 12 to 16 µV per aF of the outputs'
+difference in their total capacitance to the supplies (77 and 68 aF). The
+layout met the spec's 1.5 mV only as one asymmetry cancelled another, and
+on gf180mcuD the clock's difference alone would have failed it. (The
+default's two tracks on gf180mcuD cancel too, with a clock difference of
+10.9 aF, within the symmetry test's tolerance; see "Two-track crossing
+experiment".) These didn't:
+- the tracks between the tap and the PMOS row, `outn`'s beside the tap and
+  `outp`'s beside the row, as the port drew them first: `outn` had about
+  0.16 fF more to the supplies, the threshold reached 4.03 mV on gf180mcuD
+  and 2.15 mV on sky130A, and the worst decision took 752 ps on gf180mcuD;
+- the clock on two columns from the pair to the top edge, outside the
+  crossing, joined at the PMOS row's gates' ends, and nothing of it on the
+  axis above the pair: the clock then coupled 33 and 39 aF more to `outn`,
+  as `outn`'s gates' column, beside the right column, reached `outn`'s
+  track one track higher than `outp`'s reached `outp`'s, and the threshold
+  reached 7.2 mV on gf180mcuD, with wrong decisions at 10 conditions, and
+  4.25 mV on sky130A, with a decision of 506 ps, over its 500 ps limit;
+- that, with `outn`'s track stepping down to `outp`'s line before its
+  gates' column, so that both columns end alike: the symmetry test passed,
+  but the supplies' difference, no longer cancelled, put the threshold at
+  0.6 to 2.8 mV on gf180mcuD, where the worst decision took 706 ps;
+- four tracks, as the default crosses (decisions/rows.md, "Nets that cross
+  the axis"), with each output's top and bottom tracks joined by a column
+  of its own, as a picture can't draw the default's stubs, whose far ends
+  join nothing:
+  - with the joining columns between the trunks and the axis, five `m3`
+    columns didn't fit between the PMOS row's internal-node landings on
+    sky130A, and the layout didn't draw there;
+  - with them outside the gates' columns, the symmetry test passed, but
+    the clock coupled 10 to 11 aF more to `outn`, below the middle tracks,
+    and `outp` had 53 to 76 aF more to `vss`, above them, which cancelled
+    again: on gf180mcuD at tt, 27 °C and 0.8, 75 to 100 µV as extracted,
+    -1.55 mV with the clock's couplings equal and 1.55 mV with the
+    supplies'. It passed the whole spec on both PDKs, in 227 and 150 µm²,
+    but its outputs coupled 1.44 and 1.51 fF to each other, and it decided
+    in 682 and 392 ps with 1.48 pJ and 402 fJ;
+  - with them between the gates' columns and the trunks, the symmetry test
+    passed and the outputs coupled 1.13 and 1.18 fF to each other, in a
+    cell as small, but `outp` had 102 to 116 aF more to `vss` and 17 to
+    35 aF less to `vdd`. It wasn't simulated: by the two tracks'
+    sensitivities on gf180mcuD, its supplies' 81 aF would move the
+    threshold by about 3 mV, against 1.7 to 2.0 mV from the clock's 11 aF,
+    a larger cancellation than the outer columns';
+- the two tracks between two `vdd` tracks: the clock's couplings were
+  equal, but the output on the upper track rose one track further from its
+  gates' column, which made it 45 to 60 aF heavier, and the threshold
+  reached -1.82 mV on gf180mcuD; with `outp` leaving its gates' column on
+  `outn`'s track and stepping up to its own, so that both columns end
+  alike, the excess moved from `vdd` to `vss`, and the threshold reached
+  -2.25 mV.
+
+On three levels, each output rises as far, and has the other output
+beside its crossing track on one side and `vdd` on the other: `outn`'s
+route is `outp`'s turned half a turn. The clock's couplings differ by 0.0
+and 0.2 aF, the outputs' to `vdd` by 5 and 2 aF and to `vss` by 0.1 and
+0.8 aF, the outputs couple 1.12 and 1.22 fF to each other, and no
+difference cancels another in the threshold, which equalizing them moves
+by at most 0.23 mV:
+
+| Three levels | gf180mcuD, tt, 27 °C | fs, 125 °C | sky130A, tt, 27 °C | ss, -40 °C |
+|---|---|---|---|---|
+| As extracted | 100 to 125 µV | 150 to 175 µV | 50 to 75 µV | 25 to 175 µV |
+| The clock's couplings equal | 100 to 125 µV | 150 to 175 µV | 50 to 75 µV | 0 to 150 µV |
+| The supplies' couplings equal | -75 to -50 µV | -75 to -50 µV | 50 to 75 µV | 0 to 150 µV |
+| Both equal | -75 to -50 µV | -75 to -50 µV | 25 to 50 µV | 0 to 150 µV |
+
+It costs 0.32 to 0.37 fF on each output on gf180mcuD and 0.41 to 0.46 fF
+on sky130A, most of it to the `vdd` tracks, a cell 2 µm higher (13 and
+14 % larger), decisions 2.4 to 2.5 % slower and 0.7 to 0.9 % more energy;
+against the four tracks with their columns outside the gates' columns, it
+decides 17.3 and 12.9 ps sooner in a cell 9 and 7 µm² larger.
 
 It isn't a drop-in for the default in a larger block yet:
 - its supply pins are short m1 stubs, one under another net's column, where
   the default gives each supply two full-height m3 columns;
 - it ignores the parameters that choose the pins' reach and the outputs'
-  crossing for the rows engine, and refuses a clear pair;
-- its clock's 3 % stronger coupling to `outp` fails the schematic's
-  parasitic-symmetry intent, which isn't part of the spec, and no test runs
-  that check on it.
-
+  crossing for the rows engine, and refuses a clear pair.
 ## Post-layout
 
 The layout passes DRC, LVS and the symmetry test on both PDKs. Its two
