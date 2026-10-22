@@ -146,6 +146,55 @@ connect inside the cell. *Rejected:* a stub wire whose only purpose is to carry
 the pin; pinning the terminal with `Layout.pin` outside the routing design, which
 would leave the retained `Routing` without the complete port interface.
 
+**A boundary ends a wire at the cell's edge, which the lowering finds.**
+`Design.boundary(name, layer=, side=)` (graph `Boundary`) ends one segment, which
+runs to it toward its side. Lowering adds one variable per side used (`$top`,
+`$bottom`, `$left`, `$right`): at or beyond every node's pads and the bounding box
+of everything drawn so far, wells included, by one difference constraint each, and
+equal to the end of each boundary's pad on that side. The objective pulls each
+edge in (+`$top`, -`$bottom`, ...), to the extreme of the rest, or as far as the
+wire's minimum area needs where its via is the outermost shape. The wire to a
+boundary isn't in the length objective: its length trades one for one with the
+escape of the via it leaves from, so it would leave the via's place to the
+tie-break. Boundaries make the lowering use the metric solve, as a reflection
+does: the difference solve takes each coordinate at its least, which the bottom
+and left edges, and the bends and vias on the way to them, don't have. So the
+first boundary, like the first reflection, places the whole graph by wire length,
+and may move wires of other nets that the difference solve placed at their least
+(BESIDE's straps and riser in the pictures' edges test moved by about 1.5 to
+2 µm). Among the objective's optima, the metric solve then pulls in each edge that
+a boundary reaches as far as it goes: on sky130A, a via's escape tied with the
+bottom edge over 345 nm while the pin's minimum area set it, and the per-variable
+tie-break took the larger cell. A correspondence pairs a boundary only with a
+boundary on the side its transform mirrors to, and doesn't reflect them across it,
+which would make the cell symmetric about it. The wire to the edge is in the
+graph, so the separation proof covers all of it, and a missing order fails the
+lowering. `finish` refuses a cell that something drawn after the lowering extends
+past such a wire. *Rejected:* extending pins after lowering (the StrongARM
+picture's `_reach_edges`, which its arrows replaced: clearance by an argument in a
+docstring, and at first two pins per net); an edge fixed from the cell drawn so
+far (routing may extend beyond it); the pin's length in the objective; reflecting
+edges; the bottom and left edges at their greatest values in the difference solve,
+which would keep other wires where they were (it takes the larger cell on a tie,
+and the vias and bends on the way need it too).
+
+**A picture's arrow ends a run at the cell's edge.** `↑`, `↓`, `←` or `→` (ASCII
+`^`, `v`, `<`, `>`) standing alone as a run's last cell, pointing out of it,
+expands to a boundary on that side. It stands at the picture's edge: on its
+first or last line, or in the leftmost or rightmost column of everything drawn
+(the margin's names, the header and comments aside), of the pictures together
+in a stack or an overlay, so the picture's edge stands for the cell's. Its run
+shows its layer in a cell of its own, as under a crossing glyph. A spaced arrow
+after a label, on the picture's first or last line, that a column's line meets
+from behind could be either's, and is refused.
+`draw` checks, before lowering, that each exported port with a schematic edge
+has an arrow to it on its pin's wire; the symmetry check maps arrows' sides.
+*Rejected:* a run that is only an arrow, on the parse call's default layer (the
+kept form would no longer say every run's layer; the StrongARM's output columns
+needed a line more); the edge as the first column after the margin (pictures
+start further right, and the leftmost drawn column mirrors the rightmost);
+checking edges only in `finish` (it names the cell, not the picture's line).
+
 **Block code imports the pictures package as it imports the routing package.**
 `ic.ledare.layout.routing.pictures` is a front end to the routing IR, made for
 layout code, so the purity boundary admits it beside `ic.ledare.layout.routing`.

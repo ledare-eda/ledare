@@ -903,9 +903,9 @@ must find a height that every joined pin shares, and its wiring to `vin` and
 ratio's post-layout error falls from 0.05 % to below 0.005 %, partly because that wiring moved out.
 *Rejected:* M3 columns drawn with `Layout.column` beside authored M1 joints,
 which keeps the old helper alive in a default layout; M3 columns built from
-routing wires and vias, whose extent to the cell's edges the routing API cannot
-state without the finished cell's bounds; deciding the interface for a parent
-that does not exist yet.
+routing wires and vias, whose extent to the cell's edges the routing API couldn't
+state then (a boundary now can); deciding the interface for a parent that does
+not exist yet.
 
 ## Deferred
 

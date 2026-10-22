@@ -29,12 +29,14 @@ from ic.ledare.sim.gradient import Places
 Direction = circuit_pb2.Port.Direction
 Role = circuit_pb2.Port.Role
 # Where a parent joins a port in a layout (see `PortSpec`).
-Edge = Literal["top", "bottom"]
+Edge = Literal["top", "bottom", "left", "right"]
 
 _NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 _EDGES: Mapping[Edge, circuit_pb2.Port.Edge] = {
     "top": circuit_pb2.Port.TOP,
     "bottom": circuit_pb2.Port.BOTTOM,
+    "left": circuit_pb2.Port.LEFT,
+    "right": circuit_pb2.Port.RIGHT,
 }
 
 
@@ -45,10 +47,11 @@ class SchematicError(ValueError):
 @dataclass(frozen=True)
 class PortSpec:
     """A port: its name, direction and role, and where a parent joins it in
-    a layout (`edge`): at the cell's top or bottom edge, or, if None,
-    anywhere along the cell's height. The edge is intent, which the block's
-    layout must keep (its rows' pins must reach it) and a parent may rely
-    on; it has no effect on simulation."""
+    a layout (`edge`): at the cell's top, bottom, left or right edge, or, if
+    None, anywhere. The edge is intent, which the
+    block's layout must keep (its pins must reach it) and a parent may rely
+    on; it has no effect on simulation. The rows engine's pins are columns,
+    which reach the top and bottom only."""
 
     name: str
     direction: Direction = circuit_pb2.Port.INOUT
@@ -63,7 +66,7 @@ class PortSpec:
             if self.edge not in _EDGES:
                 raise SchematicError(
                     f"port {self.name}'s edge is {self.edge!r}; a port's edge is "
-                    '"top" or "bottom", or None for anywhere'
+                    '"top", "bottom", "left" or "right", or None for anywhere'
                 )
             port.edge = _EDGES[self.edge]
         return port

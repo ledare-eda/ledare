@@ -120,6 +120,32 @@ class MetricTest(unittest.TestCase):
                     fixed = (Row((("b", 1),), 1, 1, "tie-break"),)
                     metric._optimize({"a": 1}, fixed)
 
+    def test_a_tie_in_the_objective_goes_to_the_smaller_cell(self) -> None:
+        """A terminal t at 100, a via v beside it, its escape running out to
+        v, and a pin from v back past t to the left edge (or, mirrored, the
+        right), 20 long at least. The edge is at most 90, where the rest of
+        the cell ends. While the pin's length sets the edge (v from 101 to
+        111), moving v out lengthens the escape as much as it moves the edge
+        in: the wire length ties. The extent takes the smaller cell, the
+        edge at 90, on both sides; the tie-break alone takes each edge's
+        least, which is the larger cell on the left."""
+        for side, s in (("$left", 1), ("$right", -1)):
+            rows = [
+                Row((("$zero", 1),), 0, 0, "origin"),
+                Row((("t", s), ("$zero", -s)), 100, 100, "terminal"),
+                Row((("v", s), ("t", -s)), 1, None, "escape"),
+                Row((("v", s), ("b", -s)), 20, None, "pin's minimum area"),
+                Row(((side, s), ("b", -s)), -1, -1, "pin's end"),
+                Row((("$zero", s), (side, -s)), -90, None, "rest of the cell"),
+            ]
+            names = ("$zero", side, "b", "t", "v")
+            objective = {"v": s, "t": -s, side: -s}
+            alone = (80, 101) if side == "$left" else (90, 111)
+            for extent, (edge, via) in (({side: -s}, (90, 111)), (None, alone)):
+                with self.subTest(side=side, extent=bool(extent)):
+                    values = IntegerMetric(names, rows).solve(objective, extent)
+                    self.assertEqual((s * values[side], s * values["v"]), (edge, via))
+
 
 if __name__ == "__main__":
     unittest.main()

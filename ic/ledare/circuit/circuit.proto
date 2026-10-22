@@ -77,6 +77,10 @@ message Port {
     TOP = 1;
     // At the cell's bottom edge.
     BOTTOM = 2;
+    // At the cell's left edge.
+    LEFT = 3;
+    // At the cell's right edge.
+    RIGHT = 4;
   }
 
   // The port's name, which is also the name of the net it connects to inside

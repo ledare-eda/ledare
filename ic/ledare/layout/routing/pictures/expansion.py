@@ -20,6 +20,7 @@ from typing import Literal
 from ic.ledare.layout.layout import Layout
 from ic.ledare.layout.routing import graph as core
 from ic.ledare.layout.routing.authoring import (
+    Boundary,
     Bundle,
     Collector,
     Design,
@@ -52,6 +53,7 @@ from ic.ledare.layout.routing.pictures.picture import (
     annotation_owner as annotation_owner,
 )
 from ic.ledare.layout.routing.pictures.picture import attachments as attachments
+from ic.ledare.layout.routing.transforms import transformed_side
 from ic.ledare.layout.rows.native import NativeRow, NativeRows
 
 Transform = Literal["mirror_x", "mirror_y", "half_turn"]
@@ -290,11 +292,14 @@ def draw(
     and lower again: the picture said it; the facing rules missed it. Each
     added order costs one more lowering.
 
-    Before each lowering, the picture's left-to-right claims are checked
-    against ``native``'s contacts, which raises a PictureError for a claim
-    that they contradict."""
+    First, the picture's arrows are checked against the schematic's port
+    edges, which raises a PictureError for an exported port whose pin
+    doesn't reach its edge. Then, before each lowering, the picture's
+    left-to-right claims are checked against ``native``'s contacts, which
+    raises a PictureError for a claim that they contradict."""
     if _explaining.get():
         raise Explained(expansion)
+    _check_edges(layout, expansion.graph)
     graph = expansion.graph
     checked = replace(expansion, native=native)
     _check(checked, graph, layout.pdk.name)
@@ -337,6 +342,69 @@ def _check(
             "needed" + (f"; {others}" if others else "")
         )
     raise PictureError(found[0] + (f"\n({note})" if note else ""))
+
+
+_DRAW_TO: dict[glyphs.Side, str] = {
+    "top": "column to the picture's first line",
+    "bottom": "column to the picture's last line",
+    "left": "track to the picture's leftmost column",
+    "right": "track to the picture's rightmost column",
+}
+
+
+def _check_edges(layout: Layout, graph: core.Graph) -> None:
+    """Each port that the picture exports and the schematic says a parent
+    joins at an edge of the cell has a pin that an arrow takes to that edge.
+    A port the picture doesn't export is left to ``Layout.finish``, which
+    checks the pins whoever drew them: a block that draws a port's edge pin
+    itself doesn't export the port from its picture."""
+    nodes = {n.name: n for n in graph.nodes}
+    segments = {s.name: s for s in graph.segments}
+    # The conductors, by a node of each: wires join their ends, vias what
+    # they stand on.
+    parent: dict[str, str] = {}
+
+    def find(name: str) -> str:
+        while parent.get(name, name) != name:
+            name = parent[name]
+        return name
+
+    for s in graph.segments:
+        parent[find(s.start)] = find(s.end)
+    for n in graph.nodes:
+        if isinstance(n, core.Via) and n.at is not None:
+            parent[find(n.name)] = find(n.at)
+    for net, edge in sorted(layout.schematic.edges.items()):
+        exported = [e.segment for e in graph.exports if e.net == net]
+        if not exported:
+            continue
+        reaching = [
+            s.name
+            for s in graph.segments
+            if any(
+                isinstance(node := nodes.get(end), core.Boundary) and node.side == edge
+                for end in (s.start, s.end)
+            )
+        ]
+        if set(exported) & set(reaching):
+            continue
+        glyph = glyphs.EDGE_GLYPH[edge]
+        pins = (
+            f"its pin, {exported[0]}, ends at no {glyph}"
+            if len(exported) == 1
+            else f"none of its pins ({', '.join(exported)}) ends at a {glyph}"
+        )
+        joined = {find(segments[name].start) for name in exported if name in segments}
+        same = [name for name in reaching if find(segments[name].start) in joined]
+        how = (
+            f"{same[0]} does: move the port onto it"
+            if same
+            else f"draw its pin's {_DRAW_TO[edge]} and end it with {glyph}"
+        )
+        raise PictureError(
+            f"the schematic says that a parent joins {net} at the {edge} edge, but "
+            f"{pins}: {how}"
+        )
 
 
 def expand(
@@ -496,6 +564,7 @@ class _Expander:
         self._landings()
         self._stubs(attached)
         self._generic()
+        self._edges_drawn()
         self._exports(attached)
         self._orders()
         routing = self.design.finish()
@@ -1264,7 +1333,16 @@ class _Expander:
                 if node is not None:
                     ends.append(self.points[node])
                     continue
-                if free not in self.points:
+                side = p.edges.get(free)
+                if free not in self.points and side is not None:
+                    self.points[free] = self.design.boundary(
+                        self.unique(f"edge.{self.at(free)}"),
+                        layer=_layer(run.layer),
+                        side=side,
+                    )
+                    glyph = glyphs.EDGE_GLYPH[side]
+                    self.element(self.points[free], free, f"the run's {glyph}")
+                elif free not in self.points:
                     self.points[free] = self.design.junction(
                         self.unique(f"end.{self.at(free)}"), layer=_layer(run.layer)
                     )
@@ -1297,6 +1375,14 @@ class _Expander:
                 f"wire {wire.name} on {run.layer}, {self.at(begin)} to "
                 f"{self.at(finish)}" + (f", {net}" if net else ""),
             )
+            for cell in (run.first, run.last):
+                side = p.edges.get(cell)
+                if side is not None:
+                    self.note(
+                        cell,
+                        f"{glyphs.EDGE_GLYPH[side]}: {wire.name} reaches the cell's "
+                        f"{side} edge, {run.layer}",
+                    )
             touching = frozenset({start.name, end.name})
             cols = [c for _, c in run.cells]
             lines = [line for line, _ in run.cells]
@@ -1322,6 +1408,18 @@ class _Expander:
                         self.net_of_run(run),
                         ends=touching,
                     )
+                )
+
+    def _edges_drawn(self) -> None:
+        """Every arrow ends a wire at the cell's edge: a run that a label
+        draws otherwise (a collector's track, a stub, a strap) can't."""
+        for cell, side in sorted(self.picture.edges.items()):
+            if not isinstance(self.points.get(cell), Boundary):
+                raise _error(
+                    cell,
+                    f"{glyphs.EDGE_GLYPH[side]} ends a run that a label draws, which "
+                    "doesn't reach the cell's edge: end it at a via, and draw the "
+                    "wire on to the edge from there",
                 )
 
     def _point_item(self, point: Point, cell: Cell, native: bool = False) -> _Item:
@@ -1623,12 +1721,25 @@ class _Expander:
                 )
                 checked.update(dict.fromkeys(names, problem))
                 continue
-            if image != cell:
+            # An arrow's image is an arrow to the mirrored edge; the lowering
+            # pairs no boundary with anything else.
+            side, mate_side = p.edges.get(cell), p.edges.get(image)
+            mirrored = (
+                transformed_side(side, symmetry.transform) == mate_side
+                if side is not None
+                else mate_side is None
+            )
+            if image != cell and mirrored:
                 pairs.append(names)
             # Points pair by place and net, which is what the correspondence
             # constrains. How each is drawn (a via or a bend, its arms and
             # layers) should mirror too; where it doesn't, that's reported.
             problem = ""
+            if not mirrored:
+                problem = (
+                    f"{self.at(cell)} {point.name} is drawn unlike its image "
+                    f"{other.name}"
+                )
             if cell in p.nodes and image in p.nodes:
                 node, mirror = p.nodes[cell], p.nodes[image]
                 arms = {flipped[a]: layer for a, layer in node.arms.items()}

@@ -59,8 +59,8 @@ from ic.ledare.layout.routing.pictures.sources import Source, pictures
 
 # A generated name that carries a position, as the expansion writes it
 # (via.L8C46): a wire by its first cell, the end of a wire that ends at no
-# node by that end's cell, the others by their node's cell.
-_POSITIONED = re.compile(r"\b(?:via|bend|landing|wire|end)\.L\d+C\d+(?![0-9])")
+# node by that end's cell (an arrow's too), the others by their node's cell.
+_POSITIONED = re.compile(r"\b(?:via|bend|landing|wire|end|edge)\.L\d+C\d+(?![0-9])")
 # A position on its own, as the symmetry check's report places an element.
 _PLACED = re.compile(r"(?<![\w.])L\d+C\d+(?![0-9])")
 
@@ -457,7 +457,7 @@ class _Lift:
             first = now_run.first if now_run is not None else None
             last = now_run.last if now_run is not None else None
             put("wire", run.first, first)
-            for kind in ("end", ""):
+            for kind in ("end", "edge", ""):
                 if run.start is None:
                     put(kind, run.first, first)
                 if run.end is None:

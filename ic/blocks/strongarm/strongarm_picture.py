@@ -26,7 +26,10 @@ The tail rises from the tail transistor on the axis to the pair's sources;
 the clock leaves the tail's gate on m2 for two columns (C, D) that rise
 over the pair to the channel above it, and from there on the axis to the
 PMOS row's gates and the top edge. The inputs fall from the pair's gates
-to the bottom edge.
+to the bottom edge. An arrow ends each of these columns, the outputs'
+trunks, the clock's and the inputs', at the cell's edge, where the
+schematic says that a parent joins its port, so that its pin reaches the
+edge.
 
 The tail's gate is on the axis too, under the tail's column, so its via is
 drawn beside the column: a cell holds one of them.
@@ -40,7 +43,6 @@ from ic.ledare.layout.layout import (
     Layout,
     LayoutError,
     NativeRows,
-    Rect,
     columns_from_proto,
     layout,
     row,
@@ -57,6 +59,7 @@ from ic.ledare.layout.routing.pictures import (
 
 ROUTING = """
           A     I           C           G     N                       T                       P     H           D           J     B
+                                              ↑                       ↑                       ↑
                                               ║@outn                  ║@clk              @outp║
          •━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━║━━━━━━━━━━━━━━━━━━━━━━━║━━━━━━━━━━━━━━━━━━━━━━━║━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━•
          ║                                 ┏━━║━━━━━━━━━━━━━━━━━━━━━━━║━━━━━━━━━━━━━━━━━━━━━━━•                                    ║
@@ -85,7 +88,7 @@ tail            ║                                    [                ║clk.g
                 ║                                    [  tail.sd↓ ━━━━━•━━━━━ tail.sd↓  ]                                    ║
                 ║                                    [  vss.sd↓ @vss                   ]                                    ║
 vss     [───────║────────────────────────────────────────────────── vss ────────────────────────────────────────────────────║───────]
-                ║@inp                                                                                                   @inn║
+                ↓@inp                                                                                                   @inn↓
 """
 
 # The schematic doesn't name the internal nodes, so they are named after a
@@ -139,34 +142,7 @@ def draw_strongarm_picture(p: StrongArmParams, layout: Layout) -> Drawn:
         )
     native = place_strongarm(layout)
     expansion = expand(routing(), native, name="strongarm", symmetry=[SYMMETRY])
-    drawn = draw(layout, expansion, native)
-    _reach_edges(layout)
-    return drawn
-
-
-def _reach_edges(layout: Layout) -> None:
-    """Extend each edge port's pin, the end of its column, to the cell's
-    edge, where the schematic says that a parent joins the port. The
-    picture draws the column to its edge, but a run's free end gets no
-    order, and the lowering ends it at the column's last via (the clock's
-    in the channel below the PMOS row). Every other m3 above or below is a
-    column that the lowering kept clear of this one, so the extension
-    keeps clear of it too. A parent joins one continuous pin, so the
-    extended pin replaces the drawn one."""
-    box = layout.cell.bbox
-    for net, edge in sorted(layout.schematic.edges.items()):
-        pins = [pin for pin in layout.cell.pins if pin.net == net]
-        if not pins:
-            raise LayoutError(f"the picture exports no pin of {net}")
-        if edge == "top":
-            pin = max(pins, key=lambda pin: pin.rect.y1)
-            rect = Rect(pin.rect.x0, pin.rect.y0, pin.rect.x1, box.y1)
-        else:
-            pin = min(pins, key=lambda pin: pin.rect.y0)
-            rect = Rect(pin.rect.x0, box.y0, pin.rect.x1, pin.rect.y1)
-        layout.add(pin.layer, rect, net)
-        layout.cell.pins.remove(pin)
-        layout.pin(net, pin.layer, rect)
+    return draw(layout, expansion, native)
 
 
 @layout(schematic=strongarm)

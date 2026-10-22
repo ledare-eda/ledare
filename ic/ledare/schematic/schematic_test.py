@@ -200,8 +200,23 @@ class SchematicTest(unittest.TestCase):
             ],
         )
         self.assertNotEqual(plain.name, edged.name)
-        with self.assertRaisesRegex(SchematicError, "port a's edge is 'left'"):
-            PortSpec("a", edge=cast(Any, "left")).proto()
+        sideways = draw(_INVERTER, mosfets).build(
+            "inverter",
+            [
+                inp("a", edge="left"),
+                out("y", edge="right"),
+                supply("vdd"),
+                ground("vss"),
+            ],
+        )
+        self.assertEqual(sideways.edges, {"a": "left", "y": "right"})
+        self.assertEqual(
+            [port.edge for port in sideways.module.ports][:2],
+            [circuit_pb2.Port.LEFT, circuit_pb2.Port.RIGHT],
+        )
+        self.assertNotEqual(sideways.name, edged.name)
+        with self.assertRaisesRegex(SchematicError, "port a's edge is 'middle'"):
+            PortSpec("a", edge=cast(Any, "middle")).proto()
 
     def test_drawn_hierarchy_with_nets_in_pin_lists(self) -> None:
         sky130 = pdk_lib.load("sky130A")

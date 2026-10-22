@@ -14,7 +14,11 @@ from typing import Literal, TypeVar, cast
 from ic.ledare.layout.layout import LayoutError
 from ic.ledare.layout.routing import graph as core
 from ic.ledare.layout.routing.orders import SpatialOrder
-from ic.ledare.layout.routing.transforms import Transform, transformed
+from ic.ledare.layout.routing.transforms import (
+    Transform,
+    transformed,
+    transformed_side,
+)
 
 Layer = Literal["m1", "m2", "m3", "m4", "m5", "m6"]
 OrderDirection = Literal["left_to_right", "bottom_to_top", "top_to_bottom"]
@@ -47,6 +51,17 @@ class Via(Point):
     bottom: Layer
     top: Layer
     at: Point | None = None
+
+
+@dataclass(frozen=True, eq=False)
+class Boundary(Point):
+    """A wire's end at the cell's edge on ``side``: the lowering ends the
+    wire's metal where the cell's bounding box ends, beyond everything
+    else drawn before lowering, or as far as the wire's minimum area
+    needs."""
+
+    layer: Layer
+    side: core.Side
 
 
 @dataclass(frozen=True, eq=False)
@@ -238,6 +253,8 @@ class Routing:
                 nodes.append(core.Pin(n.name, n.source, n.native_area))
             elif isinstance(n, Junction):
                 nodes.append(core.Junction(n.name, n.layer))
+            elif isinstance(n, Boundary):
+                nodes.append(core.Boundary(n.name, n.layer, n.side))
             elif isinstance(n, Via):
                 nodes.append(
                     core.Via(n.name, n.bottom, n.top, n.at.name if n.at else None)
@@ -323,6 +340,8 @@ class Routing:
                     call = call[:-1] + f", native_area={n.native_area!r})"
             elif isinstance(n, Junction):
                 call = f"junction({args}, layer={n.layer!r})"
+            elif isinstance(n, Boundary):
+                call = f"boundary({args}, layer={n.layer!r}, side={n.side!r})"
             elif isinstance(n, Via):
                 call = f"via({args}, bottom={n.bottom!r}, top={n.top!r}, at={refs[n.at] if n.at else 'None'})"
             elif isinstance(n, Obstacle):
@@ -513,6 +532,16 @@ class Design:
     def junction(self, name: str, *, layer: Layer) -> Junction:
         return self._add(Junction(name, layer))
 
+    def boundary(self, name: str, *, layer: Layer, side: core.Side) -> Boundary:
+        """A point at the cell's edge on ``side``, for one wire on ``layer``
+        to end at, leaving the cell's other metal on the wire's side of it:
+        a wire up to a "top" boundary reaches the cell's top edge."""
+        if side not in ("top", "bottom", "left", "right"):
+            raise LayoutError(
+                f"{name}: a boundary's side is top, bottom, left or right"
+            )
+        return self._add(Boundary(name, layer, side))
+
     def via(
         self, name: str, *, bottom: Layer, top: Layer, at: Point | None = None
     ) -> Via:
@@ -594,6 +623,8 @@ class Design:
             target: Named
             if isinstance(n, Junction):
                 target = Junction(label, n.layer)
+            elif isinstance(n, Boundary):
+                target = Boundary(label, n.layer, transformed_side(n.side, kind))
             elif isinstance(n, Via):
                 target = Via(label, n.bottom, n.top, copy(n.at) if n.at else None)
             elif isinstance(n, Wire):

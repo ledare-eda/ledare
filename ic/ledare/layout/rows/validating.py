@@ -37,7 +37,8 @@ any, all of them but those of checks that wait within the stage (below):
    its mirror image's or its twin's if that is a port too, and keeps the
    edge where the schematic says that a parent joins the port (`edges`):
    "top" only that a parent joins at the top edge, "bottom" only the
-   bottom edge, and "full" any.
+   bottom edge, and "full" any; no port of the rows is joined at the left
+   or right edge, which the rows' columns don't reach.
 3. The columns: each a segment of the rows, a split net's by its side;
    each segment that needs a column placed once, by itself or by its
    mirror image or twin; no column for a segment that needs none.
@@ -1135,7 +1136,7 @@ def _pins(
     parent joins the port, mirror images (`image`) or twins that are both
     ports reaching otherwise; and ports of the rows that none names."""
     known = list(dict.fromkeys(ports))
-    problems: list[Problem] = []
+    problems = [Problem("", *wrong) for wrong in sideways(known, edges)]
     named: dict[str, int] = {}
     for k, port in enumerate(plan.ports):
         path = f"ports[{k}]"
@@ -1167,7 +1168,7 @@ def _pins(
             )
         elif port.net in known and port.reach != "full":
             edge = edges.get(port.net)
-            if edge != port.reach:
+            if edge != port.reach and edge not in ("left", "right"):
                 problems.append(Problem(path, *_unkept(port, edge)))
     # A net's columns mirror its image's, and twins' columns are mirror
     # images too, so mirror images and twins that are both ports reach
@@ -1198,6 +1199,28 @@ def _pins(
                 )
             )
     return problems
+
+
+def sideways(ports: Sequence[str], edges: Mapping[str, Edge]) -> list[tuple[str, str]]:
+    """What is wrong with each of the rows' `ports` that the schematic says
+    a parent joins at the cell's left or right edge, and what would be
+    valid: the rows' pins are columns, which reach the top and bottom edges
+    only."""
+    wrong: list[tuple[str, str]] = []
+    for net in dict.fromkeys(ports):
+        edge = edges.get(net)
+        if edge in ("left", "right"):
+            wrong.append(
+                (
+                    f"the schematic says that a parent joins {net} at the cell's "
+                    f"{edge} edge, but the rows engine reaches the top and bottom "
+                    "edges only: its pins are columns",
+                    f'declare edge="top", "bottom" or none on {net}, or route the '
+                    "block with a picture or authored routing, whose pins reach "
+                    "any edge",
+                )
+            )
+    return wrong
 
 
 def _unkept(port: Port, edge: Edge | None) -> tuple[str, str]:

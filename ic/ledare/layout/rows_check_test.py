@@ -28,7 +28,7 @@ from collections.abc import Callable, Mapping, Sequence
 from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
-from typing import cast
+from typing import Literal, cast
 
 from python.runfiles import runfiles
 
@@ -581,7 +581,11 @@ def _quad_at_edges(n: _Kind, p: _Kind) -> _Rows:
     quad's gates, the bias's from the tail's, and both columns of each
     output are pins, reaching the top from the quad's drains."""
     quad = _quad(n, p)
-    edges: dict[str, Edge] = {"i1": "bottom", "i2": "bottom", "bias": "bottom"}
+    edges: dict[str, Literal["top", "bottom"]] = {
+        "i1": "bottom",
+        "i2": "bottom",
+        "bias": "bottom",
+    }
     edges.update({"o1": "top", "o2": "top"})
     pair = n(1000, fingers=2, multiplier=4)
     devices = {
@@ -892,7 +896,11 @@ def _mirror_load_at_edges(n: _Kind, p: _Kind) -> _Rows:
     from the load's drains, and x's column, its twin, as far, as its mirror
     image."""
     load = _mirror_load(n, p)
-    edges: dict[str, Edge] = {"inp": "bottom", "inn": "bottom", "out": "top"}
+    edges: dict[str, Literal["top", "bottom"]] = {
+        "inp": "bottom",
+        "inn": "bottom",
+        "out": "top",
+    }
     pair = n(2000, 2 * n.length, fingers=4)
     mirror = p(2000, 2 * p.length)
     devices = {

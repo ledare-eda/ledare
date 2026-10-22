@@ -976,7 +976,9 @@ trunk. Two columns of `vdd` join the `vdd` tracks and land on the rail
 just beyond the PMOS row's outermost straps (2.84 µm from the axis on
 gf180mcuD, 2.15 µm on sky130A). The tail rises on the axis from M0 to the
 pair; the clock rises over the pair on two columns and then on the axis
-to the PMOS row's gates and the top edge. It isn't the default; its tests
+to the PMOS row's gates and the top edge. Arrows end the outputs', the
+clock's and the inputs' columns at the cell's edges, so that their pins
+reach the edges the schematic declares. It isn't the default; its tests
 are `:strongarm_picture_test` and `:strongarm_picture_check_test_<pdk>`
 (DRC, LVS and the symmetry test that `:strongarm_<pdk>_symmetry` runs on
 the default), and the sweep checks it with

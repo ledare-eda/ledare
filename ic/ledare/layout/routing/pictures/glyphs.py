@@ -100,6 +100,20 @@ ASCII_CROSSING = "+"
 ASCII_RAIL = "="
 ASCII_UP, ASCII_DOWN, ASCII_BOTH = "^", "v", ":"
 
+# An arrow alone at a run's end, pointing out of the picture: the run goes on
+# to the cell's edge on that side. ↑ and ↓ are also labels' arrows, which
+# stand against their words.
+Side = Literal["top", "bottom", "left", "right"]
+EDGE_GLYPH: dict[Side, str] = {"top": "↑", "bottom": "↓", "left": "←", "right": "→"}
+ASCII_LEFT, ASCII_RIGHT = "<", ">"
+EDGE_ARROWS: dict[str, Side] = {
+    **{glyph: side for side, glyph in EDGE_GLYPH.items()},
+    ASCII_UP: "top",
+    ASCII_DOWN: "bottom",
+    ASCII_LEFT: "left",
+    ASCII_RIGHT: "right",
+}
+
 OPPOSITE: dict[Arm, Arm] = {"l": "r", "r": "l", "u": "d", "d": "u"}
 STEP: dict[Arm, tuple[int, int]] = {
     "l": (0, -1),

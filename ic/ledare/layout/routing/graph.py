@@ -16,6 +16,8 @@ from ic.ledare.layout.layout import LayoutError
 from ic.ledare.layout.routing.orders import SpatialOrder
 
 Direction = Literal["right", "left", "up", "down"]
+# An edge of the cell, which a Boundary node reaches.
+Side = Literal["top", "bottom", "left", "right"]
 
 
 @dataclass(frozen=True)
@@ -41,7 +43,19 @@ class Via:
     at: str | None = None
 
 
-Node = Pin | Junction | Via
+@dataclass(frozen=True)
+class Boundary:
+    """The end of one segment at an edge of the cell, on ``side``: the end
+    of its metal is where the cell's bounding box ends on that side, beyond
+    everything else drawn before lowering, native shapes of every layer
+    included, or as far as the segment's minimum area needs."""
+
+    name: str
+    layer: str
+    side: Side
+
+
+Node = Pin | Junction | Via | Boundary
 
 
 @dataclass(frozen=True)
@@ -110,7 +124,7 @@ class Graph:
     def python(self) -> str:
         body = pformat(self, width=88, sort_dicts=False)
         return (
-            "from ic.ledare.layout.routing.graph import Graph, Pin, Junction, Via, Segment, Export, Correspondence, NativeAccess\n"
+            "from ic.ledare.layout.routing.graph import Graph, Pin, Junction, Via, Boundary, Segment, Export, Correspondence, NativeAccess\n"
             "from ic.ledare.layout.routing.orders import SpatialOrder\n\n"
             "def build() -> Graph:\n"
             + "\n".join("    " + line for line in ("return " + body).splitlines())

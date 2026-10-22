@@ -387,9 +387,10 @@ the rules already say it from the shapes).
 
 **Where a parent joins a port is the schematic's, on the port, and a
 plan's pins must keep it.** A port declares the edge where a parent
-joins it, `out("outp", edge="top")` (`Port.edge` in circuit.proto, `TOP`
-or `BOTTOM`); a port that declares none may be joined anywhere along the
-cell's height. The edges are the cell's own, before a parent turns it.
+joins it, `out("outp", edge="top")` (`Port.edge` in circuit.proto, `TOP`,
+`BOTTOM`, `LEFT` or `RIGHT`); a port that declares none may be joined
+anywhere along the cell's height. The edges are the cell's own, before a
+parent turns it.
 That is intent, which the layout's technique must keep, so it is in the
 schematic, as symmetric and mirrored pairs are ("the schematic says what
 must hold, and the layout's techniques say how", concepts.md): a search
@@ -402,7 +403,9 @@ join one block at different edges get two cells, as "A module has one
 layout" requires. Validation refuses a reach that doesn't keep the
 edge, naming both (stage 2, with the twins and crossings): `"top"` keeps
 only `edge="top"`, `"bottom"` only `edge="bottom"`, and `"full"`, which
-reaches both, any, an undeclared one included. `finish` checks from the
+reaches both, either, an undeclared one included; the rows refuse a port
+joined at the left or right (see "The rows refuse a port joined at the
+left or right edge"). `finish` checks from the
 drawn cell that each port with an edge has a pin that reaches it,
 whoever drew the pins (rows, `column`, `pin` or `connect`), so a block
 that draws above its rows, or a block of blocks whose port is a

@@ -958,9 +958,11 @@ measurements). What it found missing:
   a mapping for such names.
 - **Pins that reach the cell's edge.** A run drawn to the picture's edge has
   a free end with no order, so the lowering ends it at its column's last via.
-  The block extends the edge pins after drawing and replaces the drawn ones,
-  as the resistor preamp does for its outputs. An edge marker in the notation
-  would be better.
+  The block extended the edge pins after drawing and replaced the drawn ones,
+  as the resistor preamp does for its outputs. **Fixed:** an arrow at a run's
+  end takes it to the cell's edge, and `draw()` checks the arrows against the
+  schematic's edges (pictures.md, "Pins at the cell's edge"); the StrongARM's
+  five edge pins end at arrows.
 - **Contacts in a different order on each PDK.** A picture states one order,
   so the agent printed the contacts' x to find topologies that hold on both
   PDKs. **Since then,** explain lists each row's contacts with their x and

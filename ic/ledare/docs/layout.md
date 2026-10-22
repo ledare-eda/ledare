@@ -614,8 +614,8 @@ rest.
   line, before any turning is tried.
 * **The rest.** The twins, the columns' order and each channel's tracks,
   decided for those turnings and crossings as for any rows, and every
-  port's pins over the cell's height, whatever edge the schematic
-  declares.
+  port's pins over the cell's height, whether the schematic declares the
+  top edge, the bottom or none (the rows refuse the left and right).
 
 So a block that wants a row turned otherwise states its turning, and gets
 the columns and the tracks decided for it. The preamplifier's tail row
@@ -990,11 +990,19 @@ layout.rows(core)
 
 Where a parent joins a port is intent, which the schematic declares on
 the port: `out("outp", edge="top")` says that a parent joins `outp` at
-the cell's top edge, and `edge="bottom"` at its bottom; a port that
-declares no edge may be joined anywhere along the cell's height. The
-edges are the cell's own, before a parent turns it. A port's `edge` is
-part of the circuit, so a block that declares one is another module than
-one that doesn't, with a cell of its own.
+the cell's top edge, and `edge="bottom"`, `"left"` or `"right"` at its
+bottom, left or right; a port that declares no edge may be joined
+anywhere, as the rows' pins over the cell's height allow. The edges are
+the cell's own, before a
+parent turns it. A port's `edge` is part of the circuit, so a block that
+declares one is another module than one that doesn't, with a cell of its
+own.
+
+The rows' pins are columns, which reach the top and bottom edges only, so
+the rows refuse a port of theirs that the schematic joins at the left or
+right, naming it. A routing picture's arrow reaches any edge
+([pictures.md](pictures.md#pins-at-the-cells-edge)), as authored
+routing's `boundary` does ([routing.md](routing.md#authoring-and-lowering)).
 
 How far a port's pins reach is technique, which the plan states, and
 which a block may choose through its parameters: `Port("outp",

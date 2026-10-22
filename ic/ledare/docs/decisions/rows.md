@@ -1842,6 +1842,18 @@ by editing one of the two, which only the symmetry test after extraction
 would catch; a schematic that declares different edges on two images
 still gets pins that keep both, over the cell's height).
 
+**The rows refuse a port joined at the left or right edge.** A schematic
+may declare that a parent joins a port at the cell's left or right edge,
+which a picture's arrow or authored routing's boundary reaches; the
+rows' pins are columns, which reach the top and bottom only. So
+completing or drawing rows (a stack's, or each of a composition's) whose
+port the schematic joins at the left or right raises an error that
+names the port and says that the rows reach the top and bottom only.
+*Rejected:* drawing the generator's `"full"` columns and leaving `finish`
+to find the pin short (the error would come from the drawn cell, not
+the cause); horizontal pins in the rows (no block needs them, and a
+picture draws them).
+
 ## Groups and composition
 
 **Groups of rows come before own extent, for the keep-out.** The groups

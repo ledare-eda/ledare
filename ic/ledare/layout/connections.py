@@ -148,6 +148,8 @@ def check(
     edge_names: dict[int, Edge] = {
         circuit_pb2.Port.TOP: "top",
         circuit_pb2.Port.BOTTOM: "bottom",
+        circuit_pb2.Port.LEFT: "left",
+        circuit_pb2.Port.RIGHT: "right",
     }
     edges = {p.name: edge_names[p.edge] for p in module.ports if p.edge in edge_names}
     counts = occurrences(drawn.plan.placement)
