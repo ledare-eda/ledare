@@ -4,17 +4,19 @@ A picture states topology and order, never distance. Lines are read top to
 bottom and columns left to right; only the order of things that face each
 other means anything. ``parse`` accepts the written ASCII form, the kept
 Unicode form or a mixture, and ``Picture.formatted`` returns the kept form,
-column for column. See ic/ledare/docs/proposals/routing_pictures.md.
+column for column but for labels' arrows, which it writes against their
+words. See ic/ledare/docs/pictures.md.
 """
 
 from __future__ import annotations
 
+import itertools
 import re
 import textwrap
-from collections.abc import Iterator, Mapping
+from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from itertools import pairwise
-from typing import Literal
+from typing import Literal, NamedTuple
 
 from ic.ledare.layout.layout import LayoutError
 from ic.ledare.layout.routing.pictures import glyphs
@@ -182,13 +184,16 @@ class Picture:
         return "\n".join(line.rstrip() for line in out) + "\n"
 
     def formatted(self) -> str:
-        """The kept form: Unicode, column for column with the source."""
+        """The kept form: Unicode, column for column with the source, but
+        each label's arrow against its word (see _kept_arrows)."""
         out = [list(row) for row in self.lines]
         for (line, col), glyph in self._glyphs.items():
             out[line][col] = glyph
         text = ["".join(row).rstrip() for row in out]
-        for line, (col, comment) in self._comments.items():
-            text[line] = text[line].ljust(col) + comment
+        for line, (_, comment) in self._comments.items():
+            # Two spaces after the code, as parse read it, which an arrow
+            # moved against its word may have shortened.
+            text[line] = text[line] + "  " + comment
         if self.header:
             width = max(self.header) + 1
             row = [" "] * width
@@ -247,7 +252,7 @@ def parse(text: str, *, horizontal: str = "m2", vertical: str = "m3") -> Picture
     for line, name in names.items():
         if reader.band_line.get(line) is None and name in rows:
             raise _error((line, 0), f"a line and a row are both named {name}")
-    return Picture(
+    picture = Picture(
         text,
         tuple(grid.rows),
         margin,
@@ -265,11 +270,18 @@ def parse(text: str, *, horizontal: str = "m2", vertical: str = "m3") -> Picture
         grid.comments,
         header_comment,
     )
+    return replace(picture, _glyphs={**reader.glyphs, **_kept_arrows(picture)})
 
 
 def _is_header(row: str, margin: int) -> bool:
     body = row[margin:].split()
     return bool(body) and all(len(t) == 1 and t.isupper() for t in body)
+
+
+_MARKS = {"up": glyphs.UP, "down": glyphs.DOWN, "both": glyphs.BOTH}
+# How a label written with its arrow apart is attached: whether the arrow
+# keeps its column (else the word does), and the runs that grow a cell.
+_Attaching = tuple[bool, tuple[Run, ...]]
 
 
 class _Reader:
@@ -382,6 +394,12 @@ class _Reader:
         if word.startswith("@"):
             self.labels.append(Label("port", word, line, start, end, span=(start, end)))
             return
+        if word.endswith(glyphs.ASCII_DOWN) and _BUNDLE.fullmatch(word[:-1]):
+            raise _error(
+                (line, start),
+                f"{word} reads as one word: write {word[:-1]}{glyphs.DOWN}, or "
+                f"in ASCII {word[:-1]} {glyphs.ASCII_DOWN}",
+            )
         if not _BUNDLE.fullmatch(word):
             # A rail's net, decided once runs are known; anything else is an error.
             self.labels.append(Label("rail", word, line, start, end, span=(start, end)))
@@ -793,21 +811,643 @@ class _Reader:
                 ]
         for cell in self.rail_cells:
             self.glyphs[cell] = glyphs.RAIL
-        for label in self.labels:
-            if label.kind != "bundle" or label.arrow is None:
-                continue
-            start, end = label.end + 1, label.span[1]
-            mark = {"up": glyphs.UP, "down": glyphs.DOWN, "both": glyphs.BOTH}[
-                label.arrow
-            ]
-            for col in range(start, end + 1):
-                if self.grid.char((label.line, col)) != " ":
-                    self.glyphs[(label.line, col)] = mark
 
 
 def _step(cell: Cell, arm: Arm) -> Cell:
     dl, dc = glyphs.STEP[arm]
     return (cell[0] + dl, cell[1] + dc)
+
+
+# What labels touch ------------------------------------------------------
+
+
+@dataclass
+class Attached:
+    """What a label touches, on ``side`` of it: a run (by one of its ends,
+    or for a port, the run it stands in or beside) or a via."""
+
+    label: Label
+    side: Arm  # from the label towards what it touches
+    run: Run | None = None
+    node: Cell | None = None
+
+
+def attachments(picture: Picture) -> list[Attached]:
+    """What each label touches: a run's free end, or a via. A port drawn in
+    an overlay touches the overlay's runs only, but may stand beside a column
+    of either picture. The kept form keeps these when it attaches a label's
+    arrow (_kept_arrows)."""
+    found: list[Attached] = []
+    p = picture
+    free_first = {(r.overlaid, r.first): r for r in p.runs if r.start is None}
+    free_last = {(r.overlaid, r.last): r for r in p.runs if r.end is None}
+    for label in p.labels:
+        if label.kind == "rail":
+            continue
+        line = label.line
+        start, end = label.span
+        own = label.overlaid
+        if label.kind == "port":
+            start, end = label.start, label.end
+            inline = [
+                r
+                for r in p.runs
+                if r.horizontal and r.overlaid == own and (line, label.start) in r.cells
+            ]
+            if inline:
+                found.append(Attached(label, "r", run=inline[0]))
+                continue
+            # A port right beside a column names that column.
+            sides: tuple[tuple[Arm, Cell], ...] = (
+                ("l", (line, start - 1)),
+                ("r", (line, end + 1)),
+            )
+            beside = [
+                (side, r)
+                for side, cell in sides
+                for r in p.runs
+                if not r.horizontal and cell in r.cells
+            ]
+            if beside:
+                found.append(Attached(label, beside[0][0], run=beside[0][1]))
+                continue
+        for side, cells in (
+            ("r", ((line, end + 1), (line, end + 2))),
+            ("l", ((line, start - 1), (line, start - 2))),
+        ):
+            # The base picture's text says nothing about an overlay's gaps.
+            for k, cell in enumerate(cells[:1] if own else cells):
+                if k == 1 and _char(picture, cells[0]) != " ":
+                    break
+                run = (free_first if side == "r" else free_last).get((own, cell))
+                if run is not None and run.horizontal:
+                    found.append(Attached(label, side, run=run))
+                    break
+                node = p.nodes.get(cell)
+                if node is not None and label.kind != "port" and not node.overlaid:
+                    found.append(Attached(label, side, node=cell))
+                    break
+        for col in range(label.start, label.end + 1):
+            below, above = (line + 1, col), (line - 1, col)
+            run = free_first.get((own, below))
+            if run is not None and not run.horizontal:
+                found.append(Attached(label, "d", run=run))
+            run = free_last.get((own, above))
+            if run is not None and not run.horizontal:
+                found.append(Attached(label, "u", run=run))
+    return found
+
+
+def _char(picture: Picture, cell: Cell) -> str:
+    line, col = cell
+    if 0 <= line < len(picture.lines):
+        row = picture.lines[line]
+        if 0 <= col < len(row):
+            return row[col]
+    return " "
+
+
+def annotation_owner(picture: Picture, port: Label) -> Label | None:
+    """The bundle label a port follows on its line, one or two cells after
+    its arrow: the annotation whose first strap the port exports. An
+    overlay's port follows none."""
+    if port.overlaid:
+        return None
+    for other in picture.labels:
+        if (
+            other.kind == "bundle"
+            and other.line == port.line
+            and 0 < port.start - other.span[1] <= 2
+        ):
+            return other
+    return None
+
+
+@dataclass(frozen=True)
+class Collected:
+    """A collector as the expansion makes it: the runs and vias along its
+    line from the run that its first label touches, and its labels, the
+    first and those of its text at the far end, on the last run or, where
+    none is, on the far via."""
+
+    labels: tuple[Attached, ...]
+    runs: tuple[Run, ...]
+    nodes: tuple[Cell, ...]
+
+    @property
+    def both(self) -> bool:
+        """Whether labels stand at both ends of its runs, which all collect."""
+        return len(self.labels) > 1 and self.labels[1].run is not None
+
+    @property
+    def reach(self) -> tuple[Run, ...]:
+        """The runs it draws: all of them between labels at both ends, else
+        the first; a run past its via is a feed."""
+        return self.runs if self.both else self.runs[:1]
+
+    @property
+    def columns(self) -> tuple[int, int]:
+        """Its first and last column: it reaches as far as its runs and its
+        labels, which sit on its contacts."""
+        cols = [c for run in self.reach for _, c in run.cells]
+        cols += [c for x in self.labels for c in x.label.span]
+        return min(cols), max(cols)
+
+
+def collectors(
+    picture: Picture, attached: Sequence[Attached] | None = None
+) -> list[Collected]:
+    """The collectors a picture draws, as the expansion makes them: one from
+    each bundle label that touches a horizontal run which no collector
+    before it reaches. The expansion draws them, and the kept form keeps
+    what each faces on other lines when it attaches a label's arrow."""
+    if attached is None:
+        attached = attachments(picture)
+    by_run: dict[int, list[Attached]] = {}
+    for a in attached:
+        if a.label.kind == "bundle" and a.run is not None and a.run.horizontal:
+            by_run.setdefault(a.run.index, []).append(a)
+    found: list[Collected] = []
+    done: set[int] = set()
+    for a in attached:
+        if a.label.kind != "bundle" or a.run is None or not a.run.horizontal:
+            continue
+        if a.run.index in done:
+            continue
+        runs, nodes, far = _chain(picture, a.run, a.side)
+        labels = [a] + [
+            other
+            for other in by_run.get(runs[-1].index, [])
+            if other is not a and other.label.text == a.label.text
+        ]
+        if len(labels) == 1 and far is not None:
+            labels += [
+                other
+                for other in attached
+                if other.node == far and other.label.text == a.label.text
+            ]
+        collected = Collected(tuple(labels), tuple(runs), tuple(nodes))
+        done.update(run.index for run in collected.reach)
+        found.append(collected)
+    return found
+
+
+def _chain(
+    picture: Picture, run: Run, direction: Arm
+) -> tuple[list[Run], list[Cell], Cell | None]:
+    """Runs and vias along a line from a label, up to another label or the
+    first via that doesn't continue straight on."""
+    runs = [run]
+    nodes: list[Cell] = []
+    far: Cell | None = None
+    current = run
+    while True:
+        node = current.end if direction == "r" else current.start
+        if node is None:
+            break
+        nodes.append(node)
+        far = node
+        nxt = [
+            r
+            for r in picture.runs
+            if r.horizontal and (r.start if direction == "r" else r.end) == node
+        ]
+        if not nxt:
+            break
+        current = nxt[0]
+        runs.append(current)
+    return runs, nodes, far
+
+
+# Kept form: arrows against their words ---------------------------------
+
+
+def _kept_arrows(picture: Picture) -> dict[Cell, str]:
+    """The kept form's cells for each label's arrow, written against its
+    word: x.sd↑.
+
+    A label written with its arrow apart, x.sd ↑, is then a column
+    narrower. If it touches something on its right, the arrow keeps its
+    column and the word moves right, else the word keeps its columns and the
+    arrow moves left: what touches the end that moves directly then touches
+    it past a blank. Either way the label must keep
+
+    - what it touches (attachments): on each side, a run's free end or a via,
+      directly or past one blank, and the free ends of columns above and
+      below its word, which a word moving right leaves at its first column
+      and meets at the blank after it;
+    - the port that follows its arrow, whose annotation it is
+      (annotation_owner);
+    - what each collector faces on other lines (collectors: its extent
+      runs over its labels), and where it comes among its bundle's labels
+      left to right (columns_kept), as the edit tools keep them.
+
+    Where the end that moves would lose one of those, the other end moves
+    instead, and where neither can, a run past a blank on the side that
+    moves grows a cell. The labels are chosen together (_choose); where
+    nothing keeps all of that, the label is refused."""
+    cells: dict[Cell, str] = {}
+    apart: list[Label] = []
+    for label in picture.labels:
+        if label.kind != "bundle" or label.arrow is None:
+            continue
+        if label.span[1] == label.end + 1:
+            cells[(label.line, label.span[1])] = _MARKS[label.arrow]
+        else:
+            apart.append(label)
+    if not apart:
+        return cells
+    attached = attachments(picture)
+    column_ends = {
+        _step(r.first, "u")
+        for r in picture.runs
+        if not r.horizontal and r.start is None
+    } | {_step(r.last, "d") for r in picture.runs if not r.horizontal and r.end is None}
+    choices = [_arrow_choices(picture, label, attached, column_ends) for label in apart]
+    for label, options in zip(apart, choices, strict=True):
+        if not options:
+            raise _unattachable(picture, label, ())
+    picks = _choose(picture, apart, choices, attached)
+    for label, options, pick in zip(apart, choices, picks, strict=True):
+        _attach(cells, label, *options[pick])
+    return cells
+
+
+def _arrow_choices(
+    picture: Picture,
+    label: Label,
+    attached: Sequence[Attached],
+    column_ends: set[Cell],
+) -> list[_Attaching]:
+    """How a label written with its arrow apart may be attached and keep
+    what it touches on its line and with its word's columns, in the order to
+    try them: which end keeps its column, and the runs that grow a cell."""
+    line, start, end, arrow = label.line, label.start, label.end, label.span[1]
+    # What touches each side, and past how many blanks: a run (which may
+    # grow) or a via, or the port that follows the arrow.
+    right: list[tuple[int, Run | None]] = []
+    left: list[tuple[int, Run | None]] = []
+    for a in attached:
+        if a.label is not label or a.side not in ("l", "r"):
+            continue
+        if a.run is not None:
+            col = a.run.first[1] if a.side == "r" else a.run.last[1]
+        else:
+            assert a.node is not None
+            col = a.node[1]
+        if a.side == "r":
+            right.append((col - arrow - 1, a.run))
+        else:
+            left.append((start - col - 1, a.run))
+    right += [
+        (port.start - arrow - 1, None)
+        for port in picture.labels
+        if port.kind == "port" and annotation_owner(picture, port) is label
+    ]
+    # Which end keeps its column: the arrow's, the word moving right, or the
+    # word's, the arrow moving left.
+    sides = (True, False) if right else (False, True)
+    choices: list[_Attaching] = []
+    for grow in (False, True):
+        for keep_arrow in sides:
+            moved = left if keep_arrow else right
+            # The word leaves its first column and covers the blank after it;
+            # the arrow leaves its column.
+            columns = (start, end + 1) if keep_arrow else (arrow,)
+            if any((line, col) in column_ends for col in columns):
+                continue
+            if not all(gap == 0 or (grow and run is not None) for gap, run in moved):
+                continue
+            grown = tuple(run for gap, run in moved if gap and run is not None)
+            if (keep_arrow, grown) not in choices:
+                choices.append((keep_arrow, grown))
+    return choices
+
+
+def _choose(
+    picture: Picture,
+    apart: Sequence[Label],
+    choices: Sequence[Sequence[_Attaching]],
+    attached: Sequence[Attached],
+) -> list[int]:
+    """A choice for each label written with its arrow apart, the first that
+    each can take, such that together they keep what each collector faces
+    on other lines and each bundle's labels in order.
+
+    Where choices break a relation between two items, a label that moves
+    either of them takes its next choice, each in turn, searched depth
+    first: a choice only ever moves on, so the search ends. The label that
+    moves an item back into place may belong to the other item."""
+    index = {id(label): i for i, label in enumerate(apart)}
+    groups = collectors(picture, attached)
+    in_reach = {run.index for group in groups for run in group.reach}
+
+    def at(cell: Cell) -> str:
+        return f"line {cell[0] + 1}, column {cell[1] + 1}"
+
+    def written(label: Label) -> str:
+        return f"{_written(picture, label)} at {at((label.line, label.start))}"
+
+    # Each item that faces across lines, or orders a bundle's labels, as a
+    # span; which labels' choices move it; and its name in a message.
+    items: list[tuple[Span, frozenset[int]]] = []
+    names: list[str] = []
+    for group in groups:
+        line, (first, last) = group.labels[0].label.line, group.columns
+        movers = {index[id(x.label)] for x in group.labels if id(x.label) in index}
+        # A label that grows one of the collector's runs moves it too.
+        for i, options in enumerate(choices):
+            if any(run in group.reach for _, grown in options for run in grown):
+                movers.add(i)
+        items.append((Span("", line, first, last), frozenset(movers)))
+        names.append(f"the collector of {written(group.labels[0].label)}")
+    for (line, col), node in picture.nodes.items():
+        items.append((Span("", line, col, col), frozenset()))
+        names.append(f"the {'via' if node.via else 'bend'} at {at((line, col))}")
+    for run in picture.runs:
+        if not run.horizontal:
+            for line, col in run.cells:
+                items.append((Span("", line, col, col), frozenset()))
+                names.append(f"the {run.layer} column at {at((line, col))}")
+        elif run.index not in in_reach:
+            line, first, last = run.first[0], run.first[1] - 1, run.last[1] + 1
+            items.append((Span("", line, first, last), frozenset()))
+            names.append(f"the {run.layer} run from {at(run.first)}")
+    for band in picture.bands:
+        for line in band.lines:
+            items.append((Span("", line, band.left, band.right), frozenset()))
+            names.append(f"row {band.name} on line {line + 1}")
+    labels = [label for label in picture.labels if label.kind == "bundle"]
+    for label in labels:
+        kind = _bundle(label, picture.bands)
+        span = Span(kind, label.line, label.start, label.span[1], faces=False)
+        movers = frozenset({index[id(label)]}) if id(label) in index else frozenset()
+        items.append((span, movers))
+        names.append(written(label))
+
+    def columns(picks: Sequence[int]) -> list[tuple[int, int]]:
+        """Each item's columns in the kept form, with these choices."""
+        moved: dict[int, tuple[int, int]] = {}
+        grown: dict[int, tuple[int, int]] = {}
+        for i, label in enumerate(apart):
+            keep_arrow, runs = choices[i][picks[i]]
+            start, arrow = label.start, label.span[1]
+            moved[id(label)] = (start + 1, arrow) if keep_arrow else (start, arrow - 1)
+            for run in runs:
+                low, high = grown.get(run.index, (0, 0))
+                # The run on the label's left grows right, on its right left.
+                grown[run.index] = (low, high + 1) if keep_arrow else (low - 1, high)
+        out: list[tuple[int, int]] = []
+        for group in groups:
+            cols: list[int] = []
+            for run in group.reach:
+                low, high = grown.get(run.index, (0, 0))
+                cols += [run.first[1] + low, run.last[1] + high]
+            for x in group.labels:
+                cols += moved.get(id(x.label), x.label.span)
+            out.append((min(cols), max(cols)))
+        for span, _ in items[len(groups) : len(items) - len(labels)]:
+            out.append((span.first, span.last))
+        for label in labels:
+            out.append(moved.get(id(label), (label.start, label.span[1])))
+        return out
+
+    def broken(picks: Sequence[int]) -> list[tuple[int, int, str]]:
+        """Each relation these choices break, from an item that moved to
+        another item, with what changes."""
+        now = columns(picks)
+        moved_items = {
+            k for k, (span, _) in enumerate(items) if now[k] != (span.first, span.last)
+        }
+        found: list[tuple[int, int, str]] = []
+        for k, (span, _) in enumerate(items):
+            if k not in moved_items:
+                continue
+            moved = [(span, now[k])]
+            others = [(other, now[j]) for j, (other, _) in enumerate(items) if j != k]
+            if columns_kept(moved, others, same_line=False):
+                continue
+            for j, (other, _) in enumerate(items):
+                # A relation between two moved items is told once.
+                if j == k or (j in moved_items and j < k):
+                    continue
+                if columns_kept(moved, [(other, now[j])], same_line=False):
+                    continue
+                if span.kind and span.kind == other.kind:
+                    tie = now[k][0] == now[j][0]
+                    change = "tie with" if tie else "pass"
+                else:
+                    faced = span.first <= other.last and other.first <= span.last
+                    change = "stop facing" if faced else "start facing"
+                found.append((k, j, f"{names[k]} would {change} {names[j]}"))
+        return found
+
+    first = [0] * len(apart)
+    seen = {tuple(first)}
+    # The labels the search tried, and what their choices change.
+    tried: dict[int, None] = {}
+    changes: dict[str, None] = {}
+
+    def search(picks: list[int]) -> list[int] | None:
+        relations = broken(picks)
+        if not relations:
+            return picks
+        disagree: set[int] = set()
+        for k, j, change in relations:
+            disagree |= items[k][1] | items[j][1]
+            changes.setdefault(change)
+        tried.update(dict.fromkeys(sorted(disagree)))
+        for i in sorted(disagree):
+            if picks[i] + 1 == len(choices[i]) or len(seen) > _SEARCHED:
+                continue
+            ahead = [*picks[:i], picks[i] + 1, *picks[i + 1 :]]
+            if tuple(ahead) in seen:
+                continue
+            seen.add(tuple(ahead))
+            found = search(ahead)
+            if found is not None:
+                return found
+        return None
+
+    found = search(first)
+    if found is None:
+        blamed = [apart[i] for i in tried]
+        raise _unattachable(picture, blamed[0], blamed[1:], list(changes))
+    return found
+
+
+# How many combinations of choices _choose tries before it refuses. Each one
+# is a pass over the picture's items, a few milliseconds on a block's
+# picture, so this bounds a refusal to a few seconds.
+_SEARCHED = 1_000
+
+
+def _attach(
+    cells: dict[Cell, str], label: Label, keep_arrow: bool, grown: Sequence[Run]
+) -> None:
+    """Draw a label's arrow against its word, keeping the arrow's column or
+    the word's, and grow ``grown`` a cell towards it."""
+    line, start, end, arrow = label.line, label.start, label.end, label.span[1]
+    assert label.arrow is not None
+    mark = _MARKS[label.arrow]
+    if keep_arrow:
+        cells[(line, start)] = " "
+        for k, ch in enumerate(label.text):
+            cells[(line, start + 1 + k)] = ch
+        cells[(line, arrow)] = mark
+        edge = start - 1
+    else:
+        cells[(line, end + 1)] = mark
+        cells[(line, arrow)] = " "
+        edge = arrow + 1
+    for run in grown:
+        cells[(line, edge)] = glyphs.HORIZONTAL_GLYPH[run.layer]
+
+
+def _unattachable(
+    picture: Picture,
+    label: Label,
+    others: Sequence[Label] = (),
+    changes: Sequence[str] = (),
+) -> PictureError:
+    """The error for a label written with its arrow apart that can't be
+    kept: with the other labels whose choices were tried, and what the
+    choices would change."""
+    assert label.arrow is not None
+    kept = label.text + _MARKS[label.arrow]
+    message = (
+        f"{_written(picture, label)} can't be kept as {kept}: either end moving "
+        "would change what the label touches, what a collector faces on other "
+        "lines or the order of its bundle's labels"
+    )
+    if changes:
+        shown = list(changes[:_SHOWN])
+        if len(changes) > _SHOWN:
+            shown.append(f"{len(changes) - _SHOWN} more")
+        message += " (" + "; ".join(shown) + ")"
+    if others:
+        tried = ", ".join(
+            f"{_written(picture, other)} at line {other.line + 1}, column "
+            f"{other.start + 1}"
+            for other in others
+        )
+        message += f", and so would those of {tried}"
+    return _error(
+        (label.line, label.start),
+        f"{message}; write {kept} where it keeps them"
+        if not others
+        else f"{message}; write each attached where it keeps them",
+    )
+
+
+# How many of the changes a refusal lists.
+_SHOWN = 6
+
+
+def _written(picture: Picture, label: Label) -> str:
+    """A label as the picture writes it."""
+    return picture.lines[label.line][label.start : label.span[1] + 1]
+
+
+class Span(NamedTuple):
+    """An element's columns on its line, as the expansion reads them from one
+    line to another: ``kind`` is the bundle a label names (its row and text,
+    ``pair.x.sd``), else empty, and ``faces`` says whether the columns face
+    others across lines, as an item of the expansion's does."""
+
+    kind: str
+    line: int
+    first: int
+    last: int
+    faces: bool = True
+
+
+def spans(picture: Picture) -> list[Span]:
+    """Each element's columns on its line, as the edit tools compare them:
+    a via or a bend; a horizontal run as far as the cells beyond its ends,
+    which its wire reaches; each cell of a vertical run; and a label, from
+    its word to its arrow. What faces what across lines follows from which
+    of these overlap (see columns_kept)."""
+    found = _spans(picture.nodes, picture.runs, picture.labels, picture.bands)
+    return [span for _, span in found]
+
+
+def _spans(
+    nodes: Mapping[Cell, Node],
+    runs: Sequence[Run],
+    labels: Sequence[Label],
+    bands: Sequence[Band],
+) -> list[tuple[object, Span]]:
+    """``spans``, each with the element it is of."""
+    found: list[tuple[object, Span]] = [
+        (node, Span("", line, col, col)) for (line, col), node in nodes.items()
+    ]
+    for run in runs:
+        if run.horizontal:
+            line, first, last = run.first[0], run.first[1], run.last[1]
+            found.append((run, Span("", line, first - 1, last + 1)))
+        else:
+            found.extend((run, Span("", line, col, col)) for line, col in run.cells)
+    found.extend(
+        (label, Span(_bundle(label, bands), label.line, label.start, label.span[1]))
+        for label in labels
+    )
+    return found
+
+
+def _bundle(label: Label, bands: Sequence[Band]) -> str:
+    """The bundle a label names, as its row and text (``pair.x.sd``), the row
+    found as expansion._Expander._band_for finds it: the label's band, or on
+    a channel line the row below for ↑ and the row above for ↓. Empty for a
+    port, a rail's net or a join, which no position hands a contact."""
+    if label.kind != "bundle":
+        return ""
+    for band in bands:
+        if label.line in band.lines:
+            return f"{band.name}.{label.text}"
+    if label.arrow == "up":
+        below = [band for band in bands if band.lines[0] > label.line]
+        return f"{below[0].name}.{label.text}" if below else ""
+    if label.arrow == "down":
+        above = [band for band in bands if band.lines[-1] < label.line]
+        return f"{above[-1].name}.{label.text}" if above else ""
+    return ""
+
+
+def columns_kept(
+    moved: Sequence[tuple[Span, tuple[int, int]]],
+    against: Sequence[tuple[Span, tuple[int, int]]] = (),
+    *,
+    same_line: bool = True,
+) -> bool:
+    """Whether spans moved to new columns (first, last) keep what the
+    expansion reads from one line to another: which overlap, which decides
+    what faces what, and, of two labels of one bundle, which comes first
+    left to right, the earlier line first where they start in one column,
+    which hands out the bundle's contacts. Overlaps count between spans
+    that face. Each of ``moved`` is compared with the rest of ``moved`` and
+    with each of ``against``; without ``same_line``, only with those on
+    other lines."""
+    for i, ((kind, line, first, last, faces), (low, high)) in enumerate(moved):
+        for (other, line2, first2, last2, faces2), (low2, high2) in itertools.chain(
+            moved[i + 1 :], against
+        ):
+            if not same_line and line == line2:
+                continue
+            if (
+                faces
+                and faces2
+                and (first <= last2 and first2 <= last)
+                != (low <= high2 and low2 <= high)
+            ):
+                return False
+            if (
+                kind
+                and kind == other
+                and ((first, line) < (first2, line2)) != ((low, line) < (low2, line2))
+            ):
+                return False
+    return True
 
 
 def stack(*texts: str) -> str:

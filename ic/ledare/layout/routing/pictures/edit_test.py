@@ -14,9 +14,9 @@ from ic.ledare.layout.routing.pictures.sources import pictures
 
 ROUTING = """
                   A
-top  [ x.sd ↑ ━━━━•      ]  # a row
+top  [  x.sd↑ ━━━━•      ]  # a row
                   ║
-      y.sd ↓ ━━━━━║━━━•
+       y.sd↓ ━━━━━║━━━•
                   ║   ║
                   ╚═══╝
 bot  [ ───── vss ─────── ]

@@ -37,6 +37,7 @@ from ic.ledare.layout.routing.lowering import DrawnGraph, lower
 from ic.ledare.layout.routing.metric import UnspecifiedGeometry
 from ic.ledare.layout.routing.orders import SpatialOrder
 from ic.ledare.layout.routing.pictures import contacts, glyphs
+from ic.ledare.layout.routing.pictures.picture import Attached as _Attached
 from ic.ledare.layout.routing.pictures.picture import (
     Band,
     Cell,
@@ -44,7 +45,12 @@ from ic.ledare.layout.routing.pictures.picture import (
     Picture,
     PictureError,
     Run,
+    collectors,
 )
+from ic.ledare.layout.routing.pictures.picture import (
+    annotation_owner as annotation_owner,
+)
+from ic.ledare.layout.routing.pictures.picture import attachments as attachments
 from ic.ledare.layout.rows.native import NativeRow, NativeRows
 
 Transform = Literal["mirror_x", "mirror_y", "half_turn"]
@@ -339,110 +345,12 @@ class _Item:
         return bool(mine & theirs)
 
 
-@dataclass
-class _Attached:
-    label: Label
-    side: glyphs.Arm  # from the label towards what it touches
-    run: Run | None = None
-    node: Cell | None = None
-
-
-def attachments(picture: Picture) -> list[_Attached]:
-    """What each label touches: a run's free end, or a via. A port drawn in
-    an overlay touches the overlay's runs only, but may stand beside a column
-    of either picture."""
-    found: list[_Attached] = []
-    p = picture
-    free_first = {(r.overlaid, r.first): r for r in p.runs if r.start is None}
-    free_last = {(r.overlaid, r.last): r for r in p.runs if r.end is None}
-    for label in p.labels:
-        if label.kind == "rail":
-            continue
-        line = label.line
-        start, end = label.span
-        own = label.overlaid
-        if label.kind == "port":
-            start, end = label.start, label.end
-            inline = [
-                r
-                for r in p.runs
-                if r.horizontal and r.overlaid == own and (line, label.start) in r.cells
-            ]
-            if inline:
-                found.append(_Attached(label, "r", run=inline[0]))
-                continue
-            # A port right beside a column names that column.
-            sides: tuple[tuple[glyphs.Arm, Cell], ...] = (
-                ("l", (line, start - 1)),
-                ("r", (line, end + 1)),
-            )
-            beside = [
-                (side, r)
-                for side, cell in sides
-                for r in p.runs
-                if not r.horizontal and cell in r.cells
-            ]
-            if beside:
-                found.append(_Attached(label, beside[0][0], run=beside[0][1]))
-                continue
-        for side, cells in (
-            ("r", ((line, end + 1), (line, end + 2))),
-            ("l", ((line, start - 1), (line, start - 2))),
-        ):
-            # The base picture's text says nothing about an overlay's gaps.
-            for k, cell in enumerate(cells[:1] if own else cells):
-                if k == 1 and _char(picture, cells[0]) != " ":
-                    break
-                run = (free_first if side == "r" else free_last).get((own, cell))
-                if run is not None and run.horizontal:
-                    found.append(_Attached(label, side, run=run))
-                    break
-                node = p.nodes.get(cell)
-                if node is not None and label.kind != "port" and not node.overlaid:
-                    found.append(_Attached(label, side, node=cell))
-                    break
-        for col in range(label.start, label.end + 1):
-            below, above = (line + 1, col), (line - 1, col)
-            run = free_first.get((own, below))
-            if run is not None and not run.horizontal:
-                found.append(_Attached(label, "d", run=run))
-            run = free_last.get((own, above))
-            if run is not None and not run.horizontal:
-                found.append(_Attached(label, "u", run=run))
-    return found
-
-
-def _char(picture: Picture, cell: Cell) -> str:
-    line, col = cell
-    if 0 <= line < len(picture.lines):
-        row = picture.lines[line]
-        if 0 <= col < len(row):
-            return row[col]
-    return " "
-
-
 def _drawn(label: Label) -> str:
     """A bundle label as the kept form draws it."""
     if label.diode:
         return label.text + glyphs.DIODE + "g"
     mark = {"up": glyphs.UP, "down": glyphs.DOWN, "both": glyphs.BOTH}
-    return f"{label.text} {mark[label.arrow]}" if label.arrow else label.text
-
-
-def annotation_owner(picture: Picture, port: Label) -> Label | None:
-    """The bundle label a port follows on its line, one or two cells after
-    its arrow: the annotation whose first strap the port exports. An
-    overlay's port follows none."""
-    if port.overlaid:
-        return None
-    for other in picture.labels:
-        if (
-            other.kind == "bundle"
-            and other.line == port.line
-            and 0 < port.start - other.span[1] <= 2
-        ):
-            return other
-    return None
+    return label.text + mark[label.arrow] if label.arrow else label.text
 
 
 @dataclass
@@ -746,27 +654,14 @@ class _Expander:
     # Collectors ---------------------------------------------------------
 
     def _collectors(self, attached: Sequence[_Attached]) -> None:
-        by_run: dict[int, list[_Attached]] = {}
-        for a in attached:
-            if a.label.kind == "bundle" and a.run is not None and a.run.horizontal:
-                by_run.setdefault(a.run.index, []).append(a)
-        done: set[int] = set()
-        for a in attached:
-            if a.label.kind != "bundle" or a.run is None or not a.run.horizontal:
-                continue
-            if a.run.index in done:
-                continue
+        # Which labels and runs make up each collector is the picture's
+        # (picture.collectors), which the kept form keeps too.
+        for collected in collectors(self.picture, attached):
+            a = collected.labels[0]
             direction: glyphs.Arm = a.side
-            runs, nodes, far = self._chain(a.run, direction)
-            labels = [a]
-            for other in by_run.get(runs[-1].index, []):
-                if other is not a and other.label.text == a.label.text:
-                    labels.append(other)
-            if len(labels) == 1 and far is not None:
-                for other in attached:
-                    if other.node == far and other.label.text == a.label.text:
-                        labels.append(other)
-            both = len(labels) > 1 and labels[1].run is not None
+            runs, nodes = list(collected.runs), list(collected.nodes)
+            labels = list(collected.labels)
+            both = collected.both
             band = self._band_for(a.label)
             bundle = self.bundle(a.label, band)
             side = self._side(a.label)
@@ -791,7 +686,6 @@ class _Expander:
             for run in runs:
                 self.consumed.add(run.index)
                 self.buses[run.index] = collector
-                done.add(run.index)
             first, last = collector.taps[0], collector.taps[-1]
             if both:
                 for cell in taps:
@@ -858,11 +752,7 @@ class _Expander:
                 self.took(contact, here, _word(left))
             for member in (*collector.taps, collector.spine, *collector.wires):
                 self.element(member, here, f"{left.text}'s collector")
-            # A collector reaches as far as its labels: they sit on its contacts.
-            cols = sorted(
-                [c for run in runs for _, c in run.cells]
-                + [c for x in labels for c in x.label.span]
-            )
+            cols = collected.columns
             line = runs[0].cells[0][0]
             self.collectors[id(a)] = collector
             self.items.append(
@@ -880,32 +770,6 @@ class _Expander:
                     cell=runs[0].cells[0],
                 )
             )
-
-    def _chain(
-        self, run: Run, direction: glyphs.Arm
-    ) -> tuple[list[Run], list[Cell], Cell | None]:
-        """Runs and vias along a line from a label, up to another label or the
-        first via that doesn't continue straight on."""
-        runs = [run]
-        nodes: list[Cell] = []
-        far: Cell | None = None
-        current = run
-        while True:
-            node = current.end if direction == "r" else current.start
-            if node is None:
-                break
-            nodes.append(node)
-            far = node
-            nxt = [
-                r
-                for r in self.picture.runs
-                if r.horizontal and (r.start if direction == "r" else r.end) == node
-            ]
-            if not nxt:
-                break
-            current = nxt[0]
-            runs.append(current)
-        return runs, nodes, far
 
     def _side(self, label: Label) -> Literal["up", "down"]:
         if label.arrow not in ("up", "down"):

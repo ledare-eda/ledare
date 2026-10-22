@@ -22,8 +22,10 @@ from ic.ledare.layout.routing.pictures.picture import (
     Picture,
     PictureError,
     Run,
+    columns_kept,
     parse,
 )
+from ic.ledare.layout.routing.pictures.picture import spans as element_spans
 
 Move = Callable[[Cell], Cell | None]
 Operation = Literal["insert_columns", "delete_columns", "insert_lines", "delete_lines"]
@@ -32,10 +34,11 @@ Operation = Literal["insert_columns", "delete_columns", "insert_lines", "delete_
 @dataclass(frozen=True)
 class Edited:
     """An edit's result: the picture's text in its kept form, and ``move``,
-    where the edit put each cell (line, column) of the picture, counted from
-    0 as ``Picture`` counts them, or None for a cell it deleted. The names
-    that an expansion generates carry positions (``via.L8C46``), so ``move``
-    relates the expansions of the picture before and after the edit."""
+    where the edit put each cell (line, column) of the picture in its kept
+    form, which edits work on, counted from 0 as ``Picture`` counts them, or
+    None for a cell it deleted. The names that an expansion generates carry
+    positions (``via.L8C46``), so ``move`` relates the expansions of the
+    picture before and after the edit."""
 
     text: str
     move: Move
@@ -93,7 +96,7 @@ def insert_columns(
 def _insert_columns(
     text: str, before: int | str, count: int, horizontal: str, vertical: str
 ) -> Edited:
-    picture = parse(text, horizontal=horizontal, vertical=vertical)
+    text, picture = _kept(text, horizontal, vertical)
     col = _column(picture, before)
     if col <= picture.margin:
         raise PictureError(f"column {col + 1} is in the margin of row names")
@@ -131,7 +134,7 @@ def delete_columns(
 def _delete_columns(
     text: str, first: int | str, count: int, horizontal: str, vertical: str
 ) -> Edited:
-    picture = parse(text, horizontal=horizontal, vertical=vertical)
+    text, picture = _kept(text, horizontal, vertical)
     col = _column(picture, first)
     if col < picture.margin:
         raise PictureError(f"column {col + 1} is in the margin of row names")
@@ -168,7 +171,7 @@ def insert_lines(
 def _insert_lines(
     text: str, before: int, count: int, horizontal: str, vertical: str
 ) -> Edited:
-    picture = parse(text, horizontal=horizontal, vertical=vertical)
+    text, picture = _kept(text, horizontal, vertical)
     line = before - 1
     source = _Text.of(text, picture)
     if not 0 <= line < len(source.lines):
@@ -211,7 +214,7 @@ def delete_lines(
 def _delete_lines(
     text: str, first: int, count: int, horizontal: str, vertical: str
 ) -> Edited:
-    picture = parse(text, horizontal=horizontal, vertical=vertical)
+    text, picture = _kept(text, horizontal, vertical)
     line = first - 1
     source = _Text.of(text, picture)
     if not (0 <= line and line + count <= len(source.lines)):
@@ -251,6 +254,14 @@ def edited(
 
 
 # Internals ----------------------------------------------------------------
+
+
+def _kept(text: str, horizontal: str, vertical: str) -> tuple[str, Picture]:
+    """The picture in its kept form, and its text, which an edit works on:
+    so that the edited text is in its kept form too, and what the edit
+    checks is what it returns."""
+    kept = parse(text, horizontal=horizontal, vertical=vertical).formatted()
+    return kept, parse(kept, horizontal=horizontal, vertical=vertical)
 
 
 def _column(picture: Picture, at: int | str) -> int:
@@ -358,53 +369,35 @@ def _spans(
 def _checked(
     before: Picture, edited: _Text, move: Move, horizontal: str, vertical: str
 ) -> Edited:
+    text = edited.joined()
     try:
-        after = parse(edited.joined(), horizontal=horizontal, vertical=vertical)
+        after = parse(text, horizontal=horizontal, vertical=vertical)
     except PictureError as error:
         raise PictureError(f"after that edit: {error}") from error
-    if _meaning(before, move) != _meaning(after, lambda cell: cell) or not (
-        _order_kept(before, move)
+    # The edit returns the text it checks: the formatter, which could move
+    # a label, leaves the edited kept form as it is.
+    if (
+        after.formatted() != text
+        or _meaning(before, move) != _meaning(after, lambda cell: cell)
+        or not _order_kept(before, move)
     ):
         raise PictureError(
             "that edit would change what the picture says; make it by hand"
         )
-    return Edited(after.formatted(), move)
+    return Edited(text, move)
 
 
 def _order_kept(picture: Picture, move: Move) -> bool:
-    """Whether ``move`` keeps what the expansion reads across lines: the
-    left-to-right order of one bundle's labels, which hands out its contacts,
-    and which elements' columns overlap, which decides what faces what from
-    one line to another."""
-    spans: list[tuple[str, tuple[int, int], tuple[int, int] | None]] = []
-
-    def span(kind: str, line: int, low: int, high: int) -> None:
-        a, b = move((line, low)), move((line, high))
-        moved = None if a is None or b is None else (a[1], b[1])
-        spans.append((kind, (low, high), moved))
-
-    for cell in picture.nodes:
-        span("", cell[0], cell[1], cell[1])
-    for run in picture.runs:
-        if run.horizontal:
-            span("", run.first[0], run.first[1] - 1, run.last[1] + 1)
-        else:
-            for line, col in run.cells:
-                span("", line, col, col)
-    for label in picture.labels:
-        span(label.text, label.line, label.start, label.span[1])
-    kept = [(kind, before, after) for kind, before, after in spans if after]
-    for i, (kind, (b0, b1), after) in enumerate(kept):
-        assert after is not None
-        for other, (c0, c1), moved in kept[i + 1 :]:
-            assert moved is not None
-            if (b0 <= c1 and c0 <= b1) != (
-                after[0] <= moved[1] and moved[0] <= after[1]
-            ):
-                return False
-            if kind and kind == other and (b0 < c0) != (after[0] < moved[0]):
-                return False
-    return True
+    """Whether ``move`` keeps what the expansion reads across lines: which
+    elements' columns overlap, which decides what faces what from one line
+    to another, and the left-to-right order of one bundle's labels, which
+    hands out its contacts (picture.columns_kept)."""
+    moved = []
+    for span in element_spans(picture):
+        a, b = move((span.line, span.first)), move((span.line, span.last))
+        if a is not None and b is not None:
+            moved.append((span, (a[1], b[1])))
+    return columns_kept(moved)
 
 
 def _meaning(picture: Picture, move: Move) -> object:

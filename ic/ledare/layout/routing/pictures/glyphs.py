@@ -1,8 +1,9 @@
 """The characters of a routing picture, in their written and reviewed forms.
 
 A picture is written in ASCII and kept in Unicode: the formatter rewrites one
-into the other column for column. Each layer has one line style in both
-directions; a via is the only place where layers connect.
+into the other column for column, but for labels' arrows, which it writes
+against their words. Each layer has one line style in both directions; a via
+is the only place where layers connect.
 """
 
 from __future__ import annotations

@@ -60,18 +60,18 @@ def params(name: str) -> DoubleTailParams:
 # stands at its ends.
 EDITS = """
 LATCH + INPUT under FEEDBACK
-  LATCH: 13 same, 76 misaligned
+  LATCH: 13 same, 75 misaligned
     tolerated: insert_lines 3: wire.L2C13 left of wire.L3C43
     tolerated: insert_lines 7: wire.L5C16 left of wire.L3C43
     tolerated: insert_lines 8: wire.L5C16 left of wire.L5C98
-  INPUT: 10 same, 101 misaligned
+  INPUT: 10 same, 100 misaligned
   FEEDBACK: 1 same, 182 misaligned
 LATCH + INPUT under FEEDBACK_DIRECT
-  LATCH: 13 same, 76 misaligned
+  LATCH: 13 same, 75 misaligned
     tolerated: insert_lines 3: wire.L2C13 left of wire.L3C43
     tolerated: insert_lines 7: wire.L5C16 left of wire.L3C43
     tolerated: insert_lines 8: wire.L5C16 left of wire.L5C98
-  INPUT: 10 same, 101 misaligned
+  INPUT: 10 same, 100 misaligned
   FEEDBACK_DIRECT: 1 same, 184 misaligned
 """
 
