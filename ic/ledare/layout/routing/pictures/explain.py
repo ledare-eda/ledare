@@ -1,30 +1,51 @@
 """Print what each element of a block's routing picture expands to: the
-picture with a ruler, then each element by line and column, each symmetry
-declaration with its number of pairs, the symmetry check's report and the
-orders generated.
+picture with a ruler, then each element by line and column, the rows'
+contacts with their x and the elements that take them, the left-to-right
+claims that the contacts contradict, each symmetry declaration with its
+number of pairs, the symmetry check's report and the orders generated; then,
+where the target has parameters for more than one PDK, what the picture
+means differently on each.
 
 Usage (see picture_explain in ic/ledare/ledare.bzl):
     explain --layout=module:generator --params=<pdk>=<path> ... [--pdk=<pdk>]
 
-The layout generator is run until its picture is expanded; nothing is
-lowered, so a picture that doesn't fit yet can still be explained.
+The layout generator is run with each PDK's parameters until its picture is
+expanded; nothing is lowered, so a picture that doesn't fit yet can still be
+explained. ``--pdk`` chooses the PDK explained in full, the first by default.
 """
 
 from __future__ import annotations
 
 import argparse
 import importlib
+import re
 import sys
-from collections.abc import Sequence
+from collections.abc import Collection, Mapping, Sequence
 from pathlib import Path
 
 from google.protobuf.message import Message
 from python.runfiles import runfiles
 
 from ic.ledare import parameters
-from ic.ledare.layout.layout import LayoutGenerator
-from ic.ledare.layout.routing.pictures.expansion import Explained, explaining
+from ic.ledare.layout.layout import LayoutError, LayoutGenerator
+from ic.ledare.layout.routing.pictures import contacts
+from ic.ledare.layout.routing.pictures.expansion import (
+    Expansion,
+    Explained,
+    explaining,
+)
 from ic.ledare.pdk import pdk as pdk_lib
+
+# A note's positions, "(x 0.71)" or "(x 0.71 and 2.13)", which differ
+# between PDKs whatever the picture means.
+_POSITION = re.compile(r" \(x [^)]*\)")
+# What the relations that hold whatever the sizes absorb (pictures.md, "One
+# picture on several PDKs"): a bundle's or a collector's number of contacts,
+# and which contact a first or last one is.
+_BUNDLE = re.compile(
+    r"'s (?:one (\S+ (?:sd|gate)) contact|\d+ (\S+ (?:sd|gate)) contacts)\b"
+)
+_CONTACT = re.compile(r"\bcontact (\d+) of (\d+)\b")
 
 
 def main(argv: Sequence[str]) -> int:
@@ -44,21 +65,111 @@ def main(argv: Sequence[str]) -> int:
         print(f"{args.layout} is not a layout generator", file=sys.stderr)
         return 2
     generator: LayoutGenerator[Message] = imported
+    explained = {pdk: _expand(generator, pdk, path) for pdk, path in files.items()}
+    shown = explained[name]
+    if isinstance(shown, Expansion):
+        sys.stdout.write(shown.explain(name))
+    else:
+        print(f"{args.layout} on {name}: {shown}", file=sys.stderr)
+    if len(explained) > 1:
+        sys.stdout.write(between(explained))
+    return 0 if isinstance(shown, Expansion) else 1
+
+
+def _expand(
+    generator: LayoutGenerator[Message], pdk: str, file: str
+) -> Expansion | str:
+    """The picture's expansion on ``pdk``, or why there is none."""
     found = runfiles.Create()
-    path = found.Rlocation(files[name]) if found is not None else None
+    path = found.Rlocation(file) if found is not None else None
     params = parameters.parse(
-        Path(path or files[name]).read_text(),
-        generator.schematic.params_type,
-        files[name],
+        Path(path or file).read_text(), generator.schematic.params_type, file
     )
     with explaining():
         try:
-            generator.draw(params, pdk_lib.load(name))
+            generator.draw(params, pdk_lib.load(pdk))
         except Explained as explained:
-            sys.stdout.write(explained.expansion.explain())
-            return 0
-    print(f"{args.layout} drew no picture", file=sys.stderr)
-    return 1
+            return explained.expansion
+        except LayoutError as error:
+            return str(error)
+    return "drew no picture"
+
+
+def between(explained: Mapping[str, Expansion | str]) -> str:
+    """Where the picture means something different on each PDK: each
+    element whose notes differ apart from positions, the words that differ
+    in braces, marked where only counts that a relation absorbs differ;
+    then each PDK's contradicted claims, and each PDK whose picture didn't
+    expand."""
+    heading = f"Between PDKs ({', '.join(explained)})"
+    expansions = {p: e for p, e in explained.items() if isinstance(e, Expansion)}
+    notes: dict[tuple[int, int], dict[str, list[str]]] = {}
+    for pdk, expansion in expansions.items():
+        stripped = ((cell, _POSITION.sub("", note)) for cell, note in expansion.notes)
+        for cell, note in sorted(stripped):
+            notes.setdefault(cell, {}).setdefault(pdk, []).append(note)
+    out: list[str] = []
+    for cell, by in sorted(notes.items()):
+        at = contacts.at(cell)
+        lists = [by.get(pdk, []) for pdk in expansions]
+        if all(texts == lists[0] for texts in lists):
+            continue
+        if any(len(texts) != len(lists[0]) for texts in lists):
+            for pdk in expansions:
+                out += [f"  {at}  {pdk}: {text}" for text in by.get(pdk, [])]
+            continue
+        for i in range(len(lists[0])):
+            texts = {pdk: by[pdk][i] for pdk in expansions}
+            if len(set(texts.values())) == 1:
+                continue
+            mark = "  (only counts differ)" if _absorbed(texts.values()) else ""
+            out.append(f"  {at}  {_merged(texts)}{mark}")
+    for pdk, expansion in expansions.items():
+        out += [f"  {text}" for text in expansion.contradictions(pdk)]
+    for pdk, error in explained.items():
+        if isinstance(error, str):
+            out.append(f"  {pdk}: {error}")
+    if not out:
+        return f"{heading}: the same, apart from positions\n"
+    return "\n".join([f"{heading}, apart from positions:", *out]) + "\n"
+
+
+def _absorbed(texts: Collection[str]) -> bool:
+    """Whether notes differ only in what a relation absorbs: a bundle's
+    number of contacts, and which a first or last contact is."""
+    shapes = {
+        _CONTACT.sub("contact #", _BUNDLE.sub(r"'s # \1\2 contacts", text))
+        for text in texts
+    }
+    if len(shapes) != 1:
+        return False
+    numbers = [[(int(k), int(n)) for k, n in _CONTACT.findall(text)] for text in texts]
+    return all(
+        all(k == 1 for k, _ in found) or all(k == n for k, n in found)
+        for found in zip(*numbers)
+    )
+
+
+def _merged(texts: Mapping[str, str]) -> str:
+    """One note as each PDK has it: the words that they share, and in braces
+    each PDK's words that differ."""
+    split = {pdk: text.split(" ") for pdk, text in texts.items()}
+    shortest = min(len(words) for words in split.values())
+    head = 0
+    while head < shortest and len({words[head] for words in split.values()}) == 1:
+        head += 1
+    tail = 0
+    while (
+        tail < shortest - head
+        and len({words[-1 - tail] for words in split.values()}) == 1
+    ):
+        tail += 1
+    groups: dict[str, list[str]] = {}
+    for pdk, words in split.items():
+        groups.setdefault(" ".join(words[head : len(words) - tail]), []).append(pdk)
+    differ = " | ".join(f"{', '.join(pdks)}: {text}" for text, pdks in groups.items())
+    sample = next(iter(split.values()))
+    return " ".join([*sample[:head], "{" + differ + "}", *sample[len(sample) - tail :]])
 
 
 if __name__ == "__main__":

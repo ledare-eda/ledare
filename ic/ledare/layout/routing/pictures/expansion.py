@@ -24,6 +24,7 @@ from ic.ledare.layout.routing.authoring import (
     Design,
     Junction,
     Layer,
+    Named,
     Obstacle,
     OrderDirection,
     Point,
@@ -35,7 +36,7 @@ from ic.ledare.layout.routing.authoring import (
 from ic.ledare.layout.routing.lowering import DrawnGraph, lower
 from ic.ledare.layout.routing.metric import UnspecifiedGeometry
 from ic.ledare.layout.routing.orders import SpatialOrder
-from ic.ledare.layout.routing.pictures import glyphs
+from ic.ledare.layout.routing.pictures import contacts, glyphs
 from ic.ledare.layout.routing.pictures.picture import (
     Band,
     Cell,
@@ -131,16 +132,30 @@ class Expansion:
     # Each symmetry declaration, and how many pairs of points it maps onto
     # each other: the correspondences that the lowering keeps.
     symmetry: tuple[tuple[Symmetry, int], ...] = ()
+    # The rows the picture was expanded on; which contacts (binding names,
+    # or contacts.gap_key) the elements took, by cell and as drawn; and
+    # each routing object as the picture draws it, for messages.
+    native: NativeRows | None = None
+    taken: tuple[tuple[str, Cell, str], ...] = ()
+    elements: Mapping[str, tuple[Cell, str]] = field(default_factory=dict)
 
-    def explain(self) -> str:
-        """The picture with a ruler, what each of its elements became, each
-        symmetry declaration with the number of pairs it maps, what the
-        symmetry check found and the orders generated: for checking a
-        reading of the picture."""
+    def explain(self, pdk: str | None = None) -> str:
+        """The picture with a ruler, what each of its elements became, the
+        rows' contacts and which elements take them, the left-to-right claims
+        that the contacts contradict, each symmetry declaration with the
+        number of pairs it maps, what the symmetry check found and the orders
+        generated: for checking a reading of the picture. ``pdk`` is named in
+        the contacts' heading and the contradictions."""
         out = [self.picture.ruled()] if self.picture is not None else []
         out.append("Elements, by line and column:")
         for cell, note in sorted(self.notes):
-            out.append(f"  L{cell[0] + 1}C{cell[1] + 1}  {note}")
+            out.append(f"  {contacts.at(cell)}  {note}")
+        if self.native is not None:
+            out += contacts.listing(self.native, self.taken, pdk)
+            found = self.contradictions(pdk)
+            heading = "Left-to-right claims that the contacts contradict:"
+            out.append(heading if found else f"{heading} none")
+            out += [f"  {text}" for text in found]
         out.append("Symmetry:" if self.symmetry else "Symmetry: none declared")
         for i, (declared, pairs) in enumerate(self.symmetry):
             counted = f"{pairs} pair" + ("" if pairs == 1 else "s")
@@ -153,6 +168,17 @@ class Expansion:
             word = "below" if order.direction == "bottom_to_top" else "left of"
             out.append(f"  {a} {word} {b}")
         return "\n".join(out) + "\n"
+
+    def contradictions(
+        self, pdk: str | None = None, graph: core.Graph | None = None
+    ) -> tuple[str, ...]:
+        """The picture's left-to-right claims (in ``graph``, else the
+        expansion's) that the native contacts contradict; see contacts.py."""
+        if self.native is None:
+            return ()
+        return contacts.contradictions(
+            graph or self.graph, self.native, self.elements, pdk
+        )
 
     def relate(self, a: str, b: str) -> SpatialOrder | None:
         """The order the picture states between two objects, if it states one:
@@ -223,10 +249,16 @@ def draw(
     """Lower an expansion. Where the separation proof names two objects that
     no generated order relates, add the order the picture states between them
     and lower again: the picture said it; the facing rules missed it. Each
-    added order costs one more lowering."""
+    added order costs one more lowering.
+
+    Before each lowering, the picture's left-to-right claims are checked
+    against ``native``'s contacts, which raises a PictureError for a claim
+    that they contradict."""
     if _explaining.get():
         raise Explained(expansion)
     graph = expansion.graph
+    checked = replace(expansion, native=native)
+    _check(checked, graph, layout.pdk.name)
     completed: list[SpatialOrder] = []
     for _ in range(attempts):
         try:
@@ -239,7 +271,33 @@ def draw(
                 raise
             completed.append(order)
             graph = replace(graph, orders=(*graph.orders, order))
+            _check(checked, graph, layout.pdk.name, order)
     raise PictureError(f"no proof after {attempts} added orders")
+
+
+def _check(
+    expansion: Expansion,
+    graph: core.Graph,
+    pdk: str,
+    added: SpatialOrder | None = None,
+) -> None:
+    """Raise for the first claim that the contacts contradict. Once draw
+    has added an order, every claim found involves one that it added, which
+    explain doesn't see."""
+    found = expansion.contradictions(pdk, graph)
+    if not found:
+        return
+    others = f"{len(found) - 1} more" if len(found) > 1 else ""
+    if added is None:
+        note = f"{others}, which explain lists" if others else ""
+    else:
+        a, b = added.items
+        word = "left of" if added.direction == "left_to_right" else "below"
+        note = (
+            f"after draw added {a} {word} {b}, an order that the lowering's proof "
+            "needed" + (f"; {others}" if others else "")
+        )
+    raise PictureError(found[0] + (f"\n({note})" if note else ""))
 
 
 def expand(
@@ -412,6 +470,8 @@ class _Expander:
     label_straps: dict[int, list[Wire]] = field(default_factory=dict)
     port_nets: dict[Cell, str] = field(default_factory=dict)  # by label start
     notes: list[tuple[Cell, str]] = field(default_factory=list)
+    taken: list[tuple[str, Cell, str]] = field(default_factory=list)
+    elements: dict[str, tuple[Cell, str]] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         self.design = Design(self.name)
@@ -429,7 +489,7 @@ class _Expander:
 
     @staticmethod
     def at(cell: Cell) -> str:
-        return f"L{cell[0] + 1}C{cell[1] + 1}"
+        return contacts.at(cell)
 
     def note(self, cell: Cell, text: str) -> None:
         self.notes.append((cell, text))
@@ -442,10 +502,35 @@ class _Expander:
             return f"{row}'s one {label.net} {kind} contact"
         return f"{row}'s {n} {label.net} {kind} contacts"
 
-    @staticmethod
-    def which(bundle: Bundle, terminal: Terminal) -> str:
+    def which(self, bundle: Bundle, terminal: Terminal) -> str:
         k = bundle.contacts.index(terminal) + 1
-        return f"contact {k} of {len(bundle.contacts)}"
+        x = contacts.um(self.contact_x(terminal))
+        return f"contact {k} of {len(bundle.contacts)} (x {x})"
+
+    def gap(self, bundle: Bundle, pair: tuple[Terminal, Terminal]) -> str:
+        k = bundle.contacts.index(pair[0]) + 1
+        a, b = (contacts.um(self.contact_x(t)) for t in pair)
+        return (
+            f"the gap between contacts {k} and {k + 1} of {len(bundle.contacts)} "
+            f"(x {a} and {b})"
+        )
+
+    def took(
+        self, contact: Terminal | tuple[Terminal, Terminal], cell: Cell, text: str
+    ) -> None:
+        """Record that the element at ``cell``, drawn ``text``, takes a
+        contact, or the gap between two."""
+        key = (
+            contact.source
+            if isinstance(contact, Terminal)
+            else contacts.gap_key(contact[0].source, contact[1].source)
+        )
+        self.taken.append((key, cell, text))
+
+    def element(self, thing: Named, cell: Cell, text: str) -> None:
+        """How the picture draws a routing object, for messages; the first
+        description stands."""
+        self.elements.setdefault(thing.name, (cell, text))
 
     # Entry --------------------------------------------------------------
 
@@ -457,6 +542,11 @@ class _Expander:
             row = self._row(band)
             # A row is its active area; a tap row's m1 is also its rail.
             self.obstacles[band.name] = self.design.obstacle(row.obstacle)
+            self.element(
+                self.obstacles[band.name],
+                (band.lines[0], band.left),
+                f"row {band.name}",
+            )
             if row.rail is not None:
                 self.rail_obstacles[band.name] = self.design.obstacle(row.rail.obstacle)
         self._collectors(attached)
@@ -516,6 +606,9 @@ class _Expander:
             self.picture,
             tuple(self.notes),
             tuple(declared),
+            self.native,
+            tuple(self.taken),
+            self.elements,
         )
 
     def _check_rows(self) -> None:
@@ -740,14 +833,15 @@ class _Expander:
                     where = (
                         self.which(bundle, spine)
                         if isinstance(spine, Terminal)
-                        else "the gap between "
-                        f"{self.which(bundle, spine[0])} and {self.which(bundle, spine[1])}"
+                        else self.gap(bundle, spine)
                     )
                     self.note(
                         cell,
                         f"• spine of {collector.name}, rising on {spine_layer} "
                         f"at {where}",
                     )
+                    self.took(spine, cell, "•")
+                    self.element(point, cell, f"{a.label.text}'s spine")
                 elif point in collector.taps:
                     k = collector.taps.index(point)
                     self.note(
@@ -755,6 +849,15 @@ class _Expander:
                         f"• {collector.name}'s via at "
                         f"{self.which(bundle, bundle.contacts[k])}",
                     )
+                    self.took(bundle.contacts[k], cell, "•")
+                    self.element(point, cell, f"{a.label.text}'s via")
+            # Its labels stand for all its contacts.
+            left = ends[0].label
+            here = (left.line, left.start)
+            for contact in bundle.contacts:
+                self.took(contact, here, _word(left))
+            for member in (*collector.taps, collector.spine, *collector.wires):
+                self.element(member, here, f"{left.text}'s collector")
             # A collector reaches as far as its labels: they sit on its contacts.
             cols = sorted(
                 [c for run in runs for _, c in run.cells]
@@ -882,6 +985,10 @@ class _Expander:
         )
         self.points[cell] = access.landing
         self.items.append(self._point_item(access.landing, cell, native=True))
+        here = (label.line, label.start)
+        self.took(terminal, here, _word(label))
+        self.element(access.landing, here, f"{label.text}'s access")
+        self.element(access.wire, here, f"{label.text}'s access")
         self.note(
             (label.line, label.start),
             f"{_drawn(label)}: access {access.name}: {band.name}'s {label.net} "
@@ -958,6 +1065,9 @@ class _Expander:
             )
             self.straps.setdefault(tap.declaration.name, []).append((x, wire))
             self.label_straps.setdefault(id(label), []).append(wire)
+            here = (label.line, label.start)
+            self.took(terminal, here, _word(label))
+            self.element(wire, here, f"{label.text}'s rail strap")
         self.note(
             (label.line, label.start),
             f"{_drawn(label)}: rail straps: {self.contacts(bundle, band.name, label)}"
@@ -999,6 +1109,9 @@ class _Expander:
                 direction="up" if above else "down",
             )
             self.label_straps.setdefault(id(label), []).append(wire)
+        here = (label.line, label.start)
+        for terminal in (*sd.contacts, *gate_bundle.contacts):
+            self.took(terminal, here, _word(label))
         self.note(
             (label.line, label.start),
             f"{_drawn(label)}: diode connection: {self.contacts(sd, band.name, label)}"
@@ -1040,6 +1153,8 @@ class _Expander:
                     (label.line, label.start),
                     f"{label.text}: {terminal.source} faces no contact above",
                 )
+            self.took(terminal, (label.line, label.start), _word(label))
+            self.took(top, (label.line, label.start), _word(label))
             self.design.wire(
                 self.unique(f"{low.name}.join"),
                 terminal,
@@ -1082,6 +1197,7 @@ class _Expander:
                     f"• landing on {band.name}'s rail ({p.rails[rail] or 'its net'}), "
                     f"m1 to {top}",
                 )
+                self.element(via, cell, f"the landing on {band.name}'s rail")
                 straps = self.straps.get(band.name, [])
                 if straps:
                     x, wire = (max if arm == "l" else min)(straps, key=lambda s: s[0])
@@ -1130,6 +1246,11 @@ class _Expander:
                 )
                 for bottom, top in pairs
             ]
+            for bottom, top in pairs:
+                self.took(bottom, run.first, "m1 strap")
+                self.took(top, run.first, "m1 strap")
+            for strap in straps:
+                self.element(strap, run.first, "the m1 straps")
             # A port beside the run exports the first strap, as a port after
             # an annotation does.
             self.wires[index] = straps[0]
@@ -1166,6 +1287,8 @@ class _Expander:
                 direction="up",
             )
             self.consumed.add(run.index)
+            self.took(terminal, run.first, "m1 stub")
+            self.element(self.wires[run.index], run.first, "the m1 stub")
 
     def _facing_pairs(
         self, low: Bundle, high: Bundle, cell: Cell
@@ -1227,11 +1350,13 @@ class _Expander:
                     f"• via {point.name}, {layers[0]} to {layers[-1]}"
                     + (f", {self.net_of_node(cell)}" if self.net_of_node(cell) else ""),
                 )
+                self.element(point, cell, "the via")
             else:
                 point = self.design.junction(
                     self.unique(f"bend.{self.at(cell)}"), layer=_layer(node.layers[0])
                 )
                 self.note(cell, f"bend {point.name} on {node.layers[0]}")
+                self.element(point, cell, "the bend")
             self.points[cell] = point
             self.items.append(self._point_item(point, cell))
         for run in p.runs:
@@ -1246,6 +1371,7 @@ class _Expander:
                     self.points[free] = self.design.junction(
                         self.unique(f"end.{self.at(free)}"), layer=_layer(run.layer)
                     )
+                    self.element(self.points[free], free, "the run's end")
                 ends.append(self.points[free])
             start, end = ends
             if run.horizontal:
@@ -1265,6 +1391,7 @@ class _Expander:
                     direction="up",
                 )
             self.wires[run.index] = wire
+            self.element(wire, run.first, f"the {run.layer} run")
             net = self.net_of_run(run)
             begin = run.start or run.first
             finish = run.end or run.last
@@ -1767,3 +1894,9 @@ def _layer(layer: str) -> Layer:
     if layer not in ("m1", "m2", "m3", "m4", "m5", "m6"):
         raise PictureError(f"unknown layer {layer}")
     return layer
+
+
+def _word(label: Label) -> str:
+    """A bundle label as the contacts' listing names it: its word, and a
+    diode connection's gate, without an arrow."""
+    return label.text + (glyphs.DIODE + "g" if label.diode else "")

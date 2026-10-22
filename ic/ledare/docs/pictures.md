@@ -204,6 +204,104 @@ prove a separation between two drawn objects, `draw` adds the order the
 picture states between them, lowers again, and returns the orders it added in
 `Drawn.completed`, which the block's test pins.
 
+## One picture on several PDKs
+
+A picture is one text for every PDK, but the contacts it refers to are the
+native rows', which are placed from the block's sizes, so their number and
+their order across nets differ between PDKs: the double tail's latch_n row
+has `outp vss outp vss outn vss outn` on gf180mcuD and `vss outp outp vss
+outn outn vss` on sky130A. A picture refers to contacts only through
+relations, and most of them hold whatever the sizes:
+
+- A bundle (`x.sd`) is all of the net's contacts in the row, and a collector
+  between two labels takes them all.
+- A via at a label's end is its first or last contact.
+- Several labels of one net hand its contacts out left to right, if the net
+  has as many contacts as labels on every PDK.
+
+Two kinds of relation depend on the sizes:
+
+- A `•` between a collector's two labels is the middle contact of an odd
+  count and the gap between the middle two of an even one: it rises at a
+  contact on one PDK and at a gap on another, and only an even count gives
+  "an even bundle has no middle contact to join".
+- The order of different nets' contacts. A picture that draws outp's
+  collector left of vss's, and runs that keep them in that order, says so
+  on every PDK, and the contacts may contradict it on one.
+
+So draw with the first kind where you can, and check the second on every
+PDK.
+
+**Explain shows the contacts.** It lists each row's contacts left to right
+on the PDK it explains, with their x in µm, which of their net's they are,
+and the elements that take each, by cell; a spine at a gap stands between
+the contacts at its midpoint. A note that names a contact or a gap gives
+its x: `rising on m3 at the gap between contacts 1 and 2 of 2 (x -3.04 and
+3.04)`. The OTA's bias row:
+
+```
+Contacts on gf180mcuD, left to right: x in µm, net and number, and the elements that take each:
+  ...
+  bias sd
+      -4.56  vss 1 of 4    L15C10 vss.sd
+      -3.04  tail 1 of 2   L14C10 tail.sd
+      -1.52  vss 2 of 4    L15C10 vss.sd
+       0.00  ibias 1 of 1  L13C10 ibias.sd+g
+       0.00                L14C39 •, at the gap between tail 1 and 2
+       1.52  vss 3 of 4    L15C10 vss.sd
+       3.04  tail 2 of 2   L14C10 tail.sd
+       4.56  vss 4 of 4    L15C10 vss.sd
+  ...
+```
+
+**Explain compares the PDKs.** It expands the picture with the parameters of
+every PDK that the target has, without lowering, and ends with where the
+picture means something different on each:
+
+- the elements whose notes differ apart from positions, with each PDK's
+  words in braces. A difference only in a bundle's number of contacts, or in
+  the number of a first or last contact, which the relations above absorb,
+  is marked `(only counts differ)`; any other is not, such as which contact
+  faces a stub's via, or a spine that rises at a gap on one PDK and at a
+  contact on another:
+
+  ```
+  L14C39  • spine of bias.tail.sd.collect, rising on m3 at {gf180mcuD: the gap between contacts 1 and 2 of 2 | sky130A: contact 2 of 3}
+  ```
+- each PDK's contradicted claims (below);
+- each PDK where the picture doesn't expand, with the error.
+
+**Draw checks the claims.** An access lands in its contact's lane, a
+collector's vias are on its contacts and its spine at one or between two, a
+vertical run puts its ends in one column, and a row's ends are placed. So
+before it lowers, `draw` compares with the contacts each order that the
+expansion states, by an order or a horizontal run, between two things that
+the contacts fix, directly or through runs and vias whose x is free; and
+each column whose ends they fix. It raises a `PictureError` for an order
+whose side they contradict, or a column whose ends they put at different x,
+naming the elements, the cells, the contacts, their x and the PDK. A
+picture that holds where outp's contact is left of vss's, on rows that put
+it right:
+
+> the picture puts outp.sd's spine (L3C10) left of vss.sd's spine (L3C26),
+> ordering the m3 run at L1C10 left of the m3 run at L1C26, but on gf180mcuD
+> latch's vss sd contact 1 of 1, at x -0.80, is left of latch's outp sd
+> contact 1 of 1, at x 0.80
+
+The OTA with its input pair's length doubled, which moves the pair's
+contacts but not the load's:
+
+> the picture puts out.sd's spine (L3C50) and out.sd's spine (L6C50) in one
+> column, along the m3 run at L4C50, but on gf180mcuD load's out sd contact
+> 1 of 2 is at x 2.52 and pair's out sd contact 1 of 3 at x 4.52
+
+It checks only orders that the expansion states, not every two elements
+that the picture happens to draw apart, and only their side: spacing is the
+lowering's. It checks again after each order that it adds from the
+lowering's proof (see [What the expansion adds](#what-the-expansion-adds)).
+Explain lists the contradicted claims of the expansion on the PDK it
+explains.
+
 ## Writing
 
 | ASCII | Kept |
@@ -226,13 +324,16 @@ stacked pictures, lines run on through all of them.
   (the base of an overlay: the overlay's elements are only in the list that
   follows) with a ruler, then what each of its elements became, by line and
   column (a collector's contacts, which contact a `•` is, where an access
-  lands, what a port exports), each symmetry declaration with the number of
-  pairs of points that it maps onto each other, the symmetry check's report
-  and the orders generated. Use it to check a reading of the picture. Append
-  `-- --pdk=sky130A` for the other PDK, or `-- --layout=module:generator` for
-  another picture layout of the block. It doesn't lower anything, so it works
-  on a picture that doesn't fit yet. In your own code, `expand(...).explain()`
-  gives the same text for any picture, a scratch one included.
+  lands, what a port exports), the rows' contacts with their x, each
+  symmetry declaration with the number of pairs of points that it maps onto
+  each other, the symmetry check's report and the orders generated, then
+  what the picture means differently on each PDK (see
+  [One picture on several PDKs](#one-picture-on-several-pdks)). Use it to
+  check a reading of the picture. Append `-- --pdk=sky130A` to explain the
+  other PDK in full, or `-- --layout=module:generator` for another picture
+  layout of the block. It doesn't lower anything, so it works on a picture
+  that doesn't fit yet. In your own code, `expand(...).explain()` gives the
+  same text for any picture, a scratch one included.
 - `bazel run //ic/ledare/layout/routing/pictures:edit -- ruler FILE [NAME]
   [FIRST-LAST]` prints a picture from a Python file with line numbers and a
   column ruler, or only columns `FIRST` to `LAST` of a wide one.

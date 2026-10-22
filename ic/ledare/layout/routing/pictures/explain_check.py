@@ -1,7 +1,8 @@
 """The test that picture_explain (ic/ledare/ledare.bzl) makes beside a block's
 explain binary: the binary's main, run with the binary's arguments for each
 PDK that it has parameters for, and for its layout and each other one
-named, prints every part of its explanation.
+named, prints every part of its explanation, and finds no left-to-right
+claim that the contacts contradict.
 
 Usage: explain_check --layout=module:generator --params=<pdk>=<path> ...
     [--also=module:generator ...]
@@ -21,10 +22,18 @@ from ic.ledare.layout.routing.pictures import explain
 PARTS = (
     re.compile(r"^ *1  \S", re.MULTILINE),
     re.compile(r"^Elements, by line and column:\n  L\d+C\d+  ", re.MULTILINE),
+    re.compile(
+        r"^Contacts on \S+, left to right: .*\n  \S+ (sd|gate)\n ", re.MULTILINE
+    ),
+    re.compile(
+        r"^Left-to-right claims that the contacts contradict: none$", re.MULTILINE
+    ),
     re.compile(r"^Symmetry:", re.MULTILINE),
     re.compile(r"^Asymmetric:", re.MULTILINE),
     re.compile(r"^Orders generated: \d+$", re.MULTILINE),
 )
+# With more than one PDK, what the picture means on each.
+BETWEEN = re.compile(r"^Between PDKs \(", re.MULTILINE)
 
 
 def main(argv: Sequence[str]) -> int:
@@ -39,6 +48,7 @@ def main(argv: Sequence[str]) -> int:
         for argument in common
         if argument.startswith("--params=")
     ]
+    parts = (*PARTS, BETWEEN) if len(pdks) > 1 else PARTS
     failed = False
     for layout in layouts:
         for pdk in pdks:
@@ -46,7 +56,7 @@ def main(argv: Sequence[str]) -> int:
             with contextlib.redirect_stdout(printed):
                 status = explain.main([*common, f"--layout={layout}", f"--pdk={pdk}"])
             text = printed.getvalue()
-            missing = [part.pattern for part in PARTS if not part.search(text)]
+            missing = [part.pattern for part in parts if not part.search(text)]
             if status or missing:
                 print(f"{layout} on {pdk}: exit status {status}, missing {missing}:")
                 print(text)
