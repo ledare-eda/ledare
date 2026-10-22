@@ -24,6 +24,10 @@ class Constraints:
     def __init__(self, grid: int) -> None:
         self.grid = grid
         self.edges: list[Edge] = []
+        # Edges between the same two variables differ only in distance, and
+        # only the largest constrains: an order between two wires states one
+        # for every pair of their shapes, mostly the same pair of variables.
+        self._edge: dict[tuple[str, str], int] = {}
         self.variables: set[str] = {"$zero"}
         self._paths: dict[str, dict[str, int]] = {}
         self._differences_checked = False
@@ -33,7 +37,15 @@ class Constraints:
 
     def add(self, a: str, b: str, distance: int, reason: str) -> None:
         self.variables.update((a, b))
-        self.edges.append(Edge(a, b, -(-distance // self.grid) * self.grid, reason))
+        edge = Edge(a, b, -(-distance // self.grid) * self.grid, reason)
+        i = self._edge.get((a, b))
+        if i is None:
+            self._edge[(a, b)] = len(self.edges)
+            self.edges.append(edge)
+        elif edge.distance > self.edges[i].distance:
+            self.edges[i] = edge
+        else:
+            return
         self._paths.clear()
         self._differences_checked = False
 

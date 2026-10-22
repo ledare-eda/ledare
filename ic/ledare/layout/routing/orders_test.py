@@ -21,6 +21,19 @@ class OrdersTest(unittest.TestCase):
         self.assertEqual(c.bound("A", "C"), 2)
         self.assertIsNone(c.bound("C", "A"))
 
+    def test_one_edge_per_pair_keeps_the_largest_distance(self) -> None:
+        c = Constraints(2)
+        c.add("A", "B", 3, "first shape")
+        c.add("A", "B", 7, "wider shape")
+        c.add("A", "B", 5, "narrower shape")
+        c.add("A", "B", 7, "as wide, later")
+        c.add("B", "A", -9, "other way")
+        self.assertEqual(
+            [(e.before, e.after, e.distance, e.reason) for e in c.edges],
+            [("A", "B", 8, "wider shape"), ("B", "A", -8, "other way")],
+        )
+        self.assertEqual(c.bound("A", "B"), 8)
+
     def test_independent_lists_do_not_choose_between_their_members(self) -> None:
         c = Constraints(1)
         for order in (left_to_right(["A", "B"]), left_to_right(["C", "D"])):

@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from time import monotonic, process_time
 
 import numpy as np
+from scipy import sparse
 from scipy.optimize import Bounds, LinearConstraint, milp
 
 from ic.ledare.layout.layout import LayoutError
@@ -44,6 +45,25 @@ class IntegerMetric:
         self.cpu_deadline = process_time() + 60
         self.deadline = monotonic() + 300
         self._bounds: dict[tuple[tuple[str, int], ...], int | None] = {}
+        # The rows as a sparse integer matrix, built once: every solve shares
+        # them, and the solver's result is checked against them exactly.
+        self._index = {n: i for i, n in enumerate(self.names)}
+        self._matrix, self._lower, self._upper, self._bounded = self._arrays(self.rows)
+
+    def _arrays(
+        self, rows: Sequence[Row]
+    ) -> tuple[sparse.csr_array, np.ndarray, np.ndarray, np.ndarray]:
+        entries = [
+            (i, self._index[n], c) for i, row in enumerate(rows) for n, c in row.terms
+        ]
+        r = np.array([e[0] for e in entries], dtype=np.int64)
+        c = np.array([e[1] for e in entries], dtype=np.int64)
+        v = np.array([e[2] for e in entries], dtype=np.int64)
+        matrix = sparse.csr_array((v, (r, c)), shape=(len(rows), len(self._index)))
+        lower = np.array([row.lower for row in rows], dtype=np.int64)
+        upper = np.array([row.upper or 0 for row in rows], dtype=np.int64)
+        bounded = np.array([row.upper is not None for row in rows], dtype=bool)
+        return matrix, lower, upper, bounded
 
     def _remaining(self) -> float:
         cpu = self.cpu_deadline - process_time()
@@ -58,21 +78,29 @@ class IntegerMetric:
         self, objective: Mapping[str, int], fixed: Sequence[Row] = ()
     ) -> dict[str, int] | None:
         remaining = self._remaining()
-        index = {n: i for i, n in enumerate(self.names)}
         rows = (*self.rows, *fixed)
-        matrix = np.zeros((len(rows), len(index)))
-        for i, row in enumerate(rows):
-            for n, c in row.terms:
-                matrix[i, index[n]] += c
+        matrix, lower, upper, bounded = (
+            self._matrix,
+            self._lower,
+            self._upper,
+            self._bounded,
+        )
+        if fixed:
+            extra = self._arrays(fixed)
+            matrix = sparse.vstack([matrix, extra[0]], format="csr")
+            lower = np.concatenate([lower, extra[1]])
+            upper = np.concatenate([upper, extra[2]])
+            bounded = np.concatenate([bounded, extra[3]])
+        constraints = LinearConstraint(
+            matrix.astype(float),
+            lower.astype(float),
+            np.where(bounded, upper.astype(float), np.inf),
+        )
         result = milp(
             np.array([objective.get(n, 0) for n in self.names], dtype=float),
-            integrality=np.ones(len(index)),
+            integrality=np.ones(len(self._index)),
             bounds=Bounds(-np.inf, np.inf),
-            constraints=LinearConstraint(
-                matrix,
-                np.array([r.lower for r in rows]),
-                np.array([np.inf if r.upper is None else r.upper for r in rows]),
-            ),
+            constraints=constraints,
             options={"time_limit": remaining, "mip_rel_gap": 0.0},
         )
         if result.status == 4 and "unbounded or infeasible" in result.message:
@@ -82,19 +110,28 @@ class IntegerMetric:
             remaining = self._remaining()
             result = milp(
                 np.array([objective.get(n, 0) for n in self.names], dtype=float),
-                integrality=np.ones(len(index)),
+                integrality=np.ones(len(self._index)),
                 bounds=Bounds(-np.inf, np.inf),
-                constraints=LinearConstraint(
-                    matrix,
-                    np.array([r.lower for r in rows]),
-                    np.array([np.inf if r.upper is None else r.upper for r in rows]),
-                ),
+                constraints=constraints,
                 options={
                     "time_limit": remaining,
                     "mip_rel_gap": 0.0,
                     "presolve": False,
                 },
             )
+            if result.status == 4 and "unbounded or infeasible" in result.message:
+                # Still ambiguous: a feasible set means the query is unbounded.
+                remaining = self._remaining()
+                feasible = milp(
+                    np.zeros(len(self._index)),
+                    integrality=np.ones(len(self._index)),
+                    bounds=Bounds(-np.inf, np.inf),
+                    constraints=constraints,
+                    options={"time_limit": remaining, "presolve": False},
+                )
+                if feasible.status == 0:
+                    return None
+                result = feasible
         if result.status == 2:
             raise ConstraintError(
                 "contradictory geometry constraints (including correspondence):\n  "
@@ -104,14 +141,15 @@ class IntegerMetric:
             return None
         if result.status != 0 or result.x is None:
             raise LayoutError(f"metric solve did not finish: {result.message}")
-        values = {n: int(round(v)) for n, v in zip(self.names, result.x, strict=True)}
+        x = np.rint(result.x).astype(np.int64)
+        values = {n: int(v) for n, v in zip(self.names, x, strict=True)}
         # Floating solver output is only accepted after exact integer checking.
-        for r in rows:
-            value = r.value(values)
-            if value < r.lower or (r.upper is not None and value > r.upper):
-                raise LayoutError(
-                    f"metric solver returned invalid geometry: {r.reason}"
-                )
+        got = matrix @ x
+        invalid = np.flatnonzero((got < lower) | (bounded & (got > upper)))
+        if invalid.size:
+            raise LayoutError(
+                f"metric solver returned invalid geometry: {rows[invalid[0]].reason}"
+            )
         optimum = sum(c * values[n] for n, c in objective.items())
         if abs(float(result.fun) - optimum) > 1e-6:
             raise LayoutError("metric solver returned a nonintegral objective")

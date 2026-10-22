@@ -845,24 +845,44 @@ reported.
 3. **Count-generic patterns move coordinate logic into the framework.** Examples
    are the mirror's diode connection and the OTA's middle spine. The block's
    picture then covers sizes the authored code rejects.
-4. **Picture layouts solve several times slower than the authored ones.**
+4. **Picture layouts solved several times slower than the authored ones.**
+   The number of orders wasn't the cause: their rows were.
+   - An order between two objects becomes a row for every pair of their
+     shapes, and a wire's shapes include those of the vias at its ends. So
+     one order between two columns made about 400 rows, and the bank's 180
+     orders made 28,000. Nearly all of them repeat a pair of variables with
+     a smaller distance; there were 923 distinct pairs.
+   - The metric solve also built a dense matrix of all rows for each of its
+     ~300 MILPs (one per variable, for the tie-break), and checked each
+     result row by row in Python.
+
+   **Fixed** by keeping only the largest distance per pair of variables,
+   and by building the solver's matrix once, sparse, and checking results
+   against it as an integer product. The feasible set is unchanged, so in
+   exact arithmetic the results are too, and every golden and geometry
+   comparison matches. HiGHS isn't exact, though. A review's random probes
+   found rare problems where dropping redundant rows changes its answer: an
+   ambiguous "unbounded or infeasible", and once a worse optimum that presolve
+   called optimal. No block's layout hits them. An answer still ambiguous after
+   the solver's retry is now settled by a feasibility solve. Errors may read
+   differently: one that lists every row's reason lists fewer, and a
+   contradiction names the strongest of duplicate rows. The authored layouts
+   got faster as well.
    Measured in one process, with expansion and lowering together:
 
-   | Layout | Authored | Picture |
-   |---|---|---|
-   | Bank, GF180MCU | 5.7 s | 43.0 s |
-   | Bank, SKY130 | 5.4 s | 41.0 s |
-   | Double tail, balanced, GF180MCU | 7.5 s | 43.9 s, 2 added orders |
-   | Double tail, balanced, SKY130 | 6.8 s | 26.7 s, 1 added order |
-   | Double tail, direct, GF180MCU | 5.3 s | 20.8 s, 1 added order |
-   | Double tail, direct, SKY130 | 6.3 s | 11.6 s |
+   | Layout | Authored, before | Picture, before | Authored | Picture |
+   |---|---|---|---|---|
+   | Bank, GF180MCU | 5.7 s | 43.0 s | 2.1 s | 1.9 s |
+   | Bank, SKY130 | 5.4 s | 41.0 s | 2.3 s | 2.2 s |
+   | Double tail, balanced, GF180MCU | 7.5 s | 43.9 s | 1.0 s | 2.1 s, 2 added orders |
+   | Double tail, balanced, SKY130 | 6.8 s | 26.7 s | 1.2 s | 1.7 s, 1 added order |
+   | Double tail, direct, GF180MCU | 5.3 s | 20.8 s | 0.9 s | 1.3 s, 1 added order |
+   | Double tail, direct, SKY130 | 6.3 s | 11.6 s | 1.1 s | 1.0 s |
 
-   - The picture generates many more orders. The bank has 180 where its author
-     wrote 15, and the balanced double tail has 129 where its author wrote 29
-     (33 on SKY130).
-   - Each order that `draw()` adds costs one more lowering.
-   - Not generating orders that a row or an access bound already implies may
-     recover some of the time. That is untried.
+   Each order that `draw()` adds still costs one more lowering. A port of
+   the solver to Rust isn't worth it at these times: before the fix, Python
+   took about half; after the matrix change alone, HiGHS (already C++) did
+   most of what remained.
 5. **Not done:**
    - a formatter wired into `bazel run //:format`;
    - layer-aware orders;
@@ -913,7 +933,8 @@ What remains:
 1. **Layer-aware orders** in the IR (finding 2 of the implementation), then
    exact reproduction of the bank on SKY130 and of the double tail.
 2. **Fewer generated orders,** for solve time (finding 4 of the
-   implementation).
+   implementation). **Done differently:** the rows, not the orders, were
+   the cost; see finding 4.
 3. **A reading test:** read the pictures cold and predict the renders.
 4. **Agent tests:** read, edit and write.
 5. **Generative composition:** stamp the mirror bank's pair fragment from
