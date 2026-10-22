@@ -1,0 +1,103 @@
+"""The edit command line, on a block's source in a file of its own."""
+
+import contextlib
+import io
+import tempfile
+import textwrap
+import unittest
+from pathlib import Path
+
+from ic.ledare.layout.routing.pictures import edit
+from ic.ledare.layout.routing.pictures.editing import insert_columns
+from ic.ledare.layout.routing.pictures.picture import parse
+from ic.ledare.layout.routing.pictures.sources import pictures
+
+ROUTING = """
+                  A
+top  [ x.sd ↑ ━━━━•      ]  # a row
+                  ║
+      y.sd ↓ ━━━━━║━━━•
+                  ║   ║
+                  ╚═══╝
+bot  [ ───── vss ─────── ]
+"""
+
+SOURCE = f'''"""A block's picture."""
+
+from ic.ledare.layout.routing.pictures import Picture, parse
+
+ROUTING = """{ROUTING}"""
+
+
+def routing() -> Picture:
+    return parse(ROUTING)
+'''
+
+
+class EditTest(unittest.TestCase):
+    def setUp(self) -> None:
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.file = Path(directory.name) / "block_picture.py"
+        self.file.write_text(SOURCE)
+
+    def run_edit(self, *argv: str) -> tuple[int, str, str]:
+        """The exit status, and what it printed and printed as errors."""
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            status = edit.main(list(argv))
+        return status, out.getvalue(), err.getvalue()
+
+    def test_check_reports_each_picture(self) -> None:
+        status, out, _ = self.run_edit("check", str(self.file))
+        self.assertEqual((status, out), (0, f"{self.file}: ROUTING: reads, kept\n"))
+        self.file.write_text(SOURCE.replace("━━━━•", "----*"))
+        status, out, _ = self.run_edit("check", str(self.file))
+        self.assertEqual(status, 0)
+        self.assertIn("ROUTING: reads, not kept; run bazel run //:format", out)
+        # A run that ends at nothing.
+        self.file.write_text(SOURCE.replace("━━━━•", "━━━━ "))
+        status, out, _ = self.run_edit("check", str(self.file))
+        self.assertEqual(status, 1)
+        self.assertIn(f"{self.file}: ROUTING: line 1, column 18:", out)
+
+    def test_ruler_prints_the_picture_with_its_positions(self) -> None:
+        status, out, _ = self.run_edit("ruler", str(self.file))
+        self.assertEqual((status, out), (0, parse(ROUTING).ruled()))
+        status, out, _ = self.run_edit("ruler", str(self.file), "ROUTING", "15-22")
+        self.assertEqual((status, out), (0, parse(ROUTING).ruled((15, 22))))
+
+    def test_an_edit_writes_the_picture_back(self) -> None:
+        status, out, _ = self.run_edit(
+            "insert-columns", str(self.file), "ROUTING", "A", "2"
+        )
+        self.assertEqual(status, 0, out)
+        self.assertEqual(out, f"{self.file}: ROUTING: insert-columns at A, 2\n")
+        edited = insert_columns(ROUTING, "A", 2)
+        self.assertEqual(self.file.read_text(), SOURCE.replace(ROUTING, "\n" + edited))
+        (picture,) = pictures(self.file.read_text())
+        self.assertTrue(picture.kept)
+
+    def test_a_refused_edit_leaves_the_file(self) -> None:
+        # Line 3 holds y.sd's label, which can't be deleted.
+        status, _, err = self.run_edit("delete-lines", str(self.file), "ROUTING", "3")
+        self.assertEqual(status, 1)
+        self.assertTrue(err.startswith(f"{self.file}: "), err)
+        self.assertEqual(self.file.read_text(), SOURCE)
+        for argv in (
+            ("insert-lines", "ROUTING", "A"),
+            ("insert-columns", "PICTURE", "A"),
+        ):
+            with self.subTest(argv=argv):
+                status, _, _ = self.run_edit(argv[0], str(self.file), *argv[1:])
+                self.assertEqual(status, 1)
+                self.assertEqual(self.file.read_text(), SOURCE)
+
+    def test_too_few_arguments_print_the_usage(self) -> None:
+        status, _, err = self.run_edit("insert-columns", str(self.file))
+        self.assertEqual(status, 2)
+        self.assertIn(textwrap.dedent(edit.__doc__ or "").strip()[:40], err)
+
+
+if __name__ == "__main__":
+    unittest.main()

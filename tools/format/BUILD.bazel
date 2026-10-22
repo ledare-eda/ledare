@@ -18,7 +18,10 @@ py_binary(
     ],
     data = ["@aspect_rules_lint//format:ruff"],
     main = "ruff_format.py",
-    deps = ["@rules_python//python/runfiles"],
+    deps = [
+        "//ic/ledare/layout/routing/pictures:formatting",
+        "@rules_python//python/runfiles",
+    ],
 )
 
 # `bazel run //:format` formats in place; `bazel run //:format.check` checks.

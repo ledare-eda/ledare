@@ -3,6 +3,7 @@
 import unittest
 
 from ic.ledare.layout.routing.pictures import PictureError, overlay, parse, stack
+from ic.ledare.layout.routing.pictures.expansion import attachments
 
 WRITTEN = """
                   A
@@ -139,6 +140,19 @@ class FormatTest(unittest.TestCase):
             with self.subTest(horizontal=horizontal, vertical=vertical):
                 kept = parse(text, horizontal=horizontal, vertical=vertical).formatted()
                 self.assertEqual(parse(kept).formatted(), kept)
+
+    def test_a_header_comment_is_kept(self) -> None:
+        text = "     A  # the column\nx    *-*\n"
+        self.assertEqual(parse(text).formatted(), "     A  # the column\nx    •━•\n")
+
+    def test_the_ruler_counts_as_messages_do(self) -> None:
+        ruled = parse(WRITTEN).ruled().splitlines()
+        self.assertEqual(ruled[0], "            1         2         3")
+        self.assertTrue(ruled[1].startswith("   12345678901234567890"))
+        self.assertEqual(ruled[2], "                     A")
+        self.assertEqual(ruled[3], "1  top  [ x.sd ↑ ━━━━•      ]  # a row")
+        window = parse(WRITTEN).ruled((18, 22)).splitlines()
+        self.assertEqual(window[1:4], ["   89012", "    A", "1  ━•"])
 
     def test_a_digit_sets_a_runs_layer(self) -> None:
         picture = parse(WRITTEN)
@@ -281,6 +295,56 @@ class OverlayTest(unittest.TestCase):
         top = parse("x       *-*\n        |", horizontal="m4", vertical="m4")
         with self.assertRaisesRegex(PictureError, "bends on metal below"):
             overlay(parse(self.BASE), top)
+
+    def test_an_overlay_may_draw_ports_on_its_own_runs(self) -> None:
+        # The port stands over the base's run, but touches the overlay's.
+        top = parse("x       *-4@p", horizontal="m4")
+        picture = overlay(parse(self.BASE), top)
+        (port,) = [lb for lb in picture.labels if lb.kind == "port"]
+        self.assertTrue(port.overlaid)
+        (touched,) = [a for a in attachments(picture) if a.label is port]
+        self.assertTrue(touched.run is not None and touched.run.overlaid)
+        # Beyond the base, a port one space off the overlay's run touches
+        # nothing: the base's blank says nothing about the overlay's gaps.
+        apart = overlay(parse(self.BASE), parse("x            *-4 @p", horizontal="m4"))
+        (port,) = [lb for lb in apart.labels if lb.kind == "port"]
+        self.assertFalse([a for a in attachments(apart) if a.label is port])
+
+    def test_a_base_label_ignores_an_overlays_via(self) -> None:
+        base = parse("r [ a.sd ^        ]")
+        picture = overlay(base, parse("r           *-4@p", horizontal="m4"))
+        (label,) = [lb for lb in picture.labels if lb.kind == "bundle"]
+        self.assertFalse([a for a in attachments(picture) if a.label is label])
+
+    def test_a_line_and_a_row_dont_share_a_name(self) -> None:
+        with self.assertRaisesRegex(PictureError, "a line and a row are both named r"):
+            parse("r [ a.sd ^ --*   ]\n             |\nr            *\n")
+
+    def test_a_split_overlay_run_stays_the_overlays(self) -> None:
+        first = overlay(parse(self.BASE), parse("x  *-----4-----*", horizontal="m4"))
+        second = overlay(first, parse("x       *", horizontal="m4"))
+        self.assertTrue(all(r.overlaid for r in second.runs if r.layer == "m4"))
+        with self.assertRaisesRegex(PictureError, "runs, vias and ports"):
+            overlay(parse(self.BASE), parse("x            *-- a.sd ^", horizontal="m4"))
+
+    def test_an_overlay_may_name_a_row(self) -> None:
+        base = parse("r [ a.sd ^ --*     ]\n             |\nx            *\n")
+        picture = overlay(base, parse("r            *-4-*", horizontal="m4"))
+        self.assertIn((0, 17), picture.nodes)
+
+    def test_a_column_stands_on_lines_that_follow_on(self) -> None:
+        # Unnamed lines follow the named line above them, so the next named
+        # line can spread a column's lines apart, or fold them together.
+        base = parse("x  *-------*\n   |       |\n   |       |\ny  *-------*\n")
+        spread = "x              *\n               |\ny              *"
+        with self.assertRaisesRegex(PictureError, "lines 2 and 4 below, which don't"):
+            overlay(base, parse(spread, horizontal="m4"))
+        folded = "x              *\n" + "               |\n" * 3 + "y              *"
+        with self.assertRaisesRegex(PictureError, "lines 4 and 4 below"):
+            overlay(base, parse(folded, horizontal="m4"))
+        # Lines that no column joins may spread apart.
+        apart = "x              *--*\ny                    *--*"
+        overlay(base, parse(apart, horizontal="m4"))
 
     def test_columns_keep_their_positions(self) -> None:
         base = parse("     A       B\n" + self.BASE)

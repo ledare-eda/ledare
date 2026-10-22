@@ -1,4 +1,5 @@
-"""Run Ruff import sorting and formatting as one formatter."""
+"""Run Ruff import sorting and formatting as one formatter, then keep the
+routing pictures in `*_picture.py` files in their kept form."""
 
 import os
 import subprocess
@@ -17,6 +18,16 @@ def _run(ruff: str, args: Sequence[str], files: Sequence[str]) -> int:
         env={**os.environ, "RAYON_NUM_THREADS": "1"},
         check=False,
     ).returncode
+
+
+def _pictures(files: Sequence[str], *, check: bool) -> int:
+    pictures = [file for file in files if file.endswith("_picture.py")]
+    if not pictures:
+        return 0
+    # Imported only when needed: it brings the layout library with it.
+    from ic.ledare.layout.routing.pictures.formatting import format_files
+
+    return format_files(pictures, check=check)
 
 
 def main(argv: Sequence[str]) -> int:
@@ -56,7 +67,8 @@ def main(argv: Sequence[str]) -> int:
             ["format", "--check", "--force-exclude", "--diff"],
             files,
         )
-        return import_status if import_status != 0 else format_status
+        picture_status = _pictures(files, check=True)
+        return import_status or format_status or picture_status
 
     if mode == "fix":
         import_status = _run(
@@ -66,7 +78,8 @@ def main(argv: Sequence[str]) -> int:
         )
         if import_status != 0:
             return import_status
-        return _run(ruff, ["format", "--force-exclude"], files)
+        format_status = _run(ruff, ["format", "--force-exclude"], files)
+        return format_status or _pictures(files, check=False)
 
     print(f"unknown mode: {mode}", file=sys.stderr)
     return 2

@@ -813,3 +813,47 @@ def _layout(
                 "//ic/ledare/pdk:" + pdk + "_descriptor",
             ],
         )
+
+def picture_explain(name, layout, params, deps, also = []):
+    """A binary that explains a block's routing picture, and its test.
+
+    It prints what each element of the picture expands to; see
+    ic/ledare/docs/pictures.md. `<name>_test` runs it for each PDK, for
+    `layout` and each of `also`.
+
+    Args:
+      name: the binary, `<block>_picture_explain` by convention.
+      layout: the picture's layout generator, as "module:function" in this
+        package. `bazel run :<name> -- --layout=<module.path:function>`
+        explains another.
+      params: the parameter file for each PDK, as for ledare_block. The
+        first PDK's are used unless `-- --pdk=<pdk>` says otherwise.
+      deps: the library that holds the layout generator.
+      also: the block's other picture layouts, as `layout`, which the test
+        explains too.
+    """
+    package = native.package_name()
+    layouts = [_module(package, m) + ":" + f for m, f in [entry.split(":") for entry in [layout] + also]]
+    args = ["--layout=" + layouts[0]] + [
+        "--params=" + pdk + "=$(rlocationpath " + params_file + ")"
+        for pdk, params_file in params.items()
+    ]
+    descriptors = ["//ic/ledare/pdk:" + pdk + "_descriptor" for pdk in params]
+    py_binary(
+        name = name,
+        main_module = "ic.ledare.layout.routing.pictures.explain",
+        args = args,
+        data = list(params.values()),
+        deps = deps + ["//ic/ledare/layout/routing/pictures:explain"] + descriptors,
+    )
+
+    # The binary's main, run with its arguments for each PDK and each
+    # layout, prints every part of its explanation.
+    py_test(
+        name = name + "_test",
+        size = "small",
+        main_module = "ic.ledare.layout.routing.pictures.explain_check",
+        args = args + ["--also=" + other for other in layouts[1:]],
+        data = list(params.values()),
+        deps = deps + ["//ic/ledare/layout/routing/pictures:explain_check"] + descriptors,
+    )

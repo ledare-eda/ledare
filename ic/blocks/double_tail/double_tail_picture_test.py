@@ -1,5 +1,6 @@
 """The drawn double tail is kept formatted, symmetric but for its crossing,
-and drawable.
+drawable, and keeps its routing through every edit that the edit tools
+accept, on both PDKs.
 
 It doesn't draw exactly what the authored construction draws: the picture's
 generated orders differ from the authored ones in a few places, so some
@@ -9,10 +10,12 @@ The DRC/LVS check covers both PDKs and both feedback alternatives.
 
 import textwrap
 import unittest
+from collections.abc import Sequence
 from pathlib import Path
 
 from python.runfiles import runfiles
 
+from ic.blocks.double_tail import double_tail_picture
 from ic.blocks.double_tail.double_tail import double_tail
 from ic.blocks.double_tail.double_tail_authored_layout import place_double_tail
 from ic.blocks.double_tail.double_tail_pb2 import DoubleTailParams
@@ -23,10 +26,23 @@ from ic.blocks.double_tail.double_tail_picture import (
     LATCH,
     SYMMETRY,
     draw_double_tail_picture,
+    routing,
 )
 from ic.ledare import parameters
 from ic.ledare.layout.layout import Layout
-from ic.ledare.layout.routing.pictures import expand, overlay, parse, stack
+from ic.ledare.layout.routing.pictures import (
+    Expansion,
+    Picture,
+    Symmetry,
+    expand,
+    overlay,
+    parse,
+    stack,
+)
+from ic.ledare.layout.routing.pictures.testing import (
+    Composition,
+    assert_edits_keep_routing,
+)
 from ic.ledare.pdk import pdk as pdks
 
 
@@ -36,6 +52,28 @@ def params(name: str) -> DoubleTailParams:
     path = files.Rlocation(f"_main/ic/blocks/double_tail/params/{name}.textproto")
     assert path is not None
     return parameters.parse(Path(path).read_text(), DoubleTailParams)
+
+
+# How many edits the tools accept on each picture, and what they do. A line
+# inserted at 3, 7 or 8 of the latch adds an order between two columns that
+# then face each other, which the orders before imply only where a column
+# stands at its ends.
+EDITS = """
+LATCH + INPUT under FEEDBACK
+  LATCH: 13 same, 76 misaligned
+    tolerated: insert_lines 3: wire.L2C13 left of wire.L3C43
+    tolerated: insert_lines 7: wire.L5C16 left of wire.L3C43
+    tolerated: insert_lines 8: wire.L5C16 left of wire.L5C98
+  INPUT: 10 same, 101 misaligned
+  FEEDBACK: 1 same, 182 misaligned
+LATCH + INPUT under FEEDBACK_DIRECT
+  LATCH: 13 same, 76 misaligned
+    tolerated: insert_lines 3: wire.L2C13 left of wire.L3C43
+    tolerated: insert_lines 7: wire.L5C16 left of wire.L3C43
+    tolerated: insert_lines 8: wire.L5C16 left of wire.L5C98
+  INPUT: 10 same, 101 misaligned
+  FEEDBACK_DIRECT: 1 same, 184 misaligned
+"""
 
 
 class DoubleTailPictureTest(unittest.TestCase):
@@ -101,6 +139,35 @@ class DoubleTailPictureTest(unittest.TestCase):
                     {p.net for p in layout.cell.pins},
                     {"inp", "inn", "outp", "outn", "clk", "clkb", "vdd", "vss"},
                 )
+
+    def test_accepted_edits_keep_the_routing(self) -> None:
+        # An edit to one of the stacked stages or to a crossing alone may
+        # move it against the others, which stack(), overlay() or expand()
+        # then refuses.
+        for pdk_name in ("gf180mcuD", "sky130A"):
+            with self.subTest(pdk=pdk_name):
+                self.edits_keep_the_routing(pdk_name)
+
+    def edits_keep_the_routing(self, pdk_name: str) -> None:
+        pdk = pdks.load(pdk_name)
+        layout = Layout(double_tail(params(pdk.name), pdk), pdk)
+        native = place_double_tail(layout)
+
+        def expanded(picture: Picture, symmetry: Sequence[Symmetry]) -> Expansion:
+            return expand(picture, native, name="double_tail", symmetry=symmetry)
+
+        stages = ("LATCH", "INPUT")
+        assert_edits_keep_routing(
+            self,
+            double_tail_picture,
+            [
+                (Composition(stages, "FEEDBACK"), routing("balanced")),
+                (Composition(stages, "FEEDBACK_DIRECT"), routing("direct")),
+            ],
+            expanded,
+            symmetry=[SYMMETRY],
+            expected=EDITS,
+        )
 
 
 if __name__ == "__main__":

@@ -1,7 +1,7 @@
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_test.bzl", "py_test")
-load("//ic/ledare:ledare.bzl", "ledare_block", "simulation_schedule")
+load("//ic/ledare:ledare.bzl", "ledare_block", "picture_explain", "simulation_schedule")
 load("//ic/ledare:parallel.bzl", "parallel_py_test")
 
 package(default_visibility = ["//visibility:public"])
@@ -151,6 +151,7 @@ py_test(
         "//ic/ledare/layout",
         "//ic/ledare/layout:cells",
         "//ic/ledare/layout/routing/pictures",
+        "//ic/ledare/layout/routing/pictures:testing",
         "//ic/ledare/pdk:gf180mcuD",
         "//ic/ledare/pdk:sky130A",
         "@rules_python//python/runfiles",
@@ -377,3 +378,21 @@ py_test(
         "sky130A",
     ]
 ]
+
+# What each element of the routing picture expands to, for reading it:
+# `bazel run //ic/blocks/ota:ota_picture_explain`. Append
+# `-- --layout=ic.blocks.ota.ota_routing_layout:ota_branch_layout`, or
+# `ota_m4_layout`, for the other outputs.
+picture_explain(
+    name = "ota_picture_explain",
+    also = [
+        "ota_routing_layout:ota_branch_layout",
+        "ota_routing_layout:ota_m4_layout",
+    ],
+    layout = "ota_routing_layout:ota_trunk_layout",
+    params = {
+        "gf180mcuD": "params/gf180mcuD.textproto",
+        "sky130A": "params/sky130A.textproto",
+    },
+    deps = [":ota"],
+)

@@ -6,6 +6,9 @@ orders and counterpart relationships in Python. Ledare then sizes and places
 that construction using the PDK rules and checks the modeled clearances.
 Depend on `//ic/ledare/layout/routing` in Bazel.
 
+A routing picture states such a construction as a drawing, which expands into
+these calls: see [pictures.md](pictures.md).
+
 This is an additional routing interface. `Layout.rows` still supplies its usual
 automatic placement and routing. `Layout.place_rows` supplies native transistor
 placement for authored routing, alongside placed passive terminals and other
@@ -93,8 +96,9 @@ d.order("output_channel", "bottom_to_top", [ground_bound, output.spine, device_b
 ```
 
 The [current-mirror block](../../blocks/current_mirror/current_mirror_layout.py)
-uses native rows and authored M1/M2 routing as its default, without private Layout
-access or automatic routing. Its [qualification](../../blocks/current_mirror/qualification/README.md)
+uses native rows and M1/M2 routing drawn from its
+[picture](../../blocks/current_mirror/current_mirror_picture.py) as its default,
+without private Layout access or automatic routing. Its [qualification](../../blocks/current_mirror/qualification/README.md)
 compares it with the retained automatic implementation using the unchanged spec.
 The [routing test adapter](../layout/routing/mirror_case.py) calls that same
 block-owned construction: eight fixtures cover M2/M3 collectors and zero/one
@@ -102,7 +106,7 @@ dummy at each end of the nominal row, with DRC/LVS and geometry goldens on both
 PDKs. These extra fixtures do not extend the block's electrical qualification.
 The helper rejects dummy configurations whose gates need separate routing.
 
-The [OTA construction](../../blocks/ota/README.md#authored-routing-alternatives)
+The [OTA construction](../../blocks/ota/README.md#routing-alternatives)
 adds native bundles, collectors and partially reflected groups. Its compact M3
 trunk is the default at the checked-in sizes after full spec qualification on
 both PDKs; M3-branch and M4 alternatives share that qualification. The automatic

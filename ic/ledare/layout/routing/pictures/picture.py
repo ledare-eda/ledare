@@ -13,6 +13,7 @@ import re
 import textwrap
 from collections.abc import Iterator, Mapping
 from dataclasses import dataclass, field, replace
+from itertools import pairwise
 from typing import Literal
 
 from ic.ledare.layout.layout import LayoutError
@@ -50,6 +51,7 @@ class Node:
     via: bool
     arms: Mapping[Arm, str]
     stacked: frozenset[str] = frozenset()  # layers an overlay adds here
+    overlaid: bool = False  # drawn in an overlay, on nothing of the base
 
     @property
     def layers(self) -> tuple[str, ...]:
@@ -67,6 +69,7 @@ class Run:
     cells: tuple[Cell, ...]
     start: Cell | None  # the node before the first cell, if any
     end: Cell | None  # the node after the last cell, if any
+    overlaid: bool = False  # drawn in an overlay, over the base picture
 
     @property
     def first(self) -> Cell:
@@ -89,6 +92,7 @@ class Label:
     arrow: Arrow | None = None
     diode: bool = False
     span: tuple[int, int] = (0, 0)  # columns of the word and its arrow
+    overlaid: bool = False  # a port drawn in an overlay, over the base picture
 
     @property
     def net(self) -> str:
@@ -136,6 +140,7 @@ class Picture:
     vertical: str
     _glyphs: Mapping[Cell, str]
     _comments: Mapping[int, tuple[int, str]]
+    _header_comment: tuple[int, str] | None = None
 
     def band_of(self, line: int) -> Band | None:
         for band in self.bands:
@@ -154,6 +159,28 @@ class Picture:
             if cell in run.cells:
                 yield run
 
+    def ruled(self, columns: tuple[int, int] | None = None) -> str:
+        """The kept form with line numbers and a column ruler, counted as the
+        parser's messages count them: lines from the first below the header,
+        columns from the left edge, both from 1; only ``columns`` (first and
+        last) of a wide picture if given."""
+        kept = self.formatted().rstrip("\n").split("\n")
+        header = kept.pop(0) if self.header else None
+        width = max(len(line) for line in [*kept, header or ""])
+        number = len(str(len(kept)))
+        pad = " " * (number + 2)
+        tens = "".join(
+            str(c // 10 % 10) if c % 10 == 0 else " " for c in range(1, width + 1)
+        )
+        units = "".join(str(c % 10) for c in range(1, width + 1))
+        first, last = columns or (1, width)
+        cut = slice(first - 1, last)
+        out = [pad + tens[cut], pad + units[cut]]
+        if header is not None:
+            out.append(pad + header[cut])
+        out += [f"{i:>{number}}  {line[cut]}" for i, line in enumerate(kept, 1)]
+        return "\n".join(line.rstrip() for line in out) + "\n"
+
     def formatted(self) -> str:
         """The kept form: Unicode, column for column with the source."""
         out = [list(row) for row in self.lines]
@@ -167,7 +194,11 @@ class Picture:
             row = [" "] * width
             for col, name in self.header.items():
                 row[col] = name
-            text.insert(0, "".join(row).rstrip())
+            header = "".join(row).rstrip()
+            if self._header_comment is not None:
+                col, comment = self._header_comment
+                header = header.ljust(col) + comment
+            text.insert(0, header)
         return "\n".join(text) + "\n"
 
 
@@ -184,6 +215,7 @@ def parse(text: str, *, horizontal: str = "m2", vertical: str = "m3") -> Picture
     raw = textwrap.dedent(text).strip("\n").splitlines()
     grid = _Grid([], 0)
     header: dict[int, str] = {}
+    header_comment: tuple[int, str] | None = None
     for line in raw:
         code, _, comment = line.partition("#")
         if comment:
@@ -205,11 +237,16 @@ def parse(text: str, *, horizontal: str = "m2", vertical: str = "m3") -> Picture
             if list(header.values()).count(name) > 1:
                 raise PictureError(f"the header names column {name} twice")
         grid.rows = grid.rows[1:]
+        header_comment = grid.comments.get(0)
         grid.comments = {k - 1: v for k, v in grid.comments.items() if k}
         names = {k - 1: v for k, v in names.items() if k}
     grid.names = names
     reader = _Reader(grid, horizontal, vertical)
     reader.read()
+    rows = {band.name for band in reader.bands}
+    for line, name in names.items():
+        if reader.band_line.get(line) is None and name in rows:
+            raise _error((line, 0), f"a line and a row are both named {name}")
     return Picture(
         text,
         tuple(grid.rows),
@@ -226,6 +263,7 @@ def parse(text: str, *, horizontal: str = "m2", vertical: str = "m3") -> Picture
         vertical,
         reader.glyphs,
         grid.comments,
+        header_comment,
     )
 
 
@@ -817,10 +855,17 @@ def overlay(base: Picture, top: Picture) -> Picture:
     ``top`` on one of ``base``'s vias stacks on it, and on one of its runs it
     joins that run there, unless it would touch a via of that run. A bend of
     ``top`` can't sit on ``base``'s metal: only vias join layers.
+
+    A line of ``top`` may name a line of ``base``'s or a row, which is its
+    first line. A column of ``top`` must stand on lines of ``base`` that
+    follow on, as its own do: naming can't spread its lines apart or fold
+    them together. Of labels, ``top`` may draw ports only: each touches a
+    run of ``top`` directly, or stands beside a column of either picture.
     """
-    if top.labels:
-        raise PictureError("an overlay draws runs and vias, not labels")
+    if any(label.kind != "port" for label in top.labels):
+        raise PictureError("an overlay draws runs, vias and ports, not labels")
     named = {name: line for line, name in base.line_names.items()}
+    named.update({band.name: band.lines[0] for band in base.bands})
     mapping: dict[int, int] = {}
     anchor: tuple[int, int] | None = None
     for line in range(len(top.lines)):
@@ -832,6 +877,18 @@ def overlay(base: Picture, top: Picture) -> Picture:
         if anchor is None:
             raise PictureError("an overlay's first line names a line below it")
         mapping[line] = anchor[1] + line - anchor[0]
+    for run in top.runs:
+        if run.horizontal:
+            continue
+        ends = [c for c in (run.start, *run.cells, run.end) if c is not None]
+        for a, b in pairwise(ends):
+            if mapping[b[0]] != mapping[a[0]] + 1:
+                raise _error(
+                    b,
+                    f"the overlay's column stands on lines {mapping[a[0]] + 1} and "
+                    f"{mapping[b[0]] + 1} below, which don't follow on; name the "
+                    "overlay's lines so that they do",
+                )
     for col, name in top.header.items():
         if base.header.get(col, name) != name or (
             name in base.header.values() and base.column(name) != col
@@ -881,12 +938,8 @@ def overlay(base: Picture, top: Picture) -> Picture:
                     node.cell,
                     "the overlay's via touches a via below; separate them with a run",
                 )
-            before = Run(
-                run.index, horizontal, run.layer, run.cells[:k], run.start, cell
-            )
-            after = Run(
-                len(runs), horizontal, run.layer, run.cells[k + 1 :], cell, run.end
-            )
+            before = replace(run, cells=run.cells[:k], end=cell)
+            after = replace(run, index=len(runs), cells=run.cells[k + 1 :], start=cell)
             runs[run.index] = before
             runs.append(after)
             for c in before.cells:
@@ -901,7 +954,7 @@ def overlay(base: Picture, top: Picture) -> Picture:
         if split:
             nodes[cell] = Node(cell, True, arms, frozenset(stacked))
         else:
-            nodes[cell] = replace(node, cell=cell)
+            nodes[cell] = replace(node, cell=cell, overlaid=True)
     for run in top.runs:
         cells = tuple(move(c) for c in run.cells)
         retraced = all(
@@ -922,13 +975,18 @@ def overlay(base: Picture, top: Picture) -> Picture:
                 cells,
                 move(run.start) if run.start is not None else None,
                 move(run.end) if run.end is not None else None,
+                overlaid=True,
             )
         )
     runs = [r for r in runs if r.cells]
     runs = [replace(r, index=i) for i, r in enumerate(runs)]
+    ports = tuple(
+        replace(label, line=mapping[label.line], overlaid=True) for label in top.labels
+    )
     return replace(
         base,
         nodes=nodes,
         runs=tuple(runs),
+        labels=base.labels + ports,
         crossings=base.crossings | {move(c) for c in top.crossings},
     )

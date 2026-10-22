@@ -79,9 +79,10 @@ all experimental blocks together; weakening limits to pass a new default;
 claiming that DRC/LVS alone qualifies every accepted parameter combination.
 
 **Keep terminal-specific topology in the block construction.** Odd finger groups
-can expose multiple native gate bars. The mirror joins every bar and reference
-drain with M1, merging coincident x positions and connecting the resulting points
-in physical order. It explicitly reserves a 2 um collector channel rather than
+can expose multiple native gate bars. The mirror's picture joins every bar and
+reference drain with M1 through its diode connection (`sd+g`), which the
+expansion does for any row, merging coincident x positions and connecting the
+resulting points in physical order. It explicitly reserves a 2 um collector channel rather than
 searching placements during lowering. This favors an inspectable first adoption
 over minimum area; the SKY130 area overhead and parasitic tradeoffs are recorded
 in the block's qualification. The optional regression-fixture dummies require
@@ -150,6 +151,33 @@ would leave the retained `Routing` without the complete port interface.
 layout code, so the purity boundary admits it beside `ic.ledare.layout.routing`.
 *Rejected:* re-exporting the pictures from `ic.ledare.layout.routing`, which would
 make the IR package depend on its own front end.
+
+**A block's pictures are module-level constants that its `*_picture.py`
+parses.** The formatter in `bazel run //:format` and the edit tool find them
+that way, with the layer defaults of the `parse` call (string literals). An
+edit refuses to change what a picture says rather than change it silently.
+*Rejected:* wrapping each picture in a marker call, which adds ceremony to
+block code; formatting every string constant, which would rewrite pictures
+that tests write in ASCII on purpose.
+
+**Each picture block's test checks every edit that the edit tools accept,
+with the block's symmetry, and pins what the tools don't check.** The tools
+check an edit against the one picture they edit, not against the pictures it
+is composed with or the symmetry declarations, which only the block's Python
+states. `assert_edits_keep_routing` (`pictures/testing.py`) makes every edit
+of one line or column, composes and expands the result as the block does,
+declarations included, and compares through the names that the edit moved:
+the routing graph, the orders that the picture states between drawn objects,
+from which `draw` completes orders, and what the symmetry check finds. An
+edit that changes the graph or those orders fails the test. One that changes
+the correspondences or the asymmetric report, or that the declarations
+refuse, is pinned by name, as is one that adds an order which only a wire
+standing at its ends implies, and so is each verdict's count. *Rejected:*
+checking edits against the declarations in the tools, which would have to run
+the block's layout code; expanding without the declarations (a line inserted
+in the bank's crossing moves its axis, drops correspondences without a new
+entry in the asymmetric report, and changes what the bank draws); lowering
+every edit in the test, which takes minutes per block.
 
 **A picture's layout completes its orders from the lowering's proof.** `draw()`
 lowers a picture's expansion. Where the separation proof names two drawn objects

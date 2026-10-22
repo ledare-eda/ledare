@@ -1,4 +1,5 @@
-"""Complete OTA constructions, retained reflection and native-placement boundary."""
+"""The OTA's three outputs drawn from its pictures: complete, replayable,
+and drawn on the native placement alone."""
 
 from __future__ import annotations
 
@@ -15,10 +16,10 @@ from python.runfiles import runfiles
 from ic.blocks.ota.ota import ota
 from ic.blocks.ota.ota_layout import automatic_ota_layout, ota_layout
 from ic.blocks.ota.ota_pb2 import OtaParams
+from ic.blocks.ota.ota_picture import SYMMETRY, routing
 from ic.blocks.ota.ota_routing_layout import (
     DEFAULT_GAPS_NM,
     Output,
-    build_routing,
     draw_ota,
     ota_branch_layout,
     ota_m4_layout,
@@ -30,11 +31,11 @@ from ic.ledare.layout.layout import Layout, LayoutError
 from ic.ledare.layout.routing import (
     Bundle,
     Collector,
-    Derived,
     Routing,
     UnspecifiedGeometry,
     lower,
 )
+from ic.ledare.layout.routing.pictures import draw, expand
 from ic.ledare.pdk import pdk as pdks
 from ic.ledare.schematic.schematic import (
     Netlist,
@@ -139,14 +140,22 @@ class OtaRoutingTest(unittest.TestCase):
                         self.assertFalse(
                             any(s.layer in ("m2", "m3", "m4") for s in before)
                         )
-                        program = build_routing(native, output=variant)
+                        expansion = expand(
+                            routing(variant), native, name="ota", symmetry=[SYMMETRY]
+                        )
+                        program = expansion.routing
                         namespace: dict[str, object] = {}
                         exec(program.python(), namespace)
                         replay = cast(Callable[[], Routing], namespace["build"])()
                         self.assertEqual(replay.graph(), program.graph())
-                        drawn = lower(
-                            target, replay.graph(), native.pins, native.objects
+                        result = draw(target, expansion, native)
+                        # The m4 lift needs the order the authored code stated
+                        # as output_landing: right of the trunk.
+                        self.assertEqual(
+                            [o.items for o in result.completed],
+                            [("wire.L4C50", "via.L6C62")] if variant == "m4" else [],
                         )
+                        drawn = result.lowered
                         cell = target.finish()
                         self.assertEqual(cell.proto(), generate(p, pdk).proto())
                     self.assertEqual(tuple(target.cell.shapes[: len(before)]), before)
@@ -163,17 +172,13 @@ class OtaRoutingTest(unittest.TestCase):
                         {pin.layer for pin in cell.pins if pin.net == "out"},
                         {"m4" if variant == "m4" else "m3"},
                     )
-                    self.assertEqual(
-                        sum(isinstance(n, Derived) for n in replay.definitions), 2
-                    )
+                    # The picture states its symmetry as correspondences.
+                    self.assertTrue(expansion.graph.correspondences)
                     self.assertTrue(
                         any(isinstance(n, Bundle) for n in replay.definitions)
                     )
                     self.assertTrue(
                         any(isinstance(n, Collector) for n in replay.definitions)
-                    )
-                    self.assertEqual(
-                        len(replay.graph().orders), 6 if variant == "m4" else 5
                     )
                     self.assertLess(len(drawn.runs), len(replay.graph().segments))
                     self.assertTrue(drawn.access_bounds)
@@ -189,7 +194,7 @@ class OtaRoutingTest(unittest.TestCase):
                 pdk = pdks.load(name)
                 target = Layout(ota(params(name), pdk), pdk)
                 native = place_ota(target)
-                graph = build_routing(native).graph()
+                graph = expand(routing(), native, name="ota", symmetry=[SYMMETRY]).graph
                 before = tuple(target.cell.shapes)
                 with self.assertRaises(UnspecifiedGeometry):
                     lower(
@@ -198,7 +203,7 @@ class OtaRoutingTest(unittest.TestCase):
                 self.assertEqual(tuple(target.cell.shapes), before)
                 self.assertFalse(target.cell.pins)
 
-    def test_rejects_unsupported_columns_and_tail_topology(self) -> None:
+    def test_rejects_unsupported_columns(self) -> None:
         pdk = pdks.load("gf180mcuD")
         for field in ("pair_columns", "load_columns"):
             p = params(pdk.name)
@@ -211,12 +216,6 @@ class OtaRoutingTest(unittest.TestCase):
             with self.assertRaisesRegex(LayoutError, field + " CLEAR"):
                 draw_ota(p, target)
             self.assertFalse(target.cell.shapes)
-        p = params(pdk.name)
-        p.tail_ratio = 4
-        target = Layout(ota(p, pdk), pdk)
-        native = place_ota(target)
-        with self.assertRaisesRegex(LayoutError, "bias_tail"):
-            build_routing(native)
 
 
 if __name__ == "__main__":

@@ -16,6 +16,7 @@ from ic.blocks.mirror_bank.mirror_bank_pb2 import MirrorBankParams
 from ic.ledare.layout.layout import Layout, LayoutError, layout
 from ic.ledare.layout.routing.pictures import (
     Drawn,
+    Picture,
     draw,
     expand,
     half_turn,
@@ -85,11 +86,16 @@ SYMMETRY = (
 )
 
 
+def routing() -> Picture:
+    """The bank's picture, as draw_bank_picture expands it."""
+    return parse(ROUTING)
+
+
 def draw_bank_picture(p: MirrorBankParams, layout: Layout) -> Drawn:
     if not p.ibias_shield:
         raise LayoutError("the drawn bank shields ibias; draw the unshielded bank too")
     native, _ = place_bank(p, layout)
-    expansion = expand(parse(ROUTING), native, name="bank", symmetry=SYMMETRY)
+    expansion = expand(routing(), native, name="bank", symmetry=SYMMETRY)
     return draw(layout, expansion, native)
 
 

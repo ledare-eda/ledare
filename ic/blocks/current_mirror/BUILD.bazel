@@ -2,7 +2,7 @@ load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
-load("//ic/ledare:ledare.bzl", "ledare_block")
+load("//ic/ledare:ledare.bzl", "ledare_block", "picture_explain")
 
 package(default_visibility = ["//visibility:public"])
 
@@ -68,10 +68,12 @@ py_test(
     srcs = ["current_mirror_picture_test.py"],
     deps = [
         ":current_mirror",
+        ":current_mirror_py_pb2",
         ":layout_cases",
         "//ic/ledare/layout",
         "//ic/ledare/layout:cells",
         "//ic/ledare/layout/routing/pictures",
+        "//ic/ledare/layout/routing/pictures:testing",
         "//ic/ledare/pdk:gf180mcuD",
         "//ic/ledare/pdk:sky130A",
     ],
@@ -124,3 +126,15 @@ py_test(
         "sky130A",
     ]
 ]
+
+# What each element of the routing picture expands to, for reading it:
+# `bazel run //ic/blocks/current_mirror:current_mirror_picture_explain`.
+picture_explain(
+    name = "current_mirror_picture_explain",
+    layout = "current_mirror_layout:current_mirror_layout",
+    params = {
+        "gf180mcuD": "params/gf180mcuD.textproto",
+        "sky130A": "params/sky130A.textproto",
+    },
+    deps = [":current_mirror"],
+)
