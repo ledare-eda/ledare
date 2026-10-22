@@ -16,8 +16,9 @@ The design and its history are in
 [proposals/routing_pictures.md](proposals/routing_pictures.md).
 
 Pictures are written in ASCII, or edited with ASCII characters, and kept in
-Unicode, which `bazel run //:format` writes column for column. The parser
-reads both, and its errors give the line and column.
+Unicode, which `bazel run //:format` writes column for column but for labels'
+arrows (see [Writing](#writing)). The parser reads both, and its errors give
+the line and column.
 
 ## Lines
 
@@ -87,9 +88,10 @@ source/drain contacts on `net` (a row doesn't tell source from drain), and
 - On a channel line, the arrow decides: `↑` is the row below, whose escapes
   rise into the channel, and `↓` the row above.
 
-The arrow says which way the m1 leaves the contacts. A label touches a run's
-end or a via directly or one space away; a run or a via further off is not
-touched. What a label does depends on what it touches:
+The arrow is part of the label, written against its word (`x.sd↑`, `x.g↓`,
+`x.sd↕`), and says which way the m1 leaves the contacts. A label touches a
+run's end or a via directly or one space away; a run or a via further off is
+not touched. What a label does depends on what it touches:
 
 | Touches | Is | Draws |
 |---|---|---|
@@ -114,13 +116,13 @@ feed leaving for one, or a stub. Which contact it is depends on the labels:
 | On the left only | the last contact |
 | On the right only | the first contact |
 | On both sides | the middle contact (for an odd count; a spine rising on a higher layer may use the gap between the middle two) |
-| Touching a label (`• net.sd ↑`) | that label's end contact: the first for a left label, the last for a right one |
+| Touching a label (`• net.sd↑`) | that label's end contact: the first for a left label, the last for a right one |
 
 A run continuing past that via is a separate wire, a feed.
 
 **Ports.** `@net` exports the wire it touches as the block's pin of `net`: a
 run it sits on (`━━@out━━`) or ends at (`@inp ━━•`), a column it stands right
-beside (`║@out`, `@ •` beside `║`), or, after an annotation (`vss.sd ↓ @vss`),
+beside (`║@out`, `@ •` beside `║`), or, after an annotation (`vss.sd↓ @vss`),
 the first of its straps. `@` alone takes the net from what it exports. A
 port's net that disagrees with the conductor's is an error.
 
@@ -243,14 +245,14 @@ its x: `rising on m3 at the gap between contacts 1 and 2 of 2 (x -3.04 and
 Contacts on gf180mcuD, left to right: x in µm, net and number, and the elements that take each:
   ...
   bias sd
-      -4.56  vss 1 of 4    L15C10 vss.sd
-      -3.04  tail 1 of 2   L14C10 tail.sd
-      -1.52  vss 2 of 4    L15C10 vss.sd
+      -4.56  vss 1 of 4    L15C11 vss.sd
+      -3.04  tail 1 of 2   L14C11 tail.sd
+      -1.52  vss 2 of 4    L15C11 vss.sd
        0.00  ibias 1 of 1  L13C10 ibias.sd+g
        0.00                L14C39 •, at the gap between tail 1 and 2
-       1.52  vss 3 of 4    L15C10 vss.sd
-       3.04  tail 2 of 2   L14C10 tail.sd
-       4.56  vss 4 of 4    L15C10 vss.sd
+       1.52  vss 3 of 4    L15C11 vss.sd
+       3.04  tail 2 of 2   L14C11 tail.sd
+       4.56  vss 4 of 4    L15C11 vss.sd
   ...
 ```
 
@@ -310,9 +312,26 @@ explains.
 | `*` | `•`, or the bend or tee where runs of one layer meet |
 | `+` | a crossing |
 | `=` | a rail's `─` |
-| `^`, `v`, `:` | `↑`, `↓`, `↕` |
+| `^`, `v`, `:` | `↑`, `↓`, `↕`, against the label's word |
 
-Labels, ports, `+g` and comments are the same in both forms.
+Labels, ports, `+g` and comments are the same in both forms. An arrow may be
+written a space apart from its word (`x.sd ↑`), and `v` must be, as `x.sdv`
+reads as one word. The kept form is then a column narrower: if the label
+touches something on its right, or a port follows it (`vss.sd ↓ @vss`), the
+arrow keeps its column and the word moves right, else the word keeps its
+columns and the arrow moves left. The label keeps what it touches, the port
+that follows it, the stubs above and below its word, what its collector
+faces on other lines, and its place among its bundle's labels, which hands
+out their contacts. Where the end that moves would change one of those (a
+via one space off, a stub's end under the word's first column or the space
+after it, or a column's end under the arrow), the other end moves instead,
+and where neither can, a run one space off on the side that moves grows a
+cell. Where nothing keeps them, `parse` asks for the attached form. The
+formatter reads each constant on its own, so it doesn't see what a collector
+faces in an overlay, a via that an overlay draws on the end of a run that
+grows, what a collector faces across the seam between stacked pictures, or
+the order of a channel line's labels that name a row in the other picture:
+write such labels attached.
 
 ## Reading and editing
 
@@ -362,7 +381,8 @@ stacked pictures, lines run on through all of them.
     the asymmetric report. After such an edit, compare explain's symmetry
     section, each declaration's number of pairs, with what it was, and run
     the block's picture test.
-  - The picture is written back in its kept form.
+  - An edit works on the picture's kept form, whose positions `ruler`
+    shows, and writes it back in that form.
 - `bazel run //:format -- FILE` rewrites the pictures in `*_picture.py` files
   in their kept form, so a picture can be written or edited in ASCII.
   `bazel run //:format.check` reports pictures that aren't.

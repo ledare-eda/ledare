@@ -52,9 +52,9 @@ def geometry(
 # How many edits the tools accept on each picture, and what they do.
 EDITS = """
 ROUTING
-  ROUTING: 75 same
+  ROUTING: 76 same
 ROUTING_M3
-  ROUTING_M3: 75 same
+  ROUTING_M3: 76 same
 """
 
 

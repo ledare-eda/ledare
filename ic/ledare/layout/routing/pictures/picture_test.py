@@ -2,8 +2,15 @@
 
 import unittest
 
-from ic.ledare.layout.routing.pictures import PictureError, overlay, parse, stack
-from ic.ledare.layout.routing.pictures.expansion import attachments
+from ic.ledare.layout.routing.pictures import (
+    Picture,
+    PictureError,
+    overlay,
+    parse,
+    stack,
+)
+from ic.ledare.layout.routing.pictures.expansion import annotation_owner, attachments
+from ic.ledare.layout.routing.pictures.picture import Label, Run, collectors
 
 WRITTEN = """
                   A
@@ -17,17 +24,101 @@ bot  [ ===== vss ======= ]
 
 KEPT = """
                   A
-top  [ x.sd ↑ ━━━━•      ]  # a row
+top  [  x.sd↑ ━━━━•      ]  # a row
                   ║
-      y.sd ↓ ━━━━━║━━━•
+       y.sd↓ ━━━━━║━━━•
                   ║   ║
                   ╚═══╝
 bot  [ ───── vss ─────── ]
 """
 
 
+def _run(run: Run) -> str:
+    where = f"line {run.first[0]}" if run.horizontal else f"column {run.first[1]}"
+    return f"{run.layer} run on {where} from {run.start} to {run.end}"
+
+
+def _label(picture: Picture, label: Label) -> str:
+    """A label by its text and line, and which of that line's labels it is:
+    attaching its arrow doesn't change these."""
+    on_line = [lb for lb in picture.labels if lb.line == label.line]
+    return f"{label.text} on line {label.line} (#{on_line.index(label)})"
+
+
+def _row(picture: Picture, label: Label) -> str:
+    """The row a bundle label names, as the expansion finds it."""
+    band = picture.band_of(label.line)
+    if band is None and label.arrow == "up":
+        band = next((b for b in picture.bands if b.lines[0] > label.line), None)
+    if band is None and label.arrow == "down":
+        band = next(
+            (b for b in reversed(picture.bands) if b.lines[-1] < label.line), None
+        )
+    return band.name if band is not None else ""
+
+
+def faced(picture: Picture) -> list[str]:
+    """Which items face across lines, as the expansion's orders read them:
+    each collector as the expansion groups it (picture.collectors), from its
+    labels over the runs it draws; each other horizontal run, as far as the
+    cells beyond its ends; each cell of a vertical run, each via and bend,
+    and each line of a row's band. A pair faces where their columns
+    overlap."""
+    items: dict[str, tuple[int, int, int]] = {}
+    collected: set[int] = set()
+    for group in collectors(picture):
+        name = " and ".join(sorted(_label(picture, x.label) for x in group.labels))
+        items[f"collector of {name}"] = (group.labels[0].label.line, *group.columns)
+        collected.update(run.index for run in group.reach)
+    for run in picture.runs:
+        if run.horizontal and run.index not in collected:
+            items[_run(run)] = (run.first[0], run.first[1] - 1, run.last[1] + 1)
+        elif not run.horizontal:
+            for line, col in run.cells:
+                items[f"{_run(run)}, line {line}"] = (line, col, col)
+    for line, col in picture.nodes:
+        items[f"joint at {(line, col)}"] = (line, col, col)
+    for band in picture.bands:
+        for line in band.lines:
+            items[f"{band.name} on line {line}"] = (line, band.left, band.right)
+    named = sorted(items.items())
+    return [
+        f"{a} faces {b}"
+        for i, (a, (line, first, last)) in enumerate(named)
+        for b, (line2, first2, last2) in named[i + 1 :]
+        if line != line2 and first <= last2 and first2 <= last
+    ]
+
+
+def says(picture: Picture) -> list[str]:
+    """What a picture says that attaching its arrows mustn't change: its runs,
+    by layer, line or column and the joints at their ends (a run that grows a
+    cell to keep touching a label is the same run), its labels, what each
+    label touches, which annotation each port follows, which items face
+    across lines, and each bundle's labels, left to right."""
+    said = [_run(run) for run in picture.runs]
+    said += [
+        f"{lb.kind} {lb.text} {lb.arrow} on line {lb.line}" for lb in picture.labels
+    ]
+    for a in attachments(picture):
+        what = _run(a.run) if a.run is not None else f"via {a.node}"
+        said.append(f"{a.label.text} on line {a.label.line}, {a.side}: {what}")
+    for port in (lb for lb in picture.labels if lb.kind == "port"):
+        owner = annotation_owner(picture, port)
+        said.append(f"{port.text} follows {owner.text if owner else None}")
+    said += faced(picture)
+    bundles: dict[str, list[Label]] = {}
+    for label in picture.labels:
+        if label.kind == "bundle":
+            bundles.setdefault(f"{_row(picture, label)}.{label.text}", []).append(label)
+    for bundle, labels in bundles.items():
+        ordered = sorted(labels, key=lambda lb: (lb.start, lb.line))
+        said.append(f"{bundle}: " + ", ".join(_label(picture, lb) for lb in ordered))
+    return sorted(said)
+
+
 class FormatTest(unittest.TestCase):
-    def test_ascii_becomes_the_kept_form_column_for_column(self) -> None:
+    def test_ascii_becomes_the_kept_form(self) -> None:
         self.assertEqual(parse(WRITTEN).formatted(), KEPT.lstrip("\n"))
 
     def test_the_kept_form_is_a_fixed_point(self) -> None:
@@ -41,9 +132,12 @@ class FormatTest(unittest.TestCase):
             [(r.horizontal, r.layer, r.cells, r.start, r.end) for r in kept.runs],
         )
         self.assertEqual(written.nodes, kept.nodes)
+        self.assertEqual(says(written), says(kept))
+        # The labels touch their runs on the right: the arrows keep their
+        # columns, and the words move right.
         self.assertEqual(
-            [(lb.text, lb.arrow, lb.line, lb.start) for lb in written.labels],
-            [(lb.text, lb.arrow, lb.line, lb.start) for lb in kept.labels],
+            [(lb.text, lb.arrow, lb.line, lb.span[1]) for lb in written.labels],
+            [(lb.text, lb.arrow, lb.line, lb.span[1]) for lb in kept.labels],
         )
 
     def test_rows_columns_and_crossings_are_read(self) -> None:
@@ -67,9 +161,9 @@ class FormatTest(unittest.TestCase):
         kept = written.formatted()
         self.assertEqual(
             kept,
-            "x [ a.sd ↑ ━━━•   ]\n"
+            "x [  a.sd↑ ━━━•   ]\n"
             "              │\n"
-            "   b.sd ↑ ━━━━┿━━━━━ b.sd ↑\n"
+            "    b.sd↑ ━━━━┿━━━━━ b.sd↑\n"
             "y [          c.sd   ]\n",
         )
         self.assertEqual(parse(kept).formatted(), kept)
@@ -111,7 +205,7 @@ class FormatTest(unittest.TestCase):
             "y [ c.sd v --*    ]\n"
         )
         kept = written.formatted()
-        self.assertEqual(kept.splitlines()[2], "  b.sd ↑ ━━━•┅•━━━ b.sd ↑")
+        self.assertEqual(kept.splitlines()[2], "   b.sd↑ ━━━•┅•━━━ b.sd↑")
         self.assertEqual(parse(kept).formatted(), kept)
         crossing = {r.layer for r in parse(kept).runs if (2, 13) in r.cells}
         self.assertEqual(crossing, {"m1", "m4"})
@@ -150,7 +244,7 @@ class FormatTest(unittest.TestCase):
         self.assertEqual(ruled[0], "            1         2         3")
         self.assertTrue(ruled[1].startswith("   12345678901234567890"))
         self.assertEqual(ruled[2], "                     A")
-        self.assertEqual(ruled[3], "1  top  [ x.sd ↑ ━━━━•      ]  # a row")
+        self.assertEqual(ruled[3], "1  top  [  x.sd↑ ━━━━•      ]  # a row")
         window = parse(WRITTEN).ruled((18, 22)).splitlines()
         self.assertEqual(window[1:4], ["   89012", "    A", "1  ━•"])
 
@@ -161,6 +255,274 @@ class FormatTest(unittest.TestCase):
         picture = parse(WRITTEN, horizontal="m4")
         top = [r for r in picture.runs if r.horizontal and r.cells[0][0] == 0]
         self.assertEqual({r.layer for r in top}, {"m4"})
+
+
+class ArrowTest(unittest.TestCase):
+    """The kept form writes a label's arrow against its word, and a label
+    written with its arrow apart still touches what it touched."""
+
+    def assert_attached(self, written: str, kept: str) -> None:
+        self.assertEqual(parse(written).formatted(), kept)
+        self.assertEqual(parse(kept).formatted(), kept)
+        self.assertEqual(says(parse(written)), says(parse(kept)))
+
+    def test_labels_on_both_sides_of_a_run_keep_touching_it(self) -> None:
+        # Each keeps the column of its side that touches the run, one blank
+        # away or none: the left label its arrow's, the right one its word's.
+        self.assert_attached(
+            "x [ a.sd ↑ ━━━━━━ a.sd ↑ ]\ny [ b.sd ↓━━━━━━━b.sd ↓ ]\n",
+            "x [  a.sd↑ ━━━━━━ a.sd↑  ]\ny [  b.sd↓━━━━━━━b.sd↓  ]\n",
+        )
+
+    def test_ascii_arrows_are_kept_attached(self) -> None:
+        # ^ and : may be written against the word or apart; v only apart,
+        # since a.sdv reads as one word.
+        self.assert_attached(
+            "x [ a.sd^ ------ a.sd ^ ]\n"
+            "y [ b.sd v ----- b.sd v ]\n"
+            "       c.sd :\n"
+            "       d.sd:\n",
+            "x [ a.sd↑ ━━━━━━ a.sd↑  ]\n"
+            "y [  b.sd↓ ━━━━━ b.sd↓  ]\n"
+            "       c.sd↕\n"
+            "       d.sd↕\n",
+        )
+
+    def test_attached_arrows_are_kept_as_written(self) -> None:
+        for text in (
+            "x [ a.sd↑━━━━•  ]\n",
+            "x [ a.sd↑ ━━━━━━ a.sd↑ ]\n",
+            "m [ vss.sd↓ @vss ]\n",
+            "x       c.sd↕\n",
+        ):
+            with self.subTest(text):
+                self.assertEqual(parse(text).formatted(), text)
+
+    def test_an_annotation_keeps_its_port(self) -> None:
+        # The port follows the arrow within two cells: the arrow stays.
+        self.assert_attached("m [ vss.sd ↓ @vss ]\n", "m [  vss.sd↓ @vss ]\n")
+
+    def test_a_run_grows_to_keep_touching(self) -> None:
+        # A run and a via, each one blank away: the end that moves is the
+        # one the run touches, and the run grows a cell to meet it, on
+        # either side.
+        for written, kept in (
+            ("x  •━━━━ a.sd ↓ •━━━•\n", "x  •━━━━━ a.sd↓ •━━━•\n"),
+            ("x  • a.sd ↓ ━━━•\n", "x  • a.sd↓ ━━━━•\n"),
+        ):
+            with self.subTest(written):
+                self.assert_attached(written, kept)
+
+    def test_a_word_stays_over_its_stubs(self) -> None:
+        # The via touches the label on its right, but the word would leave a
+        # stub's end below or above its first column, or cover one under the
+        # blank after it: the arrow moves left instead, one blank from the
+        # via.
+        for column, above in ((4, False), (4, True), (8, False)):
+            stub = " " * column + "│\n" + " " * column + "•\n"
+            if above:
+                stub = " " * column + "•\n" + " " * column + "│\n"
+            row, kept = "r [ x.sd ↑•━━━• ]\n", "r [ x.sd↑ •━━━• ]\n"
+            with self.subTest(column=column, above=above):
+                if above:
+                    self.assert_attached(stub + row, stub + kept)
+                else:
+                    self.assert_attached(row + stub, kept + stub)
+
+    def test_a_stub_under_the_middle_of_the_word_stays_under_it(self) -> None:
+        # Only the word's first column and the blank after it change.
+        self.assert_attached(
+            "r [ x.sd ↑ •━━• ]\n      │\n      •\n",
+            "r [  x.sd↑ •━━• ]\n      │\n      •\n",
+        )
+
+    def test_a_bundles_labels_keep_their_order(self) -> None:
+        # The lower label's word would start in the upper one's column, and
+        # take the bundle's first contact from it: its arrow moves instead,
+        # or, where that would leave its via, it is refused.
+        self.assert_attached(
+            "r [  x.sd↑ •  ]\n  [ x.sd ↑•   ]\n",
+            "r [  x.sd↑ •  ]\n  [ x.sd↑ •   ]\n",
+        )
+        with self.assertRaisesRegex(
+            PictureError, r"line 2, column 5: x\.sd ↑ can't be kept as x\.sd↑"
+        ):
+            parse("r [  x.sd↑•  ]\n  [ x.sd ↑ • ]\n")
+
+    def test_a_collector_keeps_what_it_faces(self) -> None:
+        # x.sd's collector reaches the via below its word's first column, and
+        # would stop there if the word moved: the arrow moves instead, which
+        # is within the collector, so the via below the arrow doesn't count.
+        self.assert_attached(
+            "p [      x.sd ↑━━•]\n  [ a.sd↑•    •   ]\n",
+            "p [      x.sd↑ ━━•]\n  [ a.sd↑•    •   ]\n",
+        )
+
+    def test_a_label_without_a_collector_faces_nothing(self) -> None:
+        # An access's label only lands on its via: the via below its word's
+        # first column faces no item of it. Nor does a collector face the
+        # rail straps' label above its word's first column.
+        for written, kept in (
+            (
+                "r [ x.sd ↑ •  ]\n  [ •         ]\n",
+                "r [  x.sd↑ •  ]\n  [ •         ]\n",
+            ),
+            (
+                "p [ a.sd↓        ]\n  [     x.sd ↑━━•]\n",
+                "p [ a.sd↓        ]\n  [      x.sd↑━━•]\n",
+            ),
+        ):
+            with self.subTest(written):
+                self.assert_attached(written, kept)
+
+    def test_labels_of_one_text_in_other_rows_are_other_bundles(self) -> None:
+        # x's word moves right, and the arrows of the join and of y's rail
+        # straps move left, so that those come first in their column: but
+        # each row's bundle has one label, and the join names neither row's.
+        self.assert_attached(
+            "x [ a.sd ↑ ━━•  ]\n    a.sd ↕\ny [ a.sd ↓      ]\n",
+            "x [  a.sd↑ ━━•  ]\n    a.sd↕\ny [ a.sd↓       ]\n",
+        )
+
+    def test_labels_that_move_alike_keep_their_order(self) -> None:
+        # Both words move right: each alone would pass the other, together
+        # they keep their order.
+        self.assert_attached(
+            "r [ x.sd ↑━━•     ]\n  [ x.sd ↑━━━•    ]\n",
+            "r [  x.sd↑━━•     ]\n  [  x.sd↑━━━•    ]\n",
+        )
+
+    def test_a_label_on_a_collectors_far_via_keeps_its_end(self) -> None:
+        # The right x.sd touches only the via at the run's far end, but the
+        # collector reaches as far as it, and over the via of out.sd above.
+        # Its arrow would leave that column: its word moves instead.
+        self.assert_attached(
+            "r [           out.sd↑•     ]\n  [ x.sd↑ ━━━━━•x.sd ↑     ]\n",
+            "r [           out.sd↑•     ]\n  [ x.sd↑ ━━━━━• x.sd↑     ]\n",
+        )
+
+    def test_a_label_keeps_facing_a_collectors_far_label(self) -> None:
+        # x.sd's collector below ends at its far via's label, under the
+        # first column of vdd.sd's word, which keeps it.
+        self.assert_attached(
+            "r [                 vdd.sd ↑━━• ]\n  [ x.sd↑ ━━━━━•x.sd↑           ]\n",
+            "r [                 vdd.sd↑ ━━• ]\n  [ x.sd↑ ━━━━━•x.sd↑           ]\n",
+        )
+
+    def test_a_collector_keeps_facing_the_end_of_another_run(self) -> None:
+        # The tail's collector ends at its run's last cell, under the first
+        # column of x.sd's word, which keeps it.
+        self.assert_attached(
+            "pair   [               x.sd ↑━━• ]\n"
+            "       [                         ]\n"
+            "       [  tail.sd↑ ━━━━━•        ]\n",
+            "pair   [               x.sd↑ ━━• ]\n"
+            "       [                         ]\n"
+            "       [  tail.sd↑ ━━━━━•        ]\n",
+        )
+
+    def test_a_collector_keeps_facing_a_column(self) -> None:
+        # The column from the top edge to y.sd's stub stands over x.sd's
+        # word's first column, which keeps it.
+        self.assert_attached(
+            "        ║\n        ║\nr [     y.sd       ]\ns [     x.sd ↑━━•   ]\n",
+            "        ║\n        ║\nr [     y.sd       ]\ns [     x.sd↑ ━━•   ]\n",
+        )
+
+    def test_a_collector_keeps_facing_a_row(self) -> None:
+        # x.sd's collector begins under p's right bracket.
+        self.assert_attached(
+            "p [ a.sd↑ ]\n          x.sd ↓━━•\n", "p [ a.sd↑ ]\n          x.sd↓ ━━•\n"
+        )
+
+    def test_a_collector_keeps_facing_another_collectors_label(self) -> None:
+        # a.sd's arrow ends its collector over b.sd's word: the word moves
+        # instead, and the run grows a cell to keep touching it.
+        self.assert_attached(
+            "x  •━━━ a.sd ↓\ny            b.sd↓━━•\n",
+            "x  •━━━━ a.sd↓\ny            b.sd↓━━•\n",
+        )
+
+    def test_a_label_starting_in_a_later_ones_column_keeps_its_place(self) -> None:
+        # The upper label comes first of the two, being on the earlier line:
+        # its word would move past the lower one, so its arrow moves.
+        self.assert_attached(
+            "r [ x.sd ↑•     ]\n  [ x.sd↑       ]\n",
+            "r [ x.sd↑ •     ]\n  [ x.sd↑       ]\n",
+        )
+
+    def test_labels_that_disagree_find_choices_together(self) -> None:
+        # The upper label's arrow must move, and then the lower label's word
+        # would tie with it: the lower label's arrow moves instead.
+        self.assert_attached(
+            "r [ • x.sd ↑     ]\n  [  x.sd ↑•     ]\n",
+            "r [ • x.sd↑      ]\n  [  x.sd↑ •     ]\n",
+        )
+
+    def test_a_label_may_move_an_unmoved_collector_back_into_place(self) -> None:
+        # q.sd's word must move right, off the end of j.sd's collector below,
+        # which hasn't moved. j.g can grow that collector's run to meet it.
+        self.assert_attached(
+            "r [           q.sd ↑ •━━━━ q.sd↑   ]\n"
+            "  [                                ]\n"
+            "  [j.sd↑ ━━━━━━ j.g ↓              ]\n",
+            "r [            q.sd↑ •━━━━ q.sd↑   ]\n"
+            "  [                                ]\n"
+            "  [j.sd↑ ━━━━━━━ j.g↓              ]\n",
+        )
+
+    def test_a_refusal_names_every_label_tried_and_what_it_changes(self) -> None:
+        # x.sd ↑• would tie with the attached x.sd↑ above it, whichever end
+        # moves but the arrow; moving its arrow, x.sd ↑ • below would tie
+        # with it.
+        with self.assertRaisesRegex(
+            PictureError,
+            r"line 3, column 9: x\.sd ↑ can't be kept as x\.sd↑: .*"
+            r"x\.sd ↑ at line 3, column 9 would tie with x\.sd↑ at line 1, "
+            r"column 10.*x\.sd ↑ at line 3, column 9 would tie with x\.sd ↑ "
+            r"at line 5, column 8.*those of x\.sd ↑ at line 5, column 8; write "
+            r"each attached",
+        ):
+            parse(
+                "r [      x.sd↑     ]\n"
+                "  [                ]\n"
+                "  [     x.sd ↑•    ]\n"
+                "  [                ]\n"
+                "  [    x.sd ↑ •    ]\n"
+            )
+
+    def test_a_run_doesnt_grow_another_labels_collector_past_its_end(self) -> None:
+        # x.g touches x.sd's run and a via, each one blank away: growing the
+        # run would carry x.sd's collector over the via below it.
+        with self.assertRaisesRegex(
+            PictureError, r"line 1, column 16: x\.g ↓ can't be kept as x\.g↓"
+        ):
+            parse("r [ x.sd↑ ━━━━ x.g ↓ •  ]\n  [    out.sd↓•         ]\n")
+
+    def test_a_comment_stays_two_spaces_after_a_moved_arrow(self) -> None:
+        self.assert_attached("x  •━━━ a.sd ↓  # note\n", "x  •━━━ a.sd↓  # note\n")
+
+    def test_a_label_that_cant_keep_what_it_touches_is_refused(self) -> None:
+        # A via, or a port that follows the label, one blank away on each
+        # side: neither side can move. It is shown as written.
+        for text in ("x  • a.sd ↓ •\n", "x  • a.sd ↓ @p\n", "x  • a.sd v •\n"):
+            with (
+                self.subTest(text),
+                self.assertRaisesRegex(
+                    PictureError,
+                    r"line 1, column 6: a\.sd [↓v] can't be kept as a\.sd↓: either "
+                    "end moving would change what the label touches",
+                ),
+            ):
+                parse(text)
+
+    def test_an_ascii_down_arrow_is_written_apart(self) -> None:
+        with self.assertRaisesRegex(
+            PictureError,
+            r"line 1, column 5: a\.sdv reads as one word: write a\.sd↓, or in "
+            r"ASCII a\.sd v$",
+        ):
+            parse("x [ a.sdv ━━• ]\n")
 
 
 class ErrorTest(unittest.TestCase):
@@ -207,7 +569,7 @@ class ErrorTest(unittest.TestCase):
 
     def test_a_both_lines_glyph_needs_runs_shown_elsewhere(self) -> None:
         text = (
-            "x [ a.sd ↑ ━━━━•   ]\n  b.sd ↑ ━━━━━━┿━━━━ b.sd ↑\ny [ c.sd ↓ ━━━━•   ]\n"
+            "x [  a.sd↑ ━━━━•   ]\n   b.sd↑ ━━━━━━┿━━━━ b.sd↑\ny [  c.sd↓ ━━━━•   ]\n"
         )
         self.assert_error(text, "a run through ┿ has no other cell")
 
@@ -223,11 +585,11 @@ class ErrorTest(unittest.TestCase):
 
     def test_a_crossing_glyph_matches_its_layers(self) -> None:
         text = (
-            "x [ a.sd ↑ ━━━•   ]\n"
+            "x [  a.sd↑ ━━━•   ]\n"
             "              ║\n"
-            "   b.sd ↑ ━━━━┿━━━━━ b.sd ↑\n"
+            "    b.sd↑ ━━━━┿━━━━━ b.sd↑\n"
             "              ║\n"
-            "y [ c.sd ↓ ━━━•   ]\n"
+            "y [  c.sd↓ ━━━•   ]\n"
         )
         self.assert_error(text, "m2 under m3 is drawn ║, not ┿")
 

@@ -12,14 +12,14 @@ from typing import Literal
 from ic.ledare.layout.routing.pictures import Picture, parse
 
 ROUTING = """
-mirror [ vss.sd ↓ @vss             iin.sd+g @iin             ]  # M2 M1 M2
-           iout.sd ↓ ━━━━━━━━━━━━@iout━━━━━━━━━━━━ iout.sd ↓
+mirror [  vss.sd↓ @vss             iin.sd+g @iin             ]  # M2 M1 M2
+            iout.sd↓ ━━━━━━━━━━━━@iout━━━━━━━━━━━━ iout.sd↓
 ground [───────────────────────── vss ─────────────────────────]
 """
 
 ROUTING_M3 = """
-mirror [ vss.sd ↓ @vss             iin.sd+g @iin             ]  # M2 M1 M2
-           iout.sd ↓ ════════════@iout════════════ iout.sd ↓
+mirror [  vss.sd↓ @vss             iin.sd+g @iin             ]  # M2 M1 M2
+            iout.sd↓ ════════════@iout════════════ iout.sd↓
 ground [───────────────────────── vss ─────────────────────────]
 """
 

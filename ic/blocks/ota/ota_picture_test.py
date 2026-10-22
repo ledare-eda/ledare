@@ -79,15 +79,15 @@ def without_stub(net: str) -> str:
 # and reports both.
 EDITS = """
 ROUTING under OUTPUT_TRUNK
-  ROUTING: 22 same, 21 symmetry, 54 misaligned
+  ROUTING: 23 same, 21 symmetry, 54 misaligned
     symmetry: insert_columns 51-64, delete_columns 53-59
   OUTPUT_TRUNK: 6 same, 92 misaligned
 ROUTING under OUTPUT_BRANCH
-  ROUTING: 23 same, 21 symmetry, 53 misaligned
+  ROUTING: 24 same, 21 symmetry, 53 misaligned
     symmetry: insert_columns 51-64, delete_columns 53-59
   OUTPUT_BRANCH: 11 same, 89 misaligned
 ROUTING under OUTPUT_M4
-  ROUTING: 23 same, 21 symmetry, 53 misaligned
+  ROUTING: 24 same, 21 symmetry, 53 misaligned
     symmetry: insert_columns 51-64, delete_columns 53-59
   OUTPUT_M4: 32 same, 89 misaligned
 """
@@ -153,7 +153,7 @@ class OtaPictureTest(unittest.TestCase):
             ota_trunk_layout.draw(params(pdk.name), pdk)
         text = caught.exception.expansion.explain()
         for line in (
-            "L3C12  x.sd ↑: collector load.x.sd.collect: load's 2 x sd contacts on "
+            "L3C13  x.sd↑: collector load.x.sd.collect: load's 2 x sd contacts on "
             "m2, above them",
             "L3C28  • spine of load.x.sd.collect, rising on m3 at contact 2 of 2",
             "L5C51  @out: port out, exporting wire.L4C50",
@@ -163,7 +163,7 @@ class OtaPictureTest(unittest.TestCase):
             "between contacts 1 and 2 of 2 (x -3.04 and 3.04)",
         ):
             self.assertIn(line, text)
-        self.assertIn(" 6  pair   [   x.sd ↑ ━━━━━━━━━•━━━━━━━━━━•", text)
+        self.assertIn(" 6  pair   [    x.sd↑ ━━━━━━━━━•━━━━━━━━━━•", text)
 
     def test_explain_gives_each_contacts_x_and_what_takes_it(self) -> None:
         pdk = pdks.load("gf180mcuD")

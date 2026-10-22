@@ -37,7 +37,7 @@ PDKS = ("gf180mcuD", "sky130A")
 COLUMNS = """
          ║               ║
          ║@outp          ║@vss
-         •━━ outp.sd ↑   •━━ vss.sd ↑
+         •━━ outp.sd↑    •━━ vss.sd↑
 latch  [                            ]
 vss    [──────── vss ───────────────]
 """
@@ -45,7 +45,7 @@ vss    [──────── vss ──────────────�
 # outp's access is drawn left of vss's on one line; nothing orders them,
 # as both are on their contacts, unless the lowering's proof asks.
 ACCESSES = """
-         • outp.sd ↑   vss.sd ↑ •
+         • outp.sd↑     vss.sd↑ •
 latch  [                          ]
 vss    [──────── vss ─────────────]
 """
@@ -135,7 +135,7 @@ class ContradictionTest(unittest.TestCase):
         self.assertEqual(
             str(caught.exception),
             "the picture puts outp.sd's access (L1C12) left of vss.sd's access "
-            f"(L1C24), but on gf180mcuD latch's vss sd contact 1 of 1, at x "
+            f"(L1C25), but on gf180mcuD latch's vss sd contact 1 of 1, at x "
             f"{x(native, 'vss')}, is left of latch's outp sd contact 1 of 1, at x "
             f"{x(native, 'outp')}\n(after draw added latch.outp.sd.access.via left "
             "of latch.vss.sd.access.via, an order that the lowering's proof "
@@ -316,7 +316,7 @@ class BetweenTest(unittest.TestCase):
         _, native = placed("MA MB")
         expansion = expand(parse(COLUMNS), native, name="t")
         spine = "• spine of pair.tail.sd.collect, rising on m3 at "
-        collector = "tail.sd ↓: collector pair.tail.sd.collect: pair's {} tail sd"
+        collector = "tail.sd↓: collector pair.tail.sd.collect: pair's {} tail sd"
         stub = "m1 stub from r4's outd.sd contact {} of 3 (x 1.00) to the via"
         straps = "m1 straps from r1's clk.g contacts up to the facing ones: {}"
         via = "• r5.vss.sd.collect's via at contact {0} of {0} (x 2.00)"
@@ -343,7 +343,7 @@ class BetweenTest(unittest.TestCase):
         self.assertEqual(
             between(explained),
             "Between PDKs (gf180mcuD, sky130A, other), apart from positions:\n"
-            "  L18C11  tail.sd ↓: collector pair.tail.sd.collect: pair's "
+            "  L18C11  tail.sd↓: collector pair.tail.sd.collect: pair's "
             "{gf180mcuD: 2 | sky130A: 3} tail sd contacts on m2, below them"
             "  (only counts differ)\n"
             "  L18C30  • spine of pair.tail.sd.collect, rising on m3 at "

@@ -160,6 +160,17 @@ edit refuses to change what a picture says rather than change it silently.
 block code; formatting every string constant, which would rewrite pictures
 that tests write in ASCII on purpose.
 
+**A picture's kept form writes each label's arrow against its word, and
+keeps what the picture says.** The formatter and the edit tools model every
+reading that the expansion makes across lines, and share
+`picture.collectors` and `picture.attachments` with it rather than copy
+them. `parse` refuses a label written apart that it can't attach without
+changing what the picture says. Two reviews found the formatter's own model
+drifting from the expansion's. *Rejected:* keeping the spaced form beside
+the attached one (two spellings, and a label a column wider); always moving
+the word (it can leave what touches the label, its stubs and what its
+collector faces); refusing spaced input (ASCII `v` must be written apart).
+
 **Each picture block's test checks every edit that the edit tools accept,
 with the block's symmetry, and pins what the tools don't check.** The tools
 check an edit against the one picture they edit, not against the pictures it

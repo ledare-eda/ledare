@@ -57,18 +57,18 @@ class PicturesTest(unittest.TestCase):
             pictures(source)
 
     def test_a_picture_is_rewritten_in_place(self) -> None:
-        source = rewritten(SOURCE, {"BOTTOM": "y [ b.sd ↓ ━━•  ]\n"})
-        self.assertIn('BOTTOM = """\ny [ b.sd ↓ ━━•  ]\n"""\n', source)
-        self.assertEqual(source.replace("↓ ━━•", "v --*"), SOURCE)
+        source = rewritten(SOURCE, {"BOTTOM": "y [  b.sd↓ ━━•  ]\n"})
+        self.assertIn('BOTTOM = """\ny [  b.sd↓ ━━•  ]\n"""\n', source)
+        self.assertEqual(source.replace(" b.sd↓ ━━•", "b.sd v --*"), SOURCE)
 
 
 class SourcesTest(unittest.TestCase):
     def test_a_picture_followed_on_its_line_is_rewritten_in_place(self) -> None:
         # ast counts columns in bytes, and the picture's glyphs are several.
-        source = 'TOP = """\nx [ a.sd ↑ --*  ]"""; AFTER = 1\n'
+        source = 'TOP = """\nx [ a.sd↑ --*  ]"""; AFTER = 1\n'
         self.assertEqual(
-            rewritten(source, {"TOP": "x [ a.sd ↑ ━━•  ]\n"}),
-            'TOP = """\nx [ a.sd ↑ ━━•  ]\n"""; AFTER = 1\n',
+            rewritten(source, {"TOP": "x [ a.sd↑ ━━•  ]\n"}),
+            'TOP = """\nx [ a.sd↑ ━━•  ]\n"""; AFTER = 1\n',
         )
 
     def test_layer_defaults_that_arent_literals_are_refused(self) -> None:
@@ -107,7 +107,7 @@ class FormatFilesTest(unittest.TestCase):
             self.assertEqual(len(reports), 4)
             self.assertEqual(format_files([str(path)], check=False), 0)
             self.assertEqual(format_files([str(path)], check=True), 0)
-            self.assertIn("x [ a.sd ↑ ━━•  ]", path.read_text())
+            self.assertIn("x [  a.sd↑ ━━•  ]", path.read_text())
             self.assertIn("x  •┅•", path.read_text())
 
 

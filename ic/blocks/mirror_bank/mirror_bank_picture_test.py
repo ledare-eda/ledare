@@ -77,8 +77,8 @@ def geometry(
 # where a column stands at its ends.
 EDITS = """
 ROUTING
-  ROUTING: 92 same, 33 symmetry
-    symmetry: insert_columns 26 27 43-57, delete_columns 48-51, insert_lines 13-18 21-26
+  ROUTING: 95 same, 47 symmetry
+    symmetry: insert_columns 26-41 43-57, delete_columns 48-51, insert_lines 13-18 21-26
     tolerated: insert_lines 7: wire.L4C83 left of wire.L7C86
     tolerated: insert_lines 10: wire.L2C74 left of wire.L10C77
     tolerated: insert_lines 11: wire.L10C77 left of wire.L11C80

@@ -45,9 +45,9 @@ class InsertColumnsTest(unittest.TestCase):
             textwrap.dedent(
                 """\
                                     A
-                top  [ x.sd ↑ ━━━━━━•      ]  # a row
+                top  [  x.sd↑ ━━━━━━•      ]  # a row
                                     ║
-                      y.sd ↓ ━━━━━━━║━━━•
+                       y.sd↓ ━━━━━━━║━━━•
                                     ║   ║
                                     ╚═══╝
                 bot  [ ───── vss ───────── ]
@@ -61,7 +61,7 @@ class InsertColumnsTest(unittest.TestCase):
         for column in (10, 14, 15):
             with self.subTest(column=column):
                 edited = lines(insert_columns(PICTURE, column, 3))
-                self.assertEqual(edited[1], "top  [    x.sd ↑ ━━━━•      ]  # a row")
+                self.assertEqual(edited[1], "top  [     x.sd↑ ━━━━•      ]  # a row")
 
     def test_a_rails_name_stays_beside_it(self) -> None:
         edited = lines(insert_columns(PICTURE, 15, 2))
@@ -86,13 +86,33 @@ class AcrossLinesTest(unittest.TestCase):
     # left with its via, the lower stays over its column. With the columns
     # in its label, the upper label would pass the lower one, and the two
     # would hand out their bundle's contacts the other way round.
-    TWO_LABELS = "r [ x.sd ↑ •      ]\n  [   • x.sd ↑    ]\n      ║\nx     •\n"
+    TWO_LABELS = "r [  x.sd↑ •      ]\n  [   • x.sd↑     ]\n      ║\nx     •\n"
 
     def test_a_bundles_labels_keep_their_order(self) -> None:
         with self.assertRaisesRegex(PictureError, "would change what"):
             insert_columns(self.TWO_LABELS, 11, 6)
         edited = lines(insert_columns(self.TWO_LABELS, 5, 6))
         self.assertLess(edited[0].index("x.sd"), edited[1].index("x.sd"))
+
+    def test_labels_in_one_column_keep_their_order(self) -> None:
+        # The upper label comes first, being on the earlier line: the
+        # columns inserted before it would put it after the lower one.
+        tied = "r [  x.sd↑ •     ]\n  [• x.sd↑       ]\n   ║\nx  •\n"
+        with self.assertRaisesRegex(PictureError, "would change what"):
+            insert_columns(tied, 7, 2)
+
+
+class KeptFormTest(unittest.TestCase):
+    def test_an_edit_works_on_the_kept_form(self) -> None:
+        # An edit formats the picture first, so that the text it checks is
+        # the text it returns.
+        written = "x [ a.sd ^ --*   ]\n             |\ny [ b.sd v --*   ]\n"
+        kept = parse(written).formatted()
+        for operation, at in (("insert_columns", 15), ("insert_lines", 2)):
+            with self.subTest(operation):
+                edit = edited(operation, written, at)
+                self.assertEqual(edit.text, edited(operation, kept, at).text)
+                self.assertEqual(parse(edit.text).formatted(), edit.text)
 
 
 class DeleteColumnsTest(unittest.TestCase):
@@ -139,7 +159,7 @@ class MeaningTest(unittest.TestCase):
     def test_a_column_through_labels_isnt_deleted(self) -> None:
         # iout.sd would read out.sd, and vss.sd vs.sd.
         with self.assertRaisesRegex(PictureError, "would change what"):
-            delete_columns(MIRROR, 12)
+            delete_columns(MIRROR, 13)
 
 
 class EditedTest(unittest.TestCase):
@@ -148,13 +168,13 @@ class EditedTest(unittest.TestCase):
         self.assertEqual(edit.text, insert_columns(PICTURE, "A", 2))
         # The via at A moves; the label left of it stays.
         self.assertEqual(edit.move((0, 18)), (0, 20))
-        self.assertEqual(edit.move((0, 7)), (0, 7))
+        self.assertEqual(edit.move((0, 8)), (0, 8))
         # Deleting the columns before the via moves it back.
         removed = edited("delete_columns", edit.text, 19, 2)
         self.assertEqual(removed.text, PICTURE)
         self.assertIsNone(removed.move((0, 18)))
         self.assertEqual(removed.move((0, 20)), (0, 18))
-        self.assertEqual(removed.move((0, 7)), (0, 7))
+        self.assertEqual(removed.move((0, 8)), (0, 8))
         inserted = edited("insert_lines", PICTURE, 2, 2)
         self.assertEqual(inserted.move((1, 18)), (3, 18))
         deleted = edited("delete_lines", inserted.text, 2, 2)

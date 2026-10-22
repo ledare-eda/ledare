@@ -794,6 +794,10 @@ reported.
   or column it touches, or the straps of the label it follows.
 - **A diode connection is `net.sd+g`.** That leaves `↕` one meaning: joining
   facing rows.
+- **A label's arrow is written against its word** (`x.sd↑`, `x.g↓`,
+  `x.sd↕`): it belongs to the label, which is then a column narrower. The
+  examples above write it a space apart, which the parser still reads and the
+  formatter attaches.
 - **Each column has one name,** used once in the header.
 - **Row comments** follow `#`.
 - **Layer digits** are 1 to 5.
