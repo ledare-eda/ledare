@@ -18,3 +18,7 @@ from ic.ledare.layout.routing.pictures.picture import PictureError as PictureErr
 from ic.ledare.layout.routing.pictures.picture import overlay as overlay
 from ic.ledare.layout.routing.pictures.picture import parse as parse
 from ic.ledare.layout.routing.pictures.picture import stack as stack
+from ic.ledare.layout.routing.pictures.statements import Stated as Stated
+from ic.ledare.layout.routing.pictures.statements import Verdict as Verdict
+from ic.ledare.layout.routing.pictures.statements import clear as clear
+from ic.ledare.layout.routing.pictures.statements import shield as shield

@@ -3,7 +3,8 @@ picture with a ruler, each overlay's lines under the lines they draw on and
 where it covers them, then each element by line and column, the rows'
 contacts with their x and the elements that take them, the left-to-right
 claims that the contacts contradict, each symmetry declaration with its
-number of pairs, the symmetry check's report and the orders generated; then,
+number of pairs, the symmetry check's report, each statement of a technique
+and whether it holds, and the orders generated; then,
 where the target has parameters for more than one PDK, what the picture
 means differently on each.
 

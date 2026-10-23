@@ -37,7 +37,7 @@ from ic.ledare.layout.routing.authoring import (
 )
 from ic.ledare.layout.routing.lowering import DrawnGraph, Lack, Unproven, lower
 from ic.ledare.layout.routing.orders import SpatialOrder
-from ic.ledare.layout.routing.pictures import contacts, glyphs
+from ic.ledare.layout.routing.pictures import contacts, glyphs, statements
 from ic.ledare.layout.routing.pictures.naming import Names
 from ic.ledare.layout.routing.pictures.picture import Attached as _Attached
 from ic.ledare.layout.routing.pictures.picture import (
@@ -56,6 +56,7 @@ from ic.ledare.layout.routing.pictures.picture import attachments as attachments
 from ic.ledare.layout.routing.pictures.picture import kept_label as _drawn
 from ic.ledare.layout.routing.transforms import transformed_side
 from ic.ledare.layout.rows.native import NativeRow, NativeRows
+from ic.ledare.layout.techniques import Stated
 
 Transform = Literal["mirror_x", "mirror_y", "half_turn"]
 
@@ -187,6 +188,10 @@ class Expansion:
     # The wire that each run of the picture became, by its index, where
     # it became one: for following names through an edit (testing.py).
     wires: Mapping[int, str] = field(default_factory=dict)
+    # Each statement of a technique (shield, clear), and whether the
+    # picture draws it: `draw` states them to the layout, whose `finish`
+    # checks them in the drawn cell.
+    techniques: tuple[statements.Verdict, ...] = ()
 
     def explain(self, pdk: str | None = None) -> str:
         """The picture with a ruler, each overlay's lines under the lines
@@ -194,9 +199,10 @@ class Expansion:
         connecting; what each of its elements became, the rows' contacts and
         which elements take them, the left-to-right claims that the contacts
         contradict, each symmetry declaration with the number of pairs it
-        maps, what the symmetry check found and the orders generated: for
-        checking a reading of the picture. ``pdk`` is named in the contacts'
-        heading and the contradictions."""
+        maps, what the symmetry check found, each statement of a technique
+        and whether it holds, and the orders generated: for checking a
+        reading of the picture. ``pdk`` is named in the contacts' heading and
+        the contradictions."""
         out = []
         if self.picture is not None:
             out += [self.picture.ruled(), *self.picture.covering()]
@@ -218,6 +224,8 @@ class Expansion:
             cell = self.asymmetric_at.get(problem)
             where = f"{contacts.at(cell)}  " if cell is not None else ""
             out.append(f"  {where}{problem}")
+        out.append("Techniques:" if self.techniques else "Techniques: none stated")
+        out += [f"  {line}" for v in self.techniques for line in str(v).split("\n")]
         out.append(f"Orders generated: {len(self.graph.orders)}")
         for order in self.graph.orders:
             a, b = order.items
@@ -333,11 +341,16 @@ def draw(
     don't keep their other layers apart. Each pass of added orders costs one
     more lowering.
 
-    First, the picture's arrows are checked against the schematic's port
-    edges, which raises a PictureError for an exported port whose pin
-    doesn't reach its edge. Then, before each lowering, the picture's
-    left-to-right claims are checked against ``native``'s contacts, which
-    raises a PictureError for a claim that they contradict."""
+    First, the picture's statements of techniques are stated to ``layout``
+    (``Layout.state``), whose ``finish`` checks them in the drawn cell, and
+    its arrows are checked against the schematic's port edges, which raises
+    a PictureError for an exported port whose pin doesn't reach its edge.
+    Then, before each lowering, the picture's left-to-right claims are
+    checked against ``native``'s contacts, which raises a PictureError for a
+    claim that they contradict."""
+    # Even while explaining: a statement that the layout can't hold (a
+    # shield that isn't a supply) mustn't be listed as holding.
+    layout.state(*(verdict.statement for verdict in expansion.techniques))
     if _explaining.get():
         raise Explained(expansion)
     _check_edges(layout, expansion)
@@ -516,11 +529,17 @@ def expand(
     *,
     name: str,
     symmetry: Sequence[Symmetry] = (),
+    techniques: Sequence[Stated] = (),
 ) -> Expansion:
     """The routing ``picture`` states on ``native``'s rows. Each generated
     order separates its two items only on the layers where they face; a row
-    or a rail faces on all of them (see the proposal's finding 2)."""
-    return _Expander(picture, native, name).expand(symmetry)
+    or a rail faces on all of them (see the proposal's finding 2).
+
+    ``techniques`` are statements of the techniques that the picture draws
+    (``shield``, ``clear``), which it is checked against: a PictureError
+    names each way that it breaks them, but while ``explaining``, when the
+    expansion lists them instead."""
+    return _Expander(picture, native, name).expand(symmetry, techniques)
 
 
 def _error(cell: Cell, message: str) -> PictureError:
@@ -581,6 +600,13 @@ class _Expander:
     elements: dict[str, tuple[Cell, str]] = field(default_factory=dict)
     # The wire that each port label exports, by the label's start.
     port_wires: dict[Cell, str] = field(default_factory=dict)
+    # What labels and annotations join besides runs and vias, and each
+    # net's ports by what they export, for the statements' landings
+    # (statements.Traced); the first contact of each annotation's straps,
+    # by the label's id, which a port after it exports.
+    joins: list[tuple[statements.Key, statements.Key]] = field(default_factory=list)
+    port_keys: dict[str, set[statements.Key]] = field(default_factory=dict)
+    label_keys: dict[int, str] = field(default_factory=dict)
     # Where each element that the symmetry check reports is drawn.
     checked_at: dict[str, Cell] = field(default_factory=dict)
     naming: Names = field(init=False)
@@ -647,7 +673,9 @@ class _Expander:
 
     # Entry --------------------------------------------------------------
 
-    def expand(self, symmetry: Sequence[Symmetry]) -> Expansion:
+    def expand(
+        self, symmetry: Sequence[Symmetry], techniques: Sequence[Stated]
+    ) -> Expansion:
         self._check_rows()
         attached = self._attachments()
         self._trace_nets(attached)
@@ -720,6 +748,7 @@ class _Expander:
                 extents.setdefault(item.ref.name.rsplit(".", 1)[0], extent)
         for cell, point in self.points.items():
             extents.setdefault(point.name, (cell[0], cell[0], cell[1], cell[1]))
+        verdicts = self._techniques(techniques)
         return Expansion(
             routing,
             graph,
@@ -734,7 +763,27 @@ class _Expander:
             self.elements,
             asymmetric,
             {index: wire.name for index, wire in self.wires.items()},
+            verdicts,
         )
+
+    def _techniques(
+        self, techniques: Sequence[Stated]
+    ) -> tuple[statements.Verdict, ...]:
+        """Each statement's verdict on the picture; a PictureError for those
+        that it breaks, but while explaining, which lists them."""
+        traced = statements.Traced(
+            self.picture,
+            self.native,
+            self.run_nets,
+            self.node_nets,
+            tuple(self.joins),
+            {net: frozenset(keys) for net, keys in self.port_keys.items()},
+        )
+        verdicts = tuple(statements.check(traced, s) for s in techniques)
+        broken = [v.error() for v in verdicts if v.problems]
+        if broken and not _explaining.get():
+            raise PictureError("\n".join(broken))
+        return verdicts
 
     def _check_rows(self) -> None:
         names = [b.name for b in self.picture.bands]
@@ -984,6 +1033,15 @@ class _Expander:
             cols = collected.columns
             line = runs[0].cells[0][0]
             self.collectors[id(a)] = collector
+            # Its track joins its contacts, its runs and its vias.
+            members = {*collector.taps, collector.spine}
+            for contact in bundle.contacts:
+                self.joins += [(run.index, contact.source) for run in runs]
+                self.joins += [
+                    (cell, contact.source)
+                    for cell, point in self.points.items()
+                    if point in members
+                ]
             self.items.append(
                 _Item(
                     first,
@@ -1077,6 +1135,7 @@ class _Expander:
             side=side,
         )
         self.points[cell] = access.landing
+        self.joins.append((cell, terminal.source))
         self.items.append(self._point_item(access.landing, cell, native=True))
         here = (label.line, label.start)
         self.took(terminal, here, _word(label))
@@ -1158,6 +1217,8 @@ class _Expander:
             )
             self.straps.setdefault(tap.declaration.name, []).append((x, wire))
             self.label_straps.setdefault(id(label), []).append(wire)
+            self.joins.append((terminal.source, f"rail:{tap.declaration.name}"))
+            self.label_keys.setdefault(id(label), terminal.source)
             here = (label.line, label.start)
             self.took(terminal, here, _word(label))
             self.element(wire, here, f"{label.text}'s rail strap")
@@ -1205,6 +1266,8 @@ class _Expander:
         here = (label.line, label.start)
         for terminal in (*sd.contacts, *gate_bundle.contacts):
             self.took(terminal, here, _word(label))
+            self.joins.append((terminal.source, sd.contacts[0].source))
+        self.label_keys[id(label)] = sd.contacts[0].source
         self.note(
             (label.line, label.start),
             f"{_drawn(label)}: diode connection: {self.contacts(sd, band.name, label)}"
@@ -1248,6 +1311,7 @@ class _Expander:
                 )
             self.took(terminal, (label.line, label.start), _word(label))
             self.took(top, (label.line, label.start), _word(label))
+            self.joins.append((terminal.source, top.source))
             self.design.wire(
                 self.unique(f"{low.name}.join"),
                 terminal,
@@ -1302,6 +1366,7 @@ class _Expander:
                 at=pin,
             )
             self.points[cell] = via
+            self.joins.append((cell, f"rail:{band.name}"))
             self.note(
                 cell,
                 f"• landing on {band.name}'s rail ({p.rails[rail] or 'its net'}), "
@@ -1359,6 +1424,7 @@ class _Expander:
             for bottom, top in pairs:
                 self.took(bottom, run.first, "m1 strap")
                 self.took(top, run.first, "m1 strap")
+                self.joins += [(index, bottom.source), (bottom.source, top.source)]
             for strap in straps:
                 self.element(strap, run.first, "the m1 straps")
             # A port beside the run exports the first strap, as a port after
@@ -1398,6 +1464,7 @@ class _Expander:
             )
             self.consumed.add(run.index)
             self.took(terminal, run.first, "m1 stub")
+            self.joins += [(run.index, terminal.source), (node, terminal.source)]
             self.element(self.wires[run.index], run.first, "the m1 stub")
 
     def _facing_pairs(
@@ -1629,6 +1696,7 @@ class _Expander:
                 )
             self.design.export(self.unique(f"{name}_port"), name, wire)
             self.port_wires[(a.label.line, a.label.start)] = wire.name
+            self.port_keys.setdefault(name, set()).add(a.run.index)
             self.note(
                 (a.label.line, a.label.start),
                 f"{a.label.text}: port {name}, exporting {wire.name}",
@@ -1651,6 +1719,8 @@ class _Expander:
                 )
             self.port_nets[(label.line, label.start)] = net
             self.design.export(self.unique(f"{net}_port"), net, straps[0])
+            if id(owner) in self.label_keys:
+                self.port_keys.setdefault(net, set()).add(self.label_keys[id(owner)])
             self.port_wires[(label.line, label.start)] = straps[0].name
             self.note(
                 (label.line, label.start),

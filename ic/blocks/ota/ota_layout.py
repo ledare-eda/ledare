@@ -51,7 +51,10 @@ def automatic_ota_layout(p: OtaParams, layout: Layout) -> None:
 
 @layout(schematic=ota)
 def ota_layout(p: OtaParams, layout: Layout) -> None:
-    """The qualified native-row construction, with the M3 trunk output."""
+    """The qualified native-row construction, with the M3 trunk output. It
+    can't state the load and the pair kept clear, as its picture's other
+    layouts do (`TECHNIQUES`): its pins, over the cell's height, cross
+    both."""
     construction = draw_ota(p, layout, export_ports=False)
     _port_columns(layout, construction)
 

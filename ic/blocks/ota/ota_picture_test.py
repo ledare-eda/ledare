@@ -16,7 +16,7 @@ from unittest.mock import patch
 
 from python.runfiles import runfiles
 
-from ic.blocks.ota import ota_picture
+from ic.blocks.ota import ota_layout, ota_picture
 from ic.blocks.ota.ota import ota
 from ic.blocks.ota.ota_pb2 import OtaParams
 from ic.blocks.ota.ota_picture import (
@@ -25,16 +25,18 @@ from ic.blocks.ota.ota_picture import (
     OUTPUT_TRUNK,
     ROUTING,
     SYMMETRY,
+    TECHNIQUES,
     routing,
 )
 from ic.blocks.ota.ota_routing_layout import (
     DEFAULT_GAPS_NM,
+    draw_ota,
     ota_m4_layout,
     ota_trunk_layout,
     place_ota,
 )
 from ic.ledare import parameters
-from ic.ledare.layout.layout import Layout, NativeRows
+from ic.ledare.layout.layout import Layout, LayoutError, NativeRows
 from ic.ledare.layout.routing.constraints import Constraints
 from ic.ledare.layout.routing.pictures import (
     Expansion,
@@ -360,6 +362,13 @@ class OtaPictureTest(unittest.TestCase):
             "  L6C39  load.x.gate.access.via (x) is its own image, but x pairs "
             "with out\n"
             "  L5C51  port @out on wire.O.load+1-pair (out) has no image\n"
+            "Techniques:\n"
+            '  clear("load"): holds: load\'s brackets, L2–4C9–70, hold the metal '
+            "of out, vdd and x only, the rows' devices' terminals and bulks and "
+            "their taps' nets\n"
+            '  clear("pair"): holds: pair\'s brackets, L6–9C9–70, hold the metal '
+            "of inn, inp, out, tail, vss and x only, the rows' devices' terminals "
+            "and bulks and their taps' nets\n"
             f"Orders generated: {orders}\n",
             text,
         )
@@ -370,6 +379,47 @@ class OtaPictureTest(unittest.TestCase):
         # runs, the layers where they face.
         self.assertIn("  load.x.gate.access.via below row.load", listed)
         self.assertIn("  wire.X.load+1-pair left of wire.O.load+1-pair (on m3)", listed)
+
+    def test_the_default_layouts_pins_cross_the_rows(self) -> None:
+        # Why ota_layout states no rows kept clear: stated, finish names
+        # the nets of its pins over the cell's height that cross them.
+        for pdk_name in ("gf180mcuD", "sky130A"):
+            with self.subTest(pdk=pdk_name):
+                pdk = pdks.load(pdk_name)
+                layout = Layout(ota(params(pdk.name), pdk), pdk)
+                construction = draw_ota(
+                    params(pdk.name), layout, export_ports=False, techniques=TECHNIQUES
+                )
+                ota_layout._port_columns(layout, construction)
+                with self.assertRaises(LayoutError) as caught:
+                    layout.finish()
+                for row, nets in (
+                    ("load", "ibias and inn and inp"),
+                    ("pair", "ibias and vdd"),
+                ):
+                    self.assertIn(
+                        f'clear("{row}"): m3 of {nets} crosses its span',
+                        str(caught.exception),
+                    )
+
+    def test_each_output_keeps_the_matched_rows_clear(self) -> None:
+        # The outputs' overlays draw out's metal over the pair's line, which
+        # is the pair's own drain.
+        pdk = pdks.load("gf180mcuD")
+        native = place_ota(Layout(ota(params(pdk.name), pdk), pdk))
+        for output in ("trunk", "branch", "m4"):
+            with self.subTest(output):
+                expansion = expand(
+                    routing(output),
+                    native,
+                    name="ota",
+                    symmetry=[SYMMETRY],
+                    techniques=TECHNIQUES,
+                )
+                self.assertEqual(
+                    [(str(v.statement), v.problems) for v in expansion.techniques],
+                    [('clear("load")', ()), ('clear("pair")', ())],
+                )
 
     def test_accepted_edits_keep_the_routing(self) -> None:
         # An edit to ROUTING or an output alone may move it against the

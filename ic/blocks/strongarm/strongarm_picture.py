@@ -221,6 +221,11 @@ def draw_strongarm_picture(p: StrongArmParams, layout: Layout) -> Drawn:
             + f"; the rows-engine layout does (--layout={_ROWS_ENGINE})"
         )
     native = place_strongarm(layout)
+    # It states no technique. The clock's columns C and D rise from the
+    # tail's gate over the pair to the jog, the pair's shortfall of "no
+    # unrelated metal" in its matching test (BUILD.bazel), so it can't state
+    # clear("pair"): expand refuses it, naming the two columns' cells within
+    # the pair's brackets (strongarm_picture_test).
     expansion = expand(routing(), native, name="strongarm", symmetry=[SYMMETRY])
     return draw(layout, expansion, native)
 

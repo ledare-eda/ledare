@@ -1,0 +1,392 @@
+"""A routing picture's statements of the techniques it draws, which
+``expand`` checks against the picture and ``Layout.finish`` against the
+drawn cell: ``shield(net, by=...)``, a net's columns flanked by a supply's or
+ground's, and ``clear(*rows)``, rows over which no other net's metal is
+drawn. See ic/ledare/docs/pictures.md, "Techniques".
+"""
+
+from __future__ import annotations
+
+from collections.abc import Collection, Mapping, Sequence
+from dataclasses import dataclass
+
+from ic.ledare.layout import layout as layout_lib
+from ic.ledare.layout.routing.pictures import glyphs
+from ic.ledare.layout.routing.pictures.contacts import at
+from ic.ledare.layout.routing.pictures.picture import (
+    Band,
+    Cell,
+    Picture,
+    PictureError,
+    Run,
+)
+from ic.ledare.layout.rows.native import NativeRows
+from ic.ledare.layout.rows.plan import Taps, Transistors
+from ic.ledare.layout.techniques import (
+    Cleared,
+    Shielded,
+    Stated,
+    cleared_rows,
+    stated_problem,
+)
+
+# The lowest layer whose vertical runs are columns: m1's are a contact's
+# stubs and straps, and m2's steps between tracks. The rows engine shields
+# its m3 columns, which are all its columns.
+_COLUMNS = glyphs.layer_index("m3")
+
+# What the expansion joins into one conductor: a run, by its index; a via
+# or a bend, by its cell; a native contact, by its binding name; a tap
+# row's rail, as "rail:" and the row's name.
+Key = int | Cell | str
+
+
+def shield(net: str, *, by: str) -> Shielded:
+    """``net``'s columns, each flanked on both sides by a column of ``by``,
+    a supply or ground, over its lines, which lands on ``by``'s rails or is
+    its port: ``Layout``'s ``shield``, refused with a PictureError."""
+    try:
+        return layout_lib.shield(net, by=by)
+    except layout_lib.LayoutError as error:
+        raise PictureError(str(error)) from None
+
+
+def clear(*rows: str) -> Cleared:
+    """``rows``, next to each other, within whose brackets no metal of a
+    net but theirs is drawn: ``Layout``'s ``clear``, refused with a
+    PictureError."""
+    try:
+        return layout_lib.clear(*rows)
+    except layout_lib.LayoutError as error:
+        raise PictureError(str(error)) from None
+
+
+@dataclass(frozen=True)
+class Verdict:
+    """What the check of a statement against a picture found: what the
+    statement asks of the picture, and each way the picture breaks it."""
+
+    statement: Stated
+    asks: str
+    problems: tuple[str, ...]
+
+    def __str__(self) -> str:
+        """As explain lists it."""
+        if not self.problems:
+            return f"{self.statement}: holds: {self.asks}"
+        return "\n".join(
+            [
+                f"{self.statement}: doesn't hold: {self.asks}, but",
+                *(f"  {p}" for p in self.problems),
+            ]
+        )
+
+    def error(self) -> str:
+        """As ``expand`` refuses it."""
+        return f"{self.statement}: {'; '.join(self.problems)} ({self.asks})"
+
+
+@dataclass(frozen=True)
+class Traced:
+    """What a picture draws, as the expansion traced it: each run's net by
+    its index, and each via's or bend's by its cell; what its labels and
+    annotations join besides runs and vias (a collector's runs to its
+    contacts, an access's via to its contact, a strap's contact to a rail
+    or to another contact, a landing to its rail); and each net's ports, by
+    what they export."""
+
+    picture: Picture
+    native: NativeRows
+    run_nets: Mapping[int, str]
+    node_nets: Mapping[Cell, str]
+    joins: Sequence[tuple[Key, Key]]
+    ports: Mapping[str, Collection[Key]]
+
+
+def check(traced: Traced, statement: Stated) -> Verdict:
+    """Whether the picture draws ``statement``'s technique (pictures.md,
+    "Techniques")."""
+    wrong = stated_problem(statement)
+    if wrong:
+        raise PictureError(wrong)
+    if isinstance(statement, Shielded):
+        return _shield(traced, statement)
+    return _clear(traced, statement)
+
+
+# Shields --------------------------------------------------------------------
+
+
+def _shield(traced: Traced, statement: Shielded) -> Verdict:
+    p = traced.picture
+    net, by = statement.net, statement.by
+    victims = [
+        run
+        for run in p.runs
+        if not run.horizontal
+        and glyphs.layer_index(run.layer) >= _COLUMNS
+        and traced.run_nets.get(run.index) == net
+    ]
+    if not victims:
+        asks = f"{net}'s columns, its vertical runs on m3 or above, flanked by {by}'s"
+        return Verdict(statement, asks, (f"{net} has no column",))
+    columns = _columns(victims)
+    spans = [_span(column) for column in columns]
+    one = len(spans) == 1
+    asks = (
+        f"{net}'s {'column' if one else 'columns'} at {_listed(spans)} flanked "
+        f"along each line by {by}'s metal of {'its' if one else 'their'} layer, "
+        f"nearest on both sides, landing on {by}'s rails or being its port, with no "
+        f"other net's column over {'it' if one else 'one'} or between them on a "
+        "neighbouring layer"
+    )
+    metal = _metal(traced)
+    width = max(col for _, col in metal) + 1
+    landed = _landed(traced, by)
+    problems: list[str] = []
+    for column in columns:
+        layer = column[0].layer
+        k = glyphs.layer_index(layer)
+        near = {glyphs.LAYERS[j] for j in (k - 1, k + 1) if 0 <= j < len(glyphs.LAYERS)}
+        cells = sorted(
+            {
+                c
+                for run in column
+                for c in (run.start, *run.cells, run.end)
+                if c is not None
+            }
+        )
+        for cell in cells:
+            over = [
+                (other, n)
+                for other, n, _, vertical in metal.get(cell, ())
+                if vertical and other in near and n not in (net, by)
+            ]
+            if over:
+                other, n = over[0]
+                where = "over" if glyphs.layer_index(other) > k else "under"
+                problems.append(
+                    f"{net}'s column at {at(cell)} has {_whose(n)} {other} column "
+                    f"{where} it"
+                )
+                break
+        for side, step in (("left", -1), ("right", 1)):
+            for cell in cells:
+                found, between = _beside(metal, cell, step, layer, net, by, near, width)
+                if found is None:
+                    problem = f"has no {by} column on its {side}"
+                elif found[0] != by:
+                    problem = (
+                        f"has {_whose(found[0])} {layer} nearest on its {side}, at "
+                        f"{at(found[1])}, not a {by} column"
+                    )
+                elif found[2] not in landed:
+                    problem = (
+                        f"has {by}'s {layer} on its {side}, at {at(found[1])}, "
+                        f"which lands on no {by} rail and isn't {by}'s port"
+                    )
+                elif between is not None:
+                    other, n, there = between
+                    problem = (
+                        f"has {_whose(n)} {other} column between it and its {by} "
+                        f"column on its {side}, at {at(there)}"
+                    )
+                else:
+                    continue
+                # One problem a side for each column: its first, from the top.
+                problems.append(f"{net}'s column at {at(cell)} {problem}")
+                break
+    return Verdict(statement, asks, tuple(problems))
+
+
+# What a picture draws in a cell: its layer, net and conductor (a run's
+# index, or a via's or bend's cell), and whether it is a vertical run.
+_Metal = tuple[str, str, int | Cell, bool]
+
+
+def _metal(traced: Traced) -> dict[Cell, list[_Metal]]:
+    """The metal in each cell: runs (both of a crossing), vias, on every
+    layer from their lowest to their highest, and bends. A rail is m1, which
+    no column is on or beside."""
+    found: dict[Cell, list[_Metal]] = {}
+    for run in traced.picture.runs:
+        net = traced.run_nets.get(run.index, "")
+        for cell in run.cells:
+            found.setdefault(cell, []).append(
+                (run.layer, net, run.index, not run.horizontal)
+            )
+    for cell, node in traced.picture.nodes.items():
+        net = traced.node_nets.get(cell, "")
+        held = [glyphs.layer_index(layer) for layer in node.layers]
+        layers = glyphs.LAYERS[min(held) : max(held) + 1] if node.via else node.layers
+        for layer in layers:
+            found.setdefault(cell, []).append((layer, net, cell, False))
+    return found
+
+
+def _beside(
+    metal: Mapping[Cell, Sequence[_Metal]],
+    cell: Cell,
+    step: int,
+    layer: str,
+    net: str,
+    by: str,
+    near: Collection[str],
+    width: int,
+) -> tuple[tuple[str, Cell, int | Cell] | None, tuple[str, str, Cell] | None]:
+    """The nearest metal of ``layer`` along ``cell``'s line, ``step``
+    columns at a time, that isn't ``net``'s: its net, its cell and its
+    conductor, or None; and the first column of another net than ``net``
+    and ``by`` on a layer of ``near`` before it, by its layer, net and cell,
+    or None."""
+    line, col = cell
+    between: tuple[str, str, Cell] | None = None
+    col += step
+    while 0 <= col < width:
+        here = metal.get((line, col), ())
+        for found, other, conductor, _ in here:
+            if found == layer and other != net:
+                return (other, (line, col), conductor), between
+        if between is None:
+            between = next(
+                (
+                    (found, other, (line, col))
+                    for found, other, _, vertical in here
+                    if vertical and found in near and other not in (net, by)
+                ),
+                None,
+            )
+        col += step
+    return None, between
+
+
+def _landed(traced: Traced, net: str) -> set[int | Cell]:
+    """The runs (by index), vias and bends (by cell) of the conductors that
+    land on a rail of ``net``'s tap row, through a landing or through
+    contacts strapped to the rail, or that are ``net``'s port: what the
+    picture's runs, vias, labels and annotations join, through metal."""
+    p = traced.picture
+    parent: dict[Key, Key] = {}
+
+    def find(k: Key) -> Key:
+        parent.setdefault(k, k)
+        while parent[k] != k:
+            parent[k] = parent[parent[k]]
+            k = parent[k]
+        return k
+
+    for run in p.runs:
+        for node in (run.start, run.end):
+            if node is not None:
+                parent[find(run.index)] = find(node)
+    for a, b in traced.joins:
+        parent[find(a)] = find(b)
+    roots = {
+        find(f"rail:{r.declaration.name}")
+        for r in traced.native.rows
+        if isinstance(r.declaration, Taps) and r.declaration.net == net
+    }
+    roots |= {find(k) for k in traced.ports.get(net, ())}
+    every: list[int | Cell] = [*range(len(p.runs)), *p.nodes]
+    return {k for k in every if find(k) in roots}
+
+
+def _whose(net: str) -> str:
+    return f"{net}'s" if net else "a net-less"
+
+
+# Rows kept clear ------------------------------------------------------------
+
+
+def _clear(traced: Traced, statement: Cleared) -> Verdict:
+    p, native = traced.picture, traced.native
+    rows = [r.declaration for r in native.rows]
+    held = cleared_rows(statement, rows)
+    if isinstance(held, str):
+        # The message names the statement first, which the error does too.
+        problem = held.removeprefix(f"{statement}: ")
+        return Verdict(statement, "rows next to each other, kept clear", (problem,))
+    first, last = held
+    bands = {band.name: band for band in p.bands}
+    named = [bands[r.name] for r in rows[first : last + 1]]
+    transistors = [
+        bands[r.name] for r in rows[first : last + 1] if isinstance(r, Transistors)
+    ]
+    top, bottom = named[0].lines[0], named[-1].lines[-1]
+    left = min(b.left for b in transistors)
+    right = max(b.right for b in transistors)
+    own: set[str] = set()
+    for r in native.rows[first : last + 1]:
+        own |= r.nets
+    where = _brackets(named)
+    lines = f"L{top + 1}" + (f"–{bottom + 1}" if bottom > top else "")
+    asks = (
+        f"{where}, {lines}C{left + 2}–{right}, hold the metal of "
+        f"{_listed(sorted(own))} only, the rows' devices' terminals and bulks and "
+        "their taps' nets"
+    )
+
+    def within(cell: Cell) -> bool:
+        return top <= cell[0] <= bottom and left < cell[1] < right
+
+    def what(net: str, kind: str) -> str:
+        return f"{net}'s {kind}" if net else f"{kind} of no net"
+
+    problems: list[str] = []
+    for run in p.runs:
+        net = traced.run_nets.get(run.index, "")
+        inside = [c for c in run.cells if within(c)]
+        if net not in own and inside:
+            kind = f"{run.layer} {'run' if run.horizontal else 'column'}"
+            problems.append(f"{what(net, kind)} at {at(inside[0])} is within {where}")
+    for cell, node in sorted(p.nodes.items()):
+        net = traced.node_nets.get(cell, "")
+        if net not in own and within(cell):
+            kind = "via" if node.via else f"{node.layers[0]} bend"
+            problems.append(f"{what(net, kind)} at {at(cell)} is within {where}")
+    return Verdict(statement, asks, tuple(problems))
+
+
+def _brackets(bands: Sequence[Band]) -> str:
+    """``pair's brackets``, or ``the brackets of latch and pair and the
+    lines between them``."""
+    if len(bands) == 1:
+        return f"{bands[0].name}'s brackets"
+    return (
+        f"the brackets of {_listed([b.name for b in bands])} and the lines between them"
+    )
+
+
+# Naming ---------------------------------------------------------------------
+
+
+def _columns(runs: Sequence[Run]) -> list[list[Run]]:
+    """``runs``, vertical, as columns: runs of one layer joined end to end
+    through vias in one column of the text, from the left and the top."""
+    columns: list[list[Run]] = []
+    for run in sorted(runs, key=lambda r: (r.first[1], r.first[0])):
+        last = columns[-1][-1] if columns else None
+        if (
+            last is not None
+            and last.first[1] == run.first[1]
+            and last.layer == run.layer
+            and last.end is not None
+            and last.end == run.start
+        ):
+            columns[-1].append(run)
+        else:
+            columns.append([run])
+    return columns
+
+
+def _span(column: Sequence[Run]) -> str:
+    """A column by its lines and its column in the text: ``L2–35C73``."""
+    first = (column[0].start or column[0].first)[0]
+    last = (column[-1].end or column[-1].last)[0]
+    return f"L{first + 1}–{last + 1}C{column[0].first[1] + 1}"
+
+
+def _listed(things: Sequence[str]) -> str:
+    if len(things) <= 1:
+        return "".join(things)
+    return f"{', '.join(things[:-1])} and {things[-1]}"

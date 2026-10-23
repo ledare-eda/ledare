@@ -2,7 +2,10 @@
 from the drawn cell: so far, where each pair of nets that cross the axis
 crosses (`misplaced`), the dummy fingers at the rows' ends (`undummied`),
 the columns kept off a clear group's rows (`uncleared`), and the metal and
-tap-rail connections of column shields (`unshielded`).
+tap-rail connections of column shields (`unshielded`). Authored routing on
+native rows (`Layout.place_rows`), such as a routing picture's, states its
+techniques with `Layout.state` instead (`Shielded`, `Cleared`), which
+`unshielded_columns` and `uncleared_rows` check.
 
 A technique is chosen in the rows' plan, by the rows' generator, a block's
 author, an agent or a solver, and the library draws it by its rules. These
@@ -25,19 +28,115 @@ its source and drain beside them, as fingers.py recognises them.
 
 from __future__ import annotations
 
-from collections.abc import Collection, Mapping
+from collections.abc import Collection, Mapping, Sequence
+from dataclasses import dataclass
 
 from ic.ledare.circuit import circuit_pb2
-from ic.ledare.layout.cell import Shape
+from ic.ledare.layout import primitives
+from ic.ledare.layout.cell import Pin, Shape
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.rows import mirroring
 from ic.ledare.layout.rows.dimensions import dimensions
-from ic.ledare.layout.rows.plan import Seg, Stack, Taps, Transistors, grouped
+from ic.ledare.layout.rows.native import own_nets
+from ic.ledare.layout.rows.plan import (
+    CellRow,
+    Seg,
+    Stack,
+    Taps,
+    Transistors,
+    grouped,
+)
 from ic.ledare.layout.rows.routing import shield_map, spacing_pairs
 from ic.ledare.layout.tech import Tech
 
 # The rows' active layers, whose bands are the rows.
 _ACTIVE = ("diff", "tap")
+
+
+@dataclass(frozen=True)
+class Shielded:
+    """`net`'s columns flanked by `by`'s, a supply's or ground's, as a
+    routing picture's `shield(net, by=...)` states it: each vertical strip
+    of `net`'s metal on "m3" or above has `by`'s metal of its layer
+    nearest on each side, at every height along it, which joins `by`'s tap
+    rail or pin through metal (`unshielded_columns`)."""
+
+    net: str
+    by: str
+
+    def __str__(self) -> str:
+        return f'shield("{self.net}", by="{self.by}")'
+
+
+@dataclass(frozen=True)
+class Cleared:
+    """Native rows, next to each other, over which no metal of a net but
+    theirs crosses, as a routing picture's `clear(*rows)` states it: the
+    rows engine's `group(columns="clear")`, on every metal
+    (`uncleared_rows`)."""
+
+    rows: tuple[str, ...]
+
+    def __str__(self) -> str:
+        return "clear(" + ", ".join(f'"{name}"' for name in self.rows) + ")"
+
+
+# What authored routing on native rows states with `Layout.state`.
+Stated = Shielded | Cleared
+
+
+def stated_problem(statement: Stated) -> str:
+    """What is wrong with `statement` as written, whatever it is stated
+    on; "" if nothing is."""
+    if isinstance(statement, Shielded):
+        for what, net in (
+            ("the net to shield", statement.net),
+            ("the net that shields it", statement.by),
+        ):
+            if not isinstance(net, str) or not net or net.isspace():
+                return f"{statement}: name {what}"
+        if statement.net == statement.by:
+            return f"{statement}: a net can't shield itself; choose a supply or ground"
+        return ""
+    if not statement.rows:
+        return "clear(): name the rows to keep clear"
+    for name in statement.rows:
+        if not isinstance(name, str) or not name or name.isspace():
+            return f"{statement}: {name!r} names no row"
+    repeated = sorted({n for n in statement.rows if statement.rows.count(n) > 1})
+    if repeated:
+        return f"{statement}: names {' and '.join(repeated)} twice"
+    return ""
+
+
+def cleared_rows(statement: Cleared, rows: Sequence[CellRow]) -> tuple[int, int] | str:
+    """The first and last of `rows` (from the top down) that `statement`
+    names, or why it can't name them: each is one of `rows`, they stand
+    next to each other, as a group's rows do, and one is a row of
+    transistors, whose diffusion the span is of."""
+    names = [r.name for r in rows]
+    unknown = [n for n in statement.rows if n not in names]
+    if unknown:
+        return (
+            f"{statement}: no row named {' or '.join(unknown)}; the rows are "
+            + ", ".join(names)
+        )
+    held = sorted(names.index(n) for n in statement.rows)
+    first, last = held[0], held[-1]
+    between = [
+        names[k] for k in range(first, last + 1) if names[k] not in statement.rows
+    ]
+    if between:
+        return (
+            f"{statement}: its rows aren't next to each other, as "
+            f"{' and '.join(between)} {'is' if len(between) == 1 else 'are'} "
+            "between them; name every row from the first to the last"
+        )
+    if not any(isinstance(rows[k], Transistors) for k in range(first, last + 1)):
+        return (
+            f"{statement}: its rows hold no transistors, whose diffusion it keeps clear"
+        )
+    return first, last
 
 
 def bands(shapes: Collection[Shape], rows: Rect) -> list[tuple[int, int]]:
@@ -235,45 +334,120 @@ def uncleared(
         ]
     problems: list[str] = []
     for g in clear:
-        held = cells[g.first : g.last + 1]
-        nets = {row.net for row in held if isinstance(row, Taps)}
-        for row in held:
-            if isinstance(row, Transistors):
-                for name in row.left + (row.right or ()):
-                    if name in devices:
-                        m = devices[name]
-                        nets |= {m.d, m.g, m.s, m.b}
-        # Its rows' bands, from the top: the first's top to the last's
-        # bottom.
-        band = Rect(rows.x0, found[g.last][0], rows.x1, found[g.first][1])
-        diffusion = [
-            s.rect for s in shapes if s.layer == "diff" and _inside(s.rect, band)
-        ]
+        nets = own_nets(cells[g.first : g.last + 1], devices)
         statement = f'{g.path}, group(name="{g.group.name}", columns="clear", ...)'
-        if not diffusion:
-            problems.append(
-                f"{statement}: its rows, from y = {_um(band.y0)} to "
-                f"{_um(band.y1)} um, have no diffusion"
-            )
-            continue
-        extent = Rect.bounding(diffusion)
-        span = Rect(extent.x0, band.y0, extent.x1, band.y1)
-        crossing = sorted(
-            {
-                s.net or "no net"
-                for s in shapes
-                if s.layer == "m3" and s.net not in nets and s.rect.overlaps(span)
-            }
+        problems += _crossed(
+            shapes,
+            rows,
+            found,
+            g.first,
+            g.last,
+            nets,
+            ("m3",),
+            statement,
+            "columns",
+            shapes,
         )
-        if crossing:
-            listed = " and ".join(crossing)
-            problems.append(
-                f"{statement}: m3 of {listed} crosses its span, its rows' "
-                f"diffusion from x = {_um(span.x0)} to {_um(span.x1)} um and its "
-                f"rows from y = {_um(span.y0)} to {_um(span.y1)} um, where only "
-                "its own nets' columns may"
-            )
     return problems
+
+
+def uncleared_rows(
+    shapes: Collection[Shape],
+    rows: Rect,
+    cells: Sequence[CellRow],
+    statements: Sequence[Cleared],
+    devices: Mapping[str, circuit_pb2.Mosfet],
+    layers: Sequence[str],
+    metal: Collection[Shape] | None = None,
+) -> list[str]:
+    """How the shapes within `rows`, the extent of native rows `cells`
+    (from the top down), break `statements`: for each, the nets that
+    aren't its rows' own (`own_nets`) whose shapes on any of `layers` cross
+    its span, as `uncleared` finds a clear group's "m3": in y its rows, the
+    bands of the first to the last (`bands`), and in x the extent of their
+    diffusion. A picture may draw metal of any layer over its rows, where
+    the rows engine draws only its "m3" columns, so `Layout.finish` keeps
+    the span clear of every conductor that cuts join ("li" on SKY130, and
+    the metals). The rows are found in `shapes`, the cell's own, and the
+    metal that crosses them in `metal`, if given: the blocks placed in the
+    cell too, whose diffusion isn't the rows'. If the bands aren't as many
+    as the rows, the rows can't be found, and that is the problem."""
+    if not statements:
+        return []
+    found = bands(shapes, rows)
+    if len(found) != len(cells):
+        return [
+            f"the rows' diffusion and taps are in {len(found)} bands from y = "
+            f"{_um(rows.y0)} to {_um(rows.y1)} um, but {len(cells)} rows are "
+            "placed, so the rows kept clear can't be found"
+        ]
+    problems: list[str] = []
+    for statement in statements:
+        held = cleared_rows(statement, cells)
+        if isinstance(held, str):
+            problems.append(held)
+            continue
+        first, last = held
+        nets = own_nets(cells[first : last + 1], devices)
+        problems += _crossed(
+            shapes,
+            rows,
+            found,
+            first,
+            last,
+            nets,
+            layers,
+            str(statement),
+            "metal",
+            shapes if metal is None else metal,
+        )
+    return problems
+
+
+def _crossed(
+    shapes: Collection[Shape],
+    rows: Rect,
+    found: Sequence[tuple[int, int]],
+    first: int,
+    last: int,
+    nets: Collection[str],
+    layers: Sequence[str],
+    statement: str,
+    what: str,
+    metal: Collection[Shape],
+) -> list[str]:
+    """What breaks `statement`, which keeps the rows `first` to `last` of
+    the bands `found` (within `rows`, with their diffusion in `shapes`)
+    clear of the shapes of `metal` on `layers` of nets other than `nets`:
+    the nets whose metal crosses their span, in y from the first's top to
+    the last's bottom, and in x the extent of their diffusion; or that they
+    have no diffusion. `what` is what the rows' own nets may have there."""
+    # Its rows' bands, from the top: the first's top to the last's bottom.
+    band = Rect(rows.x0, found[last][0], rows.x1, found[first][1])
+    diffusion = [s.rect for s in shapes if s.layer == "diff" and _inside(s.rect, band)]
+    if not diffusion:
+        return [
+            f"{statement}: its rows, from y = {_um(band.y0)} to "
+            f"{_um(band.y1)} um, have no diffusion"
+        ]
+    extent = Rect.bounding(diffusion)
+    span = Rect(extent.x0, band.y0, extent.x1, band.y1)
+    crossing: dict[str, set[str]] = {}
+    for s in metal:
+        if s.layer in layers and s.net not in nets and s.rect.overlaps(span):
+            crossing.setdefault(s.layer, set()).add(s.net or "no net")
+    if not crossing:
+        return []
+    listed = " and ".join(
+        f"{layer} of {' and '.join(sorted(crossing[layer]))}"
+        for layer in layers
+        if layer in crossing
+    )
+    return [
+        f"{statement}: {listed} crosses its span, its rows' diffusion from "
+        f"x = {_um(span.x0)} to {_um(span.x1)} um and its rows from y = "
+        f"{_um(span.y0)} to {_um(span.y1)} um, where only its own nets' {what} may"
+    ]
 
 
 def unshielded(
@@ -376,6 +550,314 @@ def unshielded(
                         f"{statement}: no via stack to {by[net]}'s tap rail in {plan.row_name(k)}"
                     )
     return problems
+
+
+def unshielded_columns(
+    tech: Tech,
+    shapes: Collection[Shape],
+    pins: Collection[Pin],
+    statements: Sequence[Shielded],
+) -> list[str]:
+    """How the cell's `shapes` and `pins` break `statements`, read from the
+    cell as `unshielded` reads a plan's shields, but without the rows
+    engine's pitch, which authored routing doesn't keep. A column is a
+    vertical strip of a net's metal (its rectangles at one x, joined where
+    they overlap or touch) taller than a via's pads on its layer are alone
+    (`_columns`). Each column of a shielded net on "m3" or above has, at
+    every height along it:
+
+    * as the nearest metal of its layer on each side that isn't its own
+      net's, the shield net's, too near for another wire of the layer's
+      least width to fit between them at its least spacing from both;
+    * no other net's column on a neighbouring metal over it, or between it
+      and that shield, but the shield net's (a track that crosses it isn't
+      a column);
+
+    and that shield metal is joined, through metal and the cuts between
+    metals, to the shield net's tap rail (its "m1" over its "tap") or
+    carries its pin. A shielded net without a column is a problem too."""
+    if not statements:
+        return []
+    metals = tech.metals
+    upper = metals[2:]
+    problems: list[str] = []
+    landed: dict[str, set[int]] = {}
+    columns = {layer: _columns(tech, shapes, layer) for layer in metals}
+    for statement in statements:
+        net, by = statement.net, statement.by
+        strips = [(layer, c) for layer in upper for n, c in columns[layer] if n == net]
+        if not strips:
+            problems.append(
+                f"{statement}: {net} has no column, a vertical strip of its "
+                f"metal on {' or '.join(upper)}, to shield"
+            )
+            continue
+        if by not in landed:
+            landed[by] = _landed(tech, shapes, pins, by)
+        for layer, strip in strips:
+            k = metals.index(layer)
+            near = [
+                (metals[j], n, rect)
+                for j in (k - 1, k + 1)
+                if 0 <= j < len(metals)
+                for n, column in columns[metals[j]]
+                if n not in (net, by)
+                for rect in column
+            ]
+            problems += _unshielded(
+                tech, statement, layer, strip, near, shapes, landed[by]
+            )
+    return problems
+
+
+def _unshielded(
+    tech: Tech,
+    statement: Shielded,
+    layer: str,
+    strip: Sequence[Rect],
+    near: Sequence[tuple[str, str, Rect]],
+    shapes: Collection[Shape],
+    landed: Collection[int],
+) -> list[str]:
+    """How `strip`, a column of `statement`'s net on `layer`, breaks it:
+    `near` are the rectangles of other nets' columns on the neighbouring
+    metals, each with its layer and net, and `landed` the ids of the shield
+    net's shapes that join its tap rail or pin."""
+    net, by = statement.net, statement.by
+    x = _um((strip[0].x0 + strip[0].x1) // 2)
+    column = f"{statement}: {net}'s {layer} column at x = {x} um"
+    box = Rect.bounding(strip)
+    problems: list[str] = []
+    over: dict[tuple[str, str], tuple[int, int]] = {}
+    for other, n, rect in near:
+        if rect.overlaps(box):
+            low, high = max(rect.y0, box.y0), min(rect.y1, box.y1)
+            was = over.get((other, n), (low, high))
+            over[(other, n)] = (min(low, was[0]), max(high, was[1]))
+    for (other, n), (low, high) in sorted(over.items()):
+        where = (
+            "over" if tech.metals.index(other) > tech.metals.index(layer) else "under"
+        )
+        problems.append(
+            f"{column} has {n or 'no net'}'s {other} column {where} it from y = "
+            f"{_um(low)} to {_um(high)} um"
+        )
+    room = tech.width(layer) + 2 * tech.space(layer)
+    for side in ("left", "right"):
+        # Each stretch of heights where what is beside the column is wrong
+        # alike, with the first shape of its layer there and the gap to it.
+        wrong: list[tuple[int, int, str, Shape | None, int]] = []
+        for y0, y1, x0, x1, nearest in _nearest(shapes, layer, net, strip, side):
+            gap, kind = 0, ""
+            if nearest is None:
+                kind = "none"
+            elif nearest.net != by:
+                kind = f"net {nearest.net}"
+            elif id(nearest) not in landed:
+                kind = "unlanded"
+            else:
+                inner, outer = (
+                    (nearest.rect.x1, x0) if side == "left" else (x1, nearest.rect.x0)
+                )
+                gap = outer - inner
+                # Reaching into the gap, but not over the column, which is
+                # reported as over it.
+                between = sorted(
+                    (n, other, max(y0, r.y0), min(y1, r.y1))
+                    for other, n, r in near
+                    if r.y0 < y1
+                    and y0 < r.y1
+                    and (
+                        inner < r.x1 <= outer
+                        if side == "left"
+                        else inner <= r.x0 < outer
+                    )
+                )
+                if between:
+                    n, other, y0, y1 = between[0]
+                    kind = f"between {n} {other}"
+                elif gap >= room:
+                    kind = "far"
+            if not kind:
+                continue
+            if wrong and wrong[-1][2] == kind and wrong[-1][1] >= y0:
+                wrong[-1] = (wrong[-1][0], y1, kind, wrong[-1][3], wrong[-1][4])
+            else:
+                wrong.append((y0, y1, kind, nearest, gap))
+        for low, high, kind, nearest, gap in wrong:
+            span = f"from y = {_um(low)} to {_um(high)} um"
+            if nearest is None:
+                problems.append(
+                    f"{column} has no {layer} on its {side} {span}, where {by}'s "
+                    "should be"
+                )
+                continue
+            at = f"at x = {_um(nearest.rect.cx)} um"
+            if kind.startswith("net "):
+                problems.append(
+                    f"{column} has {nearest.net or 'no net'}'s {layer} nearest on "
+                    f"its {side}, {at}, {span}, not {by}'s"
+                )
+            elif kind == "unlanded":
+                problems.append(
+                    f"{column} has {by}'s {layer} on its {side}, {at}, {span}, "
+                    f"which joins neither {by}'s tap rail nor its pin through metal"
+                )
+            elif kind == "far":
+                problems.append(
+                    f"{column} has {by}'s {layer} on its {side}, {at}, {span}, "
+                    f"{_um(gap)} um from it, where another {layer} wire fits "
+                    f"between (from {_um(room)} um)"
+                )
+            else:
+                _, n, other = kind.split(" ")
+                problems.append(
+                    f"{column} has {n or 'no net'}'s {other} column between it and "
+                    f"{by}'s {layer} on its {side}, {span}"
+                )
+    return problems
+
+
+def _columns(
+    tech: Tech, shapes: Collection[Shape], layer: str
+) -> list[tuple[str, list[Rect]]]:
+    """The columns on `layer`, each with its net: a net's rectangles of one
+    centre in x, joined where they overlap or touch in y, taller than they
+    are wide and than a via's pads on `layer` that are long in y are alone
+    (`_pad_height`), each as its rectangles from the bottom up."""
+    tallest = _pad_height(tech, layer)
+    by_x: dict[tuple[str, int], list[Rect]] = {}
+    for s in shapes:
+        if s.layer == layer:
+            by_x.setdefault((s.net, s.rect.x0 + s.rect.x1), []).append(s.rect)
+    found: list[tuple[str, list[Rect]]] = []
+    for (net, _), rects in sorted(by_x.items()):
+        joined: list[list[Rect]] = []
+        for rect in sorted(rects, key=lambda r: (r.y0, r.y1)):
+            if joined and rect.y0 <= max(r.y1 for r in joined[-1]):
+                joined[-1].append(rect)
+            else:
+                joined.append([rect])
+        for strip in joined:
+            box = Rect.bounding(strip)
+            if box.height > max(box.width, tallest):
+                found.append((net, strip))
+    return found
+
+
+def _pad_height(tech: Tech, layer: str) -> int:
+    """The tallest that a via's pads on `layer` that are long in y (as on
+    "m3") are alone, sized to the layer's minimum area: a strip of a net's
+    metal no taller than that is pads, not a column. A pad that isn't
+    taller than it is wide, such as SKY130's square "m4" pad under a via to
+    "m5", isn't a column whatever its size."""
+    tallest = tech.width(layer)
+    k = tech.metals.index(layer)
+    for low, high in ((k - 1, k), (k, k + 1), (k - 1, k + 1)):
+        if 0 <= low and high < len(tech.metals):
+            pads = primitives.via(tech, tech.metals[low], tech.metals[high], 0, 0, "")
+            tallest = max(
+                [
+                    tallest,
+                    *(
+                        p.rect.height
+                        for p in pads
+                        if p.layer == layer and p.rect.height > p.rect.width
+                    ),
+                ]
+            )
+    return tallest
+
+
+def _nearest(
+    shapes: Collection[Shape],
+    layer: str,
+    net: str,
+    strip: Sequence[Rect],
+    side: str,
+) -> list[tuple[int, int, int, int, Shape | None]]:
+    """Along `strip`, `net`'s column on `layer`, from the bottom up: each
+    stretch of heights where the column's own extent in x and the nearest
+    shape of `layer` on `side` of it, "left" or "right", that isn't `net`'s
+    (or None) stay the same, with that extent and that shape. Ties go to
+    the shape listed first."""
+    low, high = min(r.y0 for r in strip), max(r.y1 for r in strip)
+    others = [
+        s
+        for s in shapes
+        if s.layer == layer and s.net != net and s.rect.y0 < high and low < s.rect.y1
+    ]
+    heights = sorted(
+        {low, high}
+        | {y for r in strip for y in (r.y0, r.y1) if low < y < high}
+        | {y for s in others for y in (s.rect.y0, s.rect.y1) if low < y < high}
+    )
+    found: list[tuple[int, int, int, int, Shape | None]] = []
+    for y0, y1 in zip(heights, heights[1:]):
+        own = [r for r in strip if r.y0 <= y0 and y1 <= r.y1]
+        if not own:
+            continue
+        x0, x1 = min(r.x0 for r in own), max(r.x1 for r in own)
+        facing = [
+            s
+            for s in others
+            if s.rect.y0 <= y0
+            and y1 <= s.rect.y1
+            and (s.rect.x1 <= x0 if side == "left" else x1 <= s.rect.x0)
+        ]
+        nearest = (
+            (
+                max(facing, key=lambda s: s.rect.x1)
+                if side == "left"
+                else min(facing, key=lambda s: s.rect.x0)
+            )
+            if facing
+            else None
+        )
+        last = found[-1] if found else None
+        if last is not None and last[4] is nearest and last[1:4] == (y0, x0, x1):
+            found[-1] = (last[0], y1, x0, x1, nearest)
+        else:
+            found.append((y0, y1, x0, x1, nearest))
+    return found
+
+
+def _landed(
+    tech: Tech, shapes: Collection[Shape], pins: Collection[Pin], net: str
+) -> set[int]:
+    """The ids of `net`'s shapes of metal and of the cuts between metals
+    that join, through them, its tap rail, its "m1" over its "tap", or its
+    pin."""
+    layers = {s.layer for s in shapes if s.net == net}
+    joining = set(tech.metals) | {
+        layer
+        for layer in layers
+        if tech.is_cut(layer) and all(m in tech.metals for m in tech.connects(layer))
+    }
+    wiring = [s for s in shapes if s.net == net and s.layer in joining]
+    taps = [s.rect for s in shapes if s.layer == "tap" and s.net == net]
+    parent = list(range(len(wiring)))
+
+    def find(k: int) -> int:
+        while parent[k] != k:
+            parent[k] = parent[parent[k]]
+            k = parent[k]
+        return k
+
+    for i, first in enumerate(wiring):
+        for j in range(i + 1, len(wiring)):
+            if _conducts(tech, first, wiring[j]):
+                parent[find(i)] = find(j)
+    held = {
+        find(k)
+        for k, s in enumerate(wiring)
+        if (s.layer == "m1" and any(s.rect.overlaps(t) for t in taps))
+        or any(
+            p.net == net and p.layer == s.layer and p.rect.overlaps(s.rect)
+            for p in pins
+        )
+    }
+    return {id(s) for k, s in enumerate(wiring) if find(k) in held}
 
 
 def unspaced(

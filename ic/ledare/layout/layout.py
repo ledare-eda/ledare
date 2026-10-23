@@ -20,7 +20,9 @@ at the level that suits the block:
   (`DrawnRows`), so that a block can draw beside the rows.
 * `place_rows`: named, explicitly oriented row/tap declarations drawn as native
   devices and body geometry, with minimum row gaps and terminal bindings for
-  authored routing (see ic/ledare/docs/routing.md).
+  authored routing (see ic/ledare/docs/routing.md); and `state`, the
+  techniques of that routing (a net's columns shielded, rows kept clear),
+  which `finish` checks from the drawn cell.
 * `instance`, `side_by_side` and `connect`: the layouts of the blocks the
   schematic instantiates, made from their own parameters, placed side by
   side, and wires joining their pins by net on "m4".
@@ -59,7 +61,9 @@ where they stand (`Grouped`), `PlanError`, which
 edits, `row(...)` and the plan's other functions raise, and
 `style_from_proto`, `pins_from_proto`, `reach_from_proto` and
 `columns_from_proto`, which turn a block parameter's enum into the plan's
-choice. Within `rows` and
+choice; and the statements of techniques on native rows that
+`Layout.state` takes, `shield` and `clear` (`Shielded`, `Cleared`,
+`Stated`). Within `rows` and
 `stack` and `plan`, an error of completion or drawing is a
 `LayoutError` that names the block.
 
@@ -165,6 +169,7 @@ from ic.ledare.layout.spacing import Obstacle as _Obstacle
 from ic.ledare.layout.spacing import clearance as _clearance
 from ic.ledare.layout.spacing import obstacles_of as _obstacles
 from ic.ledare.layout.tech import Tech, TechError
+from ic.ledare.layout.techniques import Cleared, Shielded, Stated
 from ic.ledare.pdk.pdk import Pdk
 from ic.ledare.schematic.schematic import Block, Generator, SchematicError
 
@@ -222,6 +227,11 @@ __all__ = [
     "Sd",
     "Seg",
     "Shield",
+    "Shielded",
+    "Cleared",
+    "Stated",
+    "clear",
+    "shield",
     "Shape",
     "Style",
     "Taps",
@@ -249,6 +259,32 @@ P = TypeVar("P", bound=Message)
 class LayoutError(ValueError):
     """A layout generator did something its schematic or PDK doesn't allow,
     or its layout doesn't connect as the schematic says."""
+
+
+def shield(net: str, *, by: str) -> Shielded:
+    """A statement for `Layout.state`: `net`'s columns flanked by `by`'s, a
+    supply's or ground's, which land on its tap rails or are its pin (see
+    `techniques.unshielded_columns`). A LayoutError if it names no net, or
+    `net` shields itself."""
+    return _written(Shielded(net, by))
+
+
+def clear(*rows: str) -> Cleared:
+    """A statement for `Layout.state`: native `rows`, next to each other,
+    over which no metal of a net but theirs crosses (see
+    `techniques.uncleared_rows`). A LayoutError if it names no rows, or a
+    row twice."""
+    return _written(Cleared(tuple(rows)))
+
+
+_S = TypeVar("_S", Shielded, Cleared)
+
+
+def _written(statement: _S) -> _S:
+    wrong = techniques.stated_problem(statement)
+    if wrong:
+        raise LayoutError(wrong)
+    return statement
 
 
 class Layout:
@@ -282,6 +318,9 @@ class Layout:
         # Boundary, a picture's arrow), as drawn: (name, side, shape), which
         # `finish` checks still reach it.
         self._to_edges: list[tuple[str, str, Shape]] = []
+        # The techniques that authored routing on the native rows states
+        # (`state`), which `finish` checks from the drawn cell.
+        self._stated: list[Stated] = []
 
     @property
     def native_rows(self) -> NativeRows | None:
@@ -474,6 +513,60 @@ class Layout:
         self._descriptions.append(drawn.description)
         self._native_rows = drawn
         return drawn
+
+    def state(self, *statements: Stated) -> None:
+        """States techniques of the routing on the native rows
+        (`place_rows`), which `finish` checks from the drawn cell, whoever
+        drew it: a net's columns shielded by a supply's or ground's
+        (`shield`), and rows kept clear of other nets' metal (`clear`). A
+        routing picture's `draw` states its own so (see
+        ic/ledare/docs/pictures.md, "Techniques"). Raises a LayoutError, and
+        states none of them, if one can't hold here: before `place_rows` or
+        after `finish`, in a layout of the rows engine, whose plans state
+        their own; rows that aren't placed; a shield that isn't a supply or
+        ground port, or a net shielded by two."""
+        if not statements:
+            return
+        name = self.schematic.name
+        native = self._native_rows
+        if self.cell.frozen:
+            raise LayoutError(f"{name} is finished and can't change")
+        if self._rows is not None:
+            raise LayoutError(
+                f"{name}: rows' plans state their own techniques "
+                '(Stack.shield, group(columns="clear")); Layout.state is for '
+                "routing on native rows (place_rows)"
+            )
+        if native is None:
+            raise LayoutError(f"{name}: state techniques after place_rows")
+        power = {
+            p.name
+            for p in self.schematic.module.ports
+            if p.role in (circuit_pb2.Port.SUPPLY, circuit_pb2.Port.GROUND)
+        }
+        cells = [r.declaration for r in native.rows]
+        shields = {s.net: s.by for s in self._stated if isinstance(s, Shielded)}
+        for statement in statements:
+            wrong = techniques.stated_problem(statement)
+            if not wrong and isinstance(statement, Shielded):
+                held_by = shields.setdefault(statement.net, statement.by)
+                if statement.by not in power:
+                    wrong = (
+                        f"{statement}: {statement.by} is not a supply or ground port, "
+                        "which a shield is"
+                    )
+                elif held_by != statement.by:
+                    wrong = (
+                        f"{statement}: {statement.net} is already shielded by {held_by}"
+                    )
+            elif not wrong and isinstance(statement, Cleared):
+                held = techniques.cleared_rows(statement, cells)
+                wrong = held if isinstance(held, str) else ""
+            if wrong:
+                raise LayoutError(f"{name}: {wrong}")
+        for statement in statements:
+            if statement not in self._stated:
+                self._stated.append(statement)
 
     def _check_shields(self, plan: Stack) -> None:
         if not plan.shields:
@@ -1315,6 +1408,29 @@ class Layout:
                 Stack(name="native", rows=tuple(r.declaration for r in native.rows)),
                 self._mosfets(),
             )
+            if self._stated:
+                # The blocks placed in the cell too: their metal over the
+                # rows, or beside a column, is the cell's.
+                drawn = (
+                    list(_flat(self.cell, self.schematic, "", {}))
+                    if self.cell.instances
+                    else self.cell.shapes
+                )
+                problems += techniques.uncleared_rows(
+                    self.cell.shapes,
+                    native.bbox,
+                    [r.declaration for r in native.rows],
+                    [s for s in self._stated if isinstance(s, Cleared)],
+                    self._mosfets(),
+                    self.tech.conductors,
+                    drawn,
+                )
+                problems += techniques.unshielded_columns(
+                    self.tech,
+                    drawn,
+                    self.cell.pins,
+                    [s for s in self._stated if isinstance(s, Shielded)],
+                )
         if not problems:
             shapes = list(_flat(self.cell, self.schematic, "", {}))
             problems += [p.message for p in connectivity.check(shapes, self.tech)]

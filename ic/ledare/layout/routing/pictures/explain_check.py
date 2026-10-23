@@ -2,7 +2,8 @@
 explain binary: the binary's main, run with the binary's arguments for each
 PDK that it has parameters for, and for its layout and each other one
 named, prints every part of its explanation, and finds no left-to-right
-claim that the contacts contradict.
+claim that the contacts contradict and no statement of a technique that
+doesn't hold, which would refuse to draw.
 
 Usage: explain_check --layout=module:generator --params=<pdk>=<path> ...
     [--also=module:generator ...]
@@ -33,10 +34,13 @@ PARTS = (
     ),
     re.compile(r"^Symmetry:", re.MULTILINE),
     re.compile(r"^Asymmetric:", re.MULTILINE),
+    re.compile(r"^Techniques:", re.MULTILINE),
     re.compile(r"^Orders generated: \d+$", re.MULTILINE),
 )
 # With more than one PDK, what the picture means on each.
 BETWEEN = re.compile(r"^Between PDKs \(", re.MULTILINE)
+# A statement of a technique that the picture breaks.
+BROKEN = re.compile(r"^  .*: doesn't hold: ", re.MULTILINE)
 
 
 def main(argv: Sequence[str]) -> int:
@@ -60,8 +64,12 @@ def main(argv: Sequence[str]) -> int:
                 status = explain.main([*common, f"--layout={layout}", f"--pdk={pdk}"])
             text = printed.getvalue()
             missing = [part.pattern for part in parts if not part.search(text)]
-            if status or missing:
-                print(f"{layout} on {pdk}: exit status {status}, missing {missing}:")
+            broken = BROKEN.findall(text)
+            if status or missing or broken:
+                print(
+                    f"{layout} on {pdk}: exit status {status}, missing {missing}, "
+                    f"{len(broken)} statements that don't hold:"
+                )
                 print(text)
                 failed = True
     return 1 if failed or not pdks or not layouts else 0

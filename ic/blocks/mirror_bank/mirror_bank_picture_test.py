@@ -11,6 +11,7 @@ the authored code leaves to the row and the accesses' bounds (see
 proposals/routing_pictures.md). The DRC/LVS check covers both PDKs.
 """
 
+import re
 import textwrap
 import unittest
 from collections import Counter
@@ -26,15 +27,18 @@ from ic.blocks.mirror_bank.mirror_bank_pb2 import MirrorBankParams
 from ic.blocks.mirror_bank.mirror_bank_picture import (
     ROUTING,
     SYMMETRY,
+    TECHNIQUES,
     draw_bank_picture,
     routing,
 )
 from ic.ledare import parameters
 from ic.ledare.layout.cell import Cell
-from ic.ledare.layout.layout import Layout, NativeRows
+from ic.ledare.layout.geometry import Rect
+from ic.ledare.layout.layout import Layout, LayoutError, NativeRows
 from ic.ledare.layout.routing.pictures import (
     Expansion,
     Picture,
+    PictureError,
     Symmetry,
     draw,
     expand,
@@ -129,7 +133,72 @@ class BankPictureTest(unittest.TestCase):
                 self.assertEqual(draw_bank_picture(p, drawn).completed, ())
                 self.assertEqual(nets(drawn.cell), nets(authored.cell))
                 self.assertTrue(authored.cell.bbox.contains(drawn.cell.bbox))
+                # It checks the picture's shield in the drawn cell too.
                 drawn.finish()
+
+    def test_states_its_shield_which_a_swap_of_its_columns_breaks(self) -> None:
+        # expand checks the shield against the picture: S and T flank I.
+        # The edit tool's swap of S and I keeps the routing, but puts ibias's
+        # column outermost, with no vss column on its left.
+        pdk = pdks.load("gf180mcuD")
+        p = params(pdk.name)
+        native, _ = place_bank(p, Layout(mirror_bank(p, pdk), pdk))
+
+        def expanded(text: str) -> Expansion:
+            return expand(
+                parse(text),
+                native,
+                name="bank",
+                symmetry=SYMMETRY,
+                techniques=TECHNIQUES,
+            )
+
+        self.assertEqual(
+            [str(verdict) for verdict in expanded(ROUTING).techniques],
+            [
+                'shield("ibias", by="vss"): holds: ibias\'s column at L2–36C77 '
+                "flanked along each line by vss's metal of its layer, nearest on "
+                "both sides, landing on vss's rails or being its port, with no other "
+                "net's column over it or between them on a neighbouring layer"
+            ],
+        )
+        with self.assertRaisesRegex(
+            PictureError,
+            "^"
+            + re.escape(
+                'shield("ibias", by="vss"): ibias\'s column at L2C74 has no vss '
+                "column on its left (ibias's column at L2–36C74 flanked along "
+            ),
+        ):
+            expanded(swap_columns(ROUTING, "S", "I"))
+
+    def test_finish_checks_the_shield_in_the_drawn_cell(self) -> None:
+        # Metal of outc between I and T, drawn after the picture.
+        pdk = pdks.load("gf180mcuD")
+        p = params(pdk.name)
+        drawn = Layout(mirror_bank(p, pdk), pdk)
+        draw_bank_picture(p, drawn)
+        ibias = [
+            s.rect for s in drawn.cell.shapes if s.layer == "m3" and s.net == "ibias"
+        ]
+        column = max(ibias, key=lambda r: r.height)
+        shields = [
+            s.rect
+            for s in drawn.cell.shapes
+            if s.layer == "m3" and s.net == "vss" and s.rect.x0 >= column.x1
+        ]
+        right = min(shields, key=lambda r: r.x0)
+        grid = drawn.tech.grid
+        between = Rect(column.x1 + grid, column.y0, right.x0 - grid, column.y1)
+        drawn.cell.add("m3", between, "outc")
+        with self.assertRaisesRegex(
+            LayoutError,
+            re.escape(
+                f'shield("ibias", by="vss"): ibias\'s m3 column at x = '
+                f"{column.cx / 1000:g} um has outc's m3 nearest on its right"
+            ),
+        ):
+            drawn.finish()
 
     def test_only_the_output_crossover_is_asymmetric(self) -> None:
         # Its two feeds (lines 18 and 20, r3+6 and r3+8), their vias and

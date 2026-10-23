@@ -1012,7 +1012,9 @@ the block's DRC, LVS, symmetry, matching and golden tests and its spec
 after layout check it, with `:strongarm_picture_test` (the picture's kept
 form, its symmetry check's report, the orders that `draw()` completes, the
 parameters' choices that it refuses and what each accepted edit does) and
-`:strongarm_picture_explain_test`.
+`:strongarm_picture_explain_test`. It can't state the pair kept clear,
+`clear("pair")` (pictures.md, "Techniques"): `expand` refuses it, naming the
+clock's columns C and D within the pair's brackets, which the test pins.
 Against the rows-engine layout, with the parameter files, after layout
 (worst over the spec's conditions; metal is the area of each layer's
 shapes, merged):

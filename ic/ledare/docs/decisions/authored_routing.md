@@ -343,6 +343,45 @@ centre from the picture (positions aren't coordinates); a transform that
 reflects x and leaves y alone (a correspondence that no block needs but this,
 where the half turn says what is drawn).
 
+**A picture states its techniques, which `expand` checks against the picture
+and `finish` against the drawn cell.** `shield(net, by=...)` and `clear(*rows)`,
+passed to `expand` beside the symmetry declarations, are the rows engine's
+`Stack.shield` and `group(columns="clear")` for pictures. A picture could draw a
+shielded column or rows kept clear, but nothing said so: nothing checked it, an
+edit could undo it unseen, and an agent couldn't see or change the intent
+(concepts.md, "Where layout is going"). `expand` checks the text and names the
+cells: a shield is the nearest metal of the column's layer on either side along
+each of its lines, with no other net's column over it or between on a
+neighbouring layer, landing on the shield net's rail (through a landing, or
+contacts that a row straps to it) or being its port; `clear` is no other net's
+run, via or bend within the rows' brackets. It refuses a picture that breaks
+one, but while explaining, when explain lists it. `draw` states them with
+`Layout.state`, and `finish` checks the drawn cell from its shapes and its
+placed blocks' (`techniques.unshielded_columns`, `uncleared_rows`), so that
+they hold whoever drew it: the OTA's default layout, which draws pins over the
+cell's height after its picture's routing, can't state the rows clear that its
+picture keeps. They keep the rows engine's meanings where it has them (a supply
+or ground as the shield, a row's own nets its devices' terminals and bulks and
+its taps' nets, the span its diffusion), and depart where pictures differ.
+The rows engine's columns are all on `m3`, which it shields; a picture's may be
+on any layer, so a column is a vertical run on `m3` or above (`m1`'s are
+stubs, `m2`'s steps between tracks), and the aggressors that a shield keeps
+off include other nets' columns on the neighbouring layers: one right over the
+shielded column is as much its neighbour as one beside it. The shield is the nearest
+metal, as the lowering keeps no pitch, and `finish` bounds its gap to less than
+room for another wire of the layer. It may reach a rail through a feed or a
+row's straps, or be the port, rather than a via stack on every rail in its
+extent. A `shield` names one net, not its image too, which the symmetry check
+compares. `clear` covers every conductor, as a picture may draw any over its
+rows. *Rejected:* comments (unchecked, as before); deriving the techniques from
+the picture (a supply's column that happens to stand beside a net isn't a
+shield, and the statement is the intent that edits must keep); checking only in
+`expand` (what a block draws after the picture would break them unseen) or
+only in `finish` (it names rectangles, not cells, and explain couldn't list it);
+the plan's `Shield` and `Group` themselves (a plan's statements, with its
+images and its pitch); a shield of the column's layer alone (an aggressor one
+layer up could stand right over the column).
+
 **Block code imports the pictures package as it imports the routing package.**
 `ic.ledare.layout.routing.pictures` is a front end to the routing IR, made for
 layout code, so the purity boundary admits it beside `ic.ledare.layout.routing`.

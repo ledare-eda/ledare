@@ -6,6 +6,10 @@ vss (V), outc (C) and outd (D). Facing rows join their sources on m1. Between
 the middle rows, outa and outb cross with equal lengths and vias: the accesses
 mirror each other, the lower ones turn half about their own column, and the
 two crossing tracks turn half about the block's centre.
+
+The picture states the shield (`TECHNIQUES`), which expand checks against the
+picture and finish against the drawn cell: S and T are the nearest m3 on
+either side of I along each of its lines, and they land on the tap rails.
 """
 
 from __future__ import annotations
@@ -23,6 +27,7 @@ from ic.ledare.layout.routing.pictures import (
     mirror_x,
     mirror_y,
     parse,
+    shield,
 )
 
 ROUTING = """
@@ -85,6 +90,9 @@ SYMMETRY = (
     ),
 )
 
+# The automatic layout's `ibias_shield`: ibias's column between grounded ones.
+TECHNIQUES = (shield("ibias", by="vss"),)
+
 
 def routing() -> Picture:
     """The bank's picture, as draw_bank_picture expands it."""
@@ -95,7 +103,9 @@ def draw_bank_picture(p: MirrorBankParams, layout: Layout) -> Drawn:
     if not p.ibias_shield:
         raise LayoutError("the drawn bank shields ibias; draw the unshielded bank too")
     native, _ = place_bank(p, layout)
-    expansion = expand(routing(), native, name="bank", symmetry=SYMMETRY)
+    expansion = expand(
+        routing(), native, name="bank", symmetry=SYMMETRY, techniques=TECHNIQUES
+    )
     return draw(layout, expansion, native)
 
 

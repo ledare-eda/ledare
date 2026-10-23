@@ -3,7 +3,10 @@
 Collectors on the pair's and the load's drains rise on m3 at their inner
 contacts; the x side's m2 continues to the load's gate (the diode), and the
 out side is its mirror image. The tails meet on an m3 column on the axis, and
-the inputs leave their gates on short m2 stubs.
+the inputs leave their gates on short m2 stubs. No net but a row's own is
+drawn within the load's or the pair's brackets, which the picture states
+(`TECHNIQUES`), for expand to check against it and finish against the drawn
+cell.
 
 The output is the out side's m3 trunk (OUTPUT_TRUNK); or an m3 branch from
 the trunk's foot on the pair's line (OUTPUT_BRANCH); or that branch lifted to
@@ -18,6 +21,7 @@ from typing import Literal
 from ic.ledare.layout.routing.pictures import (
     Picture,
     PictureError,
+    clear,
     mirror_x,
     overlay,
     parse,
@@ -64,6 +68,13 @@ pair                                             •═════════�
 """
 
 SYMMETRY = mirror_x(x="out", inp="inn", X="O")
+
+# The matched pairs' rows, each kept clear of other nets' metal, as the
+# low-offset OTA's quads are kept clear of other nets' columns
+# (`pair_columns`, `load_columns`); each output's overlay keeps them so.
+# The block's default layout (ota_layout.py) doesn't: its pins, columns over
+# the cell's height, cross both rows.
+TECHNIQUES = (clear("load"), clear("pair"))
 
 
 def routing(output: Output = "trunk") -> Picture:

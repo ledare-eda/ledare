@@ -1217,11 +1217,18 @@ What a picture can't draw, from the ports and from the plan's statements
     nothing checks it. *Proposal:* a declaration, `shield("clk", by="vss")`,
     which `expand` checks against the picture (the shield's columns beside
     each of the net's, over its lines) and `finish` as it checks a plan's.
+    **Built** (pictures.md, "Techniques"): the bank's picture states
+    `shield("ibias", by="vss")`. `finish` checks for the nearest metal on
+    either side, as the lowering keeps no pitch.
 14. **A group whose columns are clear** (`group(columns="clear")`). A
     picture can keep other nets' columns off a group of rows, but doesn't
     state it. *Proposal:* a declaration naming the rows, `clear("pair")`,
     checked against the picture (no other net's column within the rows'
-    brackets) and by `finish` as for a plan's group.
+    brackets) and by `finish` as for a plan's group. **Built**, on every
+    layer: the OTA's picture layouts state `clear("load")` and
+    `clear("pair")`; its default layout can't, as its pins over the cell's
+    height cross both rows, and the StrongARM's picture can't state
+    `clear("pair")`, as its clock rises over the pair.
 15. **Blocks beside blocks** (`Beside`, `PassiveStack`, `Access`,
     `Corridor`, `Route`). A picture draws one stack of native rows; see
     [Composition (paper)](#composition-paper).
@@ -1236,8 +1243,9 @@ picture labels as any others, `vss.g`), twins (a
 declaration renames any two nets, as the OTA's renames `x` and `out`),
 crossings in any channel, on two tracks or four, several pairs stacked,
 with one pin per net or both columns as pins, columns and tracks in any
-order (`with_columns`, `with_tracks`), and, with ends at nothing, the
-stubs and steps of the four-track crossing.
+order (`with_columns`, `with_tracks`), with ends at nothing, the
+stubs and steps of the four-track crossing, and, stated and checked,
+shields and rows kept clear.
 
 ## Composition (paper)
 
