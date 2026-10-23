@@ -15,10 +15,13 @@ py_library(
         "naming.py",
         "picture.py",
         "sources.py",
+        "statements.py",
     ],
     deps = [
         "//ic/ledare/layout",
+        "//ic/ledare/layout:techniques",
         "//ic/ledare/layout/routing",
+        "//ic/ledare/layout/rows",
     ],
 )
 
@@ -236,6 +239,24 @@ py_test(
         "//ic/ledare/layout:cells",
         "//ic/ledare/layout:pinning",
         "//ic/ledare/layout/routing",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:gf180mcuD",
+        "//ic/ledare/pdk:sky130A",
+        "//ic/ledare/schematic",
+    ],
+)
+
+py_test(
+    name = "statements_test",
+    size = "small",
+    srcs = ["statements_test.py"],
+    deps = [
+        ":pictures",
+        "//ic/ledare:units",
+        "//ic/ledare:units_py_pb2",
+        "//ic/ledare/layout",
+        "//ic/ledare/layout:cells",
+        "//ic/ledare/layout:techniques",
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:gf180mcuD",
         "//ic/ledare/pdk:sky130A",

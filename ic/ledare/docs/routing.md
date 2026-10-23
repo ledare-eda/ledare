@@ -188,6 +188,12 @@ connectivity in `finish`. As with automatic rows, one cell gets one row picture.
 `Stack`, groups, crossings and completed plans are rejected by this placement
 entry point: their routing directives would otherwise be silently discarded.
 A native result has no automatic routing `Plan` and adds nothing to `Layout.plans`.
+Instead, `Layout.state` takes statements of techniques on the native rows,
+`shield(net, by=...)` and `clear(*rows)` from `ic.ledare.layout.layout`, which
+`finish` checks from the drawn cell; a routing picture's `draw` states its own
+so (see [pictures.md](pictures.md#techniques)). It refuses them, and states
+none, on rows that aren't placed, in a rows-engine layout, after `finish`, for
+a shield that isn't a supply or ground port, or a net shielded by two.
 
 ## Orders and counterpart construction
 

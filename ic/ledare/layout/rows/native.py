@@ -43,13 +43,18 @@ class NativeContact:
 
 @dataclass(frozen=True)
 class NativeRow:
-    """One placed declaration, with contacts ordered physically left to right."""
+    """One placed declaration, with contacts ordered physically left to right.
+
+    ``nets`` are the row's own: its devices' terminals and bulks, or its
+    tap's net, whose metal may cross a row kept clear (`Cleared`).
+    """
 
     declaration: Transistors | Taps
     active: Rect
     envelope: Rect
     contacts: tuple[NativeContact, ...]
     rail: NativeContact | None
+    nets: frozenset[str] = frozenset()
 
     @property
     def obstacle(self) -> str:
@@ -91,6 +96,23 @@ class NativeRows:
     @property
     def bbox(self) -> Rect:
         return Rect.bounding(s.rect for s in self.shapes)
+
+
+def own_nets(
+    rows: Sequence[Transistors | Taps], devices: Mapping[str, circuit_pb2.Mosfet]
+) -> set[str]:
+    """The nets of `rows`, whose metal may cross them where they are kept
+    clear: their devices' terminals and bulks (of `devices`), and their tap
+    rows' nets, as a group's whose columns are clear are
+    (`routing.keep_outs`)."""
+    nets = {row.net for row in rows if isinstance(row, Taps)}
+    for row in rows:
+        if isinstance(row, Transistors):
+            for name in row.left + (row.right or ()):
+                if name in devices:
+                    m = devices[name]
+                    nets |= {m.d, m.g, m.s, m.b}
+    return nets
 
 
 def place(
@@ -209,6 +231,7 @@ def _place(
                 Rect(extent.x0, drawn.bottom, extent.x1, drawn.top),
                 tuple(sorted(contacts, key=lambda c: (c.shape.rect.cx, c.name))),
                 rail,
+                frozenset(own_nets((declaration,), devices)),
             )
         )
     shapes = tuple(s for r in placed for s in r.shapes) + tuple(

@@ -32,7 +32,9 @@ instead, a schematic dummy, for the historical comparison. The authored default 
   GF180MCU its cell is 0.5 µm narrower (2102.8 rather than 2117.3 µm²), and
   on SKY130, in the same box, the middle channel's tracks sit nearer the
   crossing and two output tracks 135 nm higher. DRC and LVS pass on both
-  PDKs.
+  PDKs. It states its shield, `shield("ibias", by="vss")` (pictures.md,
+  "Techniques"), which `expand` checks against the picture and `finish`
+  against the drawn cell.
 * `mirror_bank_spec.py`: with the reference current of the parameters
   (5 µA): each output's ratio to the reference with the outputs at half
   the supply, and the input's voltage, over corners, temperatures (-40,

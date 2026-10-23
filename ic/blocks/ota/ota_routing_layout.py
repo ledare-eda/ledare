@@ -7,7 +7,7 @@ from dataclasses import dataclass, replace
 
 from ic.blocks.ota.ota import ota
 from ic.blocks.ota.ota_pb2 import OtaParams
-from ic.blocks.ota.ota_picture import SYMMETRY, Output, routing
+from ic.blocks.ota.ota_picture import SYMMETRY, TECHNIQUES, Output, routing
 from ic.ledare.layout.layout import (
     Layout,
     LayoutError,
@@ -18,7 +18,7 @@ from ic.ledare.layout.layout import (
     tap,
 )
 from ic.ledare.layout.routing import DrawnGraph, Routing
-from ic.ledare.layout.routing.pictures import draw, expand
+from ic.ledare.layout.routing.pictures import Stated, draw, expand
 
 DEFAULT_GAPS_NM = (600, 1000, 1200, 600)
 
@@ -50,12 +50,16 @@ def draw_ota(
     *,
     output: Output = "trunk",
     export_ports: bool = True,
+    techniques: Sequence[Stated] = (),
 ) -> OtaRouting:
     """Draw the OTA from its picture (ota_picture.py), optionally leaving its
-    port anchors unexported.
+    port anchors unexported, with `techniques`, the picture's statements
+    that the caller's layout keeps (`TECHNIQUES`).
 
     The normal OTA adds full-height columns to these anchors for hierarchical
-    composition; the output experiments export the selected local segments.
+    composition, which cross the load and the pair, so it can't state them
+    kept clear; the output experiments export the selected local segments,
+    and state them.
     """
     for name, value in (
         ("pair_columns", p.pair_columns),
@@ -67,7 +71,13 @@ def draw_ota(
                 "the drawn OTA has plain rows"
             )
     native = place_ota(layout, gaps=p.routing_gaps_nm or DEFAULT_GAPS_NM)
-    expansion = expand(routing(output), native, name="ota", symmetry=[SYMMETRY])
+    expansion = expand(
+        routing(output),
+        native,
+        name="ota",
+        symmetry=[SYMMETRY],
+        techniques=techniques,
+    )
     lowered = expansion
     if not export_ports:
         lowered = replace(expansion, graph=replace(expansion.graph, exports=()))
@@ -78,16 +88,16 @@ def draw_ota(
 @layout(schematic=ota)
 def ota_trunk_layout(p: OtaParams, layout: Layout) -> None:
     """Export the reflected M3 drain trunk as the output."""
-    draw_ota(p, layout)
+    draw_ota(p, layout, techniques=TECHNIQUES)
 
 
 @layout(schematic=ota)
 def ota_branch_layout(p: OtaParams, layout: Layout) -> None:
     """Export an asymmetric M3 branch from the reflected drain network."""
-    draw_ota(p, layout, output="branch")
+    draw_ota(p, layout, output="branch", techniques=TECHNIQUES)
 
 
 @layout(schematic=ota)
 def ota_m4_layout(p: OtaParams, layout: Layout) -> None:
     """Lift the output branch through an explicit M3/M4 via."""
-    draw_ota(p, layout, output="m4")
+    draw_ota(p, layout, output="m4", techniques=TECHNIQUES)

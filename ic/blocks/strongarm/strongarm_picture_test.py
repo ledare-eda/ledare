@@ -10,6 +10,7 @@ parasitic-symmetry check are the block's own (:strongarm_<pdk>_drc,
 :strongarm_<pdk>_lvs and :strongarm_<pdk>_symmetry).
 """
 
+import re
 import textwrap
 import unittest
 from collections.abc import Sequence
@@ -37,6 +38,7 @@ from ic.ledare.layout.routing.pictures import (
     Picture,
     PictureError,
     Symmetry,
+    clear,
     draw,
     expand,
     mirror_x,
@@ -297,6 +299,35 @@ class StrongArmPictureTest(unittest.TestCase):
                         LayoutError, f"doesn't draw {field}: {value}: .*--layout="
                     ):
                         draw_strongarm_picture(p, layout)
+
+    def test_its_clock_over_the_pair_keeps_it_from_stating_it_clear(self) -> None:
+        # The pair's matching shortfall, "no unrelated metal" (BUILD.bazel):
+        # the clock's columns C and D rise over it, which expand names, on
+        # either PDK, as the picture is one text.
+        for pdk_name in ("gf180mcuD", "sky130A"):
+            with self.subTest(pdk=pdk_name):
+                pdk = pdks.load(pdk_name)
+                p = params(pdk.name)
+                native = place_strongarm(Layout(strongarm(p, pdk), pdk))
+                with self.assertRaisesRegex(
+                    PictureError,
+                    "^"
+                    + re.escape(
+                        'clear("pair"): clk\'s m3 column at L22C29 is within '
+                        "pair's brackets; clk's m3 column at L22C113 is within "
+                        "pair's brackets (pair's brackets, L22–23C10–132, hold the "
+                        "metal of M1.d, M10.d, inn, inp, tail and vss only, the "
+                        "rows' devices' terminals and bulks and their taps' nets)"
+                    )
+                    + "$",
+                ):
+                    expand(
+                        routing(),
+                        native,
+                        name="strongarm",
+                        symmetry=[SYMMETRY],
+                        techniques=[clear("pair")],
+                    )
 
     def test_accepted_edits_keep_the_routing(self) -> None:
         for pdk_name in ("gf180mcuD", "sky130A"):

@@ -390,6 +390,99 @@ loses it: a point may lose its image under one declaration and keep it under
 another, and its correspondence under the first drops out unreported. So
 explain gives each declaration's number of pairs too (see below).
 
+## Techniques
+
+`expand(..., techniques=[...])` takes statements of the techniques that the
+picture draws, written beside its symmetry declarations, and checks the
+picture against them; `draw` states them to the layout (`Layout.state`),
+whose `finish` checks the drawn cell against them, whoever drew it. They are
+the rows engine's `Stack.shield` and `group(columns="clear")`:
+
+```python
+shield("ibias", by="vss")  # ibias's columns flanked by vss's, landed on its rails
+clear("pair")              # no other net's metal within the pair's brackets
+```
+
+- **`shield(net, by=...)`.** `net`'s columns are its vertical runs on `m3`
+  and above: `m1`'s are a contact's stubs and straps, and `m2`'s steps
+  between tracks. (The rows engine's columns are all on `m3`, which it
+  shields.) Along each line of each column, from the via or bend at its top
+  to the one at its bottom:
+  - the nearest metal of the column's layer on either side that isn't
+    `net`'s is `by`'s: a column of `by` beside it on both sides, over its
+    lines. `net`'s own metal is passed over, and so is a run of another
+    layer that crosses both, a track;
+  - no column of another net than `net` and `by` on a neighbouring layer
+    (`m2` or `m4` beside an `m3` column) stands over it or between it and
+    that shield. A picture may draw any layer there, so a shield of the
+    column's layer alone would let an aggressor one layer up stand right
+    over it;
+  - the conductor of `by` found so lands on one of `by`'s rails or is `by`'s
+    port. It lands through what the picture's runs, vias, labels and
+    annotations join: a via beside the rail (a landing), or a collector or
+    an access whose contacts the row straps to the rail (`vss.sd↑`). A port
+    counts, on a run or after an annotation (`vss.sd↑ @vss`).
+
+  `by` is a supply or ground port of the schematic, which `draw` checks,
+  even while explaining. Unlike `Stack.shield`, which shields the net's
+  mirror image too, a picture's names one net: state its image's too. A
+  shield column that the picture draws without an image is the symmetry
+  check's report; an image net whose shield isn't stated, nothing reports.
+- **`clear(*rows)`.** Rows next to each other, among them a row of
+  transistors. No metal of a net that isn't theirs (their devices' terminals
+  and bulks, and their taps' nets) is drawn within their brackets: no run of
+  either direction, on any layer, no via and no bend, on the rows' lines and
+  the lines between them, between the outermost brackets of their transistor
+  rows. The rows engine draws only its `m3` columns over a group's rows, and
+  a picture may draw any layer there, so `clear` covers every layer.
+
+`expand` refuses a picture that breaks a statement, naming the cells, with
+what the statement asks of the picture:
+
+> clear("pair"): clk's m3 column at L22C29 is within pair's brackets; clk's
+> m3 column at L22C113 is within pair's brackets (pair's brackets,
+> L22–23C10–132, hold the metal of M1.d, M10.d, inn, inp, tail and vss only,
+> the rows' devices' terminals and bulks and their taps' nets)
+
+That is the StrongARM, whose clock rises over its pair (the pair's
+matching shortfall, "no unrelated metal"). `finish` checks the drawn cell
+from its shapes and those of the blocks placed in it, with their nets as
+the cell names them:
+
+- for `shield`, each column of `net` on `m3` or above. A column is a
+  vertical strip of a net's metal: its rectangles at one x, joined, taller
+  than they are wide and than a via's pads on the layer that are long in y
+  can be alone (an `m3` pad, sized to the layer's minimum area). At every
+  height along the column, as the nearest metal of its layer on either side
+  that isn't `net`'s, it has `by`'s:
+  - nearer than another wire of the layer's least width would fit between at
+    its least spacing from both, since the picture states no distance but the
+    lowering might leave one;
+  - with no other net's column on a neighbouring metal over it or between;
+  - joined, through metal and the cuts between metals, to `by`'s tap rail
+    (its `m1` over its tap) or its pin;
+- for `clear`, that no shape of another net on any conductor that cuts join
+  (`li` on SKY130, and the metals) crosses the rows' span, from the first
+  row's top to the last's bottom, over the extent of their diffusion, as it
+  checks a clear group's `m3`.
+
+So a block that draws more after the picture, such as pins over the cell's
+height across the rows, can't state what the picture keeps: the OTA's
+default layout adds such pins to its picture's routing, and states no
+`clear`, which its picture layouts state. A layout without a picture states
+them with `Layout.state`, `shield` and `clear` from `ic.ledare.layout.layout`,
+which raise a `LayoutError` rather than a `PictureError`.
+
+Explain lists each statement and whether it holds. Under `explaining()`, as
+the explain binary runs a block's layout, `expand` lists a statement that the
+picture breaks rather than refusing it, so that explain shows where; a
+block's explain test fails on one, which would refuse to draw. The bank's:
+
+```
+Techniques:
+  shield("ibias", by="vss"): holds: ibias's column at L2–36C77 flanked along each line by vss's metal of its layer, nearest on both sides, landing on vss's rails or being its port, with no other net's column over it or between them on a neighbouring layer
+```
+
 ## What the expansion adds
 
 The relative positions become spatial orders between neighbours that face
@@ -611,7 +704,8 @@ stacked pictures, lines run on through all of them.
   column (a collector's contacts, which contact a `•` is, where an access
   lands, what a port exports), the rows' contacts with their x, each
   symmetry declaration with the number of pairs of points that it maps onto
-  each other, the symmetry check's report and the orders generated, then
+  each other, the symmetry check's report, each statement of a technique and
+  whether it holds (see [Techniques](#techniques)) and the orders generated, then
   what the picture means differently on each PDK (see
   [One picture on several PDKs](#one-picture-on-several-pdks)). Use it to
   check a reading of the picture. Append `-- --pdk=sky130A` to explain the
@@ -647,8 +741,8 @@ stacked pictures, lines run on through all of them.
     the top edge.
   - The tools edit one constant at a time and count its lines on their own.
     Explain and the parser's messages count through a stack, and an edit
-    isn't checked against a stack, an overlay or a symmetry declaration: run
-    `check` and the block's tests after one.
+    isn't checked against a stack, an overlay, a symmetry declaration or a
+    statement of a technique: run `check` and the block's tests after one.
   - A line or a column inserted or deleted inside a symmetric region (within
     a declaration's lines, between its named columns or rows) can move its
     axis by half a position. Points then lose their images and their

@@ -164,7 +164,10 @@ which the picture's test pins. M1 straps join the supply contacts to their
 native tap rails; the bias diode and central tail network are also routed here.
 `draw_ota` returns the native placement, the expansion's routing and the
 lowering result for inspection. No automatic routing or private layout fields
-are used.
+are used. The three generators state the load's and the pair's rows kept clear
+of other nets' metal (`clear("load")`, `clear("pair")`, pictures.md,
+"Techniques"), which `finish` checks in the drawn cell; `ota_layout` states
+neither, as its pins over the cell's height cross both rows.
 
 `ota_layout` uses the M3 trunk by default; `automatic_ota_layout` retains the old
 implementation for comparison and for `ota_fast`. The default joins the core's
