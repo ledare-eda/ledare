@@ -373,7 +373,10 @@ def lower(
             if n.at is not None:
                 for axis in ("x", "y"):
                     constraints.equal(
-                        n.name + "." + axis, n.at + "." + axis, f"{n.name} at {n.at}"
+                        n.name + "." + axis,
+                        n.at + "." + axis,
+                        f"{n.name} at {n.at}",
+                        (n.name, n.at),
                     )
                 caps[n.at].extend(s for s in pads if s.layer in layers[n.at])
     for s in graph.segments:
@@ -384,6 +387,7 @@ def lower(
             s.start + "." + across,
             s.end + "." + across,
             f"{s.name}: {s.direction} alignment",
+            (s.name,),
         )
         before, after = (
             (s.start, s.end) if s.direction in ("right", "up") else (s.end, s.start)
@@ -393,6 +397,7 @@ def lower(
             after + "." + along,
             tech.grid,
             f"{s.name}: positive {s.direction} length",
+            (s.name,),
         )
         # A wire to a boundary is as long as the edge makes it: its length
         # would trade with its other end's wires (a via's escape against
@@ -460,7 +465,8 @@ def lower(
                 for n in (s.start, s.end)
             )
             else max(tech.grid, -(-tech.area(first.layer) // wide) - wide),
-            f"run {[s.name for s in run]}: minimum area",
+            f"run of {', '.join(s.name for s in run)}: minimum area",
+            [s.name for s in run],
         )
         head, tail = local_segments[first.name], local_segments[last.name]
         physical.append(
@@ -522,12 +528,14 @@ def lower(
                 name + "." + axis,
                 low,
                 f"{name}: native {terminal.layer} pin window lower {axis}",
+                (name,),
             )
             constraints.add(
                 name + "." + axis,
                 "$zero",
                 -high,
                 f"{name}: native {terminal.layer} pin window upper {axis}",
+                (name,),
             )
     _edges(layout, constraints, caps, boundaries.values())
     extents: dict[str, list[Footprint]] = {n: [] for n in names}
@@ -548,7 +556,14 @@ def lower(
         (tech.space(s.layer) for s in graph.segments), default=tech.grid
     )
     for i, order in enumerate(graph.orders):
-        label = f"orders[{i}]" + (f" {order.name}" if order.name else "")
+        # A picture's orders are named "order.<a>.<b>" already.
+        label = (
+            order.name
+            if order.name.startswith("order.")
+            else f"order {order.name}"
+            if order.name
+            else f"orders[{i}]"
+        )
         if order.direction not in ("left_to_right", "bottom_to_top", "top_to_bottom"):
             raise LayoutError(f"{label}: unsupported direction")
         if not order.items or len(set(order.items)) != len(order.items):
@@ -566,7 +581,15 @@ def lower(
                     raise LayoutError(
                         f"{label}: {name} has no shape on {', '.join(order.layers)}"
                     )
+        word = {
+            "left_to_right": "left of",
+            "bottom_to_top": "below",
+            "top_to_bottom": "above",
+        }[order.direction]
+        on = f" on {', '.join(order.layers)}" if order.layers else ""
         for a, b in order.edges():
+            # Each adjacent pair's own reason: a conflict names the pair.
+            reason = f"{label}: {a} {word} {b}{on}"
             for first in extents[a]:
                 for second in extents[b]:
                     # With layers, an order separates its items where they
@@ -589,7 +612,8 @@ def lower(
                         high.variable,
                         low.variable,
                         high.offset - low.offset + max(gap, tech.grid),
-                        f"{label} {order.direction}({list(order.items)!r})",
+                        reason,
+                        (a, b),
                     )
     if len({c.name for c in graph.correspondences}) != len(graph.correspondences):
         raise LayoutError("correspondences need unique names")
@@ -626,24 +650,36 @@ def lower(
                     # A boundary is at the cell's edge across its side,
                     # where everything else puts it: no image moves it.
                     continue
-                reason = f"{c.name}: {c.transform} {a}, {b} about {c.about} ({axis})"
+                p, q = c.about
+                pair = f"{c.name}: {c.transform} {a}, {b}"
                 if c.transform in ("half_turn", "mirror_" + axis) and axis in c.free:
                     constraints.reflected_about(
                         a + "." + axis,
                         b + "." + axis,
                         f"$centre.{c.name}.{axis}",
-                        reason,
+                        f"{pair} about their free centre ({axis})",
+                        (a, b),
                     )
                 elif c.transform in ("half_turn", "mirror_" + axis):
+                    reason = f"{pair} about {p}, {q} ({axis})"
                     if twice_total % 2:
                         raise ConstraintError(
                             f"{reason}: reflection is incompatible with the grid"
                         )
                     constraints.reflected(
-                        a + "." + axis, b + "." + axis, twice_total // 2, reason
+                        a + "." + axis,
+                        b + "." + axis,
+                        twice_total // 2,
+                        reason,
+                        (a, b, p, q),
                     )
                 else:
-                    constraints.equal(a + "." + axis, b + "." + axis, reason)
+                    constraints.equal(
+                        a + "." + axis,
+                        b + "." + axis,
+                        f"{pair} alike in {axis}",
+                        (a, b),
+                    )
     pulls = _reach(constraints, graph, reaching)
     # The solve's own variables break its ties before the graph's
     # coordinates: the cell's edges, by side, then the pulls' distances as
@@ -656,7 +692,7 @@ def lower(
         *constraints.ties,
     ]
     access_bounds: list[AccessBound] = []
-    access_edges: list[tuple[str, str, int, str]] = []
+    access_edges: list[tuple[str, str, int, str, tuple[str, ...]]] = []
     if len({a.name for a in graph.accesses}) != len(graph.accesses) or any(
         not a.name or a.name.startswith("$") for a in graph.accesses
     ):
@@ -760,6 +796,7 @@ def lower(
                     access.landing + ".y",
                     limit,
                     f"{access.name}: access above native {obstacle.layer} ({obstacle.net}) {obstacle.rect}",
+                    (access.name,),
                 )
             )
             access_bounds.append(AccessBound(access.name, obstacle, "above", limit))
@@ -774,6 +811,7 @@ def lower(
                     "$zero",
                     -limit,
                     f"{access.name}: access below native {obstacle.layer} ({obstacle.net}) {obstacle.rect}",
+                    (access.name,),
                 )
             )
             access_bounds.append(AccessBound(access.name, obstacle, "below", limit))
@@ -1032,9 +1070,9 @@ def _edges(
             reason = f"{name} within the cell's {side} edge"
             ends = placed.get(name) == side
             if outward or ends:
-                constraints.add(point, edge, reach, reason)
+                constraints.add(point, edge, reach, reason, (name,))
             if not outward or ends:
-                constraints.add(edge, point, -reach, reason)
+                constraints.add(edge, point, -reach, reason, (name,))
         if drawn is not None:
             reason = f"shapes drawn before within the cell's {side} edge"
             native = {
@@ -1194,7 +1232,7 @@ def _reach(
                 one, two = end + "." + axis, other + "." + axis
                 gap = f"$reach.{c.name}.{end}.{other}"
                 reason = f"{c.name}: {end} reaches toward {other} ({axis})"
-                constraints.at_least_apart(gap, one, two, reason)
+                constraints.at_least_apart(gap, one, two, reason, (end, other))
                 constraints.objective[gap] = constraints.objective.get(gap, 0) + 1
                 pulls.append(gap)
     return pulls

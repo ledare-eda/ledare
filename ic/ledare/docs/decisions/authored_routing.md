@@ -206,6 +206,40 @@ against the rail's other straps of its net, which the rail joins); filling
 gaps of other nets (never: a fill joins one net's metal only); a general
 same-net notch check (outside the lowering's interface, which DRC covers).
 
+**An infeasible lowering reports a conflict: constraints that can't all hold,
+each of them needed.** Listing every row of the solve, as it did, is useless
+for diagnosis. Each constraint carries its reason and the names of the routing
+objects that the reason names, so that `draw` can say where a picture draws
+each (`via.N.high (L10C47)`), and the report gives what each states in um and
+the sum that shows the contradiction. A constraint that lowering adds needs both, as a report would
+otherwise name it without saying where to look. The difference solve's conflict
+is the cycle that Bellman-Ford's predecessors lead to, which a simple positive
+cycle makes irreducible at no cost. The metric solve's comes from a deletion
+filter (drop rows, a chunk at a time, keeping each drop where the rest still
+can't hold), from the smallest group of rows sharing variables that can't hold,
+then the rows that an elastic relaxation's duals single out: on the linear
+relaxation while it can't hold, which implies that the integers can't, then on
+integer programs over the few left, which also catches a contradiction on the
+grid alone (a free centre between two points an odd number of grid steps
+apart). Only the first solve's rows can be in a conflict: the fixed rows of
+the solves after it (the wire length, the extent, the tie-breaks) are the
+solver's own, and an infeasible verdict there stays its fault. The origin is
+left out at 0, and an equality's two differences of one reason are one unit,
+kept or dropped together: a half kept alone and shown as the equality would
+state more than the conflict needs, and could make another row unneeded. Only
+verdicts without presolve drop a row, the search shares the solve's budget and
+reports the rows narrowed so far where it runs out, and a linear conflict's sum
+is found and checked in exact integers, so that the report doesn't rest on the
+solver's tolerances; without a sum, the conflict's rows are solved again in
+integers, and a point that the solver finds is checked exactly. *Rejected:*
+HiGHS's own IIS (scipy's interface to HiGHS doesn't expose it); the linear
+relaxation's IIS alone (a grid contradiction has none, and it needn't be
+irreducible in integers); a deletion filter one row at a time over the whole
+solve (a solve per row, of thousands); the duals' floating multipliers as the
+sum (rounding could print a sum that doesn't hold); one line per order list
+(`crossing_tracks bottom_to_top([...])`) rather than per adjacent pair (which
+pair contradicts is the point).
+
 **A clearance proof is checked at the chosen coordinates.** A proof through the
 metric solver rests on its optimum, and only the solver's point is checked
 exactly, which bounds the true minimum from above, not below: a wrong optimum
