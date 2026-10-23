@@ -289,6 +289,19 @@ class CanonicalFormTest(unittest.TestCase):
         self.assertEqual(entry.error, "ValueError: no room")
         self.assertFalse(entry.HasField("drawn"))
 
+    def test_an_errors_source_line_isnt_kept(self) -> None:
+        entry = golden.golden(
+            golden.failed("x", ValueError("strongarm_picture.py:128: no room"))
+        )
+        self.assertEqual(entry.error, "ValueError: strongarm_picture.py: no room")
+        for text, recorded in [
+            ("ota_layout.py:24, item 3: no room", "ota_layout.py, item 3: no room"),
+            ("a/b.py:12: x", "a/b.py: x"),
+            ("no room", "no room"),
+        ]:
+            entry = golden.golden(golden.failed("x", ValueError(text)))
+            self.assertEqual(entry.error, f"ValueError: {recorded}")
+
 
 def _drawn(
     name: str,
