@@ -6,7 +6,7 @@ import unittest
 from collections import Counter
 from collections.abc import Callable
 from dataclasses import replace
-from typing import assert_type, cast
+from typing import Literal, assert_type, cast
 
 from ic.ledare.layout import primitives
 from ic.ledare.layout.cell import Shape
@@ -20,9 +20,10 @@ from ic.ledare.layout.routing.authoring import (
     Design,
     Routing,
 )
-from ic.ledare.layout.routing.lowering import lower
+from ic.ledare.layout.routing.lowering import DrawnGraph, lower
 from ic.ledare.layout.routing.native_ports import vertical_window
 from ic.ledare.layout.routing.orders import bottom_to_top
+from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import pdk as pdks
 
 
@@ -66,6 +67,46 @@ class NativeAccessTest(unittest.TestCase):
                         self.assertEqual(patch.width, m1.width)
                         self.assertTrue(patch.touches(native))
                         self.assertTrue(patch.touches(m1.moved(0, y)))
+
+    def test_native_notch_closes_a_landings_gap_to_other_metal_of_its_net(
+        self,
+    ) -> None:
+        # The landing's pad overhangs its pin's bar, as a gate's access may,
+        # towards other native metal of its net, such as a diode's drain
+        # strap, which the proof keeps no spacing from: under the spacing,
+        # the gap is filled, beyond the pad on either side.
+        for name in ("gf180mcuD", "sky130A"):
+            pdk = pdks.load(name)
+            tech = segment_cases.prepare(pdk, "bend").layout.tech
+            m1 = _notch_pads(tech)[0]
+            for side in ("up", "down"):
+                for gap in (
+                    0,
+                    tech.grid,
+                    tech.space("m1") - tech.grid,
+                    tech.space("m1"),
+                ):
+                    with self.subTest(pdk=name, side=side, gap=gap):
+                        pad, strap, drawn = _notch(pdk, side, gap)
+                        fills = [
+                            s.rect
+                            for n, s in drawn.shapes
+                            if n.startswith("$native_notch:access")
+                        ]
+                        self.assertEqual(len(fills), int(0 < gap < tech.space("m1")))
+                        if fills:
+                            self.assertEqual(fills[0].height, gap)
+                            self.assertEqual(fills[0].width, m1.width)
+                            self.assertTrue(fills[0].touches(strap))
+                            self.assertTrue(fills[0].touches(pad))
+            # Where the strap overlaps the pad across the lane by less than
+            # m1's least width, a fill would be too narrow: refused.
+            narrow = tech.width("m1") - tech.grid
+            with self.assertRaisesRegex(
+                LayoutError,
+                r"\$native_notch:access:0: .* narrower than m1's least width",
+            ):
+                _notch(pdk, "up", tech.grid, overlap=narrow)
 
     def test_native_binding_uses_real_metal_and_rejects_empty_or_wrong_net(
         self,
@@ -251,6 +292,51 @@ class NativeAccessTest(unittest.TestCase):
                 spine_layer="m1",
             )
         self.assertEqual(d.finish(), before)
+
+
+def _notch_pads(tech: Tech) -> tuple[Rect, Rect]:
+    """A via's m1 and m2 pads, about its centre."""
+    pads = primitives.via(tech, "m1", "m2", 0, 0, "link", landed={"m1", "m2"})
+    m1 = next(s.rect for s in pads if s.layer == "m1")
+    m2 = next(s.rect for s in pads if s.layer == "m2")
+    return m1, m2
+
+
+def _notch(
+    pdk: pdks.Pdk, side: Literal["up", "down"], gap: int, overlap: int = 0
+) -> tuple[Rect, Rect, DrawnGraph]:
+    """An access from a bar, whose landing's pad overhangs the bar on
+    ``side`` towards a strap of its net ``gap`` beyond the pad, which
+    overlaps the pad across the lane by ``overlap``, else wholly: the pad,
+    the strap and what the lowering draws."""
+    fixture = segment_cases.prepare(pdk, "bend")
+    tech = fixture.layout.tech
+    half = -(-tech.width("m1") // (2 * tech.grid)) * tech.grid
+    m1, m2 = _notch_pads(tech)
+    layout = Layout(fixture.block, pdk)
+    layout.add("m1", Rect(-1000, 0, 1000, 400), "link")
+    x0 = m1.x1 - overlap if overlap else -1000
+    if side == "up":
+        y = 300 - m1.y0
+        strap = Rect(x0, y + m1.y1 + gap, 1000, y + m1.y1 + gap + 400)
+    else:
+        y = 100 - m1.y1
+        strap = Rect(x0, y + m1.y0 - gap - 400, 1000, y + m1.y0 - gap)
+    layout.add("m1", strap, "link")
+    pins = {
+        "native": Shape("m1", Rect(-half, 0, half, 400), "link"),
+        "anchor": Shape("m2", m2.moved(0, y), "link"),
+    }
+    graph = core.Graph(
+        (
+            core.Pin("native", "native", native_area=True),
+            core.Pin("anchor", "anchor"),
+            core.Via("landing", "m1", "m2", at="anchor"),
+        ),
+        (core.Segment("escape", "m1", "native", "landing", side),),
+        accesses=(core.NativeAccess("access", "native", "landing", side),),
+    )
+    return m1.moved(0, y), strap, lower(layout, graph, pins)
 
 
 if __name__ == "__main__":

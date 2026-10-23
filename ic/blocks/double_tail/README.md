@@ -35,8 +35,8 @@ outputs.
   three [routing pictures](../../ledare/docs/proposals/routing_pictures.md), a
   prototype, in its balanced and direct feedback alternatives. Its orders
   separate their items only on the layers where they face, so on GF180MCU
-  its cell is 0.4 µm narrower than the authored one (293.8 rather than
-  301.7 µm²); on SKY130 some tracks land tens of nanometres from the
+  its cell is 0.4 µm narrower than the authored one (283.0 rather than
+  290.9 µm²); on SKY130 some tracks land tens of nanometres from the
   authored ones. DRC and LVS pass on both PDKs.
 * `double_tail_spec.py`: the requirements (see below).
 
@@ -90,12 +90,12 @@ its historical electrical comparisons do not qualify it at the new SKY130 sizes.
 
 | Current default | GF180 | SKY130 |
 |---|---:|---:|
-| Width x height (um) | 15.36 x 19.64 | 9.75 x 20.45 |
-| Area (um²) | 301.67 | 199.39 |
-| Worst post-layout decision (ps) | 587 | 496 |
-| Worst supply/clock energy (pJ) | 2.778 | 1.216 |
-| Post-layout offset, 3 sigma (mV) | 19.3 | 26.1 |
-| Post-layout mean magnitude (mV) | 2.44 | 1.19 |
+| Width x height (um) | 14.81 x 19.64 | 9.16 x 20.45 |
+| Area (um²) | 290.87 | 187.32 |
+| Worst post-layout decision (ps) | 586 | 495 |
+| Worst supply/clock energy (pJ) | 2.775 | 1.214 |
+| Post-layout offset, 3 sigma (mV) | 19.3 | 26.6 |
+| Post-layout mean magnitude (mV) | 2.44 | 1.12 |
 | Geometric matching shortfalls | 9 | 11 |
 | Parasitic mismatches | 0 | 0 |
 

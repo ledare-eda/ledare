@@ -565,7 +565,9 @@ def draw_double_tail(
         raise LayoutError("authored double tail requires the plain input pair")
     native = place_double_tail(layout)
     routing = _routing(layout, native, paired_supply=paired_supply, feedback=feedback)
-    drawn = lower(layout, routing.graph(), native.pins, native.objects)
+    drawn = lower(
+        layout, routing.graph(), native.pins, native.objects, native.object_layers
+    )
     return DoubleTailRouting(native, routing, drawn)
 
 

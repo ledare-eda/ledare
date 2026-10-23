@@ -722,6 +722,46 @@ class SegmentsTest(unittest.TestCase):
         lower(f.layout, graph, f.pins, f.objects)
         # The artificial obstacle exercises compilation, not a qualified circuit.
 
+    def test_an_object_on_layers_keeps_their_spacing_and_a_grid(self) -> None:
+        # The lift right of R0 keeps the graph's largest space, m3's, from
+        # R0 standing for every layer; standing for m1, only its m1 pad
+        # keeps m1's, and its other pads a grid: they stay on their side.
+        # Standing for diffusion, which no rule spaces any routing layer
+        # from, every pad keeps a grid: the order still puts it right of R0.
+        pdk = pdks.load("sky130A")
+        graph = cases.program("transition")
+        apart: dict[str, dict[str, int]] = {}
+        for on in ((), ("m1",), ("diff",)):
+            f = cases.prepare(pdk, "transition")
+            layers = {"R0": on, "R1": on} if on else {}
+            drawn = lower(f.layout, graph, f.pins, f.objects, layers)
+            pads = {s.layer: s.rect for o, s in drawn.shapes if o == "a_lift"}
+            apart[str(on)] = {
+                layer: r.x0 - f.objects["R0"].x1 for layer, r in pads.items()
+            }
+        tech = f.layout.tech
+        self.assertLess(tech.space("m1"), tech.space("m3"))
+        every, m1 = apart["()"], apart["('m1',)"]
+        self.assertEqual(min(every.values()), tech.space("m3"), every)
+        self.assertEqual(m1["m1"], tech.space("m1"), m1)
+        self.assertGreaterEqual(min(m1.values()), tech.grid, m1)
+        self.assertLess(m1["m1"], every["m1"])
+        self.assertEqual(min(apart["('diff',)"].values()), tech.grid, apart)
+        f = cases.prepare(pdk, "transition")
+        with self.assertRaisesRegex(LayoutError, "R0 has no shape on m2"):
+            lower(
+                f.layout,
+                replace(
+                    graph,
+                    orders=(replace(left_to_right(["R0", "a_lift"]), layers=("m2",)),),
+                ),
+                f.pins,
+                f.objects,
+                {"R0": ("m1",)},
+            )
+        with self.assertRaisesRegex(LayoutError, "R9: layers need an object"):
+            lower(f.layout, graph, f.pins, f.objects, {"R9": ("m1",)})
+
     def test_path_exposes_named_segments_and_turns(self) -> None:
         route = path(
             "signal",

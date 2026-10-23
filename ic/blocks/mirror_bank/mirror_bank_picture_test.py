@@ -129,8 +129,21 @@ class BankPictureTest(unittest.TestCase):
                 authored = Layout(mirror_bank(p, pdk), pdk)
                 draw_bank(p, authored)
                 drawn = Layout(mirror_bank(p, pdk), pdk)
-                # The picture's orders suffice: draw() completes none.
-                self.assertEqual(draw_bank_picture(p, drawn).completed, ())
+                # draw() completes orders on m2 alone: in r1 and r5, the
+                # output's collector, on the row's edge, below the ground's,
+                # over the row, each of its vias and its bus against the
+                # other's, which the row, on its own layers, no longer keeps
+                # a spacing apart (the authored bank orders their spines).
+                completed = draw_bank_picture(p, drawn).completed
+                self.assertEqual({o.layers for o in completed}, {("m2",)})
+                for row, out in (("r1", "outc"), ("r5", "outd")):
+                    self.assertIn(
+                        (f"{row}.{out}.sd.collect.bus0", f"{row}.vss.sd.collect.bus0"),
+                        [o.items for o in completed],
+                    )
+                self.assertEqual(
+                    len(completed), {"gf180mcuD": 17, "sky130A": 15}[pdk_name]
+                )
                 self.assertEqual(nets(drawn.cell), nets(authored.cell))
                 self.assertTrue(authored.cell.bbox.contains(drawn.cell.bbox))
                 # It checks the picture's shield in the drawn cell too.

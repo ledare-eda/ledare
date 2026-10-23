@@ -211,8 +211,11 @@ class DoubleTailPictureTest(unittest.TestCase):
         # The orders draw() completes from the lowering's proof, by PDK and
         # alternative, all in one pass, with their mirror images: the clkb
         # gate accesses above the lifts to high on N and P and the tracks
-        # they leave, and the m4 vias on O and Q, at high and low, beside the
-        # turns at T.
+        # they leave, the m4 vias on O and Q, at high and low, beside the
+        # turns at T, and on sky130A the latch's output collectors below its
+        # fn and fp gates' accesses, on m1, which their orders against the
+        # latch_n row no longer prove apart: on the row's own layers, it
+        # keeps their m1 m1's spacing from it, not m3's.
         clkb = [
             ("bottom_to_top", ("via.N.high", "latch_p.clkb.gate.access.via")),
             ("bottom_to_top", ("wire.high.N-N+3", "latch_p.clkb.gate.access.via")),
@@ -225,11 +228,21 @@ class DoubleTailPictureTest(unittest.TestCase):
             ("left_to_right", ("via.O.low", "wire.F+22.high-low")),
             ("left_to_right", ("wire.L+2.high-low", "via.Q.low")),
         ]
+        gates = [
+            (
+                "bottom_to_top",
+                ("latch_n.outp.sd.collect.via1", "latch_n.fn.gate.access.via"),
+            ),
+            (
+                "bottom_to_top",
+                ("latch_n.outn.sd.collect.via0", "latch_n.fp.gate.access.via"),
+            ),
+        ]
         completed = {
             ("gf180mcuD", "balanced"): clkb + turn,
             ("gf180mcuD", "direct"): clkb,
-            ("sky130A", "balanced"): turn,
-            ("sky130A", "direct"): [],
+            ("sky130A", "balanced"): gates + turn,
+            ("sky130A", "direct"): gates,
         }
         for (pdk_name, feedback), orders in completed.items():
             with self.subTest(pdk=pdk_name, feedback=feedback):

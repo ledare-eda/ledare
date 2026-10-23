@@ -18,7 +18,8 @@ the surrounding layout construction.
 ## Authoring and lowering
 
 Here is a dogleg between two placed M1 terminals. `pins` maps source identities to
-net-labelled `Shape` windows; `objects` maps obstacle names to fixed `Rect` bounds.
+net-labelled `Shape` windows; `objects` maps obstacle names to fixed `Rect` bounds,
+each standing for every layer unless `object_layers` names its own.
 These windows and obstacles come from the actual placed geometry, not estimated
 coordinates. `layout` already contains the devices and their native metal.
 
@@ -115,7 +116,8 @@ ground_bound = d.obstacle(rail.obstacle)
 device_bound = d.obstacle(devices.obstacle)
 d.order("output_channel", "bottom_to_top", [ground_bound, output.spine, device_bound])
 # Add the remaining connections and port exports before lowering:
-# lower(layout, d.finish().graph(), native.pins, native.objects)
+# lower(layout, d.finish().graph(), native.pins, native.objects,
+#       native.object_layers)
 ```
 
 The [current-mirror block](../../blocks/current_mirror/current_mirror_layout.py)
@@ -177,7 +179,10 @@ routing or the declared gap. Lowering cannot move the native rows.
 `native.objects` contains `row.<name>` active-region bounds,
 `native.<contact-name>` supporting rectangles (including rails), and
 `metal.<row-name>.<net>` per-net M1 bounding boxes. `.obstacle` on a row or contact
-returns the corresponding name. A bounding box can contain empty space; native
+returns the corresponding name. `native.object_layers` gives each row's bound
+the row's own layers, those that its shapes conduct on or join (its diffusion,
+poly, contacts and metal, not its wells and implants); the other objects stand
+for every layer. A bounding box can contain empty space; native
 shapes in the Layout remain the physical clearance obstacles. The result also
 exposes the native shapes, actual row envelopes and finger/dummy accounting.
 
@@ -203,9 +208,17 @@ adjacency, set routing priority, or choose layers. Orders may refer to wires,
 points or fixed objects. Overlapping lists combine. Unrelated routes need no
 global order if their separation follows from the supplied constraints.
 
-An order separates every shape of one item from every shape of the next. With
-`layers=["m2"]` it separates only their shapes on the same one of those layers,
-and any of their shapes from a layerless object such as a row: where they face.
+An order separates every shape of one item from every shape of the next, by
+the rules' space between their layers, or a grid where the rules give none, so
+that each stays on its side. A placed object stands for every layer, and an
+order keeps every shape the graph's largest space from it, unless
+`object_layers` gives it layers of its own: then it keeps shapes from it as
+from shapes on those layers. A native row's bound stands for the row's own
+layers, so an order keeps an item's `m1` `m1`'s space from the row, and its
+`m2` and `m3` a grid: a column beside a row needn't keep `m3`'s space from
+diffusion that `m3` never meets. With `layers=["m2"]` an order separates only
+their shapes on the same one of those layers, and any of their shapes from a
+layerless object such as a rail: where they face.
 An item with no shape on the order's layers is refused, since the order would
 separate nothing. Shapes the order no longer separates are still checked, and
 an unproven separation is still an error.
@@ -420,8 +433,10 @@ vias without independently enforcing minimum area on every syntactic segment.
 Named segments and intermediate points remain inspectable. Joint fills close
 the small same-net notches found so far, between an access's pad and its native
 bar, between two via pads on one run, and between a via pad on a run that
-leaves a native pin and the native metal that holds the pin, each only where
-the gap is under the spacing, while preserving the chosen construction.
+leaves a native pin and the native metal that holds the pin, and between an
+access's pad and other native metal of its net that it faces across its lane,
+each only where the gap is under the spacing, while preserving the chosen
+construction.
 `DrawnGraph` reports points, named emitted shapes, normalized run membership
 and native-access bounds for inspection.
 

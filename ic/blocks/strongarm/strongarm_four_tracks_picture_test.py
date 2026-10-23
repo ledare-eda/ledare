@@ -87,7 +87,8 @@ def with_choice(p: StrongArmParams, field: str, value: str) -> StrongArmParams:
 # The two swaps that change the three levels' routing change this one's, as
 # the picture says they would: 17>33 and 109>125 put the outer column's via
 # at latch+1 (A, B) facing the vdd row, which the expansion then orders it
-# below on every layer.
+# below on every layer. The swaps that the three levels' tolerate, 50>58
+# and 84>92, are tolerated here too.
 EDITS = """
 FOUR_TRACKS
   FOUR_TRACKS: 34 same, 50 symmetry
@@ -96,6 +97,8 @@ FOUR_TRACKS
     changed: swap_columns 17>33 109>125 (orders lost 0, gained 1)
     tolerated: insert_lines 11: wire.C10.L3-low+2 left of wire.G.low-pmos+3
     tolerated: insert_lines 16: wire.T.L1-pmos+3 left of wire.P.pmos+1-latch+2
+    tolerated: swap_columns 50>58: via.G.pmos+5 below via.T.pmos+2
+    tolerated: swap_columns 84>92: via.H.pmos+5 below via.T.pmos+2
 """
 
 
@@ -142,7 +145,7 @@ class FourTracksPictureTest(unittest.TestCase):
                 ("pair.inp.gate.access.via", "via.C.pair+2"),
                 ("via2", "m2", "m3"),
             ),
-            ("bottom_to_top", ("via.A.pmos+1", "vdd.landing"), ("m3",)),
+            ("bottom_to_top", ("vdd.landing", "via.C10.low+1"), ("via2", "m2")),
             ("bottom_to_top", ("via.C.latch+3", "via.N.latch+2"), ("m3",)),
             (
                 "bottom_to_top",
@@ -152,7 +155,7 @@ class FourTracksPictureTest(unittest.TestCase):
         ]
         completed = {
             "gf180mcuD": (
-                95,
+                97,
                 [
                     *everywhere,
                     (
@@ -171,6 +174,12 @@ class FourTracksPictureTest(unittest.TestCase):
                 109,
                 [
                     *everywhere,
+                    ("bottom_to_top", ("via.A.pmos+1", "vdd.landing"), ("m3",)),
+                    (
+                        "bottom_to_top",
+                        ("latch.outp.gate.access.via", "pmos.outp.gate.access.via"),
+                        ("m1",),
+                    ),
                     (
                         "bottom_to_top",
                         ("pair.M1.d.sd.collect.via1", "via.C.latch+3"),
@@ -184,7 +193,7 @@ class FourTracksPictureTest(unittest.TestCase):
                 ],
             ),
         }
-        digests = {"gf180mcuD": "7158ab591c22abd0", "sky130A": "2c451857d3fdee84"}
+        digests = {"gf180mcuD": "6494c69cccc57dc1", "sky130A": "602ba32e3a5b27e5"}
         for pdk_name, (count, among) in completed.items():
             with self.subTest(pdk=pdk_name):
                 pdk = pdks.load(pdk_name)
@@ -204,6 +213,7 @@ class FourTracksPictureTest(unittest.TestCase):
                 digest, listed = completed_digest(drawn.completed)
                 self.assertEqual(digest, digests[pdk_name], listed)
                 at = {n: x for n, x, _ in drawn.lowered.points}
+                at_y = {n: y for n, _, y in drawn.lowered.points}
                 shapes = {owner: s.rect for owner, s in drawn.lowered.shapes}
                 axis = (at["via.G.low"] + at["via.H.low"]) // 2
                 rows = dimensions(Tech(pdk))
@@ -228,6 +238,12 @@ class FourTracksPictureTest(unittest.TestCase):
                 ):
                     gap = shapes[right].x0 - shapes[left].x1
                     self.assertEqual(gap, rows.track_space, (left, right))
+                # The four tracks are a pitch of m2 apart, the middle two
+                # too, whose vias on N and on P one column joins: their m3
+                # pads, which are wider, aren't kept a spacing apart.
+                vias = ("via.G.high", "via.N.high+2", "via.N.high+4", "via.G.low")
+                ys = [at_y[via] for via in vias]
+                self.assertEqual(len({a - b for a, b in zip(ys, ys[1:])}), 1, ys)
 
     def test_takes_four_tracks_and_refuses_what_it_does_not_draw(self) -> None:
         # As the three levels' picture (strongarm_picture_test), but it

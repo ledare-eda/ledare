@@ -75,7 +75,10 @@ class NativeRows:
     ``rows`` follows declaration order, top to bottom. ``pins`` binds routing
     sources to real native metal; these are not module-port exports. ``objects``
     supplies active regions, tap rails, individual contact supports and per-net
-    M1 bounding boxes for explicitly authored spatial orders.
+    M1 bounding boxes for explicitly authored spatial orders. ``object_layers``
+    gives a row's active region the row's own layers (its diffusion, poly,
+    contacts and metal), which an order keeps other shapes from by their
+    layers' rules; the other objects stand for every layer.
     """
 
     rows: tuple[NativeRow, ...]
@@ -85,6 +88,7 @@ class NativeRows:
     pins: Mapping[str, Shape]
     objects: Mapping[str, Rect]
     description: str
+    object_layers: Mapping[str, tuple[str, ...]]
 
     def row(self, declaration: Transistors | Taps) -> NativeRow:
         """Resolve the actual declaration object; an equal copy is not owned here."""
@@ -189,6 +193,7 @@ def _place(
     check_distances(tech, planned, placed)
     pins: dict[str, Shape] = {}
     objects: dict[str, Rect] = {}
+    object_layers: dict[str, tuple[str, ...]] = {}
     native: list[NativeRow] = []
     for declaration, drawn in zip(rows, reversed(placed), strict=True):
         name = declaration.name
@@ -219,6 +224,17 @@ def _place(
             pins[key] = rail.shape
             objects[rail.obstacle] = drawn.rail
         objects["row." + name] = drawn.active
+        # The row's own layers, which its shapes conduct on or join: not its
+        # wells and implants, which no routing layer keeps a space from.
+        object_layers["row." + name] = tuple(
+            sorted(
+                {
+                    s.layer
+                    for s in drawn.shapes
+                    if tech.is_conductor(s.layer) or tech.is_cut(s.layer)
+                }
+            )
+        )
         for net in sorted({s.net for s in drawn.shapes if s.layer == "m1" and s.net}):
             objects[f"metal.{name}.{net}"] = Rect.bounding(
                 s.rect for s in drawn.shapes if s.layer == "m1" and s.net == net
@@ -256,4 +272,5 @@ def _place(
         MappingProxyType(pins),
         MappingProxyType(objects),
         description,
+        MappingProxyType(object_layers),
     )

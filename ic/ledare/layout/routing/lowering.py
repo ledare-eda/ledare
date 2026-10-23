@@ -19,6 +19,7 @@ from ic.ledare.layout.routing.graph import (
     Boundary,
     Graph,
     Junction,
+    NativeAccess,
     Node,
     Pin,
     Segment,
@@ -206,14 +207,26 @@ def lower(
     graph: Graph,
     pins: Mapping[str, Shape],
     objects: Mapping[str, Rect] | None = None,
+    object_layers: Mapping[str, Sequence[str]] | None = None,
 ) -> DrawnGraph:
     """Compile a selected segment graph against already placed native geometry.
 
     No shapes are added until structure, window, order and modeled separation
     checks pass. Modeled separation is conservative; final DRC and LVS are still required.
+
+    ``object_layers`` gives the layers that some of the ``objects`` stand
+    for, such as a native row's own (``NativeRows.object_layers``): an order
+    keeps an item's shapes from such an object as from shapes on those
+    layers, by the rules' space between the two layers, else by a grid. An
+    object without layers stands for every layer, and an order keeps every
+    shape the largest space of the graph's layers from it.
     """
     tech = layout.tech
     objects = objects or {}
+    object_layers = object_layers or {}
+    for name, on in object_layers.items():
+        if name not in objects or not on:
+            raise LayoutError(f"{name}: layers need an object, and at least one")
     names = (
         [n.name for n in graph.nodes] + [s.name for s in graph.segments] + list(objects)
     )
@@ -552,6 +565,14 @@ def lower(
         extents[s.name].extend(extents[s.start] + extents[s.end])
     for name, rect in objects.items():
         extents[name] = [_fixed(name, Shape("", rect))]
+
+    def layers_of(f: Footprint) -> tuple[str, ...] | None:
+        # A shape's layer; an object's own, else None: every layer.
+        if f.layer:
+            return (f.layer,)
+        on = object_layers.get(f.owner)
+        return tuple(on) if on else None
+
     default_space = max(
         (tech.space(s.layer) for s in graph.segments), default=tech.grid
     )
@@ -576,7 +597,8 @@ def lower(
         if order.layers:
             for name in order.items:
                 if not any(
-                    not f.layer or f.layer in order.layers for f in extents[name]
+                    (on := layers_of(f)) is None or set(on) & set(order.layers)
+                    for f in extents[name]
                 ):
                     raise LayoutError(
                         f"{label}: {name} has no shape on {', '.join(order.layers)}"
@@ -592,20 +614,15 @@ def lower(
             reason = f"{label}: {a} {word} {b}{on}"
             for first in extents[a]:
                 for second in extents[b]:
-                    # With layers, an order separates its items where they
-                    # face: on one of its layers each, or against a
-                    # layerless object.
-                    if order.layers and not (
-                        not first.layer
-                        or not second.layer
-                        or (first.layer == second.layer and first.layer in order.layers)
-                    ):
-                        continue
-                    gap = (
-                        layer_space(tech, first.layer, second.layer)
-                        if first.layer and second.layer
-                        else default_space
+                    gap = _order_gap(
+                        tech,
+                        order.layers,
+                        layers_of(first),
+                        layers_of(second),
+                        default_space,
                     )
+                    if gap is None:
+                        continue
                     high = first.x1 if order.axis == "x" else first.y1
                     low = second.x0 if order.axis == "x" else second.y0
                     constraints.add(
@@ -865,6 +882,14 @@ def lower(
                 joins,
             )
         )
+    # And between a landing's pad and other native metal of its net, which
+    # the proof doesn't keep a spacing from: the pad of a gate's access that
+    # overhangs its bar towards the row, by a diode's drain strap (the bank
+    # once its rows stood for their own layers alone, see object_layers).
+    for access in graph.accesses:
+        footprints += _native_notches(
+            tech, access, terminals, caps, base_shapes, footprints, coordinates, alias
+        )
     # The same notch can occur between two via pads on one straight run.
     # Fill only their facing-edge gap, within their common transverse extent.
     # Each fill is checked against other routes and native metal below.
@@ -1085,6 +1110,98 @@ def _edges(
                 constraints.add("$zero", edge, native, reason)
             else:
                 constraints.add(edge, "$zero", -native, reason)
+
+
+def _order_gap(
+    tech: Tech,
+    order: Sequence[str],
+    first: Sequence[str] | None,
+    second: Sequence[str] | None,
+    default_space: int,
+) -> int | None:
+    """The space that an order keeps between two of its items' shapes, on
+    the layers ``first`` and ``second`` stand for (None: a layerless object,
+    every layer), or None where they don't face. The largest of the rules'
+    spaces between their layers, where an object stands for several; with
+    the order's layers, only on the same one of those, but against a
+    layerless object, which faces everything at the graph's largest space."""
+    if first is None or second is None:
+        return default_space
+    pairs = [(x, y) for x in first for y in second]
+    if order:
+        pairs = [(x, y) for x, y in pairs if x == y and x in order]
+        if not pairs:
+            return None
+    return max(layer_space(tech, x, y) for x, y in pairs)
+
+
+def _native_notches(
+    tech: Tech,
+    access: NativeAccess,
+    terminals: Mapping[str, Shape],
+    caps: Mapping[str, Sequence[Shape]],
+    base_shapes: Sequence[Shape],
+    footprints: Sequence[Footprint],
+    coordinates: Mapping[str, int],
+    alias: Mapping[str, str],
+) -> list[Footprint]:
+    """The fills between the pad of ``access``'s landing, on its native
+    layer, and native metal of its net, but for the metal that holds its
+    pin, which the pad faces across its lane under the spacing: the facing
+    gap, within their common extent across the lane, unless a same-net
+    shape covers it. The proof keeps no spacing between shapes of one net."""
+    terminal = terminals[access.pin]
+    layer, space = terminal.layer, tech.space(terminal.layer)
+    pad = Rect.bounding(s.rect for s in caps[access.landing] if s.layer == layer)
+    x, y = coordinates[access.landing + ".x"], coordinates[access.landing + ".y"]
+    placed = pad.moved(x, y)
+    joins = frozenset(
+        j
+        for f in footprints
+        if f.layer == layer and alias[access.landing] in f.joins
+        for j in f.joins
+    )
+    drawn = [f.shape(coordinates) for f in footprints]
+    fills: list[Footprint] = []
+    for s in base_shapes:
+        r = s.rect
+        if s.layer != layer or s.net != terminal.net or r.contains(terminal.rect):
+            continue
+        left, right = max(r.x0, placed.x0), min(r.x1, placed.x1)
+        if right <= left:
+            continue
+        if 0 < placed.y0 - r.y1 < space:
+            low, high = Expr("$zero", r.y1), Expr(access.landing + ".y", pad.y0)
+        elif 0 < r.y0 - placed.y1 < space:
+            low, high = Expr(access.landing + ".y", pad.y1), Expr("$zero", r.y0)
+        else:
+            continue
+        name = f"$native_notch:{access.name}:{len(fills)}"
+        if right - left < tech.width(layer):
+            # A fill as narrow would trade the notch for a width violation.
+            raise LayoutError(
+                f"{name}: {access.name}'s pad and native {layer} ({s.net}) {r} "
+                f"leave a notch under the spacing that is {right - left} nm "
+                f"across, narrower than {layer}'s least width "
+                f"{tech.width(layer)} nm: move the access's landing"
+            )
+        fill = Footprint(
+            name,
+            layer,
+            terminal.net,
+            Expr("$zero", left),
+            low,
+            Expr("$zero", right),
+            high,
+            joins,
+        )
+        rect = fill.shape(coordinates).rect
+        if not any(
+            t.layer == layer and t.net == terminal.net and t.rect.contains(rect)
+            for t in (*drawn, *base_shapes)
+        ):
+            fills.append(fill)
+    return fills
 
 
 def _native_ends(

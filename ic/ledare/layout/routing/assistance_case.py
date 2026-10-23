@@ -90,5 +90,7 @@ def build(pdk: Pdk, *, assisted: bool = True, reverse: bool = False) -> Case:
         if i == 0:
             d.export("ground_port", "vss", strap)
     routing = d.finish()
-    drawn = lower(layout, routing.graph(), native.pins, native.objects)
+    drawn = lower(
+        layout, routing.graph(), native.pins, native.objects, native.object_layers
+    )
     return Case(block, layout.finish(), native, routing, drawn)

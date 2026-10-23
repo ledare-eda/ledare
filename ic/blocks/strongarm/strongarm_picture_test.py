@@ -100,7 +100,11 @@ def with_choice(p: StrongArmParams, field: str, value: str) -> StrongArmParams:
 # deleted, as one between two named columns on one side.
 # A line inserted at 4 or 14 adds an order between two columns that then
 # face each other, which the orders before imply only where a column stands
-# at its ends.
+# at its ends. A swap of two columns between N and T, 50 and 58, or of
+# their images, 84 and 92, adds one of G's (H's) via on the latch's gates'
+# track below the clock's via, which they imply only where a track stands
+# at its ends: G's column joins that via to the one on the PMOS gates'
+# track, and the expansion orders no two vias that one column joins.
 # The kept form writes each label's arrow against its word, so the words'
 # columns differ from the spaced form's; between N and P the tools refuse
 # the column edits that would change which labels and elements overlap from
@@ -123,6 +127,8 @@ ROUTING
     changed: swap_columns 17>33 109>125 (orders lost 0, gained 1)
     tolerated: insert_lines 4: wire.P.top-upper left of wire.B+1.above-below
     tolerated: insert_lines 14: wire.T.top-pmos+3 left of wire.P.pmos+1-drain
+    tolerated: swap_columns 50>58: via.G.pmos+5 below via.T.pmos+2
+    tolerated: swap_columns 84>92: via.H.pmos+5 below via.T.pmos+2
 """
 
 
@@ -171,19 +177,23 @@ class StrongArmPictureTest(unittest.TestCase):
 
     def test_draws_on_both_pdks(self) -> None:
         # The orders draw() completes from the lowering's proof, all in one
-        # pass, by PDK: 97 on gf180mcuD and 111 on sky130A, most of them the
+        # pass, by PDK: 99 on gf180mcuD and 111 on sky130A, most of them the
         # collectors' vias and buses below the clock's jog and the internal
         # nodes' drains, on m2, which the proof lacks pair by pair. Among
         # them, on both: the input's gate below the clock's column C, on
         # via2 and the metals around it; G's via on the crossing's middle
-        # track left of outp's step, on m2; the internal node's column's top
-        # below vdd's landing on the rail's left end, on m3; and C's foot
-        # below outn's trunk's foot, two m2 to m3 vias that the expansion
-        # orders on m2, where they face, whose m3 pads the proof needs apart
-        # too. On gf180mcuD the latch's gate is below the PMOS row's on the
-        # left, on m1; on sky130A the latch's outn drain below its source,
-        # on m2, which doesn't keep the trunk's foot clear too. All of them,
-        # by a digest of the sorted list, which the failure lists to re-pin.
+        # track left of outp's step, on m2; vdd's landing on the rail's left
+        # end below the via and the track above it, which the vdd row, on
+        # its own layers, keeps only a grid off it, on via2 and m2 but not
+        # m3, on which their column C10 joins them; and C's foot below outn's
+        # trunk's foot, two m2 to m3 vias that the expansion orders on m2,
+        # where they face, whose m3 pads the proof needs apart too. On both,
+        # the latch's gate is below the PMOS row's on the left, on m1 (on
+        # sky130A on the right too); on sky130A the internal node's column's
+        # top below vdd's landing, on m3, and the latch's outn drain below
+        # its source, on m2, which doesn't keep the trunk's foot clear too.
+        # All of them, by a digest of the sorted list, which the failure
+        # lists to re-pin.
         everywhere = [
             (
                 "bottom_to_top",
@@ -191,13 +201,13 @@ class StrongArmPictureTest(unittest.TestCase):
                 ("via2", "m2", "m3"),
             ),
             ("left_to_right", ("via.G.mid", "wire.G+3.upper-mid"), ("m2",)),
-            ("bottom_to_top", ("via.A.pmos+1", "vdd.landing"), ("m3",)),
+            ("bottom_to_top", ("vdd.landing", "via.C10.below"), ("via2", "m2")),
             ("bottom_to_top", ("via.C.jog", "via.N.drain"), ("m3",)),
             ("bottom_to_top", ("via.N.drain", "latch.M1.d.sd.access.via"), ("m2",)),
         ]
         completed = {
             "gf180mcuD": (
-                97,
+                99,
                 [
                     *everywhere,
                     (
@@ -211,6 +221,12 @@ class StrongArmPictureTest(unittest.TestCase):
                 111,
                 [
                     *everywhere,
+                    ("bottom_to_top", ("via.A.pmos+1", "vdd.landing"), ("m3",)),
+                    (
+                        "bottom_to_top",
+                        ("latch.outp.gate.access.via", "pmos.outp.gate.access.via"),
+                        ("m1",),
+                    ),
                     (
                         "bottom_to_top",
                         ("latch.outn.sd.access.via", "latch.M1.d.sd.access.via"),
@@ -219,7 +235,7 @@ class StrongArmPictureTest(unittest.TestCase):
                 ],
             ),
         }
-        digests = {"gf180mcuD": "23ef622db71099a0", "sky130A": "9991c26273b17197"}
+        digests = {"gf180mcuD": "1e42f3f90bffea7e", "sky130A": "5cb6b78c493ff4b2"}
         for pdk_name, (count, among) in completed.items():
             with self.subTest(pdk=pdk_name):
                 pdk = pdks.load(pdk_name)

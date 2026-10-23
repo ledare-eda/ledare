@@ -171,6 +171,20 @@ def build(
             output_c.append(b if i == 0 else a)
             output_d.append(a if i == 0 else b)
             d.order(f"pair{i}.channel", "bottom_to_top", [rows[low], a, b, rows[high]])
+            # Each row's ground collector runs over the row, beside the
+            # output's on the row's edge, which a row, on its own layers,
+            # doesn't keep a spacing from it: their spines' order does.
+            low_out, high_out = ("outd", "outc") if i == 0 else ("outc", "outd")
+            d.order(
+                f"pair{i}.low_sides",
+                "bottom_to_top",
+                [collectors[low, "vss"].spine, collectors[low, low_out].spine],
+            )
+            d.order(
+                f"pair{i}.high_sides",
+                "bottom_to_top",
+                [collectors[high, high_out].spine, collectors[high, "vss"].spine],
+            )
         else:
             bias = gather(low, "ibias", "sd", "down")
             reference = bias

@@ -1033,6 +1033,11 @@ Both pass DRC, LVS, the symmetry test and every expectation of the spec.
 The picture's orders separate their items only on the layers where they
 face; with orders on every layer, as at first, its cell was 17.55 and
 15.915 µm tall (236.2 and 157.4 µm²) and decided in 664 and 379 ps.
+Since two vias that one column joins have no order, and rows stand for
+their own layers (proposals/routing_pictures.md, gaps 4 and 5), its cell is
+17.05 and 14.865 µm tall (229.5 and 147.0 µm²), and it decides in 665 and
+374 ps with 1.46 pJ and 399 fJ, its threshold without mismatch 25 to 225 µV
+and -50 to 275 µV; the table's other figures are from before.
 
 The picture first crossed the outputs on two `m2` tracks, `outn`'s above
 `outp`'s, in a cell 2 µm lower (209.4 and 137.9 µm²), which decided in 649
@@ -1160,24 +1165,23 @@ The picture's limits, which the rows-engine layout doesn't have:
   refuses the quad (`input_pair`) and the pair kept clear
   (`input_pair_columns`), so that a sweep over them fails rather than
   drawing the same picture for each variant;
-- it draws fewer of the golden test's variants of the sizes: 49 of its 62,
+- it draws fewer of the golden test's variants of the sizes: 54 of its 62,
   where the rows engine draws 60 (neither draws the tail with an odd
   number of fingers, as the native placement that both share splits a
-  mirrored row's fingers evenly between its sides):
-  - the NMOS latch with more fingers or a multiplier: the picture writes
-    one label for `M1.d`'s contact, so a second contact fails
-    (`M1.d.sd: 2 contacts, 1 labels`); collecting them might draw it;
-  - the reset switches with more fingers or a multiplier, on gf180mcuD:
-    the internal node's column A must stand outside the wider PMOS row
-    while over the pair's outermost drain;
-  - the tail with twice its fingers or a multiplier on sky130A: the
-    inputs' columns, beyond the tail row's ends, no longer reach the
-    pair's outermost gates;
-
-  the reset switches with more fingers or a multiplier on sky130A, which
-  failed as contradictory, were the solver's false infeasibility, and
-  draw since the metric solve confirms an infeasible verdict without
-  presolve (!120);
+  mirrored row's fingers evenly between its sides): not the NMOS latch
+  with more fingers or a multiplier, as the picture writes one label for
+  `M1.d`'s contact, so a second contact fails (`M1.d.sd: 2 contacts, 1
+  labels`); collecting them might draw it. The reset switches with more
+  fingers or a multiplier on gf180mcuD, and the tail with twice its
+  fingers or a multiplier on sky130A, draw since rows stand for their own
+  layers (proposals/routing_pictures.md, gap 5): a column beside a row
+  kept `m3`'s spacing from its diffusion, so the internal node's column A
+  couldn't stand outside the wider PMOS row while over the pair's
+  outermost drain, nor the inputs' columns beyond the tail row's ends
+  reach the pair's outermost gates. The reset switches with more fingers
+  or a multiplier on sky130A, which failed as contradictory, were the
+  solver's false infeasibility, and draw since the metric solve confirms
+  an infeasible verdict without presolve (!120);
 
   sweeps of these sizes need the rows-engine layout too;
 - the numerical refinement (`:strongarm_convergence_test`) and the bench
@@ -1218,11 +1222,15 @@ and 0.8 aF apart to `vdd`, against 5.8 and 3.3 aF), but cost each output
 larger (two more lines of tracks). The default still crosses on three
 levels. The four tracks' picture has the limits above, but takes
 `outputs_crossing: FOUR_TRACKS`, which it draws, besides the parameter
-file's choice; it draws the same 49 of the golden test's 62 variants,
+file's choice; it draws the same 54 of the golden test's 62 variants,
 which `:strongarm_four_tracks_picture_layout_golden` pins, and
 `:strongarm_four_tracks_picture_matching_test_<pdk>` and
 `:strongarm_four_tracks_picture_check_test_<pdk>` check it as the block's
-own tests check the default.
+own tests check the default. Since two vias that one column joins have no
+order, and rows stand for their own layers (proposals/routing_pictures.md,
+gaps 4 and 5), the four tracks are each a pitch of `m2` apart, the middle
+two too, and the cells 17.61 and 15.285 µm tall (237.0 and 151.2 µm²); the
+table's figures are from before.
 
 ## Post-layout
 
@@ -1243,16 +1251,16 @@ spec draws):
 
 | | gf180mcuD | post-layout | sky130A | post-layout | Limit |
 |---|---|---|---|---|---|
-| Worst decision time | 526 ps | 667 ps | 255 ps | 376 ps | 1.5 ns, 500 ps |
+| Worst decision time | 526 ps | 665 ps | 255 ps | 374 ps | 1.5 ns, 500 ps |
 | 3-sigma offset | 18.5 mV | 11.2 mV | 10.6 mV | 9.4 mV | 30 mV |
 | Mean offset | 1.08 mV | 0.81 mV | 1.02 mV | 1.02 mV | 5 mV |
-| Threshold without mismatch | -25 to 25 µV | 25 to 175 µV | -25 to 25 µV | -50 to 250 µV | ±1.5 mV |
+| Threshold without mismatch | -25 to 25 µV | 25 to 225 µV | -25 to 25 µV | -50 to 275 µV | ±1.5 mV |
 | Reset level, of the supply | 1.00 | 1.00 | 1.00 | 1.00 | 0.95 |
-| Energy per decision | 1.27 pJ | 1.47 pJ | 0.356 pJ | 0.400 pJ | 1.89 pJ, 0.504 pJ |
+| Energy per decision | 1.27 pJ | 1.46 pJ | 0.356 pJ | 0.399 pJ | 1.89 pJ, 0.504 pJ |
 | Offset per threshold gradient | 6.38 µm | 6.34 µm | 4.73 µm | 4.70 µm | 300 µm |
-| Offset per current-factor gradient | 9.76 µV per %/mm | 9.43 µV per %/mm | 1.74 µV per %/mm | 2.04 µV per %/mm | 3 mV per %/mm |
+| Offset per current-factor gradient | 9.76 µV per %/mm | 9.42 µV per %/mm | 1.74 µV per %/mm | 2.04 µV per %/mm | 3 mV per %/mm |
 | Width | 13.46 µm | | 9.89 µm | | 57.58 µm, 37.575 µm |
-| Area | 231 µm² | | 149 µm² | | 321 µm², 194 µm² |
+| Area | 229.5 µm² | | 147 µm² | | 321 µm², 194 µm² |
 
 The worst decisions are at ss and 125 °C on both PDKs, with a common mode
 of 0.8 of the supply on gf180mcuD and 0.5 on sky130A. The offsets are at
