@@ -24,11 +24,13 @@ from ic.ledare.layout.routing.authoring import (
     Bundle,
     Collector,
     Design,
+    Group,
     Junction,
     Layer,
     Named,
     Obstacle,
     OrderDirection,
+    Path,
     Point,
     Routing,
     Terminal,
@@ -36,6 +38,7 @@ from ic.ledare.layout.routing.authoring import (
     Wire,
 )
 from ic.ledare.layout.routing.lowering import DrawnGraph, Lack, Unproven, lower
+from ic.ledare.layout.routing.metric import ConstraintError
 from ic.ledare.layout.routing.orders import SpatialOrder
 from ic.ledare.layout.routing.pictures import contacts, glyphs, statements
 from ic.ledare.layout.routing.pictures.naming import Names
@@ -248,8 +251,28 @@ class Expansion:
     def located(self, name: str) -> str:
         """A routing object's name, with where the picture draws it for
         locating it: ``via.N.high (L8C46)``."""
-        drawn = self.elements.get(name)
-        return f"{name} ({contacts.at(drawn[0])})" if drawn else name
+        cell = self.where(name)
+        return f"{name} ({contacts.at(cell)})" if cell is not None else name
+
+    def where(self, name: str) -> Cell | None:
+        """Where the picture draws a routing object: an element where it
+        stands; a contact where the first element that takes it does; a
+        group's member, such as a collector's escape, where the group's
+        first drawn member is."""
+        if name in self.elements:
+            return self.elements[name][0]
+        sources = {
+            n.name: n.source for n in self.graph.nodes if isinstance(n, core.Pin)
+        }
+        if name in sources:
+            return next((c for k, c, _ in self.taken if k == sources[name]), None)
+        for group in _groups(self.routing.definitions):
+            members = _members(group)
+            if name in members or name == group.name:
+                drawn = [m for m in members if m in self.elements]
+                if drawn:
+                    return self.elements[drawn[0]][0]
+        return None
 
     def relate(self, a: str, b: str) -> SpatialOrder | None:
         """The order the picture states between two objects, if it states one:
@@ -277,6 +300,26 @@ class Expansion:
             if name.startswith(owner + "."):
                 return extent
         return None
+
+
+def _groups(definitions: Sequence[object]) -> Iterator[Group]:
+    """The groups among ``definitions`` and in them, innermost first."""
+    for definition in definitions:
+        if isinstance(definition, Group):
+            yield from _groups(definition.members)
+            yield definition
+
+
+def _members(group: Group) -> list[str]:
+    """The names of a group's members, and of theirs, in order."""
+    names: list[str] = []
+    for member in group.members:
+        names.append(member.name)
+        if isinstance(member, Group):
+            names += _members(member)
+        elif isinstance(member, Path):
+            names += [wire.name for wire in member.segments]
+    return names
 
 
 @dataclass(frozen=True)
@@ -347,7 +390,9 @@ def draw(
     a PictureError for an exported port whose pin doesn't reach its edge.
     Then, before each lowering, the picture's left-to-right claims are
     checked against ``native``'s contacts, which raises a PictureError for a
-    claim that they contradict."""
+    claim that they contradict. A lowering whose constraints contradict
+    raises ConstraintError with their conflict, each element named with
+    where the picture draws it."""
     # Even while explaining: a statement that the layout can't hold (a
     # shield that isn't a supply) mustn't be listed as holding.
     layout.state(*(verdict.statement for verdict in expansion.techniques))
@@ -362,6 +407,8 @@ def draw(
         try:
             lowered = lower(layout, graph, native.pins, native.objects)
             return Drawn(lowered, tuple(completed))
+        except ConstraintError as error:
+            raise error.located(checked.located) from None
         except Unproven as error:
             added = _completions(layout, expansion, graph.orders, error.lacks)
             if not added:

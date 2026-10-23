@@ -1,0 +1,351 @@
+"""An infeasible lowering reports the conflict that causes it: rows that
+can't all hold, each of them needed, rather than every row of the solve."""
+
+import unittest
+from collections.abc import Sequence
+from itertools import chain, product, repeat
+from unittest.mock import patch
+
+from scipy.optimize import milp
+
+from ic.ledare.layout.routing.constraints import Constraints
+from ic.ledare.layout.routing.metric import (
+    Conflict,
+    ConstraintError,
+    IntegerMetric,
+    Row,
+)
+
+
+def _holds(rows: Sequence[Row], span: range) -> bool:
+    """Whether whole numbers in ``span`` meet ``rows``: an oracle apart from
+    the solver, for the few variables of a conflict."""
+    names = sorted({n for row in rows for n, _ in row.terms})
+    for values in product(span, repeat=len(names)):
+        point = dict(zip(names, values, strict=True))
+        if all(
+            row.lower <= row.value(point)
+            and (row.upper is None or row.value(point) <= row.upper)
+            for row in rows
+        ):
+            return True
+    return False
+
+
+class ConflictTest(unittest.TestCase):
+    def assert_irreducible(self, conflict: Conflict, span: range) -> None:
+        """The rows can't all hold, and without any one of them, the rest can."""
+        rows = conflict.rows
+        self.assertFalse(_holds(rows, span))
+        for i, row in enumerate(rows):
+            with self.subTest(without=row.reason):
+                self.assertTrue(_holds(rows[:i] + rows[i + 1 :], span))
+
+    def contradiction(self, constraints: Constraints) -> ConstraintError:
+        with self.assertRaises(ConstraintError) as caught:
+            constraints.solve()
+        self.assertIsNotNone(caught.exception.conflict)
+        return caught.exception
+
+    def test_a_cycle_of_orders_is_reported_as_the_cycle(self) -> None:
+        cycle: list[tuple[str, str, int, str, tuple[str, ...]]] = [
+            ("$zero", "a", 10, "a after the origin", ("a",)),
+            ("a", "b", 20, "b after a", ("b", "a")),
+            ("b", "c", 5, "c after b", ("c", "b")),
+            ("c", "$zero", -30, "c before 30", ("c",)),
+        ]
+        # In whatever order the cycle's edges come, and however many other
+        # variables there are (which the walk to the cycle counts), it reads
+        # from the origin.
+        for k, others in product(range(len(cycle)), range(len(cycle))):
+            c = Constraints(5)
+            for edge in cycle[k:] + cycle[:k]:
+                c.add(*edge)
+            for i in range(others):
+                c.add("$zero", f"g{i}", 0, f"g{i} after the origin")
+            # Orders that hold, beside the cycle and joined to it.
+            c.add("$zero", "d", 0, "d after the origin")
+            c.add("d", "e", 100, "e after d")
+            c.add("a", "d", -1000, "d not far before a")
+            c.equal("e", "f", "e and f aligned")
+            error = self.contradiction(c)
+            self.assertEqual(
+                str(error),
+                "contradictory geometry constraints: these 4 can't all hold, as "
+                "they add up to 0 >= 0.005 um:\n"
+                "  a after the origin: a >= 0.01 um\n"
+                "  b after a: b >= a + 0.02 um\n"
+                "  c after b: c >= b + 0.005 um\n"
+                "  c before 30: c <= 0.03 um",
+            )
+        conflict = error.conflict
+        assert conflict is not None
+        self.assertEqual((conflict.factors, conflict.excess), ((1, 1, 1, 1), 1))
+        self.assertEqual(conflict.of, len(c.edges))
+        self.assert_irreducible(conflict, range(-1, 9))
+        # A picture names each object with where it draws it, as a word:
+        # the a in "after" stays.
+        located = error.located(lambda name: f"{name} (L1C{ord(name) - 96})")
+        self.assertIn("  a (L1C1) after the origin: a >= 0.01 um\n", str(located))
+        self.assertIn("  b (L1C2) after a (L1C1): b >= a + 0.02 um\n", str(located))
+
+    def test_an_alignment_in_a_cycle_shows_as_an_equality(self) -> None:
+        c = Constraints(1)
+        c.add("$zero", "pin", 10, "pin window lower x", ("pin",))
+        c.equal("via", "pin", "escape: up alignment", ("escape",))
+        c.add("via", "$zero", -8, "order: escape left of row", ("escape", "row"))
+        message = str(self.contradiction(c))
+        self.assertIn("escape: up alignment: via = pin\n", message)
+        self.assertIn("0 >= 0.002 um", message)
+
+    def test_a_contradiction_only_on_the_grid(self) -> None:
+        """Two points 5 nm apart reflected about a centre on the 5 nm grid:
+        their linear relaxation holds, with the centre between grid points."""
+        c = Constraints(5)
+        for name, at in (("a", 0), ("b", 5)):
+            c.add("$zero", name, at, f"{name} at {at}")
+            c.add(name, "$zero", -at, f"{name} at {at}")
+        c.reflected_about("a", "b", "m", "a and b about m", ("a", "b"))
+        # Relations that hold, among the same variables and others.
+        c.add("a", "s", 5, "s after a")
+        c.add("m", "t", 0, "t after m")
+        c.reflected("s", "u", 30, "s and u about 15")
+        c.add("$zero", "p", 0, "p after the origin")
+        c.reflected("p", "q", 10, "p and q about 5")
+        error = self.contradiction(c)
+        self.assertEqual(
+            str(error),
+            "contradictory geometry constraints: these 3 can't all hold on the "
+            "5 nm grid, though they could off it:\n"
+            "  a at 0: a = 0 um\n"
+            "  a and b about m: a + b - 2 m = 0 um\n"
+            "  b at 5: b = 0.005 um",
+        )
+        conflict = error.conflict
+        assert conflict is not None
+        self.assertIsNone(conflict.factors)
+        self.assertTrue(conflict.off_grid)
+        self.assert_irreducible(conflict, range(-3, 4))
+
+    def test_an_equality_is_kept_or_dropped_whole(self) -> None:
+        """The same, with the centre held at 5 nm or more: the relaxation
+        can't hold then (a + b >= 10 nm), and its conflict needs the bound
+        on the centre, but on the grid the equalities and the reflection
+        already can't hold. Narrowed by halves of the equalities, the bound
+        stayed, needed beside the halves but not beside the equalities."""
+        c = Constraints(5)
+        for name, at in (("a", 0), ("b", 5)):
+            c.add("$zero", name, at, f"{name} at {at}")
+            c.add(name, "$zero", -at, f"{name} at {at}")
+        c.reflected_about("a", "b", "m", "a and b about m", ("a", "b"))
+        c.add("$zero", "m", 5, "m past 5")
+        error = self.contradiction(c)
+        self.assertEqual(
+            str(error),
+            "contradictory geometry constraints: these 3 can't all hold on the "
+            "5 nm grid, though they could off it:\n"
+            "  a at 0: a = 0 um\n"
+            "  a and b about m: a + b - 2 m = 0 um\n"
+            "  b at 5: b = 0.005 um",
+        )
+        conflict = error.conflict
+        assert conflict is not None
+        self.assert_irreducible(conflict, range(-3, 4))
+
+    def test_a_contradiction_through_a_correspondence(self) -> None:
+        """a at 10 units or more, b 10 past it, and a and b reflected about
+        10: b = 20 - a puts a at 5 or less."""
+        c = Constraints(5)
+        c.add("$zero", "a", 50, "a past 50", ("a",))
+        c.add("a", "b", 50, "b past a", ("b", "a"))
+        c.reflected("a", "b", 100, "a and b about 50", ("a", "b"))
+        # Correspondences and orders that hold, joined to them.
+        c.add("$zero", "p", 0, "p past 0")
+        c.add("p", "$zero", -40, "p before 40")
+        c.reflected("p", "q", 100, "p and q about 50")
+        c.add("q", "r", 5, "r past q")
+        c.add("r", "a", -1000, "a not far before r")
+        c.objective = {"b": 1, "a": -1, "r": 1}
+        error = self.contradiction(c)
+        self.assertEqual(
+            str(error),
+            "contradictory geometry constraints: these 3 can't all hold, as they "
+            "add up to 0 >= 0.05 um, each taken as many times as its number:\n"
+            "  2 x a past 50: a >= 0.05 um\n"
+            "  1 x b past a: b >= a + 0.05 um\n"
+            "  1 x a and b about 50: a + b = 0.1 um",
+        )
+        conflict = error.conflict
+        assert conflict is not None
+        # The reflection's upper bound takes part: it is subtracted.
+        self.assertEqual((conflict.factors, conflict.excess), ((2, 1, -1), 10))
+        self.assert_irreducible(conflict, range(-2, 25))
+
+    def test_without_a_sum_or_the_grid_it_claims_neither(self) -> None:
+        """Rows that can't hold off the grid either, for which no sum is
+        found (as where the solver's tolerance kept a row that isn't
+        needed): the report claims nothing of the grid."""
+        c = Constraints(5)
+        c.add("$zero", "a", 50, "a past 50", ("a",))
+        c.add("a", "b", 50, "b past a", ("b", "a"))
+        c.reflected("a", "b", 100, "a and b about 50", ("a", "b"))
+        with patch("ic.ledare.layout.routing.metric._certificate", return_value=None):
+            error = self.contradiction(c)
+        self.assertEqual(
+            str(error).split("\n")[0],
+            "contradictory geometry constraints: these 3 can't all hold:",
+        )
+        conflict = error.conflict
+        assert conflict is not None
+        self.assertFalse(conflict.off_grid)
+
+    def test_one_row_reads_as_one(self) -> None:
+        # A row that has lost its variables to the origin.
+        conflict = Conflict((Row((), 1, None, "the origin past 5"),), 5, (1,), 3)
+        self.assertEqual(
+            conflict.describe().split("\n")[0],
+            "contradictory geometry constraints: this one can't hold, as it "
+            "needs 0 >= 0.005 um:",
+        )
+
+    def test_a_long_conflict_is_listed_whole(self) -> None:
+        """A cycle of 35 orders: every one of them is needed for the sum,
+        so none is cut."""
+        c = Constraints(1)
+        c.add("$zero", "v0", 1, "v0 past 1")
+        for i in range(33):
+            c.add(f"v{i}", f"v{i + 1}", 1, f"v{i + 1} past v{i}")
+        c.add("v33", "$zero", -10, "v33 before 10")
+        lines = str(self.contradiction(c)).split("\n")
+        self.assertEqual(len(lines), 36)
+        self.assertEqual(lines[-1], "  v33 before 10: v33 <= 0.01 um")
+
+    def test_an_opposite_of_another_reason_is_no_equality(self) -> None:
+        c = Constraints(1)
+        c.add("$zero", "a", 10, "a past 10", ("a",))
+        c.add("a", "b", 0, "b past a", ("b", "a"))
+        c.add("b", "a", 0, "a past b", ("a", "b"))
+        c.add("b", "$zero", -5, "b before 5", ("b",))
+        message = str(self.contradiction(c))
+        self.assertIn("  b past a: b >= a\n", message)
+
+    def test_the_metric_solve_shows_an_equality_as_one(self) -> None:
+        """A point at the origin, past its image about 20: the equality's
+        upper half takes part, and shows as the equality."""
+        c = Constraints(1)
+        c.equal("$zero", "a", "a at the origin", ("a",))
+        c.add("$zero", "b", 0, "b past the origin")
+        c.reflected("a", "b", 40, "a and b about 20", ("a", "b"))
+        c.add("b", "a", 0, "a past b", ("a", "b"))
+        error = self.contradiction(c)
+        self.assertEqual(
+            str(error),
+            "contradictory geometry constraints: these 3 can't all hold, as they "
+            "add up to 0 >= 0.04 um, each taken as many times as its number:\n"
+            "  2 x a at the origin: a = 0 um\n"
+            "  1 x a past b: a >= b\n"
+            "  1 x a and b about 20: a + b = 0.04 um",
+        )
+        conflict = error.conflict
+        assert conflict is not None
+        self.assert_irreducible(conflict, range(-5, 45))
+
+    def test_a_large_solve_narrows_in_few_solves(self) -> None:
+        """A conflict of three among some 600 rows that share its variables:
+        the elastic relaxation's duals single out a few rows, so that the
+        deletion filter solves a few times, not once per row's chunk."""
+        c = Constraints(1)
+        c.add("$zero", "a", 10, "a past 10", ("a",))
+        c.add("a", "b", 10, "b past a", ("b", "a"))
+        c.reflected("a", "b", 20, "a and b about 10", ("a", "b"))
+        for i in range(200):
+            c.add("a" if i == 0 else f"x{i - 1}", f"x{i}", 1, f"x{i} past its last")
+            c.add(f"x{i}", "$zero", -1000, f"x{i} before 1000")
+            c.reflected(f"x{i}", f"y{i}", 2000, f"x{i} and y{i} about 1000")
+        with (
+            patch("ic.ledare.layout.routing.metric.milp", wraps=milp) as solve,
+            self.assertRaises(ConstraintError) as caught,
+        ):
+            c.solve()
+        conflict = caught.exception.conflict
+        assert conflict is not None
+        self.assertEqual(
+            [row.reason for row in conflict.rows],
+            ["a past 10", "b past a", "a and b about 10"],
+        )
+        self.assertLess(solve.call_count, 25)
+
+    def test_the_budget_running_out_reports_the_rows_narrowed_so_far(
+        self,
+    ) -> None:
+        """The budget runs out after the narrowing has found the group of
+        rows that can't hold, beside a larger group that can: the report
+        has that group's rows, not all of them."""
+        conflict_rows = [
+            Row((("a", 1), ("$zero", -1)), 10, None, "a past 10"),
+            Row((("b", 1), ("a", -1)), 10, None, "b past a"),
+            Row((("a", 1), ("b", 1)), 20, 20, "a and b about 10"),
+        ]
+        joined = [
+            Row(((f"x{i}", 1), ("a" if i == 0 else f"x{i - 1}", -1)), 0, None, f"x{i}")
+            for i in range(5)
+        ]
+        apart = [
+            Row(((f"y{i}", 1), (f"y{i + 1}", -1)), 0, None, f"y{i} past y{i + 1}")
+            for i in range(40)
+        ]
+        rows = [Row((("$zero", 1),), 0, 0, "coordinate origin")]
+        rows += apart + conflict_rows + joined
+        names = sorted({n for row in rows for n, _ in row.terms})
+        # The budget starts at 0 and allows one solve: the one that finds
+        # the group.
+        with patch(
+            "ic.ledare.layout.routing.metric.process_time",
+            side_effect=chain([0, 1], repeat(10.0**12)),
+        ):
+            metric = IntegerMetric(names, rows, grid=5)
+            conflict = metric.conflict()
+        self.assertEqual(conflict.stopped, "the metric solve's budget ran out")
+        self.assertEqual(
+            [row.reason for row in conflict.rows],
+            [row.reason for row in conflict_rows + joined],
+        )
+
+    def test_the_budget_running_out_reports_the_rows_so_far(self) -> None:
+        rows = [Row((("$zero", 1),), 0, 0, "coordinate origin")]
+        rows += [Row((("a", 1), ("$zero", -1)), 10, None, "a past 10")]
+        rows += [Row((("a", 1), ("b", 1)), 0, 0, "a and b about 0")]
+        rows += [Row((("b", 1),), 0, None, "b past 0")]
+        rows += [
+            Row(((f"x{i}", 1), (f"x{i + 1}", -1)), 0, None, f"x{i} past x{i + 1}")
+            for i in range(40)
+        ]
+        names = sorted({n for row in rows for n, _ in row.terms})
+        metric = IntegerMetric(names, rows, grid=5)
+        with patch(
+            "ic.ledare.layout.routing.metric.process_time", return_value=10.0**12
+        ):
+            conflict = metric.conflict()
+        self.assertEqual(conflict.stopped, "the metric solve's budget ran out")
+        self.assertEqual((len(conflict.rows), conflict.of), (43, 44))
+        lines = conflict.describe().split("\n")
+        self.assertEqual(
+            lines[0],
+            "contradictory geometry constraints: the metric solve's budget ran out "
+            "while narrowing them down: these 43 of its 44 can't all hold, but not "
+            "all of them may be needed:",
+        )
+        self.assertEqual(
+            lines[1:4],
+            [
+                "  a past 10: a >= 0.05 um",
+                "  a and b about 0: a + b = 0 um",
+                "  b past 0: b >= 0 um",
+            ],
+        )
+        self.assertEqual(lines[-1], "  and 13 more")
+        self.assertEqual(len(lines), 32)
+
+
+if __name__ == "__main__":
+    unittest.main()

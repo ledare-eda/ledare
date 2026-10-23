@@ -1232,9 +1232,13 @@ What a picture can't draw, from the ports and from the plan's statements
 15. **Blocks beside blocks** (`Beside`, `PassiveStack`, `Access`,
     `Corridor`, `Route`). A picture draws one stack of native rows; see
     [Composition (paper)](#composition-paper).
-16. **Infeasible orders.** An infeasible lowering lists every row of the
+16. **Infeasible orders.** An infeasible lowering listed every row of the
     solve (about 150 lines for the latch) rather than a conflict.
-    *Proposal:* report an irreducible infeasible subset.
+    *Proposal:* report an irreducible infeasible subset. **Built:** it
+    lists constraints that can't all hold, each of them needed, with each
+    element's line and column, what each states in um and the sum that
+    shows the contradiction (routing.md, "When constraints contradict");
+    the StrongARM's undrawable size variants give 3 or 4 lines.
 
 What a picture already draws of the plan's statements: rows and their
 turning (`place_rows`), dummies (native placement draws them, and exposes

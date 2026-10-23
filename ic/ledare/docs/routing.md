@@ -213,8 +213,8 @@ an unproven separation is still an error.
 Directions are `left_to_right`, `bottom_to_top` and `top_to_bottom`. Missing
 separations raise `Unproven`, an `UnspecifiedGeometry`, whose message names the
 first pair's owners and layers and whose `lacks` lists every pair, each a
-`Lack`.
-Contradictory coordinate constraints raise `ConstraintError` with their reasons.
+`Lack`. Contradictory coordinate constraints raise `ConstraintError` with the few
+of them that contradict (see [When constraints contradict](#when-constraints-contradict)).
 The caller can add an order or edit the chosen path; lowering does not choose a
 detour. A fault of the metric solver raises a plain `LayoutError` instead, which
 asks for no edit: a solve after the first, or a clearance query, called
@@ -245,6 +245,52 @@ their structure in `Routing.definitions` until `graph()` expansion. `python()`
 exports a constructor program for inspection/replay; it does not recover original
 functions, loops or comments, and is not a promised persistent source format.
 
+### When constraints contradict
+
+A `ConstraintError` from lowering lists constraints that can't all hold, each
+of them needed: without any one of them, the rest can. Lowering adds no shapes.
+The StrongARM's picture with one more reset finger on gf180mcuD gives:
+
+```text
+contradictory geometry constraints: these 4 can't all hold, as they add up to 0 >= 0.19 um:
+  pair.M1.d.sd.2 (L22C11): native m1 pin window lower x: pair.M1.d.sd.2.x >= -5.1 um
+  pair.M1.d.sd.collect.escape0 (L22C11): up alignment: pair.M1.d.sd.collect.via0.x = pair.M1.d.sd.2.x
+  wire.A.latch+1-pair (L20C11): up alignment: via.A.latch+1.x = pair.M1.d.sd.collect.via0.x
+  order.wire.A.pmos+1-latch+1.row.pmos: wire.A.pmos+1-latch+1 (L14C11) left of row.pmos (L12C23): via.A.latch+1.x <= -5.29 um
+```
+
+Each line is one constraint: why lowering added it, then what it states of the
+coordinates, in um, where `p.x` and `p.y` are point `p`'s and the origin is 0.
+The reasons are a terminal's window (`pin window lower x`), a wire's alignment
+or positive length, a run's minimum area, a via at its point, an order between
+two adjacent items (`order <name>: a left of b`, `below`, `above`, on its
+layers; a picture's orders are named `order.<a>.<b>`), a correspondence's
+reflection or alignment, an access bound by native metal, a reaching end, or
+the cell's edge. An equality, such as an alignment, is one constraint. They
+name routing objects as the design does; from `draw`, each element of a
+picture also gets its line and column, as in the picture's other messages, a
+contact the place of the first element that takes it, and a collector's escape
+the place of its collector. The lines read along the chain of coordinates that
+they relate, from a bound.
+
+The heading gives the sum that shows the contradiction: adding up the lines,
+those with `<=` turned round and equalities taken either way, cancels every
+coordinate and leaves 0 >= the amount by which they fail, here 0.19 um: the
+contact's window starts 0.19 um right of where the order lets column A stand.
+With a correspondence, a line may count more than once (`2 x`). A conflict that
+the grid alone causes, such as a free centre between two points an odd number
+of grid steps apart, says that it could hold off the grid and has no sum. It is
+found only where other constraints pin the points down: where two points an odd
+number of grid steps apart about a free centre aren't fixed, the metric solve's
+first solve runs out of time instead ("metric solve did not finish"). To
+resolve a conflict, change one of its constraints: an order (in a picture, where
+an element is drawn), a path, a row gap or a size.
+
+Lowering finds a conflict at no cost where only differences contradict, as a
+cycle of them; where a correspondence takes part, the metric solve narrows its
+rows within its own budget (see [Lowering boundary and limits](#lowering-boundary-and-limits)).
+Where the budget runs out first, the heading says so and lists the rows it has
+narrowed them to, of which some may not be needed.
 
 ## Optional schematic assistance
 
@@ -365,7 +411,9 @@ The metric solver has a budget of 60 CPU seconds and 300 wall-clock seconds per
 solve object, and checks its result with exact integer arithmetic before
 accepting geometry. Its presolve's verdicts of infeasible and unbounded are
 confirmed by solving again without presolve, and each separation proof is
-checked again at the chosen coordinates.
+checked again at the chosen coordinates. Narrowing an infeasible solve's rows
+to a conflict shares the budget, drops rows only on verdicts without presolve,
+and checks the sum that a linear conflict reports in exact arithmetic.
 
 Straight-run normalization permits collinear splits, branches and intermediate
 vias without independently enforcing minimum area on every syntactic segment.

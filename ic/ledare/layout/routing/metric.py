@@ -2,27 +2,24 @@
 
 All coordinates are integer grid units. Optimization fixes dimensions only;
 separation proofs query the original constraints, never the chosen optimum.
+A solve that can't meet its rows reports a conflict: some of them that can't
+all hold, each of them needed (see Conflict).
 """
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+import re
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
+from fractions import Fraction
+from math import gcd, lcm
 from time import monotonic, process_time
 
 import numpy as np
 from scipy import sparse
-from scipy.optimize import Bounds, LinearConstraint, milp
+from scipy.optimize import Bounds, LinearConstraint, linprog, milp
 
 from ic.ledare.layout.layout import LayoutError
-
-
-class ConstraintError(LayoutError):
-    """Selected metric constraints contradict each other."""
-
-
-class UnspecifiedGeometry(LayoutError):
-    """A coordinate or separation choice is not determined structurally."""
 
 
 @dataclass(frozen=True)
@@ -31,15 +28,367 @@ class Row:
     lower: int
     upper: int | None
     reason: str
+    # The routing objects that ``reason`` names, as it names them, so that a
+    # report can say where each is drawn (Conflict.describe).
+    names: tuple[str, ...] = ()
 
     def value(self, values: Mapping[str, int]) -> int:
         return sum(values[n] * c for n, c in self.terms)
 
 
+# The most rows that a conflict which the budget left unnarrowed lists.
+_SHOWN = 30
+
+
+@dataclass(frozen=True)
+class Conflict:
+    """Rows of a solve that can't all hold, in units of ``grid`` nm, with
+    the origin, ``$zero``, at 0 and left out of them.
+
+    ``factors`` show why, where adding the rows up does: a whole number for
+    each row, positive where its lower bound takes part and negative where
+    its upper does, such that each row times its factor adds up to no
+    variable and needs 0 >= ``excess`` grid units, which is positive. They
+    are None where the rows contradict only on the grid (``off_grid``: they
+    could hold off it), or the narrowing stopped. Each row is needed
+    (without any one of them, the rest can hold) unless ``stopped`` says why
+    the narrowing stopped before it showed that, as where the solve's budget
+    ran out. ``of`` counts the solve's rows."""
+
+    rows: tuple[Row, ...]
+    grid: int
+    factors: tuple[int, ...] | None
+    of: int
+    stopped: str = ""
+    off_grid: bool = False
+
+    @property
+    def excess(self) -> int:
+        if self.factors is None:
+            return 0
+        return sum(
+            f * (r.lower if f > 0 else r.upper or 0)
+            for r, f in zip(self.rows, self.factors, strict=True)
+        )
+
+    def describe(self, locate: Callable[[str], str] | None = None) -> str:
+        """The conflict as an error says it: each row's reason, its routing
+        objects named by ``locate`` (where a picture draws them), and the
+        relation between coordinates that it states, in um."""
+        n = len(self.rows)
+        one = n == 1
+        these = "this one" if one else f"these {n}"
+        hold = "can't hold" if one else "can't all hold"
+        if self.stopped:
+            head = (
+                f"{self.stopped} while narrowing them down: {these} of its "
+                f"{self.of} {hold}, but not all of them may be needed"
+            )
+        elif self.off_grid:
+            head = (
+                f"{these} {hold} on the {self.grid} nm grid, though "
+                f"{'it' if one else 'they'} could off it"
+            )
+        elif self.factors is None:
+            head = f"{these} {hold}"
+        else:
+            adds = "it needs" if one else "they add up to"
+            head = f"{these} {hold}, as {adds} 0 >= {_um(self.excess * self.grid)} um"
+            if any(abs(f) != 1 for f in self.factors):
+                head += ", each taken as many times as its number"
+        lines = [f"contradictory geometry constraints: {head}:"]
+        # Without factors, each row shows both of its bounds.
+        factors = self.factors or (0,) * n
+        scaled = any(abs(f) > 1 for f in factors)
+        # Only rows that the narrowing left unnarrowed are cut short: a
+        # conflict's every row is needed for its sum.
+        shown = n if not self.stopped else _SHOWN
+        for row, factor in list(zip(self.rows, factors, strict=True))[:shown]:
+            times = f"{abs(factor)} x " if scaled else ""
+            reason = _located(row.reason, row.names, locate)
+            lines.append(f"  {times}{reason}: {_relation(row, factor, self.grid)}")
+        if n > shown:
+            lines.append(f"  and {n - shown} more")
+        return "\n".join(lines)
+
+
+class ConstraintError(LayoutError):
+    """Selected metric constraints contradict each other: ``conflict``, where
+    the solve found one, is some of them that can't all hold."""
+
+    def __init__(self, message: str, conflict: Conflict | None = None) -> None:
+        super().__init__(message)
+        self.conflict = conflict
+
+    @classmethod
+    def of(cls, conflict: Conflict) -> ConstraintError:
+        return cls(conflict.describe(), conflict)
+
+    def located(self, locate: Callable[[str], str]) -> ConstraintError:
+        """The same error, with its conflict's routing objects named by
+        ``locate``, as a picture locates its elements."""
+        if self.conflict is None:
+            return self
+        located = ConstraintError(self.conflict.describe(locate), self.conflict)
+        return located.with_traceback(self.__traceback__)
+
+
+class UnspecifiedGeometry(LayoutError):
+    """A coordinate or separation choice is not determined structurally."""
+
+
+def _um(nm: int) -> str:
+    text = f"{nm / 1000:.3f}".rstrip("0").rstrip(".")
+    return "0" if text in ("", "-0") else text
+
+
+def _located(
+    reason: str, names: Sequence[str], locate: Callable[[str], str] | None
+) -> str:
+    """``reason`` with each of ``names`` that it names, as a whole word,
+    replaced by what ``locate`` says of it."""
+    if locate is None or not names:
+        return reason
+    alternatives = "|".join(
+        re.escape(n) for n in sorted(set(names), key=lambda n: (-len(n), n))
+    )
+    word = r"[\w.+\-$]"
+    return re.sub(
+        rf"(?<!{word})(?:{alternatives})(?!{word})", lambda m: locate(m[0]), reason
+    )
+
+
+def _relation(row: Row, factor: int, grid: int) -> str:
+    """What ``row`` states, on the side that ``factor`` takes, or on both
+    where it is 0, in um: ``p >= q + 0.28 um`` for a difference, ``p <= 1.23
+    um`` for a bound, ``a + b = 4.156 um`` for a sum."""
+    equal = row.upper is not None and row.lower == row.upper
+    if factor == 0 and row.upper is not None and not equal:
+        return (
+            f"{_um(row.lower * grid)} um <= {_expression(row.terms)} <= "
+            f"{_um(row.upper * grid)} um"
+        )
+    op = "=" if equal else "<=" if factor < 0 else ">="
+    bound = row.upper if op == "<=" and row.upper is not None else row.lower
+    terms = list(row.terms)
+    flip = {">=": "<=", "<=": ">=", "=": "="}
+    if len(terms) == 1 and abs(terms[0][1]) == 1:
+        ((name, k),) = terms
+        return f"{name} {op if k > 0 else flip[op]} {_um(k * bound * grid)} um"
+    if len(terms) == 2 and sorted(k for _, k in terms) == [-1, 1]:
+        (p, _), (q, _) = sorted(terms, key=lambda t: -t[1])
+        c = bound * grid
+        rest = f" + {_um(c)} um" if c > 0 else f" - {_um(-c)} um" if c < 0 else ""
+        return f"{p} {op} {q}{rest}"
+    return f"{_expression(row.terms)} {op} {_um(bound * grid)} um"
+
+
+def _expression(terms: Sequence[tuple[str, int]]) -> str:
+    """``a + b - 2 c``; 0 for no terms."""
+    words = []
+    for i, (name, k) in enumerate(terms):
+        sign = ("-" if k < 0 else "") if i == 0 else (" - " if k < 0 else " + ")
+        words.append(f"{sign}{'' if abs(k) == 1 else f'{abs(k)} '}{name}")
+    return "".join(words) or "0"
+
+
+class _OutOfBudget(LayoutError):
+    """The metric solve's CPU or wall-clock budget ran out."""
+
+
+class _Unsettled(Exception):
+    """A narrowing solve that didn't settle whether its rows can hold."""
+
+
+def _at_origin(row: Row) -> Row:
+    """``row`` with the origin, ``$zero``, at 0."""
+    return Row(
+        tuple((n, k) for n, k in row.terms if n != "$zero"),
+        row.lower,
+        row.upper,
+        row.reason,
+        row.names,
+    )
+
+
+_Half = tuple[tuple[tuple[str, int], ...], int, str]
+
+
+def _half(terms: Sequence[tuple[str, int]], lower: int, reason: str) -> _Half:
+    return tuple(sorted(terms)), lower, reason
+
+
+def _constraints(rows: Sequence[Row]) -> list[Row]:
+    """``rows``, with each pair of opposite differences of one reason (an
+    alignment's, an equality's) as the one equality that they state, where
+    the first of them was: the unit that a conflict keeps or drops, so that
+    it shows no more than it uses."""
+    halves = {_half(r.terms, r.lower, r.reason) for r in rows if r.upper is None}
+    merged: list[Row] = []
+    seen: set[_Half] = set()
+    for row in rows:
+        if row.upper is None:
+            opposite = _half([(n, -k) for n, k in row.terms], -row.lower, row.reason)
+            if opposite in seen:
+                continue
+            if opposite in halves:
+                seen.add(_half(row.terms, row.lower, row.reason))
+                row = Row(row.terms, row.lower, row.lower, row.reason, row.names)
+        merged.append(row)
+    return merged
+
+
+def _chain(
+    rows: Sequence[Row], factors: Sequence[int] | None
+) -> tuple[tuple[Row, ...], tuple[int, ...] | None]:
+    """``rows`` and their ``factors`` in the order that reads along them:
+    from a bound, each next row one that shares a variable with the last,
+    as a cycle of differences reads."""
+    left = list(range(len(rows)))
+    order: list[int] = []
+    names: set[str] = set()
+    while left:
+        last = {n for n, _ in rows[order[-1]].terms} if order else set()
+        follows = [i for i in left if last & {n for n, _ in rows[i].terms}]
+        joined = [i for i in left if names & {n for n, _ in rows[i].terms}]
+        bounds = [i for i in left if len(rows[i].terms) == 1]
+        i = (follows or joined or bounds or left)[0]
+        left.remove(i)
+        order.append(i)
+        names.update(n for n, _ in rows[i].terms)
+    chained = tuple(rows[i] for i in order)
+    return chained, (tuple(factors[i] for i in order) if factors else None)
+
+
+def _holds_without_terms(row: Row) -> bool:
+    return row.lower <= 0 and (row.upper is None or row.upper >= 0)
+
+
+def _components(rows: Sequence[Row]) -> list[list[Row]]:
+    """``rows`` in groups that share no variable, each in their order."""
+    parent: dict[str, str] = {}
+
+    def find(name: str) -> str:
+        while parent.setdefault(name, name) != name:
+            parent[name] = parent[parent[name]]
+            name = parent[name]
+        return name
+
+    for row in rows:
+        first = find(row.terms[0][0])
+        for name, _ in row.terms[1:]:
+            parent[find(name)] = first
+    groups: dict[str, list[Row]] = {}
+    for row in rows:
+        groups.setdefault(find(row.terms[0][0]), []).append(row)
+    return list(groups.values())
+
+
+def _matrix(
+    rows: Sequence[Row],
+) -> tuple[list[str], sparse.csr_array, np.ndarray, np.ndarray]:
+    """The variables of ``rows``, and the rows as a matrix with their lower
+    and upper bounds (infinite where a row has none)."""
+    names = sorted({n for row in rows for n, _ in row.terms})
+    index = {n: i for i, n in enumerate(names)}
+    entries = [(i, index[n], k) for i, row in enumerate(rows) for n, k in row.terms]
+    matrix = sparse.csr_array(
+        (
+            np.array([e[2] for e in entries], dtype=float),
+            (
+                np.array([e[0] for e in entries], dtype=np.int64),
+                np.array([e[1] for e in entries], dtype=np.int64),
+            ),
+        ),
+        shape=(len(rows), len(names)),
+    )
+    lower = np.array([row.lower for row in rows], dtype=float)
+    upper = np.array(
+        [np.inf if row.upper is None else row.upper for row in rows], dtype=float
+    )
+    return names, matrix, lower, upper
+
+
+def _proves(rows: Sequence[Row], factors: Sequence[int]) -> bool:
+    """Whether adding up ``rows``, each times its factor, leaves no variable
+    and needs 0 >= a positive number, in exact arithmetic."""
+    total: dict[str, int] = {}
+    excess = 0
+    for row, f in zip(rows, factors, strict=True):
+        if f == 0 or (f < 0 and row.upper is None):
+            return False
+        excess += f * (row.lower if f > 0 else row.upper or 0)
+        for name, k in row.terms:
+            total[name] = total.get(name, 0) + f * k
+    return excess > 0 and not any(total.values())
+
+
+def _whole(vector: Sequence[Fraction]) -> tuple[int, ...]:
+    scale = lcm(*(v.denominator for v in vector))
+    whole = [int(v * scale) for v in vector]
+    common = gcd(*whole) or 1
+    return tuple(v // common for v in whole)
+
+
+def _null_space(columns: list[list[Fraction]], width: int) -> list[list[Fraction]]:
+    """A basis of the vectors y with sum(c[i] * y[i]) = 0 for each of
+    ``columns``' rows c, which have ``width`` entries each, exactly."""
+    matrix = [list(row) for row in columns]
+    pivots: list[int] = []
+    r = 0
+    for c in range(width):
+        pivot = next((i for i in range(r, len(matrix)) if matrix[i][c]), None)
+        if pivot is None:
+            continue
+        matrix[r], matrix[pivot] = matrix[pivot], matrix[r]
+        head = matrix[r][c]
+        matrix[r] = [v / head for v in matrix[r]]
+        for i in range(len(matrix)):
+            if i != r and matrix[i][c]:
+                k = matrix[i][c]
+                matrix[i] = [a - k * b for a, b in zip(matrix[i], matrix[r])]
+        pivots.append(c)
+        r += 1
+    basis = []
+    for free in (c for c in range(width) if c not in pivots):
+        y = [Fraction(0)] * width
+        y[free] = Fraction(1)
+        for i, c in enumerate(pivots):
+            y[c] = -matrix[i][free]
+        basis.append(y)
+    return basis
+
+
+def _certificate(rows: Sequence[Row]) -> tuple[int, ...] | None:
+    """Factors that prove ``rows`` contradictory by adding them up (see
+    Conflict), exactly; None if there are none, as where the rows
+    contradict only on the grid, or none of their one way to add up to
+    nothing, as where some row isn't needed."""
+    names = sorted({n for row in rows for n, _ in row.terms})
+    index = {n: i for i, n in enumerate(names)}
+    columns = [[Fraction(0)] * len(rows) for _ in names]
+    for i, row in enumerate(rows):
+        for name, k in row.terms:
+            columns[index[name]][i] += k
+    basis = _null_space(columns, len(rows))
+    if len(basis) != 1:
+        return None
+    # The rows of a linear conflict whose every row is needed add up to
+    # nothing in one way only, but for its scale and sign.
+    y = _whole(basis[0])
+    return next((f for f in (y, tuple(-v for v in y)) if _proves(rows, f)), None)
+
+
 class IntegerMetric:
-    def __init__(self, names: Sequence[str], rows: Sequence[Row]) -> None:
+    def __init__(
+        self, names: Sequence[str], rows: Sequence[Row], *, grid: int = 1
+    ) -> None:
         self.names = tuple(sorted(names))
         self.rows = tuple(rows)
+        # The size of a unit, in nm, for reports.
+        self.grid = grid
+        # While narrowing a conflict, the rows that can't all hold so far.
+        self._narrowed: list[Row] = []
         # Large block checks share CPUs with Bazel simulations. Bound actual
         # solver work separately so descheduling does not exhaust that budget.
         self.cpu_deadline = process_time() + 60
@@ -69,9 +418,9 @@ class IntegerMetric:
         cpu = self.cpu_deadline - process_time()
         wall = self.deadline - monotonic()
         if cpu <= 0:
-            raise LayoutError("metric solve exceeded its 60 CPU-second budget")
+            raise _OutOfBudget("metric solve exceeded its 60 CPU-second budget")
         if wall <= 0:
-            raise LayoutError("metric solve exceeded its 300 wall-second budget")
+            raise _OutOfBudget("metric solve exceeded its 300 wall-second budget")
         return min(cpu, wall)
 
     def _optimize(
@@ -141,10 +490,9 @@ class IntegerMetric:
                     return None
                 result = feasible
         if result.status == 2:
-            raise ConstraintError(
-                "contradictory geometry constraints (including correspondence):\n  "
-                + "\n  ".join(sorted({r.reason for r in self.rows}))
-            )
+            # solve() reports the first solve's conflict; a later solve's or
+            # a clearance query's verdict is the solver's fault.
+            raise ConstraintError("the metric solve's rows can't all hold")
         if result.status == 3:
             return None
         if result.status != 0 or result.x is None:
@@ -195,8 +543,12 @@ class IntegerMetric:
         """The values that minimize ``objective``; among those, ``extent``
         (the cell's, by its edges' variables); then each variable in turn at
         its least, those in ``ties`` first, in their order, and then the rest
-        by name."""
-        values = self._optimize(objective)
+        by name. Where no values meet the rows, raises ConstraintError with
+        a conflict among them (see ``conflict``)."""
+        try:
+            values = self._optimize(objective)
+        except ConstraintError:
+            raise ConstraintError.of(self.conflict()) from None
         if values is None:
             raise UnspecifiedGeometry("metric compaction objective is unbounded")
         optimum = sum(c * values[n] for n, c in objective.items())
@@ -227,3 +579,162 @@ class IntegerMetric:
             values = selected
             fixed.append(Row(((name, 1),), values[name], values[name], "tie-break"))
         return values
+
+    def conflict(self) -> Conflict:
+        """Rows that can't all hold, each of them needed, of rows that the
+        solver without presolve called infeasible: an irreducible infeasible
+        subset, by a deletion filter, which drops rows and keeps each drop
+        where the rest still can't hold. Rows that share no variable are
+        independent, so it starts from the smallest group of rows that
+        can't hold by itself. Where the rows' linear relaxation can't hold,
+        it narrows them with linear programs, from the rows that the duals
+        of a relaxation with an elastic slack in each row single out, and
+        then with integer programs, which each have few rows by then; where
+        the relaxation can hold, as for a centre that the grid puts between
+        two points, with integer programs on all of them. An equality's two
+        differences of one reason, such as an alignment's, are one unit,
+        kept or dropped together. Within the solve's budget: where it runs
+        out, the conflict says so, with the rows left so far. The rows are
+        listed along their chain (``_chain``)."""
+        rows: list[Row] = []
+        for row in _constraints([_at_origin(r) for r in self.rows]):
+            if row.terms:
+                rows.append(row)
+            elif not _holds_without_terms(row):
+                factor = 1 if row.lower > 0 else -1
+                return Conflict((row,), self.grid, (factor,), len(self.rows))
+        self._narrowed = rows
+        try:
+            core = self._narrow(rows)
+            factors = _certificate(core)
+            off_grid = False
+            if factors is None:
+                # Without a sum, only the solver says that the rows can't
+                # hold, and its point is checked: confirm it.
+                if self._holds(core, integral=True):
+                    raise LayoutError(
+                        "the metric solver called the rows infeasible, but finds "
+                        "the conflict it narrowed them to feasible: a fault of "
+                        "the solver, not contradictory geometry"
+                    )
+                off_grid = self._holds(core, integral=False)
+        except _OutOfBudget:
+            stopped = "the metric solve's budget ran out"
+        except _Unsettled as error:
+            stopped = f"the solver stopped ({error})"
+        else:
+            shown, factors = _chain(core, factors)
+            return Conflict(
+                shown, self.grid, factors, len(self.rows), off_grid=off_grid
+            )
+        return Conflict(tuple(self._narrowed), self.grid, None, len(self.rows), stopped)
+
+    def _narrow(self, rows: list[Row]) -> list[Row]:
+        groups = sorted(_components(rows), key=len)
+        start = next((g for g in groups if not self._holds(g, integral=False)), None)
+        if start is not None:
+            self._narrowed = start
+            support = self._elastic_support(start)
+            if support is not None and not self._holds(support, integral=False):
+                start = support
+                self._narrowed = start
+            start = self._filter(start, integral=False)
+        else:
+            start = next((g for g in groups if not self._holds(g, integral=True)), None)
+            if start is None:
+                raise LayoutError(
+                    "the metric solver called the rows infeasible, but each group "
+                    "of them that shares variables holds when asked again: a fault "
+                    "of the solver, not contradictory geometry"
+                )
+            self._narrowed = start
+        return self._filter(start, integral=True)
+
+    def _filter(self, rows: list[Row], *, integral: bool) -> list[Row]:
+        """A deletion filter: drop rows, and keep each drop where the rest
+        still can't hold, a chunk at a time, halving the chunk where the rest
+        could, down to one row, which is then needed. Rows found needed stay
+        needed as others are dropped."""
+        current = list(rows)
+        needed = 0  # current[:needed] are each needed
+        chunk = len(current)
+        while needed < len(current):
+            chunk = min(chunk, len(current) - needed)
+            trial = current[:needed] + current[needed + chunk :]
+            if not self._holds(trial, integral=integral):
+                current = trial
+                self._narrowed = current
+            elif chunk > 1:
+                chunk = (chunk + 1) // 2
+            else:
+                needed += 1
+                chunk = len(current) - needed
+        return current
+
+    def _holds(self, rows: Sequence[Row], *, integral: bool) -> bool:
+        """Whether some point meets ``rows``, by the solver without
+        presolve, in integers or not; raises _Unsettled where it can't say."""
+        if not rows:
+            return True
+        names, matrix, lower, upper = _matrix(rows)
+        result = milp(
+            np.zeros(len(names)),
+            integrality=np.full(len(names), 1 if integral else 0),
+            bounds=Bounds(-np.inf, np.inf),
+            constraints=LinearConstraint(matrix, lower, upper),
+            options={"time_limit": self._remaining(), "presolve": False},
+        )
+        if result.status == 0 and result.x is not None:
+            if not integral:
+                return True
+            # A point in integers is checked exactly, as a solve's is.
+            x = np.rint(result.x).astype(np.int64)
+            got = {n: int(v) for n, v in zip(names, x, strict=True)}
+            if all(
+                row.lower <= row.value(got)
+                and (row.upper is None or row.value(got) <= row.upper)
+                for row in rows
+            ):
+                return True
+            raise _Unsettled("its point breaks a row")
+        if result.status == 2:
+            return False
+        raise _Unsettled(result.message)
+
+    def _elastic_support(self, rows: Sequence[Row]) -> list[Row] | None:
+        """The rows that a relaxation singles out: with a slack at least
+        zero in each bound of each row, whose sum it minimizes, the rows
+        whose bounds have duals other than zero can't hold together, up to
+        the solver's tolerance."""
+        names, matrix, lower, upper = _matrix(rows)
+        n, k = len(names), len(rows)
+        bounded = np.flatnonzero(np.isfinite(upper))
+        b = len(bounded)
+        # The variables, then a slack for each row's lower bound and one for
+        # each upper bound: -a.x - s <= -lower, and a.x - t <= upper.
+        picked = sparse.csr_array(
+            (np.ones(b), (np.arange(b), bounded)), shape=(b, k)
+        ).tocsr()
+        inequalities = sparse.block_array(
+            [
+                [-matrix, -sparse.eye_array(k), None],
+                [picked @ matrix, None, -sparse.eye_array(b)],
+            ]
+            if b
+            else [[-matrix, -sparse.eye_array(k)]],
+            format="csr",
+        )
+        result = linprog(
+            np.concatenate([np.zeros(n), np.ones(k + b)]),
+            A_ub=inequalities,
+            b_ub=np.concatenate([-lower, upper[bounded]]),
+            bounds=[(None, None)] * n + [(0, None)] * (k + b),
+            method="highs",
+            options={"time_limit": self._remaining()},
+        )
+        if result.status != 0 or result.fun <= 0:
+            return None
+        duals = np.abs(result.ineqlin.marginals) > 1e-9
+        chosen = set(np.flatnonzero(duals[:k]).tolist())
+        chosen.update(int(bounded[j]) for j in np.flatnonzero(duals[k:]))
+        return [rows[i] for i in sorted(chosen)]
