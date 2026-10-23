@@ -294,6 +294,42 @@ order can't hide a clearance, and an item with no shape on the order's layers
 is refused. *Rejected:* inferring the layers inside the lowering, which would
 change every block's proofs.
 
+**A picture's elements are named after its own names for columns and
+lines.** What a label draws is named after its bundle; a via or a bend after
+its cell (`via.N.high`), a wire after its line or column and its ends'
+(`wire.high.O-T`, `wire.N.pmos-latch`), a free end after its cell and an
+arrow after its column or line and edge (`edge.N.top`): by the header's
+letters and the margin's names, a row's first line by its row's. A column
+or a line without a name counts from the nearest named one before it
+(`N+3`, `pmos+1`), else by its number (`C29`, `L3`). Names were positions
+(`via.L8C46`), so an edit above or left of an element renamed it, and with it
+what blocks' tests pin (symmetry reports, completed orders, the picture
+test's tolerated orders): one line added at the top of the StrongARM's
+picture renamed all its pins, and the picture test needed position
+arithmetic to follow names through edits. Header and margin names move with
+what they name through every edit that the tools make, so a block names the
+columns and lines that its pins would otherwise count from. The symmetry
+check's report names elements without positions, which explain prints
+beside it, and the pictures' own messages give a position beside a name.
+Only the stacked pictures' header names columns, not an overlay's: what the
+picture below draws keeps its names whatever overlay a block draws on it.
+Margin names are identifiers, each used once, and neither a number
+(`L3`) nor a single capital letter, so that no two elements share a name
+and a wire's ends read one way. Names also order the metric solve's
+tie-break (`IntegerMetric.solve` minimises the variables in name order),
+so renaming a column or a line can move geometry where the objective
+ties: relabelling the StrongARM's G as Q moves its outputs' crossing steps
+from 1.495 to 0.28 um off the axis on gf180mcuD. A block's layout golden
+shows such a move; a tie-break that doesn't depend on names is a change of
+its own.
+*Rejected:* a net and an ordinal (`outp.via.3`): an element of another net,
+or a new one of the same, renumbers others, and the name doesn't say where to
+look; keeping positions and helping to re-pin: every edit would still churn
+the pins and their review; an overlay's header naming columns (the double
+tail's two crossings would name its latch's elements differently); counting
+back from a later name (`vdd-3`) where none comes before, whose `-` reads as
+a wire's range.
+
 **A picture's layout completes its orders from the lowering's proof.** `draw()`
 lowers a picture's expansion. Where the separation proof names two drawn objects
 that no generated order relates, it adds the order the picture states between

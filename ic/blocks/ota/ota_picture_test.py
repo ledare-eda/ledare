@@ -137,11 +137,10 @@ class OtaPictureTest(unittest.TestCase):
         self.assertEqual(
             self.asymmetric(ROUTING),
             (
-                "L6C28 pair.x.sd.collect.via2 is drawn unlike its image "
+                "pair.x.sd.collect.via2 is drawn unlike its image "
                 "pair.out.sd.collect.via0",
-                "L6C39 load.x.gate.access.via (x) is its own image, "
-                "but x pairs with out",
-                "L5C51 port @out (out) has no image",
+                "load.x.gate.access.via (x) is its own image, but x pairs with out",
+                "port @out on wire.O.load+1-pair (out) has no image",
             ),
         )
 
@@ -220,7 +219,7 @@ class OtaPictureTest(unittest.TestCase):
             "L3C13  x.sd↑: collector load.x.sd.collect: load's 2 x sd contacts on "
             "m2, above them",
             "L3C28  • spine of load.x.sd.collect, rising on m3 at contact 2 of 2",
-            "L5C51  @out: port out, exporting wire.L4C50",
+            "L5C51  @out: port out, exporting wire.O.load+1-pair",
             "L13C10  ibias.sd+g: diode connection: bias's one ibias sd contact, "
             "each strapped on m1 to the gate bar beside it or to a joint",
             "L14C39  • spine of bias.tail.sd.collect, rising on m3 at the gap "
@@ -277,11 +276,11 @@ class OtaPictureTest(unittest.TestCase):
             "\nSymmetry:\n"
             '  mirror_x 0, 4 pairs: mirror_x(x="out", inp="inn", X="O")\n'
             "Asymmetric:\n"
-            "  L6C28 pair.x.sd.collect.via2 is drawn unlike its image "
+            "  L6C28  pair.x.sd.collect.via2 is drawn unlike its image "
             "pair.out.sd.collect.via0\n"
-            "  L6C39 load.x.gate.access.via (x) is its own image, but x pairs "
+            "  L6C39  load.x.gate.access.via (x) is its own image, but x pairs "
             "with out\n"
-            "  L5C51 port @out (out) has no image\n"
+            "  L5C51  port @out on wire.O.load+1-pair (out) has no image\n"
             f"Orders generated: {orders}\n",
             text,
         )
@@ -289,7 +288,7 @@ class OtaPictureTest(unittest.TestCase):
         listed = text.split("\nOrders generated: ")[1].splitlines()[1:]
         self.assertEqual(len(listed), orders)
         self.assertIn("  load.x.gate.access.via below row.load", listed)
-        self.assertIn("  wire.L4C28 left of wire.L4C50", listed)
+        self.assertIn("  wire.X.load+1-pair left of wire.O.load+1-pair", listed)
 
     def test_accepted_edits_keep_the_routing(self) -> None:
         # An edit to ROUTING or an output alone may move it against the

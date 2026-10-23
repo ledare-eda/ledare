@@ -10,6 +10,7 @@ each other and could conflict, never coordinates.
 from __future__ import annotations
 
 import re
+from collections import Counter
 from collections.abc import Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from contextvars import ContextVar
@@ -39,6 +40,7 @@ from ic.ledare.layout.routing.lowering import DrawnGraph, lower
 from ic.ledare.layout.routing.metric import UnspecifiedGeometry
 from ic.ledare.layout.routing.orders import SpatialOrder
 from ic.ledare.layout.routing.pictures import contacts, glyphs
+from ic.ledare.layout.routing.pictures.naming import Names
 from ic.ledare.layout.routing.pictures.picture import Attached as _Attached
 from ic.ledare.layout.routing.pictures.picture import (
     Band,
@@ -179,6 +181,13 @@ class Expansion:
     native: NativeRows | None = None
     taken: tuple[tuple[str, Cell, str], ...] = ()
     elements: Mapping[str, tuple[Cell, str]] = field(default_factory=dict)
+    # Where the element of each entry of ``asymmetric`` is drawn, which
+    # explain prints beside it: the entries name elements, not positions,
+    # so that a test that pins them survives an edit.
+    asymmetric_at: Mapping[str, Cell] = field(default_factory=dict)
+    # The wire that each run of the picture became, by its index, where
+    # it became one: for following names through an edit (testing.py).
+    wires: Mapping[int, str] = field(default_factory=dict)
 
     def explain(self, pdk: str | None = None) -> str:
         """The picture with a ruler, what each of its elements became, the
@@ -202,7 +211,10 @@ class Expansion:
             counted = f"{pairs} pair" + ("" if pairs == 1 else "s")
             out.append(f"  {declared.transform} {i}, {counted}: {declared}")
         out.append("Asymmetric:" if self.asymmetric else "Asymmetric: none")
-        out += [f"  {problem}" for problem in self.asymmetric]
+        for problem in self.asymmetric:
+            cell = self.asymmetric_at.get(problem)
+            where = f"{contacts.at(cell)}  " if cell is not None else ""
+            out.append(f"  {where}{problem}")
         out.append(f"Orders generated: {len(self.graph.orders)}")
         for order in self.graph.orders:
             a, b = order.items
@@ -221,6 +233,12 @@ class Expansion:
         return contacts.contradictions(
             graph or self.graph, self.native, self.elements, pdk
         )
+
+    def located(self, name: str) -> str:
+        """A routing object's name, with where the picture draws it for
+        locating it: ``via.N.high (L8C46)``."""
+        drawn = self.elements.get(name)
+        return f"{name} ({contacts.at(drawn[0])})" if drawn else name
 
     def relate(self, a: str, b: str) -> SpatialOrder | None:
         """The order the picture states between two objects, if it states one:
@@ -300,7 +318,7 @@ def draw(
     raises a PictureError for a claim that they contradict."""
     if _explaining.get():
         raise Explained(expansion)
-    _check_edges(layout, expansion.graph)
+    _check_edges(layout, expansion)
     graph = expansion.graph
     checked = replace(expansion, native=native)
     _check(checked, graph, layout.pdk.name)
@@ -338,7 +356,7 @@ def _check(
     if added is None:
         note = f"{others}, which explain lists" if others else ""
     else:
-        a, b = added.items
+        a, b = (expansion.located(item) for item in added.items)
         word = "left of" if added.direction == "left_to_right" else "below"
         note = (
             f"after draw added {a} {word} {b}, an order that the lowering's proof "
@@ -355,12 +373,14 @@ _DRAW_TO: dict[glyphs.Side, str] = {
 }
 
 
-def _check_edges(layout: Layout, graph: core.Graph) -> None:
+def _check_edges(layout: Layout, expansion: Expansion) -> None:
     """Each port that the picture exports and the schematic says a parent
     joins at an edge of the cell has a pin that an arrow takes to that edge.
     A port the picture doesn't export is left to ``Layout.finish``, which
     checks the pins whoever drew them: a block that draws a port's edge pin
     itself doesn't export the port from its picture."""
+    graph = expansion.graph
+    located = expansion.located
     nodes = {n.name: n for n in graph.nodes}
     segments = {s.name: s for s in graph.segments}
     # The conductors, by a node of each: wires join their ends, vias what
@@ -393,14 +413,15 @@ def _check_edges(layout: Layout, graph: core.Graph) -> None:
             continue
         glyph = glyphs.EDGE_GLYPH[edge]
         pins = (
-            f"its pin, {exported[0]}, ends at no {glyph}"
+            f"its pin, {located(exported[0])}, ends at no {glyph}"
             if len(exported) == 1
-            else f"none of its pins ({', '.join(exported)}) ends at a {glyph}"
+            else f"none of its pins ({', '.join(map(located, exported))}) ends "
+            f"at a {glyph}"
         )
         joined = {find(segments[name].start) for name in exported if name in segments}
         same = [name for name in reaching if find(segments[name].start) in joined]
         how = (
-            f"{same[0]} does: move the port onto it"
+            f"{located(same[0])} does: move the port onto it"
             if same
             else f"draw its pin's {_DRAW_TO[edge]} and end it with {glyph}"
         )
@@ -491,10 +512,16 @@ class _Expander:
     layered: bool = False
     taken: list[tuple[str, Cell, str]] = field(default_factory=list)
     elements: dict[str, tuple[Cell, str]] = field(default_factory=dict)
+    # The wire that each port label exports, by the label's start.
+    port_wires: dict[Cell, str] = field(default_factory=dict)
+    # Where each element that the symmetry check reports is drawn.
+    checked_at: dict[str, Cell] = field(default_factory=dict)
+    naming: Names = field(init=False)
 
     def __post_init__(self) -> None:
         self.design = Design(self.name)
         self.rows = {r.declaration.name: r for r in self.native.rows}
+        self.naming = Names(self.picture)
 
     # Names --------------------------------------------------------------
 
@@ -599,11 +626,10 @@ class _Expander:
                     problems.setdefault(element, []).append(f"{problem} ({label})")
         # Which declaration was meant to match an element isn't known, so
         # each one's reason is given.
-        asymmetric = dict.fromkeys(
-            "; ".join(reasons)
-            for element, reasons in problems.items()
-            if element not in matched
-        )
+        asymmetric: dict[str, Cell] = {}
+        for element, reasons in problems.items():
+            if element not in matched:
+                asymmetric.setdefault("; ".join(reasons), self.checked_at[element])
         graph = replace(graph, correspondences=tuple(correspondences))
         extents: dict[str, tuple[int, int, int, int]] = {}
         for item in self.items:
@@ -629,6 +655,8 @@ class _Expander:
             self.native,
             tuple(self.taken),
             self.elements,
+            asymmetric,
+            {index: wire.name for index, wire in self.wires.items()},
         )
 
     def _check_rows(self) -> None:
@@ -1156,13 +1184,12 @@ class _Expander:
                 row = self._row(band)
                 if row.rail is None:
                     raise _error(cell, f"{band.name} has no rail")
-                pin = self.design.pin(
-                    self.unique(f"{band.name}.landing.{self.at(cell)}"),
-                    source=row.rail.name,
-                )
+                # The landing's pin is named after it.
+                name = self.unique(f"{band.name}.landing")
+                pin = self.design.pin(self.unique(f"{name}.pin"), source=row.rail.name)
                 top = max(node.layers or ("m2",), key=glyphs.layer_index)
                 via = self.design.via(
-                    self.unique(f"{band.name}.landing"),
+                    name,
                     bottom="m1",
                     top=_layer(top),
                     at=pin,
@@ -1317,7 +1344,7 @@ class _Expander:
                 if len(layers) < 2:
                     raise _error(cell, "a via joins two layers; this one has one")
                 point: Point = self.design.via(
-                    self.unique(f"via.{self.at(cell)}"),
+                    self.unique(self.naming.via(cell)),
                     bottom=_layer(layers[0]),
                     top=_layer(layers[-1]),
                 )
@@ -1329,7 +1356,7 @@ class _Expander:
                 self.element(point, cell, "the via")
             else:
                 point = self.design.junction(
-                    self.unique(f"bend.{self.at(cell)}"), layer=_layer(node.layers[0])
+                    self.unique(self.naming.bend(cell)), layer=_layer(node.layers[0])
                 )
                 self.note(cell, f"bend {point.name} on {node.layers[0]}")
                 self.element(point, cell, "the bend")
@@ -1346,7 +1373,7 @@ class _Expander:
                 side = p.edges.get(free)
                 if free not in self.points and side is not None:
                     self.points[free] = self.design.boundary(
-                        self.unique(f"edge.{self.at(free)}"),
+                        self.unique(self.naming.edge(free, side)),
                         layer=_layer(run.layer),
                         side=side,
                     )
@@ -1354,14 +1381,14 @@ class _Expander:
                     self.element(self.points[free], free, f"the run's {glyph}")
                 elif free not in self.points:
                     self.points[free] = self.design.junction(
-                        self.unique(f"end.{self.at(free)}"), layer=_layer(run.layer)
+                        self.unique(self.naming.end(free)), layer=_layer(run.layer)
                     )
                     self.element(self.points[free], free, "the run's end")
                 ends.append(self.points[free])
             start, end = ends
             if run.horizontal:
                 wire = self.design.wire(
-                    self.unique(f"wire.{self.at(run.first)}"),
+                    self.unique(self.naming.wire(run)),
                     start,
                     end,
                     layer=_layer(run.layer),
@@ -1369,7 +1396,7 @@ class _Expander:
                 )
             else:
                 wire = self.design.wire(
-                    self.unique(f"wire.{self.at(run.first)}"),
+                    self.unique(self.naming.wire(run)),
                     end,
                     start,
                     layer=_layer(run.layer),
@@ -1480,6 +1507,7 @@ class _Expander:
                     (a.label.line, a.label.start), f"@{a.label.net} is drawn on {net}"
                 )
             self.design.export(self.unique(f"{name}_port"), name, wire)
+            self.port_wires[(a.label.line, a.label.start)] = wire.name
             self.note(
                 (a.label.line, a.label.start),
                 f"{a.label.text}: port {name}, exporting {wire.name}",
@@ -1502,6 +1530,7 @@ class _Expander:
                 )
             self.port_nets[(label.line, label.start)] = net
             self.design.export(self.unique(f"{net}_port"), net, straps[0])
+            self.port_wires[(label.line, label.start)] = straps[0].name
             self.note(
                 (label.line, label.start),
                 f"{label.text}: port {net}, exporting the first strap of "
@@ -1742,22 +1771,22 @@ class _Expander:
             )
             other = self.points.get(image)
             if other is None or isinstance(other, Terminal):
-                checked[point.name] = f"{self.at(cell)} {point.name} has no image"
+                checked[point.name] = f"{point.name} has no image"
+                self.checked_at[point.name] = cell
                 continue
             if image < cell:
                 continue  # met from the other side
             names = (point.name, other.name)
+            self.checked_at.update({point.name: cell, other.name: image})
             net, mate = self._net_at(cell), self._net_at(image)
             if image == cell and symmetry.rename(net) != net:
                 checked[point.name] = (
-                    f"{self.at(cell)} {point.name} ({net}) is its own image, "
+                    f"{point.name} ({net}) is its own image, "
                     f"but {net} pairs with {symmetry.rename(net)}"
                 )
                 continue
             if symmetry.rename(net) != mate:
-                problem = (
-                    f"{self.at(cell)} {point.name} ({net}) faces {other.name} ({mate})"
-                )
+                problem = f"{point.name} ({net}) faces {other.name} ({mate})"
                 checked.update(dict.fromkeys(names, problem))
                 continue
             # An arrow's image is an arrow to the mirrored edge; the lowering
@@ -1775,10 +1804,7 @@ class _Expander:
             # layers) should mirror too; where it doesn't, that's reported.
             problem = ""
             if not mirrored:
-                problem = (
-                    f"{self.at(cell)} {point.name} is drawn unlike its image "
-                    f"{other.name}"
-                )
+                problem = f"{point.name} is drawn unlike its image {other.name}"
             if cell in p.nodes and image in p.nodes:
                 node, mirror = p.nodes[cell], p.nodes[image]
                 arms = {flipped[a]: layer for a, layer in node.arms.items()}
@@ -1787,10 +1813,7 @@ class _Expander:
                     dict(mirror.arms),
                     set(mirror.layers),
                 ):
-                    problem = (
-                        f"{self.at(cell)} {point.name} is drawn unlike its image "
-                        f"{other.name}"
-                    )
+                    problem = f"{point.name} is drawn unlike its image {other.name}"
             checked.update(dict.fromkeys(names, problem))
         checked.update(self._ports(symmetry, flips_x, flips_y, twice_x, twice_y))
         if not pairs:
@@ -1848,10 +1871,22 @@ class _Expander:
                 and start <= other.end
                 for other, mate in ports
             )
-            at = self.at((port.line, port.start))
-            key = f"{at} port {port.text}"
+            key = self._port_key(port)
+            self.checked_at[key] = (port.line, port.start)
             checked[key] = "" if found else f"{key} ({net}) has no image"
         return checked
+
+    def _port_key(self, port: Label) -> str:
+        """How the symmetry check's report names a port, which has no name:
+        by the wire it exports, or where two would share that, by its cell."""
+        ports = [lb for lb in self.picture.labels if lb.kind == "port"]
+        by_wire = Counter(
+            (lb.text, self.port_wires.get((lb.line, lb.start))) for lb in ports
+        )
+        wire = self.port_wires.get((port.line, port.start))
+        if wire is not None and by_wire[(port.text, wire)] == 1:
+            return f"port {port.text} on {wire}"
+        return f"port {port.text} at {self.naming.cell((port.line, port.start))}"
 
     def _twice_x(self, symmetry: Symmetry) -> int:
         p = self.picture

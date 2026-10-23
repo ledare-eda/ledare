@@ -510,7 +510,7 @@ class LoweringTest(unittest.TestCase):
         with self.assertRaisesRegex(
             LayoutError,
             re.escape(
-                f"wire.L1C19 (m3, ina) was routed to the cell's top edge, at y = "
+                f"wire.A.top-top+3 (m3, ina) was routed to the cell's top edge, at y = "
                 f"{box.y1 / 1000:g} um, but the cell now ends at y = "
                 f"{(box.y1 + 1000) / 1000:g} um: draw what extends it before the "
                 "routing"
@@ -535,7 +535,7 @@ class LoweringTest(unittest.TestCase):
             )
             if extend:
                 self.assertIn(
-                    f"wire.L1C8 (m2, ina) was routed to the cell's left edge, at "
+                    f"wire.L1.C8-A (m2, ina) was routed to the cell's left edge, at "
                     f"x = {box.x0 / 1000:g} um, but the cell now ends at x = "
                     f"{(box.x0 - 1000) / 1000:g} um",
                     str(e.exception),
@@ -595,7 +595,7 @@ class LoweringTest(unittest.TestCase):
                 # The picture states it: A's column, to its arrow, is left
                 # of C's, on the lines where both are drawn.
                 self.assertIn(
-                    ("wire.L1C19", "wire.L1C27"),
+                    ("wire.A.top-ground+2", "wire.C.top-ground+1"),
                     [o.items for o in expansion.graph.orders],
                 )
                 drawn = draw(layout, expansion, native)
@@ -624,7 +624,7 @@ class SchematicTest(unittest.TestCase):
                     PictureError,
                     re.escape(
                         f"the schematic says that a parent joins ina at the {edge} "
-                        f"edge, but its pin, wire.L1C19, ends at no {glyph}: draw "
+                        f"edge, but its pin, wire.A.top-top+3 (L1C19), ends at no {glyph}: draw "
                         f"its pin's {how} and end it with {glyph}"
                     ),
                 ):
@@ -643,8 +643,8 @@ class SchematicTest(unittest.TestCase):
             PictureError,
             re.escape(
                 "the schematic says that a parent joins ina at the left edge, but "
-                "its pin, wire.L1C15, ends at no ←: wire.L1C8 does: move the port "
-                "onto it"
+                "its pin, wire.L1.C14-A+1 (L1C15), ends at no ←: wire.L1.C8-C14 (L1C8) "
+                "does: move the port onto it"
             ),
         ):
             draw(layout, expansion, native)
@@ -669,6 +669,26 @@ class SchematicTest(unittest.TestCase):
 
 
 class SymmetryTest(unittest.TestCase):
+    def test_a_port_is_reported_by_its_wire_or_where_two_share_it_its_cell(
+        self,
+    ) -> None:
+        # A second @ina on ina's column, which inb's lacks: two ports that
+        # export one wire are each reported by its cell.
+        lines = BOTH.split("\n")
+        lines[4] = lines[4][:19] + "@ina" + lines[4][23:]
+        twice = "\n".join(lines)
+        for picture, found in (
+            (BOTH.replace("@inb", "    "), ["port @ina on wire.A.top-top+3 (ina)"]),
+            (twice, ["port @ina at A+1.top+2 (ina)"]),
+        ):
+            with self.subTest(picture=picture):
+                symmetry = [mirror_x(ina="inb", outa="outb", A="B")]
+                _, _, expansion = _expanded("gf180mcuD", picture, symmetry=symmetry)
+                self.assertEqual(
+                    [p for p in expansion.asymmetric if p.startswith("port")],
+                    [f"{text} has no image" for text in found],
+                )
+
     def test_an_arrows_image_points_to_the_mirrored_edge(self) -> None:
         for symmetry in _symmetries():
             with self.subTest(symmetry.transform):
@@ -685,7 +705,7 @@ class SymmetryTest(unittest.TestCase):
                 _, _, expansion = _expanded("gf180mcuD", broken, symmetry=[symmetry])
                 self.assertEqual(
                     [p for p in expansion.asymmetric if "drawn unlike its image" in p],
-                    [p for p in expansion.asymmetric if "edge.L" in p],
+                    [p for p in expansion.asymmetric if "edge." in p],
                 )
                 self.assertTrue(
                     any("drawn unlike its image" in p for p in expansion.asymmetric),
@@ -699,12 +719,33 @@ class SymmetryTest(unittest.TestCase):
                     self.assertEqual(_pin(layout, "outa").rect.y0, layout.cell.bbox.y0)
 
 
+class NamesTest(unittest.TestCase):
+    def test_an_edit_keeps_what_the_pictures_names_name(self) -> None:
+        """BOTH's columns are named, and its lines are, or count from one
+        above them: a column inserted left of everything, or a line inserted
+        between the inputs' accesses and the row below them, moves elements
+        and renames none."""
+        _, _, expansion = _expanded("gf180mcuD", BOTH)
+        names = {o.name for o in (*expansion.graph.nodes, *expansion.graph.segments)}
+        self.assertIn("wire.A.top-top+3", names)
+        self.assertIn("edge.B.bottom", names)
+        for edit in (insert_columns(BOTH, 9), insert_lines(BOTH, 5)):
+            with self.subTest(edit=edit):
+                self.assertNotEqual(parse(edit).nodes.keys(), parse(BOTH).nodes.keys())
+                _, _, edited = _expanded("gf180mcuD", edit)
+                self.assertEqual(edited.graph, expansion.graph)
+
+
 class ExplainTest(unittest.TestCase):
     def test_each_arrow_is_noted(self) -> None:
         _, _, expansion = _expanded("gf180mcuD", BOTH)
         text = expansion.explain()
-        self.assertIn("L1C19  ↑: wire.L1C19 reaches the cell's top edge, m3", text)
-        self.assertIn("L10C19  ↓: wire.L8C19 reaches the cell's bottom edge, m3", text)
+        self.assertIn(
+            "L1C19  ↑: wire.A.top-top+3 reaches the cell's top edge, m3", text
+        )
+        self.assertIn(
+            "L10C19  ↓: wire.A.pair+2-bot reaches the cell's bottom edge, m3", text
+        )
 
     def test_the_contacts_agree_with_the_arrows_runs(self) -> None:
         """A column to an arrow is in its contact's column; a track to one
@@ -728,7 +769,7 @@ class ExplainTest(unittest.TestCase):
         """A picture's orders name its wires, never an arrow; an order added
         by hand, putting inb's arrow left of ina's, names them as drawn."""
         _, _, expansion = _expanded("gf180mcuD", BOTH)
-        order = SpatialOrder("left_to_right", ("edge.L1C35", "edge.L1C19"))
+        order = SpatialOrder("left_to_right", ("edge.B.top", "edge.A.top"))
         graph = replace(expansion.graph, orders=(*expansion.graph.orders, order))
         (found,) = expansion.contradictions("gf180mcuD", graph)
         self.assertIn(

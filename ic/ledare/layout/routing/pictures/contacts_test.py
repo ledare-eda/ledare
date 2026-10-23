@@ -137,9 +137,9 @@ class ContradictionTest(unittest.TestCase):
             "the picture puts outp.sd's access (L1C12) left of vss.sd's access "
             f"(L1C25), but on gf180mcuD latch's vss sd contact 1 of 1, at x "
             f"{x(native, 'vss')}, is left of latch's outp sd contact 1 of 1, at x "
-            f"{x(native, 'outp')}\n(after draw added latch.outp.sd.access.via left "
-            "of latch.vss.sd.access.via, an order that the lowering's proof "
-            "needed)",
+            f"{x(native, 'outp')}\n(after draw added latch.outp.sd.access.via "
+            "(L1C12) left of latch.vss.sd.access.via (L1C25), an order that the "
+            "lowering's proof needed)",
         )
 
 

@@ -63,12 +63,10 @@ from ic.ledare.layout.routing.pictures.picture import (
 )
 from ic.ledare.layout.routing.pictures.sources import Source, pictures
 
-# A generated name that carries a position, as the expansion writes it
-# (via.L8C46): a wire by its first cell, the end of a wire that ends at no
-# node by that end's cell (an arrow's too), the others by their node's cell.
-_POSITIONED = re.compile(r"\b(?:via|bend|landing|wire|end|edge)\.L\d+C\d+(?![0-9])")
-# A position on its own, as the symmetry check's report places an element.
-_PLACED = re.compile(r"(?<![\w.])L\d+C\d+(?![0-9])")
+# A word of a text about an expansion that may be a name: a routing
+# object's name, in a repr of the graph's objects, an order or the symmetry
+# check's report. Names hold no spaces, quotes, commas or brackets.
+_NAME = re.compile(r"[^\s,;()'\"=]+")
 
 # How a block expands its composed picture on its rows, with the symmetry
 # declarations given.
@@ -192,7 +190,8 @@ class Outcome:
     ends' included, so a block's test pins them. A move or a swap has ``to``, its
     other column, and ``picture`` is ``ALIKE`` where it was made in every
     constant of the composition. ``change`` is the first difference of a
-    changed or unchecked outcome without the names, which carry positions:
+    changed or unchecked outcome without the names, which an edit may
+    change where they fall back to positions:
     which field of the graph lost and gained how many, or the picture's
     orders.
     """
@@ -230,9 +229,11 @@ def edit_outcomes(
     constant and in all alike, does to the expansion that ``expand`` gives
     for the composed picture with the declarations ``symmetry``.
 
-    Generated names carry positions, so the expansion before the edit is
-    compared with each name moved as the edit moved its element. An order
-    that the edit adds is no change where the orders before it imply it. A
+    The expansion before the edit is compared with each of its names as the
+    expansion after it names the element that the edit moved: most stay the
+    same, but one that falls back to positions may change (see naming.py).
+    An order that the edit adds is no change where the orders before it
+    imply it. A
     move or a swap may also lose an order that the orders after it imply,
     and lose or add an order between what went along with a moved column
     and what it passed (``_Exempt``).
@@ -290,8 +291,8 @@ def edit_outcomes(
                 Outcome(picture_name, operation, at, verdict, str(error), to=to)
             )
             continue
-        renamed = lift.renaming(whole, picture)
         base = expansion if refused is None else plain
+        renamed = lift.renaming(whole, base, picture, now)
         exempt = None
         if to is not None:
             exempt = lift.exempt(base, now, renamed, (whole, picture))
@@ -681,43 +682,40 @@ class _Lift:
         passed = frozenset(z for edit in self.edits.values() for z in edit.passed)
         return _Exempt(before, after, drawn, rename, went, shift, passed)
 
-    def renaming(self, whole: Picture, after: Picture) -> Callable[[str], str]:
-        """The names of ``whole``'s expansion, moved as the edit moved their
-        elements in ``after``: a node to where the edit moved its cell, a
-        run's first and last cells to those of the run its cells are in
-        after the edit, which it may have grown or shortened. The positions
-        that the symmetry check's report gives on their own, of nodes, free
-        ends and ports, move with them."""
-        lines, now = self.overlaid()
+    def renaming(
+        self, whole: Picture, before: Expansion, after: Picture, now: Expansion
+    ) -> Callable[[str], str]:
+        """A function that names the objects in a text about ``before``,
+        ``whole``'s expansion, as ``now``, ``after``'s, names them: a point
+        (a via, a bend, a run's free end or arrow, an access's landing, a
+        collector's via) as the point at the cell where the edit moved its
+        cell, a wire as the wire of the run that its run's cells are in
+        after the edit, which may have grown or shortened, a via's pin as
+        the pin of the via it became (a landing's, named in order along its
+        rail), and an order by what it orders. Most names stay the same; one
+        that falls back to positions may not (see naming.py). An object that
+        the edit loses keeps a name that nothing has."""
+        lines, over = self.overlaid()
         top_line = {below: line for line, below in lines.items()}
 
         def lift(cell: Cell, overlaid: bool) -> Cell | None:
             if not overlaid:
                 return self.stacked(cell)
-            assert self.composition.top is not None and now is not None
+            assert self.composition.top is not None and over is not None
             moved = self.own(self.composition.top, (top_line[cell[0]], cell[1]))
-            if moved is None or moved[0] not in now:
+            if moved is None or moved[0] not in over:
                 return None
-            return (now[moved[0]], moved[1])
+            return (over[moved[0]], moved[1])
 
-        moved: dict[str, str] = {}
+        names: dict[str, str] = {}
 
-        def put(kind: str, cell: Cell, to: Cell | None) -> None:
-            # Two elements at one position that go different ways can't be
-            # told apart by name: no name that uses it can be the same.
-            key = f"{kind}.{_at(cell)}" if kind else _at(cell)
-            value = _at(to) if to is not None else "deleted"
-            value = f"{kind}.{value}" if kind else value
-            if moved.setdefault(key, value) != value:
-                moved[key] = f"{kind}.ambiguous" if kind else "ambiguous"
+        def put(old: str, new: str | None) -> None:
+            names.setdefault(old, new if new is not None else f"lost:{old}")
 
         for cell, node in whole.nodes.items():
-            for kind in ("via", "bend", "landing", ""):
-                put(kind, cell, lift(cell, node.overlaid))
-        for label in whole.labels:
-            if label.kind == "port":
-                cell = (label.line, label.start)
-                put("", cell, lift(cell, label.overlaid))
+            if cell in before.points:
+                to = lift(cell, node.overlaid)
+                put(before.points[cell], now.points.get(to) if to is not None else None)
         # Runs of an overlay and below it may share cells, on other layers.
         runs = {(r.horizontal, r.layer, c): r for r in after.runs for c in r.cells}
         for run in whole.runs:
@@ -741,18 +739,36 @@ class _Lift:
                     and (end is None or r.end == end)
                 }
             now_run = became.pop() if len(became) == 1 else None
-            first = now_run.first if now_run is not None else None
-            last = now_run.last if now_run is not None else None
-            put("wire", run.first, first)
-            for kind in ("end", "edge", ""):
-                if run.start is None:
-                    put(kind, run.first, first)
-                if run.end is None:
-                    put(kind, run.last, last)
+            # A free end, or an arrow, is where its run ends now.
+            ends = (
+                (now_run.first, now_run.last) if now_run is not None else (None, None)
+            )
+            for end, cell, moved in zip(
+                (run.start, run.end), (run.first, run.last), ends, strict=True
+            ):
+                if end is None and cell in before.points:
+                    found = now.points.get(moved) if moved is not None else None
+                    put(before.points[cell], found)
+            name = before.wires.get(run.index)
+            if name is not None:
+                put(name, now.wires.get(now_run.index) if now_run is not None else None)
+        old_nodes = {node.name: node for node in before.graph.nodes}
+        new_nodes = {node.name: node for node in now.graph.nodes}
+        for old, new in list(names.items()):
+            a, b = old_nodes.get(old), new_nodes.get(new)
+            if isinstance(a, Via) and isinstance(b, Via) and a.at and b.at:
+                put(a.at, b.at)
+        for order in before.graph.orders:
+            if len(order.items) != 2:
+                continue
+            a, b = order.items
+            stem = f"order.{a}.{b}"
+            if order.name == stem or order.name.startswith(stem + "."):
+                suffix = order.name[len(stem) :]
+                put(order.name, f"order.{names.get(a, a)}.{names.get(b, b)}{suffix}")
 
         def rename(text: str) -> str:
-            text = _POSITIONED.sub(lambda match: moved[match.group(0)], text)
-            return _PLACED.sub(lambda match: moved[match.group(0)], text)
+            return _NAME.sub(lambda match: names.get(match[0], match[0]), text)
 
         return rename
 
@@ -797,10 +813,7 @@ class _Exempt:
         self.shifted = {shift(None, z) for z in passed}
         self.named: dict[str, str] = {}
         for name in before.extents:
-            try:
-                self.named.setdefault(rename(name), name)
-            except KeyError:
-                continue  # a position that no element of the picture has
+            self.named.setdefault(rename(name), name)
         self.bands = (_band_extents(drawn[0]), _band_extents(drawn[1]))
         for name in self.bands[0]:
             self.named.setdefault(name, name)
@@ -1000,10 +1013,6 @@ def _over(below: Picture, top: Picture | None) -> dict[int, int] | None:
             return None
         lines[line] = anchor[1] + line - anchor[0]
     return lines
-
-
-def _at(cell: Cell) -> str:
-    return f"L{cell[0] + 1}C{cell[1] + 1}"
 
 
 def _spans(numbers: Sequence[int]) -> str:

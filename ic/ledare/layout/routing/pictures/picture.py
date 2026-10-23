@@ -220,6 +220,7 @@ class Picture:
 
 _WORD = re.compile(r"@[A-Za-z_]\w*|@|[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*")
 _BUNDLE = re.compile(r"[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*\.(sd|g)")
+_NAME = re.compile(r"[A-Za-z_]\w*")
 
 
 def parse(text: str, *, horizontal: str = "m2", vertical: str = "m3") -> Picture:
@@ -257,12 +258,20 @@ def parse(text: str, *, horizontal: str = "m2", vertical: str = "m3") -> Picture
         grid.comments = {k - 1: v for k, v in grid.comments.items() if k}
         names = {k - 1: v for k, v in names.items() if k}
     grid.names = names
+    for line, name in names.items():
+        _check_name((line, 0), name)
     reader = _Reader(grid, horizontal, vertical)
     reader.read()
     rows = {band.name for band in reader.bands}
+    lines: dict[str, int] = {}
     for line, name in names.items():
         if reader.band_line.get(line) is None and name in rows:
             raise _error((line, 0), f"a line and a row are both named {name}")
+        if reader.band_line.get(line) is None and lines.setdefault(name, line) != line:
+            raise _error(
+                (line, 0),
+                f"lines {lines[name] + 1} and {line + 1} are both named {name}",
+            )
     picture = Picture(
         text,
         tuple(grid.rows),
@@ -283,6 +292,30 @@ def parse(text: str, *, horizontal: str = "m2", vertical: str = "m3") -> Picture
         reader.edges,
     )
     return replace(picture, _glyphs={**reader.glyphs, **_kept_arrows(picture)})
+
+
+def _check_name(cell: Cell, name: str) -> None:
+    """A row's or a line's name in the margin, which names what is drawn on
+    its line (naming.py): a word, and one that can't be read as the number
+    of a line or a column without a name, or as a column's letter."""
+    if not _NAME.fullmatch(name):
+        raise _error(
+            cell,
+            f"{name!r} can't name a line: a name is a letter or _, then letters, "
+            "digits or _",
+        )
+    if re.fullmatch(r"[LC]\d+", name):
+        raise _error(
+            cell,
+            f"{name} can't name a line: it reads as the number of a line or a "
+            "column without a name",
+        )
+    if re.fullmatch(r"[A-Z]", name):
+        raise _error(
+            cell,
+            f"{name} can't name a line: a capital letter reads as a column's name "
+            "in the header",
+        )
 
 
 def _is_header(row: str, margin: int) -> bool:

@@ -187,8 +187,8 @@ top       ↑@out
   itself doesn't export the port from its picture.
 - An arrow's image under a symmetry declaration is an arrow to the mirrored
   edge: `↑` and `↓` swap under `mirror_y`, `←` and `→` under `mirror_x`,
-  and both under `half_turn`. Explain notes each arrow (`L1C11 ↑:
-  wire.L1C11 reaches the cell's top edge, m3`).
+  and both under `half_turn`. Explain notes each arrow (`L1C19  ↑:
+  wire.A.top-top+3 reaches the cell's top edge, m3`).
 - A label's arrow stands against its word. One a space apart is the
   label's too, but on the picture's first or last line, where a column's
   line meets it on the side it points away from, it could be either's, and
@@ -255,11 +255,12 @@ half_turn(outa="outb", center="P", within=("r3", "r2"),
 
 Each point whose image is drawn alike becomes a geometric correspondence for
 the lowering. `Expansion.asymmetric` lists every element that no declaration
-matches, with its position and why: no image, a different net, drawn unlike
-its image (a via against a bend, other arms, other layers, an arrow to
-another edge), or a port without an image. Only ports on nets a declaration
-renames are compared. A block's test pins that list, so a new asymmetry is a
-test failure.
+matches, by its name, and why: no image, a different net, drawn unlike its
+image (a via against a bend, other arms, other layers, an arrow to another
+edge), or a port without an image, named by the wire it exports (by its cell
+where two ports of one text export one wire). Only ports
+on nets a declaration renames are compared. A block's test pins that list,
+so a new asymmetry is a test failure; explain gives each entry's position.
 
 An element that one declaration matches isn't listed, even where another
 loses it: a point may lose its image under one declaration and keep it under
@@ -276,6 +277,68 @@ where they face, which compacts some layouts slightly (the proposal's finding
 prove a separation between two drawn objects, `draw` adds the order the
 picture states between them, lowers again, and returns the orders it added in
 `Drawn.completed`, which the block's test pins.
+
+## How elements are named
+
+The expansion names each routing object that it makes, and errors, explain
+and a block's tests name them so. What a label draws is named after its row
+and bundle: `pair.x.sd.collect` is the pair row's `x.sd` collector,
+`pmos.clk.gate.access` an access, and `vdd.landing` a landing on the vdd
+row's rail. The rest is named after the columns and lines it is drawn in:
+
+| Element | Named by | Example |
+|---|---|---|
+| A via or a bend | its cell: its column, then its line | `via.N.high`, `bend.G+3.upper` |
+| A horizontal wire | its line, and its ends' columns left to right | `wire.high.O-T` |
+| A vertical wire | its column, and its ends' lines top to bottom | `wire.N.pmos-latch` |
+| A run's free end | its cell | `end.O+3.pair` |
+| An arrow to the cell's edge | its column (`↑` `↓`) or line (`←` `→`), and the edge | `edge.N.top`, `edge.high.left` |
+
+A wire's end is the via or bend there, else its last cell. A column is
+named by its letter in the header, and a line by its name in the margin,
+which a row's first line takes from its row. Where they have none:
+
+- A column is named after the nearest column left of it that has a letter,
+  and how far it is from it: `N+3`. A line is named after the nearest named
+  line above it: `pmos+1` is the line below the pmos row's first.
+- With no named column left of it, or no named line above it, by its number,
+  as the parser's messages count: `C29`, `L3`.
+
+A margin name is a word of letters, digits and `_` that starts with a letter
+or `_`, names one line only, and is neither a number of that kind (`L3`,
+`C29`) nor a single capital letter, which reads as a column's: `parse`
+refuses others, so that two elements never share a name by accident and a
+wire's ends read one way. A row's lines but its first can't be named, as a
+name in the margin starts a row, so what is drawn on them counts from the
+row (`pmos+1`).
+
+Only the header of the pictures below an overlay names columns, not the
+overlay's own, so that what the picture below draws keeps its names whatever
+overlay is drawn on it: the double tail's feedback turns at its overlay's
+`T` are at `F+22`. Two elements that would share a name are told apart by a
+number after it (`.2`).
+
+So an edit keeps every name that the picture's own names give: inserting and
+deleting lines and columns, and moving columns, carry header and margin
+names with what they name. A name that falls back changes where an edit
+comes between its element and the name it counts from, or, for a number,
+anywhere before it. A block's tests pin names (its symmetry report, the
+orders that `draw` completes, the edits that its picture test pins), so where
+those fall back, name the column or the line in the picture, as the
+StrongARM names its channel lines (`top`, `above`, `upper`, `mid`, `lower`
+and `below` above its rows, `drain`, `jog` and `clock` among them).
+
+Names decide some geometry. The lowering breaks ties in its objective by
+minimising each coordinate in the order of the names (`IntegerMetric.solve`),
+so renaming a column or a line can move what the objective leaves free:
+relabelling the StrongARM's G as Q moves its outputs' crossing steps from
+1.495 to 0.28 µm off the axis on gf180mcuD. A block's layout golden shows
+such a move, and its hashes say which layouts it changed.
+
+Messages give a name's position beside it, for
+finding it (`its pin, wire.A.top-top+3 (L1C19), ends at no ↓`), and explain
+lists the elements, the symmetry check's report and the contacts by
+position.
 
 ## One picture on several PDKs
 
@@ -517,7 +580,8 @@ A block's picture test checks the tools on its pictures with
 `assert_edits_keep_routing` (`pictures/testing.py`). It makes every edit of
 one line or column that they accept, at every position, and expands the
 block's composed picture with its symmetry declarations. Through the names
-that the edit moved, the edit must keep the routing graph, up to orders that
+of what the edit moved (most stay the same, see [How elements are
+named](#how-elements-are-named)), the edit must keep the routing graph, up to orders that
 the orders before imply, and the order that the picture states between any
 two drawn objects, from which `draw` completes orders; or move the picture
 against one it is stacked with or overlaid on, which composing or expanding
@@ -535,7 +599,8 @@ checks one picture, doesn't see, is pinned as unchecked.
 
 **Errors.** `parse` and `expand` name the first problem and where it is, such
 as `line 6, column 41: m1 ends hidden under m2, so it looks joined to it`, or
-`L6C28 pair.x.sd.collect.via2 is drawn unlike its image` from the symmetry
-check. `draw` raises the lowering's own errors, which name the routing
-objects: `pair.x.sd.collect` is the pair row's `x.sd` collector, and
-`via.L8C46` the via drawn at line 8, column 46.
+`pair.x.sd.collect.via2 is drawn unlike its image pair.out.sd.collect.via0`
+from the symmetry check. `draw` raises the lowering's own errors, which name
+the routing objects as [How elements are named](#how-elements-are-named)
+says: `pair.x.sd.collect` is the pair row's `x.sd` collector, and
+`via.N.high` the via drawn in column N on line high.

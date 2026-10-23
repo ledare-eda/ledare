@@ -1012,7 +1012,9 @@ found missing:
 - **A collector's middle contact** is a contact for an odd count and a gap
   for an even one, so it can differ between PDKs.
 - **Generated names in errors and pinned tests** (`via.L14C29`) change with
-  any edit that shifts lines.
+  any edit that shifts lines. **Fixed:** elements are named after the
+  picture's column and line names (`via.C.latch+3`), and the StrongARM's
+  channel lines are named (pictures.md, "How elements are named").
 - **Drafting a 134-column picture** went through a script placing strings at
   columns; the parser, `check` and `explain` were quick and accurate.
 - **A track that ends at nothing.** Every horizontal run ends at a via, a
