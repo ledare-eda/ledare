@@ -1,0 +1,180 @@
+"""Names reversed: for tests that a layout is the same whatever its objects
+are called. Ties in the metric solve's objective were once broken in the
+names' order, which moved the StrongARM's outputs' steps when a column was
+renamed.
+
+`reversing` renames a graph's objects and keeps its order, which tests the
+lowering; `relabelled` renames a picture's columns and lines in its text,
+which the expansion then names its objects after, so that a test of it
+also catches a graph whose order follows the names."""
+
+from __future__ import annotations
+
+import textwrap
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import replace
+
+from ic.ledare.layout.geometry import Rect
+from ic.ledare.layout.layout import Layout, NativeRows
+from ic.ledare.layout.routing.graph import (
+    Boundary,
+    Graph,
+    Junction,
+    Pin,
+    Via,
+)
+from ic.ledare.layout.routing.lowering import lower
+from ic.ledare.layout.routing.pictures import Expansion, Symmetry, draw, parse
+
+
+def reversing(
+    graph: Graph, objects: Mapping[str, Rect]
+) -> tuple[Graph, dict[str, Rect]]:
+    """``graph`` and ``objects`` with every name of a node, a segment, an
+    object, a correspondence and an access renamed so that the names sort in
+    reverse; pins keep their native sources."""
+    names = {n.name for n in graph.nodes} | {s.name for s in graph.segments}
+    names |= set(objects) | {c.name for c in graph.correspondences}
+    names |= {a.name for a in graph.accesses}
+    for order in graph.orders:
+        names |= set(order.items)
+    ordered = sorted(names)
+    new = {name: f"n{len(ordered) - k:06d}" for k, name in enumerate(ordered)}
+
+    def node(n: Pin | Junction | Via | Boundary) -> Pin | Junction | Via | Boundary:
+        if isinstance(n, Via):
+            return replace(n, name=new[n.name], at=new[n.at] if n.at else None)
+        return replace(n, name=new[n.name])
+
+    renamed = Graph(
+        nodes=tuple(node(n) for n in graph.nodes),
+        segments=tuple(
+            replace(s, name=new[s.name], start=new[s.start], end=new[s.end])
+            for s in graph.segments
+        ),
+        orders=tuple(
+            replace(o, items=tuple(new[i] for i in o.items)) for o in graph.orders
+        ),
+        exports=tuple(replace(e, segment=new[e.segment]) for e in graph.exports),
+        correspondences=tuple(
+            replace(
+                c,
+                name=new[c.name],
+                pairs=tuple((new[a], new[b]) for a, b in c.pairs),
+                about=(new[c.about[0]], new[c.about[1]]),
+            )
+            for c in graph.correspondences
+        ),
+        accesses=tuple(
+            replace(
+                a,
+                name=new[a.name],
+                pin=new[a.pin],
+                landing=new[a.landing],
+                envelope=tuple(new[e] for e in a.envelope),
+            )
+            for a in graph.accesses
+        ),
+    )
+    return renamed, {new[k]: v for k, v in objects.items()}
+
+
+def drawn(layout: Layout, expansion: Expansion, native: NativeRows) -> Graph:
+    """The graph that draw() lowers last: the expansion's, with the orders
+    that it completes."""
+    completed = draw(layout, expansion, native).completed
+    return replace(expansion.graph, orders=(*expansion.graph.orders, *completed))
+
+
+def fingerprints(
+    placed: Callable[[], tuple[Layout, NativeRows]], graph: Graph
+) -> tuple[str, str]:
+    """The fingerprints of ``graph`` lowered on rows that ``placed`` places
+    afresh: with its names, and with their order reversed."""
+    found: list[str] = []
+    for rename in (False, True):
+        layout, native = placed()
+        objects: Mapping[str, Rect] = native.objects
+        lowered = graph
+        if rename:
+            lowered, objects = reversing(graph, objects)
+        lower(layout, lowered, native.pins, objects)
+        found.append(layout.cell.fingerprint())
+    return found[0], found[1]
+
+
+def relabelling(*pictures: str) -> dict[str, str]:
+    """New names for the header letters and the line names of ``pictures``,
+    which a block composes, so that each kind sorts the other way round:
+    the letters among themselves, and the lines' names, each as long as
+    before, so that the margin keeps its width. Rows keep theirs: they name
+    the placed rows."""
+    letters: set[str] = set()
+    lines: set[str] = set()
+    rows: set[str] = set()
+    for text in pictures:
+        picture = parse(text)
+        letters |= set(picture.header.values())
+        lines |= set(picture.line_names.values())
+        rows |= {band.name for band in picture.bands}
+    ordered = sorted(letters)
+    names = dict(zip(ordered, reversed(ordered), strict=True))
+    # An overlay names the line that it draws on as the picture below does,
+    # where that may be a row's.
+    for k, name in enumerate(sorted(lines - rows)):
+        assert k < 26 and len(name) >= 2, name
+        names[name] = ("q" + chr(ord("z") - k)).ljust(len(name), "x")
+    return names
+
+
+def relabelled(text: str, names: Mapping[str, str]) -> str:
+    """The picture ``text`` with its header letters and line names renamed
+    by ``names``: what an author gets by relabelling columns and lines."""
+    lines = textwrap.dedent(text).strip("\n").splitlines()
+    picture = parse(text)
+    out: list[str] = []
+    for i, line in enumerate(lines):
+        code, mark, comment = line.partition("#")
+        if i == 0 and picture.header:
+            code = "".join(
+                names.get(ch, ch) if col >= picture.margin else ch
+                for col, ch in enumerate(code)
+            )
+        elif code and not code[0].isspace():
+            word = code.split()[0]
+            new = names.get(word, word)
+            assert len(new) == len(word), (word, new)
+            code = new + code[len(word) :]
+        out.append(code + mark + comment)
+    return "\n" + "\n".join(out) + "\n"
+
+
+def relabelled_symmetry(symmetry: Symmetry, names: Mapping[str, str]) -> Symmetry:
+    """``symmetry`` declared over the columns and lines that ``names``
+    renames: its pairs, its centre and its lines (rows and nets keep their
+    names)."""
+    within = symmetry.within
+    return replace(
+        symmetry,
+        pairs={names.get(a, a): names.get(b, b) for a, b in symmetry.pairs.items()},
+        center=names.get(symmetry.center, symmetry.center)
+        if symmetry.center is not None
+        else None,
+        within=(names.get(within[0], within[0]), names.get(within[1], within[1]))
+        if within is not None
+        else None,
+    )
+
+
+def relabelled_fingerprints(
+    draws: Callable[[Sequence[str], Sequence[Symmetry]], str],
+    pictures: Sequence[str],
+    symmetry: Sequence[Symmetry],
+    names: Mapping[str, str],
+) -> tuple[str, str]:
+    """The fingerprints of what ``draws`` draws from a block's ``pictures``
+    and ``symmetry``, and from them relabelled by ``names``."""
+    return draws(pictures, symmetry), draws(
+        [relabelled(text, names) for text in pictures],
+        [relabelled_symmetry(s, names) for s in symmetry],
+    )

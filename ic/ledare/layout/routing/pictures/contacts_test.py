@@ -16,7 +16,7 @@ from ic.ledare.layout.cell import Shape
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.layout import Layout, row, tap
 from ic.ledare.layout.routing import graph as core
-from ic.ledare.layout.routing.metric import UnspecifiedGeometry
+from ic.ledare.layout.routing.lowering import Lack, Unproven
 from ic.ledare.layout.routing.orders import SpatialOrder
 from ic.ledare.layout.routing.pictures import (
     Expansion,
@@ -48,6 +48,15 @@ ACCESSES = """
          • outp.sd↑     vss.sd↑ •
 latch  [                          ]
 vss    [──────── vss ─────────────]
+"""
+
+# outp's, vss's and z's accesses on one line, z's last; on "MA MB" z's
+# contact is between the others, so only vss's access left of z's is
+# contradicted.
+THREE = """
+         • outp.sd↑   • vss.sd↑   z.sd↑ •
+latch  [                                  ]
+vss    [──────── vss ─────────────────────]
 """
 
 
@@ -122,13 +131,9 @@ class ContradictionTest(unittest.TestCase):
         layout, native = placed("MB MA")
         expansion = expand(parse(ACCESSES), native, name="t")
         self.assertEqual(expansion.contradictions("gf180mcuD"), ())
-        unproven = UnspecifiedGeometry(
-            "latch.outp.sd.access.via (m2, outp) and latch.vss.sd.access.via "
-            "(m2, vss) lack a proven separation"
-        )
         lowered = mock.patch(
             "ic.ledare.layout.routing.pictures.expansion.lower",
-            side_effect=[unproven, mock.DEFAULT],
+            side_effect=[unproven("m2", "m2"), mock.DEFAULT],
         )
         with lowered, self.assertRaises(PictureError) as caught:
             draw(layout, expansion, native)
@@ -142,19 +147,47 @@ class ContradictionTest(unittest.TestCase):
             "lowering's proof needed)",
         )
 
+    def test_a_contradiction_names_the_added_order_that_brought_it(self) -> None:
+        # The proof lacks outp's access apart from vss's, which the contacts
+        # agree with, and vss's from z's, which they contradict: draw adds
+        # both, and names the second.
+        layout, native = placed("MA MB")
+        expansion = expand(parse(THREE), native, name="t")
+        self.assertEqual(expansion.contradictions("gf180mcuD"), ())
+        z = "latch.z.sd.access.via"
+        both = Unproven(
+            "two lacks",
+            [Lack(OUTP, "m2", VSS, "m2"), Lack(VSS, "m2", z, "m2")],
+        )
+        lowered = mock.patch(
+            "ic.ledare.layout.routing.pictures.expansion.lower",
+            side_effect=[both, mock.DEFAULT],
+        )
+        with lowered, self.assertRaises(PictureError) as caught:
+            draw(layout, expansion, native)
+        message = str(caught.exception)
+        self.assertIn(f"(after draw added {VSS} (L1C25) left of {z} (L1C35)", message)
+        self.assertNotIn(f"added {OUTP}", message)
 
-def unproven(first: str, second: str) -> UnspecifiedGeometry:
-    """The proof's lack between the accesses of ACCESSES, on ``first``'s and
-    ``second``'s layers."""
-    return UnspecifiedGeometry(
-        f"latch.outp.sd.access.via ({first}, outp) and latch.vss.sd.access.via "
-        f"({second}, vss) lack a proven separation"
+
+OUTP, VSS = "latch.outp.sd.access.via", "latch.vss.sd.access.via"
+
+
+def unproven(*layers: str) -> Unproven:
+    """The proof's lacks between the accesses of ACCESSES: one for each two
+    of ``layers``, outp's shape's and vss's."""
+    pairs = list(zip(layers[::2], layers[1::2], strict=True))
+    first, second = pairs[0]
+    return Unproven(
+        f"{OUTP} ({first}, outp) and {VSS} ({second}, vss) lack a proven separation",
+        [Lack(OUTP, a, VSS, b) for a, b in pairs],
     )
 
 
 class CompletionTest(unittest.TestCase):
-    """The order that draw adds where the proof lacks a separation: on the
-    layer of the proof's two shapes, and only once."""
+    """The orders that draw adds where the proof lacks separations: each on
+    the layer of the proof's two shapes, only once, and all that one
+    lowering lacks before the next."""
 
     def drawn(self, *errors: Exception) -> tuple[list[SpatialOrder], int]:
         """The orders that draw adds while lowering raises ``errors``, then
@@ -198,7 +231,7 @@ class CompletionTest(unittest.TestCase):
         )
         with (
             lowered as lower,
-            self.assertRaisesRegex(UnspecifiedGeometry, "lack a proven separation"),
+            self.assertRaisesRegex(Unproven, "lack a proven separation"),
         ):
             draw(layout, expansion, native)
         self.assertEqual(lower.call_count, 2)
@@ -206,6 +239,40 @@ class CompletionTest(unittest.TestCase):
         completed, calls = self.drawn(unproven("m2", "m2"), unproven("m1", "m1"))
         self.assertEqual([o.layers for o in completed], [("m2",), ("m1",)])
         self.assertEqual(calls, 3)
+
+    def test_every_lack_of_one_lowering_is_completed_at_once(self) -> None:
+        # One order for the two objects, on each layer that the proof lacks
+        # them apart on, added before one more lowering.
+        completed, calls = self.drawn(unproven("m2", "m2", "via1", "via1"))
+        self.assertEqual(
+            [(o.items, o.layers) for o in completed],
+            [((OUTP, VSS), ("m2", "via1", "m1"))],
+        )
+        self.assertEqual(calls, 2)
+        # Shapes on two layers need every layer, whatever else the proof
+        # lacks between the two.
+        completed, _ = self.drawn(unproven("m2", "m2", "m2", "via1"))
+        self.assertEqual([o.layers for o in completed], [()])
+
+    def test_a_lack_the_picture_does_not_order_is_raised_after_the_rest(
+        self,
+    ) -> None:
+        # The picture states nothing between objects it doesn't draw, so
+        # draw adds the order it states, lowers again, and raises the lack
+        # that remains.
+        layout, native = placed("MA MB")
+        expansion = expand(parse(ACCESSES), native, name="t")
+        stray = Lack("stray.a", "m2", "stray.b", "m2")
+        first = unproven("m2", "m2")
+        both = Unproven(str(first), [*first.lacks, stray])
+        rest = Unproven("stray.a (m2, x) and stray.b (m2, y) lack one", [stray])
+        lowered = mock.patch(
+            "ic.ledare.layout.routing.pictures.expansion.lower",
+            side_effect=[both, rest],
+        )
+        with lowered as lower, self.assertRaisesRegex(Unproven, "^stray.a"):
+            draw(layout, expansion, native)
+        self.assertEqual(lower.call_count, 2)
 
 
 class GraphTest(unittest.TestCase):

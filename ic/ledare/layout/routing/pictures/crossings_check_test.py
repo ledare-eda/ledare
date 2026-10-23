@@ -18,9 +18,10 @@ from pathlib import Path
 from python.runfiles import runfiles
 
 from ic.ledare.layout import check, dummies, eda, gds
-from ic.ledare.layout.layout import Layout
+from ic.ledare.layout.layout import Layout, NativeRows
 from ic.ledare.layout.routing.pictures import draw, expand, parse
-from ic.ledare.layout.routing.pictures.crossing_cases import CASES
+from ic.ledare.layout.routing.pictures.crossing_cases import CASES, Case
+from ic.ledare.layout.routing.renaming import drawn, fingerprints
 from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import pdk as pdks
 
@@ -88,6 +89,25 @@ class CrossingsCheckTest(unittest.TestCase):
                 report = check.symmetry_report(pdk, extracted, block.package)
                 self.assertEqual(list(report.mismatches), [], report)
                 self.assertGreater(report.compared, 0)
+
+    def test_reversed_names_draw_the_same(self) -> None:
+        # The lowering draws each case's graph the same whatever its objects
+        # are called (ic/ledare/layout/routing/renaming.py), the ends that
+        # the pulls hold included.
+        pdk = pdks.load(PDK)
+        for name, case in CASES.items():
+
+            def placed(case: Case = case) -> tuple[Layout, NativeRows]:
+                layout = Layout(case.block(pdk), pdk)
+                return layout, case.place(layout)
+
+            with self.subTest(case=name):
+                layout, native = placed()
+                expansion = expand(
+                    parse(case.picture(PDK)), native, name=name, symmetry=case.symmetry
+                )
+                first, renamed = fingerprints(placed, drawn(layout, expansion, native))
+                self.assertEqual(renamed, first)
 
 
 if __name__ == "__main__":

@@ -31,11 +31,12 @@ from ic.blocks.mirror_bank.mirror_bank_picture import (
 )
 from ic.ledare import parameters
 from ic.ledare.layout.cell import Cell
-from ic.ledare.layout.layout import Layout
+from ic.ledare.layout.layout import Layout, NativeRows
 from ic.ledare.layout.routing.pictures import (
     Expansion,
     Picture,
     Symmetry,
+    draw,
     expand,
     parse,
 )
@@ -43,6 +44,12 @@ from ic.ledare.layout.routing.pictures.editing import swap_columns
 from ic.ledare.layout.routing.pictures.testing import (
     Composition,
     assert_edits_keep_routing,
+)
+from ic.ledare.layout.routing.renaming import (
+    drawn,
+    fingerprints,
+    relabelled_fingerprints,
+    relabelling,
 )
 from ic.ledare.pdk import pdk as pdks
 
@@ -190,6 +197,50 @@ class BankPictureTest(unittest.TestCase):
             symmetry=SYMMETRY,
             expected=EDITS,
         )
+
+    def test_reversed_names_draw_the_same(self) -> None:
+        # The lowering draws the graphs of the bank's picture and of its
+        # authored layout the same whatever their objects are called
+        # (ic/ledare/layout/routing/renaming.py).
+        for pdk_name in ("gf180mcuD", "sky130A"):
+            pdk = pdks.load(pdk_name)
+            p = params(pdk_name)
+
+            def placed() -> tuple[Layout, NativeRows]:
+                layout = Layout(mirror_bank(p, pdk), pdk)
+                return layout, place_bank(p, layout)[0]
+
+            layout, native = placed()
+            expansion = expand(routing(), native, name="bank", symmetry=SYMMETRY)
+            picture = drawn(layout, expansion, native)
+            authored = draw_bank(p, Layout(mirror_bank(p, pdk), pdk)).routing.graph()
+            for name, graph in (("picture", picture), ("authored", authored)):
+                with self.subTest(pdk=pdk_name, layout=name):
+                    first, renamed = fingerprints(placed, graph)
+                    self.assertEqual(renamed, first)
+
+    def test_relabelled_columns_and_lines_draw_the_same(self) -> None:
+        # The picture's columns and lines relabelled so that their names
+        # sort the other way round draw the same layout
+        # (ic/ledare/layout/routing/renaming.py).
+        names = relabelling(ROUTING)
+        for pdk_name in ("gf180mcuD", "sky130A"):
+            pdk = pdks.load(pdk_name)
+            p = params(pdk_name)
+
+            def draws(texts: Sequence[str], symmetry: Sequence[Symmetry]) -> str:
+                layout = Layout(mirror_bank(p, pdk), pdk)
+                native = place_bank(p, layout)[0]
+                (text,) = texts
+                expansion = expand(parse(text), native, name="bank", symmetry=symmetry)
+                draw(layout, expansion, native)
+                return layout.cell.fingerprint()
+
+            with self.subTest(pdk=pdk_name):
+                first, relabelled = relabelled_fingerprints(
+                    draws, [ROUTING], SYMMETRY, names
+                )
+                self.assertEqual(relabelled, first)
 
 
 if __name__ == "__main__":

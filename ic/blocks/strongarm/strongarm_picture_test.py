@@ -14,6 +14,7 @@ import textwrap
 import unittest
 from collections.abc import Sequence
 from pathlib import Path
+from unittest import mock
 
 from python.runfiles import runfiles
 
@@ -29,12 +30,14 @@ from ic.blocks.strongarm.strongarm_picture import (
     undrawn,
 )
 from ic.ledare import parameters
-from ic.ledare.layout.layout import Layout, LayoutError
+from ic.ledare.layout.layout import Layout, LayoutError, NativeRows
+from ic.ledare.layout.routing import lowering
 from ic.ledare.layout.routing.pictures import (
     Expansion,
     Picture,
     PictureError,
     Symmetry,
+    draw,
     expand,
     mirror_x,
     parse,
@@ -42,6 +45,13 @@ from ic.ledare.layout.routing.pictures import (
 from ic.ledare.layout.routing.pictures.testing import (
     Composition,
     assert_edits_keep_routing,
+    completed_digest,
+)
+from ic.ledare.layout.routing.renaming import (
+    drawn,
+    fingerprints,
+    relabelled_fingerprints,
+    relabelling,
 )
 from ic.ledare.pdk import pdk as pdks
 
@@ -158,66 +168,74 @@ class StrongArmPictureTest(unittest.TestCase):
         )
 
     def test_draws_on_both_pdks(self) -> None:
-        # The orders draw() completes from the lowering's proof, by PDK: the
-        # pair's internal-node collector below the clock's column C, the
-        # input's gate below C's foot, the internal node's column's top
-        # below vdd's landing on the rail's left end, and G's via on the
-        # crossing's middle track left of outp's step, on both; on
-        # gf180mcuD the latch's gate below the PMOS row's on the left; on
-        # sky130A the latch's outn drain below its source; and outn's trunk's
-        # foot below the latch's source, on both. Last, on both, C's foot
-        # below outn's trunk's foot: two m2 to m3 vias that the expansion
+        # The orders draw() completes from the lowering's proof, all in one
+        # pass, by PDK: 97 on gf180mcuD and 111 on sky130A, most of them the
+        # collectors' vias and buses below the clock's jog and the internal
+        # nodes' drains, on m2, which the proof lacks pair by pair. Among
+        # them, on both: the input's gate below the clock's column C, on
+        # via2 and the metals around it; G's via on the crossing's middle
+        # track left of outp's step, on m2; the internal node's column's top
+        # below vdd's landing on the rail's left end, on m3; and C's foot
+        # below outn's trunk's foot, two m2 to m3 vias that the expansion
         # orders on m2, where they face, whose m3 pads the proof needs apart
-        # too. Each order is on the layer that the proof names (the input's
-        # gate's, on via2 and the metals around it), so on sky130A the
-        # latch's outn drain's order on m2 doesn't keep the trunk's foot clear
-        # too. On gf180mcuD the clock's jog meets the collector's first via.
-        jog = ("bottom_to_top", ("pair.M1.d.sd.collect.via0", "via.C.jog"))
-        clock_jog = ("bottom_to_top", ("pair.M1.d.sd.collect.via1", "via.C.jog"))
-        feet = ("bottom_to_top", ("via.C.jog", "via.N.drain"))
-        clock_inputs = ("bottom_to_top", ("pair.inp.gate.access.via", "via.C.clock"))
-        landing = ("bottom_to_top", ("via.A.pmos+1", "vdd.landing"))
-        step = ("left_to_right", ("via.G.mid", "wire.G+3.upper-mid"))
+        # too. On gf180mcuD the latch's gate is below the PMOS row's on the
+        # left, on m1; on sky130A the latch's outn drain below its source,
+        # on m2, which doesn't keep the trunk's foot clear too. All of them,
+        # by a digest of the sorted list, which the failure lists to re-pin.
+        everywhere = [
+            (
+                "bottom_to_top",
+                ("pair.inp.gate.access.via", "via.C.clock"),
+                ("via2", "m2", "m3"),
+            ),
+            ("left_to_right", ("via.G.mid", "wire.G+3.upper-mid"), ("m2",)),
+            ("bottom_to_top", ("via.A.pmos+1", "vdd.landing"), ("m3",)),
+            ("bottom_to_top", ("via.C.jog", "via.N.drain"), ("m3",)),
+            ("bottom_to_top", ("via.N.drain", "latch.M1.d.sd.access.via"), ("m2",)),
+        ]
         completed = {
-            "gf180mcuD": [
-                jog,
-                (
-                    "bottom_to_top",
-                    ("latch.outp.gate.access.via", "pmos.outp.gate.access.via"),
-                ),
-                ("bottom_to_top", ("via.N.drain", "latch.M1.d.sd.access.via")),
-                clock_inputs,
-                landing,
-                step,
-                feet,
-            ],
-            "sky130A": [
-                clock_jog,
-                (
-                    "bottom_to_top",
-                    ("latch.outn.sd.access.via", "latch.M1.d.sd.access.via"),
-                ),
-                ("bottom_to_top", ("via.N.drain", "latch.M1.d.sd.access.via")),
-                clock_inputs,
-                landing,
-                step,
-                feet,
-            ],
+            "gf180mcuD": (
+                97,
+                [
+                    *everywhere,
+                    (
+                        "bottom_to_top",
+                        ("latch.outp.gate.access.via", "pmos.outp.gate.access.via"),
+                        ("m1",),
+                    ),
+                ],
+            ),
+            "sky130A": (
+                111,
+                [
+                    *everywhere,
+                    (
+                        "bottom_to_top",
+                        ("latch.outn.sd.access.via", "latch.M1.d.sd.access.via"),
+                        ("m2",),
+                    ),
+                ],
+            ),
         }
-        for pdk_name, orders in completed.items():
+        digests = {"gf180mcuD": "23ef622db71099a0", "sky130A": "9991c26273b17197"}
+        for pdk_name, (count, among) in completed.items():
             with self.subTest(pdk=pdk_name):
                 pdk = pdks.load(pdk_name)
                 layout = Layout(strongarm(params(pdk_name), pdk), pdk)
-                drawn = draw_strongarm_picture(params(pdk_name), layout)
-                self.assertEqual(
-                    [(o.direction, o.items) for o in drawn.completed], orders
+                counted = mock.patch(
+                    "ic.ledare.layout.routing.pictures.expansion.lower",
+                    wraps=lowering.lower,
                 )
-                # On the layer of the proof's two shapes; a cut with the
-                # metals around it.
-                layers = {o.items: o.layers for o in drawn.completed}
-                self.assertEqual(layers[clock_inputs[1]], ("via2", "m2", "m3"))
-                self.assertEqual(layers[feet[1]], ("m3",))
-                self.assertEqual(layers[step[1]], ("m2",))
+                with counted as lower:
+                    drawn = draw_strongarm_picture(params(pdk_name), layout)
+                self.assertEqual(lower.call_count, 2)
+                orders = [(o.direction, o.items, o.layers) for o in drawn.completed]
+                self.assertEqual(len(orders), count)
+                for order in among:
+                    self.assertIn(order, orders)
+                # And all of them, by their digest.
+                digest, listed = completed_digest(drawn.completed)
+                self.assertEqual(digest, digests[pdk_name], listed)
                 self.assertEqual(
                     {p.net for p in layout.cell.pins},
                     {"inp", "inn", "outp", "outn", "clk", "vdd", "vss"},
@@ -300,6 +318,52 @@ class StrongArmPictureTest(unittest.TestCase):
             symmetry=[SYMMETRY],
             expected=EDITS,
         )
+
+    def test_reversed_names_draw_the_same(self) -> None:
+        # The lowering draws the graph the same whatever its objects are
+        # called (ic/ledare/layout/routing/renaming.py): renaming the column
+        # G as Q once moved the outputs' steps.
+        for pdk_name in ("gf180mcuD", "sky130A"):
+            pdk = pdks.load(pdk_name)
+            p = params(pdk_name)
+
+            def placed() -> tuple[Layout, NativeRows]:
+                layout = Layout(strongarm(p, pdk), pdk)
+                return layout, place_strongarm(layout)
+
+            with self.subTest(pdk=pdk_name):
+                layout, native = placed()
+                expansion = expand(
+                    routing(), native, name="strongarm", symmetry=[SYMMETRY]
+                )
+                first, renamed = fingerprints(placed, drawn(layout, expansion, native))
+                self.assertEqual(renamed, first)
+
+    def test_relabelled_columns_and_lines_draw_the_same(self) -> None:
+        # The expansion names its objects after the picture's columns and
+        # lines. Relabelling them, G as Q, or each so that their names sort
+        # the other way round, draws the same layout: neither the graph's
+        # order nor the lowering follows names.
+        for pdk_name in ("gf180mcuD", "sky130A"):
+            pdk = pdks.load(pdk_name)
+            p = params(pdk_name)
+
+            def draws(texts: Sequence[str], symmetry: Sequence[Symmetry]) -> str:
+                layout = Layout(strongarm(p, pdk), pdk)
+                native = place_strongarm(layout)
+                (text,) = texts
+                expansion = expand(
+                    parse(text), native, name="strongarm", symmetry=symmetry
+                )
+                draw(layout, expansion, native)
+                return layout.cell.fingerprint()
+
+            for names in ({"G": "Q"}, relabelling(ROUTING)):
+                with self.subTest(pdk=pdk_name, G=names["G"]):
+                    first, relabelled = relabelled_fingerprints(
+                        draws, [ROUTING], [SYMMETRY], names
+                    )
+                    self.assertEqual(relabelled, first)
 
 
 if __name__ == "__main__":

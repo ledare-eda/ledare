@@ -156,6 +156,56 @@ taking the previous tie-break's point when the next one fails (the solver's
 path would fix the coordinates, not the tie-break); changing the bank's
 picture or orders to avoid it (its constraints held).
 
+**The metric solve breaks its ties in the graph's order.** Among the
+objective's optima (wire length, then the cell's extent), `IntegerMetric.solve`
+minimises each coordinate in turn, and the point it ends at depends on that
+order. The lowering gives the graph's (`Constraints.ties`): first the solve's
+own variables, the cell's edges by side and the pulls of reaching ends as it
+adds them, where they came when names were the order ("A picture's run may end
+at nothing where its mirror image holds it" was drawn so), though no layout
+depends on it today; then the coordinates, in the order in which the design
+adds its objects, which for a picture's expansion is kind by kind, each in
+reading order. Names were the order, so renaming an object could move geometry
+where the objective ties: relabelling the StrongARM's column G as Q moved its
+outputs' crossing steps from 1.495 to 0.28 µm off the axis on GF180MCU. The
+StrongARM's picture test relabels its picture's columns and lines (G as Q, and
+each so that their names sort the other way round) and requires the same
+layout on both PDKs (`test_relabelled_columns_and_lines_draw_the_same`): it
+fails with ties by name, and with a graph whose order follows the names. The
+other picture blocks' tests relabel theirs too, and lower their graphs, and the
+bank's and the double tail's authored ones, with every name's order reversed
+(`routing/renaming.py`). No picture block's default layout moved; six of the
+double tail's size variants did, and two of them left a notch that a fill now
+closes ("The lowering fills the notch between a pad and the native metal that
+its run leaves"). *Rejected:* name order (above); a stated preference
+among the optima, such as an output's step nearest the axis, which says what a
+designer wants but is a choice per feature, and may come later; the solver's own
+choice among optima, which depends on its version and its enumeration order.
+
+**The lowering fills the notch between a pad and the native metal that its run
+leaves.** A run that leaves a native pin and lifts just past the end of the
+metal that holds the pin, such as the double tail's M1 extension from a narrow
+rail to its vdd landing, leaves a slot between the via's pad and that metal on
+the pin's net, which the separation proof doesn't cover: it proves different
+pieces apart, not one net's polygon free of notches. Where the gap along the
+run is under the layer's spacing, the lowering fills it within the two's common
+transverse extent, unless a same-net shape covers it already, as it fills an
+access's pad against its native bar and two via pads on one run. The fill
+joins the pad and the pins that the native metal holds, which it touches, so
+the proof doesn't check it against the straps that land on those pins: it
+isn't proven apart from the rail's other straps, where DRC is the backstop
+(`segments_test`'s `test_the_fill_joins_the_straps_on_its_native_metal` pins
+the join). The proof checks it against everything else. Graph-order ties put that landing
+85 nm past the rail on two GF180MCU size variants (`latch_p fingers*2`,
+`tail2 fingers*2`), two M1.2a violations each; the fill adds two shapes to each
+and changes no box. *Rejected:* an order keeping the landing beyond the rail,
+in the block: an order against a placed object keeps the graph's largest space
+(m3's), which widened two SKY130 variants by 0.26 µm, and every block would
+have to state it; joining nothing but the pad (the fill then lacks a proof
+against the rail's other straps of its net, which the rail joins); filling
+gaps of other nets (never: a fill joins one net's metal only); a general
+same-net notch check (outside the lowering's interface, which DRC covers).
+
 **A clearance proof is checked at the chosen coordinates.** A proof through the
 metric solver rests on its optimum, and only the solver's point is checked
 exactly, which bounds the true minimum from above, not below: a wrong optimum
@@ -274,7 +324,8 @@ a second vocabulary for what runs can say); the correspondence without the pull
 (above); the end's wire in the length objective (for two ends that are each
 other's images, the pull and their wires' lengths cancel; the geometry then
 matches only because the metric solve's tie-break minimizes the pull's variables
-first, as `$reach.*` sorts before every graph name); refusing an end whose only
+first, before any coordinate: "The metric solve breaks its ties in the graph's
+order"); refusing an end whose only
 image is an end (the middle tracks' stubs have none other).
 
 **A declaration over channel lines keeps its centre across them free.** A
@@ -369,8 +420,9 @@ or a rail, or between items that share no facing layer, keeps every layer.
 Pictures have no setting for orders on every layer: those cost area (5.3 % of
 the StrongARM's box on SKY130) and state four times the rows, and a picture
 needn't reproduce an authored layout. Layered orders don't always solve faster:
-the SKY130 bank lowers 14 % faster, but the StrongARM, which completes one more
-order and so lowers once more, takes about 12 % longer. Authored routing keeps
+the SKY130 bank lowers 14 % faster, but the StrongARM, which completed one more
+order and so, one completion per lowering, lowered once more, took about 12 %
+longer. Authored routing keeps
 orders on every layer.
 *Rejected:* inferring the layers inside the lowering, which would change every
 block's proofs; a setting for orders on every layer in pictures; two vias that
@@ -400,13 +452,8 @@ Only the stacked pictures' header names columns, not an overlay's: what the
 picture below draws keeps its names whatever overlay a block draws on it.
 Margin names are identifiers, each used once, and neither a number
 (`L3`) nor a single capital letter, so that no two elements share a name
-and a wire's ends read one way. Names also order the metric solve's
-tie-break (`IntegerMetric.solve` minimises the variables in name order),
-so renaming a column or a line can move geometry where the objective
-ties: relabelling the StrongARM's G as Q moves its outputs' crossing steps
-from 1.495 to 0.28 um off the axis on gf180mcuD. A block's layout golden
-shows such a move; a tie-break that doesn't depend on names is a change of
-its own.
+and a wire's ends read one way. Names don't decide geometry ("The metric
+solve breaks its ties in the graph's order").
 *Rejected:* a net and an ordinal (`outp.via.3`): an element of another net,
 or a new one of the same, renumbers others, and the name doesn't say where to
 look; keeping positions and helping to re-pin: every edit would still churn
@@ -416,10 +463,11 @@ back from a later name (`vdd-3`) where none comes before, whose `-` reads as
 a wire's range.
 
 **A picture's layout completes its orders from the lowering's proof.** `draw()`
-lowers a picture's expansion. Where the separation proof names two drawn objects
-that no order relates on the layer of the proof's two shapes, it adds the order
-the picture states between them (by line, else left to right), lowers again, and
-returns the orders it added, which the block's test pins. Columns aren't to
+lowers a picture's expansion. Where the separation proof lacks two drawn objects
+apart that no order relates on the layer of the proof's two shapes, it adds the
+order the picture states between them (by line, else left to right), for every
+such pair that the lowering lists (`Unproven.lacks`), lowers again, and returns
+the orders it added, which the block's test pins. Columns aren't to
 scale, so the picture can't tell which diagonal neighbours end up close; the
 proof can. The added order separates the two shapes' layer, and for a cut the
 metals whose pads enclose it, which face wherever the cuts do; shapes on two
@@ -433,7 +481,15 @@ conflicted with the bank's symmetry and made it infeasible. Making the author
 draw these orders: a picture has no way to show them. Completing on every layer
 (above); on every layer the two objects share (two vias' m3 pads, which the
 proof finds apart, would still be kept apart); one layer at a time for a cut
-(three lowerings where one does).
+(three lowerings where one does). One pair per lowering: the StrongARM's
+picture lowered eight times rather than twice (8.2 rather than 3.3 CPU s on
+GF180MCU), for the same layout. Every picture block's layout is the same either
+way; the batch adds more orders (97 rather than 7 on the StrongARM on GF180MCU),
+each one that the picture states, most of which the others would have made
+provable. The batch's cost: it can add an order for a pair that, one at a time,
+an earlier order would have let the proof separate along the other axis, and
+at worst so make the constraints contradict where one at a time wouldn't. None
+is known: every golden draws the same with each pass's first lack alone.
 
 **`draw` checks a picture's left-to-right claims against the native contacts
 before lowering.** One picture serves every PDK, but its contacts are placed

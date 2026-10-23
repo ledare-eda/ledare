@@ -240,6 +240,7 @@ py_test(
         "//ic/ledare:parameters",
         "//ic/ledare/layout",
         "//ic/ledare/layout:cells",
+        "//ic/ledare/layout/routing:renaming",
         "//ic/ledare/layout/routing/pictures",
         "//ic/ledare/layout/routing/pictures:testing",
         "//ic/ledare/pdk:gf180mcuD",

@@ -14,6 +14,7 @@ import textwrap
 import unittest
 from collections.abc import Sequence
 from pathlib import Path
+from unittest import mock
 
 from python.runfiles import runfiles
 
@@ -28,17 +29,26 @@ from ic.blocks.strongarm.strongarm_four_tracks_picture import (
 from ic.blocks.strongarm.strongarm_pb2 import StrongArmParams
 from ic.blocks.strongarm.strongarm_picture import place_strongarm, undrawn
 from ic.ledare import parameters
-from ic.ledare.layout.layout import Layout, LayoutError
+from ic.ledare.layout.layout import Layout, LayoutError, NativeRows
+from ic.ledare.layout.routing import lowering
 from ic.ledare.layout.routing.pictures import (
     Expansion,
     Picture,
     Symmetry,
+    draw,
     expand,
     parse,
 )
 from ic.ledare.layout.routing.pictures.testing import (
     Composition,
     assert_edits_keep_routing,
+    completed_digest,
+)
+from ic.ledare.layout.routing.renaming import (
+    drawn,
+    fingerprints,
+    relabelled_fingerprints,
+    relabelling,
 )
 from ic.ledare.layout.rows.dimensions import dimensions
 from ic.ledare.layout.tech import Tech
@@ -122,49 +132,77 @@ class FourTracksPictureTest(unittest.TestCase):
         )
 
     def test_draws_the_crossing_with_the_rows_engines_gaps(self) -> None:
-        # The orders draw() completes, by PDK, each on the layers that the
-        # proof names: as the three levels' picture's (strongarm_picture_test),
-        # but for its step, which the ends hold.
-        jog = ("bottom_to_top", ("pair.M1.d.sd.collect.via0", "via.C.latch+3"))
-        clock_jog = ("bottom_to_top", ("pair.M1.d.sd.collect.via1", "via.C.latch+3"))
-        feet = ("bottom_to_top", ("via.C.latch+3", "via.N.latch+2"))
-        clock_inputs = ("bottom_to_top", ("pair.inp.gate.access.via", "via.C.pair+2"))
-        landing = ("bottom_to_top", ("via.A.pmos+1", "vdd.landing"))
+        # The orders draw() completes, all in one pass, by PDK, each on the
+        # layers that the proof names: as the three levels' picture's
+        # (strongarm_picture_test), but for its step, which the ends hold;
+        # all of them by a digest, which the failure lists to re-pin.
+        everywhere = [
+            (
+                "bottom_to_top",
+                ("pair.inp.gate.access.via", "via.C.pair+2"),
+                ("via2", "m2", "m3"),
+            ),
+            ("bottom_to_top", ("via.A.pmos+1", "vdd.landing"), ("m3",)),
+            ("bottom_to_top", ("via.C.latch+3", "via.N.latch+2"), ("m3",)),
+            (
+                "bottom_to_top",
+                ("via.N.latch+2", "latch.M1.d.sd.access.via"),
+                ("m2",),
+            ),
+        ]
         completed = {
-            "gf180mcuD": [
-                jog,
-                (
-                    "bottom_to_top",
-                    ("latch.outp.gate.access.via", "pmos.outp.gate.access.via"),
-                ),
-                ("bottom_to_top", ("via.N.latch+2", "latch.M1.d.sd.access.via")),
-                clock_inputs,
-                landing,
-                feet,
-            ],
-            "sky130A": [
-                clock_jog,
-                (
-                    "bottom_to_top",
-                    ("latch.outn.sd.access.via", "latch.M1.d.sd.access.via"),
-                ),
-                ("bottom_to_top", ("via.N.latch+2", "latch.M1.d.sd.access.via")),
-                clock_inputs,
-                landing,
-                feet,
-            ],
+            "gf180mcuD": (
+                95,
+                [
+                    *everywhere,
+                    (
+                        "bottom_to_top",
+                        ("pair.M1.d.sd.collect.via0", "via.C.latch+3"),
+                        ("m2",),
+                    ),
+                    (
+                        "bottom_to_top",
+                        ("latch.outp.gate.access.via", "pmos.outp.gate.access.via"),
+                        ("m1",),
+                    ),
+                ],
+            ),
+            "sky130A": (
+                109,
+                [
+                    *everywhere,
+                    (
+                        "bottom_to_top",
+                        ("pair.M1.d.sd.collect.via1", "via.C.latch+3"),
+                        ("m2",),
+                    ),
+                    (
+                        "bottom_to_top",
+                        ("latch.outn.sd.access.via", "latch.M1.d.sd.access.via"),
+                        ("m2",),
+                    ),
+                ],
+            ),
         }
-        for pdk_name, orders in completed.items():
+        digests = {"gf180mcuD": "7158ab591c22abd0", "sky130A": "2c451857d3fdee84"}
+        for pdk_name, (count, among) in completed.items():
             with self.subTest(pdk=pdk_name):
                 pdk = pdks.load(pdk_name)
                 layout = Layout(strongarm(params(pdk_name), pdk), pdk)
-                drawn = draw_four_tracks(params(pdk_name), layout)
-                self.assertEqual(
-                    [(o.direction, o.items) for o in drawn.completed], orders
+                counted = mock.patch(
+                    "ic.ledare.layout.routing.pictures.expansion.lower",
+                    wraps=lowering.lower,
                 )
-                layers = {o.items: o.layers for o in drawn.completed}
-                self.assertEqual(layers[clock_inputs[1]], ("via2", "m2", "m3"))
-                self.assertEqual(layers[feet[1]], ("m3",))
+                with counted as lower:
+                    drawn = draw_four_tracks(params(pdk_name), layout)
+                self.assertEqual(lower.call_count, 2)
+                orders = [(o.direction, o.items, o.layers) for o in drawn.completed]
+                self.assertEqual(len(orders), count)
+                for order in among:
+                    self.assertIn(order, orders)
+                # And all of them, by their digest.
+                digest, listed = completed_digest(drawn.completed)
+                self.assertEqual(digest, digests[pdk_name], listed)
                 at = {n: x for n, x, _ in drawn.lowered.points}
                 shapes = {owner: s.rect for owner, s in drawn.lowered.shapes}
                 axis = (at["via.G.low"] + at["via.H.low"]) // 2
@@ -239,6 +277,51 @@ class FourTracksPictureTest(unittest.TestCase):
             symmetry=DECLARATIONS,
             expected=EDITS,
         )
+
+    def test_reversed_names_draw_the_same(self) -> None:
+        # The lowering draws the graph the same whatever its objects are
+        # called (ic/ledare/layout/routing/renaming.py), the ends that the
+        # pulls hold included.
+        for pdk_name in ("gf180mcuD", "sky130A"):
+            pdk = pdks.load(pdk_name)
+            p = params(pdk_name)
+
+            def placed() -> tuple[Layout, NativeRows]:
+                layout = Layout(strongarm(p, pdk), pdk)
+                return layout, place_strongarm(layout)
+
+            with self.subTest(pdk=pdk_name):
+                layout, native = placed()
+                expansion = expand(
+                    routing(), native, name="strongarm", symmetry=DECLARATIONS
+                )
+                first, renamed = fingerprints(placed, drawn(layout, expansion, native))
+                self.assertEqual(renamed, first)
+
+    def test_relabelled_columns_and_lines_draw_the_same(self) -> None:
+        # The picture's columns and lines relabelled so that their names
+        # sort the other way round, its half turn's centre and lines with
+        # them, draw the same layout (ic/ledare/layout/routing/renaming.py).
+        names = relabelling(FOUR_TRACKS)
+        for pdk_name in ("gf180mcuD", "sky130A"):
+            pdk = pdks.load(pdk_name)
+            p = params(pdk_name)
+
+            def draws(texts: Sequence[str], symmetry: Sequence[Symmetry]) -> str:
+                layout = Layout(strongarm(p, pdk), pdk)
+                native = place_strongarm(layout)
+                (text,) = texts
+                expansion = expand(
+                    parse(text), native, name="strongarm", symmetry=symmetry
+                )
+                draw(layout, expansion, native)
+                return layout.cell.fingerprint()
+
+            with self.subTest(pdk=pdk_name):
+                first, relabelled = relabelled_fingerprints(
+                    draws, [FOUR_TRACKS], DECLARATIONS, names
+                )
+                self.assertEqual(relabelled, first)
 
 
 if __name__ == "__main__":

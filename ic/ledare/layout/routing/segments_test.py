@@ -193,6 +193,118 @@ class SegmentsTest(unittest.TestCase):
                                 else (upper.width, gap),
                             )
 
+    def test_a_pad_just_past_its_native_metal_closes_only_a_subspacing_notch(
+        self,
+    ) -> None:
+        # An m1 wire leaves a rail's pin and lifts to m2 past the rail's end,
+        # as far past it as an order against a wall puts the via: within the
+        # spacing, the pad and the rail leave a slot above the wire, which
+        # the lowering fills; beyond it, nothing.
+        for name in ("sky130A", "gf180mcuD"):
+            pdk = pdks.load(name)
+            fixture = cases.prepare(pdk, "bend")
+            tech = fixture.layout.tech
+            space = tech.space("m1")
+            rail = Rect(-4000, 0, 0, 400)
+            # The via's pads, with m1 landed: the wall keeps the leftmost of
+            # them its space away, which is the m2 pad where it is wider.
+            pads = primitives.via(tech, "m1", "m2", 0, 0, "link", landed={"m1"})
+            m1 = next(p.rect for p in pads if p.layer == "m1")
+            behind = m1.x0 - min(p.rect.x0 for p in pads)
+            for close in (True, False):
+                with self.subTest(pdk=name, close=close):
+                    gap = space - tech.grid if close else space + tech.grid
+                    layout = Layout(fixture.block, pdk)
+                    layout.add("m1", rail, "link")
+                    graph = Graph(
+                        (Pin("a", "a"), Via("v", "m1", "m2")),
+                        (Segment("extension", "m1", "a", "v", "right"),),
+                        (left_to_right(["wall", "v"]),),
+                    )
+                    wall = Rect(-6000, 2000, rail.x1 + gap - space - behind, 2400)
+                    drawn = lower(
+                        layout,
+                        graph,
+                        {"a": Shape("m1", rail, "link")},
+                        {"wall": wall},
+                    )
+                    pad = next(
+                        s.rect for o, s in drawn.shapes if o == "v" and s.layer == "m1"
+                    )
+                    self.assertEqual(pad.x0 - rail.x1, gap)
+                    fills = [
+                        s
+                        for owner, s in drawn.shapes
+                        if owner.startswith("$native_end:")
+                    ]
+                    self.assertEqual(len(fills), int(close))
+                    if fills:
+                        (fill,) = fills
+                        self.assertEqual(
+                            (fill.layer, fill.net, fill.rect),
+                            (
+                                "m1",
+                                "link",
+                                Rect(
+                                    rail.x1,
+                                    max(rail.y0, pad.y0),
+                                    pad.x0,
+                                    min(rail.y1, pad.y1),
+                                ),
+                            ),
+                        )
+
+    def test_the_fill_joins_the_straps_on_its_native_metal(self) -> None:
+        # Another strap lands on the rail at a pin of its own, a grid step
+        # in from the rail's end and a space above the extension: the pad,
+        # which is taller than the wire, puts the fill nearer than a space
+        # below the strap. Both touch the rail, so the fill joins the pins
+        # that the rail holds, and isn't checked against the strap.
+        for name in ("sky130A", "gf180mcuD"):
+            with self.subTest(pdk=name):
+                pdk = pdks.load(name)
+                fixture = cases.prepare(pdk, "bend")
+                tech = fixture.layout.tech
+                space, width = tech.space("m1"), tech.width("m1")
+                rail = Rect(-4000, 0, 0, 2000)
+                pads = primitives.via(tech, "m1", "m2", 0, 0, "link", landed={"m1"})
+                m1 = next(p.rect for p in pads if p.layer == "m1")
+                behind = m1.x0 - min(p.rect.x0 for p in pads)
+                gap = space - tech.grid
+                layout = Layout(fixture.block, pdk)
+                layout.add("m1", rail, "link")
+                top = rail.y0 + width + space
+                strap = Rect(
+                    rail.x1 - tech.grid - width, top, rail.x1 - tech.grid, 3000
+                )
+                graph = Graph(
+                    (Pin("a", "a"), Pin("b", "b"), Pin("c", "c"), Via("v", "m1", "m2")),
+                    (
+                        Segment("extension", "m1", "a", "v", "right"),
+                        Segment("strap", "m1", "c", "b", "down"),
+                    ),
+                    (left_to_right(["wall", "v"]),),
+                )
+                pins = {
+                    # The extension leaves the rail's bottom, the strap
+                    # lands a space above it.
+                    "a": Shape(
+                        "m1", Rect(rail.x0, rail.y0, rail.x1, rail.y0 + width), "link"
+                    ),
+                    "b": Shape("m1", Rect(rail.x0, top, rail.x1, rail.y1), "link"),
+                    "c": Shape(
+                        "m1", Rect(strap.x0, 3000 - width, strap.x1, 3000), "link"
+                    ),
+                }
+                wall = Rect(-6000, 4000, rail.x1 + gap - space - behind, 4400)
+                drawn = lower(layout, graph, pins, {"wall": wall})
+                shapes = {o: s.rect for o, s in drawn.shapes if s.layer == "m1"}
+                (fill,) = [r for o, r in shapes.items() if o.startswith("$native_end:")]
+                self.assertEqual(shapes["strap"].y0, top)
+                # Nearer than a space to the strap, along both axes.
+                self.assertLess(fill.x0 - shapes["strap"].x1, space)
+                self.assertLess(shapes["strap"].y0 - fill.y1, space)
+
     def test_cheap_separation_checks_all_axes_before_metric_queries(self) -> None:
         constraints = Constraints(1)
         constraints.add("a.y", "b.y", 5, "above")
