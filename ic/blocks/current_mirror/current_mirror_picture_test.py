@@ -24,7 +24,7 @@ from ic.blocks.current_mirror.current_mirror_picture import (
 from ic.blocks.current_mirror.layout_cases import CASES, params
 from ic.ledare.layout.cell import Cell
 from ic.ledare.layout.geometry import Rect
-from ic.ledare.layout.layout import Layout
+from ic.ledare.layout.layout import Layout, NativeRows
 from ic.ledare.layout.routing.pictures import (
     Expansion,
     Picture,
@@ -38,6 +38,7 @@ from ic.ledare.layout.routing.pictures.testing import (
     Composition,
     assert_edits_keep_routing,
 )
+from ic.ledare.layout.routing.renaming import drawn, fingerprints
 from ic.ledare.pdk import pdk as pdks
 
 
@@ -115,6 +116,26 @@ class MirrorPictureTest(unittest.TestCase):
             expanded,
             expected=EDITS,
         )
+
+    def test_reversed_names_draw_the_same(self) -> None:
+        # The lowering draws the graph the same whatever its objects are
+        # called (ic/ledare/layout/routing/renaming.py).
+        p = params(*CASES[0][1:])
+        for pdk_name in ("gf180mcuD", "sky130A"):
+            pdk = pdks.load(pdk_name)
+
+            def placed() -> tuple[Layout, NativeRows]:
+                layout = Layout(current_mirror(p, pdk), pdk)
+                return layout, place_mirror(layout)
+
+            for layer in ("m2", "m3"):
+                with self.subTest(pdk=pdk_name, layer=layer):
+                    layout, native = placed()
+                    expansion = expand(routing(layer), native, name="mirror")
+                    first, renamed = fingerprints(
+                        placed, drawn(layout, expansion, native)
+                    )
+                    self.assertEqual(renamed, first)
 
 
 if __name__ == "__main__":

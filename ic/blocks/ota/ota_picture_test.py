@@ -28,12 +28,13 @@ from ic.blocks.ota.ota_picture import (
     routing,
 )
 from ic.blocks.ota.ota_routing_layout import (
+    DEFAULT_GAPS_NM,
     ota_m4_layout,
     ota_trunk_layout,
     place_ota,
 )
 from ic.ledare import parameters
-from ic.ledare.layout.layout import Layout
+from ic.ledare.layout.layout import Layout, NativeRows
 from ic.ledare.layout.routing.constraints import Constraints
 from ic.ledare.layout.routing.pictures import (
     Expansion,
@@ -51,6 +52,12 @@ from ic.ledare.layout.routing.pictures import (
 from ic.ledare.layout.routing.pictures.testing import (
     Composition,
     assert_edits_keep_routing,
+)
+from ic.ledare.layout.routing.renaming import (
+    drawn,
+    fingerprints,
+    relabelled_fingerprints,
+    relabelling,
 )
 from ic.ledare.pdk import pdk as pdks
 
@@ -390,6 +397,64 @@ class OtaPictureTest(unittest.TestCase):
             symmetry=[SYMMETRY],
             expected=EDITS,
         )
+
+    def test_reversed_names_draw_the_same(self) -> None:
+        # The lowering draws the graph the same whatever its objects are
+        # called (ic/ledare/layout/routing/renaming.py).
+        for pdk_name in ("gf180mcuD", "sky130A"):
+            pdk = pdks.load(pdk_name)
+            p = params(pdk_name)
+
+            def placed() -> tuple[Layout, NativeRows]:
+                layout = Layout(ota(p, pdk), pdk)
+                return layout, place_ota(
+                    layout, gaps=p.routing_gaps_nm or DEFAULT_GAPS_NM
+                )
+
+            for output in ("trunk", "branch", "m4"):
+                with self.subTest(pdk=pdk_name, output=output):
+                    layout, native = placed()
+                    expansion = expand(
+                        ota_picture.routing(output),
+                        native,
+                        name="ota",
+                        symmetry=[SYMMETRY],
+                    )
+                    first, renamed = fingerprints(
+                        placed, drawn(layout, expansion, native)
+                    )
+                    self.assertEqual(renamed, first)
+
+    def test_relabelled_columns_and_lines_draw_the_same(self) -> None:
+        # The picture's columns relabelled so that their names sort the
+        # other way round, in the picture and in its overlay alike, draw the
+        # same layout (ic/ledare/layout/routing/renaming.py).
+        for pdk_name in ("gf180mcuD", "sky130A"):
+            pdk = pdks.load(pdk_name)
+            p = params(pdk_name)
+
+            def draws(texts: Sequence[str], symmetry: Sequence[Symmetry]) -> str:
+                layout = Layout(ota(p, pdk), pdk)
+                native = place_ota(layout, gaps=p.routing_gaps_nm or DEFAULT_GAPS_NM)
+                base, top = texts
+                picture = overlay(
+                    parse(base), parse(top, horizontal="m4", vertical="m3")
+                )
+                expansion = expand(picture, native, name="ota", symmetry=symmetry)
+                draw(layout, expansion, native)
+                return layout.cell.fingerprint()
+
+            for output, top in (
+                ("trunk", OUTPUT_TRUNK),
+                ("branch", OUTPUT_BRANCH),
+                ("m4", OUTPUT_M4),
+            ):
+                with self.subTest(pdk=pdk_name, output=output):
+                    names = relabelling(ROUTING, top)
+                    first, relabelled = relabelled_fingerprints(
+                        draws, [ROUTING, top], [SYMMETRY], names
+                    )
+                    self.assertEqual(relabelled, first)
 
 
 if __name__ == "__main__":

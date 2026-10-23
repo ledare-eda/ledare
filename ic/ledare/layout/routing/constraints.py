@@ -37,6 +37,9 @@ class Constraints:
         # The cell's extent, by the edges that boundaries reach: among the
         # objective's optima, the metric solve takes the smallest.
         self.extent: dict[str, int] = {}
+        # The variables in the order that breaks the metric solve's ties:
+        # the graph's, not their names'.
+        self.ties: list[str] = []
         self.metric: IntegerMetric | None = None
 
     def add(self, a: str, b: str, distance: int, reason: str) -> None:
@@ -115,7 +118,7 @@ class Constraints:
             rows.extend(self.sums)
             rows.append(Row((("$zero", 1),), 0, 0, "coordinate origin"))
             self.metric = IntegerMetric(sorted(self.variables), rows)
-            solved = self.metric.solve(self.objective, self.extent)
+            solved = self.metric.solve(self.objective, self.extent, self.ties)
             return {n: v * self.grid for n, v in solved.items()}
         values = self.from_variable("$zero")
         missing = self.variables - values.keys()

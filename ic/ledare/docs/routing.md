@@ -204,8 +204,10 @@ An item with no shape on the order's layers is refused, since the order would
 separate nothing. Shapes the order no longer separates are still checked, and
 an unproven separation is still an error.
 
-Directions are `left_to_right`, `bottom_to_top` and `top_to_bottom`. A missing
-separation raises `UnspecifiedGeometry` with the relevant owners and layers.
+Directions are `left_to_right`, `bottom_to_top` and `top_to_bottom`. Missing
+separations raise `Unproven`, an `UnspecifiedGeometry`, whose message names the
+first pair's owners and layers and whose `lacks` lists every pair, each a
+`Lack`.
 Contradictory coordinate constraints raise `ConstraintError` with their reasons.
 The caller can add an order or edit the chosen path; lowering does not choose a
 detour. A fault of the metric solver raises a plain `LayoutError` instead, which
@@ -346,9 +348,13 @@ correspondence. Lowering binds named terminals and objects to placed geometry.
 Coordinates are integer grid values. Difference constraints handle ordinary
 orders; reflected correspondence and boundaries use a bounded integer metric
 solve. Among its optima, it pulls in each edge that a boundary reaches as far as
-it goes. Metric compaction and its tie-breaks may choose dimensions, but
-clearance proofs query the original constraints rather than treating a chosen
-optimum as an author order.
+it goes, then breaks the remaining ties by minimising each variable in turn: the
+cell's edges and the reaching junctions' pulls first, then the coordinates in
+the graph's order, the order in which the design adds its objects, which for a
+picture is kind by kind, each in reading order. So renaming an object moves
+nothing; reordering the code that adds them may. Metric compaction and its
+tie-breaks may choose dimensions, but clearance proofs query the original
+constraints rather than treating a chosen optimum as an author order.
 The metric solver has a budget of 60 CPU seconds and 300 wall-clock seconds per
 solve object, and checks its result with exact integer arithmetic before
 accepting geometry. Its presolve's verdicts of infeasible and unbounded are
@@ -357,10 +363,13 @@ checked again at the chosen coordinates.
 
 Straight-run normalization permits collinear splits, branches and intermediate
 vias without independently enforcing minimum area on every syntactic segment.
-Named segments and intermediate points remain inspectable. Native and via-pad
-joint fills address the demonstrated small notches while preserving the chosen
-construction. `DrawnGraph` reports points, named emitted shapes, normalized run
-membership and native-access bounds for inspection.
+Named segments and intermediate points remain inspectable. Joint fills close
+the small same-net notches found so far, between an access's pad and its native
+bar, between two via pads on one run, and between a via pad on a run that
+leaves a native pin and the native metal that holds the pin, each only where
+the gap is under the spacing, while preserving the chosen construction.
+`DrawnGraph` reports points, named emitted shapes, normalized run membership
+and native-access bounds for inspection.
 
 This is conservative modeled clearance, not a complete DRC engine. Arbitrary
 polygon unions, every same-net notch case, general hierarchy, automatic layer

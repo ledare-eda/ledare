@@ -400,8 +400,8 @@ that share no facing layer, it separates every layer (see
 lowering still can't prove a separation between two drawn objects, such as
 their shapes on another layer, `draw` adds the order the picture states between
 them, on the layer of the two shapes that the proof names (for a cut, with the
-metals around it; for shapes on two layers, on every layer), lowers again, and
-returns the orders it added in
+metals around it; for shapes on two layers, on every layer), for every such
+pair that the lowering lacks, lowers again, and returns the orders it added in
 `Drawn.completed`, which the block's test pins.
 
 ## How elements are named
@@ -454,12 +454,15 @@ those fall back, name the column or the line in the picture, as the
 StrongARM names its channel lines (`top`, `above`, `upper`, `mid`, `lower`
 and `below` above its rows, `drain`, `jog` and `clock` among them).
 
-Names decide some geometry. The lowering breaks ties in its objective by
-minimising each coordinate in the order of the names (`IntegerMetric.solve`),
-so renaming a column or a line can move what the objective leaves free:
-relabelling the StrongARM's G as Q moves its outputs' crossing steps from
-1.495 to 0.28 µm off the axis on gf180mcuD. A block's layout golden shows
-such a move, and its hashes say which layouts it changed.
+Names decide no geometry. The lowering breaks ties in its objective in the
+order in which the expansion makes its objects, kind by kind and each in
+reading order, not in the order of their names, so renaming a column or a
+line moves nothing: the StrongARM's picture test relabels its columns and
+lines (G as Q, and each so that their names sort the other way round) and
+draws the same layout (`test_relabelled_columns_and_lines_draw_the_same`),
+which fails if the ties or the graph's order follow names, and the other
+picture blocks' tests relabel theirs too. Redrawing a picture, as an edit
+does, can still move what the objective leaves free.
 
 Messages give a name's position beside it, for
 finding it (`its pin, wire.A.top-top+3 (L1C19), ends at no ↓`), and explain

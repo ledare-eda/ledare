@@ -306,3 +306,28 @@ py_binary(
         "//tools/python:protobuf",
     ],
 )
+
+# Names reversed, for the blocks' tests that the lowering draws their graphs
+# the same whatever their objects are called.
+py_library(
+    name = "renaming",
+    testonly = True,
+    srcs = ["renaming.py"],
+    deps = [
+        ":routing",
+        "//ic/ledare/layout",
+        "//ic/ledare/layout/routing/pictures",
+    ],
+)
+
+py_test(
+    name = "renaming_test",
+    size = "small",
+    srcs = ["renaming_test.py"],
+    deps = [
+        ":renaming",
+        ":routing",
+        "//ic/ledare/layout",
+        "//ic/ledare/layout/routing/pictures",
+    ],
+)

@@ -19,7 +19,10 @@ from python.runfiles import runfiles
 
 from ic.blocks.double_tail import double_tail_picture
 from ic.blocks.double_tail.double_tail import double_tail
-from ic.blocks.double_tail.double_tail_authored_layout import place_double_tail
+from ic.blocks.double_tail.double_tail_authored_layout import (
+    draw_double_tail,
+    place_double_tail,
+)
 from ic.blocks.double_tail.double_tail_pb2 import DoubleTailParams
 from ic.blocks.double_tail.double_tail_picture import (
     FEEDBACK,
@@ -31,11 +34,12 @@ from ic.blocks.double_tail.double_tail_picture import (
     routing,
 )
 from ic.ledare import parameters
-from ic.ledare.layout.layout import Layout
+from ic.ledare.layout.layout import Layout, NativeRows
 from ic.ledare.layout.routing.pictures import (
     Expansion,
     Picture,
     Symmetry,
+    draw,
     expand,
     overlay,
     parse,
@@ -44,6 +48,12 @@ from ic.ledare.layout.routing.pictures import (
 from ic.ledare.layout.routing.pictures.testing import (
     Composition,
     assert_edits_keep_routing,
+)
+from ic.ledare.layout.routing.renaming import (
+    drawn,
+    fingerprints,
+    relabelled_fingerprints,
+    relabelling,
 )
 from ic.ledare.pdk import pdk as pdks
 
@@ -199,14 +209,26 @@ class DoubleTailPictureTest(unittest.TestCase):
 
     def test_both_alternatives_draw_on_both_pdks(self) -> None:
         # The orders draw() completes from the lowering's proof, by PDK and
-        # alternative: the clkb gate access above outn's lift to high, and
-        # the outp m4 via on O left of the turn at T.
-        clkb = ("bottom_to_top", ("via.N.high", "latch_p.clkb.gate.access.via"))
-        turn = ("left_to_right", ("via.O.high", "wire.F+22.high-low"))
+        # alternative, all in one pass, with their mirror images: the clkb
+        # gate accesses above the lifts to high on N and P and the tracks
+        # they leave, and the m4 vias on O and Q, at high and low, beside the
+        # turns at T.
+        clkb = [
+            ("bottom_to_top", ("via.N.high", "latch_p.clkb.gate.access.via")),
+            ("bottom_to_top", ("wire.high.N-N+3", "latch_p.clkb.gate.access.via")),
+            ("bottom_to_top", ("via.P.high", "latch_p.clkb.gate.access.2.via")),
+            ("bottom_to_top", ("wire.high.N+19-P", "latch_p.clkb.gate.access.2.via")),
+        ]
+        turn = [
+            ("left_to_right", ("via.O.high", "wire.F+22.high-low")),
+            ("left_to_right", ("wire.L+2.high-low", "via.Q.high")),
+            ("left_to_right", ("via.O.low", "wire.F+22.high-low")),
+            ("left_to_right", ("wire.L+2.high-low", "via.Q.low")),
+        ]
         completed = {
-            ("gf180mcuD", "balanced"): [clkb, turn],
-            ("gf180mcuD", "direct"): [clkb],
-            ("sky130A", "balanced"): [turn],
+            ("gf180mcuD", "balanced"): clkb + turn,
+            ("gf180mcuD", "direct"): clkb,
+            ("sky130A", "balanced"): turn,
             ("sky130A", "direct"): [],
         }
         for (pdk_name, feedback), orders in completed.items():
@@ -254,6 +276,66 @@ class DoubleTailPictureTest(unittest.TestCase):
             symmetry=[SYMMETRY],
             expected=EDITS,
         )
+
+    def test_reversed_names_draw_the_same(self) -> None:
+        # The lowering draws the graphs of both pictures and of the authored
+        # layout the same whatever their objects are called
+        # (ic/ledare/layout/routing/renaming.py).
+        for pdk_name in ("gf180mcuD", "sky130A"):
+            pdk = pdks.load(pdk_name)
+            p = params(pdk_name)
+
+            def placed() -> tuple[Layout, NativeRows]:
+                layout = Layout(double_tail(p, pdk), pdk)
+                return layout, place_double_tail(layout)
+
+            graphs = {}
+            for feedback in ("balanced", "direct"):
+                layout, native = placed()
+                expansion = expand(
+                    routing(feedback), native, name="double_tail", symmetry=[SYMMETRY]
+                )
+                graphs[feedback] = drawn(layout, expansion, native)
+            authored = draw_double_tail(p, Layout(double_tail(p, pdk), pdk))
+            graphs["authored"] = authored.routing.graph()
+            for name, graph in graphs.items():
+                with self.subTest(pdk=pdk_name, layout=name):
+                    first, renamed = fingerprints(placed, graph)
+                    self.assertEqual(renamed, first)
+
+    def test_relabelled_columns_and_lines_draw_the_same(self) -> None:
+        # Both pictures' columns and lines relabelled so that their names
+        # sort the other way round, in the stacked stages and the crossing
+        # over them alike, draw the same layouts
+        # (ic/ledare/layout/routing/renaming.py).
+        for pdk_name in ("gf180mcuD", "sky130A"):
+            pdk = pdks.load(pdk_name)
+            p = params(pdk_name)
+
+            def draws(texts: Sequence[str], symmetry: Sequence[Symmetry]) -> str:
+                layout = Layout(double_tail(p, pdk), pdk)
+                native = place_double_tail(layout)
+                latch, stage, crossing = texts
+                picture = overlay(
+                    parse(stack(latch, stage)),
+                    parse(crossing, horizontal="m4", vertical="m3"),
+                )
+                expansion = expand(
+                    picture, native, name="double_tail", symmetry=symmetry
+                )
+                draw(layout, expansion, native)
+                return layout.cell.fingerprint()
+
+            for feedback, crossing in (
+                ("balanced", FEEDBACK),
+                ("direct", FEEDBACK_DIRECT),
+            ):
+                with self.subTest(pdk=pdk_name, feedback=feedback):
+                    texts = [LATCH, INPUT, crossing]
+                    first, relabelled = relabelled_fingerprints(
+                        draws, texts, [SYMMETRY], relabelling(*texts)
+                    )
+                    self.assertEqual(relabelled, first)
 
 
 if __name__ == "__main__":

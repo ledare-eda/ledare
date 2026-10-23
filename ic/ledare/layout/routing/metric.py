@@ -187,10 +187,15 @@ class IntegerMetric:
             ) from error
 
     def solve(
-        self, objective: Mapping[str, int], extent: Mapping[str, int] | None = None
+        self,
+        objective: Mapping[str, int],
+        extent: Mapping[str, int] | None = None,
+        ties: Sequence[str] = (),
     ) -> dict[str, int]:
         """The values that minimize ``objective``; among those, ``extent``
-        (the cell's, by its edges' variables); then each variable in turn."""
+        (the cell's, by its edges' variables); then each variable in turn at
+        its least, those in ``ties`` first, in their order, and then the rest
+        by name."""
         values = self._optimize(objective)
         if values is None:
             raise UnspecifiedGeometry("metric compaction objective is unbounded")
@@ -205,8 +210,15 @@ class IntegerMetric:
                 raise UnspecifiedGeometry("the cell's extent is unbounded")
             least = sum(c * values[n] for n, c in extent.items())
             fixed.append(Row(tuple(sorted(extent.items())), least, least, "extent"))
-        # A mathematical tie-break, independent of solver enumeration order.
-        for name in self.names:
+        # A mathematical tie-break, independent of solver enumeration order:
+        # in the order given, which the lowering takes from its graph, so
+        # that renaming an object moves nothing. The rest follow by name:
+        # the free centres of reflections ($centre.*), which the coordinates
+        # of their pairs, broken before them, already fix.
+        known = set(self.names)
+        given = [n for n in dict.fromkeys(ties) if n in known]
+        rest = sorted(known - set(given))
+        for name in (*given, *rest):
             if name == "$zero":
                 continue
             selected = self._again(f"the tie-break for {name}", {name: 1}, fixed)

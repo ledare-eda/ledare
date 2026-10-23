@@ -17,6 +17,7 @@ from ic.blocks.double_tail.double_tail_authored_layout import draw_double_tail
 from ic.blocks.double_tail.double_tail_pb2 import DoubleTailParams
 from ic.ledare import parameters
 from ic.ledare.layout import check, dummies, gds
+from ic.ledare.layout.block_golden import CHANGES
 from ic.ledare.layout.cell import Shape
 from ic.ledare.layout.layout import Layout, LayoutError
 from ic.ledare.layout.routing.inspection import Frame, difference, inspect
@@ -203,10 +204,18 @@ class AuthoredTest(unittest.TestCase):
         self.assertFalse(target.cell.shapes)
 
     def test_changed_contact_counts_and_feedback_pitch(self) -> None:
-        """Review regressions: collected drains, rail extensions and gate spines."""
+        """Review regressions: collected drains, rail extensions and gate
+        spines; and the golden's size variants whose routing the metric
+        solve's tie order moved, as block_golden makes them."""
         pdk = pdks.load(PDK)
         root = Path(os.environ.get("TEST_UNDECLARED_OUTPUTS_DIR") or tempfile.mkdtemp())
         cases = ["pmos_fingers", "tail_fingers", "pmos_width"]
+        varied = {
+            "pmos_narrow": ("latch_p", "width*2/3"),
+            "tail_width": ("tail2", "width*3/2"),
+            "tail_narrow": ("tail2", "width*2/3"),
+        }
+        cases += varied
         if PDK == "gf180mcuD":
             cases.append("ground_joint")
         for name in cases:
@@ -223,6 +232,9 @@ class AuthoredTest(unittest.TestCase):
                     p.tail2.fingers *= 2
                 elif name == "pmos_width":
                     p.latch_p.w.um *= 1.5
+                elif name in varied:
+                    field, change = varied[name]
+                    CHANGES[change](getattr(p, field), pdk.grid_nm)
                 else:
                     p.tail1.multiplier *= 2
                 target = Layout(double_tail(p, pdk), pdk)

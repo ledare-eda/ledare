@@ -19,6 +19,7 @@ from ic.ledare.layout.routing.graph import (
     Boundary,
     Graph,
     Junction,
+    Node,
     Pin,
     Segment,
     Side,
@@ -27,6 +28,7 @@ from ic.ledare.layout.routing.graph import (
 from ic.ledare.layout.routing.metric import ConstraintError, UnspecifiedGeometry
 from ic.ledare.layout.routing.transforms import transformed_side
 from ic.ledare.layout.spacing import layer_space
+from ic.ledare.layout.tech import Tech
 
 
 @dataclass(frozen=True)
@@ -114,6 +116,26 @@ def _separated(
 
 
 @dataclass(frozen=True)
+class Lack:
+    """Two shapes that the separation proof lacks apart: each one's owner,
+    as the lowering names it, and layer."""
+
+    first: str
+    first_layer: str
+    second: str
+    second_layer: str
+
+
+class Unproven(UnspecifiedGeometry):
+    """Every separation that one lowering's proof lacks, in the graph's
+    order; the message names the first."""
+
+    def __init__(self, message: str, lacks: Sequence[Lack]) -> None:
+        super().__init__(message)
+        self.lacks = tuple(lacks)
+
+
+@dataclass(frozen=True)
 class DrawnGraph:
     points: tuple[tuple[str, int, int], ...]
     shapes: tuple[tuple[str, Shape], ...]
@@ -164,7 +186,9 @@ def straight_runs(
     continued = {s.name for s in following.values()}
     runs: list[tuple[Segment, ...]] = []
     visited: set[str] = set()
-    for first in sorted(segments, key=lambda s: s.name):
+    # In the graph's order, so that what follows the runs' order (the
+    # separations that the proof lacks, first of all) doesn't follow names.
+    for first in segments:
         if first.name in continued:
             continue
         chain = [first]
@@ -305,6 +329,10 @@ def lower(
             if qualified:
                 native_area.add((n.name, terminal.layer))
     constraints = Constraints(tech.grid)
+    # Ties in the metric solve's objective go by the graph's order, which a
+    # picture gives in reading order and authored code as it adds things:
+    # the same whatever the objects are called.
+    constraints.ties = [f"{n.name}.{axis}" for n in graph.nodes for axis in "xy"]
     footprints: list[Footprint] = []
     caps: dict[str, list[Shape]] = {n: [] for n in nodes}
     # A small native gate pad cannot credit the access's area. Size its landing
@@ -616,7 +644,17 @@ def lower(
                     )
                 else:
                     constraints.equal(a + "." + axis, b + "." + axis, reason)
-    _reach(constraints, graph, reaching)
+    pulls = _reach(constraints, graph, reaching)
+    # The solve's own variables break its ties before the graph's
+    # coordinates: the cell's edges, by side, then the pulls' distances as
+    # _reach adds them, where they came when ties went by name ($ sorts
+    # first), which the ends were drawn with. No layout depends on it today:
+    # the pulls after the coordinates draw the same.
+    constraints.ties = [
+        *(f"${side}" for side in ("bottom", "left", "right", "top")),
+        *pulls,
+        *constraints.ties,
+    ]
     access_bounds: list[AccessBound] = []
     access_edges: list[tuple[str, str, int, str]] = []
     if len({a.name for a in graph.accesses}) != len(graph.accesses) or any(
@@ -843,10 +881,21 @@ def lower(
                     a.joins | b.joins,
                 )
             )
+    # And between a via pad on a run that leaves a native pin and the native
+    # metal of the pin's net that holds the pin, the run's start: a wire from
+    # a rail's end that lifts just past it leaves a sub-spacing slot between
+    # the rail and the pad. Fill only that facing gap, within the two's common
+    # transverse extent, where no same-net shape covers it already.
+    footprints += _native_ends(
+        tech, runs, alias, nodes, terminals, base_shapes, footprints, coordinates
+    )
+    # Every separation that the proof lacks, so that a caller can supply them
+    # all at once (draw() completes a picture's orders so).
+    lacks: list[tuple[Lack, str]] = []
     for a, b in combinations(footprints, 2):
         if a.owner == b.owner or a.joins & b.joins:
             continue
-        _check_separation(layout, constraints, coordinates, a, b)
+        lacks += _check_separation(layout, constraints, coordinates, a, b)
     base: list[Footprint] = []
     for shape in base_shapes:
         r = shape.rect
@@ -861,7 +910,15 @@ def lower(
         for b in base:
             if a.net == b.net:
                 continue
-            _check_separation(layout, constraints, coordinates, a, b)
+            lacks += _check_separation(layout, constraints, coordinates, a, b)
+    if lacks:
+        others = len(lacks) - 1
+        more = (
+            f" ({others} more {'pair lacks' if others == 1 else 'pairs lack'} one too)"
+            if others
+            else ""
+        )
+        raise Unproven(lacks[0][1] + more, [lack for lack, _ in lacks])
     segment_names = {s.name for s in graph.segments}
     ports = {p.name for p in layout.schematic.module.ports}
     for export in graph.exports:
@@ -992,14 +1049,136 @@ def _edges(
                 constraints.add(edge, "$zero", -native, reason)
 
 
+def _native_ends(
+    tech: Tech,
+    runs: Sequence[tuple[Segment, ...]],
+    alias: Mapping[str, str],
+    nodes: Mapping[str, Node],
+    terminals: Mapping[str, Shape],
+    base_shapes: Sequence[Shape],
+    footprints: Sequence[Footprint],
+    coordinates: Mapping[str, int],
+) -> list[Footprint]:
+    """The fills between each via pad on a run that leaves a native pin and
+    the native metal that holds the pin, on the run's layer and of the pin's
+    net, where their facing gap is under the spacing: the facing gap, within
+    their common transverse extent, unless a same-net shape covers it."""
+    fills: list[Footprint] = []
+    for run in runs:
+        first = run[0]
+        joints = {alias[n] for s in run for n in (s.start, s.end)}
+        for end in (run[0].start, run[-1].end):
+            terminal = terminals.get(end)
+            if terminal is None or terminal.layer != first.layer:
+                continue
+            holding = [
+                s.rect
+                for s in base_shapes
+                if s.layer == terminal.layer
+                and s.net == terminal.net
+                and s.rect.contains(terminal.rect)
+            ]
+            if not holding:
+                continue
+            native = max(holding, key=lambda r: (r.area, r.x0, r.y0, r.x1, r.y1))
+            # The fill touches the native metal, and so joins what reaches
+            # the pins that it holds, as well as the pad.
+            held = frozenset(
+                alias[name]
+                for name, t in terminals.items()
+                if t.layer == terminal.layer
+                and t.net == terminal.net
+                and native.contains(t.rect)
+            )
+            for pad in footprints:
+                if not (
+                    isinstance(nodes.get(pad.owner), Via)
+                    and pad.layer == terminal.layer
+                    and pad.net == terminal.net
+                    and alias[pad.owner] in joints
+                    and alias[pad.owner] != alias[end]
+                ):
+                    continue
+                fill = _native_end(tech, first, native, pad, coordinates, held)
+                if fill is None:
+                    continue
+                rect = fill.shape(coordinates).rect
+                drawn = [f.shape(coordinates) for f in (*footprints, *fills)]
+                if not any(
+                    s.layer == terminal.layer
+                    and s.net == terminal.net
+                    and s.rect.contains(rect)
+                    for s in (*drawn, *base_shapes)
+                ):
+                    fills.append(fill)
+    return fills
+
+
+def _native_end(
+    tech: Tech,
+    run: Segment,
+    native: Rect,
+    pad: Footprint,
+    coordinates: Mapping[str, int],
+    held: frozenset[str],
+) -> Footprint | None:
+    """The fill between ``native`` and ``pad`` along ``run``'s direction, if
+    they face across a gap under the spacing, joining the pad and the pins
+    ``held`` on the native metal."""
+    r = pad.shape(coordinates).rect
+    horizontal = run.horizontal
+    # Along the run: the native metal's edge, fixed, and the pad's, which
+    # follows the pad's point.
+    near, far = (native.x0, native.x1) if horizontal else (native.y0, native.y1)
+    low, high = (r.x0, r.x1) if horizontal else (r.y0, r.y1)
+    start, stop = (pad.x0, pad.x1) if horizontal else (pad.y0, pad.y1)
+    if low >= far:
+        gap, along = low - far, (Expr("$zero", far), start)
+    elif high <= near:
+        gap, along = near - high, (stop, Expr("$zero", near))
+    else:
+        return None
+    # Across it: the common extent, each edge the inner of the two.
+    n0, n1 = (native.y0, native.y1) if horizontal else (native.x0, native.x1)
+    p0, p1 = (r.y0, r.y1) if horizontal else (r.x0, r.x1)
+    e0, e1 = (pad.y0, pad.y1) if horizontal else (pad.x0, pad.x1)
+    if min(n1, p1) <= max(n0, p0):
+        return None
+    across = (
+        e0 if p0 >= n0 else Expr("$zero", n0),
+        e1 if p1 <= n1 else Expr("$zero", n1),
+    )
+    space = max(
+        tech.space(pad.layer),
+        tech.wide_space(pad.layer, min(native.width, native.height)),
+        tech.wide_space(pad.layer, min(r.width, r.height)),
+    )
+    if not 0 < gap < space:
+        return None
+    x0, x1 = along if horizontal else across
+    y0, y1 = across if horizontal else along
+    return Footprint(
+        f"$native_end:{run.name}:{pad.owner}",
+        pad.layer,
+        pad.net,
+        x0,
+        y0,
+        x1,
+        y1,
+        pad.joins | held,
+    )
+
+
 def _reach(
     constraints: Constraints, graph: Graph, reaching: Mapping[str, Junction]
-) -> None:
+) -> list[str]:
     """The objective draws each reaching end as near each counterpart as the
     other relations allow, along its segment: for a mirror image across an
     axis, as near the axis, so that the orders between it and what faces it
     (the other net's step, in a crossing) set where it ends. The distance is
-    a variable at least the difference either way."""
+    a variable at least the difference either way. Returns those variables,
+    in the order of the graph's correspondences."""
+    pulls: list[str] = []
     along = {
         end: "x" if s.horizontal else "y"
         for s in graph.segments
@@ -1017,6 +1196,8 @@ def _reach(
                 reason = f"{c.name}: {end} reaches toward {other} ({axis})"
                 constraints.at_least_apart(gap, one, two, reason)
                 constraints.objective[gap] = constraints.objective.get(gap, 0) + 1
+                pulls.append(gap)
+    return pulls
 
 
 def _check_separation(
@@ -1025,11 +1206,13 @@ def _check_separation(
     coordinates: Mapping[str, int],
     a: Footprint,
     b: Footprint,
-) -> None:
+) -> list[tuple[Lack, str]]:
+    """Nothing, if the proof keeps ``a`` and ``b`` apart; else what it lacks,
+    with its message."""
     tech = layout.tech
     gap = layer_space(tech, a.layer, b.layer)
     if a.layer != b.layer and not gap:
-        return
+        return []
     sa, sb = a.shape(coordinates), b.shape(coordinates)
     if a.layer == b.layer and tech.is_conductor(a.layer):
         gap = max(
@@ -1051,9 +1234,10 @@ def _check_separation(
                 f"were proven {gap} nm apart but {found} at the chosen "
                 "coordinates: the metric solver returned a wrong bound"
             )
-        return
-    raise UnspecifiedGeometry(
+        return []
+    message = (
         f"{a.owner} ({a.layer}, {a.net}) and {b.owner} ({b.layer}, {b.net}) lack a proven separation; "
         "add a spatial order between the relevant segments, junctions or placed objects, "
         "or change the explicit path. No detour was chosen."
     )
+    return [(Lack(a.owner, a.layer, b.owner, b.layer), message)]

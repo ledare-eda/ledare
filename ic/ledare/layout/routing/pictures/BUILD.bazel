@@ -154,7 +154,8 @@ py_library(
 
 # DRC, LVS and the parasitic-symmetry check of crossing_cases, on each PDK.
 # Medium: drawing, checking and extracting the four cases one after the
-# other took 22 to 24 s.
+# other took 22 to 24 s; with each lowered again under reversed names, 39
+# to 43 s with other jobs running.
 [
     py_test(
         name = "crossings_check_test_" + pdk,
@@ -180,6 +181,7 @@ py_library(
             "//ic/ledare/layout:dummies",
             "//ic/ledare/layout:eda",
             "//ic/ledare/layout:gds",
+            "//ic/ledare/layout/routing:renaming",
             "//ic/ledare/pdk",
             "//ic/ledare/pdk:" + pdk,
             "@rules_python//python/runfiles",

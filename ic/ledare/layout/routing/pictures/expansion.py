@@ -9,7 +9,6 @@ each other and could conflict, never coordinates.
 
 from __future__ import annotations
 
-import re
 from collections import Counter
 from collections.abc import Iterator, Mapping, Sequence
 from contextlib import contextmanager
@@ -36,8 +35,7 @@ from ic.ledare.layout.routing.authoring import (
     Via,
     Wire,
 )
-from ic.ledare.layout.routing.lowering import DrawnGraph, lower
-from ic.ledare.layout.routing.metric import UnspecifiedGeometry
+from ic.ledare.layout.routing.lowering import DrawnGraph, Lack, Unproven, lower
 from ic.ledare.layout.routing.orders import SpatialOrder
 from ic.ledare.layout.routing.pictures import contacts, glyphs
 from ic.ledare.layout.routing.pictures.naming import Names
@@ -273,12 +271,6 @@ class Expansion:
         return None
 
 
-# The two shapes that a separation proof lacks: each one's owner and layer.
-_UNPROVEN = re.compile(
-    r"^(\S+) \(([^,]*), [^)]*\) and (\S+) \(([^,]*), [^)]*\) lack a proven separation"
-)
-
-
 @dataclass(frozen=True)
 class Drawn:
     """A lowered expansion, and the orders ``draw`` added to it."""
@@ -333,12 +325,13 @@ def ends_unheld() -> Iterator[None]:
 def draw(
     layout: Layout, expansion: Expansion, native: NativeRows, *, attempts: int = 40
 ) -> Drawn:
-    """Lower an expansion. Where the separation proof names two objects that
-    no order relates on the layer of its two shapes, add the order the
-    picture states between them, on that layer (see _completing), and lower
-    again: the picture said it; the facing rules missed it, or the layers
-    where the objects face don't keep their other layers apart. Each added
-    order costs one more lowering.
+    """Lower an expansion. Where the separation proof lacks two objects
+    apart that no order relates on the layer of its two shapes, add the
+    order the picture states between them, on that layer (see _completing),
+    for every such pair that the lowering finds, and lower again: the picture
+    said it; the facing rules missed it, or the layers where the objects face
+    don't keep their other layers apart. Each pass of added orders costs one
+    more lowering.
 
     First, the picture's arrows are checked against the schematic's port
     edges, which raises a PictureError for an exported port whose pin
@@ -356,26 +349,61 @@ def draw(
         try:
             lowered = lower(layout, graph, native.pins, native.objects)
             return Drawn(lowered, tuple(completed))
-        except UnspecifiedGeometry as error:
-            match = _UNPROVEN.match(str(error))
-            order = expansion.relate(match[1], match[3]) if match else None
-            if order is not None and match and match[2] == match[4] and match[2]:
-                order = replace(order, layers=_completing(layout, match[2]))
-            # An order that already keeps the two shapes apart, on every
-            # layer or on the ones this one would, can't be the proof's lack.
-            if order is None or any(
-                o.items == order.items
-                and (
-                    not o.layers
-                    or (bool(order.layers) and set(order.layers) <= set(o.layers))
-                )
-                for o in graph.orders
-            ):
+        except Unproven as error:
+            added = _completions(layout, expansion, graph.orders, error.lacks)
+            if not added:
                 raise
-            completed.append(order)
-            graph = replace(graph, orders=(*graph.orders, order))
-            _check(checked, graph, layout.pdk.name, order)
-    raise PictureError(f"no proof after {attempts} added orders")
+            completed += added
+            # One at a time, so that a contradiction names the order that
+            # brought it.
+            before = graph.orders
+            for i, order in enumerate(added):
+                graph = replace(graph, orders=(*before, *added[: i + 1]))
+                _check(checked, graph, layout.pdk.name, order)
+    raise PictureError(f"no proof after {attempts} passes of added orders")
+
+
+def _completions(
+    layout: Layout,
+    expansion: Expansion,
+    orders: Sequence[SpatialOrder],
+    lacks: Sequence[Lack],
+) -> list[SpatialOrder]:
+    """The orders that the picture states between the objects of ``lacks``,
+    each on the layer of its two shapes, those between the same two objects
+    merged, but for those that ``orders`` already give: an order that keeps
+    the two shapes apart, on every layer or on the ones this one would,
+    can't be the proof's lack."""
+
+    def given(order: SpatialOrder) -> bool:
+        return any(
+            o.items == order.items
+            and (
+                not o.layers
+                or (bool(order.layers) and set(order.layers) <= set(o.layers))
+            )
+            for o in orders
+        )
+
+    added: dict[tuple[str, tuple[str, ...]], SpatialOrder] = {}
+    for lack in lacks:
+        order = expansion.relate(lack.first, lack.second)
+        if order is None:
+            continue
+        if lack.first_layer == lack.second_layer and lack.first_layer:
+            order = replace(order, layers=_completing(layout, lack.first_layer))
+        if given(order):
+            continue
+        key = (order.direction, order.items)
+        known = added.get(key)
+        if known is None:
+            added[key] = order
+        elif known.layers and order.layers:
+            layers = tuple(dict.fromkeys((*known.layers, *order.layers)))
+            added[key] = replace(known, layers=layers)
+        else:
+            added[key] = replace(known, layers=())
+    return list(added.values())
 
 
 def _completing(layout: Layout, layer: str) -> tuple[str, ...]:

@@ -120,6 +120,7 @@ py_test(
         ":double_tail_py_pb2",
         "//ic/ledare:parameters",
         "//ic/ledare/layout",
+        "//ic/ledare/layout/routing:renaming",
         "//ic/ledare/layout/routing/pictures",
         "//ic/ledare/layout/routing/pictures:testing",
         "//ic/ledare/pdk:gf180mcuD",
@@ -283,6 +284,9 @@ py_binary(
     ],
 )
 
+# Medium: drawing and checking DRC and LVS of each case one after the other,
+# the golden's moved size variants included, took about 40 s with other jobs
+# running.
 [
     py_test(
         name = "double_tail_authored_layout_test_" + pdk,
@@ -306,6 +310,7 @@ py_binary(
             ":double_tail_py_pb2",
             "//ic/ledare:parameters",
             "//ic/ledare/layout",
+            "//ic/ledare/layout:block_golden",
             "//ic/ledare/layout:cells",
             "//ic/ledare/layout:check",
             "//ic/ledare/layout:dummies",

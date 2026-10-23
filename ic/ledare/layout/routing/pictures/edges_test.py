@@ -608,10 +608,14 @@ class LoweringTest(unittest.TestCase):
                 drawn = draw(layout, expansion, native)
                 # A's column is left of C's via on m3, where they face, which
                 # doesn't keep outa's access via, at A's foot, apart from C's
-                # via on m2: on gf180mcuD they come close diagonally, and draw()
-                # completes the order the picture states between them.
+                # via and the track it leaves on m2: on gf180mcuD they come
+                # close diagonally, and draw() completes the orders the picture
+                # states between them, both in one pass.
                 completed = {
-                    "gf180mcuD": [("pair.outa.sd.access.via", "via.C.ground+1")],
+                    "gf180mcuD": [
+                        ("pair.outa.sd.access.via", "via.C.ground+1"),
+                        ("pair.outa.sd.access.via", "wire.ground+1.C-C+21"),
+                    ],
                     "sky130A": [],
                 }[name]
                 self.assertEqual([o.items for o in drawn.completed], completed)

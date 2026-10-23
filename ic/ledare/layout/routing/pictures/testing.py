@@ -36,6 +36,7 @@ wire at its ends implies.
 
 from __future__ import annotations
 
+import hashlib
 import inspect
 import re
 import textwrap
@@ -221,6 +222,15 @@ class Outcome:
             f" (tolerating {', '.join(self.tolerated)})" if self.tolerated else ""
         )
         return where + tolerated + (f": {self.detail}" if self.detail else "")
+
+
+def completed_digest(orders: Iterable[SpatialOrder]) -> tuple[str, str]:
+    """A digest of the orders that draw completed, sorted, which a block's
+    test pins where they are too many to list; and the list, for its
+    message, to re-pin from."""
+    listed = sorted((o.direction, o.items, o.layers) for o in orders)
+    text = "\n".join(map(repr, listed))
+    return hashlib.sha256(text.encode()).hexdigest()[:16], text
 
 
 def edit_outcomes(
