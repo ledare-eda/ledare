@@ -86,9 +86,16 @@ def drawn(name: str, drawing: golden_pb2.Drawing) -> Entry:
     return Entry(name, drawing=drawing)
 
 
+# A source location in an error's text, `strongarm_picture.py:128:`.
+_SOURCE_LINE = re.compile(r"(\b[\w.-]+\.py):\d+\b")
+
+
 def failed(name: str, error: Exception) -> Entry:
-    """An entry that can't be drawn, with the error's type and text."""
-    return Entry(name, error=f"{type(error).__name__}: {error}")
+    """An entry that can't be drawn, with the error's type and text. A
+    source location in the text keeps its file but not its line, so that
+    editing a block's source above it doesn't change the golden."""
+    text = _SOURCE_LINE.sub(r"\1", f"{type(error).__name__}: {error}")
+    return Entry(name, error=text)
 
 
 def cell_drawing(
