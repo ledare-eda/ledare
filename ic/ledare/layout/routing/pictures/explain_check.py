@@ -1,9 +1,9 @@
 """The test that picture_explain (ic/ledare/ledare.bzl) makes beside a block's
 explain binary: the binary's main, run with the binary's arguments for each
 PDK that it has parameters for, and for its layout and each other one
-named, prints every part of its explanation, and finds no left-to-right
-claim that the contacts contradict and no statement of a technique that
-doesn't hold, which would refuse to draw.
+named, prints every part of its explanation, and finds no claim that the
+contacts contradict and no statement of a technique that doesn't hold,
+which would refuse to draw.
 
 Usage: explain_check --layout=module:generator --params=<pdk>=<path> ...
     [--also=module:generator ...]
@@ -29,9 +29,7 @@ PARTS = (
     re.compile(
         r"^Contacts on \S+, left to right: .*\n  \S+ (sd|gate)\n ", re.MULTILINE
     ),
-    re.compile(
-        r"^Left-to-right claims that the contacts contradict: none$", re.MULTILINE
-    ),
+    re.compile(r"^Claims that the contacts contradict: none$", re.MULTILINE),
     re.compile(r"^Symmetry:", re.MULTILINE),
     re.compile(r"^Asymmetric:", re.MULTILINE),
     re.compile(r"^Techniques:", re.MULTILINE),

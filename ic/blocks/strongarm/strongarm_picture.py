@@ -44,8 +44,9 @@ supplies' rails go on to its left and right edges (← →), named as ports
 (@vdd, @vss), so that they are its supplies' pins there and continue into
 a neighbour's rails.
 
-The tail's gate is on the axis too, under the tail's column, so its via is
-drawn beside the column: a cell holds one of them.
+The tail's gate is on the axis too, so the clock's via to it is under the
+tail's column, which TAIL draws over it (pictures.md, "A run over what it
+doesn't join").
 """
 
 from __future__ import annotations
@@ -66,6 +67,7 @@ from ic.ledare.layout.routing.pictures import (
     draw,
     expand,
     mirror_x,
+    overlay,
     parse,
 )
 
@@ -94,13 +96,32 @@ drain     ║                                   •━━━━━━━━━�
 jog       ║                 •━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━•━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━•                 ║
 pair    [ •━━━━ M1.d.sd↑    ║                                                                                   ║   M10.d.sd↑ ━━━━• ]  # M1 | M2
         [ tail.sd↑ ━━━━━━━━━║━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━•━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━║━━━━━━━━━ tail.sd↑ ]
-clock                       •━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━║━•━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━•
-         inp.g↓ •━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━•      ║ │    •━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━• inn.g↓
-tail                                              [            ║      ║clk.g ║            ]  # M0 | M0
+                            ║                                                                                   ║
+clock                       •━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━•━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━•
+         inp.g↓ •━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━•      │      •━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━• inn.g↓
+tail                                              [            ║    clk.g    ║            ]  # M0 | M0
                                                   [ tail.sd↓ ━━║━━━━━━•━━━━━━║━━ tail.sd↓ ]
                                                   [ vss.sd↓    ║             ║            ]
 vss    ←[──────────────────────────────────────────────────────║── @vss ─────║──────────────────────────────────────────────────────]→
                                                                ↓@inp     @inn↓
+"""
+
+# The tail's column, from the pair's sources to the tail's, over the clock's
+# via to the tail's gate, the via's m1 stub and the gate's label, all on the
+# axis: a cell holds one glyph, so the column is drawn over them. Its T
+# stands where ROUTING's does, and its lines follow on from the pair row's
+# first, so a column inserted or deleted in ROUTING left of T, or a line from
+# the pair row to the tail row's second line, is inserted or deleted in TAIL
+# too.
+TAIL = """
+                                                                      T
+pair
+                                                                      •
+                                                                      ║
+                                                                      ║
+                                                                      ║
+                                                                      ║
+                                                                      •
 """
 
 # The schematic doesn't name the internal nodes, so they are named after a
@@ -120,7 +141,7 @@ SYMMETRY = mirror_x(
 
 def routing() -> Picture:
     """The StrongARM's picture, as draw_strongarm_picture expands it."""
-    return parse(ROUTING)
+    return overlay(parse(ROUTING), parse(TAIL))
 
 
 def place_strongarm(layout: Layout) -> NativeRows:

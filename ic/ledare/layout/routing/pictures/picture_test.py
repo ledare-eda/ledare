@@ -1,5 +1,6 @@
 """Reading pictures, and writing their kept Unicode form."""
 
+import re
 import unittest
 
 from ic.ledare.layout.routing.pictures import (
@@ -678,6 +679,21 @@ class OverlayTest(unittest.TestCase):
         with self.assertRaisesRegex(PictureError, "touches a via below"):
             overlay(parse(self.BASE), parse("x     *-*", horizontal="m4"))
 
+    def test_a_via_a_line_from_a_via_below_is_refused(self) -> None:
+        # Two vias never touch, even across an overlay: the overlay's via
+        # on the column below, a line under its via, is refused, numbered
+        # in the overlay's own lines; on the via, it stacks.
+        with self.assertRaisesRegex(
+            PictureError,
+            re.escape(
+                "line 2, column 6: the overlay's via touches a via below, a "
+                "line or a column away: two vias never touch"
+            ),
+        ):
+            overlay(parse(self.BASE), parse("x\n     *-4-*", horizontal="m4"))
+        stacked = overlay(parse(self.BASE), parse("x    *-4-*", horizontal="m4"))
+        self.assertEqual(set(stacked.nodes[(0, 5)].layers), {"m2", "m3", "m4"})
+
     def test_a_bend_on_metal_below_is_refused(self) -> None:
         top = parse("x       *-*\n        |", horizontal="m4", vertical="m4")
         with self.assertRaisesRegex(PictureError, "bends on metal below"):
@@ -796,7 +812,7 @@ class OverlayTest(unittest.TestCase):
                 "L1C22  an m4 run passes over the vss rail"
             ],
             # A run over a via of another layer is the overlay's own.
-            ("x    *\n     |\n", "x   *4*"): ["L1C6  an m4 run passes over a via"],
+            ("x    *\n     |\n", "x  *-4-*"): ["L1C6  an m4 run passes over a via"],
         }.items():
             with self.subTest(base=base, top=top):
                 drawn = parse(top, horizontal="m4")
@@ -824,7 +840,7 @@ class OverlayTest(unittest.TestCase):
     def test_a_via_on_two_runs_joins_the_last_drawn(self) -> None:
         # The first overlay's m4 passes over the base's m2; the second's via
         # joins the m4 and stands on the m2 without connecting.
-        first = overlay(parse("x  *---------*\n"), parse("x *-4----------*"))
+        first = overlay(parse("x   *---------*\n"), parse("x *-4-----------*"))
         second = overlay(first, parse("x       *"))
         self.assertEqual(
             [str(place) for place in second.overlays[1].covered],

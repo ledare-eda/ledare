@@ -672,11 +672,22 @@ objects whose x is free, compare with the contacts, as do its columns; an order
 whose side they contradict, or a column whose ends they put at different x,
 raises a `PictureError` naming the elements, the contacts, their x and the PDK.
 The orders that `draw` adds from the lowering's proof are checked as it adds
-them. *Rejected:* comparing every pair of elements drawn apart (it would refuse
-pictures that lower, where contacts that nothing relates fall in another order
-on another PDK); checking spacing (the lowering's, with the rules it has);
-leaving columns to the lowering (its error named escapes and pin windows; the
-OTA's golden variants with a doubled length now record the column instead).
+them. So is a pair of elements that the contacts put at one x and the picture
+draws side by side, in two columns on a line that both span: the expansion
+orders nothing between items that share no layer, so the lowering puts such a
+via under the column, where the picture draws it beside. Such a picture lowers,
+but refusing it costs nothing: one column, the run that passes over in an
+overlay, draws the same on every PDK. Drawn order between other elements isn't
+promised. *Rejected:* comparing every
+pair of elements drawn apart (it would refuse pictures that lower, where
+contacts that nothing relates fall in another order on another PDK); for the
+elements whose x the contacts fix, comparing their columns' order with their x,
+or refusing two at one x in different columns wherever they are drawn (both
+refused the double tail, the bank and the StrongARM on both PDKs, mostly
+between rows that never meet, and some pairs on one PDK only); checking spacing
+(the lowering's, with the rules it has); leaving columns to the lowering (its
+error named escapes and pin windows; the OTA's golden variants with a doubled
+length now record the column instead).
 
 **An overlay may cover the picture below; explain shows the two together.** An
 overlay's runs, vias and ports may stand over `base`'s labels and metal. The
@@ -694,6 +705,28 @@ accesses); merging the overlay into `base`'s text (one cell shows one glyph,
 and the overlay's would hide `base`'s labels); the layer beside the line's
 name in the margin, `m4·low` (a margin is as wide as its longest name, so the
 mark wouldn't fit every picture).
+
+**A run that passes over what it doesn't join is drawn in an overlay.** A
+cell holds one glyph, so a picture couldn't draw a via under another net's
+column: on the axis, the StrongARM's clock via to the tail's gate, its `m1`
+stub and the gate's label are all under the tail's column. The column is drawn
+in an overlay, whose runs pass over a via, a run or a label below without
+joining, and an overlay's column that rises from a collector's via below is
+the collector's spine. An overlay's run passes over metal of other layers
+only: `expand` refuses one over a via with a pad on its layer, a run, a bend or
+a rail of its layer, or, on `m1`, a label, which it would short. Two vias never
+touch across an overlay either, so that the picture below reads as it does
+alone, and an overlay's via that stands on no metal with one layer joins
+nothing; both are refused, naming the overlay, where an edit of the picture
+below moved it against the overlay. *Rejected:* a glyph for a via under
+a column (the audit's proposal), which would hold the via but not its stub and
+label, and parallel runs would need a glyph for each pair of layers; a `•` that
+joins only the layers next to its cut (`━•━` with `║` above and below would
+read both as a `via1` under a column and as a track landing on it); a marker
+glyph explained in a legend beside the picture (the meaning off the picture,
+and a kind of legend for each case); overlay lines inline in one constant
+(each line drawn twice where a column passes; an abbreviation may come later,
+once the patterns are known).
 
 **The explain binary compares a picture's meaning on every PDK by default.** It
 expands the picture with each PDK's parameters and reports where the notes

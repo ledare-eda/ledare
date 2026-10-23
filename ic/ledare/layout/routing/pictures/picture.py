@@ -2100,6 +2100,23 @@ def overlay(base: Picture, top: Picture) -> Picture:
                 "the overlay bends beside a rail below, which it would land on; "
                 "draw a via if they connect",
             )
+        if node.via:
+            for near in (
+                (cell[0] - 1, cell[1]),
+                (cell[0] + 1, cell[1]),
+                (cell[0], cell[1] - 1),
+                (cell[0], cell[1] + 1),
+            ):
+                if near in base.nodes and base.nodes[near].via:
+                    raise _error(
+                        node.cell,
+                        "the overlay's via touches a via below, a line or a "
+                        "column away: two vias never touch, even across an "
+                        "overlay; separate them with a run if they connect, or "
+                        "a space if they don't. An edit of the picture below "
+                        "that moves it against the overlay is made in the "
+                        "overlay too",
+                    )
         over.setdefault(cell, []).append((("node", cell), _node_words(node)))
         if lands:
             # It lands on the rail beside it, as the expansion's landings do.

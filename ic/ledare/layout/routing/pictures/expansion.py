@@ -210,12 +210,12 @@ class Expansion:
         """The picture with a ruler, each overlay's lines under the lines
         they draw on, and where an overlay covers the picture below without
         connecting; what each of its elements became, the rows' contacts and
-        which elements take them, the left-to-right claims that the contacts
-        contradict, each symmetry declaration with the number of pairs it
-        maps, what the symmetry check found, each statement of a technique
-        and whether it holds, and the orders generated: for checking a
-        reading of the picture. ``pdk`` is named in the contacts' heading and
-        the contradictions."""
+        which elements take them, the claims that the contacts contradict
+        (left to right, and side by side), each symmetry declaration with the
+        number of pairs it maps, what the symmetry check found, each
+        statement of a technique and whether it holds, and the orders
+        generated: for checking a reading of the picture. ``pdk`` is named in
+        the contacts' heading and the contradictions."""
         out = []
         if self.picture is not None:
             out += [self.picture.ruled(), *self.picture.covering()]
@@ -225,7 +225,7 @@ class Expansion:
         if self.native is not None:
             out += contacts.listing(self.native, self.taken, pdk)
             found = self.contradictions(pdk)
-            heading = "Left-to-right claims that the contacts contradict:"
+            heading = "Claims that the contacts contradict:"
             out.append(heading if found else f"{heading} none")
             out += [f"  {text}" for text in found]
         out.append("Symmetry:" if self.symmetry else "Symmetry: none declared")
@@ -255,7 +255,12 @@ class Expansion:
         if self.native is None:
             return ()
         return contacts.contradictions(
-            graph or self.graph, self.native, self.elements, pdk
+            graph or self.graph,
+            self.native,
+            self.elements,
+            pdk,
+            self.points,
+            self.extents,
         )
 
     def located(self, name: str) -> str:
@@ -626,6 +631,17 @@ def expand(
     return _Expander(picture, native, name).expand(symmetry, techniques)
 
 
+def _passing(cell: Cell, layer: str, what: str) -> PictureError:
+    """An overlay's run of ``layer`` over metal of its layer below, ``what``,
+    at a cell of the picture below."""
+    return PictureError(
+        f"line {cell[0] + 1}, column {cell[1] + 1} of the picture below: the "
+        f"overlay's {layer} run passes over {what} without joining it, which "
+        f"would short them on {layer}: an overlay's run passes over metal of "
+        "other layers only; join them with a via, or draw one on another layer"
+    )
+
+
 def _error(cell: Cell, message: str) -> PictureError:
     return PictureError(f"line {cell[0] + 1}, column {cell[1] + 1}: {message}")
 
@@ -765,6 +781,7 @@ class _Expander:
         self, symmetry: Sequence[Symmetry], techniques: Sequence[Stated]
     ) -> Expansion:
         self._check_rows()
+        self._overlays_joining_nothing()
         attached = self._attachments()
         self._trace_nets(attached)
         for band in self.picture.bands:
@@ -785,6 +802,7 @@ class _Expander:
         self._rails_to_edges()
         self._stubs(attached)
         self._generic()
+        self._passing_over()
         self._edges_drawn()
         self._exports(attached)
         self._rail_exports()
@@ -1170,14 +1188,19 @@ class _Expander:
         if len(taps) > 1:
             raise _error(taps[1], "a collector has at most one via between its labels")
         node = self.picture.nodes[taps[0]]
+        # A column rising from the via, or a layer that an overlay's via
+        # stacked on it adds.
         higher = [
             lay
-            for arm, lay in node.arms.items()
-            if arm in "ud" and glyphs.layer_index(lay) > glyphs.layer_index(layer)
+            for lay in (
+                *(lay for arm, lay in node.arms.items() if arm in "ud"),
+                *node.stacked,
+            )
+            if glyphs.layer_index(lay) > glyphs.layer_index(layer)
         ]
         if not higher:
             return None, None
-        spine_layer = _layer(higher[0])
+        spine_layer = _layer(max(higher, key=glyphs.layer_index))
         contacts = bundle.contacts
         if both:
             if len(contacts) % 2:
@@ -1217,7 +1240,8 @@ class _Expander:
         bundle = self.bundle(label, band)
         terminal = self._own_contact(label, band, bundle)
         node = self.picture.nodes[cell]
-        layers = [lay for arm, lay in node.arms.items() if lay != "m1"]
+        # Its runs' layers, and those that an overlay's via stacked on it adds.
+        layers = [lay for lay in node.layers if lay != "m1"]
         top = max(layers or ["m2"], key=glyphs.layer_index)
         access = self.design.access(
             self.unique(f"{bundle.name}.access"),
@@ -1695,6 +1719,76 @@ class _Expander:
             if self.contact_x(terminal) == x:
                 return terminal
         raise _error(cell, f"{bundle.name}: no contact faces the via")
+
+    # What an overlay's vias stand on and its runs pass over --------------
+
+    def _overlays_joining_nothing(self) -> None:
+        """An overlay's via that stands on no metal below and has one layer
+        joins nothing, as where the picture below was edited and the
+        overlay wasn't: say so, before a collector below, which the via
+        doesn't stand on, says that it has no spine."""
+        p = self.picture
+        for cell, node in sorted(p.nodes.items()):
+            if not (node.via and node.overlaid) or len(node.layers) > 1:
+                continue
+            if (cell[0], cell[1] - 1) in p.rails or (cell[0], cell[1] + 1) in p.rails:
+                continue  # it lands on the rail beside it
+            has = f"one layer, {node.layers[0]}," if node.layers else "no layer"
+            raise PictureError(
+                f"line {cell[0] + 1}, column {cell[1] + 1} of the picture below: "
+                f"the overlay's via has {has} and stands on no metal below, so "
+                "it joins nothing: draw it on a via or a run below. An edit of "
+                "the picture below that moves what it stood on is made in the "
+                "overlay too"
+            )
+
+    def _passing_over(self) -> None:
+        """An overlay's run passes over the picture below without joining
+        it, so only over metal of other layers: over a via with a pad on
+        the run's layer, a run or a bend of its layer, or, on m1, a rail,
+        its name included, or a label, whose contacts and their straps are
+        m1, it would short them. A via joins them; a run that retraces one
+        below is that run. Its cells are counted as the picture below
+        counts them, which the message says."""
+        p = self.picture
+        below: dict[Cell, list[tuple[str, str]]] = {}
+        for run in p.runs:
+            if not run.overlaid:
+                for cell in run.cells:
+                    below.setdefault(cell, []).append(
+                        (run.layer, f"an {run.layer} run")
+                    )
+        for cell in p.rails:
+            below.setdefault(cell, []).append(("m1", f"{p.rails[cell]}'s rail"))
+        for label in p.labels:
+            if label.overlaid or label.kind == "port":
+                continue
+            what = (
+                f"{label.text}'s rail"
+                if label.kind == "rail"
+                else f"{_drawn(label)}, whose contacts and their straps are m1,"
+            )
+            for col in range(label.span[0], label.span[1] + 1):
+                below.setdefault((label.line, col), []).append(("m1", what))
+        for run in p.runs:
+            if not run.overlaid:
+                continue
+            for cell in run.cells:
+                node = p.nodes.get(cell)
+                if node is not None and not node.overlaid:
+                    point = self.points.get(cell)
+                    if isinstance(point, Via):
+                        low, high = point.bottom, point.top
+                        what = f"{point.name}, a via from {low} to {high},"
+                    else:
+                        low = high = node.layers[0]
+                        what = f"an {low} {'via' if node.via else 'bend'}"
+                    index = glyphs.layer_index(run.layer)
+                    if glyphs.layer_index(low) <= index <= glyphs.layer_index(high):
+                        raise _passing(cell, run.layer, what)
+                for layer, what in below.get(cell, []):
+                    if layer == run.layer:
+                        raise _passing(cell, run.layer, what)
 
     # Everything else: vias, bends, free ends, wires -----------------------
 

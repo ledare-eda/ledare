@@ -12,6 +12,14 @@ things whose x the contacts fix, directly or through runs and vias whose x
 is free, the order can be compared with where the contacts are; and a
 column whose ends the contacts put at different x is contradicted too. Only
 an order's side is checked, not the spacing, which the lowering handles.
+
+So are two elements that the contacts put at one x and the picture draws
+side by side, in two columns on a line that both span, such as a via drawn
+beside another net's column that passes over it: the expansion orders
+nothing between items that share no layer, so the lowering puts both at
+that x. The drawn order of other elements that nothing orders isn't
+checked: contacts that nothing relates may fall in another order on
+another PDK.
 """
 
 from __future__ import annotations
@@ -141,12 +149,21 @@ def contradictions(
     native: NativeRows,
     elements: Mapping[str, tuple[Cell, str]],
     pdk: str | None = None,
+    points: Mapping[Cell, str] | None = None,
+    extents: Mapping[str, tuple[int, int, int, int]] | None = None,
 ) -> tuple[str, ...]:
     """The picture's left-to-right claims that the contacts contradict, and
     its columns that they split, each naming the elements, their cells, the
     contacts and their x. ``elements`` describes the routing objects as the
-    picture draws them."""
-    return _Claims(graph, native, elements).contradicted(pdk)
+    picture draws them. With ``points``, the node drawn in each cell, and
+    ``extents``, the lines and columns that each drawn object spans, also
+    two elements that the contacts put at one x, drawn side by side (see
+    ``_Claims.misdrawn``)."""
+    claims = _Claims(graph, native, elements)
+    found = claims.contradicted(pdk)
+    if points is not None:
+        found += claims.misdrawn(points, extents or {}, pdk)
+    return tuple(text for _, text in sorted(found))
 
 
 class _Claims:
@@ -162,6 +179,9 @@ class _Claims:
     ) -> None:
         self.parent: dict[str, str] = {}
         self.elements = elements
+        # The pairs of fixed classes whose stated order ``contradicted``
+        # found contradicted, which ``misdrawn`` doesn't report again.
+        self.reported: set[frozenset[str]] = set()
         nodes = {n.name: n for n in graph.nodes}
         for n in graph.nodes:
             self.find(n.name)
@@ -174,6 +194,7 @@ class _Claims:
         # What takes each pin: the other end of a vertical segment from it,
         # or a via at it.
         self.taken_by: dict[str, list[str]] = {}
+        self.vertical = [s.name for s in graph.segments if not s.horizontal]
         for s in graph.segments:
             if s.horizontal:
                 right = s.direction == "right"
@@ -264,7 +285,7 @@ class _Claims:
     def union(self, a: str, b: str) -> None:
         self.parent[self.find(a)] = self.find(b)
 
-    def contradicted(self, pdk: str | None) -> tuple[str, ...]:
+    def contradicted(self, pdk: str | None) -> list[tuple[tuple[Cell, Cell], str]]:
         """Each column that the contacts split; and from each class that
         they fix, the edges followed through classes whose x is free (or
         only bounded) to the next fixed ones, compared."""
@@ -286,9 +307,89 @@ class _Claims:
                             step, taken = came[step]
                             path.append(taken)
                         found.append(self.message(path[::-1], source, there, pdk))
+                        self.reported.add(frozenset((source, there)))
                     if anchor is None or not anchor.exact:
                         queue.append(there)
-        return tuple(text for _, text in sorted(found))
+        return found
+
+    def misdrawn(
+        self,
+        points: Mapping[Cell, str],
+        extents: Mapping[str, tuple[int, int, int, int]],
+        pdk: str | None,
+    ) -> list[tuple[tuple[Cell, Cell], str]]:
+        """Two elements whose x the contacts fix at one x, drawn side by
+        side: in different columns, on lines that both span, as where a via
+        is drawn beside another net's column that passes its line. The
+        expansion orders nothing between two items that share no layer, so
+        the lowering puts both at that x, the column over the via, where
+        the picture drew them apart. Drawn order between other elements
+        isn't checked: contacts that nothing relates may fall in another
+        order on another PDK. A pair whose stated order ``contradicted``
+        reported isn't reported again."""
+        spans: dict[tuple[str, int], list[tuple[int, int, str]]] = {}
+
+        def add(name: str, top: int, bottom: int, column: int) -> None:
+            if name not in self.parent:
+                return
+            root = self.find(name)
+            anchor = self.fixed.get(root)
+            if anchor is not None and anchor.exact:
+                spans.setdefault((root, column), []).append((top, bottom, name))
+
+        for (line, column), name in points.items():
+            add(name, line, line, column)
+        for name in self.vertical:
+            extent = extents.get(name)
+            if extent is not None and extent[2] == extent[3]:
+                add(name, extent[0], extent[1], extent[2])
+        found: list[tuple[tuple[Cell, Cell], str]] = []
+        drawn = sorted(spans)
+        on = f"on {pdk} " if pdk else ""
+        for i, (root_a, col_a) in enumerate(drawn):
+            for root_b, col_b in drawn[i + 1 :]:
+                a, b = self.fixed[root_a], self.fixed[root_b]
+                if root_a == root_b or col_a == col_b or a.lo != b.lo:
+                    continue
+                if frozenset((root_a, root_b)) in self.reported:
+                    continue
+                shared = sorted(
+                    (
+                        max(top_a, top_b),
+                        name_a,
+                        name_b,
+                        (top_a, bottom_a, top_b, bottom_b),
+                    )
+                    for top_a, bottom_a, name_a in spans[(root_a, col_a)]
+                    for top_b, bottom_b, name_b in spans[(root_b, col_b)]
+                    if max(top_a, top_b) <= min(bottom_a, bottom_b)
+                )
+                if not shared:
+                    continue
+                line, name_a, name_b, (top_a, bottom_a, top_b, bottom_b) = shared[0]
+                ((left, column_l, name_l), (right, column_r, name_r)) = sorted(
+                    ((a, col_a, name_a), (b, col_b, name_b)), key=lambda e: e[1]
+                )
+                cell_l, cell_r = (line, column_l), (line, column_r)
+                # One passes the other's line, or both stand on one line.
+                passing = top_a != bottom_a or top_b != bottom_b
+                how = (
+                    "draw them in one column, and the run that passes over the "
+                    "other in an overlay"
+                    if passing
+                    else "draw them in one column, on lines apart"
+                )
+                text = (
+                    f"the picture draws {self._text(name_l)} ({at(cell_l)}) and "
+                    f"{self._text(name_r)} ({at(cell_r)}) side by side, but {on}"
+                    f"{left.text} and {right.text} put both at x {um(left.lo)}: " + how
+                )
+                found.append(((cell_l, cell_r), text))
+        return found
+
+    def _text(self, name: str) -> str:
+        drawn = self.drawn(name)
+        return drawn[0] if drawn else name
 
     def drawn(self, obj: str) -> tuple[str, Cell] | None:
         if obj in self.elements:

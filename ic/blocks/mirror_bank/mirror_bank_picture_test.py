@@ -102,8 +102,8 @@ def nets(cell: Cell) -> tuple[set[tuple[str, str]], Counter[tuple[str, str]]]:
 EDITS = """
 ROUTING
   ROUTING: 96 same, 47 symmetry
-    moves and swaps: 12 same, 24 symmetry, 1 changed
-    symmetry: insert_columns 26-41 43-57, delete_columns 48-51, insert_lines 13-18 21-26, move_column 41>(19-24 31-38 43 48-52 59 60), swap_columns 29>41 57>67
+    moves and swaps: 12 same, 22 symmetry, 1 changed
+    symmetry: insert_columns 26-41 43-57, delete_columns 48-51, insert_lines 13-18 21-26, move_column 41>(19-24 31-38 43 48-52), swap_columns 29>41 57>67
     changed: swap_columns 74>77 (orders lost 8, gained 12)
     tolerated: insert_lines 7: wire.V.r5-r4 left of wire.C.r5+3-r1+2
     tolerated: insert_lines 10: wire.S.tap3-tap2 left of wire.I.r4+2-tap2+1

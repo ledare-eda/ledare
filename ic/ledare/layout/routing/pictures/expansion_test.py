@@ -1,7 +1,8 @@
 """What the expansion refuses, draws once or leaves unordered, on the
 latch's rows (crossing_cases.py): a collector whose labels name two rows, a
-landing with the rail drawn on both sides of it, and two vias that one
-column joins."""
+landing with the rail drawn on both sides of it, two vias that one column
+joins, and an overlay's column on a collector's or an access's via, or
+passing over a via that it doesn't join."""
 
 from __future__ import annotations
 
@@ -15,6 +16,7 @@ from ic.ledare.layout.routing.pictures import (
     PictureError,
     draw,
     expand,
+    overlay,
     parse,
 )
 from ic.ledare.layout.routing.pictures import expansion as expansions
@@ -174,6 +176,196 @@ class ColumnTest(unittest.TestCase):
         self.assertEqual(expansions._completing(layout, "via2"), ("via2", "m2", "m3"))
         self.assertEqual(expansions._completing(layout, "via2", "m3"), ("via2", "m2"))
         self.assertEqual(expansions._completing(layout, "m2", "m3"), ("m2",))
+
+
+# The PMOS row's q contact, collected above the row from both sides, or
+# accessed above it; and its vdd contact's access beside q's.
+COLLECTED = """
+top
+vdd     [──────── vdd ─────────]
+          q.sd↑ ━━━━•━━━━ q.sd↑
+pmos    [                      ]
+nmos    [                      ]
+vss     [──────── vss ─────────]
+"""
+
+ACCESSED = """
+top
+vdd     [──────── vdd ─────────]
+          • q.sd↑   • vdd.sd↑
+pmos    [                      ]
+nmos    [                      ]
+vss     [──────── vss ─────────]
+"""
+
+# A column from the top edge to COLLECTED's middle via, and one to
+# ACCESSED's q via.
+RISING = """
+top                 ↑
+                    ║
+                    •
+"""
+
+RISING_AT_Q = """
+top       ↑
+          ║
+          •
+"""
+
+# A run from ACCESSED's q via to the right edge, over vdd's via (on m1,
+# first over q's label).
+OVER = """
+top
+
+          •━━━━━━━━━━━━━━━━━━━━━━━━→
+"""
+
+# An m1 column from the top edge to ACCESSED's q via, across vdd's rail; and
+# one to its vdd via, across the rail's name.
+ACROSS_THE_RAIL = """
+top       ↑
+          │
+          •
+"""
+
+ACROSS_ITS_NAME = """
+top                 ↑
+                    │
+                    •
+"""
+
+# A run from COLLECTED's middle via to the right edge, along its track.
+ALONG = """
+top
+
+                    •━━━━━━━━━━━━━━━→
+"""
+
+# The PMOS row's q contact joined to the NMOS row's on m2, round two bends;
+# and a run from the left edge to the upper via, over the upper bend.
+BENT = """
+top
+vdd     [──────── vdd ─────────]
+            ┏━━━━━━━• q.sd↑
+pmos    [   ┃                  ]
+nmos    [   ┃                  ]
+            ┗━━━━━━━• q.sd↓
+vss     [──────── vss ─────────]
+"""
+
+OVER_THE_BEND = """
+top
+
+        ←━━━━━━━━━━━•
+"""
+
+# A column from the top edge to no metal below, between ACCESSED's labels.
+TO_NOTHING = """
+top               ↑
+                  ║
+                  •
+"""
+
+
+class OverlayTest(unittest.TestCase):
+    """An overlay's via on a via below adds its layers there: the via that
+    an overlay's column rises from rises to the column's layer."""
+
+    def via(self, expansion: Expansion, name: str) -> core.Via:
+        (via,) = [
+            n
+            for n in expansion.graph.nodes
+            if isinstance(n, core.Via) and n.name == name
+        ]
+        return via
+
+    def test_an_overlays_column_is_a_collectors_spine(self) -> None:
+        expansion = _expanded_over(COLLECTED, RISING)
+        via = self.via(expansion, "pmos.q.sd.collect.via0")
+        self.assertEqual((via.bottom, via.top), ("m1", "m3"))
+        self.assertIn(
+            (
+                (2, 20),
+                "• spine of pmos.q.sd.collect, rising on m3 at contact 1 of 1 "
+                "(x -0.80)",
+            ),
+            expansion.notes,
+        )
+
+    def test_an_access_rises_to_an_overlays_column(self) -> None:
+        expansion = _expanded_over(ACCESSED, RISING_AT_Q)
+        via = self.via(expansion, "pmos.q.sd.access.via")
+        self.assertEqual((via.bottom, via.top), ("m1", "m3"))
+
+    def test_an_overlays_run_passes_over_metal_of_other_layers_only(self) -> None:
+        # On m4 the run passes over vdd's via, an m1 to m2 via; on m2 it
+        # would short them. The cells are those of the picture below.
+        expansion = _expanded_over(ACCESSED, OVER.replace("━", "┅"))
+        self.assertEqual(self.via(expansion, "pmos.q.sd.access.via").top, "m4")
+        refused = {
+            "over a via's pad": (
+                ACCESSED,
+                OVER,
+                "line 3, column 21 of the picture below: the overlay's m2 run "
+                "passes over pmos.vdd.sd.access.via, a via from m1 to m2, "
+                "without joining it, which would short them on m2",
+            ),
+            "over a label, whose contacts' straps are m1": (
+                ACCESSED,
+                OVER.replace("━", "─"),
+                "line 3, column 13 of the picture below: the overlay's m1 run "
+                "passes over q.sd↑, whose contacts and their straps are m1, "
+                "without joining it",
+            ),
+            "over a rail": (
+                ACCESSED,
+                ACROSS_THE_RAIL,
+                "line 2, column 11 of the picture below: the overlay's m1 run "
+                "passes over vdd's rail without joining it",
+            ),
+            "over a rail's name": (
+                ACCESSED,
+                ACROSS_ITS_NAME,
+                "line 2, column 21 of the picture below: the overlay's m1 run "
+                "passes over vdd's rail without joining it",
+            ),
+            "over a run": (
+                COLLECTED,
+                ALONG,
+                "line 3, column 22 of the picture below: the overlay's m2 run "
+                "passes over an m2 run without joining it",
+            ),
+            "over a bend": (
+                BENT,
+                OVER_THE_BEND,
+                "line 3, column 13 of the picture below: the overlay's m2 run "
+                "passes over an m2 bend without joining it",
+            ),
+        }
+        _expanded(BENT)
+        for what, (text, top, message) in refused.items():
+            with (
+                self.subTest(what),
+                self.assertRaisesRegex(PictureError, "^" + re.escape(message)),
+            ):
+                _expanded_over(text, top)
+
+    def test_an_overlays_via_on_no_metal_with_one_layer_is_refused(self) -> None:
+        # It joins nothing, as where the picture below is edited without the
+        # overlay; said before the collector or access it was drawn for
+        # would find no layer to rise to.
+        with self.assertRaisesRegex(
+            PictureError,
+            re.escape(
+                "line 3, column 19 of the picture below: the overlay's via has "
+                "one layer, m3, and stands on no metal below, so it joins nothing"
+            ),
+        ):
+            _expanded_over(ACCESSED, TO_NOTHING)
+
+
+def _expanded_over(text: str, top: str) -> Expansion:
+    return expand(overlay(parse(text), parse(top)), _rows(), name="test")
 
 
 if __name__ == "__main__":

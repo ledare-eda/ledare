@@ -38,6 +38,7 @@ from ic.ledare.layout.routing.pictures import (
     draw,
     expand,
     half_turn,
+    overlay,
     parse,
 )
 
@@ -68,13 +69,28 @@ drain     ║                                   •━━━━━━━━━�
 jog       ║                 •━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━•━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━•                 ║
 pair    [ •━━━━ M1.d.sd↑    ║                                                                                   ║   M10.d.sd↑ ━━━━• ]  # M1 | M2
         [ tail.sd↑ ━━━━━━━━━║━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━•━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━║━━━━━━━━━ tail.sd↑ ]
-clock                       •━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━║━•━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━•
-         inp.g↓ •━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━•      ║ │    •━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━• inn.g↓
-tail                                              [            ║      ║clk.g ║            ]  # M0 | M0
+                            ║                                                                                   ║
+clock                       •━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━•━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━•
+         inp.g↓ •━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━•      │      •━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━• inn.g↓
+tail                                              [            ║    clk.g    ║            ]  # M0 | M0
                                                   [ tail.sd↓ ━━║━━━━━━•━━━━━━║━━ tail.sd↓ ]
                                                   [ vss.sd↓    ║             ║            ]
 vss    ←[──────────────────────────────────────────────────────║── @vss ─────║──────────────────────────────────────────────────────]→
                                                                ↓@inp     @inn↓
+"""
+
+# The tail's column over the clock's via, as the three levels' picture draws
+# it (strongarm_picture.TAIL): edited with FOUR_TRACKS left of T and from
+# the pair row to the tail row's second line, as there.
+TAIL = """
+                                                                      T
+pair
+                                                                      •
+                                                                      ║
+                                                                      ║
+                                                                      ║
+                                                                      ║
+                                                                      •
 """
 
 # The block's mirror image, and the crossing's half turn about the middle
@@ -87,8 +103,9 @@ DECLARATIONS: tuple[Symmetry, ...] = (
 
 
 def routing() -> Picture:
-    """The four tracks' picture, as draw_four_tracks expands it."""
-    return parse(FOUR_TRACKS)
+    """The four tracks' picture, as draw_four_tracks expands it, under the
+    tail's column as the three levels' picture draws it."""
+    return overlay(parse(FOUR_TRACKS), parse(TAIL))
 
 
 def draw_four_tracks(p: StrongArmParams, layout: Layout) -> Drawn:
