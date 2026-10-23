@@ -305,6 +305,13 @@ class ParseTest(unittest.TestCase):
             "rightmost column, column 14",
         ):
             overlay(base, parse("x\n        *-4>", horizontal="m4"))
+        # The refusal locates the overlay's arrow in its own lines: its line
+        # 1 is line 3 below.
+        three = parse("x    *-------*\n     |       |\ny    *       *\n")
+        with self.assertRaisesRegex(
+            PictureError, "line 1, column 11: with the overlay, → isn't"
+        ):
+            overlay(three, parse("y       *4>", horizontal="m4"))
         with self.assertRaisesRegex(PictureError, "arrow stands on metal below"):
             overlay(base, parse("x        <4--*", horizontal="m4"))
         # Nor may an overlay stand or cross on an arrow below.

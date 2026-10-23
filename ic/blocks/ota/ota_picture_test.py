@@ -26,7 +26,11 @@ from ic.blocks.ota.ota_picture import (
     SYMMETRY,
     routing,
 )
-from ic.blocks.ota.ota_routing_layout import ota_trunk_layout, place_ota
+from ic.blocks.ota.ota_routing_layout import (
+    ota_m4_layout,
+    ota_trunk_layout,
+    place_ota,
+)
 from ic.ledare import parameters
 from ic.ledare.layout.layout import Layout
 from ic.ledare.layout.routing.constraints import Constraints
@@ -227,6 +231,77 @@ class OtaPictureTest(unittest.TestCase):
         ):
             self.assertIn(line, text)
         self.assertIn(" 6  pair   [    x.sd↑ ━━━━━━━━━•━━━━━━━━━━•", text)
+        # The trunk under the lines it retraces, its via stacked on the
+        # load's: it covers nothing without connecting.
+        self.assertIn(
+            " 3         [    x.sd↑ ━━━━━━━━━•                     •━━━━━━━━━ out.sd↑"
+            "   ]\n"
+            "m3                                                   •\n"
+            " 4         [                   ║         x.g         ║",
+            text,
+        )
+        self.assertIn("\nWhere an overlay covers the picture below: nowhere\n", text)
+
+    def test_explain_draws_the_m4_lift_under_the_pair_over_its_label(self) -> None:
+        pdk = pdks.load("gf180mcuD")
+        with explaining(), self.assertRaises(Explained) as caught:
+            ota_m4_layout.draw(params(pdk.name), pdk)
+        text = caught.exception.expansion.explain()
+        self.assertIn(
+            "\n 6  pair   [    x.sd↑ ━━━━━━━━━•━━━━━━━━━━•          •━━━━━━━━━ out.sd↑"
+            "   ]  # M1 | M2\n"
+            "m4  pair                                             •═══════════•┅┅@out\n"
+            " 7         [",
+            text,
+        )
+        # The branch runs on m3 over the collector's m2, and its lift over
+        # the collector's label, which still collects.
+        self.assertIn(
+            "\nWhere an overlay covers the picture below:\n"
+            "  L6C51–59  an m3 run passes over an m2 run, without connecting\n"
+            "  L6C61–67  an m3 run, a via, an m4 run and @out pass over out.sd↑, "
+            "without connecting\n"
+            "Elements, by line and column:\n",
+            text,
+        )
+        self.assertIn(
+            "L6C61  out.sd↑: collector pair.out.sd.collect: pair's 3 out sd contacts "
+            "on m2, above them",
+            text,
+        )
+
+    def test_an_overlays_vias_on_the_vdd_rail_land_on_it(self) -> None:
+        # Explain notes the vias as landings, on the rail or on its bracket
+        # beside it, and lists only the m4 between them as passing over the
+        # rail. A bend there would land too and join its nets, so overlay()
+        # refuses it.
+        pdk = pdks.load("gf180mcuD")
+        native = place_ota(Layout(ota(params(pdk.name), pdk), pdk))
+        for top, place, landings in (
+            ("vdd                 *-4-------*", "L1C22–30", ("L1C21", "L1C31")),
+            ("vdd    *-4-*", "L1C9–11", ("L1C8", "L1C12")),
+        ):
+            with self.subTest(top=top):
+                picture = overlay(parse(ROUTING), parse(top, horizontal="m4"))
+                text = expand(picture, native, name="ota").explain()
+                self.assertIn(
+                    "\nWhere an overlay covers the picture below:\n"
+                    f"  {place}  an m4 run passes over the vdd rail, without "
+                    "connecting\nElements, by line and column:\n",
+                    text,
+                )
+                for at in landings:
+                    landing = f"\n  {at}  • landing on vdd's rail (vdd), m1 to m4\n"
+                    self.assertIn(landing, text)
+        for top in (
+            "vdd                 ┏┅┅┅┅•\n                    ┇\n                    •",
+            "vdd    ┏┅┅┅┅•\n       ┇\n       •",
+        ):
+            with (
+                self.subTest(top=top),
+                self.assertRaisesRegex(PictureError, "line 1, .*: the overlay bends"),
+            ):
+                overlay(parse(ROUTING), parse(top))
 
     def test_explain_gives_each_contacts_x_and_what_takes_it(self) -> None:
         pdk = pdks.load("gf180mcuD")

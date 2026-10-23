@@ -1,5 +1,6 @@
 """Print what each element of a block's routing picture expands to: the
-picture with a ruler, then each element by line and column, the rows'
+picture with a ruler, each overlay's lines under the lines they draw on and
+where it covers them, then each element by line and column, the rows'
 contacts with their x and the elements that take them, the left-to-right
 claims that the contacts contradict, each symmetry declaration with its
 number of pairs, the symmetry check's report and the orders generated; then,

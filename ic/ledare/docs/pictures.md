@@ -208,10 +208,13 @@ run's end; the edit tools refuse an edit that leaves one so.
   same place. `top`'s named lines are `base`'s lines of that name, and its
   other lines follow on. Its header names stand where `base` has them. A via
   of `top` on a via of `base` stacks on it; on a run of `base` it joins the run
-  there, unless that would touch a via of the run. A run of `top` over a via
-  or a run of `base` doesn't connect to it, as anywhere else. A bend can't sit
-  on metal below. An overlay may redraw a column of `base` to show where its
-  vias land; the redrawn run is the same conductor.
+  there, unless that would touch a via of the run. A via of `top` on a rail,
+  or beside one, lands on it, as a via of `base` there does. A run of `top`
+  over a via or a run of `base` doesn't connect to it, as anywhere else. A
+  bend can't sit on metal below, a rail included, nor beside a rail, where it
+  would land. An overlay may redraw a column of `base` to show where its
+  vias land; the redrawn run is the same conductor, if it is drawn in the
+  same layer.
 - An overlay's line may name a line of `base` or a row, meaning the row's
   first line, and a line and a row can't share a name. Of labels, an overlay
   draws ports only. A port of the overlay touches a run of the overlay,
@@ -221,9 +224,41 @@ run's end; the edit tools refuse an edit that leaves one so.
   So an overlay may stand over `base`'s labels: the OTA's m4 output draws its
   lift over the pair row's `out.sd` label. The OTA draws each of its three
   outputs as an overlay of this kind.
+- Explain and the ruler show the two together. Each line of an overlay that
+  draws something stands under the line of `base` that it draws on, column
+  for column, marked by the overlay's highest layer where a line's number
+  stands; the header names that it adds stand under the header. `base`'s
+  lines keep their numbers, which the notes and the parser's messages
+  count; an overlay's elements are at `base`'s lines. Several overlays'
+  lines follow one another in the order composed, and a stack shows as the
+  one picture it is, numbered through. The OTA's m4 output:
+
+  ```
+   6  pair   [    x.sd↑ ━━━━━━━━━•━━━━━━━━━━•          •━━━━━━━━━ out.sd↑   ]  # M1 | M2
+  m4  pair                                             •═══════════•┅┅@out
+   7         [                                                              ]
+  ```
+
+  Explain then lists where an overlay covers `base`'s text or metal without
+  connecting, cells one after another along a line, or down a column, as
+  one place:
+
+  ```
+  Where an overlay covers the picture below:
+    L6C51–59  an m3 run passes over an m2 run, without connecting
+    L6C61–67  an m3 run, a via, an m4 run and @out pass over out.sd↑, without connecting
+  ```
+
+  A via stacked on one below, a via on a run below, a via on a rail or
+  beside one, which lands on it, and a run that retraces one connect, and
+  aren't listed.
 - A column of an overlay must stand on lines of `base` that follow on, as its
   own lines do: `overlay` refuses one whose lines the naming spreads apart or
   folds together.
+- `overlay`'s refusals give the overlay's positions in its own lines, which
+  the composed view leaves unnumbered and `ruler FILE TOP` numbers (see
+  [Reading and editing](#reading-and-editing)); a line below is named as
+  one.
 - `parse(text, horizontal="m2", vertical="m3")` sets the layers of ASCII runs
   that carry no layer digit.
 
@@ -475,8 +510,9 @@ the first line below the header, columns from the left edge, both from 1. In
 stacked pictures, lines run on through all of them.
 
 - `bazel run //ic/blocks/<block>:<block>_picture_explain` prints the picture
-  (the base of an overlay: the overlay's elements are only in the list that
-  follows) with a ruler, then what each of its elements became, by line and
+  with a ruler, an overlay's lines under the lines they draw on and where it
+  covers them (see [Composing pictures](#composing-pictures)), then what
+  each of its elements became, by line and
   column (a collector's contacts, which contact a `•` is, where an access
   lands, what a port exports), the rows' contacts with their x, each
   symmetry declaration with the number of pairs of points that it maps onto
@@ -488,9 +524,14 @@ stacked pictures, lines run on through all of them.
   layout of the block. It doesn't lower anything, so it works on a picture
   that doesn't fit yet. In your own code, `expand(...).explain()` gives the
   same text for any picture, a scratch one included.
-- `bazel run //ic/ledare/layout/routing/pictures:edit -- ruler FILE [NAME]
-  [FIRST-LAST]` prints a picture from a Python file with line numbers and a
-  column ruler, or only columns `FIRST` to `LAST` of a wide one.
+- `bazel run //ic/ledare/layout/routing/pictures:edit -- ruler FILE [NAME...]
+  [--over TOP] [FIRST-LAST]` prints a picture from a Python file with line
+  numbers and a column ruler, or only columns `FIRST` to `LAST` of a wide
+  one. Several names are stacked, and `--over` draws the constant `TOP` over
+  them, each with its call's layer defaults, as explain shows an overlay,
+  with where it covers them: `ruler
+  ic/blocks/double_tail/double_tail_picture.py LATCH INPUT --over FEEDBACK`
+  counts lines as explain does.
 - `... :edit -- check FILE...` reads every picture in the files and reports
   errors and pictures not in their kept form.
 - `... :edit -- insert-columns FILE NAME AT [COUNT]`, and `delete-columns`,

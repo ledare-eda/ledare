@@ -357,6 +357,23 @@ on another PDK); checking spacing (the lowering's, with the rules it has);
 leaving columns to the lowering (its error named escapes and pin windows; the
 OTA's golden variants with a doubled length now record the column instead).
 
+**An overlay may cover the picture below; explain shows the two together.** An
+overlay's runs, vias and ports may stand over `base`'s labels and metal. The
+meaning is defined (labels aren't metal, `base`'s labels ignore the overlay's
+metal, and a run over metal doesn't connect), but a reader saw two texts apart,
+explain printed only `base`, and agents misread it. So `Picture.ruled`, which
+explain and the edit tool's ruler print, puts each overlay line that draws
+something under the line it draws on, marked by the overlay's highest layer in
+the line numbers' column, and explain lists each place where an overlay covers
+`base`'s text or metal without connecting. `base`'s lines keep their numbers,
+which notes and messages count. *Rejected:* refusing the overlap (the OTA's m4
+lift would leave its place over the pair's `out.sd` label, and the double
+tail's feedback crossing would need columns clear of the latch's gate
+accesses); merging the overlay into `base`'s text (one cell shows one glyph,
+and the overlay's would hide `base`'s labels); the layer beside the line's
+name in the margin, `m4·low` (a margin is as wide as its longest name, so the
+mark wouldn't fit every picture).
+
 **The explain binary compares a picture's meaning on every PDK by default.** It
 expands the picture with each PDK's parameters and reports where the notes
 differ apart from positions, marking differences only in what the relations

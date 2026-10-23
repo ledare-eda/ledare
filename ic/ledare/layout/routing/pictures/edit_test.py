@@ -13,7 +13,7 @@ from ic.ledare.layout.routing.pictures.editing import (
     move_column,
     swap_columns,
 )
-from ic.ledare.layout.routing.pictures.picture import parse
+from ic.ledare.layout.routing.pictures.picture import overlay, parse, stack
 from ic.ledare.layout.routing.pictures.sources import pictures
 
 ROUTING = """
@@ -45,6 +45,30 @@ ROUTING = """{ROUTING}"""
 
 def routing() -> Picture:
     return parse(ROUTING)
+'''
+
+LOWER = """
+                  A
+low  [  z.sd↑ ━━━━•      ]
+"""
+
+LIFT = """
+top   *┅┅┅•
+"""
+
+LAYERED = f'''"""A block's pictures: two stacked, and an overlay."""
+
+from ic.ledare.layout.routing.pictures import Picture, overlay, parse, stack
+
+ROUTING = """{ROUTING}"""
+
+LOWER = """{LOWER}"""
+
+LIFT = """{LIFT}"""
+
+
+def routing() -> Picture:
+    return overlay(parse(stack(ROUTING, LOWER)), parse(LIFT, horizontal="m4"))
 '''
 
 
@@ -80,6 +104,51 @@ class EditTest(unittest.TestCase):
         self.assertEqual((status, out), (0, parse(ROUTING).ruled()))
         status, out, _ = self.run_edit("ruler", str(self.file), "ROUTING", "15-22")
         self.assertEqual((status, out), (0, parse(ROUTING).ruled((15, 22))))
+
+    def test_ruler_draws_an_overlay_over_its_base(self) -> None:
+        # Each constant with its own layer defaults; the overlay's line under
+        # top's, then where it covers x.sd↑.
+        self.file.write_text(LAYERED)
+        status, out, err = self.run_edit(
+            "ruler", str(self.file), "ROUTING", "--over", "LIFT"
+        )
+        picture = overlay(parse(ROUTING), parse(LIFT, horizontal="m4"))
+        self.assertEqual(
+            (status, out, err),
+            (
+                0,
+                picture.ruled()
+                + "Where an overlay covers the picture below:\n"
+                + "  L1C9–11  an m4 run and a via pass over x.sd↑, without connecting\n",
+                "",
+            ),
+        )
+        self.assertIn("\nm4  top   •┅┅┅•\n", out)
+        status, out, _ = self.run_edit(
+            "ruler", str(self.file), "ROUTING", "--over", "LIFT", "15-22"
+        )
+        self.assertEqual(status, 0)
+        self.assertTrue(out.startswith(picture.ruled((15, 22))), out)
+        # Several names are stacked, as stack() does, under the overlay.
+        status, out, _ = self.run_edit("ruler", str(self.file), "ROUTING", "LOWER")
+        self.assertEqual((status, out), (0, parse(stack(ROUTING, LOWER)).ruled()))
+        # Constants parsed with other layer defaults aren't stacked.
+        status, _, err = self.run_edit("ruler", str(self.file), "ROUTING", "LIFT")
+        self.assertEqual(status, 1)
+        self.assertIn("different layer defaults", err)
+        # --over without a picture, twice, or with a flag for one prints the
+        # usage.
+        for over in (
+            ("--over",),
+            ("--over", "LIFT", "--over", "LOWER"),
+            ("--over", "--over", "LIFT"),
+        ):
+            with self.subTest(over=over):
+                status, out, err = self.run_edit(
+                    "ruler", str(self.file), "ROUTING", *over
+                )
+                self.assertEqual((status, out), (2, ""))
+                self.assertIn("ruler FILE [NAME...] [--over TOP]", err)
 
     def test_an_edit_writes_the_picture_back(self) -> None:
         status, out, _ = self.run_edit(

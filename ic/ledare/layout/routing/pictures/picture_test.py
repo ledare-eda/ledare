@@ -733,6 +733,105 @@ class OverlayTest(unittest.TestCase):
         apart = "x              *--*\ny                    *--*"
         overlay(base, parse(apart, horizontal="m4"))
 
+    def test_ruled_shows_each_overlay_under_the_lines_it_draws_on(self) -> None:
+        # Its line y under the base's line y, marked by its layer where a
+        # line's number stands, with the header name that it adds; its line
+        # x draws nothing but a comment. The base's lines keep their numbers.
+        base = parse("     A       B\nx    *-------*\n     |       |\ny    *-------*\n")
+        top = parse("     A    C\nx  # draws nothing\ny    *-4--*\n", horizontal="m4")
+        picture = overlay(base, top)
+        self.assertEqual(
+            picture.ruled(),
+            "             1\n"
+            "    12345678901234\n"
+            "         A       B\n"
+            "m4            C\n"
+            " 1  x    •━━━━━━━•\n"
+            " 2       ║       ║\n"
+            " 3  y    •━━━━━━━•\n"
+            "m4  y    •┅┅┅┅•\n",
+        )
+        self.assertEqual(
+            picture.ruled((6, 10)).splitlines()[1:],
+            ["    67890", "    A", "m4"]
+            + [" 1  •━━━━", " 2  ║", " 3  •━━━━", "m4  •┅┅┅┅"],
+        )
+        # A second overlay's lines follow the first's, marked by its own
+        # layer.
+        twice = overlay(picture, parse("x      *-3-*\n", horizontal="m3"))
+        lines = twice.ruled().splitlines()
+        self.assertEqual(lines[4:6], [" 1  x    •━━━━━━━•", "m3  x      •═══•"])
+        self.assertEqual(lines[-2:], [" 3  y    •━━━━━━━•", "m4  y    •┅┅┅┅•"])
+
+    def test_an_overlay_notes_where_it_covers_the_picture_below(self) -> None:
+        connecting = ", without connecting"
+        for (base, top), covered in {
+            # Along a line, a via, a run and a via below are one place.
+            (self.BASE, "x  *-4---------*"): [
+                "L1C6–14  an m4 run passes over a via, an m2 run and a via"
+            ],
+            # A via that stacks on a via below or joins a run below, and a
+            # column that retraces one, connect.
+            (self.BASE, "x    *\n     |"): [],
+            (self.BASE, "x       *"): [],
+            # A port stands over what's below too, here a label.
+            ("r [ a.sd↑        ]", "r  *-4@p"): [
+                "L1C5–8  an m4 run and @p pass over a.sd↑"
+            ],
+            # Single cells one after another down a column are one place,
+            # and a row's bracket is one thing down its lines.
+            (
+                "t\nx  *-----*\ny    *-----*\nb\n",
+                "t       *\n        4\n        4\nb       *",
+            ): ["L2–3C9  an m4 run passes over 2 m2 runs"],
+            ("r [ a.sd↑   ]\n  [         ]\n  [         ]\n", "r *\n  4\n  *"): [
+                "L1–3C3  a via, an m4 run and a via pass over r's bracket"
+            ],
+            # A via on a rail, or beside one on the row's bracket, lands on
+            # it, as the expansion lands it; the run between passes over.
+            ("t [======= vss =======]", "t *-4-*"): [
+                "L1C4–6  an m4 run passes over the vss rail"
+            ],
+            ("t [======= vss =======]", "t                   *4*"): [
+                "L1C22  an m4 run passes over the vss rail"
+            ],
+            # A run over a via of another layer is the overlay's own.
+            ("x    *\n     |\n", "x   *4*"): ["L1C6  an m4 run passes over a via"],
+        }.items():
+            with self.subTest(base=base, top=top):
+                drawn = parse(top, horizontal="m4")
+                picture = overlay(parse(base), drawn)
+                self.assertEqual(
+                    [str(place) for place in picture.overlays[0].covered],
+                    [place + connecting for place in covered],
+                )
+                # No base draws m4, so each of the overlay's m4 runs is drawn.
+                self.assertEqual(
+                    [r.layer for r in picture.runs].count("m4"),
+                    [r.layer for r in drawn.runs].count("m4"),
+                )
+
+    def test_an_overlay_bends_neither_on_a_rail_nor_beside_one(self) -> None:
+        # The expansion would land the bend on the rail, joining its nets.
+        base = parse("t [======= vss =======]")
+        for top, problem in (
+            ("t     ┏┅┅•\n      ┇\n      •", "line 1, column 7: the overlay bends on"),
+            ("t ┏┅┅•\n  ┇\n  •", "line 1, column 3: the overlay bends beside a rail"),
+        ):
+            with self.subTest(top=top), self.assertRaisesRegex(PictureError, problem):
+                overlay(base, parse(top))
+
+    def test_a_via_on_two_runs_joins_the_last_drawn(self) -> None:
+        # The first overlay's m4 passes over the base's m2; the second's via
+        # joins the m4 and stands on the m2 without connecting.
+        first = overlay(parse("x  *---------*\n"), parse("x *-4----------*"))
+        second = overlay(first, parse("x       *"))
+        self.assertEqual(
+            [str(place) for place in second.overlays[1].covered],
+            ["L1C9  a via passes over an m2 run, without connecting"],
+        )
+        self.assertEqual(second.nodes[(0, 8)].arms, {"l": "m4", "r": "m4"})
+
     def test_columns_keep_their_positions(self) -> None:
         base = parse("     A       B\n" + self.BASE)
         with self.assertRaisesRegex(PictureError, "column A isn't where it is below"):

@@ -13,7 +13,14 @@ from __future__ import annotations
 import itertools
 import re
 import textwrap
-from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
+from collections.abc import (
+    Callable,
+    Collection,
+    Iterable,
+    Iterator,
+    Mapping,
+    Sequence,
+)
 from dataclasses import dataclass, field, replace
 from itertools import pairwise
 from typing import Literal, NamedTuple
@@ -110,6 +117,44 @@ class Label:
         return "gate" if suffix == "g" else "sd"
 
 
+@dataclass(frozen=True)
+class Covered:
+    """Cells, one after another along a line or down a column, where an
+    overlay stands over the picture below without connecting to it: what
+    the overlay draws there, and what is below, each in order."""
+
+    first: Cell
+    last: Cell
+    over: tuple[str, ...]
+    under: tuple[str, ...]
+
+    def __str__(self) -> str:
+        """``L10C35–41  an m4 run and an m4 bend pass over outn.g↑, without
+        connecting``."""
+        (line, col), (last_line, last_col) = self.first, self.last
+        at = f"L{line + 1}C{col + 1}"
+        if last_line > line:
+            at = f"L{line + 1}–{last_line + 1}C{col + 1}"
+        elif last_col > col:
+            at += f"–{last_col + 1}"
+        verb = "passes" if len(self.over) == 1 else "pass"
+        over, under = _listed(self.over), _listed(self.under)
+        return f"{at}  {over} {verb} over {under}, without connecting"
+
+
+@dataclass(frozen=True)
+class Overlay:
+    """A picture that ``overlay`` drew over another's lines: the picture as
+    parsed, the line below that each of its lines draws on, the highest
+    layer it draws, which marks its lines in ``Picture.ruled``, and where it
+    covers the picture below without connecting."""
+
+    picture: Picture
+    lines: Mapping[int, int]
+    layer: str
+    covered: tuple[Covered, ...] = ()
+
+
 @dataclass
 class _Grid:
     rows: list[str]
@@ -148,6 +193,9 @@ class Picture:
     # The arrows that end runs at the cell's edge, by cell: which edge each
     # run reaches. An arrow is its run's last cell.
     edges: Mapping[Cell, Side] = field(default_factory=dict)
+    # The pictures that ``overlay`` drew over this one's lines, in order;
+    # the text and the lines above are this one's own.
+    overlays: tuple[Overlay, ...] = ()
 
     @property
     def width(self) -> int:
@@ -176,11 +224,42 @@ class Picture:
         """The kept form with line numbers and a column ruler, counted as the
         parser's messages count them: lines from the first below the header,
         columns from the left edge, both from 1; only ``columns`` (first and
-        last) of a wide picture if given."""
+        last) of a wide picture if given.
+
+        Each overlay's lines that draw something stand under the lines they
+        draw on, column for column, in the order the overlays were composed,
+        each marked by its overlay's layer where a line's number stands; so
+        do the header names that an overlay adds."""
         kept = self.formatted().rstrip("\n").split("\n")
-        header = kept.pop(0) if self.header else None
-        width = max(len(line) for line in [*kept, header or ""])
-        number = len(str(len(kept)))
+        heads = [("", kept.pop(0))] if self.header else []
+        over: dict[int, list[tuple[str, str]]] = {}
+        for drawn in self.overlays:
+            own = drawn.picture.formatted().rstrip("\n").split("\n")
+            if drawn.picture.header:
+                own.pop(0)
+                added = {
+                    col: name
+                    for col, name in drawn.picture.header.items()
+                    if col not in self.header
+                }
+                if added:
+                    names = [" "] * (max(added) + 1)
+                    for col, name in added.items():
+                        names[col] = name
+                    heads.append((drawn.layer, "".join(names)))
+            for line, text in enumerate(own):
+                # Its lines without comments: a line that draws nothing
+                # but a comment would put the comment out of its column.
+                if drawn.picture.lines[line][drawn.picture.margin :].strip():
+                    over.setdefault(drawn.lines[line], []).append((drawn.layer, text))
+        body: list[tuple[str, str]] = []
+        for i, text in enumerate(kept):
+            body += [(str(i + 1), text), *over.pop(i, [])]
+        for i in sorted(over):  # an overlay's lines below the last line
+            body += over[i]
+        rows = [*heads, *body]
+        width = max((len(text) for _, text in rows), default=0)
+        number = max(len(mark) for mark, _ in rows)
         pad = " " * (number + 2)
         tens = "".join(
             str(c // 10 % 10) if c % 10 == 0 else " " for c in range(1, width + 1)
@@ -189,10 +268,20 @@ class Picture:
         first, last = columns or (1, width)
         cut = slice(first - 1, last)
         out = [pad + tens[cut], pad + units[cut]]
-        if header is not None:
-            out.append(pad + header[cut])
-        out += [f"{i:>{number}}  {line[cut]}" for i, line in enumerate(kept, 1)]
+        out += [f"{mark:>{number}}  {text[cut]}" for mark, text in rows]
         return "\n".join(line.rstrip() for line in out) + "\n"
+
+    def covering(self) -> list[str]:
+        """Where the overlays cover the picture below without connecting, as
+        explain and the ruler print it: a heading, then each place by line
+        and column; nothing for a picture without overlays."""
+        if not self.overlays:
+            return []
+        places = [place for drawn in self.overlays for place in drawn.covered]
+        heading = "Where an overlay covers the picture below:"
+        return [heading if places else f"{heading} nowhere"] + [
+            f"  {place}" for place in places
+        ]
 
     def formatted(self) -> str:
         """The kept form: Unicode, column for column with the source, but
@@ -1739,16 +1828,22 @@ def overlay(base: Picture, top: Picture) -> Picture:
     Lines are matched by name: each of ``top``'s named lines is the line of
     ``base`` with that name, and its other lines follow on. Columns keep their
     positions, so a header name must stand where ``base`` has it. A run of
-    ``top`` that retraces one of ``base``'s is the same conductor; a via of
-    ``top`` on one of ``base``'s vias stacks on it, and on one of its runs it
-    joins that run there, unless it would touch a via of that run. A bend of
-    ``top`` can't sit on ``base``'s metal: only vias join layers.
+    ``top`` that retraces one of ``base``'s, in its layer, is the same
+    conductor; a via of ``top`` on one of ``base``'s vias stacks on it, and on
+    one of its runs it joins that run there, unless it would touch a via of
+    that run. A via on a rail of ``base``, or beside one, lands on it, as the
+    expansion lands it. A bend of ``top`` can't sit on ``base``'s metal, a
+    rail included, nor beside a rail: only vias join layers.
 
     A line of ``top`` may name a line of ``base``'s or a row, which is its
     first line. A column of ``top`` must stand on lines of ``base`` that
     follow on, as its own do: naming can't spread its lines apart or fold
     them together. Of labels, ``top`` may draw ports only: each touches a
     run of ``top`` directly, or stands beside a column of either picture.
+
+    ``top`` may stand over ``base``'s labels and metal without connecting to
+    them; the result's ``overlays`` say where (see ``Overlay``), and its
+    ``ruled`` shows ``top``'s lines under ``base``'s.
     """
     if any(label.kind != "port" for label in top.labels):
         raise PictureError("an overlay draws runs, vias and ports, not labels")
@@ -1786,11 +1881,21 @@ def overlay(base: Picture, top: Picture) -> Picture:
     def move(cell: Cell) -> Cell:
         return (mapping[cell[0]], cell[1])
 
-    base_cells = {
-        (run.horizontal, cell): run for run in base.runs for cell in run.cells
-    }
+    # The runs below at each cell, by direction, the last drawn last; and
+    # the run of ``base`` that each piece of a split run is part of.
+    base_cells: dict[tuple[bool, Cell], list[Run]] = {}
+    for run in base.runs:
+        for cell in run.cells:
+            base_cells.setdefault((run.horizontal, cell), []).append(run)
+    origin = {run.index: run.index for run in base.runs}
     runs = list(base.runs)
     nodes = dict(base.nodes)
+    # What is below each cell, what the overlay draws there, and which of
+    # what is below it joins there; where something below is left, the
+    # overlay covers it without connecting (see _covered).
+    below = _below(base)
+    over: dict[Cell, list[_Thing]] = {}
+    joined: set[tuple[Cell, _Key]] = set()
     for node in top.nodes.values():
         cell = move(node.cell)
         if cell in base.edges:
@@ -1798,27 +1903,47 @@ def overlay(base: Picture, top: Picture) -> Picture:
                 node.cell,
                 "the overlay's via stands on an arrow below, which ends its run",
             )
-        on_metal = cell in nodes or any((h, cell) in base_cells for h in (True, False))
+        on_metal = (
+            cell in nodes
+            or cell in base.rails
+            or any((h, cell) in base_cells for h in (True, False))
+        )
+        lands = _landing(base.rails, cell)
         if not node.via and on_metal:
             raise _error(
                 node.cell,
                 "the overlay bends on metal below; draw a via if they connect",
             )
+        if not node.via and lands:
+            raise _error(
+                node.cell,
+                "the overlay bends beside a rail below, which it would land on; "
+                "draw a via if they connect",
+            )
+        over.setdefault(cell, []).append((("node", cell), _node_words(node)))
+        if lands:
+            # It lands on the rail beside it, as the expansion's landings do.
+            joined.update(
+                (cell, key) for key, _ in below.get(cell, []) if key[0] in _RAIL
+            )
         if cell in nodes:
             # A via stacked on one below: its runs leave on their own layers.
-            below = nodes[cell]
+            under = nodes[cell]
             nodes[cell] = Node(
                 cell,
                 True,
-                below.arms,
-                below.stacked | frozenset(node.arms.values()) | node.stacked,
+                under.arms,
+                under.stacked | frozenset(node.arms.values()) | node.stacked,
             )
+            joined.add((cell, ("node", cell)))
             continue
         stacked: set[str] = set(node.arms.values())
         arms: dict[Arm, str] = {}
         split = False
         for horizontal in (True, False):
-            run = base_cells.get((horizontal, cell))
+            # It joins the run drawn last there: another run of the same
+            # direction there, drawn before it, stays without connecting.
+            run = base_cells.get((horizontal, cell), [None])[-1]
             if run is None:
                 continue
             # The overlay's via sits on a run below: the run meets it there.
@@ -1833,16 +1958,18 @@ def overlay(base: Picture, top: Picture) -> Picture:
                 )
             before = replace(run, cells=run.cells[:k], end=cell)
             after = replace(run, index=len(runs), cells=run.cells[k + 1 :], start=cell)
+            origin[after.index] = origin[run.index]
             runs[run.index] = before
             runs.append(after)
-            for c in before.cells:
-                base_cells[(horizontal, c)] = before
-            for c in after.cells:
-                base_cells[(horizontal, c)] = after
+            for piece in (before, after):
+                for c in piece.cells:
+                    at = base_cells[(horizontal, c)]
+                    at[at.index(run)] = piece
             if before.cells:
                 arms["l" if horizontal else "u"] = run.layer
             if after.cells:
                 arms["r" if horizontal else "d"] = run.layer
+            joined.add((cell, ("run", origin[run.index])))
             split = True
         if split:
             nodes[cell] = Node(cell, True, arms, frozenset(stacked))
@@ -1850,16 +1977,28 @@ def overlay(base: Picture, top: Picture) -> Picture:
             nodes[cell] = replace(node, cell=cell, overlaid=True)
     for run in top.runs:
         cells = tuple(move(c) for c in run.cells)
-        retraced = all(
-            c in nodes
-            or (
-                (r := base_cells.get((run.horizontal, c))) is not None
-                and r.layer == run.layer
-            )
-            for c in cells
-        )
-        if retraced:
-            continue  # it retraces a run below
+        # What the run would join at each cell, if it retraces a run below:
+        # a run of its direction and layer, or a node with an arm of both.
+        along: tuple[Arm, Arm] = ("l", "r") if run.horizontal else ("u", "d")
+        same: list[_Key | None] = []
+        for c in cells:
+            node = nodes.get(c)
+            if node is not None:
+                carries = any(node.arms.get(arm) == run.layer for arm in along)
+                same.append(("node", c) if carries else None)
+                continue
+            alike = [
+                r
+                for r in base_cells.get((run.horizontal, c), [])
+                if r.layer == run.layer
+            ]
+            same.append(("run", origin[alike[-1].index]) if alike else None)
+        for c in cells:
+            over.setdefault(c, []).append((("run", run.index), f"an {run.layer} run"))
+        if all(key is not None for key in same):
+            # It retraces a run below: the same conductor.
+            joined.update((c, key) for c, key in zip(cells, same) if key is not None)
+            continue
         crossed = next((c for c in run.cells if move(c) in base.edges), None)
         if crossed is not None:
             raise _error(crossed, "the overlay's run crosses an arrow below; move one")
@@ -1879,13 +2018,24 @@ def overlay(base: Picture, top: Picture) -> Picture:
     ports = tuple(
         replace(label, line=mapping[label.line], overlaid=True) for label in top.labels
     )
+    for i, port in enumerate(ports):
+        for col in range(port.span[0], port.span[1] + 1):
+            over.setdefault((port.line, col), []).append((("port", i), port.text))
+    layers = {run.layer for run in top.runs}
+    layers |= {layer for node in top.nodes.values() for layer in node.layers}
+    drawn = Overlay(
+        top,
+        mapping,
+        max(layers, key=glyphs.layer_index) if layers else top.horizontal,
+        _covered(below, over, joined),
+    )
     edges = dict(base.edges)
     for cell, side in top.edges.items():
         moved = move(cell)
-        below = moved in base.nodes or any(
+        on_metal = moved in base.nodes or any(
             (h, moved) in base_cells for h in (True, False)
         )
-        if below and base.edges.get(moved) != side:
+        if on_metal and base.edges.get(moved) != side:
             raise _error(
                 cell, "the overlay's arrow stands on metal below; it ends its own run"
             )
@@ -1897,6 +2047,7 @@ def overlay(base: Picture, top: Picture) -> Picture:
         labels=base.labels + ports,
         crossings=base.crossings | {move(c) for c in top.crossings},
         edges=edges,
+        overlays=(*base.overlays, drawn),
     )
     if edges:
         # The overlay may draw beyond the picture below it: an arrow stands
@@ -1908,8 +2059,133 @@ def overlay(base: Picture, top: Picture) -> Picture:
             combined.bands,
             combined.rails.keys(),
         )
+        # Each arrow located in the picture that draws it, as the other
+        # refusals are: the overlay's in its own lines.
+        own = {move(cell): cell for cell in top.edges}
         for cell, side in sorted(edges.items()):
             problem = _off_edge(cell, side, bounds)
             if problem:
-                raise _error(cell, f"with the overlay, {problem}")
+                raise _error(own.get(cell, cell), f"with the overlay, {problem}")
     return combined
+
+
+def _landing(rails: Mapping[Cell, str], cell: Cell) -> bool:
+    """Whether a via or a bend at ``cell`` lands on a rail: a rail's cell is
+    beside it, left or right (see the expansion's _landings)."""
+    line, col = cell
+    return (line, col - 1) in rails or (line, col + 1) in rails
+
+
+# An element, keyed so that it counts once; and with its words.
+_Key = tuple[str, object]
+_Thing = tuple[_Key, str]
+# What a via that lands on a rail joins: the rail, and a row's bracket that
+# it stands on beside the rail.
+_RAIL = ("rail", "bracket")
+
+
+def _below(base: Picture) -> dict[Cell, list[_Thing]]:
+    """What ``base`` draws at each cell that an overlay may cover: runs,
+    vias, bends, labels, rails and rows' brackets."""
+    below: dict[Cell, list[_Thing]] = {}
+
+    def put(cell: Cell, key: _Key, words: str) -> None:
+        below.setdefault(cell, []).append((key, words))
+
+    for cell, node in base.nodes.items():
+        put(cell, ("node", cell), _node_words(node))
+    for run in base.runs:
+        for cell in run.cells:
+            put(cell, ("run", run.index), f"an {run.layer} run")
+    for i, label in enumerate(base.labels):
+        for col in range(label.span[0], label.span[1] + 1):
+            put((label.line, col), ("label", i), kept_label(label))
+    for cell, net in base.rails.items():
+        put(cell, ("rail", cell[0]), f"the {net} rail")
+    for band in base.bands:
+        for line in band.lines:
+            for side, col in (("left", band.left), ("right", band.right)):
+                key = ("bracket", (band.name, side))
+                put((line, col), key, f"{band.name}'s bracket")
+    return below
+
+
+def _covered(
+    below: Mapping[Cell, Sequence[_Thing]],
+    over: Mapping[Cell, Sequence[_Thing]],
+    joined: Collection[tuple[Cell, _Key]],
+) -> tuple[Covered, ...]:
+    """Where what an overlay draws (``over``, by cell) stands on something
+    below that it doesn't join there. Cells one after another along a line
+    are one place, and so are single cells one after another down a
+    column."""
+    left = {
+        cell: rest
+        for cell in over
+        if (rest := [t for t in below.get(cell, []) if (cell, t[0]) not in joined])
+    }
+    along: list[list[Cell]] = []
+    for cell in sorted(left):
+        if along and along[-1][-1] == (cell[0], cell[1] - 1):
+            along[-1].append(cell)
+        else:
+            along.append([cell])
+    places: list[list[Cell]] = []
+    down: dict[int, list[Cell]] = {}  # the last single cell's place, by column
+    for place in along:
+        line, col = place[0]
+        if len(place) == 1:
+            above = down.get(col)
+            if above is not None and above[-1][0] == line - 1:
+                above.append(place[0])
+                continue
+            down[col] = place
+        places.append(place)
+    return tuple(
+        Covered(
+            place[0],
+            place[-1],
+            _once([thing for cell in place for thing in over[cell]]),
+            _once([thing for cell in place for thing in left[cell]]),
+        )
+        for place in places
+    )
+
+
+def _once(things: Sequence[_Thing]) -> tuple[str, ...]:
+    """Each element's words once, in order."""
+    seen: set[tuple[str, object]] = set()
+    words: list[str] = []
+    for key, text in things:
+        if key not in seen:
+            seen.add(key)
+            words.append(text)
+    return tuple(words)
+
+
+def _node_words(node: Node) -> str:
+    if node.via:
+        return "a via"
+    return f"an {next(iter(node.arms.values()))} bend"
+
+
+def kept_label(label: Label) -> str:
+    """A label as the kept form draws it: its word, then its arrow or +g."""
+    if label.diode:
+        return label.text + glyphs.DIODE + "g"
+    return label.text + _MARKS[label.arrow] if label.arrow else label.text
+
+
+def _listed(things: Sequence[str]) -> str:
+    """``a via, 2 m2 runs and outn.g↑``: things in order, alike ones (``a
+    via``, ``an m2 run``) one after another counted."""
+    counted: list[tuple[str, int]] = []
+    for thing in things:
+        if counted and counted[-1][0] == thing and thing.startswith(("a ", "an ")):
+            counted[-1] = (thing, counted[-1][1] + 1)
+        else:
+            counted.append((thing, 1))
+    shown = [
+        thing if n == 1 else f"{n} {thing.split(' ', 1)[1]}s" for thing, n in counted
+    ]
+    return shown[0] if len(shown) == 1 else ", ".join(shown[:-1]) + " and " + shown[-1]

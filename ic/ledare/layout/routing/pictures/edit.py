@@ -2,7 +2,7 @@
 
 Usage, from the workspace (paths are relative to it):
     bazel run //ic/ledare/layout/routing/pictures:edit -- check FILE...
-    bazel run //ic/ledare/layout/routing/pictures:edit -- ruler FILE [NAME] [FIRST-LAST]
+    bazel run //ic/ledare/layout/routing/pictures:edit -- ruler FILE [NAME...] [--over TOP] [FIRST-LAST]
     bazel run //ic/ledare/layout/routing/pictures:edit -- COMMAND FILE NAME AT [COUNT]
     bazel run //ic/ledare/layout/routing/pictures:edit -- move-column FILE NAME COLUMN BEFORE
     bazel run //ic/ledare/layout/routing/pictures:edit -- swap-columns FILE NAME A B
@@ -23,17 +23,27 @@ why. A column past the picture's end holds nothing: moving it in inserts a
 column, as insert-columns does.
 Edit one picture at a time: where it is stacked with others or under an
 overlay, make the same edit in each, then run check and the block's tests.
+
+ruler stacks several NAMEs, and with --over draws the picture TOP over them,
+as overlay() does: TOP's lines stand under the lines they draw on, marked by
+its layer, and what it covers without connecting follows the picture.
 """
 
 from __future__ import annotations
 
 import os
+import re
 import sys
 from collections.abc import Sequence
 from pathlib import Path
 
 from ic.ledare.layout.routing.pictures import editing
-from ic.ledare.layout.routing.pictures.picture import PictureError
+from ic.ledare.layout.routing.pictures.picture import (
+    PictureError,
+    overlay,
+    parse,
+    stack,
+)
 from ic.ledare.layout.routing.pictures.sources import Source, pictures, rewritten
 
 
@@ -74,6 +84,54 @@ def _column(at: str) -> int | str:
     return int(at) if at.isdigit() else at
 
 
+def _ruler(found: Sequence[Source], file: str, rest: Sequence[str]) -> int:
+    """Print the pictures that ``rest`` names, stacked, with ``--over TOP``
+    drawn over them, with a ruler; then, with an overlay, what it covers."""
+    names: list[str] = []
+    window: list[str] = []
+    tops: list[str] = []
+    args = iter(rest)
+    for arg in args:
+        if arg == "--over":
+            tops.append(next(args, "-"))
+        elif re.fullmatch(r"\d+-\d+", arg):
+            window.append(arg)
+        else:
+            names.append(arg)
+    if len(tops) > 1 or len(window) > 1 or any(a.startswith("-") for a in tops + names):
+        print(__doc__, file=sys.stderr)
+        return 2
+    top = _picture(found, tops[0], file) if tops else None
+    below = [_picture(found, name, file) for name in names] or [
+        _picture(found, None, file)
+    ]
+    layers = {(p.horizontal, p.vertical) for p in below}
+    if len(layers) > 1:
+        raise PictureError(
+            f"{', '.join(names)} are parsed with different layer defaults, so "
+            "they aren't stacked"
+        )
+    picture = (
+        below[0].parsed()
+        if len(below) == 1
+        else parse(
+            stack(*(p.text for p in below)),
+            horizontal=below[0].horizontal,
+            vertical=below[0].vertical,
+        )
+    )
+    if top is not None:
+        picture = overlay(picture, top.parsed())
+    columns = None
+    if window:
+        first, _, last = window[0].partition("-")
+        columns = (int(first), int(last))
+    print(picture.ruled(columns), end="")
+    for line in picture.covering():
+        print(line)
+    return 0
+
+
 def _edit(command: str, picture: Source, at: str, count: int) -> str:
     layers = {"horizontal": picture.horizontal, "vertical": picture.vertical}
     if command in ("insert-lines", "delete-lines"):
@@ -104,15 +162,7 @@ def main(argv: Sequence[str]) -> int:
         source = _path(file).read_text()
         found = pictures(source)
         if command == "ruler":
-            window = [a for a in rest if "-" in a]
-            names = [a for a in rest if "-" not in a]
-            picture = _picture(found, names[0] if names else None, file)
-            columns = None
-            if window:
-                first, _, last = window[0].partition("-")
-                columns = (int(first), int(last))
-            print(picture.parsed().ruled(columns), end="")
-            return 0
+            return _ruler(found, file, rest)
         if command in ("move-column", "swap-columns"):
             if len(rest) != 3:
                 print(__doc__, file=sys.stderr)
