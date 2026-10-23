@@ -89,6 +89,40 @@ def two_rc_layout(p: units_pb2.Length, layout: Layout) -> None:
         layout.connect(net)
 
 
+@generator(
+    params=units_pb2.Length,
+    ports=[inout("a"), inout("b"), inout("c"), inout("d"), ground("vss")],
+)
+def rc_and_r(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
+    """An `rc` from a to b, and a resistor of its own from c to d."""
+    netlist.add("X1", rc(p, pdk), a="a", b="b", vss="vss")
+    resistor = pdk.resistor_class("poly_high").resistor(l=units.um(5))
+    netlist.add("R", resistor, a="c", b="d", body="vss")
+
+
+@layout(schematic=rc_and_r)
+def rc_and_r_layout(p: units_pb2.Length, layout: Layout) -> None:
+    """The `rc`, and the resistor in this cell beside it at its clearance,
+    with the columns of vss, c and d to its right."""
+    x1 = layout.instance("X1", rc_layout)
+    r = layout.resistors("R")
+    r.place(left=layout.tech.snap_up(x1.bbox.x1 + r.clearance), bottom=x1.bbox.y0)
+    pitch = layout.column_pitch()
+    x_vss = layout.tech.snap_up(r.bbox.x1 + r.clearance + pitch // 2)
+    for net, terminal, x in (
+        ("vss", "body", x_vss),
+        ("c", "a", x_vss + pitch),
+        ("d", "b", x_vss + 2 * pitch),
+    ):
+        layout.route(net, r.terminal("R", terminal), x)
+        layout.column(net, x)
+    # vss is a port, so its wire spans the cell, over this cell's column.
+    y = layout.connect("vss")
+    layout.via("vss", x_vss, y, "m3", "m4", landed=("m3", "m4"))
+    for net in ("a", "b"):
+        layout.connect(net)
+
+
 # Another resistor device that Magic's tech file defines on the layer of
 # "poly_high"'s body, by PDK.
 _OTHER_DEVICES_OF_THE_BODY = {"sky130A": "sky130_fd_pr__res_high_po_0p69"}
@@ -457,6 +491,19 @@ class PassivesCheckTest(unittest.TestCase):
         result = eda.drc(self.magic, self.pdk, gds_path, workdir, style)
         self.assertGreater(result.violations, 0)
         self.assertTrue(any("rpm.1" in rule for rule in result.rules), result.rules)
+
+    def test_mask_hints_beside_a_block(self) -> None:
+        """A resistor in a cell, beside a block, keeps its mask hints where
+        Magic checks the two together. Magic copies the cell's and its
+        blocks' shapes there into one flat cell, and copied only the blocks'
+        mask hints (see mask_hints_of_the_top_cell.patch in //tools/magic):
+        on SKY130, the resistor failed rpm.1."""
+        size = units.um(20)
+        self._verify(
+            "mask_hints_beside_a_block",
+            rc_and_r(size, self.pdk),
+            rc_and_r_layout(size, self.pdk),
+        )
 
 
 if __name__ == "__main__":
