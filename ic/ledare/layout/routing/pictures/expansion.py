@@ -273,7 +273,10 @@ class Expansion:
         return None
 
 
-_UNPROVEN = re.compile(r"^(\S+) \([^)]*\) and (\S+) \([^)]*\) lack a proven separation")
+# The two shapes that a separation proof lacks: each one's owner and layer.
+_UNPROVEN = re.compile(
+    r"^(\S+) \(([^,]*), [^)]*\) and (\S+) \(([^,]*), [^)]*\) lack a proven separation"
+)
 
 
 @dataclass(frozen=True)
@@ -312,9 +315,11 @@ def draw(
     layout: Layout, expansion: Expansion, native: NativeRows, *, attempts: int = 40
 ) -> Drawn:
     """Lower an expansion. Where the separation proof names two objects that
-    no generated order relates, add the order the picture states between them
-    and lower again: the picture said it; the facing rules missed it. Each
-    added order costs one more lowering.
+    no order relates on the layer of its two shapes, add the order the
+    picture states between them, on that layer (see _completing), and lower
+    again: the picture said it; the facing rules missed it, or the layers
+    where the objects face don't keep their other layers apart. Each added
+    order costs one more lowering.
 
     First, the picture's arrows are checked against the schematic's port
     edges, which raises a PictureError for an exported port whose pin
@@ -334,15 +339,37 @@ def draw(
             return Drawn(lowered, tuple(completed))
         except UnspecifiedGeometry as error:
             match = _UNPROVEN.match(str(error))
-            order = expansion.relate(*match.groups()) if match else None
+            order = expansion.relate(match[1], match[3]) if match else None
+            if order is not None and match and match[2] == match[4] and match[2]:
+                order = replace(order, layers=_completing(layout, match[2]))
+            # An order that already keeps the two shapes apart, on every
+            # layer or on the ones this one would, can't be the proof's lack.
             if order is None or any(
-                o.items == order.items and not o.layers for o in graph.orders
+                o.items == order.items
+                and (
+                    not o.layers
+                    or (bool(order.layers) and set(order.layers) <= set(o.layers))
+                )
+                for o in graph.orders
             ):
                 raise
             completed.append(order)
             graph = replace(graph, orders=(*graph.orders, order))
             _check(checked, graph, layout.pdk.name, order)
     raise PictureError(f"no proof after {attempts} added orders")
+
+
+def _completing(layout: Layout, layer: str) -> tuple[str, ...]:
+    """The layers of an order that keeps apart two shapes on ``layer``: that
+    layer alone, as on every layer it would also keep apart the objects'
+    other pads, which the proof didn't ask for (the StrongARM's input
+    fingers doubled on gf180mcuD then had no room with layered orders); with
+    a cut, the metals whose pads enclose it, which face wherever the cuts
+    do."""
+    tech = layout.tech
+    if not tech.is_cut(layer):
+        return (layer,)
+    return (layer, *(m for m in tech.connects(layer) if m in tech.metals))
 
 
 def _check(
@@ -442,14 +469,11 @@ def expand(
     *,
     name: str,
     symmetry: Sequence[Symmetry] = (),
-    layered_orders: bool = False,
 ) -> Expansion:
-    """The routing ``picture`` states on ``native``'s rows. With
-    ``layered_orders``, a generated order separates its two items only on
-    the layers where they face (a row faces on all), rather than on every
-    layer: layouts come out a little more compact, and no longer equal the
-    authored ones (see the proposal's finding 2)."""
-    return _Expander(picture, native, name, layered=layered_orders).expand(symmetry)
+    """The routing ``picture`` states on ``native``'s rows. Each generated
+    order separates its two items only on the layers where they face; a row
+    or a rail faces on all of them (see the proposal's finding 2)."""
+    return _Expander(picture, native, name).expand(symmetry)
 
 
 def _error(cell: Cell, message: str) -> PictureError:
@@ -506,7 +530,6 @@ class _Expander:
     label_straps: dict[int, list[Wire]] = field(default_factory=dict)
     port_nets: dict[Cell, str] = field(default_factory=dict)  # by label start
     notes: list[tuple[Cell, str]] = field(default_factory=list)
-    layered: bool = False
     taken: list[tuple[str, Cell, str]] = field(default_factory=list)
     elements: dict[str, tuple[Cell, str]] = field(default_factory=dict)
     # The wire that each port label exports, by the label's start.
@@ -1663,9 +1686,7 @@ class _Expander:
                 self.unique(f"order.{a.name}.{b.name}"),
                 key[0],
                 [a, b],
-                layers=[_layer(layer) for layer in sorted(layers)]
-                if layers and self.layered
-                else (),
+                layers=[_layer(layer) for layer in sorted(layers)] if layers else (),
             )
 
     def _tracks(self) -> dict[Cell, int]:

@@ -97,11 +97,18 @@ def with_choice(p: StrongArmParams, field: str, value: str) -> StrongArmParams:
 # two tracks' edits: its six new lines add four accepted edits, each
 # keeping the routing. The line of the edge pins' arrows adds one, a line
 # inserted below it, which keeps the routing too.
+# Two swaps change the routing, as the picture says they would: 17>33 and
+# 109>125 change what stands between the vdd row and the via at line 19 of
+# the outer column (11, 131), which then faces the row, and the expansion
+# orders it below the row on every layer. Before the swap, orders on some
+# layers alone put it below the row, which keeps its pads on other layers
+# unordered against the row: the lowering is told more after the swap.
 EDITS = """
 ROUTING
   ROUTING: 36 same, 48 symmetry
-    moves and swaps: 26 symmetry
-    symmetry: insert_columns 11 25-29 43-47 68-71 96-109 115-125 132, delete_columns 25 43 45 46 96 97 116, move_column 47>(46 49) 95>(94 97) 115>(117), swap_columns 17>33 17>125 27>29 29>33 29>35 33>35 50>51 50>54 50>58 51>54 54>58 84>88 84>92 88>91 88>92 91>92 107>109 107>113 109>113 109>125 113>115
+    moves and swaps: 24 symmetry, 2 changed
+    symmetry: insert_columns 11 25-29 43-47 68-71 96-109 115-125 132, delete_columns 25 43 45 46 96 97 116, move_column 47>(46 49) 95>(94 97) 115>(117), swap_columns 17>125 27>29 29>33 29>35 33>35 50>51 50>54 50>58 51>54 54>58 84>88 84>92 88>91 88>92 91>92 107>109 107>113 109>113 113>115
+    changed: swap_columns 17>33 109>125 (orders lost 0, gained 1)
     tolerated: insert_lines 4: wire.P.top-upper left of wire.B+1.above-below
     tolerated: insert_lines 14: wire.T.top-pmos+3 left of wire.P.pmos+1-drain
 """
@@ -156,16 +163,24 @@ class StrongArmPictureTest(unittest.TestCase):
         # input's gate below C's foot, the internal node's column's top
         # below vdd's landing on the rail's left end, and G's via on the
         # crossing's middle track left of outp's step, on both; on
-        # gf180mcuD the latch's gate below the PMOS row's on the left, and
-        # outn's trunk's foot below the latch's source; on sky130A the
-        # latch's outn drain below its source.
+        # gf180mcuD the latch's gate below the PMOS row's on the left; on
+        # sky130A the latch's outn drain below its source; and outn's trunk's
+        # foot below the latch's source, on both. Last, on both, C's foot
+        # below outn's trunk's foot: two m2 to m3 vias that the expansion
+        # orders on m2, where they face, whose m3 pads the proof needs apart
+        # too. Each order is on the layer that the proof names (the input's
+        # gate's, on via2 and the metals around it), so on sky130A the
+        # latch's outn drain's order on m2 doesn't keep the trunk's foot clear
+        # too. On gf180mcuD the clock's jog meets the collector's first via.
+        jog = ("bottom_to_top", ("pair.M1.d.sd.collect.via0", "via.C.jog"))
         clock_jog = ("bottom_to_top", ("pair.M1.d.sd.collect.via1", "via.C.jog"))
+        feet = ("bottom_to_top", ("via.C.jog", "via.N.drain"))
         clock_inputs = ("bottom_to_top", ("pair.inp.gate.access.via", "via.C.clock"))
         landing = ("bottom_to_top", ("via.A.pmos+1", "vdd.landing"))
         step = ("left_to_right", ("via.G.mid", "wire.G+3.upper-mid"))
         completed = {
             "gf180mcuD": [
-                clock_jog,
+                jog,
                 (
                     "bottom_to_top",
                     ("latch.outp.gate.access.via", "pmos.outp.gate.access.via"),
@@ -174,6 +189,7 @@ class StrongArmPictureTest(unittest.TestCase):
                 clock_inputs,
                 landing,
                 step,
+                feet,
             ],
             "sky130A": [
                 clock_jog,
@@ -181,9 +197,11 @@ class StrongArmPictureTest(unittest.TestCase):
                     "bottom_to_top",
                     ("latch.outn.sd.access.via", "latch.M1.d.sd.access.via"),
                 ),
+                ("bottom_to_top", ("via.N.drain", "latch.M1.d.sd.access.via")),
                 clock_inputs,
                 landing,
                 step,
+                feet,
             ],
         }
         for pdk_name, orders in completed.items():
@@ -194,6 +212,12 @@ class StrongArmPictureTest(unittest.TestCase):
                 self.assertEqual(
                     [(o.direction, o.items) for o in drawn.completed], orders
                 )
+                # On the layer of the proof's two shapes; a cut with the
+                # metals around it.
+                layers = {o.items: o.layers for o in drawn.completed}
+                self.assertEqual(layers[clock_inputs[1]], ("via2", "m2", "m3"))
+                self.assertEqual(layers[feet[1]], ("m3",))
+                self.assertEqual(layers[step[1]], ("m2",))
                 self.assertEqual(
                     {p.net for p in layout.cell.pins},
                     {"inp", "inn", "outp", "outn", "clk", "vdd", "vss"},

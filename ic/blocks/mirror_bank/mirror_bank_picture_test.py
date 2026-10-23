@@ -1,13 +1,14 @@
-"""The drawn bank is kept formatted, draws what draw_bank draws, and keeps
-its routing through every edit that the edit tools accept, on both PDKs, but
-for the edits that change what its symmetry check finds, which it pins; and
-the edit tool swaps its output columns.
+"""The drawn bank is kept formatted, draws draw_bank's pins and nets within
+its box, and keeps its routing through every edit that the edit tools accept,
+on both PDKs, but for the edits that change what its symmetry check finds,
+which it pins; and the edit tool swaps its output columns.
 
-On GF180MCU the geometry is identical. On SKY130 the two lower outer output
-tracks sit 135 nm higher: the picture orders the vss feed below the output
-feed that passes over its column, which the authored code leaves to the row
-and the accesses' bounds (see proposals/routing_pictures.md). The DRC/LVS
-check covers both PDKs.
+It doesn't draw exactly what draw_bank draws. Its orders separate items only
+on the layers where they face, so on GF180MCU its box is 0.7 % smaller, and
+on SKY130 the two lower outer output tracks sit 135 nm higher: the picture
+orders the vss feed below the output feed that passes over its column, which
+the authored code leaves to the row and the accesses' bounds (see
+proposals/routing_pictures.md). The DRC/LVS check covers both PDKs.
 """
 
 import textwrap
@@ -30,13 +31,11 @@ from ic.blocks.mirror_bank.mirror_bank_picture import (
 )
 from ic.ledare import parameters
 from ic.ledare.layout.cell import Cell
-from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.layout import Layout
 from ic.ledare.layout.routing.pictures import (
     Expansion,
     Picture,
     Symmetry,
-    draw,
     expand,
     parse,
 )
@@ -56,11 +55,10 @@ def params(name: str) -> MirrorBankParams:
     return parameters.parse(Path(path).read_text(), MirrorBankParams)
 
 
-def geometry(
-    cell: Cell,
-) -> tuple[Counter[tuple[str, Rect, str]], Counter[tuple[str, str, Rect]]]:
-    shapes = Counter((s.layer, s.rect, s.net) for s in cell.shapes)
-    pins = Counter((p.net, p.layer, p.rect) for p in cell.pins)
+def nets(cell: Cell) -> tuple[set[tuple[str, str]], Counter[tuple[str, str]]]:
+    """The layers each net is drawn on, and the pins by net and layer."""
+    shapes = {(s.layer, s.net) for s in cell.shapes}
+    pins = Counter((p.net, p.layer) for p in cell.pins)
     return shapes, pins
 
 
@@ -84,17 +82,23 @@ def geometry(
 # named pair and not the other. The swaps of S with I and of I with T trade
 # orders between those columns, the tap rows and V, which the orders before
 # and after imply only where a column stands at its ends.
+# The swap of I (74) with V (77) changes the routing, as the picture says it
+# would: the rows face the other column of the two, on every layer, and the
+# one that moved away follows from them only through the two columns' order
+# on m3, which keeps their pads on other layers unordered against the rows.
+# It loses 8 orders between the rows and that column, and gains 12 with the
+# other.
 EDITS = """
 ROUTING
   ROUTING: 96 same, 47 symmetry
-    moves and swaps: 13 same, 24 symmetry
+    moves and swaps: 12 same, 24 symmetry, 1 changed
     symmetry: insert_columns 26-41 43-57, delete_columns 48-51, insert_lines 13-18 21-26, move_column 41>(19-24 31-38 43 48-52 59 60), swap_columns 29>41 57>67
+    changed: swap_columns 74>77 (orders lost 8, gained 12)
     tolerated: insert_lines 7: wire.V.r5-r4 left of wire.C.r5+3-r1+2
     tolerated: insert_lines 10: wire.S.tap3-tap2 left of wire.I.r4+2-tap2+1
     tolerated: insert_lines 11: wire.I.r4+2-tap2+2 left of wire.T.tap2-tap1
     tolerated: insert_lines 28: wire.S.tap2-tap1 left of wire.I.r2+5-tap1+1
     tolerated: insert_lines 29: wire.I.r2+5-tap1+2 left of wire.T.tap1-tap0
-    tolerated: swap_columns 74>77: lost wire.I.r2+5-tap1+1 left of via.T.tap1, lost wire.I.r4+2-tap2+1 left of via.T.tap2, row.tap1 left of wire.I.r2+5-tap1+1, row.tap2 left of wire.I.r4+2-tap2+1
     tolerated: swap_columns 77>80: lost wire.T.tap2-tap1 left of wire.V.r2+4-tap1, wire.I.r2+5-tap1+1 left of via.V.tap1, wire.I.r4+2-tap2+1 left of via.V.tap2
 """
 
@@ -104,36 +108,21 @@ class BankPictureTest(unittest.TestCase):
         source = textwrap.dedent(ROUTING).strip("\n") + "\n"
         self.assertEqual(parse(ROUTING).formatted(), source)
 
-    def test_draws_what_the_authored_bank_draws(self) -> None:
-        pdk = pdks.load("gf180mcuD")
-        p = params(pdk.name)
-        authored = Layout(mirror_bank(p, pdk), pdk)
-        draw_bank(p, authored)
-        drawn = Layout(mirror_bank(p, pdk), pdk)
-        # The picture's orders suffice: draw() completes none.
-        self.assertEqual(draw_bank_picture(p, drawn).completed, ())
-        self.assertEqual(geometry(drawn.cell), geometry(authored.cell))
-
-    def test_layered_orders_draw_the_bank_on_both_pdks(self) -> None:
-        # On SKY130 the solver's presolve once called one of the tie-breaks
-        # infeasible, which read as orders contradicting the symmetry (see
-        # metric.py). The layered orders need no completion on either PDK.
+    def test_draws_the_authored_banks_pins_and_nets_within_its_box(self) -> None:
+        # Not the authored geometry: the picture's orders separate items only
+        # on the layers where they face, which the authored code's don't.
         for pdk_name in ("gf180mcuD", "sky130A"):
             with self.subTest(pdk=pdk_name):
                 pdk = pdks.load(pdk_name)
                 p = params(pdk.name)
-                layout = Layout(mirror_bank(p, pdk), pdk)
-                native, _ = place_bank(p, layout)
-                expansion = expand(
-                    routing(),
-                    native,
-                    name="bank",
-                    symmetry=SYMMETRY,
-                    layered_orders=True,
-                )
-                self.assertTrue(any(o.layers for o in expansion.graph.orders))
-                self.assertEqual(draw(layout, expansion, native).completed, ())
-                layout.finish()
+                authored = Layout(mirror_bank(p, pdk), pdk)
+                draw_bank(p, authored)
+                drawn = Layout(mirror_bank(p, pdk), pdk)
+                # The picture's orders suffice: draw() completes none.
+                self.assertEqual(draw_bank_picture(p, drawn).completed, ())
+                self.assertEqual(nets(drawn.cell), nets(authored.cell))
+                self.assertTrue(authored.cell.bbox.contains(drawn.cell.bbox))
+                drawn.finish()
 
     def test_only_the_output_crossover_is_asymmetric(self) -> None:
         # Its two feeds (lines 18 and 20, r3+6 and r3+8), their vias and

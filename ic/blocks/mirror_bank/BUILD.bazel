@@ -223,10 +223,9 @@ py_test(
     ],
 )
 
-# Medium: it draws the bank twice, from its picture and as draw_bank does,
-# then from its picture with layered orders on both PDKs, and expands the
-# picture again for each edit, move and swap of columns that the edit tools
-# accept on it, on both PDKs (17 s of its 20 s).
+# Medium: it draws the bank twice on both PDKs, from its picture and as
+# draw_bank does, and expands the picture again for each edit, move and swap
+# of columns that the edit tools accept on it, on both PDKs (17 s of its 25 s).
 py_test(
     name = "mirror_bank_picture_test",
     size = "medium",
@@ -328,4 +327,34 @@ picture_explain(
         "sky130A": "params/sky130A.textproto",
     },
     deps = [":mirror_bank"],
+)
+
+# The layout drawn from the picture, which the block's layout golden, of its
+# authored layout, doesn't pin. Medium: it draws and lowers the picture on
+# both PDKs.
+py_test(
+    name = "mirror_bank_picture_golden_test",
+    size = "medium",
+    srcs = ["mirror_bank_picture_golden_test.py"],
+    args = [
+        "--golden=$(rlocationpath mirror_bank_picture_golden.textproto)",
+        "--source=ic/blocks/mirror_bank/mirror_bank_picture_golden.textproto",
+        "--target=//ic/blocks/mirror_bank:mirror_bank_picture_golden_test",
+    ],
+    data = [
+        "mirror_bank_picture_golden.textproto",
+        "params/gf180mcuD.textproto",
+        "params/sky130A.textproto",
+    ],
+    tags = ["layout_golden"],
+    deps = [
+        ":mirror_bank",
+        ":mirror_bank_py_pb2",
+        "//ic/ledare:parameters",
+        "//ic/ledare/layout",
+        "//ic/ledare/layout:golden",
+        "//ic/ledare/pdk:gf180mcuD",
+        "//ic/ledare/pdk:sky130A",
+        "@rules_python//python/runfiles",
+    ],
 )

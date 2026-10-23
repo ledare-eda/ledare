@@ -10,6 +10,7 @@ What the pictures draw is pinned by //ic/blocks/ota:ota_routing_golden_test
 import textwrap
 import unittest
 from collections.abc import Sequence
+from dataclasses import replace
 from pathlib import Path
 from unittest.mock import patch
 
@@ -172,17 +173,12 @@ class OtaPictureTest(unittest.TestCase):
                 stated = mirror_x(x="out", inp="inn", X="O", about=about)
                 expand(parse(ROUTING), native, name="ota", symmetry=[stated])
 
-    def test_layered_orders_name_the_layers_where_items_face(self) -> None:
+    def test_orders_name_the_layers_where_items_face(self) -> None:
         pdk = pdks.load("gf180mcuD")
         native = place_ota(Layout(ota(params(pdk.name), pdk), pdk))
         picture = overlay(parse(ROUTING), parse(OUTPUT_TRUNK, horizontal="m4"))
-        layered = expand(
-            picture, native, name="ota", symmetry=[SYMMETRY], layered_orders=True
-        ).graph.orders
-        plain = expand(picture, native, name="ota", symmetry=[SYMMETRY]).graph.orders
-        self.assertEqual([o.items for o in layered], [o.items for o in plain])
-        self.assertFalse(any(o.layers for o in plain))
-        for order in layered:
+        orders = expand(picture, native, name="ota", symmetry=[SYMMETRY]).graph.orders
+        for order in orders:
             # An order against a row or a rail faces it on every layer.
             against = any(
                 item.startswith("row.") or item.endswith(".rail")
@@ -190,23 +186,22 @@ class OtaPictureTest(unittest.TestCase):
             )
             if against:
                 self.assertFalse(order.layers, order)
-        self.assertTrue(any(o.layers for o in layered))
-        # Lowered, a layered order separates fewer shape pairs, so the
-        # lowering states fewer rows; every one of its layers is one its
-        # items have, or the lowering refuses it. The rows are counted as
-        # stated: the lowering keeps only the largest distance between two
-        # variables, and on the OTA that leaves as many either way.
+        self.assertTrue(any(o.layers for o in orders))
+        # Lowered, a layered order separates fewer shape pairs than the same
+        # order on every layer, so the lowering states fewer rows; every one
+        # of its layers is one its items have, or the lowering refuses it.
+        # The rows are counted as stated: the lowering keeps only the largest
+        # distance between two variables, and on the OTA that leaves as many
+        # either way.
         stated = []
-        for layered_orders in (False, True):
+        for layered in (False, True):
             layout = Layout(ota(params(pdk.name), pdk), pdk)
             native = place_ota(layout)
-            expansion = expand(
-                picture,
-                native,
-                name="ota",
-                symmetry=[SYMMETRY],
-                layered_orders=layered_orders,
-            )
+            expansion = expand(picture, native, name="ota", symmetry=[SYMMETRY])
+            if not layered:
+                graph = expansion.graph
+                every = tuple(replace(o, layers=()) for o in graph.orders)
+                expansion = replace(expansion, graph=replace(graph, orders=every))
             with patch.object(
                 Constraints, "add", autospec=True, side_effect=Constraints.add
             ) as add:
@@ -362,8 +357,10 @@ class OtaPictureTest(unittest.TestCase):
         # One line per order, to the end.
         listed = text.split("\nOrders generated: ")[1].splitlines()[1:]
         self.assertEqual(len(listed), orders)
+        # An order against a row separates every layer; one between two
+        # runs, the layers where they face.
         self.assertIn("  load.x.gate.access.via below row.load", listed)
-        self.assertIn("  wire.X.load+1-pair left of wire.O.load+1-pair", listed)
+        self.assertIn("  wire.X.load+1-pair left of wire.O.load+1-pair (on m3)", listed)
 
     def test_accepted_edits_keep_the_routing(self) -> None:
         # An edit to ROUTING or an output alone may move it against the

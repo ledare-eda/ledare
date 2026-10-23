@@ -1016,15 +1016,18 @@ shapes, merged):
 
 | | gf180mcuD picture | rows engine | sky130A picture | rows engine |
 |---|---|---|---|---|
-| Cell | 13.46 × 17.55 µm, 236.2 µm² | 13.46 × 17.88 µm, 240.7 µm² | 9.89 × 15.915 µm, 157.4 µm² | 9.89 × 15.655 µm, 154.8 µm² |
-| `m2` / `m3` | 22.8 / 22.4 µm² | 13.5 / 44.1 µm² | 12.0 / 21.7 µm² | 13.5 / 45.2 µm² |
-| Worst decision | 664 ps | 653 ps | 379 ps | 386 ps |
-| Energy per decision | 1.46 pJ | 1.47 pJ | 401 fJ | 403 fJ |
-| Threshold without mismatch | 25 to 175 µV | -25 to 350 µV | -75 to 225 µV | -50 to 500 µV |
-| Wiring, `outp` / `outn` | 3.34 / 3.35 fF | 2.99 / 2.95 fF | 3.77 / 3.77 fF | 3.86 / 3.87 fF |
-| Pair's gates under other nets' `m3` | 8 % (clk) | 1.33 % (vdd) | 2.5 % (clk) | 12.5 % (clk, vdd) |
+| Cell | 13.46 × 17.15 µm, 230.8 µm² | 13.46 × 17.88 µm, 240.7 µm² | 9.89 × 15.075 µm, 149.1 µm² | 9.89 × 15.655 µm, 154.8 µm² |
+| `m2` / `m3` | 22.3 / 21.8 µm² | 13.5 / 44.1 µm² | 11.9 / 20.2 µm² | 13.5 / 45.2 µm² |
+| Worst decision | 667 ps | 653 ps | 376 ps | 386 ps |
+| Energy per decision | 1.47 pJ | 1.47 pJ | 400 fJ | 403 fJ |
+| Threshold without mismatch | 25 to 175 µV | -25 to 350 µV | -50 to 250 µV | -50 to 500 µV |
+| Wiring, `outp` / `outn` | 3.37 / 3.38 fF | 2.99 / 2.95 fF | 3.63 / 3.64 fF | 3.86 / 3.87 fF |
+| Pair's gates under other nets' `m3` | 9.33 % (clk) | 1.33 % (vdd) | 2.5 % (clk) | 12.5 % (clk, vdd) |
 
 Both pass DRC, LVS, the symmetry test and every expectation of the spec.
+The picture's orders separate their items only on the layers where they
+face; with orders on every layer, as at first, its cell was 17.55 and
+15.915 µm tall (236.2 and 157.4 µm²) and decided in 664 and 379 ps.
 
 The picture first crossed the outputs on two `m2` tracks, `outn`'s above
 `outp`'s, in a cell 2 µm lower (209.4 and 137.9 µm²), which decided in 649
@@ -1195,16 +1198,16 @@ spec draws):
 
 | | gf180mcuD | post-layout | sky130A | post-layout | Limit |
 |---|---|---|---|---|---|
-| Worst decision time | 526 ps | 664 ps | 255 ps | 379 ps | 1.5 ns, 500 ps |
+| Worst decision time | 526 ps | 667 ps | 255 ps | 376 ps | 1.5 ns, 500 ps |
 | 3-sigma offset | 18.5 mV | 11.2 mV | 10.6 mV | 9.4 mV | 30 mV |
 | Mean offset | 1.08 mV | 0.81 mV | 1.02 mV | 1.02 mV | 5 mV |
-| Threshold without mismatch | -25 to 25 µV | 25 to 175 µV | -25 to 25 µV | -75 to 225 µV | ±1.5 mV |
+| Threshold without mismatch | -25 to 25 µV | 25 to 175 µV | -25 to 25 µV | -50 to 250 µV | ±1.5 mV |
 | Reset level, of the supply | 1.00 | 1.00 | 1.00 | 1.00 | 0.95 |
-| Energy per decision | 1.27 pJ | 1.46 pJ | 0.356 pJ | 0.401 pJ | 1.89 pJ, 0.504 pJ |
+| Energy per decision | 1.27 pJ | 1.47 pJ | 0.356 pJ | 0.400 pJ | 1.89 pJ, 0.504 pJ |
 | Offset per threshold gradient | 6.38 µm | 6.34 µm | 4.73 µm | 4.70 µm | 300 µm |
-| Offset per current-factor gradient | 9.76 µV per %/mm | 9.43 µV per %/mm | 1.74 µV per %/mm | 2.05 µV per %/mm | 3 mV per %/mm |
+| Offset per current-factor gradient | 9.76 µV per %/mm | 9.43 µV per %/mm | 1.74 µV per %/mm | 2.04 µV per %/mm | 3 mV per %/mm |
 | Width | 13.46 µm | | 9.89 µm | | 57.58 µm, 37.575 µm |
-| Area | 236 µm² | | 157 µm² | | 321 µm², 194 µm² |
+| Area | 231 µm² | | 149 µm² | | 321 µm², 194 µm² |
 
 The worst decisions are at ss and 125 °C on both PDKs, with a common mode
 of 0.8 of the supply on gf180mcuD and 0.5 on sky130A. The offsets are at
@@ -1264,7 +1267,7 @@ cell is 22 % larger on sky130A (26 % on gf180mcuD), for a decision that
 the spec times (measured on the rows-engine layout); the NMOS latch's
 single fingers would still end their runs at the axis. In the picture,
 the default, the clock's columns C and D run over the pair's gates,
-over 8 % of each one's gate area on gf180mcuD and 2.5 % on sky130A, as
+over 9.33 % of each one's gate area on gf180mcuD and 2.5 % on sky130A, as
 the clock rises over the pair from the tail's gate to the PMOS row's; the
 picture keeps no columns clear and refuses the pair kept clear. In the
 rows-engine layout, which the rest of this paragraph is about, other

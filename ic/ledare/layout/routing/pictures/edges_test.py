@@ -606,13 +606,23 @@ class LoweringTest(unittest.TestCase):
                     [o.items for o in expansion.graph.orders],
                 )
                 drawn = draw(layout, expansion, native)
-                self.assertEqual(drawn.completed, ())
+                # A's column is left of C's via on m3, where they face, which
+                # doesn't keep outa's access via, at A's foot, apart from C's
+                # via on m2: on gf180mcuD they come close diagonally, and draw()
+                # completes the order the picture states between them.
+                completed = {
+                    "gf180mcuD": [("pair.outa.sd.access.via", "via.C.ground+1")],
+                    "sky130A": [],
+                }[name]
+                self.assertEqual([o.items for o in drawn.completed], completed)
                 box = layout.cell.bbox
                 pin, beside = _pin(layout, "outa").rect, _pin(layout, "outb").rect
                 self.assertEqual((pin.y1, beside.y1), (box.y1, box.y1))
-                # outb's pin passes outa's from below outa's via to the edge,
-                # a layer's space to its right.
-                self.assertLess(beside.y0, pin.y0)
+                # outb's pin runs beside outa's to the edge, a layer's space to
+                # its right: on sky130A from below outa's via, on gf180mcuD from
+                # above it, where the completed order puts C's via.
+                self.assertLess(max(pin.y0, beside.y0), min(pin.y1, beside.y1))
+                self.assertEqual(beside.y0 < pin.y0, name == "sky130A")
                 self.assertGreaterEqual(beside.x0 - pin.x1, layout.tech.space("m3"))
                 self.assertEqual(
                     connectivity.check(layout.cell.shapes, layout.tech), []

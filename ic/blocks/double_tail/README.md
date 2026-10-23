@@ -33,9 +33,11 @@ outputs.
   constructions and an [inspection/qualification workflow](qualification/README.md).
 * `double_tail_picture.py`: the authored construction's routing drawn as
   three [routing pictures](../../ledare/docs/proposals/routing_pictures.md), a
-  prototype, in its balanced and direct feedback alternatives. Some tracks
-  land tens of nanometres from the authored ones; DRC and LVS pass on both
-  PDKs.
+  prototype, in its balanced and direct feedback alternatives. Its orders
+  separate their items only on the layers where they face, so on GF180MCU
+  its cell is 0.4 µm narrower than the authored one (293.8 rather than
+  301.7 µm²); on SKY130 some tracks land tens of nanometres from the
+  authored ones. DRC and LVS pass on both PDKs.
 * `double_tail_spec.py`: the requirements (see below).
 
 Each PDK has its own sizes, and the parameter files say why each is what

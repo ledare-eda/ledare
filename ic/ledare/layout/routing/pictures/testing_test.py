@@ -296,12 +296,13 @@ def ordering(
     *items: str,
     down: int = 0,
     direction: OrderDirection = "left_to_right",
+    layers: tuple[str, ...] = (),
 ) -> Expansion:
-    """An empty routing whose one order runs through ``items``, with each
-    via's extent, reaching ``down`` lines below it, and each horizontal
-    run's, as far as the cells beyond its ends."""
+    """An empty routing whose one order, on ``layers``, runs through
+    ``items``, with each via's extent, reaching ``down`` lines below it, and
+    each horizontal run's, as far as the cells beyond its ends."""
     found = named(picture)
-    orders = (SpatialOrder(direction, items, "order"),) if items else ()
+    orders = (SpatialOrder(direction, items, "order", layers),) if items else ()
     extents = {found.points[(a, b)]: (a, a + down, b, b) for a, b in picture.nodes}
     for run in picture.runs:
         if run.horizontal:
@@ -320,7 +321,10 @@ def moved(expand: Expand, at: int, to: int, text: str = ROWED) -> Outcome:
 
 
 def losing(
-    *items: str, down: int = 0, direction: OrderDirection = "left_to_right"
+    *items: str,
+    down: int = 0,
+    direction: OrderDirection = "left_to_right",
+    layers: tuple[str, ...] = (),
 ) -> Expand:
     """An expansion that orders ``items`` before the edit, and not after."""
     calls: list[Picture] = []
@@ -329,7 +333,11 @@ def losing(
         first = not calls
         calls.append(picture)
         return ordering(
-            picture, *(items if first else ()), down=down, direction=direction
+            picture,
+            *(items if first else ()),
+            down=down,
+            direction=direction,
+            layers=layers,
         )
 
     return expand
@@ -405,9 +413,51 @@ class RenamedTest(unittest.TestCase):
                 self.assertEqual(outcome.verdict, "same", outcome.detail)
 
 
+def changing(before: Sequence[SpatialOrder], after: Sequence[SpatialOrder]) -> Expand:
+    """An expansion with the orders ``before`` before the edit and ``after``
+    after it, and ``ordering``'s extents."""
+    calls: list[Picture] = []
+
+    def expand(picture: Picture, symmetry: Sequence[Symmetry]) -> Expansion:
+        first = not calls
+        calls.append(picture)
+        expansion = ordering(picture)
+        orders = tuple(before if first else after)
+        return replace(expansion, graph=replace(expansion.graph, orders=orders))
+
+    return expand
+
+
 class ExemptTest(unittest.TestCase):
     """A move may change only the orders between what went along with the
     moved column and what it passed."""
+
+    def test_an_order_lost_on_a_layer_is_compared(self) -> None:
+        # Column 20 moves to 18 and passes none of the vias in columns 8, 11
+        # and 14: what their orders lose on a layer is reported, though
+        # orders on other layers still put them in the same order. One on
+        # every layer keeps apart their shapes on different layers too, which
+        # orders on some layers don't.
+        a, b, c = "via.C8.x", "via.C11.x", "via.C14.x"
+
+        def order(*items: str, layers: tuple[str, ...] = ()) -> SpatialOrder:
+            return SpatialOrder("left_to_right", items, "order", layers)
+
+        cases = {
+            "narrowed": (
+                [order(a, b, layers=("m2", "m3"))],
+                [order(a, b, layers=("m3",))],
+            ),
+            "from every layer": ([order(a, b)], [order(a, b, layers=("m3",))]),
+            "lost on m2 under m3": (
+                [order(a, c, layers=("m2",)), order(a, b, c, layers=("m3",))],
+                [order(a, b, c, layers=("m3",))],
+            ),
+        }
+        for name, (before, after) in cases.items():
+            with self.subTest(name):
+                outcome = moved(changing(before, after), 20, 18)
+                self.assertEqual(outcome.verdict, "changed", outcome.detail)
 
     def test_an_order_between_items_that_stayed_is_compared(self) -> None:
         # The vias in columns 8 and 11 stay, and the order the expansion
@@ -455,14 +505,22 @@ class ExemptTest(unittest.TestCase):
     def test_an_order_with_a_wide_item_changes_only_past_its_ends(self) -> None:
         # The via in column 14 moves over the run below it, from column 3 to
         # 32, and passes neither of its ends: losing their order is
-        # reported.
-        outcome = moved(
-            losing("wire.w.C3-C32", "via.C14.x", direction="bottom_to_top"),
-            14,
-            17,
-            WIRED,
-        )
-        self.assertEqual(outcome.verdict, "changed", outcome.detail)
+        # reported, whether it separates every layer or, as a picture's
+        # orders do, the layers where they face.
+        for layers in ((), ("m2",)):
+            with self.subTest(layers=layers):
+                outcome = moved(
+                    losing(
+                        "wire.w.C3-C32",
+                        "via.C14.x",
+                        direction="bottom_to_top",
+                        layers=layers,
+                    ),
+                    14,
+                    17,
+                    WIRED,
+                )
+                self.assertEqual(outcome.verdict, "changed", outcome.detail)
 
     def test_an_order_with_a_row_changes_only_by_a_move_within_it(self) -> None:
         # The row stands between its brackets, columns 5 to 12.

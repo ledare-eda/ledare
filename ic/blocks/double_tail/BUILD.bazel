@@ -362,3 +362,33 @@ picture_explain(
     },
     deps = [":double_tail"],
 )
+
+# The layout drawn from the picture, which the block's layout golden, of its
+# authored layout, doesn't pin. Medium: it draws and lowers the picture on
+# both PDKs.
+py_test(
+    name = "double_tail_picture_golden_test",
+    size = "medium",
+    srcs = ["double_tail_picture_golden_test.py"],
+    args = [
+        "--golden=$(rlocationpath double_tail_picture_golden.textproto)",
+        "--source=ic/blocks/double_tail/double_tail_picture_golden.textproto",
+        "--target=//ic/blocks/double_tail:double_tail_picture_golden_test",
+    ],
+    data = [
+        "double_tail_picture_golden.textproto",
+        "params/gf180mcuD.textproto",
+        "params/sky130A.textproto",
+    ],
+    tags = ["layout_golden"],
+    deps = [
+        ":double_tail",
+        ":double_tail_py_pb2",
+        "//ic/ledare:parameters",
+        "//ic/ledare/layout",
+        "//ic/ledare/layout:golden",
+        "//ic/ledare/pdk:gf180mcuD",
+        "//ic/ledare/pdk:sky130A",
+        "@rules_python//python/runfiles",
+    ],
+)

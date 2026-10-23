@@ -853,7 +853,7 @@ reported.
 2. **Layer-aware orders don't close the remaining gaps; they compact.** An
    order separates every layer of its two items, but the picture knows on
    which layer they face. `SpatialOrder.layers` now lets an order separate
-   only those, and `expand(..., layered_orders=True)` generates such orders.
+   only those, and pictures generate such orders.
    Orders against a row or a rail, and orders whose items don't share the
    facing layer, keep every layer. Measured, counting the shapes that differ
    from the authored layout in both directions:
@@ -878,7 +878,7 @@ reported.
    - **The StrongARM's picture,** drawn since, changes 182 shapes on
      GF180MCU and 96 on SKY130, with boxes 236.2 → 230.8 µm² and
      157.4 → 149.1 µm², and DRC and LVS clean. `draw()` completes one more
-     order on each, and so lowers once more and takes 10 to 17 % longer: two
+     order on each, and so lowers once more and takes about 12 % longer: two
      m2 to m3 vias that the expansion orders on m2, where they face, also
      need their m3 pads apart.
    - **The SKY130 bank failed at first,** with "contradictory geometry
@@ -890,8 +890,9 @@ reported.
      ("Only the solver without presolve calls a metric solve infeasible or
      unbounded" in [authored_routing.md](../decisions/authored_routing.md)).
 
-   So the option is off by default: exact reproduction isn't on offer this
-   way, and the compaction is small.
+   Exact reproduction isn't on offer this way, and the compaction is small,
+   but orders on every layer gain nothing in return, so pictures generate
+   only layered orders (decision 3).
 3. **Count-generic patterns move coordinate logic into the framework.** Examples
    are the mirror's diode connection and the OTA's middle spine. The block's
    picture then covers sizes the authored code rejects.
@@ -1038,7 +1039,7 @@ found missing:
 
 ### Decisions
 
-Two are decided and recorded:
+Three are decided and recorded:
 
 1. **`draw()` completes orders from the lowering's proof** (rule 6), in
    [authored_routing.md](../decisions/authored_routing.md).
@@ -1048,22 +1049,30 @@ Two are decided and recorded:
    Like the routing package's, the check refuses a dotted path into a module
    (`...pictures.picture`). It doesn't refuse a module imported by name from
    the package (`from ...pictures import picture`).
-
-Two are still proposals:
-
-3. **Layer-aware orders for pictures** (finding 2). The IR has them, and
-   pictures can generate them, and every picture block lowers with them on
-   both PDKs. On by default, they would make the GF180MCU bank and double
-   tail slightly more compact, and the StrongARM most: its box 2.3 % smaller
-   on GF180MCU and 5.3 % on SKY130. The GF180MCU bank, which its picture now
-   draws exactly, would differ from its authored layout. No block's default
-   layout would change: the mirror and the OTA draw the same, the bank and
-   the double tail default to their authored layouts, and the StrongARM to
-   the rows engine. They stay off until that is decided.
+3. **A picture's orders separate their items only on the layers where they
+   face** (finding 2), in [authored_routing.md](../decisions/authored_routing.md),
+   with no setting for orders on every layer. Every picture block lowers so
+   on both PDKs, DRC and LVS clean. The GF180MCU bank and double tail come
+   out slightly more compact, and the StrongARM most: its box 2.3 % smaller
+   on GF180MCU and 5.3 % on SKY130. The GF180MCU bank's picture no longer
+   draws exactly what the authored code draws. Of the blocks' default
+   layouts, only the StrongARM's changes, its picture since !129: its
+   golden's boxes shrink by those 2.3 and 5.3 %, and its tests pass as
+   before. The mirror and the OTA draw the same, and the bank and the
+   double tail default to their authored layouts.
    - Why: the picture knows where items face, and the authored code gets the
-     same effect through access bounds.
-   - Rejected: inferring the layers inside the lowering. That changes every
-     existing block's proofs, not only the pictures'.
+     same effect through access bounds. Orders on every layer cost area and
+     state four times the rows, and gain nothing that a picture needs. They
+     don't always cost solve time: the SKY130 bank lowers 14 % faster with
+     layered orders, but the StrongARM, which completes one more order and
+     so lowers once more, about 12 % slower.
+   - Rejected: inferring the layers inside the lowering (it changes every
+     existing block's proofs, not only the pictures'); a setting for orders
+     on every layer; two vias that face on one layer facing on every metal
+     they share (see the decision).
+
+One is still a proposal:
+
 4. **The notation added while implementing** (above), on top of notation v1.
 
 ## Composition (paper)

@@ -27,8 +27,12 @@ instead, a schematic dummy, for the historical comparison. The authored default 
   and typed helper records, ported from `t3/routing-research-checkpoint`.
 * `mirror_bank_picture.py`: the shielded authored routing drawn as a
   [routing picture](../../ledare/docs/proposals/routing_pictures.md), a
-  prototype. It draws exactly what `draw_bank` draws on GF180MCU; on SKY130
-  two output tracks sit 135 nm higher. DRC and LVS pass on both PDKs.
+  prototype. It draws `draw_bank`'s pins and nets in no more room: its
+  orders separate their items only on the layers where they face, so on
+  GF180MCU its cell is 0.5 µm narrower (2102.8 rather than 2117.3 µm²), and
+  on SKY130, in the same box, the middle channel's tracks sit nearer the
+  crossing and two output tracks 135 nm higher. DRC and LVS pass on both
+  PDKs.
 * `mirror_bank_spec.py`: with the reference current of the parameters
   (5 µA): each output's ratio to the reference with the outputs at half
   the supply, and the input's voltage, over corners, temperatures (-40,

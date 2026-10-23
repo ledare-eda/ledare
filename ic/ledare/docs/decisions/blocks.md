@@ -330,22 +330,22 @@ as it draws what the parameters offer that the picture refuses: the
 quad, the pair kept clear, and pins and crossings other than the
 parameter files' own. The picture refuses them, rather than ignoring
 them, so that a sweep over them fails rather than drawing the same
-picture for each variant; such sweeps, and sweeps of the 16 of the
+picture for each variant; such sweeps, and sweeps of the 13 of the
 golden's 62 size variants that the picture can't draw, need
 `--layout=ic.blocks.strongarm.strongarm_layout:strongarm_layout`. The
 picture's other limits are in the README's "The picture's layout":
 supply pins that are m1 stubs, and the numerical refinement and the
 bench test's gradients checking only the rows-engine layout. *Rejected:*
 removing the rows-engine layout (the parameters' alternatives would have
-no layout to sweep); keeping it the default: it decides 11 ps sooner on
-GF180MCU, is 2.6 µm² smaller on SKY130, and has other nets' metal over
-1.33 % (`vdd`) rather than 8 % (the clock) of the pair's gates on
-GF180MCU, but it decides 7 ps later on SKY130, is 4.5 µm² larger on
-GF180MCU, has 12.5 % (the clock and `vdd`) rather than 2.5 % over the
-pair on SKY130, and its thresholds without mismatch spread wider (-25 to
-350 rather than 25 to 175 µV on GF180MCU, -50 to 500 rather than -75 to
-225 µV on SKY130); blocks adopt authored routing once their specs
-qualify it, and the picture's offset rests on no cancellation.
+no layout to sweep); keeping it the default: it decides 14 ps sooner on
+GF180MCU and has other nets' metal over 1.33 % (`vdd`) rather than
+9.33 % (the clock) of the pair's gates there, but it decides 10 ps later
+on SKY130, is 9.9 µm² larger on GF180MCU and 5.7 µm² larger on SKY130,
+has 12.5 % (the clock and `vdd`) rather than 2.5 % over the pair on
+SKY130, and its thresholds without mismatch spread wider (-25 to 350
+rather than 25 to 175 µV on GF180MCU, -50 to 500 rather than -50 to
+250 µV on SKY130); blocks adopt authored routing once their specs qualify
+it, and the picture's offset rests on no cancellation.
 
 The gates' columns end on the middle track; `outp` steps up and `outn`
 down from it to cross the axis to their trunks, so that `outn`'s route is
