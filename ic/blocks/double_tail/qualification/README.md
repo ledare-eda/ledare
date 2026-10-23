@@ -140,24 +140,27 @@ removed from the default.
 
 The complete spec passes before and after layout on both PDKs with the final
 default. SKY130's selected 7/28 um PMOS sizes retain one-finger switches and the
-original input stage. Its 496.2 ps worst decision leaves 3.8 ps within the fixed
+original input stage. Its 495.0 ps worst decision leaves 5.0 ps within the fixed
 500 ps limit over all 60 conditions. No parasitic mismatch is reported. The
 normal Bazel pre/post-layout targets and the independent full-spec sweep agree;
-both cover 30-sample Monte Carlo, gradients and delayed `clkb`.
+both cover 30-sample Monte Carlo, gradients and delayed `clkb`. The table is
+the normal targets' since the rows' bounds stand for their own layers
+([routing pictures](../../../ledare/docs/proposals/routing_pictures.md), gap
+5), which made the cell 0.55 and 0.59 µm narrower; the sweep was before.
 
 | Final post-layout default | GF180 | SKY130 |
 |---|---:|---:|
-| Width x height (um) | 15.36 x 19.64 | 9.75 x 20.45 |
-| Area (um²) | 301.67 | 199.39 |
-| Worst decision (ps) | 587.4 | 496.2 |
-| Supply/clock energy (pJ) | 2.778 | 1.216 |
-| Kickback (uV) | 169.6 | 411.4 |
-| Residual (uV) | 2.61 | 76.6 |
+| Width x height (um) | 14.81 x 19.64 | 9.16 x 20.45 |
+| Area (um²) | 290.87 | 187.32 |
+| Worst decision (ps) | 586.4 | 495.0 |
+| Supply/clock energy (pJ) | 2.775 | 1.214 |
+| Kickback (uV) | 169.6 | 410.8 |
+| Residual (uV) | 1.14 | 74.3 |
 | Systematic offset magnitude (mV) | 0.782 | 0.0739 |
-| Offset, 3 sigma (mV) | 19.3 | 26.1 |
-| Mean offset magnitude (mV) | 2.44 | 1.19 |
+| Offset, 3 sigma (mV) | 19.3 | 26.6 |
+| Mean offset magnitude (mV) | 2.44 | 1.12 |
 | Threshold-gradient sensitivity (um) | 6.93 | 4.06 |
-| Current-factor sensitivity (uV per %/mm) | 9.63 | 1.18 |
+| Current-factor sensitivity (uV per %/mm) | 9.60 | 1.17 |
 | Parasitic mismatches | 0 | 0 |
 | Geometric matching shortfalls | 9 | 11 |
 

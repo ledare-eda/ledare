@@ -488,8 +488,16 @@ of those layers, and against layerless objects; without layers it separates
 every shape, as all authored orders do. The separation check still covers every
 shape pair, so a narrower order can't hide a clearance, and an item with no
 shape on the order's layers is refused. A picture's expansion names, in each
-order it generates, the layers where its two items face; an order against a row
-or a rail, or between items that share no facing layer, keeps every layer.
+order it generates, the layers where its two items face; an order against a
+rail, or between items that share no facing layer, keeps every layer, and one
+against a row the row's own ("A native row's bound stands for the row's own
+layers").
+Two vias that one column joins get no order at all: the column's wire puts
+one below the other and joins their pads on its layer, which an order kept a
+pad and its spacing apart, so that the four-track crossing's middle tracks
+were 0.66 µm apart on GF180MCU where `m2`'s pitch is 0.56 µm. The proof still
+covers their other shapes, through the orders of the tracks that they join,
+and an order that `draw` adds between them leaves out the column's layer.
 Pictures have no setting for orders on every layer: those cost area (5.3 % of
 the StrongARM's box on SKY130) and state four times the rows, and a picture
 needn't reproduce an authored layout. Layered orders don't always solve faster:
@@ -502,7 +510,34 @@ block's proofs; a setting for orders on every layer in pictures; two vias that
 face on one layer facing on every metal they share, which is sound and saves
 the StrongARM a completion, but keeps apart pads that the proof finds apart
 anyway (its box gains fall from 2.3 and 5.3 % to 0.6 and 1.3 %, and the SKY130
-bank's to none).
+bank's to none); for two vias that one column joins, an order on their other
+layers (where the vias face on them, the orders of the tracks that they join
+already keep those apart, and `draw` adds one where nothing does).
+
+**A native row's bound stands for the row's own layers.** `lower(...,
+object_layers=)` gives some placed objects layers, and an order keeps an
+item's shapes from such an object as from shapes on those layers: by the
+rules' space between the two layers, else by a grid, so that the item stays
+on its side. An object without layers stands for every layer, and keeps every
+shape the graph's largest space from it. `NativeRows.object_layers` gives each
+row's bound the layers that its shapes conduct on or join (not its wells and
+implants), and pictures and authored code pass them: on every layer, a column
+beside a row kept `m3`'s space from diffusion that `m3` never meets, which made
+pictures infeasible and cost channels height (proposals/routing_pictures.md,
+gap 5, and !140 measure it). Where a row's spacing kept two routes apart by
+accident, the proof asks for orders, which `draw` completes and authored code
+states; and the lowering fills a notch between an access's pad and other
+native metal of its net across its lane, as it fills the one between a pad and
+its own bar, refusing a fill narrower than the layer's least width. Rails,
+contacts' supports and per-net boxes still stand for every layer.
+*Rejected:* an order against a row that leaves the shapes off its layers free
+(a picture's columns moved over its rows, no longer where it draws them, the
+authored double tails lacked proofs, and solves slowed); the layers as part of
+`objects`' values (every reader of a row's bound would change); inferring a
+row's layers in the lowering from the shapes inside its bound (objects are
+names for bounds, and the proof reads the shapes); for the notch, what "The
+lowering fills the notch between a pad and the native metal that its run
+leaves" rejects.
 
 **A picture's elements are named after its own names for columns and
 lines.** What a label draws is named after its bundle; a via or a bend after
@@ -543,10 +578,11 @@ such pair that the lowering lists (`Unproven.lacks`), lowers again, and returns
 the orders it added, which the block's test pins. Columns aren't to
 scale, so the picture can't tell which diagonal neighbours end up close; the
 proof can. The added order separates the two shapes' layer, and for a cut the
-metals whose pads enclose it, which face wherever the cuts do; shapes on two
-layers get an order on every layer. An order on every layer also keeps apart the
-objects' other pads and their pads on different layers, which the proof didn't
-ask for: with layered orders, on the StrongARM with its input fingers doubled on
+metals whose pads enclose it, which face wherever the cuts do, but for the
+layer of a column that joins the two, whose pads on it are one conductor;
+shapes on two layers get an order on every layer. An order on every layer also
+keeps apart the objects' other pads and their pads on different layers, which
+the proof didn't ask for: with layered orders, on the StrongARM with its input fingers doubled on
 GF180MCU, one such order cost 100 nm in a stack that had 20 nm of room left, and
 its completions then contradicted an access bound. *Rejected:* ordering every
 pair drawn diagonally apart: most never come close, and one such order

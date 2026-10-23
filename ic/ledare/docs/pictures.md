@@ -487,15 +487,22 @@ Techniques:
 
 The relative positions become spatial orders between neighbours that face
 each other and could conflict, layer by layer. Each order separates its items
-only on the layers where they face; against a row or a rail, or between items
-that share no facing layer, it separates every layer (see
-[routing.md](routing.md#orders-and-counterpart-construction)). Where the
-lowering still can't prove a separation between two drawn objects, such as
-their shapes on another layer, `draw` adds the order the picture states between
-them, on the layer of the two shapes that the proof names (for a cut, with the
-metals around it; for shapes on two layers, on every layer), for every such
-pair that the lowering lacks, lowers again, and returns the orders it added in
-`Drawn.completed`, which the block's test pins.
+only on the layers where they face; against a rail, or between items that
+share no facing layer, it separates every layer, and against a row the row's
+own layers, its diffusion, poly, contacts and `m1`, which keep an item's `m1`
+`m1`'s spacing off the row and its other shapes on their side of it (see
+[routing.md](routing.md#orders-and-counterpart-construction)). Two vias that
+one column joins get no order: the column puts one below the other and joins
+their pads on its layer, which an order would keep a spacing apart, so two
+tracks that rise to one column of their net are as close as their other
+layers let them be (the four-track crossing's middle tracks, a pitch of `m2`
+apart, as the outer ones). Where the lowering still can't prove a separation
+between two drawn objects, such as their shapes on another layer, `draw` adds
+the order the picture states between them, on the layer of the two shapes
+that the proof names (for a cut, with the metals around it, but for the layer
+of a column that joins the two; for shapes on two layers, on every layer),
+for every such pair that the lowering lacks, lowers again, and returns the
+orders it added in `Drawn.completed`, which the block's test pins.
 
 ## How elements are named
 

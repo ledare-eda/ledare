@@ -154,7 +154,9 @@ def draw_bank(
         swap_outputs=swap_outputs,
         reverse_tracks=reverse_tracks,
     )
-    drawn = lower(layout, routing.graph(), native.pins, native.objects)
+    drawn = lower(
+        layout, routing.graph(), native.pins, native.objects, native.object_layers
+    )
     return BankRouting(native, routing, drawn)
 
 

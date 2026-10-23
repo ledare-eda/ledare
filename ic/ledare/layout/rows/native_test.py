@@ -91,6 +91,34 @@ class NativeTest(unittest.TestCase):
                     rail = r.rail.shape.rect
                     self.assertEqual(rail.x0 + rail.x1, active.x0 + active.x1)
 
+    def test_a_rows_bound_stands_for_the_rows_own_layers(self) -> None:
+        # Its diffusion, poly, contacts and metal: what the row's shapes
+        # conduct on or join, not its well and implants. The other objects,
+        # rails and contacts' supports, stand for every layer.
+        for pdk in testing.PDKS:
+            with self.subTest(pdk=pdk):
+                tech = testing.tech(pdk)
+                declarations = (
+                    tap("vdd", name="power"),
+                    row("MP", name="pmos", sd="down"),
+                    row("MN", name="nmos", sd="up"),
+                    tap("vss", name="ground"),
+                )
+                result = native.place(tech, declarations, testing.inverter(tech.pdk))
+                self.assertEqual(
+                    set(result.object_layers), {f"row.{d.name}" for d in declarations}
+                )
+                for d in declarations:
+                    layers = set(result.object_layers[f"row.{d.name}"])
+                    self.assertIn("m1", layers)
+                    self.assertIn("contact", layers)
+                    self.assertFalse(layers & {"nwell", "nplus", "pplus", "m2"})
+                    self.assertTrue(
+                        all(tech.is_conductor(x) or tech.is_cut(x) for x in layers)
+                    )
+                for name in ("row.pmos", "row.nmos"):
+                    self.assertTrue({"diff", "poly"} <= set(result.object_layers[name]))
+
     def test_reject_invalid_placement_before_building(self) -> None:
         tech = testing.tech("gf180mcuD")
         devices = testing.mirror(tech.pdk)

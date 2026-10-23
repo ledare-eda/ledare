@@ -29,7 +29,7 @@ instead, a schematic dummy, for the historical comparison. The authored default 
   [routing picture](../../ledare/docs/proposals/routing_pictures.md), a
   prototype. It draws `draw_bank`'s pins and nets in no more room: its
   orders separate their items only on the layers where they face, so on
-  GF180MCU its cell is 0.5 µm narrower (2102.8 rather than 2117.3 µm²), and
+  GF180MCU its cell is 0.5 µm narrower (2094.7 rather than 2109.3 µm²), and
   on SKY130, in the same box, the middle channel's tracks sit nearer the
   crossing and two output tracks 135 nm higher. DRC and LVS pass on both
   PDKs. It states its shield, `shield("ibias", by="vss")` (pictures.md,
@@ -67,8 +67,8 @@ uses ROWS dummies, PAIRS_FACING turning and four reference fingers. Other dummy,
 turning and contact-count arrangements need a different authored construction;
 they raise a named error and do not silently use automatic routing.
 
-The authored cell is 72.71 × 29.12 µm (2117 µm²) on GF180 and
-70.435 × 25.05 µm (1764 µm²) on SKY130. The unchanged device array has its original
+The authored cell is 72.435 × 29.12 µm (2109 µm²) on GF180 and
+70.14 × 25.05 µm (1757 µm²) on SKY130. The unchanged device array has its original
 placement and dummies; external columns make the cell wider and removing the
 above-array crossing makes it shorter. Unit-output pins are local M2 crossing
 wires; other ports are segments of external M3 trunks. They are not the old

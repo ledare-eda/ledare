@@ -261,6 +261,12 @@ vss             •━━━━━║━━━━━║━━━[•────
                 ↓     ↓     ↓                                      ↓   ↓                                         ↓   ↓                                      ↓     ↓     ↓
 """
 
+# The inputs' columns N and P stand outside the load's and the tail's
+# brackets, beside those rows, as they are: the rows are narrower than the
+# quad's inner gates, which the columns join. A row on every layer kept the
+# columns m3's spacing from its diffusion, which made that infeasible, so
+# that they were drawn inside the brackets (proposals/routing_pictures.md,
+# gap 5).
 QUAD_SKY130A = """
           A     C     E     G     J     M     K                           N                    X                    P                           S     R     U     W     Y     Z     B
                 ↑     ↑     ↑           ↑                                 ↑                    ↑                    ↑                                 ↑           ↑     ↑     ↑
@@ -282,8 +288,8 @@ i0              ║     ║     ║     ║     ║     ║                     
 vdd             ║     •━━━━━║━━━━━║━━━━━║━[•──║────────── vdd ────────────║────────────────────║────────────────────║───────────────────────────║──•]━║━━━━━║━━━━━║━━━━━•     ║
                 ║     ║     ║     ║     ║     ║                           ║                    •                    ║                           ║     ║     ║     ║     ║     ║
                 ║     ║     ║     ║     ║     ║                           ║                    │                    ║                           ║     ║     ║     ║     ║     ║
-load            ║     ║     ║     ║     ║     ║                       [   ║                   b.g                   ║   ]                       ║     ║     ║     ║     ║     ║
-                ║     ║     ║     ║     ║     ║                       [   ║                 vdd.sd                  ║   ]                       ║     ║     ║     ║     ║     ║
+load            ║     ║     ║     ║     ║     ║                           ║ [                 b.g                 ] ║                           ║     ║     ║     ║     ║     ║
+                ║     ║     ║     ║     ║     ║                           ║ [               vdd.sd                ] ║                           ║     ║     ║     ║     ║     ║
                 ║     ║     ║     ║     •━━━━━║━━━━━━━━━━━━━━━━━•━━━━━━━━━║━━━━━━━━━• o1.sd↓   │   o2.sd↓ •━━━━━━━━━║━━━━━━━━━•━━━━━━━━━━━━━━━━━║━━━━━•     ║     ║     ║     ║
                 ║     ║     ║     ║     ║     ║                 │         ║                    │                    ║         │                 ║     ║     ║     ║     ║     ║
                 ║     ║     ║     •━━━━━║━━━━━║━━━━━━━━━━━━━━━━━┿━━━━━━━━━║━━━━━━━━━• o2.sd↑   │   o1.sd↑ •━━━━━━━━━║━━━━━━━━━┿━━━━━━━━━━━━━━━━━║━━━━━║━━━━━•     ║     ║     ║
@@ -301,8 +307,8 @@ quad2     ║     ║     ║     ║           ║ [   ║                     
           ║     ║     ║     ║           ║     •━━━━━━━━━━━━━━━━━• i2.g↓   •━━━━━━━━━• i1.g↓         i2.g↓ •━━━━━━━━━•   i1.g↓ •━━━━━━━━━━━━━━━━━•     ║           ║     ║     ║     ║
           ║     ║     ║     •━━━━━━━━━━━║━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━║━━━━━━━━━━━━━━━━━━━━•━━━━━━━━━━━━━━━━━━━━║━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━║━━━━━━━━━━━•     ║     ║     ║
           ║     ║     ║     ║           ║                                 ║                    │                    ║                                 ║           ║     ║     ║     ║
-tail      ║     ║     ║     ║           ║                             [   ║                 bias.g                  ║   ]                             ║           ║     ║     ║     ║
-          ║     ║     ║     ║           ║                             [   ║                        vss.sd↓          ║   ]                             ║           ║     ║     ║     ║
+tail      ║     ║     ║     ║           ║                                 ║ [               bias.g                ] ║                                 ║           ║     ║     ║     ║
+          ║     ║     ║     ║           ║                                 ║ [                      vss.sd↓        ] ║                                 ║           ║     ║     ║     ║
           •━━━━━║━━━━━║━━━━━║━━━━━━━━━━━║━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━║━━━━━━━━━• t.sd↓ ━━━━━━━ t.sd↓ •━━━━━━━━━║━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━║━━━━━━━━━━━║━━━━━║━━━━━║━━━━━•
 vss             •━━━━━║━━━━━║━━━━━━━━━━━║━[•───────────── vss ────────────║─────────────────────────────────────────║──────────────────────────────•]━║━━━━━━━━━━━║━━━━━║━━━━━•
                 ║     ║     ║           ║                                 ║                                         ║                                 ║           ║     ║     ║
@@ -394,9 +400,8 @@ vss            •━━━━━║━━━━━║━━━━━━━━�
 
 
 def _latch_rows(layout: Layout) -> NativeRows:
-    # The rows engine's gaps but on sky130A, where a column's via keeps
-    # m3's spacing from a row's active area.
-    gaps = {"gf180mcuD": (840, 840, 840), "sky130A": (725, 600, 725)}
+    # The rows engine's gaps.
+    gaps = {"gf180mcuD": (840, 840, 840), "sky130A": (600, 600, 600)}
     return layout.place_rows(
         tap("vdd", name="vdd"),
         row("M3 | M4", name="pmos", sd="up"),
@@ -409,9 +414,8 @@ def _latch_rows(layout: Layout) -> NativeRows:
 def _latch_below_resets_rows(layout: Layout) -> NativeRows:
     # The rows engine's gaps, but for the channel between the resets and
     # the PMOS row, which holds each row's q via and the vdd track where the
-    # rows engine shares one via between the two rows' straps, and as for
-    # the latch on sky130A.
-    gaps = {"gf180mcuD": (1850, 840, 840, 840), "sky130A": (1950, 600, 600, 725)}
+    # rows engine shares one via between the two rows' straps.
+    gaps = {"gf180mcuD": (1850, 840, 840, 840), "sky130A": (1950, 600, 600, 600)}
     return layout.place_rows(
         row("M7 | M8", name="resets", sd="down"),
         row("M3 | M4", name="pmos", sd="up"),

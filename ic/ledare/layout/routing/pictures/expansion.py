@@ -195,6 +195,10 @@ class Expansion:
     # picture draws it: `draw` states them to the layout, whose `finish`
     # checks them in the drawn cell.
     techniques: tuple[statements.Verdict, ...] = ()
+    # The pairs of vias that one column joins, by their names, and the
+    # column's layer: the expansion orders them on no layer, and draw()
+    # completes an order between them on any but the column's.
+    joined: Mapping[frozenset[str], str] = field(default_factory=dict)
 
     def explain(self, pdk: str | None = None) -> str:
         """The picture with a ruler, each overlay's lines under the lines
@@ -405,7 +409,9 @@ def draw(
     completed: list[SpatialOrder] = []
     for _ in range(attempts):
         try:
-            lowered = lower(layout, graph, native.pins, native.objects)
+            lowered = lower(
+                layout, graph, native.pins, native.objects, native.object_layers
+            )
             return Drawn(lowered, tuple(completed))
         except ConstraintError as error:
             raise error.located(checked.located) from None
@@ -451,7 +457,8 @@ def _completions(
         if order is None:
             continue
         if lack.first_layer == lack.second_layer and lack.first_layer:
-            order = replace(order, layers=_completing(layout, lack.first_layer))
+            column = expansion.joined.get(frozenset(order.items))
+            order = replace(order, layers=_completing(layout, lack.first_layer, column))
         if given(order):
             continue
         key = (order.direction, order.items)
@@ -466,17 +473,23 @@ def _completions(
     return list(added.values())
 
 
-def _completing(layout: Layout, layer: str) -> tuple[str, ...]:
+def _completing(
+    layout: Layout, layer: str, column: str | None = None
+) -> tuple[str, ...]:
     """The layers of an order that keeps apart two shapes on ``layer``: that
     layer alone, as on every layer it would also keep apart the objects'
     other pads, which the proof didn't ask for (the StrongARM's input
     fingers doubled on gf180mcuD then had no room with layered orders); with
     a cut, the metals whose pads enclose it, which face wherever the cuts
-    do."""
+    do, but for the layer of a ``column`` that joins the two objects, two
+    vias, whose pads on it are one conductor."""
     tech = layout.tech
     if not tech.is_cut(layer):
         return (layer,)
-    return (layer, *(m for m in tech.connects(layer) if m in tech.metals))
+    return (
+        layer,
+        *(m for m in tech.connects(layer) if m in tech.metals and m != column),
+    )
 
 
 def _check(
@@ -656,6 +669,8 @@ class _Expander:
     label_keys: dict[int, str] = field(default_factory=dict)
     # Where each element that the symmetry check reports is drawn.
     checked_at: dict[str, Cell] = field(default_factory=dict)
+    # The pairs of vias that one column joins, and its layer (see _joined).
+    joined: dict[frozenset[str], str] = field(default_factory=dict)
     naming: Names = field(init=False)
 
     def __post_init__(self) -> None:
@@ -811,6 +826,7 @@ class _Expander:
             asymmetric,
             {index: wire.name for index, wire in self.wires.items()},
             verdicts,
+            self.joined,
         )
 
     def _techniques(
@@ -1780,6 +1796,7 @@ class _Expander:
     def _orders(self) -> None:
         p = self.picture
         self.tracks = self._tracks()
+        self.joined = self._joined()
         bands = {b.name: b for b in p.bands}
         obstacle_items = [
             _Item(
@@ -1803,6 +1820,16 @@ class _Expander:
             b: Orderable,
             layer: str | None = None,
         ) -> None:
+            # Two vias that one column joins need no order: the column's wire
+            # puts one below the other and joins their pads on its layer,
+            # which an order would keep a spacing apart. Their other shapes
+            # are still the proof's, which the orders of what they join, or
+            # draw(), keep apart.
+            if (
+                direction == "bottom_to_top"
+                and frozenset((a.name, b.name)) in self.joined
+            ):
+                return
             key = (direction, a.name, b.name)
             pairs.setdefault(key, (a, b))
             # A track faces through its column's via, which may lack the
@@ -1906,6 +1933,18 @@ class _Expander:
                 [a, b],
                 layers=[_layer(layer) for layer in sorted(layers)] if layers else (),
             )
+
+    def _joined(self) -> dict[frozenset[str], str]:
+        """The pairs of vias that one column joins, a vertical run from one
+        to the other, and the column's layer."""
+        found: dict[frozenset[str], str] = {}
+        for run in self.picture.runs:
+            if run.horizontal or run.start is None or run.end is None:
+                continue
+            a, b = self.points.get(run.start), self.points.get(run.end)
+            if isinstance(a, Via) and isinstance(b, Via):
+                found[frozenset((a.name, b.name))] = run.layer
+        return found
 
     def _tracks(self) -> dict[Cell, int]:
         """Cells of runs and joints joined along one line: one track each."""

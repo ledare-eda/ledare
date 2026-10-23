@@ -716,7 +716,8 @@ These rules emerged while matching the authored layouts:
 3. **Tracks rise to columns.** A horizontal track that rises to an m2/m3 column
    via faces rows, and other tracks that rise too, through that via. Its
    contacts' m1 vias are kept clear of native metal by their access bounds, as
-   in the authored code.
+   in the authored code. Two vias that one column joins don't face each
+   other: the column orders them (gap 4 below).
 4. **m1 against a rail.** Anything with m1 in it faces a tap row's rail;
    anything else faces the tap row.
 5. **A collector is one track,** including where its labels split the line, and
@@ -1034,14 +1035,17 @@ found missing:
   draws the rows engine's crossing, and the block's README compares it
   with three levels. See also [What the rows engine draws that a picture
   can't](#what-the-rows-engine-draws-that-a-picture-cant).
-- **Sizes that one picture can't draw.** The picture draws 49 of the
+- **Sizes that one picture can't draw.** The picture draws 54 of the
   golden test's 62 size variants, where the rows engine draws 60. A label
   names one contact, so an NMOS latch with more fingers, which gives the
   internal node `M1.d` a second, fails; collecting them might draw it.
-  Wider rows move what a column must stand over past where it must stand
-  (the block's README, "The picture's layout", gives each). Wider reset
-  switches on SKY130 failed only by the solver's false infeasibility,
-  which the metric solve's re-solve without presolve fixes.
+  Wider rows moved what a column must stand over past where it had to
+  stand, five variants more, until rows stood for their own layers (gap 5
+  of [What the rows engine draws that a picture
+  can't](#what-the-rows-engine-draws-that-a-picture-cant); the block's
+  README, "The picture's layout", gives each). Wider reset switches on
+  SKY130 failed only by the solver's false infeasibility, which the metric
+  solve's re-solve without presolve fixes.
 
 ### Decisions
 
@@ -1106,7 +1110,9 @@ four `rows_check_test` cases, which `:crossings_check_test_<pdk>` checks.
 | The preamplifier | gf180mcuD | 22.50 × 28.37 µm, 0.58 | 22.50 × 28.26 µm, 0.59 |
 
 "Worst" is the largest difference between a parasitic and its mirror
-image's, as a fraction of the symmetry test's tolerance. Every layout passes
+image's, as a fraction of the symmetry test's tolerance. The pictures'
+cells are as audited, before gaps 4 and 5 below were fixed, which say what
+the fixes changed. Every layout passes
 DRC, LVS and the symmetry test. Each pair crosses on four tracks of its
 own, the pairs stacked as the rows engine stacks them, and the steps and
 stubs end with the rows engine's gaps. The pictures' cells are narrower
@@ -1167,6 +1173,14 @@ What a picture can't draw, from the ports and from the plan's statements
    vias are on one column of one net, which joins them, the expansion
    still orders them, and the four tracks' middle two stay 0.66 and 0.63 µm
    apart. *Proposal:* no order between two vias that one column joins.
+   **Fixed:** the expansion orders no two vias that one column joins: the
+   column's wire puts one below the other and joins their `m3` pads, and
+   the proof still covers their other shapes, through the orders of the
+   tracks that they join, or an order that `draw` adds on any layer but the
+   column's. The four tracks are all a pitch of `m2` apart, 0.56 and
+   0.42 µm, and the StrongARM's four tracks 17.70 and 15.415 µm tall; its
+   three levels are 0.01 and 0.08 µm lower, and the crossing cases 0.10 to
+   0.30 µm (gf180mcuD) and 0.21 to 0.63 µm (sky130A).
 5. **Rows as obstacles of every layer.** A column outside a band's brackets
    is kept from the row's active area by the largest spacing of any routing
    layer, though `m3` never meets diffusion: on sky130A a column there made
@@ -1174,7 +1188,24 @@ What a picture can't draw, from the ports and from the plan's statements
    of each channel. The pictures draw such columns inside the brackets.
    Layered orders don't change it, as a row faces on every layer.
    *Proposal:* a row's obstacle carries only the row's own layers
-   (diffusion, poly, contacts, `m1`).
+   (diffusion, poly, contacts, `m1`). **Fixed:** a native row's bound stands
+   for the row's own layers (`NativeRows.object_layers`, which the lowering
+   takes as `object_layers`), so an order against a row keeps an item's `m1`
+   `m1`'s spacing off it, and its other shapes a grid, on their side; authored
+   routing takes them too. The sky130A quad's inputs' columns, N and P, now
+   stand outside the load's and the tail's brackets, beside those rows, as
+   they are (infeasible on every layer, and the same 11.20 × 18.295 µm cell),
+   and the latches have the rows engine's 600 nm gaps on sky130A, 0.38 and
+   0.12 µm lower. Elsewhere: the double tail's authored default and pictures
+   0.55 µm (gf180mcuD) and 0.59 µm (sky130A) narrower, the bank's 0.28 and
+   0.30 µm, the StrongARM's three levels 0.09 and 0.13 µm lower and its four
+   tracks 0.09 and 0.13 µm, the crossing cases on gf180mcuD 0.05 to 0.18 µm
+   narrower or lower; the OTA's routing moves within its cell. Where the
+   row's spacing kept two routes apart by accident, `draw` completes orders
+   (the bank's output collectors against its ground's, the double tail's
+   latch outputs against its gates' accesses on sky130A), and the lowering
+   fills a notch that a gate access's pad leaves by a same-net drain strap
+   (the bank's diode).
 6. **One track for two rows' contacts.** The rows engine collects the two
    quads' lower quad's `t` and the tail's on one track. A collector takes
    one bundle. *Proposal:* a run between labels of two facing rows (`t.sd↓

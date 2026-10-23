@@ -28,11 +28,14 @@ from ic.ledare.layout.routing.pictures import Expansion, Symmetry, draw, parse
 
 
 def reversing(
-    graph: Graph, objects: Mapping[str, Rect]
-) -> tuple[Graph, dict[str, Rect]]:
-    """``graph`` and ``objects`` with every name of a node, a segment, an
-    object, a correspondence and an access renamed so that the names sort in
-    reverse; pins keep their native sources."""
+    graph: Graph,
+    objects: Mapping[str, Rect],
+    object_layers: Mapping[str, Sequence[str]] | None = None,
+) -> tuple[Graph, dict[str, Rect], dict[str, Sequence[str]]]:
+    """``graph``, ``objects`` and the layers of those that stand for some
+    (``object_layers``), with every name of a node, a segment, an object, a
+    correspondence and an access renamed so that the names sort in reverse;
+    pins keep their native sources."""
     names = {n.name for n in graph.nodes} | {s.name for s in graph.segments}
     names |= set(objects) | {c.name for c in graph.correspondences}
     names |= {a.name for a in graph.accesses}
@@ -76,7 +79,8 @@ def reversing(
             for a in graph.accesses
         ),
     )
-    return renamed, {new[k]: v for k, v in objects.items()}
+    layers = {new[k]: v for k, v in (object_layers or {}).items()}
+    return renamed, {new[k]: v for k, v in objects.items()}, layers
 
 
 def drawn(layout: Layout, expansion: Expansion, native: NativeRows) -> Graph:
@@ -95,10 +99,11 @@ def fingerprints(
     for rename in (False, True):
         layout, native = placed()
         objects: Mapping[str, Rect] = native.objects
+        layers: Mapping[str, Sequence[str]] = native.object_layers
         lowered = graph
         if rename:
-            lowered, objects = reversing(graph, objects)
-        lower(layout, lowered, native.pins, objects)
+            lowered, objects, layers = reversing(graph, objects, layers)
+        lower(layout, lowered, native.pins, objects, layers)
         found.append(layout.cell.fingerprint())
     return found[0], found[1]
 
