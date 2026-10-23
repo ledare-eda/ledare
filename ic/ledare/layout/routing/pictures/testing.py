@@ -180,7 +180,9 @@ class Outcome:
       composition takes it but says something else: what the tools, which
       check one constant, don't check. A block's test pins these;
     - ``changed``: the graph or the picture's orders differ, as ``detail``
-      says;
+      says. A block's test pins these too, each with why the change is the
+      picture's (a swap that changes which column a row faces on every
+      layer, say), so that a new one fails it;
     - ``error``: an edit that kept its picture aligned failed to expand.
 
     ``tolerated`` lists the orders that the edit added which the orders
@@ -359,9 +361,9 @@ def summary(composition: Composition, outcomes: Sequence[Outcome]) -> str:
     """What a block's test pins of the outcomes on one composition: for each
     constant, how many accepted edits got each verdict, and how many moves
     and swaps did, there and in all constants alike; which change what the
-    symmetry check finds, or that the tools don't check, with the first
-    thing each of these changes; and which add tolerated orders, of those
-    that the composition takes."""
+    symmetry check finds, which the tools don't check, and which change the
+    graph or the orders, with the first thing each of the last two changes;
+    and which add tolerated orders, of those that the composition takes."""
     out = [f"{composition}\n"]
     for name in (*composition.names, ALIKE):
         own = [o for o in outcomes if o.picture == name]
@@ -373,7 +375,7 @@ def summary(composition: Composition, outcomes: Sequence[Outcome]) -> str:
                 out.append(f"    moves and swaps: {_tally(moves)}\n")
         elif moves:
             out.append(f"  {ALIKE}: moves and swaps: {_tally(moves)}\n")
-        for verdict in ("symmetry", "unchecked"):
+        for verdict in ("symmetry", "unchecked", "changed"):
             listed: dict[tuple[Operation, str], list[Outcome]] = {}
             for o in own:
                 if o.verdict == verdict:
@@ -421,13 +423,14 @@ def assert_edits_keep_routing(
     symmetry: Sequence[Symmetry] = (),
     expected: str,
 ) -> None:
-    """Assert that every edit of one line or column, and every move or swap
-    of columns, that the tools accept on a picture of ``module`` keeps the
-    graph and the picture's orders that ``expand`` gives with ``symmetry``
-    (a move or a swap but for the orders between what went along with a
-    moved column and what it passed), or moves the picture against one it
-    is composed with; and that the outcomes are the ``summary`` of each
-    composition in ``expected``. Each composition comes with the picture
+    """Assert that no edit of one line or column, and no move or swap of
+    columns, that the tools accept on a picture of ``module`` fails to
+    expand, and that the outcomes are the ``summary`` of each composition in
+    ``expected``: which keep the graph and the picture's orders that
+    ``expand`` gives with ``symmetry`` (a move or a swap but for the orders
+    between what went along with a moved column and what it passed), which
+    move the picture against one it is composed with, and, pinned by name,
+    which change them. Each composition comes with the picture
     the block composes, which it must give, and together they must use
     every picture that the tools find in ``module``."""
     found = pictures(inspect.getsource(module))
@@ -443,13 +446,13 @@ def assert_edits_keep_routing(
         with test.subTest(composition=str(composition)):
             test.assertEqual(composition.picture(by_name), drawn)
             outcomes = edit_outcomes(found, composition, expand, symmetry)
-            wrong = [o for o in outcomes if o.verdict in ("changed", "error")]
+            wrong = [o for o in outcomes if o.verdict == "error"]
             test.assertEqual([str(outcome) for outcome in wrong], [])
         summaries.append(summary(composition, outcomes))
         pinned += [
             f"{composition}: {o}"
             for o in outcomes
-            if o.verdict in ("symmetry", "unchecked") or o.tolerated
+            if o.verdict in ("symmetry", "unchecked", "changed") or o.tolerated
         ]
     # On a mismatch, the summary in full: where a change to the tools or to
     # the pictures moved it rightly, pinning it again is copying it.
@@ -1079,8 +1082,12 @@ def _differences(
         new = Counter(repr(v) for v in getattr(after, field.name))
         lost, gained = sorted((old - new).elements()), sorted((new - old).elements())
         if field.name == "orders" and (gained or lost):
+            # Renamed as the edit moved them, layers kept, so that they
+            # compare with the lost ones as written.
             orders = [
-                SpatialOrder(o.direction, tuple(map(rename, o.items)), rename(o.name))
+                SpatialOrder(
+                    o.direction, tuple(map(rename, o.items)), rename(o.name), o.layers
+                )
                 for o in before.orders
             ]
             added = [o for o in after.orders if repr(o) in gained]
@@ -1115,8 +1122,11 @@ def _implied(
     ends: bool = True,
 ) -> bool:
     """Whether ``orders`` imply ``order``: each of its steps follows from
-    theirs, transitively along its axis, and, with ``ends``, where a wire is
-    at its ends: a vertical wire at their x, a horizontal one at their y."""
+    theirs, transitively along its axis, on each of its layers, and, with
+    ``ends``, where a wire is at its ends: a vertical wire at their x, a
+    horizontal one at their y. A step counts on a layer if it names the
+    layer or has none; one on every layer, which also keeps apart shapes on
+    different layers, follows only from steps on every layer."""
     same: dict[str, str] = {}
 
     def find(name: str) -> str:
@@ -1128,13 +1138,13 @@ def _implied(
         if segment.horizontal == (order.axis == "y"):
             for end in (segment.start, segment.end):
                 same[find(end)] = find(segment.name)
-    after: dict[str, set[str]] = {}
-    for o in orders:
-        if o.axis == order.axis:
-            for a, b in o.edges():
-                after.setdefault(find(a), set()).add(find(b))
 
-    def reaches(a: str, b: str) -> bool:
+    def reaches(a: str, b: str, layer: str | None) -> bool:
+        after: dict[str, set[str]] = {}
+        for o in orders:
+            if o.axis == order.axis and (not o.layers or layer in o.layers):
+                for c, d in o.edges():
+                    after.setdefault(find(c), set()).add(find(d))
         seen, todo = {a}, [a]
         while todo:
             for c in after.get(todo.pop(), ()):
@@ -1145,7 +1155,10 @@ def _implied(
                     todo.append(c)
         return False
 
-    return all(reaches(find(a), find(b)) for a, b in order.edges())
+    layers: tuple[str | None, ...] = order.layers or (None,)
+    return all(
+        reaches(find(a), find(b), layer) for layer in layers for a, b in order.edges()
+    )
 
 
 def _said(order: SpatialOrder) -> str:

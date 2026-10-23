@@ -3,8 +3,10 @@ drawable, and keeps its routing through every edit that the edit tools
 accept, on both PDKs.
 
 It doesn't draw exactly what the authored construction draws: the picture's
-generated orders differ from the authored ones in a few places, so some
-tracks land tens of nanometres apart (see proposals/routing_pictures.md).
+generated orders differ from the authored ones in a few places, and separate
+their items only on the layers where they face, so on GF180MCU its cell is
+0.4 um narrower, and on SKY130 some tracks land tens of nanometres apart (see
+proposals/routing_pictures.md).
 The DRC/LVS check covers both PDKs and both feedback alternatives.
 """
 
@@ -66,6 +68,11 @@ def params(name: str) -> DoubleTailParams:
 # all three pictures alike, every move or swap that each accepts moves a
 # column off its image under mirror_x, and four swaps put the balanced
 # crossing's bends on the latch's metal, which overlay() refuses.
+# The swap of 13 with 16 in all three pictures alike changes the routing,
+# with either feedback, as the picture says it would: one of the two columns
+# then stands behind the other, and reaches latch_p's row only through their
+# order on m3, which keeps its pads on other layers unordered against the
+# row, so its order with the row on every layer is lost.
 EDITS = """
 LATCH + INPUT under FEEDBACK
   LATCH: 13 same, 77 misaligned
@@ -79,8 +86,9 @@ LATCH + INPUT under FEEDBACK
   FEEDBACK: 1 same, 182 misaligned
     moves and swaps: 46 symmetry, 114 misaligned
     symmetry: move_column 41>(18 20-40 43) 73>(72 75-95 97)
-  all alike: moves and swaps: 26 symmetry, 4 misaligned
-    symmetry: move_column 13>(15) 16>(15 18) 19>(18 21) 95>(94 97) 98>(97 100) 101>(100 103), swap_columns 13>16 27>32 32>37 37>41 37>48 45>46 45>48 48>49 65>66 66>69 68>69 73>77 77>82 82>87 98>101
+  all alike: moves and swaps: 25 symmetry, 4 misaligned, 1 changed
+    symmetry: move_column 13>(15) 16>(15 18) 19>(18 21) 95>(94 97) 98>(97 100) 101>(100 103), swap_columns 27>32 32>37 37>41 37>48 45>46 45>48 48>49 65>66 66>69 68>69 73>77 77>82 82>87 98>101
+    changed: swap_columns 13>16 (orders lost 1, gained 0)
 LATCH + INPUT under FEEDBACK_DIRECT
   LATCH: 13 same, 77 misaligned
     moves and swaps: 20 misaligned
@@ -92,8 +100,9 @@ LATCH + INPUT under FEEDBACK_DIRECT
     symmetry: move_column 48>(23 24 45-47 50 51) 66>(64 65 68-70 91 92), swap_columns 37>48
   FEEDBACK_DIRECT: 1 same, 184 misaligned
     moves and swaps: 218 misaligned
-  all alike: moves and swaps: 26 symmetry
-    symmetry: move_column 13>(15) 16>(15 18) 19>(18 21) 95>(94 97) 98>(97 100) 101>(100 103), swap_columns 13>16 27>32 32>37 37>43 37>48 45>46 45>48 48>49 65>66 66>69 68>69 71>77 77>82 82>87 98>101
+  all alike: moves and swaps: 25 symmetry, 1 changed
+    symmetry: move_column 13>(15) 16>(15 18) 19>(18 21) 95>(94 97) 98>(97 100) 101>(100 103), swap_columns 27>32 32>37 37>43 37>48 45>46 45>48 48>49 65>66 66>69 68>69 71>77 77>82 82>87 98>101
+    changed: swap_columns 13>16 (orders lost 1, gained 0)
 """
 
 

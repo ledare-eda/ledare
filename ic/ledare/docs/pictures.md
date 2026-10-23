@@ -305,12 +305,15 @@ explain gives each declaration's number of pairs too (see below).
 ## What the expansion adds
 
 The relative positions become spatial orders between neighbours that face
-each other and could conflict, layer by layer. Each order separates every
-layer of its items; with `expand(..., layered_orders=True)`, only the layers
-where they face, which compacts some layouts slightly (the proposal's finding
-2). Where the lowering still can't
-prove a separation between two drawn objects, `draw` adds the order the
-picture states between them, lowers again, and returns the orders it added in
+each other and could conflict, layer by layer. Each order separates its items
+only on the layers where they face; against a row or a rail, or between items
+that share no facing layer, it separates every layer (see
+[routing.md](routing.md#orders-and-counterpart-construction)). Where the
+lowering still can't prove a separation between two drawn objects, such as
+their shapes on another layer, `draw` adds the order the picture states between
+them, on the layer of the two shapes that the proof names (for a cut, with the
+metals around it; for shapes on two layers, on every layer), lowers again, and
+returns the orders it added in
 `Drawn.completed`, which the block's test pins.
 
 ## How elements are named
@@ -627,10 +630,13 @@ the orders before imply, and the order that the picture states between any
 two drawn objects, from which `draw` completes orders; or move the picture
 against one it is stacked with or overlaid on, which composing or expanding
 them refuses. The test pins how many edits each picture takes with each
-outcome, and two kinds of edit by name: those that change the
-correspondences or the asymmetric report, or that the declarations refuse,
-and those that add an order which the orders before imply only where a
-column stands at its ends. It doesn't lower the edited pictures. It also
+outcome, and three kinds of edit by name: those that change the routing
+graph or its orders, which the test explains (with layered orders, a swap
+of two columns can change which of them faces a row on every layer); those
+that change the correspondences or the asymmetric report, or that the
+declarations refuse; and those that add an order which the orders before
+imply only where a column stands at its ends. An order is implied by others
+on a layer only through steps that name the layer or have none. It doesn't lower the edited pictures. It also
 makes every move of a column that holds something, to every place, and
 every swap of two, in each picture and in all the pictures of a
 composition alike, which may change only the orders between what went

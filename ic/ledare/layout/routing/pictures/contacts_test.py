@@ -1,6 +1,6 @@
 """The contacts that explain lists, the picture's left-to-right claims
-checked against them before lowering, and what the picture means
-differently on each PDK.
+checked against them before lowering, what the picture means differently
+on each PDK, and the orders that draw adds from the lowering's proof.
 
 The rows are made up: MA (outp to z) and MB (z to vss) in one row over a
 tap, placed "MA MB", which puts outp's contact left of vss's, or "MB MA",
@@ -141,6 +141,71 @@ class ContradictionTest(unittest.TestCase):
             "(L1C12) left of latch.vss.sd.access.via (L1C25), an order that the "
             "lowering's proof needed)",
         )
+
+
+def unproven(first: str, second: str) -> UnspecifiedGeometry:
+    """The proof's lack between the accesses of ACCESSES, on ``first``'s and
+    ``second``'s layers."""
+    return UnspecifiedGeometry(
+        f"latch.outp.sd.access.via ({first}, outp) and latch.vss.sd.access.via "
+        f"({second}, vss) lack a proven separation"
+    )
+
+
+class CompletionTest(unittest.TestCase):
+    """The order that draw adds where the proof lacks a separation: on the
+    layer of the proof's two shapes, and only once."""
+
+    def drawn(self, *errors: Exception) -> tuple[list[SpatialOrder], int]:
+        """The orders that draw adds while lowering raises ``errors``, then
+        succeeds; and how often it lowered."""
+        layout, native = placed("MA MB")
+        expansion = expand(parse(ACCESSES), native, name="t")
+        lowered = mock.patch(
+            "ic.ledare.layout.routing.pictures.expansion.lower",
+            side_effect=[*errors, mock.MagicMock()],
+        )
+        with lowered as lower:
+            completed = list(draw(layout, expansion, native).completed)
+        return completed, lower.call_count
+
+    def test_an_order_is_on_the_layer_of_the_two_shapes(self) -> None:
+        (order,), _ = self.drawn(unproven("m2", "m2"))
+        self.assertEqual(
+            (order.direction, order.items, order.layers),
+            (
+                "left_to_right",
+                ("latch.outp.sd.access.via", "latch.vss.sd.access.via"),
+                ("m2",),
+            ),
+        )
+        # A cut's order keeps apart the pads that enclose it, too.
+        (order,), _ = self.drawn(unproven("via1", "via1"))
+        self.assertEqual(order.layers, ("via1", "m1", "m2"))
+        # Shapes on two layers need every layer.
+        (order,), _ = self.drawn(unproven("m2", "via1"))
+        self.assertEqual(order.layers, ())
+
+    def test_the_same_lack_after_its_order_is_raised(self) -> None:
+        # The order on m2 that draw added didn't give the proof what it
+        # lacked, so another can't either: the lowering's error is raised
+        # rather than the same order added until the attempts run out.
+        layout, native = placed("MA MB")
+        expansion = expand(parse(ACCESSES), native, name="t")
+        lowered = mock.patch(
+            "ic.ledare.layout.routing.pictures.expansion.lower",
+            side_effect=unproven("m2", "m2"),
+        )
+        with (
+            lowered as lower,
+            self.assertRaisesRegex(UnspecifiedGeometry, "lack a proven separation"),
+        ):
+            draw(layout, expansion, native)
+        self.assertEqual(lower.call_count, 2)
+        # Another layer's lack between the two is the proof's next.
+        completed, calls = self.drawn(unproven("m2", "m2"), unproven("m1", "m1"))
+        self.assertEqual([o.layers for o in completed], [("m2",), ("m1",)])
+        self.assertEqual(calls, 3)
 
 
 class GraphTest(unittest.TestCase):

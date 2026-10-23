@@ -260,16 +260,23 @@ states. `assert_edits_keep_routing` (`pictures/testing.py`) makes every edit
 of one line or column, composes and expands the result as the block does,
 declarations included, and compares through the names that the edit moved:
 the routing graph, the orders that the picture states between drawn objects,
-from which `draw` completes orders, and what the symmetry check finds. An
-edit that changes the graph or those orders fails the test. One that changes
-the correspondences or the asymmetric report, or that the declarations
-refuse, is pinned by name, as is one that adds an order which only a wire
-standing at its ends implies, and so is each verdict's count. *Rejected:*
+from which `draw` completes orders, and what the symmetry check finds, an
+order implied by others only where each of their steps names its layers or
+has none. An edit that changes the graph or those orders is pinned by name,
+with what it changes and, in the test, why the picture means it: with
+layered orders, a swap of two columns can change which of them faces a row
+on every layer. So is one that changes the correspondences or the
+asymmetric report, or that the declarations refuse, and one that adds an
+order which only a wire standing at its ends implies, and so is each
+verdict's count. An edit that fails to expand fails the test. *Rejected:*
 checking edits against the declarations in the tools, which would have to run
 the block's layout code; expanding without the declarations (a line inserted
 in the bank's crossing moves its axis, drops correspondences without a new
 entry in the asymmetric report, and changes what the bank draws); lowering
-every edit in the test, which takes minutes per block.
+every edit in the test, which takes minutes per block; failing every edit that
+changes the routing (a swap that changes which column faces a row is the
+picture's meaning); judging an order implied through steps on other layers
+(an order lost on m2 would pass for one on m3).
 
 **A move or a swap of columns changes only the moved columns' order against
 what they pass.** What stands in a column, and the labels that touch only
@@ -286,13 +293,26 @@ gaps (a column of text moves predictably, and inserting or deleting columns
 sets the gaps); moving a column in every picture that shares it (the tool
 edits one constant; how a block composes its pictures is its code's).
 
-**An order may name the layers it separates.** `Design.order(..., layers=...)`
-separates two items' shapes only on the same one of those layers, and against
-layerless objects; without layers it separates every shape, as all authored
-orders do. The separation check still covers every shape pair, so a narrower
-order can't hide a clearance, and an item with no shape on the order's layers
-is refused. *Rejected:* inferring the layers inside the lowering, which would
-change every block's proofs.
+**An order may name the layers it separates, and a picture's orders do.**
+`Design.order(..., layers=...)` separates two items' shapes only on the same one
+of those layers, and against layerless objects; without layers it separates
+every shape, as all authored orders do. The separation check still covers every
+shape pair, so a narrower order can't hide a clearance, and an item with no
+shape on the order's layers is refused. A picture's expansion names, in each
+order it generates, the layers where its two items face; an order against a row
+or a rail, or between items that share no facing layer, keeps every layer.
+Pictures have no setting for orders on every layer: those cost area (5.3 % of
+the StrongARM's box on SKY130) and state four times the rows, and a picture
+needn't reproduce an authored layout. Layered orders don't always solve faster:
+the SKY130 bank lowers 14 % faster, but the StrongARM, which completes one more
+order and so lowers once more, takes about 12 % longer. Authored routing keeps
+orders on every layer.
+*Rejected:* inferring the layers inside the lowering, which would change every
+block's proofs; a setting for orders on every layer in pictures; two vias that
+face on one layer facing on every metal they share, which is sound and saves
+the StrongARM a completion, but keeps apart pads that the proof finds apart
+anyway (its box gains fall from 2.3 and 5.3 % to 0.6 and 1.3 %, and the SKY130
+bank's to none).
 
 **A picture's elements are named after its own names for columns and
 lines.** What a label draws is named after its bundle; a via or a bend after
@@ -332,13 +352,23 @@ a wire's range.
 
 **A picture's layout completes its orders from the lowering's proof.** `draw()`
 lowers a picture's expansion. Where the separation proof names two drawn objects
-that no generated order relates, it adds the order the picture states between
-them (by line, else left to right), lowers again, and returns the orders it added,
-which the block's test pins. Columns aren't to scale, so the picture can't tell
-which diagonal neighbours end up close; the proof can. *Rejected:* ordering every
-pair drawn diagonally apart: most never come close, and one such order conflicted
-with the bank's symmetry and made it infeasible. Making the author draw these
-orders: a picture has no way to show them.
+that no order relates on the layer of the proof's two shapes, it adds the order
+the picture states between them (by line, else left to right), lowers again, and
+returns the orders it added, which the block's test pins. Columns aren't to
+scale, so the picture can't tell which diagonal neighbours end up close; the
+proof can. The added order separates the two shapes' layer, and for a cut the
+metals whose pads enclose it, which face wherever the cuts do; shapes on two
+layers get an order on every layer. An order on every layer also keeps apart the
+objects' other pads and their pads on different layers, which the proof didn't
+ask for: with layered orders, on the StrongARM with its input fingers doubled on
+GF180MCU, one such order cost 100 nm in a stack that had 20 nm of room left, and
+its completions then contradicted an access bound. *Rejected:* ordering every
+pair drawn diagonally apart: most never come close, and one such order
+conflicted with the bank's symmetry and made it infeasible. Making the author
+draw these orders: a picture has no way to show them. Completing on every layer
+(above); on every layer the two objects share (two vias' m3 pads, which the
+proof finds apart, would still be kept apart); one layer at a time for a cut
+(three lowerings where one does).
 
 **`draw` checks a picture's left-to-right claims against the native contacts
 before lowering.** One picture serves every PDK, but its contacts are placed
