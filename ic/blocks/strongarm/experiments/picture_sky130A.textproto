@@ -1,0 +1,10 @@
+# proto-file: ic/ledare/sweep/sweep.proto
+# proto-message: ledare.Sweep
+#
+# The default layout, the picture, through layout, DRC, LVS and extraction,
+# for the characterization tool (characterize_sky130A.textproto), which
+# reads its verified extraction. Its spec's area test only: the tool
+# simulates what it needs.
+pdk: "sky130A"
+variants { name: "picture" }
+tests: "test_area"

@@ -1,7 +1,7 @@
-"""DRC, LVS and the parasitic-symmetry check for an alternative to the
-StrongARM's default layout, on its PDK's parameters: the rows engine's
-(strongarm_layout.py), or the layout that `--layout=module:function`
-names, such as the picture whose outputs cross on four tracks.
+"""DRC, LVS and the parasitic-symmetry check for the alternative to the
+StrongARM's default layout, on its PDK's parameters: the picture whose
+outputs cross on four tracks (strongarm_four_tracks_picture.py), or the
+layout that `--layout=module:function` names.
 
 The layout is drawn, checked and extracted once, LVS and the extraction one
 after the other (tests run with one worker, LEDARE_WORKERS=1 in .bazelrc).
@@ -28,7 +28,9 @@ from pathlib import Path
 from python.runfiles import runfiles
 
 from ic.blocks.strongarm.strongarm import strongarm
-from ic.blocks.strongarm.strongarm_layout import strongarm_layout
+from ic.blocks.strongarm.strongarm_four_tracks_picture import (
+    strongarm_four_tracks_layout,
+)
 from ic.blocks.strongarm.strongarm_pb2 import StrongArmParams
 from ic.ledare import parameters
 from ic.ledare.layout import check, dummies, extracted, gds, verification_pb2
@@ -37,7 +39,7 @@ from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import pdk as pdks
 
 PDK = MAGIC = NETGEN = KLAYOUT = ""
-LAYOUT: LayoutGenerator[StrongArmParams] = strongarm_layout
+LAYOUT: LayoutGenerator[StrongArmParams] = strongarm_four_tracks_layout
 KNOWN: list[str] = []
 
 
@@ -89,10 +91,10 @@ class StrongArmAlternativeCheckTest(unittest.TestCase):
         else:
             cls.lvs, cls.netlist = post.lvs, post.netlist
 
-    def test_rows_layout_passes_drc(self) -> None:
+    def test_passes_drc(self) -> None:
         self.assertEqual(self.drc.violations, 0, self.drc)
 
-    def test_rows_layout_passes_lvs(self) -> None:
+    def test_passes_lvs(self) -> None:
         self.assertTrue(self.lvs.netlists_match and self.lvs.properties_match, self.lvs)
 
     def test_mirror_images_have_the_same_parasitics(self) -> None:

@@ -172,6 +172,7 @@ def ledare_block(
         known_postlayout_failures = {},
         known_asymmetries = {},
         known_mismatches = {},
+        overrides = {},
         deps = [],
         size = "small",
         shard_count = 1,
@@ -295,6 +296,18 @@ def ledare_block(
         groups and rules stay checked.
       params: Dict from PDK name (e.g. "sky130A") to the textproto with the
         block's parameters for that PDK.
+      overrides: An inline textproto snippet merged over the parameters of
+        every PDK, or a dict from PDK name to the snippet for that PDK, so
+        that a variant that differs from its base in a field or two needs
+        no copied parameter file. The snippet is merged as a sweep's
+        variant is (`parameters.overridden`): a field that it sets, a
+        repeated one too, replaces the base's, and a message is merged field
+        by field. `name_<pdk>_params` builds each PDK's file,
+        `name_<pdk>_params.textproto`, from `params`, checking the snippet
+        against the block's parameters message (an unknown field fails the
+        build, naming the block and the PDK), and every target of the block
+        uses it. The generator's module must be importable from `deps` (a
+        variant takes it from its base block's library).
       deps: Further dependencies, e.g. the block's params proto library and
         other blocks.
       size: Size of the prepared-data spec checks (default small).
@@ -332,6 +345,9 @@ def ledare_block(
             for rule, why in rules.items():
                 if not why.strip():
                     fail("known_mismatches: %s on %s: %s falls short of %s, but why is empty" % (name, pdk, group, rule))
+
+    if overrides:
+        params = _overridden(name, package, generator, params, overrides, deps)
 
     # A block that is known to fail post-layout isn't finished, so no other
     # block may build on it: that would hide the failure, which only its
@@ -476,6 +492,53 @@ def ledare_block(
         data = srcs,
         deps = ["//ic/ledare/lint:purity"],
     )
+
+def _overridden(name, package, generator, params, overrides, deps):
+    """`params`, with the files that `overrides` changes built anew.
+
+    Each PDK's file that `overrides` has a snippet for is replaced by a file
+    built from it (see `overrides` in `ledare_block`).
+    """
+    if type(overrides) == "string":
+        overrides = {pdk: overrides for pdk in params}
+    for pdk, snippet in overrides.items():
+        if pdk not in params:
+            fail("overrides: %s has no parameters on %s" % (name, pdk))
+        if not snippet.strip():
+            fail("overrides: %s's snippet for %s is empty" % (name, pdk))
+
+    # The tool imports the generator from `deps`, not from the block's own
+    # library, which carries the built files as data (_block_params).
+    tool = name + "_overrides"
+    py_binary(
+        name = tool,
+        main_module = "ic.ledare.overrides",
+        deps = deps + _FRAMEWORK_DEPS + ["//ic/ledare:overrides"],
+        visibility = ["//visibility:private"],
+    )
+    generator_module, _, generator_function = generator.partition(":")
+    built = {}
+    for pdk, base in params.items():
+        if pdk not in overrides:
+            built[pdk] = base
+            continue
+        out = name + "_" + pdk + "_params.textproto"
+        native.genrule(
+            name = name + "_" + pdk + "_params",
+            srcs = [base],
+            outs = [out],
+            cmd = " ".join([
+                "$(execpath :" + tool + ")",
+                "--generator=" + _module(package, generator_module) + ":" + generator_function,
+                "--base=$(execpath " + base + ")",
+                "--overrides=" + _quoted(overrides[pdk]),
+                "--source=" + _quoted("//%s:%s on %s" % (package, name, pdk)),
+                "--out=$@",
+            ]),
+            tools = [":" + tool],
+        )
+        built[pdk] = ":" + out
+    return built
 
 # The rules of matched groups that the symmetry test checks (see
 # ic/ledare/layout/mirror.py); the matching test checks the others.

@@ -245,6 +245,9 @@ class EntriesTest(unittest.TestCase):
         assert drawing is not None
         self.assertEqual(drawing.bbox.x1, 1500)
         self.assertEqual(drawing.description, "M1 2")
+        # Without variants, the parameters' own only.
+        own = block_golden.entries(generator, params, vary=False)
+        self.assertEqual([e.name for e in own], ["sky130A"])
 
     def test_fingers_that_arent_the_schematics(self) -> None:
         """A layout whose fingers aren't the schematic's is still pinned,

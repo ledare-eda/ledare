@@ -1,7 +1,0 @@
-# proto-file: ic/blocks/strongarm/characterize.proto
-# proto-message: ledare.strongarm.Characterization
-sweep_report: "scratch/sweeps/strongarm_two_track_sky130A/report.textproto"
-cases { variant: "two" corner: "ss" temperature_c: -40 common_mode_fraction: 0.8 steps_per_period: 400 integration: TRAPEZOIDAL trace_inputs_v: -0.00095 trace_inputs_v: -0.00055 }
-cases { variant: "two" corner: "ss" temperature_c: -40 common_mode_fraction: 0.8 steps_per_period: 800 integration: TRAPEZOIDAL trace_inputs_v: -0.00095 trace_inputs_v: -0.00055 }
-cases { variant: "two" corner: "ss" temperature_c: -40 common_mode_fraction: 0.8 steps_per_period: 1600 integration: TRAPEZOIDAL trace_inputs_v: -0.00095 trace_inputs_v: -0.00055 }
-cases { variant: "two" corner: "ss" temperature_c: -40 common_mode_fraction: 0.8 steps_per_period: 1600 integration: GEAR trace_inputs_v: -0.00095 trace_inputs_v: -0.00055 }

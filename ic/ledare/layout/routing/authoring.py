@@ -78,6 +78,10 @@ class Wire(Named):
     end: Point
     layer: Layer
     direction: core.Direction
+    # Across the wire, in nm; 0 for its layer's least width.
+    width: int = 0
+    # Whether it continues the tap row's rail at its start (Design.wire).
+    continues: bool = False
 
 
 @dataclass(frozen=True, eq=False)
@@ -187,10 +191,13 @@ class Order(Named):
 
 @dataclass(frozen=True, eq=False)
 class Export(Named):
-    """A module port's pin: a wire's drawn shape, or a native terminal's window."""
+    """A module port's pin: a wire's drawn shape, or a native terminal's
+    window; with ``run``, the shape of the whole straight run that the wire
+    is in."""
 
     net: str
     at: Wire | Terminal
+    run: bool = False
 
 
 def contents(item: Named) -> tuple[Named, ...]:
@@ -265,7 +272,15 @@ class Routing:
                 )
             elif isinstance(n, Wire):
                 wires.append(
-                    core.Segment(n.name, n.layer, n.start.name, n.end.name, n.direction)
+                    core.Segment(
+                        n.name,
+                        n.layer,
+                        n.start.name,
+                        n.end.name,
+                        n.direction,
+                        n.width,
+                        n.continues,
+                    )
                 )
             elif isinstance(n, Derived):
                 relations.append(
@@ -288,7 +303,7 @@ class Routing:
                     )
                 )
             elif isinstance(n, Export):
-                exports.append(core.Export(n.net, n.at.name))
+                exports.append(core.Export(n.net, n.at.name, n.run))
         return core.Graph(
             tuple(nodes),
             tuple(wires),
@@ -359,6 +374,10 @@ class Routing:
                 call = f"obstacle({args})"
             elif isinstance(n, Wire):
                 call = f"wire({args}, {refs[n.start]}, {refs[n.end]}, layer={n.layer!r}, direction={n.direction!r})"
+                if n.width:
+                    call = call[:-1] + f", width={n.width!r})"
+                if n.continues:
+                    call = call[:-1] + ", continues=True)"
             elif isinstance(n, Path):
                 end = "None" if n.free_end else refs[n.end]
                 call = f"path({args}, {refs[n.start]}, {end}, layer={n.layer!r}, legs={n.legs!r})"
@@ -379,6 +398,8 @@ class Routing:
                 call = f"order({args}, {n.direction!r}, [{', '.join(refs[m] for m in n.items)}]{layers})"
             elif isinstance(n, Export):
                 call = f"export({args}, {n.net!r}, {refs[n.at]})"
+                if n.run:
+                    call = call[:-1] + ", run=True)"
             else:
                 raise LayoutError(f"unsupported definition {n}")
             refs[n] = variable
@@ -572,9 +593,30 @@ class Design:
         *,
         layer: Layer,
         direction: core.Direction,
+        width: int = 0,
+        continues: bool = False,
     ) -> Wire:
+        """A straight wire on ``layer`` from ``start`` to ``end``, running
+        ``direction``, ``width`` nm across (by default its layer's least
+        width; the lowering refuses one narrower than that).
+
+        With ``continues``, the wire continues a tap row's rail, whose pin
+        ``start`` is, beyond the rail's end, along it (left or right), as a
+        picture takes a rail on to the cell's edge: the lowering puts
+        ``start`` at the rail's end on the wire's side, in its middle, and
+        draws the wire as tall as the rail (``width``, if given, must be
+        that), and what else touches the rail joins the wire through the
+        rail's metal, without a separation of its own. Where the cell abuts
+        its neighbours, such a wire may reach the edge, as an exported one
+        may. The lowering refuses ``continues`` from another terminal or in
+        another direction, and nothing else continues a rail, whatever its
+        width."""
         self._require(start, end)
-        return self._add(Wire(name, start, end, layer, direction))
+        if width < 0:
+            raise LayoutError(f"{name}: a wire's width is positive, or 0 for the least")
+        if continues and not isinstance(start, Terminal):
+            raise LayoutError(f"{name}: a wire continues the terminal at its start")
+        return self._add(Wire(name, start, end, layer, direction, width, continues))
 
     def path(
         self,
@@ -649,6 +691,8 @@ class Design:
                     copy(n.end),
                     n.layer,
                     transformed(n.direction, kind),
+                    n.width,
+                    n.continues,
                 )
             elif isinstance(n, Path):
                 target = Path(
@@ -757,8 +801,15 @@ class Design:
     def finish(self) -> Routing:
         return Routing(self.name, tuple(self._definitions))
 
-    def export(self, name: str, net: str, at: Wire | Terminal) -> Export:
+    def export(
+        self, name: str, net: str, at: Wire | Terminal, *, run: bool = False
+    ) -> Export:
         """Make `at` the pin of port `net`: a wire, or a native terminal whose
-        placed window already carries the net."""
+        placed window already carries the net. With `run`, the pin is the
+        whole straight run that the wire `at` is in, as the lowering draws
+        it: a strap from the cell's bottom edge to its top through vias is
+        then one pin rather than a wire between two vias."""
         self._require(at)
-        return self._add(Export(name, net, at))
+        if run and not isinstance(at, Wire):
+            raise LayoutError(f"{name}: only a wire is in a straight run to export")
+        return self._add(Export(name, net, at, run))

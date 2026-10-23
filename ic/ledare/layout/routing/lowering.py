@@ -9,7 +9,7 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from itertools import combinations
 
-from ic.ledare.layout import primitives
+from ic.ledare.layout import abutment, primitives
 from ic.ledare.layout.cell import Shape
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.layout import Layout, LayoutError
@@ -169,6 +169,7 @@ def straight_runs(
             for t in segments
             if s is not t
             and s.layer == t.layer
+            and s.width == t.width
             and s.direction == t.direction
             and alias[s.end] == alias[t.start]
         ]
@@ -273,9 +274,15 @@ def lower(
             raise LayoutError(f"{n.name}: via does not reach the layer of {n.at}")
         if not layers[n.name] <= set(tech.metals):
             raise LayoutError(f"{n.name}: routing endpoints must be on metal")
+    graph, continued = _continuing(layout, graph, nodes, terminals)
     for s in graph.segments:
         if s.direction not in ("right", "left", "up", "down"):
             raise LayoutError(f"{s.name}: unknown direction {s.direction}")
+        if s.width and s.layer in tech.metals and s.width < tech.width(s.layer):
+            raise LayoutError(
+                f"{s.name}: {s.width / 1000:g} um wide, under {s.layer}'s least "
+                f"width, {tech.width(s.layer) / 1000:g} um"
+            )
         for endpoint in (s.start, s.end):
             if endpoint not in nodes or s.layer not in layers[endpoint]:
                 raise LayoutError(
@@ -393,7 +400,7 @@ def lower(
                     )
                 caps[n.at].extend(s for s in pads if s.layer in layers[n.at])
     for s in graph.segments:
-        wide = -(-tech.width(s.layer) // (2 * tech.grid)) * 2 * tech.grid
+        wide = _wide(tech, s)
         half = wide // 2
         along, across = ("x", "y") if s.horizontal else ("y", "x")
         constraints.equal(
@@ -461,7 +468,7 @@ def lower(
     physical: list[Footprint] = [f for f in footprints if f.owner not in local_segments]
     for run in runs:
         first, last = run[0], run[-1]
-        wide = -(-tech.width(first.layer) // (2 * tech.grid)) * 2 * tech.grid
+        wide = _wide(tech, first)
         along = "x" if first.horizontal else "y"
         before, after = (
             (first.start, last.end)
@@ -550,6 +557,12 @@ def lower(
                 f"{name}: native {terminal.layer} pin window upper {axis}",
                 (name,),
             )
+    for node, axis, value, reason in _anchors(
+        layout, graph, nodes, terminals, runs, continued
+    ):
+        variable = node + "." + axis
+        constraints.add("$zero", variable, value, reason, (node,))
+        constraints.add(variable, "$zero", -value, reason, (node,))
     _edges(layout, constraints, caps, boundaries.values())
     extents: dict[str, list[Footprint]] = {n: [] for n in names}
     for f in (
@@ -955,8 +968,16 @@ def lower(
     # Every separation that the proof lacks, so that a caller can supply them
     # all at once (draw() completes a picture's orders so).
     lacks: list[tuple[Lack, str]] = []
+    sources = {n.name: n.source for n in graph.nodes if isinstance(n, Pin)}
     for a, b in combinations(footprints, 2):
         if a.owner == b.owner or a.joins & b.joins:
+            continue
+        # What touches a native terminal is joined, through it, to a wire
+        # that continues it.
+        if a.net == b.net and any(
+            continued.get(f.owner) in {sources[j] for j in g.joins if j in sources}
+            for f, g in ((a, b), (b, a))
+        ):
             continue
         lacks += _check_separation(layout, constraints, coordinates, a, b)
     base: list[Footprint] = []
@@ -998,18 +1019,35 @@ def lower(
         )
         if net != export.net:
             raise LayoutError(f"export {export}: {export.segment} is on {net}")
+        if export.run and export.segment not in segment_names:
+            raise LayoutError(
+                f"export {export}: a run's export names one of its segments"
+            )
     drawn = tuple(
         (f.owner, f.shape(coordinates))
         for f in sorted(footprints, key=lambda f: (f.owner, f.layer))
     )
     for _, shape in drawn:
         layout.add(shape.layer, shape.rect, shape.net)
+    # The wires that may meet a neighbour's at an edge where the cell abuts
+    # it: the exported ones, and those marked to continue a native terminal
+    # (a rail taken to the edge).
+    meeting = set(continued)
     for export in graph.exports:
-        shape = (
-            terminals[export.segment]
-            if export.segment in terminals
-            else local_segments[export.segment].shape(coordinates)
-        )
+        if export.segment in terminals:
+            shape = terminals[export.segment]
+        elif export.run:
+            # The whole straight run, as drawn: its segments are one width,
+            # so the union of their shapes is a rectangle.
+            run = next(r for r in runs if export.segment in {s.name for s in r})
+            parts = [local_segments[s.name].shape(coordinates) for s in run]
+            shape = Shape(
+                parts[0].layer, Rect.bounding(p.rect for p in parts), parts[0].net
+            )
+            meeting |= {s.name for s in run}
+        else:
+            shape = local_segments[export.segment].shape(coordinates)
+            meeting.add(export.segment)
         layout.cell.pin(export.net, shape.layer, shape.rect)
     # The edges are those of what is drawn now: `finish` checks that nothing
     # drawn later moves them past these wires.
@@ -1017,7 +1055,10 @@ def lower(
         for end in (s.start, s.end):
             if end in boundaries:
                 shape = local_segments[s.name].shape(coordinates)
-                layout._to_edges.append((s.name, boundaries[end].side, shape))
+                side = boundaries[end].side
+                layout._to_edges.append((s.name, side, shape))
+                if s.name in meeting:
+                    layout._meeting.append((side, shape))
     return DrawnGraph(
         tuple((n, coordinates[n + ".x"], coordinates[n + ".y"]) for n in sorted(nodes)),
         drawn,
@@ -1025,6 +1066,123 @@ def lower(
         tuple((run[0].name, tuple(s.name for s in run)) for run in runs),
         tuple(access_bounds),
     )
+
+
+def _anchors(
+    layout: Layout,
+    graph: Graph,
+    nodes: Mapping[str, Node],
+    terminals: Mapping[str, Shape],
+    runs: Sequence[tuple[Segment, ...]],
+    continued: Mapping[str, str],
+) -> list[tuple[str, str, int, str]]:
+    """The coordinates that the graph's typed objects fix, rather than the
+    solve (node, axis, nm, why): a wire that continues a rail starts at the
+    rail's end on its side, at its middle across; and a boundary
+    that ends an exported wire at the edge where the schematic joins the
+    port stands where the parameters state the port's pin along that edge
+    (``Layout.pins_at``), as does the boundary of the run that a run's
+    export makes the pin."""
+    found: list[tuple[str, str, int, str]] = []
+    for s in graph.segments:
+        if s.name not in continued:
+            continue
+        # Along the rail, which _continuing has checked.
+        t = terminals[s.start].rect
+        half = s.width // 2
+        x = t.x0 + half if s.direction == "left" else t.x1 - half
+        at = {"x": x, "y": (t.y0 + t.y1) // 2}
+        reason = (
+            f"{s.start}: at the {s.direction} end of {continued[s.name]}, which "
+            f"{s.name} continues"
+        )
+        found += [(s.start, axis, value, reason) for axis, value in at.items()]
+    positions = layout.pin_positions
+    edges = layout.schematic.edges
+    named = {s.name: s for s in graph.segments}
+    for export in graph.exports:
+        position = positions.get(export.net)
+        edge = edges.get(export.net)
+        if position is None or edge is None or export.segment not in named:
+            continue
+        exported = (
+            next(r for r in runs if export.segment in {s.name for s in r})
+            if export.run
+            else (named[export.segment],)
+        )
+        for s in exported:
+            for end in (s.start, s.end):
+                node = nodes.get(end)
+                if isinstance(node, Boundary) and node.side == edge:
+                    axis = "x" if edge in ("top", "bottom") else "y"
+                    reason = (
+                        f"{end}: {export.net}'s pin at the cell's {edge} edge, where "
+                        f"the parameters state it, {axis} = {position / 1000:g} um"
+                    )
+                    found.append((end, axis, position, reason))
+    return found
+
+
+def _continuing(
+    layout: Layout,
+    graph: Graph,
+    nodes: Mapping[str, Node],
+    terminals: Mapping[str, Shape],
+) -> tuple[Graph, dict[str, str]]:
+    """``graph`` with each segment that continues a tap row's rail
+    (``Segment.continues``) as wide as the rail is tall, and those segments,
+    each with the rail's source. Its sides are the rail's, so that whatever
+    else touches the rail joins it through the rail's metal, with no gap
+    between them that the metal doesn't fill. Nothing but the mark makes a
+    segment continue a rail, and nothing but a rail, along it, left or
+    right, may be continued."""
+    tech = layout.tech
+    native = layout.native_rows
+    rails = {r.rail.name for r in native.rows if r.rail} if native else set()
+    found: dict[str, str] = {}
+    segments = []
+    for s in graph.segments:
+        if not s.continues:
+            segments.append(s)
+            continue
+        node = nodes.get(s.start)
+        if not isinstance(node, Pin) or s.start not in terminals:
+            raise LayoutError(
+                f"{s.name}: continues a rail, but its start, {s.start}, is no "
+                "terminal's pin"
+            )
+        if node.source not in rails:
+            raise LayoutError(
+                f"{s.name}: continues {node.source}, which is no tap row's rail: "
+                "only a rail is continued, on to the cell's edge"
+            )
+        if not s.horizontal:
+            raise LayoutError(
+                f"{s.name}: continues {node.source} {s.direction}, across it: a "
+                "rail is continued along it, left or right"
+            )
+        across = terminals[s.start].rect.height
+        if s.width and s.width != across:
+            raise LayoutError(
+                f"{s.name}: continues {node.source}, which is {across / 1000:g} um "
+                f"across it, but is {s.width / 1000:g} um wide"
+            )
+        if _wide(tech, replace(s, width=across)) != across:
+            raise LayoutError(
+                f"{s.name}: continues {node.source}, which is {across / 1000:g} um "
+                "across it, an odd number of grid steps, which a wire centred on "
+                "its points can't be"
+            )
+        segments.append(replace(s, width=across))
+        found[s.name] = node.source
+    return replace(graph, segments=tuple(segments)), found
+
+
+def _wide(tech: Tech, segment: Segment) -> int:
+    """A segment's width: its own, or its layer's least, rounded up to an
+    even number of grid steps, so that it is centred on its points."""
+    wide = segment.width or tech.width(segment.layer)
+    return -(-wide // (2 * tech.grid)) * 2 * tech.grid
 
 
 # The way a segment runs into a boundary on each side.
@@ -1065,47 +1223,59 @@ def _edges(
     for its minimum area, where its via is the outermost shape. They make
     the lowering use the metric solve, which, among the objective's optima,
     takes the smallest cell (``Constraints.extent``): a via's escape can tie
-    with the edge, where the pin's minimum area sets it."""
+    with the edge, where the pin's minimum area sets it.
+
+    Where the cell abuts its neighbours (``Layout.abut``), everything but
+    the boundaries' own wires keeps its margin from the edge
+    (``abutment.margins``), so that a neighbour's shapes keep the spacing
+    from it across the edge."""
     placed = {b.name: b.side for b in boundaries}
     if not placed:
         return
+    tech = layout.tech
     try:
         drawn: Rect | None = layout._extent()
     except LayoutError:
         drawn = None  # nothing drawn yet: only the routing bounds the edges
+    abutting = layout.abutting & set(placed.values())
+    shapes = layout._drawn_shapes() if drawn is not None and abutting else []
+    margins = abutment.margins(tech, shapes)
     for side in sorted(set(placed.values())):
         edge = "$" + side
-        vertical = side in ("top", "bottom")
         outward = side in ("top", "right")
-        axis = "y" if vertical else "x"
-        constraints.objective[edge] = constraints.extent[edge] = 1 if outward else -1
+        axis = "y" if side in ("top", "bottom") else "x"
+        sign = 1 if outward else -1
+        keep = side in layout.abutting
+        constraints.objective[edge] = constraints.extent[edge] = sign
         for name, pads in sorted(caps.items()):
             if not pads:
                 continue
-            rects = [p.rect for p in pads]
-            if vertical:
-                reach = (
-                    max(r.y1 for r in rects) if outward else min(r.y0 for r in rects)
-                )
-            else:
-                reach = (
-                    max(r.x1 for r in rects) if outward else min(r.x0 for r in rects)
-                )
             point = f"{name}.{axis}"
             reason = f"{name} within the cell's {side} edge"
             ends = placed.get(name) == side
+            # How far the pads reach out, past the point; with the cell
+            # abutting there, with their margins, but for the wire's own
+            # end at the edge.
+            kept = (
+                abutment.margins(tech, pads) if keep and not ends else [0] * len(pads)
+            )
+            reach = sign * max(
+                sign * abutment.reach(p.rect, side) + margin
+                for p, margin in zip(pads, kept)
+            )
             if outward or ends:
                 constraints.add(point, edge, reach, reason, (name,))
             if not outward or ends:
                 constraints.add(edge, point, -reach, reason, (name,))
         if drawn is not None:
             reason = f"shapes drawn before within the cell's {side} edge"
-            native = {
-                "top": drawn.y1,
-                "bottom": drawn.y0,
-                "right": drawn.x1,
-                "left": drawn.x0,
-            }[side]
+            native = abutment.reach(drawn, side)
+            if keep:
+                native = sign * max(
+                    sign * abutment.reach(shape.rect, side) + margin
+                    for shape, margin in zip(shapes, margins)
+                )
+                reason += ", by their margins, as the cell abuts there"
             if outward:
                 constraints.add("$zero", edge, native, reason)
             else:

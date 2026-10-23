@@ -1,0 +1,158 @@
+load("@protobuf//bazel:proto_library.bzl", "proto_library")
+load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+load("@rules_python//python:py_binary.bzl", "py_binary")
+load("@rules_python//python:py_library.bzl", "py_library")
+load("@rules_python//python:py_test.bzl", "py_test")
+
+package(default_visibility = ["//visibility:public"])
+
+_PDKS = [
+    "gf180mcuD",
+    "sky130A",
+]
+
+proto_library(
+    name = "dac_comparator_proto",
+    srcs = ["dac_comparator.proto"],
+    deps = [
+        "//ic/blocks/cdac:cdac_proto",
+        "//ic/blocks/strongarm:strongarm_proto",
+    ],
+)
+
+py_proto_library(
+    name = "dac_comparator_py_pb2",
+    deps = [":dac_comparator_proto"],
+)
+
+# The composed layout, without a spec of its own yet (README.md), so a
+# library and tests rather than a ledare_block.
+py_library(
+    name = "dac_comparator",
+    srcs = ["dac_comparator.py"],
+    deps = [
+        ":dac_comparator_py_pb2",
+        "//ic/blocks/cdac",
+        "//ic/blocks/cdac:cdac_py_pb2",
+        "//ic/blocks/strongarm",
+        "//ic/blocks/strongarm:strongarm_py_pb2",
+        "//ic/ledare/layout",
+        "//ic/ledare/pdk",
+        "//ic/ledare/schematic",
+    ],
+)
+
+# The parameters, on each PDK: the capacitor array's own and the
+# StrongARM's, so that the cells placed are the ones that the blocks' own
+# tests check.
+py_binary(
+    name = "composed_params",
+    srcs = ["composed_params.py"],
+    deps = [
+        ":dac_comparator_py_pb2",
+        "//ic/blocks/cdac:cdac_py_pb2",
+        "//ic/blocks/strongarm:strongarm_py_pb2",
+        "//ic/ledare:parameters",
+        "//tools/python:protobuf",
+    ],
+)
+
+[
+    genrule(
+        name = "dac_comparator_" + pdk + "_params",
+        srcs = [
+            "//ic/blocks/cdac:params/" + pdk + ".textproto",
+            "//ic/blocks/strongarm:params/" + pdk + ".textproto",
+        ],
+        outs = ["dac_comparator_" + pdk + "_params.textproto"],
+        cmd = " ".join([
+            "$(execpath :composed_params)",
+            "--dac=$(execpath //ic/blocks/cdac:params/" + pdk + ".textproto)",
+            "--dac_from=ic/blocks/cdac/params/" + pdk + ".textproto",
+            "--comparator=$(execpath //ic/blocks/strongarm:params/" + pdk + ".textproto)",
+            "--comparator_from=ic/blocks/strongarm/params/" + pdk + ".textproto",
+            "--out=$@",
+        ]),
+        tools = [":composed_params"],
+    )
+    for pdk in _PDKS
+]
+
+# The layout's code has no side effects, as a block's.
+py_test(
+    name = "dac_comparator_purity",
+    size = "small",
+    args = ["$(rootpaths dac_comparator.py)"],
+    data = ["dac_comparator.py"],
+    main_module = "ic.ledare.lint.purity",
+    deps = ["//ic/ledare/lint:purity"],
+)
+
+# Golden hashes of what the layout draws from the parameters on each PDK,
+# as a block's (see "Changing what layout code draws" in
+# ic/ledare/docs/layout.md), but without variants of the sizes: they are
+# the comparator's, whose own golden test draws them
+# (//ic/blocks/strongarm:strongarm_layout_golden).
+py_test(
+    name = "dac_comparator_layout_golden",
+    size = "small",
+    args = [
+        "--layout=ic.blocks.dac_comparator.dac_comparator:dac_comparator_layout",
+        "--source=ic/blocks/dac_comparator/dac_comparator_layout_golden.textproto",
+        "--target=//ic/blocks/dac_comparator:dac_comparator_layout_golden",
+        "--no_variants",
+        "--golden=$(rlocationpath dac_comparator_layout_golden.textproto)",
+    ] + [
+        "--params=" + pdk + "=$(rlocationpath :dac_comparator_" + pdk + "_params)"
+        for pdk in _PDKS
+    ],
+    data = ["dac_comparator_layout_golden.textproto"] + [
+        ":dac_comparator_" + pdk + "_params"
+        for pdk in _PDKS
+    ],
+    main_module = "ic.ledare.layout.block_golden",
+    tags = ["layout_golden"],
+    deps = [
+        ":dac_comparator",
+        "//ic/ledare/layout:block_golden",
+    ] + ["//ic/ledare/pdk:" + pdk + "_descriptor" for pdk in _PDKS],
+)
+
+# DRC, LVS and the symmetry check of the composed cell, on each PDK.
+[
+    py_test(
+        name = "dac_comparator_check_test_" + pdk,
+        size = "small",
+        srcs = ["dac_comparator_check_test.py"],
+        args = [
+            pdk,
+            "$(rlocationpath :dac_comparator_" + pdk + "_params)",
+            "$(rlocationpath //tools/magic)",
+            "$(rlocationpath @eda//:netgen)",
+            "$(rlocationpath //tools/klayout:strmrun)",
+        ],
+        data = [
+            ":dac_comparator_" + pdk + "_params",
+            "//tools/klayout:strmrun",
+            "//tools/magic",
+            "@eda//:netgen",
+        ],
+        main = "dac_comparator_check_test.py",
+        deps = [
+            ":dac_comparator",
+            ":dac_comparator_py_pb2",
+            "//ic/ledare:parameters",
+            "//ic/ledare/layout:cells",
+            "//ic/ledare/layout:check",
+            "//ic/ledare/layout:dummies",
+            "//ic/ledare/layout:extracted",
+            "//ic/ledare/layout:gds",
+            "//ic/ledare/layout:verification_py_pb2",
+            "//ic/ledare/pdk",
+            "//ic/ledare/pdk:" + pdk,
+            "//tools/python:protobuf",
+            "@rules_python//python/runfiles",
+        ],
+    )
+    for pdk in _PDKS
+]

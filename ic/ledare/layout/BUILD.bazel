@@ -11,11 +11,14 @@ py_library(
     name = "layout",
     srcs = ["layout.py"],
     deps = [
+        ":abutment",
         ":cells",
         ":connections",
         ":frames",
         ":pinning",
         ":techniques",
+        "//ic/ledare:parameters_py_pb2",
+        "//ic/ledare:units",
         "//ic/ledare/circuit",
         "//ic/ledare/circuit:circuit_py_pb2",
         "//ic/ledare/layout/rows",
@@ -124,6 +127,16 @@ py_test(
 py_library(
     name = "pinning",
     srcs = ["pinning.py"],
+    deps = [
+        ":cells",
+        "//ic/ledare/layout/rows",
+    ],
+)
+
+# The boundary rule of a cell drawn to abut its neighbours (Layout.abut).
+py_library(
+    name = "abutment",
+    srcs = ["abutment.py"],
     deps = [
         ":cells",
         "//ic/ledare/layout/rows",

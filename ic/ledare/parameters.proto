@@ -22,3 +22,28 @@ message MosfetSize {
   // Parallel devices.
   int32 multiplier = 4 [default = 1];
 }
+
+// Where a port's pin stands along the edge where a parent joins the port
+// (the schematic's `edge` on it): part of the block's layout, stated before
+// any parent exists, so that a parent can place the block for its pins to
+// meet a neighbour's. A block offers it as a repeated field of its
+// parameters message, `repeated ledare.EdgePin pins`, one per port, written
+// `pins { port: "inp" at { nm: -560 } }`, which its layout gives to
+// Layout.pins_at; the framework finds the field by its type. The lowering
+// of authored routing puts each stated port's exported wire's end at its
+// edge there, in the block's own solve, and Layout.finish checks that the
+// drawn pins are where they are stated (see "Stated pin positions" in
+// ic/ledare/docs/layout.md). A block's parameter files state the places
+// that the parent it is drawn for needs. Another block, sized for another
+// parent, states others, with `overrides` in its ledare_block; one that
+// leaves them to the lowering needs parameter files of its own, as
+// `overrides` can't clear a field.
+message EdgePin {
+  // The port, which the schematic joins at an edge.
+  string port = 1 [features.field_presence = LEGACY_REQUIRED];
+  // Where the centre of the pin stands along its edge, in the cell's own
+  // frame, from its origin: its x for the top and bottom edges, its y for
+  // the left and right. A cell of rows has its axis at x = 0, and y = 0 at
+  // the bottom of its lowest row's diffusion.
+  Length at = 2 [features.field_presence = LEGACY_REQUIRED];
+}

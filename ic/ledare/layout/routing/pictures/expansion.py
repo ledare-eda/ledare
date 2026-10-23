@@ -37,7 +37,13 @@ from ic.ledare.layout.routing.authoring import (
     Via,
     Wire,
 )
-from ic.ledare.layout.routing.lowering import DrawnGraph, Lack, Unproven, lower
+from ic.ledare.layout.routing.lowering import (
+    DrawnGraph,
+    Lack,
+    Unproven,
+    lower,
+    straight_runs,
+)
 from ic.ledare.layout.routing.metric import ConstraintError
 from ic.ledare.layout.routing.orders import SpatialOrder
 from ic.ledare.layout.routing.pictures import contacts, glyphs, statements
@@ -550,7 +556,7 @@ def _check_edges(layout: Layout, expansion: Expansion) -> None:
         if isinstance(n, core.Via) and n.at is not None:
             parent[find(n.name)] = find(n.at)
     for net, edge in sorted(layout.schematic.edges.items()):
-        exported = [e.segment for e in graph.exports if e.net == net]
+        exported = _exported(graph, net)
         if not exported:
             continue
         reaching = [
@@ -581,6 +587,24 @@ def _check_edges(layout: Layout, expansion: Expansion) -> None:
             f"the schematic says that a parent joins {net} at the {edge} edge, but "
             f"{pins}: {how}"
         )
+
+
+def _exported(graph: core.Graph, net: str) -> list[str]:
+    """The segments that the pins of ``net`` are: each exported segment,
+    and, for a run's export, every segment of its straight run, in the
+    graph's order."""
+    exports = [e for e in graph.exports if e.net == net]
+    names = {e.segment for e in exports}
+    if any(e.run for e in exports):
+        alias = {
+            n.name: n.at if isinstance(n, core.Via) and n.at else n.name
+            for n in graph.nodes
+        }
+        for run in straight_runs(graph.segments, alias):
+            members = {s.name for s in run}
+            if any(e.run and e.segment in members for e in exports):
+                names |= members
+    return [s.name for s in graph.segments if s.name in names]
 
 
 def expand(
@@ -671,6 +695,8 @@ class _Expander:
     checked_at: dict[str, Cell] = field(default_factory=dict)
     # The pairs of vias that one column joins, and its layer (see _joined).
     joined: dict[frozenset[str], str] = field(default_factory=dict)
+    # The wires that take each rail on to the cell's edges, by line.
+    rail_wires: dict[int, list[Wire]] = field(default_factory=dict)
     naming: Names = field(init=False)
 
     def __post_init__(self) -> None:
@@ -756,10 +782,12 @@ class _Expander:
         self._accesses(attached)
         self._annotations(attached)
         self._landings()
+        self._rails_to_edges()
         self._stubs(attached)
         self._generic()
         self._edges_drawn()
         self._exports(attached)
+        self._rail_exports()
         self._orders()
         routing = self.design.finish()
         graph = routing.graph()
@@ -1446,6 +1474,105 @@ class _Expander:
                 )
             self.items.append(self._point_item(via, cell))
 
+    # Rails to the cell's edges ---------------------------------------------
+
+    def _rails_to_edges(self) -> None:
+        """Each rail's arrow, ← or →, takes the tap row's rail on to the
+        cell's edge on that side: an m1 wire as wide as the rail, at its
+        height, from its end to a boundary, so that it meets the rail of a
+        neighbour that abuts the cell there."""
+        p = self.picture
+        for cell, side in sorted(p.rail_edges.items()):
+            band = p.band_of(cell[0])
+            assert band is not None
+            row = self._row(band)
+            if row.rail is None:
+                raise _error(
+                    cell,
+                    f"{glyphs.EDGE_GLYPH[side]}: {band.name} has no rail to take to "
+                    f"the cell's {side} edge",
+                )
+            name = f"{band.name}.rail.{side}"
+            # The wire continues the rail, from its end and as tall as it:
+            # what else lands on the rail joins it there (Design.wire's
+            # continues).
+            pin = self.design.pin(self.unique(f"{name}.end"), source=row.rail.name)
+            boundary = self.design.boundary(
+                self.unique(self.naming.edge(cell, side)), layer="m1", side=side
+            )
+            wire = self.design.wire(
+                self.unique(f"rail.{band.name}.{side}"),
+                pin,
+                boundary,
+                layer="m1",
+                direction="left" if side == "left" else "right",
+                continues=True,
+            )
+            self.points[cell] = boundary
+            self.rail_wires.setdefault(cell[0], []).append(wire)
+            glyph = glyphs.EDGE_GLYPH[side]
+            self.element(boundary, cell, f"the rail's {glyph}")
+            self.element(wire, cell, f"{band.name}'s rail to the cell's {side} edge")
+            self.note(
+                cell,
+                f"{glyph}: {wire.name} takes {band.name}'s rail "
+                f"({p.rails[cell] or 'its net'}) on to the cell's {side} edge, m1",
+            )
+
+    def _rail_exports(self) -> None:
+        """A rail named as a port, `@vss`, exports its wires to the cell's
+        edges, each a pin of the port, or with no arrow the rail itself."""
+        p = self.picture
+        for label in p.labels:
+            if not label.exported:
+                continue
+            band = p.band_of(label.line)
+            assert band is not None
+            here = (label.line, label.start)
+            wires = self.rail_wires.get(label.line, [])
+            for wire in wires:
+                self.design.export(self.unique(f"{label.net}_port"), label.net, wire)
+            if wires:
+                what = ", ".join(w.name for w in wires)
+                self.note(here, f"{label.text}: port {label.net}, exporting {what}")
+                continue
+            row = self._row(band)
+            assert row.rail is not None
+            rail = self.design.pin(
+                self.unique(f"{band.name}.rail.pin"), source=row.rail.name
+            )
+            self.design.export(self.unique(f"{label.net}_port"), label.net, rail)
+            self.note(
+                here, f"{label.text}: port {label.net}, exporting {band.name}'s rail"
+            )
+
+    def _strap(self, run: Run) -> bool:
+        """Whether vertical ``run`` is in a straight column of its layer,
+        joined through vias, from an arrow at the picture's top edge (↑) to
+        one at its bottom (↓): a strap that spans the cell."""
+        p = self.picture
+
+        def reaches(run: Run, up: bool) -> bool:
+            while True:
+                node = run.start if up else run.end
+                if node is None:
+                    cell = run.first if up else run.last
+                    return p.edges.get(cell) == ("top" if up else "bottom")
+                if not p.nodes[node].via:
+                    return False
+                following = [
+                    other
+                    for other in p.runs
+                    if not other.horizontal
+                    and other.layer == run.layer
+                    and (other.end if up else other.start) == node
+                ]
+                if len(following) != 1:
+                    return False
+                run = following[0]
+
+        return reaches(run, True) and reaches(run, False)
+
     # Stubs: m1 from a collector's via to a facing contact -----------------
 
     def _stubs(self, attached: Sequence[_Attached]) -> None:
@@ -1745,6 +1872,20 @@ class _Expander:
                     raise _error(
                         (a.label.line, a.label.start), "this port's run draws no wire"
                     )
+                # A port marked ↕ beside a strap that spans the cell exports
+                # all of it.
+                strap = a.label.arrow == "both"
+                if strap and (a.run.horizontal or not self._strap(a.run)):
+                    raise _error(
+                        (a.label.line, a.label.start),
+                        f"{a.label.text}{glyphs.BOTH} exports a strap, a column of "
+                        "one layer from an arrow at the picture's top edge (↑) to "
+                        "one at its bottom (↓) through vias, but the port stands "
+                        "beside "
+                        + (
+                            "a track" if a.run.horizontal else "a column that isn't one"
+                        ),
+                    )
             elif a.node is not None:
                 raise _error(
                     (a.label.line, a.label.start), "a port names a run, not a via"
@@ -1757,12 +1898,17 @@ class _Expander:
                 raise _error(
                     (a.label.line, a.label.start), f"@{a.label.net} is drawn on {net}"
                 )
-            self.design.export(self.unique(f"{name}_port"), name, wire)
+            self.design.export(self.unique(f"{name}_port"), name, wire, run=strap)
             self.port_wires[(a.label.line, a.label.start)] = wire.name
             self.port_keys.setdefault(name, set()).add(a.run.index)
+            exporting = (
+                f"the strap from the cell's top edge to its bottom through {wire.name}"
+                if strap
+                else wire.name
+            )
             self.note(
                 (a.label.line, a.label.start),
-                f"{a.label.text}: port {name}, exporting {wire.name}",
+                f"{a.label.text}: port {name}, exporting {exporting}",
             )
         # A port beside an annotation exports its first strap.
         for label in self.picture.labels:
@@ -2229,6 +2375,8 @@ class _Expander:
     def _net_at(self, cell: Cell) -> str:
         if cell in self.picture.nodes:
             return self.net_of_node(cell)
+        if cell in self.picture.rail_edges:
+            return self.picture.rails[cell]
         return self._free_net(cell)
 
     def _ports(

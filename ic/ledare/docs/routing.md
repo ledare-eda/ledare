@@ -70,7 +70,33 @@ the others over its whole length, and `finish` refuses a cell that something dra
 after the lowering extends past it. Exported, it is a pin that reaches the edge
 where the schematic says a parent joins the port (`out("y", edge="top")`). A
 routing picture draws one as an arrow at a run's end
-([pictures.md](pictures.md#pins-at-the-cells-edge)).
+([pictures.md](pictures.md#pins-at-the-cells-edge)). Where the cell abuts its
+neighbours on that side (`layout.abut(side, ...)`, see
+[layout.md](layout.md#cells-that-abut-their-neighbours)), everything
+else keeps its margin from the edge (half its layer's spacing, or more for
+a shape that needs more space), so that a neighbour's shapes keep the
+spacing across it; a wire that a boundary ends there must be exported, or
+take a rail on to the edge, as nothing else meets a neighbour's.
+
+A wire is its layer's least width unless `width=` makes it wider (the
+lowering refuses a narrower one):
+`d.wire("w", start, end, layer="m1", direction="left", width=380)`. A wire
+marked `continues=True` continues a tap row's rail, whose pin its start
+is, beyond the rail's end and along it, left or right, as a picture takes
+a rail on to the cell's edge:
+`d.wire("rail", end, edge, layer="m1", direction="left", continues=True)`.
+The lowering puts the pin at the rail's end on the wire's side, in its
+middle, and draws the wire as tall as the rail; what else touches the rail
+joins the wire through it, without a separation of its own. It refuses the
+mark on another terminal, or across the rail. Nothing but the mark makes a
+wire continue a rail, whatever its width. `export(..., run=True)` makes the pin the whole straight run that the
+wire is in, as the lowering draws it: a strap from the bottom edge to the
+top through vias is one pin, not one per wire (no block draws a strap yet).
+An exported wire that a boundary ends at the edge where the schematic joins
+its port stands where the block's parameters state the port's pin
+(`layout.pins_at`): the lowering puts the boundary there, in its own solve,
+and a place that the other relations can't meet makes it infeasible. No
+other coordinate is stated rather than solved.
 
 A reaching junction, `d.junction("stub_end", layer="m2", reaching=True)`, is
 the end of one wire at nothing, which only its counterparts under a

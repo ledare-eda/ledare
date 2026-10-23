@@ -1,5 +1,0 @@
-# proto-file: ic/ledare/sweep/sweep.proto
-# proto-message: ledare.Sweep
-pdk: "sky130A"
-variants { name: "four" params: "outputs_crossing: FOUR_TRACKS" }
-variants { name: "two" params: "outputs_crossing: TWO_TRACKS" }

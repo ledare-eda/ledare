@@ -1,0 +1,81 @@
+# The DAC and the comparator of a SAR ADC
+
+The fully differential capacitor DAC of a SAR ADC and the StrongARM
+comparator that stands on it, composed as a designer composes blocks by
+hand: two capacitor arrays ([cdac](../cdac)), XP and XN, whose top plates,
+`topp` and `topn`, are the comparator's ([strongarm](../strongarm)) inputs,
+XC. A SAR's switches drive the arrays' bottom plates (`b0p` ... `bdp`,
+`b0n` ... `bdn`) and the stage in front of the converter samples onto the
+top plates, from below; the SAR logic takes the comparator's outputs and
+drives its clock from above (`ic/blocks/cdac/sar_adc.py`).
+
+* `dac_comparator.proto`: the parameters, the arrays' and the
+  comparator's.
+* `composed_params.py`: writes them on each PDK
+  (`:dac_comparator_<pdk>_params`) from the blocks' own parameter files,
+  so that the cells placed are the ones that the blocks' own tests
+  check.
+* `dac_comparator.py`: the schematic, which declares the arrays a
+  symmetric pair, the comparator on their axis, and `ParasiticSymmetry`
+  but for the outputs' capacitances to the supplies, which the
+  comparator's own schematic lets differ; and the layout.
+* `dac_comparator_check_test.py`: DRC, LVS and the parasitic-symmetry
+  check of the composed cell on each PDK, that the comparator's inputs
+  meet the arrays' top plates by abutment, and that the arrays are mirror
+  images about its axis.
+* `dac_comparator_layout_golden.textproto`: the golden hashes of what the
+  layout draws from the parameters on each PDK, without variants of the
+  comparator's sizes, which its own golden test draws; and
+  `:dac_comparator_purity`, that the code has no side effects.
+
+There is no spec yet, of what the DAC and the comparator do together (the
+comparator's decisions on the codes that the bottom plates switch), so
+this is a library and tests rather than a `ledare_block`.
+
+## Layout
+
+Each block's pins are where its own layout puts them, before this one
+places it (see "Cells that abut their neighbours" in
+[layout.md](../../ledare/docs/layout.md#cells-that-abut-their-neighbours)):
+
+* The comparator, `//ic/blocks/strongarm`, is drawn to abut its
+  neighbours on every side, its supplies' rails reaching its left and
+  right edges, and its inputs' pins at the bottom edge where its
+  parameters state, as near its axis as its tail's column beside them
+  allows: at ±0.56 µm on gf180mcuD and ±0.65 µm on sky130A (its README,
+  "Standing on the DAC").
+* Each array's top plate is a column at one side of its cell, its middle
+  0.22 µm (gf180mcuD) or 0.165 µm (sky130A) in from the cell's edge, which
+  its own layout places. The left array is mirrored, so that its top
+  plate's column faces the axis, and each array moved so that the column
+  stands under an input and reaches up to it: the pins meet at the seam,
+  with no wire between them. The arrays are then 0.68 µm (gf180mcuD) and
+  0.97 µm (sky130A) apart; under the StrongARM's earlier layout, whose
+  inputs fell from its pair's gates at ±3.06 and ±2.32 µm, they would be
+  5.68 and 4.31 µm apart.
+* The comparator's rails go on across the arrays' tops, `m1` as tall as
+  its rails, to this cell's edges, where they are its supplies' pins; each
+  array's ground column, at the cell's outer edge, rises to the ground rail
+  through a via.
+* On gf180mcuD, NDMY over the arrays and the gap between them merges
+  theirs, which must be 20 µm apart or merged (DE.4).
+* The arrays don't state that they abut their neighbours (`Layout.abut`):
+  their top edges have `m3` and, on gf180mcuD, NDMY within the margins
+  that the boundary rule would keep. The comparator keeps its margins, so
+  the seam is clean because DRC passes on the composed cell, not because
+  the rule guarantees it on both sides.
+
+The cell is 76.12 × 63.435 µm on sky130A and 115.84 × 87.37 µm on gf180mcuD.
+
+| | sky130A | gf180mcuD |
+|---|---|---|
+| DRC | passes | passes |
+| LVS | passes | passes |
+| Parasitics that differ from their mirror images' | 0 of 1189 | 0 of 1056 |
+
+The symmetry check compares each net's capacitances with its mirror
+image's, which an array moved a little along the seam leaves alike (moved
+100 nm outward, still 0 differ): it shows that the halves are drawn alike,
+and the test checks from the placement that they are mirror images about
+the comparator's axis, and DRC and the abutment test that the inputs still
+meet the top plates.

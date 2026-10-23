@@ -439,6 +439,25 @@ are compared with); variants as parameter files under one block (one
 spec, one set of limits); a copy of the schematic per variant (two
 drawings to keep alike).
 
+**A block sized for another target states its parameters as what
+differs from its base's.** Such a block is another block, with its own
+spec (above); where its parameters differ from the base's in a field or
+two, its `ledare_block` states those fields (`overrides`, one snippet or
+one per PDK) rather than copies of the base's files. They replace the
+base's, a repeated field's values too, as a sweep's variant does, but
+can't clear a field: a block that needs one unset has files of its own.
+No block states its parameters so yet. The merged files are checked
+against the parameters message when the block is built, so that a
+misspelled field fails that build, naming the block and the PDK.
+*Rejected:* copied parameter files (the base's comments and sizes, kept
+alike by hand); appending a repeated field's values to the base's, as
+`MergeFrom` does (a base that states pins would get each port's twice,
+and the OTA's `routing_gaps_nm` would grow); merging when a test reads
+the file (each tool that reads parameter files would need the snippet,
+and a typo would fail every test rather than one build); choosing in the
+layout code by the block's name (a choice that no parameter file states,
+which sweeps and goldens wouldn't see).
+
 **Typed device terminals.** A MOSFET has `d`, `g`, `s`, `b` fields rather than
 a generic terminal list.
 

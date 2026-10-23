@@ -7,7 +7,9 @@ from __future__ import annotations
 # The width of the array's column, in meters. The comparator
 # (ic/blocks/strongarm, ic/blocks/double_tail) stands on the array's top
 # edge: the array joins its inputs at its bottom edge, and the SAR logic its
-# outputs at the top (ic/blocks/strongarm, "Pins"). On gf180mcuD the
+# outputs at the top (ic/blocks/strongarm, "Pins"). A fully differential DAC
+# is two arrays, mirror images either side of the comparator's axis, their
+# top plates under its inputs (ic/blocks/dac_comparator). On gf180mcuD the
 # preamplifier (ic/blocks/preamp) stands between them. Their specs hold
 # them to at most this width, and the array's spec holds the array to at
 # least this width, so that the array keeps the room that it gives them.

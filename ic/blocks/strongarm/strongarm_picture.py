@@ -25,11 +25,24 @@ to the reset switches' drains, and join the latch's sources on the way.
 The tail rises from the tail transistor on the axis to the pair's sources;
 the clock leaves the tail's gate on m2 (line clock) for two columns (C, D)
 that rise over the pair to the channel above it (jog), and from there on
-the axis to the PMOS row's gates and the top edge. The inputs fall from
-the pair's gates to the bottom edge. An arrow on the line top, or the
-last, ends each of these columns, the outputs' trunks, the clock's and the
-inputs', at the cell's edge, where the schematic says that a parent joins
-its port, so that its pin reaches the edge.
+the axis to the PMOS row's gates and the top edge. The inputs leave their
+gates' vias on m2, on the line below the clock's track, for columns of
+their own beside the tail's (E and F), which fall over the tail row to
+the bottom edge where the parameters state (`pins`): as near the axis as
+the tail's column allows, so that a SAR ADC's DAC, whose two arrays' top
+plates meet the inputs there, stands close below the cell (README.md,
+"Standing on the DAC"). The jogs pass under the clock's track, which the
+channel between the pair and the tail has room for (place_strongarm). An
+arrow on the line top, or the last, ends each of these columns, the
+outputs' trunks, the clock's and the inputs', at the cell's edge, where
+the schematic says that a parent joins its port, so that its pin reaches
+the edge.
+
+The cell abuts its neighbours on every side (Layout.abut), so every shape
+keeps its margin from its edges, but for its pins and its rails: the
+supplies' rails go on to its left and right edges (← →), named as ports
+(@vdd, @vss), so that they are its supplies' pins there and continue into
+a neighbour's rails.
 
 The tail's gate is on the axis too, under the tail's column, so its via is
 drawn beside the column: a cell holds one of them.
@@ -43,13 +56,8 @@ from ic.ledare.layout.layout import (
     Layout,
     LayoutError,
     NativeRows,
-    Style,
-    columns_from_proto,
     layout,
-    pins_from_proto,
-    reach_from_proto,
     row,
-    style_from_proto,
     tap,
 )
 from ic.ledare.layout.routing.pictures import (
@@ -62,7 +70,7 @@ from ic.ledare.layout.routing.pictures import (
 )
 
 ROUTING = """
-          A     I           C           G     N                       T                       P     H           D           J     B
+          A     I           C           G     N                E      T      F                P     H           D           J     B
 top                                           ↑                       ↑                       ↑
                                               ║@outn                  ║@clk              @outp║
 above    •━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━║━━━━━━━━━━━━━━━━━━━━━━━║━━━━━━━━━━━━━━━━━━━━━━━║━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━•
@@ -73,8 +81,8 @@ mid      ║                              •━━┛  ║                     
 lower    ║                              ║     •━━━━━━━━━━━━━━━━━━━━━━━║━━━━━━━━━━━━━━━━━━━━━━━║━━┛  ║                              ║
 below    •━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━║━━━━━║━━━━━━━━━━━━━━━━━━━━━━━║━━━━━━━━━━━━━━━━━━━━━━━║━━━━━║━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━•
          ║                              ║     ║                       ║                       ║     ║                              ║
-vdd     [•──────────────────────────────║─────║───────────────────────║──────── vdd ──────────║─────║──────────────────────────────•]
-pmos                  [  vdd.sd↑ @vdd   ║     ║                       ║                       ║     ║                 ]  # M9 M7 M5 | M6 M8 M10
+vdd    ←[•──────────────────────────────║─────║───────────────────────║─────── @vdd ──────────║─────║──────────────────────────────•]→
+pmos                  [  vdd.sd↑        ║     ║                       ║                       ║     ║                 ]  # M9 M7 M5 | M6 M8 M10
           •━━━━━━━━━━━[━━━• M1.d.sd↑    ║     •━━━•━━━━ outn.sd↑      ║      outp.sd↑ ━━━━•━━━•     ║   M10.d.sd↑ •━━━]━━━━━━━━━━━•
           ║                clk.g↓ •━━━━━║━━━━━║━━━━━━━━━━━━━━━━━━━━━━━•━━━━━━━━━━━━━━━━━━━━━━━║━━━━━║━━━━━• clk.g↓                ║
           ║                             •━━━━━║━━━━━━• outp.g↓        ║        outn.g↓ •━━━━━━║━━━━━•                             ║
@@ -87,18 +95,26 @@ jog       ║                 •━━━━━━━━━━━━━━━�
 pair    [ •━━━━ M1.d.sd↑    ║                                                                                   ║   M10.d.sd↑ ━━━━• ]  # M1 | M2
         [ tail.sd↑ ━━━━━━━━━║━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━•━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━║━━━━━━━━━ tail.sd↑ ]
 clock                       •━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━║━•━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━•
-                • inp.g↓                                              ║ │                                            inn.g↓ •
-tail            ║                                    [                ║clk.g           ]                                    ║  # M0 | M0
-                ║                                    [  tail.sd↓ ━━━━━•━━━━━ tail.sd↓  ]                                    ║
-                ║                                    [  vss.sd↓ @vss                   ]                                    ║
-vss     [───────║────────────────────────────────────────────────── vss ────────────────────────────────────────────────────║───────]
-                ↓@inp                                                                                                   @inn↓
+         inp.g↓ •━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━•      ║ │    •━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━• inn.g↓
+tail                                              [            ║      ║clk.g ║            ]  # M0 | M0
+                                                  [ tail.sd↓ ━━║━━━━━━•━━━━━━║━━ tail.sd↓ ]
+                                                  [ vss.sd↓    ║             ║            ]
+vss    ←[──────────────────────────────────────────────────────║── @vss ─────║──────────────────────────────────────────────────────]→
+                                                               ↓@inp     @inn↓
 """
 
 # The schematic doesn't name the internal nodes, so they are named after a
 # terminal, M1.d and M10.d, which a keyword can't write.
 SYMMETRY = mirror_x(
-    {"M1.d": "M10.d"}, inp="inn", outp="outn", A="B", I="J", C="D", G="H", N="P"
+    {"M1.d": "M10.d"},
+    inp="inn",
+    outp="outn",
+    A="B",
+    I="J",
+    C="D",
+    G="H",
+    N="P",
+    E="F",
 )
 
 
@@ -112,11 +128,11 @@ def place_strongarm(layout: Layout) -> NativeRows:
     # Native-envelope gaps, top to bottom, about the least that the picture
     # fits in (200 to 300 nm less doesn't): none above the PMOS row, whose
     # tracks are over it; the gates' channel; the internal nodes, the
-    # latch's drains and the clock's jog; the inputs and the tail's clock;
-    # none for the tail's straps.
+    # latch's drains and the clock's jog; the tail's clock and, below it,
+    # the inputs' jogs, 600 nm of it; none for the tail's straps.
     gaps = {
-        "gf180mcuD": (0, 1500, 1200, 600, 0),
-        "sky130A": (0, 1300, 1300, 600, 0),
+        "gf180mcuD": (0, 1500, 1200, 1200, 0),
+        "sky130A": (0, 1300, 1300, 1200, 0),
     }.get(layout.pdk.name)
     if gaps is None:
         raise LayoutError(f"the drawn StrongARM has no gaps for {layout.pdk.name}")
@@ -131,17 +147,28 @@ def place_strongarm(layout: Layout) -> NativeRows:
     )
 
 
-# The outputs' crossing that each PDK's parameter file chooses for the
-# rows-engine layout (params/<pdk>.textproto). The picture crosses on three
-# levels whatever outputs_crossing says, so it takes the file's choice and
-# refuses the other, so that a sweep over the crossing fails rather than
-# drawing the same picture for each.
-_FILES_CROSSING: dict[str, Style] = {
-    "gf180mcuD": "two_tracks",
-    "sky130A": "four_tracks",
+# The rows-engine layout's choices, deprecated fields of the parameters,
+# which no layout draws since that layout was removed, each with what the
+# pictures draw instead. The pictures refuse each, set to anything, rather
+# than ignore it, so that a sweep over it fails rather than drawing the
+# same picture for each variant.
+_DEPRECATED = {
+    "outputs_reach": "the outputs' pins reach the top edge from their crossing",
+    "inputs_reach": (
+        "the inputs' pins reach the bottom edge from their columns beside the tail's"
+    ),
+    "outputs_pins": "each output has one pin, its trunk",
+    "input_pair": "they draw the plain input pair",
+    "quad_crossings": "they draw no quad",
+    "input_pair_columns": "their clock crosses the pair, so they keep no columns clear",
+    "outputs_crossing": "each crosses the outputs as its picture does",
 }
 
-_ROWS_ENGINE = "ic.blocks.strongarm.strongarm_layout:strongarm_layout"
+# What a refusal says of the layout that drew the choices.
+_REMOVED = (
+    "; only the rows-engine layout did, and it was removed, so these fields are "
+    "deprecated (README.md, Layout)"
+)
 
 
 def _choice(p: StrongArmParams, field: str) -> str:
@@ -153,72 +180,26 @@ def _choice(p: StrongArmParams, field: str) -> str:
     return f"{field}: {enum.values_by_number[getattr(p, field)].name}"
 
 
-def undrawn(
-    p: StrongArmParams, pdk: str, *, crossing: Style | None = None
-) -> list[str]:
-    """The parameters' choices that the picture doesn't draw, which the
-    rows-engine layout does, each with why. An unset choice is the
-    picture's own. ``crossing`` is the outputs' crossing that the picture
-    draws, if the rows engine has it too (strongarm_four_tracks_picture.py),
-    which it takes besides the parameter file's; else it crosses them on
-    three levels."""
-    found = []
-    if p.input_pair == StrongArmParams.CROSS_COUPLED_QUAD:
-        found.append(f"{_choice(p, 'input_pair')}: it draws the plain input pair")
-    if p.HasField("input_pair_columns") and (
-        columns_from_proto(p.input_pair_columns) == "clear"
-    ):
-        found.append(
-            f"{_choice(p, 'input_pair_columns')}: its clock crosses the pair, "
-            "so it keeps no columns clear"
-        )
-    if p.HasField("outputs_reach") and reach_from_proto(p.outputs_reach) != "top":
-        found.append(
-            f"{_choice(p, 'outputs_reach')}: the outputs' pins reach the top "
-            "edge from their crossing (TOP)"
-        )
-    if p.HasField("inputs_reach") and reach_from_proto(p.inputs_reach) != "bottom":
-        found.append(
-            f"{_choice(p, 'inputs_reach')}: the inputs' pins reach the bottom "
-            "edge from the pair's gates (BOTTOM)"
-        )
-    if p.HasField("outputs_pins") and pins_from_proto(p.outputs_pins) != "one":
-        found.append(
-            f"{_choice(p, 'outputs_pins')}: each output has one pin, its trunk (ONE)"
-        )
-    files = _FILES_CROSSING.get(pdk)
-    if (
-        files is not None
-        and p.HasField("outputs_crossing")
-        and style_from_proto(p.outputs_crossing) not in (files, crossing)
-    ):
-        if crossing is None:
-            why = (
-                "it crosses the outputs on three levels, and takes only the "
-                f"parameter file's {files.upper()}, the rows-engine layout's choice"
-            )
-        else:
-            why = f"it crosses the outputs as {crossing.upper()}"
-            if files != crossing:
-                why += (
-                    f", and takes the parameter file's {files.upper()} too, the "
-                    "rows-engine layout's choice"
-                )
-        found.append(f"{_choice(p, 'outputs_crossing')}: {why}")
-    return found
+def undrawn(p: StrongArmParams) -> list[str]:
+    """The rows-engine layout's choices that the parameters set, which the
+    pictures don't draw, each with what they draw instead."""
+    return [
+        f"{_choice(p, field)}: {why}"
+        for field, why in _DEPRECATED.items()
+        if p.HasField(field)
+    ]
 
 
 def draw_strongarm_picture(p: StrongArmParams, layout: Layout) -> Drawn:
-    """Draw the plain pair from its picture. The picture chooses the pins
-    (the outputs' reaching the top edge, one each, and the inputs' the
-    bottom) and the outputs' crossing, and refuses the parameters that
-    choose others for the rows engine (`undrawn`)."""
-    found = undrawn(p, layout.pdk.name)
+    """Draw the plain pair from its picture, to abut its neighbours, its
+    inputs' pins where the parameters state (`pins`), if they do. The
+    picture chooses the pins (the outputs' reaching the top edge, one each,
+    and the inputs' the bottom) and the outputs' crossing, and refuses the
+    rows-engine layout's choices (`undrawn`)."""
+    found = undrawn(p)
     if found:
         raise LayoutError(
-            "the drawn StrongARM doesn't draw "
-            + "; ".join(found)
-            + f"; the rows-engine layout does (--layout={_ROWS_ENGINE})"
+            "the drawn StrongARM doesn't draw " + "; ".join(found) + _REMOVED
         )
     native = place_strongarm(layout)
     # It states no technique. The clock's columns C and D rise from the
@@ -226,11 +207,14 @@ def draw_strongarm_picture(p: StrongArmParams, layout: Layout) -> Drawn:
     # unrelated metal" in its matching test (BUILD.bazel), so it can't state
     # clear("pair"): expand refuses it, naming the two columns' cells within
     # the pair's brackets (strongarm_picture_test).
+    layout.abut("top", "bottom", "left", "right")
+    layout.pins_at(p.pins)
     expansion = expand(routing(), native, name="strongarm", symmetry=[SYMMETRY])
     return draw(layout, expansion, native)
 
 
 @layout(schematic=strongarm)
 def strongarm_picture_layout(p: StrongArmParams, layout: Layout) -> None:
-    """The plain-pair StrongARM, routed from its picture."""
+    """The plain-pair StrongARM, routed from its picture, to abut its
+    neighbours."""
     draw_strongarm_picture(p, layout)

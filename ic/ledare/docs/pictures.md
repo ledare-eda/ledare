@@ -76,7 +76,9 @@ Each layer has one line style in both directions:
 - **A rail** is a tap row's native m1, drawn `─` and named by its net on its
   line: `vss [──────── vss ────────]`. Every `─` on that line is the rail, so a
   via (a landing on the rail) or a column may interrupt it, and the line holds
-  no other m1. A run can't end at a rail; it lands on it with a via.
+  no other m1. A run can't end at a rail; it lands on it with a via. Named as
+  a port, `── @vss ──`, the rail is the port's pin (see
+  [Rails to the cell's edges](#rails-to-the-cells-edges)).
 - **Every run ends at something:** a via, a bend, a label or a port, an
   arrow to the cell's edge (see [Pins at the cell's edge](#pins-at-the-cells-edge)),
   or, for a vertical run, the top or bottom edge of the picture; or at
@@ -179,7 +181,8 @@ top       ↑@out
 - A port on the run exports it as on any run, so its pin reaches the edge:
   a column with `↑` at its top reaches from its via to the top edge. A pin
   is still the one wire a port exports: a column from `↓` to `↑` through a
-  via reaches over the cell's height, but as two wires.
+  via reaches over the cell's height, but as two wires, unless the port is
+  marked as a strap's (see [Straps](#straps)).
 - `draw` checks the picture against the schematic before lowering: a port
   that the schematic says a parent joins at an edge (`out("out",
   edge="top")`, see [layout.md](layout.md#pins-and-the-edges-a-parent-joins))
@@ -200,6 +203,63 @@ top       ↑@out
 `parse` refuses an arrow away from the picture's edge, pointing into its
 run, ending a run of the other direction, in the middle of a run or at no
 run's end; the edit tools refuse an edit that leaves one so.
+
+- **Pins at stated places.** Where the block's parameters state where a
+  port's pin stands along its edge (`layout.pins_at`, see
+  [layout.md](layout.md#stated-pin-positions)), the lowering puts the
+  arrow that ends the port's pin there: its x at the top or the bottom
+  edge, its y at the left or the right. The pin's column must be free to stand there,
+  joined to what it serves by a track whose length takes up the difference
+  (the StrongARM's inputs in `strongarm_picture.py`); a column on a
+  contact's x can stand nowhere else, and the lowering is infeasible.
+- **A cell that abuts its neighbours** (`layout.abut("bottom", ...)`,
+  before `draw`, see
+  [layout.md](layout.md#cells-that-abut-their-neighbours)) keeps every shape
+  its margin (half its layer's spacing, or more for wide metal) from its
+  edges, but for its pins and rails at them: where an arrow reaches such an
+  edge, the lowering puts the edge that far beyond everything else. An
+  arrow that is no port's pin meets nothing there, and `finish` refuses it.
+
+### Rails to the cell's edges
+
+An arrow on a tap row's rail's line, `←` at the picture's leftmost column
+or `→` at its rightmost, against the rail or the row's bracket (through a
+landing at the rail's end), takes the rail on to the cell's edge on that
+side, so that it continues into the rail of a neighbour that abuts the
+cell there. The rail's name written as a port exports the rail: its wires
+to the edges, each a pin of the port, or with no arrow the rail itself.
+
+```text
+vss    ←[──────────║── @vss ─────║──────────]→
+```
+
+The lowering draws each as an m1 wire as tall as the rail and at its
+height, from the rail's end to the edge, which continues the rail: what
+else lands on the rail joins it there. In ASCII the arrows are `<` and `>`.
+The arrows are the rail's last cells, which the edit tools keep at its
+ends. Explain notes each (`L29C8  ←: rail.vss.left takes vss's rail (vss)
+on to the cell's left edge, m1`), and the symmetry check pairs a left one
+with a right one under `mirror_x`.
+
+### Straps
+
+A port marked `↕` against its word (ASCII `:`), standing beside a column
+that runs in one layer from an arrow at the picture's top edge to one at
+its bottom, through vias, exports the whole column as one pin: a strap
+that spans the cell, which a parent's power grid can land on at any
+height. `expand` refuses the mark beside anything else. No block draws a
+strap yet: its tests draw one on a specimen
+(`ic/ledare/layout/routing/pictures/supplies_test.py`).
+
+```text
+                   S
+top                ↑
+                   ║@vss↕
+         vss.sd↓ ━━•━━ vss.sd↓
+ground   [──── vss ─•──────]
+                   ║
+bot                ↓
+```
 
 ## Ends at nothing
 
@@ -519,6 +579,7 @@ row's rail. The rest is named after the columns and lines it is drawn in:
 | A vertical wire | its column, and its ends' lines top to bottom | `wire.N.pmos-latch` |
 | A run's free end | its cell | `end.O+3.pair` |
 | An arrow to the cell's edge | its column (`↑` `↓`) or line (`←` `→`), and the edge | `edge.N.top`, `edge.high.left` |
+| A rail's wire to the cell's edge | its row, and the edge | `rail.vss.left` |
 
 A wire's end is the via or bend there, else its last cell. A column is
 named by its letter in the header, and a line by its name in the margin,
@@ -677,6 +738,8 @@ explains.
 | `=` | a rail's `─` |
 | `^`, `v`, `:` | `↑`, `↓`, `↕`, against the label's word |
 | `^`, `v`, `<`, `>` alone at a run's end | `↑`, `↓`, `←`, `→`: the run goes on to the cell's edge |
+| `<`, `>` at a rail's end | `←`, `→`: the rail goes on to the cell's edge |
+| `:` against a port's word | `↕`: the port exports the strap it stands beside |
 | `.` alone at a run's end | `◦`: the run it touches ends there at nothing |
 
 Labels, ports, `+g` and comments are the same in both forms. An arrow may be

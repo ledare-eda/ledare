@@ -1,3 +1,5 @@
+load("@protobuf//bazel:proto_library.bzl", "proto_library")
+load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
@@ -269,4 +271,43 @@ py_test(
     size = "small",
     srcs = ["naming_test.py"],
     deps = [":pictures"],
+)
+
+# Parameters that state where pins stand, for supplies_test.
+proto_library(
+    name = "supplies_test_proto",
+    srcs = ["supplies_test.proto"],
+    deps = ["//ic/ledare:parameters_proto"],
+)
+
+py_proto_library(
+    name = "supplies_test_py_pb2",
+    deps = [":supplies_test_proto"],
+)
+
+# Supplies that compose by abutment and straps: rails to the cell's edges,
+# straps exported whole, the boundary rule of an abutting cell, and pins at
+# stated places. Small: it draws a pair on both PDKs a few times, and
+# expands every edit of two small pictures.
+py_test(
+    name = "supplies_test",
+    size = "small",
+    srcs = ["supplies_test.py"],
+    deps = [
+        ":pictures",
+        ":supplies_test_py_pb2",
+        ":testing",
+        "//ic/ledare:parameters_py_pb2",
+        "//ic/ledare:units",
+        "//ic/ledare:units_py_pb2",
+        "//ic/ledare/layout",
+        "//ic/ledare/layout:abutment",
+        "//ic/ledare/layout:cells",
+        "//ic/ledare/layout:pinning",
+        "//ic/ledare/layout/routing",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:gf180mcuD",
+        "//ic/ledare/pdk:sky130A",
+        "//ic/ledare/schematic",
+    ],
 )

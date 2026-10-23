@@ -51,6 +51,12 @@ capacitance is to.
   checks it).
 * `cdac_layout.py`: the layout (see below).
 
+A fully differential DAC is two arrays, mirror images, under the
+comparator that stands on them, whose inputs meet their top plates' columns
+by abutment: [dac_comparator](../dac_comparator) composes them with the
+StrongARM, from this block's own parameter files, which `BUILD.bazel`
+exports for it.
+
 Both PDKs have 5 bits. The units are 3 µm square on sky130A (20 fF, 640 fF
 in all) and 5 µm square on gf180mcuD (54.5 fF, the smallest the PDK
 allows; 1.74 pF in all); the parameter files say why.

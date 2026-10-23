@@ -464,6 +464,107 @@ stored, and takes milliseconds); the reach that `DrawnRows.reach` reports
 a pin's end (no layout drawn needs it, and it would pass a pin one step
 too long or too short).
 
+## Composition
+
+**A child's layout never depends on its parent: its pins are fixed and
+stated, and the parent adapts locally.** Blocks compose as a designer
+composes them by hand. A block's layout puts its pins where its own
+layout's choices put them, reaching the edges that its schematic declares,
+before any parent exists; where the parent that it is drawn for needs
+them at given places, the block's parameters state them (`repeated
+ledare.EdgePin pins`, passed to `Layout.pins_at`), as the StrongARM's do
+for the DAC under it. An arrangement for another consumer is another
+block, sized for that target, with its own spec (decisions.md, "A block
+sized for another target is another block"), made only when a real
+consumer needs one; it may state what differs from its base's parameters
+with `overrides` (schematics.md, "A block sized for another target
+states its parameters as what differs from its base's"). The lowering of authored routing puts the
+boundary of each stated port's exported wire there, as a constraint of the
+block's own solve, and `finish` checks from the drawn
+cell that a pin of each stated port is centred there along its edge
+(`pinning.misplaced`). Drawing a block from parameters that state pins
+fails unless its layout passes them to `pins_at`
+(`LayoutGenerator.draw`), so that a layout of the block that can't place
+them refuses them rather than ignoring them. The parent places the
+children, moving and mirroring them, so that their pins meet, by abutment
+where they line up, or draws a short route of its own where they don't;
+it solves only its own routing, with the children fixed, as the DAC and
+the comparator compose (ic/blocks/dac_comparator).
+*Rejected:* solving across the hierarchy, the parent choosing where a
+child's pins go and the child laid out for it (a cell would no longer be
+drawn once from its own parameters, its own tests wouldn't check the cell
+that a parent places, and a solve over a whole hierarchy grows with it);
+places in the schematic, as edges are (where a parent joins a port is
+intent; where along the edge its pin stands is the layout's technique,
+which a variant may choose otherwise); a place for every port of every
+block (most blocks have one consumer, whose parent can place them as they
+are).
+
+**A cell states that it abuts its neighbours, and then keeps a margin from
+those edges.** Two cells placed edge to edge keep the rules' spacing
+across the edge only if each keeps a margin from it, but for the shapes
+that are to meet the neighbour's. So `Layout.abut(*sides)`, the sides
+named (none is refused: a side keeps its margins only where the routing
+places that edge, so a default of all four would refuse shapes at edges
+that no arrow reaches), states that the cell abuts its neighbours there:
+every shape
+keeps its margin from those edges (`abutment.margins`), half its layer's
+spacing, or, for a shape that needs more space around it (wide metal, a
+MIM capacitor's bottom plate: `spacing.obstacles_of`), what it needs less
+the half that a neighbour's narrow shape keeps. Exempt are the wires that
+the routing ends at that edge and exports (a picture's arrow to a port, a
+strap) or that take a rail on to it, and a pin of a port that the
+schematic joins there, whose extent along the edge an allowed shape
+covers: a wire at the edge that is no pin meets nothing. The lowering
+keeps the margins where it places the edges that its boundaries reach,
+and `finish` checks them from the drawn cell (`abutment.crowded`). Rules
+between two layers are left to DRC: half of each layer's own spacing
+covers an n-well against diffusion on both PDKs. The rule holds only for
+cells that state it: measured on every block's default layout (31 on the
+two PDKs; the table is in !138's description), every one has shapes
+within the margins of all four edges, and keeping them everywhere would
+make the cells a median 11 % larger, up to 187 % where GF180MCU's NDMY
+keeps 10 um from each edge, put four past their specs' area limits and
+change every golden, for parents that place cells with `side_by_side` or
+`connect`, by the clearance between their actual shapes, and gain nothing
+from it. *Rejected:* enforcing it everywhere (above); half the layer's
+spacing for every shape (wide metal facing a neighbour's narrow shape, or
+a bottom plate, would be too near it); a boundary stored in each cell, wider than its shapes (a parent
+would place by a box that nothing drew, and a side without a rail or a pin
+would have nothing to meet); margins from the rows' own placement (the
+edge is where the routing ends, which only the lowering knows); exempting
+markers whose shapes merge with a neighbour's, such as NDMY (no cell that
+abuts draws one yet).
+
+**Supplies compose by rails and straps, by a convention of each PDK.**
+A cell's supplies reach its neighbours as its signals do, at its edges, so
+that a parent joins them without routing over the cell: a tap row's `m1`
+rail, drawn on to the cell's left and right edges, continues into the rail
+of a neighbour that abuts it at the same height, and a strap, an `m3`
+column from the cell's bottom edge to its top, exported whole as one pin,
+lets a parent's horizontal grid land on it at any height, with a via.
+
+| | Rails | Straps | A parent's grid |
+|---|---|---|---|
+| Layer | `m1`, horizontal, a tap row's rail | `m3`, vertical, from edge to edge | `m4`, horizontal, landing on straps with `via3` |
+| sky130A | 0.32 um tall, the tap's rail | 0.30 um wide, at a pitch of 0.60 um | 0.30 um wide, clear of the MIM capacitors' plates, `m3` and `m4` |
+| gf180mcuD | 0.38 um tall | 0.28 um wide, at a pitch of 0.56 um | 0.28 um wide, clear of the plates, `m4` and `m5` |
+
+Abutting neighbours' rails meet at the same height, which the parent's
+placement gives them; a strap's place along the edge, like a pin's, is
+stated where a parent's grid must line up with it. The rows' and pictures'
+layers already keep `m4` and above free over their cells ("Pins are the
+ports of a block's cell, on its edges' reach"). A picture draws a rail on
+to the edge with an arrow on its line, `←` or `→`, and exports it by
+naming it as a port (`── @vss ──`), and a strap with a port marked `↕`
+beside its column (pictures.md, "Rails to the cell's edges", "Straps").
+*Rejected:* supplies as signal pins over the cell's height (a parent's
+wire then runs over the cell, and every block's supply columns cost a
+column each); a ring around each cell (a parent can abut two rings only
+by doubling them, and a picture doesn't draw one); straps on `m2` or `m4`
+(`m2` carries the pictures' tracks across every column, and `m4` is the
+parent's).
+
 ## GDS and rendering
 
 **Pins are pin-layer rectangles with labels, inside the metal.** Magic only
@@ -601,7 +702,11 @@ sized by `Length`s and numbers, and the CDAC, the RC lowpass and the
 voltage divider draw resistors and capacitors. What other sizes of their
 transistors would make the rows engine do, the other blocks' variants do;
 their resistors and capacitors are pinned only as their own parameters
-draw them.
+draw them. A layout that composes blocks whose golden tests vary their
+sizes, as the DAC and the comparator do (a library, not yet a
+`ledare_block`), is pinned at its own parameters only (`block_golden
+--no_variants`), as its variants would draw again what its children's
+tests pin.
 *Rejected:* varying `Length` and number fields too (a width, a spacing, a
 resistor's length and a ratio look alike to a test that doesn't know the
 block, so a change could mean nothing to it); combinations of changes
