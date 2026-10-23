@@ -44,6 +44,9 @@ class Terminal(Point):
 @dataclass(frozen=True, eq=False)
 class Junction(Point):
     layer: Layer
+    # The end of one wire at nothing, which only its counterparts hold (see
+    # core.Junction).
+    reaching: bool = False
 
 
 @dataclass(frozen=True, eq=False)
@@ -253,7 +256,7 @@ class Routing:
             if isinstance(n, Terminal):
                 nodes.append(core.Pin(n.name, n.source, n.native_area))
             elif isinstance(n, Junction):
-                nodes.append(core.Junction(n.name, n.layer))
+                nodes.append(core.Junction(n.name, n.layer, n.reaching))
             elif isinstance(n, Boundary):
                 nodes.append(core.Boundary(n.name, n.layer, n.side))
             elif isinstance(n, Via):
@@ -346,6 +349,8 @@ class Routing:
                     call = call[:-1] + f", native_area={n.native_area!r})"
             elif isinstance(n, Junction):
                 call = f"junction({args}, layer={n.layer!r})"
+                if n.reaching:
+                    call = call[:-1] + ", reaching=True)"
             elif isinstance(n, Boundary):
                 call = f"boundary({args}, layer={n.layer!r}, side={n.side!r})"
             elif isinstance(n, Via):
@@ -536,8 +541,11 @@ class Design:
     def obstacle(self, name: str) -> Obstacle:
         return self._add(Obstacle(name))
 
-    def junction(self, name: str, *, layer: Layer) -> Junction:
-        return self._add(Junction(name, layer))
+    def junction(self, name: str, *, layer: Layer, reaching: bool = False) -> Junction:
+        """A point on ``layer``; ``reaching``, the end of one wire at nothing,
+        which only its counterparts under a correspondence hold, and which
+        the lowering draws as near them as the other relations allow."""
+        return self._add(Junction(name, layer, reaching))
 
     def boundary(self, name: str, *, layer: Layer, side: core.Side) -> Boundary:
         """A point at the cell's edge on ``side``, for one wire on ``layer``
@@ -629,7 +637,7 @@ class Design:
             label = name + "." + n.name
             target: Named
             if isinstance(n, Junction):
-                target = Junction(label, n.layer)
+                target = Junction(label, n.layer, n.reaching)
             elif isinstance(n, Boundary):
                 target = Boundary(label, n.layer, transformed_side(n.side, kind))
             elif isinstance(n, Via):

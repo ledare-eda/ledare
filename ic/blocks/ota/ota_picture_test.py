@@ -269,12 +269,14 @@ class OtaPictureTest(unittest.TestCase):
         # Explain notes the vias as landings, on the rail or on its bracket
         # beside it, and lists only the m4 between them as passing over the
         # rail. A bend there would land too and join its nets, so overlay()
-        # refuses it.
+        # refuses it. Each via has the rail on one side, beyond the load's
+        # straps to it: in the middle of the rail, expand would refuse it,
+        # as the picture wouldn't say which straps it stands between.
         pdk = pdks.load("gf180mcuD")
         native = place_ota(Layout(ota(params(pdk.name), pdk), pdk))
         for top, place, landings in (
-            ("vdd                 *-4-------*", "L1C22–30", ("L1C21", "L1C31")),
-            ("vdd    *-4-*", "L1C9–11", ("L1C8", "L1C12")),
+            ("vdd     *-4" + "-" * 24 + "*", "L1C10–35", ("L1C9", "L1C36")),
+            ("vdd" + " " * 38 + "*-4" + "-" * 26 + "*", "L1C43–70", ("L1C42", "L1C71")),
         ):
             with self.subTest(top=top):
                 picture = overlay(parse(ROUTING), parse(top, horizontal="m4"))

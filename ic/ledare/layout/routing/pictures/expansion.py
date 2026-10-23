@@ -311,6 +311,25 @@ def explaining() -> Iterator[None]:
         _explaining.reset(token)
 
 
+_unheld: ContextVar[bool] = ContextVar("unheld", default=False)
+
+# Why an end's image doesn't hold it, where the image lies behind the end.
+_BEHIND = "lies behind it"
+
+
+@contextmanager
+def ends_unheld() -> Iterator[None]:
+    """Within it, ``expand`` doesn't refuse an end at nothing that no
+    declaration holds: for the edit tests, which compare an edit's routing
+    without the declarations where the declarations refuse it. Such an
+    expansion doesn't lower."""
+    token = _unheld.set(True)
+    try:
+        yield
+    finally:
+        _unheld.reset(token)
+
+
 def draw(
     layout: Layout, expansion: Expansion, native: NativeRows, *, attempts: int = 40
 ) -> Drawn:
@@ -632,10 +651,19 @@ class _Expander:
         problems: dict[str, list[str]] = {}
         matched: set[str] = set()
         declared: list[tuple[Symmetry, int]] = []
+        # The images that hold each point, by declaration: for the ends at
+        # nothing, which only their images hold.
+        images: dict[str, list[tuple[int, str]]] = {}
+        reports: list[dict[str, str]] = []
         for i, s in enumerate(symmetry):
             found, checked = self._correspond(s, i)
             correspondences.extend(found)
             declared.append((s, sum(len(c.pairs) for c in found)))
+            reports.append(checked)
+            for c in found:
+                for a, b in c.pairs:
+                    images.setdefault(a, []).append((i, b))
+                    images.setdefault(b, []).append((i, a))
             for element, problem in checked.items():
                 if not problem:
                     matched.add(element)
@@ -650,6 +678,7 @@ class _Expander:
         for element, reasons in problems.items():
             if element not in matched:
                 asymmetric.setdefault("; ".join(reasons), self.checked_at[element])
+        self._ends_held(symmetry, images, reports)
         graph = replace(graph, correspondences=tuple(correspondences))
         extents: dict[str, tuple[int, int, int, int]] = {}
         for item in self.items:
@@ -823,6 +852,18 @@ class _Expander:
             labels = list(collected.labels)
             both = collected.both
             band = self._band_for(a.label)
+            for x in labels[1:]:
+                # A collector collects one row's contacts, which each of its
+                # labels names: on a channel line, by its arrow.
+                other = self._band_for(x.label)
+                if other != band:
+                    raise _error(
+                        (x.label.line, x.label.start),
+                        f"{_drawn(x.label)} names {other.name}'s contacts, but the "
+                        f"collector's first label, {_drawn(a.label)}, names "
+                        f"{band.name}'s: a collector collects one row's contacts; "
+                        "join two rows' collectors through a via",
+                    )
             bundle = self.bundle(a.label, band)
             side = self._side(a.label)
             layer = runs[0].layer
@@ -1190,46 +1231,64 @@ class _Expander:
     # Rail landings ------------------------------------------------------
 
     def _landings(self) -> None:
+        """A via on a rail's line, beside the rail, lands on it: once, on
+        whichever sides the rail is drawn. Beside the straps of the row's
+        contacts to the rail, it stands beyond them on the side the rail
+        is drawn, which a landing with the rail on both sides doesn't say."""
         p = self.picture
         for cell, node in p.nodes.items():
             if cell in self.points:
                 continue
-            for arm in ("l", "r"):
-                dl, dc = glyphs.STEP[arm]
-                rail = (cell[0] + dl, cell[1] + dc)
-                if rail not in p.rails:
-                    continue
-                band = p.band_of(cell[0])
-                assert band is not None
-                row = self._row(band)
-                if row.rail is None:
-                    raise _error(cell, f"{band.name} has no rail")
-                # The landing's pin is named after it.
-                name = self.unique(f"{band.name}.landing")
-                pin = self.design.pin(self.unique(f"{name}.pin"), source=row.rail.name)
-                top = max(node.layers or ("m2",), key=glyphs.layer_index)
-                via = self.design.via(
-                    name,
-                    bottom="m1",
-                    top=_layer(top),
-                    at=pin,
-                )
-                self.points[cell] = via
-                self.note(
+            sides: tuple[glyphs.Arm, ...] = ("l", "r")
+            arms = [
+                arm
+                for arm in sides
+                if (cell[0] + glyphs.STEP[arm][0], cell[1] + glyphs.STEP[arm][1])
+                in p.rails
+            ]
+            if not arms:
+                continue
+            dl, dc = glyphs.STEP[arms[0]]
+            rail = (cell[0] + dl, cell[1] + dc)
+            band = p.band_of(cell[0])
+            assert band is not None
+            row = self._row(band)
+            if row.rail is None:
+                raise _error(cell, f"{band.name} has no rail")
+            straps = self.straps.get(band.name, [])
+            if straps and len(arms) > 1:
+                raise _error(
                     cell,
-                    f"• landing on {band.name}'s rail ({p.rails[rail] or 'its net'}), "
-                    f"m1 to {top}",
+                    f"a landing in the middle of {band.name}'s rail, which other "
+                    "contacts are strapped to: the picture doesn't say which straps "
+                    "it stands between; draw the rail on one side of it, beyond them",
                 )
-                self.element(via, cell, f"the landing on {band.name}'s rail")
-                straps = self.straps.get(band.name, [])
-                if straps:
-                    x, wire = (max if arm == "l" else min)(straps, key=lambda s: s[0])
-                    self.design.order(
-                        self.unique(f"{band.name}.landing_beside_straps"),
-                        "left_to_right",
-                        [wire, via] if arm == "l" else [via, wire],
-                    )
-                self.items.append(self._point_item(via, cell))
+            # The landing's pin is named after it.
+            name = self.unique(f"{band.name}.landing")
+            pin = self.design.pin(self.unique(f"{name}.pin"), source=row.rail.name)
+            top = max(node.layers or ("m2",), key=glyphs.layer_index)
+            via = self.design.via(
+                name,
+                bottom="m1",
+                top=_layer(top),
+                at=pin,
+            )
+            self.points[cell] = via
+            self.note(
+                cell,
+                f"• landing on {band.name}'s rail ({p.rails[rail] or 'its net'}), "
+                f"m1 to {top}",
+            )
+            self.element(via, cell, f"the landing on {band.name}'s rail")
+            if straps:
+                arm = arms[0]
+                x, wire = (max if arm == "l" else min)(straps, key=lambda s: s[0])
+                self.design.order(
+                    self.unique(f"{band.name}.landing_beside_straps"),
+                    "left_to_right",
+                    [wire, via] if arm == "l" else [via, wire],
+                )
+            self.items.append(self._point_item(via, cell))
 
     # Stubs: m1 from a collector's via to a facing contact -----------------
 
@@ -1400,10 +1459,15 @@ class _Expander:
                     glyph = glyphs.EDGE_GLYPH[side]
                     self.element(self.points[free], free, f"the run's {glyph}")
                 elif free not in self.points:
+                    # An end at nothing reaches toward its images, which
+                    # hold it (see _ends_held).
                     self.points[free] = self.design.junction(
-                        self.unique(self.naming.end(free)), layer=_layer(run.layer)
+                        self.unique(self.naming.end(free)),
+                        layer=_layer(run.layer),
+                        reaching=free in p.ends,
                     )
-                    self.element(self.points[free], free, "the run's end")
+                    what = "end at nothing" if free in p.ends else "end"
+                    self.element(self.points[free], free, f"the run's {what}")
                 ends.append(self.points[free])
             start, end = ends
             if run.horizontal:
@@ -1468,8 +1532,9 @@ class _Expander:
                 )
 
     def _edges_drawn(self) -> None:
-        """Every arrow ends a wire at the cell's edge: a run that a label
-        draws otherwise (a collector's track, a stub, a strap) can't."""
+        """Every arrow ends a wire at the cell's edge, and every end at
+        nothing ends a wire where its image is: a run that a label draws
+        otherwise (a collector's track, a stub, a strap) can't."""
         for cell, side in sorted(self.picture.edges.items()):
             if not isinstance(self.points.get(cell), Boundary):
                 raise _error(
@@ -1477,6 +1542,14 @@ class _Expander:
                     f"{glyphs.EDGE_GLYPH[side]} ends a run that a label draws, which "
                     "doesn't reach the cell's edge: end it at a via, and draw the "
                     "wire on to the edge from there",
+                )
+        for cell in sorted(self.picture.ends):
+            if not isinstance(self.points.get(cell), Junction):
+                raise _error(
+                    cell,
+                    f"{glyphs.END} ends a run that a label draws, which "
+                    "ends where its contacts do: end it at a via, and draw the wire "
+                    "on from there",
                 )
 
     def _point_item(self, point: Point, cell: Cell, native: bool = False) -> _Item:
@@ -1819,9 +1892,14 @@ class _Expander:
                 pairs.append(names)
             # Points pair by place and net, which is what the correspondence
             # constrains. How each is drawn (a via or a bend, its arms and
-            # layers) should mirror too; where it doesn't, that's reported.
+            # layers, an end at nothing and which way its run goes out)
+            # should mirror too; where it doesn't, that's reported.
+            end, mate_end = p.ends.get(cell), p.ends.get(image)
             problem = ""
-            if not mirrored:
+            if not mirrored or (
+                (end is None) != (mate_end is None)
+                or (end is not None and flipped[end] != mate_end)
+            ):
                 problem = f"{point.name} is drawn unlike its image {other.name}"
             if cell in p.nodes and image in p.nodes:
                 node, mirror = p.nodes[cell], p.nodes[image]
@@ -1848,8 +1926,121 @@ class _Expander:
                 tuple(pairs),
                 about,
                 symmetry.transform,
+                ("y",) if self._free_y(symmetry) else (),
             )
         ], checked
+
+    def _ends_held(
+        self,
+        symmetry: Sequence[Symmetry],
+        images: Mapping[str, Sequence[tuple[int, str]]],
+        checked: Sequence[Mapping[str, str]],
+    ) -> None:
+        """Each end at nothing is held where its image is, under one of the
+        declarations at least, which the correspondence keeps and the
+        lowering draws the end towards (``_holds``): raise for one that no
+        image holds, or that an image behind it would draw back, and note
+        each one's images."""
+        cells = {point.name: cell for cell, point in self.points.items()}
+        for cell, way in sorted(self.picture.ends.items()):
+            point = self.points[cell]
+            glyph = glyphs.END
+            paired = [
+                (i, other, self._holds(symmetry[i], cell, way, cells[other]))
+                for i, other in images.get(point.name, [])
+            ]
+            held = [(i, other) for i, other, why in paired if not why]
+            if _unheld.get():
+                continue
+            behind = [(i, other) for i, other, why in paired if why == _BEHIND]
+            if behind:
+                i, other = behind[0]
+                raise _error(
+                    cell,
+                    f"{glyph}: its image {other} ({self.at(cells[other])}) under "
+                    f"{symmetry[i].transform} {i} lies behind it, where the lowering "
+                    "would draw it back towards its run's other end: an end's images "
+                    "lie ahead of it, the way its run goes out",
+                )
+            if not held:
+                reasons = [
+                    self._unheld(cell, s, i, checked[i].get(point.name, ""))
+                    for i, s in enumerate(symmetry)
+                ]
+                for i, other, why in paired:
+                    reasons[i] = (
+                        f"{symmetry[i].transform} {i}: its image {other} "
+                        f"({self.at(cells[other])}) {why}"
+                    )
+                why = "; ".join(reasons) if reasons else "none is declared"
+                raise _error(
+                    cell,
+                    f"{glyph}: a run ending at nothing needs a mirror image under a "
+                    "symmetry declaration, which holds it where its image is, or must "
+                    "end at something: a via, a bend, a label, a port or an arrow "
+                    f"({why})",
+                )
+            where = [
+                f"at the image of {other} ({self.at(cells[other])}) under "
+                f"{symmetry[i].transform} {i}"
+                for i, other in held
+            ]
+            wire = next(
+                (
+                    w.name
+                    for i, w in self.wires.items()
+                    if cell in self.picture.runs[i].cells
+                ),
+                "its run",
+            )
+            self.note(
+                cell,
+                f"{glyph} {point.name}: {wire} ends at nothing, held "
+                + ", and ".join(where),
+            )
+
+    @staticmethod
+    def _holds(symmetry: Symmetry, cell: Cell, way: glyphs.Arm, image: Cell) -> str:
+        """Why the image at ``image`` under ``symmetry`` doesn't hold the end
+        at nothing at ``cell``, whose run goes out ``way``, or "": it holds
+        where the declaration reflects the end's run, so that the lowering
+        draws the end towards it, and lies ahead of the end, the way its run
+        goes out (_BEHIND where it doesn't)."""
+        horizontal = way in "lr"
+        axis = "x" if horizontal else "y"
+        if symmetry.transform not in ("half_turn", "mirror_" + axis):
+            run = "track" if horizontal else "column"
+            return (
+                f"doesn't hold it: {symmetry.transform} keeps {axis}, along its "
+                f"{run}, and leaves its length to the lowering's tie-break"
+            )
+        k = 1 if horizontal else 0
+        ahead = image[k] > cell[k] if way in "rd" else image[k] < cell[k]
+        return "" if ahead else _BEHIND
+
+    def _unheld(self, cell: Cell, symmetry: Symmetry, index: int, problem: str) -> str:
+        """Why ``symmetry``, the declaration ``index``, doesn't hold the end
+        at nothing at ``cell``."""
+        first, last = self._within(symmetry)
+        name = f"{symmetry.transform} {index}"
+        if not first <= cell[0] <= last:
+            return f"{name}: outside its lines"
+        if problem:
+            return f"{name}: {problem}"
+        return f"{name}: on the axis, its own image, which holds nothing"
+
+    def _free_y(self, symmetry: Symmetry) -> bool:
+        """Whether the lowering keeps a declaration's centre across its lines
+        wherever its pairs put it: one that turns top to bottom over channel
+        lines only, no row's line among them, such as a half turn of a
+        crossing's tracks, whose middle no contacts give. Its ``about``, if
+        any, places only its centre across the columns."""
+        if symmetry.transform == "mirror_x":
+            return False
+        first, last = self._within(symmetry)
+        return not any(
+            first <= line <= last for band in self.picture.bands for line in band.lines
+        )
 
     def _net_at(self, cell: Cell) -> str:
         if cell in self.picture.nodes:

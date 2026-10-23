@@ -25,6 +25,9 @@ nodes while the clock is low. `outp` ends high when `inp` is above `inn`.
   and the pins' reach and the outputs' crossing as they choose, toward the
   edges where the schematic says that a SAR ADC joins the ports. See
   below.
+* `strongarm_four_tracks_picture.py`: another alternative, the picture
+  with its outputs crossing on four tracks, as the rows engine crosses
+  them; see [The picture's layout](#the-pictures-layout).
 * `strongarm_spec.py`: correct decisions for ±5 mV inputs, decision time,
   reset level and the energy of a decision over corners, temperatures and
   common-mode levels; the 3-sigma offset from mismatch over 30 Monte Carlo
@@ -1142,7 +1145,7 @@ on sky130A, most of it to the `vdd` tracks, a cell 2 µm higher (13 and
 against the four tracks with their columns outside the gates' columns, it
 decides 17.3 and 12.9 ps sooner in a cell 9 and 7 µm² larger.
 
-Its limits, which the rows-engine layout doesn't have:
+The picture's limits, which the rows-engine layout doesn't have:
 - its supply pins are short m1 stubs, one under another net's column,
   where the rows engine gives each supply two full-height m3 columns (no
   block places the StrongARM yet);
@@ -1178,6 +1181,46 @@ Its limits, which the rows-engine layout doesn't have:
 - the numerical refinement (`:strongarm_convergence_test`) and the bench
   test's gradients (`:strongarm_bench_test`) check only the rows-engine
   layout (see "Layout").
+
+The four-track variants above approximated the rows engine's crossing,
+whose stubs end at nothing. A picture now draws its own (pictures.md, "Ends
+at nothing"):
+`strongarm_four_tracks_picture.py`, an alternative to the default, crosses
+the outputs on four tracks above the upper `vdd` track, each output
+stepping just beside the axis and running on the other's tracks to the
+image of its step, and its steps and stubs end with the rows engine's
+gaps (`:strongarm_four_tracks_picture_test`). Against three levels, with
+the parameter files, after layout (worst over the spec's conditions;
+`--layout=ic.blocks.strongarm.strongarm_four_tracks_picture:strongarm_four_tracks_layout`;
+capacitances extracted, each output's wiring to everything):
+
+| | gf180mcuD three levels | four tracks | sky130A three levels | four tracks |
+|---|---|---|---|---|
+| Cell | 13.46 × 17.15 µm, 230.8 µm² | 13.46 × 17.81 µm, 239.7 µm² | 9.89 × 15.075 µm, 149.1 µm² | 9.89 × 15.705 µm, 155.3 µm² |
+| Worst decision | 667 ps | 687 ps | 376 ps | 389 ps |
+| Energy per decision | 1.47 pJ | 1.49 pJ | 400 fJ | 403 fJ |
+| Threshold without mismatch | 25 to 175 µV | -100 to 0 µV | -50 to 250 µV | -100 to 250 µV |
+| clk to `outp` / `outn` | 550.2 / 550.2 aF | 586.6 / 586.6 aF | 668.7 / 668.8 aF | 712.5 / 712.5 aF |
+| `outp` / `outn` to `vdd` | 795.5 / 801.3 aF | 856.5 / 855.4 aF | 757.4 / 760.6 aF | 826.2 / 825.5 aF |
+| `outp` / `outn` to `vss` | 605.8 / 605.8 aF | 645.2 / 645.2 aF | 617.3 / 616.8 aF | 655.8 / 655.8 aF |
+| `outp` to `outn` | 1.18 fF | 1.54 fF | 1.16 fF | 1.46 fF |
+| Wiring, `outp` / `outn` | 3.37 / 3.38 fF | 3.87 / 3.87 fF | 3.63 / 3.64 fF | 4.08 / 4.08 fF |
+
+Both pass DRC, LVS, the symmetry test and every expectation of the spec,
+with orders on the layers where their items face (with orders on every
+layer, as at first, the four tracks' cells were 18.21 and 16.545 µm tall).
+The four tracks give the outputs the closer couplings to the supplies (1.1
+and 0.8 aF apart to `vdd`, against 5.8 and 3.3 aF), but cost each output
+0.50 and 0.44 fF, 0.36 and 0.29 fF of it to the other output, decisions
+3.0 and 3.3 % slower, 1.4 and 0.8 % more energy and cells 3.8 and 4.2 %
+larger (two more lines of tracks). The default still crosses on three
+levels. The four tracks' picture has the limits above, but takes
+`outputs_crossing: FOUR_TRACKS`, which it draws, besides the parameter
+file's choice; it draws the same 49 of the golden test's 62 variants,
+which `:strongarm_four_tracks_picture_layout_golden` pins, and
+`:strongarm_four_tracks_picture_matching_test_<pdk>` and
+`:strongarm_four_tracks_picture_check_test_<pdk>` check it as the block's
+own tests check the default.
 
 ## Post-layout
 

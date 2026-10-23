@@ -71,6 +71,18 @@ where the schematic says a parent joins the port (`out("y", edge="top")`). A
 routing picture draws one as an arrow at a run's end
 ([pictures.md](pictures.md#pins-at-the-cells-edge)).
 
+A reaching junction, `d.junction("stub_end", layer="m2", reaching=True)`, is
+the end of one wire at nothing, which only its counterparts under a
+correspondence hold. Lowering leaves that wire out of the length objective and
+draws the junction as near each counterpart as the other relations allow,
+along its wire: for a mirror image across the axis, as near the axis as the
+order between it and what faces it lets it. It refuses a reaching junction that
+ends more than one wire or that no correspondence pairs. A correspondence's
+`free=("y",)` reflects its pairs about a centre across the rows that is a
+variable of its own, the same for all of them, rather than its `about` pins'.
+A routing picture draws a reaching junction as a run's end at nothing
+([pictures.md](pictures.md#ends-at-nothing)), whose image must hold it.
+
 `bundle` names an ordered set of native contacts. `access` chooses a vertical
 escape side and landing layer. `collect` gathers a bundle onto a horizontal
 track, optionally choosing a contact or adjacent-contact gap for a raised spine.

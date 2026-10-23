@@ -67,6 +67,30 @@ class NativeTest(unittest.TestCase):
                 xs = [c.shape.rect.cx for c in r.contacts]
                 self.assertEqual(xs, sorted(xs))
 
+    def test_taps_span_the_transistor_rows(self) -> None:
+        # A mirrored row of one 1 um finger each side is narrower than the
+        # 1 um placeholder taps, from x = 0, that the rows are built with:
+        # the taps span the row's diffusion, as far left of the axis as
+        # right of it, not the placeholders'.
+        for pdk in testing.PDKS:
+            with self.subTest(pdk=pdk):
+                tech = testing.tech(pdk)
+                devices = testing.nmos(
+                    tech.pdk, ("M1", "q", "qb", "vss", 1), ("M2", "qb", "q", "vss", 1)
+                )
+                latch = row("M1 | M2", name="latch", sd="up")
+                result = native.place(
+                    tech,
+                    (tap("vss", name="top"), latch, tap("vss", name="bottom")),
+                    devices,
+                )
+                active = result.row(latch).active
+                self.assertLess(active.x1, 1000)
+                for r in (result.rows[0], result.rows[2]):
+                    assert r.rail is not None
+                    rail = r.rail.shape.rect
+                    self.assertEqual(rail.x0 + rail.x1, active.x0 + active.x1)
+
     def test_reject_invalid_placement_before_building(self) -> None:
         tech = testing.tech("gf180mcuD")
         devices = testing.mirror(tech.pdk)

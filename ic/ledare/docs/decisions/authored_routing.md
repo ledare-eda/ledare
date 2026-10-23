@@ -227,6 +227,71 @@ needed a line more); the edge as the first column after the margin (pictures
 start further right, and the leftmost drawn column mirrors the rightmost);
 checking edges only in `finish` (it names the cell, not the picture's line).
 
+**A picture's run may end at nothing where its mirror image holds it.** A hollow
+dot, `◦` (ASCII `.`), as a run's last cell ends the run at nothing (`━━━◦`).
+Such an end needs an image under one of the picture's symmetry declarations, a
+via, a bend or another end of the renamed net, or `expand` refuses it; the
+correspondence holds it there. The intent is the schematic's
+`ParasiticSymmetry`: an end lets a net run on another net's track as far as that
+net's image does, so that each side's column meets the tracks its mirror image's
+does, as the rows engine's crossing on four tracks does with its stubs
+(decisions/rows.md). Without ends a picture couldn't draw that crossing: every
+run ended at something, since a free end has no position and the lowering
+shortens it to its column, and !128's "four-track" variants of the StrongARM
+joined the outer tracks by columns instead. The lowering draws each end as near
+its counterparts as the orders allow (`Junction(reaching=True)` in the IR, whose
+wire isn't in the length objective, and a term for its distance to each
+counterpart along its wire), so that the order between the end and what faces it
+sets where it ends. So an image holds an end only where its declaration reflects
+the end's run and it lies ahead of the end, the way its run goes out; `expand`
+refuses an end that no image holds (a column's under `mirror_x`, whose pull is
+nothing and whose length the tie-break would set) and one that an image behind
+it would draw back to its run's other end. With the correspondence alone, the
+length objective shortened the StrongARM's outer stubs by moving their images,
+the steps, away from the axis, past the trunks to 0.61 µm from the gates'
+columns on gf180mcuD (drawn without the middle tracks' stubs, which only the
+half turn below holds), and the facing order never bound; with the pull, the
+steps and the stubs end with the rows engine's gaps, on both PDKs
+(`strongarm_four_tracks_picture_test`). An end whose only image is another end
+(the middle tracks' stubs, which a half turn pairs) is held too: the two
+approach each other until an order stops them. One glyph serves every layer and
+way: the one run that the dot touches says which way it goes out, so `parse`
+refuses a dot that touches no run, the ends of two or the middle of one. Like an
+arrow it names no layer, and its run shows its layer in a cell of its own.
+*Rejected glyphs:* a half line on the run's side (`━━━╸`, nearly invisible at
+the run's end; box drawing has none for the double family, `m3`, and a glyph per
+family would seem to name a layer); the opposite half line (`━━━╺`, which reads
+as a tiny separate stub); `×` (which reads as a cut or an error). *Rejected:* an
+end that reaches its neighbour, without an image (where it ends would be
+whatever comes next on its line, which a picture doesn't draw to scale, and
+nothing would tie it to the intent: the symmetry check couldn't see an end that
+mirrors nothing); implicit image completion, the expansion adding the stubs that
+a column's image needs (the picture would no longer show all its metal; an edit
+command that writes the stubs into the text could do it instead); naming the
+rows engine's construct in a picture (`crossing(outp, outn)`: its geometry would
+be hidden from the picture, explain and the edit tools, and pictures would have
+a second vocabulary for what runs can say); the correspondence without the pull
+(above); the end's wire in the length objective (for two ends that are each
+other's images, the pull and their wires' lengths cancel; the geometry then
+matches only because the metric solve's tie-break minimizes the pull's variables
+first, as `$reach.*` sorts before every graph name); refusing an end whose only
+image is an end (the middle tracks' stubs have none other).
+
+**A declaration over channel lines keeps its centre across them free.** A
+`mirror_y` or `half_turn` takes its centre across the lines from `about`'s
+contacts, or from those of its renamed nets; one whose lines hold no row's
+line, such as the half turn of a crossing's tracks, which no contacts are
+centred on, gets `Correspondence(free=("y",))`: the lowering reflects its pairs
+about a centre that is a variable of its own, the same for all of them, and
+`about` places only its centre across the columns. Before, the automatic
+`about` took two contacts of a renamed net in one row, and centred the
+reflection on that row's line. *Rejected:* requiring `about` to give the centre
+(no contacts are there); a free centre for every declaration without `about`
+or renamed rows (one over a row's lines may mean that row's contacts); a fixed
+centre from the picture (positions aren't coordinates); a transform that
+reflects x and leaves y alone (a correspondence that no block needs but this,
+where the half turn says what is drawn).
+
 **Block code imports the pictures package as it imports the routing package.**
 `ic.ledare.layout.routing.pictures` is a front end to the routing IR, made for
 layout code, so the purity boundary admits it beside `ic.ledare.layout.routing`.

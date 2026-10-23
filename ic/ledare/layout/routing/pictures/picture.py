@@ -193,6 +193,10 @@ class Picture:
     # The arrows that end runs at the cell's edge, by cell: which edge each
     # run reaches. An arrow is its run's last cell.
     edges: Mapping[Cell, Side] = field(default_factory=dict)
+    # The runs' ends at nothing (◦), by cell: the way each run goes out at
+    # that end. An end is its run's last cell, which the expansion holds
+    # where its image under a symmetry declaration is.
+    ends: Mapping[Cell, Arm] = field(default_factory=dict)
     # The pictures that ``overlay`` drew over this one's lines, in order;
     # the text and the lines above are this one's own.
     overlays: tuple[Overlay, ...] = ()
@@ -379,6 +383,7 @@ def parse(text: str, *, horizontal: str = "m2", vertical: str = "m3") -> Picture
         grid.comments,
         header_comment,
         reader.edges,
+        reader.ends,
     )
     return replace(picture, _glyphs={**reader.glyphs, **_kept_arrows(picture)})
 
@@ -440,6 +445,7 @@ class _Reader:
         self.runs: list[Run] = []
         self.glyphs: dict[Cell, str] = {}
         self.edges: dict[Cell, Side] = {}
+        self.ends: dict[Cell, Arm] = {}
 
     def cells(self) -> Iterator[Cell]:
         for line, row in enumerate(self.grid.rows):
@@ -456,6 +462,7 @@ class _Reader:
         self._follow_runs()
         self._resolve_nodes()
         self._edge_checks()
+        self._end_checks()
         self._rail_labels()
         self._attach_checks()
         self._render()
@@ -633,6 +640,7 @@ class _Reader:
             and self.band_line.get(cell[0]) is not None
             and self._rail_neighbor(cell)
         }
+        written_ends: list[Cell] = []
         for cell in self.cells():
             if cell in self.text or cell in self.brackets:
                 continue
@@ -680,10 +688,62 @@ class _Reader:
                     self.v[cell] = None
                 else:
                     self.h[cell] = None
+            elif ch in (glyphs.END, glyphs.ASCII_END):
+                # A run's last cell, which the run beside it turns once
+                # every cell is read, and _end_checks places.
+                written_ends.append(cell)
             elif ch in (glyphs.BOTH, glyphs.ASCII_BOTH):
                 raise _error(cell, f"{ch!r} must follow a bundle label")
             else:
                 raise _error(cell, f"unknown character {ch!r}")
+        # Each end is turned by what conducts around it, other ends aside,
+        # so that two ends side by side read alike in either order.
+        turned = {cell: self._written_end(cell) for cell in written_ends}
+        for cell, way in turned.items():
+            self.ends[cell] = way
+            (self.h if way in "lr" else self.v)[cell] = None
+
+    def _end_mark(self, cell: Cell) -> str:
+        """An end at nothing as an error names it: as written."""
+        ch = self.grid.char(cell)
+        return ch if ch == glyphs.END else f"an end, {ch},"
+
+    def _written_end(self, cell: Cell) -> Arm:
+        """The way the run goes out at an end at nothing, ◦ (ASCII `.`):
+        the end touches that run alone, which says it."""
+        order: tuple[Arm, ...] = ("r", "l", "d", "u")
+        ways = [
+            way
+            for way in order
+            if self._conducts(_step(cell, glyphs.OPPOSITE[way]), way)
+        ]
+        mark = self._end_mark(cell)
+        if not ways:
+            raise _error(
+                cell,
+                f"{mark} ends no run: an end at nothing is the last cell of the "
+                "one run it touches",
+            )
+        if len(ways) > 1:
+            if any(_step(cell, glyphs.OPPOSITE[way]) in self.joints for way in ways):
+                raise _error(
+                    cell,
+                    f"{mark} touches a via or a bend: an end at nothing stands "
+                    "apart from them; leave a space, or draw the run on to it "
+                    "without an end",
+                )
+            if glyphs.OPPOSITE[ways[0]] in ways:
+                raise _error(
+                    cell,
+                    f"{mark} is in the middle of a run: an end at nothing is a "
+                    "run's last cell",
+                )
+            raise _error(
+                cell,
+                f"{mark} touches the ends of two runs: it ends one, apart from "
+                "the other",
+            )
+        return ways[0]
 
     def _beside_rail(self, cell: Cell, rail_lines: set[int]) -> bool:
         """Whether a crossing would cross a rail: rail on either side of it."""
@@ -780,6 +840,9 @@ class _Reader:
                             )
                         if hidden is not None:
                             raise _error(hidden, "a run crosses an arrow; move one")
+                        hidden = next((c for c in stack if c in self.ends), None)
+                        if hidden is not None:
+                            raise _error(hidden, "a run crosses an end; move one")
                         for c in stack:
                             mine[c] = None
                             self.crossings.add(c)
@@ -930,6 +993,44 @@ class _Reader:
             if problem:
                 raise _error(cell, problem)
 
+    def _end_checks(self) -> None:
+        """Each end at nothing is its run's last cell, the way the run goes
+        out, which leaves a via or a bend and touches no label. (What
+        touches it beside its run, _written_end refuses.)"""
+        for cell, outward in sorted(self.ends.items()):
+            glyph = self._end_mark(cell)
+            horizontal = outward in "lr"
+            run = next(
+                r for r in self.runs if r.horizontal == horizontal and cell in r.cells
+            )
+            last = outward in "rd"
+            outer = run.last if last else run.first
+            within = run.start if last else run.end
+            if cell != outer:
+                # A run hidden under a column beyond it, or let through a
+                # row's bracket, goes on past the end.
+                raise _error(
+                    cell,
+                    f"{glyph} is in the middle of a run: an end at nothing is a "
+                    "run's last cell",
+                )
+            if within is None:
+                raise _error(
+                    cell,
+                    f"{glyph} ends a run that leaves no via or bend: a run that ends "
+                    "at nothing leaves one at its other end",
+                )
+            nxt = _step(cell, outward)
+            near = [nxt]
+            if horizontal and self.grid.char(nxt) == " ":
+                near.append(_step(nxt, outward))
+            if any(c in self.text for c in near):
+                raise _error(
+                    cell,
+                    f"{glyph} touches a label: a run that ends at a label is drawn "
+                    "to it without an end; move one",
+                )
+
     def _rail_labels(self) -> None:
         # The kept form draws a rail and m1 alike, as ─: a rail's line holds
         # nothing else of m1, and names the rail's net.
@@ -983,6 +1084,8 @@ class _Reader:
     def _free_end_ok(self, cell: Cell, outward: Arm) -> bool:
         if cell in self.edges:
             return True  # an arrow: the run goes on to the cell's edge
+        if cell in self.ends:
+            return True  # an end at nothing, where its image is
         nxt = _step(cell, outward)
         if nxt in self.text:
             return True
@@ -1010,21 +1113,31 @@ class _Reader:
                 if cell in self.edges:
                     self.glyphs[cell] = glyphs.EDGE_GLYPH[self.edges[cell]]
                     continue
+                if cell in self.ends:
+                    self.glyphs[cell] = glyphs.END
+                    continue
                 self.glyphs[cell] = glyph
         hiding: dict[Cell, Run] = {}
         # A crossing glyph that shows both lines says neither's layer, so a
         # run must show its layer in a cell of its own. So must a run that
-        # ends in an arrow.
-        drawn = self.crossings | self.text.keys() | self.brackets | self.edges.keys()
+        # ends in an arrow or at nothing.
+        drawn = (
+            self.crossings
+            | self.text.keys()
+            | self.brackets
+            | self.edges.keys()
+            | self.ends.keys()
+        )
         shown = {r.index for r in self.runs if any(c not in drawn for c in r.cells)}
-        for cell, side in sorted(self.edges.items()):
+        marks = {cell: glyphs.EDGE_GLYPH[side] for cell, side in self.edges.items()}
+        marks.update(dict.fromkeys(self.ends, glyphs.END))
+        for cell, mark in sorted(marks.items()):
             run = next(r for r in self.runs if cell in r.cells)
             if run.index not in shown:
                 raise _error(
                     cell,
-                    f"{glyphs.EDGE_GLYPH[side]} says no layer, and no other cell of "
-                    "its run shows one: draw the run a cell longer, in its layer's "
-                    "line",
+                    f"{mark} says no layer, and no other cell of its run shows one: "
+                    "draw the run a cell longer, in its layer's line",
                 )
         for cell in self.crossings:
             layers = [run for run in self.runs if cell in run.cells]
@@ -1898,10 +2011,11 @@ def overlay(base: Picture, top: Picture) -> Picture:
     joined: set[tuple[Cell, _Key]] = set()
     for node in top.nodes.values():
         cell = move(node.cell)
-        if cell in base.edges:
+        if cell in base.edges or cell in base.ends:
+            what = "an arrow" if cell in base.edges else "an end"
             raise _error(
                 node.cell,
-                "the overlay's via stands on an arrow below, which ends its run",
+                f"the overlay's via stands on {what} below, which ends its run",
             )
         on_metal = (
             cell in nodes
@@ -1996,12 +2110,16 @@ def overlay(base: Picture, top: Picture) -> Picture:
         for c in cells:
             over.setdefault(c, []).append((("run", run.index), f"an {run.layer} run"))
         if all(key is not None for key in same):
-            # It retraces a run below: the same conductor.
+            # It retraces a run below: the same conductor, to its end.
             joined.update((c, key) for c, key in zip(cells, same) if key is not None)
+            joined.update((c, ("end", c)) for c in cells if c in base.ends)
             continue
         crossed = next((c for c in run.cells if move(c) in base.edges), None)
         if crossed is not None:
             raise _error(crossed, "the overlay's run crosses an arrow below; move one")
+        crossed = next((c for c in run.cells if move(c) in base.ends), None)
+        if crossed is not None:
+            raise _error(crossed, "the overlay's run crosses an end below; move one")
         runs.append(
             Run(
                 len(runs),
@@ -2040,6 +2158,18 @@ def overlay(base: Picture, top: Picture) -> Picture:
                 cell, "the overlay's arrow stands on metal below; it ends its own run"
             )
         edges[moved] = side
+    ends = dict(base.ends)
+    for cell, way in top.ends.items():
+        moved = move(cell)
+        if (
+            moved in base.nodes
+            or moved in base.rails
+            or any((h, moved) in base_cells for h in (True, False))
+        ):
+            raise _error(
+                cell, "the overlay's end stands on metal below; it ends its own run"
+            )
+        ends[moved] = way
     combined = replace(
         base,
         nodes=nodes,
@@ -2047,6 +2177,7 @@ def overlay(base: Picture, top: Picture) -> Picture:
         labels=base.labels + ports,
         crossings=base.crossings | {move(c) for c in top.crossings},
         edges=edges,
+        ends=ends,
         overlays=(*base.overlays, drawn),
     )
     if edges:
@@ -2096,7 +2227,11 @@ def _below(base: Picture) -> dict[Cell, list[_Thing]]:
         put(cell, ("node", cell), _node_words(node))
     for run in base.runs:
         for cell in run.cells:
-            put(cell, ("run", run.index), f"an {run.layer} run")
+            if cell in base.ends:
+                # Its last cell, which stands for the run's end there.
+                put(cell, ("end", cell), f"an {run.layer} run's end at nothing")
+            else:
+                put(cell, ("run", run.index), f"an {run.layer} run")
     for i, label in enumerate(base.labels):
         for col in range(label.span[0], label.span[1] + 1):
             put((label.line, col), ("label", i), kept_label(label))

@@ -137,6 +137,91 @@ py_test(
     ],
 )
 
+# rows_check_test's cases whose nets cross the axis, drawn from pictures
+# with four-track crossings and ends at nothing.
+py_library(
+    name = "crossing_cases",
+    testonly = True,
+    srcs = ["crossing_cases.py"],
+    deps = [
+        ":pictures",
+        "//ic/ledare/layout",
+        "//ic/ledare/pdk",
+        "//ic/ledare/schematic",
+        "//ic/ledare/schematic:parts",
+    ],
+)
+
+# DRC, LVS and the parasitic-symmetry check of crossing_cases, on each PDK.
+# Medium: drawing, checking and extracting the four cases one after the
+# other took 22 to 24 s.
+[
+    py_test(
+        name = "crossings_check_test_" + pdk,
+        size = "medium",
+        srcs = ["crossings_check_test.py"],
+        args = [
+            pdk,
+            "$(rlocationpath //tools/magic)",
+            "$(rlocationpath @eda//:netgen)",
+            "$(rlocationpath //tools/klayout:strmrun)",
+        ],
+        data = [
+            "//tools/klayout:strmrun",
+            "//tools/magic",
+            "@eda//:netgen",
+        ],
+        main = "crossings_check_test.py",
+        deps = [
+            ":crossing_cases",
+            ":pictures",
+            "//ic/ledare/layout",
+            "//ic/ledare/layout:check",
+            "//ic/ledare/layout:dummies",
+            "//ic/ledare/layout:eda",
+            "//ic/ledare/layout:gds",
+            "//ic/ledare/pdk",
+            "//ic/ledare/pdk:" + pdk,
+            "@rules_python//python/runfiles",
+        ],
+    )
+    for pdk in [
+        "gf180mcuD",
+        "sky130A",
+    ]
+]
+
+py_test(
+    name = "expansion_test",
+    size = "small",
+    srcs = ["expansion_test.py"],
+    deps = [
+        ":crossing_cases",
+        ":pictures",
+        "//ic/ledare/layout",
+        "//ic/ledare/layout/routing",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:gf180mcuD",
+    ],
+)
+
+py_test(
+    name = "ends_test",
+    size = "small",
+    srcs = ["ends_test.py"],
+    deps = [
+        ":crossing_cases",
+        ":pictures",
+        ":testing",
+        "//ic/ledare:units",
+        "//ic/ledare/layout",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:gf180mcuD",
+        "//ic/ledare/pdk:sky130A",
+        "//ic/ledare/schematic",
+    ],
+)
+
 py_test(
     name = "edges_test",
     size = "small",

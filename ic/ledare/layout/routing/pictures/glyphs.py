@@ -114,6 +114,14 @@ EDGE_ARROWS: dict[str, Side] = {
     ASCII_RIGHT: "right",
 }
 
+# A run that ends at nothing, in the middle of the picture, where its image
+# under a symmetry declaration is: a hollow dot as its last cell (━━━◦),
+# one for every layer and way. The one run it touches says which way that
+# run goes out there. Like an arrow, it names no layer, so its run shows its
+# layer in a cell of its own. ASCII writes it `.`.
+END = "◦"
+ASCII_END = "."
+
 OPPOSITE: dict[Arm, Arm] = {"l": "r", "r": "l", "u": "d", "d": "u"}
 STEP: dict[Arm, tuple[int, int]] = {
     "l": (0, -1),

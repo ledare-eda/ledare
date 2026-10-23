@@ -288,14 +288,14 @@ def move_column(
     moving it in inserts a column, as ``insert_columns`` does.
 
     What stands in the column moves with it: its vertical runs, its vias and
-    bends, the crossings of its runs, its edge arrows (↑ ↓), and its header
-    name. A label that touches only the column goes along at the same
-    distance: a port beside it, a label at one of its vias, a label at the
-    end of one of its runs. Runs that end at one of its vias or bends
-    lengthen or shorten to reach it, keeping an arrow (← →) at their other
-    end, crossing or no longer crossing the columns they pass; runs that it
-    crosses keep crossing it. Everything else stays among the columns that
-    don't move.
+    bends, the crossings of its runs, its edge arrows (↑ ↓), its runs' ends
+    at nothing (◦), and its header name. A label that touches only the
+    column goes along at the same distance: a port beside it, a label at one
+    of its vias, a label at the end of one of its runs. Runs that end at one
+    of its vias or bends lengthen or shorten to reach it, keeping an arrow
+    (← →) or an end at nothing at their other end, crossing or no longer
+    crossing the columns they pass; runs that it crosses keep crossing it.
+    Everything else stays among the columns that don't move.
 
     A column across a rail, and a via landing on one, move along it.
 
@@ -543,9 +543,10 @@ def _down(picture: Picture, line: int, col: int) -> str:
             continue
         # A run grows across the boundary, and so does a free end that meets
         # it: a stub keeps reaching its label, a column the picture's edge.
-        free = (run.start is None and run.first == below) or (
-            run.end is None and run.last == above
-        )
+        # An end at nothing stays its run's last cell.
+        free = (
+            run.start is None and run.first == below and below not in picture.ends
+        ) or (run.end is None and run.last == above and above not in picture.ends)
         if free or _spans(run.cells, run.start, run.end, above, below):
             return glyphs.VERTICAL_GLYPH[run.layer]
     return " "
@@ -938,9 +939,12 @@ class _Rearranging:
                 railed = self._on_rail(cell)
                 if crossed is None and kind[0] == ("rail" if railed else "blank"):
                     char = glyphs.VERTICAL_GLYPH[run.layer]
-                    # Its arrow, ↑ or ↓, ending it at the picture's edge.
+                    # Its arrow, ↑ or ↓, ending it at the picture's edge, or
+                    # its end at nothing, ◦.
                     if cell in p.edges:
                         char = glyphs.EDGE_GLYPH[p.edges[cell]]
+                    if cell in p.ends:
+                        char = glyphs.END
                 elif crossed is not None and kind == ("run", crossed.index):
                     char = _crossing(run.layer, crossed.layer)
                     if char == glyphs.VERTICAL_GLYPH[run.layer]:
@@ -1105,6 +1109,10 @@ class _Rearranging:
                 if own and old in p.edges:
                     # Its arrow, ← or →, at its other end.
                     writes[(line, col)] = glyphs.EDGE_GLYPH[p.edges[old]]
+                    continue
+                if own and old in p.ends:
+                    # Its end at nothing, ◦, at its other end.
+                    writes[(line, col)] = glyphs.END
                     continue
                 if placed is None and kind[0] == "blank":
                     writes[(line, col)] = glyph
@@ -1299,6 +1307,7 @@ _MEANING = (
     "the header's names",
     "the lines' names",
     "the arrows that end runs at the picture's edge",
+    "the runs' ends at nothing",
     "the runs that a moved column crosses",
 )
 
@@ -1307,7 +1316,8 @@ def _meaning(
     picture: Picture, move: Move, columns: frozenset[int] = frozenset()
 ) -> tuple[object, ...]:
     """What the picture says, its positions moved: runs and what they end at,
-    vias and bends, labels and what each touches, rails, bands and names;
+    vias and bends, labels and what each touches, rails, bands and names,
+    arrows and ends at nothing;
     and what the vertical runs in ``columns`` cross, but for the runs that
     end in those columns, which a move of them stretches."""
 
@@ -1409,6 +1419,9 @@ def _meaning(
     # is and which edge, so that an edit neither loses one nor moves it off
     # its run's end.
     arrows = frozenset((at(cell), side) for cell, side in picture.edges.items())
+    # Each end at nothing, ◦, and the way its run goes out there, so that an
+    # edit neither loses one nor moves it off its run's end.
+    stops = frozenset((at(cell), way) for cell, way in picture.ends.items())
     return (
         runs,
         nodes,
@@ -1421,5 +1434,6 @@ def _meaning(
         names,
         lines,
         arrows,
+        stops,
         crossed,
     )
