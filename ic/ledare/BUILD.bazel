@@ -94,3 +94,28 @@ py_test(
         ":units",
     ],
 )
+
+# Builds a variant's parameter file from its base's and ledare_block's
+# `overrides`.
+py_library(
+    name = "overrides",
+    srcs = ["overrides.py"],
+    deps = [
+        ":parameters",
+        "//ic/ledare/schematic",
+        "//tools/python:protobuf",
+    ],
+)
+
+py_test(
+    name = "overrides_test",
+    size = "small",
+    srcs = ["overrides_test.py"],
+    deps = [
+        ":overrides",
+        ":parameters",
+        ":parameters_py_pb2",
+        ":units",
+        "//ic/ledare/sweep:sweep_py_pb2",
+    ],
+)

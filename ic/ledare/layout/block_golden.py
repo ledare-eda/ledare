@@ -4,7 +4,11 @@ parameters on each PDK, and from variants of their sizes (see golden.py).
 
     block_golden --layout=module:generator --params=<pdk>=<rlocation> ...
                  --golden=<rlocation> --source=<path> --target=<label>
-                 [--update] [--dump=<dir>]
+                 [--update] [--dump=<dir>] [--no_variants]
+
+A layout that composes blocks whose own golden tests vary their sizes may
+be pinned from its parameters only (`--no_variants`), rather than drawing
+each of their variants again.
 
 Each variant changes one `ledare.MosfetSize` field of the parameters (also
 in nested messages and repeated fields, but not in maps) in one of these
@@ -170,11 +174,12 @@ def entries(
     unrecognised: list[str] | None = None,
     *,
     shard: golden.Shard = golden.Shard(),
+    vary: bool = True,
 ) -> Iterator[golden.Entry]:
     """What `generator` draws on each PDK from its `params`, by the PDK's
-    name, and from their variants. The fingers of a layout that aren't
-    the schematic's go into `unrecognised`, by entry (see fingers.py).
-    Only entries assigned to `shard` are made and drawn."""
+    name, and from their variants, if `vary`. The fingers of a layout that
+    aren't the schematic's go into `unrecognised`, by entry (see
+    fingers.py). Only entries assigned to `shard` are made and drawn."""
     found = [] if unrecognised is None else unrecognised
     pending: list[Callable[[], golden.Entry]] = []
     for pdk_name, p in params.items():
@@ -189,7 +194,7 @@ def entries(
                 found,
             )
         )
-        for variant, make in variants(p, pdk.grid_nm):
+        for variant, make in variants(p, pdk.grid_nm) if vary else ():
             name = f"{pdk.name} {variant}"
             pending.append(functools.partial(_entry, name, generator, make, pdk, found))
     for make_entry in shard.select(pending):
@@ -208,6 +213,12 @@ def main() -> None:
     p = golden.parser()
     p.add_argument("--layout", required=True, help="module:generator")
     p.add_argument("--params", action="append", default=[], help="pdk=rlocation")
+    p.add_argument(
+        "--no_variants",
+        action="store_true",
+        help="draw the parameters only, for a layout that places blocks whose "
+        "own golden tests vary their sizes",
+    )
     args = p.parse_args()
     shard = golden.Shard.from_env()
     module, _, attribute = args.layout.partition(":")
@@ -221,9 +232,10 @@ def main() -> None:
             _runfile(rlocation).read_text(), generator.schematic.params_type, rlocation
         )
     unrecognised: list[str] = []
-    status = golden.run(
-        args, entries(generator, params, unrecognised, shard=shard), shard=shard
+    drawn = entries(
+        generator, params, unrecognised, shard=shard, vary=not args.no_variants
     )
+    status = golden.run(args, drawn, shard=shard)
     sys.exit(report(status, unrecognised, args.update))
 
 

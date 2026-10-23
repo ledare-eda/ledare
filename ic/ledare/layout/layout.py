@@ -34,6 +34,11 @@ at the level that suits the block:
 * `add`, `via` and `pin`: shapes on the PDK's layers, by Ledare's layer
   names, for anything else; `substrate_tap` and `exclude_fill` for blocks
   without transistors.
+* `abut` and `pins_at`: that the cell is drawn to abut its neighbours,
+  keeping its shapes their margins (half their spacing, or more for those
+  that need more space) from those edges but for the pins and rails that
+  meet a neighbour's (see ic/ledare/layout/abutment.py), and where its pins
+  stand along their edges, as its parameters state.
 
 Sizes come from the schematic, and every shape has the net it belongs to,
 so `finish` checks the connections (shorts and opens, by net name) before
@@ -81,8 +86,10 @@ from typing import Any, Generic, TypeVar, cast, overload
 
 from google.protobuf.message import Message
 
+from ic.ledare import units
 from ic.ledare.circuit import circuit_pb2, symmetry
 from ic.ledare.layout import (
+    abutment,
     connections,
     connectivity,
     frames,
@@ -110,6 +117,7 @@ from ic.ledare.layout.rows.plan import (
     Corridor,
     Crossing,
     CrossingPlace,
+    Edge,
     Extent,
     Group,
     Grouped,
@@ -170,6 +178,7 @@ from ic.ledare.layout.spacing import clearance as _clearance
 from ic.ledare.layout.spacing import obstacles_of as _obstacles
 from ic.ledare.layout.tech import Tech, TechError
 from ic.ledare.layout.techniques import Cleared, Shielded, Stated
+from ic.ledare.parameters_pb2 import EdgePin
 from ic.ledare.pdk.pdk import Pdk
 from ic.ledare.schematic.schematic import Block, Generator, SchematicError
 
@@ -318,9 +327,102 @@ class Layout:
         # Boundary, a picture's arrow), as drawn: (name, side, shape), which
         # `finish` checks still reach it.
         self._to_edges: list[tuple[str, str, Shape]] = []
+        # Those of them that may meet a neighbour's where the cell abuts it
+        # (exported, or a rail taken to the edge): (side, shape).
+        self._meeting: list[tuple[Edge, Shape]] = []
         # The techniques that authored routing on the native rows states
         # (`state`), which `finish` checks from the drawn cell.
         self._stated: list[Stated] = []
+        # The sides on which the cell abuts its neighbours (`abut`), where
+        # `finish` checks the boundary rule.
+        self._abutting: frozenset[Edge] = frozenset()
+        # Where the pins of ports stand along their edges, as the block's
+        # parameters state (`pins_at`): x or y in nm, by port; and what
+        # stated them, which `LayoutGenerator.draw` compares with the
+        # parameters.
+        self._positions: dict[str, int] = {}
+        self._pins_stated: list[EdgePin] | None = None
+
+    # --- Edges ----------------------------------------------------------
+
+    def abut(self, *sides: Edge) -> None:
+        """States that this cell is drawn to abut its neighbours on `sides`,
+        one or more of its edges, each named: a parent may place a neighbour
+        edge to edge with it there, nothing between them, so that rails continue
+        from one cell into the other and pins meet. Every shape then keeps
+        its margin from those edges, half its layer's spacing or more for a
+        shape that needs more space (see ic/ledare/layout/abutment.py), but
+        for those that are to meet a neighbour's: a wire that the routing
+        ends at that edge and exports (a picture's arrow to a port, a strap)
+        or that takes a rail on to it, and a pin of a port that the
+        schematic joins there. The lowering of authored
+        routing keeps that margin where it places the edges that its wires
+        reach, so call this before drawing the routing; `finish` checks it
+        from the drawn cell."""
+        if not sides:
+            raise LayoutError(
+                "abut(): name the sides where the cell abuts its neighbours, as "
+                'abut("top", "bottom"): a side keeps its margins only where the '
+                "routing places that edge"
+            )
+        for side in sides:
+            if side not in abutment.SIDES:
+                raise LayoutError(
+                    f"{side!r} is no edge: a cell abuts at its top, bottom, left "
+                    "or right"
+                )
+        self._abutting = frozenset(sides)
+
+    @property
+    def abutting(self) -> frozenset[Edge]:
+        """The sides on which the cell abuts its neighbours (`abut`)."""
+        return self._abutting
+
+    def pins_at(self, stated: Sequence[EdgePin]) -> None:
+        """Fixes where the pins of the ports that `stated` names stand along
+        their edges: the edge where the schematic says that a parent joins
+        each (its port's `edge`), at the x (top and bottom) or y (left and
+        right) that it states, in the cell's own frame, whose axis is at
+        x = 0 for rows, and y = 0 at the bottom of the lowest row's
+        diffusion. The pins are then part of the block's layout before any
+        parent exists, for a parent to place the block so that they meet a
+        neighbour's. The lowering of authored routing puts the end of each
+        such port's exported wire at its edge there, in its own solve (it
+        reads `pin_positions`), and `finish` checks that a pin of each port
+        is centred there."""
+        edges = self.schematic.edges
+        positions: dict[str, int] = {}
+        for pin in stated:
+            if pin.port not in self._ports:
+                raise LayoutError(
+                    f"{self.schematic.name} has no port {pin.port!r} to state the "
+                    "place of"
+                )
+            if pin.port not in edges:
+                raise LayoutError(
+                    f"the schematic declares no edge for {pin.port}, so a parent may "
+                    "join it anywhere: where its pin stands along an edge means "
+                    f"nothing; declare edge= on the port, or don't state {pin.port}"
+                )
+            if pin.port in positions:
+                raise LayoutError(f"the place of {pin.port}'s pin is stated twice")
+            if not pin.HasField("at"):
+                raise LayoutError(f"{pin.port}'s pin states no place: give at")
+            value = units.length_nm(pin.at)
+            if value % self.tech.grid:
+                raise LayoutError(
+                    f"{pin.port}'s pin is stated at {value} nm, off the "
+                    f"{self.tech.grid} nm grid"
+                )
+            positions[pin.port] = value
+        self._positions = positions
+        self._pins_stated = [_copied(pin) for pin in stated]
+
+    @property
+    def pin_positions(self) -> Mapping[str, int]:
+        """Where the ports' pins stand along their edges, by port, in nm, as
+        `pins_at` states them."""
+        return dict(self._positions)
 
     @property
     def native_rows(self) -> NativeRows | None:
@@ -1363,6 +1465,22 @@ class Layout:
             self.cell.pins, self.cell.bbox, self.schematic.edges
         )
         problems += self._short_of_edges()
+        problems += pinning.misplaced(
+            self.cell.pins, self.cell.bbox, self.schematic.edges, self._positions
+        )
+        if self._abutting:
+            allowed = abutment.edge_shapes(
+                self._meeting,
+                self.cell.pins,
+                self.schematic.edges,
+            )
+            problems += abutment.crowded(
+                self.tech,
+                list(_flat(self.cell, self.schematic, "", {})),
+                self.cell.bbox,
+                self._abutting,
+                allowed,
+            )
         if isinstance(self._rows, DrawnComposition):
             problems += frames.check(
                 self.tech,
@@ -1702,14 +1820,56 @@ class LayoutGenerator(Generic[P]):
         cell, what it drew of each device (`drawn`) and its rows'
         description (`describe`), for tests of what was drawn (see
         golden.py). The blocks it places come from their generators'
-        caches."""
+        caches.
+
+        The parameters state where the block's pins stand in their one
+        top-level repeated `ledare.EdgePin` field, if any, which the
+        framework finds by its type: it refuses a message with two. Set,
+        the field must be given to `Layout.pins_at`, so that a layout that
+        doesn't place pins where parameters state them refuses them rather
+        than ignoring them. Such a field in a nested message, such as a
+        child block's parameters, is the child's, which drawing the child
+        checks."""
+        names = _stated_fields(params)
+        if len(names) > 1:
+            raise LayoutError(
+                f"{self.name}: the parameters have {len(names)} fields of stated "
+                f"pins ({', '.join(names)}): a block states where its pins stand "
+                "in one top-level repeated ledare.EdgePin field"
+            )
         layout = Layout(self.schematic(params, pdk), pdk)
         try:
             self._build(params, layout)
         except (CellError, TechError) as error:
             raise LayoutError(f"{self.name}: {error}") from error
+        for name in names:
+            stated = list(getattr(params, name))
+            if not stated or layout._pins_stated == stated:
+                continue
+            ports = ", ".join(pin.port for pin in stated)
+            raise LayoutError(
+                f"{self.name}: the parameters state where the pins of {ports} "
+                f"stand ({name}), but the layout doesn't give them to "
+                "Layout.pins_at, so nothing puts the pins there: draw the block "
+                "with a layout that places its pins where they are stated"
+            )
         layout.finish()
         return layout
+
+
+def _stated_fields(params: Message) -> list[str]:
+    """The names of the top-level repeated `ledare.EdgePin` fields of
+    `params`'s message type, which state where a block's pins stand."""
+    descriptor = params.DESCRIPTOR
+    pin = EdgePin.DESCRIPTOR
+    assert descriptor is not None and pin is not None
+    return [
+        field.name
+        for field in descriptor.fields
+        if field.is_repeated
+        and field.message_type is not None
+        and field.message_type.full_name == pin.full_name
+    ]
 
 
 def layout(
@@ -1722,3 +1882,10 @@ def layout(
         return LayoutGenerator(name, schematic, function)
 
     return decorator
+
+
+def _copied(pin: EdgePin) -> EdgePin:
+    """A copy of `pin`, which a caller's later change leaves alone."""
+    copy = EdgePin()
+    copy.CopyFrom(pin)
+    return copy

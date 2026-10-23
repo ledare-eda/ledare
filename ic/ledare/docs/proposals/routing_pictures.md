@@ -1134,7 +1134,12 @@ What a picture can't draw, from the ports and from the plan's statements
    `↓` to `↑`, is several, and the pin is one of them. *Proposal:* a port
    beside a column that reaches both edges exports the whole straight
    column as one pin; in the IR, an export of a straight run of segments,
-   whose shape is the run's.
+   whose shape is the run's. **Done, for ports that say so:** a port marked
+   `↕` (`║@vss↕`) exports the strap, through `Design.export(...,
+   run=True)` (pictures.md, "Straps"). Every such port, as proposed,
+   changed the crossing cases' pins and failed the latch's symmetry check
+   on sky130A (decisions/authored_routing.md, "A strap is one pin only
+   where its port says so").
 2. **Rails and landings.** The rows engine's tap rails span the cell, past
    its columns, and its supplies' columns land on them anywhere, between
    the row's straps too (the preamplifier's `vss` at ±4.48 µm between
@@ -1149,7 +1154,12 @@ What a picture can't draw, from the ports and from the plan's statements
    lowering then couldn't solve; it now lands once, and where the row's
    contacts are strapped to the rail, `expand` refuses it with its line, as
    the picture doesn't say which straps it stands between (the pictures
-   draw the rail on one side of it).
+   draw the rail on one side of it). **Done, the rail to the cell's
+   edges:** an arrow on a rail's line, `←` or `→`, takes the rail on to the
+   cell's left or right edge, as a wire as tall as the rail, and a rail
+   named as a port (`@vss`) exports it there (pictures.md, "Rails to the
+   cell's edges"), so that it continues into an abutting neighbour's rail.
+   Landings beyond a bracket and between straps are still to do.
 3. **A via under another net's column.** The rows engine runs `m3` columns
    over other nets' `via1`s in the same contact lane (the quad's `b` on the
    axis over the bias and `vdd` vias, the inputs' columns over the outputs'
@@ -1381,6 +1391,20 @@ a row's line, so lines that cross the gap need their own convention: each
 stack's lines are its own, and the gap's tracks are ordered against both.
 That is the one notation question composition raises, and the Miller OTA is
 the case to settle it on.
+
+### What was built: blocks that abut
+
+Blocks of blocks now compose by placement rather than by a picture of
+boxes: a block's pins are where its own layout puts them, at places that
+its parameters may state (`Layout.pins_at`, which the lowering
+fixes), a block drawn to abut its neighbours keeps its other shapes from
+its edges (`Layout.abut`), and the parent moves and mirrors the blocks so
+that their pins meet. `ic/blocks/dac_comparator` composes the StrongARM,
+drawn to abut, on a SAR ADC's two capacitor arrays, its inputs meeting the
+arrays' top plates by abutment (layout.md, "Cells that abut their
+neighbours"). The parent's own wires there (the supplies' rails taken on
+across the arrays) are shapes; boxes in pictures, for a parent that routes
+between its children, remain a proposal.
 
 ### What I'd build first
 

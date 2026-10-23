@@ -107,9 +107,17 @@ class Label:
     def net(self) -> str:
         if self.kind == "port":
             return self.text[1:]
+        if self.kind == "rail":
+            return self.text.removeprefix("@")
         # The kind is the last part: a net named after a terminal, as an
         # unnamed internal node is (`M1.d`), keeps its dot.
-        return self.text.rsplit(".", 1)[0] if self.kind == "bundle" else self.text
+        return self.text.rsplit(".", 1)[0]
+
+    @property
+    def exported(self) -> bool:
+        """Whether a rail's name, written as a port (`@vss`), exports the
+        rail: its wires to the cell's edges, or else the rail itself."""
+        return self.kind == "rail" and self.text.startswith("@")
 
     @property
     def terminal_kind(self) -> Kind:
@@ -197,6 +205,10 @@ class Picture:
     # that end. An end is its run's last cell, which the expansion holds
     # where its image under a symmetry declaration is.
     ends: Mapping[Cell, Arm] = field(default_factory=dict)
+    # The arrows that take a tap row's rail on to the cell's left or right
+    # edge (←, →), by cell: a rail's last cell, on its line, which is also
+    # in `rails`.
+    rail_edges: Mapping[Cell, Side] = field(default_factory=dict)
     # The pictures that ``overlay`` drew over this one's lines, in order;
     # the text and the lines above are this one's own.
     overlays: tuple[Overlay, ...] = ()
@@ -384,6 +396,7 @@ def parse(text: str, *, horizontal: str = "m2", vertical: str = "m3") -> Picture
         header_comment,
         reader.edges,
         reader.ends,
+        rail_edges=reader.rail_edges,
     )
     return replace(picture, _glyphs={**reader.glyphs, **_kept_arrows(picture)})
 
@@ -446,6 +459,7 @@ class _Reader:
         self.glyphs: dict[Cell, str] = {}
         self.edges: dict[Cell, Side] = {}
         self.ends: dict[Cell, Arm] = {}
+        self.rail_edges: dict[Cell, Side] = {}
 
     def cells(self) -> Iterator[Cell]:
         for line, row in enumerate(self.grid.rows):
@@ -578,6 +592,14 @@ class _Reader:
     def _word(self, line: int, start: int, end: int, word: str) -> None:
         row = self.grid.rows[line]
         if word.startswith("@"):
+            # A port marked ↕ (ASCII :) against its word exports the strap
+            # it stands beside, from the cell's top edge to its bottom.
+            if row[end + 1 : end + 2] in (glyphs.BOTH, glyphs.ASCII_BOTH):
+                self.text[(line, end + 1)] = word
+                self.labels.append(
+                    Label("port", word, line, start, end, "both", span=(start, end + 1))
+                )
+                return
             self.labels.append(Label("port", word, line, start, end, span=(start, end)))
             return
         if word.endswith(glyphs.ASCII_DOWN) and _BUNDLE.fullmatch(word[:-1]):
@@ -680,6 +702,10 @@ class _Reader:
                 self._digit(cell, glyphs.layer_of_digit(ch))
             elif ch.isdigit():
                 raise _error(cell, f"layer digits are {', '.join(glyphs.DIGITS)}")
+            elif ch in glyphs.EDGE_ARROWS and self._rail_edge(cell, rail_lines):
+                # A rail's last cell: the rail goes on to the cell's edge.
+                self.rail_cells.add(cell)
+                self.rail_edges[cell] = glyphs.EDGE_ARROWS[ch]
             elif ch in glyphs.EDGE_ARROWS:
                 # A run's last cell, which _edge_checks places.
                 side = glyphs.EDGE_ARROWS[ch]
@@ -756,7 +782,8 @@ class _Reader:
         return False
 
     def _rail_neighbor(self, cell: Cell) -> bool:
-        """Unicode m1 on a tap band beside a bare net word is the native rail."""
+        """Unicode m1 on a tap band beside a bare net word, or a port's
+        (`@vss`), is the native rail."""
         line, col = cell
         row = self.grid.rows[line]
         for step in (-1, 1):
@@ -766,9 +793,29 @@ class _Reader:
             if 0 <= c < len(row) and row[c] == " ":
                 c += step
             word = self.text.get((line, c))
-            if word is not None and not word.startswith("@") and "." not in word:
+            if word is not None and "." not in word and word != "@":
                 return True
         return False
+
+    def _rail_edge(self, cell: Cell, rail_lines: set[int]) -> bool:
+        """Whether ← or → at ``cell`` ends a rail: on a rail's line, with
+        the rail drawn on its inner side, through a row's bracket and a
+        landing at the rail's end."""
+        line, col = cell
+        ch = self.grid.char(cell)
+        side = glyphs.EDGE_ARROWS[ch]
+        if side not in ("left", "right") or self.band_line.get(line) is None:
+            return False
+        step = 1 if side == "left" else -1
+        nxt = (line, col + step)
+        if nxt in self.brackets:
+            nxt = (line, nxt[1] + step)
+        if self.grid.char(nxt) in (glyphs.VIA, glyphs.ASCII_JOINT):
+            nxt = (line, nxt[1] + step)
+        inner = self.grid.char(nxt)
+        return inner == glyphs.ASCII_RAIL or (
+            inner == glyphs.RAIL and line in rail_lines
+        )
 
     def _digit(self, cell: Cell, layer: str) -> None:
         line, col = cell
@@ -983,12 +1030,12 @@ class _Reader:
                     f"{glyph} is in the middle of its run: an arrow is a run's last "
                     "cell",
                 )
-        if not self.edges:
+        if not self.edges and not self.rail_edges:
             return
         bounds = _bounds(
             self.runs, self.nodes.keys(), self.labels, self.bands, self.rail_cells
         )
-        for cell, side in sorted(self.edges.items()):
+        for cell, side in sorted({**self.edges, **self.rail_edges}.items()):
             problem = _off_edge(cell, side, bounds)
             if problem:
                 raise _error(cell, problem)
@@ -1032,6 +1079,20 @@ class _Reader:
                 )
 
     def _rail_labels(self) -> None:
+        # A port's word beside a rail, on its line, names the rail and
+        # exports it.
+        for i, label in enumerate(self.labels):
+            if label.kind == "port" and label.text != "@" and "." not in label.text:
+                if self.band_line.get(label.line) is not None and any(
+                    (label.line, col) in self.rail_cells
+                    for col in (
+                        label.start - 1,
+                        label.start - 2,
+                        label.end + 1,
+                        label.end + 2,
+                    )
+                ):
+                    self.labels[i] = replace(label, kind="rail")
         # The kept form draws a rail and m1 alike, as ─: a rail's line holds
         # nothing else of m1, and names the rail's net.
         rail_lines = {cell[0] for cell in self.rail_cells}
@@ -1063,7 +1124,7 @@ class _Reader:
                 )
             for cell in self.rail_cells:
                 if cell[0] == label.line:
-                    self.rails[cell] = label.text
+                    self.rails[cell] = label.net
             self.labels[i] = label
 
     def _attach_checks(self) -> None:
@@ -1196,6 +1257,8 @@ class _Reader:
                 ]
         for cell in self.rail_cells:
             self.glyphs[cell] = glyphs.RAIL
+        for cell, side in self.rail_edges.items():
+            self.glyphs[cell] = glyphs.EDGE_GLYPH[side]
 
 
 Bounds = tuple[int, int, int, int]  # first and last line, first and last column
@@ -1278,7 +1341,7 @@ def attachments(picture: Picture) -> list[Attached]:
         start, end = label.span
         own = label.overlaid
         if label.kind == "port":
-            start, end = label.start, label.end
+            start, end = label.start, label.span[1]
             inline = [
                 r
                 for r in p.runs
@@ -1479,6 +1542,9 @@ def _kept_arrows(picture: Picture) -> dict[Cell, str]:
     cells: dict[Cell, str] = {}
     apart: list[Label] = []
     for label in picture.labels:
+        if label.kind == "port" and label.arrow is not None:
+            cells[(label.line, label.span[1])] = _MARKS[label.arrow]
+            continue
         if label.kind != "bundle" or label.arrow is None:
             continue
         if label.span[1] == label.end + 1:
@@ -2180,7 +2246,7 @@ def overlay(base: Picture, top: Picture) -> Picture:
         ends=ends,
         overlays=(*base.overlays, drawn),
     )
-    if edges:
+    if edges or base.rail_edges:
         # The overlay may draw beyond the picture below it: an arrow stands
         # at the edge of the two together.
         bounds = _bounds(
@@ -2193,7 +2259,7 @@ def overlay(base: Picture, top: Picture) -> Picture:
         # Each arrow located in the picture that draws it, as the other
         # refusals are: the overlay's in its own lines.
         own = {move(cell): cell for cell in top.edges}
-        for cell, side in sorted(edges.items()):
+        for cell, side in sorted({**edges, **base.rail_edges}.items()):
             problem = _off_edge(cell, side, bounds)
             if problem:
                 raise _error(own.get(cell, cell), f"with the overlay, {problem}")

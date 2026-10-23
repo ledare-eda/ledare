@@ -21,7 +21,7 @@ from this page and [routing.md](../routing.md), not the archived private adapter
 | 6. Double-tail adoption | Complete block-owned plain-pair default on both PDKs, with full-spec qualification and retained automatic/feedback comparisons |
 | OTA construction and adoption | [Three complete generators](../../../blocks/ota/README.md#routing-alternatives) own the checkpoint routing on public native rows; compact M3 trunk is the default after full unchanged specs on both PDKs; all six nominal alternatives pass DRC/LVS, symmetry and area with geometry goldens |
 | Voltage divider | Default authored M1 joints between placed resistor terminals, the first block without transistor rows, with native M1 pins; [qualification](../../../blocks/voltage_divider/qualification/README.md) |
-| StrongARM adoption | The [routing picture](../../../blocks/strongarm/README.md#the-pictures-layout) is the default on both PDKs after the unchanged spec, DRC, LVS, symmetry and matching; the rows-engine layout is retained, with its own DRC, LVS, symmetry and golden tests, for the quad, the pair kept clear and the parameters' pins and crossings |
+| StrongARM adoption | The [routing picture](../../../blocks/strongarm/README.md#the-pictures-layout) is the default on both PDKs after the unchanged spec, DRC, LVS, symmetry and matching, and stands on a SAR ADC's DAC; the rows-engine layout was removed, and the four tracks' picture is the one alternative |
 
 The [double-tail comparator](../../../blocks/double_tail/qualification/README.md)
 now owns complete authored routing and uses it by default for its plain input

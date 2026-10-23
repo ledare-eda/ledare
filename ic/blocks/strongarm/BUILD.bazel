@@ -7,6 +7,14 @@ load("//ic/ledare:parallel.bzl", "parallel_py_test")
 
 package(default_visibility = ["//visibility:public"])
 
+# The parameter files, for the DAC and the comparator composed
+# (ic/blocks/dac_comparator), whose test draws the comparator as this
+# block's own tests do.
+exports_files([
+    "params/gf180mcuD.textproto",
+    "params/sky130A.textproto",
+])
+
 py_test(
     name = "strongarm_intents_test",
     size = "small",
@@ -42,12 +50,12 @@ py_proto_library(
     deps = [":strongarm_proto"],
 )
 
-_DUMMIES = "the layout doesn't put the rows' dummies at its rows' ends yet (row(..., dummies=1), proposals/matching.md, step 6): in the rows-engine layout, with a dummy at each end of every row the pair meets this rule, but its row ends on the tail and the latches' rows on the internal nodes M1.d and M10.d, so the dummies' gates are routed to the supplies, their diffusion loads those nodes, every row turns the other way, and the cell is 22 % larger on sky130A and 26 % on gf180mcuD, for a decision that the spec times; a parameter and a sweep after layout would have to show that worth it"
+_DUMMIES = "the layout doesn't put the rows' dummies at its rows' ends yet (row(..., dummies=1), proposals/matching.md, step 6): in the rows-engine layout (since removed), with a dummy at each end of every row the pair meets this rule, but its row ends on the tail and the latches' rows on the internal nodes M1.d and M10.d, so the dummies' gates are routed to the supplies, their diffusion loads those nodes, every row turns the other way, and the cell is 22 % larger on sky130A and 26 % on gf180mcuD, for a decision that the spec times; a parameter and a sweep after layout would have to show that worth it"
 
 # The pair kept clear of other nets' columns, which the parameters offer
-# (input_pair_columns: CLEAR) and only the rows-engine layout draws, and
-# what it costs there on each PDK.
-_CLEAR = "the parameters offer the pair in a group whose columns are clear (input_pair_columns: CLEAR, proposals/groups.md, step 10), which meets this rule in the rows-engine layout, where the clock's column, on the axis over the pair's tail, then stands as two, beside the pair's ends, with vdd's: "
+# (input_pair_columns: CLEAR) and only the rows-engine layout drew (since
+# removed), and what it cost there on each PDK.
+_CLEAR = "the parameters offer the pair in a group whose columns are clear (input_pair_columns: CLEAR, proposals/groups.md, step 10), which met this rule in the rows-engine layout (since removed), where the clock's column, on the axis over the pair's tail, then stands as two, beside the pair's ends, with vdd's: "
 
 _CLEAR_COST = {
     "gf180mcuD": "the cell is 20 % larger, 309 of the 321 um^2 that the spec allows, for a decision 6 ps sooner, a rule that nothing simulates and 0.7 % more energy a decision",
@@ -64,18 +72,8 @@ _PICTURE_METAL = {
     ]
 }
 
-# vdd's pin, over the cell's height, as the schematic lets a parent join
-# the supplies anywhere.
-_VDD_PIN = "the schematic lets a parent join the supplies anywhere, and vdd joins only the PMOS row and its tap row, at the top: reaching the top edge only, which would hold every parent to joining it there, vdd's pin would leave the pair "
-
-# The metal over the pair in the rows-engine layout, the alternative.
-_ROWS_METAL = {
-    "gf180mcuD": {"no unrelated metal": "vdd's columns run over 1.33 % of each member's gate area, as its pin spans the cell; " + _VDD_PIN + "none in the same cell; " + _CLEAR + _CLEAR_COST["gf180mcuD"] + ", so the parameter files don't choose it (README.md, Keeping columns off the pair)"},
-    "sky130A": {"no unrelated metal": "the clock's and vdd's columns run over 12.5 % of each member's gate area, vdd's as its pin spans the cell; " + _VDD_PIN + "the clock's 1.04 % in the same cell; " + _CLEAR + _CLEAR_COST["sky130A"] + " (README.md, Keeping columns off the pair)"},
-}
-
 # The input pair, drawn side by side.
-_SIDE_BY_SIDE = "a plain mirrored pair, which the parameter files state and the picture draws: the quad that they offer, which only the rows-engine layout draws, crossing next to it, decides 4.9 % later on sky130A in twice the area, over the area limit, for an offset under the gradients that the specs assume that the plain pair keeps to 1.6 % of its limit, and on gf180mcuD the pair's six fingers each can't be split between a quad's four places (README.md, Plain pair or quad)"
+_SIDE_BY_SIDE = "a plain mirrored pair, which the parameter files state and the picture draws: the quad that they offer, which only the rows-engine layout drew (since removed), crossing next to it, decides 4.9 % later on sky130A in twice the area, over the area limit, for an offset under the gradients that the specs assume that the plain pair keeps to 1.6 % of its limit, and on gf180mcuD the pair's six fingers each can't be split between a quad's four places (README.md, Plain pair or quad)"
 
 _PAIR = {
     "common centroid": _SIDE_BY_SIDE,
@@ -98,9 +96,9 @@ _NMOS_LATCH = {
     "interdigitation": _APART,
 }
 
-# The matched groups' shortfalls, alike in both layouts, but for the metal
-# over the pair (_PICTURE_METAL, _ROWS_METAL) and the drops, which the
-# symmetry test reads (_CLOCKED). See README.md, "Matching".
+# The matched groups' shortfalls, alike in both pictures, but for the metal
+# over the pair (_PICTURE_METAL) and the drops, which the symmetry test
+# reads (_CLOCKED). See README.md, "Matching".
 _SHORTFALLS = {
     "gf180mcuD": {
         "M1/M2": _PAIR,
@@ -121,29 +119,32 @@ _SHORTFALLS = {
     },
 }
 
+# The matched groups' shortfalls in the pictures, the default's and the
+# four tracks'.
+_PICTURE_SHORTFALLS = {
+    pdk: {
+        group: rules | _CLOCKED | (_PICTURE_METAL[pdk] if group == "M1/M2" else {})
+        for group, rules in groups.items()
+    }
+    for pdk, groups in _SHORTFALLS.items()
+}
+
 ledare_block(
     name = "strongarm",
     srcs = [
         "strongarm.py",
         "strongarm_bench.py",
         "strongarm_four_tracks_picture.py",
-        "strongarm_layout.py",
         "strongarm_picture.py",
         "strongarm_spec.py",
     ],
     generator = "strongarm:strongarm",
-    known_mismatches = {
-        pdk: {
-            group: rules | _CLOCKED | (_PICTURE_METAL[pdk] if group == "M1/M2" else {})
-            for group, rules in groups.items()
-        }
-        for pdk, groups in _SHORTFALLS.items()
-    },
+    known_mismatches = _PICTURE_SHORTFALLS,
     layout = "strongarm_picture:strongarm_picture_layout",
     # The golden draws the picture from the parameters and 60 variants of
-    # their sizes, lowering it again for each order that draw() completes:
-    # about 325 s in all, so medium, in four shards of 72 to 95 s.
-    layout_golden_shard_count = 4,
+    # their sizes, lowering it again for each order that draw() completes,
+    # 13 to 15 s of CPU each: medium, in eight shards.
+    layout_golden_shard_count = 8,
     layout_golden_size = "medium",
     params = {
         "gf180mcuD": "params/gf180mcuD.textproto",
@@ -213,29 +214,6 @@ parallel_py_test(
     ],
 )
 
-# The input pair drawn as the parameters choose: a cross-coupled quad whose
-# pairs cross above the rows, between the quad's rows or below them.
-py_test(
-    name = "strongarm_layout_test",
-    size = "small",
-    srcs = ["strongarm_layout_test.py"],
-    data = [
-        "params/gf180mcuD.textproto",
-        "params/sky130A.textproto",
-    ],
-    deps = [
-        ":strongarm",
-        ":strongarm_py_pb2",
-        "//ic/ledare:parameters",
-        "//ic/ledare/layout",
-        "//ic/ledare/pdk",
-        "//ic/ledare/pdk:gf180mcuD",
-        "//ic/ledare/pdk:sky130A",
-        "//tools/python:protobuf",
-        "@rules_python//python/runfiles",
-    ],
-)
-
 proto_library(
     name = "characterize_proto",
     srcs = ["characterize.proto"],
@@ -295,67 +273,25 @@ py_proto_library(
     deps = [":measurements_proto"],
 )
 
-# Each shard draws, verifies and characterizes one extracted PDK/style case.
-# Four numerical settings are sequential within a shard, one CPU each.
-parallel_py_test(
-    name = "strongarm_convergence_test",
-    size = "large",
-    srcs = ["strongarm_convergence_test.py"],
-    args = [
-        "$(rlocationpath //tools/magic)",
-        "$(rlocationpath @eda//:netgen)",
-    ],
-    data = [
-        "params/gf180mcuD.textproto",
-        "params/sky130A.textproto",
-        "//tools/magic",
-        "@eda//:netgen",
-    ],
-    shard_count = 4,
-    deps = [
-        ":characterize_py_pb2",
-        ":strongarm",
-        ":strongarm_characterize",
-        ":strongarm_py_pb2",
-        "//ic/ledare:parameters",
-        "//ic/ledare/layout:cells",
-        "//ic/ledare/layout:check",
-        "//ic/ledare/layout:dummies",
-        "//ic/ledare/layout:gds",
-        "//ic/ledare/pdk",
-        "//ic/ledare/pdk:gf180mcuD",
-        "//ic/ledare/pdk:sky130A",
-        "//ic/ledare/spec",
-        "//ic/ledare/sweep:sweep_py_pb2",
-        "//tools/python:protobuf",
-        "//tools/python:sharded_unittest",
-        "@pypi//numpy",
-        "@rules_python//python/runfiles",
-    ],
-)
-
 # The parasitic rules that the symmetry check reads, of every matched
 # group, which both layouts leave unchecked alike: the drops, without an
 # operating point.
 _UNCHECKED_DROPS = {group: _CLOCKED for group in ("M1/M2", "M3/M4", "M5/M6")}
 
-# The alternatives to the default layout, which the block's own DRC, LVS
-# and symmetry tests check: the rows engine's (strongarm_layout.py), and
-# the picture with its outputs crossing on four tracks, as the rows engine
-# crosses them (strongarm_four_tracks_picture.py), rather than on three
-# levels.
+# The alternative to the default layout, which the block's own DRC, LVS
+# and symmetry tests check: the picture with its outputs crossing on four
+# tracks, as the rows engine crosses them
+# (strongarm_four_tracks_picture.py), rather than on three levels.
 _ALTERNATIVES = {
     "four_tracks_picture": "ic.blocks.strongarm.strongarm_four_tracks_picture:strongarm_four_tracks_layout",
-    "rows": "ic.blocks.strongarm.strongarm_layout:strongarm_layout",
 }
 
 # DRC, LVS and the parasitic-symmetry check (the one that
 # :strongarm_<pdk>_symmetry runs) for each alternative layout, on each
 # PDK's parameters, the symmetry check on an extraction that runs after
 # LVS. The picture had a test like this one until it became the default.
-# Small: drawing the layout, DRC, LVS, the extraction and the check took 2
-# to 5 s for the rows engine's layout, and about 10 s for the four tracks'
-# picture.
+# Small: drawing the layout, DRC, LVS, the extraction and the check took
+# about 5 s.
 [
     py_test(
         name = "strongarm_" + alternative + "_check_test_" + pdk,
@@ -397,40 +333,10 @@ _ALTERNATIVES = {
     ]
 ]
 
-# How well the rows-engine layout's matched groups match, as the block's
-# own :strongarm_<pdk>_matching measures the picture's, with the same
-# shortfalls but for the metal over the pair (_ROWS_METAL). Small: it
-# took about 1 s.
-[
-    py_test(
-        name = "strongarm_rows_matching_test_" + pdk,
-        size = "small",
-        args = [
-            "--layout=ic.blocks.strongarm.strongarm_layout:strongarm_layout",
-            "--params=$(rlocationpath params/" + pdk + ".textproto)",
-            "--pdk=" + pdk,
-        ] + known_mismatches_args({
-            group: rules | (_ROWS_METAL[pdk] if group == "M1/M2" else {})
-            for group, rules in _SHORTFALLS[pdk].items()
-        }),
-        data = ["params/" + pdk + ".textproto"],
-        main_module = "ic.ledare.layout.matching",
-        deps = [
-            ":strongarm",
-            "//ic/ledare/layout:matching",
-            "//ic/ledare/pdk:" + pdk + "_descriptor",
-        ],
-    )
-    for pdk in [
-        "gf180mcuD",
-        "sky130A",
-    ]
-]
-
 # How well the four tracks' picture's matched groups match, as the block's
 # own :strongarm_<pdk>_matching measures the three levels', with the same
-# shortfalls: below the crossing the two pictures are the same. Small, as
-# the rows engine's.
+# shortfalls: below the crossing the two pictures are the same. Small: it
+# took about 4 s.
 [
     py_test(
         name = "strongarm_four_tracks_picture_matching_test_" + pdk,
@@ -459,8 +365,8 @@ _ALTERNATIVES = {
 
 # What the four tracks' picture draws, from the parameters and from variants
 # of their sizes, as :strongarm_layout_golden pins the default's: the only
-# golden of a layout with ends at nothing. Medium, in four shards, as the
-# default's: they took 54 to 79 s at a load average of 5.
+# golden of a layout with ends at nothing. Medium, in four shards: they
+# took 50 to 61 s.
 py_test(
     name = "strongarm_four_tracks_picture_layout_golden",
     size = "medium",
@@ -488,43 +394,13 @@ py_test(
     ],
 )
 
-# What the rows-engine layout draws, the alternative to the default, from
-# the parameters and from variants of their sizes, as the block's own
-# golden test (:strongarm_layout_golden) pins the picture's; see
-# ic/ledare/layout/block_golden.py. `bazel run
-# //ic/ledare/layout:golden_update` updates both. Small: it took 1.5 s.
-py_test(
-    name = "strongarm_rows_layout_golden",
-    size = "small",
-    args = [
-        "--layout=ic.blocks.strongarm.strongarm_layout:strongarm_layout",
-        "--source=ic/blocks/strongarm/strongarm_rows_layout_golden.textproto",
-        "--target=//ic/blocks/strongarm:strongarm_rows_layout_golden",
-        "--params=gf180mcuD=$(rlocationpath params/gf180mcuD.textproto)",
-        "--params=sky130A=$(rlocationpath params/sky130A.textproto)",
-        "--golden=$(rlocationpath strongarm_rows_layout_golden.textproto)",
-    ],
-    data = [
-        "params/gf180mcuD.textproto",
-        "params/sky130A.textproto",
-        "strongarm_rows_layout_golden.textproto",
-    ],
-    main_module = "ic.ledare.layout.block_golden",
-    tags = ["layout_golden"],
-    deps = [
-        ":strongarm",
-        "//ic/ledare/layout:block_golden",
-        "//ic/ledare/pdk:gf180mcuD_descriptor",
-        "//ic/ledare/pdk:sky130A_descriptor",
-    ],
-)
-
 # The picture's kept form, its symmetry check's report, the orders that
-# draw() completes on each PDK, the parameters' choices that it refuses,
-# and what each edit that the edit tools accept does to its routing. Medium: it draws the picture on both PDKs,
-# lowering it again for each order that draw() completes, and expands the
-# picture again for each edit, on both PDKs; with the crossing on three
-# levels, it took 16 to 23 s.
+# draw() completes on each PDK, where it draws the pins and the rails, the
+# parameters' choices that it refuses, and what each edit that the edit
+# tools accept does to its routing. Medium: it draws the picture on both
+# PDKs, lowering it again for each order that draw() completes, and
+# expands the picture again for each edit, on both PDKs; it took about
+# 60 s.
 py_test(
     name = "strongarm_picture_test",
     size = "medium",
@@ -537,6 +413,7 @@ py_test(
         ":strongarm",
         ":strongarm_py_pb2",
         "//ic/ledare:parameters",
+        "//ic/ledare:units",
         "//ic/ledare/layout",
         "//ic/ledare/layout/routing",
         "//ic/ledare/layout/routing:renaming",
@@ -548,10 +425,11 @@ py_test(
     ],
 )
 
-# The four tracks' picture's kept form, its symmetry check's report, where
-# it draws the crossing on each PDK against the rows engine's dimensions,
-# and what each edit that the edit tools accept does to its routing.
-# Medium, as :strongarm_picture_test.
+# The four tracks' picture's kept form, that it draws what the default
+# does but for the crossing, its symmetry check's report, where it draws
+# the crossing on each PDK against the rows engine's dimensions, and what
+# each edit that the edit tools accept does to its routing. Medium, as
+# :strongarm_picture_test.
 py_test(
     name = "strongarm_four_tracks_picture_test",
     size = "medium",

@@ -132,11 +132,11 @@ rises from the tail's gate over the pair on two columns, mirror images
 that couple it to both inputs alike (see the keep-out rejected below),
 over 8 % of each member's gate area on gf180mcuD and 2.5 % on sky130A,
 and the picture refuses the pair kept clear, whose cost was measured in
-the rows-engine layout, the alternative. There, on sky130A, the cell is
-over its area limit, and on gf180mcuD it took 20 % more area, four
-fifths of that room, when the outputs crossed on four tracks, for
-`vdd`'s metal over 2.67 % of the pair's gates, a quiet net (1.33 % on
-the two tracks that the parameter file now chooses). Its clock's column,
+the rows-engine layout, the alternative until it was removed. There, on
+sky130A, the cell was over its area limit, and on gf180mcuD it took 20 %
+more area, four fifths of that room, when the outputs crossed on four
+tracks, for `vdd`'s metal over 2.67 % of the pair's gates, a quiet net
+(1.33 % on the two tracks that the parameter file chose). Its clock's column,
 on the axis over the pair's tail, can't stand inside the pair's
 diffusion, so it stands as two, one beside each end of the pair.
 `vdd`'s metal over the pair, all of it on gf180mcuD and most of the
@@ -300,9 +300,10 @@ energy 1.468 rather than 1.508 pJ, and greatest systematic-offset bracket
 magnitude 350 µV rather than 1.05 mV. SKY130 retains four: two tracks save
 2.9 % area but worsen delay, energy and the offset bracket, with input-history
 dependence in the retained near-threshold probe. The rows engine's default
-remains four tracks. These crossings are now the rows-engine layout's, the
-alternative: the default layout is the picture, which crosses on three
-levels whatever the parameters choose (below). This closes the
+remains four tracks. These crossings were the rows-engine layout's, the
+alternative until it was removed: the default layout is the picture,
+which crosses on three levels and refuses the parameters' choice
+(below). This closes the
 intentional-asymmetry part of proposals/rows_scaffolding.md's step 4 using
 !83's intents with named capacitance exceptions.
 
@@ -324,22 +325,22 @@ unchanged spec after layout, DRC, LVS, the symmetry test and the matching
 test on both PDKs, falling short of the same matching rules as the
 rows-engine layout (with the clock's columns over the pair), so it is the
 block's layout, as blocks adopt authored routing one at a time once their
-specs qualify it (decisions.md). The rows-engine layout stays as the
-alternative, with its own DRC, LVS, symmetry, matching and golden tests,
-as it draws what the parameters offer that the picture refuses: the
-quad, the pair kept clear, and pins and crossings other than the
-parameter files' own. The picture refuses them, rather than ignoring
-them, so that a sweep over them fails rather than drawing the same
-picture for each variant; such sweeps, and sweeps of the 13 of the
-golden's 62 size variants that the picture can't draw, need
-`--layout=ic.blocks.strongarm.strongarm_layout:strongarm_layout`. The
-picture's other limits are in the README's "The picture's layout":
-supply pins that are m1 stubs, and the numerical refinement and the
-bench test's gradients checking only the rows-engine layout. *Rejected:*
-removing the rows-engine layout (the parameters' alternatives would have
-no layout to sweep); keeping it the default: it decides 14 ps sooner on
-GF180MCU and has other nets' metal over 1.33 % (`vdd`) rather than
-9.33 % (the clock) of the pair's gates there, but it decides 10 ps later
+specs qualify it (decisions.md). The rows-engine layout was the
+alternative until it was removed, as the blocks are there to exercise
+the API and to be examples of its use, with one layout each and an
+alternative only where it shows a pattern (the four tracks' picture, a
+picture's other crossing): what only it drew, the quad, the pair kept
+clear, and pins and crossings other than the parameter files' own, has
+no layout now, and the README keeps what it cost. The picture refuses
+those choices, rather than ignoring them, so that a sweep over them
+fails rather than drawing the same picture for each variant. The
+picture's other limits are in the README's "The picture's layout".
+*Rejected:* keeping the rows-engine layout as the alternative (a second
+layout that the block's tests keep alive for choices that no parameter
+file makes, while the rows engine's routing gives way to pictures);
+keeping it the default: it decides 14 ps sooner on GF180MCU and has
+other nets' metal over 1.33 % (`vdd`) rather than 9.33 % (the clock) of
+the pair's gates there, but it decides 10 ps later
 on SKY130, is 9.9 µm² larger on GF180MCU and 5.7 µm² larger on SKY130,
 has 12.5 % (the clock and `vdd`) rather than 2.5 % over the pair on
 SKY130, and its thresholds without mismatch spread wider (-25 to 350
@@ -369,7 +370,7 @@ couplings moves the threshold by at most 0.23 mV. They cost a cell 2 µm
 higher and decisions 2.4 to 2.5 % slower than two tracks. Measurements:
 the block's README, "The picture's layout".
 
-The rows-engine layout's crossing on GF180MCU cancels too, its clock's
+The rows-engine layout's crossing on GF180MCU cancelled too, its clock's
 difference within the symmetry test's tolerance, and the electrical
 contract above accepts that. This choice doesn't change it, and sets no
 rule against a cancellation: the picture needed another crossing because
@@ -477,17 +478,17 @@ comparison and the resulting circuit behavior guard different things).
 circuits.** Its bench optionally accepts a maximum step and integration
 method, forwarding them to the simulator API introduced by !79. The
 production default stays trapezoidal with 400 steps per period. Selected
-cases exercise both PDKs and crossing styles, the largest GF180 systematic
+cases exercised both PDKs and crossing styles, the largest GF180 systematic
 offset and its cancellation example, and SKY130's widest brackets, all
-in the rows-engine layout, which the picture has since replaced as the
-default: none refines the picture's extraction. They
-compare 400, 800 and 1600 steps per period and Gear at 1600, preserving
-negative/positive threshold endpoints and native output samples. Automated
-checks draw and verify their own GDS/LVS/extraction, allow at most one 25 uV
-scan bin of endpoint movement relative to refined trapezoidal integration,
-and compare refined native waveforms within 2 % of supply, including equal
-decision classifications (undecided included) at 800 and 1600 steps and
-Gear. Near-threshold traces may remain undecided after a short input history;
+in the rows-engine layout, and the regression went with that layout when
+it was removed: none refines the picture's extraction, and the README
+keeps the results. They compared 400, 800 and 1600 steps per period and
+Gear at 1600, preserving negative/positive threshold endpoints and native
+output samples. Its checks drew and verified their own GDS/LVS/extraction,
+allowed at most one 25 uV scan bin of endpoint movement relative to
+refined trapezoidal integration, and compared refined native waveforms
+within 2 % of supply, including equal decision classifications (undecided
+included) at 800 and 1600 steps and Gear. Near-threshold traces may remain undecided after a short input history;
 they must separate by a quarter-supply with the expected polarity and no
 later sign reversal. This is a regression criterion for these cases, not a universal
 simulator accuracy claim. SKY130's widest two-track case also exposes

@@ -57,11 +57,16 @@ class SweepError(ValueError):
     """A sweep that can't run, e.g. with unknown tests or duplicate names."""
 
 
-def variants(sweep: sweep_pb2.Sweep) -> list[sweep_pb2.Variant]:
+def variants(
+    sweep: sweep_pb2.Sweep, params_type: type[Message]
+) -> list[sweep_pb2.Variant]:
     """The variants a sweep checks: its variants, or with axes, every
     combination of one value from each axis applied to each of them. A
-    combination's params are its parts' params in order, so later axes
-    override earlier ones where they set the same field."""
+    combination's params are its parts' params, each replacing what the
+    ones before it set, as a variant's replace the base's
+    (`parameters.overridden`): later axes override earlier ones where they
+    set the same field, a repeated field too. The parts are read as
+    `params_type`, the block's parameters message."""
     if not sweep.axes:
         result = list(sweep.variants)
     else:
@@ -70,10 +75,15 @@ def variants(sweep: sweep_pb2.Sweep) -> list[sweep_pb2.Variant]:
         for base in bases:
             for values in itertools.product(*(axis.values for axis in sweep.axes)):
                 parts = [base, *values]
+                name = "_".join(part.name for part in parts if part.name)
+                combined = params_type()
+                for part in parts:
+                    combined = parameters.replaced(
+                        combined, part.params, f"variant {name}"
+                    )
                 result.append(
                     sweep_pb2.Variant(
-                        name="_".join(part.name for part in parts if part.name),
-                        params="\n".join(part.params for part in parts),
+                        name=name, params=text_format.MessageToString(combined)
                     )
                 )
     if not result:
@@ -90,14 +100,9 @@ def variants(sweep: sweep_pb2.Sweep) -> list[sweep_pb2.Variant]:
 
 def merged(base: Message, changes: str, source: str) -> Message:
     """`base` with the fields set in textproto `changes` replaced, recursing
-    into nested messages; checks required fields like `parameters.parse`."""
-    params = type(base)()
-    params.CopyFrom(base)
-    try:
-        text_format.Merge(changes, params)
-    except text_format.ParseError as error:
-        raise parameters.ParameterError(f"{source}: {error}") from error
-    return parameters.parse(text_format.MessageToString(params), type(base), source)
+    into nested messages, as a ledare_block's `overrides` replace them
+    (`parameters.overridden`)."""
+    return parameters.overridden(base, changes, source)
 
 
 @dataclass(frozen=True)
@@ -310,7 +315,7 @@ def run(
     unknown = sorted(set(sweep.tests) - set(known))
     if unknown:
         raise SweepError(f"no test {', '.join(unknown)}; there are {', '.join(known)}")
-    todo = variants(sweep)
+    todo = variants(sweep, _generator(block).params_type)
     output.mkdir(parents=True, exist_ok=True)
     report = sweep_pb2.SweepReport(block=block.label, pdk=sweep.pdk)
     reports: dict[str, sweep_pb2.VariantReport] = {}
@@ -581,7 +586,7 @@ def main(argv: Sequence[str]) -> int:
         workspace = Path(os.environ.get("BUILD_WORKSPACE_DIRECTORY", "."))
         block_name = args.block.rpartition(":")[2]
         output = workspace / "scratch" / "sweeps" / f"{block_name}_{sweep_path.stem}"
-    count = len(variants(sweep))
+    count = len(variants(sweep, _generator(block).params_type))
     jobs = args.jobs or default_jobs(count, args.workers)
     print(
         f"Checking {count} variant(s) of {block.label} on {sweep.pdk}, {jobs} at "

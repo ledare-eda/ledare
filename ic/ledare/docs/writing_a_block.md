@@ -470,7 +470,7 @@ def inverter_layout(p: InverterParams, layout: Layout) -> None:
 * Each row string names the schematic's devices in a row, left to right;
   sizes come from the schematic. `tap("vdd")` rows tie the transistors'
   bulks. `|` makes a symmetric layout whose two halves are mirror images,
-  as in `ic/blocks/strongarm/strongarm_layout.py`. `stack`, `tap`, `row` and
+  as in `ic/blocks/preamp/preamp_layout.py`. `stack`, `tap`, `row` and
   `crossing` come from `ic.ledare.layout.layout`, and the rest is Python:
   comments, and helpers that return rows.
 * Rows place and route everything by net and give every port a pin. A
@@ -618,6 +618,26 @@ block's package and scratch code can use.
 Every block also gets `:inverter_sweep`, for exploring its parameters (see
 [sweeps.md](sweeps.md)).
 
+A block sized for another target (another consumer, another limit) is a
+`ledare_block` of its own in the first block's package, with its own
+spec, parameter files and tests, as the OTA's `ota_fast` is (decisions.md,
+"A block sized for another target is another block"). Where its
+parameters differ from the base's in a field or two, `overrides` states
+them rather than copies of the base's files: an inline textproto snippet
+merged over each PDK's parameter file, or a dict with one snippet per
+PDK, such as `overrides = {"sky130A": "tail { w { um: 4 } }"}`. A field
+that it sets replaces the base's, a repeated one too, and a message is
+merged field by field, as a sweep's variant is. It can't clear a field:
+on a repeated field, `pins {}` adds an empty element, which fails the
+check of its required fields, and on a message, an empty one leaves the
+base's fields; a block that needs a field unset has parameter files of
+its own. `:<name>_<pdk>_params` builds each PDK's file
+(`<name>_<pdk>_params.textproto`) and checks the snippet against the
+block's parameters message, so that a misspelled field fails the build,
+naming the block and the PDK; every target of the block uses it. The
+generator is imported from `deps`, the base block's library. No block
+uses `overrides` yet.
+
 A layout that falls short of its matched groups' levels on purpose (a
 StrongARM's input pair drawn side by side, because the quad is too slow)
 lists the rules that it falls short of in `known_mismatches`, by PDK, group
@@ -728,6 +748,13 @@ def buffer_layout(p: BufferParams, layout: Layout) -> None:
   schematic says that a parent joins them, so that they can be joined where
   they overlap. The wire of a port of the block spans the whole cell and is
   its pin, so connect ports after placing every block.
+* Blocks can also meet edge to edge, their pins joined by abutment: a
+  block whose layout states where it abuts its neighbours
+  (`layout.abut(side, ...)`) keeps its shapes from its edges but for its pins and rails there, and
+  states where its pins stand (`layout.pins_at`); the parent moves and
+  mirrors the blocks so that the pins meet (see "Cells that abut their
+  neighbours" in [layout.md](layout.md#cells-that-abut-their-neighbours)
+  and `ic/blocks/dac_comparator`).
 * The GDS has a cell per module: the buffer's, with references to the
   inverters' cells (one cell, if both are the same size). LVS compares each
   cell with its subcircuit, so an error is reported in the block where it is.

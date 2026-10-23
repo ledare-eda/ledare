@@ -13,19 +13,14 @@ nodes while the clock is low. `outp` ends high when `inp` is above `inn`.
   across the die changes it by, from where the latch's regeneration
   starts.
 * `strongarm_picture.py`: the layout, the plain pair routed from a
-  routing picture ([pictures.md](../../ledare/docs/pictures.md)); see
-  [The picture's layout](#the-pictures-layout). The symmetry tests
+  routing picture ([pictures.md](../../ledare/docs/pictures.md)), drawn
+  to abut its neighbours, its inputs' pins where a SAR ADC's DAC meets
+  them; see [The picture's layout](#the-pictures-layout) and
+  [Standing on the DAC](#standing-on-the-dac). The symmetry tests
   (`:strongarm_<pdk>_symmetry`) check the electrical equalities declared
   by the schematic, allowing unequal output-to-supply capacitances under
   the contract below.
-* `strongarm_layout.py`: the rows-engine layout, the alternative to the
-  default, rows of transistors whose two halves are mirror images
-  (`"M1 | M2"`, ...). It draws what the parameters offer that the picture
-  doesn't: the input pair as a quad or kept clear of other nets' columns,
-  and the pins' reach and the outputs' crossing as they choose, toward the
-  edges where the schematic says that a SAR ADC joins the ports. See
-  below.
-* `strongarm_four_tracks_picture.py`: another alternative, the picture
+* `strongarm_four_tracks_picture.py`: the alternative, the picture
   with its outputs crossing on four tracks, as the rows engine crosses
   them; see [The picture's layout](#the-pictures-layout).
 * `strongarm_spec.py`: correct decisions for ±5 mV inputs, decision time,
@@ -35,7 +30,8 @@ nodes while the clock is low. `outp` ends high when `inp` is above `inn`.
   gradient across the die; the deterministic decision-threshold bracket;
   and the cell's width and area.
 
-For the rows-engine layout, the parameter files choose a two-track output
+For the rows-engine layout, the alternative until it was removed (see
+[Layout](#layout)), the parameter files choose a two-track output
 crossing on gf180mcuD and four tracks on sky130A. [Electrical contract and crossing choice](#electrical-contract-and-crossing-choice)
 records the acceptance and evidence. Earlier sizing, pin, quad and clear-column
 experiments below retain their four-track baselines unless they explicitly
@@ -213,20 +209,14 @@ The default layout is drawn from a routing picture ([The picture's
 layout](#the-pictures-layout), below), which passes the unchanged spec on
 both PDKs. Until it did, the rows engine drew the layout, and this section
 and those after it, up to The picture's layout, are about the rows-engine
-layout (`strongarm_layout.py`), which stays as the alternative: it draws
-the quad, the pair kept clear, and the pins and the outputs' crossing that
-the parameters choose, all of which the picture refuses but for the
-parameter files' own choices. Its tests are `:strongarm_layout_test`,
-`:strongarm_rows_check_test_<pdk>` (DRC, LVS and the symmetry test),
-`:strongarm_rows_matching_test_<pdk>`, `:strongarm_rows_layout_golden`,
-`:strongarm_convergence_test` and `:strongarm_bench_test`, and the last
-two check nothing of the picture's: the convergence test refines the
-simulation of the rows-engine layout's extraction (see "Systematic offset
-and numerical refinement"), and the bench test measures the gradients'
-offset at the fingers' places that it draws. The sweep checks it with
-`--layout=ic.blocks.strongarm.strongarm_layout:strongarm_layout` after the
-sweep file, as sweeps of the choices that the picture refuses, and of the
-sizes that it can't draw, need.
+layout, which stayed as the alternative until it was removed, as the
+blocks are to exercise Ledare's API with one layout each and the rows
+engine's routing is to give way to pictures: it drew the quad, the pair
+kept clear, and the pins and the outputs' crossing that the parameters
+choose, all of which the picture refuses but for the parameter files'
+own choices. Its measurements stay below as the record of what those
+choices cost; the numerical refinement of its extraction (see
+"Systematic offset and numerical refinement") went with it.
 
 The picture that analog layout principles ask for (Hastings, *The Art of
 Analog Layout*) would be:
@@ -440,19 +430,11 @@ unrestricted parasitic symmetry and kept four tracks in both parameter
 files. The subsequent [contract and adoption](#electrical-contract-and-crossing-choice)
 retain the checker's tolerances and choose two tracks on GF180.
 
-The sweep files in `experiments/two_track_<pdk>.textproto` compare just
+The sweep files `experiments/two_track_<pdk>.textproto` compared just
 that choice, keeping device sizes, crossing channel, pin sides, pin
-reach and the input pair's columns unchanged. They need the rows-engine
-layout: the picture crosses on three levels whatever they choose, and
-refuses the crossing that the PDK's parameter file doesn't choose. Run,
-for example:
-
-```sh
-bazel run //ic/blocks/strongarm:strongarm_sweep -- \
-  ic/blocks/strongarm/experiments/two_track_gf180mcuD.textproto \
-  --layout=ic.blocks.strongarm.strongarm_layout:strongarm_layout \
-  --jobs=1 --workers=2
-```
+reach and the input pair's columns unchanged. They ran with the
+rows-engine layout (`--layout=` after the sweep file), and went with it:
+the pictures refuse `outputs_crossing`, a deprecated field.
 
 Both choices pass DRC, LVS and every existing spec expectation on
 gf180mcuD, before and after layout, with the same matching shortfalls
@@ -630,11 +612,11 @@ from 1.508 to 1.468 pJ, and the largest systematic-offset bracket magnitude
 from 1.05 mV to 350 µV. The sky130A file explicitly keeps `FOUR_TRACKS`:
 two tracks save 2.9 % area but increase worst delay by 0.8 %, energy by
 1.8 %, and the largest offset bracket magnitude from 500 to 875 µV.
-The retained two-track SKY130 history probe also shows that a ramp's
-bracket does not bound every preceding-input sequence.
+The two-track SKY130 history probe also showed that a ramp's bracket
+does not bound every preceding-input sequence.
 
-The rows engine's unset default remains four tracks. Numerical refinement
-tests explicitly select both styles, so adoption does not replace their
+The rows engine's unset default remains four tracks. The numerical
+refinement test selected both styles, so adoption didn't replace its
 four-track reference cases.
 
 ### Systematic offset and numerical refinement
@@ -650,8 +632,8 @@ guards cover the measured layouts with headroom and retain the separate
 Monte Carlo and gradient tests. An application budget still needs an
 ADC allocation and the preamplifier's gain at high common mode.
 
-Run the same two sweep files above with `--jobs=1 --workers=8` to exercise
-the expanded condition matrix for four and two tracks. On gf180mcuD
+The same two sweep files, run with `--jobs=1 --workers=8`, exercised the
+expanded condition matrix for four and two tracks. On gf180mcuD
 both styles pass every spec condition; their greatest offset bracket
 magnitudes are 1.05 mV and 350 µV, with half-widths at most 12.5 µV.
 On sky130A both styles also pass every spec condition; the
@@ -665,7 +647,8 @@ above, when the two-track layout still failed the two output-to-supply
 capacitance equalities on each PDK. Their conditions and limits are
 unchanged by adoption.
 
-The extracted convergence regression covers four selected cases, including
+The extracted convergence regression covered four selected cases of the
+rows-engine layout, until it was removed with that layout, including
 the greatest GF180 offset and SKY130's widest brackets. Each freshly drawn
 case passes LVS and extraction provenance checks, then runs at 400, 800
 and 1600 steps per period with trapezoidal integration, and at 1600 with
@@ -683,21 +666,21 @@ framework and ordinary StrongARM bench defaults remain unchanged.
 The refined settings agree on these brackets. Relative to 1600-step
 trapezoidal integration, the largest difference between the two outputs'
 native waveforms is 7.47 mV on GF180 and 31.84 mV on SKY130 at 800 steps;
-Gear at 1600 differs by 5.56 and 7.50 mV, respectively. The tests bound
+Gear at 1600 differs by 5.56 and 7.50 mV, respectively. The test bounded
 refined waveform differences by 2 % of supply and endpoint movement by
-one 25 µV input bin. These are empirical regression criteria for these
-cases, not a certificate of SPICE accuracy. The retained
-`experiments/convergence_*.textproto` configurations reproduce the results
-with `strongarm_characterize`; their sweep report paths can be adjusted to
-where the verified artifacts were written.
+one 25 µV input bin. These were empirical regression criteria for these
+cases, not a certificate of SPICE accuracy. Their configurations for
+`strongarm_characterize` went with the rows-engine layout, whose sweeps
+they named.
 
 The native traces also expose **input-history dependence** at SKY130's
 widest two-track bracket. At ss, −40 °C and CM 0.8, with 1600 steps per
 period, −950 µV resolves negative after −10 mV but is undecided after
 +10 mV. Repeating −950 µV resolves on the second cycle; similarly, a
 −550 µV input after this near-threshold history may need a second cycle
-to resolve positive. `experiments/history_sky130A_two.textproto` retains
-these sequences for the characterization tool. A short trace at −950 / −550 µV can therefore remain
+to resolve positive. A configuration for the characterization tool
+retained these sequences, until it went with the rows-engine layout. A
+short trace at −950 / −550 µV can therefore remain
 undecided even though both lie outside the ramp scan's bracket. The report
 records undecided decisions explicitly, and refinement checks require the
 800/1600/Gear classifications to agree, without requiring every trace to
@@ -711,18 +694,20 @@ coverage of the application's preceding inputs/decisions and reset timing,
 as well as the source, clock, load and deadline allocation below.
 
 The experiment is retained as a tool, with the same threshold measurement
-that the spec uses:
+that the spec uses, on the default layout, the picture:
 
 ```sh
+bazel run //ic/blocks/strongarm:strongarm_sweep -- \
+  ic/blocks/strongarm/experiments/picture_gf180mcuD.textproto
 bazel run //ic/blocks/strongarm:strongarm_characterize -- \
   ic/blocks/strongarm/experiments/characterize_gf180mcuD.textproto \
   --out=scratch/strongarm_characterization_gf180mcuD.textproto
 ```
 
-First run the corresponding two-track sweep above; the configuration names
-its completed report and artifact directory. There is a SKY130 configuration
-too. The tool checks the actual GDS bytes against passing LVS and the
-extraction fingerprint before simulating any baseline. Each capacitor
+The sweep draws, checks and extracts the picture; the configuration names
+its completed report and artifact directory. There is a SKY130
+configuration too. The tool checks the actual GDS bytes against passing
+LVS and the extraction fingerprint before simulating any baseline. Each capacitor
 intervention uses a renamed, explicitly **unverified diagnostic** circuit,
 with all extraction provenance and device positions removed. It preserves
 the selected groups' total capacitance and their distribution over RC nodes,
@@ -1007,7 +992,10 @@ gf180mcuD, 2.15 µm on sky130A). The tail rises on the axis from M0 to the
 pair; the clock rises over the pair on two columns and then on the axis
 to the PMOS row's gates and the top edge. Arrows end the outputs', the
 clock's and the inputs' columns at the cell's edges, so that their pins
-reach the edges the schematic declares. It is the block's default layout:
+reach the edges the schematic declares; the inputs jog below the clock's
+track to columns beside the tail's, and the cell abuts its neighbours,
+its rails going on to its left and right edges (see Standing on the DAC,
+below). It is the block's default layout:
 the block's DRC, LVS, symmetry, matching and golden tests and its spec
 after layout check it, with `:strongarm_picture_test` (the picture's kept
 form, its symmetry check's report, the orders that `draw()` completes, the
@@ -1015,9 +1003,11 @@ parameters' choices that it refuses and what each accepted edit does) and
 `:strongarm_picture_explain_test`. It can't state the pair kept clear,
 `clear("pair")` (pictures.md, "Techniques"): `expand` refuses it, naming the
 clock's columns C and D within the pair's brackets, which the test pins.
-Against the rows-engine layout, with the parameter files, after layout
-(worst over the spec's conditions; metal is the area of each layer's
-shapes, merged):
+The figures from here to Standing on the DAC are the picture's before
+it was drawn to stand on the DAC, whose inputs fell from the pair's
+gates. Against the rows-engine layout, with the parameter files, after
+layout (worst over the spec's conditions; metal is the area of each
+layer's shapes, merged):
 
 | | gf180mcuD picture | rows engine | sky130A picture | rows engine |
 |---|---|---|---|---|
@@ -1152,21 +1142,21 @@ on sky130A, most of it to the `vdd` tracks, a cell 2 µm higher (13 and
 against the four tracks with their columns outside the gates' columns, it
 decides 17.3 and 12.9 ps sooner in a cell 9 and 7 µm² larger.
 
-The picture's limits, which the rows-engine layout doesn't have:
-- its supply pins are short m1 stubs, one under another net's column,
-  where the rows engine gives each supply two full-height m3 columns (no
-  block places the StrongARM yet);
-- it draws its own pins and crossing, and refuses the parameters'
-  choices of them for the rows engine but for the parameter files' own:
-  the outputs' pins reaching other than the top edge (`outputs_reach`),
-  the inputs' other than the bottom edge (`inputs_reach`), both of each
-  output's columns as pins (`outputs_pins: BOTH`) and the crossing that
-  the PDK's parameter file doesn't choose (`outputs_crossing`), as it
-  refuses the quad (`input_pair`) and the pair kept clear
-  (`input_pair_columns`), so that a sweep over them fails rather than
-  drawing the same picture for each variant;
+The picture's limits, which the rows-engine layout didn't have:
+- its supply pins were short m1 stubs, one under another net's column,
+  where the rows engine gave each supply two full-height m3 columns; they
+  are its rails' ends at its left and right edges since it stands on the
+  DAC (Standing on the DAC);
+- it draws its own pins and crossing, and refuses the rows-engine
+  layout's choices of them, deprecated fields that the parameter files
+  don't set: the outputs' and the inputs' pins' reach (`outputs_reach`,
+  `inputs_reach`), each output's columns as pins (`outputs_pins`) and the
+  crossing (`outputs_crossing`), as it refuses the quad (`input_pair`,
+  `quad_crossings`) and the pair kept clear (`input_pair_columns`), so
+  that a sweep over them fails rather than drawing the same picture for
+  each variant;
 - it draws fewer of the golden test's variants of the sizes: 54 of its 62,
-  where the rows engine draws 60 (neither draws the tail with an odd
+  where the rows engine drew 60 (neither drew the tail with an odd
   number of fingers, as the native placement that both share splits a
   mirrored row's fingers evenly between its sides): not the NMOS latch
   with more fingers or a multiplier, as the picture writes one label for
@@ -1181,12 +1171,8 @@ The picture's limits, which the rows-engine layout doesn't have:
   reach the pair's outermost gates. The reset switches with more fingers
   or a multiplier on sky130A, which failed as contradictory, were the
   solver's false infeasibility, and draw since the metric solve confirms
-  an infeasible verdict without presolve (!120);
-
-  sweeps of these sizes need the rows-engine layout too;
-- the numerical refinement (`:strongarm_convergence_test`) and the bench
-  test's gradients (`:strongarm_bench_test`) check only the rows-engine
-  layout (see "Layout").
+  an infeasible verdict without presolve (!120). No layout of the
+  StrongARM draws the others now.
 
 The four-track variants above approximated the rows engine's crossing,
 whose stubs end at nothing. A picture now draws its own (pictures.md, "Ends
@@ -1232,6 +1218,50 @@ gaps 4 and 5), the four tracks are each a pitch of `m2` apart, the middle
 two too, and the cells 17.61 and 15.285 µm tall (237.0 and 151.2 µm²); the
 table's figures are from before.
 
+### Standing on the DAC
+
+A fully differential SAR ADC's DAC is two capacitor arrays
+([cdac](../cdac)), mirror images, whose top plates are the comparator's
+inputs; the comparator stands on them, its bottom edge on their top edges
+([dac_comparator](../dac_comparator)). Each array's top plate is a column
+at one side of its cell, which the array's own layout places, so that the
+arrays, the left one mirrored, meet the inputs by abutment where the
+inputs are. So the parameter files state where the inputs' pins stand
+along the bottom edge (`pins`), as near the axis as the tail's column
+between them allows: ±0.56 µm on gf180mcuD (a pitch of `m3`) and
+±0.65 µm on sky130A (the tail's column's via pads take more than
+sky130A's 0.6 µm pitch: at ±0.6 µm the lowering is infeasible). The
+arrays then stand 0.68 and 0.97 µm apart, where inputs falling from the
+pair's gates, at ±3.06 and ±2.32 µm, as the picture drew them before,
+would hold them 5.68 and 4.31 µm apart.
+
+The picture's inputs leave their gates' vias on `m2`, on a line below the
+clock's track, for columns of their own (E and F) beside the tail's,
+which fall over the tail row to the bottom edge where the parameters
+state; the channel between the pair and the tail is 0.6 µm taller for the
+jogs. The cell abuts its neighbours on every side (`Layout.abut`): its
+shapes keep their margins from its edges, but for its pins and its
+rails, which go on to its left and right edges (`←`, `→`), named as
+ports, so that they are its supplies' pins there and continue into a
+neighbour's rails. The four tracks' picture draws the same below its
+crossing (`:strongarm_four_tracks_picture_test` keeps their lines alike).
+
+Standing on the DAC costs area and little else. Against the picture
+before, after layout (see [Post-layout](#post-layout)): the cell is
+14.86 × 17.99 µm (267 µm²) on gf180mcuD and 11.16 × 15.805 µm (176 µm²)
+on sky130A, 16 and 20 % larger, for the margins and the jogs, within the
+spec's limits; the worst decision moves by a picosecond (666 against
+665 ps, 375 against 374 ps), and the energy is the same. The 3-sigma
+offset is 14.4 against 11.2 mV on gf180mcuD and 9.7 against 9.4 mV on
+sky130A. Each is estimated from 30 Monte Carlo samples of its own
+extraction, and the two layouts' samples aren't paired: their
+extractions list the devices in different orders, so a sample's seed
+gives different devices different values in each, and the estimates are
+independent. gf180mcuD's ratio, 1.29, is within the 1.45 that two
+independent estimates of one spread from 30 samples each allow at 95 %
+confidence (the square root of F(29, 29)'s 97.5th percentile), and
+14.4 mV is within the spec's 30 mV.
+
 ## Post-layout
 
 The layout, the picture's, passes DRC, LVS, the symmetry test and the
@@ -1242,8 +1272,10 @@ turned half a turn. The [electrical contract](#electrical-contract-and-crossing-
 allows unequal output-to-supply capacitances and retains the other
 mirror comparisons; here they differ by at most 5 aF. Each output has one
 pin, its trunk from its crossing track up to the top edge, each input one
-from the pair's gates to the bottom edge, and the clock one on the axis
-from the PMOS row's gates to the top edge.
+from its jog beside the tail's column down to the bottom edge, where the
+parameters state, the clock one on the axis from the PMOS row's gates to
+the top edge, and each supply two, its rail's ends at the left and right
+edges.
 
 Before and after layout, the worst case over each test's conditions (the
 area and the gradients before layout are the picture's too, which the
@@ -1251,21 +1283,23 @@ spec draws):
 
 | | gf180mcuD | post-layout | sky130A | post-layout | Limit |
 |---|---|---|---|---|---|
-| Worst decision time | 526 ps | 665 ps | 255 ps | 374 ps | 1.5 ns, 500 ps |
-| 3-sigma offset | 18.5 mV | 11.2 mV | 10.6 mV | 9.4 mV | 30 mV |
-| Mean offset | 1.08 mV | 0.81 mV | 1.02 mV | 1.02 mV | 5 mV |
-| Threshold without mismatch | -25 to 25 µV | 25 to 225 µV | -25 to 25 µV | -50 to 275 µV | ±1.5 mV |
+| Worst decision time | 526 ps | 666 ps | 255 ps | 375 ps | 1.5 ns, 500 ps |
+| 3-sigma offset | 18.5 mV | 14.4 mV | 10.6 mV | 9.7 mV | 30 mV |
+| Mean offset | 1.08 mV | 0.54 mV | 1.02 mV | 0.27 mV | 5 mV |
+| Threshold without mismatch | -25 to 25 µV | 50 to 275 µV | -25 to 25 µV | -75 to 200 µV | ±1.5 mV |
 | Reset level, of the supply | 1.00 | 1.00 | 1.00 | 1.00 | 0.95 |
-| Energy per decision | 1.27 pJ | 1.46 pJ | 0.356 pJ | 0.399 pJ | 1.89 pJ, 0.504 pJ |
+| Energy per decision | 1.27 pJ | 1.47 pJ | 0.356 pJ | 0.399 pJ | 1.89 pJ, 0.504 pJ |
 | Offset per threshold gradient | 6.38 µm | 6.34 µm | 4.73 µm | 4.70 µm | 300 µm |
-| Offset per current-factor gradient | 9.76 µV per %/mm | 9.42 µV per %/mm | 1.74 µV per %/mm | 2.04 µV per %/mm | 3 mV per %/mm |
-| Width | 13.46 µm | | 9.89 µm | | 57.58 µm, 37.575 µm |
-| Area | 229.5 µm² | | 147 µm² | | 321 µm², 194 µm² |
+| Offset per current-factor gradient | 9.76 µV per %/mm | 9.53 µV per %/mm | 1.74 µV per %/mm | 2.03 µV per %/mm | 3 mV per %/mm |
+| Width | 14.86 µm | | 11.16 µm | | 57.58 µm, 37.575 µm |
+| Area | 267.3 µm² | | 176.4 µm² | | 321 µm², 194 µm² |
 
 The worst decisions are at ss and 125 °C on both PDKs, with a common mode
 of 0.8 of the supply on gf180mcuD and 0.5 on sky130A. The offsets are at
-tt, 27 °C and half the supply (see "Spec" for other common modes). The
-rows-engine layout, at the same parameters, decided in 653 and 386 ps
+tt, 27 °C and half the supply (see "Spec" for other common modes).
+Before it stood on the DAC, the picture decided in 665 and 374 ps, in
+229.5 and 147 µm² (see Standing on the DAC). The rows-engine layout, at
+the same parameters, decided in 653 and 386 ps
 after layout, in 241 and 155 µm² (see The picture's layout); with every
 pin over the cell's height, as the critique and the findings below
 measure it, it took 715 and 398 ps (see "Pins").

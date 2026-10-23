@@ -24,8 +24,8 @@ from ic.blocks.strongarm.strongarm_bench import (
     StrongArmBench,
     _decision_bracket,
 )
-from ic.blocks.strongarm.strongarm_layout import strongarm_layout
 from ic.blocks.strongarm.strongarm_pb2 import StrongArmParams
+from ic.blocks.strongarm.strongarm_picture import strongarm_picture_layout
 from ic.blocks.strongarm.strongarm_spec import StrongArmSpec
 from ic.ledare import parameters
 from ic.ledare.circuit import circuit_pb2
@@ -84,7 +84,9 @@ def _spec(pdk_name: str) -> tuple[StrongArmSpec, Condition]:
         raise FileNotFoundError(f"{path} is not in the runfiles")
     params = parameters.parse(Path(located).read_text(), StrongArmParams, path)
     pdk = pdk_lib.load(pdk_name)
-    dut = runner.with_places(strongarm(params, pdk), strongarm_layout, params, pdk)
+    dut = runner.with_places(
+        strongarm(params, pdk), strongarm_picture_layout, params, pdk
+    )
     (condition,) = nominal.resolve(pdk)
     return StrongArmSpec(dut, pdk, params), condition
 

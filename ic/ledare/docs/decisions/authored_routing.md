@@ -362,6 +362,67 @@ first, before any coordinate: "The metric solve breaks its ties in the graph's
 order"); refusing an end whose only
 image is an end (the middle tracks' stubs have none other).
 
+**A picture's arrow on a rail takes the rail on to the cell's edge, as a
+wire that continues it.** `←` or `→` on a tap row's rail's line, at the
+picture's leftmost or rightmost column, against the rail or the row's
+bracket (through a landing at the rail's end), is the rail's last cell,
+which the edit tools keep at its end. It expands to a boundary-ended `m1`
+wire from a pin of the rail, marked to continue the rail
+(`Design.wire(..., continues=True)`): the lowering puts the pin at the
+rail's end, in its middle, and draws the wire as tall as the rail, so that
+the rail and the wire are one rectangle out to the edge, which meets an
+abutting neighbour's rail at the same height. A rail named as a port
+(`── @vss ──`) exports those wires, or with no arrow the rail itself. The
+lowering doesn't ask a continuing wire to keep apart from what else
+touches that terminal, a strap's foot or a landing, which the terminal
+joins to it with no gap between them, and where the cell abuts its
+neighbours it may reach the edge, as an exported wire may. Only the mark
+makes a wire continue a rail, and the lowering accepts it only on a tap
+row's rail, along it. *Rejected:* inferring it from a wire's width equal
+to its terminal's (any wire of that width would then skip the proof and
+be exempt at an abutting edge); the mark on any terminal (a gate's
+contact taken to an edge would then skip the proof and be exempt there);
+a method of its own, `Design.extend(...)`, rather than the mark on
+`Design.wire` (as safe, once the mark is checked, but another shape of
+API than the one reviewed); extending the native
+rail when placing the rows (where the edge is, only the lowering knows);
+a wire of `m1`'s least width at the rail's middle (a notch either side of
+it, and rails of abutting cells that meet only along it); starting the
+wire at the outermost strap's or landing's pin (that pin's window couldn't
+hold the rail-tall wire's end: on gf180mcuD the pair's outer source is
+nearer the rail's end than half the rail's height); a pin window of its
+own beyond the rail's end (the proof would still keep the wire a spacing
+from the outer strap, which the rail joins to it); a separate glyph for a
+rail's arrow (the arrows already say "to the edge", and the rail's line
+already says which layer).
+
+**The routing IR states no coordinate; typed objects place what is
+given.** A coordinate that a block's parameters or its native geometry
+give comes from a typed object, not from a number in the graph: a
+boundary that ends a port's exported wire at the edge where the schematic
+joins the port stands where the parameters state its pin (`Layout.pins_at`,
+by port and edge), and a wire that continues a terminal starts at the
+terminal's end (`continues=True`). The lowering derives both, in the
+block's own solve. *Rejected:* a general fixed coordinate in the IR
+(`Design.fix`, which this replaced: an escape hatch from typed objects to
+numbers that a picture or an agent could place anything with, against
+decisions.md's "Routing is authored on placed terminals": layout names
+typed objects, not coordinates).
+
+**A strap is one pin only where its port says so.** A port marked `↕`
+(ASCII `:`) against its word, beside a column of one layer from an arrow
+at the picture's top to one at its bottom through vias, exports the whole
+column as one pin, through an export of a straight run (`Design.export(...,
+run=True)`), whose pin is the run's shape as the lowering draws it.
+`expand` refuses the mark anywhere else. No block draws a strap yet; a
+specimen's tests do. *Rejected:* exporting the whole column for every
+port beside such a column, which the audit's gap 1
+proposed (it changed existing pictures' pins: the crossing cases' latch
+on sky130A, whose ground columns run from edge to edge, then had 2 % more
+capacitance between one output and ground than the other, 2.46 against
+2.51 fF, and failed the symmetry check); a port at each end of the column
+(two ports read as two pins).
+
 **A declaration over channel lines keeps its centre across them free.** A
 `mirror_y` or `half_turn` takes its centre across the lines from `about`'s
 contacts, or from those of its renamed nets; one whose lines hold no row's

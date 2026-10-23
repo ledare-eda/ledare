@@ -100,13 +100,15 @@ A sweep file is a textproto of `ledare.Sweep`
 * `variants`: each has a `name` (for the table and its output directory) and
   `params`, a textproto of the block's parameters message that is merged
   over the base: the fields it sets replace the base's, recursively into
-  nested messages, and everything else keeps the base's values. So
+  nested messages (a repeated field that it sets takes its values in
+  place of the base's), and everything else keeps the base's values. So
   `"tail { w { um: 4 } }"` changes only the tail's width, and `params` may be
   empty for the base itself.
 * `axes`: a grid. Every combination of one value from each axis is a
   variant, applied to each of `variants` (or to the base if there are none),
   named by joining the names with `_`. Later axes override earlier ones
-  where they set the same field.
+  where they set the same field, a repeated field too, as a variant's
+  `params` override the base's.
 * `tests`: the spec's test methods to run, e.g. `"test_decisions"`; all of
   them if empty. Leaving out slow tests (e.g. Monte Carlo offsets) makes a
   first, broad sweep much faster.

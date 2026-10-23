@@ -84,7 +84,12 @@ comparator and a capacitor array) composes all of their parts:
   which their own layout generators make from the parameters the schematic
   gave them, and wires them through their pins. The GDS's cells are the
   circuit's modules, so LVS compares them one by one, and a cell is drawn
-  once however often it is used.
+  once however often it is used. As a designer composes blocks by hand,
+  a block's pins are where its own layout puts them, at places that its
+  parameters may state, and the parent adapts: it moves and mirrors the
+  blocks so that their pins meet, edge to edge where they line up (a
+  block drawn to abut its neighbours keeps its other shapes from its
+  edges), or draws a short route of its own where they don't.
 * **Specs** check the block as a whole, before and after layout.
 
 A block that is known to fail its spec post-layout can't be used by other

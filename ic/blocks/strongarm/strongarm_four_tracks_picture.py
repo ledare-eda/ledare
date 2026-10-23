@@ -42,7 +42,7 @@ from ic.ledare.layout.routing.pictures import (
 )
 
 FOUR_TRACKS = """
-          A     I           C           G     N                       T                       P     H           D           J     B
+          A     I           C           G     N                E      T      F                P     H           D           J     B
                                               ↑                       ↑                       ↑
                                               ║@outn                  ║@clk              @outp║
          •━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━║━━━━━━━━━━━━━━━━━━━━━━━║━━━━━━━━━━━━━━━━━━━━━━━║━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━•
@@ -55,8 +55,8 @@ high     ║                              •━━━━━║━━━━━�
 low      ║                              •━━━━━║━━━━━━━━━━━━━━━━━━━━┛  ║  ◦━━━━━━━━━━━━━━━━━━━━║━━━━━•                              ║
          •━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━║━━━━━║━━━━━━━━━━━━━━━━━━━━━━━║━━━━━━━━━━━━━━━━━━━━━━━║━━━━━║━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━•
          ║                              ║     ║                       ║                       ║     ║                              ║
-vdd     [•──────────────────────────────║─────║───────────────────────║──────── vdd ──────────║─────║──────────────────────────────•]
-pmos                  [  vdd.sd↑ @vdd   ║     ║                       ║                       ║     ║                 ]  # M9 M7 M5 | M6 M8 M10
+vdd    ←[•──────────────────────────────║─────║───────────────────────║─────── @vdd ──────────║─────║──────────────────────────────•]→
+pmos                  [  vdd.sd↑        ║     ║                       ║                       ║     ║                 ]  # M9 M7 M5 | M6 M8 M10
           •━━━━━━━━━━━[━━━• M1.d.sd↑    ║     •━━━•━━━━ outn.sd↑      ║      outp.sd↑ ━━━━•━━━•     ║   M10.d.sd↑ •━━━]━━━━━━━━━━━•
           ║                clk.g↓ •━━━━━║━━━━━║━━━━━━━━━━━━━━━━━━━━━━━•━━━━━━━━━━━━━━━━━━━━━━━║━━━━━║━━━━━• clk.g↓                ║
           ║                             •━━━━━║━━━━━━• outp.g↓        ║        outn.g↓ •━━━━━━║━━━━━•                             ║
@@ -64,17 +64,17 @@ pmos                  [  vdd.sd↑ @vdd   ║     ║                       ║ 
           ║                             •━━━━━║━━• outp.g↑            ║            outn.g↑ •━━║━━━━━•                             ║
 latch     ║                                [  ║                       ║                       ║  ]                                ║  # M3 | M4
           •━━━━━━━━━━━━━━━━━━━━━• M1.d.sd↓    ║                       ║                       ║   M10.d.sd↓ •━━━━━━━━━━━━━━━━━━━━━•
-          ║                                   •━━━━━━━━━━• outn.sd↓   ║   outp.sd↓ •━━━━━━━━━━•                                   ║
-          ║                 •━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━•━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━•                 ║
+drain     ║                                   •━━━━━━━━━━• outn.sd↓   ║   outp.sd↓ •━━━━━━━━━━•                                   ║
+jog       ║                 •━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━•━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━•                 ║
 pair    [ •━━━━ M1.d.sd↑    ║                                                                                   ║   M10.d.sd↑ ━━━━• ]  # M1 | M2
         [ tail.sd↑ ━━━━━━━━━║━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━•━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━║━━━━━━━━━ tail.sd↑ ]
-                            •━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━║━•━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━•
-                • inp.g↓                                              ║ │                                            inn.g↓ •
-tail            ║                                    [                ║clk.g           ]                                    ║  # M0 | M0
-                ║                                    [  tail.sd↓ ━━━━━•━━━━━ tail.sd↓  ]                                    ║
-                ║                                    [  vss.sd↓ @vss                   ]                                    ║
-vss     [───────║────────────────────────────────────────────────── vss ────────────────────────────────────────────────────║───────]
-                ↓@inp                                                                                                   @inn↓
+clock                       •━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━║━•━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━•
+         inp.g↓ •━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━•      ║ │    •━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━• inn.g↓
+tail                                              [            ║      ║clk.g ║            ]  # M0 | M0
+                                                  [ tail.sd↓ ━━║━━━━━━•━━━━━━║━━ tail.sd↓ ]
+                                                  [ vss.sd↓    ║             ║            ]
+vss    ←[──────────────────────────────────────────────────────║── @vss ─────║──────────────────────────────────────────────────────]→
+                                                               ↓@inp     @inn↓
 """
 
 # The block's mirror image, and the crossing's half turn about the middle
@@ -92,19 +92,21 @@ def routing() -> Picture:
 
 
 def draw_four_tracks(p: StrongArmParams, layout: Layout) -> Drawn:
-    """Draw the plain pair from the four tracks' picture, which chooses the
-    pins as the three levels' picture does, and refuses the parameters that
-    choose others for the rows engine (`undrawn`), but takes FOUR_TRACKS
-    for the outputs' crossing, which it draws."""
-    found = undrawn(p, layout.pdk.name, crossing="four_tracks")
+    """Draw the plain pair from the four tracks' picture, to abut its
+    neighbours with its inputs' pins where the parameters state, as the
+    three levels' picture does. It chooses the pins as that picture does,
+    and refuses the rows-engine layout's choices (`undrawn`)."""
+    found = undrawn(p)
     if found:
         raise LayoutError(
             "the StrongARM drawn with four tracks doesn't draw "
             + "; ".join(found)
-            + "; the rows-engine layout does "
-            "(--layout=ic.blocks.strongarm.strongarm_layout:strongarm_layout)"
+            + "; only the rows-engine layout did, and it was removed, so these "
+            "fields are deprecated (README.md, Layout)"
         )
     native = place_strongarm(layout)
+    layout.abut("top", "bottom", "left", "right")
+    layout.pins_at(p.pins)
     expansion = expand(routing(), native, name="strongarm", symmetry=DECLARATIONS)
     return draw(layout, expansion, native)
 

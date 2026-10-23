@@ -56,6 +56,48 @@ def unreached(pins: Sequence[Pin], bbox: Rect, edges: Mapping[str, Edge]) -> lis
     return problems
 
 
+def misplaced(
+    pins: Sequence[Pin],
+    bbox: Rect,
+    edges: Mapping[str, Edge],
+    positions: Mapping[str, int],
+) -> list[str]:
+    """The ports whose pins at their edge aren't where `positions` states:
+    along the edge that the schematic joins each at (`edges`), the centre
+    of one of its pins that reach that edge of a cell spanning `bbox` must
+    be at the stated x (top and bottom) or y (left and right), in nm. A
+    port without pins at its edge is left out, as `unreached` reports it."""
+    problems: list[str] = []
+    for net, position in sorted(positions.items()):
+        edge = edges.get(net)
+        if edge is None:
+            continue
+        reaching = [
+            pin.rect
+            for pin in pins
+            if pin.net == net
+            and {
+                "top": pin.rect.y1 >= bbox.y1,
+                "bottom": pin.rect.y0 <= bbox.y0,
+                "left": pin.rect.x0 <= bbox.x0,
+                "right": pin.rect.x1 >= bbox.x1,
+            }[edge]
+        ]
+        if not reaching:
+            continue
+        axis = "x" if edge in ("top", "bottom") else "y"
+        twice = [r.x0 + r.x1 if axis == "x" else r.y0 + r.y1 for r in reaching]
+        if 2 * position in twice:
+            continue
+        at = ", ".join(f"{t / 2000:g}" for t in twice)
+        problems.append(
+            f"port {net}'s pins at the cell's {edge} edge are centred at {axis} = "
+            f"{at} um, but the parameters state {axis} = {_um(position)} um "
+            "(Layout.pins_at)"
+        )
+    return problems
+
+
 def unplanned(
     tech: Tech,
     pins: Sequence[Pin],

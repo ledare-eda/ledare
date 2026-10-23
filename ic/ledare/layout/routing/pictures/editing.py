@@ -1418,7 +1418,10 @@ def _meaning(
     # Each arrow, ↑ ↓ ← →, which ends its run at the cell's edge: where it
     # is and which edge, so that an edit neither loses one nor moves it off
     # its run's end.
-    arrows = frozenset((at(cell), side) for cell, side in picture.edges.items())
+    arrows = frozenset(
+        (at(cell), side)
+        for cell, side in {**picture.edges, **picture.rail_edges}.items()
+    )
     # Each end at nothing, ◦, and the way its run goes out there, so that an
     # edit neither loses one nor moves it off its run's end.
     stops = frozenset((at(cell), way) for cell, way in picture.ends.items())

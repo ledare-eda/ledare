@@ -1,9 +1,10 @@
 """The StrongARM's picture is kept formatted, symmetric but for the outputs'
 steps and trunks' vias in their crossing and the clock's via under the
-tail's column, drawable, refuses the parameters' choices that it doesn't
-draw, and keeps its routing through every edit that the edit tools
-accept, on both PDKs, but for the edits that change what its symmetry
-check finds, which it pins.
+tail's column, drawable, draws its inputs' pins where the parameters state
+and its rails to its left and right edges, refuses the parameters' choices
+that it doesn't draw, and keeps its routing through every edit that the
+edit tools accept, on both PDKs, but for the edits that change what its
+symmetry check finds, which it pins.
 
 The picture is the block's default layout, so DRC, LVS and the
 parasitic-symmetry check are the block's own (:strongarm_<pdk>_drc,
@@ -30,7 +31,7 @@ from ic.blocks.strongarm.strongarm_picture import (
     routing,
     undrawn,
 )
-from ic.ledare import parameters
+from ic.ledare import parameters, units
 from ic.ledare.layout.layout import Layout, LayoutError, NativeRows
 from ic.ledare.layout.routing import lowering
 from ic.ledare.layout.routing.pictures import (
@@ -81,23 +82,27 @@ def with_choice(p: StrongArmParams, field: str, value: str) -> StrongArmParams:
 # How many edits the tools accept on the picture, and what they do, alike on
 # both PDKs. The symmetry check finds otherwise after these:
 # - a column inserted or deleted between two named columns on one side of
-#   the axis (between G and N, P and H, H and D, D and J, or I and C): it
+#   the axis (between I and C, G and N, P and H, H and D, or D and J): it
 #   moves the named pairs outside it and not those inside, so their centres
-#   disagree;
-# - a column inserted between N and P, which every named pair straddles:
-#   the axis moves half a column off T, and the elements on it (the tail's
-#   column, the clock's vias and its arrow) lose their images;
-# - a column inserted inside the outer columns, between the vdd rail and
-#   the via at either end of it (11 or 132): the rail grows up to the via,
-#   and the outer columns and the rail's landings lose their images;
+#   disagree; and one inserted between J's via and its label on the line of
+#   the inputs' jogs (126, 127), which moves J's pair off its image;
 # - every move and swap of columns that the tools accept, each of which
 #   moves a column off its image, with its edge arrow: N or P a place to
 #   either side, column 115 a place right (its image, 27, can't move: the
-#   kept form puts vdd.sd in that column on line 12), two columns on one
-#   side swapped, and I and J, the input gates' columns, swapped, which
-#   trades their pairs.
+#   kept form puts vdd.sd in that column on line 12), and two columns on
+#   one side swapped.
 # A rail cell beside N's or P's column across the vdd rail (46, 96) may be
 # deleted, as one between two named columns on one side.
+# The tools refuse the edits that would change which labels and elements
+# overlap from one line to another, as the kept form writes each label's
+# arrow against its word, so the words' columns differ from the spaced
+# form's: between N and P, such as the latch's outp.g label over its outn
+# drain's landing; and, as the inputs' labels stand outside their gates'
+# vias, on the line of their jogs, and the tail band's labels between the
+# inputs' own columns (E, F), a column inserted at either end of the vdd
+# rail (11, 132) or between E and T (68 to 71), and the swaps of I's or J's
+# column with an outer one (17>33, 109>125). Swapped with each other
+# (17>125), I's and J's vias would pass the other ends of their jogs.
 # A line inserted at 4 or 14 adds an order between two columns that then
 # face each other, which the orders before imply only where a column stands
 # at its ends. A swap of two columns between N and T, 50 and 58, or of
@@ -105,26 +110,11 @@ def with_choice(p: StrongArmParams, field: str, value: str) -> StrongArmParams:
 # track below the clock's via, which they imply only where a track stands
 # at its ends: G's column joins that via to the one on the PMOS gates'
 # track, and the expansion orders no two vias that one column joins.
-# The kept form writes each label's arrow against its word, so the words'
-# columns differ from the spaced form's; between N and P the tools refuse
-# the column edits that would change which labels and elements overlap from
-# one line to another, such as the latch's outp.g label over its outn
-# drain's landing. The crossing on three levels changes no verdict of the
-# two tracks' edits: its six new lines add four accepted edits, each
-# keeping the routing. The line of the edge pins' arrows adds one, a line
-# inserted below it, which keeps the routing too.
-# Two swaps change the routing, as the picture says they would: 17>33 and
-# 109>125 change what stands between the vdd row and the via at line 19 of
-# the outer column (11, 131), which then faces the row, and the expansion
-# orders it below the row on every layer. Before the swap, orders on some
-# layers alone put it below the row, which keeps its pads on other layers
-# unordered against the row: the lowering is told more after the swap.
 EDITS = """
 ROUTING
-  ROUTING: 36 same, 48 symmetry
-    moves and swaps: 24 symmetry, 2 changed
-    symmetry: insert_columns 11 25-29 43-47 68-71 96-109 115-125 132, delete_columns 25 43 45 46 96 97 116, move_column 47>(46 49) 95>(94 97) 115>(117), swap_columns 17>125 27>29 29>33 29>35 33>35 50>51 50>54 50>58 51>54 54>58 84>88 84>92 88>91 88>92 91>92 107>109 107>113 109>113 113>115
-    changed: swap_columns 17>33 109>125 (orders lost 0, gained 1)
+  ROUTING: 32 same, 44 symmetry
+    moves and swaps: 23 symmetry
+    symmetry: insert_columns 25-29 43-47 96-109 115-127, delete_columns 25 43 45 46 96 97 116, move_column 47>(46 49) 95>(94 97) 115>(117), swap_columns 27>29 29>33 29>35 33>35 50>51 50>54 50>58 51>54 54>58 84>88 84>92 88>91 88>92 91>92 107>109 107>113 109>113 113>115
     tolerated: insert_lines 4: wire.P.top-upper left of wire.B+1.above-below
     tolerated: insert_lines 14: wire.T.top-pmos+3 left of wire.P.pmos+1-drain
     tolerated: swap_columns 50>58: via.G.pmos+5 below via.T.pmos+2
@@ -170,18 +160,18 @@ class StrongArmPictureTest(unittest.TestCase):
         expansion = expand(routing(), native, name="strongarm", symmetry=[SYMMETRY])
         self.assertIn(
             "\nSymmetry:\n"
-            '  mirror_x 0, 24 pairs: mirror_x({"M1.d": "M10.d"}, inp="inn", '
-            'outp="outn", A="B", I="J", C="D", G="H", N="P")\n',
+            '  mirror_x 0, 27 pairs: mirror_x({"M1.d": "M10.d"}, inp="inn", '
+            'outp="outn", A="B", I="J", C="D", G="H", N="P", E="F")\n',
             expansion.explain(),
         )
 
     def test_draws_on_both_pdks(self) -> None:
         # The orders draw() completes from the lowering's proof, all in one
-        # pass, by PDK: 99 on gf180mcuD and 111 on sky130A, most of them the
+        # pass, by PDK: 95 on gf180mcuD and 109 on sky130A, most of them the
         # collectors' vias and buses below the clock's jog and the internal
         # nodes' drains, on m2, which the proof lacks pair by pair. Among
-        # them, on both: the input's gate below the clock's column C, on
-        # via2 and the metals around it; G's via on the crossing's middle
+        # them, on both: the top of the input's column E below the foot of
+        # the clock's column C, on m3, where their pads face; G's via on the crossing's middle
         # track left of outp's step, on m2; vdd's landing on the rail's left
         # end below the via and the track above it, which the vdd row, on
         # its own layers, keeps only a grid off it, on via2 and m2 but not
@@ -195,11 +185,7 @@ class StrongArmPictureTest(unittest.TestCase):
         # All of them, by a digest of the sorted list, which the failure
         # lists to re-pin.
         everywhere = [
-            (
-                "bottom_to_top",
-                ("pair.inp.gate.access.via", "via.C.clock"),
-                ("via2", "m2", "m3"),
-            ),
+            ("bottom_to_top", ("via.E.clock+1", "via.C.clock"), ("m3",)),
             ("left_to_right", ("via.G.mid", "wire.G+3.upper-mid"), ("m2",)),
             ("bottom_to_top", ("vdd.landing", "via.C10.below"), ("via2", "m2")),
             ("bottom_to_top", ("via.C.jog", "via.N.drain"), ("m3",)),
@@ -207,7 +193,7 @@ class StrongArmPictureTest(unittest.TestCase):
         ]
         completed = {
             "gf180mcuD": (
-                99,
+                95,
                 [
                     *everywhere,
                     (
@@ -218,7 +204,7 @@ class StrongArmPictureTest(unittest.TestCase):
                 ],
             ),
             "sky130A": (
-                111,
+                109,
                 [
                     *everywhere,
                     ("bottom_to_top", ("via.A.pmos+1", "vdd.landing"), ("m3",)),
@@ -235,7 +221,7 @@ class StrongArmPictureTest(unittest.TestCase):
                 ],
             ),
         }
-        digests = {"gf180mcuD": "1e42f3f90bffea7e", "sky130A": "5cb6b78c493ff4b2"}
+        digests = {"gf180mcuD": "956d9c33ff47e1c2", "sky130A": "c9a539cf7a279863"}
         for pdk_name, (count, among) in completed.items():
             with self.subTest(pdk=pdk_name):
                 pdk = pdks.load(pdk_name)
@@ -269,6 +255,31 @@ class StrongArmPictureTest(unittest.TestCase):
                     )
                     self.assertTrue(reach, (net, edge))
 
+    def test_draws_the_pins_where_stated_and_the_rails_to_the_edges(self) -> None:
+        for pdk_name in ("gf180mcuD", "sky130A"):
+            with self.subTest(pdk=pdk_name):
+                pdk = pdks.load(pdk_name)
+                p = params(pdk_name)
+                layout = Layout(strongarm(p, pdk), pdk)
+                draw_strongarm_picture(p, layout)
+                cell = layout.finish()
+                box = cell.bbox
+                stated = {pin.port: units.length_nm(pin.at) for pin in p.pins}
+                for port in ("inp", "inn"):
+                    (pin,) = [q for q in cell.pins if q.net == port]
+                    self.assertEqual(pin.rect.x0 + pin.rect.x1, 2 * stated[port])
+                    self.assertEqual(pin.rect.y0, box.y0)
+                # Each supply's pins are its rail's ends, at the left and
+                # right edges.
+                for net in ("vdd", "vss"):
+                    left, right = sorted(
+                        (q.rect for q in cell.pins if q.net == net),
+                        key=lambda r: r.x0,
+                    )
+                    self.assertEqual((left.x0, right.x1), (box.x0, box.x1))
+                    self.assertEqual((left.y0, left.y1), (right.y0, right.y1))
+                self.assertEqual(layout.abutting, {"top", "bottom", "left", "right"})
+
     def test_about_names_a_dotted_net(self) -> None:
         pdk = pdks.load("gf180mcuD")
         native = place_strongarm(Layout(strongarm(params(pdk.name), pdk), pdk))
@@ -281,6 +292,7 @@ class StrongArmPictureTest(unittest.TestCase):
             C="D",
             G="H",
             N="P",
+            E="F",
             about=("pair.M1.d.sd", "pair.M10.d.sd"),
         )
         expansion = expand(parse(ROUTING), native, name="strongarm", symmetry=[stated])
@@ -289,30 +301,35 @@ class StrongArmPictureTest(unittest.TestCase):
             mirror_x({"inp": "inn"}, inp="inn")
 
     def test_refuses_the_choices_that_it_does_not_draw(self) -> None:
-        # The parameter files' own choices and unset ones are the picture's;
-        # each other one is refused, by name, so that a sweep over it fails
-        # rather than drawing the same picture for each variant.
-        common = [
+        # The rows-engine layout's choices, deprecated fields that the
+        # parameter files don't set, are refused, by name, set to anything,
+        # the picture's own drawing among them, so that a sweep over one
+        # fails rather than drawing the same picture for each variant.
+        choices = [
+            ("input_pair", "PLAIN"),
             ("input_pair", "CROSS_COUPLED_QUAD"),
+            ("quad_crossings", "BELOW_QUAD"),
+            ("input_pair_columns", "ANY"),
             ("input_pair_columns", "CLEAR"),
+            ("outputs_reach", "TOP"),
             ("outputs_reach", "FULL"),
-            ("outputs_reach", "BOTTOM"),
-            ("inputs_reach", "FULL"),
-            ("inputs_reach", "TOP"),
-            ("outputs_pins", "BOTH"),
+            ("inputs_reach", "BOTTOM"),
+            ("outputs_pins", "ONE"),
+            ("outputs_crossing", "TWO_TRACKS"),
+            ("outputs_crossing", "FOUR_TRACKS"),
         ]
-        other_crossing = {"gf180mcuD": "FOUR_TRACKS", "sky130A": "TWO_TRACKS"}
-        for pdk_name, crossing in other_crossing.items():
+        for pdk_name in ("gf180mcuD", "sky130A"):
             pdk = pdks.load(pdk_name)
             files = params(pdk_name)
-            self.assertEqual(undrawn(files, pdk_name), [])
-            self.assertEqual(undrawn(StrongArmParams(), pdk_name), [])
-            for field, value in [*common, ("outputs_crossing", crossing)]:
+            self.assertEqual(undrawn(files), [])
+            for field, value in choices:
                 with self.subTest(pdk=pdk_name, field=field, value=value):
                     p = with_choice(files, field, value)
                     layout = Layout(strongarm(p, pdk), pdk)
                     with self.assertRaisesRegex(
-                        LayoutError, f"doesn't draw {field}: {value}: .*--layout="
+                        LayoutError,
+                        f"doesn't draw {field}: {value}: .*so these fields are "
+                        "deprecated",
                     ):
                         draw_strongarm_picture(p, layout)
 

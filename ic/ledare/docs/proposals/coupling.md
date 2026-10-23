@@ -1632,7 +1632,8 @@ explain. The earlier spike's tables above retain their original conditions.
 
 The original tables above describe their stated commits and stimuli, not every
 block's current default. In particular, GF180 StrongARM's rows-engine layout,
-now the alternative to its picture, selects two-track crossings, and the block
+the alternative to its picture until it was removed, selected two-track
+crossings, and the block
 declares named output-to-supply capacitance exceptions through
 `ParasiticSymmetry(exclude_capacitances=...)`. Those exceptions affect only that
 declaration's selected comparisons; structural symmetry, other electrical

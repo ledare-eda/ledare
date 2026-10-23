@@ -1020,11 +1020,11 @@ symmetry: a pin that reaches only the top edge where the schematic says
 that a parent joins the port at the bottom, or declares no edge, is
 refused, naming both; so are a port and its mirror image (`inp` and
 `inn`), or twins, that reach differently, as their pins would no longer be
-mirror images. The StrongARM's outputs reaching the top, were its
-schematic to declare no edge for them:
+mirror images. The resistor-load preamplifier's outputs reaching the
+top, were its schematic to declare no edge for them:
 
 ```text
-strongarm_layout.py:42: Port("outp", reach="top"): outp's pins reach only
+resistor_preamp_layout.py:48: Port("outp", reach="top"): outp's pins reach only
 the cell's top edge, but the schematic declares no edge for outp, so a
 parent may join it anywhere along the cell's height; give it reach="full",
 or declare edge="top" on the port in the schematic, if a parent joins it
@@ -1047,6 +1047,46 @@ overlap between them (`hierarchy_test`'s `stages`). It refuses pins that
 don't overlap, naming where each runs: an output's pin that reaches the
 top and an input's that reaches the bottom may not overlap if one cell
 is raised beside the other, where pins that reach the same edge would.
+
+### Stated pin positions
+
+Where a pin stands along its edge is part of the block's layout, fixed
+before any parent exists: a parent never changes it, and places the block
+so that its pins meet a neighbour's. A block that a parent needs to meet
+at a given place states it in its parameters, in a repeated field of the
+framework's `ledare.EdgePin` (`parameters.proto`), named `pins`, and
+passes it to `layout.pins_at`:
+
+```text
+pins { port: "inp" at { nm: -560 } }
+pins { port: "inn" at { nm: 560 } }
+```
+
+Each place is along the edge where the schematic says a parent joins the
+port, in the cell's own frame: x for the top and bottom edges, from the
+axis (x = 0) for rows; y for the left and right, from the bottom of the
+lowest row's diffusion (y = 0) for rows. `pins_at` refuses a port without
+an edge, where a place along one means nothing. The lowering of authored
+routing puts the boundary that ends each stated port's exported wire at
+its edge there, as a constraint of the block's own solve
+([pictures.md](pictures.md#pins-at-the-cells-edge)), and `finish` checks
+from the drawn cell that a pin of each stated port at its edge is centred
+there. A block has one such field, at the top level of its parameters
+message: the framework finds it by its type and refuses a message with
+two (one in a nested message, such as a child block's parameters, is the
+child's, which drawing the child checks). A layout drawn from parameters
+that set it must pass them to `pins_at`, or drawing it fails, so that a layout of the block that can't
+place them refuses them rather than ignoring them. A block's parameter
+files state the places that the parent it is drawn for needs, as the
+StrongARM's do for the SAR ADC's DAC under it
+([ic/blocks/strongarm](../../blocks/strongarm/README.md#standing-on-the-dac));
+an arrangement for another consumer is another block, sized for that
+target, with its own spec (decisions.md, "A block sized for another
+target is another block"), which may state what differs from its base's
+parameters with `overrides` (see
+[writing_a_block.md](writing_a_block.md#build)). `overrides` can set
+fields but not clear them, so a block that leaves its pins to the
+lowering, where its base states them, needs parameter files of its own.
 
 ### Where a pair crosses
 
@@ -1107,13 +1147,14 @@ plan says (`ic/ledare/layout/techniques.py`): each net of the pair has
 and below it, which the cell's bands of diffusion and taps give. So the
 check holds for a plan that a block edits or writes, as for the engine's.
 
-The StrongARM and the double tail offer their input pairs as quads in
-their parameters (`input_pair: CROSS_COUPLED_QUAD`), crossing above the
-rows, between the quad's rows or below them (`quad_crossings`), which
-their READMEs compare ("The quad, crossing next to it"). Next to it,
-the StrongARM's quad decides in 405 rather than 588 ps on SKY130, within
-its limit where above the rows it isn't, and the double tail's in 698
-rather than 730 ps on GF180MCU. Neither adopts the quad, and their
+The double tail offers its input pair as a quad in its parameters
+(`input_pair: CROSS_COUPLED_QUAD`), crossing above the rows, between
+the quad's rows or below them (`quad_crossings`), as the StrongARM's
+rows-engine layout did until it was removed; their READMEs compare
+them ("The quad, crossing next to it"). Next to it, the StrongARM's
+quad decided in 405 rather than 588 ps on SKY130, within its limit
+where above the rows it wasn't, and the double tail's in 698 rather
+than 730 ps on GF180MCU. Neither adopts the quad, and their
 parameter files say so (`input_pair: PLAIN`): a plain pair is faster
 still, in half the area, and what the quad buys, offset under a
 gradient, is small: at the gradients that every spec assumes
@@ -1155,8 +1196,9 @@ rows as it would without the group, or `"clear"`: only the columns of its
 own nets (its devices' terminals and bulks, and its tap rows' nets) cross
 its rows, and the library places the others beside the extent of its
 rows' diffusion, wherever their extents meet its rows, whatever their
-pins' reach. The StrongARM's input pair, kept clear of the clock's and
-the supply's columns, whose pins span the cell:
+pins' reach. A comparator's input pair, kept clear of the clock's and
+the supply's columns, whose pins span the cell (the StrongARM's rows,
+as its rows-engine layout drew them until it was removed):
 
 ```python
 layout.rows(
@@ -1216,9 +1258,10 @@ if p.pair_columns and columns_from_proto(p.pair_columns) == "clear":
 ```
 
 The low-offset OTA keeps its pair's quad clear, the Miller OTA its pair
-and mirror; the StrongARM offers its pair kept clear and doesn't choose
-it. Their READMEs compare them, and decisions/blocks.md says why each chose as
-it did ("The blocks offer their precise groups kept clear, and adopt it
+and mirror; the StrongARM offered its pair kept clear, in its
+rows-engine layout until it was removed, and didn't choose it. Their
+READMEs compare them, and decisions/blocks.md says why each chose as it
+did ("The blocks offer their precise groups kept clear, and adopt it
 where it costs little").
 
 ### Shielded columns
@@ -1341,6 +1384,66 @@ share one library entry; different cells of one name fail before the
 connections are checked. A block whose pins are `connect`'s `m4`
 wires can't be joined by `connect` one level up yet.
 
+### Cells that abut their neighbours
+
+Blocks compose the way a designer composes them by hand. A child's layout
+never depends on its parent: its pins are where its own layout puts them,
+reaching the edges where its schematic says a parent joins them, at
+places that its parameters may state ([Stated pin
+positions](#stated-pin-positions)). The parent adapts locally: it places
+the children, moving and mirroring them, so that their pins meet, or
+draws a short route of its own between pins that don't line up. Nothing
+is solved across the hierarchy.
+
+Pins meet best by abutment, the children edge to edge with nothing
+between them. A cell drawn for that says so, naming the sides, before its
+routing is drawn:
+
+```python
+layout.abut("top", "bottom", "left", "right")    # the StrongARM's
+layout.abut("top", "bottom")
+```
+
+`abut()` without sides is refused: a side keeps its margins only where
+the routing places that edge (a picture's arrow reaches it), so a cell
+names the sides where it meets its neighbours.
+
+It then keeps every shape its margin from those edges
+(`abutment.margins`): half its layer's spacing, or, for a shape that needs
+more space around it (wide metal, a MIM capacitor's bottom plate), what it
+needs less the half that a neighbour's narrow shape keeps. So two such
+cells keep the rules' spacing across them, but for the shapes that are to
+meet a neighbour's: a wire that the routing ends at that edge and exports
+(a picture's arrow to a port, a strap) or that takes a rail on to it, and
+a pin of a port that the schematic joins there. The lowering of a picture or of
+authored routing keeps that margin where it places the edges that its
+wires reach, and `finish` checks it from the drawn cell, naming each shape
+too near an abutting edge. Rules between two layers are DRC's. A cell
+that abuts is larger by its margins (the StrongARM, drawn to abut on
+every side with its inputs' jogs, is 16 % larger on gf180mcuD, whose
+wells keep 0.7 um from its edges, and 20 % on sky130A), and a parent
+that places cells with `side_by_side` or by their clearance needs none,
+so the rule holds only
+for the cells that state it (see "A cell states that it abuts its
+neighbours, and then keeps a margin from those edges" in
+[decisions/layout_library.md](decisions/layout_library.md)).
+
+Supplies compose by abutment and straps, by a convention of each PDK
+([decisions/layout_library.md](decisions/layout_library.md), "Supplies
+compose by rails and straps"): a tap row's `m1` rail drawn on to the
+cell's left and right edges continues into an abutting neighbour's rail
+at the same height, and a strap, a vertical `m3` column from the bottom
+edge to the top, exported whole, lets a parent's horizontal `m4` grid land
+anywhere along it. Pictures draw both ([pictures.md](pictures.md#rails-to-the-cells-edges)).
+
+`ic/blocks/dac_comparator` composes a SAR ADC's DAC and its comparator
+so: the comparator, which abuts its neighbours and states where its
+inputs stand, on the two capacitor arrays, the left one mirrored and each
+moved so that its top plate's column, which its own layout places, stands
+under an input; the pins meet at the seam with no wire between them, and
+the comparator's rails go on across the arrays' tops to the cell's edges,
+where the arrays' ground columns rise to meet the ground rail.
+
 ## Resistors and capacitors
 
 ```python
@@ -1443,6 +1546,10 @@ diffusion's extent (see
 [Groups and columns kept clear](#groups-and-columns-kept-clear)); these
 three take what they check from the plans that the layout drew
 (`Layout.plans`), which a block's tests can read too;
+the pins that the parameters state are where they state (see [Stated pin
+positions](#stated-pin-positions)), a cell that abuts its neighbours keeps
+its shapes from those edges (see [Cells that abut their
+neighbours](#cells-that-abut-their-neighbours)),
 every schematic device is drawn with all its fingers, every instance is
 placed, shapes and placements are on the PDK's grid, and that the shapes
 connect as their nets say: a short names both nets and where they touch, an

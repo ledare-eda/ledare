@@ -16,38 +16,28 @@ message StrongArmParams {
   // The PMOS switches that reset the outputs and internal nodes, M7 to M10.
   ledare.MosfetSize reset = 5 [features.field_presence = LEGACY_REQUIRED];
 
-  // How far the outputs' pins reach, which the schematic says the SAR
-  // logic joins at the cell's top edge: over the cell's height (FULL), or
-  // from the lowest track that each joins up to the top edge (TOP). Unset:
-  // as the rows engine plans them, over the cell's height.
-  ledare.Stack.Port.Reach outputs_reach = 6;
-  // How far the inputs' pins reach, which the DAC joins at the bottom edge:
-  // FULL, or from the pair's gates down to the bottom edge (BOTTOM). Unset:
-  // over the cell's height.
-  ledare.Stack.Port.Reach inputs_reach = 7;
-  // Which of the outputs' columns are pins, as they cross the axis: one of
-  // each output's two (ONE), or both (BOTH). Unset: as the rows engine
-  // plans it, one.
-  ledare.Stack.Crossing.Pins outputs_pins = 8;
-
-  // How the layout draws the input pair (see README.md, "The quad,
-  // crossing next to it"). Unset: PLAIN.
-  InputPair input_pair = 9;
-  // Where a quad's two pairs of nets, its inputs and its drains, the
-  // internal nodes, cross the axis. Unset: ABOVE_ROWS. A plain pair's
-  // don't cross it.
-  QuadCrossings quad_crossings = 10;
-  // Which nets' columns may cross the input pair's rows (see README.md,
-  // "Keeping columns off the pair"): ANY, or CLEAR, only the pair's own
-  // nets', its gates', drains', tail's and the substrate's, the library
-  // placing the others beside its diffusion, the clock's and the supply's
-  // pins among them. Unset: ANY, the rows without a group.
-  ledare.Stack.Group.Columns input_pair_columns = 11;
-  // How the outputs cross the axis. Unset: FOUR_TRACKS, as the rows
-  // engine plans them. The parameter files choose TWO_TRACKS on GF180 and
-  // FOUR_TRACKS on SKY130 under one electrical contract; see README.md,
-  // "Electrical contract and crossing choice".
-  ledare.Stack.Crossing.Style outputs_crossing = 12;
+  // The rows-engine layout's choices, which no layout draws since it was
+  // removed (README.md, "Layout"); the pictures refuse them, set to
+  // anything. How far the outputs' and the inputs' pins reach:
+  ledare.Stack.Port.Reach outputs_reach = 6 [deprecated = true];
+  ledare.Stack.Port.Reach inputs_reach = 7 [deprecated = true];
+  // Which of the outputs' columns are pins, as they cross the axis.
+  ledare.Stack.Crossing.Pins outputs_pins = 8 [deprecated = true];
+  // The input pair as a plain pair or a quad, and where a quad's nets
+  // cross the axis (README.md, "The quad, crossing next to it").
+  InputPair input_pair = 9 [deprecated = true];
+  QuadCrossings quad_crossings = 10 [deprecated = true];
+  // Which nets' columns may cross the input pair's rows (README.md,
+  // "Keeping columns off the pair").
+  ledare.Stack.Group.Columns input_pair_columns = 11 [deprecated = true];
+  // How the outputs cross the axis (README.md, "Electrical contract and
+  // crossing choice").
+  ledare.Stack.Crossing.Style outputs_crossing = 12 [deprecated = true];
+  // Where the inputs' pins stand along the bottom edge, for a parent that
+  // abuts the cell, as a SAR ADC's DAC does below it (see README.md,
+  // "Standing on the DAC"). Unset, the lowering places them, beside the
+  // tail's column.
+  repeated ledare.EdgePin pins = 13;
 
   enum InputPair {
     INPUT_PAIR_UNSPECIFIED = 0;

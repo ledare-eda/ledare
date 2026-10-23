@@ -8,16 +8,17 @@
 # of wiring, as much as its 5 fF load, so sizes that look fast enough
 # before layout aren't: these were chosen by post-layout sweeps. With the
 # pins reaching the edges where a parent joins them (below), each output
-# has 3.9 fF. The default layout decides in 379 ps at worst after layout,
-# and its 3-sigma offset is 9.4 mV.
+# has 3.9 fF. The default layout decides in 375 ps at worst after layout,
+# and its 3-sigma offset is 9.7 mV.
 #
 # The default layout is the routing picture (strongarm_picture.py). The
-# pins, the outputs' crossing, the input pair and its columns below are
-# the rows-engine layout's choices (strongarm_layout.py), the alternative,
-# and the figures in their comments are its: the picture draws the plain
-# pair, its own pins, which reach as these choose, and its own crossing,
-# on three levels, and refuses other choices of them (README.md, "The
-# picture's layout").
+# pins, the outputs' crossing, the input pair and its columns below were
+# the choices of the rows-engine layout, the alternative until it was
+# removed, and the figures in their comments are its. Their fields are
+# deprecated, as no layout draws them now, so the lines that set them are
+# comments: the picture draws the plain pair, its own pins, which reach as
+# these chose, and its own crossing, on three levels, and refuses any
+# choice of them (README.md, "The picture's layout").
 
 # Eight multipliers of 2 um rather than two: the pair's current, which
 # discharges the internal nodes and then the outputs, sets the decision
@@ -69,15 +70,15 @@ reset { w { um: 1 } l { um: 0.15 } }
 # take x above the inputs' shorter pins, and the tail's and the supplies'
 # columns follow them towards the axis. A second pin on each output's
 # other column costs 2 ps (see README.md, "Pins").
-outputs_reach: TOP
-inputs_reach: BOTTOM
+# outputs_reach: TOP
+# inputs_reach: BOTTOM
 # Keep four tracks: two save 2.9 % area but decide 0.8 % later, use
 # 1.8 % more energy, and increase the greatest systematic-offset bracket
 # magnitude from 500 to 875 uV. Their closer output pins displace the
 # clock from the axis and increase its wiring capacitance. The same
 # electrical contract applies to both (README.md, "Electrical contract
 # and crossing choice").
-outputs_crossing: FOUR_TRACKS
+# outputs_crossing: FOUR_TRACKS
 # The input pair is a plain mirrored pair rather than the cross-coupled
 # quad that the layout offers: after layout, the quad crossing next to it
 # decides 19 ps later (405 rather than 386 ps), takes 7.5 % more energy a
@@ -87,7 +88,7 @@ outputs_crossing: FOUR_TRACKS
 # 300 um). It kicks back less, 460 rather than 643 uV. The choice would
 # turn only at about 640 mV/mm of threshold gradient or more, with the
 # quad's area allowed (see README.md, "Plain pair or quad").
-input_pair: PLAIN
+# input_pair: PLAIN
 
 # The input pair's columns: any, the rows without a group, as
 # input_pair_columns is unset. Kept clear of the other nets' columns
@@ -97,3 +98,12 @@ input_pair: PLAIN
 # in 388 rather than 386 ps (see README.md, "Keeping columns off the
 # pair"). In the picture, the clock's columns run over 2.5 % of each
 # member's, mirror images.
+
+# The inputs' pins stand at the bottom edge where a SAR ADC's DAC meets
+# them, its two arrays' top plates abutting the cell from below (README.md,
+# "Standing on the DAC"): as near the axis as the tail's column between
+# them allows, so that the arrays stand 0.97 um apart; the column's via
+# pads take more than a pitch of m3, at which (0.6 um) the lowering is
+# infeasible.
+pins { port: "inp" at { nm: -650 } }
+pins { port: "inn" at { nm: 650 } }

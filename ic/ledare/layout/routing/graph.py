@@ -69,6 +69,14 @@ class Segment:
     start: str
     end: str
     direction: Direction
+    # Across the segment, in nm; 0 for its layer's least width.
+    width: int = 0
+    # Whether the segment continues the tap row's rail of the pin at its
+    # start, along it, beyond the rail's end on its side: the pin stands
+    # there, in the rail's middle, and the segment is as tall as the rail,
+    # so that what else touches the rail joins it through the rail's metal
+    # (a rail taken on to the cell's edge).
+    continues: bool = False
 
     @property
     def horizontal(self) -> bool:
@@ -77,10 +85,14 @@ class Segment:
 
 @dataclass(frozen=True)
 class Export:
-    """A port pin on a selected segment, or on a Pin node's native window."""
+    """A port pin on a selected segment, or on a Pin node's native window.
+    With ``run``, the pin is the whole straight run that the segment is in,
+    as the lowering draws it: a strap that spans the cell through vias is
+    one pin, not one per segment."""
 
     net: str
     segment: str
+    run: bool = False
 
 
 @dataclass(frozen=True)
