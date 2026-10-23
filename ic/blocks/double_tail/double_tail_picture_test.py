@@ -135,6 +135,59 @@ class DoubleTailPictureTest(unittest.TestCase):
             {"via.N.high", "via.Q.high", "via.O.low", "via.N.low"},
         )
 
+    def test_explain_draws_the_crossing_under_the_latch(self) -> None:
+        # The crossing's lines under high, the line between and low, and its
+        # turns' names under the header; then where its m4 passes over the
+        # latch's gate accesses and their labels, which still access.
+        pdk = pdks.load("gf180mcuD")
+        layout = Layout(double_tail(params(pdk.name), pdk), pdk)
+        expansion = expand(
+            routing("balanced"),
+            place_double_tail(layout),
+            name="double_tail",
+            symmetry=[SYMMETRY],
+        )
+        text = expansion.explain()
+        rows = [
+            " 8  high        ║  ║                             •━━•               •━━•"
+            "                             ║  ║",
+            "m4  high           •┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┓    •┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅"
+            "┳┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅•",
+            " 9              ║  ║                             ║                     ║"
+            "                             ║  ║",
+            "m4                 ║                        ┇                               ┇"
+            "                        ║",
+            "10  low         ║  ║                  outn.g↑ •━━•                     •━━•"
+            " outp.g↑                  ║  ║",
+            "m4  low            •┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┻┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅•"
+            "    ┗┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅•",
+            "11              ║  ║@ •━━━━━━━━━━━━━━━━━━━━━━━━━━━━━• fn.g↑   fp.g↑ "
+            "•━━━━━━━━━━━━━━━━━━━━━━━━━━━━━• @║  ║",
+        ]
+        self.assertIn("\n".join(rows), text)
+        self.assertIn(
+            "\nm4                                          T"
+            "                               U\n 1  vdd_top",
+            text,
+        )
+        self.assertIn(
+            "\nWhere an overlay covers the picture below:\n"
+            "  L8C47–49  an m4 run passes over an m2 run and a via, without "
+            "connecting\n"
+            "  L8C65–68  an m4 run passes over a via, an m2 run and a via, without "
+            "connecting\n"
+            "  L10C35–41  an m4 run and an m4 bend pass over outn.g↑, without "
+            "connecting\n"
+            "  L10C43–46  an m4 run passes over a via, an m2 run and a via, without "
+            "connecting\n"
+            "  L10C73–79  an m4 bend and an m4 run pass over outp.g↑, without "
+            "connecting\n"
+            "Elements, by line and column:\n",
+            text,
+        )
+        for access in ("L10C35  outn.g↑: access", "L10C73  outp.g↑: access"):
+            self.assertIn(access, text)
+
     def test_both_alternatives_draw_on_both_pdks(self) -> None:
         # The orders draw() completes from the lowering's proof, by PDK and
         # alternative: the clkb gate access above outn's lift to high, and

@@ -55,6 +55,7 @@ from ic.ledare.layout.routing.pictures.picture import (
     annotation_owner as annotation_owner,
 )
 from ic.ledare.layout.routing.pictures.picture import attachments as attachments
+from ic.ledare.layout.routing.pictures.picture import kept_label as _drawn
 from ic.ledare.layout.routing.transforms import transformed_side
 from ic.ledare.layout.rows.native import NativeRow, NativeRows
 
@@ -190,13 +191,17 @@ class Expansion:
     wires: Mapping[int, str] = field(default_factory=dict)
 
     def explain(self, pdk: str | None = None) -> str:
-        """The picture with a ruler, what each of its elements became, the
-        rows' contacts and which elements take them, the left-to-right claims
-        that the contacts contradict, each symmetry declaration with the
-        number of pairs it maps, what the symmetry check found and the orders
-        generated: for checking a reading of the picture. ``pdk`` is named in
-        the contacts' heading and the contradictions."""
-        out = [self.picture.ruled()] if self.picture is not None else []
+        """The picture with a ruler, each overlay's lines under the lines
+        they draw on, and where an overlay covers the picture below without
+        connecting; what each of its elements became, the rows' contacts and
+        which elements take them, the left-to-right claims that the contacts
+        contradict, each symmetry declaration with the number of pairs it
+        maps, what the symmetry check found and the orders generated: for
+        checking a reading of the picture. ``pdk`` is named in the contacts'
+        heading and the contradictions."""
+        out = []
+        if self.picture is not None:
+            out += [self.picture.ruled(), *self.picture.covering()]
         out.append("Elements, by line and column:")
         for cell, note in sorted(self.notes):
             out.append(f"  {contacts.at(cell)}  {note}")
@@ -474,14 +479,6 @@ class _Item:
         mine = self.ends | {self.ref.name}
         theirs = other.ends | {other.ref.name}
         return bool(mine & theirs)
-
-
-def _drawn(label: Label) -> str:
-    """A bundle label as the kept form draws it."""
-    if label.diode:
-        return label.text + glyphs.DIODE + "g"
-    mark = {"up": glyphs.UP, "down": glyphs.DOWN, "both": glyphs.BOTH}
-    return label.text + mark[label.arrow] if label.arrow else label.text
 
 
 @dataclass
