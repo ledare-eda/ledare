@@ -94,6 +94,12 @@ def without_stub(net: str) -> str:
 # column inserted or deleted right of O lengthens or shortens the inn stub
 # and not the inp stub: the symmetry check loses the pair of their free ends,
 # and reports both.
+# Inserted or deleted in one picture, a column that the output's overlay
+# reaches, or a line that it draws on, moves it against the other. Made in
+# both alike, a column left of X or right of O lengthens or shortens one
+# input's stub and not the other's, as right of O in ROUTING alone, and one
+# between X and O moves the axis half a column off T, whose elements then
+# lose their images.
 # A move of X, or, in all three pictures alike, of X or O, moves a column
 # off its image under mirror_x. Other moves in one picture move or pass O,
 # which both pictures name, or a column that the other draws in on its
@@ -107,16 +113,18 @@ ROUTING under OUTPUT_TRUNK
     symmetry: insert_columns 51-64, delete_columns 53-59, move_column 28>(27 30-37)
   OUTPUT_TRUNK: 6 same, 92 misaligned
     moves and swaps: 47 misaligned
-  all alike: moves and swaps: 24 symmetry
-    symmetry: move_column 28>(27 30-37) 50>(42-49 52-58)
+  all alike: 18 same, 42 symmetry
+    moves and swaps: 24 symmetry
+    symmetry: insert_columns 23-26 29-54, delete_columns 31-35 37 41 43-47, move_column 28>(27 30-37) 50>(42-49 52-58)
 ROUTING under OUTPUT_BRANCH
   ROUTING: 24 same, 21 symmetry, 53 misaligned
     moves and swaps: 9 symmetry, 15 misaligned
     symmetry: insert_columns 51-64, delete_columns 53-59, move_column 28>(27 30-37)
   OUTPUT_BRANCH: 11 same, 89 misaligned
     moves and swaps: 45 misaligned
-  all alike: moves and swaps: 19 symmetry
-    symmetry: move_column 28>(27 30-37) 50>(42-49 52 53)
+  all alike: 15 same, 46 symmetry
+    moves and swaps: 19 symmetry
+    symmetry: insert_columns 23-26 29-57, delete_columns 31-35 37 41 43-47 53, move_column 28>(27 30-37) 50>(42-49 52 53)
 ROUTING under OUTPUT_M4
   ROUTING: 24 same, 21 symmetry, 53 misaligned
     moves and swaps: 9 symmetry, 15 misaligned
@@ -124,8 +132,9 @@ ROUTING under OUTPUT_M4
   OUTPUT_M4: 32 same, 89 misaligned
     moves and swaps: 3 same, 54 misaligned, 7 unchecked
     unchecked: move_column 62>(52-58) (nodes lost 2, gained 2)
-  all alike: moves and swaps: 24 symmetry
-    symmetry: move_column 28>(27 30-37) 50>(42-49 52-58)
+  all alike: 16 same, 59 symmetry
+    moves and swaps: 24 symmetry
+    symmetry: insert_columns 23-26 29-64, delete_columns 31-35 37 41 43-47 53-59, move_column 28>(27 30-37) 50>(42-49 52-58)
 """
 
 
@@ -342,9 +351,7 @@ class OtaPictureTest(unittest.TestCase):
             "0.00                L14C39 •, at the gap between tail 1 and 2", bias
         )
         self.assertIn("\n      -7.56  inp 1 of 1  L9C26 inp.g\n", contacts)
-        self.assertIn(
-            "\nLeft-to-right claims that the contacts contradict: none\n", text
-        )
+        self.assertIn("\nClaims that the contacts contradict: none\n", text)
 
     def test_explain_reports_the_symmetry_check_and_the_orders(self) -> None:
         pdk = pdks.load("gf180mcuD")

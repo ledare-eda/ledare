@@ -39,10 +39,28 @@ def runfile(name: str) -> Path:
 class CrossingsCheckTest(unittest.TestCase):
     def test_pictures_are_kept_formatted(self) -> None:
         for name, case in CASES.items():
+            for text in (case.picture(PDK), case.top):
+                if text is None:
+                    continue
+                with self.subTest(case=name):
+                    source = textwrap.dedent(text).strip("\n") + "\n"
+                    self.assertEqual(parse(text).formatted(), source)
+
+    def test_every_element_has_an_image(self) -> None:
+        # The half turns pair the crossings' steps and ends, which mirror_x
+        # draws unlike each other; and the vias on the axis under a column
+        # are drawn on it, the column in the case's overlay.
+        pdk = pdks.load(PDK)
+        for name, case in CASES.items():
             with self.subTest(case=name):
-                text = case.picture(PDK)
-                source = textwrap.dedent(text).strip("\n") + "\n"
-                self.assertEqual(parse(text).formatted(), source)
+                layout = Layout(case.block(pdk), pdk)
+                expansion = expand(
+                    case.routing(PDK),
+                    case.place(layout),
+                    name=name,
+                    symmetry=case.symmetry,
+                )
+                self.assertEqual(expansion.asymmetric, ())
 
     def test_crossings_pass_drc_lvs_and_the_symmetry_check(self) -> None:
         pdk = pdks.load(PDK)
@@ -53,7 +71,7 @@ class CrossingsCheckTest(unittest.TestCase):
                 layout = Layout(block, pdk)
                 native = case.place(layout)
                 expansion = expand(
-                    parse(case.picture(PDK)), native, name=name, symmetry=case.symmetry
+                    case.routing(PDK), native, name=name, symmetry=case.symmetry
                 )
                 draw(layout, expansion, native)
                 cell = layout.finish()
@@ -104,7 +122,7 @@ class CrossingsCheckTest(unittest.TestCase):
             with self.subTest(case=name):
                 layout, native = placed()
                 expansion = expand(
-                    parse(case.picture(PDK)), native, name=name, symmetry=case.symmetry
+                    case.routing(PDK), native, name=name, symmetry=case.symmetry
                 )
                 first, renamed = fingerprints(placed, drawn(layout, expansion, native))
                 self.assertEqual(renamed, first)

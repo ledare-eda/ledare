@@ -194,13 +194,14 @@ class Outcome:
     before imply only where a wire stands at its ends, and, for a move or a
     swap, those it lost which the orders after imply only so: true of its
     centre line, but the lowering orders every footprint of a wire, its
-    ends' included, so a block's test pins them. A move or a swap has ``to``, its
-    other column, and ``picture`` is ``ALIKE`` where it was made in every
-    constant of the composition. ``change`` is the first difference of a
+    ends' included, so a block's test pins them. A move or a swap has
+    ``to``, its other column. ``picture`` is ``ALIKE`` where the edit was
+    made in every constant of the composition, a move or a swap, or in each
+    where it falls, an edit of a line or a column, whose ``at`` then counts
+    the composed picture's lines. ``change`` is the first difference of a
     changed or unchecked outcome without the names, which an edit may
-    change where they fall back to positions:
-    which field of the graph lost and gained how many, or the picture's
-    orders.
+    change where they fall back to positions: which field of the graph lost
+    and gained how many, or the picture's orders.
     """
 
     picture: str
@@ -242,8 +243,10 @@ def edit_outcomes(
     """What each edit of one line or column that the tools accept on a
     constant of ``composition``, at every position, and each move and swap
     of the columns that hold something (``movable_columns``), in each
-    constant and in all alike, does to the expansion that ``expand`` gives
-    for the composed picture with the declarations ``symmetry``.
+    constant and in all alike (an edit of a line or a column in each
+    constant where it falls, see ``_alike``), does to the expansion that
+    ``expand`` gives for the composed picture with the declarations
+    ``symmetry``.
 
     The expansion before the edit is compared with each of its names as the
     expansion after it names the element that the edit moved: most stay the
@@ -265,7 +268,7 @@ def edit_outcomes(
         with ends_unheld():
             plain = expand(whole, ())
     outcomes: list[Outcome] = []
-    for names, operation, at, to in _tries(composition, before):
+    for names, operation, at, to, positions in _tries(composition, before):
         edits: dict[str, Edited] = {}
         try:
             for name in names:
@@ -273,7 +276,7 @@ def edit_outcomes(
                 edits[name] = edited(
                     operation,
                     source.text,
-                    at,
+                    positions[name],
                     to=to,
                     horizontal=source.horizontal,
                     vertical=source.vertical,
@@ -339,47 +342,104 @@ def movable_columns(picture: Picture) -> list[int]:
     return sorted(col + 1 for col in held if col >= picture.margin)
 
 
-def _tries(
-    composition: Composition, before: _Parsed
-) -> list[tuple[tuple[str, ...], Operation, int, int | None]]:
+# An edit to try: the constants it edits, the operation, where it is in the
+# composed picture, the other column of a move or a swap, and where it is in
+# each constant.
+_Try = tuple[tuple[str, ...], Operation, int, int | None, Mapping[str, int]]
+
+
+def _tries(composition: Composition, before: _Parsed) -> list[_Try]:
     """The edits to try: every edit of one line or column, and every move
     and swap of the columns that hold something, in each constant; where
-    the composition has several, every move and swap in all of them alike."""
-    tries: list[tuple[tuple[str, ...], Operation, int, int | None]] = []
+    the composition has several, each of them in all of them alike."""
+    tries: list[_Try] = []
     for name in composition.names:
         own = before.own[name]
         width, lines = own.width, len(own.lines)
         tries += [
-            *(((name,), "insert_columns", at, None) for at in range(1, width + 2)),
-            *(((name,), "delete_columns", at, None) for at in range(1, width + 1)),
-            *(((name,), "insert_lines", at, None) for at in range(1, lines + 1)),
-            *(((name,), "delete_lines", at, None) for at in range(1, lines + 1)),
+            ((name,), operation, at, None, {name: at})
+            for operation, last in (
+                ("insert_columns", width + 1),
+                ("delete_columns", width),
+                ("insert_lines", lines),
+                ("delete_lines", lines),
+            )
+            for at in range(1, last + 1)
         ]
         tries += _moves((name,), [own])
     if len(composition.names) > 1:
+        tries += _alike(composition, before)
         tries += _moves(composition.names, list(before.own.values()))
     return tries
 
 
-def _moves(
-    names: tuple[str, ...], own: Sequence[Picture]
-) -> list[tuple[tuple[str, ...], Operation, int, int | None]]:
+def _alike(composition: Composition, before: _Parsed) -> list[_Try]:
+    """Every edit of one line or column of the composed picture, made in
+    each constant where it falls, as a block's author edits a composition
+    without moving its pictures against each other: a column in every
+    constant that reaches it, as they share columns; a line in the stacked
+    constant that holds it, and in the overlay where its lines go on across
+    it. A line inserted goes in before the overlay's first line that it
+    moves, unless that is the overlay's first or comes after a gap, where
+    a named line follows its name; a line deleted, with the overlay's line
+    drawn on it, unless that is named. An edit that falls in one constant
+    only is that constant's own, tried already."""
+    own = before.own
+    tries: list[_Try] = []
+    width = max(picture.width for picture in own.values())
+    for operation, last in (("insert_columns", width + 1), ("delete_columns", width)):
+        for at in range(1, last + 1):
+            positions = {
+                name: at for name, picture in own.items() if at <= picture.width
+            }
+            if len(positions) > 1:
+                tries.append((tuple(positions), operation, at, None, positions))
+    starts: list[tuple[str, int]] = []
+    lines = 0
+    for name in composition.stacked:
+        starts.append((name, lines))
+        lines += len(own[name].lines)
+    top = composition.top
+    over = _over(before.below, before.top) or {}
+    for operation in ("insert_lines", "delete_lines"):
+        for line in range(lines):
+            name, start = next(s for s in reversed(starts) if s[1] <= line)
+            positions = {name: line - start + 1}
+            if top is not None and operation == "insert_lines":
+                moved = sorted(mine for mine, below in over.items() if below >= line)
+                if moved and moved[0] > 0 and over.get(moved[0] - 1) == line - 1:
+                    positions[top] = moved[0] + 1
+            elif top is not None:
+                on = [mine for mine, below in over.items() if below == line]
+                if on and own[top].line_names.get(on[0]) is not None:
+                    continue
+                if on:
+                    positions[top] = on[0] + 1
+            if len(positions) > 1:
+                tries.append((tuple(positions), operation, line + 1, None, positions))
+    return tries
+
+
+def _moves(names: tuple[str, ...], own: Sequence[Picture]) -> list[_Try]:
     held = sorted({col for picture in own for col in movable_columns(picture)})
     width = max(picture.width for picture in own)
-    moves: list[tuple[tuple[str, ...], Operation, int, int | None]] = [
-        (names, "move_column", col, to)
+    moves: list[_Try] = [
+        (names, "move_column", col, to, dict.fromkeys(names, col))
         for col in held
         for to in range(1, width + 2)
         if to not in (col, col + 1)
     ]
-    moves += [(names, "swap_columns", a, b) for a, b in combinations(held, 2)]
+    moves += [
+        (names, "swap_columns", a, b, dict.fromkeys(names, a))
+        for a, b in combinations(held, 2)
+    ]
     return moves
 
 
 def summary(composition: Composition, outcomes: Sequence[Outcome]) -> str:
     """What a block's test pins of the outcomes on one composition: for each
-    constant, how many accepted edits got each verdict, and how many moves
-    and swaps did, there and in all constants alike; which change what the
+    constant, and for all constants alike, how many accepted edits got each
+    verdict, and how many moves and swaps did; which change what the
     symmetry check finds, which the tools don't check, and which change the
     graph or the orders, with the first thing each of the last two changes;
     and which add tolerated orders, of those that the composition takes."""
@@ -387,13 +447,11 @@ def summary(composition: Composition, outcomes: Sequence[Outcome]) -> str:
     for name in (*composition.names, ALIKE):
         own = [o for o in outcomes if o.picture == name]
         moves = [o for o in own if o.to is not None]
-        if name != ALIKE:
-            edits = [o for o in own if o.to is None]
+        edits = [o for o in own if o.to is None]
+        if name != ALIKE or edits or moves:
             out.append(f"  {name}: {_tally(edits) or 'no edit accepted'}\n")
             if moves:
                 out.append(f"    moves and swaps: {_tally(moves)}\n")
-        elif moves:
-            out.append(f"  {ALIKE}: moves and swaps: {_tally(moves)}\n")
         for verdict in ("symmetry", "unchecked", "changed"):
             listed: dict[tuple[Operation, str], list[Outcome]] = {}
             for o in own:

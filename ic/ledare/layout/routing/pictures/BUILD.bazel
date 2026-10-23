@@ -78,6 +78,7 @@ py_test(
     size = "small",
     srcs = ["contacts_test.py"],
     deps = [
+        ":crossing_cases",
         ":explain",
         ":pictures",
         "//ic/ledare/layout",

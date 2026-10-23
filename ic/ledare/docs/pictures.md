@@ -57,7 +57,10 @@ Each layer has one line style in both directions:
 - **`•` is a via, the only place where layers connect.** A via joins the runs
   that touch it, on whatever layers they are, so two vias never touch: vias a
   line or column apart are separated by a run if they connect and by a space
-  if they don't. Stacked vias are one `•`.
+  if they don't, even where an overlay's run passes between them, or one of
+  them is an overlay's. Stacked vias are one `•`. A via that a run of another layer passes over without
+  joining it is drawn in an overlay (see [Composing
+  pictures](#composing-pictures)).
 - **Bends and tees** join runs of one layer, in that layer's style.
 - **Crossings don't connect.** Where box drawing has a glyph for the pair, a
   crossing shows both lines: `┿` and `╂` for m1 or m5 across m2 or m4, `╪`
@@ -71,8 +74,8 @@ Each layer has one line style in both directions:
     reads as a junction. It may pass under a stack of crossings, and may leave
     the picture at its top or bottom edge, to continue in a picture stacked or
     overlaid on it.
-  - A run can't pass under a label. A column across a rail is drawn in its
-    own line; the rail shows on both sides.
+  - A run can't pass under a label, but an overlay's can. A column across
+    a rail is drawn in its own line; the rail shows on both sides.
 - **A rail** is a tap row's native m1, drawn `─` and named by its net on its
   line: `vss [──────── vss ────────]`. Every `─` on that line is the rail, so a
   via (a landing on the rail) or a column may interrupt it, and the line holds
@@ -354,6 +357,55 @@ half_turn(outp="outn", G="H", N="P", center="T", within=("high", "low"))
   would land. An overlay may redraw a column of `base` to show where its
   vias land; the redrawn run is the same conductor, if it is drawn in the
   same layer.
+- **A run over what it doesn't join.** A cell holds one glyph, so where a
+  run passes over a via, a run or a label without joining it, as another
+  net's column passes over a via in its contact's lane, draw the run that
+  passes over in an overlay, and the rest below it, where it is. It passes
+  over metal of other layers only: `expand` refuses an overlay's run over a
+  via with a pad on the run's layer, or over a run, a bend or a rail of
+  its layer, the rail's name included, or, on `m1`, over a label, whose
+  contacts and their straps are `m1`, which it would short. Explain lists
+  each place that the overlay covers. Two vias never touch across an
+  overlay either: `overlay` refuses its via a line or a column from a via
+  below, and `expand` one that stands on no metal below and has one layer,
+  which joins nothing, as where the picture below was edited and the
+  overlay wasn't.
+  The StrongARM's tail column passes over the clock's via to the tail's
+  gate, the via's `m1` stub and the gate's label, all on the axis (here
+  the columns near T):
+
+  ```text
+                                T
+  jog     ━━━━━━━━━━━━━━━━━━━━━━•━━━━━━━━━━━━━━━━━━━━━━
+  pair
+          ━━━━━━━━━━━━━━━━━━━━━━•━━━━━━━━━━━━━━━━━━━━━━
+
+  clock   ━━━━━━━━━━━━━━━━━━━━━━•━━━━━━━━━━━━━━━━━━━━━━
+                                │
+  tail         [              clk.g              ]
+               [  tail.sd↓ ━━━━━•━━━━━ tail.sd↓  ]
+  ```
+
+  ```text
+                                T
+  pair
+                                •
+                                ║
+                                ║
+                                ║
+                                ║
+                                •
+  ```
+
+  The second picture, `TAIL`, is drawn with `overlay(parse(ROUTING),
+  parse(TAIL))` (`strongarm_picture.py`): its `pair` is the pair row's first
+  line, and its other lines follow on. Without it the via would stand beside
+  the column, where the lowering doesn't keep it (see [One picture on
+  several PDKs](#one-picture-on-several-pdks)).
+- An overlay's column that rises from a via of a collector below is the
+  collector's spine, as a column drawn below would be: `TAIL`'s, from the
+  pair's and the tail's `tail.sd` collectors. On an access's via, the access
+  rises to the overlay's layer.
 - An overlay's line may name a line of `base` or a row, meaning the row's
   first line, and a line and a row can't share a name. Of labels, an overlay
   draws ports only. A port of the overlay touches a run of the overlay,
@@ -725,6 +777,26 @@ It checks only orders that the expansion states, not every two elements
 that the picture happens to draw apart, and only their side: spacing is the
 lowering's. It checks again after each order that it adds from the
 lowering's proof (see [What the expansion adds](#what-the-expansion-adds)).
+
+Drawn order between elements that the expansion doesn't order isn't
+promised: it states no order between items that share no layer, and the
+lowering keeps none. One such case would mislead, so `draw` refuses it, and
+explain lists it: two elements that the contacts put at one x, drawn side by
+side, in two columns on a line that both span, such as a via drawn beside
+another net's column that passes its line. The lowering puts both at that x,
+the column over the via, so draw them in one column, the run that passes
+over in an overlay (see [Composing pictures](#composing-pictures)). The
+StrongARM's picture, before it drew its tail's column so:
+
+> the picture draws the m3 run (L24C71) and clk.g's access (L24C73) side by
+> side, but on gf180mcuD pair's tail sd contact 4 of 7 and tail's clk gate
+> contact 1 of 1 put both at x 0.00: draw them in one column, and the run
+> that passes over the other in an overlay
+
+Elements at one x on lines apart, as on two rows' far sides, and elements
+drawn in another order than their contacts', aren't refused: contacts that
+nothing relates fall in another order on another PDK.
+
 Explain lists the contradicted claims of the expansion on the PDK it
 explains.
 
@@ -898,7 +970,14 @@ every swap of two, in each picture and in all the pictures of a
 composition alike, which may change only the orders between what went
 along with a moved column and what it passed. A move in one picture that
 the composition takes but that changes what it says, as the tool, which
-checks one picture, doesn't see, is pinned as unchecked.
+checks one picture, doesn't see, is pinned as unchecked. In a composition,
+it also makes every edit of one line or column in each picture where it
+falls, alike, as an author edits a picture and the one overlaid on it: a
+column in every picture that reaches it, and a line in the picture
+stacked there and in an overlay whose lines go on across it. Made in one
+picture, such an edit moves it against the other, which composing or
+expanding them refuses (misaligned); made alike, it is checked as any
+other.
 
 **Errors.** `parse` and `expand` name the first problem and where it is, such
 as `line 6, column 41: m1 ends hidden under m2, so it looks joined to it`, or

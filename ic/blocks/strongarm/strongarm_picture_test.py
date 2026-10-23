@@ -1,10 +1,9 @@
 """The StrongARM's picture is kept formatted, symmetric but for the outputs'
-steps and trunks' vias in their crossing and the clock's via under the
-tail's column, drawable, draws its inputs' pins where the parameters state
-and its rails to its left and right edges, refuses the parameters' choices
-that it doesn't draw, and keeps its routing through every edit that the
-edit tools accept, on both PDKs, but for the edits that change what its
-symmetry check finds, which it pins.
+steps and trunks' vias in their crossing, drawable, draws its inputs' pins
+where the parameters state and its rails to its left and right edges,
+refuses the parameters' choices that it doesn't draw, and keeps its routing
+through every edit that the edit tools accept, on both PDKs, but for the
+edits that change what its symmetry check finds, which it pins.
 
 The picture is the block's default layout, so DRC, LVS and the
 parasitic-symmetry check are the block's own (:strongarm_<pdk>_drc,
@@ -26,6 +25,7 @@ from ic.blocks.strongarm.strongarm_pb2 import StrongArmParams
 from ic.blocks.strongarm.strongarm_picture import (
     ROUTING,
     SYMMETRY,
+    TAIL,
     draw_strongarm_picture,
     place_strongarm,
     routing,
@@ -43,8 +43,10 @@ from ic.ledare.layout.routing.pictures import (
     draw,
     expand,
     mirror_x,
+    overlay,
     parse,
 )
+from ic.ledare.layout.routing.pictures.editing import insert_lines
 from ic.ledare.layout.routing.pictures.testing import (
     Composition,
     assert_edits_keep_routing,
@@ -80,7 +82,12 @@ def with_choice(p: StrongArmParams, field: str, value: str) -> StrongArmParams:
 
 
 # How many edits the tools accept on the picture, and what they do, alike on
-# both PDKs. The symmetry check finds otherwise after these:
+# both PDKs. An edit of ROUTING alone that moves it against TAIL, which
+# composing or expanding them refuses, is misaligned: a column inserted or
+# deleted left of T, which moves T, or a line among those that TAIL draws
+# on; and so is every edit of TAIL alone but one. Made in both alike, as
+# "all alike" counts them, they are checked as the others are. The symmetry
+# check finds otherwise after these, those left of T made alike:
 # - a column inserted or deleted between two named columns on one side of
 #   the axis (between I and C, G and N, P and H, H and D, or D and J): it
 #   moves the named pairs outside it and not those inside, so their centres
@@ -111,32 +118,57 @@ def with_choice(p: StrongArmParams, field: str, value: str) -> StrongArmParams:
 # at its ends: G's column joins that via to the one on the PMOS gates'
 # track, and the expansion orders no two vias that one column joins.
 EDITS = """
-ROUTING
-  ROUTING: 32 same, 44 symmetry
+ROUTING under TAIL
+  ROUTING: 25 same, 30 symmetry, 22 misaligned
     moves and swaps: 23 symmetry
-    symmetry: insert_columns 25-29 43-47 96-109 115-127, delete_columns 25 43 45 46 96 97 116, move_column 47>(46 49) 95>(94 97) 115>(117), swap_columns 27>29 29>33 29>35 33>35 50>51 50>54 50>58 51>54 54>58 84>88 84>92 88>91 88>92 91>92 107>109 107>113 109>113 113>115
+    symmetry: insert_columns 96-109 115-127, delete_columns 96 97 116, move_column 47>(46 49) 95>(94 97) 115>(117), swap_columns 27>29 29>33 29>35 33>35 50>51 50>54 50>58 51>54 54>58 84>88 84>92 88>91 88>92 91>92 107>109 107>113 109>113 113>115
     tolerated: insert_lines 4: wire.P.top-upper left of wire.B+1.above-below
     tolerated: insert_lines 14: wire.T.top-pmos+3 left of wire.P.pmos+1-drain
+    tolerated: swap_columns 50>58: via.G.pmos+5 below via.T.pmos+2
+    tolerated: swap_columns 84>92: via.H.pmos+5 below via.T.pmos+2
+  TAIL: 1 same, 141 misaligned
+    moves and swaps: 64 misaligned
+  all alike: 8 same, 14 symmetry
+    moves and swaps: 23 symmetry
+    symmetry: insert_columns 25-29 43-47, delete_columns 25 43 45 46, move_column 47>(46 49) 95>(94 97) 115>(117), swap_columns 27>29 29>33 29>35 33>35 50>51 50>54 50>58 51>54 54>58 84>88 84>92 88>91 88>92 91>92 107>109 107>113 109>113 113>115
     tolerated: swap_columns 50>58: via.G.pmos+5 below via.T.pmos+2
     tolerated: swap_columns 84>92: via.H.pmos+5 below via.T.pmos+2
 """
 
 
 class StrongArmPictureTest(unittest.TestCase):
-    def test_picture_is_kept_formatted(self) -> None:
-        source = textwrap.dedent(ROUTING).strip("\n") + "\n"
-        self.assertEqual(parse(ROUTING).formatted(), source)
+    def test_pictures_are_kept_formatted(self) -> None:
+        for text in (ROUTING, TAIL):
+            source = textwrap.dedent(text).strip("\n") + "\n"
+            self.assertEqual(parse(text).formatted(), source)
 
-    def test_only_the_crossing_and_the_clocks_via_are_asymmetric(self) -> None:
+    def test_an_edit_of_routing_alone_names_tail(self) -> None:
+        # A line inserted in ROUTING above the tail row and not in TAIL
+        # leaves TAIL's lowest via on the row's label, right above the tail's
+        # spine, which overlay() refuses, in TAIL's lines, before the tail's
+        # collector, which the column no longer rises from, could say that
+        # it has no spine.
+        lines = textwrap.dedent(ROUTING).strip("\n").split("\n")
+        tail = next(i for i, line in enumerate(lines) if line.startswith("tail "))
+        with self.assertRaisesRegex(
+            PictureError,
+            re.escape(
+                "line 7, column 71: the overlay's via touches a via below, a line "
+                "or a column away"
+            ),
+        ):
+            overlay(parse(insert_lines(ROUTING, tail)), parse(TAIL))
+
+    def test_only_the_crossing_is_asymmetric(self) -> None:
         # The outputs cross on three levels: each steps from the middle one,
         # outp up and outn down, and joins its trunk on its own, so the
-        # steps' bends and the trunks' vias are reported. The tail's gate
-        # is on the axis, under the tail's m3 column, so the clock's via is
-        # drawn beside it.
+        # steps' bends and the trunks' vias are reported. The clock's via to
+        # the tail's gate is on the axis, under the tail's column, which TAIL
+        # draws over it.
         pdk = pdks.load("gf180mcuD")
         layout = Layout(strongarm(params(pdk.name), pdk), pdk)
         expansion = expand(
-            parse(ROUTING),
+            routing(),
             place_strongarm(layout),
             name="strongarm",
             symmetry=[SYMMETRY],
@@ -149,7 +181,6 @@ class StrongArmPictureTest(unittest.TestCase):
                 "bend.G+3.mid is drawn unlike its image bend.P+3.mid",
                 "via.N.lower has no image",
                 "bend.P+3.lower has no image",
-                "tail.clk.gate.access.via has no image",
             ),
         )
 
@@ -295,7 +326,7 @@ class StrongArmPictureTest(unittest.TestCase):
             E="F",
             about=("pair.M1.d.sd", "pair.M10.d.sd"),
         )
-        expansion = expand(parse(ROUTING), native, name="strongarm", symmetry=[stated])
+        expansion = expand(routing(), native, name="strongarm", symmetry=[stated])
         self.assertTrue(expansion.graph.correspondences)
         with self.assertRaisesRegex(PictureError, "renamed twice: inp"):
             mirror_x({"inp": "inn"}, inp="inn")
@@ -377,7 +408,7 @@ class StrongArmPictureTest(unittest.TestCase):
         assert_edits_keep_routing(
             self,
             strongarm_picture,
-            [(Composition(("ROUTING",)), routing())],
+            [(Composition(("ROUTING",), "TAIL"), routing())],
             expanded,
             symmetry=[SYMMETRY],
             expected=EDITS,
@@ -415,17 +446,20 @@ class StrongArmPictureTest(unittest.TestCase):
             def draws(texts: Sequence[str], symmetry: Sequence[Symmetry]) -> str:
                 layout = Layout(strongarm(p, pdk), pdk)
                 native = place_strongarm(layout)
-                (text,) = texts
+                below, top = texts
                 expansion = expand(
-                    parse(text), native, name="strongarm", symmetry=symmetry
+                    overlay(parse(below), parse(top)),
+                    native,
+                    name="strongarm",
+                    symmetry=symmetry,
                 )
                 draw(layout, expansion, native)
                 return layout.cell.fingerprint()
 
-            for names in ({"G": "Q"}, relabelling(ROUTING)):
+            for names in ({"G": "Q"}, relabelling(ROUTING, TAIL)):
                 with self.subTest(pdk=pdk_name, G=names["G"]):
                     first, relabelled = relabelled_fingerprints(
-                        draws, [ROUTING], [SYMMETRY], names
+                        draws, [ROUTING, TAIL], [SYMMETRY], names
                     )
                     self.assertEqual(relabelled, first)
 

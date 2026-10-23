@@ -1,6 +1,7 @@
 """The contacts that explain lists, the picture's left-to-right claims
-checked against them before lowering, what the picture means differently
-on each PDK, and the orders that draw adds from the lowering's proof.
+checked against them before lowering, elements that it draws side by side
+at one x, what the picture means differently on each PDK, and the orders
+that draw adds from the lowering's proof.
 
 The rows are made up: MA (outp to z) and MB (z to vss) in one row over a
 tap, placed "MA MB", which puts outp's contact left of vss's, or "MB MA",
@@ -8,6 +9,7 @@ which puts it right: two placements of one picture, as two PDKs' sizes
 place a block's rows.
 """
 
+import re
 import unittest
 from dataclasses import replace
 from unittest import mock
@@ -20,12 +22,15 @@ from ic.ledare.layout.routing.lowering import Lack, Unproven
 from ic.ledare.layout.routing.orders import SpatialOrder
 from ic.ledare.layout.routing.pictures import (
     Expansion,
+    Picture,
     PictureError,
     contacts,
     draw,
     expand,
+    overlay,
     parse,
 )
+from ic.ledare.layout.routing.pictures.crossing_cases import CASES
 from ic.ledare.layout.routing.pictures.explain import between
 from ic.ledare.layout.rows.native import NativeRows
 from ic.ledare.pdk import pdk as pdks
@@ -114,15 +119,13 @@ class ContradictionTest(unittest.TestCase):
         _, native = placed("MB MA")
         text = expand(parse(COLUMNS), native, name="t").explain("gf180mcuD")
         self.assertIn(
-            "\nLeft-to-right claims that the contacts contradict:\n"
+            "\nClaims that the contacts contradict:\n"
             f"  {contradicted(native, 'gf180mcuD')}\n",
             text,
         )
         _, native = placed("MA MB")
         text = expand(parse(COLUMNS), native, name="t").explain("gf180mcuD")
-        self.assertIn(
-            "\nLeft-to-right claims that the contacts contradict: none\n", text
-        )
+        self.assertIn("\nClaims that the contacts contradict: none\n", text)
 
     def test_an_order_that_draw_adds_is_checked_too(self) -> None:
         # Nothing orders the two accesses, so the expansion claims nothing
@@ -518,6 +521,93 @@ class BetweenTest(unittest.TestCase):
             between(explained),
             "Between PDKs (gf180mcuD, sky130A): the same, apart from positions\n",
         )
+
+
+# On the latch's rows (crossing_cases.py), whose PMOS row's vdd source and
+# NMOS row's vss source are both on the axis: vss's column from its access
+# below the NMOS row to the top edge, beside vdd's access above the PMOS
+# row, on a line that the column passes.
+SIDE_BY_SIDE = """
+top       ↑
+vdd     [─║────── vdd ───]
+          ║ • vdd.sd↑
+pmos    [ ║              ]
+nmos    [ ║              ]
+          • vss.sd↓
+vss     [──────── vss ───]
+"""
+
+# vss's column from its access down to the bottom edge, on no line of vdd's
+# access.
+APART = """
+vdd     [──────── vdd ───]
+            • vdd.sd↑
+pmos    [                ]
+nmos    [                ]
+          • vss.sd↓
+vss     [─║────── vss ───]
+          ↓
+"""
+
+# vdd's access on the axis, under vss's column, which OVER_IT draws.
+UNDER = """
+top
+vdd     [──────── vdd ───]
+          • vdd.sd↑
+pmos    [                ]
+nmos    [                ]
+          • vss.sd↓
+vss     [──────── vss ───]
+"""
+
+OVER_IT = """
+top       ↑
+          ║
+          ║
+          ║
+          ║
+          •
+"""
+
+
+class SideBySideTest(unittest.TestCase):
+    """Two elements that the contacts put at one x, drawn in two columns on
+    a line that both span: the lowering puts them at that x, where the
+    picture drew them apart."""
+
+    def setUp(self) -> None:
+        pdk = pdks.load("gf180mcuD")
+        case = CASES["latch"]
+        self.layout = Layout(case.block(pdk), pdk)
+        self.native = case.place(self.layout)
+
+    def found(self, picture: Picture) -> tuple[str, ...]:
+        return expand(picture, self.native, name="test").contradictions("gf180mcuD")
+
+    def test_a_via_beside_a_column_at_its_x_is_refused(self) -> None:
+        message = (
+            "the picture draws the m3 run (L3C11) and vdd.sd's access (L3C13) "
+            "side by side, but on gf180mcuD nmos's vss sd contact 1 of 1 and "
+            "pmos's vdd sd contact 1 of 1 put both at x 0.00: draw them in one "
+            "column, and the run that passes over the other in an overlay"
+        )
+        self.assertEqual(self.found(parse(SIDE_BY_SIDE)), (message,))
+        expansion = expand(parse(SIDE_BY_SIDE), self.native, name="test")
+        with self.assertRaisesRegex(PictureError, re.escape(message)):
+            draw(self.layout, expansion, self.native)
+
+    def test_drawn_in_one_column_under_an_overlay_it_isnt(self) -> None:
+        self.assertEqual(self.found(overlay(parse(UNDER), parse(OVER_IT))), ())
+
+    def test_on_lines_apart_it_isnt(self) -> None:
+        self.assertEqual(self.found(parse(APART)), ())
+
+    def test_at_another_x_it_isnt(self) -> None:
+        # q's contact is left of vss's, but the picture draws its access
+        # right of vss's column: drawn order between elements that nothing
+        # orders isn't promised.
+        beside_q = SIDE_BY_SIDE.replace("• vdd.sd↑", "• q.sd↑  ")
+        self.assertEqual(self.found(parse(beside_q)), ())
 
 
 if __name__ == "__main__":

@@ -1164,11 +1164,22 @@ What a picture can't draw, from the ports and from the plan's statements
    over other nets' `via1`s in the same contact lane (the quad's `b` on the
    axis over the bias and `vdd` vias, the inputs' columns over the outputs'
    vias). A cell holds one glyph, and a via joins every run that touches it,
-   so the via stands beside the column, the column off its lane, and the
-   symmetry check reports the via as having no image (the StrongARM's clock
-   via, the latches' `vdd` via). *Proposal:* a glyph for a via that a
-   column of a higher layer passes over without joining, and no order
-   between the two.
+   so the pictures drew the via beside the column, and the symmetry check
+   reported it as having no image (the StrongARM's clock via, the latch's
+   `vdd` via below its resets, the two quads' `vdd`, `vss` and `bias` vias).
+   The lowering put it under the column all the same: an access lands in its
+   contact's lane, and the expansion orders nothing between items that share
+   no layer. *Proposal:* a glyph for a via that a column of a higher layer
+   passes over without joining, and no order between the two. **Fixed**
+   without a glyph: on the axis, the via's `m1` stub and its label are under
+   the column too, which no glyph can hold, so the column is drawn in an
+   overlay, which passes over them without joining (pictures.md, "A run
+   over what it doesn't join"), and an overlay's column rising from a
+   collector's via is its spine. `draw` refuses a via drawn beside a column
+   at its own x, on a line that the column spans, as these were (pictures.md,
+   "One picture on several PDKs"). The StrongARM's two pictures, the latch
+   below its resets and the two quads draw the same shapes as before, and
+   their symmetry reports lose the vias.
 4. **Tracks a pitch of `m2` apart.** Where two tracks rise to column vias,
    the expansion orders the vias (`_against`). With orders on every layer,
    as at first, the lowering separated every layer that their pads share,
@@ -1451,4 +1462,5 @@ What remains:
 8. **What the rows engine draws that a picture can't** (the audit above):
    first pins over the cell's height, and tracks and rows spaced only on the
    layers where they meet (gaps 1, 4 and 5), which cost the ported cases the
-   most, then rails and landings and vias under columns (gaps 2 and 3).
+   most, then rails and landings (gap 2); vias under columns (gap 3) are
+   fixed.

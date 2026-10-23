@@ -78,6 +78,11 @@ def params(name: str) -> DoubleTailParams:
 # all three pictures alike, every move or swap that each accepts moves a
 # column off its image under mirror_x, and four swaps put the balanced
 # crossing's bends on the latch's metal, which overlay() refuses.
+# Inserted or deleted in one picture, most lines and columns move it against
+# another. Made alike in each picture where they fall, the symmetry check
+# finds otherwise after 64 of them: columns inserted or deleted between two
+# named columns on one side of the axis, which move the named pairs outside
+# them and not those inside, so that their centres disagree.
 # The swap of 13 with 16 in all three pictures alike changes the routing,
 # with either feedback, as the picture says it would: one of the two columns
 # then stands behind the other, and reaches latch_p's row only through their
@@ -96,8 +101,9 @@ LATCH + INPUT under FEEDBACK
   FEEDBACK: 1 same, 182 misaligned
     moves and swaps: 46 symmetry, 114 misaligned
     symmetry: move_column 41>(18 20-40 43) 73>(72 75-95 97)
-  all alike: moves and swaps: 25 symmetry, 4 misaligned, 1 changed
-    symmetry: move_column 13>(15) 16>(15 18) 19>(18 21) 95>(94 97) 98>(97 100) 101>(100 103), swap_columns 27>32 32>37 37>41 37>48 45>46 45>48 48>49 65>66 66>69 68>69 73>77 77>82 82>87 98>101
+  all alike: 4 same, 64 symmetry
+    moves and swaps: 25 symmetry, 4 misaligned, 1 changed
+    symmetry: insert_columns 14-46 80-87 91-101, delete_columns 14 15 18 20 21 34 80 93 94 96 99 100, move_column 13>(15) 16>(15 18) 19>(18 21) 95>(94 97) 98>(97 100) 101>(100 103), swap_columns 27>32 32>37 37>41 37>48 45>46 45>48 48>49 65>66 66>69 68>69 73>77 77>82 82>87 98>101
     changed: swap_columns 13>16 (orders lost 1, gained 0)
 LATCH + INPUT under FEEDBACK_DIRECT
   LATCH: 13 same, 77 misaligned
@@ -110,8 +116,9 @@ LATCH + INPUT under FEEDBACK_DIRECT
     symmetry: move_column 48>(23 24 45-47 50 51) 66>(64 65 68-70 91 92), swap_columns 37>48
   FEEDBACK_DIRECT: 1 same, 184 misaligned
     moves and swaps: 218 misaligned
-  all alike: moves and swaps: 25 symmetry, 1 changed
-    symmetry: move_column 13>(15) 16>(15 18) 19>(18 21) 95>(94 97) 98>(97 100) 101>(100 103), swap_columns 27>32 32>37 37>43 37>48 45>46 45>48 48>49 65>66 66>69 68>69 71>77 77>82 82>87 98>101
+  all alike: 4 same, 64 symmetry
+    moves and swaps: 25 symmetry, 1 changed
+    symmetry: insert_columns 14-46 80-87 91-101, delete_columns 14 15 18 20 21 34 80 93 94 96 99 100, move_column 13>(15) 16>(15 18) 19>(18 21) 95>(94 97) 98>(97 100) 101>(100 103), swap_columns 27>32 32>37 37>43 37>48 45>46 45>48 48>49 65>66 66>69 68>69 71>77 77>82 82>87 98>101
     changed: swap_columns 13>16 (orders lost 1, gained 0)
 """
 

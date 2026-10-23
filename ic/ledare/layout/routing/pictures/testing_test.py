@@ -19,6 +19,7 @@ from ic.ledare.layout.routing.pictures.editing import Operation
 from ic.ledare.layout.routing.pictures.naming import Names
 from ic.ledare.layout.routing.pictures.sources import Source
 from ic.ledare.layout.routing.pictures.testing import (
+    ALIKE,
     Composition,
     Expand,
     Outcome,
@@ -45,7 +46,8 @@ y            *
 """
 
 
-# A picture, and a column drawn over it right of its column B.
+# A picture, and a column drawn over it right of its column B, from the top
+# edge to the bottom one: vias there would touch B's.
 BASE = """
    A     B
 x  *-----*
@@ -53,9 +55,9 @@ x  *-----*
 y  *-----*
 """
 BESIDE = """
-x         *
+x         ^
           |
-y         *
+y         v
 """
 
 
@@ -126,6 +128,31 @@ class AlignedTest(unittest.TestCase):
         ):
             with self.subTest(edit=edit):
                 self.assertEqual(found.get(edit), verdict)
+
+    def test_an_edit_made_alike_keeps_the_pictures_aligned(self) -> None:
+        # Made in each picture where it falls, an edit that moves one
+        # picture against another, alone, keeps them aligned, so that it is
+        # checked: here, as every edit fails to expand, an error. A line of
+        # the composed picture, counted through the stack, goes into the
+        # overlay too where the overlay's lines go on across it, before its
+        # named line y: TOP's lines follow x as far as its line 3.
+        sources = [Source("UPPER", UPPER), Source("LOWER", LOWER), Source("TOP", TOP)]
+        composition = Composition(("UPPER", "LOWER"), "TOP")
+        found = verdicts(sources, composition)
+        for edit, verdict in (
+            (("UPPER", "insert_columns", 5), "misaligned"),
+            ((ALIKE, "insert_columns", 5), "error"),
+            (("LOWER", "insert_lines", 2), "misaligned"),
+            ((ALIKE, "insert_lines", 4), "error"),
+            ((ALIKE, "insert_lines", 2), "error"),
+        ):
+            with self.subTest(edit=edit):
+                self.assertEqual(found.get(edit), verdict)
+        # Above the overlay's first line, or right of the stack, which only
+        # TOP reaches, an edit falls in one picture, which it is tried in.
+        self.assertNotIn((ALIKE, "insert_lines", 1), found)
+        self.assertNotIn((ALIKE, "insert_columns", 12), found)
+        self.assertIn(("TOP", "insert_columns", 12), found)
 
     def test_an_edit_in_one_picture_is_misaligned_past_what_another_draws(
         self,

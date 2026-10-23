@@ -978,36 +978,36 @@ edges (see "Pins" for what that changed).
 
 ### The picture's layout
 
-`strongarm_picture_layout` places the plain pair's rows natively and
-routes them from the picture in `strongarm_picture.py`. The NMOS latch's
-gates face up, so that both latches' gates meet in the channel between
-them; each output's drains join on a trunk on its own side and its gates
-on a column on the other. Above the supply's tap the outputs cross from
-column to trunk on three levels between two `vdd` tracks: the gates'
-columns end on the middle track, from which `outp` steps up to the track
-above and `outn` down to the track below, each to cross the axis to its
-trunk. Two columns of `vdd` join the `vdd` tracks and land on the rail
-just beyond the PMOS row's outermost straps (2.84 µm from the axis on
-gf180mcuD, 2.15 µm on sky130A). The tail rises on the axis from M0 to the
-pair; the clock rises over the pair on two columns and then on the axis
-to the PMOS row's gates and the top edge. Arrows end the outputs', the
-clock's and the inputs' columns at the cell's edges, so that their pins
-reach the edges the schematic declares; the inputs jog below the clock's
-track to columns beside the tail's, and the cell abuts its neighbours,
-its rails going on to its left and right edges (see Standing on the DAC,
-below). It is the block's default layout:
-the block's DRC, LVS, symmetry, matching and golden tests and its spec
-after layout check it, with `:strongarm_picture_test` (the picture's kept
-form, its symmetry check's report, the orders that `draw()` completes, the
-parameters' choices that it refuses and what each accepted edit does) and
-`:strongarm_picture_explain_test`. It can't state the pair kept clear,
-`clear("pair")` (pictures.md, "Techniques"): `expand` refuses it, naming the
-clock's columns C and D within the pair's brackets, which the test pins.
-The figures from here to Standing on the DAC are the picture's before
-it was drawn to stand on the DAC, whose inputs fell from the pair's
+`strongarm_picture_layout` places the plain pair's rows natively and routes
+them from the picture in `strongarm_picture.py`. The NMOS latch's gates face
+up, so that both latches' gates meet in the channel between them; each
+output's drains join on a trunk on its own side and its gates on a column on
+the other. Above the supply's tap the outputs cross from column to trunk on
+three levels between two `vdd` tracks: the gates' columns end on the middle
+track, from which `outp` steps up to the track above and `outn` down to the
+track below, each to cross the axis to its trunk. Two columns of `vdd` join
+the `vdd` tracks and land on the rail just beyond the PMOS row's outermost
+straps (2.84 µm from the axis on gf180mcuD, 2.15 µm on sky130A). The tail
+rises on the axis from M0 to the pair, over the clock's via to M0's gate,
+which is on the axis too, so an overlay draws the tail's column (`TAIL`);
+the clock rises over the pair on two columns and then on the axis to the
+PMOS row's gates and the top edge. Arrows end the outputs', the clock's and
+the inputs' columns at the cell's edges, so that their pins reach the edges
+the schematic declares; the inputs jog below the clock's track to columns
+beside the tail's, and the cell abuts its neighbours, its rails going on to
+its left and right edges (see Standing on the DAC, below). It is the block's
+default layout: the block's DRC, LVS, symmetry, matching and golden tests
+and its spec after layout check it, with `:strongarm_picture_test` (the
+picture's kept form, its symmetry check's report, the orders that `draw()`
+completes, the parameters' choices that it refuses and what each accepted
+edit does) and `:strongarm_picture_explain_test`. It can't state the pair
+kept clear, `clear("pair")` (pictures.md, "Techniques"): `expand` refuses
+it, naming the clock's columns C and D within the pair's brackets, which the
+test pins. The figures from here to Standing on the DAC are the picture's
+before it was drawn to stand on the DAC, whose inputs fell from the pair's
 gates. Against the rows-engine layout, with the parameter files, after
-layout (worst over the spec's conditions; metal is the area of each
-layer's shapes, merged):
+layout (worst over the spec's conditions; metal is the area of each layer's
+shapes, merged):
 
 | | gf180mcuD picture | rows engine | sky130A picture | rows engine |
 |---|---|---|---|---|
