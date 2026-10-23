@@ -7,6 +7,7 @@ from collections.abc import Sequence
 from dataclasses import replace
 
 from ic.ledare.layout.routing.authoring import Design, OrderDirection
+from ic.ledare.layout.routing.graph import Graph, Pin, Via
 from ic.ledare.layout.routing.orders import SpatialOrder
 from ic.ledare.layout.routing.pictures import (
     Expansion,
@@ -15,6 +16,7 @@ from ic.ledare.layout.routing.pictures import (
     Symmetry,
 )
 from ic.ledare.layout.routing.pictures.editing import Operation
+from ic.ledare.layout.routing.pictures.naming import Names
 from ic.ledare.layout.routing.pictures.sources import Source
 from ic.ledare.layout.routing.pictures.testing import (
     Composition,
@@ -179,6 +181,13 @@ class AlignedTest(unittest.TestCase):
         self.assertEqual(found[edit].change, "orders lost 1, gained 0")
 
 
+# A track from a via to a port beside its end.
+FREE = """
+x  *----- @a
+   |
+y  *
+"""
+
 # A picture with vias on two lines and a column between them.
 ALONE = """
 x  *-----*
@@ -194,23 +203,39 @@ def outcomes(expand: Expand) -> dict[tuple[Operation, int], Outcome]:
     return {(o.operation, o.at): o for o in found if o.to is None}
 
 
+def named(picture: Picture) -> Expansion:
+    """An empty routing, which names the vias and the runs of ``picture`` as
+    the expansion does: by its lines' and columns' names, which ALONE's
+    unnamed columns and lines give by their numbers or as offsets."""
+    routing = Design("nothing").finish()
+    names = Names(picture)
+    return Expansion(
+        routing,
+        routing.graph(),
+        (),
+        {cell: names.via(cell) for cell in picture.nodes},
+        wires={run.index: names.wire(run) for run in picture.runs},
+    )
+
+
 def reported(picture: Picture, *, drop: bool = False, row: bool = False) -> Expansion:
     """An empty routing, which reports each via of ``picture`` asymmetric by
-    its position, as the symmetry check does, but the first if ``drop``; and
+    its name, as the symmetry check does, but the first if ``drop``; and
     gives each via's extent, and with ``row``, a row's across line 4 that no
     edit moves."""
-    routing = Design("nothing").finish()
-    vias = [f"L{a + 1}C{b + 1}" for a, b in sorted(picture.nodes)]
-    report = tuple(f"{at} via.{at} has no image" for at in vias)
-    extents = {f"via.L{a + 1}C{b + 1}": (a, a, b, b) for a, b in picture.nodes}
+    found = named(picture)
+    vias = [found.points[cell] for cell in sorted(picture.nodes)]
+    report = tuple(f"{via} has no image" for via in vias)
+    extents = {found.points[(a, b)]: (a, a, b, b) for a, b in picture.nodes}
     if row:
         extents["row"] = (3, 3, 0, 30)
-    return Expansion(routing, routing.graph(), report[drop:], {}, extents)
+    return replace(found, asymmetric=report[drop:], extents=extents)
 
 
 class ComparedTest(unittest.TestCase):
     def test_the_report_is_compared_through_the_edit(self) -> None:
-        # Its positions move with the edit, so it's the same after each.
+        # Its names follow the edit, so it's the same after each, though the
+        # vias' columns have no names but their numbers.
         found = outcomes(lambda picture, symmetry: reported(picture))
         self.assertEqual(
             {operation for operation, _ in found},
@@ -231,7 +256,7 @@ class ComparedTest(unittest.TestCase):
             with self.subTest(edit=edit):
                 self.assertEqual(outcome.verdict, "symmetry")
                 self.assertRegex(
-                    outcome.detail, r"^asymmetric: lost \['L1C(\d+) via.L1C\1 has"
+                    outcome.detail, r"^asymmetric: lost \['via\.C\d+\.x has"
                 )
 
     def test_the_pictures_orders_are_compared_through_the_edit(self) -> None:
@@ -275,15 +300,15 @@ def ordering(
     """An empty routing whose one order runs through ``items``, with each
     via's extent, reaching ``down`` lines below it, and each horizontal
     run's, as far as the cells beyond its ends."""
-    routing = Design("nothing").finish()
+    found = named(picture)
     orders = (SpatialOrder(direction, items, "order"),) if items else ()
-    extents = {f"via.L{a + 1}C{b + 1}": (a, a + down, b, b) for a, b in picture.nodes}
+    extents = {found.points[(a, b)]: (a, a + down, b, b) for a, b in picture.nodes}
     for run in picture.runs:
         if run.horizontal:
             line, first, last = run.first[0], run.first[1], run.last[1]
-            name = f"wire.L{line + 1}C{first + 1}"
-            extents[name] = (line, line, first - 1, last + 1)
-    return Expansion(routing, replace(routing.graph(), orders=orders), (), {}, extents)
+            extents[found.wires[run.index]] = (line, line, first - 1, last + 1)
+    graph = replace(found.graph, orders=orders)
+    return replace(found, graph=graph, extents=extents)
 
 
 def moved(expand: Expand, at: int, to: int, text: str = ROWED) -> Outcome:
@@ -310,6 +335,76 @@ def losing(
     return expand
 
 
+def landings(picture: Picture, symmetry: Sequence[Symmetry] = ()) -> Expansion:
+    """The vias of ``picture``'s first line, named in order along it as a
+    rail's landings are, each at a pin named after it."""
+    vias = sorted(cell for cell in picture.nodes if cell[0] == 0)
+    names = {cell: f"x.landing.{k}" for k, cell in enumerate(vias)}
+    nodes: list[Pin | Via] = []
+    for name in names.values():
+        nodes += [Pin(f"{name}.pin", "rail"), Via(name, "m1", "m2", f"{name}.pin")]
+    routing = Design("nothing").finish()
+    return Expansion(routing, Graph(tuple(nodes), ()), (), names)
+
+
+class RenamedTest(unittest.TestCase):
+    """What an edit renames, the comparison follows: names that fall back to
+    positions, the orders named after their items, and pins named after
+    their vias."""
+
+    def test_an_order_is_renamed_with_what_it_orders(self) -> None:
+        # ALONE's columns have no names, so an edit before its vias renames
+        # them, and the order named after two of them.
+        def ordered(picture: Picture, symmetry: Sequence[Symmetry]) -> Expansion:
+            found = named(picture)
+            a, b = (found.points[cell] for cell in sorted(picture.nodes)[:2])
+            order = SpatialOrder("left_to_right", (a, b), f"order.{a}.{b}")
+            return replace(found, graph=replace(found.graph, orders=(order,)))
+
+        found = outcomes(ordered)
+        self.assertIn(("insert_columns", 4), found)
+        for edit, outcome in found.items():
+            with self.subTest(edit=edit):
+                self.assertEqual(outcome.verdict, "same", outcome.detail)
+
+    def test_a_free_end_is_renamed_where_its_run_ends(self) -> None:
+        # A track from a via to a port, which it ends beside, and an empty
+        # routing that reports its free end by name. Deleting the track's
+        # last cell leaves its end a cell to the left, under a name that
+        # changes with it (C8 for C9).
+        def ends(picture: Picture, symmetry: Sequence[Symmetry]) -> Expansion:
+            found = named(picture)
+            names = Names(picture)
+            free = {
+                cell: names.end(cell)
+                for run in picture.runs
+                for node, cell in ((run.start, run.first), (run.end, run.last))
+                if node is None
+            }
+            report = tuple(f"{name} has no image" for name in free.values())
+            return replace(found, points={**found.points, **free}, asymmetric=report)
+
+        found = edit_outcomes([Source("FREE", FREE)], Composition(("FREE",)), ends)
+        edits = {(o.operation, o.at): o for o in found if o.to is None}
+        self.assertIn(("delete_columns", 9), edits)
+        for edit, outcome in edits.items():
+            with self.subTest(edit=edit):
+                self.assertEqual(outcome.verdict, "same", outcome.detail)
+
+    def test_a_pin_is_renamed_with_its_via(self) -> None:
+        # A via moved past others on its line, as the last to the front
+        # (20>7), or swapped with one, renames those between, and their pins
+        # with them.
+        found = edit_outcomes(
+            [Source("ROWED", ROWED)], Composition(("ROWED",)), landings
+        )
+        moves = {(o.operation, o.at, o.to): o for o in found if o.to is not None}
+        self.assertIn(("move_column", 20, 7), moves)
+        for edit, outcome in moves.items():
+            with self.subTest(edit=edit):
+                self.assertEqual(outcome.verdict, "same", outcome.detail)
+
+
 class ExemptTest(unittest.TestCase):
     """A move may change only the orders between what went along with the
     moved column and what it passed."""
@@ -321,7 +416,7 @@ class ExemptTest(unittest.TestCase):
         def turning(picture: Picture, symmetry: Sequence[Symmetry]) -> Expansion:
             first = not calls
             calls.append(picture)
-            pair = ("via.L1C8", "via.L1C11")
+            pair = ("via.C8.x", "via.C11.x")
             return ordering(picture, *(pair if first else pair[::-1]))
 
         calls: list[Picture] = []
@@ -331,7 +426,7 @@ class ExemptTest(unittest.TestCase):
         # Between the via that went along and the one it passed, it may.
         def geometric(picture: Picture, symmetry: Sequence[Symmetry]) -> Expansion:
             vias = sorted(c for c in picture.nodes if c[0] == 0)[:2]
-            return ordering(picture, *(f"via.L1C{c + 1}" for _, c in vias))
+            return ordering(picture, *(Names(picture).via(c) for c in vias))
 
         outcome = moved(geometric, 8, 13)
         self.assertEqual(outcome.verdict, "same", outcome.detail)
@@ -344,12 +439,13 @@ class ExemptTest(unittest.TestCase):
         def expand(picture: Picture, symmetry: Sequence[Symmetry]) -> Expansion:
             first = not calls
             calls.append(picture)
-            found = ordering(picture, *(("wire.L1C6", "via.L1C10") if first else ()))
+            column = ("wire.C6.x-y", "via.C10.x")
+            found = ordering(picture, *(column if first else ()))
             # By the column's via, which edits other than the move may take.
             extents = {
-                f"wire.L1C{col + 1}": (-1, 1, col, col)
-                for line, col in picture.nodes
-                if line == 1
+                found.wires[run.index]: (-1, 1, run.first[1], run.first[1])
+                for run in picture.runs
+                if not run.horizontal
             }
             return replace(found, extents={**found.extents, **extents})
 
@@ -361,7 +457,7 @@ class ExemptTest(unittest.TestCase):
         # 32, and passes neither of its ends: losing their order is
         # reported.
         outcome = moved(
-            losing("wire.L2C4", "via.L1C14", direction="bottom_to_top"),
+            losing("wire.w.C3-C32", "via.C14.x", direction="bottom_to_top"),
             14,
             17,
             WIRED,
@@ -372,28 +468,28 @@ class ExemptTest(unittest.TestCase):
         # The row stands between its brackets, columns 5 to 12.
         # A via that moves within the row's columns, off its lines, passes
         # neither bracket: losing its order with the row is reported.
-        outcome = moved(losing("row.r", "via.L1C8", direction="bottom_to_top"), 8, 10)
+        outcome = moved(losing("row.r", "via.C8.x", direction="bottom_to_top"), 8, 10)
         self.assertEqual(outcome.verdict, "changed", outcome.detail)
 
         # A via that moves right of the row passed nothing of it: losing
         # its order with the row is reported.
-        outcome = moved(losing("row.r", "via.L1C14"), 14, 17)
+        outcome = moved(losing("row.r", "via.C14.x"), 14, 17)
         self.assertEqual(outcome.verdict, "changed", outcome.detail)
         # One that moves within the row passed it.
-        outcome = moved(losing("row.r", "via.L2C7"), 7, 10)
+        outcome = moved(losing("row.r", "via.C7.r"), 7, 10)
         self.assertEqual(outcome.verdict, "same", outcome.detail)
         # Something that reaches the row's line and crosses its bracket
         # enters the row, which the tool refuses for what it draws; given an
         # extent down to the row's line, the via in column 14, moved into
         # the row's columns, didn't pass it.
-        outcome = moved(losing("row.r", "via.L1C14", down=1), 14, 10)
+        outcome = moved(losing("row.r", "via.C14.x", down=1), 14, 10)
         self.assertEqual(outcome.verdict, "changed", outcome.detail)
         # Carried past the whole row, past both its brackets, it passed it,
         # as the tool's swap of the StrongARM's input gates does.
-        outcome = moved(losing("row.r", "via.L1C14", down=1), 14, 5)
+        outcome = moved(losing("row.r", "via.C14.x", down=1), 14, 5)
         self.assertEqual(outcome.verdict, "same", outcome.detail)
         # Short of the row's line, it passed the bracket.
-        outcome = moved(losing("row.r", "via.L1C14"), 14, 10)
+        outcome = moved(losing("row.r", "via.C14.x"), 14, 10)
         self.assertEqual(outcome.verdict, "same", outcome.detail)
 
 

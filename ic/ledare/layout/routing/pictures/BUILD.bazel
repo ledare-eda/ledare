@@ -12,6 +12,7 @@ py_library(
         "editing.py",
         "expansion.py",
         "glyphs.py",
+        "naming.py",
         "picture.py",
         "sources.py",
     ],
@@ -153,4 +154,11 @@ py_test(
         "//ic/ledare/pdk:sky130A",
         "//ic/ledare/schematic",
     ],
+)
+
+py_test(
+    name = "naming_test",
+    size = "small",
+    srcs = ["naming_test.py"],
+    deps = [":pictures"],
 )

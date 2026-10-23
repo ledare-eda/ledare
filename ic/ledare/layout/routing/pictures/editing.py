@@ -50,9 +50,12 @@ class Edited:
     """An edit's result: the picture's text in its kept form, and ``move``,
     where the edit put each cell (line, column) of the picture in its kept
     form, which edits work on, counted from 0 as ``Picture`` counts them, or
-    None for a cell it deleted. The names that an expansion generates carry
-    positions (``via.L8C46``), so ``move`` relates the expansions of the
-    picture before and after the edit.
+    None for a cell it deleted. An expansion names what a label doesn't draw
+    after the columns and lines it is drawn in, whose header and margin names
+    stay with them, but a column or a line without a name by its distance
+    from one that has (``via.N+3.high``) or by its number (``via.C29.L14``),
+    so ``move`` relates the expansions of the picture before and after the
+    edit.
 
     A move or a swap of columns also gives ``shift``, where it put each cell
     had nothing gone along with a column (a moved column's own cells stay),

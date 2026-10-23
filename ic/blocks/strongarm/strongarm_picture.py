@@ -1,35 +1,35 @@
 """The StrongARM's routing, drawn.
 
 The PMOS row's drains collect above it and its gates escape below it, as
-the NMOS latch's gates escape above that row and its drains below it, so
+the NMOS latch's gates escape above that row and its drains below it (drain), so
 that both latches' gates meet in the channel between them. Each output's
 drains join on a trunk on its own side (N, P), which rises to the top edge
 as its pin; its gates on the other side join on a column (G, H) beside
 them, and above the supply's tap the outputs cross from column to trunk.
 
-The crossing is on three levels between two vdd tracks. G and H end on
-the middle track, from which outp steps up to the track above and outn
-down to the track below, each to cross the axis to its trunk: outn's route
-is outp's turned half a turn, so each output rises as far and has the
-other output beside it on one side and vdd on the other. The vdd tracks
-join two columns of vdd, which the picture draws at the rail's ends, as a
-landing on a rail with straps goes beyond them: they land just beyond the
-PMOS row's outermost straps, 2.84 um from the axis on gf180mcuD and 2.15
-um on sky130A, where the rail reaches 6.3 and 4.77 um. On two tracks, the
-upper output's longer route and the lower one's nearness to the clock's
-metal below gave the outputs unequal capacitances, which cancelled each
-other in the offset (README.md, "The picture's layout").
+The crossing is on three levels (the lines upper, mid and lower) between
+two vdd tracks (above and below). G and H end on mid, from which outp
+steps up to upper and outn down to lower, each to cross the axis to its
+trunk: outn's route is outp's turned half a turn, so each output rises as
+far and has the other output beside it on one side and vdd on the other.
+The vdd tracks join two columns of vdd, which the picture draws at the
+rail's ends, as a landing on a rail with straps goes beyond them: they
+land just beyond the PMOS row's outermost straps, 2.84 um from the axis
+on gf180mcuD and 2.15 um on sky130A, where the rail reaches 6.3 and 4.77
+um. On two tracks, the upper output's longer route and the lower one's
+nearness to the clock's metal below gave the outputs unequal capacitances,
+which cancelled each other in the offset (README.md, "The picture's layout").
 
 The internal nodes' columns (A, B) rise from the pair's outermost drains
 to the reset switches' drains, and join the latch's sources on the way.
 The tail rises from the tail transistor on the axis to the pair's sources;
-the clock leaves the tail's gate on m2 for two columns (C, D) that rise
-over the pair to the channel above it, and from there on the axis to the
-PMOS row's gates and the top edge. The inputs fall from the pair's gates
-to the bottom edge. An arrow ends each of these columns, the outputs'
-trunks, the clock's and the inputs', at the cell's edge, where the
-schematic says that a parent joins its port, so that its pin reaches the
-edge.
+the clock leaves the tail's gate on m2 (line clock) for two columns (C, D)
+that rise over the pair to the channel above it (jog), and from there on
+the axis to the PMOS row's gates and the top edge. The inputs fall from
+the pair's gates to the bottom edge. An arrow on the line top, or the
+last, ends each of these columns, the outputs' trunks, the clock's and the
+inputs', at the cell's edge, where the schematic says that a parent joins
+its port, so that its pin reaches the edge.
 
 The tail's gate is on the axis too, under the tail's column, so its via is
 drawn beside the column: a cell holds one of them.
@@ -63,15 +63,15 @@ from ic.ledare.layout.routing.pictures import (
 
 ROUTING = """
           A     I           C           G     N                       T                       P     H           D           J     B
-                                              ↑                       ↑                       ↑
+top                                           ↑                       ↑                       ↑
                                               ║@outn                  ║@clk              @outp║
-         •━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━║━━━━━━━━━━━━━━━━━━━━━━━║━━━━━━━━━━━━━━━━━━━━━━━║━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━•
-         ║                                 ┏━━║━━━━━━━━━━━━━━━━━━━━━━━║━━━━━━━━━━━━━━━━━━━━━━━•                                    ║
+above    •━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━║━━━━━━━━━━━━━━━━━━━━━━━║━━━━━━━━━━━━━━━━━━━━━━━║━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━•
+upper    ║                                 ┏━━║━━━━━━━━━━━━━━━━━━━━━━━║━━━━━━━━━━━━━━━━━━━━━━━•                                    ║
          ║                                 ┃  ║                       ║                       ║                                    ║
-         ║                              •━━┛  ║                       ║                       ║  ┏━━•                              ║
+mid      ║                              •━━┛  ║                       ║                       ║  ┏━━•                              ║
          ║                              ║     ║                       ║                       ║  ┃  ║                              ║
-         ║                              ║     •━━━━━━━━━━━━━━━━━━━━━━━║━━━━━━━━━━━━━━━━━━━━━━━║━━┛  ║                              ║
-         •━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━║━━━━━║━━━━━━━━━━━━━━━━━━━━━━━║━━━━━━━━━━━━━━━━━━━━━━━║━━━━━║━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━•
+lower    ║                              ║     •━━━━━━━━━━━━━━━━━━━━━━━║━━━━━━━━━━━━━━━━━━━━━━━║━━┛  ║                              ║
+below    •━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━║━━━━━║━━━━━━━━━━━━━━━━━━━━━━━║━━━━━━━━━━━━━━━━━━━━━━━║━━━━━║━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━•
          ║                              ║     ║                       ║                       ║     ║                              ║
 vdd     [•──────────────────────────────║─────║───────────────────────║──────── vdd ──────────║─────║──────────────────────────────•]
 pmos                  [  vdd.sd↑ @vdd   ║     ║                       ║                       ║     ║                 ]  # M9 M7 M5 | M6 M8 M10
@@ -82,11 +82,11 @@ pmos                  [  vdd.sd↑ @vdd   ║     ║                       ║ 
           ║                             •━━━━━║━━• outp.g↑            ║            outn.g↑ •━━║━━━━━•                             ║
 latch     ║                                [  ║                       ║                       ║  ]                                ║  # M3 | M4
           •━━━━━━━━━━━━━━━━━━━━━• M1.d.sd↓    ║                       ║                       ║   M10.d.sd↓ •━━━━━━━━━━━━━━━━━━━━━•
-          ║                                   •━━━━━━━━━━• outn.sd↓   ║   outp.sd↓ •━━━━━━━━━━•                                   ║
-          ║                 •━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━•━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━•                 ║
+drain     ║                                   •━━━━━━━━━━• outn.sd↓   ║   outp.sd↓ •━━━━━━━━━━•                                   ║
+jog       ║                 •━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━•━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━•                 ║
 pair    [ •━━━━ M1.d.sd↑    ║                                                                                   ║   M10.d.sd↑ ━━━━• ]  # M1 | M2
         [ tail.sd↑ ━━━━━━━━━║━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━•━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━║━━━━━━━━━ tail.sd↑ ]
-                            •━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━║━•━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━•
+clock                       •━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━║━•━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━•
                 • inp.g↓                                              ║ │                                            inn.g↓ •
 tail            ║                                    [                ║clk.g           ]                                    ║  # M0 | M0
                 ║                                    [  tail.sd↓ ━━━━━•━━━━━ tail.sd↓  ]                                    ║

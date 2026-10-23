@@ -70,9 +70,9 @@ EDITS = """
 LATCH + INPUT under FEEDBACK
   LATCH: 13 same, 77 misaligned
     moves and swaps: 20 misaligned
-    tolerated: insert_lines 3: wire.L2C13 left of wire.L3C43
-    tolerated: insert_lines 7: wire.L5C16 left of wire.L3C43
-    tolerated: insert_lines 8: wire.L5C16 left of wire.L5C98
+    tolerated: insert_lines 3: wire.V.vdd_top-vdd_bottom left of wire.K.vdd_top+1-latch_p+4
+    tolerated: insert_lines 7: wire.O.latch_p+1-high left of wire.K.vdd_top+1-latch_p+5
+    tolerated: insert_lines 8: wire.O.latch_p+1-high left of wire.Q.latch_p+1-high
   INPUT: 10 same, 102 misaligned
     moves and swaps: 15 symmetry, 23 misaligned
     symmetry: move_column 48>(23 24 45-47 50 51) 66>(64 65 68-70 91 92), swap_columns 37>48
@@ -84,9 +84,9 @@ LATCH + INPUT under FEEDBACK
 LATCH + INPUT under FEEDBACK_DIRECT
   LATCH: 13 same, 77 misaligned
     moves and swaps: 20 misaligned
-    tolerated: insert_lines 3: wire.L2C13 left of wire.L3C43
-    tolerated: insert_lines 7: wire.L5C16 left of wire.L3C43
-    tolerated: insert_lines 8: wire.L5C16 left of wire.L5C98
+    tolerated: insert_lines 3: wire.V.vdd_top-vdd_bottom left of wire.K.vdd_top+1-latch_p+4
+    tolerated: insert_lines 7: wire.O.latch_p+1-low left of wire.K.vdd_top+1-latch_p+5
+    tolerated: insert_lines 8: wire.O.latch_p+1-low left of wire.Q.latch_p+1-high
   INPUT: 10 same, 102 misaligned
     moves and swaps: 15 symmetry, 23 misaligned
     symmetry: move_column 48>(23 24 45-47 50 51) 66>(64 65 68-70 91 92), swap_columns 37>48
@@ -122,22 +122,25 @@ class DoubleTailPictureTest(unittest.TestCase):
     def test_only_the_crossing_is_asymmetric(self) -> None:
         # The stages mirror. The crossing turns at T with a corner and at U
         # with a tee, and stacks m4 on N's via on high but on P's on low; each
-        # pair is reported at its left element.
+        # pair is reported at its left element. The overlay's T is F+22 by
+        # name, as only the stack's header names columns.
         self.assertEqual(self.asymmetric(None), set())
         self.assertEqual(
-            self.asymmetric(FEEDBACK), {"L8C41", "L8C46", "L10C41", "L10C46"}
+            self.asymmetric(FEEDBACK),
+            {"bend.F+22.high", "via.N.high", "bend.F+22.low", "via.N.low"},
         )
         # The direct crossing also lands on O's trunk on low and Q's on high.
         self.assertEqual(
-            self.asymmetric(FEEDBACK_DIRECT), {"L8C46", "L8C98", "L10C16", "L10C46"}
+            self.asymmetric(FEEDBACK_DIRECT),
+            {"via.N.high", "via.Q.high", "via.O.low", "via.N.low"},
         )
 
     def test_both_alternatives_draw_on_both_pdks(self) -> None:
         # The orders draw() completes from the lowering's proof, by PDK and
         # alternative: the clkb gate access above outn's lift to high, and
         # the outp m4 via on O left of the turn at T.
-        clkb = ("bottom_to_top", ("via.L8C46", "latch_p.clkb.gate.access.via"))
-        turn = ("left_to_right", ("via.L8C16", "wire.L9C41"))
+        clkb = ("bottom_to_top", ("via.N.high", "latch_p.clkb.gate.access.via"))
+        turn = ("left_to_right", ("via.O.high", "wire.F+22.high-low"))
         completed = {
             ("gf180mcuD", "balanced"): [clkb, turn],
             ("gf180mcuD", "direct"): [clkb],

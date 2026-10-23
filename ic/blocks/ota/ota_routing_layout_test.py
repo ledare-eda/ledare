@@ -153,7 +153,9 @@ class OtaRoutingTest(unittest.TestCase):
                         # as output_landing: right of the trunk.
                         self.assertEqual(
                             [o.items for o in result.completed],
-                            [("wire.L4C50", "via.L6C62")] if variant == "m4" else [],
+                            [("wire.O.load+1-pair", "via.O+12.pair")]
+                            if variant == "m4"
+                            else [],
                         )
                         drawn = result.lowered
                         cell = target.finish()

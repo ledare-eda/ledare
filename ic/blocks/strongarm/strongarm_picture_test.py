@@ -102,8 +102,8 @@ ROUTING
   ROUTING: 36 same, 48 symmetry
     moves and swaps: 26 symmetry
     symmetry: insert_columns 11 25-29 43-47 68-71 96-109 115-125 132, delete_columns 25 43 45 46 96 97 116, move_column 47>(46 49) 95>(94 97) 115>(117), swap_columns 17>33 17>125 27>29 29>33 29>35 33>35 50>51 50>54 50>58 51>54 54>58 84>88 84>92 88>91 88>92 91>92 107>109 107>113 109>113 109>125 113>115
-    tolerated: insert_lines 4: wire.L1C95 left of wire.L4C132
-    tolerated: insert_lines 14: wire.L1C71 left of wire.L14C95
+    tolerated: insert_lines 4: wire.P.top-upper left of wire.B+1.above-below
+    tolerated: insert_lines 14: wire.T.top-pmos+3 left of wire.P.pmos+1-drain
 """
 
 
@@ -129,12 +129,12 @@ class StrongArmPictureTest(unittest.TestCase):
         self.assertEqual(
             expansion.asymmetric,
             (
-                "L4C44 bend.L4C44 has no image",
-                "L4C95 via.L4C95 has no image",
-                "L6C44 bend.L6C44 is drawn unlike its image bend.L6C98",
-                "L8C47 via.L8C47 has no image",
-                "L8C98 bend.L8C98 has no image",
-                "L24C73 tail.clk.gate.access.via has no image",
+                "bend.G+3.upper has no image",
+                "via.P.upper has no image",
+                "bend.G+3.mid is drawn unlike its image bend.P+3.mid",
+                "via.N.lower has no image",
+                "bend.P+3.lower has no image",
+                "tail.clk.gate.access.via has no image",
             ),
         )
 
@@ -159,10 +159,10 @@ class StrongArmPictureTest(unittest.TestCase):
         # gf180mcuD the latch's gate below the PMOS row's on the left, and
         # outn's trunk's foot below the latch's source; on sky130A the
         # latch's outn drain below its source.
-        clock_jog = ("bottom_to_top", ("pair.M1.d.sd.collect.via1", "via.L21C29"))
-        clock_inputs = ("bottom_to_top", ("pair.inp.gate.access.via", "via.L24C29"))
-        landing = ("bottom_to_top", ("via.L13C11", "vdd.landing"))
-        step = ("left_to_right", ("via.L6C41", "wire.L5C44"))
+        clock_jog = ("bottom_to_top", ("pair.M1.d.sd.collect.via1", "via.C.jog"))
+        clock_inputs = ("bottom_to_top", ("pair.inp.gate.access.via", "via.C.clock"))
+        landing = ("bottom_to_top", ("via.A.pmos+1", "vdd.landing"))
+        step = ("left_to_right", ("via.G.mid", "wire.G+3.upper-mid"))
         completed = {
             "gf180mcuD": [
                 clock_jog,
@@ -170,7 +170,7 @@ class StrongArmPictureTest(unittest.TestCase):
                     "bottom_to_top",
                     ("latch.outp.gate.access.via", "pmos.outp.gate.access.via"),
                 ),
-                ("bottom_to_top", ("via.L20C47", "latch.M1.d.sd.access.via")),
+                ("bottom_to_top", ("via.N.drain", "latch.M1.d.sd.access.via")),
                 clock_inputs,
                 landing,
                 step,

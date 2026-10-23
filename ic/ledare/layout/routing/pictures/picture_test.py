@@ -607,6 +607,26 @@ class ErrorTest(unittest.TestCase):
     def test_rows_need_names(self) -> None:
         self.assert_error("x [ a.sd ^ --*  ]\n\n  [ b.sd ^ --*  ]", "needs its name")
 
+    def test_a_lines_name_names_what_is_drawn_on_it_alone(self) -> None:
+        # The expansion names elements after the lines they are on
+        # (naming.py), so a name is a word that no other line has and that
+        # reads neither as an unnamed line's or column's number nor as a
+        # column's letter.
+        column = "x    *\n     |\n{:<5}*\n"
+        self.assertEqual(parse(column.format("y_2")).line_names, {0: "x", 2: "y_2"})
+        self.assert_error(column.format("x"), "lines 1 and 3 are both named x")
+        for name, why in (
+            ("a-b", "a name is a letter or _, then letters"),
+            ("x+1", "a name is a letter or _, then letters"),
+            ("2x", "a name is a letter or _, then letters"),
+            ("L1", "reads as the number of a line or a column"),
+            ("C12", "reads as the number of a line or a column"),
+            ("Q", "a capital letter reads as a column's name"),
+        ):
+            with self.subTest(name=name):
+                self.assert_error(column.format(name), f"line 3, column 1: .*{why}")
+        self.assert_error("L1 [ a.sd ^ --*  ]", "reads as the number of a line")
+
 
 class RailTest(unittest.TestCase):
     def assert_kept(self, text: str) -> None:
