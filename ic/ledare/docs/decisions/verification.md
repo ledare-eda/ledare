@@ -64,6 +64,16 @@ union. The descriptor lists the layers (`MagicDrc.mask_hints`: SKY130's
 change the results of 5 V devices); placing resistors in pairs, whose made
 up RPMs merge (a single resistor would still fail).
 
+**Magic is patched to keep a cell's own mask hints beside its subcells.**
+Where a cell's shapes interact with its subcells', Magic's DRC checks them
+together in a flat copy, which got the subcells' mask hints but not the
+cell's, so a resistor beside a block failed rpm.1 on SKY130
+(`tools/magic/mask_hints_of_the_top_cell.patch`; a test draws one).
+*Rejected:* running DRC on a flattened copy of the GDS (!101: a flat GDS
+and code in Ledare for every DRC with mask hints, around a bug that stays
+in Ledare's Magic); resistors kept away from blocks (a layout rule that
+only Magic's bug asks for).
+
 **LVS is Magic extraction and netgen.** netgen exits successfully when the
 netlists differ, so the report's final result decides, and a property error
 (e.g. a different width) fails LVS too. Tests check that DRC and LVS catch a

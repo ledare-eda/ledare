@@ -198,6 +198,7 @@ http_archive(
         "//tools/magic:extresist_device_nets.patch",
         "//tools/magic:extresist_driver_wl.patch",
         "//tools/magic:extresist_resistor_heads.patch",
+        "//tools/magic:mask_hints_of_the_top_cell.patch",
     ],
     sha256 = "9c25516265babfee641cea785e79e1c0083aabd57b06d511c0d07e2de76f1112",
     strip_prefix = "magic-8.3.685",
