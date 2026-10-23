@@ -150,8 +150,12 @@ def _place(
     device_image, net_image = mirroring.mirror_map(rows, devices)
     planned = planning.plan(rows, devices, net_image, device_image)
     built = building.facing(planned, building.upright(tech, planned))
-    left = min(r.active.x0 for r in built)
-    right = max(r.active.x1 for r in built)
+    # The taps span the transistor rows, not the 1 um placeholders that
+    # building.upright makes for them from x = 0, which would reach further
+    # right than left of a mirrored row narrower than that.
+    rows_only = [r for r in built if r.rail is None] or built
+    left = min(r.active.x0 for r in rows_only)
+    right = max(r.active.x1 for r in rows_only)
     built = [
         mos.tap_row(tech, r.kind, r.net, tech.snap_down(left), tech.snap_up(right))
         if r.rail is not None

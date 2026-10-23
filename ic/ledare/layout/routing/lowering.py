@@ -256,6 +256,19 @@ def lower(
                 f"{b.name}: a boundary ends one segment, which runs "
                 f"{_OUTWARD[b.side]} to it, at the cell's {b.side} edge"
             )
+    # The ends of segments at nothing, which only their counterparts hold.
+    reaching = {
+        n.name: n for n in graph.nodes if isinstance(n, Junction) and n.reaching
+    }
+    for r in reaching.values():
+        incident = [s for s in graph.segments if r.name in (s.start, s.end)]
+        if len(incident) != 1:
+            raise LayoutError(f"{r.name}: a reaching junction ends one segment")
+        if not any(r.name in pair for c in graph.correspondences for pair in c.pairs):
+            raise LayoutError(
+                f"{r.name}: a reaching junction needs a counterpart in a "
+                "correspondence, which holds it"
+            )
     nets: dict[str, str] = {}
     for name in sorted(nodes):
         if name in nets:
@@ -356,7 +369,9 @@ def lower(
         # A wire to a boundary is as long as the edge makes it: its length
         # would trade with its other end's wires (a via's escape against
         # the pin), so the edge's own term holds it instead (see _edges).
-        if s.start not in boundaries and s.end not in boundaries:
+        # A wire to a reaching end is as long as its counterparts make it:
+        # shortening it would move them (see _reach).
+        if not {s.start, s.end} & (boundaries.keys() | reaching.keys()):
             for endpoint, coefficient in ((after, 1), (before, -1)):
                 variable = endpoint + "." + along
                 constraints.objective[variable] = (
@@ -584,7 +599,14 @@ def lower(
                     # where everything else puts it: no image moves it.
                     continue
                 reason = f"{c.name}: {c.transform} {a}, {b} about {c.about} ({axis})"
-                if c.transform in ("half_turn", "mirror_" + axis):
+                if c.transform in ("half_turn", "mirror_" + axis) and axis in c.free:
+                    constraints.reflected_about(
+                        a + "." + axis,
+                        b + "." + axis,
+                        f"$centre.{c.name}.{axis}",
+                        reason,
+                    )
+                elif c.transform in ("half_turn", "mirror_" + axis):
                     if twice_total % 2:
                         raise ConstraintError(
                             f"{reason}: reflection is incompatible with the grid"
@@ -594,6 +616,7 @@ def lower(
                     )
                 else:
                     constraints.equal(a + "." + axis, b + "." + axis, reason)
+    _reach(constraints, graph, reaching)
     access_bounds: list[AccessBound] = []
     access_edges: list[tuple[str, str, int, str]] = []
     if len({a.name for a in graph.accesses}) != len(graph.accesses) or any(
@@ -967,6 +990,33 @@ def _edges(
                 constraints.add("$zero", edge, native, reason)
             else:
                 constraints.add(edge, "$zero", -native, reason)
+
+
+def _reach(
+    constraints: Constraints, graph: Graph, reaching: Mapping[str, Junction]
+) -> None:
+    """The objective draws each reaching end as near each counterpart as the
+    other relations allow, along its segment: for a mirror image across an
+    axis, as near the axis, so that the orders between it and what faces it
+    (the other net's step, in a crossing) set where it ends. The distance is
+    a variable at least the difference either way."""
+    along = {
+        end: "x" if s.horizontal else "y"
+        for s in graph.segments
+        for end in (s.start, s.end)
+        if end in reaching
+    }
+    for c in graph.correspondences:
+        for a, b in c.pairs:
+            for end, other in ((a, b), (b, a)):
+                if end not in reaching or end == other or (end == b and a in reaching):
+                    continue
+                axis = along[end]
+                one, two = end + "." + axis, other + "." + axis
+                gap = f"$reach.{c.name}.{end}.{other}"
+                reason = f"{c.name}: {end} reaches toward {other} ({axis})"
+                constraints.at_least_apart(gap, one, two, reason)
+                constraints.objective[gap] = constraints.objective.get(gap, 0) + 1
 
 
 def _check_separation(

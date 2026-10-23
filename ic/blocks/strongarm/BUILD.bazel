@@ -126,6 +126,7 @@ ledare_block(
     srcs = [
         "strongarm.py",
         "strongarm_bench.py",
+        "strongarm_four_tracks_picture.py",
         "strongarm_layout.py",
         "strongarm_picture.py",
         "strongarm_spec.py",
@@ -338,24 +339,34 @@ parallel_py_test(
 # operating point.
 _UNCHECKED_DROPS = {group: _CLOCKED for group in ("M1/M2", "M3/M4", "M5/M6")}
 
+# The alternatives to the default layout, which the block's own DRC, LVS
+# and symmetry tests check: the rows engine's (strongarm_layout.py), and
+# the picture with its outputs crossing on four tracks, as the rows engine
+# crosses them (strongarm_four_tracks_picture.py), rather than on three
+# levels.
+_ALTERNATIVES = {
+    "four_tracks_picture": "ic.blocks.strongarm.strongarm_four_tracks_picture:strongarm_four_tracks_layout",
+    "rows": "ic.blocks.strongarm.strongarm_layout:strongarm_layout",
+}
+
 # DRC, LVS and the parasitic-symmetry check (the one that
-# :strongarm_<pdk>_symmetry runs) for the rows-engine layout
-# (strongarm_layout.py), the alternative to the default that the picture
-# draws, on each PDK's parameters, the symmetry check on an extraction
-# that runs after LVS. The block's own DRC, LVS and symmetry tests check
-# the picture, which had a test like this one until it became the default.
-# Small: drawing the layout, DRC, LVS, the extraction and the check took
-# 2 to 5 s.
+# :strongarm_<pdk>_symmetry runs) for each alternative layout, on each
+# PDK's parameters, the symmetry check on an extraction that runs after
+# LVS. The picture had a test like this one until it became the default.
+# Small: drawing the layout, DRC, LVS, the extraction and the check took 2
+# to 5 s for the rows engine's layout, and about 10 s for the four tracks'
+# picture.
 [
     py_test(
-        name = "strongarm_rows_check_test_" + pdk,
+        name = "strongarm_" + alternative + "_check_test_" + pdk,
         size = "small",
-        srcs = ["strongarm_rows_check_test.py"],
+        srcs = ["strongarm_alternative_check_test.py"],
         args = [
             pdk,
             "$(rlocationpath //tools/magic)",
             "$(rlocationpath @eda//:netgen)",
             "$(rlocationpath //tools/klayout:strmrun)",
+            "--layout=" + generator,
         ] + known_mismatches_args(_UNCHECKED_DROPS),
         data = [
             "params/gf180mcuD.textproto",
@@ -364,7 +375,7 @@ _UNCHECKED_DROPS = {group: _CLOCKED for group in ("M1/M2", "M3/M4", "M5/M6")}
             "//tools/magic",
             "@eda//:netgen",
         ],
-        main = "strongarm_rows_check_test.py",
+        main = "strongarm_alternative_check_test.py",
         deps = [
             ":strongarm",
             ":strongarm_py_pb2",
@@ -379,6 +390,7 @@ _UNCHECKED_DROPS = {group: _CLOCKED for group in ("M1/M2", "M3/M4", "M5/M6")}
             "@rules_python//python/runfiles",
         ],
     )
+    for alternative, generator in _ALTERNATIVES.items()
     for pdk in [
         "gf180mcuD",
         "sky130A",
@@ -414,6 +426,67 @@ _UNCHECKED_DROPS = {group: _CLOCKED for group in ("M1/M2", "M3/M4", "M5/M6")}
         "sky130A",
     ]
 ]
+
+# How well the four tracks' picture's matched groups match, as the block's
+# own :strongarm_<pdk>_matching measures the three levels', with the same
+# shortfalls: below the crossing the two pictures are the same. Small, as
+# the rows engine's.
+[
+    py_test(
+        name = "strongarm_four_tracks_picture_matching_test_" + pdk,
+        size = "small",
+        args = [
+            "--layout=ic.blocks.strongarm.strongarm_four_tracks_picture:strongarm_four_tracks_layout",
+            "--params=$(rlocationpath params/" + pdk + ".textproto)",
+            "--pdk=" + pdk,
+        ] + known_mismatches_args({
+            group: rules | (_PICTURE_METAL[pdk] if group == "M1/M2" else {})
+            for group, rules in _SHORTFALLS[pdk].items()
+        }),
+        data = ["params/" + pdk + ".textproto"],
+        main_module = "ic.ledare.layout.matching",
+        deps = [
+            ":strongarm",
+            "//ic/ledare/layout:matching",
+            "//ic/ledare/pdk:" + pdk + "_descriptor",
+        ],
+    )
+    for pdk in [
+        "gf180mcuD",
+        "sky130A",
+    ]
+]
+
+# What the four tracks' picture draws, from the parameters and from variants
+# of their sizes, as :strongarm_layout_golden pins the default's: the only
+# golden of a layout with ends at nothing. Medium, in four shards, as the
+# default's: they took 54 to 79 s at a load average of 5.
+py_test(
+    name = "strongarm_four_tracks_picture_layout_golden",
+    size = "medium",
+    args = [
+        "--layout=ic.blocks.strongarm.strongarm_four_tracks_picture:strongarm_four_tracks_layout",
+        "--source=ic/blocks/strongarm/strongarm_four_tracks_picture_layout_golden.textproto",
+        "--target=//ic/blocks/strongarm:strongarm_four_tracks_picture_layout_golden",
+        "--params=gf180mcuD=$(rlocationpath params/gf180mcuD.textproto)",
+        "--params=sky130A=$(rlocationpath params/sky130A.textproto)",
+        "--golden=$(rlocationpath strongarm_four_tracks_picture_layout_golden.textproto)",
+    ],
+    data = [
+        "params/gf180mcuD.textproto",
+        "params/sky130A.textproto",
+        "strongarm_four_tracks_picture_layout_golden.textproto",
+    ],
+    main_module = "ic.ledare.layout.block_golden",
+    shard_count = 4,
+    tags = ["layout_golden"],
+    deps = [
+        ":strongarm",
+        "//ic/ledare/layout:block_golden",
+        "//ic/ledare/pdk:gf180mcuD_descriptor",
+        "//ic/ledare/pdk:sky130A_descriptor",
+    ],
+)
 
 # What the rows-engine layout draws, the alternative to the default, from
 # the parameters and from variants of their sizes, as the block's own
@@ -467,6 +540,33 @@ py_test(
         "//ic/ledare/layout",
         "//ic/ledare/layout/routing/pictures",
         "//ic/ledare/layout/routing/pictures:testing",
+        "//ic/ledare/pdk:gf180mcuD",
+        "//ic/ledare/pdk:sky130A",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+# The four tracks' picture's kept form, its symmetry check's report, where
+# it draws the crossing on each PDK against the rows engine's dimensions,
+# and what each edit that the edit tools accept does to its routing.
+# Medium, as :strongarm_picture_test.
+py_test(
+    name = "strongarm_four_tracks_picture_test",
+    size = "medium",
+    srcs = ["strongarm_four_tracks_picture_test.py"],
+    data = [
+        "params/gf180mcuD.textproto",
+        "params/sky130A.textproto",
+    ],
+    deps = [
+        ":strongarm",
+        ":strongarm_py_pb2",
+        "//ic/ledare:parameters",
+        "//ic/ledare/layout",
+        "//ic/ledare/layout/routing/pictures",
+        "//ic/ledare/layout/routing/pictures:testing",
+        "//ic/ledare/layout/rows",
+        "//ic/ledare/pdk",
         "//ic/ledare/pdk:gf180mcuD",
         "//ic/ledare/pdk:sky130A",
         "@rules_python//python/runfiles",

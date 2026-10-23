@@ -65,6 +65,17 @@ class Constraints:
             Row(((a, 1), (b, 1)), total // self.grid, total // self.grid, reason)
         )
 
+    def reflected_about(self, a: str, b: str, centre: str, reason: str) -> None:
+        """a and b reflected about a centre that is a variable itself."""
+        self.variables.update((a, b, centre))
+        self.sums.append(Row(((a, 1), (b, 1), (centre, -2)), 0, 0, reason))
+
+    def at_least_apart(self, gap: str, a: str, b: str, reason: str) -> None:
+        """gap >= |a - b|, for an objective that draws a and b together."""
+        self.variables.update((gap, a, b))
+        self.sums.append(Row(((gap, 1), (a, -1), (b, 1)), 0, None, reason))
+        self.sums.append(Row(((gap, 1), (a, 1), (b, -1)), 0, None, reason))
+
     def bound(self, before: str, after: str) -> int | None:
         # Without reflections the relations are all differences, whose
         # longest paths are the exact bounds, though the metric solve chose

@@ -153,10 +153,15 @@ def _choice(p: StrongArmParams, field: str) -> str:
     return f"{field}: {enum.values_by_number[getattr(p, field)].name}"
 
 
-def undrawn(p: StrongArmParams, pdk: str) -> list[str]:
+def undrawn(
+    p: StrongArmParams, pdk: str, *, crossing: Style | None = None
+) -> list[str]:
     """The parameters' choices that the picture doesn't draw, which the
     rows-engine layout does, each with why. An unset choice is the
-    picture's own."""
+    picture's own. ``crossing`` is the outputs' crossing that the picture
+    draws, if the rows engine has it too (strongarm_four_tracks_picture.py),
+    which it takes besides the parameter file's; else it crosses them on
+    three levels."""
     found = []
     if p.input_pair == StrongArmParams.CROSS_COUPLED_QUAD:
         found.append(f"{_choice(p, 'input_pair')}: it draws the plain input pair")
@@ -181,17 +186,25 @@ def undrawn(p: StrongArmParams, pdk: str) -> list[str]:
         found.append(
             f"{_choice(p, 'outputs_pins')}: each output has one pin, its trunk (ONE)"
         )
-    crossing = _FILES_CROSSING.get(pdk)
+    files = _FILES_CROSSING.get(pdk)
     if (
-        crossing is not None
+        files is not None
         and p.HasField("outputs_crossing")
-        and style_from_proto(p.outputs_crossing) != crossing
+        and style_from_proto(p.outputs_crossing) not in (files, crossing)
     ):
-        found.append(
-            f"{_choice(p, 'outputs_crossing')}: it crosses the outputs on three "
-            f"levels, and takes only the parameter file's {crossing.upper()}, "
-            "the rows-engine layout's choice"
-        )
+        if crossing is None:
+            why = (
+                "it crosses the outputs on three levels, and takes only the "
+                f"parameter file's {files.upper()}, the rows-engine layout's choice"
+            )
+        else:
+            why = f"it crosses the outputs as {crossing.upper()}"
+            if files != crossing:
+                why += (
+                    f", and takes the parameter file's {files.upper()} too, the "
+                    "rows-engine layout's choice"
+                )
+        found.append(f"{_choice(p, 'outputs_crossing')}: {why}")
     return found
 
 

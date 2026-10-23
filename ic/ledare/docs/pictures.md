@@ -79,7 +79,9 @@ Each layer has one line style in both directions:
   no other m1. A run can't end at a rail; it lands on it with a via.
 - **Every run ends at something:** a via, a bend, a label or a port, an
   arrow to the cell's edge (see [Pins at the cell's edge](#pins-at-the-cells-edge)),
-  or, for a vertical run, the top or bottom edge of the picture.
+  or, for a vertical run, the top or bottom edge of the picture; or at
+  nothing, with `◦`, where its image under a symmetry declaration
+  holds it (see [Ends at nothing](#ends-at-nothing)).
 
 ## Labels
 
@@ -199,6 +201,83 @@ top       ↑@out
 run, ending a run of the other direction, in the middle of a run or at no
 run's end; the edit tools refuse an edit that leaves one so.
 
+## Ends at nothing
+
+A hollow dot, `◦` (ASCII `.`), as a run's last cell says that the run ends
+there at nothing, on purpose: `━━━◦` ends going right, `◦━━━` going left,
+and a column ends at a dot below or above it. One dot serves every layer and
+way: the one run it touches says which. Such an end exists for a symmetry:
+a net runs on another net's track as far as that net's image would, so that
+each side's column meets the tracks its mirror image's does. The rows
+engine's crossing on four tracks (decisions/rows.md, "Nets that cross the
+axis cross on four m2 tracks") has four: here `outp` rises from G to the second track
+just left of the axis and crosses it to P, `outn` does the same turned half
+a turn from H, and each runs on the other's tracks from its own columns
+towards the axis:
+
+```text
+          G     N           T           P     H
+high      •━━━━━║━━━━━━━━◦  ║  ┏━━━━━━━━║━━━━━•
+          ║     ║           ║  ┃        ║     ║
+          ║     •━━━━━━━━━━━║━━┛  ◦━━━━━•     ║
+          ║     ║           ║           ║     ║
+          ║     •━━━━━◦  ┏━━║━━━━━━━━━━━•     ║
+          ║     ║        ┃  ║           ║     ║
+low       •━━━━━║━━━━━━━━┛  ║  ◦━━━━━━━━║━━━━━•
+```
+
+```python
+mirror_x(outp="outn", G="H", N="P")
+half_turn(outp="outn", G="H", N="P", center="T", within=("high", "low"))
+```
+
+- An end must have an image under one of the picture's symmetry
+  declarations: a via, a bend or another end of the renamed net at its
+  mirrored position. `expand` refuses one that no declaration pairs,
+  saying what each declaration found there (`◦: a run ending at nothing
+  needs a mirror image under a symmetry declaration, ... (mirror_x 0:
+  end.N+6.high+4 has no image)`, without the half turn). A free end has no
+  position of its own: the lowering would shorten it to its column.
+- The image holds it. Under `mirror_x` above, `outn`'s stub on the lowest
+  track ends at the image of `outp`'s step, and `outp`'s on the highest at
+  `outn`'s; the half turn pairs the two middle tracks' stubs with each
+  other, and each step with the other's.
+- The lowering draws each end as near its image as the orders let it, and
+  doesn't shorten its run for its own sake. For an image across the axis,
+  that is as near the axis as the order between the end and what faces it
+  allows: the steps come a spacing apart, either side of the axis, and the
+  middle tracks' stubs end a spacing short of the other net's step, with
+  the rows engine's gaps (`strongarm_four_tracks_picture_test` compares
+  them on both PDKs). Without that, the wire-length objective would
+  shorten the outer stubs by moving their images, the steps, away from the
+  axis: past the trunks, to the gates' columns.
+- So an image holds an end only where its declaration reflects the end's
+  run, `mirror_x` or a half turn a track's and `mirror_y` or a half turn a
+  column's, and lies ahead of the end, the way its run goes out. A
+  declaration that keeps the run's direction (`mirror_x` for columns) would
+  leave the end's length to the lowering's tie-break, and an image behind
+  the end would draw it back towards its run's other end: `expand` refuses
+  an end that no image holds, and one that an image behind it would draw
+  back, saying which.
+- The end pairs with its image whatever that is drawn as. An end and a bend
+  are drawn unlike each other, and the symmetry check reports them unless
+  another declaration matches them, as the half turn matches the steps and
+  the outer tracks' ends above.
+- The end is the last cell of the one run it touches, apart from what
+  would end the run otherwise: `parse` refuses one that touches no run, the
+  ends of two runs, a via, a bend or a label, one in the middle of a run or
+  crossed by another run, and one ending a run whose other end isn't a via
+  or a bend. Like an arrow, it names no layer, so its run shows its layer in
+  a cell of its own.
+- Explain notes each end and its images (`L8C32 ◦ end.T+3.low:
+  wire.low.T+3-H ends at nothing, held at the image of bend.N+9.low (L8C26)
+  under mirror_x 0, and at the image of end.N+9.high (L2C26) under
+  half_turn 1`).
+- The edit tools keep each end, its place and its way, as they keep an
+  arrow: a line inserted before an end doesn't grow its column past it, a
+  moved column takes its ends with it, and a run that stretches to a moved
+  via keeps the end at its other end.
+
 ## Composing pictures
 
 - `stack(*texts)` puts pictures one above the other as one, for example a
@@ -287,15 +366,24 @@ half_turn(outa="outb", center="P", within=("r3", "r2"),
   then its label as drawn; the correspondence is centred on the midpoint of
   their first contacts. `center` places the picture's axis, for pairing what
   is drawn; `about` places the geometric centre that the lowering keeps.
+- A declaration that turns top to bottom (`mirror_y`, `half_turn`) takes
+  its centre across the picture's lines from `about`'s contacts, or from
+  those of its renamed nets, unless its lines are channel lines only, no
+  row's line among them (the half turn of a crossing, in
+  [Ends at nothing](#ends-at-nothing)), which no contacts are centred on:
+  that one keeps its centre across them wherever its pairs put it, the
+  same for all of them, and `about` places only its centre across the
+  columns.
 
 Each point whose image is drawn alike becomes a geometric correspondence for
 the lowering. `Expansion.asymmetric` lists every element that no declaration
 matches, by its name, and why: no image, a different net, drawn unlike its
 image (a via against a bend, other arms, other layers, an arrow to another
-edge), or a port without an image, named by the wire it exports (by its cell
-where two ports of one text export one wire). Only ports
-on nets a declaration renames are compared. A block's test pins that list,
-so a new asymmetry is a test failure; explain gives each entry's position.
+edge, an end at nothing against a via or a bend), or a port without an
+image, named by the wire it exports (by its cell where two ports of one text
+export one wire). Only ports on nets a declaration renames are compared. A
+block's test pins that list, so a new asymmetry is a test failure; explain
+gives each entry's position.
 
 An element that one declaration matches isn't listed, even where another
 loses it: a point may lose its image under one declaration and keep it under
@@ -486,6 +574,7 @@ explains.
 | `=` | a rail's `─` |
 | `^`, `v`, `:` | `↑`, `↓`, `↕`, against the label's word |
 | `^`, `v`, `<`, `>` alone at a run's end | `↑`, `↓`, `←`, `→`: the run goes on to the cell's edge |
+| `.` alone at a run's end | `◦`: the run it touches ends there at nothing |
 
 Labels, ports, `+g` and comments are the same in both forms. An arrow may be
 written a space apart from its word (`x.sd ↑`), and `v` must be, as `x.sdv`

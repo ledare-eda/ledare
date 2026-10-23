@@ -469,6 +469,60 @@ class SegmentsTest(unittest.TestCase):
         with self.assertRaisesRegex(ConstraintError, "grid"):
             Constraints(5).reflected("a", "b", 3, "off grid")
 
+    def test_reflections_about_a_free_centre_share_it(self) -> None:
+        # Two pairs about one centre that nothing fixes but the pairs: a
+        # crossing's tracks about their middle, which no contacts give.
+        c = Constraints(5)
+        for name, value in (("a", 0), ("b", 50), ("p", 10)):
+            c.add("$zero", name, value, "at")
+            c.add(name, "$zero", -value, "at")
+        c.reflected_about("a", "b", "m", "first pair")
+        c.reflected_about("p", "q", "m", "second pair")
+        values = c.solve()
+        self.assertEqual((values["m"], values["q"]), (25, 40))
+        # An odd sum has no centre on the grid.
+        odd = Constraints(5)
+        odd.add("$zero", "a", 0, "at")
+        odd.add("a", "$zero", 0, "at")
+        odd.add("$zero", "b", 5, "at")
+        odd.add("b", "$zero", -5, "at")
+        odd.reflected_about("a", "b", "m", "odd")
+        with self.assertRaises(ConstraintError):
+            odd.solve()
+
+    def test_a_gap_at_least_apart_draws_two_points_together(self) -> None:
+        # As far apart as an order makes them, and no further.
+        for grid in (1, 5):
+            c = Constraints(grid)
+            c.add("$zero", "a", -10 * grid, "low")
+            c.add("b", "$zero", -10 * grid, "high")
+            c.add("a", "b", 3 * grid, "order")
+            c.reflected("a", "b", 0, "mirror")
+            c.at_least_apart("gap", "a", "b", "reach")
+            c.objective = {"gap": 1}
+            values = c.solve()
+            self.assertEqual(values["b"] - values["a"], 4 * grid)  # even about 0
+
+    def test_a_reaching_junction_ends_one_segment_that_a_counterpart_holds(
+        self,
+    ) -> None:
+        f = cases.prepare(pdks.load("gf180mcuD"), "bend")
+        graph = cases.program("bend")
+        joint = next(n for n in graph.nodes if isinstance(n, Junction))
+        reaching = replace(joint, reaching=True)
+        nodes = tuple(reaching if n is joint else n for n in graph.nodes)
+        with self.assertRaisesRegex(LayoutError, "ends one segment"):
+            lower(f.layout, replace(graph, nodes=nodes), f.pins, f.objects)
+        # An end of one segment that no correspondence pairs isn't held.
+        end = Junction("link.end", joint.layer, reaching=True)
+        first = next(s for s in graph.segments if joint.name in (s.start, s.end))
+        stub = Segment("stub", joint.layer, joint.name, end.name, first.direction)
+        loose = replace(
+            graph, nodes=(*graph.nodes, end), segments=(*graph.segments, stub)
+        )
+        with self.assertRaisesRegex(LayoutError, "needs a counterpart"):
+            lower(f.layout, loose, f.pins, f.objects)
+
     def test_same_core_and_path_expansion_on_both_pdks(self) -> None:
         for pdk_name in ("sky130A", "gf180mcuD"):
             for kind in KINDS:

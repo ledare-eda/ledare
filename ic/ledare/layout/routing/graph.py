@@ -33,6 +33,10 @@ class Pin:
 class Junction:
     name: str
     layer: str
+    # The end of one segment at nothing, which only its counterparts under
+    # the correspondences hold: the lowering doesn't shorten its segment,
+    # and draws it as near each counterpart as the other relations allow.
+    reaching: bool = False
 
 
 @dataclass(frozen=True)
@@ -85,12 +89,16 @@ class Correspondence:
 
     mirror_x reflects x and preserves y; mirror_y does the converse. half_turn
     reflects both. This constrains point geometry, not electrical matching.
+    On an axis in ``free``, the centre isn't the pins' midpoint but wherever
+    the pairs put it, the same for all of them: a half turn of a crossing
+    between rows, whose middle no pair of contacts gives.
     """
 
     name: str
     pairs: tuple[tuple[str, str], ...]
     about: tuple[str, str]
     transform: Literal["mirror_x", "mirror_y", "half_turn"] = "half_turn"
+    free: tuple[Literal["x", "y"], ...] = ()
 
 
 @dataclass(frozen=True)

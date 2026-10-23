@@ -52,7 +52,11 @@ from typing import Literal
 from ic.ledare.layout.routing.graph import Graph, Via
 from ic.ledare.layout.routing.orders import SpatialOrder
 from ic.ledare.layout.routing.pictures.editing import Edited, Operation, edited
-from ic.ledare.layout.routing.pictures.expansion import Expansion, Symmetry
+from ic.ledare.layout.routing.pictures.expansion import (
+    Expansion,
+    Symmetry,
+    ends_unheld,
+)
 from ic.ledare.layout.routing.pictures.picture import (
     Cell,
     Picture,
@@ -244,8 +248,12 @@ def edit_outcomes(
     before = _Parsed.of(composition, found)
     whole = before.whole()
     expansion = expand(whole, symmetry)
-    # Without the declarations, for an edit that they refuse.
-    plain = expand(whole, ()) if symmetry else expansion
+    # Without the declarations, for an edit that they refuse: without them,
+    # nothing holds the ends at nothing.
+    plain = expansion
+    if symmetry:
+        with ends_unheld():
+            plain = expand(whole, ())
     outcomes: list[Outcome] = []
     for names, operation, at, to in _tries(composition, before):
         edits: dict[str, Edited] = {}
@@ -282,7 +290,8 @@ def edit_outcomes(
                 if not symmetry:
                     raise
                 # Do the symmetry declarations refuse it?
-                now, refused = expand(picture, ()), error
+                with ends_unheld():
+                    now, refused = expand(picture, ()), error
         except PictureError as error:
             # Composing pictures moved alike may meet what neither drew
             # alone, as an overlay's bend on a run below.

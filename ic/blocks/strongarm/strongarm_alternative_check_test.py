@@ -1,6 +1,7 @@
-"""DRC, LVS and the parasitic-symmetry check for the StrongARM's
-rows-engine layout (strongarm_layout.py), the alternative to the default
-that its picture draws, on its PDK's parameters.
+"""DRC, LVS and the parasitic-symmetry check for an alternative to the
+StrongARM's default layout, on its PDK's parameters: the rows engine's
+(strongarm_layout.py), or the layout that `--layout=module:function`
+names, such as the picture whose outputs cross on four tracks.
 
 The layout is drawn, checked and extracted once, LVS and the extraction one
 after the other (tests run with one worker, LEDARE_WORKERS=1 in .bazelrc).
@@ -17,6 +18,7 @@ it itself (`operating_point.measure`).
 
 from __future__ import annotations
 
+import importlib
 import os
 import sys
 import tempfile
@@ -30,10 +32,12 @@ from ic.blocks.strongarm.strongarm_layout import strongarm_layout
 from ic.blocks.strongarm.strongarm_pb2 import StrongArmParams
 from ic.ledare import parameters
 from ic.ledare.layout import check, dummies, extracted, gds, verification_pb2
+from ic.ledare.layout.layout import LayoutGenerator
 from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import pdk as pdks
 
 PDK = MAGIC = NETGEN = KLAYOUT = ""
+LAYOUT: LayoutGenerator[StrongArmParams] = strongarm_layout
 KNOWN: list[str] = []
 
 
@@ -45,7 +49,7 @@ def runfile(name: str) -> Path:
     return Path(value)
 
 
-class StrongArmRowsCheckTest(unittest.TestCase):
+class StrongArmAlternativeCheckTest(unittest.TestCase):
     directory: Path
     drc: verification_pb2.DrcReport
     lvs: verification_pb2.LvsReport
@@ -58,7 +62,7 @@ class StrongArmRowsCheckTest(unittest.TestCase):
         pdk = pdks.load(PDK)
         cls.params = runfile(f"_main/ic/blocks/strongarm/params/{PDK}.textproto")
         p = parameters.parse(cls.params.read_text(), StrongArmParams)
-        cell = strongarm_layout(p, pdk)
+        cell = LAYOUT(p, pdk)
         block = strongarm(p, pdk)
         cls.directory = Path(
             os.environ.get("TEST_UNDECLARED_OUTPUTS_DIR") or tempfile.mkdtemp()
@@ -115,5 +119,9 @@ class StrongArmRowsCheckTest(unittest.TestCase):
 if __name__ == "__main__":
     PDK, MAGIC, NETGEN, KLAYOUT = sys.argv[1:5]
     KNOWN = [arg for arg in sys.argv[5:] if arg.startswith("--known=")]
+    for arg in sys.argv[5:]:
+        if arg.startswith("--layout="):
+            module, _, function = arg.removeprefix("--layout=").partition(":")
+            LAYOUT = getattr(importlib.import_module(module), function)
     del sys.argv[1:]
     unittest.main()
