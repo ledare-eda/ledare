@@ -1035,6 +1035,28 @@ reducing second-stage current alone (loses stability or high-capacitance
 bandwidth); treating arbitrary geometry percentages as process bounds;
 adding general passive-corner infrastructure before a second block needs it.
 
+## Preamplifier
+
+**The preamplifier's outputs cross the axis next to the supply's rail,
+and its inputs above them.** Each pair crosses on four `m2` tracks, whose
+middle tracks and steps aren't mirror images, so the pair next to the
+rail couples to it unalike, by about 9 aF in either order. Both orders
+pass the symmetry test; the picture takes the one that the test rates
+lower: 0.41 of its tolerance for the outputs' capacitances to `vdd`
+(1.333 against 1.324 fF), against 0.74 for the inputs' (0.274 against
+0.265 fF) in the rows engine's order, as the tolerance's 1 % weighs the
+outputs' larger capacitance. The bandwidth after layout differs by 0.2 %
+(409.1 against 408.2 MHz). *Rejected:* the rows engine's order, the
+inputs next to the rail (above).
+
+**The preamplifier's tail rises on a column each side, not on the axis.**
+The axis carries `ibias`'s pin, which joins the tail's gate there and the
+bias diode's drains on a track below the tail's. So the tail's columns
+join its track between the first and second drains and the fifth and
+sixth. *Rejected:* the tail's column on the axis, rising from the gap
+between its middle drains, which a collector draws (`ibias`'s pin would
+need two columns, one each side, or another place).
+
 ## Resistor-load preamplifier
 
 **The SKY130 resistor-load preamplifier uses an input-pair replica to bias

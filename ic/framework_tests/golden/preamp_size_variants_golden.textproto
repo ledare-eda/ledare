@@ -1,0 +1,22 @@
+# proto-file: ic/ledare/layout/golden.proto
+# proto-message: ledare.GoldenFile
+#
+# Golden hashes of what layout code draws, an entry per line: the
+# SHA-256 of what a layout's canonical form draws, facts about it,
+# and the SHA-256 of its rows' description; or why it can't be
+# drawn. Written by
+#   //ic/framework_tests:preamp_size_variants_golden
+# After a change to what layout code draws, update every golden
+# file with
+#   bazel run //ic/ledare/layout:golden_update
+# See "Changing what layout code draws" in ic/ledare/docs/layout.md.
+
+entries { name: "gf180mcuD input fingers+1" error: "LayoutError: the preamplifier\'s picture is drawn for 8 fingers of each input transistor, two a place of the quad, and 12 of the tail, M0, six drains; the parameters give 9 and 12" }
+entries { name: "gf180mcuD input fingers*2" error: "LayoutError: the preamplifier\'s picture is drawn for 8 fingers of each input transistor, two a place of the quad, and 12 of the tail, M0, six drains; the parameters give 16 and 12" }
+entries { name: "gf180mcuD input length*2" drawn { sha256: "15f63f3b6f8f45e16cb7ee01b951524dc2fb3ef8cb8f7f583dd4c90b24caf539" shapes: 937 pins: 9 cells: 1 bbox { x0: -11.25 y0: -0.16 x1: 11.25 y1: 24.045 } description_sha256: "c2307a6b133ed3b402b8c4c814adfb2ef2ac91c5816ac58a6153c304c119b672" } }
+entries { name: "gf180mcuD load fingers+1" error: "ConstraintError: contradictory geometry constraints: these 5 can\'t all hold, as they add up to 0 >= 0.675 um:\n  quad2.outp.sd.6 (L26C62): native m1 pin window lower x: quad2.outp.sd.6.x >= -2.76 um\n  quad2.outp.sd.access.escape (L26C62): up alignment: quad2.outp.sd.access.via.x = quad2.outp.sd.6.x\n  order.quad2.outp.sd.access.via.via.F.quad1+3: quad2.outp.sd.access.via (L26C62) left of via.F.quad1+3 (L26C72) on m2: via.F.quad1+3.x >= quad2.outp.sd.access.via.x + 0.66 um\n  wire.F.load+2-quad1+3 (L21C72): up alignment: via.F.load+2.x = via.F.quad1+3.x\n  order.wire.F.o0-load+2.row.load: wire.F.o0-load+2 (L17C72) left of row.load (L18C77): via.F.load+2.x <= -2.775 um" }
+entries { name: "gf180mcuD load fingers*2" error: "PictureError: the picture puts outn.sd\'s access (L20C51) left of row load (L18C77), ordering the m2 run at L20C61, the m3 run at L17C72 and row load at L18C77 left to right, but on gf180mcuD the left end of row load, at x -3.38, is left of quad1\'s outn sd contact 1 of 2, at x -2.76\n(2 more, which explain lists)" }
+entries { name: "gf180mcuD load length*2" error: "ConstraintError: contradictory geometry constraints: these 5 can\'t all hold, as they add up to 0 >= 0.435 um:\n  quad2.outp.sd.6 (L26C62): native m1 pin window lower x: quad2.outp.sd.6.x >= -2.76 um\n  quad2.outp.sd.access.escape (L26C62): up alignment: quad2.outp.sd.access.via.x = quad2.outp.sd.6.x\n  order.quad2.outp.sd.access.via.via.F.quad1+3: quad2.outp.sd.access.via (L26C62) left of via.F.quad1+3 (L26C72) on m2: via.F.quad1+3.x >= quad2.outp.sd.access.via.x + 0.66 um\n  wire.F.load+2-quad1+3 (L21C72): up alignment: via.F.load+2.x = via.F.quad1+3.x\n  order.wire.F.o0-load+2.row.load: wire.F.o0-load+2 (L17C72) left of row.load (L18C77): via.F.load+2.x <= -2.535 um" }
+entries { name: "gf180mcuD bias fingers+1" error: "LayoutError: the preamplifier\'s picture is drawn for 8 fingers of each input transistor, two a place of the quad, and 12 of the tail, M0, six drains; the parameters give 8 and 18" }
+entries { name: "gf180mcuD bias fingers*2" error: "LayoutError: the preamplifier\'s picture is drawn for 8 fingers of each input transistor, two a place of the quad, and 12 of the tail, M0, six drains; the parameters give 8 and 24" }
+entries { name: "gf180mcuD bias length*2" drawn { sha256: "a3695a6adf867ac028a86cd01e6428c973b62e80d80c50473a4c7e475aa9f0ce" shapes: 1019 pins: 9 cells: 1 bbox { x0: -18.25 y0: -0.16 x1: 18.25 y1: 24.045 } description_sha256: "c2307a6b133ed3b402b8c4c814adfb2ef2ac91c5816ac58a6153c304c119b672" } }

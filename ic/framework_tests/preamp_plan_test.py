@@ -1,6 +1,8 @@
 """The rows engine's completion of a partial plan, on the preamplifier's
 rows (ic/blocks/preamp) with the tail row's turning stated, as
-ic/ledare/docs/layout.md's "Completing a partial plan" writes them."""
+ic/ledare/docs/layout.md's "Completing a partial plan" writes them. The
+block draws these rows from a routing picture; the plans here are the
+rows engine's, over its schematic, which the block doesn't draw."""
 
 from __future__ import annotations
 

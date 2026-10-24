@@ -5,10 +5,10 @@ out on paper, expanded by hand and checked against each block's
 `Routing.python()` listing. The sections from "Notation v0" to "Findings from
 the paper prototype" are that paper design. It is now implemented as a parser
 and an expansion into the routing IR, and the implemented pictures are in
-`ic/blocks/<block>/<block>_picture.py` (the current mirror, the inverter, the
-OTA, the mirror bank, the StrongARM and the double tail keep theirs in
-`<block>_layout.py`). Where the implementation departs from the paper, a note
-marked **Implemented** says so, and
+their blocks' `ic/blocks/<block>/<block>_layout.py`: the current mirror's,
+the inverter's, the OTA's, the mirror bank's, the StrongARM's, the double
+tail's and the preamplifier's. Where the implementation departs from the
+paper, a note marked **Implemented** says so, and
 [Implementation (prototype)](#implementation-prototype) gives the
 details.
 The notation as implemented, and the tools for reading and editing pictures,
@@ -1162,6 +1162,12 @@ taps that the rows are built with start at x = 0, so that a mirrored row
 narrower than that had taps further right than left. **Fixed:** native taps
 span the transistor rows (`rows/native.py`); no golden changed.
 
+The preamplifier's picture became its layout later
+(`ic/blocks/preamp/preamp_layout.py`), on the same rows with gaps of its
+own, the outputs crossing below the inputs and the inputs' columns drawn in
+an overlay over the other nets' vias on their x (gap 3): 22.50 × 24.20 µm,
+worst 0.44 (its README, "Layout").
+
 What a picture can't draw, from the ports and from the plan's statements
 (`rows/plan.py`), each with a proposal:
 
@@ -1323,8 +1329,11 @@ What a picture can't draw, from the ports and from the plan's statements
    double tail's quad has no picture.
 7. **A column landing on a collector between contacts.** Every `•` on a
    collector is a contact or its spine, so the preamplifier's tail track,
-   which joins six contacts and two columns between them, is six labels with
-   stubs. *Proposal:* a via where a column of another layer meets a
+   which joins the tail's six drains and two columns, A and Z, between the
+   first two drains and the last two, is six labels with stubs, each drain
+   on a via of its own on the track (`ic/blocks/preamp/preamp_layout.py`;
+   `ic/framework_tests/preamp_picture_test.py` checks where A and Z land).
+   *Proposal:* a via where a column of another layer meets a
    collector's track lands on the track, between the contacts the text puts
    it between.
 8. **A via that two rows' straps share.** Where two rows' contacts don't
@@ -1460,6 +1469,38 @@ What a picture can't draw, from the ports and from the plan's statements
     (`double_tail_authored_layout`) as the authored API's example of such
     routes, and Ledare's tests pin them: the golden of its size variants,
     and DRC and LVS at the variants that take their other sides.
+
+18. **Two shapes of one net in one row that the proof needs apart.** The
+    lowering's proof asks for every two shapes on a layer that the routing
+    graph doesn't join to be kept apart, those of one net too, and `draw`
+    completes only an order that the picture states between them. An
+    annotation has no position, so a picture states none against its
+    straps: the preamplifier's tail row with its bias diode strapped to its
+    gate and the gate accessed for `ibias`'s pin,
+
+    ```text
+                               X
+                      ibias.g↑ •
+    tail    [ ibias.sd+g             ]  # M5 M0 | M0 M5
+    ```
+
+    fails with `tail.ibias.gate.access.via (m1, ibias) and
+    tail.ibias.sd.diode_bus (m1, ibias) lack a proven separation`, the
+    access's via against the m1 bus that joins the drains' straps to the
+    gate. So the preamplifier collects the diode's drains on an `m2` track
+    of their own below the tail's, 22 µm long, which rises to the pin
+    (`ic/blocks/preamp/preamp_layout.py`): the limit's cost, not the idiom.
+    An access of a contact above a row and one of the same net's contact
+    below it, at one x, fail alike, though both have positions (the
+    preamplifier's loads, `outn.sd↑ •` over the row and `outn.g↓ •` under
+    it: `load.outn.gate.access.via (m1, outn) and load.outn.sd.access.escape
+    (m1, outn)`), where `draw` finds no order of the picture's between
+    the two either. The loads are diodes in their schematic, so their
+    notation is `outn.sd+g`, with only the gate accessed, which draws. It
+    is kin to the notch that gap 5's fix fills between a gate access's pad
+    and a same-net drain strap. *Proposal:* the proof takes two shapes of
+    one net that touch or overlap as one conductor, or the lowering fills
+    between them as it fills that notch.
 
 What a picture already draws of the plan's statements: rows and their
 turning (`place_rows`), dummies (native placement draws them, and exposes

@@ -159,8 +159,9 @@ py_test(
     ],
 )
 
-# The rows engine completing a partial plan, on the preamplifier's rows
-# (ic/ledare/docs/layout.md, "Completing a partial plan").
+# The rows engine completing a partial plan, on the preamplifier's rows,
+# which the block draws from a picture (ic/ledare/docs/layout.md,
+# "Completing a partial plan").
 py_test(
     name = "preamp_plan_test",
     size = "small",
@@ -171,6 +172,29 @@ py_test(
         "//ic/blocks/preamp:preamp_py_pb2",
         "//ic/ledare:parameters",
         "//ic/ledare/layout",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:gf180mcuD",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+# The preamplifier's picture (ic/blocks/preamp). Medium: it expands the
+# picture again for each edit, move and swap of columns that the edit tools
+# accept, in 60 to 95 s, past a small test's minute.
+py_test(
+    name = "preamp_picture_test",
+    size = "medium",
+    srcs = ["preamp_picture_test.py"],
+    data = ["//ic/blocks/preamp:params/gf180mcuD.textproto"],
+    deps = [
+        "//ic/blocks/preamp",
+        "//ic/blocks/preamp:preamp_py_pb2",
+        "//ic/ledare:parameters",
+        "//ic/ledare/layout",
+        "//ic/ledare/layout/routing",
+        "//ic/ledare/layout/routing:renaming",
+        "//ic/ledare/layout/routing/pictures",
+        "//ic/ledare/layout/routing/pictures:testing",
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:gf180mcuD",
         "@rules_python//python/runfiles",
@@ -345,8 +369,9 @@ py_test(
 # goldens, which pin their parameters (decisions/layout_library.md, "The
 # picture layouts' size variants are Ledare's tests, of three changes").
 # They show what a change to Ledare draws at sizes that no block declares,
-# and how far each picture draws beyond its block's sizes. The OTAs' and
-# the bank's are small: they took 8, 12 and 14 s beside 17 other tests.
+# and how far each picture draws beyond its block's sizes. The OTAs', the
+# bank's and the preamplifier's are small: they took 8, 12, 14 and 12 s
+# beside other tests.
 # The StrongARM's two pictures and the double tail's two layouts lower each
 # variant in seconds, 98, 108, 86 and 56 s in all, so they are medium, in
 # two shards each, which a heavier load keeps under medium's 300 s.
@@ -389,6 +414,15 @@ layout_golden_test(
     golden = "golden/mirror_bank_size_variants_golden.textproto",
     layout = "mirror_bank_layout:mirror_bank_layout",
     params = _PARAMS,
+)
+
+layout_golden_test(
+    name = "preamp_size_variants_golden",
+    block = "//ic/blocks/preamp",
+    changes = _SIZE_CHANGES,
+    golden = "golden/preamp_size_variants_golden.textproto",
+    layout = "preamp_layout:preamp_layout",
+    params = {"gf180mcuD": "params/gf180mcuD.textproto"},
 )
 
 layout_golden_test(
@@ -490,6 +524,13 @@ picture_explain_test(
         "gf180mcuD": "params/gf180mcuD.textproto",
         "sky130A": "params/sky130A.textproto",
     },
+)
+
+picture_explain_test(
+    name = "preamp_picture_explain_test",
+    block = "//ic/blocks/preamp",
+    layout = "preamp_layout:preamp_layout",
+    params = {"gf180mcuD": "params/gf180mcuD.textproto"},
 )
 
 picture_explain_test(

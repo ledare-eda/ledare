@@ -819,10 +819,11 @@ line and statement.
 
 ### An edited plan
 
-The preamplifier's inputs cross the axis below its outputs, next to the
-supply's rail, which gives them its largest mismatch (0.317 against 0.310
-fF to vdd, 0.58 of the symmetry test's tolerance, on GF180MCU). To try the
-outputs there instead:
+In the rows engine's plan of the preamplifier's rows, the inputs cross
+the axis below the outputs, next to the supply's rail, which gave them the
+layout's largest mismatch (0.317 against 0.310 fF to vdd, 0.58 of the
+symmetry test's tolerance, on GF180MCU). To try the outputs there instead,
+as the block's picture crosses them (ic/blocks/preamp):
 
 ```python
 core = layout.stack(
@@ -873,7 +874,7 @@ so does one that is wrong whatever the schematic (a segment listed twice,
 a net in two pairs of twins):
 
 ```text
-preamp_layout.py:31: crossings_from_bottom("out", "inn"): out crosses
+<file>:<line>: crossings_from_bottom("out", "inn"): out crosses
 nothing; the plan's crossings are inn/inp and outn/outp
 ```
 
