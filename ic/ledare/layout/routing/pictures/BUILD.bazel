@@ -137,10 +137,23 @@ py_test(
     size = "small",
     srcs = ["testing_test.py"],
     deps = [
+        ":edits_fixtures",
         ":pictures",
         ":testing",
         "//ic/ledare/layout/routing",
     ],
+)
+
+# Two modules' pictures, a default's and an alternative's that draws over
+# one of the default's, for testing_test's checks of `imported`.
+py_library(
+    name = "edits_fixtures",
+    testonly = True,
+    srcs = [
+        "edits_fixture_alternative.py",
+        "edits_fixture_default.py",
+    ],
+    deps = [":pictures"],
 )
 
 # rows_check_test's cases whose nets cross the axis, drawn from pictures

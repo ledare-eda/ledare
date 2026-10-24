@@ -42,7 +42,7 @@ latch_n { w { um: 2 } l { um: 0.28 } }
 # The block's layout, drawn from its pictures, can't draw either with twice
 # its fingers: vdd_top's via then has no room on the rail beyond the PMOS
 # row's outer strap. To sweep them, give the sweep
-# --layout=ic.blocks.double_tail.double_tail_layout:double_tail_authored_layout,
+# --layout=ic.blocks.double_tail.double_tail_authored_layout:double_tail_authored_layout,
 # whose authored construction lands the via beyond the rail on an m1
 # extension.
 latch_p { w { um: 4 } l { um: 0.28 } fingers: 2 }

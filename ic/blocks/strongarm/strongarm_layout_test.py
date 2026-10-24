@@ -1,4 +1,7 @@
-"""The StrongARM's layout. The default's picture is kept formatted,
+"""The StrongARM's two layouts, the default (strongarm_layout.py) and the
+alternative (strongarm_four_tracks_layout.py), tested together, as the
+alternative's picture, and so its tests, are the default's but for the
+crossing. The default's picture is kept formatted,
 symmetric but for the outputs' steps and trunks' vias in their crossing,
 drawable, draws its inputs' pins where the parameters state and its rails to
 its left and right edges, and refuses the parameters' choices that it
@@ -27,18 +30,21 @@ from unittest import mock
 
 from python.runfiles import runfiles
 
-from ic.blocks.strongarm import strongarm_layout as layout_module
+from ic.blocks.strongarm import strongarm_four_tracks_layout as four_tracks_module
+from ic.blocks.strongarm import strongarm_layout as default_module
 from ic.blocks.strongarm.strongarm import strongarm
-from ic.blocks.strongarm.strongarm_layout import (
+from ic.blocks.strongarm.strongarm_four_tracks_layout import (
     FOUR_TRACKS,
     FOUR_TRACKS_SYMMETRY,
+    draw_four_tracks,
+    four_tracks_routing,
+)
+from ic.blocks.strongarm.strongarm_layout import (
     ROUTING,
     SYMMETRY,
     TAIL,
     TECHNIQUES,
-    draw_four_tracks,
     draw_strongarm,
-    four_tracks_routing,
     place_strongarm,
     routing,
     undrawn,
@@ -115,8 +121,8 @@ DEPRECATED_CHOICES = [
 ]
 
 
-# How many edits the tools accept on each picture, and what they do, alike
-# on both PDKs, the default's, ROUTING under TAIL, first.
+# How many edits the tools accept on the default's picture, ROUTING under
+# TAIL, and what they do, alike on both PDKs.
 #
 # An edit of ROUTING alone that moves it against TAIL, which composing or
 # expanding them refuses, is misaligned: a column inserted or deleted left
@@ -153,20 +159,6 @@ DEPRECATED_CHOICES = [
 # track below the clock's via, which they imply only where a track stands
 # at its ends: G's column joins that via to the one on the PMOS gates'
 # track, and the expansion orders no two vias that one column joins.
-#
-# The four tracks', FOUR_TRACKS under TAIL: as for the three levels'
-# picture, but for the crossing's. A line inserted among the four tracks
-# (5, 6, 9 or 10) moves the half turn's centre half a line off them, so
-# that the steps' bends and the ends that they hold lose their images, and
-# the declarations refuse the picture: an end needs one. So do the moves of a
-# trunk's column that the three levels refuse (47>45, 95>98). An edit of
-# FOUR_TRACKS alone that moves it against TAIL is misaligned, as there, and
-# made in both alike it is checked as the others are.
-# A column inserted between the steps and the axis (68, 69), which would
-# move the axis half a column off the steps, the tools refuse, as the
-# three levels' picture's, for the tail band's labels below. The swaps
-# that the three levels' tolerate, 50>58 and 84>92, are tolerated here
-# too.
 EDITS = """
 ROUTING under TAIL
   ROUTING: 25 same, 30 symmetry, 22 misaligned
@@ -183,6 +175,24 @@ ROUTING under TAIL
     symmetry: insert_columns 25-29 43-47, delete_columns 25 43 45 46, move_column 47>(46 49) 95>(94 97) 115>(117), swap_columns 27>29 29>33 29>35 33>35 50>51 50>54 50>58 51>54 54>58 84>88 84>92 88>91 88>92 91>92 107>109 107>113 109>113 113>115
     tolerated: swap_columns 50>58: via.G.pmos+5 below via.T.pmos+2
     tolerated: swap_columns 84>92: via.H.pmos+5 below via.T.pmos+2
+"""
+
+
+# The same for the four tracks' picture, FOUR_TRACKS under the default's
+# TAIL: as for the three levels' picture, but for the crossing's. A line
+# inserted among the four tracks (5, 6, 9 or 10) moves the half turn's
+# centre half a line off them, so that the steps' bends and the ends that
+# they hold lose their images, and the declarations refuse the picture: an
+# end needs one. So do the moves of a trunk's column that the three levels
+# refuse (47>45, 95>98). An edit of
+# FOUR_TRACKS alone that moves it against TAIL is misaligned, as there, and
+# made in both alike it is checked as the others are.
+# A column inserted between the steps and the axis (68, 69), which would
+# move the axis half a column off the steps, the tools refuse, as the
+# three levels' picture's, for the tail band's labels below. The swaps
+# that the three levels' tolerate, 50>58 and 84>92, are tolerated here
+# too.
+FOUR_TRACKS_EDITS = """
 FOUR_TRACKS under TAIL
   FOUR_TRACKS: 23 same, 34 symmetry, 22 misaligned
     moves and swaps: 25 symmetry
@@ -806,8 +816,10 @@ class FourTracksLayoutTest(unittest.TestCase):
 
 
 class AcceptedEditsTest(unittest.TestCase):
-    """Both pictures, with each one's declarations: the check needs every
-    picture of the module."""
+    """Each layout's pictures, with its declarations, a check per file, as
+    the check needs every picture of the module that it checks. The four
+    tracks' file draws the default's TAIL over its own picture, which its
+    check reads from the default's file (``imported``)."""
 
     def test_accepted_edits_keep_the_routing(self) -> None:
         for pdk_name in ("gf180mcuD", "sky130A"):
@@ -827,16 +839,25 @@ class AcceptedEditsTest(unittest.TestCase):
                 techniques=TECHNIQUES,
             )
 
-        default = Composition(("ROUTING",), "TAIL")
-        four_tracks = Composition(("FOUR_TRACKS",), "TAIL")
-        assert_edits_keep_routing(
-            self,
-            layout_module,
-            [(default, routing()), (four_tracks, four_tracks_routing())],
-            expanded,
-            symmetry={default: [SYMMETRY], four_tracks: FOUR_TRACKS_SYMMETRY},
-            expected=EDITS,
-        )
+        with self.subTest(module="strongarm_layout"):
+            assert_edits_keep_routing(
+                self,
+                default_module,
+                [(Composition(("ROUTING",), "TAIL"), routing())],
+                expanded,
+                symmetry=[SYMMETRY],
+                expected=EDITS,
+            )
+        with self.subTest(module="strongarm_four_tracks_layout"):
+            assert_edits_keep_routing(
+                self,
+                four_tracks_module,
+                [(Composition(("FOUR_TRACKS",), "TAIL"), four_tracks_routing())],
+                expanded,
+                symmetry=FOUR_TRACKS_SYMMETRY,
+                expected=FOUR_TRACKS_EDITS,
+                imported=[default_module],
+            )
 
 
 if __name__ == "__main__":

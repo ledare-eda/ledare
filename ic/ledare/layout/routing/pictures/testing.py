@@ -499,6 +499,7 @@ def assert_edits_keep_routing(
     *,
     symmetry: Sequence[Symmetry] | Mapping[Composition, Sequence[Symmetry]] = (),
     expected: str,
+    imported: Sequence[ModuleType] = (),
 ) -> None:
     """Assert that no edit of one line or column, and no move or swap of
     columns, that the tools accept on a picture of ``module`` fails to
@@ -509,10 +510,14 @@ def assert_edits_keep_routing(
     move the picture against one it is composed with, and, pinned by name,
     which change them. Each composition comes with the picture
     the block composes, which it must give, and together they must use
-    every picture that the tools find in ``module``. ``symmetry`` holds the
-    declarations that the block expands every composition with, or, where
-    it expands them with different ones, as a layout and its alternative
-    in one module, each composition's."""
+    every picture that the tools find in ``module``, and no other but
+    pictures of ``imported``: the modules that ``module`` imports pictures
+    from, as a layout in a file of its own draws over a picture of the
+    default's, whose own check covers the rest of their pictures. An
+    imported picture is edited in its composition as the module's own are.
+    ``symmetry`` holds the declarations that the block expands every
+    composition with, or, where it expands them with different ones, as
+    two layouts in one module may, each composition's."""
     declarations: dict[Composition, Sequence[Symmetry]]
     if isinstance(symmetry, Mapping):
         test.assertEqual(
@@ -523,10 +528,21 @@ def assert_edits_keep_routing(
         declarations = dict(symmetry)
     else:
         declarations = {composition: symmetry for composition, _ in compositions}
-    found = pictures(inspect.getsource(module))
+    own = pictures(inspect.getsource(module))
+    used = {name for composition, _ in compositions for name in composition.names}
+    mine = {source.name for source in own}
+    borrowed = [
+        source
+        for other in imported
+        for source in pictures(inspect.getsource(other))
+        if source.name in used - mine
+    ]
+    found = own + borrowed
     test.assertEqual(
         {source.name for source in found},
-        {name for composition, _ in compositions for name in composition.names},
+        used,
+        "the compositions must use every picture of the module, and no other "
+        "but pictures of the imported modules",
     )
     by_name = {source.name: source for source in found}
     summaries: list[str] = []

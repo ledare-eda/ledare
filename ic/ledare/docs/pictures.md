@@ -1151,8 +1151,12 @@ A block's picture test checks the tools on its pictures with
 `assert_edits_keep_routing` (`pictures/testing.py`). It makes every edit of
 one line or column that they accept, at every position, and expands the
 block's composed picture with its symmetry declarations (each composition's
-own, where a layout and its alternative in one module declare different
-ones, as the StrongARM's do). Through the names
+own, where two layouts in one module declare different ones). It checks
+the pictures of one module, every one of them, so each layout file with
+pictures has a call of its own; a layout in a file of its own that draws
+over another file's picture names that file's module as `imported`, as the
+StrongARM's four tracks draw over the default's `TAIL`, and that file's own
+call covers the rest of its pictures. Through the names
 of what the edit moved (most stay the same, see [How elements are
 named](#how-elements-are-named)), the edit must keep the routing graph, up to orders that
 the orders before imply, and the order that the picture states between any

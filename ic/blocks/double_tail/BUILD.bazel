@@ -77,6 +77,7 @@ ledare_block(
     name = "double_tail",
     srcs = [
         "double_tail.py",
+        "double_tail_authored_layout.py",
         "double_tail_bench.py",
         "double_tail_layout.py",
         "double_tail_spec.py",
@@ -123,12 +124,11 @@ picture_explain(
 
 # The pictures' kept form, their symmetry check's report, the orders that
 # draw() completes on each PDK, and what each edit that the edit tools
-# accept does to their routing; that the authored construction places the
-# same rows and mirrors its routes; and that names move nothing. Medium: it
+# accept does to their routing; and that names move nothing. Medium: it
 # expands the pictures again for each edit, move and swap of columns that
-# the edit tools accept, on both PDKs, and draws both layouts on both: 50 s
-# alone and 86 to 91 s in a whole `bazel test //...`, where the picture
-# test that it replaces took 25 s.
+# the edit tools accept, on both PDKs, and draws them on both: 47 s beside
+# the block's other layout tests and 67 s in a whole `bazel test //...`,
+# past small's 60 s.
 py_test(
     name = "double_tail_layout_test",
     size = "medium",
@@ -142,10 +142,36 @@ py_test(
         ":double_tail_py_pb2",
         "//ic/ledare:parameters",
         "//ic/ledare/layout",
-        "//ic/ledare/layout/routing:inspection",
         "//ic/ledare/layout/routing:renaming",
         "//ic/ledare/layout/routing/pictures",
         "//ic/ledare/layout/routing/pictures:testing",
+        "//ic/ledare/pdk:gf180mcuD",
+        "//ic/ledare/pdk:sky130A",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+# That the authored construction places the pictures' rows, mirrors its
+# routes and draws the same whatever its objects are called. Medium: it
+# lowers the construction five times on each PDK, and the pictures once:
+# 29 s beside the block's other layout tests and 32 s in a whole `bazel
+# test //...`, half of small's 60 s, which leaves too little margin under
+# a heavier load.
+py_test(
+    name = "double_tail_authored_layout_test",
+    size = "medium",
+    srcs = ["double_tail_authored_layout_test.py"],
+    data = [
+        "params/gf180mcuD.textproto",
+        "params/sky130A.textproto",
+    ],
+    deps = [
+        ":double_tail",
+        ":double_tail_py_pb2",
+        "//ic/ledare:parameters",
+        "//ic/ledare/layout",
+        "//ic/ledare/layout/routing:inspection",
+        "//ic/ledare/layout/routing:renaming",
         "//ic/ledare/pdk:gf180mcuD",
         "//ic/ledare/pdk:sky130A",
         "@rules_python//python/runfiles",
@@ -212,7 +238,7 @@ py_test(
         name = "double_tail_authored_matching_test_" + pdk,
         size = "small",
         args = [
-            "--layout=ic.blocks.double_tail.double_tail_layout:double_tail_authored_layout",
+            "--layout=ic.blocks.double_tail.double_tail_authored_layout:double_tail_authored_layout",
             "--params=$(rlocationpath params/" + pdk + ".textproto)",
             "--pdk=" + pdk,
         ] + known_mismatches_args(_SHORTFALLS[pdk]),
@@ -238,7 +264,7 @@ py_test(
     name = "double_tail_authored_layout_golden",
     size = "large",
     args = [
-        "--layout=ic.blocks.double_tail.double_tail_layout:double_tail_authored_layout",
+        "--layout=ic.blocks.double_tail.double_tail_authored_layout:double_tail_authored_layout",
         "--source=ic/blocks/double_tail/golden/double_tail_authored_layout_golden.textproto",
         "--target=//ic/blocks/double_tail:double_tail_authored_layout_golden",
         "--params=gf180mcuD=$(rlocationpath params/gf180mcuD.textproto)",

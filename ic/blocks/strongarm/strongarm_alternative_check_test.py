@@ -1,8 +1,7 @@
 """DRC, LVS and the parasitic-symmetry check for the alternative to the
 StrongARM's default layout, on its PDK's parameters: the picture whose
-outputs cross on four tracks (strongarm_four_tracks_layout in
-strongarm_layout.py), or the layout that `--layout=module:function`
-names.
+outputs cross on four tracks (strongarm_four_tracks_layout.py), or the
+layout that `--layout=module:function` names.
 
 The layout is drawn, checked and extracted once, LVS and the extraction one
 after the other (tests run with one worker, LEDARE_WORKERS=1 in .bazelrc).
@@ -29,7 +28,9 @@ from pathlib import Path
 from python.runfiles import runfiles
 
 from ic.blocks.strongarm.strongarm import strongarm
-from ic.blocks.strongarm.strongarm_layout import strongarm_four_tracks_layout
+from ic.blocks.strongarm.strongarm_four_tracks_layout import (
+    strongarm_four_tracks_layout,
+)
 from ic.blocks.strongarm.strongarm_pb2 import StrongArmParams
 from ic.ledare import parameters
 from ic.ledare.layout import check, dummies, extracted, gds, verification_pb2

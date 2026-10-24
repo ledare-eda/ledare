@@ -183,11 +183,12 @@ parameter points swept through the full spec.
 
 The [double-tail comparator](../../blocks/double_tail/double_tail_layout.py)
 routes two stages from its pictures: reflected supply and integrating-node
-trunks, outer output trunks and an M4 feedback crossing. Its authored
-construction of the same routing, `double_tail_authored_layout`, stays beside
-the pictures as this API's example of routes that depend on the parameters (a
-supply via beyond a narrow rail on an M1 extension, feedback branches that
-approach the gates from the axis side where their lane closes). Its
+trunks, outer output trunks and an M4 feedback crossing. Its [authored
+construction](../../blocks/double_tail/double_tail_authored_layout.py) of the
+same routing, `double_tail_authored_layout`, stays beside the pictures as this
+API's example of routes that depend on the parameters (a supply via beyond a
+narrow rail on an M1 extension, feedback branches that approach the gates from
+the axis side where their lane closes). Its
 [qualification](../../blocks/double_tail/qualification/README.md) gives both
 layouts' results against the full spec on both PDKs.
 

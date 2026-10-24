@@ -612,11 +612,13 @@ layout code, so the purity boundary admits it beside `ic.ledare.layout.routing`.
 make the IR package depend on its own front end.
 
 **A block's pictures are module-level constants that its `*_layout.py`
-parses,** beside the placement that they route (blocks.md, "A block is its
-schematic, bench, spec and layout"). The formatter in `bazel run //:format`
-and the edit tool find them that way, with the layer defaults of the `parse`
-call (string literals); the formatter also reads the `*_picture.py` files of
-the blocks not yet ported. An edit refuses to change what a picture says
+files parse,** each in the file of the layout that draws it; a picture that
+two layouts share stays in the default's file, which the other imports
+(blocks.md, "A block is its schematic, bench, spec and layout"). The
+formatter in `bazel run //:format` and the edit tool find them that way, in
+the file that defines them, with the layer defaults of the `parse` call
+(string literals); the formatter also reads the `*_picture.py` files of the
+blocks not yet ported. An edit refuses to change what a picture says
 rather than change it silently. *Rejected:* a `*_picture.py` module beside
 the layout, which splits one layout over two files; wrapping each picture in
 a marker call, which adds ceremony to block code; formatting every string

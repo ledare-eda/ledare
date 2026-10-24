@@ -1,9 +1,9 @@
 # Qualification
 
-The double tail has two layouts of the same rows, in
-`double_tail_layout.py`: `double_tail_layout`, routed from the block's
-three routing pictures, which is the block's layout, and
-`double_tail_authored_layout`, the authored construction that the
+The double tail has two layouts of the same rows: `double_tail_layout`,
+in `double_tail_layout.py`, routed from the block's three routing
+pictures, which is the block's layout, and `double_tail_authored_layout`,
+in `double_tail_authored_layout.py`, the authored construction that the
 pictures were drawn from, kept beside them as the authored routing API's
 example of routes that depend on the parameters (see the block's
 [README](../README.md#layout)). Both place the stages' rows with
@@ -130,7 +130,7 @@ done
 ```
 
 Append
-`--layout=ic.blocks.double_tail.double_tail_layout:double_tail_authored_layout`
+`--layout=ic.blocks.double_tail.double_tail_authored_layout:double_tail_authored_layout`
 to sweep the authored construction. `parameters_gf180mcuD.textproto` runs
 the full spec at the four GF180 points above, and `timing_sky130A.textproto`
 and `latch_sky130A.textproto` the SKY130 sizing screens (area, decisions,

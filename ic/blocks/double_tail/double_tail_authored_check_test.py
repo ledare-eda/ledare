@@ -1,6 +1,7 @@
 """DRC, LVS and the parasitic-symmetry check of the double tail's authored
-construction (`double_tail_authored_layout`), which the block keeps beside
-its pictures, on its PDK's parameters; and DRC and LVS of the size variants
+construction (`double_tail_authored_layout`, in
+double_tail_authored_layout.py), which the block keeps beside its pictures,
+on its PDK's parameters; and DRC and LVS of the size variants
 that take the other side of each of its routes that depend on the
 parameters, which the parameter files' sizes don't reach (`VARIANTS`).
 
@@ -24,7 +25,9 @@ from pathlib import Path
 from python.runfiles import runfiles
 
 from ic.blocks.double_tail.double_tail import double_tail
-from ic.blocks.double_tail.double_tail_layout import double_tail_authored_layout
+from ic.blocks.double_tail.double_tail_authored_layout import (
+    double_tail_authored_layout,
+)
 from ic.blocks.double_tail.double_tail_pb2 import DoubleTailParams
 from ic.ledare import parameters
 from ic.ledare.layout import check, dummies, extracted, gds, verification_pb2

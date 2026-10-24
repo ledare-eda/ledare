@@ -19,10 +19,13 @@ nodes while the clock is low. `outp` ends high when `inp` is above `inn`.
   [Standing on the DAC](#standing-on-the-dac). The symmetry tests
   (`:strongarm_<pdk>_symmetry`) check the electrical equalities declared
   by the schematic, allowing unequal output-to-supply capacitances under
-  the contract below. Beside it is the alternative,
+  the contract below.
+* `strongarm_four_tracks_layout.py`: the alternative,
   `strongarm_four_tracks_layout`, the picture with its outputs crossing on
-  four tracks, as the rows engine crosses them; see [The picture's
-  layout](#the-pictures-layout).
+  four tracks, as the rows engine crosses them, on the default's rows and
+  with its tail's column, which it imports from `strongarm_layout.py`; see
+  [The picture's layout](#the-pictures-layout). `strongarm_layout_test.py`
+  tests both layouts.
 * `strongarm_spec.py`: correct decisions for ±5 mV inputs, decision time,
   reset level and the energy of a decision over corners, temperatures and
   common-mode levels; the 3-sigma offset from mismatch over 30 Monte Carlo
@@ -1178,14 +1181,14 @@ The picture's limits, which the rows-engine layout didn't have:
 
 The four-track variants above approximated the rows engine's crossing,
 whose stubs end at nothing. A picture now draws its own (pictures.md, "Ends
-at nothing"):
-`strongarm_four_tracks_layout` (in `strongarm_layout.py`), an alternative
-to the default, crosses the outputs on four tracks above the upper `vdd`
-track, each output stepping just beside the axis and running on the
-other's tracks to the image of its step, and its steps and stubs end with
-the rows engine's gaps (`:strongarm_layout_test`). Against three levels,
+at nothing"): `strongarm_four_tracks_layout` (in
+`strongarm_four_tracks_layout.py`), an alternative to the default, crosses
+the outputs on four tracks above the upper `vdd` track, each output
+stepping just beside the axis and running on the other's tracks to the
+image of its step, and its steps and stubs end with the rows engine's gaps
+(`:strongarm_layout_test`). Against three levels,
 with the parameter files, after layout (worst over the spec's conditions;
-`--layout=ic.blocks.strongarm.strongarm_layout:strongarm_four_tracks_layout`;
+`--layout=ic.blocks.strongarm.strongarm_four_tracks_layout:strongarm_four_tracks_layout`;
 capacitances extracted, each output's wiring to everything):
 
 | | gf180mcuD three levels | four tracks | sky130A three levels | four tracks |

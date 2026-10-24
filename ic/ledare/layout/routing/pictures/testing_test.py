@@ -17,6 +17,10 @@ from ic.ledare.layout.routing.pictures import (
     Symmetry,
     parse,
 )
+from ic.ledare.layout.routing.pictures import (
+    edits_fixture_alternative as alternative,
+)
+from ic.ledare.layout.routing.pictures import edits_fixture_default as default
 from ic.ledare.layout.routing.pictures.editing import Operation
 from ic.ledare.layout.routing.pictures.naming import Names
 from ic.ledare.layout.routing.pictures.sources import Source
@@ -27,6 +31,7 @@ from ic.ledare.layout.routing.pictures.testing import (
     Outcome,
     assert_edits_keep_routing,
     edit_outcomes,
+    summary,
 )
 
 # Two pictures stacked, which name columns A and B, and a column drawn over
@@ -132,6 +137,82 @@ class DeclarationsTest(unittest.TestCase):
                     symmetry=symmetry,
                     expected="",
                 )
+
+
+def unchanged(picture: Picture, symmetry: Sequence[Symmetry]) -> Expansion:
+    """An expansion that no edit changes."""
+    return nothing()
+
+
+class ImportedTest(unittest.TestCase):
+    """A module's compositions may use pictures of the modules that it
+    imports them from (``imported``), as an alternative layout in a file of
+    its own draws over a picture of the default's: here the alternative's
+    own BASE under the default's TOP (edits_fixture_*.py)."""
+
+    composition = Composition(("BASE",), "TOP")
+
+    def expected(self) -> str:
+        """The summary of the alternative's composition, from its own BASE
+        and the default's TOP."""
+        sources = [Source("BASE", alternative.BASE), Source("TOP", default.TOP)]
+        return summary(
+            self.composition, edit_outcomes(sources, self.composition, unchanged)
+        )
+
+    def test_a_borrowed_picture_is_edited_under_its_own_name(self) -> None:
+        expected = self.expected()
+        self.assertIn("\n  TOP: ", expected)
+        assert_edits_keep_routing(
+            self,
+            alternative,
+            [(self.composition, alternative.routing())],
+            unchanged,
+            expected=expected,
+            imported=[default],
+        )
+
+    def test_every_picture_of_the_module_must_still_be_used(self) -> None:
+        # The default's TOP alone, which imported supplies, leaves the
+        # alternative's own BASE unused.
+        with self.assertRaisesRegex(
+            AssertionError, "Items in the first set but not the second:\n'BASE'"
+        ):
+            assert_edits_keep_routing(
+                self,
+                alternative,
+                [(Composition(("TOP",)), parse(default.TOP))],
+                unchanged,
+                expected="",
+                imported=[default],
+            )
+
+    def test_a_picture_of_neither_module_is_refused(self) -> None:
+        with self.assertRaisesRegex(
+            AssertionError, "Items in the second set but not the first:\n'MISSING'"
+        ):
+            assert_edits_keep_routing(
+                self,
+                alternative,
+                [(Composition(("BASE",), "MISSING"), alternative.routing())],
+                unchanged,
+                expected="",
+                imported=[default],
+            )
+
+    def test_the_modules_own_picture_wins_over_an_imported_one(self) -> None:
+        # Both modules define BASE. The check composes the alternative's
+        # own, which gives the picture that the alternative draws; the
+        # default's would give another.
+        self.assertNotEqual(default.routing(), alternative.routing())
+        assert_edits_keep_routing(
+            self,
+            alternative,
+            [(self.composition, alternative.routing())],
+            unchanged,
+            expected=self.expected(),
+            imported=[default],
+        )
 
 
 class AlignedTest(unittest.TestCase):

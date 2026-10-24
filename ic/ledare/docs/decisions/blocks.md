@@ -22,18 +22,27 @@ alternatives; see "Recording decisions" in AGENTS.md.
 
 **A block is its schematic, bench, spec and layout.** Its code is
 `<block>.py`, `<block>_bench.py`, `<block>_spec.py` and `<block>_layout.py`,
-with their tests, beside its parameters' proto and files. The layout's
-routing pictures, and an alternative layout that the block keeps, are in
-`<block>_layout.py`; a variant of its parameters that the block qualifies
-is a `ledare_block` with `overrides` that runs the whole spec, as the
-current mirror's are, and a sweep explores the rest. Another module needs a
-reason that these files can't meet.
+with their tests, beside its parameters' proto and files. A layout's
+routing pictures are in its layout's file. A block that keeps more than
+one layout may give each its own `<block>_<name>_layout.py`, where that
+reads more clearly (the StrongARM's four tracks, the double tail's authored
+construction), with the parts that they share in the default's file,
+which the other imports: they belong to a layout that draws them, the
+default, where a picture module would belong to none. The tests are a file
+per layout file, or one for the block where the alternative's tests are
+written against the default's, as the StrongARM's are; each layout file
+with pictures has its own `assert_edits_keep_routing` call, as the check
+asks that every picture of one module be used (pictures.md, "Reading and
+editing"). A variant of its parameters that the block qualifies is a
+`ledare_block` with `overrides` that runs the whole spec, as the current
+mirror's are, and a sweep explores the rest. Another module needs a reason
+that these files can't meet.
 A layout that a better one replaces goes, with its comparisons: git keeps
 them. The blocks are examples of the API as well as its tests, and a new
 block copies their shape. *Rejected:* a picture module beside the layout,
-which splits one layout over two files; layout cases and check tests of a
-block's own, which a variant with the spec replaces; keeping a replaced
-layout to compare against.
+which splits one layout over two files and belongs to no layout; layout
+cases and check tests of a block's own, which a variant with the spec
+replaces; keeping a replaced layout to compare against.
 
 **Blocks declare their groups at the levels their targets ask for, and
 list what their layouts fall short of, each with why.** Every block whose
@@ -568,21 +577,23 @@ choose).
 **The double tail keeps its authored construction beside its picture, as
 the example of routes that depend on the parameters, and checks those
 routes beyond its nominal sizes.** `double_tail_authored_layout`, in
-`double_tail_layout.py`, routes the picture's rows with the routing API
-(`Design`, collectors, accesses, reflected groups and orders), as the
-pictures do, and chooses some routes in Python from the sizes: a supply's
+`double_tail_authored_layout.py`, routes the picture's rows with the
+routing API (`Design`, collectors, accesses, reflected groups and orders),
+as the pictures do, and chooses some routes in Python from the sizes: a supply's
 via beside the rail's outer strap where the rail has room, else beyond the
 rail on an `m1` extension; the feedback's branches between the latch's gates
 where both minimum areas fit, else from the axis side; a ground joint where
 two rows' straps meet the rail at one x; and reflections about
 corresponding extreme contacts, so that collected drains may have several.
 The voltage divider is the other authored block, without rows. Only the
-first is beyond a picture (proposals/routing_pictures.md, gap 17): of the
-golden's 86 layouts the pictures draw 72 and the authored construction 80,
-and each of the eight between fails at the supply's via, which the rail
-leaves no room for beyond the PMOS row's outer strap; the pictures draw the
-feedback wherever the authored construction takes the axis side (their
-spine may stand over a gate's access), and the joints wherever it does.
+first is beyond a picture, which can draw either landing but states one
+for every size (proposals/routing_pictures.md, gap 17): of the golden's 86
+layouts the pictures, which land beside the outer strap, draw 72 and the
+authored construction 80, and each of the eight between fails at the
+supply's via, which the rail leaves no room for beyond the PMOS row's
+outer strap; the pictures draw the feedback wherever the authored
+construction takes the axis side (their spine may stand over a gate's
+access), and the joints wherever it does.
 Its value is in those routes, which the parameter files' sizes take one
 side of, so its checks reach the other sides too, at little cost: DRC, LVS
 and the symmetry test on both PDKs, and DRC and LVS of the five size
