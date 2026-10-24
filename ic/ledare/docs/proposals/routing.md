@@ -17,7 +17,7 @@ from this page and [routing.md](../routing.md), not the archived private adapter
 | 2. Native placement (!106) | `Layout.place_rows` shares rows-owned device/body primitives and supplies named bindings with explicit orientation and minimum gaps |
 | 3. First block (!107) | Current mirror uses authored routing, with [discrete qualification points](../../../blocks/current_mirror/qualification/README.md) |
 | 4. Optional assistance and inspection (!108) | Validated net queries, actual row declarations, pure union-based geometric reports and a complete native-row example; no block default changes |
-| 5. Mirror bank | Complete block-owned authored routing and public native placement; balanced crossing and surrounding collectors, with [full-spec qualification](../../../blocks/mirror_bank/qualification/README.md) |
+| 5. Mirror bank | Complete block-owned authored routing and public native placement; balanced crossing and surrounding collectors, now drawn from its picture, with [full-spec qualification](../../../blocks/mirror_bank/qualification/README.md) |
 | 6. Double-tail adoption | Complete block-owned plain-pair default on both PDKs, with full-spec qualification and retained automatic/feedback comparisons |
 | OTA construction and adoption | The [routing picture](../../../blocks/ota/README.md#layout), its M3 trunk the output, on public native rows is the layout of `ota` and `ota_fast` after their unchanged specs, DRC, LVS, symmetry and matching on both PDKs; the rows-engine layout and the branch outputs were removed |
 | Voltage divider | Default authored M1 joints between placed resistor terminals, the first block without transistor rows, with native M1 pins; [qualification](../../../blocks/voltage_divider/qualification/README.md) |

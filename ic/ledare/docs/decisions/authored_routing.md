@@ -174,7 +174,7 @@ each so that their names sort the other way round) and requires the same
 layout on both PDKs (`test_relabelled_columns_and_lines_draw_the_same`): it
 fails with ties by name, and with a graph whose order follows the names. The
 other picture blocks' tests relabel theirs too, and lower their graphs, and the
-bank's and the double tail's authored ones, with every name's order reversed
+double tail's authored one, with every name's order reversed
 (`routing/renaming.py`). No picture block's default layout moved; six of the
 double tail's size variants did, and two of them left a notch that a fill now
 closes ("The lowering fills the notch between a pad and the native metal that

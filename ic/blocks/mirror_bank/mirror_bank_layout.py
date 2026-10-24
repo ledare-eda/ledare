@@ -1,29 +1,100 @@
-"""Layout generator for the mirror bank."""
+"""The mirror bank's layout: six common-centroid rows, routed from their picture.
+
+Every row collects its gate, sources and outputs on m2 and feeds them right to
+six m3 columns outside the rows: ibias (I) between two grounded shields (S, T),
+vss (V), outc (C) and outd (D). Facing rows join their sources on m1. Between
+the middle rows, outa and outb cross with equal lengths and vias: the accesses
+mirror each other, the lower ones turn half about their own column, and the
+two crossing tracks turn half about the block's centre.
+
+The picture states the shield (`TECHNIQUES`), which expand checks against the
+picture and finish against the drawn cell: S and T are the nearest m3 on
+either side of I along each of its lines, and they land on the tap rails.
+"""
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-
-from ic.blocks.mirror_bank.bank_authored_layout import build
-from ic.blocks.mirror_bank.mirror_bank import mirror_bank, schematic_dummy
+from ic.blocks.mirror_bank.mirror_bank import mirror_bank
 from ic.blocks.mirror_bank.mirror_bank_pb2 import MirrorBankParams
-from ic.ledare.layout.layout import (
-    Item,
-    Layout,
-    LayoutError,
-    NativeRows,
-    Sd,
-    Taps,
-    Transistors,
-    layout,
-    row,
-    stack,
-    tap,
+from ic.ledare.layout.layout import Layout, LayoutError, NativeRows, layout, row, tap
+from ic.ledare.layout.routing.pictures import (
+    Drawn,
+    draw,
+    expand,
+    half_turn,
+    mirror_x,
+    mirror_y,
+    parse,
+    shield,
 )
-from ic.ledare.layout.routing import DrawnGraph, Routing, lower
 
-# The array's rows from the top, a name a finger, without the dummies at
-# their ends.
+ROUTING = """
+                        W P X                       Y Q Z                S  I  T  V  C  D
+tap3 [ ───────────────────────────── vss ────────────────────────────•]━━•━━━━━•━━•
+                               ibias.g↑ •━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━║━━•  ║  ║
+r5   [  vss.sd↑ ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━•]━━║━━║━━║━━•  # M4 M4 M4 | M4 M4 M4
+        outd.sd↓ ━━━━━━━━━━━━━━━━━━━━━━━•━━━━━━━━━━━━━━━━━ outd.sd↓ •━━━━║━━║━━║━━║━━━━━•
+       vss.sd↕                          │                                ║  ║  ║  ║     ║
+        outc.sd↑ ━━━━━━━━━━━━━━━━━━━━━━━┿━━━━━━━━━━━━━━━━━━━━━━━━━•━━━━━━║━━║━━║━━║━━•  ║
+r4   [  vss.sd↓ ━━━━━━━━━━━━━━━━━━━━━━━━┿━━━━━━━━━━━━━━━━━━━━━━━━━━━━•]━━║━━║━━║━━•  ║  ║  # M3 M3 M4 | M4 M3 M3
+     [                               outd.sd                          ]  ║  ║  ║  ║  ║  ║
+                               ibias.g↓ •━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━║━━•  ║  ║  ║  ║
+tap2 [ ───────────────────────────── vss ────────────────────────────•]━━•━━║━━•━━•  ║  ║
+                               ibias.g↑ •━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━║━━•  ║  ║  ║  ║
+r3   [  vss.sd↑ ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━•]━━║━━║━━║━━•  ║  ║  # M1 M1 M0 | M0 M2 M2
+     [                        ibias.sd↑ •━━━━━━━━━━━━━━━━━━━━━━━━━━━━━]━━║━━•  ║  ║  ║  ║
+     [                 outa.sd                     outb.sd            ]  ║  ║  ║  ║  ║  ║
+     [                    │                           │               ]  ║  ║  ║  ║  ║  ║
+     [                    •━•                       •━•               ]  ║  ║  ║  ║  ║  ║
+       ibias.sd↕            ║                       ║                    ║  ║  ║  ║  ║  ║
+                        •━━━║━━━━━━━━━━━━━@outb━━━━━•                    ║  ║  ║  ║  ║  ║
+       vss.sd↕          ║   ║                                            ║  ║  ║  ║  ║  ║
+                        ║   •━━━━━━━━━━━━━@outa━━━━━━━━━•                ║  ║  ║  ║  ║  ║
+                        ║                               ║                ║  ║  ║  ║  ║  ║
+r2   [                  •━•                           •━•             ]  ║  ║  ║  ║  ║  ║  # M2 M2 M0 | M0 M1 M1
+     [                    │                           │               ]  ║  ║  ║  ║  ║  ║
+     [                 outb.sd                     outa.sd            ]  ║  ║  ║  ║  ║  ║
+     [                        ibias.sd↓ •━━━━━━━━━━━━━━━━━━━━━━━━━━━━━]━━║━━•  ║  ║  ║  ║
+     [  vss.sd↓ ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━•]━━║━━║━━║━━•  ║  ║
+                               ibias.g↓ •━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━║━━•  ║  ║  ║  ║
+tap1 [ ───────────────────────────── vss ────────────────────────────•]━━•━━║━━•━━•  ║@ ║@
+                               ibias.g↑ •━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━║━━•  ║  ║  ║  ║
+r1   [                               outd.sd                          ]  ║  ║  ║  ║  ║  ║  # M3 M3 M4 | M4 M3 M3
+     [  vss.sd↑ ━━━━━━━━━━━━━━━━━━━━━━━━┿━━━━━━━━━━━━━━━━━━━━━━━━━━━━•]━━║━━║━━║━━•  ║  ║
+        outc.sd↓ ━━━━━━━━━━━━━━━━━━━━━━━┿━━━━━━━━━━━━━━━━━━━━━━━━━•━━━━━━║━━║━━║━━║━━•  ║
+       vss.sd↕                          │                                ║  ║@ ║  ║     ║
+        outd.sd↑ ━━━━━━━━━━━━━━━━━━━━━━━•━━━━━━━━━━━━━━━━━ outd.sd↑ •━━━━║━━║━━║━━║━━━━━•
+r0   [  vss.sd↓ ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━•]━━║━━║━━║━━•  # M4 M4 M4 | M4 M4 M4
+                               ibias.g↓ •━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━║━━•  ║  ║@
+tap0 [ ───────────────────────────── vss ────────────────────────────•]━━•━━━━━•━━•
+"""
+
+SYMMETRY = (
+    # The middle rows' collectors are each other's images.
+    mirror_y(r2="r3", within=("r3", "r2")),
+    # The crossing's accesses mirror each other across the axis...
+    mirror_x(outa="outb", P="Q", X="Y", W="Z", within=("r3", "r2")),
+    # ...the lower ones turn half about their own column...
+    half_turn(
+        outa="outb", center="P", within=("r3", "r2"), about=("r3.outa.sd", "r2.outb.sd")
+    ),
+    # ...and the crossing tracks turn half about the block's centre.
+    half_turn(
+        outa="outb",
+        W="Z",
+        X="Y",
+        within=("r3", "r2"),
+        about=("r3.outa.sd", "r2.outa.sd"),
+    ),
+)
+
+# ibias's column between grounded ones. It buys the bank little, but the bank
+# is the block that exercises a picture's shield (README.md, "The shield").
+TECHNIQUES = (shield("ibias", by="vss"),)
+
+# The array's rows from the top, a name a finger: the reference M0 in the
+# middle, the unit outputs M1 and M2 beside it, crossed, and M3 and M4
+# around them, so that every transistor's centroid is the array's middle.
 _ARRAY = (
     "M4 M4 M4 | M4 M4 M4",
     "M3 M3 M4 | M4 M3 M3",
@@ -34,133 +105,48 @@ _ARRAY = (
 )
 
 
-@layout(schematic=mirror_bank)
-def automatic_mirror_bank_layout(p: MirrorBankParams, layout: Layout) -> None:
-    """The 18 units of the reference and the outputs in a common-centroid
-    array of six rows of three, each unit two fingers sharing their drain,
-    so that every transistor's centroid is the middle of the array, in
-    both directions; see README.md.
-
-    Each place in the rows is one finger, so a unit is two names: the
-    units in the middle of a row are split by the axis, a finger on each
-    side, and a device's fingers are split evenly between its places. The
-    reference M0 is in the middle of the array, the unit outputs M1 and M2
-    on either side of it, crossed, and M3 and M4 around them. A dummy
-    finger at each end of every row gives the units at the ends the same
-    neighbours as the others: the rows' own, or the schematic's MD, as the
-    parameters choose. A tap row between every two rows ties their bulk,
-    and gives each row a tap on one side and a row on the other.
-    """
-    rows: list[Item] = []
-    for k, names in enumerate(_ARRAY):
-        # Facing each other in pairs: the upper row of a pair with its
-        # sources and drains down, the lower one up; or each row's towards
-        # its tap row, the other way round.
-        sd: Sd | None = None
-        if p.turning == MirrorBankParams.PAIRS_FACING:
-            sd = "down" if k % 2 == 0 else "up"
-        elif p.turning == MirrorBankParams.SOURCES_TO_TAPS:
-            sd = "up" if k % 2 == 0 else "down"
-        if schematic_dummy(p):
-            left, right = names.split(" | ")
-            rows.append(row(f"MD {left} | {right} MD", sd=sd))
-        else:
-            rows.append(row(names, sd=sd, dummies=1))
-    core = stack(
-        "core",
-        rows=(
-            tap("vss"),
-            *rows[0:2],
-            tap("vss"),
-            *rows[2:4],
-            tap("vss"),
-            *rows[4:6],
-            tap("vss"),
-        ),
-    )
-    if p.ibias_shield:
-        core = core.shield("ibias", by="vss")
-    layout.rows(core)
-
-
-@dataclass(frozen=True)
-class BankRouting:
-    """Native rows and retained routing for regression checks and inspection."""
-
-    native: NativeRows
-    routing: Routing
-    drawn: DrawnGraph
-
-
-def place_bank(
-    p: MirrorBankParams, layout: Layout
-) -> tuple[NativeRows, dict[str, Transistors | Taps]]:
-    """Place six common-centroid rows between four tap rows."""
-    if p.dummies != MirrorBankParams.ROWS or p.turning != MirrorBankParams.PAIRS_FACING:
-        raise LayoutError(
-            "authored bank requires ROWS dummies and PAIRS_FACING turning"
-        )
+def place_bank(p: MirrorBankParams, layout: Layout) -> NativeRows:
+    """Place the six rows, a dummy at each end of each, between four tap
+    rows, each pair of rows facing each other."""
+    # The picture names one contact of each net a place, which the rows give
+    # with one finger a place: the reference's four.
     if p.unit.fingers * p.unit.multiplier * p.reference_units != 4:
         raise LayoutError(
-            "authored bank requires four reference fingers, one per place"
+            "the bank's picture is drawn for four reference fingers, one per place"
         )
-    declarations: dict[str, Transistors | Taps] = {}
-    for i, names in enumerate(reversed(_ARRAY)):
-        declarations[f"r{i}"] = row(
-            names,
-            name=f"r{i}",
-            sd="up" if i % 2 == 0 else "down",
-            dummies=1,
-        )
-    for i in range(4):
-        declarations[f"tap{i}"] = tap("vss", name=f"tap{i}")
-    names = ("tap3", "r5", "r4", "tap2", "r3", "r2", "tap1", "r1", "r0", "tap0")
-    # Explicit native-envelope gaps reproduce the reference's nominal device
-    # placement, without asking the automatic router for track capacity.
-    gate_gap, pair_gap = {"gf180mcuD": (840, 2060), "sky130A": (600, 1520)}[
-        layout.pdk.name
+    # From the top, r5 to r0: the upper row of each pair with its sources
+    # and drains down, the lower one up, so that the two face each other.
+    rows = [
+        row(names, name=f"r{5 - k}", sd="down" if k % 2 == 0 else "up", dummies=1)
+        for k, names in enumerate(_ARRAY)
     ]
-    native = layout.place_rows(
-        *(declarations[name] for name in names),
-        gaps=[
-            gate_gap,
-            pair_gap,
-            gate_gap,
-            gate_gap,
-            pair_gap,
-            gate_gap,
-            gate_gap,
-            pair_gap,
-            gate_gap,
-        ],
+    taps = [tap("vss", name=f"tap{i}") for i in (3, 2, 1, 0)]
+    # Native-envelope gaps: the gates' channel between a row and its tap
+    # row, and the drains' channel between a pair's rows.
+    gate, pair = {"gf180mcuD": (840, 2060), "sky130A": (600, 1520)}[layout.pdk.name]
+    return layout.place_rows(
+        taps[0],
+        *rows[0:2],
+        taps[1],
+        *rows[2:4],
+        taps[2],
+        *rows[4:6],
+        taps[3],
+        gaps=[gate, pair, gate] * 3,
     )
-    return native, declarations
 
 
-def draw_bank(
-    p: MirrorBankParams,
-    layout: Layout,
-    *,
-    swap_outputs: bool = False,
-    reverse_tracks: bool = False,
-) -> BankRouting:
-    """Place six common-centroid rows and author their complete routing."""
-    native, declarations = place_bank(p, layout)
-    routing = build(
-        layout,
-        native,
-        declarations,
-        shield_bias=p.ibias_shield,
-        swap_outputs=swap_outputs,
-        reverse_tracks=reverse_tracks,
+def draw_bank(p: MirrorBankParams, layout: Layout) -> Drawn:
+    """Place the common-centroid array and route it from its picture; what
+    `draw` drew, with the orders that it completed."""
+    native = place_bank(p, layout)
+    expansion = expand(
+        parse(ROUTING), native, name="bank", symmetry=SYMMETRY, techniques=TECHNIQUES
     )
-    drawn = lower(
-        layout, routing.graph(), native.pins, native.objects, native.object_layers
-    )
-    return BankRouting(native, routing, drawn)
+    return draw(layout, expansion, native)
 
 
 @layout(schematic=mirror_bank)
 def mirror_bank_layout(p: MirrorBankParams, layout: Layout) -> None:
-    """Use native placement and the balanced authored crossing by default."""
+    """The bank, drawn from its picture (`draw_bank`)."""
     draw_bank(p, layout)

@@ -1174,7 +1174,7 @@ ways:
   ends don't reach them, and a dummy beside an axis or between fingers
   of two widths would change the row's inner spacing, which no block has
   measured.
-- **The mirror bank** chooses the rows' dummies by a parameter, with each
+- **The mirror bank** chose the rows' dummies by a parameter, with each
   pair of rows turned to face each other by another, as MD's gates had
   turned them: a sweep after layout on both PDKs found the same ratios,
   within 1 ppm, the same spreads, drops, coupling and matching, in the
@@ -1183,10 +1183,12 @@ ways:
   to 3.3 times as far, and with every row's sources turned to its tap
   row, as its picture wanted, 6.9 to 7.8 % smaller, but moved `outd` 1.8
   times as far on sky130A, and less on gf180mcuD only through the
-  extraction's tie of the tap rails through the substrate (its README's
-  "Dummies"). MD stays an option of its parameters, unused, so that the
-  comparison can be repeated, and `mirror_bank_layout_test` draws every
-  choice; the schematic's drawing has MD only when they choose it.
+  extraction's tie of the tap rails through the substrate
+  (decisions/blocks.md, "The mirror bank's dummies are the rows'"). MD
+  stayed an option of its parameters, unused, so that the comparison
+  could be repeated, until the bank's picture replaced the rows engine's
+  layout and drew the pairs facing with the rows' dummies alone; git
+  keeps the comparison.
 - **The other blocks don't choose them yet.** With a dummy at each end
   of every row (a scratch probe on their parameters), the current mirror
   meets the dummies rule, and its diffusion lengths come from 67 and 68 %

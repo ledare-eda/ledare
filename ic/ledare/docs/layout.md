@@ -1343,9 +1343,9 @@ centres differ from the local column, including `m3` landings reached through
 other conductors and vias. Connection paths may leave and re-enter the frame's
 x projection; only `m3` overlapping that projection is measured. In a
 composition, each stack's same-net columns retain their own constraint.
-The column-spacing replay in
-[the mirror bank](../../blocks/mirror_bank/README.md#column-spacing-and-shielding)
-uses this API and measures its transient, loading and matching trade-off.
+The mirror bank's column-spacing replay used this API and measured its
+transient, loading and matching trade-off (decisions/rows.md, "Column
+spacing's evidence gate is met by a transient/matching trade-off").
 
 ## Blocks of blocks
 

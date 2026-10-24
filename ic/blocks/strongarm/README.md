@@ -1308,8 +1308,9 @@ spec's limits, in a cell 0.56 % larger on gf180mcuD. The 3-sigma offset
 is 15.0 against 14.4 mV on gf180mcuD (and 9.7 mV on sky130A either way),
 each from 30 Monte Carlo samples of its own extraction, which the spread
 of two such estimates allows (see Standing on the DAC). The mirror bank,
-whose picture shields `ibias`, keeps its shield over a spacing, which
-bought it nothing (its README, "The picture's shield against a spacing").
+whose picture shields `ibias`, keeps its shield as the block that
+exercises one, though a spacing would buy it as little (its README, "The
+shield").
 
 The spec rewards it (`test_coupling`): a ceiling on the clock's coupling
 into each output, 520 aF on gf180mcuD and 670 aF on sky130A. The outputs

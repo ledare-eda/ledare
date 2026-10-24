@@ -15,53 +15,12 @@ message MirrorBankParams {
   // picture is drawn for two units of two fingers (`unit.fingers`), one
   // finger to a place; the rows split a device's fingers evenly between its
   // places (4, 4, 4, 8 and 16 for M0 to M4), so a unit's fingers times its
-  // multiplier times this must be a multiple of 4.
+  // multiplier times this must be 4.
   int32 reference_units = 2 [default = 2];
-  // With SCHEMATIC dummies, the fingers of the dummy transistor MD, of the
-  // unit's finger width and length, with all its terminals on vss: the
-  // layout puts one at each end of its six rows, 12 places, so this must
-  // be a multiple of 12. Unused with ROWS.
-  int32 dummy_fingers = 3 [default = 12];
   // The reference current the bank is sized for, which the spec feeds into
   // ibias.
   ledare.Current reference_current = 4 [features.field_presence = LEGACY_REQUIRED];
-  // Where the dummy finger at each end of the layout's six rows comes from
-  // (see README.md, "Dummies"). Unset: SCHEMATIC.
-  Dummies dummies = 5;
-  // How the layout's rows are turned. Unset: OPEN.
-  Turning turning = 6;
-  // Flank ibias's m3 column with grounded columns tied to the tap rails.
-  // A layout choice, compared against the unshielded bank by a sweep.
-  bool ibias_shield = 7;
-
-  enum Dummies {
-    DUMMIES_UNSPECIFIED = 0;
-    // A schematic transistor, MD, of `dummy_fingers` fingers, which the
-    // rows name at their ends. Its gate is a net that the rows route, and
-    // count in turning them, as any other.
-    SCHEMATIC = 1;
-    // The rows' own (`row(..., dummies=1)`), which the schematic doesn't
-    // have: a finger of the unit's width and length at each end of each
-    // row, all its terminals on vss, tied where it is; the layout reports
-    // them, for LVS.
-    ROWS = 2;
-  }
-
-  enum Turning {
-    TURNING_UNSPECIFIED = 0;
-    // As the rows engine turns them, joining nets in as few places as it
-    // can.
-    OPEN = 1;
-    // Each pair of rows between two tap rows turned to face each other, as
-    // the engine turns them with SCHEMATIC dummies, whose gates then reach
-    // the tap rows' rails: each pair's drains, and a vss track for its
-    // sources, share the channel between its rows.
-    PAIRS_FACING = 2;
-    // Each row turned with its sources and drains towards its tap row, as
-    // the picture wanted (README.md, "The picture wanted", item 4): its
-    // sources strapped to the tap row's rail and its drains on tracks
-    // between the two, and each pair's gates sharing the channel between
-    // its rows.
-    SOURCES_TO_TAPS = 3;
-  }
+  // Removed with the rows engine's layout, whose choices they were:
+  // 3 dummy_fingers, 5 dummies, 6 turning and 7 ibias_shield.
+  reserved 3, 5 to 7;
 }

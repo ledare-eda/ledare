@@ -166,11 +166,11 @@ collectors and partially reflected groups, with its M3 trunk the output. It is
 the layout of `ota` and `ota_fast`, each qualified against its unchanged spec
 on both PDKs.
 
-The [mirror bank](../../blocks/mirror_bank/bank_authored_layout.py) also uses this
-API by default across six native transistor rows and four tap rails. It retains
-typed access/feed records, schematic-selected terminals and partial transforms.
-Its [qualification](../../blocks/mirror_bank/qualification/README.md) explains the
-additional environment balancing, contact-topology boundary and full-spec sweeps.
+The [mirror bank](../../blocks/mirror_bank/mirror_bank_layout.py) routes six
+native transistor rows and four tap rails from its picture, whose symmetries
+relate the unit outputs' crossing by reflections and half turns. Its
+[qualification](../../blocks/mirror_bank/qualification/README.md) gives the
+parameter points swept through the full spec.
 
 The [double-tail comparator default](../../blocks/double_tail/qualification/README.md)
 uses the same public boundary for a complete two-stage layout: reflected supply

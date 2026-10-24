@@ -66,16 +66,16 @@ at which every group's drops are within their limits, the folded
 cascode's MB1 and MB2 nearest (199 of 262 µV); the clocked comparators,
 which have none, list their groups' drops as unchecked; and three groups
 fall short of the same coupling, as step 5 measured them: the mirror
-bank's bank, whose outputs' drain wiring is about as long whatever their
-fingers, the low-offset OTA's pair, whose drains `x` and `out` the rows
+bank's bank, whose outputs' drain wiring doesn't follow their fingers,
+the low-offset OTA's pair, whose drains `x` and `out` the rows
 put at different distances from the tail, and the folded cascode's
 mirror M9, M10, with `x` beside one's drain and `out` beside the
 other's. Every symmetry test passes.
 Of the 57 groups and PDKs, the 17 minimal ones meet their level and none
 of the 24 moderate or 16 precise ones does: dummies are missing in every
-block but the mirror bank, whose dummies are the schematic's, and some
-not only at a row's end; other nets' columns cross 15 of the 16 precise
-cases' gates; the OTAs' moderate pairs and loads and the StrongARM's and
+block but the mirror bank, whose dummies were then the schematic's (now
+its rows'), and some not only at a row's end; other nets' columns
+cross 15 of the 16 precise cases' gates; the OTAs' moderate pairs and loads and the StrongARM's and
 the double tail's input pairs are plain pairs; mirrored single fingers
 face opposite ways; and a ratioed mirror's ends have shorter diffusion.
 proposals/matching.md's steps 6 and 7, dummies and gates clear of
@@ -712,7 +712,7 @@ The spec checks the documented 1 V ramp on `outd` in 1 ns, either way,
 at tt, 27 C and the nominal supply on both PDKs, before and after
 layout: the kick, each other output's current error after 20 ns, and
 recovery within 1 % and 0.2 %, over 400 ns. Its fixed ceilings are what
-the present layout takes with about a quarter more, rounded outwards;
+the layout of the time took with about a quarter more, rounded outwards;
 the block's README gives the baselines and a time-step refinement.
 They protect against regressions, as the area limit does, and give a
 sweep a measured reward for shielding. A DAC will supply its actual
@@ -728,111 +728,116 @@ requirements (no sampling budget exists); applying nominal ceilings at
 every PVT condition (their baselines characterise only nominal operation).
 
 **The mirror bank's dummies are the rows', with each pair of rows turned
-to face each other.** Its dummies were MD, a schematic transistor that
-its picture named at the ends of its six rows, all its terminals on
-`vss`. Its parameters now choose them (`dummies`: `SCHEMATIC`, MD, the
-default, or `ROWS`, `row(..., dummies=1)`) and how the rows are turned
-(`turning`: `OPEN`, the engine's; `PAIRS_FACING`, each pair of rows
-between two tap rows facing each other, as the engine turned them for
-MD, whose gates on `vss` reached the tap rows' rails; or
-`SOURCES_TO_TAPS`, every row's sources and drains towards its tap row,
-as its README's picture wanted); its schematic's drawing has MD only
-when they choose it. A sweep through layout, DRC, LVS, the matching test
-and the spec after layout compared MD and the rows' dummies with each of
-the three turnings, on both PDKs. All pass, and all fall short of the
-same matching rules; the diffusion lengths are as far apart in all four,
-the dummies being of the units' length, and the dispersion grows as the
-rows come closer together (104.9 % with MD and with the pairs facing on
-gf180mcuD, 105.3 % turned by the engine and 108.5 % with the sources to
-the taps; 110.4, 110.5 and 112.8 % on sky130A). With the pairs facing, the
-rows' dummies draw MD's layout but for the dummies' ties, and give what
-MD gives, within 1 ppm of each ratio's weight after layout, with the
-same dispersion, spreads, drops and coupling, in the same cell: their
-ties on `m1` replace MD's gate straps, which carry no current. Turned by
-the engine, which the rows' dummies no longer steer, the outer pairs'
-sources go to the tap rows' rails and the reference's pair faces
-itself, for a cell 3.9 % smaller on gf180mcuD and 3.4 % on sky130A, but
-with the reference's sources above the outputs', so that `outc` and
-`outd` move 1.9 to 3.3 times as far after layout (up to +454 ppm on
-gf180mcuD and +569 ppm on sky130A, against +165 and +305 ppm). With
-every row's sources to its tap row, the cell is 7.8 % smaller on
-gf180mcuD and 6.9 % on sky130A, and on gf180mcuD the ratios move least
-(`outd` by up to +109 ppm), but only through the extraction's tie of the
-tap rails' middles through the substrate, at 0.072 Ω each: with those
-ties at 1 kΩ, the order of the substrate between two rails, the README's
-finding 1 measured the same turning (with MD) moving `outd` by up to
-+513 ppm, against +178 ppm with the pairs facing; on sky130A, whose
-extraction has no such tie, `outd` moves by up to +364 ppm, 1.8 times as
-far as with the pairs facing. The parameter files choose the
-rows' dummies with the pairs facing: the bank's layout as it was but
-for the dummies' ties, without a schematic device and a parameter that
-only the layout needs, with the turning that its ratios want stated
-rather than left to what dummies' gates steer, and with the ratios that
-depend least on how the substrate ties the rails. Its golden hashes
-changed with it (its module, and 12 fewer shapes); its README's
-"Dummies" has the sweep's figures, and `mirror_bank_layout_test` draws
-every choice.
+to face each other.** Each of the six rows has a dummy finger at each
+end, `row(..., dummies=1)`, all its terminals on `vss`, tied where it is,
+and the two rows of each pair between tap rows face each other, sharing
+the channel between them. A sweep through layout, DRC, LVS, the matching
+test and the spec after layout compared these on both PDKs, on the rows
+engine's layout, before the authored layout replaced it, with MD, a
+schematic dummy that the rows named at their ends, and with two other
+turnings. All
+passed and fell short of the same matching rules. The rows' dummies with
+the pairs facing drew MD's layout but for the dummies' ties, and moved
+the ratios as MD's did, within 1 ppm. Turned by the engine, the outer
+pairs' sources on the tap rails and the reference's pair facing itself,
+the cell was 3.4 to 3.9 % smaller, but `outc` and `outd` moved 1.9 to 3.3
+times as far after layout (up to +454 ppm on gf180mcuD and +569 ppm on
+sky130A, against +165 and +305 ppm), from the sources' drops. With every
+row's sources towards its tap row, the cell was 6.9 to 7.8 % smaller,
+but `outd` moved 1.8 times as far on sky130A, and less on gf180mcuD only
+through the extraction's tie of the tap rails' middles through the
+substrate, at 0.072 Ω each: with those ties at 1 kΩ, the order of the
+substrate between two rails, it moved up to +513 ppm, against +178 ppm
+with the pairs facing. The parameters chose among these (`dummies`,
+`turning`) until the picture became the layout; `place_bank` turns each
+pair to face each other (its rows' `sd=`), and the parameters no longer
+offer the others.
 *Rejected:* the rows turned by the engine (3.4 to 3.9 % of the area for
 ratio errors two to three times as large, from the sources' drops, in a
 bank whose ratios are its spec); every row's sources to its tap row
 (6.9 to 7.8 % of the area, for ratios that hold on gf180mcuD only while
 the substrate ties the tap rails as the extraction does, and move further
-on sky130A); keeping MD (a part and a parameter for the layout alone,
-which the same layout no longer needs); MD and `dummy_fingers` removed
-from the block (the comparison could not be repeated, and `SCHEMATIC`
-keeps its parameter in one place, unused by the parameter files).
+on sky130A); MD (a part and a parameter for the layout alone, which the
+same layout doesn't need); keeping the choices as parameters (the picture
+draws one turning, and a parameter that only refuses its other values
+gives a sweep nothing to compare).
 
-**Port the complete mirror bank to public native placement and authored routing.**
-The block owns `bank_authored_layout.py`, including its typed `AccessFeed` records,
-intent-selected unit-output terminals and composed partial transforms. Six native
-rows, four taps and explicit envelope gaps replace the archived private
-freeze/reconstruction adapter. The nominal device placement and dummies remain
-those of the reference; collectors and external M3 trunks replace automatic
-routing. `automatic_mirror_bank_layout` retains the previous generator for paired
-qualification and historical turning/column studies, never as a default fallback.
-*Rejected:* importing the research package into production; recovering native
-placement by first drawing automatic routes; duplicating counterpart net names;
-switching only the crossing while leaving the rest on the old routing path.
+**The mirror bank's layout is its picture.** `mirror_bank_layout.py`
+places the six rows between four tap rows, with explicit gaps, and routes
+them from one picture (`ROUTING`): each row's gates, sources and drains
+collected on `m2` and fed to six `m3` columns right of the array, `ibias`
+between two `vss` shields, then `vss`, `outc` and `outd`; the facing rows'
+sources joined on `m1`; `outa` and `outb` crossing between the middle
+rows. It draws the construction of the authored Python layout that it
+replaced, on the same placement, with its pins on the same layers, in a
+cell 0.7 % narrower on gf180mcuD and the same on sky130A, and passes
+DRC, LVS, the matching and symmetry tests and the unchanged spec before
+and after layout on both PDKs, with the same shortfalls; no margin is
+more than 0.2 points smaller than the authored layout's (!147). The
+authored Python and the rows engine's layout,
+kept for comparisons, are gone, with the column-spacing study that drew
+the latter.
+*Rejected:* keeping the authored Python as the layout (the same
+construction in some 300 lines that neither the edit tools nor explain
+read, against a picture of 37 lines that both do); keeping either as an
+alternative ("A block is its schematic, bench, spec and layout").
 
 **Balance the crossing's surroundings as well as its own construction.**
-Equal access dimensions and via counts left two capacitance mismatches in the
-archived bank. An explicit half-turn now relates the crossing tracks in the
-native terminal frame. Reflecting the middle pair's bias and ground collector
-constructions in y balances their surrounding conductors. The additional ground
-feed must also be supplied to each outer row pair: adding it only in the middle
-passes the unit-output parasitic comparisons but fails the bank-wide wiring-drop
-requirement. The final construction keeps the original electrical limits and
-parasitic tolerances, and removes the now-obsolete unrelated-metal exceptions.
-The ratioed bank's unequal diffusion, second moments, gate-metal coverage and
-per-finger coupling remain explicit shortfalls; unit-output balance does not
-establish matching of differently weighted outputs.
-*Rejected:* excluding bias/ground capacitances from schematic intent; increasing
-comparison tolerances; treating selected electrical tests as full qualification;
-adding a wiring-drop exception for the new middle-only ground-feed imbalance;
-changing the generic lowerer's objective to silently balance this block.
+Equal access dimensions and via counts left two capacitance mismatches
+between `outa` and `outb` in the bank's first authored crossing. The
+crossing tracks are each other turned half a turn about the block's
+centre, and the middle rows' bias and ground collectors are each other's
+images in y, which balances the conductors around the crossing; the
+picture states both (`SYMMETRY`), and `expand` checks them. Each row has
+a ground collector of its own, the outer pairs' as well as the middle
+pair's: a second ground feed in the middle pair alone passes the unit
+outputs' parasitic comparisons but fails the bank-wide wiring-drop
+requirement. The construction keeps the original electrical limits and
+parasitic tolerances, without unrelated-metal exceptions. The ratioed
+bank's unequal diffusion, second moments, gate-metal coverage and
+per-finger coupling remain explicit shortfalls; unit-output balance does
+not establish matching of differently weighted outputs.
+*Rejected:* excluding bias/ground capacitances from schematic intent;
+increasing comparison tolerances; treating selected electrical tests as
+full qualification; adding a wiring-drop exception for a middle-only
+ground feed's imbalance; changing the generic lowerer's objective to
+balance this block.
 
-**State the bank's supported contact topology rather than falling back silently.**
-The authored construction requires ROWS dummies, PAIRS_FACING orientation and
-four reference fingers, one per named placement; the unit-output query deliberately
-requires one source/drain contact per selected net in each middle row. Unsupported
-arrangements fail with a named error before placement. Width/length probes and
-full-spec sweeps document discrete qualification points on both PDKs; golden
-size mutations outside that topology retain their errors. The retained automatic
-generator still supports the historical dummy and orientation experiments.
-*Rejected:* choosing an arbitrary contact of a resized output; claiming every
-parameter value is qualified because the nominal layout passes; preserving a
-hidden automatic route through parameters while intending to retire that API.
+**The bank's picture is drawn for four reference fingers, one a place,
+and refuses others before placement.** The rows split a device's fingers
+evenly between its places, and the picture names one contact of each net
+a place: with four reference fingers each output has one source/drain
+contact in each middle row, which the crossing joins. A unit's fingers
+times its multiplier times the reference's units other than 4 raise a
+named `LayoutError` before placement; the golden's size variants of the
+fingers and the multiplier record it. Widths and lengths draw; the
+qualification sweep checks five sizes through the whole spec on demand,
+and only the parameter files' size is checked by `bazel test //...`.
+*Rejected:* choosing an arbitrary contact of a resized output; claiming
+every parameter value is qualified because the nominal layout passes.
 
-**Size the bank's geometry golden for its complete authored construction.**
-`ledare_block.layout_golden_size` defaults to small; the bank selects medium.
-Its multi-row transforms and the golden's width/length variants exceed the
-small test's minute under concurrent simulation load. The medium test retains a
-finite five-minute bound. At bank adoption the metric solver retained its
-30-second budget; the comparator's subsequent budget decision appears below.
-Other blocks' golden sizes, circuit limits and comparison tolerances are unchanged.
-*Rejected:* overriding timeouts only in local commands, so ordinary `bazel test
-//...` still times out; raising every block's golden timeout; removing size
-mutations or suppressing constraint failures to reduce the regression's work.
+**The bank keeps its shield, as the block that exercises a picture's
+`shield`.** The picture states `shield("ibias", by="vss")`, which buys
+the bank little. Against neither, measured through the sweep after
+layout on the same picture without the shield's columns, it takes 0.04
+and 0.03 fF from the outputs' coupling to `ibias` on gf180mcuD and
+sky130A (0.7 and 0.3 %), up to 0.02 mV from the step's kick and 0.2 ns
+from its recovery, for 1.6 and 1.9 % more area: `outd`'s column already
+stands beyond the neighbours between which the extraction finds sidewall
+coupling. The bank keeps it because the blocks are examples and tests of
+the API as well as designs, and it is the block whose picture states a
+shield: `expand`'s and `finish`'s checks of one, and the edit tools'
+edits that break it, run on a real layout through DRC, LVS and the spec.
+A spacing, `spacing("ibias", "outd", times=k)`, took nothing on sky130A
+up to 16 times; on gf180mcuD, at 12 times, it took a little more than
+the shield (5.44 against 5.47 fF, 50.5 against 50.9 ns), in a cell
+1.1 % larger and with larger gradient sensitivities after layout.
+Neither changes `same metal`, as the columns stand beside the rows (the
+README's "The shield").
+*Rejected:* neither (the gains above are small, but no block would then
+exercise a picture's shield); a spacing instead (nothing on sky130A, as
+little as the shield on gf180mcuD in a larger cell, and the StrongARM's
+picture already exercises `spacing`).
 
 ## Miller OTA
 
