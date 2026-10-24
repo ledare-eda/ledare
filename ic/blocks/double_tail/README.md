@@ -474,30 +474,33 @@ parameters, which it chooses in Python from the sizes:
 Only the first is beyond the pictures: a picture can draw either landing,
 or another along the rail, but it states one landing for every size, and
 the block's lands beside the outer strap, its via drawn at the rail's end
-(proposals/routing_pictures.md, gap 17). Of the golden's 86 layouts,
-each layout's sizes and their size variants on both PDKs, the pictures
-draw 74 and the authored construction 80 (on sky130A each from its own
-sizes, below). The pictures draw the feedback at every size where the
-authored construction takes its branches to the axis side, as their spine
-may stand over a gate's access, the pads of the vias that one run joins
-overlapping, and they draw the ground joints wherever the authored
-construction does, as straps at one x join. The eight that only the
-authored construction draws all fail at `vdd_top`'s landing, for which
-the rail leaves no room beyond the PMOS row's outer strap: on sky130A
-where the PMOS latch's or its tail's width changes alone, and on both
-PDKs where either's fingers double. Neither draws four others: an odd
-number of a tail's fingers can't be split between its two places. On
-sky130A the authored construction doesn't draw the input tail's doubled
-fingers or multiplier at its own sizes, which leave two stages' ground
-straps without a proven separation; the pictures draw them at theirs.
+(proposals/routing_pictures.md, gap 17). Of the 42 size variants of each
+that Ledare's tests pin (`//ic/framework_tests`, each size field with one
+more finger, twice the fingers, each half as wide, or twice the length,
+on both PDKs; on sky130A each layout's from its own sizes, below), the
+pictures draw 34 and the authored construction 37. The pictures draw the feedback at every
+size where the authored construction takes its branches to the axis side,
+as their spine may stand over a gate's access, the pads of the vias that
+one run joins overlapping, and they draw the ground joints wherever the
+authored construction does, as straps at one x join. The four that only
+the authored construction draws all fail at `vdd_top`'s landing, for
+which the rail leaves no room beyond the PMOS row's outer strap: on both
+PDKs where the PMOS latch's or its tail's fingers double (on sky130A,
+where either's width changes alone, which the set doesn't vary, they
+fail there too). Neither draws four others: an odd number of a tail's
+fingers can't be split between its two places. On sky130A the authored
+construction doesn't draw the input tail's doubled fingers at its own
+sizes, which leave two stages' ground straps without a proven
+separation; the pictures draw them at theirs.
 
 The construction's own sizes are the parameter files', but on sky130A
 with the switches in one 3 µm finger, as it was qualified as the block's
 layout; `BUILD.bazel` states them once, for its check, matching and golden
-tests. At them it passes DRC, LVS, the symmetry test and the matching test
-on both PDKs (`:double_tail_authored_check_test_<pdk>`,
+tests and Ledare's tests of its size variants. At them it passes DRC,
+LVS, the symmetry test and the matching test on both PDKs
+(`:double_tail_authored_check_test_<pdk>`,
 `:double_tail_authored_matching_test_<pdk>`), with the shortfalls of the
-pictures' rows at those sizes, and its golden pins its drawings
+pictures' rows at those sizes, and its golden pins what it draws at them
 (`:double_tail_authored_layout_golden`). At the parameter file's two
 fingers, which the check test draws as a size variant, it passes DRC and
 LVS, but its outputs' capacitances to ground differ by 27.0 aF, 1.07 of
@@ -509,15 +512,16 @@ stays about 8 aF more. Only the crossing is asymmetric, alike at both
 sizes, and the difference follows the NMOS latch row's height, which the
 switches' finger width sets, rather than their number of fingers; why
 isn't established (the [qualification](qualification/README.md)). As the
-construction's value is in the routes above, the check test also runs DRC
-and LVS on the size variants that take their other sides: on gf180mcuD
-the PMOS latch's and the tail's doubled fingers (the `m1` extension, with
-the axis-side branches and without) and the input tail's doubled
-multiplier (ground joints off the axis), and on sky130A the PMOS latch's
-doubled length (the axis-side branches) and the tail's widths times 3/2
-(the extension). As the block's layout, it passed the unchanged spec after
-layout on both PDKs, at its own sizes (the qualification); no test reruns
-that.
+construction's value is in the routes above, Ledare's tests run DRC and
+LVS on the size variants that take their other sides
+(`//ic/framework_tests:double_tail_authored_variants_check_test_<pdk>`):
+on gf180mcuD the PMOS latch's and the tail's doubled fingers (the `m1`
+extension, with the axis-side branches and without) and the input tail's
+doubled multiplier (ground joints off the axis), and on sky130A the PMOS
+latch's doubled length (the axis-side branches) and the tail's widths
+times 3/2 (the extension). As the block's layout, it passed the unchanged
+spec after layout on both PDKs, at its own sizes (the qualification); no
+test reruns that.
 
 ### Plain pair or quad
 

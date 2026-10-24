@@ -1,19 +1,19 @@
-"""The golden test of a block's layout, `<block>_layout_golden`, which
-`ledare_block` makes: what the layout generator draws from the block's
-parameters on each PDK, and from variants of their sizes (see golden.py).
+"""Golden tests of what a layout generator draws (see golden.py): a
+block's own, `<block>_layout_golden`, which `ledare_block` makes, of the
+layout from the block's parameters on each PDK; and ic/framework_tests's
+size variants, of the layout from variants of those parameters' sizes.
+`layout_golden_test` in ic/ledare/ledare.bzl makes both.
 
     block_golden --layout=module:generator --params=<pdk>=<rlocation> ...
                  --golden=<rlocation> --source=<path> --target=<label>
-                 [--update] [--dump=<dir>] [--no_variants]
+                 [--changes=<change> ...] [--update] [--dump=<dir>]
 
-A layout that composes blocks whose own golden tests vary their sizes may
-be pinned from its parameters only (`--no_variants`), rather than drawing
-each of their variants again.
-
-Each variant changes one `ledare.MosfetSize` field of the parameters (also
-in nested messages and repeated fields, but not in maps) in one of these
-ways, and is named after the field and the change, e.g. "sky130A latch_n
-fingers+1":
+Without `--changes`, the test draws the layout from the parameters on each
+PDK. With them, it draws instead the variants that those changes make of
+the parameters' `ledare.MosfetSize` fields (also in nested messages and
+repeated fields, but not in maps): each variant changes one field in one
+of these ways, and is named after the field and the change, e.g. "sky130A
+latch_n fingers+1":
 
 * `fingers+1`: one more finger, as wide as the others;
 * `fingers*2`: twice the fingers, each half as wide;
@@ -22,27 +22,28 @@ fingers+1":
 * `multiplier*2`: twice the multiplier.
 
 Widths are rounded down to the PDK's grid. Fingers and multipliers change
-how many fingers the rows draw, and with their parity which way finger
-groups are flipped to share diffusion; lengths change the gates' pitch;
-both move columns and change the channels' tracks. Widths change the rows'
-heights, and some give fingers an odd number of steps of the PDKs' 5 nm
-grid, which no block's own sizes do. (Sizes seldom change which way the
-rows are turned, which follows the rows that the block writes; the rows
-engine's random pictures cover that.) A variant that can't be drawn (say, fingers that
-can't be split evenly between a device's places) is pinned by its error.
-Blocks without MosfetSize fields have no variants: a `ledare.Length` or a
-number may be a width, a spacing or a ratio, which a change made without
-knowing the block can't tell apart.
+how many fingers the rows draw and how many contacts each net has, and
+with their parity which way finger groups are flipped to share diffusion;
+lengths change the gates' pitch; widths change the rows' heights, and
+some give fingers an odd number of steps of the PDKs' 5 nm grid. A variant
+that can't be drawn (say, fingers that can't be split evenly between a
+device's places) is pinned by its error. Parameters without MosfetSize
+fields have no variants: a `ledare.Length` or a number may be a width, a
+spacing or a ratio, which a change made without knowing the block can't
+tell apart. A test given changes for such parameters fails, as it would
+pin nothing. Which changes ic/framework_tests draws, and why, is in "The
+picture layouts' size variants are Ledare's tests, of three changes" in
+ic/ledare/docs/decisions/layout_library.md.
 
 The test also recognises the MOSFET fingers in each layout it draws (see
 fingers.py), the cells of the blocks it places included, and fails if
 they aren't the schematic's: a channel that is no finger of one device, or
 a device with other than its fingers times its multiplier. So the
 recognition that the checks of matching rely on is tried on every block's
-layout and its variants. `--update` writes the golden file all the same,
-and names those layouts without failing, so that golden_update goes on to
-the other blocks' files; the test fails until their fingers are the
-schematic's.
+layout, and on the picture layouts' size variants. `--update` writes the
+golden file all the same, and names those layouts without failing, so that
+golden_update goes on to the other files; the test fails until their
+fingers are the schematic's.
 
 Bazel shards draw disjoint round-robin subsets of the ordered entries,
 selecting callbacks before making parameters or drawing layouts. `bazel run`
@@ -141,12 +142,22 @@ def _varied(
     return varied
 
 
-def variants(params: Message, grid: int) -> Iterator[tuple[str, Callable[[], Message]]]:
-    """The variants of `params` on a PDK whose grid is `grid` nm, by name
-    ("<path> <change>"), each made when it is called."""
+def variants(
+    params: Message, grid: int, changes: Sequence[str] = tuple(CHANGES)
+) -> Iterator[tuple[str, Callable[[], Message]]]:
+    """The variants that `changes`, names in CHANGES, make of `params` on a
+    PDK whose grid is `grid` nm, by name ("<path> <change>"), each made when
+    it is called: for each size in turn, each change in CHANGES's order."""
+    unknown = sorted(set(changes) - set(CHANGES))
+    if unknown:
+        raise ValueError(f"no such change: {', '.join(unknown)}")
     for k, (path, _) in enumerate(sizes(params)):
         for name, change in CHANGES.items():
-            yield f"{path} {name}", functools.partial(_varied, params, k, change, grid)
+            if name in changes:
+                yield (
+                    f"{path} {name}",
+                    functools.partial(_varied, params, k, change, grid),
+                )
 
 
 def _entry(
@@ -173,28 +184,39 @@ def entries(
     params: dict[str, Message],
     unrecognised: list[str] | None = None,
     *,
+    changes: Sequence[str] = (),
     shard: golden.Shard = golden.Shard(),
-    vary: bool = True,
 ) -> Iterator[golden.Entry]:
     """What `generator` draws on each PDK from its `params`, by the PDK's
-    name, and from their variants, if `vary`. The fingers of a layout that
-    aren't the schematic's go into `unrecognised`, by entry (see
-    fingers.py). Only entries assigned to `shard` are made and drawn."""
+    name; or, given `changes` (names in CHANGES), from the variants that
+    they make of the parameters' sizes instead, by the PDK's name and the
+    variant's; parameters without sizes for `changes` to vary are an error.
+    The fingers of a layout that aren't the schematic's go into
+    `unrecognised`, by entry (see fingers.py). Only entries assigned to
+    `shard` are made and drawn."""
     found = [] if unrecognised is None else unrecognised
     pending: list[Callable[[], golden.Entry]] = []
     for pdk_name, p in params.items():
-        pdk = pdk_lib.load(pdk_name)
-        pending.append(
-            functools.partial(
-                _entry,
-                pdk.name,
-                generator,
-                functools.partial(copy.deepcopy, p),
-                pdk,
-                found,
+        if changes and not any(True for _ in sizes(p)):
+            # A test of size variants that has none would pin nothing, and
+            # pass whatever the layout drew.
+            raise ValueError(
+                f"{pdk_name}'s parameters have no ledare.MosfetSize field for "
+                f"the changes ({', '.join(changes)}) to vary"
             )
-        )
-        for variant, make in variants(p, pdk.grid_nm) if vary else ():
+        pdk = pdk_lib.load(pdk_name)
+        if not changes:
+            pending.append(
+                functools.partial(
+                    _entry,
+                    pdk.name,
+                    generator,
+                    functools.partial(copy.deepcopy, p),
+                    pdk,
+                    found,
+                )
+            )
+        for variant, make in variants(p, pdk.grid_nm, changes) if changes else ():
             name = f"{pdk.name} {variant}"
             pending.append(functools.partial(_entry, name, generator, make, pdk, found))
     for make_entry in shard.select(pending):
@@ -214,10 +236,12 @@ def main() -> None:
     p.add_argument("--layout", required=True, help="module:generator")
     p.add_argument("--params", action="append", default=[], help="pdk=rlocation")
     p.add_argument(
-        "--no_variants",
-        action="store_true",
-        help="draw the parameters only, for a layout that places blocks whose "
-        "own golden tests vary their sizes",
+        "--changes",
+        action="append",
+        default=[],
+        choices=list(CHANGES),
+        help="draw the variants that this change makes of the parameters' "
+        "sizes, in place of the parameters; repeat it for more",
     )
     args = p.parse_args()
     shard = golden.Shard.from_env()
@@ -232,9 +256,7 @@ def main() -> None:
             _runfile(rlocation).read_text(), generator.schematic.params_type, rlocation
         )
     unrecognised: list[str] = []
-    drawn = entries(
-        generator, params, unrecognised, shard=shard, vary=not args.no_variants
-    )
+    drawn = entries(generator, params, unrecognised, changes=args.changes, shard=shard)
     status = golden.run(args, drawn, shard=shard)
     sys.exit(report(status, unrecognised, args.update))
 

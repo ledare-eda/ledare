@@ -75,18 +75,23 @@ block's package holds what a production block would have: the tests that
 `ledare_block` makes (the spec before and after layout, DRC, LVS,
 matching, parasitic symmetry, golden, parameters and purity), its bench's
 test, tests of its own rules (the mirror bank's refusal of other than four
-reference fingers), the checks of an alternative layout that it keeps,
-and its author's tools (render, sweep, characterize, the
-`picture_explain` binary). A test that checks Ledare with a block as a
-realistic specimen is in `ic/framework_tests`: what its picture layouts
-explain (`picture_explain_test`), that every edit that the edit tools
-accept keeps its routing, what the rows engine or the lowering completes
-or `finish` reports on it, an error that Ledare raises for it, that names
-don't move what it draws, a picture or a plan of the test's own over its
+reference fingers), the checks of an alternative layout that it keeps, at
+the sizes that the block states for it, and its author's tools (render,
+sweep, characterize, the `picture_explain` binary). A test that checks
+Ledare with a block as a realistic specimen is in `ic/framework_tests`:
+what its picture layouts explain (`picture_explain_test`), that every
+edit that the edit tools accept keeps its routing, what the rows engine
+or the lowering completes or `finish` reports on it, an error that Ledare
+raises for it, that names don't move what it draws, a picture or a plan
+of the test's own over its
 schematic and placement (the current mirror's m3 collector, the Miller
-OTA's repaired plans), a sweep of it. Where a fixture of Ledare's own
-that copies no block serves (the pictures' crossing cases, the routing
-IR's units), the test stays in Ledare. The dependencies run from
+OTA's repaired plans), its layouts at sizes that no block declares (the
+golden of the picture layouts' size variants, and the DRC and LVS of the
+double tail's authored construction at the variants that take its
+routes' other sides; layout_library.md, "The picture layouts' size
+variants are Ledare's tests, of three changes"), a sweep of it. Where a
+fixture of Ledare's own that copies no block serves (the pictures'
+crossing cases, the routing IR's units), the test stays in Ledare. The dependencies run from
 `ic/framework_tests` to `ic/blocks` to `ic/ledare`, tests included. A
 block's package gives its targets the visibility of `//ic/blocks:users`
 (`//ic/blocks/...`, `//ic/framework_tests/...` and `//scratch/...`), and
@@ -650,19 +655,25 @@ two rows' straps meet the rail at one x; and reflections about
 corresponding extreme contacts, so that collected drains may have several.
 The voltage divider is the other authored block, without rows. Only the
 first is beyond a picture, which can draw either landing but states one
-for every size (proposals/routing_pictures.md, gap 17): of the golden's 86
-layouts the pictures, which land beside the outer strap, draw 74 and the
-authored construction 80, and each of the eight that only it draws fails
-at the supply's via, which the rail leaves no room for beyond the PMOS
-row's outer strap; the pictures draw the feedback wherever the authored
+for every size (proposals/routing_pictures.md, gap 17): of the 42 size
+variants of each that Ledare's tests pin (layout_library.md, "The picture
+layouts' size variants are Ledare's tests, of three changes"), the
+pictures, which land beside the outer strap, draw 34 and the authored
+construction 37, and each of the four that only it draws fails at the
+supply's via, which the rail leaves no room for beyond the PMOS row's
+outer strap; the pictures draw the feedback wherever the authored
 construction takes the axis side (their spine may stand over a gate's
 access), and the joints wherever it does.
 Its value is in those routes, which its own sizes take one side of, so its
-checks reach the other sides too, at little cost: DRC, LVS and the
-symmetry test at its own sizes on both PDKs, and DRC and LVS of the five
-size variants that take the extension, the axis-side branches and joints
-off the axis (`:double_tail_authored_check_test_<pdk>`); the matching test
-at its own sizes; and a golden of its own sizes and their size variants.
+checks reach the other sides too, at little cost. The block's own, at its
+own sizes on both PDKs: DRC, LVS and the symmetry test, and on SKY130 DRC
+and LVS at the parameter file's sizes too
+(`:double_tail_authored_check_test_<pdk>`); the matching test; and a
+golden. Ledare's, in `ic/framework_tests`, as they check the authored API
+at sizes that no block uses: DRC and LVS of the five size variants that
+take the extension, the axis-side branches and joints off the axis
+(`double_tail_authored_variants_check_test_<pdk>`), and a golden of its
+size variants.
 It passed the unchanged spec after layout as the block's layout (the
 qualification README); no test reruns that. Its own sizes, which
 `BUILD.bazel` states once for those tests, are the parameter files', but
@@ -685,8 +696,8 @@ supply trunk, which only compared crossings, and the rows engine's layout,
 with its quad (a block keeps an alternative only where it shows a pattern:
 "A block is its schematic, bench, spec and layout"); selecting another
 route silently after a lowering error, or claiming that the nominal
-qualification covers every size (the golden pins the variants' drawings,
-and the check their DRC and LVS, not their electrical results); checking
+qualification covers every size (Ledare's tests pin the variants'
+drawings and their DRC and LVS, not their electrical results); checking
 its symmetry at one sizing and its matching and golden at another (one
 target, one statement of its sizes); giving the authored crossing the
 pictures' ends, so that it might pass at two fingers (not a small change:
@@ -962,8 +973,9 @@ evenly between its places, and the picture names one contact of each net
 a place: with four reference fingers each output has one source/drain
 contact in each middle row, which the crossing joins. A unit's fingers
 times its multiplier times the reference's units other than 4 raise a
-named `LayoutError` before placement; the golden's size variants of the
-fingers and the multiplier record it. Widths and lengths draw; the
+named `LayoutError` before placement, which Ledare's size variants of
+the bank record (`//ic/framework_tests:mirror_bank_size_variants_golden`),
+where twice the length draws. Widths and lengths draw; the
 qualification sweep checks five sizes through the whole spec on demand,
 and only the parameter files' size is checked by `bazel test //...`.
 *Rejected:* choosing an arbitrary contact of a resized output; claiming

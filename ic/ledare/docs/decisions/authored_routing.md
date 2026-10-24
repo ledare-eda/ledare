@@ -137,9 +137,10 @@ false failures from the former 30-second wall-only limit in otherwise identical
 nominal geometry. A subsequent parallel repository run also exhausted a 30 CPU-second
 work limit on nominal GF180, so the retained work budget is 60 CPU seconds.
 Objectives, integer validation and original-constraint clearance
-proofs are unchanged. The complete double-tail parameter golden can select a
-larger Bazel test size through `layout_golden_size`; the bank retains medium and
-other blocks retain the small default. *Rejected:* removing finite limits, changing geometric acceptance
+proofs are unchanged. A golden test of many size variants selects a larger
+Bazel test size and shards (`layout_golden_test`'s `size` and `shard_count`,
+as `ic/framework_tests`' do); the blocks' goldens, of their parameters only,
+are small. *Rejected:* removing finite limits, changing geometric acceptance
 or compaction to avoid a timeout, or treating scheduling failures as stable
 unsupported parameter cases in goldens.
 
@@ -204,8 +205,9 @@ isn't proven apart from the rail's other straps, where DRC is the backstop
 the join). The proof checks it against everything else. Graph-order ties put that landing
 85 nm past the rail on two GF180MCU size variants (`latch_p fingers*2`,
 `tail2 fingers*2`), two M1.2a violations each; the fill adds two shapes to each
-and changes no box, and `:double_tail_authored_check_test_gf180mcuD` runs DRC
-on both. *Rejected:* an order keeping the landing beyond the rail,
+and changes no box, and
+`//ic/framework_tests:double_tail_authored_variants_check_test_gf180mcuD` runs
+DRC on both. *Rejected:* an order keeping the landing beyond the rail,
 in the block: an order against a placed object keeps the graph's largest space
 (m3's), which widened two SKY130 variants by 0.26 µm, and every block would
 have to state it; joining nothing but the pad (the fill then lacks a proof

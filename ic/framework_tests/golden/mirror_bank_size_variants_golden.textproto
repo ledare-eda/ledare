@@ -1,0 +1,19 @@
+# proto-file: ic/ledare/layout/golden.proto
+# proto-message: ledare.GoldenFile
+#
+# Golden hashes of what layout code draws, an entry per line: the
+# SHA-256 of what a layout's canonical form draws, facts about it,
+# and the SHA-256 of its rows' description; or why it can't be
+# drawn. Written by
+#   //ic/framework_tests:mirror_bank_size_variants_golden
+# After a change to what layout code draws, update every golden
+# file with
+#   bazel run //ic/ledare/layout:golden_update
+# See "Changing what layout code draws" in ic/ledare/docs/layout.md.
+
+entries { name: "gf180mcuD unit fingers+1" error: "LayoutError: the bank\'s picture is drawn for four reference fingers, one per place" }
+entries { name: "gf180mcuD unit fingers*2" error: "LayoutError: the bank\'s picture is drawn for four reference fingers, one per place" }
+entries { name: "gf180mcuD unit length*2" drawn { sha256: "6c992d5a9081275dc6728e6cbc8258f0246fda1b41e6add072c55aa3008b3a9c" shapes: 3645 pins: 6 cells: 1 bbox { x0: -66.49 y0: -0.16 x1: 69.445 y1: 28.96 } description_sha256: "50895d308df99c0c16d5ba5a8d99cc177a40b0c04c7f8b4dd890ea694edd8ab3" } }
+entries { name: "sky130A unit fingers+1" error: "LayoutError: the bank\'s picture is drawn for four reference fingers, one per place" }
+entries { name: "sky130A unit fingers*2" error: "LayoutError: the bank\'s picture is drawn for four reference fingers, one per place" }
+entries { name: "sky130A unit length*2" drawn { sha256: "ba40997adcad62b1d0b9854fc9f35127bd72750123ec03c5f37b6b17dce23cf4" shapes: 8777 pins: 6 cells: 1 bbox { x0: -65.37 y0: -0.125 x1: 68.77 y1: 24.925 } description_sha256: "af0aaf419868164c13ea44240fb72d4faf74ba5fe8e150e33448ffef7b91cf70" } }

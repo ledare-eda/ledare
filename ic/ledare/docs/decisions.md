@@ -56,7 +56,8 @@ Dependencies run from `ic/framework_tests` to `ic/blocks` to `ic/ledare`,
 tests included, which visibility enforces. A block's package holds what a
 production block would have, so that the blocks stay examples, and a test
 that checks Ledare on a block (explain, edit invariance, what the rows
-engine or the lowering completes) is a framework test; Ledare's own
+engine or the lowering completes, the block's layouts at sizes that no
+block declares) is a framework test; Ledare's own
 fixtures copy no block. *Rejected:* tests in
 Ledare that depend on blocks; framework tests in the blocks' packages;
 Ledare fixtures that copy a block; the package inside `ic/blocks`.
@@ -410,14 +411,22 @@ adopting blocks without their own qualification. Details:
 [routing.md](routing.md).
 
 **Golden hashes pin what every layout generator draws.** Each block's
-golden test (`:<block>_layout_golden`) draws its layout on every PDK, with
-variants of its transistor sizes, and the rows engine and the routing
-library pin their own specimens, each as hashes of a canonical form in a
-file checked in beside the test. A change meant to draw the same shows that
+golden test (`:<block>_layout_golden`) draws its layout on every PDK of
+its own parameters, an entry each: every use of a block is to be a
+declared target, so a size that no target declares needn't draw. What
+layouts draw at other sizes is Ledare's to know: `ic/framework_tests`
+pins the picture layouts' size variants (one more finger, twice the
+fingers, each half as wide, or twice the length), and the rows engine and
+the routing library
+pin their own specimens. Each is a file of hashes of a canonical form,
+checked in beside its test. A change meant to draw the same shows that
 it does; a change meant to draw something else updates the files (`bazel
 run //ic/ledare/layout:golden_update`), so that its diff shows which
-layouts changed. Details: [layout_library.md](decisions/layout_library.md);
-usage: [layout.md](layout.md#changing-what-layout-code-draws).
+layouts changed. *Rejected:* qualifying a block over a grid of its
+parameters, as a pcell is; size variants in every block's golden (up to
+86 entries, which a reviewer can't read, and no claim about the block).
+Details: [layout_library.md](decisions/layout_library.md); usage:
+[layout.md](layout.md#changing-what-layout-code-draws).
 
 ## Verification
 

@@ -61,10 +61,6 @@ ledare_block(
         },
     },
     layout = "mirror_bank_layout:mirror_bank_layout",
-    # Medium: the golden lowers the picture eight times, nominal and three
-    # size variants on each PDK, in about 35 s on an idle machine, which
-    # exceeds a small test's minute under the load of `bazel test //...`.
-    layout_golden_size = "medium",
     params = {
         "gf180mcuD": "params/gf180mcuD.textproto",
         "sky130A": "params/sky130A.textproto",

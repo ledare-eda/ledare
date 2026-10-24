@@ -3,7 +3,9 @@ is meant to draw something else: finds the tests under //ic tagged
 "layout_golden" with `bazel query`, builds them all at once, and runs each
 with `bazel run <test> -- --update`, which writes its golden file into the
 source tree (see "Changing what layout code draws" in
-ic/ledare/docs/layout.md).
+ic/ledare/docs/layout.md). `bazel run` refuses a sharded test, and an
+update needs every entry, so both commands run with
+--test_sharding_strategy=disabled.
 
     bazel run //ic/ledare/layout:golden_update [-- <bazel options>]
 
@@ -20,6 +22,10 @@ import sys
 from collections.abc import Sequence
 
 _QUERY = 'attr(tags, "\\blayout_golden\\b", tests(//ic/...))'
+
+# A sharded test runs as one, drawing every entry; given to the build too,
+# so that the runs reuse its analysis.
+_UNSHARDED = "--test_sharding_strategy=disabled"
 
 
 def main(argv: Sequence[str]) -> int:
@@ -45,9 +51,9 @@ def main(argv: Sequence[str]) -> int:
             print("No golden tests found.")
             return 1
         # Build them all at once, then update one after the other.
-        run("build", *argv, *targets)
+        run("build", _UNSHARDED, *argv, *targets)
         for target in targets:
-            run("run", *argv, target, "--", "--update")
+            run("run", _UNSHARDED, *argv, target, "--", "--update")
     except subprocess.CalledProcessError as error:
         print(f"{' '.join(error.cmd)} failed")
         return error.returncode

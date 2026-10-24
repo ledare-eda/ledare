@@ -31,10 +31,11 @@ holds: the plan model has held through three or four new blocks without
 its concepts changing; enumerating and scoring plans starts, where
 thousands of plans per picture at 5 to 20 ms each take minutes; or the
 engine's bugs keep being of the kind types catch. The port is mechanical,
-module by module, gated by the golden hashes of every block, test picture
-and random picture, with the Python engine as the reference until the two
-agree everywhere. From then, Rust owns everything that computes geometry,
-and Python everything that runs block code or external tools. So the rest
+module by module, gated by the golden hashes of every block, size
+variant, test picture and random picture, with the Python engine as the
+reference until the two agree everywhere. From then, Rust owns everything
+that computes geometry, and Python everything that runs block code or
+external tools. So the rest
 of the geometry follows the core, by the same rule, calling it through the
 extension until it does: `passives` (resistors and capacitors) and
 `Layout`'s wiring and spacing (`connect`'s via stacks, `side_by_side`, the
@@ -610,9 +611,10 @@ not a check, and tests are for checks).
 **Golden hashes pin the blocks' layouts and the rows engine's pictures.**
 So that a change meant to draw the same, such as splitting the rows engine
 into a generator of plans and a library that draws them, or a port, can
-show that it does, golden tests draw their entries (every block's layout,
-with variants of its sizes, and pictures of rows: see the next two
-decisions for what they pin, and what they don't) and put each in a
+show that it does, golden tests draw their entries (every block's layout
+from its parameters, the picture layouts' size variants, and pictures of
+rows: see the next two decisions, and "The rows engine's golden test" in
+rows.md, for what they pin, and what they don't) and put each in a
 canonical form (`Drawing` in `golden.proto`: the cells, sorted by name,
 each with its shapes sorted by layer, net and rectangle, its placements by
 name and its pins, also those of a cell drawn elsewhere, by net, layer and
@@ -680,48 +682,98 @@ Drawing as `text_format` prints it, a field per line (a diff shows the
 number that changed, such as `y0: 3765`, without its shape's layer or
 net).
 
-**A block's golden test varies each `MosfetSize` one way at a time.** Each
-block with a layout has a golden test, `<block>_layout_golden`, made by
-`ledare_block` in its package, so that the StrongARM, whose library only
-its package and scratch code can use, has one too: its layout on every PDK
-of its parameters, with the cells of the blocks it places, and variants of
-its sizes. A variant changes one `MosfetSize` field (in nested messages and
-repeated fields too, not in maps) in one of six ways, each for what it
-makes the rows engine do: one more finger as wide as the others, and twice
-the multiplier, change how many fingers are drawn and, with their parity,
-which way finger groups are flipped to share diffusion; twice the fingers,
-each half as wide, does so at the same total width; twice the length
-changes the gates' pitch; all four move columns and change the channels'
-tracks; and fingers 3/2 and 2/3 as wide, rounded down to the 5 nm grid,
-change the rows' heights, 2/3 giving some of the StrongARM's fingers
-(`latch_n`'s and `reset`'s on GF180MCU, all but `input`'s on SKY130) and
-the preamplifier's inputs an odd number of grid steps, which no block's own
-sizes have. Of the blocks' 114 variants, 107 are drawn and 7 pin errors
-(fingers that can't be split between a device's places, and the
-preamplifier's wider inputs, past the latch-up distance from its tap); 23
-of the 107 flip finger groups otherwise than the blocks' own parameters, 26
-put the columns in another order, and 22 the channels' tracks. None turns
-the rows another way: which way they turn follows the picture, which the
-rows engine's own golden test varies. Blocks without `MosfetSize` fields
-have no variants: the inverter, the buffer and the current mirror are
-sized by `Length`s and numbers, and the CDAC, the RC lowpass and the
-voltage divider draw resistors and capacitors. What other sizes of their
-transistors would make the rows engine do, the other blocks' variants do;
-their resistors and capacitors are pinned only as their own parameters
-draw them. A layout that composes blocks whose golden tests vary their
-sizes, as the DAC and the comparator do (a library, not yet a
-`ledare_block`), is pinned at its own parameters only (`block_golden
---no_variants`), as its variants would draw again what its children's
-tests pin.
-*Rejected:* varying `Length` and number fields too (a width, a spacing, a
-resistor's length and a ratio look alike to a test that doesn't know the
-block, so a change could mean nothing to it); combinations of changes
-(their number grows as a power of the changes', and each does what its
-parts do); more steps of a change, such as two or three more fingers (they
-do again what the first does, at an entry each); random sizes (an entry's
-name wouldn't say what was changed, so a failing one wouldn't say what the
-engine does otherwise); one golden test for all blocks (it would need every
-block's library, past the known-failure gate).
+**A block's golden test pins the block's own parameters.** Each block
+with a layout has a golden test, `<block>_layout_golden`, made by
+`ledare_block` in its package: its layout on every PDK of its parameters,
+with the cells of the blocks it places, an entry per PDK, so that a
+reviewer reads its diff. Every use of a block is to depend on a declared
+target with the whole suite, the spec before and after layout, DRC, LVS,
+matching, symmetry and this golden (proposed in !154), so a size that no
+target declares needn't draw, and what a layout draws at such sizes says
+nothing about the block. It is Ledare's to know (the next decision). A
+layout that a block's package keeps beside its own, the StrongARM's four
+tracks or the double tail's authored construction, has a golden of its
+own at the sizes that the package states for it, and so has the DAC and
+the comparator composed, a library, not yet a `ledare_block`
+(`layout_golden_test` in `ledare.bzl` makes them all). The test still
+recognises each layout's fingers (verification.md, "Every block's golden
+test recognises its layouts' fingers").
+*Rejected:* qualifying a block over a grid of its parameters, as a pcell
+is (the whole suite at every point, for sizes that nothing uses, or a
+grid that claims what only its points show); keeping size variants in
+the blocks' goldens, as they were (up to 86 entries a block, which no
+reviewer reads, which pin no claim about the block, and whose cost took
+up to 16 shards).
+
+**The picture layouts' size variants are Ledare's tests, of three
+changes.** What a layout draws at sizes that no block declares is a
+cheap check that a change to Ledare draws what it drew, at many sizes,
+and a map of how far a picture draws beyond its block's sizes. So
+`ic/framework_tests` pins, as hashes, the variants of the picture layouts
+and of the double tail's authored construction
+(`<layout>_size_variants_golden`, `layout_golden_test`'s `changes`). A
+variant changes one `MosfetSize` field (in nested messages and repeated
+fields too, not in maps), named in the entry, in one of three ways. One
+more finger, as wide as the others, grows the device by a finger and
+changes its count's parity. Twice the fingers, each half as wide, halves
+the fingers' width, which lowers the row, and doubles the device's
+contacts at the same total width. Twice the length doubles the gates'
+pitch, which moves every contact: the other two vary the fingers only,
+so without it every variant would keep the pitch, and a picture whose
+columns line up with its contacts only at one pitch would go unseen.
+
+They are the three of the six changes that the blocks' goldens used to
+vary that together caught everything that differed there. Of the seven
+layouts' 372 variants, 52 failed in six ways:
+
+* a device that is its own mirror image with an odd number of fingers,
+  which its two places can't split (one more finger only);
+* a second contact of the StrongARM's `M1.d`, which its picture labels
+  once (both changes of the fingers, and twice the multiplier);
+* the mirror bank's other than four reference fingers, which it refuses
+  (the same three);
+* the double tail picture's `vdd_top` landing, for which the rail leaves
+  no room (twice the fingers, widths 3/2 and 2/3 as wide);
+* its two stages' ground straps without a proven separation, at the
+  authored construction's sizes (twice the fingers and twice the
+  multiplier);
+* the OTA picture's columns, under which doubled lengths of the pair or
+  the load no longer line up contacts (twice the length only).
+
+And three of the authored construction's routes that depend on the sizes
+took their other sides: the `m1` extension to a supply's landing (twice
+the fingers, and either width), the feedback's branches from the axis
+side (all but the widths), and the ground joints off the axis (twice the
+fingers and twice the multiplier). Twice the fingers catches seven of
+these nine, one more finger adds the odd count and twice the length the
+OTA's columns. What is lost is fingers of an odd number of 5 nm grid
+steps, which only widths 2/3 as wide give, and which changed nothing that
+the goldens showed; widths 3/2 as wide and twice the multiplier caught
+nothing that the three don't.
+
+The set's layouts are the OTA's and `ota_fast`'s, the mirror bank's, the
+StrongARM's picture and its four tracks, and the double tail's picture
+and its authored construction, at the sizes that its package states for
+it; the authored construction's DRC and LVS at the variants that take its
+routes' other sides are framework tests too. The mirror bank refuses both
+changes of the fingers, and twice the length draws it, its shield
+included. The current mirror and the inverter are sized by `Length`s and
+numbers, so the changes have nothing to vary, and a test of size variants
+of parameters without `MosfetSize` fields fails, as it would pin nothing;
+the mirror's declared variants pin its other sizes. The voltage divider's
+layout is authored, of resistors only. The rows engine's blocks have
+none, as their routing is to be rebuilt on authored routing; the rows
+engine's own golden test pins its pictures.
+*Rejected:* all six changes (twice the entries, for nothing more that the
+goldens showed); two changes, one more finger and twice the fingers
+(eight of the nine, every variant at the gates' pitch) or one more finger
+and widths 2/3 as wide (six); varying `Length` and number fields too (a
+width, a spacing, a resistor's length and a ratio look alike to a test
+that doesn't know the block); combinations of changes (their number
+grows as a power of the changes', and each does what its parts do);
+random sizes (an entry's name wouldn't say what was changed); variants of
+the rows engine's blocks (their routing is going away, and its own golden
+test pins its pictures).
 
 **One tool updates every golden file, finding the tests by their tag.**
 After a change meant to draw something else, `bazel run
@@ -730,10 +782,13 @@ After a change meant to draw something else, `bazel run
 `bazel run <test> -- --update`, which writes its golden file into the
 source tree through `BUILD_WORKSPACE_DIRECTORY`; the change is committed
 with its golden files, so that its diff shows which layouts changed. A new
-block's test, which `ledare_block` makes and tags, is found without a list
+block's test, which `ledare_block` makes and tags, or a framework test of
+size variants, which `layout_golden_test` tags, is found without a list
 to edit. Running bazel inside `bazel run` works, as `bazel run` runs its
 binary once the command is done and Bazel's lock is free, and only `bazel
-run` gives a test the source tree to write into. Options after `--`, such
+run` gives a test the source tree to write into. `bazel run` refuses a
+sharded test, and an update needs every entry, so the tool runs each with
+`--test_sharding_strategy=disabled`. Options after `--`, such
 as `--local_resources=cpu=4`, go to the inner `bazel build` and `bazel
 run`, and `$BAZEL` names the bazel to run, such as bazelisk. A golden file
 that can't be parsed, such as one that a merge of two changes to what is
@@ -747,15 +802,17 @@ test can't write into the source tree); a merge driver for golden files
 (each clone would have to set it up, and what it merged would still have
 to be checked against what the merged code draws).
 
-> The metric solver's budget that the entry below keeps is now 60 CPU-seconds,
-> within 300 wall-seconds: see "Budget metric CPU work separately from
-> scheduling delay" in authored_routing.md.
-
-**Budget a block's layout golden independently of its prepared-data checks.**
-`layout_golden_size` defaults to small and lets the OTAs reserve a medium timeout
-for their 38 complete authored layout/parameter cases each. The metric solver retains its
-30-second per-object budget. *Rejected:* increasing every block's timeout or
-weakening the solver's bound to accommodate a larger regression suite.
+**Budget a golden test by its entries, apart from the block's other
+checks.** A block's golden, of its parameters only, is small, and
+`ledare_block` has no setting for it; a test of many size variants sets
+its own size and shards (`layout_golden_test`'s `size` and `shard_count`),
+which Bazel spreads its entries over before they are drawn. The metric
+solver keeps its budget, 60 CPU-seconds within 300 wall-seconds ("Budget
+metric CPU work separately from scheduling delay" in authored_routing.md).
+*Rejected:* increasing every block's timeout or weakening the solver's
+bound to accommodate a larger regression suite; a size setting on
+`ledare_block` (no block's golden needs one now: the slowest, the mirror
+bank's and the StrongARM's, took 14 to 16 s beside 40 other tests).
 
 ## Deferred
 

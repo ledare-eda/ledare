@@ -44,11 +44,14 @@ authored construction beside its picture"):
 
 It isn't the block's layout, so the block's own targets don't check it:
 :double_tail_authored_check_test_<pdk> runs DRC, LVS and the
-parasitic-symmetry check, and DRC and LVS of the size variants that take
-the other side of each of those routes; :double_tail_authored_matching_test_<pdk>
+parasitic-symmetry check; :double_tail_authored_matching_test_<pdk>
 measures its matched groups; :double_tail_authored_layout_golden pins what
 it draws; and :double_tail_authored_layout_test checks that it places the
-pictures' rows and draws mirror images but for its crossing.
+pictures' rows and draws mirror images but for its crossing. Ledare's
+tests in ic/framework_tests run DRC and LVS of the size variants that take
+the other side of each of those routes
+(double_tail_authored_variants_check_test_<pdk>), and pin its size
+variants (double_tail_authored_size_variants_golden).
 """
 
 from __future__ import annotations

@@ -171,20 +171,24 @@ ones, in a smaller cell; one finger's 3-sigma offset, 17.4 rather than
 direction and the dummies. These are discrete points, not a continuous
 range.
 
-The layout goldens pin what each layout draws from its sizes and from
-variants of them: `:double_tail_layout_golden`, the pictures', from the
-parameter files, and `:double_tail_authored_layout_golden`, the authored
-construction's, from its own sizes (on SKY130 one switch finger). Of
-their 86 layouts, the pictures draw 74 and the authored construction 80;
-the eight that only the authored construction draws all fail at the PMOS
-row's supply via, which it lands beyond the rail (the README's "The
-authored construction"). The parameter files say which sizes those are,
-and how to sweep them. DRC and LVS check the pictures' layout at the
-parameter files' sizes, and the authored construction's at its own, at
-five variants that take the other sides of its routes that depend on the
-sizes and on SKY130 at the parameter file's
-(`:double_tail_authored_check_test_<pdk>`). A variant that draws isn't
-qualified by that: only the parameter files' sizes run the spec.
+The layout goldens pin what each layout draws from its sizes:
+`:double_tail_layout_golden`, the pictures', from the parameter files, and
+`:double_tail_authored_layout_golden`, the authored construction's, from
+its own sizes (on SKY130 one switch finger). Ledare's tests pin each
+layout's size variants (`//ic/framework_tests:double_tail_size_variants_golden`
+and `:double_tail_authored_size_variants_golden`): of their 42 layouts
+each, the pictures draw 34 and the authored construction 37; the four
+that only the authored construction draws all fail at the PMOS row's
+supply via, which it lands beyond the rail (the README's "The authored
+construction"). The parameter files say which sizes those are, and how
+to sweep them. DRC and LVS check the pictures' layout at the parameter
+files' sizes, and the authored construction's at its own and on SKY130
+at the parameter file's (`:double_tail_authored_check_test_<pdk>`), and
+Ledare's tests the authored construction's at five variants that take
+the other sides of its routes that depend on the sizes
+(`//ic/framework_tests:double_tail_authored_variants_check_test_<pdk>`).
+A variant that draws isn't qualified by that: only the parameter files'
+sizes run the spec.
 
 ## Reproduce
 
@@ -213,13 +217,17 @@ coupling and the offset without mismatch; they don't qualify Monte Carlo
 or gradients). A completed sweep can contain failed expectations or
 errors; read its report.
 
-Update the goldens after a change meant to draw something else:
+Update the goldens after a change meant to draw something else, every
+one (`bazel run //ic/ledare/layout:golden_update`) or the block's two
+and their size variants:
 
 ```sh
+timeout 300s bazel run //ic/blocks/double_tail:double_tail_layout_golden -- --update
+timeout 300s bazel run //ic/blocks/double_tail:double_tail_authored_layout_golden -- --update
 timeout 900s bazel run --test_sharding_strategy=disabled \
-  //ic/blocks/double_tail:double_tail_layout_golden -- --update
+  //ic/framework_tests:double_tail_size_variants_golden -- --update
 timeout 900s bazel run --test_sharding_strategy=disabled \
-  //ic/blocks/double_tail:double_tail_authored_layout_golden -- --update
+  //ic/framework_tests:double_tail_authored_size_variants_golden -- --update
 ```
 
 Write either layout's GDS and route inspection reports for `inp`, `fn` and

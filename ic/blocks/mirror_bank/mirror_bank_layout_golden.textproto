@@ -12,16 +12,4 @@
 # See "Changing what layout code draws" in ic/ledare/docs/layout.md.
 
 entries { name: "gf180mcuD" drawn { sha256: "845b55047a5fa271ad7d6e5ec7c76218e43c091c3effe97ed44ae995e83f1bbe" shapes: 2279 pins: 6 cells: 1 bbox { x0: -34.49 y0: -0.16 x1: 37.445 y1: 28.96 } description_sha256: "50895d308df99c0c16d5ba5a8d99cc177a40b0c04c7f8b4dd890ea694edd8ab3" } }
-entries { name: "gf180mcuD unit fingers+1" error: "LayoutError: the bank\'s picture is drawn for four reference fingers, one per place" }
-entries { name: "gf180mcuD unit fingers*2" error: "LayoutError: the bank\'s picture is drawn for four reference fingers, one per place" }
-entries { name: "gf180mcuD unit width*3/2" drawn { sha256: "a9f71371f1d7a261ce8719acbe3d9d43493dcac738f89a3fdc255a5a14a45eac" shapes: 2386 pins: 6 cells: 1 bbox { x0: -34.49 y0: -0.16 x1: 37.445 y1: 34.96 } description_sha256: "331be9ee1d7a69c2d57f22748a03f47abedc3df50e2236011a169cfa57568dbb" } }
-entries { name: "gf180mcuD unit width*2/3" drawn { sha256: "934d6ba7042056fbc605fe7f56b0c7d185f5364d2a047d49be7e7dc1e7359827" shapes: 2226 pins: 6 cells: 1 bbox { x0: -34.49 y0: -0.16 x1: 37.445 y1: 25.27 } description_sha256: "71c7a86eb613d4d2290817c73b88d7219a9fba53165d10193e4298b45b126774" } }
-entries { name: "gf180mcuD unit length*2" drawn { sha256: "6c992d5a9081275dc6728e6cbc8258f0246fda1b41e6add072c55aa3008b3a9c" shapes: 3645 pins: 6 cells: 1 bbox { x0: -66.49 y0: -0.16 x1: 69.445 y1: 28.96 } description_sha256: "50895d308df99c0c16d5ba5a8d99cc177a40b0c04c7f8b4dd890ea694edd8ab3" } }
-entries { name: "gf180mcuD unit multiplier*2" error: "LayoutError: the bank\'s picture is drawn for four reference fingers, one per place" }
 entries { name: "sky130A" drawn { sha256: "b04d6263721582a612fbfe010258e683d60d259bf2aa65e7eded1336b16d87f9" shapes: 5117 pins: 6 cells: 1 bbox { x0: -33.37 y0: -0.125 x1: 36.77 y1: 24.925 } description_sha256: "af0aaf419868164c13ea44240fb72d4faf74ba5fe8e150e33448ffef7b91cf70" } }
-entries { name: "sky130A unit fingers+1" error: "LayoutError: the bank\'s picture is drawn for four reference fingers, one per place" }
-entries { name: "sky130A unit fingers*2" error: "LayoutError: the bank\'s picture is drawn for four reference fingers, one per place" }
-entries { name: "sky130A unit width*3/2" drawn { sha256: "adab00b86896ac662cb464f3fa3c22b0ad7bf5177926d2adc6eab2e455091f64" shapes: 5328 pins: 6 cells: 1 bbox { x0: -33.37 y0: -0.125 x1: 36.77 y1: 30.925 } description_sha256: "e2ce5d01d421cb194ce15754101389d6809cc283970c083cfd954eb00be94348" } }
-entries { name: "sky130A unit width*2/3" drawn { sha256: "4fc91d0cabffb7346caf6b88acdc46dab2af1b4bfa8807c1b184f323a44e0502" shapes: 4901 pins: 6 cells: 1 bbox { x0: -33.37 y0: -0.125 x1: 36.77 y1: 20.905 } description_sha256: "62b353c5a62cfe382c3d89fed078b4becc287ecbd4abe501d90bf45951d1e5bf" } }
-entries { name: "sky130A unit length*2" drawn { sha256: "ba40997adcad62b1d0b9854fc9f35127bd72750123ec03c5f37b6b17dce23cf4" shapes: 8777 pins: 6 cells: 1 bbox { x0: -65.37 y0: -0.125 x1: 68.77 y1: 24.925 } description_sha256: "af0aaf419868164c13ea44240fb72d4faf74ba5fe8e150e33448ffef7b91cf70" } }
-entries { name: "sky130A unit multiplier*2" error: "LayoutError: the bank\'s picture is drawn for four reference fingers, one per place" }

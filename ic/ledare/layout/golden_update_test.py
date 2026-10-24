@@ -22,6 +22,9 @@ exit 0
 
 TESTS = ["//ic/a:a_layout_golden", "//ic/b:b_layout_golden"]
 
+# Sharded tests run unsharded, as `bazel run` refuses them.
+UNSHARDED = "--test_sharding_strategy=disabled"
+
 
 class GoldenUpdateTest(unittest.TestCase):
     def setUp(self) -> None:
@@ -55,9 +58,9 @@ class GoldenUpdateTest(unittest.TestCase):
             self.log.read_text().splitlines(),
             [
                 f"query {golden_update._QUERY}",
-                f"build --local_resources=cpu=4 {' '.join(TESTS)}",
-                f"run --local_resources=cpu=4 {TESTS[0]} -- --update",
-                f"run --local_resources=cpu=4 {TESTS[1]} -- --update",
+                f"build {UNSHARDED} --local_resources=cpu=4 {' '.join(TESTS)}",
+                f"run {UNSHARDED} --local_resources=cpu=4 {TESTS[0]} -- --update",
+                f"run {UNSHARDED} --local_resources=cpu=4 {TESTS[1]} -- --update",
             ],
         )
         self.assertIn("Updated the golden files of 2 tests:", out)
@@ -66,18 +69,18 @@ class GoldenUpdateTest(unittest.TestCase):
         os.environ["FAIL"] = "build"
         status, out = self._main()
         self.assertEqual(status, 3)
-        self.assertIn(f"build {' '.join(TESTS)} failed", out)
+        self.assertIn(f"build {UNSHARDED} {' '.join(TESTS)} failed", out)
         self.assertEqual(len(self.log.read_text().splitlines()), 2)
 
     def test_stops_at_an_update_that_fails(self) -> None:
-        os.environ["FAIL"] = f"run {TESTS[0]}"
+        os.environ["FAIL"] = f"run {UNSHARDED} {TESTS[0]}"
         status, out = self._main()
         self.assertEqual(status, 3)
-        self.assertIn(f"run {TESTS[0]} -- --update failed", out)
+        self.assertIn(f"run {UNSHARDED} {TESTS[0]} -- --update failed", out)
         self.assertNotIn("Updated", out)
         self.assertEqual(
             self.log.read_text().splitlines()[2:],
-            [f"run {TESTS[0]} -- --update"],
+            [f"run {UNSHARDED} {TESTS[0]} -- --update"],
         )
 
     def test_needs_bazel_run(self) -> None:

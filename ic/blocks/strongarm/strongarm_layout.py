@@ -175,9 +175,10 @@ def routing() -> Picture:
 TECHNIQUES = (spacing("clk", ("outp", "outn"), times=2),)
 
 # How much taller the gates' channel is for TECHNIQUES, in nm: the least in
-# which the golden test's size variants that the picture drew without it
-# still draw. On gf180mcuD the parameter files' sizes need 50 nm, and twice
-# the reset switches' fingers 100.
+# which the size variants that the picture drew without it still draw
+# (//ic/framework_tests:strongarm_size_variants_golden pins them). On
+# gf180mcuD the parameter files' sizes need 50 nm, and twice the reset
+# switches' fingers 100.
 _SPACED_GATES = {"gf180mcuD": 100, "sky130A": 0}
 
 

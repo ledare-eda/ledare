@@ -89,8 +89,8 @@ The extracted bandwidth and recovery minima occur at sf, 125 °C, and
 0.9 supply. Systematic offset, DC and transient bias compliance, and MOS
 gradients also pass. The cell is 12.29 × 47.73 µm (586.60 µm²).
 DRC, LVS, and electrical symmetry pass; the matching shortfall and unsupported
-resistor checks are recorded below. Layout goldens cover the selected cell
-and MOS size variants. A parent-layout regression checks connections to the
+resistor checks are recorded below. The layout golden covers the selected
+cell. A parent-layout regression checks connections to the
 complete output pins for both `FULL` and `TOP` reach.
 
 The output-reach screen used sf/-40 °C/0.9 supply, fs/125 °C/1.1 supply,
@@ -190,7 +190,7 @@ MOS gradients.
 The block unit test checks replica geometry/current ratios and connections,
 rejects fractional replica fingers, and finishes layouts with both bias
 circuits, different resistor lengths and transistor sizes. The layout golden
-covers the selected cell and size variants.
+covers the selected cell.
 
 ## Bias startup characterization
 
