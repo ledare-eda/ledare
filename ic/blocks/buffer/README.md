@@ -20,10 +20,12 @@ sized by the buffer's parameters.
   where the first's output pin, from its PMOS's drain up to its top edge,
   overlaps the second's input pin, from its gates up to its top edge
   ([inverter](../inverter#layout)). With the first at its parameters'
-  sizes, they overlap for a second inverter from as wide as the first
-  (0.9 times on gf180mcuD) up to 4.95 times as wide, on both PDKs; at
-  5.05 times its gates stand above the first's top, and `connect`
-  refuses the pins.
+  sizes, they overlap for any second inverter that the inverter draws
+  (from 0.6 times as wide as the first on gf180mcuD, the narrowest whose
+  picture fits, and 0.5 times on sky130A, its least NMOS width) up to
+  4.95 times as wide on gf180mcuD and 5.0 times on sky130A; at 5.05 times
+  its gates stand above the first's top, and `connect` refuses the pins
+  (`buffer_layout_test`).
 * `buffer_bench.py`: measures the DC transfer curve and the rising and
   falling delays driving a capacitive load.
 * `buffer_spec.py`: output levels, switching threshold and gain over corners,
@@ -33,10 +35,10 @@ sized by the buffer's parameters.
 
 | Worst over corners, driving 100 fF | sky130A schematic | sky130A post-layout | gf180mcuD schematic | gf180mcuD post-layout |
 |---|---|---|---|---|
-| Rising delay | 190 ps | 272 ps (limit 400) | 253 ps | 280 ps (limit 500) |
-| Falling delay | 182 ps | 234 ps (limit 400) | 266 ps | 289 ps (limit 500) |
-| Energy per cycle of the input | 401 fJ | 426 fJ (limit 648) | 1509 fJ | 1581 fJ (limit 2178) |
-| Area (the same after layout) | 59 µm² (limit 135) | | 96 µm² (limit 168) | |
+| Rising delay | 190 ps | 272 ps (limit 400) | 253 ps | 279 ps (limit 500) |
+| Falling delay | 182 ps | 233 ps (limit 400) | 266 ps | 288 ps (limit 500) |
+| Energy per cycle of the input | 401 fJ | 425 fJ (limit 648) | 1509 fJ | 1576 fJ (limit 2178) |
+| Area (the same after layout) | 58 µm² (limit 135) | | 96 µm² (limit 168) | |
 
 ## What it costs
 
@@ -45,8 +47,8 @@ from the supply, 648 fJ on SKY130 and 2178 fJ on GF180MCU, the load's and
 as much again for the buffer's own capacitance (the second inverter's
 gates, both inverters' drains), the current through each inverter at
 each edge and the wiring. At the worst corner a cycle takes 401 fJ
-before layout and 426 fJ after on SKY130, 1.24 and 1.32 times the load's
-C V², and 1509 and 1581 fJ on GF180MCU, 1.39 and 1.45 times. It takes at
+before layout and 425 fJ after on SKY130, 1.24 and 1.31 times the load's
+C V², and 1509 and 1576 fJ on GF180MCU, 1.39 and 1.45 times. It takes at
 least the load's C V², which the spec checks too, so that a measurement
 with the wrong sign or window fails.
 

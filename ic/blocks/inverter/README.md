@@ -22,45 +22,55 @@ join on an m3 column that goes on up to the top edge as the output's
 pin. Each pin reaches only the edge where the schematic says a parent
 joins it. Both are at the top so that a parent joins one inverter's
 output to the next one's input where their pins overlap, as the buffer
-does with `Layout.connect`: from a second stage as wide as the first up
-to 4.95 times as wide, on both PDKs ([buffer](../buffer)). `vdd`'s strap
+does with `Layout.connect`: for any second stage that the inverter
+draws, up to 4.95 times as wide as the first on gf180mcuD and 5.0 times
+on sky130A ([buffer](../buffer)). `vdd`'s strap
 stands between the two pins, which keeps the input's column from running
-beside the output's: they couple 0.09 fF on sky130A and 0.05 fF on
+beside the output's: they couple 0.10 fF on sky130A and 0.05 fF on
 gf180mcuD (decisions/blocks.md, "Inverter").
 
 The supplies compose by rails and straps
 ([decisions/layout_library.md](../../ledare/docs/decisions/layout_library.md),
 "Supplies compose by rails and straps"). Each tap's rail goes on to the
-cell's left and right edges, to meet the rail of a neighbour that abuts
-it there at the same height, and the cell's other shapes keep their
-margins from those edges (`Layout.abut("left", "right")`), so that a
-parent may abut it there; none does yet. The margins take 0.26 µm of the
-cell's width on sky130A and 1.26 µm on gf180mcuD, whose n-well keeps
-0.7 µm from each edge, half its spacing. Each supply has a strap, an m3
-column from the bottom edge to the top, fed on m2 from its transistor's
-source: `vdd`'s on the left, `vss`'s on the right. The straps are the
-supplies' pins, not the rails: `connect` joins every pin of a net at one
-height, and the rails of two inverters of different sizes, as the
-buffer's are, stand at different heights.
+cell's left and right edges, to meet the rail of a neighbour that abuts it
+there at the same height, and the cell's other shapes keep their margins
+from those edges (`Layout.abut("left", "right")`), so that a parent may
+abut it there; none does yet. The margins take 0.26 µm of the cell's width
+on sky130A and 1.26 µm on gf180mcuD, whose n-well keeps 0.7 µm from each
+edge, half its spacing. Each supply has a strap, an m3 column from the
+bottom edge to the top, which lands on its tap's rail: `vdd`'s on the
+left, beyond the end of `vdd`'s rail, and `vss`'s on the right, beyond the
+end of `vss`'s, each on the rail's m1 taken on to it
+([pictures.md](../../ledare/docs/pictures.md#landings-on-a-rail)). The
+rails span only the rows, and the straps stand a column's pitch from the
+output's column, on the drains: beyond the rails' ends, but for `vdd`'s on
+gf180mcuD. That one stands 0.185 µm within the end of its rail, as far
+within as a landing drawn beyond the bracket may (half the rail's height,
+less a grid step), and 0.075 µm beyond it on sky130A; `vss`'s stands 0.38
+µm (gf180mcuD) and 0.505 µm (sky130A) beyond the end of its rail. The
+straps are the supplies' pins, not the rails: `connect` joins every pin of
+a net at one height, and the rails of two inverters of different sizes, as
+the buffer's are, stand at different heights.
 
-The feeds, and the 200 nm between the NMOS row and its tap, are what a
-picture can't yet do otherwise: the rails span only the rows, and a
-picture lands a strap on a rail only beyond the row's straps to it, not
-on the rail taken on to the cell's edge
-([proposals/routing_pictures.md](../../ledare/docs/proposals/routing_pictures.md),
-gap 2). On sky130A, whose NMOS is 0.84 µm wide, the gap gives the NMOS's
-drain's via room below its source's, which feeds `vss`'s strap.
+Until pictures could land a strap there (proposals/routing_pictures.md,
+gap 2), each strap was fed on m2 from its transistor's source, and on
+sky130A the NMOS stood 200 nm above its tap, to give its drain's via room
+below its source's: the cell was 0.135 µm taller there. On gf180mcuD the
+PMOS stands 20 nm further below its tap than the rules ask: in a wide
+NMOS, the drain's via, which y's column pulls up, pushes the gates' via
+up, and these 20 nm keep the buffer's stages joining up to a second stage
+4.95 times as wide as the first ([buffer](../buffer)).
 
 The layout passes DRC and LVS on both PDKs. Its spec, the worst over each
 test's conditions, before and after layout:
 
 | | sky130A | sky130A post-layout | gf180mcuD | gf180mcuD post-layout |
 |---|---|---|---|---|
-| Delay driving 10 fF (at most 100 and 400 ps) | 47.1 ps | 58.1 ps | 64.5 ps | 68.8 ps |
-| Energy a cycle (at most 64.8 and 218 fJ) | 42.2 fJ | 47.0 fJ | 170 fJ | 182 fJ |
-| Area (at most 30.5 and 38.3 µm²) | 2.52 × 5.54 µm, 14.0 µm² | | 3.42 × 6.52 µm, 22.3 µm² | |
+| Delay driving 10 fF (at most 100 and 400 ps) | 47.1 ps | 57.7 ps | 64.5 ps | 68.3 ps |
+| Energy a cycle (at most 64.8 and 218 fJ) | 42.2 fJ | 46.6 fJ | 170 fJ | 181 fJ |
+| Area (at most 30.5 and 38.3 µm²) | 2.52 × 5.405 µm, 13.6 µm² | | 3.42 × 6.50 µm, 22.2 µm² | |
 
-The delay after layout is 23 % (sky130A) and 7 % (gf180mcuD) longer than
+The delay after layout is 22 % (sky130A) and 6 % (gf180mcuD) longer than
 in the schematic, which has the transistors' junction capacitance but no
 wiring.
 
@@ -70,8 +80,8 @@ A cycle of the input may take twice the load's C V² from the supply,
 64.8 fJ on SKY130 and 218 fJ on GF180MCU: the load's, and as much again
 for the inverter's own, its drains' capacitance, the current through
 both transistors at each edge and its wiring. At the worst corner a
-cycle takes 42.2 fJ before layout and 47.0 fJ after on SKY130 (1.30 and
-1.45 times the load's C V²), 170 and 182 fJ on GF180MCU (1.56 and 1.67
+cycle takes 42.2 fJ before layout and 46.6 fJ after on SKY130 (1.30 and
+1.44 times the load's C V²), 170 and 181 fJ on GF180MCU (1.56 and 1.66
 times). It takes at least the load's C V², with which the supply charges
 the load when the input falls; the spec checks that too, so that a
 measurement with the wrong sign or window fails.
@@ -90,22 +100,22 @@ worst corner takes, before and after layout:
 
 | Width, of the parameters' | SKY130 fanout | SKY130 energy | GF180MCU fanout | GF180MCU energy |
 |---|---|---|---|---|
-| 1 | 2.72 | 42.2 / 47.0 fJ | 1.90 | 170 / 182 fJ |
-| 1.25 | | | 1.52 | 185 / 197 fJ |
-| 1.5 | 1.84 | 46.7 / 53.0 fJ | 1.27 | 198 / 213 fJ |
-| 2 | 1.38 | 51.1 / 59.0 fJ | 0.95 | 226 / 243 fJ, fails |
-| 2.5 | 1.11 | 55.4 / 64.5 fJ | | |
-| 3 | 0.92 | 59.6 / 70.5 fJ, fails after layout | | |
+| 1 | 2.72 | 42.2 / 46.6 fJ | 1.90 | 170 / 181 fJ |
+| 1.25 | | | 1.52 | 185 / 196 fJ |
+| 1.5 | 1.84 | 46.7 / 52.4 fJ | 1.27 | 198 / 211 fJ |
+| 2 | 1.38 | 51.1 / 58.2 fJ | 0.95 | 226 / 241 fJ, fails |
+| 2.5 | 1.11 | 55.4 / 63.6 fJ | | |
+| 3 | 0.92 | 59.6 / 69.3 fJ, fails after layout | | |
 
-So after layout the limit is reached at about 2.5 times the parameters'
-widths on SKY130 and 1.6 times on GF180MCU, at a fanout of about 1.1 and
-1.2; an inverter of fanout 1 takes about 2.1 and 2.2 times its load's
-C V². The cell stays within the area's limit over the table (28.8 µm²
-of 30.5 at three times the widths on SKY130, 34.3 µm² of 38.3 at twice
-on GF180MCU). Doubling only the NMOS on GF180MCU passes (187 / 200 fJ,
+So after layout the limit is reached at about 2.6 times the parameters'
+widths on SKY130 and 1.6 times on GF180MCU, at a fanout of about 1.05 and
+1.2; an inverter of fanout 1 takes about 2.0 and 2.2 times its load's
+C V². The cell stays within the area's limit over the table (28.4 µm²
+of 30.5 at three times the widths on SKY130, 34.2 µm² of 38.3 at twice
+on GF180MCU). Doubling only the NMOS on GF180MCU passes (187 / 198 fJ,
 25.7 µm²): within the area's limit, a variant pays nothing for its area.
 The limit is what the rows engine's layout took with a quarter more, so
-that this layout leaves 54 % of it unused on SKY130 and 42 % on
+that this layout leaves 55 % of it unused on SKY130 and 42 % on
 GF180MCU.
 
 No use gives the inverter room, so its area may be at most a quarter

@@ -70,6 +70,9 @@ from ic.ledare.layout.rows.native import NativeRow, NativeRows
 from ic.ledare.layout.techniques import Spaced, Stated, stated_problem
 
 Transform = Literal["mirror_x", "mirror_y", "half_turn"]
+# The side of a row that a rail is taken on beyond: its end's.
+_Along = Literal["left", "right"]
+_ALONG: tuple[_Along, ...] = ("left", "right")
 
 
 @dataclass(frozen=True)
@@ -854,8 +857,15 @@ class _Expander:
     checked_at: dict[str, Cell] = field(default_factory=dict)
     # The pairs of vias that a run joins, and its layers (see _joined).
     joined: dict[frozenset[str], frozenset[str]] = field(default_factory=dict)
-    # The wires that take each rail on to the cell's edges, by line.
+    # The wires that take each rail on to the cell's edges, by line, and
+    # those of them that go on from a landing beyond the row's bracket, whose
+    # pin is the whole straight run of the rail's m1 from the rail's end.
     rail_wires: dict[int, list[Wire]] = field(default_factory=dict)
+    rail_runs: set[str] = field(default_factory=set)
+    # The rows' sides where landings stand beyond the bracket, and those
+    # landings, by row (_beyond).
+    extended: set[tuple[str, str]] = field(default_factory=set)
+    landed: dict[str, set[str]] = field(default_factory=dict)
     # The bundles of tracks that two rows share, by name: each contact's
     # row, and which of that row's it is, and of how many (see _shared).
     shared: dict[str, dict[str, tuple[str, int, int]]] = field(default_factory=dict)
@@ -1751,12 +1761,17 @@ class _Expander:
     # Rail landings ------------------------------------------------------
 
     def _landings(self) -> None:
-        """A via on a rail's line, beside the rail, lands on it: once, on
-        whichever sides the rail is drawn. Beside the straps of the row's
-        contacts to the rail, it stands beyond them on the side the rail
-        is drawn, which a landing with the rail on both sides doesn't say."""
+        """A via on a rail's line, beside the rail, lands on it, once. Within
+        the row's brackets it lands on the native rail, which holds its m1
+        pad: the pad is the rail's metal wherever the via stands along it, so
+        that it needs no order against the row's straps to the rail, whose
+        contacts the picture doesn't place. Drawn at the rail's end, the rail
+        on one side of it only, it stands beyond those straps on that side.
+        Beyond the brackets, it lands on the rail's m1 taken on to it
+        (_beyond)."""
         p = self.picture
-        for cell, node in p.nodes.items():
+        beyond: dict[tuple[str, _Along], list[Cell]] = {}
+        for cell in p.nodes:
             if cell in self.points:
                 continue
             sides: tuple[glyphs.Arm, ...] = ("l", "r")
@@ -1775,33 +1790,23 @@ class _Expander:
             row = self._row(band)
             if row.rail is None:
                 raise _error(cell, f"{band.name} has no rail")
-            straps = self.straps.get(band.name, [])
-            if straps and len(arms) > 1:
-                raise _error(
-                    cell,
-                    f"a landing in the middle of {band.name}'s rail, which other "
-                    "contacts are strapped to: the picture doesn't say which straps "
-                    "it stands between; draw the rail on one side of it, beyond them",
-                )
+            # Beyond the brackets, on the rail taken on; on a bracket's
+            # column, it is at the rail's end, as within them.
+            if cell[1] < band.left or cell[1] > band.right:
+                side: _Along = "left" if cell[1] < band.left else "right"
+                beyond.setdefault((band.name, side), []).append(cell)
+                continue
             # The landing's pin is named after it.
             name = self.unique(f"{band.name}.landing")
             pin = self.design.pin(self.unique(f"{name}.pin"), source=row.rail.name)
-            top = max(node.layers or ("m2",), key=glyphs.layer_index)
-            via = self.design.via(
-                name,
-                bottom="m1",
-                top=_layer(top),
-                at=pin,
-            )
-            self.points[cell] = via
-            self.joins.append((cell, f"rail:{band.name}"))
+            via = self._landing(name, band, cell, pin)
             self.note(
                 cell,
                 f"• landing on {band.name}'s rail ({p.rails[rail] or 'its net'}), "
-                f"m1 to {top}",
+                f"m1 to {via.top}",
             )
-            self.element(via, cell, f"the landing on {band.name}'s rail")
-            if straps:
+            straps = self.straps.get(band.name, [])
+            if straps and len(arms) == 1:
                 arm = arms[0]
                 x, wire = (max if arm == "l" else min)(straps, key=lambda s: s[0])
                 self.design.order(
@@ -1810,6 +1815,150 @@ class _Expander:
                     [wire, via] if arm == "l" else [via, wire],
                 )
             self.items.append(self._point_item(via, cell))
+        for band in p.bands:
+            for side in _ALONG:
+                landings = beyond.get((band.name, side), [])
+                arrow = self._rail_beyond(band, side, landings)
+                if landings:
+                    self._beyond(band, side, landings, arrow)
+
+    def _landing(self, name: str, band: Band, cell: Cell, at: Point | None) -> Via:
+        """The via that lands on ``band``'s rail at ``cell``, from m1 to the
+        top layer that it joins there."""
+        node = self.picture.nodes[cell]
+        top = max(node.layers or ("m2",), key=glyphs.layer_index)
+        if top == "m1":
+            raise _error(
+                cell,
+                f"a landing on {band.name}'s rail joins m1 alone, which a via "
+                "can't: draw what lands there on m2 or above",
+            )
+        via = self.design.via(name, bottom="m1", top=_layer(top), at=at)
+        self.points[cell] = via
+        self.joins.append((cell, f"rail:{band.name}"))
+        self.element(via, cell, f"the landing on {band.name}'s rail")
+        return via
+
+    def _rail_beyond(
+        self, band: Band, side: _Along, landings: Sequence[Cell]
+    ) -> Cell | None:
+        """The arrow that takes ``band``'s rail on to the cell's edge on
+        ``side``, if one does. The rail drawn beyond the row's bracket there
+        goes on from the bracket, unbroken but by the columns across it and
+        its name, to the last of ``landings`` or to the arrow; anything else
+        is refused, as it doesn't say where the rail's m1 ends."""
+        p = self.picture
+        step = -1 if side == "left" else 1
+        bracket = band.left if side == "left" else band.right
+        drawn = [
+            c for c in p.rails if c[0] in band.lines and (c[1] - bracket) * step > 0
+        ]
+        if not drawn and not landings:
+            return None
+        line = (drawn or landings)[0][0]
+        arrow = next(
+            (c for c, s in p.rail_edges.items() if c[0] == line and s == side), None
+        )
+        outward = sorted((*drawn, *landings), key=lambda c: c[1] * step)
+        ends = sorted(landings, key=lambda c: c[1] * step)
+        outer = arrow or (ends[-1] if ends else None)
+        if outer is None:
+            raise _error(
+                outward[-1],
+                f"{band.name}'s rail beyond its bracket goes on to nothing: end "
+                "it at a landing there, or take it on to the cell's "
+                f"{side} edge with {glyphs.EDGE_GLYPH[side]}",
+            )
+        if arrow is None and (outward[-1][1] - outer[1]) * step > 0:
+            raise _error(
+                outward[-1],
+                f"{band.name}'s rail beyond its bracket goes on past its last "
+                "landing to nothing: end it at the landing, or take it on to the "
+                f"cell's {side} edge with {glyphs.EDGE_GLYPH[side]}",
+            )
+        crossing = {c for r in p.runs if not r.horizontal for c in r.cells}
+        named = {
+            (line, col)
+            for label in p.labels
+            if label.kind == "rail" and label.line == line
+            for col in range(label.span[0], label.span[1] + 1)
+        }
+        for col in range(bracket + step, outer[1], step):
+            here = (line, col)
+            if not (
+                here in p.rails or here in crossing or here in named or here in landings
+            ):
+                raise _error(
+                    here,
+                    f"{band.name}'s rail beyond its bracket is broken here: draw "
+                    f"its m1 on to {self.at(outer)}",
+                )
+        return arrow
+
+    def _beyond(
+        self, band: Band, side: _Along, cells: Sequence[Cell], arrow: Cell | None
+    ) -> None:
+        """The landings on ``band``'s rail beyond its bracket on ``side``: the
+        rail drawn there is the rail's m1 taken on from its end, as tall as
+        the rail and at its height, to each landing in turn, and on to the
+        cell's edge where ``arrow`` ends it, so that the rail reaches columns
+        beyond the row as the rows engine's rails do. That m1 covers each
+        landing's pad, which is then the rail's metal, as on the rail, and
+        needs no order against the row's straps to the rail."""
+        p = self.picture
+        row = self._row(band)
+        assert row.rail is not None
+        line = cells[0][0]
+        outward = sorted(cells, key=lambda c: c[1], reverse=side == "left")
+        name = f"{band.name}.rail.{side}"
+        start: Point = self.design.pin(self.unique(f"{name}.end"), source=row.rail.name)
+        net = next((n for c, n in p.rails.items() if c[0] == line and n), "its net")
+        for cell in outward:
+            via = self._landing(self.unique(f"{band.name}.landing"), band, cell, None)
+            wire = self.design.wire(
+                self.unique(f"rail.{band.name}.{side}"),
+                start,
+                via,
+                layer="m1",
+                direction=side,
+                continues=True,
+            )
+            self.element(wire, cell, f"{band.name}'s rail taken on to its landing")
+            self.note(
+                cell,
+                f"• landing on {band.name}'s rail ({net}) beyond its bracket, "
+                f"m1 to {via.top}: {wire.name} takes the rail on to it, m1",
+            )
+            self.items.append(self._point_item(via, cell))
+            # It lands on its own row's rail, as what ends at it does: no
+            # order against that row (_orders).
+            self.landed.setdefault(band.name, set()).add(via.name)
+            start = via
+        if arrow is not None:
+            boundary = self.design.boundary(
+                self.unique(self.naming.edge(arrow, side)), layer="m1", side=side
+            )
+            wire = self.design.wire(
+                self.unique(f"rail.{band.name}.{side}"),
+                start,
+                boundary,
+                layer="m1",
+                direction=side,
+                continues=True,
+            )
+            self.points[arrow] = boundary
+            # Its pin is the whole of the rail's m1 beyond the rail's end.
+            self.rail_wires.setdefault(line, []).append(wire)
+            self.rail_runs.add(wire.name)
+            glyph = glyphs.EDGE_GLYPH[side]
+            self.element(boundary, arrow, f"the rail's {glyph}")
+            self.element(wire, arrow, f"{band.name}'s rail to the cell's {side} edge")
+            self.note(
+                arrow,
+                f"{glyph}: {wire.name} takes {band.name}'s rail ({net}) on to the "
+                f"cell's {side} edge, from its last landing, m1",
+            )
+        self.extended.add((band.name, side))
 
     # Rails to the cell's edges ---------------------------------------------
 
@@ -1817,11 +1966,14 @@ class _Expander:
         """Each rail's arrow, ← or →, takes the tap row's rail on to the
         cell's edge on that side: an m1 wire as wide as the rail, at its
         height, from its end to a boundary, so that it meets the rail of a
-        neighbour that abuts the cell there."""
+        neighbour that abuts the cell there. Where landings stand beyond the
+        row's bracket on that side, _beyond has taken it on through them."""
         p = self.picture
         for cell, side in sorted(p.rail_edges.items()):
             band = p.band_of(cell[0])
             assert band is not None
+            if (band.name, side) in self.extended:
+                continue
             row = self._row(band)
             if row.rail is None:
                 raise _error(
@@ -1868,7 +2020,12 @@ class _Expander:
             here = (label.line, label.start)
             wires = self.rail_wires.get(label.line, [])
             for wire in wires:
-                self.design.export(self.unique(f"{label.net}_port"), label.net, wire)
+                self.design.export(
+                    self.unique(f"{label.net}_port"),
+                    label.net,
+                    wire,
+                    run=wire.name in self.rail_runs,
+                )
             if wires:
                 what = ", ".join(w.name for w in wires)
                 self.note(here, f"{label.text}: port {label.net}, exporting {what}")
@@ -2351,6 +2508,8 @@ class _Expander:
         self.tracks = self._tracks()
         self.joined = self._joined()
         bands = {b.name: b for b in p.bands}
+        # A tap row touches the landings beyond its brackets, which its
+        # rail is taken on to, and so what ends at them.
         obstacle_items = [
             _Item(
                 self.obstacles[b.name],
@@ -2359,6 +2518,7 @@ class _Expander:
                 frozenset(glyphs.LAYERS),
                 "",
                 band=b.name,
+                ends=frozenset(self.landed.get(b.name, ())),
             )
             for b in p.bands
         ]

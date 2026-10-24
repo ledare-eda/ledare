@@ -1244,7 +1244,11 @@ class Layout:
         `net` drawn at y = 0, keep the rules' space (see `_obstacles`) from
         the shapes drawn so far on their layers (see `_drawn_shapes`). They
         may join shapes of `net` instead, and then come as close as they
-        like to the shapes those touch, which are one polygon with them."""
+        like to the shapes those touch, which are one polygon with them,
+        where metal of that polygon fills the gap between them: else the
+        gap is a notch in it, which the space rule covers too (a via's pad
+        on a pin, a little wider than the pin, just above the pad of the
+        via that the pin starts at)."""
         tech = self.tech
         layers = {s.layer for s in at_zero if tech.is_conductor(s.layer)}
         mine = [o for o in _obstacles(tech, at_zero) if o.shape.layer in layers]
@@ -1268,10 +1272,21 @@ class Layout:
                 for b in obstacles
                 if id(b) in polygon and rect.touches(b.shape.rect)
             }
+
+            def filled(b: _Obstacle) -> bool:
+                # Whether `rect` touches `b`, or their polygon's metal fills
+                # the gap between them.
+                metal = [
+                    c.shape.rect
+                    for c in obstacles
+                    if polygon.get(id(c)) == polygon[id(b)]
+                ]
+                return connections.joined(rect, b.shape.rect, [rect, *metal])
+
             return all(
                 rect.distance(b.shape.rect) >= max(a.space, b.space)
+                or (polygon.get(id(b)) in joined and filled(b))
                 for b in obstacles
-                if polygon.get(id(b)) not in joined
             )
 
         # The lowest y is `low`, or where one of the shapes is just above

@@ -177,8 +177,8 @@ power budget. A limit comes from the first of these that the block has:
   drains to have its input's capacitance, one that drives at least that
   much would have no more of its own than its load; but the current and
   the wiring come on top, and the PDKs' devices differ. After layout the
-  limit is reached at a fanout of about 1.1 on SKY130 and 1.2 on
-  GF180MCU, by the charge that the input's source drives in: 2.5 and 1.6
+  limit is reached at a fanout of about 1.05 on SKY130 and 1.2 on
+  GF180MCU, by the charge that the input's source drives in: 2.6 and 1.6
   times the inverter's widths (ic/blocks/inverter, "What it costs"). A
   chain has more capacitance of its own than a gate: a buffer's is the
   second inverter's gates and both inverters' drains, within its load's

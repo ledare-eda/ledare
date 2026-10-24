@@ -214,8 +214,8 @@ class OtaLayoutTest(unittest.TestCase):
         # beside it, and lists only the m4 between them as passing over the
         # rail. A bend there would land too and join its nets, so overlay()
         # refuses it. Each via has the rail on one side, beyond the load's
-        # straps to it: in the middle of the rail, expand would refuse it,
-        # as the picture wouldn't say which straps it stands between.
+        # straps to it; in the middle of the rail, it would stand anywhere
+        # along it (pictures.md, "Landings on a rail").
         pdk = pdks.load("gf180mcuD")
         native = place_ota(Layout(ota(params(pdk.name), pdk), pdk))
         for top, place, landings in (

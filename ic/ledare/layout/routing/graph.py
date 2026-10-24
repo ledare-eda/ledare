@@ -75,7 +75,8 @@ class Segment:
     # start, along it, beyond the rail's end on its side: the pin stands
     # there, in the rail's middle, and the segment is as tall as the rail,
     # so that what else touches the rail joins it through the rail's metal
-    # (a rail taken on to the cell's edge).
+    # (a rail taken on to the cell's edge); or goes on, the same way, from
+    # the end of a segment that does, past a via there.
     continues: bool = False
 
     @property

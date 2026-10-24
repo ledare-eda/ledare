@@ -1013,6 +1013,7 @@ py_test(
         ":layout",
         "//ic/ledare:units",
         "//ic/ledare:units_py_pb2",
+        "//ic/ledare/layout/routing/pictures",
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:gf180mcuD_descriptor",
         "//ic/ledare/pdk:sky130A_descriptor",

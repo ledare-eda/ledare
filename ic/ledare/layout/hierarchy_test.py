@@ -7,6 +7,7 @@ import re
 import unittest
 
 from ic.ledare import units, units_pb2
+from ic.ledare.layout import connections
 from ic.ledare.layout.layout import (
     Cell,
     Instance,
@@ -14,8 +15,10 @@ from ic.ledare.layout.layout import (
     LayoutError,
     Rect,
     layout,
+    row,
     tap,
 )
+from ic.ledare.layout.routing.pictures import draw, expand, parse
 from ic.ledare.layout.rows.plan import stack
 from ic.ledare.layout.tech import Tech, TechError
 from ic.ledare.pdk import pdk as pdk_lib
@@ -133,6 +136,50 @@ def loop(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
 def stages_layout(p: units_pb2.Length, layout: Layout) -> None:
     layout.side_by_side(
         layout.instance("X1", stage_layout), layout.instance("X2", stage_layout)
+    )
+    for net in ("vss", "a", "mid", "y", "vdd"):
+        layout.connect(net)
+
+
+# The inverter drawn from a routing picture: each signal's pin an m3 wire
+# of m3's least width, the output's from the via on the PMOS's drain, whose
+# m3 pad is wider than the wire, up to the top edge, and each supply's a
+# strap from the bottom edge to the top.
+_PICTURE = """
+                A     V            Y         W
+top             ↑     ↑            ↑         ↑
+                ║@a   ║@vdd↕       ║@y  @vss↕║
+vdd          ←──║─────•─[─ vdd ────║─────────║─]→
+pmos          [ ║     ║ vdd.sd↑    ║         ║ ]  # MP
+              [ ║     ║      y.sd↓ •         ║ ]
+              [ ║     ║  a.g       ║         ║ ]
+                ║     ║   │        ║         ║
+                •━━━━━║━━━•        ║         ║
+                      ║   │        ║         ║
+nmos          [       ║  a.g       ║         ║ ]  # MN
+              [       ║      y.sd↓ •         ║ ]
+              [       ║ vss.sd↓              ║ ]
+vss          ←[───────║── vss ─────────────]─•──→
+                      ║                      ║
+bottom                ↓                      ↓
+"""
+
+
+@layout(schematic=inverter)
+def pictured_layout(p: units_pb2.Length, layout: Layout) -> None:
+    native = layout.place_rows(
+        tap("vdd", name="vdd"),
+        row("MP", name="pmos", sd="up"),
+        row("MN", name="nmos", sd="down"),
+        tap("vss", name="vss"),
+    )
+    draw(layout, expand(parse(_PICTURE), native, name="inverter"), native)
+
+
+@layout(schematic=chain)
+def pictured_chain_layout(p: units_pb2.Length, layout: Layout) -> None:
+    layout.side_by_side(
+        layout.instance("X1", pictured_layout), layout.instance("X2", pictured_layout)
     )
     for net in ("vss", "a", "mid", "y", "vdd"):
         layout.connect(net)
@@ -289,6 +336,39 @@ class ConnectTest(unittest.TestCase):
         self.assertEqual(too_close, [])
         vdd = [rect for net, rect in wires if net == "vdd"]
         self.assertEqual(max(rect.height for rect in vdd), 1000)
+
+    def test_leaves_no_notch_in_a_pins_polygon(self) -> None:
+        # The via that joins the chain's middle node to the first
+        # inverter's output pin has an m3 pad wider than the pin, as has the
+        # via that the pin starts at. Joining the pin, it may come as close
+        # as it likes to that via's pad only where the pin's metal fills
+        # the gap between them: else the gap is a notch, which the space
+        # rule covers. With the second inverter 2.4 um wide, they stood
+        # 0.015 um apart on sky130A, as 0.195 um apart in the buffer.
+        for name in _PDKS:
+            with self.subTest(pdk=name):
+                pdk = pdk_lib.load(name)
+                cell = pictured_chain_layout(units.um(2.4), pdk)
+                first, second = cell.instances
+                # mid's m3: the parent's, the first's output's and the
+                # second's input's.
+                mid = [
+                    s.rect for s in cell.shapes if s.layer == "m3" and s.net == "mid"
+                ]
+                for instance, net in ((first, "y"), (second, "a")):
+                    mid += [
+                        s.transformed(instance.transform).rect
+                        for _, s in instance.cell.flat()
+                        if s.layer == "m3" and s.net == net
+                    ]
+                space = Tech(pdk).space("m3")
+                notches = [
+                    (a, b)
+                    for i, a in enumerate(mid)
+                    for b in mid[i + 1 :]
+                    if a.distance(b) < space and not connections.joined(a, b, mid)
+                ]
+                self.assertEqual(notches, [])
 
     def test_keeps_clear_of_other_nets(self) -> None:
         layout = Layout(chain(units.um(3), self.pdk), self.pdk)
