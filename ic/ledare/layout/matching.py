@@ -119,7 +119,7 @@ from ic.ledare.layout import fingers as fingers_lib
 from ic.ledare.layout import verification_pb2
 from ic.ledare.layout.cell import Cell, Shape
 from ic.ledare.layout.fingers import Finger
-from ic.ledare.layout.geometry import Rect
+from ic.ledare.layout.geometry import Rect, union_area
 from ic.ledare.layout.layout import LayoutGenerator
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.pdk.pdk import Pdk
@@ -637,26 +637,6 @@ def _diffusion_lengths(members: Sequence[_Member]) -> verification_pb2.MatchingR
     )
 
 
-def _union_area(rects: Sequence[Rect]) -> int:
-    """The area of the union of `rects`."""
-    if not rects:
-        return 0
-    xs = sorted({r.x0 for r in rects} | {r.x1 for r in rects})
-    area = 0
-    for x0, x1 in itertools.pairwise(xs):
-        spans = sorted((r.y0, r.y1) for r in rects if r.x0 <= x0 and r.x1 >= x1)
-        covered, top = 0, None
-        for y0, y1 in spans:
-            if top is None or y0 >= top:
-                covered += y1 - y0
-                top = y1
-            elif y1 > top:
-                covered += y1 - top
-                top = y1
-        area += covered * (x1 - x0)
-    return area
-
-
 def _clip(rect: Rect, to: Rect) -> Rect | None:
     x0, y0 = max(rect.x0, to.x0), max(rect.y0, to.y0)
     x1, y1 = min(rect.x1, to.x1), min(rect.y1, to.y1)
@@ -670,7 +650,7 @@ def _covered(member: _Member, shapes: Sequence[Shape]) -> float:
     area = 0
     for f in member.fingers:
         clipped = [c for s in shapes if (c := _clip(s.rect, f.channel)) is not None]
-        area += _union_area(clipped)
+        area += union_area(clipped)
     return area / member.area
 
 

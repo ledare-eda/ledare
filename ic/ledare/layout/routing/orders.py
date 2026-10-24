@@ -27,6 +27,15 @@ class SpatialOrder:
         items = self.items[::-1] if self.direction == "top_to_bottom" else self.items
         return tuple(zip(items, items[1:]))
 
+    def label(self, index: int) -> str:
+        """How the lowering names the order, at ``index`` among the graph's,
+        in its constraints' reasons, each ``<label>: a below b``: a picture's
+        orders are named ``order.<a>.<b>`` already, others ``order <name>``,
+        and one without a name by its index."""
+        if self.name.startswith("order."):
+            return self.name
+        return f"order {self.name}" if self.name else f"orders[{index}]"
+
 
 def left_to_right(items: Sequence[str]) -> SpatialOrder:
     return SpatialOrder("left_to_right", tuple(items))

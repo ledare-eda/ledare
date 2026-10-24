@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import itertools
 from collections.abc import Iterable
 from dataclasses import dataclass
 
@@ -128,6 +129,25 @@ class Rect:
             f"({self.x0 / 1000:g}, {self.y0 / 1000:g})-"
             f"({self.x1 / 1000:g}, {self.y1 / 1000:g}) um"
         )
+
+
+def union_area(rects: Iterable[Rect]) -> int:
+    """The area that `rects` cover together, each point once."""
+    rects = list(rects)
+    xs = sorted({r.x0 for r in rects} | {r.x1 for r in rects})
+    area = 0
+    for x0, x1 in itertools.pairwise(xs):
+        spans = sorted((r.y0, r.y1) for r in rects if r.x0 <= x0 and r.x1 >= x1)
+        covered, top = 0, None
+        for y0, y1 in spans:
+            if top is None or y0 >= top:
+                covered += y1 - y0
+                top = y1
+            elif y1 > top:
+                covered += y1 - top
+                top = y1
+        area += covered * (x1 - x0)
+    return area
 
 
 @dataclass(frozen=True)

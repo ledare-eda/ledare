@@ -5,7 +5,7 @@ from __future__ import annotations
 import itertools
 import unittest
 
-from ic.ledare.layout.geometry import Rect, Transform
+from ic.ledare.layout.geometry import Rect, Transform, union_area
 
 _ORIENTATIONS = [
     (rotation, mirror) for mirror in (False, True) for rotation in (0, 90, 180, 270)
@@ -62,6 +62,18 @@ class RectTest(unittest.TestCase):
         self.assertEqual(
             Rect(0, 0, 10, 10).union(Rect(20, -5, 30, 5)), Rect(0, -5, 30, 10)
         )
+
+    def test_union_area_counts_each_point_once(self) -> None:
+        a, b = Rect(0, 0, 10, 10), Rect(5, 5, 15, 15)
+        self.assertEqual(union_area([]), 0)
+        self.assertEqual(union_area([a]), 100)
+        self.assertEqual(union_area([a, a]), 100)
+        self.assertEqual(union_area([a, b]), 175)
+        self.assertEqual(union_area([a, Rect(2, 2, 3, 3)]), 100)
+        self.assertEqual(union_area([a, Rect(10, 0, 20, 10)]), 200)
+        # A cross: two bars over each other, and a third under both.
+        bars = [Rect(0, 4, 10, 6), Rect(4, 0, 6, 10), Rect(3, 3, 7, 7)]
+        self.assertEqual(union_area(bars), 20 + 20 - 4 + 16 - 12)
 
     def test_overlaps_and_touches(self) -> None:
         a = Rect(0, 0, 10, 10)

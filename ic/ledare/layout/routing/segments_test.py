@@ -4,15 +4,15 @@ from __future__ import annotations
 
 import unittest
 from collections import Counter
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import replace
-from itertools import product
+from itertools import pairwise, product
 from typing import cast
 from unittest.mock import patch
 
 from ic.ledare.layout import primitives
 from ic.ledare.layout.cell import Shape
-from ic.ledare.layout.geometry import Rect
+from ic.ledare.layout.geometry import Rect, union_area
 from ic.ledare.layout.layout import Layout, LayoutError
 from ic.ledare.layout.routing import segment_cases as cases
 from ic.ledare.layout.routing.constraints import Constraints
@@ -29,6 +29,7 @@ from ic.ledare.layout.routing.graph import (
     path,
 )
 from ic.ledare.layout.routing.lowering import (
+    DrawnGraph,
     Expr,
     Footprint,
     _check_separation,
@@ -37,7 +38,8 @@ from ic.ledare.layout.routing.lowering import (
     straight_runs,
 )
 from ic.ledare.layout.routing.metric import ConstraintError, UnspecifiedGeometry
-from ic.ledare.layout.routing.orders import left_to_right
+from ic.ledare.layout.routing.orders import SpatialOrder, bottom_to_top, left_to_right
+from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import pdk as pdks
 
 KINDS: tuple[cases.Kind, ...] = ("bend", "transition", "branch", "dogleg")
@@ -192,6 +194,73 @@ class SegmentsTest(unittest.TestCase):
                                 if direction == "right"
                                 else (upper.width, gap),
                             )
+
+    def test_a_runs_minimum_area_counts_the_pads_at_its_ends(self) -> None:
+        # An m2 run from a via at an m1 pin, as an access lands, to a via up
+        # to m3, as a column rises, which nothing but the run holds: the
+        # vias' pads are one conductor with the wire, so the run is as short
+        # as the three together meet m2's minimum area, nearer than a wire of
+        # that area alone, and the pads overlap. On sky130A the m3 via's m2
+        # pad meets it alone.
+        for name, direction in product(("sky130A", "gf180mcuD"), ("right", "up")):
+            with self.subTest(pdk=name, direction=direction):
+                tech, drawn = _joined_vias(name, direction)
+                grid, wide = tech.grid, tech.width("m2")
+                at = {n: (x, y) for n, x, y in drawn.points}
+                axis = 0 if direction == "right" else 1
+                length = at["vb"][axis] - at["va"][axis]
+                alone = -(-tech.area("m2") // wide) - wide
+                self.assertLess(length, alone)
+                m2 = {o: s.rect for o, s in drawn.shapes if s.layer == "m2"}
+                self.assertEqual(set(m2), {"va", "vb", "link"})
+                self.assertTrue(m2["va"].overlaps(m2["vb"]))
+                self.assertGreaterEqual(union_area(m2.values()), tech.area("m2"))
+                if length > grid:
+                    # One grid step nearer, they wouldn't.
+                    dx, dy = (-grid, 0) if direction == "right" else (0, -grid)
+                    wire = m2["link"]
+                    nearer = [
+                        m2["va"],
+                        m2["vb"].moved(dx, dy),
+                        Rect(wire.x0, wire.y0, wire.x1 + dx, wire.y1 + dy),
+                    ]
+                    self.assertLess(union_area(nearer), tech.area("m2"))
+                else:
+                    self.assertGreaterEqual(
+                        max(r.area for r in (m2["va"], m2["vb"])), tech.area("m2")
+                    )
+
+    def test_vias_that_a_run_joins_merge_without_a_notch_or_a_neck(self) -> None:
+        # The run's vias held so that their m2 pads overlap, touch, nearly
+        # touch or stand a spacing apart: within the spacing, the lowering
+        # fills the gap across the smaller pad, so that the metal is one
+        # conductor at least that wide all along, with no notch beside the
+        # wire, which is narrower than the pads on sky130A along a track
+        # and on both PDKs along a column, as m2's pads are long in x.
+        for name, direction in product(("sky130A", "gf180mcuD"), ("right", "up")):
+            tech = Tech(pdks.load(name))
+            space = tech.space("m2")
+            for gap in (-tech.grid, 0, space - tech.grid, space):
+                with self.subTest(pdk=name, direction=direction, gap=gap):
+                    _, drawn = _joined_vias(name, direction, gap)
+                    m2 = [(o, s.rect) for o, s in drawn.shapes if s.layer == "m2"]
+                    pads = {o: r for o, r in m2 if o in ("va", "vb")}
+                    a, b = pads["va"], pads["vb"]
+                    horizontal = direction == "right"
+                    self.assertEqual(b.x0 - a.x1 if horizontal else b.y0 - a.y1, gap)
+                    fills = [o for o, _ in m2 if o.startswith("$pad_join:")]
+                    self.assertEqual(len(fills), int(0 < gap < space))
+                    rects = [r for _, r in m2]
+                    self.assertGreaterEqual(union_area(rects), tech.area("m2"))
+                    across = (
+                        min(a.height, b.height) if horizontal else min(a.width, b.width)
+                    )
+                    least = across if gap < space else tech.width("m2")
+                    start, stop = (a.x0, b.x1) if horizontal else (a.y0, b.y1)
+                    for low, high, spans in _sections(rects, horizontal, start, stop):
+                        self.assertEqual(len(spans), 1, (low, high, spans))
+                        ((lo, hi),) = spans
+                        self.assertGreaterEqual(hi - lo, least, (low, high))
 
     def test_a_pad_just_past_its_native_metal_closes_only_a_subspacing_notch(
         self,
@@ -842,6 +911,72 @@ class SegmentsTest(unittest.TestCase):
         c.add("b", "a", 5, "b before a")
         with self.assertRaisesRegex(ConstraintError, "b before a"):
             c.solve()
+
+
+def _joined_vias(
+    pdk_name: str, direction: Direction, gap: int | None = None
+) -> tuple[Tech, DrawnGraph]:
+    """An m2 run, ``direction`` from a via at an m1 pin at the origin, m1 to
+    m2, to a via from m2 to m3 that only the run holds; or, with ``gap``,
+    that a wall holds so far off that their m2 pads' facing edges are
+    ``gap`` apart."""
+    pdk = pdks.load(pdk_name)
+    fixture = cases.prepare(pdk, "bend")
+    tech = fixture.layout.tech
+    layout = Layout(fixture.block, pdk)
+    low = primitives.via(tech, "m1", "m2", 0, 0, "link", landed={"m1", "m2"})
+    high = primitives.via(tech, "m2", "m3", 0, 0, "link", landed={"m2"})
+    pins = {"a": next(s for s in low if s.layer == "m1")}
+    orders: tuple[SpatialOrder, ...] = ()
+    objects: dict[str, Rect] = {}
+    if gap is not None:
+        a = next(s.rect for s in low if s.layer == "m2")
+        b = next(s.rect for s in high if s.layer == "m2")
+        horizontal = direction == "right"
+        # The wall keeps every shape of the via the graph's largest space,
+        # m2's, from it.
+        nearest = min(s.rect.x0 if horizontal else s.rect.y0 for s in high)
+        at = (a.x1 - b.x0 if horizontal else a.y1 - b.y0) + gap
+        edge = at + nearest - tech.space("m2")
+        if horizontal:
+            objects["wall"] = Rect(-6000, 2000, edge, 2400)
+            orders = (left_to_right(["wall", "vb"]),)
+        else:
+            objects["wall"] = Rect(2000, -6000, 2400, edge)
+            orders = (bottom_to_top(["wall", "vb"]),)
+    graph = Graph(
+        (Pin("a", "a"), Via("va", "m1", "m2", "a"), Via("vb", "m2", "m3")),
+        (Segment("link", "m2", "va", "vb", direction),),
+        orders,
+    )
+    return tech, lower(layout, graph, pins, objects)
+
+
+def _sections(
+    rects: Sequence[Rect], horizontal: bool, start: int, stop: int
+) -> list[tuple[int, int, list[tuple[int, int]]]]:
+    """Cross sections of ``rects`` along x (``horizontal``) or y from
+    ``start`` to ``stop``: each stretch between their edges, and the spans
+    across that their union covers there."""
+    edges = sorted(
+        {start, stop}
+        | {e for r in rects for e in ((r.x0, r.x1) if horizontal else (r.y0, r.y1))}
+    )
+    found: list[tuple[int, int, list[tuple[int, int]]]] = []
+    for low, high in pairwise(e for e in edges if start <= e <= stop):
+        spans: list[tuple[int, int]] = []
+        for r in rects:
+            along = (r.x0, r.x1) if horizontal else (r.y0, r.y1)
+            if along[0] <= low and high <= along[1]:
+                spans.append((r.y0, r.y1) if horizontal else (r.x0, r.x1))
+        merged: list[tuple[int, int]] = []
+        for lo, hi in sorted(spans):
+            if merged and lo <= merged[-1][1]:
+                merged[-1] = (merged[-1][0], max(merged[-1][1], hi))
+            else:
+                merged.append((lo, hi))
+        found.append((low, high, merged))
+    return found
 
 
 if __name__ == "__main__":

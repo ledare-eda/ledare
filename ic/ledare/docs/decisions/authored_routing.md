@@ -206,6 +206,24 @@ against the rail's other straps of its net, which the rail joins); filling
 gaps of other nets (never: a fill joins one net's metal only); a general
 same-net notch check (outside the lowering's interface, which DRC covers).
 
+**A run meets its minimum area with the pads at its ends.** The lowering
+kept a straight run's ends far enough apart for its wire alone to meet its
+layer's minimum area, though the vias' pads at its ends are one conductor
+with the wire: a column's via beside the access that it lands on (a
+picture's `•━•`) stood 0.24 µm off the contact on gf180mcuD where 0.14 µm
+meets the area (proposals/routing_pictures.md, gap 9). The ends are now at
+least as far apart as the union of the wire and the pads at its ends needs,
+found on the grid and checked at every length up to the wire's own, at which
+the wire alone suffices; the pads of vias between the ends, and wires that
+leave them, are left out, which errs only long. Pads that stop within a
+spacing of each other get the fill between two pads on one run, as before.
+*Rejected:* one pad over both vias, sized to the area and centred between
+them, as the rows engine draws, or the run's metal extended past its ends
+where it is short (their edges would follow the run's length, which the
+solve chooses, and need orders of their own against what faces the pads);
+pads sized to the area at every run's ends (larger wherever the run is
+long).
+
 **An infeasible lowering reports a conflict: constraints that can't all hold,
 each of them needed.** Listing every row of the solve, as it did, is useless
 for diagnosis. Each constraint carries its reason and the names of the routing
@@ -558,7 +576,9 @@ one below the other and joins their pads on its layer, which an order kept a
 pad and its spacing apart, so that the four-track crossing's middle tracks
 were 0.66 µm apart on GF180MCU where `m2`'s pitch is 0.56 µm. The proof still
 covers their other shapes, through the orders of the tracks that they join,
-and an order that `draw` adds between them leaves out the column's layer.
+and an order that `draw` adds between them leaves out the column's layer, as
+one between two vias that a track joins leaves out the track's, where their
+pads may overlap ("A run meets its minimum area with the pads at its ends").
 Pictures have no setting for orders on every layer: those cost area (5.3 % of
 the StrongARM's box on SKY130) and state four times the rows, and a picture
 needn't reproduce an authored layout. Layered orders don't always solve faster:
@@ -640,12 +660,35 @@ the orders it added, which the block's test pins. Columns aren't to
 scale, so the picture can't tell which diagonal neighbours end up close; the
 proof can. The added order separates the two shapes' layer, and for a cut the
 metals whose pads enclose it, which face wherever the cuts do, but for the
-layer of a column that joins the two, whose pads on it are one conductor;
-shapes on two layers get an order on every layer. An order on every layer also
-keeps apart the objects' other pads and their pads on different layers, which
-the proof didn't ask for: with layered orders, on the StrongARM with its input fingers doubled on
-GF180MCU, one such order cost 100 nm in a stack that had 20 nm of room left, and
-its completions then contradicted an access bound. *Rejected:* ordering every
+layer of a run that joins the two, a column or a track, whose pads on it are
+one conductor; shapes on two layers get an order on every layer. An order on
+every layer also keeps apart the objects' other pads and their pads on
+different layers, which the proof didn't ask for: with layered orders, on the
+StrongARM with its input fingers doubled on GF180MCU, one such order cost 100
+nm in a stack that had 20 nm of room left, and its completions then
+contradicted an access bound. Where orders that `draw` added by line take
+part in a conflict of the constraints, and the picture draws their two
+objects in different columns as well, `draw` turns them, and the orders
+between their images under the picture's symmetry, to their orders left to
+right, and lowers again. This is the only retry after an infeasible lowering,
+and it changes only orders that `draw`'s completion added itself and the
+conflict names, a choice between two relations that the picture draws
+between diagonal neighbours, which the proof may need either way. The
+orders that the expansion states, and authored ones, never turn, so a
+construction that doesn't fit still fails, for its author to change the
+routing or the gaps ("Routing is authored on placed terminals" in
+decisions.md). The double tail's picture on SKY130 needs it: once a run's
+pads could overlap, the proof needed its N column apart from the clkb riser
+K, and N below K needs 0.125 µm more height than the rows' gaps leave, where
+N right of K fits. Nothing turns for a conflict that the solve's budget left
+unnarrowed, whose rows depend on the machine's speed, nor to an order that
+the contacts contradict, and turns have a bound of their own. *Rejected:*
+completing an order by line left to right from the start (it would change
+completions that hold); the axis on which the lowering's point keeps the two
+apart (the point of a lowering that lacks a proof needn't keep them apart
+either way); a larger gap between the rows (0.125 µm more height on SKY130
+where N beside K costs none, and the picture can't state an order between K
+and N, whose lines and columns both differ, to avoid it). Ordering every
 pair drawn diagonally apart: most never come close, and one such order
 conflicted with the bank's symmetry and made it infeasible. Making the author
 draw these orders: a picture has no way to show them. Completing on every layer
