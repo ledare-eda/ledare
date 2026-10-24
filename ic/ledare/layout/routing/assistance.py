@@ -44,7 +44,7 @@ class MatchedNets:
             raise LayoutError(
                 f"{net}: intent assistance does not handle hierarchy ({names})"
             )
-        if any(c.HasField("mirrored") for c in module.netlist.constraints):
+        if any(c.HasField("mirrored") for c in module.netlist.intents):
             raise LayoutError(f"{net}: partial mirrored-device intent is unsupported")
         try:
             if not symmetry.pairs(module):
@@ -58,10 +58,10 @@ class MatchedNets:
         if mate is None or mate == net:
             raise LayoutError(f"{net}: no distinct schematic counterpart")
         # Require direct selection of this pair (or whole-module intent), not
-        # a requirement on an unrelated victim that happens to couple to it.
+        # an intent on an unrelated victim that happens to couple to it.
         scopes = [
             c.mirror_parasitics
-            for c in module.netlist.constraints
+            for c in module.netlist.intents
             if c.HasField("mirror_parasitics")
             and (
                 not c.mirror_parasitics.nets

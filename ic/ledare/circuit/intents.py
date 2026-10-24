@@ -39,7 +39,7 @@ def classified_nets(
     """
     role = circuit_pb2.Port.BIAS if kind == "sensitive" else circuit_pb2.Port.CLOCK
     return frozenset(
-        {getattr(c, kind).net for c in module.netlist.constraints if c.HasField(kind)}
+        {getattr(c, kind).net for c in module.netlist.intents if c.HasField(kind)}
         | {p.name for p in module.ports if p.role == role}
     )
 

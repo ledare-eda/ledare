@@ -7,7 +7,8 @@ import unittest
 from typing import Any, cast
 
 from ic.ledare import parameters_pb2, units, units_pb2
-from ic.ledare.circuit import canonical, circuit_pb2, devices, requirements, symmetry
+from ic.ledare.circuit import canonical, circuit_pb2, devices, symmetry
+from ic.ledare.circuit import intents as circuit_intents
 from ic.ledare.circuit.validate import CircuitError
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.pdk.pdk import Pdk
@@ -823,8 +824,10 @@ _MIRRORS_PORTS = [inp("a"), out("y"), out("z"), supply("vdd")]
 def _groups(block: Block) -> dict[tuple[str, ...], str]:
     """The block's matched groups, by members, with their levels' names."""
     return {
-        tuple(c.match.members): requirements.geometric_grade(c.match.geometry).upper()
-        for c in block.module.netlist.constraints
+        tuple(c.match.members): circuit_intents.geometric_grade(
+            c.match.geometry
+        ).upper()
+        for c in block.module.netlist.intents
         if c.WhichOneof("kind") == "match"
     }
 
@@ -1006,13 +1009,13 @@ class IntentsTest(unittest.TestCase):
         block = netlist.build("roles", ports)
         self.assertEqual(block.sensitive, {"bias"})
         self.assertEqual(block.aggressors, {"clk"})
-        self.assertEqual(list(block.module.netlist.constraints), [])
+        self.assertEqual(list(block.module.netlist.intents), [])
         self.assertIn("from bias port", block.describe_intents())
         netlist.add_intents(Sensitive("bias"))
         explicit = netlist.build("roles", ports)
         self.assertEqual(explicit.sensitive, block.sensitive)
         self.assertNotEqual(explicit.name, block.name)
-        item = next(r for r in explicit.requirements if r.property == "sensitive")
+        item = next(r for r in explicit.intents if r.property == "sensitive")
         self.assertEqual(item.sources, ("Sensitive", "bias port"))
 
     def test_coupling_validation(self) -> None:
@@ -1087,7 +1090,7 @@ class IntentsTest(unittest.TestCase):
         none = self.build(*precise_match(("M1", "M2"), electrical=()))
 
         def properties(block: Block, category: str) -> set[str]:
-            return {r.property for r in block.requirements if r.category == category}
+            return {r.property for r in block.intents if r.category == category}
 
         self.assertEqual(properties(full, "geometric"), properties(drops, "geometric"))
         self.assertEqual(properties(full, "geometric"), properties(none, "geometric"))
@@ -1107,21 +1110,21 @@ class IntentsTest(unittest.TestCase):
         self.assertEqual(a.package, b.package)
         self.assertEqual(a.name, full.name)
         self.assertEqual(a.package, full.package)
-        item = next(r for r in a.requirements if r.property == "same coupling")
+        item = next(r for r in a.intents if r.property == "same coupling")
         self.assertEqual(item.sources, ("EqualCouplingPerUnit",))
         self.assertIn("precise_match", a.describe_intents())
 
-    def test_identical_requirements_keep_all_origins(self) -> None:
+    def test_identical_intents_keep_all_origins(self) -> None:
         block = self.build(*precise_match(("M1", "M2")), CommonCentroid(("M2", "M1")))
-        centroids = [r for r in block.requirements if r.property == "common centroid"]
+        centroids = [r for r in block.intents if r.property == "common centroid"]
         self.assertEqual(len(centroids), 1)
         self.assertEqual(centroids[0].sources, ("CommonCentroid", "precise_match"))
 
     def test_symmetry_and_matching_do_not_imply_electrical_equality(self) -> None:
         block = self.build(Symmetric(("M1", "M2")))
-        self.assertFalse(any(r.category == "electrical" for r in block.requirements))
+        self.assertFalse(any(r.category == "electrical" for r in block.intents))
         group = self.build(*minimal_match(("M1", "M2")))
-        self.assertFalse(any(r.category == "structural" for r in group.requirements))
+        self.assertFalse(any(r.category == "structural" for r in group.intents))
 
     def test_electrical_override_cannot_cancel_another_declaration(self) -> None:
         block = self.build(
@@ -1130,7 +1133,7 @@ class IntentsTest(unittest.TestCase):
             *precise_match(("M1", "M2"), electrical=()),
         )
         self.assertEqual(
-            {r.property for r in block.requirements if r.category == "electrical"},
+            {r.property for r in block.intents if r.category == "electrical"},
             {"mirror-equivalent capacitance", "mirror-equivalent resistance"},
         )
 
@@ -1170,7 +1173,7 @@ class IntentsTest(unittest.TestCase):
             ParasiticSymmetry(resistance=False),
         )
         self.assertEqual(full.package, separate.package)
-        self.assertTrue(all(r.sources for r in split.requirements))
+        self.assertTrue(all(r.sources for r in split.intents))
         with self.assertRaisesRegex(CircuitError, "needs capacitance or resistance"):
             self.build(
                 pair,
@@ -1178,7 +1181,7 @@ class IntentsTest(unittest.TestCase):
                 ParasiticSymmetry(capacitance=False, resistance=False),
             )
 
-    def test_invalid_scope_cannot_be_hidden_by_a_global_requirement(self) -> None:
+    def test_invalid_scope_cannot_be_hidden_by_a_global_intent(self) -> None:
         with self.assertRaisesRegex(CircuitError, "unknown net 'typo'"):
             self.build(
                 Symmetric(("M1", "M2")),
@@ -1205,7 +1208,7 @@ class IntentsTest(unittest.TestCase):
                 self.assertEqual(canonical.canonicalize(actual.package), actual.package)
                 capacitance = next(
                     r
-                    for r in actual.requirements
+                    for r in actual.intents
                     if r.property == "mirror-equivalent capacitance"
                 )
                 self.assertEqual(
@@ -1292,12 +1295,12 @@ class IntentsTest(unittest.TestCase):
                 ):
                     self.build(Symmetric(("M1", "M2")), value, *extra)
 
-    def test_requirements_survive_hierarchy(self) -> None:
+    def test_intents_survive_hierarchy(self) -> None:
         child = self.build(*precise_match(("M1", "M2"), electrical=()))
         parent = Netlist()
         parent.place("X1", child, {pin: pin for pin in child.pins})
         block = parent.build("parent", _PAIR_PORTS)
-        self.assertEqual(block.instance("X1").requirements, child.requirements)
+        self.assertEqual(block.instance("X1").intents, child.intents)
         module = next(m for m in block.package.modules if m.name == child.name)
         self.assertEqual(module, child.module)
 

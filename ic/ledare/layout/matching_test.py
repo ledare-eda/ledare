@@ -472,7 +472,7 @@ class ShapesTest(unittest.TestCase):
     def test_custom_geometry_checks_only_declared_properties(self) -> None:
         block = _shapes_pair(self.pdk)
         group = next(
-            c.match for c in block.module.netlist.constraints if c.HasField("match")
+            c.match for c in block.module.netlist.intents if c.HasField("match")
         )
         del group.geometry[:]
         del group.electrical[:]

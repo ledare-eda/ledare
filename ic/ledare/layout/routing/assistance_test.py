@@ -39,15 +39,13 @@ class AssistanceTest(unittest.TestCase):
                 MatchedNets(block, net)
         for kind in ("symmetry", "mirror_parasitics"):
             changed = deepcopy(block)
-            keep = [
-                c for c in changed.module.netlist.constraints if not c.HasField(kind)
-            ]
-            del changed.module.netlist.constraints[:]
-            changed.module.netlist.constraints.extend(keep)
+            keep = [c for c in changed.module.netlist.intents if not c.HasField(kind)]
+            del changed.module.netlist.intents[:]
+            changed.module.netlist.intents.extend(keep)
             with self.assertRaises(LayoutError):
                 MatchedNets(changed, "ina")
         partial = deepcopy(block)
-        partial.module.netlist.constraints.add().mirrored.a = "M1"
+        partial.module.netlist.intents.add().mirrored.a = "M1"
         with self.assertRaisesRegex(LayoutError, "partial mirrored-device"):
             MatchedNets(partial, "ina")
         hierarchical = deepcopy(block)
@@ -60,7 +58,7 @@ class AssistanceTest(unittest.TestCase):
             for constructor in (MatchedNets, MatchedNets.from_schematic):
                 with self.subTest(malformed=malformed, constructor=constructor):
                     block = schematic(pdks.load("gf180mcuD"))
-                    pair = block.module.netlist.constraints.add().symmetry
+                    pair = block.module.netlist.intents.add().symmetry
                     pair.a = "M1"
                     pair.b = "M1" if malformed == "self" else "M2"
                     with self.assertRaisesRegex(
@@ -73,7 +71,7 @@ class AssistanceTest(unittest.TestCase):
             block = schematic(pdks.load("gf180mcuD"))
             scope = next(
                 c.mirror_parasitics
-                for c in block.module.netlist.constraints
+                for c in block.module.netlist.intents
                 if c.HasField("mirror_parasitics")
             )
             scope.nets.append("inb")  # Either side directly selects the pair.
@@ -94,7 +92,7 @@ class AssistanceTest(unittest.TestCase):
             scope.exclude_capacitances.add(a="ina", b=other)
         with self.assertRaisesRegex(LayoutError, "no parasitic symmetry intent"):
             MatchedNets(block, "ina")
-        block.module.netlist.constraints.add().mirror_parasitics.capacitance = True
+        block.module.netlist.intents.add().mirror_parasitics.capacitance = True
         self.assertTrue(MatchedNets(block, "ina").capacitance)
 
     def test_selection_is_bound_to_schematic_and_row_identity(self) -> None:
@@ -113,7 +111,7 @@ class AssistanceTest(unittest.TestCase):
         other = Layout(deepcopy(block), pdk)
         with self.assertRaisesRegex(LayoutError, "foreign or changed schematic"):
             query.terminals(d, "inputs", other, row=devices, kind="gate")
-        block.module.netlist.constraints.add().sensitive.net = "ina"
+        block.module.netlist.intents.add().sensitive.net = "ina"
         with self.assertRaisesRegex(LayoutError, "foreign or changed schematic"):
             query.terminals(d, "inputs", layout, row=devices, kind="gate")
         self.assertFalse(d.finish().definitions)

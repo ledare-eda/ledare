@@ -94,7 +94,7 @@ Xmos outd.n1 ibias vss vss nfet w=1u l=1u
         self.assertEqual(values["missing"], 0)
         self.assertEqual(dut.sensitive, source.sensitive)
         self.assertEqual(dut.aggressors, source.aggressors)
-        self.assertEqual(dut.requirements, source.requirements)
+        self.assertEqual(dut.intents, source.intents)
         diagnostic = extracted.diagnostic(
             dut, "without_clock", lambda s: s.replace("C3 clk.n0 ibias 3f", "")
         )

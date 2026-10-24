@@ -327,20 +327,20 @@ class CompareTest(unittest.TestCase):
             ParasiticSymmetry(exclude_capacitances=(("o1", "vss"),)),
         )
         spice = _netlist(block, (50, 50)).replace("C1 o2 vss 1f", "C1 o2 vss 2f")
-        block.module.netlist.constraints.extend(
-            ParasiticSymmetry(nets=("o2",), resistance=False).constraints()
+        block.module.netlist.intents.extend(
+            ParasiticSymmetry(nets=("o2",), resistance=False).expand()
         )
         self.assertEqual(len(mirror.compare(spice, block.package).mismatches), 1)
-        block.module.netlist.constraints.reverse()
+        block.module.netlist.intents.reverse()
         self.assertEqual(len(mirror.compare(spice, block.package).mismatches), 1)
 
     def test_exclusion_uses_symmetric_fallback_for_a_partially_mirrored_net(
         self,
     ) -> None:
         block = _biased(pdk_lib.load("gf180mcuD"))
-        for constraint in block.module.netlist.constraints:
-            if constraint.HasField("mirror_parasitics"):
-                constraint.mirror_parasitics.exclude_capacitances.add(a="o2", b="t")
+        for intent in block.module.netlist.intents:
+            if intent.HasField("mirror_parasitics"):
+                intent.mirror_parasitics.exclude_capacitances.add(a="o2", b="t")
         validate.validate(block.package)
         package = canonical.canonicalize(block.package)
         spice = _biased_netlist(block).replace(".ends", "C9 o1 t 1f\n.ends")
@@ -348,17 +348,17 @@ class CompareTest(unittest.TestCase):
         # With no symmetric fallback, the OTA's unmatched drain cannot name
         # an electrical equality to remove.
         ota = _ota(pdk_lib.load("gf180mcuD"))
-        for constraint in ota.module.netlist.constraints:
-            if constraint.HasField("mirror_parasitics"):
-                constraint.mirror_parasitics.exclude_capacitances.add(a="x", b="vss")
+        for intent in ota.module.netlist.intents:
+            if intent.HasField("mirror_parasitics"):
+                intent.mirror_parasitics.exclude_capacitances.add(a="x", b="vss")
         with self.assertRaisesRegex(validate.CircuitError, "no mirror comparison"):
             validate.validate(ota.package)
 
-    def test_electrical_requirement_selects_quantities_and_both_sides(self) -> None:
+    def test_electrical_intent_selects_quantities_and_both_sides(self) -> None:
         spice = _netlist(self.pair, (50, 60)).replace("C1 o2 vss 1f", "C1 o2 vss 2f")
         value = next(
             c.mirror_parasitics
-            for c in self.pair.module.netlist.constraints
+            for c in self.pair.module.netlist.intents
             if c.HasField("mirror_parasitics")
         )
         for capacitance, resistance, expected_units in (
@@ -947,10 +947,10 @@ class GroupDropsTest(unittest.TestCase):
 
     def test_group_coupling_remains_when_pair_equality_is_removed(self) -> None:
         block = _bank(self.pdk, symmetric=True)
-        # Refine the pair requirement: only R, while group coupling remains.
-        for constraint in block.module.netlist.constraints:
-            if constraint.HasField("mirror_parasitics"):
-                constraint.mirror_parasitics.capacitance = False
+        # Refine the pair intent: only R, while group coupling remains.
+        for intent in block.module.netlist.intents:
+            if intent.HasField("mirror_parasitics"):
+                intent.mirror_parasitics.capacitance = False
         spice = _bank_netlist(block, [10] * 4, [0, 1.0, 2.0, 2.0])
         found = _groups(spice, block)
         coupling = _rule(found["M1/M2"], mirror.COUPLING)
@@ -960,11 +960,11 @@ class GroupDropsTest(unittest.TestCase):
             any(m.unit == "fF" for m in mirror.compare(spice, block.package).mismatches)
         )
 
-    def test_excluded_mirror_coupling_is_still_a_group_requirement(self) -> None:
+    def test_excluded_mirror_coupling_is_still_a_group_intent(self) -> None:
         block = _bank(self.pdk, symmetric=True)
-        for constraint in block.module.netlist.constraints:
-            if constraint.HasField("mirror_parasitics"):
-                constraint.mirror_parasitics.exclude_capacitances.add(a="o2", b="ibias")
+        for intent in block.module.netlist.intents:
+            if intent.HasField("mirror_parasitics"):
+                intent.mirror_parasitics.exclude_capacitances.add(a="o2", b="ibias")
         spice = _bank_netlist(block, [10] * 4, [0, 1.0, 2.0, 2.0])
         coupling = _rule(_groups(spice, block)["M1/M2"], mirror.COUPLING)
         self.assertEqual(coupling.covered, 1)  # vss remains covered by mirror equality.
@@ -973,8 +973,8 @@ class GroupDropsTest(unittest.TestCase):
         self.assertFalse(
             any(m.unit == "fF" for m in mirror.compare(spice, block.package).mismatches)
         )
-        block.module.netlist.constraints.extend(
-            ParasiticSymmetry(nets=("ibias",), resistance=False).constraints()
+        block.module.netlist.intents.extend(
+            ParasiticSymmetry(nets=("ibias",), resistance=False).expand()
         )
         restored = _rule(_groups(spice, block)["M1/M2"], mirror.COUPLING)
         self.assertEqual(restored.covered, 2)
@@ -983,9 +983,9 @@ class GroupDropsTest(unittest.TestCase):
 
     def test_scoped_equality_does_not_cover_unselected_group_coupling(self) -> None:
         block = _bank(self.pdk, symmetric=True)
-        for constraint in block.module.netlist.constraints:
-            if constraint.HasField("mirror_parasitics"):
-                constraint.mirror_parasitics.nets.append("vss")
+        for intent in block.module.netlist.intents:
+            if intent.HasField("mirror_parasitics"):
+                intent.mirror_parasitics.nets.append("vss")
         spice = _bank_netlist(block, [10] * 4, [0, 1.0, 2.0, 2.0])
         coupling = _rule(_groups(spice, block)["M1/M2"], mirror.COUPLING)
         self.assertEqual(coupling.covered, 1)
@@ -1132,7 +1132,7 @@ class GroupsTest(unittest.TestCase):
     def test_electrical_only_group_and_geometry_without_electrical(self) -> None:
         block = _mirror(self.pdk, level="minimal")
         group = next(
-            c.match for c in block.module.netlist.constraints if c.HasField("match")
+            c.match for c in block.module.netlist.intents if c.HasField("match")
         )
         spice = _mirror_netlist(block, [10], [10, 10])
         self.assertFalse(mirror.needs_operating_point(block.package))
@@ -1302,7 +1302,7 @@ class GroupReportTest(unittest.TestCase):
                 f"{name} has no symmetric or mirrored pairs, so no mirror images to "
                 "compare",
                 f"Matched groups of {name} on gf180mcuD: 1 of the 1 compared fall "
-                "short of their declared electrical requirements",
+                "short of their declared electrical intents",
                 "  M1/M2 (moderate):",
                 "    same drops: falls short in 1 of 2 comparisons; the worst, M1 "
                 "at 100 uV and M2 at 1000 uV on vss, 900 uV apart (limit 433 uV); at "
@@ -1322,7 +1322,7 @@ class GroupReportTest(unittest.TestCase):
         lines = check.symmetry_summary(report).splitlines()
         self.assertIn(
             f"Matched groups of {bank.name} on gf180mcuD: 0 of the 2 compared fall "
-            "short of their declared electrical requirements",
+            "short of their declared electrical intents",
             lines,
         )
         # Each group's heading, then its drops and its coupling.

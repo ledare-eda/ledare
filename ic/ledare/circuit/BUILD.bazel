@@ -13,7 +13,7 @@ py_library(
         "canonical.py",
         "devices.py",
         "electrical.py",
-        "requirements.py",
+        "intents.py",
         "symmetry.py",
         "validate.py",
     ],

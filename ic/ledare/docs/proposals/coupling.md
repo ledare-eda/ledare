@@ -983,16 +983,16 @@ from ic.ledare.schematic.intents import (
   A parameter-dependent `intents=` function returns the same immutable values.
   The original `sensitive=` / `aggressors=` keywords and separate mutation
   methods are not added: all schematic declarations compose through one API.
-- `circuit.proto`'s `Constraint` has two added kinds, `Sensitive` and
+- `circuit.proto`'s `Intent` has two added kinds, `Sensitive` and
   `Aggressor`, each naming one net, for the nets that the block names.
-  Constraints are where a module keeps its intent ("intent that layout
+  Intents are where a module keeps its intent ("intent that layout
   and lints act on": matched groups, symmetric and mirrored pairs), and
   are part of its content, so a block that declares its nets gets a new
   module name and its golden entries new hashes with the same shapes
   (decisions/schematics.md, on groups). A block that declares nothing keeps its
   name, whatever its ports' roles.
 
-`Block.requirements` and `describe_intents()` expose these as coupling
+`Block.intents` and `describe_intents()` expose these as coupling
 classifications, including role defaults and their sources. Declarations
 deduplicate independently of order and survive circuit protobuf round trips.
 They classify local nets only; a parent's contract does not automatically
@@ -1076,7 +1076,7 @@ def test_coupling(self, condition: Condition) -> None:
   nodes by their known flat schematic nets. Intrinsic MOS capacitances remain
   in the models and are excluded. Verified extracted blocks retain their source
   schematic as metadata for these names, classifications and structural images;
-  this does not add devices or constraints to their simulated SPICE.
+  this does not add devices or intents to their simulated SPICE.
 - This is a pure query and needs no declared solver session. Behavioral tests
   use `@spec(benches=...)` and typed bench calls, as described in
   [simulations.md](../simulations.md). Checks consume prepared results; they do
@@ -1324,7 +1324,7 @@ while completed/authored plans retain their stored choices.
 
 | MR | What | Evidence, and measure | Changes what is drawn |
 |---|---|---|---|
-| 1 (built) | The declaration: `Sensitive(net)` and `Aggressor(net)` in `intents=` or `Netlist.add_intents`, the `Sensitive` and `Aggressor` constraints, `Block.sensitive` and `Block.aggressors` with the roles' defaults, validation; `Spec.coupling`, and writing_a_block.md's section on specs. The mirror bank and the double tail declare their nets; their specs bound the weighted coupling against regressions, from what their layouts take, with a quarter more; their READMEs say why it is no budget's | the 7 findings and !33/10. On the spike's extracted netlists, `coupling("ibias")` in the mirror bank gives `outa` 1.13, `outb` 1.12, `outc` 2.54 and `outd` 6.26 fF on GF180MCU (11.05 fF in all), and 2.39, 2.38, 4.96 and 9.56 fF on SKY130 (19.28 fF); `coupling("inp")` in the double tail's plain pair gives ±0.09 fF from the outputs and ±0.67 fF from `fn` and `fp` on GF180MCU, ±0.28 and ±0.97 fF on SKY130, and 0.00 fF from the clocks; in its quad above the rows on GF180MCU, +1.03 fF from `outn` and −1.02 fF from `outp`, and −0.05 and +0.04 fF from `fn` and `fp`. Measured by the extraction, and by the double tail's kickback | no shapes; the module names and golden hashes of the two blocks that declare, as declaring matched groups did, and no other block's |
+| 1 (built) | The declaration: `Sensitive(net)` and `Aggressor(net)` in `intents=` or `Netlist.add_intents`, the `Sensitive` and `Aggressor` intents, `Block.sensitive` and `Block.aggressors` with the roles' defaults, validation; `Spec.coupling`, and writing_a_block.md's section on specs. The mirror bank and the double tail declare their nets; their specs bound the weighted coupling against regressions, from what their layouts take, with a quarter more; their READMEs say why it is no budget's | the 7 findings and !33/10. On the spike's extracted netlists, `coupling("ibias")` in the mirror bank gives `outa` 1.13, `outb` 1.12, `outc` 2.54 and `outd` 6.26 fF on GF180MCU (11.05 fF in all), and 2.39, 2.38, 4.96 and 9.56 fF on SKY130 (19.28 fF); `coupling("inp")` in the double tail's plain pair gives ±0.09 fF from the outputs and ±0.67 fF from `fn` and `fp` on GF180MCU, ±0.28 and ±0.97 fF on SKY130, and 0.00 fF from the clocks; in its quad above the rows on GF180MCU, +1.03 fF from `outn` and −1.02 fF from `outp`, and −0.05 and +0.04 fF from `fn` and `fp`. Measured by the extraction, and by the double tail's kickback | no shapes; the module names and golden hashes of the two blocks that declare, as declaring matched groups did, and no other block's |
 | 2 (built) | `Shield`: the stack-local statement and immutable editor, storage within `Plan.placement`, the proto, validation, the rule in `place_columns` beside rule 5, the shields' columns joined to their rails, `describe` listing them, and the check from the cell in `techniques.py`, which `finish` runs. `rows_check_test` cases through DRC and LVS on both PDKs: a shield of a net on the axis and of a mirror pair, two shielded columns sharing a shield. Then the mirror bank chooses `shield("ibias", by="vss")`, by a parameter and a sweep; its README's Matching and the reason that `known_mismatches` gives for the same coupling (`_COUPLING`) change with it, as `outd`'s drains then couple 0.21 rather than 0.39 fF a finger to `ibias` on GF180MCU and 0.42 rather than 0.60 fF on SKY130, and 0.49 rather than 0.28 fF and 0.58 rather than 0.37 fF to `vss` | original spike (current sweep in Step 2 as built): −46 % (GF180MCU) and −30 % (SKY130) of `ibias`'s coupling to `outd`, the kick 7.05 to 5.38 mV and 6.16 to 5.27 mV, `outa` within 1 % 17 and 11 ns sooner, no area. Measured by `coupling`, which ranks it | the mirror bank chooses grounded ibias flanks; other layouts unchanged |
 | 3 (built) | `Spacing`: the stack-local statement and editor, its rule beside the shield's in `place_columns`, and its check from the cell, as designed above | evidence gate met: the [mirror-bank comparison](#column-spacing-evidence) measures a useful transient/matching trade-off against shielding and existing routing choices | no by default; then a block may adopt it after its sweep |
 | 4 (built) | Complete the existing `Stack.columns` order from `Sensitive` and `Aggressor`, including bias/clock role defaults. A mirror pair or twins are one unit; either member's sensitivity wins over aggression. Within each class retain kind, reach and segment order | deterministic completion, validation, manual override and Plan serialization; no coupling-benefit evidence gate | defaults may change; completed/authored plans keep their explicit order |
@@ -1406,8 +1406,8 @@ drawn shapes; the spacing study itself changes no production defaults.
 
 The declaration is `Sensitive(net)` or `Aggressor(net)` in `intents=`, or
 `Netlist.add_intents`, following the current single authoring API. The circuit
-proto stores one net per constraint, with order-independent deduplication.
-Bias-port and clock-port defaults are read, not materialized into constraints,
+proto stores one net per intent, with order-independent deduplication.
+Bias-port and clock-port defaults are read, not materialized into intents,
 so blocks that declare nothing keep their module identities. Validation checks
 net existence, supply/ground exclusion and closure of sensitive nets under the
 structural mirror map. Aggressors need not be mirror-closed.
@@ -1688,8 +1688,8 @@ folded cascode, the Miller OTA, the mirror bank, the OTA, the
 preamplifier and the StrongARM, and any parent that places them. The
 roles are in the ports already.
 
-**Fields of `Netlist` rather than kinds of `Constraint`.** The module's
-intent that layout and lints act on is its constraints (matched groups,
+**Fields of `Netlist` rather than kinds of `Intent`.** The module's
+intent that layout and lints act on is its intents (matched groups,
 symmetric and mirrored pairs); a declaration of which nets aggress is of
 the same kind, and nothing reads it otherwise.
 

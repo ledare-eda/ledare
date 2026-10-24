@@ -114,7 +114,8 @@ from google.protobuf.message import Message
 from python.runfiles import runfiles
 
 from ic.ledare import parameters
-from ic.ledare.circuit import circuit_pb2, requirements
+from ic.ledare.circuit import circuit_pb2
+from ic.ledare.circuit import intents as circuit_intents
 from ic.ledare.layout import fingers as fingers_lib
 from ic.ledare.layout import verification_pb2
 from ic.ledare.layout.cell import Cell, Shape
@@ -252,15 +253,15 @@ def groups(cell: Cell, package: circuit_pb2.Package) -> list[Group]:
     modules = {module.name: module for module in package.modules}
     found: list[Group] = []
     for path, _, module in _placed(cell, modules):
-        for constraint in module.netlist.constraints:
-            if constraint.WhichOneof("kind") != "match":
+        for intent in module.netlist.intents:
+            if intent.WhichOneof("kind") != "match":
                 continue
-            match = constraint.match
+            match = intent.match
             if not match.geometry:
                 continue
-            level = requirements.geometric_grade(match.geometry)
+            level = circuit_intents.geometric_grade(match.geometry)
             members = tuple(sorted(match.members, key=_natural))
-            rules = tuple(requirements.GEOMETRY[p] for p in match.geometry)
+            rules = tuple(circuit_intents.GEOMETRY[p] for p in match.geometry)
             found.append(Group(path, module, members, level, rules))
     found.sort(key=lambda g: (g.path != "", g.path, g.name))
     return found
@@ -1109,7 +1110,7 @@ def summary(report: verification_pb2.MatchingReport) -> str:
             f"recognised:\n{report.error}"
         )
     if not report.groups:
-        return f"{report.cell} has no geometric matching requirements, so nothing to measure"
+        return f"{report.cell} has no geometric matching intents, so nothing to measure"
     checked = [g for g in report.groups if not g.unchecked]
     short = [g for g in checked if shortfalls(g)]
     if checked:
@@ -1123,7 +1124,7 @@ def summary(report: verification_pb2.MatchingReport) -> str:
             text = head + f"not checked: {g.unchecked}"
         elif all(r.passed for r in g.rules):
             text = head + (
-                "meets its requirements" if g.level == "custom" else "meets its level"
+                "meets its intents" if g.level == "custom" else "meets its level"
             )
         else:
             parts = []

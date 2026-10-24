@@ -952,8 +952,8 @@ ext2spice -o {netlist}
         precise = circuit_pb2.Package()
         precise.CopyFrom(block.package)
         for module in precise.modules:
-            for constraint in module.netlist.constraints:
-                constraint.match.electrical.append(
+            for intent in module.netlist.intents:
+                intent.match.electrical.append(
                     circuit_pb2.MatchGroup.EQUAL_COUPLING_PER_UNIT
                 )
         with self.assertRaisesRegex(ValueError, "doesn't build the circuit"):

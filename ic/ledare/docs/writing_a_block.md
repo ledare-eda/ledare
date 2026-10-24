@@ -125,11 +125,11 @@ def inverter(p: InverterParams, pdk: Pdk) -> dict[str, Part]:
   in the block's README, including deliberate refinements.
 * `intents=` can be a function of parameters, as in `ic/blocks/ota/ota.py`.
   Its existing `MatchGroup.Level` parameter fields choose helper functions;
-  the circuit stores the expanded requirements, not those grades. Code
+  the circuit stores the expanded intents, not those grades. Code
   generators use `netlist.add_intents(*precise_match(members))`, as the CDAC
-  and current DAC do. Inspect `block.requirements` or print
+  and current DAC do. Inspect `block.intents` or print
   `block.describe_intents()` to see exactly what the declarations require
-  and where each requirement came from. See [Schematic intents](intents.md).
+  and where each intent came from. See [Schematic intents](intents.md).
 * Geometry checks measure the declared properties from the drawn layout.
   Electrical checks measure the declared parasitic properties after extraction;
   wiring drops additionally use the Spec's operating point and unit mismatch

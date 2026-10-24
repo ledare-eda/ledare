@@ -5,7 +5,8 @@ from __future__ import annotations
 import re
 from collections.abc import Iterable
 
-from ic.ledare.circuit import circuit_pb2, devices, electrical, requirements, symmetry
+from ic.ledare.circuit import circuit_pb2, devices, electrical, symmetry
+from ic.ledare.circuit import intents as circuit_intents
 
 # Module, instance and device names: identifiers that are also valid in SPICE.
 _NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
@@ -127,7 +128,7 @@ def _check_group(
     module: circuit_pb2.Module, group: circuit_pb2.MatchGroup, problems: list[str]
 ) -> None:
     """The problems of a matched group of `module`: fewer than two members,
-    a member named twice, no requirements, members of more than one kind (MOSFETs,
+    a member named twice, no intents, members of more than one kind (MOSFETs,
     PDK resistors, PDK capacitors, or instances of one module), or of more
     than one unit. Unknown members are left to the caller."""
     name = module.name
@@ -138,13 +139,13 @@ def _check_group(
     if len(set(group.members)) < 2:
         problems.append(f"{name}: a matched group needs at least two members")
     if not group.geometry and not group.electrical:
-        problems.append(f"{where} has no requirements")
+        problems.append(f"{where} has no intents")
     for property in group.geometry:
-        if property not in requirements.GEOMETRY:
-            problems.append(f"{where} has unknown geometric requirement {property}")
+        if property not in circuit_intents.GEOMETRY:
+            problems.append(f"{where} has unknown geometric intent {property}")
     for property in group.electrical:
-        if property not in requirements.ELECTRICAL:
-            problems.append(f"{where} has unknown electrical requirement {property}")
+        if property not in circuit_intents.ELECTRICAL:
+            problems.append(f"{where} has unknown electrical intent {property}")
     found = {d.name: d for d in module.netlist.devices}
     instances = {i.name: i.module for i in module.netlist.instances}
     # Each member's kind, as problems name it, and the first member of each.
@@ -265,24 +266,24 @@ def _check_netlist(
 
     members = set(element_names)
     grouped: set[frozenset[str]] = set()
-    for constraint in netlist.constraints:
-        kind = constraint.WhichOneof("kind")
+    for intent in netlist.intents:
+        kind = intent.WhichOneof("kind")
         if kind == "match":
-            referenced = list(constraint.match.members)
+            referenced = list(intent.match.members)
             if frozenset(referenced) in grouped:
                 problems.append(
                     f"{name}: two matched groups have the members "
-                    f"{_label(referenced)}; normalize their requirements first"
+                    f"{_label(referenced)}; normalize their intents first"
                 )
             grouped.add(frozenset(referenced))
-            _check_group(module, constraint.match, problems)
+            _check_group(module, intent.match, problems)
         elif kind == "symmetry":
-            referenced = [constraint.symmetry.a, constraint.symmetry.b]
+            referenced = [intent.symmetry.a, intent.symmetry.b]
         elif kind == "mirrored":
-            referenced = [constraint.mirrored.a, constraint.mirrored.b]
+            referenced = [intent.mirrored.a, intent.mirrored.b]
         elif kind in ("sensitive", "aggressor"):
             referenced = []
-            net = getattr(constraint, kind).net
+            net = getattr(intent, kind).net
             if net not in nets:
                 problems.append(f"{name}: {kind} refers to unknown net {net!r}")
             if any(
@@ -292,7 +293,7 @@ def _check_netlist(
             ):
                 problems.append(f"{name}: {kind} net {net!r} is a supply or ground")
         elif kind == "mirror_parasitics":
-            value = constraint.mirror_parasitics
+            value = intent.mirror_parasitics
             referenced = []
             if not value.capacitance and not value.resistance:
                 problems.append(
@@ -309,17 +310,17 @@ def _check_netlist(
             )
             if not any(
                 c.WhichOneof("kind") in ("symmetry", "mirrored")
-                for c in netlist.constraints
+                for c in netlist.intents
             ):
                 problems.append(
                     f"{name}: mirror equality needs symmetric or mirrored pairs"
                 )
         else:
-            problems.append(f"{name}: constraint has no kind")
+            problems.append(f"{name}: intent has no kind")
             continue
         for member in referenced:
             if member not in members:
-                problems.append(f"{name}: constraint refers to unknown {member!r}")
+                problems.append(f"{name}: intent refers to unknown {member!r}")
 
 
 def _check_cycles(modules: dict[str, circuit_pb2.Module], problems: list[str]) -> None:
@@ -377,24 +378,24 @@ def problems(package: circuit_pb2.Package) -> list[str]:
         for module in package.modules:
             if any(
                 c.WhichOneof("kind") in ("symmetry", "mirrored")
-                for c in module.netlist.constraints
+                for c in module.netlist.intents
             ):
                 # Symmetric pairs must be a symmetry of the circuit, and
                 # mirrored pairs alike, but in no symmetry (see
                 # symmetry.partial).
                 try:
                     images = symmetry.partial(modules, module.name)
-                    sensitive = requirements.classified_nets(module, "sensitive")
+                    sensitive = circuit_intents.classified_nets(module, "sensitive")
                     for net in sorted(sensitive):
                         image = images.get(net, net)
                         if image not in sensitive:
                             found.append(
                                 f"{module.name}: sensitive net {net!r}'s mirror image {image!r} must be sensitive too"
                             )
-                    for constraint in module.netlist.constraints:
-                        if constraint.HasField("mirror_parasitics"):
+                    for intent in module.netlist.intents:
+                        if intent.HasField("mirror_parasitics"):
                             electrical.exclusions(
-                                constraint.mirror_parasitics, modules, module.name
+                                intent.mirror_parasitics, modules, module.name
                             )
                 except symmetry.SymmetryError as error:
                     found.append(str(error))

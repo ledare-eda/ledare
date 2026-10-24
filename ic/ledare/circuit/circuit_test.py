@@ -208,15 +208,15 @@ class ValidateTest(unittest.TestCase):
 
         self.assert_problem(mutate, "instantiation cycle")
 
-    def test_constraint_member_must_exist(self) -> None:
+    def test_intent_member_must_exist(self) -> None:
         def mutate(package: circuit_pb2.Package) -> None:
-            _module(package, "inverter").netlist.constraints.add(
+            _module(package, "inverter").netlist.intents.add(
                 match=circuit_pb2.MatchGroup(
                     members=["MN", "MX"], geometry=[circuit_pb2.MatchGroup.UNIT_DEVICES]
                 )
             )
 
-        self.assert_problem(mutate, "constraint refers to unknown 'MX'")
+        self.assert_problem(mutate, "intent refers to unknown 'MX'")
 
     def _group(
         self,
@@ -225,7 +225,7 @@ class ValidateTest(unittest.TestCase):
         *members: str,
         level: circuit_pb2.MatchGroup.Level = circuit_pb2.MatchGroup.MODERATE,
     ) -> None:
-        _module(package, module).netlist.constraints.add(
+        _module(package, module).netlist.intents.add(
             match=circuit_pb2.MatchGroup(
                 members=members,
                 geometry=[] if level == 0 else [circuit_pb2.MatchGroup.UNIT_DEVICES],
@@ -252,7 +252,7 @@ class ValidateTest(unittest.TestCase):
 
         self.assert_problem(
             mutate,
-            "inverter: matched group MN/MP has no requirements",
+            "inverter: matched group MN/MP has no intents",
         )
 
     def test_match_group_rejects_unknown_level_values(self) -> None:
@@ -267,12 +267,12 @@ class ValidateTest(unittest.TestCase):
                     # Proto3 preserves numeric enum values it doesn't know.
                     text_format.Parse(
                         f'members: "MN" members: "MN2" geometry: {value}',
-                        module.netlist.constraints.add().match,
+                        module.netlist.intents.add().match,
                     )
 
                 self.assert_problem(
                     mutate,
-                    f"inverter: matched group MN/MN2 has unknown geometric requirement {value}",
+                    f"inverter: matched group MN/MN2 has unknown geometric intent {value}",
                 )
 
     def test_match_group_of_one_kind(self) -> None:
@@ -473,7 +473,7 @@ class ValidateTest(unittest.TestCase):
 
         self.assert_problem(
             mutate,
-            "inverter: two matched groups have the members MW/MN; normalize their requirements first",
+            "inverter: two matched groups have the members MW/MN; normalize their intents first",
         )
 
     def test_match_group_names_its_members_once(self) -> None:
@@ -489,11 +489,11 @@ class ValidateTest(unittest.TestCase):
 
     def test_mirrored_pair_member_must_exist(self) -> None:
         def mutate(package: circuit_pb2.Package) -> None:
-            _module(package, "inverter").netlist.constraints.add(
+            _module(package, "inverter").netlist.intents.add(
                 mirrored=circuit_pb2.MirroredPair(a="MN", b="MX")
             )
 
-        self.assert_problem(mutate, "constraint refers to unknown 'MX'")
+        self.assert_problem(mutate, "intent refers to unknown 'MX'")
 
     def test_module_name_starts_with_a_letter(self) -> None:
         # As a generator named "_chain" would make; Magic renames such cells.

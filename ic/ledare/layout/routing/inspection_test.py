@@ -202,7 +202,7 @@ class InspectionTest(unittest.TestCase):
         self.assertEqual(Frame("mirror_y", 3, 11).rect(r), Rect(-3, 4, -1, 9))
         self.assertEqual(Frame("half_turn", 3, 11).rect(r), Rect(4, 4, 6, 9))
         schematic = block()
-        del schematic.module.netlist.constraints[:]
+        del schematic.module.netlist.intents[:]
         with self.assertRaises(LayoutError):
             inspect(
                 schematic,
