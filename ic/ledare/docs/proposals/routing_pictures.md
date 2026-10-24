@@ -5,9 +5,9 @@ out on paper, expanded by hand and checked against each block's
 `Routing.python()` listing. The sections from "Notation v0" to "Findings from
 the paper prototype" are that paper design. It is now implemented as a parser
 and an expansion into the routing IR, and the implemented pictures are in
-`ic/blocks/<block>/<block>_picture.py` (the current mirror and the OTA keep
-theirs in `<block>_layout.py`). Where the implementation departs from
-the paper, a note marked **Implemented** says so, and
+`ic/blocks/<block>/<block>_picture.py` (the current mirror, the OTA and the
+mirror bank keep theirs in `<block>_layout.py`). Where the implementation
+departs from the paper, a note marked **Implemented** says so, and
 [Implementation (prototype)](#implementation-prototype) gives the details.
 The notation as implemented, and the tools for reading and editing pictures,
 are in [pictures.md](../pictures.md).
@@ -356,10 +356,11 @@ tap0   [──────────────────── vss ──�
 Python supplies `half_turn(outa="outb")` and `mirror_x(outa="outb")` for the
 crossing, and `mirror_y()` for the middle pair's collectors.
 
-**Implemented:** `mirror_bank_picture.py` declares four symmetries, each limited
-to the lines from `r3` to `r2`, including the local half turn of finding 1.
+**Implemented:** `mirror_bank_picture.py` (now in `mirror_bank_layout.py`)
+declares four symmetries, each limited to the lines from `r3` to `r2`,
+including the local half turn of finding 1.
 
-| Listing (`bank_authored_layout.py`, GF180 nominal, about 200 statements) | Picture |
+| Listing (`bank_authored_layout.py`, removed in !147; GF180 nominal, about 200 statements) | Picture |
 |---|---|
 | Per tap: `pin` on the rail, landing `via`, m2 feeds through the `S`, `T` and `V` vias | `─── vss ───•━━•━━║━━•━━•` on each tap band. The feed passes under `I` at the inner taps. |
 | Per row: `collect` the ibias gate, feed to `I`, `order r*.gate_channel` | `ibias.g ↑`/`↓` on the gap lines between rows and taps |
@@ -703,7 +704,10 @@ with its output on m3. The OTA drew each of its three outputs as an overlay:
 the trunk, an m3 branch and an m4 branch. Their goldens were unchanged, apart
 from error wording and two OTA sizes that now draw (DRC and LVS clean). That
 needed overlays to carry ports and to name rows. The OTA now draws the trunk
-alone, in its one picture, as the layout of `ota` and `ota_fast`.
+alone, in its one picture, as the layout of `ota` and `ota_fast`. The mirror
+bank's picture is its layout too, in `mirror_bank_layout.py`, after its spec
+passed after layout on both PDKs; its authored routing and its rows-engine
+layout are gone.
 
 ### How orders are generated
 
@@ -1071,8 +1075,9 @@ Three are decided and recorded:
    draws exactly what the authored code draws. Of the blocks' default
    layouts, only the StrongARM's changes, its picture since !129: its
    golden's boxes shrink by those 2.3 and 5.3 %, and its tests pass as
-   before. The mirror and the OTA draw the same, and the bank and the
-   double tail default to their authored layouts.
+   before. The mirror and the OTA draw the same, and the double tail
+   defaults to its authored layout, as the bank did until its picture
+   became its layout (!147).
    - Why: the picture knows where items face, and the authored code gets the
      same effect through access bounds. Orders on every layer cost area and
      state four times the rows, and gain nothing that a picture needs. They
@@ -1352,10 +1357,10 @@ What a picture can't draw, from the ports and from the plan's statements
     on gf180mcuD, under a ceiling on that coupling in its spec, which the
     picture fails without it (its README, "The clock kept from the
     outputs"); the
-    mirror bank's picture keeps its shield, as a spacing of `outd` from
-    `ibias`, whose column already stands three columns away there, took
-    less on gf180mcuD and nothing on sky130A (its README, "The picture's
-    shield against a spacing").
+    mirror bank's picture keeps its shield, as the block that exercises
+    one, though a spacing of `outd` from `ibias`, whose column already
+    stands three columns away there, bought as little on gf180mcuD and
+    nothing on sky130A (its README, "The shield").
 13. **Shields** (`shield(net, by=...)`). A picture can draw a net's columns
     flanked by grounded ones, landed on the rails, but doesn't state it, so
     nothing checks it. *Proposal:* a declaration, `shield("clk", by="vss")`,

@@ -1,7 +1,5 @@
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
-load("@rules_python//python:py_binary.bzl", "py_binary")
-load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//ic/ledare:ledare.bzl", "ledare_block", "picture_explain")
 
@@ -23,25 +21,23 @@ py_proto_library(
 
 # The bank, in rows of three units: a row's centre unit straddles the axis
 # and is its own image, so the unit outputs, each other's images, can only
-# be end units (README.md, finding 7).
+# be end units (README.md, Matching).
 _DISPERSION = "with three units a row, a row's centre unit straddles the axis and is its own image, so M1 and M2, each other's images, can only be end units, and the members that have the centre units have smaller second moments along x, wherever the reference is; another arrangement of the units in the rows, not of the reference, would be needed"
 
 _DIFFUSION = "the reference is centre units only and outa, outb and outc end units only, which have less diffusion beyond their outer gates; with three units a row, M1 and M2 can only be end units"
 
-# The outputs' drains, of 4, 4, 8 and 16 fingers, with wiring of about one
-# length each.
-_COUPLING = "the grounded flanks of ibias reduce outd's coupling to it, but each output's drain wiring is still about as long whatever its number of fingers, so per finger the outputs couple unalike to vss and ibias, which a ratioed group's members can't be wired alike for short of lengthening the smaller outputs' wiring (README.md, Column shielding and Matching)"
+# The outputs' drains, of 4, 4, 8 and 16 fingers, each collected and fed
+# to its column.
+_COUPLING = "each output's drains are collected and fed to its column on wiring whose length doesn't follow its number of fingers, so per finger the outputs couple unalike to vss and ibias, which a ratioed group's members can't be wired alike for short of wiring every unit alike (README.md, Matching)"
 
-_COLLECTOR_METAL = "the middle pair has mirrored bias and ground collectors to balance the unit outputs' surroundings; these add more m2 over M0, M1 and M2 than over M3 and M4 (qualification/README.md); equal coverage across the whole ratioed bank remains a geometric shortfall"
+_COLLECTOR_METAL = "the middle pair has mirrored bias and ground collectors to balance the unit outputs' surroundings; these add more m2 over M0, M1 and M2 than over M3 and M4 (README.md, Matching); equal coverage across the whole ratioed bank remains a geometric shortfall"
 
 ledare_block(
     name = "mirror_bank",
     srcs = [
-        "bank_authored_layout.py",
         "mirror_bank.py",
         "mirror_bank_bench.py",
         "mirror_bank_layout.py",
-        "mirror_bank_picture.py",
         "mirror_bank_spec.py",
     ],
     generator = "mirror_bank:mirror_bank",
@@ -65,6 +61,9 @@ ledare_block(
         },
     },
     layout = "mirror_bank_layout:mirror_bank_layout",
+    # Medium: the golden lowers the picture eight times, nominal and three
+    # size variants on each PDK, in about 35 s on an idle machine, which
+    # exceeds a small test's minute under the load of `bazel test //...`.
     layout_golden_size = "medium",
     params = {
         "gf180mcuD": "params/gf180mcuD.textproto",
@@ -74,10 +73,16 @@ ledare_block(
     deps = [
         ":mirror_bank_py_pb2",
         "//ic/blocks:process",
-        "//ic/ledare/layout/routing",
         "//ic/ledare/layout/routing/pictures",
     ],
 )
+
+# Other sizes are sweep points rather than declared variants, as each variant's
+# spec, with its 100-sample Monte Carlo on both PDKs, would take about 6400 s
+# of simulation; the sweep checks them through DRC, LVS and the whole spec on
+# demand (qualification/README.md):
+#   bazel run //ic/blocks/mirror_bank:mirror_bank_sweep -- \
+#     ic/blocks/mirror_bank/qualification/<pdk>.textproto
 
 # The step's waveform reductions and stimulus, including time-step
 # convergence on both PDKs.
@@ -104,11 +109,12 @@ py_test(
     ],
 )
 
-# The bank drawn with each choice of dummies and turning, which the
-# parameter files don't all make (README.md, "Dummies").
+# Medium: it draws the bank on both PDKs, from its picture, and expands the
+# picture again for each edit, move and swap of columns that the edit tools
+# accept on it, on both PDKs.
 py_test(
     name = "mirror_bank_layout_test",
-    size = "small",
+    size = "medium",
     srcs = ["mirror_bank_layout_test.py"],
     data = [
         "params/gf180mcuD.textproto",
@@ -120,126 +126,6 @@ py_test(
         "//ic/ledare:parameters",
         "//ic/ledare/layout",
         "//ic/ledare/layout:fingers",
-        "//ic/ledare/pdk",
-        "//ic/ledare/pdk:gf180mcuD",
-        "//ic/ledare/pdk:sky130A",
-        "@rules_python//python/runfiles",
-    ],
-)
-
-# Retained automatic-routing evidence for coupling proposal step 3.
-# Its explicit generator keeps the historical controls independent of the default.
-py_library(
-    name = "column_spacing",
-    srcs = ["column_spacing.py"],
-    deps = [
-        ":mirror_bank",
-        ":mirror_bank_py_pb2",
-        "//ic/ledare/layout",
-        "//ic/ledare/layout/rows",
-        "//ic/ledare/sweep",
-    ],
-)
-
-py_binary(
-    name = "column_spacing_sweep",
-    srcs = ["column_spacing_main.py"],
-    args = [
-        "--block=//ic/blocks/mirror_bank:mirror_bank",
-        "--generator=ic.blocks.mirror_bank.mirror_bank:mirror_bank",
-        "--spec=ic.blocks.mirror_bank.mirror_bank_spec:MirrorBankSpec",
-        "--params=gf180mcuD=$(rlocationpath :params/gf180mcuD.textproto)",
-        "--params=sky130A=$(rlocationpath :params/sky130A.textproto)",
-        "--magic=$(rlocationpath //tools/magic)",
-        "--netgen=$(rlocationpath @eda//:netgen)",
-        "--klayout=$(rlocationpath //tools/klayout:strmrun)",
-    ],
-    data = [
-        "params/gf180mcuD.textproto",
-        "params/sky130A.textproto",
-        "//tools/klayout:strmrun",
-        "//tools/magic",
-        "@eda//:netgen",
-    ],
-    main = "column_spacing_main.py",
-    deps = [
-        ":column_spacing",
-        "//ic/ledare/pdk:gf180mcuD",
-        "//ic/ledare/pdk:sky130A",
-    ],
-)
-
-py_test(
-    name = "column_spacing_test",
-    size = "small",
-    srcs = ["column_spacing_test.py"],
-    data = [
-        "params/gf180mcuD.textproto",
-        "params/sky130A.textproto",
-    ],
-    deps = [
-        ":column_spacing",
-        ":mirror_bank",
-        ":mirror_bank_py_pb2",
-        "//ic/ledare:parameters",
-        "//ic/ledare/layout:matching",
-        "//ic/ledare/layout/rows",
-        "//ic/ledare/pdk:gf180mcuD",
-        "//ic/ledare/pdk:sky130A",
-        "@rules_python//python/runfiles",
-    ],
-)
-
-# Physical probes and retained relationships for the production construction.
-py_library(
-    name = "layout_cases",
-    testonly = True,
-    srcs = ["layout_cases.py"],
-    data = [
-        "params/gf180mcuD.textproto",
-        "params/sky130A.textproto",
-    ],
-    deps = [
-        ":mirror_bank_py_pb2",
-        "//ic/ledare:parameters",
-        "@rules_python//python/runfiles",
-    ],
-)
-
-py_test(
-    name = "bank_authored_layout_test",
-    size = "medium",
-    srcs = ["bank_authored_layout_test.py"],
-    deps = [
-        ":layout_cases",
-        ":mirror_bank",
-        ":mirror_bank_py_pb2",
-        "//ic/ledare/layout",
-        "//ic/ledare/layout:fingers",
-        "//ic/ledare/layout:matching",
-        "//ic/ledare/layout/routing",
-        "//ic/ledare/pdk:gf180mcuD",
-        "//ic/ledare/pdk:sky130A",
-    ],
-)
-
-# Medium: it draws the bank twice on both PDKs, from its picture and as
-# draw_bank does, and expands the picture again for each edit, move and swap
-# of columns that the edit tools accept on it, on both PDKs (17 s of its 25 s).
-py_test(
-    name = "mirror_bank_picture_test",
-    size = "medium",
-    srcs = ["mirror_bank_picture_test.py"],
-    data = [
-        "params/gf180mcuD.textproto",
-        "params/sky130A.textproto",
-    ],
-    deps = [
-        ":mirror_bank",
-        ":mirror_bank_py_pb2",
-        "//ic/ledare:parameters",
-        "//ic/ledare/layout",
-        "//ic/ledare/layout:cells",
         "//ic/ledare/layout/routing:renaming",
         "//ic/ledare/layout/routing/pictures",
         "//ic/ledare/layout/routing/pictures:testing",
@@ -249,113 +135,14 @@ py_test(
     ],
 )
 
-[
-    py_test(
-        name = "mirror_bank_picture_check_test_" + pdk,
-        size = "medium",
-        srcs = ["mirror_bank_picture_check_test.py"],
-        args = [
-            pdk,
-            "$(rlocationpath //tools/magic)",
-            "$(rlocationpath @eda//:netgen)",
-            "$(rlocationpath //tools/klayout:strmrun)",
-        ],
-        data = [
-            "params/gf180mcuD.textproto",
-            "params/sky130A.textproto",
-            "//tools/klayout:strmrun",
-            "//tools/magic",
-            "@eda//:netgen",
-        ],
-        main = "mirror_bank_picture_check_test.py",
-        deps = [
-            ":mirror_bank",
-            ":mirror_bank_py_pb2",
-            "//ic/ledare:parameters",
-            "//ic/ledare/layout:check",
-            "//ic/ledare/layout:dummies",
-            "//ic/ledare/layout:gds",
-            "//ic/ledare/pdk:" + pdk,
-            "@rules_python//python/runfiles",
-        ],
-    )
-    for pdk in [
-        "gf180mcuD",
-        "sky130A",
-    ]
-]
-
-[
-    py_test(
-        name = "bank_authored_layout_check_test_" + pdk,
-        size = "medium",
-        srcs = ["bank_authored_layout_check_test.py"],
-        args = [
-            pdk,
-            "$(rlocationpath //tools/magic)",
-            "$(rlocationpath @eda//:netgen)",
-            "$(rlocationpath //tools/klayout:strmrun)",
-        ],
-        data = [
-            "//tools/klayout:strmrun",
-            "//tools/magic",
-            "@eda//:netgen",
-        ],
-        main = "bank_authored_layout_check_test.py",
-        deps = [
-            ":layout_cases",
-            ":mirror_bank",
-            "//ic/ledare/layout:check",
-            "//ic/ledare/layout:dummies",
-            "//ic/ledare/layout:gds",
-            "//ic/ledare/pdk:" + pdk,
-            "@rules_python//python/runfiles",
-        ],
-    )
-    for pdk in [
-        "gf180mcuD",
-        "sky130A",
-    ]
-]
-
 # What each element of the routing picture expands to, for reading it:
 # `bazel run //ic/blocks/mirror_bank:mirror_bank_picture_explain`.
 picture_explain(
     name = "mirror_bank_picture_explain",
-    layout = "mirror_bank_picture:mirror_bank_picture_layout",
+    layout = "mirror_bank_layout:mirror_bank_layout",
     params = {
         "gf180mcuD": "params/gf180mcuD.textproto",
         "sky130A": "params/sky130A.textproto",
     },
     deps = [":mirror_bank"],
-)
-
-# The layout drawn from the picture, which the block's layout golden, of its
-# authored layout, doesn't pin. Medium: it draws and lowers the picture on
-# both PDKs.
-py_test(
-    name = "mirror_bank_picture_golden_test",
-    size = "medium",
-    srcs = ["mirror_bank_picture_golden_test.py"],
-    args = [
-        "--golden=$(rlocationpath mirror_bank_picture_golden.textproto)",
-        "--source=ic/blocks/mirror_bank/mirror_bank_picture_golden.textproto",
-        "--target=//ic/blocks/mirror_bank:mirror_bank_picture_golden_test",
-    ],
-    data = [
-        "mirror_bank_picture_golden.textproto",
-        "params/gf180mcuD.textproto",
-        "params/sky130A.textproto",
-    ],
-    tags = ["layout_golden"],
-    deps = [
-        ":mirror_bank",
-        ":mirror_bank_py_pb2",
-        "//ic/ledare:parameters",
-        "//ic/ledare/layout",
-        "//ic/ledare/layout:golden",
-        "//ic/ledare/pdk:gf180mcuD",
-        "//ic/ledare/pdk:sky130A",
-        "@rules_python//python/runfiles",
-    ],
 )

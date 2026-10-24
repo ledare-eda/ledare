@@ -11,8 +11,8 @@ the routing construction (see [routing.md](routing.md)).
 placed rows (`Design` calls and spatial orders), and `draw` lowers that like
 any authored routing. Block code imports them from
 `ic.ledare.layout.routing.pictures`. The blocks drawn so far are the
-examples: `ic/blocks/{current_mirror,ota}/*_layout.py` and
-`ic/blocks/{mirror_bank,double_tail}/*_picture.py`.
+examples: `ic/blocks/{current_mirror,ota,mirror_bank}/*_layout.py` and
+`ic/blocks/double_tail/*_picture.py`.
 The design and its history are in
 [proposals/routing_pictures.md](proposals/routing_pictures.md).
 

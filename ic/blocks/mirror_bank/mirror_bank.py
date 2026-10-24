@@ -6,9 +6,7 @@ twice and outd four times it. Every transistor is a whole number of
 copies of one unit transistor, so that the ratios don't depend on the
 unit's size. The layout puts a dummy finger at each end of its rows, so
 that every unit has the same neighbours: the rows' own, which the
-schematic doesn't have, or, as the parameters choose, MD, a schematic
-dummy with all its terminals on vss, which the rows name at their ends
-(see README.md, "Dummies").
+schematic doesn't have (see README.md, "Dummies and turning").
 """
 
 from __future__ import annotations
@@ -38,27 +36,6 @@ _BANK = """
         [vss]                [vss]                [vss]                [vss]                [vss]
 """
 
-# The schematic dummy, with SCHEMATIC dummies.
-_DUMMY = """
-        [vss]
-          |
-          d
-  [vss]--gMDb--[vss]
-          s
-          |
-        [vss]
-"""
-
-
-def schematic_dummy(p: MirrorBankParams) -> bool:
-    """Whether the schematic has the dummy MD, which the layout's rows
-    name at their ends, rather than the layout drawing its own."""
-    return p.dummies != MirrorBankParams.ROWS
-
-
-def _drawing(p: MirrorBankParams) -> str:
-    return _BANK + _DUMMY if schematic_dummy(p) else _BANK
-
 
 @schematic(
     params=MirrorBankParams,
@@ -85,7 +62,7 @@ def _drawing(p: MirrorBankParams) -> str:
         out("outd"),
         ground("vss"),
     ],
-    drawing=_drawing,
+    drawing=_BANK,
 )
 def mirror_bank(p: MirrorBankParams, pdk: Pdk) -> dict[str, Part]:
     core = pdk.device_class("core")
@@ -101,12 +78,4 @@ def mirror_bank(p: MirrorBankParams, pdk: Pdk) -> dict[str, Part]:
     parts: dict[str, Part] = {"M0": units(p.reference_units)}
     for name, (_, weight) in OUTPUTS.items():
         parts[name] = units(weight * p.reference_units)
-    if not schematic_dummy(p):
-        return parts
-    # The dummy's fingers are as wide as the unit's, so that they share
-    # diffusion with the units beside them.
-    finger_nm = core.nmos_of(p.unit).finger_width_nm
-    parts["MD"] = core.nmos(
-        w=finger_nm * p.dummy_fingers, l=p.unit.l, fingers=p.dummy_fingers
-    )
     return parts

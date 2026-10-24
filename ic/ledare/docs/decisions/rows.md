@@ -354,7 +354,7 @@ matching test's dummies rule asks that every finger of a moderate or
 precise group have a gate beside it on both sides, and the only dummies
 were the mirror bank's MD, a schematic device that the picture named at
 its rows' ends, with a parameter that only the layout needs, its gate a
-net that the rows routed and that steered their turning (its finding 2).
+net that the rows routed and that steered their turning.
 proposals/matching.md's step 6 makes dummies at a row's ends a plan option,
 on which proposals/groups.md's step 8 (rows of dummies around an array)
 builds. A plan's `Transistors(..., dummies=n)` (plan.proto's `uint32
@@ -485,12 +485,14 @@ terminal of the bulk on the row's other side); its outer region left
 without contacts (a net of one terminal, which LVS and the names check
 flag, and a node that charges); every dummy's gate routed, as MD's was
 (the dummies would steer the turning where they need not: the mirror
-bank's rows turned by MD's gates are what it chooses now by stating its
-turning, and the in-place ties give the same results); dummies shorter
-than the end finger (less area, but a gate pitch and a diffusion's
-stress that differ from the row's, as the mirror bank's finding 11
-measured; a later option, as the field draws dummies like the devices
-beside them); naming a dummy by the device beside it (two ends of
+bank's rows turned by MD's gates are what its layout now states as its
+rows' turning, and the in-place ties give the same results); dummies
+shorter than the end finger (less area, 1 µm dummies making the mirror
+bank's array 20 % narrower, but a gate pitch and a diffusion's stress
+that differ from the row's, its end units' outer fingers having 2.0
+rather than 9.0 µm of diffusion beyond their gates; a later option, as
+the field draws dummies like the devices beside them); naming a dummy
+by the device beside it (two ends of
 different devices on one set of nets would be two names for parallel
 devices); the dummies in the schematic, as MD (a part and a parameter
 that only the layout needs, simulated before layout); netgen told to
@@ -2252,10 +2254,12 @@ both alignments, same-net victims in separate frames, and declared exits cover
 this integration; removing only an exported shield extension must fail even
 when the local shield and rail connections survive.
 
-The mirror bank chooses `ibias_shield` through its parameters after comparing
-both settings with sweeps. A full GF180MCU sweep checks all electrical specs;
-retained focused sweeps compare coupling, nominal output steps and area on
-both PDKs, and the normal block tests check all specs on the adopted layouts.
+The mirror bank chose `ibias_shield` through its parameters after comparing
+both settings with sweeps, while the rows engine drew it (its picture, which
+replaced that layout, states the shield). A full GF180MCU sweep checked all
+electrical specs; focused sweeps compared coupling, nominal output steps and
+area on both PDKs, and the block's tests checked all specs on the adopted
+layouts.
 GF180MCU reduces output-to-bias coupling from 11.05026
 to 8.14833 fF (`outd` 6.26036 to 3.37388 fF), the worst nominal step kick
 from 7.115 to 5.422 mV and `outa`'s 1 % settling from 77.75 to 60.55 ns,
@@ -2265,9 +2269,11 @@ kick from 6.185 to 5.258 mV and `outa`'s 1 % settling from 123.15 to
 111.95 ns in the same 66.74 × 26.845 µm cell. Grounded flanks add unequal gate-metal
 coverage: 7 % of M0, 4.81 % of M4 and 2.62 % of M1/M2/M3 on GF180MCU.
 SKY130 covers 8.88 %, 6.22 % and 3.56 %, respectively.
-This introduces a `same metal` geometric shortfall there; the deliberate
-tradeoff is listed in `known_mismatches` and the README, alongside SKY130's
-existing shortfall. Electrical tests do not model metal-induced stress.
+This introduced a `same metal` geometric shortfall there; the deliberate
+tradeoff was listed in `known_mismatches` and the README, alongside SKY130's
+existing shortfall. (The bank's picture, its layout now, stands its columns
+beside the rows, and its `same metal` shortfall is the middle rows'
+collectors'.) Electrical tests do not model metal-induced stress.
 The coupling and transient limits retain their unshielded regression
 baselines. The bank's golden shapes change, while its schematic identity
 and all other blocks' unchosen layouts stay the same.
@@ -2287,9 +2293,10 @@ changing numerical limits during the comparison (would confound the retained
 regression baseline).
 
 **Column spacing's evidence gate is met by a transient/matching trade-off.**
-The mirror bank's retained comparison (`ic/blocks/mirror_bank/column_spacing.py`)
-uses the unchanged schematic, sizes and picture through the ordinary sweep,
-DRC, LVS, extraction, matching and declared spec protocol. On GF180MCU, ten
+The mirror bank's comparison (`ic/blocks/mirror_bank/column_spacing.py`,
+removed with the bank's rows-engine layout; git keeps it) used the unchanged
+schematic, sizes and picture through the ordinary sweep, DRC, LVS,
+extraction, matching and declared spec protocol. On GF180MCU, ten
 pitches between `outd` and `ibias` reduce the nominal worst kick from 7.115 to
 5.800 mV and 1 % recovery from 77.75 to 64.75 ns at unchanged area, preserving
 `same metal` at 0.875 % against its 1 % limit. The production shield does better
@@ -2350,10 +2357,10 @@ Unit corruptions shift, add or widen metal, including only an exported tile;
 physical cases cover axis/mirror columns, sets, twins, crossings, shields and
 clear groups through both PDKs' DRC/LVS and extracted mirror checks.
 
-The bank replay now states spacing through this API instead of injecting
-exclusion bands. Its ten-pitch replays reproduce the GF180MCU and SKY130
+The bank replay stated spacing through this API instead of injecting
+exclusion bands. Its ten-pitch replays reproduced the GF180MCU and SKY130
 measurements, including the passing GF180MCU metal-coverage bound. The ordinary
-bank keeps its adopted shielding, parameters, limits and recorded exceptions.
+bank kept its adopted shielding, parameters, limits and recorded exceptions.
 Automatic routing, track rules and an application sampling budget keep their
 separate evidence gates.
 
