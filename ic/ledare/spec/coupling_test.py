@@ -119,6 +119,14 @@ C5 inp inn 99p
         self.assertAlmostEqual(positive["outp"] / 1e-15, 3)
         for net in positive:
             self.assertAlmostEqual(negative[net] / 1e-15, -positive[net] / 1e-15)
+        # Each alone, not the difference: what moves each, alike or not.
+        each = self.check(dut).coupling("inp", difference=False)
+        self.assertEqual(set(each), {"clk", "outp"})
+        self.assertAlmostEqual(each["clk"] / 1e-15, 2)
+        self.assertAlmostEqual(each["outp"] / 1e-15, 4)
+        other = self.check(dut).coupling("inn", difference=False)
+        self.assertAlmostEqual(other["clk"] / 1e-15, 5)
+        self.assertAlmostEqual(other["outp"] / 1e-15, 1)
 
     def test_schematic_is_zero_but_bad_queries_still_fail(self) -> None:
         for source, net in ((self.single(), "ibias"), (self.pair(), "inp")):

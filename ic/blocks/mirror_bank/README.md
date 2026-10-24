@@ -461,6 +461,42 @@ with the unshielded production layout and the shield with the adopted layout,
 measure spacing from the actual pins, check the metal
 coverage result and ensure the moved-ground instrumentation is removed.
 
+## The picture's shield against a spacing
+
+The picture states `shield("ibias", by="vss")`: its columns S and T flank
+`ibias`'s column I. A spacing, `spacing("ibias", "outd", times=k)`
+(pictures.md, "Techniques"), was measured against it, on the same picture
+without S and T, through the ordinary sweep after layout on both PDKs.
+There `outd`'s column D already stands three columns from I, with `vss`'s
+V and `outc`'s C between, beyond the nearest neighbours between which
+Magic extracts sidewall coupling: they are 1.4 µm apart on gf180mcuD's
+`m3`, five spacings, so up to four times draws the same, and the lowering
+fits up to 12 times on gf180mcuD and 16 on sky130A. The worst over the
+nominal step bench's directions and outputs, with the spec's output-to-bias
+coupling and the matched group's `same metal`:
+
+| | Cell | Output-to-bias coupling | Bias kick | `outa` within 1 % | Same metal |
+|---|---|---|---|---|---|
+| gf180mcuD, shield | 2095 µm² | 5.47 fF | 4.71 mV | 50.9 ns | 7.0 % |
+| neither | 2062 µm² | 5.51 fF | 4.73 mV | 51.1 ns | 7.0 % |
+| spacing, 8 times | 2087 µm² | 5.51 fF | 4.73 mV | 51.1 ns | 7.0 % |
+| spacing, 12 times | 2119 µm² | 5.44 fF | 4.70 mV | 50.5 ns | 7.0 % |
+| sky130A, shield | 1757 µm² | 8.76 fF | 4.34 mV | 97.7 ns | 5.53 % |
+| neither | 1725 µm² | 8.79 fF | 4.34 mV | 97.9 ns | 5.53 % |
+| spacing, 8, 12 or 16 times | 1746 to 1807 µm² | 8.79 fF | 4.34 mV | 97.9 ns | 5.53 % |
+
+The shield takes a little of each, in 1.6 and 1.9 % more area. A spacing
+takes nothing on sky130A, however large, and on gf180mcuD only at 12
+times, 0.03 fF and 0.4 ns beyond the shield, in 1.1 % more area than the
+shield's, where the wider cell moves the units off its centre: after
+layout, `outd`'s ratio moves 66.4 n per %/mm of current-factor gradient
+against the shield's 51.1, and 20.2 against 15.9 nm/V per threshold
+gradient. Neither changes `same metal`, as the picture's columns stand
+beside the rows, and the full spec passes with the shield and with 12
+(gf180mcuD) and 16 (sky130A) times. So the picture keeps the shield. The
+variants without S and T were scratch layouts that blanked the two
+columns' glyphs, each given to the sweep as its `--layout`.
+
 ## Sizes
 
 Both PDKs use the same sizes; the parameter files say why. At a given

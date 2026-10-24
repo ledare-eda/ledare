@@ -119,7 +119,9 @@ numerical noise limit, routing rule or mandatory Spec-coverage requirement.
 `Spec.coupling` uses the shared SI-unit wiring-capacitance query. It returns
 each classified aggressor's absolute coupling to a single-ended victim or
 signed difference to a mirrored victim and its image, excluding that pair as
-aggressors. Missing capacitances and schematic wiring are zero; a query of an
+aggressors; asked with `difference=False`, a mirrored victim's absolute
+coupling too, as a spec bounds what moves both alike (the StrongARM's
+clock into its outputs), which the difference cancels. Missing capacitances and schematic wiring are zero; a query of an
 unclassified victim is an error even before layout. Extracted `Block`s retain
 their source schematic as non-circuit metadata, so declarations, internal and
 flat net names and structural images survive the ExternalSpice replacement.

@@ -560,11 +560,13 @@ explain gives each declaration's number of pairs too (see below).
 picture draws, written beside its symmetry declarations, and checks the
 picture against them; `draw` states them to the layout (`Layout.state`),
 whose `finish` checks the drawn cell against them, whoever drew it. They are
-the rows engine's `Stack.shield` and `group(columns="clear")`:
+the rows engine's `Stack.shield`, `group(columns="clear")` and
+`Stack.spacing`:
 
 ```python
-shield("ibias", by="vss")  # ibias's columns flanked by vss's, landed on its rails
-clear("pair")              # no other net's metal within the pair's brackets
+shield("ibias", by="vss")                  # ibias's columns flanked by vss's, landed on its rails
+clear("pair")                              # no other net's metal within the pair's brackets
+spacing("clk", ("outp", "outn"), times=2)  # clk's metal twice the least spacing from the outputs'
 ```
 
 - **`shield(net, by=...)`.** `net`'s columns are its vertical runs on `m3`
@@ -599,6 +601,51 @@ clear("pair")              # no other net's metal within the pair's brackets
   the lines between them, between the outermost brackets of their transistor
   rows. The rows engine draws only its `m3` columns over a group's rows, and
   a picture may draw any layer there, so `clear` covers every layer.
+- **`spacing(a, b, times=k)`.** Two disjoint sets of nets, each a net or a
+  tuple of nets, and a whole number `k` of at least 2. On each metal from
+  `m2` up, every shape of a net of one set stays at least `k` times that
+  layer's least spacing from every shape of a net of the other, edge to
+  edge, along x or along y: what digital routers' non-default rules call
+  double spacing at `times=2`. The factor means the same on every PDK and
+  layer, and each PDK's rules give the distance: at `times=2`, 0.56 µm on
+  gf180mcuD's `m2` and `m3`, and 0.28 and 0.6 µm on sky130A's. It covers
+  every routed shape, tracks as well as columns, as a picture draws either
+  direction on any layer, but not the rows' own metal, `m1` and below,
+  which the lowering can't move. It keeps shapes on one layer apart only:
+  a track crossing a column is a crossing, and another net's run over a
+  column on a neighbouring metal is what `shield` refuses. It names what it
+  keeps apart, as `shield` does, and not its images too: where the symmetry
+  declarations don't map a set onto itself, the correspondences carry the
+  distance across the axis, but `finish` checks only what is stated.
+
+  The picture has no distances, so `expand` checks only that both sets are
+  drawn on one layer from `m2` up, and refuses a set drawn there not at
+  all, or two drawn on no layer alike, which it would keep nothing apart
+  on. The lowering keeps the distance: the expansion puts the statement into
+  the routing IR (`Design.spacing`, see
+  [routing.md](routing.md#orders-and-counterpart-construction)), so that
+  every order between an item of one set and an item of the other keeps it
+  where they face on a layer, and the separation proof asks it of every
+  pair of their shapes on a layer; for two that no order relates, `draw`
+  completes the order that the picture states, which keeps it too. Where it
+  doesn't fit, the conflict's order lines name it (see
+  [When constraints contradict](routing.md#when-constraints-contradict)), as
+  for `ina` kept 20 times the spacing from `vss` in the picture of
+  `pictures/statements_test.py`:
+
+  > order.wire.high+3.S-T.pair.ina.gate.access.via: wire.high+3.S-T (L6C18)
+  > below pair.ina.gate.access.via (L5C25) on m2, 5.6 um apart on m2 by
+  > spacing("ina", "vss", times=20): pair.ina.gate.access.via.y >=
+  > via.S.high+3.y + 5.88 um
+
+  `draw` refuses a net that isn't the schematic's, and a spacing of a net
+  from its own shield, which stands within room for another wire of it, so
+  that a spacing of the two contradicts the shield once it asks for that
+  room and short of it only narrows it. `expand` judges a set's metal from
+  the picture alone: it refuses a net whose metal from `m2` up is only in a
+  block placed before the picture is drawn, which a spacing in the routing
+  IR (`Design.spacing`) can keep apart instead. The StrongARM's picture
+  states `spacing("clk", ("outp", "outn"), times=2)`.
 
 `expand` refuses a picture that breaks a statement, naming the cells, with
 what the statement asks of the picture:
@@ -631,16 +678,24 @@ the cell names them:
 - for `clear`, that no shape of another net on any conductor that cuts join
   (`li` on SKY130, and the metals) crosses the rows' span, from the first
   row's top to the last's bottom, over the extent of their diffusion, as it
-  checks a clear group's `m3`.
+  checks a clear group's `m3`;
+- for `spacing`, that on each metal from `m2` up every shape of a net of
+  one set is the distance from every shape of a net of the other, edge to
+  edge along x or along y, as the lowering's proof measures it, and that
+  both sets have metal there.
 
 So a block that draws more after the picture, such as pins over the cell's
 height across the rows, can't state what the picture keeps: the OTA's
 default layout adds such pins to its picture's routing, and states no
 `clear`, which its picture layouts state. A layout without a picture states
-them with `Layout.state`, `shield` and `clear` from `ic.ledare.layout.layout`,
-which raise a `LayoutError` rather than a `PictureError`.
+them with `Layout.state`, `shield`, `clear` and `spacing` from
+`ic.ledare.layout.layout`, which raise a `LayoutError` rather than a
+`PictureError`; authored routing keeps a spacing with `Design.spacing` too.
 
-Explain lists each statement and whether it holds. Under `explaining()`, as
+Explain lists each statement and whether it holds, and for a spacing, the
+layers where both sets are drawn, the generated orders that keep it on
+each, and, as the explain binary runs the layout, the distance on each
+layer, with each PDK's under "Between PDKs". Under `explaining()`, as
 the explain binary runs a block's layout, `expand` lists a statement that the
 picture breaks rather than refusing it, so that explain shows where; a
 block's explain test fails on one, which would refuse to draw. The bank's:

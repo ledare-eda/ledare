@@ -16,6 +16,7 @@ from ic.blocks.strongarm.strongarm_pb2 import StrongArmParams
 from ic.ledare.pdk.pdk import Pdk
 from ic.ledare.schematic.intents import (
     ParasiticSymmetry,
+    Sensitive,
     Symmetric,
     minimal_match,
     moderate_match,
@@ -58,6 +59,12 @@ from ic.ledare.schematic.schematic import (
         *moderate_match(("M5", "M6")),
         *minimal_match(("M7", "M8")),
         *minimal_match(("M9", "M10")),
+        # The outputs, which the clock, an aggressor as a clock port, swings
+        # the supply against at each edge, in reset and as they regenerate:
+        # the spec bounds the clock's coupling into each (strongarm_spec.py,
+        # test_coupling).
+        Sensitive("outp"),
+        Sensitive("outn"),
     ],
     # In a SAR ADC, the capacitor DAC below the comparator joins its inputs
     # at its bottom edge, and the SAR logic above it its outputs and its

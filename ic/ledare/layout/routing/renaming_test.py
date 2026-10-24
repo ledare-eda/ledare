@@ -6,7 +6,14 @@ import unittest
 from itertools import combinations
 
 from ic.ledare.layout.geometry import Rect
-from ic.ledare.layout.routing.graph import Graph, NativeAccess, Pin, Segment, Via
+from ic.ledare.layout.routing.graph import (
+    Graph,
+    NativeAccess,
+    Pin,
+    Segment,
+    Spacing,
+    Via,
+)
 from ic.ledare.layout.routing.orders import SpatialOrder
 from ic.ledare.layout.routing.pictures import mirror_x, parse
 from ic.ledare.layout.routing.renaming import (
@@ -35,6 +42,7 @@ class ReversingTest(unittest.TestCase):
             segments=(Segment("s", "m1", "a", "b", "right"),),
             orders=(SpatialOrder("left_to_right", ("a", "row")),),
             accesses=(NativeAccess("k", "a", "v", "up", ("v",)),),
+            spacings=(Spacing("apart", ("x",), ("y",), 2),),
         )
         renamed, objects, layers = reversing(
             graph, {"row": Rect(0, 0, 1, 1)}, {"row": ("m1",)}
@@ -52,6 +60,10 @@ class ReversingTest(unittest.TestCase):
         self.assertEqual(via.at, renamed.nodes[0].name)
         self.assertEqual(renamed.orders[0].items, (renamed.nodes[0].name, *objects))
         self.assertEqual(renamed.accesses[0].envelope, (via.name,))
+        # A spacing is renamed too, and keeps its nets.
+        (spaced,) = renamed.spacings
+        self.assertNotEqual(spaced.name, "apart")
+        self.assertEqual((spaced.a, spaced.b, spaced.times), (("x",), ("y",), 2))
         # A pin keeps its native source.
         pins = [n for n in renamed.nodes if isinstance(n, Pin)]
         self.assertEqual([n.source for n in pins], ["A", "B"])

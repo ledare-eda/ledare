@@ -27,6 +27,7 @@ from ic.blocks.strongarm.strongarm import strongarm
 from ic.blocks.strongarm.strongarm_pb2 import StrongArmParams
 from ic.blocks.strongarm.strongarm_picture import (
     SYMMETRY,
+    TECHNIQUES,
     place_strongarm,
     undrawn,
 )
@@ -121,10 +122,18 @@ def draw_four_tracks(p: StrongArmParams, layout: Layout) -> Drawn:
             + "; only the rows-engine layout did, and it was removed, so these "
             "fields are deprecated (README.md, Layout)"
         )
+    # The clock kept from the outputs, as the three levels' picture keeps
+    # it, which the spec's ceiling on its coupling asks (strongarm_spec.py).
     native = place_strongarm(layout)
     layout.abut("top", "bottom", "left", "right")
     layout.pins_at(p.pins)
-    expansion = expand(routing(), native, name="strongarm", symmetry=DECLARATIONS)
+    expansion = expand(
+        routing(),
+        native,
+        name="strongarm",
+        symmetry=DECLARATIONS,
+        techniques=TECHNIQUES,
+    )
     return draw(layout, expansion, native)
 
 

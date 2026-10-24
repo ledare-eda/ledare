@@ -1338,7 +1338,21 @@ What a picture can't draw, from the ports and from the plan's statements
 12. **Columns a distance apart** (`Spacing(a, b, pitches=n)`). A picture
     states orders, not distances. *Proposal:* a declaration, `apart(("clk",),
     ("outp", "outn"), pitches=2)`, that becomes orders with a least distance
-    in the IR.
+    in the IR. **Built** (pictures.md, "Techniques"), as `spacing(a, b,
+    times=k)`: a whole number of each layer's least spacing, on every routed
+    shape from `m2` up, on one layer, which the IR carries (`Design.spacing`)
+    and the lowering keeps on its orders and in its proof, rather than
+    orders that the expansion writes, which would miss the pairs that no
+    order names. `finish` checks the drawn cell. The StrongARM's picture
+    states `spacing("clk", ("outp", "outn"), times=2)`, which takes 4.8 and
+    14.5 % of the clock's coupling to each output in a cell 0.56 % larger
+    on gf180mcuD, under a ceiling on that coupling in its spec, which the
+    picture fails without it (its README, "The clock kept from the
+    outputs"); the
+    mirror bank's picture keeps its shield, as a spacing of `outd` from
+    `ibias`, whose column already stands three columns away there, took
+    less on gf180mcuD and nothing on sky130A (its README, "The picture's
+    shield against a spacing").
 13. **Shields** (`shield(net, by=...)`). A picture can draw a net's columns
     flanked by grounded ones, landed on the rails, but doesn't state it, so
     nothing checks it. *Proposal:* a declaration, `shield("clk", by="vss")`,
@@ -1376,7 +1390,7 @@ crossings in any channel, on two tracks or four, several pairs stacked,
 with one pin per net or both columns as pins, columns and tracks in any
 order (`with_columns`, `with_tracks`), with ends at nothing, the
 stubs and steps of the four-track crossing, and, stated and checked,
-shields and rows kept clear.
+shields, rows kept clear and nets kept a distance apart.
 
 ## Composition (paper)
 

@@ -24,12 +24,14 @@ from ic.ledare.layout.routing.graph import (
     Pin,
     Segment,
     Side,
+    Spacing,
     Via,
 )
 from ic.ledare.layout.routing.metric import ConstraintError, UnspecifiedGeometry
 from ic.ledare.layout.routing.transforms import transformed_side
 from ic.ledare.layout.spacing import layer_space
 from ic.ledare.layout.tech import Tech
+from ic.ledare.layout.techniques import Spaced, least_spacing, spaced, spacing_problem
 
 
 @dataclass(frozen=True)
@@ -103,6 +105,49 @@ def _proven(
         return False
     distance = constraints.bound(high.variable, low.variable)
     return distance is not None and distance >= high.offset - low.offset + gap
+
+
+@dataclass(frozen=True)
+class _Least:
+    """The distance that a spacing asks between two nets' shapes on a
+    layer, and the spacing, as a reason names it."""
+
+    distance: int
+    by: str
+
+
+# By the two nets and the layer.
+_Spaced = Mapping[tuple[frozenset[str], str], _Least]
+
+
+def _spaced(
+    tech: Tech, spacings: Sequence[Spacing]
+) -> dict[tuple[frozenset[str], str], _Least]:
+    """What ``spacings`` ask, by the two nets and the metal (m2 and up): the
+    largest distance that any of them asks there."""
+    found: dict[tuple[frozenset[str], str], _Least] = {}
+    for spacing in spacings:
+        by = (
+            spacing.name
+            if spacing.name.startswith("spacing(")
+            else f"spacing {spacing.name}"
+        )
+        for layer in tech.metals[1:]:
+            least = _Least(least_spacing(tech, layer, spacing.times), by)
+            for a in spacing.a:
+                for b in spacing.b:
+                    key = (frozenset((a, b)), layer)
+                    if key not in found or found[key].distance < least.distance:
+                        found[key] = least
+    return found
+
+
+def _least(spaced: _Spaced, a: Footprint, b: Footprint) -> _Least | None:
+    """What a spacing asks between two shapes: on one layer, of the nets it
+    keeps apart."""
+    if a.layer != b.layer or not spaced:
+        return None
+    return spaced.get((frozenset((a.net, b.net)), a.layer))
 
 
 def _separated(
@@ -332,6 +377,8 @@ def lower(
     runs = straight_runs(graph.segments, alias)
     native_area: set[tuple[str, str]] = set()
     base_shapes = tuple(layout._drawn_shapes())
+    kept = _check_spacings(layout, graph, nets, pins, base_shapes)
+    spaced = _spaced(tech, graph.spacings)
     for n in graph.nodes:
         if isinstance(n, Pin) and n.native_area:
             terminal = terminals[n.name]
@@ -629,13 +676,19 @@ def lower(
                     )
                     if gap is None:
                         continue
+                    why = reason
+                    least = _least(spaced, first, second)
+                    if least is not None and least.distance > gap:
+                        # Where the two face on a layer, the spacing's distance.
+                        gap = least.distance
+                        why = f"{reason}, {_um(gap)} um apart on {first.layer} by {least.by}"
                     high = first.x1 if order.axis == "x" else first.y1
                     low = second.x0 if order.axis == "x" else second.y0
                     constraints.add(
                         high.variable,
                         low.variable,
                         high.offset - low.offset + max(gap, tech.grid),
-                        reason,
+                        why,
                         (a, b),
                     )
     if len({c.name for c in graph.correspondences}) != len(graph.correspondences):
@@ -972,7 +1025,7 @@ def lower(
             for f, g in ((a, b), (b, a))
         ):
             continue
-        lacks += _check_separation(layout, constraints, coordinates, a, b)
+        lacks += _check_separation(layout, constraints, coordinates, a, b, spaced)
     base: list[Footprint] = []
     for shape in base_shapes:
         r = shape.rect
@@ -987,7 +1040,7 @@ def lower(
         for b in base:
             if a.net == b.net:
                 continue
-            lacks += _check_separation(layout, constraints, coordinates, a, b)
+            lacks += _check_separation(layout, constraints, coordinates, a, b, spaced)
     if lacks:
         others = len(lacks) - 1
         more = (
@@ -1052,6 +1105,8 @@ def lower(
                 layout._to_edges.append((s.name, side, shape))
                 if s.name in meeting:
                     layout._meeting.append((side, shape))
+    # And the spacings, which finish checks in the drawn cell.
+    layout._keep_routed_spacings(kept)
     return DrawnGraph(
         tuple((n, coordinates[n + ".x"], coordinates[n + ".y"]) for n in sorted(nodes)),
         drawn,
@@ -1556,9 +1611,11 @@ def _check_separation(
     coordinates: Mapping[str, int],
     a: Footprint,
     b: Footprint,
+    spaced: _Spaced | None = None,
 ) -> list[tuple[Lack, str]]:
-    """Nothing, if the proof keeps ``a`` and ``b`` apart; else what it lacks,
-    with its message."""
+    """Nothing, if the proof keeps ``a`` and ``b`` apart, by the rules or,
+    for two nets that a spacing keeps apart on their layer, by its
+    distance; else what it lacks, with its message."""
     tech = layout.tech
     gap = layer_space(tech, a.layer, b.layer)
     if a.layer != b.layer and not gap:
@@ -1570,6 +1627,10 @@ def _check_separation(
             tech.wide_space(a.layer, min(sa.rect.width, sa.rect.height)),
             tech.wide_space(b.layer, min(sb.rect.width, sb.rect.height)),
         )
+    least = _least(spaced or {}, a, b)
+    by = ""
+    if least is not None and least.distance > gap:
+        gap, by = least.distance, f" of {_um(least.distance)} um, by {least.by}"
     if _separated(constraints, a, b, gap):
         # A proof through the metric solver rests on its optimum, of which
         # only the point is checked exactly; a wrong optimum would claim too
@@ -1586,8 +1647,80 @@ def _check_separation(
             )
         return []
     message = (
-        f"{a.owner} ({a.layer}, {a.net}) and {b.owner} ({b.layer}, {b.net}) lack a proven separation; "
+        f"{a.owner} ({a.layer}, {a.net}) and {b.owner} ({b.layer}, {b.net}) lack a proven separation{by}; "
         "add a spatial order between the relevant segments, junctions or placed objects, "
         "or change the explicit path. No detour was chosen."
     )
     return [(Lack(a.owner, a.layer, b.owner, b.layer), message)]
+
+
+def _check_spacings(
+    layout: Layout,
+    graph: Graph,
+    nets: Mapping[str, str],
+    pins: Mapping[str, Shape],
+    drawn: Sequence[Shape],
+) -> list[Spaced]:
+    """The spacings as statements for ``finish`` to check (``Spaced``),
+    once refused where one can't mean anything: without a unique name, as
+    written wrongly (``spacing_problem``), naming a net that neither the
+    graph nor the pins nor what is drawn before it has, whose two sets of
+    nets have no shapes on one metal from m2 up, in the graph or drawn
+    before it, which it would keep apart, or of a net from the shield that
+    the layout states for it."""
+    tech = layout.tech
+    known = {*nets.values(), *(s.net for s in pins.values()), *(s.net for s in drawn)}
+    names = [s.name for s in graph.spacings]
+    upper = tech.metals[1:]
+    on: dict[str, set[str]] = {}
+    for s in graph.segments:
+        on.setdefault(nets[s.start], set()).add(s.layer)
+    for n in graph.nodes:
+        if isinstance(n, Via):
+            low, high = tech.metals.index(n.bottom), tech.metals.index(n.top)
+            on.setdefault(nets[n.name], set()).update(tech.metals[low : high + 1])
+    for shape in drawn:
+        on.setdefault(shape.net, set()).add(shape.layer)
+    statements: list[Spaced] = []
+    for spacing in graph.spacings:
+        if (
+            not spacing.name
+            or spacing.name.startswith("$")
+            or names.count(spacing.name) > 1
+        ):
+            raise LayoutError(
+                f"spacing {spacing.name!r}: spacings need unique, nonempty names "
+                "without a $ prefix"
+            )
+        wrong = spacing_problem(spacing.a, spacing.b, spacing.times)
+        if wrong:
+            raise LayoutError(f"spacing {spacing.name}: {wrong}")
+        unknown = sorted({*spacing.a, *spacing.b} - known)
+        if unknown:
+            raise LayoutError(
+                f"spacing {spacing.name}: {' and '.join(unknown)} "
+                f"{'is' if len(unknown) == 1 else 'are'} no net of the graph, its "
+                "pins or what is drawn before it"
+            )
+        shared = [
+            layer
+            for layer in upper
+            if any(layer in on.get(n, ()) for n in spacing.a)
+            and any(layer in on.get(n, ()) for n in spacing.b)
+        ]
+        if not shared:
+            raise LayoutError(
+                f"spacing {spacing.name}: {', '.join(spacing.a)} and "
+                f"{', '.join(spacing.b)} have no shapes on one metal of "
+                f"{', '.join(upper)}, so it keeps nothing apart"
+            )
+        statement = spaced(spacing.a, spacing.b, spacing.times)
+        wrong = layout._routed_spacing_problem(statement)
+        if wrong:
+            raise LayoutError(f"spacing {spacing.name}: {wrong}")
+        statements.append(statement)
+    return statements
+
+
+def _um(nm: int) -> str:
+    return f"{nm / 1000:g}"

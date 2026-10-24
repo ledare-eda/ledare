@@ -67,8 +67,8 @@ edits, `row(...)` and the plan's other functions raise, and
 `style_from_proto`, `pins_from_proto`, `reach_from_proto` and
 `columns_from_proto`, which turn a block parameter's enum into the plan's
 choice; and the statements of techniques on native rows that
-`Layout.state` takes, `shield` and `clear` (`Shielded`, `Cleared`,
-`Stated`). Within `rows` and
+`Layout.state` takes, `shield`, `clear` and `spacing` (`Shielded`,
+`Cleared`, `Spaced`, `Stated`). Within `rows` and
 `stack` and `plan`, an error of completion or drawing is a
 `LayoutError` that names the block.
 
@@ -177,7 +177,7 @@ from ic.ledare.layout.spacing import Obstacle as _Obstacle
 from ic.ledare.layout.spacing import clearance as _clearance
 from ic.ledare.layout.spacing import obstacles_of as _obstacles
 from ic.ledare.layout.tech import Tech, TechError
-from ic.ledare.layout.techniques import Cleared, Shielded, Stated
+from ic.ledare.layout.techniques import Cleared, Shielded, Spaced, Stated
 from ic.ledare.parameters_pb2 import EdgePin
 from ic.ledare.pdk.pdk import Pdk
 from ic.ledare.schematic.schematic import Block, Generator, SchematicError
@@ -238,9 +238,11 @@ __all__ = [
     "Shield",
     "Shielded",
     "Cleared",
+    "Spaced",
     "Stated",
     "clear",
     "shield",
+    "spacing",
     "Shape",
     "Style",
     "Taps",
@@ -286,7 +288,46 @@ def clear(*rows: str) -> Cleared:
     return _written(Cleared(tuple(rows)))
 
 
-_S = TypeVar("_S", Shielded, Cleared)
+def spacing(a: str | Sequence[str], b: str | Sequence[str], *, times: int) -> Spaced:
+    """A statement for `Layout.state`: the metal of nets `a` (a net, or
+    nets) kept from that of nets `b`, on each metal from "m2" up, at least
+    `times` that layer's least spacing apart, edge to edge (see
+    `techniques.unspaced_nets`). A LayoutError if a side names no net, a net
+    is on both sides, or `times` isn't a whole number of at least 2."""
+    return _written(techniques.spaced(a, b, times))
+
+
+_S = TypeVar("_S", Shielded, Cleared, Spaced)
+
+
+def _spaced_from_shield(statement: Stated, stated: Sequence[Stated]) -> str:
+    """Why `statement`, a shield or a spacing, isn't stated with `stated`,
+    which includes it: a spacing of a net from its own shield, which stands
+    within room for another wire of it (`unshielded_columns`). A spacing
+    contradicts that once it asks for the room, from 3 times the least
+    spacing on a layer whose wires are as wide as its spacing, and short of
+    it only narrows it, so stating both is contradictory or close to
+    redundant; "" if it can be stated."""
+    for held in stated:
+        if not isinstance(held, Shielded):
+            continue
+        for apart in stated:
+            if (
+                isinstance(apart, Spaced)
+                and statement in (held, apart)
+                and (
+                    (held.net in apart.a and held.by in apart.b)
+                    or (held.net in apart.b and held.by in apart.a)
+                )
+            ):
+                return (
+                    f"{apart}: {held.by} shields {held.net} ({held}) within room "
+                    "for another wire of it, which a spacing of the two "
+                    "contradicts once it asks for that room (from 3 times the "
+                    "least spacing, where a layer's wires are as wide as its "
+                    "spacing) and short of it narrows: state one or the other"
+                )
+    return ""
 
 
 def _written(statement: _S) -> _S:
@@ -620,13 +661,15 @@ class Layout:
         """States techniques of the routing on the native rows
         (`place_rows`), which `finish` checks from the drawn cell, whoever
         drew it: a net's columns shielded by a supply's or ground's
-        (`shield`), and rows kept clear of other nets' metal (`clear`). A
-        routing picture's `draw` states its own so (see
-        ic/ledare/docs/pictures.md, "Techniques"). Raises a LayoutError, and
-        states none of them, if one can't hold here: before `place_rows` or
-        after `finish`, in a layout of the rows engine, whose plans state
-        their own; rows that aren't placed; a shield that isn't a supply or
-        ground port, or a net shielded by two."""
+        (`shield`), rows kept clear of other nets' metal (`clear`), and
+        nets' metal kept a distance from other nets' (`spacing`). A routing
+        picture's `draw` states its own so (see ic/ledare/docs/pictures.md,
+        "Techniques"). Raises a LayoutError, and states none of them, if one
+        can't hold here: before `place_rows` or after `finish`, in a layout
+        of the rows engine, whose plans state their own; rows that aren't
+        placed; a shield that isn't a supply or ground port, or a net
+        shielded by two; a spacing of a net that isn't the schematic's, or
+        of a net from its own shield, which must stand beside it."""
         if not statements:
             return
         name = self.schematic.name
@@ -648,6 +691,8 @@ class Layout:
         }
         cells = [r.declaration for r in native.rows]
         shields = {s.net: s.by for s in self._stated if isinstance(s, Shielded)}
+        nets = set(self.schematic.module.netlist.nets)
+        stated = [*self._stated, *statements]
         for statement in statements:
             wrong = techniques.stated_problem(statement)
             if not wrong and isinstance(statement, Shielded):
@@ -664,8 +709,33 @@ class Layout:
             elif not wrong and isinstance(statement, Cleared):
                 held = techniques.cleared_rows(statement, cells)
                 wrong = held if isinstance(held, str) else ""
+            if not wrong and isinstance(statement, Spaced):
+                unknown = sorted({*statement.a, *statement.b} - nets)
+                if unknown:
+                    wrong = (
+                        f"{statement}: {' and '.join(unknown)} "
+                        f"{'is not a net' if len(unknown) == 1 else 'are not nets'} "
+                        f"of {name}"
+                    )
+            if not wrong and isinstance(statement, (Shielded, Spaced)):
+                wrong = _spaced_from_shield(statement, stated)
             if wrong:
                 raise LayoutError(f"{name}: {wrong}")
+        for statement in statements:
+            if statement not in self._stated:
+                self._stated.append(statement)
+
+    def _routed_spacing_problem(self, statement: Spaced) -> str:
+        """Why the routing lowering can't keep `statement` here (a spacing of
+        a net from its own shield, `_spaced_from_shield`); "" if it can."""
+        if self.cell.frozen:
+            return f"{statement}: {self.schematic.name} is finished"
+        return _spaced_from_shield(statement, [*self._stated, statement])
+
+    def _keep_routed_spacings(self, statements: Sequence[Spaced]) -> None:
+        """The spacings that the routing lowering kept (`Design.spacing`),
+        for `finish` to check in the drawn cell as it checks those that
+        `state` takes, whether or not the rows are native."""
         for statement in statements:
             if statement not in self._stated:
                 self._stated.append(statement)
@@ -1549,6 +1619,16 @@ class Layout:
                     self.cell.pins,
                     [s for s in self._stated if isinstance(s, Shielded)],
                 )
+        # Spacings, stated or kept by the routing lowering (Design.spacing),
+        # on native rows or not, with the placed blocks' metal.
+        spaced = [s for s in self._stated if isinstance(s, Spaced)]
+        if spaced:
+            drawn = (
+                list(_flat(self.cell, self.schematic, "", {}))
+                if self.cell.instances
+                else self.cell.shapes
+            )
+            problems += techniques.unspaced_nets(self.tech, drawn, spaced)
         if not problems:
             shapes = list(_flat(self.cell, self.schematic, "", {}))
             problems += [p.message for p in connectivity.check(shapes, self.tech)]

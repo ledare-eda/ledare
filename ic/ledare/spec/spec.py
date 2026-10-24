@@ -122,13 +122,17 @@ class Spec(Generic[P]):
         """
         return None
 
-    def coupling(self, net: str) -> dict[str, float]:
+    def coupling(self, net: str, *, difference: bool = True) -> dict[str, float]:
         """Extracted wiring coupling into a sensitive signal, in farads by aggressor.
 
-        A mirrored victim measures C(aggressor, net) - C(aggressor, image).
-        The victim and its image are excluded as aggressors. Before layout,
-        every contribution is zero. Intrinsic device capacitances are excluded.
-        Classification supplies no limit or swing: the Spec owns those.
+        A mirrored victim measures C(aggressor, net) - C(aggressor, image),
+        what moves the pair apart; with ``difference=False``, C(aggressor,
+        net) alone, as a single-ended victim does, what moves the net
+        whether or not it moves its image alike, such as a clock's charge
+        into a latch's outputs. The victim and its image are excluded as
+        aggressors. Before layout, every contribution is zero. Intrinsic
+        device capacitances are excluded. Classification supplies no limit or
+        swing: the Spec owns those.
         """
         source = self.dut.schematic or self.dut
         if not source.module.HasField("netlist"):
@@ -147,7 +151,7 @@ class Spec(Generic[P]):
             aggressor: capacitances.get(frozenset((aggressor, net)), 0.0)
             - (
                 capacitances.get(frozenset((aggressor, image)), 0.0)
-                if image != net
+                if image != net and difference
                 else 0.0
             )
             for aggressor in aggressors

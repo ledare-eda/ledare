@@ -4,8 +4,8 @@ crosses (`misplaced`), the dummy fingers at the rows' ends (`undummied`),
 the columns kept off a clear group's rows (`uncleared`), and the metal and
 tap-rail connections of column shields (`unshielded`). Authored routing on
 native rows (`Layout.place_rows`), such as a routing picture's, states its
-techniques with `Layout.state` instead (`Shielded`, `Cleared`), which
-`unshielded_columns` and `uncleared_rows` check.
+techniques with `Layout.state` instead (`Shielded`, `Cleared`, `Spaced`),
+which `unshielded_columns`, `uncleared_rows` and `unspaced_nets` check.
 
 A technique is chosen in the rows' plan, by the rows' generator, a block's
 author, an agent or a solver, and the library draws it by its rules. These
@@ -81,13 +81,85 @@ class Cleared:
         return "clear(" + ", ".join(f'"{name}"' for name in self.rows) + ")"
 
 
+@dataclass(frozen=True)
+class Spaced:
+    """Two disjoint sets of nets whose metal, on each metal from "m2" up,
+    stays `times` that layer's least spacing apart, edge to edge, as a
+    routing picture's `spacing(a, b, times=k)` states it (`unspaced_nets`).
+    `spaced` writes each set sorted, and the two sets in order, so that a
+    statement reads one way whichever set it names first."""
+
+    a: tuple[str, ...]
+    b: tuple[str, ...]
+    times: int
+
+    def __str__(self) -> str:
+        return (
+            f"spacing({_side_text(self.a)}, {_side_text(self.b)}, times={self.times})"
+        )
+
+
+def spaced(a: str | Sequence[str], b: str | Sequence[str], times: int) -> Spaced:
+    """`Spaced` with each set written as a net or a sequence of nets, sorted,
+    and the two sets in order; `stated_problem` says what is wrong with it."""
+    sides = (_side(a), _side(b))
+    try:
+        first, second = sorted(sides)
+    except TypeError:  # a net that isn't a string, which stated_problem names
+        first, second = sides
+    return Spaced(first, second, times)
+
+
+def _side(nets: str | Sequence[str]) -> tuple[str, ...]:
+    if isinstance(nets, str):
+        return (nets,)
+    if isinstance(nets, (tuple, list)):
+        if all(isinstance(n, str) for n in nets):
+            return tuple(sorted(set(nets)))
+        return tuple(nets)
+    return ()
+
+
+def _side_text(nets: tuple[str, ...]) -> str:
+    quoted = [f'"{n}"' if isinstance(n, str) else repr(n) for n in nets]
+    return quoted[0] if len(quoted) == 1 else f"({', '.join(quoted)})"
+
+
+def least_spacing(tech: Tech, layer: str, times: int) -> int:
+    """The distance that `times` `layer`'s least spacing is, on the grid."""
+    return tech.snap_up(times * tech.space(layer))
+
+
 # What authored routing on native rows states with `Layout.state`.
-Stated = Shielded | Cleared
+Stated = Shielded | Cleared | Spaced
+
+
+def spacing_problem(a: Sequence[str], b: Sequence[str], times: object) -> str:
+    """What is wrong with keeping nets `a` from nets `b` `times` the least
+    spacing apart, as a routing statement (`Spaced`, the routing IR's
+    `Spacing`) writes it; "" if nothing is."""
+    for nets in (a, b):
+        if not nets or any(
+            not isinstance(n, str) or not n or n.isspace() for n in nets
+        ):
+            return "name a net, or nets, on each side"
+    both = sorted(set(a) & set(b))
+    if both:
+        return f"{' and '.join(both)} {'is' if len(both) == 1 else 'are'} on both sides"
+    if type(times) is not int or times < 2:
+        return (
+            f"times={times!r}: a whole number of times each layer's least "
+            "spacing, at least 2 (once is the rule's own)"
+        )
+    return ""
 
 
 def stated_problem(statement: Stated) -> str:
     """What is wrong with `statement` as written, whatever it is stated
     on; "" if nothing is."""
+    if isinstance(statement, Spaced):
+        wrong = spacing_problem(statement.a, statement.b, statement.times)
+        return f"{statement}: {wrong}" if wrong else ""
     if isinstance(statement, Shielded):
         for what, net in (
             ("the net to shield", statement.net),
@@ -609,6 +681,86 @@ def unshielded_columns(
                 tech, statement, layer, strip, near, shapes, landed[by]
             )
     return problems
+
+
+def unspaced_nets(
+    tech: Tech, shapes: Collection[Shape], statements: Sequence[Spaced]
+) -> list[str]:
+    """How the cell's `shapes` break `statements`: on each metal from "m2"
+    up, every shape of a net of one set is at least `times` the layer's
+    least spacing (`least_spacing`) from every shape of a net of the other,
+    edge to edge, along x or along y, as the lowering's separation proof
+    measures it, so that what the proof keeps apart holds here. The rows'
+    own metal is "m1" and below, which the statement doesn't reach; a
+    placed block's metal is the cell's, by the nets that the cell names. A
+    set without metal from "m2" up is a problem too, and so are two sets
+    with metal on no layer alike, as the statement would keep nothing apart.
+    Each layer's nearest pair is named, with how many other pairs are too
+    near there."""
+    problems: list[str] = []
+    upper = tech.metals[1:]
+    for statement in statements:
+        on = {
+            layer: tuple(
+                [s for s in shapes if s.layer == layer and s.net in nets]
+                for nets in (statement.a, statement.b)
+            )
+            for layer in upper
+        }
+        bare = [
+            nets
+            for k, nets in enumerate((statement.a, statement.b))
+            if not any(on[layer][k] for layer in upper)
+        ]
+        for nets in bare:
+            problems.append(
+                f"{statement}: {' and '.join(nets)} {'has' if len(nets) == 1 else 'have'} "
+                f"no metal on {', '.join(upper)} to keep apart"
+            )
+        if bare:
+            continue
+        if not any(on[layer][0] and on[layer][1] for layer in upper):
+            held = [", ".join(layer for layer in upper if on[layer][k]) for k in (0, 1)]
+            problems.append(
+                f"{statement}: {' and '.join(statement.a)} and "
+                f"{' and '.join(statement.b)} have metal on no layer alike "
+                f"({held[0]}, against {held[1]}), so it keeps nothing apart"
+            )
+            continue
+        for layer in upper:
+            first, second = on[layer]
+            least = least_spacing(tech, layer, statement.times)
+            near = [
+                (_apart(f.rect, s.rect), f.rect, s.rect, f.net, s.net)
+                for f in first
+                for s in second
+                if _apart(f.rect, s.rect) < least
+            ]
+            if not near:
+                continue
+            gap, f_rect, s_rect, f_net, s_net = min(near)
+            more = len(near) - 1
+            problems.append(
+                f"{statement}: {f_net}'s {layer} at {_box(f_rect)} um and {s_net}'s at "
+                f"{_box(s_rect)} um are {_um(gap)} um apart, less than {_um(least)} um, "
+                f"{statement.times} times {layer}'s least spacing"
+                + (
+                    f" ({more} more {'pair' if more == 1 else 'pairs'} on {layer})"
+                    if more
+                    else ""
+                )
+            )
+    return problems
+
+
+def _apart(r: Rect, s: Rect) -> int:
+    """How far apart two rectangles are, along x or along y, whichever is
+    more: negative if they overlap."""
+    return max(s.x0 - r.x1, r.x0 - s.x1, s.y0 - r.y1, r.y0 - s.y1)
+
+
+def _box(r: Rect) -> str:
+    return f"({_um(r.x0)}, {_um(r.y0)})-({_um(r.x1)}, {_um(r.y1)})"
 
 
 def _unshielded(

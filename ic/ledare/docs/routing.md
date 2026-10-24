@@ -224,11 +224,13 @@ connectivity in `finish`. As with automatic rows, one cell gets one row picture.
 entry point: their routing directives would otherwise be silently discarded.
 A native result has no automatic routing `Plan` and adds nothing to `Layout.plans`.
 Instead, `Layout.state` takes statements of techniques on the native rows,
-`shield(net, by=...)` and `clear(*rows)` from `ic.ledare.layout.layout`, which
-`finish` checks from the drawn cell; a routing picture's `draw` states its own
-so (see [pictures.md](pictures.md#techniques)). It refuses them, and states
-none, on rows that aren't placed, in a rows-engine layout, after `finish`, for
-a shield that isn't a supply or ground port, or a net shielded by two.
+`shield(net, by=...)`, `clear(*rows)` and `spacing(a, b, times=k)` from
+`ic.ledare.layout.layout`, which `finish` checks from the drawn cell; a
+routing picture's `draw` states its own so (see
+[pictures.md](pictures.md#techniques)). It refuses them, and states none, on
+rows that aren't placed, in a rows-engine layout, after `finish`, for a shield
+that isn't a supply or ground port, a net shielded by two, a spacing of a net
+that isn't the schematic's, or of a net from its own shield.
 
 ## Orders and counterpart construction
 
@@ -252,6 +254,32 @@ layerless object such as a rail: where they face.
 An item with no shape on the order's layers is refused, since the order would
 separate nothing. Shapes the order no longer separates are still checked, and
 an unproven separation is still an error.
+
+A spacing keeps two sets of nets further apart than the rules do:
+
+```python
+d.spacing("clock_apart", "clk", ("outp", "outn"), times=2)
+```
+
+On each metal from `m2` up, the shapes of a net of one set stay at least
+`times` that layer's least spacing from those of a net of the other, edge to
+edge, along x or along y; `times` is a whole number of at least 2. Every
+order between an item of one set and an item of the other keeps that
+distance where their shapes face on one layer, and the separation proof asks
+it of every pair of their shapes on one layer of which the lowering draws
+one or both, against shapes drawn before it too, so that two that no order
+relates raise `Unproven`, for an order, whose message names the spacing.
+Pairs that were both drawn before the lowering are `finish`'s. Shapes on
+different layers, and the rows' own metal, `m1` and below, keep the rules'
+space. Lowering refuses a spacing whose name is empty, starts with `$` or
+names another spacing too; one whose sets share a net or are empty; one
+naming a net that neither the graph nor its pins nor what is drawn before it
+has, such as a misspelling; one whose two sets have no shapes on one metal
+from `m2` up, which it would keep nothing apart on; and one of a net from the
+shield that the layout states for it (see below). The lowering keeps each
+spacing for `finish`, which checks it in the drawn cell, placed blocks'
+metal included, whether or not the rows are native, as it checks those that
+`Layout.state(spacing(...))` takes (see [pictures.md](pictures.md#techniques)).
 
 Directions are `left_to_right`, `bottom_to_top` and `top_to_bottom`. Missing
 separations raise `Unproven`, an `UnspecifiedGeometry`, whose message names the
@@ -307,7 +335,8 @@ coordinates, in um, where `p.x` and `p.y` are point `p`'s and the origin is 0.
 The reasons are a terminal's window (`pin window lower x`), a wire's alignment
 or positive length, a run's minimum area, a via at its point, an order between
 two adjacent items (`order <name>: a left of b`, `below`, `above`, on its
-layers; a picture's orders are named `order.<a>.<b>`), a correspondence's
+layers; a picture's orders are named `order.<a>.<b>`; where a spacing makes
+its distance, `…, 0.56 um apart on m2 by spacing clock_apart`), a correspondence's
 reflection or alignment, an access bound by native metal, a reaching end, or
 the cell's edge. An equality, such as an alignment, is one constraint. They
 name routing objects as the design does; from `draw`, each element of a

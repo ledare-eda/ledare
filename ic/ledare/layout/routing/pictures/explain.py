@@ -101,7 +101,8 @@ def between(explained: Mapping[str, Expansion | str]) -> str:
     """Where the picture means something different on each PDK: each
     element whose notes differ apart from positions, the words that differ
     in braces, marked where only counts that a relation absorbs differ;
-    then each PDK's contradicted claims, and each PDK whose picture didn't
+    then each PDK's contradicted claims, each spacing's distances where the
+    PDKs' rules make them differ, and each PDK whose picture didn't
     expand."""
     heading = f"Between PDKs ({', '.join(explained)})"
     expansions = {p: e for p, e in explained.items() if isinstance(e, Expansion)}
@@ -128,6 +129,21 @@ def between(explained: Mapping[str, Expansion | str]) -> str:
             out.append(f"  {at}  {_merged(texts)}{mark}")
     for pdk, expansion in expansions.items():
         out += [f"  {text}" for text in expansion.contradictions(pdk)]
+    # A spacing's distances, which each PDK's rules give, where they differ.
+    stated = {str(v.statement) for e in expansions.values() for v in e.techniques}
+    for text in sorted(stated):
+        verdicts = {
+            pdk: next((v for v in e.techniques if str(v.statement) == text), None)
+            for pdk, e in expansions.items()
+        }
+        if len({v.distances if v else None for v in verdicts.values()}) > 1:
+            out.append(
+                f"  {text}: "
+                + "; ".join(
+                    (v.distance_text() if v else "") or f"none ({pdk})"
+                    for pdk, v in verdicts.items()
+                )
+            )
     for pdk, error in explained.items():
         if isinstance(error, str):
             out.append(f"  {pdk}: {error}")
