@@ -87,16 +87,25 @@ a rail on to the cell's edge:
 `d.wire("rail", end, edge, layer="m1", direction="left", continues=True)`.
 The lowering puts the pin at the rail's end on the wire's side, in its
 middle, and draws the wire as tall as the rail; what else touches the rail
-joins the wire through it, without a separation of its own. It refuses the
-mark on another terminal, or across the rail. Nothing but the mark makes a
-wire continue a rail, whatever its width. `export(..., run=True)` makes the pin the whole straight run that the
-wire is in, as the lowering draws it: a strap from the bottom edge to the
-top through vias is one pin, not one per wire (the inverter's supplies are straps).
-An exported wire that a boundary ends at the edge where the schematic joins
-its port stands where the block's parameters state the port's pin
-(`layout.pins_at`): the lowering puts the boundary there, in its own solve,
-and a place that the other relations can't meet makes it infeasible. No
-other coordinate is stated rather than solved.
+joins the wire through it, without a separation of its own. A wire marked so
+may also start where one that continues the rail ends, at a via there, and
+go on the same way: the rail taken on past a landing, to another or to the
+cell's edge. It refuses the mark on another terminal, across the rail, back
+the other way or on another layer. Nothing but the mark makes a wire
+continue a rail, whatever its width. A via at a pin of a rail, whose pad on
+the rail's layer the pin's window holds within the rail, or at the end of a
+wire that continues one, whose metal covers that pad, needs no space on that
+layer from what else of its net touches the rail: the pad is the rail's
+metal, so a landing may stand anywhere along the rail, between the straps
+that join the row's contacts to it or over one. `export(..., run=True)`
+makes the pin the whole straight run that the wire is in, as the lowering
+draws it: a strap from the bottom edge to the top through vias is one pin,
+not one per wire (the inverter's supplies are straps). An exported wire that
+a boundary ends at the edge where the schematic joins its port stands where
+the block's parameters state the port's pin (`layout.pins_at`): the lowering
+puts the boundary there, in its own solve, and a place that the other
+relations can't meet makes it infeasible. No other coordinate is stated
+rather than solved.
 
 A reaching junction, `d.junction("stub_end", layer="m2", reaching=True)`, is
 the end of one wire at nothing, which only its counterparts under a

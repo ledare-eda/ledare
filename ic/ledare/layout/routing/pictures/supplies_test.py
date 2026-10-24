@@ -668,11 +668,11 @@ class RoutingTest(unittest.TestCase):
                 self.assertEqual(pin.rect.x0, layout.cell.bbox.x0)
 
     def test_only_a_wire_marked_to_continue_the_rail_continues_it(self) -> None:
-        # A strap's foot lands on the rail beside the wire that takes the
-        # rail to the edge. Marked to continue the rail, the wire is as wide
-        # as it, and what touches the rail joins it through the rail's
-        # metal. Unmarked, whatever its width, the proof lacks the
-        # separation between it and the foot.
+        # The pair's first source is strapped down to the rail, beside the
+        # wire that takes the rail to the edge. Marked to continue the rail,
+        # the wire is as wide as it, and what touches the rail joins it
+        # through the rail's metal. Unmarked, whatever its width, the proof
+        # lacks the separation between it and the strap.
         layout, native = _placed("gf180mcuD")
         rail = _rail(native)
         half = rail.height // 2
@@ -692,11 +692,10 @@ class RoutingTest(unittest.TestCase):
                 width=width,
                 continues=continues,
             )
-            foot = d.via(
-                "foot", bottom="m1", top="m2", at=d.pin("tap", source=row_.rail.name)
-            )
-            top = d.boundary("top", layer="m2", side="top")
-            d.wire("strap", foot, top, layer="m2", direction="up")
+            (pair,) = [r for r in native.rows if r.rail is None]
+            source = d.pin("source", source=pair.sources("vss", kind="sd")[0])
+            foot = d.pin("tap", source=row_.rail.name)
+            d.wire("strap", source, foot, layer="m1", direction="down")
             return d
 
         narrow = 2 * half - 4 * layout.tech.grid

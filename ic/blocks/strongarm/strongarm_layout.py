@@ -15,8 +15,8 @@ steps up to upper and outn down to lower, each to cross the axis to its
 trunk: outn's route is outp's turned half a turn, so each output rises as
 far and has the other output beside it on one side and vdd on the other.
 The vdd tracks join two columns of vdd, which the picture draws at the
-rail's ends, as a landing on a rail with straps goes beyond them: they
-land just beyond the PMOS row's outermost straps, 2.84 um from the axis
+rail's ends, where a landing stands beyond the row's straps on that side:
+they land just beyond the PMOS row's outermost straps, 2.84 um from the axis
 on gf180mcuD and 2.15 um on sky130A, where the rail reaches 6.3 and 4.77
 um. On two tracks, the upper output's longer route and the lower one's
 nearness to the clock's metal below gave the outputs unequal capacitances,

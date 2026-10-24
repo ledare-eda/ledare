@@ -1028,39 +1028,48 @@ not exist yet.
 
 **The inverter's signal pins reach its top edge, with `vdd`'s strap
 between them, and its supplies' pins are straps, not its rails.** Its
-schematic declares that a parent joins its input and its output at its
-top edge, and its picture draws each pin from what it joins up to that
-edge only: the input's from its gates, left of `vdd`'s strap, and the
-output's from its PMOS's drain. At one edge, a chain's pins overlap: the
-buffer's `connect` joins its first inverter's output to its second's
-input for a second inverter from as wide as the first up to 4.95 times
-as wide, on both PDKs, and not at 5.05, where the second's gates stand
-above the first's top. `vdd`'s strap keeps the input's column from
-running beside the output's: in the extraction they couple 0.09 fF on
-sky130A and 0.05 fF on gf180mcuD. The taps' rails go on to the left and
-right edges, which keep the boundary rule (`Layout.abut`) so that a
-parent may abut the cell there. None does yet: the buffer places its
-stages side by side, and the margins cost 0.26 µm of the cell's width
-on sky130A and 1.26 µm on gf180mcuD, for the buffer's port, which is to
-abut them. Each supply has a strap from the bottom edge to the top, its
-one pin: `connect` lands on every pin of a net at one height, and the
-rails of two stages of different sizes stand at different heights.
-*Rejected:* the input at the bottom edge and the output at the top (the
-input's pin is shorter and the buffer 0.4 to 0.9 % faster after layout,
-but its stages' pins overlap only from a second stage 3.0 times as wide
-as the first on sky130A and 2.25 times on gf180mcuD, and the input runs
-beside the output's column over the NMOS: 0.17 and 0.12 fF, the inverter
-0.4 and 0.8 % slower); both at the bottom (no size joins: the overlap is
-under the first's NMOS drain, where `vss`'s and the input's wires
-already are); both at the top with the input's column beside the
-output's (0.29 and 0.24 fF; the inverter 1.8 and 2.0 % and the buffer
-1.2 to 1.5 % slower after layout); the input
-at the left edge and the output at the right (`connect` joins pins where
-they overlap in height, and side pins would stand at each stage's own
-gates' and drains' heights); the rails as pins too (`connect` couldn't
-join the buffer's supplies); the cell without margins at its sides
-(abutted, two inverters' straps would stand 0.07 µm apart on sky130A,
-where `m3` needs 0.3 µm).
+schematic declares that a parent joins its input and its output at its top
+edge, and its picture draws each pin from what it joins up to that edge
+only: the input's from its gates, left of `vdd`'s strap, and the output's
+from its PMOS's drain. At one edge, a chain's pins overlap: the buffer's
+`connect` joins its first inverter's output to its second's input for any
+second inverter that the inverter draws, up to 4.95 times as wide as the
+first on gf180mcuD and 5.0 times on sky130A, and not at 5.05, where the
+second's gates stand above the first's top (`buffer_layout_test`). On
+gf180mcuD the PMOS stands 20 nm further below its tap than the rules ask
+for that: a wide NMOS's drain via, which the output's column pulls up,
+pushes the gates' via up, and without the 20 nm the pins overlap only up
+to 4.9 times. `vdd`'s strap keeps the input's column from running beside
+the output's: in the extraction they couple 0.10 fF on sky130A and 0.05 fF
+on gf180mcuD. The taps' rails go on to the left and right edges, which
+keep the boundary rule (`Layout.abut`) so that a parent may abut the cell
+there. None does yet: the buffer places its stages side by side, and the
+margins cost 0.26 µm of the cell's width on sky130A and 1.26 µm on
+gf180mcuD, for the buffer's port, which is to abut them. Each supply has a
+strap from the bottom edge to the top, its one pin: `connect` lands on
+every pin of a net at one height, and the rails of two stages of different
+sizes stand at different heights. *Rejected:* the input at the bottom edge
+and the output at the top (the input's pin is shorter and the buffer 0.4
+to 0.9 % faster after layout, but its stages' pins overlap only from a
+second stage 3.0 times as wide as the first on sky130A and 2.25 times on
+gf180mcuD, and the input runs beside the output's column over the NMOS:
+0.17 and 0.12 fF, the inverter 0.4 and 0.8 % slower); both at the bottom
+(no size joins: the overlap is under the first's NMOS drain, where `vss`'s
+and the input's wires already are); both at the top with the input's
+column beside the output's (0.29 and 0.24 fF; the inverter 1.8 and 2.0 %
+and the buffer 1.2 to 1.5 % slower after layout); the input at the left
+edge and the output at the right (`connect` joins pins where they overlap
+in height, and side pins would stand at each stage's own gates' and
+drains' heights); the rails as pins too (`connect` couldn't join the
+buffer's supplies); the cell without margins at its sides (abutted, two
+inverters' straps would stand 0.07 µm apart on sky130A, where `m3` needs
+0.3 µm); for the range on gf180mcuD, stating 4.9 times there, at no cost
+in area (the buffer's stages would join over less than this entry
+promised, for a cell 20 nm lower), holding the NMOS drain's via down in
+the picture (nothing low is left to order it below once the source's feed
+is gone, and a feed back would undo what landing the straps on the rails
+removed), and the 20 nm on both PDKs (sky130A reaches 5.0 without them,
+and they would cost it 0.115 µm of height, as its rules ask less there).
 
 ## Deferred
 

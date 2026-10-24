@@ -654,14 +654,30 @@ class Design:
         that), and what else touches the rail joins the wire through the
         rail's metal, without a separation of its own. Where the cell abuts
         its neighbours, such a wire may reach the edge, as an exported one
-        may. The lowering refuses ``continues`` from another terminal or in
-        another direction, and nothing else continues a rail, whatever its
-        width."""
+        may. A wire may continue the rail on from the end of one that
+        continues it, the same way and on the same layer, past a via there
+        that lands on the continuation. The lowering refuses ``continues``
+        from another terminal, in another direction or on another layer,
+        and nothing else continues a rail, whatever its width."""
         self._require(start, end)
         if width < 0:
             raise LayoutError(f"{name}: a wire's width is positive, or 0 for the least")
         if continues and not isinstance(start, Terminal):
-            raise LayoutError(f"{name}: a wire continues the terminal at its start")
+            before = [
+                w
+                for w in self._objects.values()
+                if isinstance(w, Wire) and w.continues and w.end is start
+            ]
+            if not before:
+                raise LayoutError(
+                    f"{name}: a wire continues the terminal at its start, or a "
+                    "wire that continues one and ends there"
+                )
+            if before[0].layer != layer:
+                raise LayoutError(
+                    f"{name}: continues on {layer} a wire that continues a rail "
+                    f"on {before[0].layer}: a rail is continued on its own layer"
+                )
         return self._add(Wire(name, start, end, layer, direction, width, continues))
 
     def path(

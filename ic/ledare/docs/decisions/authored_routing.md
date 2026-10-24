@@ -385,14 +385,16 @@ image is an end (the middle tracks' stubs have none other).
 **A picture's arrow on a rail takes the rail on to the cell's edge, as a
 wire that continues it.** `←` or `→` on a tap row's rail's line, at the
 picture's leftmost or rightmost column, against the rail or the row's
-bracket (through a landing at the rail's end), is the rail's last cell,
-which the edit tools keep at its end. It expands to a boundary-ended `m1`
-wire from a pin of the rail, marked to continue the rail
-(`Design.wire(..., continues=True)`): the lowering puts the pin at the
-rail's end, in its middle, and draws the wire as tall as the rail, so that
-the rail and the wire are one rectangle out to the edge, which meets an
-abutting neighbour's rail at the same height. A rail named as a port
-(`── @vss ──`) exports those wires, or with no arrow the rail itself. The
+bracket (through a landing at the rail's end), or the rail drawn beyond
+the bracket, is the rail's last cell, which the edit tools keep at its
+end. It expands to a boundary-ended `m1` wire marked to continue the rail
+(`Design.wire(..., continues=True)`), from a pin of the rail, or from the
+last landing beyond the bracket (below): the lowering puts the pin at
+the rail's end, in its middle, and draws the wire as tall as the rail, so
+that the rail and the wire are one rectangle out to the edge, which meets
+an abutting neighbour's rail at the same height. A rail named as a port
+(`── @vss ──`) exports those wires, each the whole run of `m1` beyond the
+rail's end, or with no arrow the rail itself. The
 lowering doesn't ask a continuing wire to keep apart from what else
 touches that terminal, a strap's foot or a landing, which the terminal
 joins to it with no gap between them, and where the cell abuts its
@@ -415,6 +417,39 @@ own beyond the rail's end (the proof would still keep the wire a spacing
 from the outer strap, which the rail joins to it); a separate glyph for a
 rail's arrow (the arrows already say "to the edge", and the rail's line
 already says which layer).
+
+**A landing's pad on a rail is the rail's metal, so a picture lands a
+column anywhere along a rail, and takes the rail's `m1` on beyond the row
+to a landing there.** A via at a pin of a tap row's rail has its pad on the
+rail's layer held within the rail by the pin's window, and a via where a
+wire that continues the rail ends has its pad within that wire, which is
+the rail taken on. Such a pad adds no metal outside the rail, so the
+lowering's proof asks it no space on that layer from what else of its net
+touches the rail. A picture's via on a rail within the row's brackets so
+lands anywhere along it, between the row's straps to the rail or over one,
+without an order against them; drawn at the rail's end, it stays beyond
+the straps on that side, as drawn. The rail drawn beyond a tap row's
+bracket is its `m1` taken on from its end to each landing there in turn,
+and on to the cell's edge where an arrow ends it: wires that continue the
+rail, each after the first from the via where the one before it ends
+(`Design.wire(..., continues=True)`), on the rail's layer. Such a
+landing joins its tap row, so neither it nor what ends at it is ordered
+against that row. As that `m1` starts half the rail's height within the
+rail's end, a landing drawn beyond the bracket stands within the rail by
+that, less a grid step, at most; a column that must stand further within
+on one PDK and beyond the rail on another can't be drawn either way.
+*Rejected:* ordering a landing against the straps on either side of it,
+as the audit proposed (the picture would have to place the straps, whose
+contacts an annotation doesn't place: a position for an annotation's
+label, or a glyph for a strap's foot, which is new notation; and each
+order would keep a landing a spacing from a strap that the rail joins it
+to); exempting any two shapes of one net from the proof (they can still
+make a notch, which DRC counts); the lowering choosing the straps that a
+landing stands between (a disjunction, which it doesn't choose); extending
+the native rail when placing the rows, or a pin window beyond the rail's
+end (as for the rail to the cell's edge, above); a glyph for the rail
+taken on (the rail's line says it already, and the bracket where the row
+ends).
 
 **The routing IR states no coordinate; typed objects place what is
 given.** A coordinate that a block's parameters or its native geometry

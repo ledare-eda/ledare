@@ -16,11 +16,12 @@ nothing"), on the rows engine's rows. The blocks are rows_check_test's.
   under TWO_QUADS_B, b's column below its gate's access, which passes over
   the vdd, vss and bias vias on the axis.
 
-Where a picture can't draw what the rows engine does, these draw the
-nearest that it can (proposals/routing_pictures.md, "What the rows engine
-draws that a picture can't"): each port's pin is its column's top wire,
-not the whole column; the taps are as wide as the rows, and the supplies'
-columns land at the rails' ends.
+Where a picture couldn't draw what the rows engine does when they were
+drawn, these draw the nearest that it could (proposals/routing_pictures.md,
+"What the rows engine draws that a picture can't"): each port's pin is its
+column's top wire, not the whole column; the taps are as wide as the rows,
+and the supplies' columns land at the rails' ends, fed on m2, rather than
+on the rails taken on beyond the rows (landing_cases.py).
 """
 
 from __future__ import annotations

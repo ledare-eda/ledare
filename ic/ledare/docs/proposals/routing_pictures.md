@@ -1181,19 +1181,31 @@ What a picture can't draw, from the ports and from the plan's statements
    landing is ordered against the straps whose contacts are on its side, not
    all of them. **Fixed:** a via with the rail drawn on both sides made two
    landings with opposite orders (`_landings` took both arms), which the
-   lowering then couldn't solve; it now lands once, and where the row's
-   contacts are strapped to the rail, `expand` refuses it with its line, as
-   the picture doesn't say which straps it stands between (the pictures
-   draw the rail on one side of it). **Done, the rail to the cell's
+   lowering then couldn't solve; it now lands once. Where the row's
+   contacts were strapped to the rail, `expand` then refused it, as the
+   picture doesn't say which straps it stands between; the landings below
+   replaced that refusal. **Done, the rail to the cell's
    edges:** an arrow on a rail's line, `←` or `→`, takes the rail on to the
    cell's left or right edge, as a wire as tall as the rail, and a rail
    named as a port (`@vss`) exports it there (pictures.md, "Rails to the
    cell's edges"), so that it continues into an abutting neighbour's rail.
-   Landings beyond a bracket and between straps are still to do. The
-   inverter shows what they cost: its rails span only its one-finger rows,
-   too short to land two `m3` straps on beyond the sources' straps, so each
-   strap is fed on `m2` from its transistor's source, which on sky130A
-   takes 200 nm more between the NMOS row and its tap (ic/blocks/inverter).
+   **Done, landings between straps and beyond a bracket,** without
+   ordering a landing against the straps, which would have needed the
+   picture to place them (an annotation places no contact): the lowering
+   keeps a landing's `m1` pad within the rail, or within the rail's `m1`
+   taken on, so the pad is the rail's metal, and its proof asks it no
+   space from what else of the net touches the rail. A picture lands a
+   via anywhere along a rail within the brackets, and the rail drawn
+   beyond a bracket takes the rail's `m1` on to the landings there and to
+   the edge (pictures.md, "Landings on a rail";
+   decisions/authored_routing.md). `landing_cases.py` draws the
+   preamplifier's tail and bias row on both PDKs, checked with DRC and
+   LVS (`:landings_check_test_<pdk>`): `vss`'s pins land between its
+   sources' straps, where the tail's pins bound them; a landing stands on
+   a strap's foot, and another within `m1`'s spacing of one; and pins
+   beyond the row land on the rail taken on. The inverter's supplies'
+   straps land on its rails beyond its taps' ends, without its `m2` feeds
+   and the 200 nm gap that they cost on sky130A (ic/blocks/inverter).
 3. **A via under another net's column.** The rows engine runs `m3` columns
    over other nets' `via1`s in the same contact lane (the quad's `b` on the
    axis over the bias and `vdd` vias, the inputs' columns over the outputs'

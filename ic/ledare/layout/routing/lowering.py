@@ -1015,6 +1015,7 @@ def lower(
     # all at once (draw() completes a picture's orders so).
     lacks: list[tuple[Lack, str]] = []
     sources = {n.name: n.source for n in graph.nodes if isinstance(n, Pin)}
+    held = _held(layout, graph, terminals, sources, footprints, continued)
     for a, b in combinations(footprints, 2):
         if a.owner == b.owner or a.joins & b.joins:
             continue
@@ -1023,6 +1024,19 @@ def lower(
         if a.net == b.net and any(
             continued.get(f.owner) in {sources[j] for j in g.joins if j in sources}
             for f, g in ((a, b), (b, a))
+        ):
+            continue
+        # A via's pad that a rail holds within it adds no metal to the rail,
+        # so it needs no space from what else of its net touches the rail on
+        # that layer: a strap's foot, another landing's pad, a wire.
+        if (
+            a.net == b.net
+            and a.layer == b.layer
+            and any(
+                held.get(f.owner) == (rail, f.layer)
+                for f, g in ((a, b), (b, a))
+                for rail in {sources[j] for j in g.joins if j in sources}
+            )
         ):
             continue
         lacks += _check_separation(layout, constraints, coordinates, a, b, spaced)
@@ -1133,9 +1147,10 @@ def _anchors(
     export makes the pin."""
     found: list[tuple[str, str, int, str]] = []
     for s in graph.segments:
-        if s.name not in continued:
+        if s.name not in continued or s.start not in terminals:
             continue
-        # Along the rail, which _continuing has checked.
+        # Along the rail, which _continuing has checked; a segment that goes
+        # on from the end of one is aligned with it, through its start.
         t = terminals[s.start].rect
         half = s.width // 2
         x = t.x0 + half if s.direction == "left" else t.x1 - half
@@ -1171,6 +1186,50 @@ def _anchors(
     return found
 
 
+def _held(
+    layout: Layout,
+    graph: Graph,
+    terminals: Mapping[str, Shape],
+    sources: Mapping[str, str],
+    footprints: Sequence[Footprint],
+    continued: Mapping[str, str],
+) -> dict[str, tuple[str, str]]:
+    """The vias whose pad on a tap row's rail's layer is the rail's metal,
+    wherever the via stands along it, each with the rail's source and that
+    layer: a via at a pin of the rail, whose window holds what is at the pin
+    on the rail's layer within the rail; and a via that a wire continuing
+    the rail ends at, whose pad that wire covers, centred on its end, within
+    its width across and the half width that it reaches past its end
+    along. ``sources`` are the graph's pins' sources."""
+    native = layout.native_rows
+    rails = (
+        {r.rail.name: r.rail.shape.layer for r in native.rows if r.rail}
+        if native
+        else {}
+    )
+    vias = {n.name for n in graph.nodes if isinstance(n, Via)}
+    found: dict[str, tuple[str, str]] = {}
+    for n in graph.nodes:
+        if isinstance(n, Via) and n.at is not None and sources.get(n.at) in rails:
+            found[n.name] = (sources[n.at], terminals[n.at].layer)
+    for s in graph.segments:
+        if s.name not in continued or s.layer != rails.get(continued[s.name]):
+            continue
+        half = s.width // 2
+        for end in (s.start, s.end):
+            pads = [f for f in footprints if f.owner == end and f.layer == s.layer]
+            if (
+                end in vias
+                and pads
+                and all(
+                    max(-f.x0.offset, f.x1.offset, -f.y0.offset, f.y1.offset) <= half
+                    for f in pads
+                )
+            ):
+                found.setdefault(end, (continued[s.name], s.layer))
+    return found
+
+
 def _continuing(
     layout: Layout,
     graph: Graph,
@@ -1183,22 +1242,23 @@ def _continuing(
     else touches the rail joins it through the rail's metal, with no gap
     between them that the metal doesn't fill. Nothing but the mark makes a
     segment continue a rail, and nothing but a rail, along it, left or
-    right, may be continued."""
+    right, may be continued, on its own layer: from a pin of the rail, or
+    on from the end of a segment that continues it, the same way, beyond a
+    via or a junction there (a landing on the rail's continuation)."""
     tech = layout.tech
     native = layout.native_rows
     rails = {r.rail.name for r in native.rows if r.rail} if native else set()
     found: dict[str, str] = {}
-    segments = []
-    for s in graph.segments:
-        if not s.continues:
-            segments.append(s)
-            continue
+    widths: dict[str, int] = {}
+    # Where each continuing segment ends: the rail it continues, which way,
+    # how tall the rail is and its layer, for a segment that goes on from
+    # there.
+    ends: dict[str, tuple[str, str, int, str]] = {}
+    marked = [s for s in graph.segments if s.continues]
+    for s in marked:
         node = nodes.get(s.start)
         if not isinstance(node, Pin) or s.start not in terminals:
-            raise LayoutError(
-                f"{s.name}: continues a rail, but its start, {s.start}, is no "
-                "terminal's pin"
-            )
+            continue
         if node.source not in rails:
             raise LayoutError(
                 f"{s.name}: continues {node.source}, which is no tap row's rail: "
@@ -1209,20 +1269,66 @@ def _continuing(
                 f"{s.name}: continues {node.source} {s.direction}, across it: a "
                 "rail is continued along it, left or right"
             )
-        across = terminals[s.start].rect.height
+        rail = terminals[s.start]
+        if s.layer != rail.layer:
+            raise LayoutError(
+                f"{s.name}: continues {node.source}, a rail on {rail.layer}, on "
+                f"{s.layer}: a rail is continued on its own layer"
+            )
+        found[s.name] = node.source
+        widths[s.name] = rail.rect.height
+        ends[s.end] = (node.source, s.direction, rail.rect.height, rail.layer)
+    pending = [s for s in marked if s.name not in found]
+    while pending:
+        following = [s for s in pending if s.start in ends]
+        if not following:
+            s = pending[0]
+            raise LayoutError(
+                f"{s.name}: continues a rail, but its start, {s.start}, is no "
+                "terminal's pin, nor the end of a segment that continues one"
+            )
+        for s in following:
+            source, direction, across, layer = ends[s.start]
+            if s.direction != direction:
+                raise LayoutError(
+                    f"{s.name}: continues {source} {s.direction}, from the end of "
+                    f"a segment that continues it {direction}: a rail is continued "
+                    "along it, one way"
+                )
+            if s.layer != layer:
+                raise LayoutError(
+                    f"{s.name}: continues {source}, a rail on {layer}, on "
+                    f"{s.layer}: a rail is continued on its own layer"
+                )
+            found[s.name] = source
+            widths[s.name] = across
+            ends[s.end] = (source, direction, across, layer)
+        pending = [s for s in pending if s.name not in found]
+    starts = [s.start for s in marked]
+    twice = sorted({n for n in starts if starts.count(n) > 1})
+    if twice:
+        raise LayoutError(
+            f"{twice[0]}: starts two segments that continue a rail; a rail is "
+            "continued one way from each point"
+        )
+    segments = []
+    for s in graph.segments:
+        if s.name not in found:
+            segments.append(s)
+            continue
+        source, across = found[s.name], widths[s.name]
         if s.width and s.width != across:
             raise LayoutError(
-                f"{s.name}: continues {node.source}, which is {across / 1000:g} um "
+                f"{s.name}: continues {source}, which is {across / 1000:g} um "
                 f"across it, but is {s.width / 1000:g} um wide"
             )
         if _wide(tech, replace(s, width=across)) != across:
             raise LayoutError(
-                f"{s.name}: continues {node.source}, which is {across / 1000:g} um "
+                f"{s.name}: continues {source}, which is {across / 1000:g} um "
                 "across it, an odd number of grid steps, which a wire centred on "
                 "its points can't be"
             )
         segments.append(replace(s, width=across))
-        found[s.name] = node.source
     return replace(graph, segments=tuple(segments)), found
 
 

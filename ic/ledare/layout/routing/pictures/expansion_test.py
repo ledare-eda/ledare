@@ -113,18 +113,15 @@ class LandingTest(unittest.TestCase):
             ((3, 23), "• landing on vss's rail (vss), m1 to m3"), expansion.notes
         )
 
-    def test_beside_straps_it_stands_on_the_side_the_rail_is_drawn(self) -> None:
+    def test_beside_straps_it_stands_where_the_rail_is_drawn(self) -> None:
+        # In the middle of the rail, it isn't ordered against the straps,
+        # which the picture doesn't place: the rail holds its pad (see
+        # landings_test.py).
         strapped = MIDDLE.replace(
             "nmos    [              ║", "nmos    [ vss.sd↓      ║"
         )
-        with self.assertRaisesRegex(
-            PictureError,
-            re.escape(
-                "line 4, column 24: a landing in the middle of vss's rail, which "
-                "other contacts are strapped to"
-            ),
-        ):
-            _expanded(strapped)
+        orders = [o.name for o in _expanded(strapped).graph.orders]
+        self.assertNotIn("vss.landing_beside_straps", orders)
         # The rail on one side, it stands beyond the straps on that side.
         right = strapped.replace("───•────────]", "───•        ]")
         orders = [o.name for o in _expanded(right).graph.orders]

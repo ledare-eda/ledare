@@ -460,51 +460,53 @@ but no other layout module:
 # left on m2, under vdd's strap, to its pin (A), up to the top edge. The
 # drains join on y's column (Y), which goes on up to the top edge as its
 # pin. So a parent joins both at the top, with vdd's strap between them.
-# Each source straps on m1 to the rail of its tap, and is fed on m2 to its
-# supply's strap (V for vdd, W for vss), from the bottom edge to the top.
-# The straps can't land on the rails: those span only the rows, and a
-# picture lands a column on a rail only beyond the row's straps to it,
-# not yet on the rail taken on to the cell's edge
-# (proposals/routing_pictures.md, gap 2). The rails go on to the left and
-# right edges, to meet a neighbour's.
+# Each source straps on m1 to the rail of its tap, and each supply's strap
+# (V for vdd, W for vss), from the bottom edge to the top, lands on its
+# rail. The rails span only the rows, and the straps stand a column's pitch
+# from y's column, on the drains, beyond the rails' ends but for vdd's on
+# gf180mcuD, so each lands beyond its tap's bracket, on the rail's m1
+# taken on to it (pictures.md, "Landings on a rail"). The rails go on to
+# the left and right edges, to meet a neighbour's.
 ROUTING = """
                 A     V            Y         W
 top             ↑     ↑            ↑         ↑
                 ║@a   ║@vdd↕       ║@y  @vss↕║
-vdd          ←[─║─────║── vdd ─────║─────────║─]→
+vdd          ←──║─────•─[─ vdd ────║─────────║─]→
 pmos          [ ║     ║ vdd.sd↑    ║         ║ ]  # MP
               [ ║     ║      y.sd↓ •         ║ ]
-              [ ║     •━━• vdd.sd↓ ║         ║ ]
               [ ║     ║  a.g       ║         ║ ]
                 ║     ║   │        ║         ║
                 •━━━━━║━━━•        ║         ║
                       ║   │        ║         ║
 nmos          [       ║  a.g       ║         ║ ]  # MN
-              [       ║ vss.sd↑ •━━║━━━━━━━━━• ]
               [       ║      y.sd↓ •         ║ ]
               [       ║ vss.sd↓              ║ ]
-vss          ←[───────║── vss ───────────────║─]→
+vss          ←[───────║── vss ─────────────]─•──→
                       ║                      ║
 bottom                ↓                      ↓
 """
 
 
+# The rows' least gaps, top to bottom, on each PDK. On gf180mcuD the PMOS
+# stands 180 nm below its tap, 20 nm more than the rules ask. In a wide
+# NMOS, the drain's via, which y's column pulls up, pushes the gates' via
+# up (by 20 nm at 4.95 times the parameters' widths), and with it the
+# bottom of a's pin; the 20 nm keep the buffer's stages' pins overlapping
+# for a second stage up to 4.95 times as wide as the first
+# (decisions/blocks.md, "Inverter"), rather than 4.9.
+_GAPS = {"gf180mcuD": [180, 0, 0], "sky130A": [0, 0, 0]}
+
+
 @layout(schematic=inverter)
 def inverter_layout(p: InverterParams, layout: Layout) -> None:
     """The PMOS above the NMOS, each beside the tap of its bulk, drawn so
-    that a parent may abut it on the left and right.
-
-    The NMOS row stands 200 nm above its tap: on sky130A, whose NMOS is
-    0.84 um wide, its drain's via needs the room below its source's (150 nm
-    isn't enough). With the two vias the other way up, sky130A needs no
-    gap, but gf180mcuD's NMOS can't hold them with 0, 200 or 400 nm.
-    """
+    that a parent may abut it on the left and right."""
     native = layout.place_rows(
         tap("vdd", name="vdd"),
         row("MP", name="pmos", sd="up"),
         row("MN", name="nmos", sd="down"),
         tap("vss", name="vss"),
-        gaps=[0, 0, 200],
+        gaps=_GAPS[layout.pdk.name],
     )
     layout.abut("left", "right")
     draw(layout, expand(parse(ROUTING), native, name="inverter"), native)
@@ -516,15 +518,17 @@ def inverter_layout(p: InverterParams, layout: Layout) -> None:
   (`row("M1 | M2")`). `sd` names the side of the row away from its gate
   contacts: `sd="up"` puts them below the row. `tap` rows tie the bulks.
   `gaps` are the least distances between the rows, top to bottom, in nm,
-  where the routing needs room; say why, as the docstring does (see
-  [routing.md](routing.md#native-transistor-rows)).
+  where the routing or a parent needs room; say why, as the comment above
+  `_GAPS` does (see [routing.md](routing.md#native-transistor-rows)).
 * The picture draws the routing on those rows, and its comment says what
   it draws: a band `name [ ... ]` per row, labels for a row's contacts
   (`y.sd`, the sources and drains on `y`; `a.g`, the gates on `a`), each
   with an arrow for the way its `m1` leaves the contacts to what the
   label touches (`y.sd↓ •`: down to that via; `vdd.sd↑`, touching
   nothing: up to the tap's rail), a line style per layer
-  (`│` m1, `━` m2, `║` m3), vias `•`, and ports `@y`. Positions say only
+  (`│` m1, `━` m2, `║` m3), vias `•`, and ports `@y`. A via beside a
+  rail lands on it, and the rail drawn beyond its tap's bracket is taken
+  on to the landings there (`]─•──→`). Positions say only
   what is above, below, left or right of what. An arrow at the picture's
   edge takes a run on to the cell's edge: each pin reaches the edge where
   the schematic says a parent joins its port, each rail goes on to the
@@ -817,8 +821,9 @@ def buffer_layout(p: BufferParams, layout: Layout) -> None:
   output pins, from its gates and its PMOS's drain up to the top edge, and
   its supplies' straps, from edge to edge; or the voltage divider's "m1"
   terminals. The wire is at a height that every pin it joins reaches: the
-  first inverter's output and the second's input overlap for a second
-  inverter from as wide as the first up to 4.95 times as wide. The wire of
+  first inverter's output and the second's input overlap for any second
+  inverter that the inverter draws, up to 4.95 times as wide as the first
+  on gf180mcuD and 5.0 times on sky130A. The wire of
   a port of the block spans the whole cell and is its pin, so connect ports
   after placing every block.
 * Blocks can also meet edge to edge, their pins joined by abutment: a

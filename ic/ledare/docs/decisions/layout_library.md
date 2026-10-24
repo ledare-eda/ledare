@@ -364,8 +364,8 @@ before it, horizontally wherever two shapes are closer together vertically
 than the rule. The buffer's inverters, whose `vss` rails reach their cells'
 sides at one height, are then as close as those rails' `m1` spacing allows
 (0.14 µm on SKY130, 0.23 µm on GF180MCU), their n-wells 1.62 and 1.63 µm
-apart, as each keeps its margin from its cell's sides; its glayout layout
-had a fixed 4 µm gap. `Layout.connect` puts a net's wire at the lowest height
+apart, as each keeps its margin from its cell's sides; its glayout layout had
+a fixed 4 µm gap. `Layout.connect` puts a net's wire at the lowest height
 where it and its vias keep the rules' space from the shapes drawn so far (in
 the cell, inside the blocks placed in it, and the resistors and capacitors
 that join the cell when it is finished), and where the vias' pads stay on the
@@ -373,19 +373,23 @@ pins. The space between two shapes on one layer is the layer's, or more next
 to wide metal (`wide_width_nm` and `wide_space_nm` of a `Layer`: SKY130's
 met1.3b, met2.3b, met3.3d and met4.5b, GF180MCU's M1.2b to M4.2b and MT.2b),
 or a capacitor's `space_nm` next to its bottom plate, which both
-`side_by_side` and `connect` recognise as the shape on the plate's metal under
-a top plate, as the DRC decks do. A wire keeps it from shapes of its own net
-too, unless it joins them: DRC measures space between shapes, not nets, and a
-bottom plate can't be joined at all. With only the layer's space from other
-nets, a parent's wires across two blocks with capacitors passed `finish` and
-failed DRC on both PDKs (MIMTM.1 and M4.2b; met4.5b and met4.2).
-*Rejected:* a gap chosen by the block (a guess, wider than the rules
-need on one PDK and maybe too narrow on another); cells that abut and share
-their wells (their rows would have to be drawn to fit together); placing
-`connect`'s wires a pitch from the ones it drew before (it assumed they were
-all as wide as the new one, and missed shapes inside the blocks); keep-outs
-around capacitors carried in the cell's data (a new kind of shape, where
-the rules already say it from the shapes).
+`side_by_side` and `connect` recognise as the shape on the plate's metal
+under a top plate, as the DRC decks do. A wire keeps it from shapes of its
+own net too, unless it joins them: DRC measures space between shapes, not
+nets, and a bottom plate can't be joined at all. Joining one shape of a
+polygon, it keeps the space from that polygon's others too where no metal of
+the polygon fills the gap between them, which would be a notch: the buffer's
+middle node's via on the first inverter's output pin stood 0.195 µm above the
+pad of the via that the pin starts at, both 15 nm wider than the pin, and
+failed met3.2. With only the layer's space from other nets, a parent's wires
+across two blocks with capacitors passed `finish` and failed DRC on both PDKs
+(MIMTM.1 and M4.2b; met4.5b and met4.2). *Rejected:* a gap chosen by the
+block (a guess, wider than the rules need on one PDK and maybe too narrow on
+another); cells that abut and share their wells (their rows would have to be
+drawn to fit together); placing `connect`'s wires a pitch from the ones it
+drew before (it assumed they were all as wide as the new one, and missed
+shapes inside the blocks); keep-outs around capacitors carried in the cell's
+data (a new kind of shape, where the rules already say it from the shapes).
 
 **Where a parent joins a port is the schematic's, on the port, and a
 plan's pins must keep it.** A port declares the edge where a parent

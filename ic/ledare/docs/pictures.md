@@ -80,8 +80,9 @@ Each layer has one line style in both directions:
 - **A rail** is a tap row's native m1, drawn `─` and named by its net on its
   line: `vss [──────── vss ────────]`. Every `─` on that line is the rail, so a
   via (a landing on the rail) or a column may interrupt it, and the line holds
-  no other m1. A run can't end at a rail; it lands on it with a via. Named as
-  a port, `── @vss ──`, the rail is the port's pin (see
+  no other m1. A run can't end at a rail; it lands on it with a via (see
+  [Landings on a rail](#landings-on-a-rail)). Named as a port, `── @vss ──`,
+  the rail is the port's pin (see
   [Rails to the cell's edges](#rails-to-the-cells-edges)).
 - **Every run ends at something:** a via, a bend, a label or a port, an
   arrow to the cell's edge (see [Pins at the cell's edge](#pins-at-the-cells-edge)),
@@ -291,11 +292,78 @@ vss    ←[──────────║── @vss ─────║──
 
 The lowering draws each as an m1 wire as tall as the rail and at its
 height, from the rail's end to the edge, which continues the rail: what
-else lands on the rail joins it there. In ASCII the arrows are `<` and `>`.
+else lands on the rail joins it there. Where landings stand beyond the
+row's bracket on that side, the wire goes on from the last of them (see
+[Landings on a rail](#landings-on-a-rail)), and a port's pin is the whole
+of the rail's m1 beyond its end. In ASCII the arrows are `<` and `>`.
 The arrows are the rail's last cells, which the edit tools keep at its
 ends. Explain notes each (`L29C8  ←: rail.vss.left takes vss's rail (vss)
 on to the cell's left edge, m1`), and the symmetry check pairs a left one
 with a right one under `mirror_x`.
+
+### Landings on a rail
+
+A via beside a tap row's rail, on its line, lands on the rail: a via from
+`m1` to the via's top layer, once, wherever the rail is drawn beside it.
+
+- **Within the row's brackets** it lands on the native rail, anywhere
+  along it, between the row's straps to the rail (`vss.sd↓`) or over one.
+  The lowering keeps the via's `m1` pad within the rail, so the pad is the
+  rail's metal wherever the via stands, and the landing isn't ordered
+  against the straps, whose contacts the picture doesn't place. Drawn at
+  the rail's end, the rail on one side of it only (`─•]`), it stands
+  beyond the straps on that side.
+- **Beyond the row's brackets**, the rail drawn there takes the rail's
+  `m1` on from its end, as tall as the rail and at its height, to each
+  landing in turn, and on to the cell's edge if an arrow ends it. That
+  `m1` covers the landing's pad, so it needs no order against the straps
+  either, nor against its own tap row, which it joins. The rows engine's
+  rails reach columns beyond the rows so; before, a picture landed such
+  columns at the rails' ends and fed them on `m2`.
+
+Where along the rail a landing stands follows from its column's other
+orders, as for any column.
+
+A tap row's brackets say where its native rail ends. The rail spans the
+transistor rows' diffusion, so a column a pitch from the outermost
+contacts' columns may stand beyond it on one PDK and within it on
+another. Drawn beyond the bracket, its landing may stand within the
+rail's end too, but by half the rail's height, less a grid step, at
+most: the `m1` taken on starts from a point half the rail's height
+within its end, and goes on from there at least a grid step. A column
+that must stand further within on one PDK and beyond the rail's end on
+another can be drawn neither way: within the brackets, the rail's window
+keeps its landing on the rail, and beyond them, the lowering finds the
+constraints contradictory. The inverter's supplies' straps land beyond
+the brackets (`ic/blocks/inverter/inverter_layout.py`), `vdd`'s beyond
+the left end of its tap and `vss`'s beyond the right end of its own, each
+tap's rail going on to both edges; on gf180mcuD, `vdd`'s stands within
+its rail's end, at that limit:
+
+```text
+                A     V            Y         W
+top             ↑     ↑            ↑         ↑
+                ║@a   ║@vdd↕       ║@y  @vss↕║
+vdd          ←──║─────•─[─ vdd ────║─────────║─]→
+pmos          [ ║     ║ vdd.sd↑    ║         ║ ]  # MP
+   ...
+nmos          [       ║  a.g       ║         ║ ]  # MN
+              [       ║      y.sd↓ •         ║ ]
+              [       ║ vss.sd↓              ║ ]
+vss          ←[───────║── vss ─────────────]─•──→
+                      ║                      ║
+bottom                ↓                      ↓
+```
+
+`expand` refuses a rail drawn beyond a bracket that is broken there,
+that goes on past its last landing to no arrow, or that reaches neither a
+landing nor an arrow, and a landing of `m1` alone, which joins nothing
+to the rail, naming the cell.
+`ic/ledare/layout/routing/pictures/landing_cases.py` draws the
+preamplifier's tail and bias row with `vss`'s pins landing between its
+sources' straps, a landing over a strap's foot and one within `m1`'s
+spacing of a strap, and pins beyond the row, which
+`:landings_check_test_<pdk>` checks with DRC and LVS.
 
 ### Straps
 
@@ -754,7 +822,7 @@ lines it is drawn in:
 | A vertical wire | its column, and its ends' lines top to bottom | `wire.N.pmos-latch` |
 | A run's free end | its cell | `end.O+3.pair` |
 | An arrow to the cell's edge | its column (`↑` `↓`) or line (`←` `→`), and the edge | `edge.N.top`, `edge.high.left` |
-| A rail's wire to the cell's edge | its row, and the edge | `rail.vss.left` |
+| A rail's wire to the cell's edge, or to a landing beyond the row's bracket | its row, and the side, outward from the rail's end | `rail.vss.left`, `rail.vss.left.2` |
 
 A wire's end is the via or bend there, else its last cell. A column is
 named by its letter in the header, and a line by its name in the margin,
