@@ -1,6 +1,6 @@
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
-load("//ic/ledare:ledare.bzl", "ledare_block")
+load("//ic/ledare:ledare.bzl", "ledare_block", "picture_explain")
 
 package(default_visibility = ["//visibility:public"])
 
@@ -15,6 +15,11 @@ py_proto_library(
     deps = [":inverter_proto"],
 )
 
+_PARAMS = {
+    "gf180mcuD": "params/gf180mcuD.textproto",
+    "sky130A": "params/sky130A.textproto",
+}
+
 ledare_block(
     name = "inverter",
     srcs = [
@@ -25,10 +30,19 @@ ledare_block(
     ],
     generator = "inverter:inverter",
     layout = "inverter_layout:inverter_layout",
-    params = {
-        "gf180mcuD": "params/gf180mcuD.textproto",
-        "sky130A": "params/sky130A.textproto",
-    },
+    params = _PARAMS,
     spec = "inverter_spec:InverterSpec",
-    deps = [":inverter_py_pb2"],
+    deps = [
+        ":inverter_py_pb2",
+        "//ic/ledare/layout/routing/pictures",
+    ],
+)
+
+# What each element of the routing picture expands to, for reading it:
+# `bazel run //ic/blocks/inverter:inverter_picture_explain`.
+picture_explain(
+    name = "inverter_picture_explain",
+    layout = "inverter_layout:inverter_layout",
+    params = _PARAMS,
+    deps = [":inverter"],
 )

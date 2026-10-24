@@ -11,8 +11,8 @@ the routing construction (see [routing.md](routing.md)).
 placed rows (`Design` calls and spatial orders), and `draw` lowers that like
 any authored routing. Block code imports them from
 `ic.ledare.layout.routing.pictures`. The blocks drawn so far are the
-examples: `ic/blocks/{current_mirror,ota,mirror_bank}/*_layout.py` and
-`ic/blocks/double_tail/*_picture.py`.
+examples: `ic/blocks/{current_mirror,inverter,ota,mirror_bank}/*_layout.py`
+and `ic/blocks/double_tail/*_picture.py`.
 The design and its history are in
 [proposals/routing_pictures.md](proposals/routing_pictures.md).
 
@@ -303,9 +303,10 @@ A port marked `↕` against its word (ASCII `:`), standing beside a column
 that runs in one layer from an arrow at the picture's top edge to one at
 its bottom, through vias, exports the whole column as one pin: a strap
 that spans the cell, which a parent's power grid can land on at any
-height. `expand` refuses the mark beside anything else. No block draws a
-strap yet: its tests draw one on a specimen
-(`ic/ledare/layout/routing/pictures/supplies_test.py`).
+height. `expand` refuses the mark beside anything else. The inverter's
+supplies are straps (`ic/blocks/inverter/inverter_layout.py`), and
+`ic/ledare/layout/routing/pictures/supplies_test.py` tests the mark on a
+specimen.
 
 ```text
                    S

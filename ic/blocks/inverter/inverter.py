@@ -10,7 +10,7 @@ from ic.ledare.schematic.schematic import ground, inp, out, schematic, supply
 
 @schematic(
     params=InverterParams,
-    ports=[inp("a"), out("y"), supply("vdd"), ground("vss")],
+    ports=[inp("a", edge="top"), out("y", edge="top"), supply("vdd"), ground("vss")],
     drawing="""
                [vdd]
                 |

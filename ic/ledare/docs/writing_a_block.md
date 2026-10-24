@@ -58,7 +58,7 @@ A drawing for the topology, and a function that returns the parts placed in it:
 ```python
 @schematic(
     params=InverterParams,
-    ports=[inp("a"), out("y"), supply("vdd"), ground("vss")],
+    ports=[inp("a", edge="top"), out("y", edge="top"), supply("vdd"), ground("vss")],
     drawing="""
                [vdd]
                 |
@@ -448,62 +448,118 @@ measurement's plain name, as `supply_current` checks the OTA's bias:
 ## Layout generator
 
 A function from the block's parameters to its layout, drawn with
-`ic.ledare.layout.layout`. Authored routing may also import the public
-`ic.ledare.layout.routing` package (see [routing.md](routing.md) and the
-[current mirror](../../blocks/current_mirror/current_mirror_layout.py)) and its
-pictures, `ic.ledare.layout.routing.pictures` (see the mirror's
-[picture](../../blocks/current_mirror/current_mirror_layout.py)); internal
-layout modules remain outside the block import boundary. For transistors,
-automatic rows are written in Python, from
-the top down:
+`ic.ledare.layout.layout`. The transistors are placed in rows, written in
+Python from the top down, and routed from a [routing
+picture](pictures.md), a drawing of the wires on the placed rows, in
+`ic.ledare.layout.routing.pictures`. Block code may also import the
+routing package, `ic.ledare.layout.routing` (see [routing.md](routing.md)),
+but no other layout module:
 
 ```python
+# The gates strap on m1 to one via between the rows, from which a steps
+# left on m2, under vdd's strap, to its pin (A), up to the top edge. The
+# drains join on y's column (Y), which goes on up to the top edge as its
+# pin. So a parent joins both at the top, with vdd's strap between them.
+# Each source straps on m1 to the rail of its tap, and is fed on m2 to its
+# supply's strap (V for vdd, W for vss), from the bottom edge to the top.
+# The straps can't land on the rails: those span only the rows, and a
+# picture lands a column on a rail only beyond the row's straps to it,
+# not yet on the rail taken on to the cell's edge
+# (proposals/routing_pictures.md, gap 2). The rails go on to the left and
+# right edges, to meet a neighbour's.
+ROUTING = """
+                A     V            Y         W
+top             ↑     ↑            ↑         ↑
+                ║@a   ║@vdd↕       ║@y  @vss↕║
+vdd          ←[─║─────║── vdd ─────║─────────║─]→
+pmos          [ ║     ║ vdd.sd↑    ║         ║ ]  # MP
+              [ ║     ║      y.sd↓ •         ║ ]
+              [ ║     •━━• vdd.sd↓ ║         ║ ]
+              [ ║     ║  a.g       ║         ║ ]
+                ║     ║   │        ║         ║
+                •━━━━━║━━━•        ║         ║
+                      ║   │        ║         ║
+nmos          [       ║  a.g       ║         ║ ]  # MN
+              [       ║ vss.sd↑ •━━║━━━━━━━━━• ]
+              [       ║      y.sd↓ •         ║ ]
+              [       ║ vss.sd↓              ║ ]
+vss          ←[───────║── vss ───────────────║─]→
+                      ║                      ║
+bottom                ↓                      ↓
+"""
+
+
 @layout(schematic=inverter)
 def inverter_layout(p: InverterParams, layout: Layout) -> None:
-    """The PMOS above the NMOS, each next to the tap of its bulk."""
-    layout.rows(
-        tap("vdd"),
-        "MP",
-        "MN",
-        tap("vss"),
+    """The PMOS above the NMOS, each beside the tap of its bulk, drawn so
+    that a parent may abut it on the left and right.
+
+    The NMOS row stands 200 nm above its tap: on sky130A, whose NMOS is
+    0.84 um wide, its drain's via needs the room below its source's (150 nm
+    isn't enough). With the two vias the other way up, sky130A needs no
+    gap, but gf180mcuD's NMOS can't hold them with 0, 200 or 400 nm.
+    """
+    native = layout.place_rows(
+        tap("vdd", name="vdd"),
+        row("MP", name="pmos", sd="up"),
+        row("MN", name="nmos", sd="down"),
+        tap("vss", name="vss"),
+        gaps=[0, 0, 200],
     )
+    layout.abut("left", "right")
+    draw(layout, expand(parse(ROUTING), native, name="inverter"), native)
 ```
 
-* Each row string names the schematic's devices in a row, left to right;
-  sizes come from the schematic. `tap("vdd")` rows tie the transistors'
-  bulks. `|` makes a symmetric layout whose two halves are mirror images,
-  as in `ic/blocks/preamp/preamp_layout.py`. `stack`, `tap`, `row` and
-  `crossing` come from `ic.ledare.layout.layout`, and the rest is Python:
-  comments, and helpers that return rows.
-* Rows place and route everything by net and give every port a pin. A
-  layout error names the nets of a short or an open, and shows the rows'
-  description; see [When a layout fails](layout.md#when-a-layout-fails).
-* Where the rows engine decides something otherwise than the block needs,
-  the layout generator states it: which way a row is turned in its item
-  (`row("M1 | M2", sd="up")`), and in which channel a pair of nets crosses
-  the axis by a `crossing("inp")` item between two rows (see
-  [Where a pair crosses](layout.md#where-a-pair-crosses)); the rest (the
-  order of a channel's tracks, which net of a pair that crosses the axis
-  has its pin on which side, how far a port's pin reaches) by editing the
-  plan that the engine completes from an explicit stack (`layout.plan`), or
-  in a plan of its own, drawn with `layout.rows(plan)`; see
-  [Plans](layout.md#plans).
-* A port's pin spans the cell's height unless the schematic says at which
-  edge a parent joins the port (`out("y", edge="top")`) and the plan
-  makes the pin reach only that edge, from what its column joins; see
-  [Pins and the edges a parent joins](layout.md#pins-and-the-edges-a-parent-joins).
+* `place_rows` places the schematic's devices, at its sizes, and their
+  contacts, with no wires. Each row string names its devices left to
+  right, and `|` makes two halves that are mirror images
+  (`row("M1 | M2")`). `sd` names the side of the row away from its gate
+  contacts: `sd="up"` puts them below the row. `tap` rows tie the bulks.
+  `gaps` are the least distances between the rows, top to bottom, in nm,
+  where the routing needs room; say why, as the docstring does (see
+  [routing.md](routing.md#native-transistor-rows)).
+* The picture draws the routing on those rows, and its comment says what
+  it draws: a band `name [ ... ]` per row, labels for a row's contacts
+  (`y.sd`, the sources and drains on `y`; `a.g`, the gates on `a`), each
+  with an arrow for the way its `m1` leaves the contacts to what the
+  label touches (`y.sd↓ •`: down to that via; `vdd.sd↑`, touching
+  nothing: up to the tap's rail), a line style per layer
+  (`│` m1, `━` m2, `║` m3), vias `•`, and ports `@y`. Positions say only
+  what is above, below, left or right of what. An arrow at the picture's
+  edge takes a run on to the cell's edge: each pin reaches the edge where
+  the schematic says a parent joins its port, each rail goes on to the
+  cell's sides, and each supply is a strap from the bottom edge to the
+  top (`@vdd↕`). It is a constant of the module, where `bazel run
+  //:format` finds it: write it in ASCII if you like, and the formatter
+  keeps it in Unicode.
+* `draw` sizes and places the wires by the PDK's rules on the placed
+  rows; a picture that doesn't fit fails, naming its cells.
+  `:inverter_picture_explain` prints what each element became, and the
+  edit tool inserts and moves columns and lines (see [Reading and
+  editing](pictures.md#reading-and-editing)).
+* `layout.abut("left", "right")` keeps the boundary rule at those sides:
+  every shape but the rails keeps its margin from them, so that a parent
+  may abut the cell there, and the rails of cells abutted there meet
+  where they stand at one height (see [Cells that abut their
+  neighbours](layout.md#cells-that-abut-their-neighbours)). The buffer
+  below places its inverters side by side instead.
 * `layout.instance` and `layout.connect` place and join other blocks' layouts
   (see [Blocks of blocks](#blocks-of-blocks)); `layout.resistors` and
   `layout.capacitor` draw PDK resistors and MIM capacitors (see
   [ic/blocks/rc_lowpass](../../blocks/rc_lowpass)); `layout.add`, `via` and
-  `pin` draw shapes directly.
+  `pin` draw shapes directly. Blocks not yet drawn from pictures place and
+  route their rows automatically, with `layout.rows(...)` (see
+  [Rows](layout.md#rows)).
+* A layout error names the nets of a short or an open, and shows the rows'
+  description; see [When a layout fails](layout.md#when-a-layout-fails).
 * The layout is one cell named after the schematic's module, with the cells
   of the blocks it places. Its GDS labels every net with its schematic
   name, so the extracted netlist has the schematic's net names; extraction
   checks them: each extracted transistor must be on the nets its schematic
   device is on.
 
-[layout.md](layout.md) describes all of it, with the row string's syntax.
+[layout.md](layout.md) describes all of it, and
+[pictures.md](pictures.md) the pictures.
 
 ### Looking at a layout
 
@@ -555,7 +611,10 @@ ledare_block(
         "gf180mcuD": "params/gf180mcuD.textproto",
         "sky130A": "params/sky130A.textproto",
     },
-    deps = [":inverter_py_pb2"],
+    deps = [
+        ":inverter_py_pb2",
+        "//ic/ledare/layout/routing/pictures",
+    ],
 )
 ```
 
@@ -576,7 +635,10 @@ the schematic's explicit geometric matching requirements ask of it
 (`:inverter_sky130A_matching`; it passes trivially without groups; see
 [Checks](layout.md#checks)), and an image of the layout
 (`:inverter_sky130A_render`, tagged manual; see
-[Looking at a layout](#looking-at-a-layout)).
+[Looking at a layout](#looking-at-a-layout)). `picture_explain`, from the
+same file, makes `:inverter_picture_explain`, which prints what each
+element of the block's picture became, and a test that it explains on
+every PDK (`ic/blocks/inverter/BUILD.bazel`).
 
 The symmetry test checks the electrical requirements in `intents`.
 For `ParasiticSymmetry`, it checks mirror-related parasitics: it lists each capacitance or resistance that differs from
@@ -749,11 +811,16 @@ def buffer_layout(p: BufferParams, layout: Layout) -> None:
 * `layout.connect(net)` joins the pins of `net` on the placed blocks with a
   horizontal "m4" wire and vias down to the pins, at the lowest height where
   it keeps clear of other nets (or at `y`; `width` widens it). A block's pins
-  are the "m3" columns of its rows, which span its cell's height, so blocks
-  side by side can be joined anywhere along them, or reach the edge where its
-  schematic says that a parent joins them, so that they can be joined where
-  they overlap. The wire of a port of the block spans the whole cell and is
-  its pin, so connect ports after placing every block.
+  may be on any layer below "m4": the rows' "m3" columns, over the cell's
+  height or reaching the edge where its schematic says that a parent joins
+  them; a picture's runs to an edge, such as the inverter's "m3" input and
+  output pins, from its gates and its PMOS's drain up to the top edge, and
+  its supplies' straps, from edge to edge; or the voltage divider's "m1"
+  terminals. The wire is at a height that every pin it joins reaches: the
+  first inverter's output and the second's input overlap for a second
+  inverter from as wide as the first up to 4.95 times as wide. The wire of
+  a port of the block spans the whole cell and is its pin, so connect ports
+  after placing every block.
 * Blocks can also meet edge to edge, their pins joined by abutment: a
   block whose layout states where it abuts its neighbours
   (`layout.abut(side, ...)`) keeps its shapes from its edges but for its pins and rails there, and

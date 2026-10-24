@@ -5,10 +5,11 @@ out on paper, expanded by hand and checked against each block's
 `Routing.python()` listing. The sections from "Notation v0" to "Findings from
 the paper prototype" are that paper design. It is now implemented as a parser
 and an expansion into the routing IR, and the implemented pictures are in
-`ic/blocks/<block>/<block>_picture.py` (the current mirror, the OTA and the
-mirror bank keep theirs in `<block>_layout.py`). Where the implementation
-departs from the paper, a note marked **Implemented** says so, and
-[Implementation (prototype)](#implementation-prototype) gives the details.
+`ic/blocks/<block>/<block>_picture.py` (the current mirror, the inverter, the
+OTA and the mirror bank keep theirs in `<block>_layout.py`). Where the
+implementation departs from the paper, a note marked **Implemented** says so,
+and [Implementation (prototype)](#implementation-prototype) gives the
+details.
 The notation as implemented, and the tools for reading and editing pictures,
 are in [pictures.md](../pictures.md).
 
@@ -1167,7 +1168,11 @@ What a picture can't draw, from the ports and from the plan's statements
    cell's left or right edge, as a wire as tall as the rail, and a rail
    named as a port (`@vss`) exports it there (pictures.md, "Rails to the
    cell's edges"), so that it continues into an abutting neighbour's rail.
-   Landings beyond a bracket and between straps are still to do.
+   Landings beyond a bracket and between straps are still to do. The
+   inverter shows what they cost: its rails span only its one-finger rows,
+   too short to land two `m3` straps on beyond the sources' straps, so each
+   strap is fed on `m2` from its transistor's source, which on sky130A
+   takes 200 nm more between the NMOS row and its tap (ic/blocks/inverter).
 3. **A via under another net's column.** The rows engine runs `m3` columns
    over other nets' `via1`s in the same contact lane (the quad's `b` on the
    axis over the bias and `vdd` vias, the inputs' columns over the outputs'
@@ -1511,7 +1516,12 @@ drawn to abut, on a SAR ADC's two capacitor arrays, its inputs meeting the
 arrays' top plates by abutment (layout.md, "Cells that abut their
 neighbours"). The parent's own wires there (the supplies' rails taken on
 across the arrays) are shapes; boxes in pictures, for a parent that routes
-between its children, remain a proposal.
+between its children, remain a proposal. The inverter's picture is the
+first whose supplies' pins are straps: its rails go on to its left and
+right edges, where a parent may abut it (none does yet, and the margins
+cost 0.26 µm of its width on sky130A and 1.26 µm on gf180mcuD), and its
+input's and output's pins reach the top edge that its schematic declares,
+where the buffer joins them with `connect` (ic/blocks/inverter, "Layout").
 
 ### What I'd build first
 

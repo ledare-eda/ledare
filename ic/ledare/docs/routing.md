@@ -91,7 +91,7 @@ joins the wire through it, without a separation of its own. It refuses the
 mark on another terminal, or across the rail. Nothing but the mark makes a
 wire continue a rail, whatever its width. `export(..., run=True)` makes the pin the whole straight run that the
 wire is in, as the lowering draws it: a strap from the bottom edge to the
-top through vias is one pin, not one per wire (no block draws a strap yet).
+top through vias is one pin, not one per wire (the inverter's supplies are straps).
 An exported wire that a boundary ends at the edge where the schematic joins
 its port stands where the block's parameters state the port's pin
 (`layout.pins_at`): the lowering puts the boundary there, in its own solve,
