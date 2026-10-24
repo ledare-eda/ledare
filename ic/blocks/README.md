@@ -9,7 +9,7 @@ passes on both PDKs, drawn from its pictures, with its qualified SKY130 latch.
 
 | Block | What it shows |
 |---|---|
-| [inverter](inverter) | The basic structure of a block; DC and transient benches |
+| [inverter](inverter) | The basic structure of a block; DC and transient benches; a use's requirements as data |
 | [current_mirror](current_mirror) | Monte Carlo statistics in a spec; an interdigitated layout |
 | [rc_lowpass](rc_lowpass) | PDK resistors and capacitors, and their layout; AC analysis |
 | [voltage_divider](voltage_divider) | A generator written as code instead of a drawing; matched resistors in a row |
@@ -82,9 +82,14 @@ Each limit comes from the first of these that the block has:
   little larger pass without a new limit: since the golden files came
   (6fd9f52), no change of the rows engine has moved a block's cell, and
   the StrongARM's own changes moved its cell by 16 % (its new layout) and
-  18 % (its pins, !49), both smaller. The spec's comment says that the
+  18 % (its pins, !49), both smaller. The limit's comment says that the
   limit is what the block took, so that a change that needs more raises
   it, with its reason.
+
+The inverter's, the buffer's and the OTA's limits are their requirements
+(`requirements/<pdk>.textproto`), with these comments; the other blocks'
+are still constants of their specs (see "Requirements" in
+[writing_a_block.md](../ledare/docs/writing_a_block.md#requirements)).
 
 The areas are the cells' bounding boxes, as `Spec.layout_size` measures
 them, and the power is the worst over the spec's conditions, before or

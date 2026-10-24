@@ -120,7 +120,7 @@ _matching_tested = rule(
     },
 )
 
-def _spec_check(name, args, data, deps, size, shard_count, tags, measurement_args, parameters_file, pdk, simulations, extracted = None, lvs = None):
+def _spec_check(name, args, data, deps, size, shard_count, tags, measurement_args, parameters_file, requirements_file, pdk, simulations, extracted = None, lvs = None):
     pool = name + "_simulations"
     tool = pool + "_plan"
     py_binary(
@@ -136,6 +136,7 @@ def _spec_check(name, args, data, deps, size, shard_count, tags, measurement_arg
         runner = ":" + tool,
         args = measurement_args,
         parameters_file = parameters_file,
+        requirements_file = requirements_file,
         extracted = extracted,
         lvs = lvs,
         models = "//ic/ledare/pdk:" + pdk + "_simulation",
@@ -168,6 +169,7 @@ def ledare_block(
         generator,
         spec,
         parameters_files,
+        requirements_files = {},
         layout = None,
         known_postlayout_failures = {},
         known_asymmetries = {},
@@ -190,10 +192,17 @@ def ledare_block(
       other block can use it; the library is then `name_library`, which only
       the block's own package and scratch code (`//scratch/...`) can use.
     * `name_<pdk>`: for each PDK in `parameters_files`, a test that builds
-      the block for that PDK and checks it against the spec. It writes a
+      the block for that PDK and checks it against the spec, with the
+      requirements of `requirements_files` for that PDK. It writes a
       SpecReport textproto to the test's undeclared outputs. With a layout
       generator, the spec's tests can measure the layout it draws
       (`Spec.layout_size`).
+    * `name_<pdk>_requirements`: for each PDK, the requirements that every
+      target of the block reads, `name_<pdk>_requirements.textproto`, built
+      from the PDK's file of `requirements_files` after checking it against
+      the requirements message that the spec declares, or, for a block
+      without one, from none, which only a spec of `NoRequirements` accepts
+      (see ic/ledare/requirements.py).
     * `name_purity`: a test that the block's code has no side effects.
     * `name_sweep`: a binary that checks variants of the block's parameters
       against its spec, through layout and post-layout simulation if the
@@ -296,6 +305,15 @@ def ledare_block(
         groups and rules stay checked.
       parameters_files: Dict from PDK name (e.g. "sky130A") to the textproto
         with the block's parameters for that PDK.
+      requirements_files: Dict from PDK name to the textproto with what the
+        block's use requires on that PDK, the conditions and limits that its
+        spec reads as `self.requirements`: a message of the type that the
+        spec declares (`Spec[InverterParameters, InverterRequirements]`).
+        Its keys are those of `parameters_files`. A field that the message
+        doesn't have, a required one that the file leaves out, or a unit
+        without its value, fails the build, naming the block and the PDK.
+        Empty (the default) for a block whose spec declares
+        `NoRequirements`, whose limits are still constants of its spec.
       overrides: An inline textproto snippet merged over the parameters of
         every PDK, or a dict from PDK name to the snippet for that PDK, so
         that a variant that differs from its base in a field or two needs
@@ -344,6 +362,13 @@ def ledare_block(
                 if not why.strip():
                     fail("known_mismatches: %s on %s: %s falls short of %s, but why is empty" % (name, pdk, group, rule))
 
+    if requirements_files and sorted(requirements_files) != sorted(parameters_files):
+        fail("requirements_files: %s has parameters on %s, but requirements on %s" % (
+            name,
+            ", ".join(sorted(parameters_files)),
+            ", ".join(sorted(requirements_files)),
+        ))
+
     if overrides:
         parameters_files = _overridden(name, package, generator, parameters_files, overrides, deps)
 
@@ -387,6 +412,8 @@ def ledare_block(
     # Other packages use the block's code through its library, not its files.
     native.exports_files(srcs, visibility = ["//visibility:private"])
 
+    requirements = _requirements(name, library, package, spec, parameters_files, requirements_files)
+
     if layout:
         _layout(
             name,
@@ -394,6 +421,7 @@ def ledare_block(
             package,
             layout,
             parameters_files,
+            requirements,
             known_postlayout_failures,
             known_asymmetries,
             known_mismatches,
@@ -404,30 +432,42 @@ def ledare_block(
         )
 
     for pdk, parameters_file in parameters_files.items():
+        requirements_file = requirements[pdk]
         runner_args = [
             "--generator=" + _module(package, generator_module) + ":" + generator_function,
             "--spec=" + _module(package, spec_module) + ":" + spec_class,
             "--parameters-file=$(rlocationpath " + parameters_file + ")",
             "--pdk=" + pdk,
             "--block=//" + package + ":" + name,
+            "--requirements-file=$(rlocationpath " + requirements_file + ")",
         ] + (["--layout=" + layout_reference] if layout else [])
         runner_deps = [
             ":" + library,
             "//ic/ledare/pdk:" + pdk,
             "//ic/ledare/spec:runner",
         ]
+
+        # The simulation pool passes the files itself, as inputs of its
+        # actions.
+        measurement_args = [
+            arg
+            for arg in runner_args
+            if not arg.startswith(("--parameters-file=", "--requirements-file="))
+        ]
+        files = [parameters_file, requirements_file]
         _spec_check(
             name = name + "_" + pdk,
             args = runner_args,
-            data = [parameters_file],
+            data = files,
             deps = runner_deps,
             size = size,
             shard_count = shard_count,
             tags = [],
             pdk = pdk,
             simulations = simulations or simulation_schedule(),
-            measurement_args = [arg for arg in runner_args if not arg.startswith("--parameters-file=")],
+            measurement_args = measurement_args,
             parameters_file = parameters_file,
+            requirements_file = requirements_file,
         )
         if layout:
             extracted = name + "_" + pdk + "_extracted.spice"
@@ -438,15 +478,16 @@ def ledare_block(
                     "--extracted=$(rlocationpath " + extracted + ")",
                     "--lvs=$(rlocationpath " + lvs_report + ")",
                 ],
-                data = [parameters_file, extracted, lvs_report],
+                data = files + [extracted, lvs_report],
                 deps = runner_deps,
                 size = size,
                 shard_count = shard_count,
                 tags = ["manual"] if pdk in known_postlayout_failures else [],
                 pdk = pdk,
                 simulations = simulations or simulation_schedule(),
-                measurement_args = [arg for arg in runner_args if not arg.startswith("--parameters-file=")],
+                measurement_args = measurement_args,
                 parameters_file = parameters_file,
+                requirements_file = requirements_file,
                 extracted = extracted,
                 lvs = lvs_report,
             )
@@ -462,13 +503,16 @@ def ledare_block(
         ] + [
             "--parameters-file=" + pdk + "=$(rlocationpath " + parameters_file + ")"
             for pdk, parameters_file in parameters_files.items()
+        ] + [
+            "--requirements-file=" + pdk + "=$(rlocationpath " + requirements_file + ")"
+            for pdk, requirements_file in requirements.items()
         ] + ([
             "--layout=" + layout_reference,
             "--magic=$(rlocationpath //tools/magic)",
             "--netgen=$(rlocationpath @eda//:netgen)",
             "--klayout=$(rlocationpath //tools/klayout:strmrun)",
         ] if layout else []),
-        data = list(parameters_files.values()) + ([
+        data = list(parameters_files.values()) + list(requirements.values()) + ([
             "//tools/magic",
             "@eda//:netgen",
             "//tools/klayout:strmrun",
@@ -489,6 +533,46 @@ def ledare_block(
         data = srcs,
         deps = ["//ic/ledare/lint:purity"],
     )
+
+def _requirements(name, library, package, spec, parameters_files, requirements_files):
+    """The requirement files that the block's targets read, by PDK.
+
+    Each PDK's file of `requirements_files` is checked against the
+    requirements message that the spec declares, and built anew as
+    `name_<pdk>_requirements.textproto` (see `requirements_files` in
+    `ledare_block`). A block without requirement files has them built from
+    none, which checks that its spec needs none (`NoRequirements`): a spec
+    that declares a message with required fields fails there, naming them.
+    """
+
+    # The tool imports the spec from the block's library, which carries
+    # the parameter files but not these (_block_parameters).
+    tool = name + "_requirements_check"
+    py_binary(
+        name = tool,
+        main_module = "ic.ledare.requirements",
+        deps = [":" + library, "//ic/ledare:requirements"],
+        visibility = ["//visibility:private"],
+    )
+    spec_module, _, spec_class = spec.partition(":")
+    built = {}
+    for pdk in parameters_files:
+        file = requirements_files.get(pdk)
+        target = name + "_" + pdk + "_requirements"
+        native.genrule(
+            name = target,
+            srcs = [file] if file else [],
+            outs = [target + ".textproto"],
+            cmd = " ".join([
+                "$(execpath :" + tool + ")",
+                "--spec=" + _module(package, spec_module) + ":" + spec_class,
+                "--source=" + _quoted("//%s:%s on %s" % (package, name, pdk)),
+                "--out=$@",
+            ] + (["--file=$(execpath " + file + ")"] if file else [])),
+            tools = [":" + tool],
+        )
+        built[pdk] = ":" + target
+    return built
 
 def _overridden(name, package, generator, parameters_files, overrides, deps):
     """`parameters_files`, with the files that `overrides` changes built anew.
@@ -589,6 +673,7 @@ def _layout(
         package,
         layout,
         parameters_files,
+        requirements,
         known_postlayout_failures,
         known_asymmetries,
         known_mismatches,
@@ -776,6 +861,7 @@ def _layout(
             tags = ["manual"],
             visibility = private,
         )
+        requirements_file = requirements[pdk]
         simulation_pool(
             name = pool,
             testonly = True,
@@ -787,6 +873,7 @@ def _layout(
                 "--spec=" + _module(package, spec_module) + ":" + spec_class,
             ],
             parameters_file = parameters_file,
+            requirements_file = requirements_file,
             circuit = circuit,
             extracted = extracted,
             models = "//ic/ledare/pdk:" + pdk + "_simulation",
@@ -816,9 +903,10 @@ def _layout(
                 "--generator=" + _module(package, generator_module) + ":" + generator_function,
                 "--spec=" + _module(package, spec_module) + ":" + spec_class,
                 "--parameters-file=$(rlocationpath " + parameters_file + ")",
+                "--requirements-file=$(rlocationpath " + requirements_file + ")",
                 "--simulation-manifest=$(rlocationpath " + simulation_labels[0] + ")",
             ] + ["--simulation-results=$(rlocationpath " + label + ")" for label in simulation_labels[1:]] + known_mismatches_args(_read_by("symmetry", known_mismatches.get(pdk, {}))),
-            data = [extracted, circuit, parameters_file] + simulation_labels,
+            data = [extracted, circuit, parameters_file, requirements_file] + simulation_labels,
             deps = [
                 ":" + library,
                 "//ic/ledare/layout:check",

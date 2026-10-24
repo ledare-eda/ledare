@@ -13,6 +13,10 @@ that Ledare works on every PDK.
   temperatures and supply; delay driving 10 fF over corners, and the
   energy that a cycle of the input, a rising and a falling edge, takes
   from the supply; and the cell's area.
+* `requirements/`: what a use requires on each PDK, which the spec reads:
+  the 10 fF load and the limits on the delay, the energy and the area
+  (`InverterRequirements`), with where each comes from (see [What it
+  costs](#what-it-costs)).
 
 ## Layout
 

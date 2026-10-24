@@ -26,6 +26,7 @@ py_library(
     deps = [
         ":sweep_py_pb2",
         "//ic/ledare:parameters",
+        "//ic/ledare:requirements",
         "//ic/ledare/layout",
         "//ic/ledare/layout:cells",
         "//ic/ledare/layout:check",

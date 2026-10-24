@@ -1,0 +1,13 @@
+// The requirements of the requirements_files_test block: a level that a
+// bench declaration takes, and a limit.
+
+edition = "2023";
+
+package ledare.requirements_files_test;
+
+import "ic/ledare/units.proto";
+
+message Required {
+  ledare.Voltage level = 1 [features.field_presence = LEGACY_REQUIRED];
+  ledare.Voltage max_level = 2 [features.field_presence = LEGACY_REQUIRED];
+}

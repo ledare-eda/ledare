@@ -14,6 +14,7 @@ import numpy as np
 from ic.blocks import process
 from ic.blocks.current_dac.current_dac_bench import CurrentDacBench, TransferCurve
 from ic.blocks.current_dac.current_dac_pb2 import CurrentDacParameters
+from ic.ledare.parameters_pb2 import NoRequirements
 from ic.ledare.schematic.schematic import Block
 from ic.ledare.spec.bench import BenchUse, use
 from ic.ledare.spec.conditions import Condition, pvt, sweep
@@ -78,7 +79,7 @@ _TRANSITIONS = ((0, 7), (7, 0), (3, 4), (4, 3))
 _MAX_DRIVE_ENERGY_J = {"sky130A": 9e-12, "gf180mcuD": 16.5e-12}
 
 
-class CurrentDacSpec(Spec[CurrentDacParameters]):
+class CurrentDacSpec(Spec[CurrentDacParameters, NoRequirements]):
     def _bench(self, condition: Condition) -> CurrentDacBench:
         return CurrentDacBench(
             self.dut, condition, self.parameters.reference_current.amperes

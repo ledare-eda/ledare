@@ -57,6 +57,7 @@ responsibilities:
 |---|---|---|
 | Schematic generator | A function from parameters and a PDK to a circuit | Pure computation only |
 | Parameters | One textproto per supported PDK, typed by a per-block proto message | Data only |
+| Requirements | What a use requires, the conditions and limits that the spec reads: one textproto per supported PDK, typed by a per-block proto message | Data only |
 | Bench | Methods that measure properties of a circuit by simulating it | Computation, and simulation through the framework |
 | Spec | Test cases that state what the block must achieve | Call benches and record expectations |
 | Layout generator | A function from parameters and a PDK to a layout that matches the schematic | Pure computation only |
@@ -274,7 +275,7 @@ manufacturable module cannot contain them, even indirectly.
 A spec declares conditions and bench work, then checks prepared measurements:
 
 ```python
-class InverterSpec(Spec):
+class InverterSpec(Spec[InverterParameters, InverterRequirements]):
     def _bench(self, condition: Condition) -> InverterBench:
         return InverterBench(self.dut, condition)
 
@@ -346,6 +347,18 @@ where its use gives no budget, from what the block took, with room:
 every block's spec has them, and
 [ic/blocks/README.md](../../blocks/README.md#area-and-power) lists where
 each comes from.
+
+What a use requires, the conditions under which the spec measures (the
+inverter's 10 fF load) and the limits that it holds the measurements to,
+are data beside the parameters: a requirements message per block, with a
+textproto per PDK whose comments say where each value comes from, which
+the spec reads as `self.requirements`. A limit that depends on what the
+spec varies stays derived: the inverter's file holds its load and the
+energy per load C V² that a cycle may take, and the spec combines them
+with the supply at each condition. How a test measures, and the physical
+checks of the circuit, such as output levels within a twentieth of the
+supply, stay in the spec's code. A sweep varies the parameters and keeps
+the requirements.
 
 The report (`SpecReport`, a proto) is what makes specs useful beyond pass/fail:
 it drives datasheets, tracks margins over time, and gives an optimizer a signal

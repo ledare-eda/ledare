@@ -552,12 +552,14 @@ py_test(
     srcs = ["sweep_inverter_test.py"],
     args = [
         "$(rlocationpath //ic/blocks/inverter:parameters/gf180mcuD.textproto)",
+        "$(rlocationpath //ic/blocks/inverter:requirements/gf180mcuD.textproto)",
         "$(rlocationpath //tools/magic)",
         "$(rlocationpath @eda//:netgen)",
         "$(rlocationpath //tools/klayout:strmrun)",
     ],
     data = [
         "//ic/blocks/inverter:parameters/gf180mcuD.textproto",
+        "//ic/blocks/inverter:requirements/gf180mcuD.textproto",
         "//tools/klayout:strmrun",
         "//tools/magic",
         "@eda//:netgen",

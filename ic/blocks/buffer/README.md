@@ -32,6 +32,9 @@ sized by the buffer's parameters.
   temperatures and supply; delays driving 100 fF over corners, and the
   energy that a cycle of the input takes from the supply; and the cell's
   area.
+* `requirements/`: what a use requires on each PDK, which the spec reads:
+  the 100 fF load and the limits on the delays, the energy and the area
+  (`BufferRequirements`), with where each comes from.
 
 | Worst over corners, driving 100 fF | sky130A schematic | sky130A post-layout | gf180mcuD schematic | gf180mcuD post-layout |
 |---|---|---|---|---|

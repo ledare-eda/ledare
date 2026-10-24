@@ -38,6 +38,10 @@ diode-connected M6, `tail_ratio` times. `out` rises when `inp` rises above
   at the nominal condition; and the cell's area, at most a quarter more
   than it was when the limit was set, as no use gives the OTA room (see
   "Area and power" in [the blocks' README](../README.md#area-and-power)).
+* `requirements/`: what a use requires of the base OTA on each PDK, which
+  its spec reads: the 1 pF load and the limits above
+  (`OtaRequirements`), with where each comes from. `ota_fast` and
+  `ota_low_offset` keep theirs in their specs for now.
 * `ota_fast_spec.py`, `parameters/ota_fast/`: the [`ota_fast`](#ota_fast)
   block's spec and parameters.
 * `ota_low_offset_spec.py`, `ota_low_offset_layout.py`,

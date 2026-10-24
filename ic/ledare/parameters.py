@@ -1,4 +1,5 @@
-"""Reading block parameter files: textproto, typed by the block's proto."""
+"""Reading block parameter and requirement files: textproto, typed by the
+block's proto."""
 
 from __future__ import annotations
 
@@ -11,11 +12,13 @@ M = TypeVar("M", bound=Message)
 
 
 class ParameterError(ValueError):
-    """A parameter file that does not parse, or lacks required fields."""
+    """A parameter or requirement file that does not parse, or lacks
+    required fields."""
 
 
 def parse(text: str, message_type: type[M], source: str = "parameters") -> M:
-    """Parses parameters, checking that every required field is set.
+    """Parses parameters, or requirements, checking that every required
+    field is set.
 
     Required fields are those marked `features.field_presence =
     LEGACY_REQUIRED`, also in nested messages.
@@ -25,14 +28,20 @@ def parse(text: str, message_type: type[M], source: str = "parameters") -> M:
         text_format.Parse(text, params)
     except text_format.ParseError as error:
         raise ParameterError(f"{source}: {error}") from error
+    _check_required(params, source)
+    return params
+
+
+def _check_required(message: Message, source: str) -> None:
+    """Raises ParameterError, naming `source` and the fields, if a required
+    field of `message` is not set."""
     # Every message has FindInitializationErrors at runtime, but the
     # Message base class's type stubs only declare IsInitialized.
-    missing: list[str] = getattr(params, "FindInitializationErrors")()
+    missing: list[str] = getattr(message, "FindInitializationErrors")()
     if missing:
         raise ParameterError(
-            f"{source}: required parameters are not set: {', '.join(missing)}"
+            f"{source}: required fields are not set: {', '.join(missing)}"
         )
-    return params
 
 
 def overridden(base: M, overrides: str, source: str = "overrides") -> M:
@@ -53,11 +62,7 @@ def overridden(base: M, overrides: str, source: str = "overrides") -> M:
     empty element, which then lacks its required fields; so a block that
     needs a field unset needs parameter files of its own."""
     merged = replaced(base, overrides, source)
-    missing: list[str] = getattr(merged, "FindInitializationErrors")()
-    if missing:
-        raise ParameterError(
-            f"{source}: required parameters are not set: {', '.join(missing)}"
-        )
+    _check_required(merged, source)
     return merged
 
 

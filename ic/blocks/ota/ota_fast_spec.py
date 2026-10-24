@@ -15,6 +15,7 @@ import numpy as np
 
 from ic.blocks.ota.ota_bench import OtaBench
 from ic.blocks.ota.ota_pb2 import OtaParameters
+from ic.ledare.parameters_pb2 import NoRequirements
 from ic.ledare.schematic.schematic import Block
 from ic.ledare.spec.conditions import Condition, corners, temperatures
 from ic.ledare.spec.spec import BenchSamples, MonteCarlo, Spec, expect, spec
@@ -54,7 +55,7 @@ _MAX_SYSTEMATIC_OFFSET = 15e-3
 _MAX_AREA_M2 = {"sky130A": 1.25 * 184e-12, "gf180mcuD": 1.25 * 285e-12}
 
 
-class OtaFastSpec(Spec[OtaParameters]):
+class OtaFastSpec(Spec[OtaParameters, NoRequirements]):
     def _bench(self, condition: Condition) -> OtaBench:
         return OtaBench(
             self.dut,

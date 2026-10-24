@@ -5,6 +5,7 @@ from __future__ import annotations
 from ic.blocks.rc_lowpass.rc_lowpass_bench import RcLowpassBench
 from ic.blocks.rc_lowpass.rc_lowpass_pb2 import RcLowpassParameters
 from ic.ledare import units
+from ic.ledare.parameters_pb2 import NoRequirements
 from ic.ledare.spec.bench import BenchUse, use
 from ic.ledare.spec.conditions import Condition, corners, temperatures
 from ic.ledare.spec.spec import Spec, expect, spec
@@ -24,7 +25,7 @@ _MAX_CAPACITANCE_F = {"sky130A": 1.25 * 858e-15, "gf180mcuD": 1.25 * 826e-15}
 _MAX_AREA_M2 = {"sky130A": 1.25 * 696e-12, "gf180mcuD": 1.25 * 599e-12}
 
 
-class RcLowpassSpec(Spec[RcLowpassParameters]):
+class RcLowpassSpec(Spec[RcLowpassParameters, NoRequirements]):
     def _bench(self, condition: Condition) -> RcLowpassBench:
         return RcLowpassBench(self.dut, condition)
 

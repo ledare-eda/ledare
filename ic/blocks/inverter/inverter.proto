@@ -10,3 +10,19 @@ message InverterParameters {
   ledare.Length wp = 2 [features.field_presence = LEGACY_REQUIRED];
   ledare.Length l = 3 [features.field_presence = LEGACY_REQUIRED];
 }
+
+// What a use requires of the inverter: the load that it drives, and the
+// limits of its spec. A cycle's energy is a factor of the load's C V^2,
+// which the spec multiplies by the supply's at each condition.
+message InverterRequirements {
+  // The load of the delay test.
+  ledare.Capacitance load = 1 [features.field_presence = LEGACY_REQUIRED];
+  // The longest delay driving the load, the average of the rising and the
+  // falling one.
+  ledare.Duration max_delay = 2 [features.field_presence = LEGACY_REQUIRED];
+  // The most energy that a cycle of the input, a rising and a falling
+  // edge, may take from the supply, in units of the load's C V^2.
+  double max_energy_per_load_cv2 = 3 [features.field_presence = LEGACY_REQUIRED];
+  // The most area of the cell that the layout generator draws.
+  ledare.Area max_area = 4 [features.field_presence = LEGACY_REQUIRED];
+}

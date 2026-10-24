@@ -40,7 +40,7 @@ from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.layout import Layout, layout, tap
 from ic.ledare.layout.rows.plan import Plan, stack
 from ic.ledare.layout.tech import Tech
-from ic.ledare.parameters_pb2 import NoParameters
+from ic.ledare.parameters_pb2 import NoParameters, NoRequirements
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.pdk import pdk_pb2
 from ic.ledare.schematic import parts
@@ -128,7 +128,7 @@ def _mirror_bench(dut: Block, condition: Condition) -> Block:
     return bench.build("bench", [ground("gnd")])
 
 
-class _MirrorSpec(Spec[NoParameters]):
+class _MirrorSpec(Spec[NoParameters, NoRequirements]):
     """A spec of `grouped_mirror` without tests, which names the operating
     point of `_mirror_bench`."""
 
@@ -136,7 +136,7 @@ class _MirrorSpec(Spec[NoParameters]):
         return _mirror_bench(self.dut, condition)
 
 
-class _MirrorSpecWithoutPoint(Spec[NoParameters]):
+class _MirrorSpecWithoutPoint(Spec[NoParameters, NoRequirements]):
     """A spec of `grouped_mirror` that names no operating point."""
 
 

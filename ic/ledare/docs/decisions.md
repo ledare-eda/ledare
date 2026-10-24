@@ -10,7 +10,7 @@ file before changing that area:
 |---|---|
 | [schematics.md](decisions/schematics.md) | The circuit format, schematics, and intents: symmetry, matching and coupling declarations |
 | [netlists_and_simulation.md](decisions/netlists_and_simulation.md) | Netlisting, the simulator, and how bench measurements, Monte Carlo and gradient cases run in Bazel |
-| [specs.md](decisions/specs.md) | What a spec bounds (area, power, offsets under gradients), its operating point, sweeps |
+| [specs.md](decisions/specs.md) | A use's requirements, what a spec bounds (area, power, offsets under gradients), its operating point, sweeps |
 | [pdks_and_tools.md](decisions/pdks_and_tools.md) | Where PDKs come from, how the EDA tools are built and run, type checking of scratch code |
 | [layout_library.md](decisions/layout_library.md) | The layout library: cells, layers, passives, hierarchy, pins, composition and supplies, GDS, golden tests |
 | [verification.md](decisions/verification.md) | DRC, LVS, extraction, post-layout specs, the symmetry and matching tests |
@@ -68,9 +68,10 @@ binary otherwise. Typed schemas catch mistakes at the boundaries between
 components and allow components in different languages.
 *Rejected:* JSON and YAML.
 
-**Block parameters use protobuf editions, not proto3.** Editions let a
-parameter declare that it is required (`LEGACY_REQUIRED`, checked when a
-parameter file is loaded) or has a default (`[default = 1]`). In proto3 an
+**Block parameters and requirements use protobuf editions, not
+proto3.** Editions let a parameter or a requirement declare that it is
+required (`LEGACY_REQUIRED`, checked when its file is loaded) or has a
+default (`[default = 1]`). In proto3 an
 unset number reads as 0, which forced `p.fingers or 1` in generators and
 silently turned an explicit 0 into 1. Required fields make evolving a message
 harder, but parameter files are written for one version of a block. The
@@ -233,14 +234,27 @@ drawn or on `PYTHONHASHSEED`. Details:
 [pdks_and_tools.md](decisions/pdks_and_tools.md),
 [layout_library.md](decisions/layout_library.md).
 
+**What a use requires of a block is data, which its spec reads.** The
+conditions and limits of a use (a load, a delay, an area) are a message
+beside the block's parameters message, with a textproto per process
+(`requirements/<pdk>.textproto`, `ledare_block`'s `requirements_files`),
+checked when built. The spec declares both types,
+`Spec[InverterParameters, InverterRequirements]`, and reads
+`self.requirements`. What a use sets is a requirement; how a test
+measures, and the physical checks of the circuit, stay in the spec's
+code. A sweep varies parameters only. A block not yet moved declares
+`NoRequirements`. *Rejected:* limits in the parameters message (a sweep
+would vary them); constants of the spec (another use would need another
+spec). Details: [specs.md](decisions/specs.md).
+
 **Optimizers live outside generators.** Sizing is an external optimization over
 the parameters a block declares, using spec margins. Generators never simulate.
 *Rejected:* BAG-style design scripts encoding a designer's procedure.
 
 **Sweeps run the block's own spec, through layout.** A sweep checks
 variants of a block's parameters, textproto merged over its parameter
-file, with the spec's tests at all their conditions, before and after
-layout, with DRC and LVS. Exploring the StrongARM by hand showed why: five
+file, with the spec's tests at all their conditions and the block's
+requirements, before and after layout, with DRC and LVS. Exploring the StrongARM by hand showed why: five
 hand-picked conditions missed the real worst one, and without LVS, a layout
 whose n-well wasn't connected to the supply looked 10 % faster than it was.
 *Rejected:* a sweep with its own conditions or figures of merit (they would
@@ -256,7 +270,8 @@ before and after layout; power is a fixed limit on what the bench measures
 relative to the parameters moves with the variant it should bound. A limit
 comes from the block's use where it gives one, else from the current that
 the design is for, with 10 % more, else from what the block took with a
-quarter more, which the spec's comment says. Costs have fixed labels
+quarter more, which the limit's comment says, in the block's requirement
+files, or in its spec, for blocks not yet moved. Costs have fixed labels
 (`area`, `supply_current_budget`, `energy_budget`, ...). *Rejected:* no
 limit where no use gives one; limits relative to the parameters; area only
 after layout. Details: [specs.md](decisions/specs.md).

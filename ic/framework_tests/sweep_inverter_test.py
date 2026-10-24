@@ -1,7 +1,8 @@
 """Sweeps the inverter on GF180MCU, through layout and post-layout simulation.
 
-Usage: sweep_inverter_test.py <parameters rlocation> <magic rlocation>
-       <netgen rlocation> <klayout strmrun rlocation>
+Usage: sweep_inverter_test.py <parameters rlocation>
+       <requirements rlocation> <magic rlocation> <netgen rlocation>
+       <klayout strmrun rlocation>
 """
 
 from __future__ import annotations
@@ -26,6 +27,7 @@ from ic.ledare.spec.spec import expect, spec
 from ic.ledare.sweep import sweep, sweep_pb2
 
 PARAMS = ""
+REQUIREMENTS = ""
 MAGIC = ""
 NETGEN = ""
 KLAYOUT = ""
@@ -74,6 +76,7 @@ class SweepInverterTest(unittest.TestCase):
             spec=f"{__name__}:InverterAreaSpec",
             layout="ic.blocks.inverter.inverter_layout:inverter_layout",
             parameters_files={"gf180mcuD": _runfile(PARAMS)},
+            requirements_files={"gf180mcuD": _runfile(REQUIREMENTS)},
             magic=_runfile(MAGIC),
             netgen=_runfile(NETGEN),
             klayout=_runfile(KLAYOUT),
@@ -121,6 +124,9 @@ class SweepInverterTest(unittest.TestCase):
             # sweep's, so the test checks only how wiring changes it.
             for summary in spec_report.expectations[:3]:
                 self.assertTrue(summary.passed, summary.label)
+            # The variant changes the parameters only: its delay's limit is
+            # the inverter's requirement on gf180mcuD.
+            self.assertEqual(spec_report.expectations[1].worst.limit.at_most, 400e-12)
         (schematic_area, schematic_delay, _, schematic_energy) = (
             wide.schematic.expectations
         )
@@ -154,6 +160,7 @@ class SweepInverterTest(unittest.TestCase):
             spec=f"{__name__}:InverterAreaSpec",
             layout="ic.blocks.inverter.inverter_layout:inverter_layout",
             parameters_files={"gf180mcuD": _runfile(PARAMS)},
+            requirements_files={"gf180mcuD": _runfile(REQUIREMENTS)},
             magic=None,
             netgen=None,
             klayout=None,
@@ -184,6 +191,7 @@ class SweepInverterTest(unittest.TestCase):
             spec="ic.blocks.inverter.inverter_spec:InverterSpec",
             layout=None,
             parameters_files={"gf180mcuD": _runfile(PARAMS)},
+            requirements_files={"gf180mcuD": _runfile(REQUIREMENTS)},
             magic=None,
             netgen=None,
             klayout=None,
@@ -207,6 +215,7 @@ class SweepInverterTest(unittest.TestCase):
             spec="ic.blocks.inverter.inverter_spec:InverterSpec",
             layout=None,
             parameters_files={"gf180mcuD": _runfile(PARAMS)},
+            requirements_files={"gf180mcuD": _runfile(REQUIREMENTS)},
             magic=None,
             netgen=None,
             klayout=None,
@@ -219,6 +228,6 @@ class SweepInverterTest(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    PARAMS, MAGIC, NETGEN, KLAYOUT = sys.argv[1:5]
-    del sys.argv[1:5]
+    PARAMS, REQUIREMENTS, MAGIC, NETGEN, KLAYOUT = sys.argv[1:6]
+    del sys.argv[1:6]
     unittest.main()

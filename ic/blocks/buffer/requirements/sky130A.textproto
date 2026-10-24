@@ -1,0 +1,28 @@
+# proto-file: ic/blocks/buffer/buffer.proto
+# proto-message: ic.blocks.buffer.BufferRequirements
+#
+# What a use of the buffer requires on sky130A. Its README describes no
+# use, so these are the buffer's own.
+
+# The load of the delay test, 100 fF.
+load { farads: 100e-15 }
+max_delay { seconds: 400e-12 }
+
+# A cycle's energy, in units of the load's C V^2: the load's, and as much
+# again for the buffer's own, the second inverter's gates, both
+# inverters' drains, the current through each inverter's transistors at
+# each edge and the wiring. A budget, as for the inverter
+# (ic/blocks/inverter/requirements/), and a chain has more capacitance of
+# its own than a gate: were each inverter's drains to have its input's
+# capacitance, the second inverter's gates and both inverters' drains
+# would be C (2/f2 + 1/(f1 f2)) for a load C and stages of fanouts f1 and
+# f2, within C only where each stage has a fanout of at least
+# 1 + sqrt(2), about 2.4, if the two are alike. The buffer's first stage
+# has a fanout of 3.0, and its second 9.2 (README.md, "What it costs").
+max_energy_per_load_cv2: 2.0
+
+# No use gives the buffer room: 1.25 times the 108 um^2 (8.55 x 12.59 um)
+# that its cell took when the limit was set, a quarter more, so that a
+# search pays for the area that it adds, and a change of the rows engine
+# that makes cells a little larger passes.
+max_area { square_meters: 135e-12 }

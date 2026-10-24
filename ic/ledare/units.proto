@@ -1,4 +1,5 @@
-// Physical quantities for files that humans write, such as block parameters.
+// Physical quantities for files that humans write, such as block parameters
+// and requirements.
 // Each is a typed wrapper, so that a voltage cannot be given where a length is
 // expected. The circuit representation itself uses plain integer nanometers and
 // SI doubles; see circuit.proto.
@@ -42,4 +43,19 @@ message Duration {
 
 message Temperature {
   double celsius = 1;
+}
+
+message Energy {
+  double joules = 1;
+}
+
+// In square meters, as every measurement is in SI units: 24.4e-12 is
+// 24.4 um^2.
+message Area {
+  double square_meters = 1;
+}
+
+// In degrees, as phase margins are stated.
+message Angle {
+  double degrees = 1;
 }

@@ -10,6 +10,7 @@ import numpy as np
 from ic.blocks.cdac.sar_adc import STAGE_LOAD_FARADS
 from ic.blocks.miller_ota.miller_ota_bench import MillerOtaBench
 from ic.blocks.miller_ota.miller_ota_pb2 import MillerOtaParameters
+from ic.ledare.parameters_pb2 import NoRequirements
 from ic.ledare.schematic.schematic import Block
 from ic.ledare.spec.bench import BenchUse, use
 from ic.ledare.spec.conditions import Condition, pvt
@@ -88,7 +89,7 @@ _SAMPLES = 50
 _MAX_AREA = 3500e-12
 
 
-class MillerOtaSpec(Spec[MillerOtaParameters]):
+class MillerOtaSpec(Spec[MillerOtaParameters, NoRequirements]):
     def _bench(self, condition: Condition) -> MillerOtaBench:
         return MillerOtaBench(
             self.dut,

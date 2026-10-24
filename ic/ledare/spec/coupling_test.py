@@ -5,7 +5,7 @@ from __future__ import annotations
 import unittest
 
 from ic.ledare.layout import extracted, verification_pb2
-from ic.ledare.parameters_pb2 import NoParameters
+from ic.ledare.parameters_pb2 import NoParameters, NoRequirements
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.schematic.intents import Aggressor, Sensitive, Symmetric
 from ic.ledare.schematic.schematic import Block, Netlist, bias, clock, ground, inp, out
@@ -71,7 +71,7 @@ class CouplingTest(unittest.TestCase):
             ],
         )
 
-    def check(self, dut: Block) -> Spec[NoParameters]:
+    def check(self, dut: Block) -> Spec[NoParameters, NoRequirements]:
         return Spec(dut, self.pdk, NoParameters())
 
     def test_absolute_coupling_and_rc_nodes_in_farads(self) -> None:
@@ -142,7 +142,7 @@ C5 inp inn 99p
             self.check(bare).coupling("ibias")
 
     def test_spec_expectation_checks_and_records_the_measured_coupling(self) -> None:
-        class CouplingSpec(Spec[NoParameters]):
+        class CouplingSpec(Spec[NoParameters, NoRequirements]):
             @spec()
             def test_coupling(self, condition: Condition) -> None:
                 expect(

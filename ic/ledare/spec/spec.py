@@ -7,7 +7,7 @@ with `expect`. An expectation records its value, limit and margin instead of
 aborting, so every expectation is evaluated at every condition; a test fails
 if any of its expectations fails.
 
-    class InverterSpec(Spec):
+    class InverterSpec(Spec[InverterParameters, InverterRequirements]):
         def _bench(self, condition: Condition) -> InverterBench:
             return InverterBench(self.dut, condition)
 
@@ -19,7 +19,10 @@ if any of its expectations fails.
 
 A spec also bounds what the block costs, which is all that keeps a search
 from buying performance with it: its power, from a bench's measurement of
-the supply current, and its layout's area (`Spec.layout_size`).
+the supply current, and its layout's area (`Spec.layout_size`). What a use
+requires, its conditions (a load) and its limits (a delay, an area), are
+the spec's `requirements`, a message that the block's requirement files
+give on each process.
 """
 
 from __future__ import annotations
@@ -28,12 +31,14 @@ import contextvars
 import math
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
-from typing import Generic, TypeVar, get_args, get_origin, overload
+from typing import Generic, TypeVar, cast, get_args, get_origin, overload
 
 from google.protobuf.message import Message
 
+from ic.ledare import parameters as parameters_lib
 from ic.ledare.circuit import symmetry
 from ic.ledare.layout import names, parasitics
+from ic.ledare.parameters_pb2 import NoRequirements
 from ic.ledare.pdk.pdk import Pdk
 from ic.ledare.schematic.schematic import Block
 from ic.ledare.sim.gradient import Gradient, Parameter, Polarity
@@ -43,6 +48,7 @@ from ic.ledare.spec.bench import Bench, BenchUse, MeasurementCall, use
 from ic.ledare.spec.conditions import Condition, Conditions, nominal
 
 P = TypeVar("P", bound=Message)
+R = TypeVar("R", bound=Message)
 
 
 @dataclass(frozen=True)
@@ -60,13 +66,21 @@ class LayoutSize:
         return self.width * self.height
 
 
-class Spec(Generic[P]):
-    """Base class of block specifications, generic in the type of the block's
-    parameters:
+class Spec(Generic[P, R]):
+    """Base class of block specifications, generic in the types of the
+    block's parameters and of what a use requires of it:
 
-        class InverterSpec(Spec[InverterParameters]): ...
+        class InverterSpec(Spec[InverterParameters, InverterRequirements]): ...
 
     `dut` is the block under test, built from `parameters` for `pdk`.
+    `requirements` are what its use requires on `pdk`: the conditions under
+    which the tests measure (a load) and the limits that they hold the
+    measurements to (a delay, an energy factor, an area), which the block's
+    requirement file gives. A block whose limits are still constants of its
+    spec declares `NoRequirements`, `Spec[StrongArmParameters,
+    NoRequirements]`, so that `git grep 'NoRequirements]'` lists the blocks
+    still to move theirs. Without `requirements`, a spec gets its message
+    with nothing set, which fails if the message has required fields.
     `layout_size` measures the layout that the block's layout generator
     draws from `parameters`, if it has one; the framework passes it in, and
     tests call `self.layout_size()`.
@@ -78,10 +92,17 @@ class Spec(Generic[P]):
         pdk: Pdk,
         parameters: P,
         layout_size: Callable[[], LayoutSize] | None = None,
+        *,
+        requirements: R | None = None,
     ) -> None:
         self.dut = dut
         self.pdk = pdk
         self.parameters = parameters
+        self.requirements: R = (
+            requirements
+            if requirements is not None
+            else cast(R, unset_requirements(type(self)))
+        )
         self._layout_size = layout_size
 
     def layout_size(self) -> LayoutSize:
@@ -158,16 +179,42 @@ class Spec(Generic[P]):
         }
 
 
-def parameters_type(spec_class: type) -> type[Message] | None:
-    """The parameter type a Spec subclass declares, e.g.
-    InverterParameters for `class InverterSpec(Spec[InverterParameters])`;
-    None if it declares none."""
+def _declared(spec_class: type, index: int) -> type[Message] | None:
+    """The type argument at `index` of the `Spec[...]` that `spec_class`
+    derives from, or None if it declares none."""
     for klass in spec_class.__mro__:
         for base in getattr(klass, "__orig_bases__", ()):
             if get_origin(base) is Spec:
-                (argument,) = get_args(base)
+                argument = get_args(base)[index]
                 return argument if isinstance(argument, type) else None
     return None
+
+
+def parameters_type(spec_class: type) -> type[Message] | None:
+    """The parameter type a Spec subclass declares, e.g. InverterParameters
+    for `class InverterSpec(Spec[InverterParameters, InverterRequirements])`;
+    None if it declares none."""
+    return _declared(spec_class, 0)
+
+
+def requirements_type(spec_class: type) -> type[Message]:
+    """The requirements type a Spec subclass declares, e.g.
+    InverterRequirements for `class InverterSpec(Spec[InverterParameters,
+    InverterRequirements])`; NoRequirements for `Spec` itself, which
+    declares none."""
+    return _declared(spec_class, 1) or NoRequirements
+
+
+def unset_requirements(spec_class: type) -> Message:
+    """The requirements of a spec that is given none: its requirements
+    message with nothing set. Raises ValueError (a ParameterError), naming
+    them, if the message has required fields, as a requirement file
+    without them does."""
+    return parameters_lib.parse(
+        "",
+        requirements_type(spec_class),
+        f"{spec_class.__name__}, given no requirements",
+    )
 
 
 @dataclass(frozen=True)

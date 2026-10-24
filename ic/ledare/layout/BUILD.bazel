@@ -609,6 +609,7 @@ py_library(
         ":verification_py_pb2",
         "//ic/ledare:parallel",
         "//ic/ledare:parameters",
+        "//ic/ledare:requirements",
         "//ic/ledare/circuit:circuit_py_pb2",
         "//ic/ledare/pdk",
         "//ic/ledare/schematic",

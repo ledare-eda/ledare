@@ -1,20 +1,26 @@
 """Checks a block against its spec: the main module of `ledare_block` tests.
 
 Builds the block from its generator, parameters and PDK, then runs each test
-of the spec at each of its conditions. Each method and condition is a
-unittest test case so Bazel can schedule them in separate shards. A case
-fails if an expectation fails or the test raises. The shard's report is
-written as a SpecReport textproto to Bazel's undeclared outputs.
+of the spec at each of its conditions, with the requirements of the block's
+use on the PDK. Each method and condition is a unittest test case so Bazel
+can schedule them in separate shards. A case fails if an expectation fails
+or the test raises. The shard's report is written as a SpecReport textproto
+to Bazel's undeclared outputs.
 
 Usage (see ic/ledare/ledare.bzl):
 
     runner --generator=module:function --spec=module:Class
-           --parameters-file=<rlocation> --pdk=sky130A
-           --block=//ic/blocks/inverter:inverter
+           --parameters-file=<rlocation> [--requirements-file=<rlocation>]
+           --pdk=sky130A --block=//ic/blocks/inverter:inverter
            [--layout=module:function]
            [--extracted=<rlocation> --lvs=<rlocation>]
            [--test=method ...]
            [--simulation-manifest=<rlocation> --simulation-results=<rlocation> ...]
+
+Without --requirements-file, the spec gets its requirements message with
+nothing set, which fails if the message has required fields; a spec whose
+limits are still its own constants declares no requirements type, and
+reads NoRequirements.
 
 With --layout, the block's layout generator, the spec's tests can measure
 the block's layout (`Spec.layout_size`), which it draws when a test asks.
@@ -44,6 +50,7 @@ from google.protobuf.message import Message
 from python.runfiles import runfiles
 
 from ic.ledare import parameters
+from ic.ledare import requirements as requirements_lib
 from ic.ledare.circuit import canonical
 from ic.ledare.layout import extracted, places, verification_pb2
 from ic.ledare.layout.fingers import FingerError
@@ -318,18 +325,21 @@ def run_spec(
     report: spec_report_pb2.SpecReport,
     tests: Sequence[str] = (),
     layout: LayoutGenerator[P] | None = None,
+    requirements: Message | None = None,
 ) -> spec_report_pb2.SpecReport:
     """Runs the spec's tests (all, or those named in `tests`) on `dut` at all
     their conditions, recording into `report`, which it returns summarized.
     Failures are in the report rather than raised. `layout` is the block's
     layout generator, if it has one, for tests that measure its layout or
-    simulate it under a gradient (see `with_places`)."""
+    simulate it under a gradient (see `with_places`). `requirements` are
+    those of the block's use on `pdk`, as `Spec` takes them."""
     run = SpecRun(
         spec_class(
             with_places(dut, layout, parameters, pdk),
             pdk,
             parameters,
             layout_size(layout, parameters, pdk),
+            requirements=requirements,
         ),
         report,
         tests=tests,
@@ -420,6 +430,7 @@ def main(argv: Sequence[str]) -> int:
     parser.add_argument("--generator", required=True)
     parser.add_argument("--spec", required=True)
     parser.add_argument("--parameters-file", required=True)
+    parser.add_argument("--requirements-file")
     parser.add_argument("--pdk", required=True)
     parser.add_argument("--block", required=True)
     parser.add_argument("--layout")
@@ -499,11 +510,23 @@ def main(argv: Sequence[str]) -> int:
             f"{args.spec} checks {declared.__name__} parameters, but the generator "
             f"takes {type(params).__name__}"
         )
-    dut = with_places(dut, layout, params, pdk)
-    instance = spec_class(dut, pdk, params, layout_size(layout, params, pdk))
 
     def input_file(path: str) -> Path:
         return Path(path) if args.input_paths else _runfile(path)
+
+    requirements = requirements_lib.read(
+        spec_class,
+        input_file(args.requirements_file) if args.requirements_file else None,
+        f"{args.block} on {pdk.name}",
+    )
+    dut = with_places(dut, layout, params, pdk)
+    instance = spec_class(
+        dut,
+        pdk,
+        params,
+        layout_size(layout, params, pdk),
+        requirements=requirements,
+    )
 
     results = (
         preparation_lib.Results([Path(path) for path in args.simulation_results])

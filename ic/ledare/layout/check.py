@@ -5,7 +5,8 @@
     check lvs --report=<rlocation> --netgen_report=<rlocation>
     check symmetry --extracted=<rlocation> --circuit=<rlocation>
                    --pdk=gf180mcuD [--generator=module:function
-                   --spec=module:Class --parameters-file=<rlocation>]
+                   --spec=module:Class --parameters-file=<rlocation>
+                   [--requirements-file=<rlocation>]]
                    [--known=<group>|<rule>|<why> ...]
 
 `drc` runs the DRC decks the PDK's descriptor names: Magic's, KLayout's or
@@ -44,6 +45,7 @@ from google.protobuf.message import Message
 from python.runfiles import runfiles
 
 from ic.ledare import parameters
+from ic.ledare import requirements as requirements_lib
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout import (
     calibration,
@@ -481,7 +483,9 @@ def _spec(
     resolve: Callable[[str], Path] = _runfile,
 ) -> Spec:
     """The block's spec, with its schematic under test, built from its
-    generator and parameters, which must give the circuit `package`."""
+    generator and parameters, which must give the circuit `package`, and
+    with its use's requirements, from `--requirements-file` (without one,
+    as `Spec` has them when given none)."""
     generator = _import(args.generator)
     spec_class = _import(args.spec)
     if not isinstance(generator, Generator):
@@ -499,7 +503,12 @@ def _spec(
             f"{args.generator} doesn't build the circuit that was laid out, "
             f"{package.top}, from {args.parameters_file}"
         )
-    return spec_class(schematic, pdk, params)
+    requirements = requirements_lib.read(
+        spec_class,
+        resolve(args.requirements_file) if args.requirements_file else None,
+        f"{args.spec} on {pdk.name}",
+    )
+    return spec_class(schematic, pdk, params, requirements=requirements)
 
 
 def check_symmetry(args: argparse.Namespace, outputs: Path) -> bool:
@@ -617,11 +626,12 @@ def main(argv: Sequence[str]) -> int:
         command.add_argument("--pdk", required=True)
         command.add_argument("--extracted", required=True)
         command.add_argument("--circuit", required=True)
-        # The block's generator, spec and parameters, for the operating point
-        # that its spec names.
+        # The block's generator, spec, parameters and requirements, for the
+        # operating point that its spec names.
         command.add_argument("--generator")
         command.add_argument("--spec")
         command.add_argument("--parameters-file")
+        command.add_argument("--requirements-file")
     planning.add_argument("--out")
     planning.add_argument("--input-paths", action="store_true")
     planning.add_argument("--simulation-plan-out")

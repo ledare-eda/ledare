@@ -22,7 +22,8 @@ alternatives; see "Recording decisions" in AGENTS.md.
 
 **A block is its schematic, bench, spec and layout.** Its code is
 `<block>.py`, `<block>_bench.py`, `<block>_spec.py` and `<block>_layout.py`,
-with their tests, beside its parameters' proto and files. A layout's
+with their tests, beside the proto of its parameters and requirements and
+their files (`parameters/`, `requirements/`). A layout's
 routing pictures are in its layout's file. A block that keeps more than
 one layout may give each its own `<block>_<name>_layout.py`, where that
 reads more clearly (the StrongARM's four tracks, the double tail's authored

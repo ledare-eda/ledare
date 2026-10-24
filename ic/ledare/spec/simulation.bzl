@@ -64,7 +64,8 @@ def _pool_impl(ctx):
                 "--simulation-batch-count=" + str(ctx.attr.planning_batches),
                 "--simulation-stages=" + str(ctx.attr.stages),
             ]
-            inputs = ctx.files.parameters_file + ctx.files.extracted + ctx.files.lvs + ctx.files.circuit + results
+            args.append("--requirements-file=" + ctx.file.requirements_file.path)
+            inputs = ctx.files.parameters_file + ctx.files.requirements_file + ctx.files.extracted + ctx.files.lvs + ctx.files.circuit + results
             if ctx.file.extracted:
                 args.append("--extracted=" + ctx.file.extracted.path)
             if ctx.file.lvs:
@@ -129,6 +130,9 @@ simulation_pool = rule(
         "models": attr.label(mandatory = True),
         "parameters_file": attr.label(allow_single_file = True, mandatory = True),
         "planning_batches": attr.int(mandatory = True),
+        # The block's requirements, which its spec's bench declarations may
+        # read.
+        "requirements_file": attr.label(allow_single_file = True, mandatory = True),
         "runner": attr.label(executable = True, cfg = "exec", mandatory = True),
         "stages": attr.int(mandatory = True),
         "timeout": attr.int(mandatory = True),

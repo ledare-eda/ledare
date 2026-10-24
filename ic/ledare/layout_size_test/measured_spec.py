@@ -2,12 +2,12 @@
 
 from __future__ import annotations
 
-from ic.ledare.parameters_pb2 import NoParameters
+from ic.ledare.parameters_pb2 import NoParameters, NoRequirements
 from ic.ledare.spec.conditions import Condition
 from ic.ledare.spec.spec import Spec, expect, spec
 
 
-class MeasuredSpec(Spec[NoParameters]):
+class MeasuredSpec(Spec[NoParameters, NoRequirements]):
     @spec()
     def test_area(self, condition: Condition) -> None:
         # The cell of one transistor and its tap is about 10 um^2 on

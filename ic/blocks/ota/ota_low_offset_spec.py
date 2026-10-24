@@ -19,6 +19,7 @@ import numpy as np
 from ic.blocks import process
 from ic.blocks.ota.ota_bench import OtaBench
 from ic.blocks.ota.ota_pb2 import OtaParameters
+from ic.ledare.parameters_pb2 import NoRequirements
 from ic.ledare.schematic.schematic import Block
 from ic.ledare.spec.bench import BenchUse, use
 from ic.ledare.spec.conditions import Condition, corners, supplies, temperatures
@@ -99,7 +100,7 @@ _MAX_AREA_M2 = {"sky130A": 1.25 * 3536e-12, "gf180mcuD": 1.25 * 1033e-12}
 _GRADIENT_SHARE = 0.1
 
 
-class OtaLowOffsetSpec(Spec[OtaParameters]):
+class OtaLowOffsetSpec(Spec[OtaParameters, NoRequirements]):
     def _reference(self, condition: Condition) -> float:
         return condition.vdd / 2
 
