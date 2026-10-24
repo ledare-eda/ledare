@@ -134,6 +134,7 @@ ledare_block(
     srcs = [
         "strongarm.py",
         "strongarm_bench.py",
+        "strongarm_four_tracks_layout.py",
         "strongarm_layout.py",
         "strongarm_spec.py",
     ],
@@ -166,11 +167,11 @@ ledare_block(
 
 # What each element of the routing picture expands to, for reading it:
 # `bazel run //ic/blocks/strongarm:strongarm_picture_explain`. Append
-# `-- --layout=ic.blocks.strongarm.strongarm_layout:strongarm_four_tracks_layout`
+# `-- --layout=ic.blocks.strongarm.strongarm_four_tracks_layout:strongarm_four_tracks_layout`
 # for the four tracks' alternative.
 picture_explain(
     name = "strongarm_picture_explain",
-    also = ["strongarm_layout:strongarm_four_tracks_layout"],
+    also = ["strongarm_four_tracks_layout:strongarm_four_tracks_layout"],
     layout = "strongarm_layout:strongarm_layout",
     params = {
         "gf180mcuD": "params/gf180mcuD.textproto",
@@ -283,10 +284,10 @@ _UNCHECKED_DROPS = {group: _CLOCKED for group in ("M1/M2", "M3/M4", "M5/M6")}
 
 # The alternative to the default layout, which the block's own DRC, LVS
 # and symmetry tests check: the picture with its outputs crossing on four
-# tracks, as the rows engine crosses them (strongarm_four_tracks_layout in
-# strongarm_layout.py), rather than on three levels.
+# tracks, as the rows engine crosses them (strongarm_four_tracks_layout.py),
+# rather than on three levels.
 _ALTERNATIVES = {
-    "four_tracks": "ic.blocks.strongarm.strongarm_layout:strongarm_four_tracks_layout",
+    "four_tracks": "ic.blocks.strongarm.strongarm_four_tracks_layout:strongarm_four_tracks_layout",
 }
 
 # DRC, LVS and the parasitic-symmetry check (the one that
@@ -345,7 +346,7 @@ _ALTERNATIVES = {
         name = "strongarm_four_tracks_matching_test_" + pdk,
         size = "small",
         args = [
-            "--layout=ic.blocks.strongarm.strongarm_layout:strongarm_four_tracks_layout",
+            "--layout=ic.blocks.strongarm.strongarm_four_tracks_layout:strongarm_four_tracks_layout",
             "--params=$(rlocationpath params/" + pdk + ".textproto)",
             "--pdk=" + pdk,
         ] + known_mismatches_args({
@@ -374,7 +375,7 @@ py_test(
     name = "strongarm_four_tracks_layout_golden",
     size = "medium",
     args = [
-        "--layout=ic.blocks.strongarm.strongarm_layout:strongarm_four_tracks_layout",
+        "--layout=ic.blocks.strongarm.strongarm_four_tracks_layout:strongarm_four_tracks_layout",
         "--source=ic/blocks/strongarm/golden/strongarm_four_tracks_layout_golden.textproto",
         "--target=//ic/blocks/strongarm:strongarm_four_tracks_layout_golden",
         "--params=gf180mcuD=$(rlocationpath params/gf180mcuD.textproto)",

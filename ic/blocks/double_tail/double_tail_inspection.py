@@ -9,7 +9,8 @@ from google.protobuf import text_format
 from python.runfiles import runfiles
 
 from ic.blocks.double_tail.double_tail import double_tail
-from ic.blocks.double_tail.double_tail_layout import draw_authored, draw_double_tail
+from ic.blocks.double_tail.double_tail_authored_layout import draw_authored
+from ic.blocks.double_tail.double_tail_layout import draw_double_tail
 from ic.blocks.double_tail.double_tail_pb2 import DoubleTailParams
 from ic.ledare import parameters
 from ic.ledare.layout import gds

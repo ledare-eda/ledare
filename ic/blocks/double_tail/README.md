@@ -28,11 +28,11 @@ outputs.
   regeneration starts. `clkb` can be made late.
 * `double_tail_layout.py`: the layout. The two stages' rows, placed with
   explicit gaps (`place_double_tail`), are routed from three
-  [routing pictures](../../ledare/docs/pictures.md) (see [Layout](#layout));
-  the authored construction of the same routing,
-  `double_tail_authored_layout`, is kept beside them as the authored
-  routing API's example of routes that depend on the parameters (see
-  [The authored construction](#the-authored-construction)).
+  [routing pictures](../../ledare/docs/pictures.md) (see [Layout](#layout)).
+* `double_tail_authored_layout.py`: the authored construction of the same
+  routing on the same rows, `double_tail_authored_layout`, kept beside the
+  pictures as the authored routing API's example of routes that depend on
+  the parameters (see [The authored construction](#the-authored-construction)).
 * `double_tail_spec.py`: the requirements (see below).
 * `double_tail_inspection.py`: reports of either layout's route pairs,
   each against its mirror image (see the
@@ -444,14 +444,14 @@ gf180mcuD (1.186 mV against 1 mV).
 
 ### The authored construction
 
-`double_tail_authored_layout` routes the same rows with the authored
-routing API (`ic.ledare.layout.routing`: `Design`, collectors, accesses,
-reflected groups and orders). The pictures were drawn from it, and draw
-the same construction, but for the crossing's turns and ends (above) and
-where the lowering puts some tracks, tens of nanometres apart; its cell
-is 0.4 µm wider on gf180mcuD and the same on sky130A. It is kept as the
-API's example of routes that depend on the parameters, which it chooses
-in Python from the sizes:
+`double_tail_authored_layout`, in `double_tail_authored_layout.py`, routes
+the same rows with the authored routing API (`ic.ledare.layout.routing`:
+`Design`, collectors, accesses, reflected groups and orders). The pictures
+were drawn from it, and draw the same construction, but for the crossing's
+turns and ends (above) and where the lowering puts some tracks, tens of
+nanometres apart; its cell is 0.4 µm wider on gf180mcuD and the same on
+sky130A. It is kept as the API's example of routes that depend on the
+parameters, which it chooses in Python from the sizes:
 
 * a supply's landing beside the rail's outer strap where the rail leaves
   room for it, else beyond the rail, on an `m1` extension of the rail;
@@ -463,17 +463,19 @@ in Python from the sizes:
 * reflections about corresponding extreme contacts, so that a collected
   drain may have several contacts.
 
-Only the first is beyond the pictures (proposals/routing_pictures.md,
-gap 17). Of the golden's 86 layouts, the parameters and their size
-variants on both PDKs, the pictures draw 72 and the authored construction
-80. The pictures draw the feedback at every size where the authored
-construction takes its branches to the axis side, as their spine may stand
-over a gate's access, the pads of the vias that one run joins overlapping,
-and they draw the ground joints wherever the authored construction does,
-as straps at one x join. The eight more that they
-can't draw all fail at `vdd_top`'s landing, for which the rail leaves no
-room beyond the PMOS row's outer strap: on sky130A where the PMOS latch's
-or its tail's width changes alone, and on both PDKs where either's
+Only the first is beyond the pictures: a picture can draw either landing,
+or another along the rail, but it states one landing for every size, and
+the block's lands beside the outer strap, its via drawn at the rail's end
+(proposals/routing_pictures.md, gap 17). Of the golden's 86 layouts, the
+parameters and their size variants on both PDKs, the pictures draw 72 and
+the authored construction 80. The pictures draw the feedback at every size
+where the authored construction takes its branches to the axis side, as
+their spine may stand over a gate's access, the pads of the vias that one
+run joins overlapping, and they draw the ground joints wherever the
+authored construction does, as straps at one x join. The eight more that
+they can't draw all fail at `vdd_top`'s landing, for which the rail leaves
+no room beyond the PMOS row's outer strap: on sky130A where the PMOS
+latch's or its tail's width changes alone, and on both PDKs where either's
 fingers double. Neither draws the six others: an odd number of a tail's
 fingers can't be split between its two places, and on sky130A the input
 tail's doubled fingers or multiplier leave two stages' ground straps

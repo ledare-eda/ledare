@@ -1,8 +1,8 @@
-"""The double tail's pictures are kept formatted, symmetric but for their
-crossing, which is its own image turned half a turn, drawable on both PDKs,
-and keep their routing through every edit that the edit tools accept; the
-authored construction kept beside them places the same rows and draws
-mirror images but for its crossing; and names move nothing in either."""
+"""The double tail's pictures, its layout (double_tail_layout.py), are kept
+formatted, symmetric but for their crossing, which is its own image turned
+half a turn, drawable on both PDKs, and keep their routing through every
+edit that the edit tools accept; and names move nothing. The authored
+construction's tests are double_tail_authored_layout_test.py's."""
 
 import textwrap
 import unittest
@@ -18,7 +18,6 @@ from ic.blocks.double_tail.double_tail_layout import (
     INPUT,
     LATCH,
     SYMMETRY,
-    draw_authored,
     draw_double_tail,
     place_double_tail,
     routing,
@@ -26,7 +25,6 @@ from ic.blocks.double_tail.double_tail_layout import (
 from ic.blocks.double_tail.double_tail_pb2 import DoubleTailParams
 from ic.ledare import parameters
 from ic.ledare.layout.layout import Layout, NativeRows
-from ic.ledare.layout.routing.inspection import Frame, difference, inspect
 from ic.ledare.layout.routing.pictures import (
     Expansion,
     Picture,
@@ -270,98 +268,9 @@ class DoubleTailLayoutTest(unittest.TestCase):
             expected=EDITS,
         )
 
-    def test_the_authored_construction_places_the_same_rows(self) -> None:
-        # Both layouts place their rows with place_double_tail, and draw
-        # nothing on m2 and above but their routing.
-        for pdk_name in ("gf180mcuD", "sky130A"):
-            with self.subTest(pdk=pdk_name):
-                pdk = pdks.load(pdk_name)
-                p = params(pdk_name)
-                picture = Layout(double_tail(p, pdk), pdk)
-                draw_double_tail(p, picture)
-                authored = Layout(double_tail(p, pdk), pdk)
-                native = draw_authored(p, authored).native
-                assert picture.native_rows is not None
-                self.assertEqual(native.shapes, picture.native_rows.shapes)
-                self.assertFalse(
-                    any(s.layer in ("m2", "m3", "m4") for s in native.shapes)
-                )
-                cell = authored.finish()
-                self.assertFalse(authored.plans)
-                self.assertEqual(
-                    tuple(cell.shapes[: len(native.shapes)]), native.shapes
-                )
-                self.assertEqual(
-                    {pin.net for pin in cell.pins}, set(authored.schematic.pins)
-                )
-                self.assertEqual(cell.dummies, list(native.dummies))
-
-    def test_the_authored_construction_mirrors_its_routes(self) -> None:
-        # Each route pair is its mirror image but for the outputs' crossing,
-        # whose m4 tracks are cross_p and cross_n; each output has as much
-        # metal on each layer as the other.
-        for pdk_name in ("gf180mcuD", "sky130A"):
-            with self.subTest(pdk=pdk_name):
-                pdk = pdks.load(pdk_name)
-                p = params(pdk_name)
-                target = Layout(double_tail(p, pdk), pdk)
-                result = draw_authored(p, target)
-                snapshot = tuple(target.cell.shapes)
-                reports = {
-                    net: inspect(
-                        target.schematic,
-                        result.drawn,
-                        result.native,
-                        net=net,
-                        frame=Frame("mirror_x", 0, 0),
-                        layers=("m1", "m2", "m3", "m4", "via1", "via2", "via3"),
-                        radius_nm=1000,
-                    )
-                    for net in ("inp", "fn", "outp")
-                }
-                self.assertEqual(tuple(target.cell.shapes), snapshot)
-                for net, report in reports.items():
-                    self.assertFalse(report.unmapped_nets, net)
-                    self.assertFalse(
-                        any(
-                            c.differences
-                            for c in report.comparisons
-                            if c.role == c.ROUTE and c.net not in ("outp", "outn")
-                        ),
-                        net,
-                    )
-                owners = {
-                    owner
-                    for comparison in reports["outp"].comparisons
-                    if comparison.net in ("outp", "outn")
-                    for residual in comparison.differences
-                    for owner in residual.owners
-                }
-                self.assertTrue(owners & {"cross_p", "cross_n"})
-                cell = target.finish()
-                for layer in {
-                    s.layer for s in cell.shapes if s.net in ("outp", "outn")
-                }:
-                    a = [
-                        s.rect
-                        for s in cell.shapes
-                        if s.net == "outp" and s.layer == layer
-                    ]
-                    b = [
-                        s.rect
-                        for s in cell.shapes
-                        if s.net == "outn" and s.layer == layer
-                    ]
-                    self.assertEqual(
-                        sum(r.area for r in difference(a)),
-                        sum(r.area for r in difference(b)),
-                        layer,
-                    )
-
     def test_reversed_names_draw_the_same(self) -> None:
-        # The lowering draws the graphs of the pictures and of the authored
-        # construction the same whatever their objects are called
-        # (ic/ledare/layout/routing/renaming.py).
+        # The lowering draws the pictures' graph the same whatever its
+        # objects are called (ic/ledare/layout/routing/renaming.py).
         for pdk_name in ("gf180mcuD", "sky130A"):
             pdk = pdks.load(pdk_name)
             p = params(pdk_name)
@@ -370,18 +279,13 @@ class DoubleTailLayoutTest(unittest.TestCase):
                 layout = Layout(double_tail(p, pdk), pdk)
                 return layout, place_double_tail(layout)
 
-            layout, native = placed()
-            expansion = expand(routing(), native, name="double_tail", symmetry=SYMMETRY)
-            graphs = {
-                "pictures": drawn(layout, expansion, native),
-                "authored": draw_authored(
-                    p, Layout(double_tail(p, pdk), pdk)
-                ).routing.graph(),
-            }
-            for name, graph in graphs.items():
-                with self.subTest(pdk=pdk_name, layout=name):
-                    first, renamed = fingerprints(placed, graph)
-                    self.assertEqual(renamed, first)
+            with self.subTest(pdk=pdk_name):
+                layout, native = placed()
+                expansion = expand(
+                    routing(), native, name="double_tail", symmetry=SYMMETRY
+                )
+                first, renamed = fingerprints(placed, drawn(layout, expansion, native))
+                self.assertEqual(renamed, first)
 
     def test_relabelled_columns_and_lines_draw_the_same(self) -> None:
         # The pictures' columns and lines relabelled so that their names

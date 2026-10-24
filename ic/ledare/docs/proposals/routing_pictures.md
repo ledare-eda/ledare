@@ -575,7 +575,7 @@ Columns:
 | `N`, `P` | outn, outp | Feedback gate spines |
 | `T`, `U` | outp, outn | m4 turns |
 
-| Listing (`double_tail_authored_layout.py`, since moved into `double_tail_layout.py` as `double_tail_authored_layout`; GF180 nominal) | Picture |
+| Listing (`double_tail_authored_layout.py`, `double_tail_authored_layout`; GF180 nominal) | Picture |
 |---|---|
 | Supply straps on every row; the explicit `ground_center` joint shared by the input and latch vss straps | The `vdd.sd`/`vss.sd` annotations. The shared joint is an expansion detail of straps that coincide on one rail. |
 | `collect tail1`, `collect tail2` | `tail1.sd ↑`, `tail2.sd ↑` |
@@ -609,14 +609,18 @@ Columns:
    were `feed_width`, `feed_length`, `between_gates`, `half_wire`, `pad_width`
    and `separate`.
    - The picture states the outcomes. The spine lies between the gates (high via
-     < `P` < low via). The landing sits at the rail's end.
-   - The Python computed those choices with arithmetic. The other outcome (spine
-     on the axis side, an m1 rail extension) would be another picture.
-   - The choice then needs a mechanism, such as "the first alternative that
-     solves". That doesn't exist yet. **Since:** only the landing needs it
-     (gap 17 below): the picture draws the feedback at every size where the
-     authored construction takes the axis side, its spine over a gate's
-     access where the lane between the gates closes.
+     < `P` < low via). The landing sits at the rail's end, beside the outer
+     strap.
+   - The Python computed those choices with arithmetic. The other outcomes
+     (spine on the axis side, an m1 rail extension) can be drawn too: since
+     gap 2, the rail drawn beyond a tap row's bracket takes its m1 on to a
+     landing there. But a picture states one outcome for every size.
+   - Choosing between them as the sizes change needs a mechanism, such as
+     "the first alternative that solves". That doesn't exist yet. **Since:**
+     only the landing needs it (gap 17 below): the picture draws the
+     feedback at every size where the authored construction takes the axis
+     side, its spine over a gate's access where the lane between the gates
+     closes.
 4. **Some orders aren't reproduced.** `clkb_access_lane` and `turn_clock_lane`
    relate items that never face each other on a line (the clkb via and the spine
    lift; the clkb bar and the m4 turn). They look defensive, but a solver run has
@@ -1428,18 +1432,23 @@ What a picture can't draw, from the ports and from the plan's statements
 17. **A route that depends on the parameters.** The double tail's authored
     construction lands a supply's via beside the rail's outer strap where
     the rail has room for it, else beyond the rail on an `m1` extension. A
-    picture states one route for every size (finding 3 of the double
-    tail): its landing is the rail's end, so of the double tail's golden's
-    86 layouts its picture draws 72 and its authored construction 80, the
+    picture can draw either landing, or any other that gap 2 allows along
+    the rail, but it states one route for every size (finding 3 of the
+    double tail), and can't switch from one landing to another as the
+    parameters change. The double tail's picture lands each `vdd` via
+    beside the outer strap, drawn at the rail's end, so of its golden's 86
+    layouts the picture draws 72 and the authored construction 80, the
     eight between all failing there (the PMOS latch's or its tail's width
-    changed alone on SKY130, or either's fingers doubled). The
-    construction's other choices that depend on the sizes are no gap: the
-    picture draws the feedback at every size where the authored
+    changed alone on SKY130, or either's fingers doubled); any other
+    landing would change what the picture draws at the parameter files'
+    sizes.
+    The construction's other choices that depend on the sizes are no
+    gap: the picture draws the feedback at every size where the authored
     construction turns its branches to the axis side, as the picture's
-    spine may stand over a gate's access, the pads of the vias that one run
-    joins overlapping (gap 9), and the ground joints of straps at one x,
-    which join. *Proposal:* not designed
-    yet. The authored construction stays beside the double tail's picture
+    spine may stand over a gate's access, the pads of the vias that one
+    run joins overlapping (gap 9), and the ground joints of straps at
+    one x, which join. *Proposal:* not designed yet. The authored
+    construction stays beside the double tail's picture
     (`double_tail_authored_layout`) as the authored API's example of such
     routes, and its golden and its check of DRC and LVS at the variants
     pin them.
