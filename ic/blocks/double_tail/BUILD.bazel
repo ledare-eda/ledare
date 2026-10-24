@@ -2,7 +2,7 @@ load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_test.bzl", "py_test")
-load("//ic/ledare:ledare.bzl", "ledare_block", "picture_explain", "simulation_schedule")
+load("//ic/ledare:ledare.bzl", "known_mismatches_args", "ledare_block", "picture_explain", "simulation_schedule")
 load("//ic/ledare:parallel.bzl", "parallel_py_test")
 
 package(default_visibility = ["//visibility:public"])
@@ -18,14 +18,14 @@ py_proto_library(
     deps = [":double_tail_proto"],
 )
 
-_DUMMIES = "the layout doesn't put the rows' dummies at its rows' ends yet (row(..., dummies=1), proposals/matching.md, step 6): with a dummy at each end of every row the NMOS latch meets this rule on gf180mcuD, but its row ends on the outputs, which the dummies would load, their gates routed to vss; rows turn the other way (three on gf180mcuD, two on sky130A), and the cell is 32 % larger on gf180mcuD (19 % on sky130A); a parameter and a sweep after layout would have to show that worth it"
+_DUMMIES = "the layout doesn't put the rows' dummies at its rows' ends yet (row(..., dummies=1), proposals/matching.md, step 6): on the rows engine's layout (since removed), with a dummy at each end of every row the NMOS latch met this rule on gf180mcuD, but its row ends on the outputs, which the dummies would load, their gates routed to vss, and the cell was 32 % larger on gf180mcuD (19 % on sky130A); a parameter and a sweep after layout would have to show that worth it"
 
 # The input pair, drawn side by side, its tail between its halves.
-_SIDE_BY_SIDE = "a plain mirrored pair, which the parameter files state: the quad that they offer decides 11 % later after layout on gf180mcuD, its nets crossing next to it, in twice the area, over the area limit, and on sky130A doesn't precharge fn and fp at the slow corners at 0.9 of the supply and decides wrongly at one of them, against an offset under the gradients that the specs assume that the plain pair keeps to 2.3 % of its limit or less (README.md, Plain pair or quad)"
+_SIDE_BY_SIDE = "a plain mirrored pair: the quad that the rows engine's layout drew (since removed), its nets crossing next to it, decided 11 % later after layout on gf180mcuD, in twice the area, over the area limit, and on sky130A didn't precharge fn and fp at the slow corners at 0.9 of the supply and decided wrongly at one of them, against an offset under the gradients that the specs assume that the plain pair keeps to 2.3 % of its limit or less (README.md, Plain pair or quad)"
 
 _PAIR = {
     "common centroid": _SIDE_BY_SIDE,
-    "compactness": "the tail M0 is between the pair's halves, so that the inputs' columns are outside fn's and fp's (README.md, The picture used)",
+    "compactness": "the tail M0 is between the pair's halves, its clock's strap on the axis away from the inputs' gates; the rows engine's layout chose that order, as with the pair in the middle the inputs' columns ran beside the outputs' (README.md, The layout drawn)",
     "dummies": "each half's run of diffusion ends at the row's end and beside the tail M0, whose narrower fingers share none of it: the rows' dummies at the row's ends, which the layout doesn't choose yet, wouldn't reach M0's side",
     "interdigitation": _SIDE_BY_SIDE,
 }
@@ -44,45 +44,50 @@ _WIDTHS = "on sky130A the switches' 3 um fingers share no diffusion with the NMO
 # leaves unchecked without an operating point.
 _CLOCKED = {"same drops": "unchecked: a clocked comparator has no DC operating point for its spec to name (the symmetry test's pairs still compare the members' resistances as mirror images)"}
 
+# What both layouts fall short of: they place the same rows. See README.md,
+# "Matching".
+_SHORTFALLS = {
+    "gf180mcuD": {
+        "M1/M2": _PAIR,
+        "M5/M6": {"interdigitation": _TWO_FINGERS},
+        "M7/M8": {
+            "current direction": _MIRRORED,
+            "dummies": _DUMMIES,
+            "interdigitation": _APART,
+        },
+        "M9/M10": {"interdigitation": _TWO_FINGERS},
+    },
+    "sky130A": {
+        "M1/M2": _PAIR,
+        "M5/M6": {
+            "current direction": _MIRRORED,
+            "dummies": _WIDTHS,
+            "interdigitation": _APART,
+        },
+        "M7/M8": {
+            "current direction": _MIRRORED,
+            "dummies": _WIDTHS + ", which the rows' dummies at the row's ends wouldn't reach",
+            "interdigitation": _APART,
+        },
+        "M9/M10": {"interdigitation": _TWO_FINGERS},
+    },
+}
+
 ledare_block(
     name = "double_tail",
     srcs = [
         "double_tail.py",
-        "double_tail_authored_layout.py",
         "double_tail_bench.py",
         "double_tail_layout.py",
-        "double_tail_picture.py",
         "double_tail_spec.py",
     ],
     generator = "double_tail:double_tail",
-    # See README.md, "Matching".
     known_mismatches = {
-        "gf180mcuD": {
-            "M1/M2": _PAIR | _CLOCKED,
-            "M5/M6": _CLOCKED | {"interdigitation": _TWO_FINGERS},
-            "M7/M8": _CLOCKED | {
-                "current direction": _MIRRORED,
-                "dummies": _DUMMIES,
-                "interdigitation": _APART,
-            },
-            "M9/M10": _CLOCKED | {"interdigitation": _TWO_FINGERS},
-        },
-        "sky130A": {
-            "M1/M2": _PAIR | _CLOCKED,
-            "M5/M6": _CLOCKED | {
-                "current direction": _MIRRORED,
-                "dummies": _WIDTHS,
-                "interdigitation": _APART,
-            },
-            "M7/M8": _CLOCKED | {
-                "current direction": _MIRRORED,
-                "dummies": _WIDTHS + ", which the rows' dummies at the row's ends wouldn't reach",
-                "interdigitation": _APART,
-            },
-            "M9/M10": _CLOCKED | {"interdigitation": _TWO_FINGERS},
-        },
+        pdk: {group: rules | _CLOCKED for group, rules in groups.items()}
+        for pdk, groups in _SHORTFALLS.items()
     },
     layout = "double_tail_layout:double_tail_layout",
+    layout_golden = "golden/double_tail_layout_golden.textproto",
     layout_golden_shard_count = 16,
     layout_golden_size = "large",
     params = {
@@ -104,13 +109,30 @@ ledare_block(
     ],
 )
 
-# Medium: it draws both feedback alternatives on both PDKs, and expands the
-# pictures again for each edit, move and swap of columns that the edit tools
-# accept on them, on both PDKs (18 s of its 25 s).
+# What each element of the routing pictures expands to, for reading them:
+# `bazel run //ic/blocks/double_tail:double_tail_picture_explain`.
+picture_explain(
+    name = "double_tail_picture_explain",
+    layout = "double_tail_layout:double_tail_layout",
+    params = {
+        "gf180mcuD": "params/gf180mcuD.textproto",
+        "sky130A": "params/sky130A.textproto",
+    },
+    deps = [":double_tail"],
+)
+
+# The pictures' kept form, their symmetry check's report, the orders that
+# draw() completes on each PDK, and what each edit that the edit tools
+# accept does to their routing; that the authored construction places the
+# same rows and mirrors its routes; and that names move nothing. Medium: it
+# expands the pictures again for each edit, move and swap of columns that
+# the edit tools accept, on both PDKs, and draws both layouts on both: 50 s
+# alone and 86 to 91 s in a whole `bazel test //...`, where the picture
+# test that it replaces took 25 s.
 py_test(
-    name = "double_tail_picture_test",
+    name = "double_tail_layout_test",
     size = "medium",
-    srcs = ["double_tail_picture_test.py"],
+    srcs = ["double_tail_layout_test.py"],
     data = [
         "params/gf180mcuD.textproto",
         "params/sky130A.textproto",
@@ -120,6 +142,7 @@ py_test(
         ":double_tail_py_pb2",
         "//ic/ledare:parameters",
         "//ic/ledare/layout",
+        "//ic/ledare/layout/routing:inspection",
         "//ic/ledare/layout/routing:renaming",
         "//ic/ledare/layout/routing/pictures",
         "//ic/ledare/layout/routing/pictures:testing",
@@ -129,33 +152,49 @@ py_test(
     ],
 )
 
+# The authored construction, kept beside the pictures as the authored
+# routing API's example of routes that depend on the parameters. It isn't
+# the block's layout, so the block's own targets don't check it: DRC, LVS
+# and the parasitic-symmetry check on each PDK's parameters, the symmetry
+# check on an extraction that runs after LVS; and DRC and LVS of the few
+# size variants that take its routes' other sides (VARIANTS in the test),
+# as those routes are why it is kept. All of it took 7.5 s on gf180mcuD
+# (three variants) and 6 s on sky130A (two) on an idle machine, and the
+# nominal sizes' part alone 10 to 11 s in a whole `bazel test //...`:
+# medium, so that the four layouts' DRC and LVS, one after the other, keep
+# a margin under load.
 [
     py_test(
-        name = "double_tail_picture_check_test_" + pdk,
+        name = "double_tail_authored_check_test_" + pdk,
         size = "medium",
-        srcs = ["double_tail_picture_check_test.py"],
+        srcs = ["double_tail_authored_check_test.py"],
         args = [
             pdk,
             "$(rlocationpath //tools/magic)",
             "$(rlocationpath @eda//:netgen)",
             "$(rlocationpath //tools/klayout:strmrun)",
-        ],
+        ] + known_mismatches_args({group: _CLOCKED for group in _SHORTFALLS[pdk]}),
         data = [
-            "params/gf180mcuD.textproto",
-            "params/sky130A.textproto",
+            "params/" + pdk + ".textproto",
             "//tools/klayout:strmrun",
             "//tools/magic",
             "@eda//:netgen",
         ],
-        main = "double_tail_picture_check_test.py",
+        main = "double_tail_authored_check_test.py",
         deps = [
             ":double_tail",
             ":double_tail_py_pb2",
             "//ic/ledare:parameters",
+            "//ic/ledare/layout:block_golden",
+            "//ic/ledare/layout:cells",
             "//ic/ledare/layout:check",
             "//ic/ledare/layout:dummies",
+            "//ic/ledare/layout:extracted",
             "//ic/ledare/layout:gds",
+            "//ic/ledare/layout:verification_py_pb2",
+            "//ic/ledare/pdk",
             "//ic/ledare/pdk:" + pdk,
+            "//ic/ledare/schematic",
             "@rules_python//python/runfiles",
         ],
     )
@@ -164,6 +203,63 @@ py_test(
         "sky130A",
     ]
 ]
+
+# How well the authored construction's matched groups match, as the
+# block's own :double_tail_<pdk>_matching measures the pictures', with the
+# same shortfalls: both place the same rows. Small: it took about 4 s.
+[
+    py_test(
+        name = "double_tail_authored_matching_test_" + pdk,
+        size = "small",
+        args = [
+            "--layout=ic.blocks.double_tail.double_tail_layout:double_tail_authored_layout",
+            "--params=$(rlocationpath params/" + pdk + ".textproto)",
+            "--pdk=" + pdk,
+        ] + known_mismatches_args(_SHORTFALLS[pdk]),
+        data = ["params/" + pdk + ".textproto"],
+        main_module = "ic.ledare.layout.matching",
+        deps = [
+            ":double_tail",
+            "//ic/ledare/layout:matching",
+            "//ic/ledare/pdk:" + pdk + "_descriptor",
+        ],
+    )
+    for pdk in [
+        "gf180mcuD",
+        "sky130A",
+    ]
+]
+
+# What the authored construction draws, from the parameters and from
+# variants of their sizes, as :double_tail_layout_golden pins the
+# pictures': its routes that depend on the parameters among them. Large,
+# in 16 shards, as the block's own: the metric lowering of 86 cases.
+py_test(
+    name = "double_tail_authored_layout_golden",
+    size = "large",
+    args = [
+        "--layout=ic.blocks.double_tail.double_tail_layout:double_tail_authored_layout",
+        "--source=ic/blocks/double_tail/golden/double_tail_authored_layout_golden.textproto",
+        "--target=//ic/blocks/double_tail:double_tail_authored_layout_golden",
+        "--params=gf180mcuD=$(rlocationpath params/gf180mcuD.textproto)",
+        "--params=sky130A=$(rlocationpath params/sky130A.textproto)",
+        "--golden=$(rlocationpath golden/double_tail_authored_layout_golden.textproto)",
+    ],
+    data = [
+        "golden/double_tail_authored_layout_golden.textproto",
+        "params/gf180mcuD.textproto",
+        "params/sky130A.textproto",
+    ],
+    main_module = "ic.ledare.layout.block_golden",
+    shard_count = 16,
+    tags = ["layout_golden"],
+    deps = [
+        ":double_tail",
+        "//ic/ledare/layout:block_golden",
+        "//ic/ledare/pdk:gf180mcuD_descriptor",
+        "//ic/ledare/pdk:sky130A_descriptor",
+    ],
+)
 
 # Keep the focused extracted-coupling regression alongside the full spec.
 py_test(
@@ -229,30 +325,6 @@ parallel_py_test(
     ],
 )
 
-# The input pair drawn as the parameters choose: a cross-coupled quad whose
-# pairs cross above the rows, between the quad's rows or below them.
-py_test(
-    name = "double_tail_layout_test",
-    size = "medium",
-    srcs = ["double_tail_layout_test.py"],
-    data = [
-        "params/gf180mcuD.textproto",
-        "params/sky130A.textproto",
-    ],
-    deps = [
-        ":double_tail",
-        ":double_tail_py_pb2",
-        "//ic/ledare:parameters",
-        "//ic/ledare/layout",
-        "//ic/ledare/layout:golden",
-        "//ic/ledare/pdk",
-        "//ic/ledare/pdk:gf180mcuD",
-        "//ic/ledare/pdk:sky130A",
-        "//tools/python:protobuf",
-        "@rules_python//python/runfiles",
-    ],
-)
-
 proto_library(
     name = "measurements_proto",
     srcs = ["measurements.proto"],
@@ -263,6 +335,9 @@ py_proto_library(
     deps = [":measurements_proto"],
 )
 
+# Inspection of either layout's routes, mirror image against mirror image,
+# for reading them: `bazel run //ic/blocks/double_tail:double_tail_inspection
+# -- sky130A --out=$PWD/scratch/inspection` (qualification/README.md).
 py_binary(
     name = "double_tail_inspection",
     srcs = ["double_tail_inspection.py"],
@@ -280,120 +355,6 @@ py_binary(
         "//ic/ledare/pdk:gf180mcuD",
         "//ic/ledare/pdk:sky130A",
         "//tools/python:protobuf",
-        "@rules_python//python/runfiles",
-    ],
-)
-
-# Medium: drawing and checking DRC and LVS of each case one after the other,
-# the golden's moved size variants included, took about 40 s with other jobs
-# running.
-[
-    py_test(
-        name = "double_tail_authored_layout_test_" + pdk,
-        size = "medium",
-        srcs = ["double_tail_authored_layout_test.py"],
-        args = [
-            pdk,
-            "$(rlocationpath //tools/magic)",
-            "$(rlocationpath @eda//:netgen)",
-            "$(rlocationpath //tools/klayout:strmrun)",
-        ],
-        data = [
-            "params/" + pdk + ".textproto",
-            "//tools/klayout:strmrun",
-            "//tools/magic",
-            "@eda//:netgen",
-        ],
-        main = "double_tail_authored_layout_test.py",
-        deps = [
-            ":double_tail",
-            ":double_tail_py_pb2",
-            "//ic/ledare:parameters",
-            "//ic/ledare/layout",
-            "//ic/ledare/layout:block_golden",
-            "//ic/ledare/layout:cells",
-            "//ic/ledare/layout:check",
-            "//ic/ledare/layout:dummies",
-            "//ic/ledare/layout:gds",
-            "//ic/ledare/layout/routing:inspection",
-            "//ic/ledare/pdk:" + pdk,
-            "@rules_python//python/runfiles",
-        ],
-    )
-    for pdk in [
-        "gf180mcuD",
-        "sky130A",
-    ]
-]
-
-py_test(
-    name = "double_tail_authored_golden",
-    size = "medium",
-    srcs = ["double_tail_authored_golden.py"],
-    args = [
-        "--golden=$(rlocationpath double_tail_authored_golden.textproto)",
-        "--source=ic/blocks/double_tail/double_tail_authored_golden.textproto",
-        "--target=//ic/blocks/double_tail:double_tail_authored_golden",
-    ],
-    data = [
-        "double_tail_authored_golden.textproto",
-        "params/gf180mcuD.textproto",
-        "params/sky130A.textproto",
-    ],
-    tags = ["layout_golden"],
-    deps = [
-        ":double_tail",
-        ":double_tail_py_pb2",
-        "//ic/ledare:parameters",
-        "//ic/ledare/layout",
-        "//ic/ledare/layout:golden",
-        "//ic/ledare/pdk:gf180mcuD",
-        "//ic/ledare/pdk:sky130A",
-        "@rules_python//python/runfiles",
-    ],
-)
-
-# What each element of the routing picture expands to, for reading it:
-# `bazel run //ic/blocks/double_tail:double_tail_picture_explain`. Append
-# `-- --layout=ic.blocks.double_tail.double_tail_picture:double_tail_picture_direct_layout`
-# for the direct alternative.
-picture_explain(
-    name = "double_tail_picture_explain",
-    also = ["double_tail_picture:double_tail_picture_direct_layout"],
-    layout = "double_tail_picture:double_tail_picture_layout",
-    params = {
-        "gf180mcuD": "params/gf180mcuD.textproto",
-        "sky130A": "params/sky130A.textproto",
-    },
-    deps = [":double_tail"],
-)
-
-# The layout drawn from the picture, which the block's layout golden, of its
-# authored layout, doesn't pin. Medium: it draws and lowers the picture on
-# both PDKs.
-py_test(
-    name = "double_tail_picture_golden_test",
-    size = "medium",
-    srcs = ["double_tail_picture_golden_test.py"],
-    args = [
-        "--golden=$(rlocationpath double_tail_picture_golden.textproto)",
-        "--source=ic/blocks/double_tail/double_tail_picture_golden.textproto",
-        "--target=//ic/blocks/double_tail:double_tail_picture_golden_test",
-    ],
-    data = [
-        "double_tail_picture_golden.textproto",
-        "params/gf180mcuD.textproto",
-        "params/sky130A.textproto",
-    ],
-    tags = ["layout_golden"],
-    deps = [
-        ":double_tail",
-        ":double_tail_py_pb2",
-        "//ic/ledare:parameters",
-        "//ic/ledare/layout",
-        "//ic/ledare/layout:golden",
-        "//ic/ledare/pdk:gf180mcuD",
-        "//ic/ledare/pdk:sky130A",
         "@rules_python//python/runfiles",
     ],
 )

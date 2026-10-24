@@ -367,8 +367,8 @@ _ALTERNATIVES = {
 ]
 
 # What the four tracks' picture draws, from the parameters and from variants
-# of their sizes, as :strongarm_layout_golden pins the default's: the only
-# golden of a layout with ends at nothing. Medium, in four shards: they
+# of their sizes, as :strongarm_layout_golden pins the default's: a golden
+# of a layout with ends at nothing. Medium, in four shards: they
 # took 50 to 61 s.
 py_test(
     name = "strongarm_four_tracks_layout_golden",

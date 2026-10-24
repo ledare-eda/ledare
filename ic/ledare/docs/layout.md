@@ -1102,7 +1102,8 @@ Where a pair crosses is technique, which the plan states
 (`Crossing(..., channel=k)`, from the top, 0 above the top row) and a
 block's items place: a `crossing` item between two rows says that the
 pair of nets that its net is in crosses in the channel where the item
-stands. The double tail's input pair as a quad, crossing below it:
+stands. The double tail's input pair as a quad, crossing below it, as the
+double tail's rows-engine layout drew it until it was removed:
 
 ```python
 layout.rows(
@@ -1150,14 +1151,14 @@ plan says (`ic/ledare/layout/techniques.py`): each net of the pair has
 and below it, which the cell's bands of diffusion and taps give. So the
 check holds for a plan that a block edits or writes, as for the engine's.
 
-The double tail offers its input pair as a quad in its parameters
-(`input_pair: CROSS_COUPLED_QUAD`), crossing above the rows, between
-the quad's rows or below them (`quad_crossings`), as the StrongARM's
-rows-engine layout did until it was removed; their READMEs compare
-them ("The quad, crossing next to it"). Next to it, the StrongARM's
-quad decided in 405 rather than 588 ps on SKY130, within its limit
-where above the rows it wasn't, and the double tail's in 698 rather
-than 730 ps on GF180MCU. Neither adopts the quad, and their
+The double tail and the StrongARM offered their input pairs as quads in
+their parameters (`input_pair: CROSS_COUPLED_QUAD`), crossing above the
+rows, between the quad's rows or below them (`quad_crossings`), which
+their rows-engine layouts drew until they were removed; their READMEs
+compare them ("Plain pair or quad"). Next to it, the StrongARM's quad
+decided in 405 rather than 588 ps on SKY130, within its limit where
+above the rows it wasn't, and the double tail's in 698 rather than
+730 ps on GF180MCU. Neither adopted the quad, and the StrongARM's
 parameter files say so (`input_pair: PLAIN`): a plain pair is faster
 still, in half the area, and what the quad buys, offset under a
 gradient, is small: at the gradients that every spec assumes

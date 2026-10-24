@@ -6,9 +6,10 @@ out on paper, expanded by hand and checked against each block's
 the paper prototype" are that paper design. It is now implemented as a parser
 and an expansion into the routing IR, and the implemented pictures are in
 `ic/blocks/<block>/<block>_picture.py` (the current mirror, the inverter, the
-OTA, the mirror bank and the StrongARM keep theirs in `<block>_layout.py`).
-Where the implementation departs from the paper, a note marked **Implemented**
-says so, and [Implementation (prototype)](#implementation-prototype) gives the
+OTA, the mirror bank, the StrongARM and the double tail keep theirs in
+`<block>_layout.py`). Where the implementation departs from the paper, a note
+marked **Implemented** says so, and
+[Implementation (prototype)](#implementation-prototype) gives the
 details.
 The notation as implemented, and the tools for reading and editing pictures,
 are in [pictures.md](../pictures.md).
@@ -447,10 +448,16 @@ d.symmetry(mirror_x(fn="fp", inp="inn", outp="outn",
                     V="W", O="Q", F="G", K="L", N="P", T="U"))
 ```
 
-**Implemented:** `double_tail_picture.py` composes them as
+**Implemented:** `double_tail_layout.py` composes them as
 `overlay(parse(stack(LATCH, INPUT)), parse(FEEDBACK, horizontal="m4", vertical="m3"))`
 and passes the symmetry to `expand()`. `T` and `U` aren't paired. The crossing
-isn't mirror symmetric, and the check reports it (finding 6).
+isn't mirror symmetric, and the check reports it (finding 6). **Since:** each
+output also runs on the other line, past its turn to an end at nothing, which
+the crossing's half turn holds (`half_turn(outp="outn", O="Q", N="P",
+within=("high", "low"))`), so that `T` and `U`, both tees, pair, and each
+output's `m4` passes under its own side's clkb riser on both lines, as the
+authored construction's `turn_clock_lane` had it (finding 4). The picture
+is the block's layout, and the authored construction stays beside it.
 
 The pictures split the block three ways:
 
@@ -464,7 +471,7 @@ The pictures split the block three ways:
   (m3–m4) in the overlay.
 - **By alternative.** The four constructions differ only in the overlay
   (balanced, direct, reversed) and in whether the paired supply column `V`
-  exists.
+  exists. **Since:** only the balanced one, with the paired supply, is kept.
 
 Latch stage:
 
@@ -568,7 +575,7 @@ Columns:
 | `N`, `P` | outn, outp | Feedback gate spines |
 | `T`, `U` | outp, outn | m4 turns |
 
-| Listing (`double_tail_authored_layout.py`, GF180 nominal) | Picture |
+| Listing (`double_tail_authored_layout.py`, since moved into `double_tail_layout.py` as `double_tail_authored_layout`; GF180 nominal) | Picture |
 |---|---|
 | Supply straps on every row; the explicit `ground_center` joint shared by the input and latch vss straps | The `vdd.sd`/`vss.sd` annotations. The shared joint is an expansion detail of straps that coincide on one rail. |
 | `collect tail1`, `collect tail2` | `tail1.sd ↑`, `tail2.sd ↑` |
@@ -606,7 +613,10 @@ Columns:
    - The Python computed those choices with arithmetic. The other outcome (spine
      on the axis side, an m1 rail extension) would be another picture.
    - The choice then needs a mechanism, such as "the first alternative that
-     solves". That doesn't exist yet.
+     solves". That doesn't exist yet. **Since:** only the landing needs it
+     (gap 17 below): the picture draws the feedback at every size where the
+     authored construction takes the axis side, its spine over a gate's
+     access where the lane between the gates closes.
 4. **Some orders aren't reproduced.** `clkb_access_lane` and `turn_clock_lane`
    relate items that never face each other on a line (the clkb via and the spine
    lift; the clkb bar and the m4 turn). They look defensive, but a solver run has
@@ -614,7 +624,13 @@ Columns:
    settles it. Without them, the lowering can't prove one separation on
    GF180MCU: a clkb access via against outn's lift to `high`. There `draw()`
    adds the vertical order the picture states (rule 6). `turn_clock_lane`
-   isn't needed on either PDK.
+   isn't needed on either PDK. **Since:** no proof needs it, but it kept the
+   turns between the clkb risers and the spines, so that each output's
+   `m4` passes under its own side's riser on both lines; without it the
+   turns stood beside the trunks, and on SKY130 clkb coupled 0.249 fF to
+   outn and 0.236 fF to outp, failing the symmetry test. The picture can't
+   state it, and the crossing's ends at nothing restore the balance
+   instead (above).
 5. **New notation was needed:**
    - An arrow beside a via for an access whose via sits under its own gate:
      `clkb.g ↓ •`. The m3 riser goes back up over the gate, so a drawn m1 stub
@@ -708,7 +724,11 @@ needed overlays to carry ports and to name rows. The OTA now draws the trunk
 alone, in its one picture, as the layout of `ota` and `ota_fast`. The mirror
 bank's picture is its layout too, in `mirror_bank_layout.py`, after its spec
 passed after layout on both PDKs; its authored routing and its rows-engine
-layout are gone.
+layout are gone. The double tail's picture is its layout too, in
+`double_tail_layout.py`, with its crossing balanced against the clock
+(above); its rows-engine layout and the direct crossing are gone, and its
+authored construction stays beside the picture as the authored API's
+example of routes that depend on the parameters (gap 17).
 
 ### How orders are generated
 
@@ -775,7 +795,8 @@ On the three blocks with a symmetry, the check reports exactly the known
 asymmetry, and their tests assert it:
 
 - the OTA's diode connection and `@out`;
-- the double tail's m4 crossing, in either alternative;
+- the double tail's m4 crossing (now, with its one crossing kept, its vias
+  on `N` and `P` alone, under both of its declarations);
 - the bank's output crossover feeds and their ports. The bank's test asserts
   only that everything reported lies on the crossover's two feed lines.
 
@@ -1076,9 +1097,9 @@ Three are decided and recorded:
    draws exactly what the authored code draws. Of the blocks' default
    layouts, only the StrongARM's changes, its picture since !129: its
    golden's boxes shrink by those 2.3 and 5.3 %, and its tests pass as
-   before. The mirror and the OTA draw the same, and the double tail
-   defaults to its authored layout, as the bank did until its picture
-   became its layout (!147).
+   before. The mirror and the OTA draw the same; the double tail
+   defaulted to its authored layout until its picture became its layout,
+   as the bank's did (!147).
    - Why: the picture knows where items face, and the authored code gets the
      same effect through access bounds. Orders on every layer cost area and
      state four times the rows, and gain nothing that a picture needs. They
@@ -1392,6 +1413,24 @@ What a picture can't draw, from the ports and from the plan's statements
     element's line and column, what each states in um and the sum that
     shows the contradiction (routing.md, "When constraints contradict");
     the StrongARM's undrawable size variants give 3 or 4 lines.
+17. **A route that depends on the parameters.** The double tail's authored
+    construction lands a supply's via beside the rail's outer strap where
+    the rail has room for it, else beyond the rail on an `m1` extension. A
+    picture states one route for every size (finding 3 of the double
+    tail): its landing is the rail's end, so of the double tail's golden's
+    86 layouts its picture draws 72 and its authored construction 80, the
+    eight between all failing there (the PMOS latch's or its tail's width
+    changed alone on SKY130, or either's fingers doubled). The
+    construction's other choices that depend on the sizes are no gap: the
+    picture draws the feedback at every size where the authored
+    construction turns its branches to the axis side, as the picture's
+    spine may stand over a gate's access, the pads of the vias that one run
+    joins overlapping (gap 9), and the ground joints of straps at one x,
+    which join. *Proposal:* not designed
+    yet. The authored construction stays beside the double tail's picture
+    (`double_tail_authored_layout`) as the authored API's example of such
+    routes, and its golden and its check of DRC and LVS at the variants
+    pin them.
 
 What a picture already draws of the plan's statements: rows and their
 turning (`place_rows`), dummies (native placement draws them, and exposes

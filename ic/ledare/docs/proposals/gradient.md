@@ -155,8 +155,9 @@ The StrongARM's and the double tail's specs measure their offset per unit
 of gradient (`test_gradient`) from where the regeneration starts (above),
 at tt, 27 °C and the nominal supply, at the common mode at which each
 spec measures its offset (0.5 and 0.6 of the supply), as the probe of
-!59 did before it was built into their benches. Their parameters offer
-the quads (`input_pair`, `quad_crossings`); the StrongARM's can't be
+!59 did before it was built into their benches. Their parameters offered
+the quads (`input_pair`, `quad_crossings`), which their rows-engine
+layouts drew until they were removed; the StrongARM's can't be
 drawn on GF180MCU at its six multipliers, which four places can't split
 evenly. Worst over the direction, the sum of the polarities' worsts,
 before / after layout, of the plain pairs drawn and the quads crossing

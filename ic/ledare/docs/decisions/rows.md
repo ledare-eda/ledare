@@ -1080,17 +1080,19 @@ place: `testing`'s quad with its inputs' crossing placed in each of its
 seven channels, and both its pairs between its rows in either order, on
 each PDK, so that a change to where a crossing's tracks or its sides'
 columns are drawn shows in the hashes, where the checks above find only a
-crossing in the wrong channel. The blocks' golden tests draw their
-parameter files, which state the plain pairs (`input_pair: PLAIN`), so
-the blocks' quads are pinned only by their layout tests, which check
-their crossings' channels.
+crossing in the wrong channel. The blocks' golden tests drew their
+parameter files, which stated the plain pairs (`input_pair: PLAIN`), so
+the blocks' quads were pinned only by their layout tests, which checked
+their crossings' channels, until the quads went with the blocks'
+rows-engine layouts.
 
-The StrongARM and the double tail offer their input pairs as
+The StrongARM and the double tail offered their input pairs as
 cross-coupled quads (`input_pair: CROSS_COUPLED_QUAD`), crossing above
 the rows, between the quad's rows or below them (`quad_crossings`), each
-block naming the places in its own terms and turning them into items.
+block naming the places in its own terms and turning them into items,
+until their rows-engine layouts were removed.
 A sweep after layout compared them with the plain pairs (their READMEs,
-"The quad, crossing next to it"). On GF180MCU the double tail's quad,
+"Plain pair or quad"). On GF180MCU the double tail's quad,
 crossing next to it rather than above the latch, decides in 698 rather
 than 730 ps, as `fn`'s, `fp`'s and the inputs' columns no longer run up
 through the latch stage, and kicks back 308 rather than 347 µV; but its
@@ -2429,10 +2431,11 @@ default changes clock/load cancellation enough to fail its retained GF180
 numerical-refinement cases. Authored choices preserve its nominal geometry
 on both PDKs and both crossing styles, with unchanged contracts and limits;
 the generator remains available for unchosen alternatives and other blocks.
-The double-tail plain pair likewise retains its characterized column and
+The double-tail plain pair likewise retained its characterized column and
 input-channel orders, preserving the nominal layouts behind the proposal's
-measurements. Quads continue to use completion defaults. These are concrete
-manual choices, not block exceptions in the framework.
+measurements, until its rows-engine layout was removed. Quads continue to
+use completion defaults. These are concrete manual choices, not block
+exceptions in the framework.
 
 *Rejected:* simulation-driven or score-based selection inside completion
 (unneeded for a deterministic starting order); silently adding shields or

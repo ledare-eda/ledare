@@ -39,17 +39,11 @@ latch_n { w { um: 2 } l { um: 0.28 } }
 # the supply's common mode), for a fifth more energy. The tail's fingers
 # are 2 um wide, as the PMOS latch's are, so that the layout can share
 # their diffusion (rows share it only between fingers of one width).
+# The block's layout, drawn from its pictures, can't draw either with twice
+# its fingers: vdd_top's via then has no room on the rail beyond the PMOS
+# row's outer strap. To sweep them, give the sweep
+# --layout=ic.blocks.double_tail.double_tail_layout:double_tail_authored_layout,
+# whose authored construction lands the via beyond the rail on an m1
+# extension.
 latch_p { w { um: 4 } l { um: 0.28 } fingers: 2 }
 tail2 { w { um: 8 } l { um: 0.28 } fingers: 4 }
-# The input pair is a plain mirrored pair rather than the cross-coupled
-# quad that the layout offers: after layout, the quad crossing next to it
-# decides 70 ps later (698 rather than 628 ps), kicks back 1.7 times as
-# much (308 rather than 181 uV), takes 14 % more energy a decision and is
-# 2.2 times the area, 589 um^2, over the limit, for an offset under the
-# gradients that the specs assume that the plain pair keeps to 2.3 % of
-# its limit (6.9 um, uV of offset per mV/mm, against 300 um); of the
-# current factor's, the quad leaves more (11.7 rather than 9.6 uV per
-# %/mm). The choice would turn only at about 430 mV/mm of threshold
-# gradient or more, with the quad's area allowed (see README.md, "Plain
-# pair or quad").
-input_pair: PLAIN

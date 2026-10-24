@@ -11,8 +11,8 @@ the routing construction (see [routing.md](routing.md)).
 placed rows (`Design` calls and spatial orders), and `draw` lowers that like
 any authored routing. Block code imports them from
 `ic.ledare.layout.routing.pictures`. The blocks drawn so far are the
-examples: `ic/blocks/{current_mirror,inverter,ota,mirror_bank,strongarm}/*_layout.py`
-and `ic/blocks/double_tail/*_picture.py`.
+examples:
+`ic/blocks/{current_mirror,inverter,ota,mirror_bank,strongarm,double_tail}/*_layout.py`.
 The design and its history are in
 [proposals/routing_pictures.md](proposals/routing_pictures.md).
 
@@ -479,7 +479,7 @@ half_turn(outp="outn", G="H", N="P", center="T", within=("high", "low"))
 
   ```
   10  low         ║  ║                  outn.g↑ •━━•                     •━━• outp.g↑                  ║  ║
-  m4  low            •┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┻┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅•    ┗┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅•
+  m4  low            •┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┻┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅•   ◦┅┻┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅•
   11              ║  ║@ •━━━━━━━━━━━━━━━━━━━━━━━━━━━━━• fn.g↑   fp.g↑ •━━━━━━━━━━━━━━━━━━━━━━━━━━━━━• @║  ║
   ```
 
@@ -490,9 +490,9 @@ half_turn(outp="outn", G="H", N="P", center="T", within=("high", "low"))
   ```
   Where an overlay covers the picture below:
     ...
-    L10C35–41  an m4 run and an m4 bend pass over outn.g↑, without connecting
+    L10C35–41  an m4 run, an m4 bend and an m4 run pass over outn.g↑, without connecting
     L10C43–46  an m4 run passes over a via, an m2 run and a via, without connecting
-    L10C73–79  an m4 bend and an m4 run pass over outp.g↑, without connecting
+    L10C73–79  an m4 run, an m4 bend and an m4 run pass over outp.g↑, without connecting
   ```
 
   A via stacked on one below, a via on a run below, a via on a rail or
@@ -777,7 +777,7 @@ row (`pmos+1`).
 Only the header of the pictures below an overlay names columns, not the
 overlay's own, so that what the picture below draws keeps its names whatever
 overlay is drawn on it: the double tail's feedback turns at its overlay's
-`T` are at `F+22`. Two elements that would share a name are told apart by a
+`T` are at `F+21`. Two elements that would share a name are told apart by a
 number after it (`.2`).
 
 So an edit keeps every name that the picture's own names give: inserting and
@@ -991,7 +991,7 @@ stacked pictures, lines run on through all of them.
   one. Several names are stacked, and `--over` draws the constant `TOP` over
   them, each with its call's layer defaults, as explain shows an overlay,
   with where it covers them: `ruler
-  ic/blocks/double_tail/double_tail_picture.py LATCH INPUT --over FEEDBACK`
+  ic/blocks/double_tail/double_tail_layout.py LATCH INPUT --over FEEDBACK`
   counts lines as explain does.
 - `... :edit -- check FILE...` reads every picture in the files and reports
   errors and pictures not in their kept form.

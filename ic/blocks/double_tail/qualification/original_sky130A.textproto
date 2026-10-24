@@ -1,7 +1,0 @@
-# proto-file: ic/ledare/sweep/sweep.proto
-# proto-message: ledare.Sweep
-pdk: "sky130A"
-variants {
-  name: "original"
-  params: "latch_p { w { um: 4 } } tail2 { w { um: 16 } }"
-}

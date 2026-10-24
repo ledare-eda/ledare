@@ -1563,8 +1563,9 @@ column and selected track orders through the existing Plan editors. The new
 default altered its clock/load cancellation and failed the retained GF180
 numerical-refinement checks; the manual choice preserves nominal geometry on
 both PDKs and crossing styles without changing any limit or electrical intent.
-The double-tail plain pair also retains its nominal characterized layout
-through explicit column and input-track orders. Quads and other open plans use
+The double-tail plain pair also retained its nominal characterized layout
+through explicit column and input-track orders, until its rows-engine layout
+was removed. Quads and other open plans use
 the default. Historical tables above retain the ordering used by each stated
 experiment.
 
