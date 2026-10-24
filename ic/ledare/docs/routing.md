@@ -172,13 +172,15 @@ relate the unit outputs' crossing by reflections and half turns. Its
 [qualification](../../blocks/mirror_bank/qualification/README.md) gives the
 parameter points swept through the full spec.
 
-The [double-tail comparator default](../../blocks/double_tail/qualification/README.md)
-uses the same public boundary for a complete two-stage layout: reflected supply
-and integrating-node trunks, paired output tracks and an explicit M4 feedback
-crossing. It retains direct/reversed constructions and exact geometric inspection.
-Its plain-pair default is qualified against the full spec on both PDKs; SKY130
-uses the documented 7/28 um PMOS sizing. The explicit input quad retains automatic
-routing as a separate, historically characterized choice.
+The [double-tail comparator](../../blocks/double_tail/double_tail_layout.py)
+routes two stages from its pictures: reflected supply and integrating-node
+trunks, outer output trunks and an M4 feedback crossing. Its authored
+construction of the same routing, `double_tail_authored_layout`, stays beside
+the pictures as this API's example of routes that depend on the parameters (a
+supply via beyond a narrow rail on an M1 extension, feedback branches that
+approach the gates from the axis side where their lane closes). Its
+[qualification](../../blocks/double_tail/qualification/README.md) gives both
+layouts' results against the full spec on both PDKs.
 
 The [voltage divider](../../blocks/voltage_divider/voltage_divider_layout.py)
 uses the same API on passive terminals: `Layout.resistors` places the units and

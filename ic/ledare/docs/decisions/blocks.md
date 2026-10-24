@@ -185,9 +185,9 @@ there).
 
 ## StrongARM and double tail
 
-**The comparators keep their plain input pairs, which their parameter
-files state.** The StrongARM and the double tail offer their input pairs
-as cross-coupled quads, crossing above the rows, between the quad's rows
+**The comparators keep their plain input pairs.** The StrongARM and the
+double tail offered their input pairs as cross-coupled quads, which their
+rows-engine layouts drew, crossing above the rows, between the quad's rows
 or below them (above), and their specs now measure what a quad buys, the
 offset per unit of a gradient across the die ("A clocked comparator's
 offset under a gradient is found from where its regeneration starts,
@@ -221,8 +221,10 @@ StrongARM's quad kicks back less, 460 rather than 643 µV, as each
 input's wiring couples to the other side's internal node too, which
 neutralises part of its coupling to its own side's; the double tail's
 kicks back 1.5 to 1.7 times as much on both PDKs, its inputs' pins
-beside the outputs' columns. So the parameter files state `input_pair:
-PLAIN` on both PDKs, and no quad wins anywhere. The choice
+beside the outputs' columns. So the StrongARM's parameter files state
+`input_pair: PLAIN` on both PDKs, and no quad wins anywhere; the double
+tail's quad went with its rows-engine layout, and its parameters with it,
+as neither of its layouts draws one. The choice
 would turn only where a spec assumed a threshold gradient at which the
 plain pair fails its limit (300 µm at a tenth of the 30 mV budget): about
 640 mV/mm for the StrongARM on sky130A and 470 mV/mm on gf180mcuD, 750
@@ -524,48 +526,98 @@ networks); accepting matching scalar midpoints while ignoring metastability
 or raw samples; copying the DAC's 100 ohm application boundary into a
 comparator without an application requirement.
 
-**Port the comparator construction through native rows, retaining comparisons.**
-The double-tail block owns its complete authored routing, including paired supply
-trunks, direct/reversed feedback and paired outer-output tracks. Explicit PDK
-native-envelope gaps retain the nominal transistor row coordinates; tap rails
-span native diffusion instead of inheriting automatic-routing column extents.
-Clock-gate via pads have an explicit order below the PMOS tail collector so the
-chosen topology also works for wider PMOS fingers. The block returns public
-native/routing/lowering records for inspection; files belong to its analysis
-tool. Physical comparisons and goldens cover all four constructions on both PDKs,
-while unchanged-spec sweeps decide electrical qualification separately.
-*Rejected:* reconstructing private rows from an automatically routed cell;
-copying checkpoint geometry without accounting for public tap-rail extents;
-removing the simpler comparison constructions; inferring topology or adding
-framework machinery for this block; treating equal output metal areas or DRC/LVS
-as sufficient evidence for default adoption.
+**The double tail's layout is its picture, whose outputs each pass under
+their own side's clock riser on both crossing lines.** `double_tail_layout.py`
+places the two stages' rows with explicit gaps and routes them from three
+pictures: the latch stage and the input stage stacked (`LATCH`, `INPUT`),
+and the outputs' `m4` crossing drawn over the latch's lines `high` and `low`
+(`FEEDBACK`). outp crosses on `low` to its gates' spine and outn on `high`;
+each also runs on the other line from its trunk, turning at `T` and `U`, and
+on to an end at nothing, which the crossing's half turn holds. It passes the
+unchanged spec after layout, DRC, LVS, the symmetry test and the matching
+test on both PDKs, with the authored construction's shortfalls: on SKY130 it
+decides in 495.4 ps at worst against the authored construction's 494.8 ps,
+at a 500 ps limit, in the same cell, and on GF180MCU in 586.7 against
+586.4 ps, in a cell 0.4 µm narrower (the README's "Layout").
+The ends balance the outputs' coupling to `clkb`. The authored construction
+keeps its turns between the `clkb` risers and the gates' spines
+(`turn_clock_lane`), so that each output's `m4` passes under its own
+side's riser on both lines. A picture can't order a turn against a riser,
+as the two share no line, and the lowering drew the picture's turns beside
+the trunks, where its runs are shortest: outn's `m4` still passed under its
+riser on `high`, 0.2 µm below the riser's via on SKY130, but outp's under
+its riser only on `low`, 0.9 µm below, and `clkb` coupled 0.249 fF to outn
+and 0.236 fF to outp, 0.0007 fF past the symmetry test's tolerance. With
+the ends each output passes under its own riser on both lines again: 0.2527
+and 0.2521 fF (the authored construction's: 0.2511 and 0.2497). They cost
+0.5 ps of SKY130's worst decision, as the outputs couple 0.725 rather than
+0.677 fF, as in the authored construction, and take GF180MCU's offset
+without mismatch from 0.78 to 0.58 mV.
+*Rejected:* keeping the authored construction the default (the same routing
+in some 450 lines that neither the edit tools nor explain read, against
+three pictures of 26 lines that both do); the picture without the ends
+(above); a way to state an order between a turn and a riser, which share
+neither a line nor a column, in the picture language (the ends hold the
+same balance in the language as it is); the direct crossing, each output on
+one line only (on GF180MCU its offset without mismatch was 1.186 mV, past
+the 1 mV limit, and on SKY130 two pairs failed the symmetry test, !143);
+excluding the clock's couplings from the intent, or a larger tolerance (the
+intent is the circuit's requirement, which a layout must meet rather than
+choose).
 
-**Adopt the qualified plain-pair comparator, retaining explicit alternatives.**
-The double tail now uses authored routing by default on both PDKs. SKY130 keeps
-its input stage and one-finger switches and uses a 7 um PMOS latch with a 28 um
-tail: the full unchanged spec passes at 496 ps worst decision and 1.216 pJ
-supply/clock energy. A larger 8/32 um latch passes timing but exceeds energy and
-adds a capacitance mismatch; two-finger switches are faster but also add an
-output/ground mismatch. The known SKY130 post-layout failure is removed, as is
-GF180's obsolete unrelated-metal exception. The explicit input quad still chooses
-the automatic construction; the former automatic generator remains named for
-reproducible comparisons. Default pins use their authored M1/M2/M3 layers; no
-port declares an edge contract. *Rejected:* relaxing timing, energy or parasitic
-intent; choosing the faster mismatched variants; silently routing a plain pair
-automatically when authored geometry fails; claiming that the old quad study
-qualifies it at the new SKY130 sizes.
+**The double tail keeps its authored construction beside its picture, as
+the example of routes that depend on the parameters, and checks those
+routes beyond its nominal sizes.** `double_tail_authored_layout`, in
+`double_tail_layout.py`, routes the picture's rows with the routing API
+(`Design`, collectors, accesses, reflected groups and orders), as the
+pictures do, and chooses some routes in Python from the sizes: a supply's
+via beside the rail's outer strap where the rail has room, else beyond the
+rail on an `m1` extension; the feedback's branches between the latch's gates
+where both minimum areas fit, else from the axis side; a ground joint where
+two rows' straps meet the rail at one x; and reflections about
+corresponding extreme contacts, so that collected drains may have several.
+The voltage divider is the other authored block, without rows. Only the
+first is beyond a picture (proposals/routing_pictures.md, gap 17): of the
+golden's 86 layouts the pictures draw 72 and the authored construction 80,
+and each of the eight between fails at the supply's via, which the rail
+leaves no room for beyond the PMOS row's outer strap; the pictures draw the
+feedback wherever the authored construction takes the axis side (their
+spine may stand over a gate's access), and the joints wherever it does.
+Its value is in those routes, which the parameter files' sizes take one
+side of, so its checks reach the other sides too, at little cost: DRC, LVS
+and the symmetry test on both PDKs, and DRC and LVS of the five size
+variants that take the extension, the axis-side branches and joints off the
+axis (`:double_tail_authored_check_test_<pdk>`); the matching test with the
+picture's shortfalls; and a golden of its parameters and their size
+variants. It passed the unchanged spec after layout as the block's layout
+(the qualification README); no test reruns that.
+*Rejected:* removing it (no block would show authored routing on rows whose
+routes depend on the sizes); checking it at its nominal sizes alone (they
+reach one side of each route, and the notch that the lowering fills beside
+the `m1` extension, which DRC backs, only a variant draws); a `ledare_block`
+of its own (it would run the whole spec again after layout on both PDKs,
+Monte Carlo and gradients included, for a layout that no block uses);
+keeping its other crossings, the direct and the reversed, and the single
+supply trunk, which only compared crossings, and the rows engine's layout,
+with its quad (a block keeps an alternative only where it shows a pattern:
+"A block is its schematic, bench, spec and layout"); selecting another
+route silently after a lowering error, or claiming that the nominal
+qualification covers every size (the golden pins the variants' drawings,
+and the check their DRC and LVS, not their electrical results).
 
-**Keep the comparator's parameter-dependent routes explicit.** Independent review
-exposed assumptions about single PMOS drain contacts and space beyond the last
-supply strap. Reflection uses corresponding extreme contacts; a narrow native
-rail gets an authored M1 extension for its supply via. Feedback branches can
-approach both gates from the axis side when their between-gate lane closes, and
-coincident ground straps share one explicit joint. Nominal geometry stays the
-same. The qualification notes disclose three remaining SKY130 golden boundaries
-(doubled input-tail fingers/multiplier and doubled PMOS latch length), where the
-automatic construction still draws. *Rejected:* silently selecting automatic
-routing after a lowering error, accepting an unproved separation, or implying
-that nominal electrical qualification covers arbitrary parameter choices.
+**The double tail's SKY130 latch is 7/28 µm, for the decision time.** SKY130
+keeps the input stage and one-finger switches and uses a 7 µm PMOS latch
+with a 28 µm tail: the unchanged spec passes, at 495.4 ps worst decision and
+1.216 pJ supply and clock energy against 500 ps and 1.2625 pJ. A sweep of
+the pictures' layout measured the alternatives, as one of the authored
+construction had (the qualification README): 4/16 µm, the size before,
+takes 597 ps and 6/24 µm 515 ps; 8/32 µm decides in 479 ps but exceeds the
+energy limit. Two-finger switches decide sooner (473 ps at 7/28 µm); with
+the authored construction they added an output-to-ground capacitance
+mismatch, which the symmetry test failed, and with the pictures they don't,
+but they haven't been through the whole spec. *Rejected:* relaxing the
+timing, the energy or the parasitic intent; choosing the faster mismatched
+variants, as they were.
 
 ## OTA
 

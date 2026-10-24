@@ -103,7 +103,7 @@ _GRADIENT_SHARE = 0.1
 # sky130A (at sf, 125 C, 1.1 of the supply and a common mode of half of
 # it) and 2.95 pJ on gf180mcuD (at ff, 125 C, 1.1 of the supply and 0.8 of
 # it), with a quarter more: a variant that decides sooner from a larger
-# latch pays for its charge (see README.md, "Results").
+# latch pays for its charge (see params/sky130A.textproto).
 _MAX_ENERGY_J = {"sky130A": 1.25 * 1.01e-12, "gf180mcuD": 1.25 * 2.95e-12}
 
 # The comparator stands where the StrongARM does, on the capacitor array's
@@ -312,14 +312,14 @@ class DoubleTailSpec(Spec[DoubleTailParams]):
         10 mV of zero, past the 1 mV that test_systematic_offset allows
         and the 3 mV that a gradient at the limit adds; further, it is an
         error rather than a figure (`regeneration_offset`). After layout,
-        the plain pair of the parameter files gives 6.9 um and 9.6 uV per
-        %/mm on gf180mcuD, 4.0 um and 1.0 uV per %/mm on sky130A, a fortieth
-        of the limits or less; the quad that the parameters offer cancels
-        the pair's part of the threshold's figure but not the latch's and
-        the switches' (1.3 to 1.5 um on gf180mcuD, 0.23 to 0.26 um on
-        sky130A), and of the current factor's nothing on gf180mcuD (11.5 to
-        12.4 uV per %/mm) and little on sky130A (see README.md, "Gradients"
-        and "Plain pair or quad")."""
+        the plain pair gives 6.9 um and 9.6 uV per %/mm on gf180mcuD, 4.1
+        um and 1.2 uV per %/mm on sky130A, a fortieth of the limits or
+        less; the quad that the rows engine's layout drew, since removed,
+        cancelled the pair's part of the threshold's figure but not the
+        latch's and the switches' (1.3 to 1.5 um on gf180mcuD, 0.23 to 0.26
+        um on sky130A), and of the current factor's nothing on gf180mcuD
+        (11.5 to 12.4 uV per %/mm) and little on sky130A (see README.md,
+        "Gradients" and "Plain pair or quad")."""
         gradient = gradient_sensitivity(
             [self.measure_gradient(bench.condition, bench) for bench in values]
         )

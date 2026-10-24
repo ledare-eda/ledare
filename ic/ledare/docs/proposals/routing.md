@@ -18,20 +18,17 @@ from this page and [routing.md](../routing.md), not the archived private adapter
 | 3. First block (!107) | Current mirror uses authored routing, with [discrete qualification points](../../../blocks/current_mirror/qualification/README.md) |
 | 4. Optional assistance and inspection (!108) | Validated net queries, actual row declarations, pure union-based geometric reports and a complete native-row example; no block default changes |
 | 5. Mirror bank | Complete block-owned authored routing and public native placement; balanced crossing and surrounding collectors, now drawn from its picture, with [full-spec qualification](../../../blocks/mirror_bank/qualification/README.md) |
-| 6. Double-tail adoption | Complete block-owned plain-pair default on both PDKs, with full-spec qualification and retained automatic/feedback comparisons |
+| 6. Double-tail adoption | Complete block-owned plain-pair construction on both PDKs, with full-spec qualification; now drawn from its [picture](../../../blocks/double_tail/README.md#layout), the authored construction kept beside it as the example of routes that depend on the parameters, and the rows-engine layout and the other crossings removed |
 | OTA construction and adoption | The [routing picture](../../../blocks/ota/README.md#layout), its M3 trunk the output, on public native rows is the layout of `ota` and `ota_fast` after their unchanged specs, DRC, LVS, symmetry and matching on both PDKs; the rows-engine layout and the branch outputs were removed |
 | Voltage divider | Default authored M1 joints between placed resistor terminals, the first block without transistor rows, with native M1 pins; [qualification](../../../blocks/voltage_divider/qualification/README.md) |
 | StrongARM adoption | The [routing picture](../../../blocks/strongarm/README.md#the-pictures-layout) is the default on both PDKs after the unchanged spec, DRC, LVS, symmetry and matching, and stands on a SAR ADC's DAC; the rows-engine layout was removed, and the four tracks' picture is the one alternative |
 
 The [double-tail comparator](../../../blocks/double_tail/qualification/README.md)
-now owns complete authored routing and uses it by default for its plain input
-pair on both PDKs. Public native placement replaces private reconstruction.
-Paired supplies, direct/reversed/balanced comparisons, physical tests, geometry
-goldens and inspection are integrated. Full pre/post-layout qualification passes,
-including Monte Carlo, gradients and delayed clocks; SKY130's 7/28 um PMOS sizing
-resolves the old timing failure without changing the spec. The explicit input
-quad still uses the retained automatic path and needs its own migration and
-qualification at the new sizes before deleting that path.
+is drawn from its pictures on public native placement, after full pre/post-layout
+qualification on both PDKs, including Monte Carlo, gradients and delayed
+clocks; SKY130's 7/28 um PMOS sizing resolved the old timing failure without
+changing the spec. Its authored construction stays beside the pictures, with
+DRC, LVS, symmetry and matching checks and a geometry golden.
 
 The archived comparator's selected measurements were not full
 qualification; the block's current qualification documents the new evidence.

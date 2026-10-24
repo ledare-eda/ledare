@@ -199,7 +199,8 @@ isn't proven apart from the rail's other straps, where DRC is the backstop
 the join). The proof checks it against everything else. Graph-order ties put that landing
 85 nm past the rail on two GF180MCU size variants (`latch_p fingers*2`,
 `tail2 fingers*2`), two M1.2a violations each; the fill adds two shapes to each
-and changes no box. *Rejected:* an order keeping the landing beyond the rail,
+and changes no box, and `:double_tail_authored_check_test_gf180mcuD` runs DRC
+on both. *Rejected:* an order keeping the landing beyond the rail,
 in the block: an order against a placed object keeps the graph's largest space
 (m3's), which widened two SKY130 variants by 0.26 µm, and every block would
 have to state it; joining nothing but the pad (the fill then lacks a proof

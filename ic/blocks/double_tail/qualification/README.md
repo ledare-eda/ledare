@@ -1,255 +1,166 @@
-# Authored-routing qualification
+# Qualification
 
-`double_tail_authored_layout.py` owns the complete double-tail construction
-ported from `b5873ab` (`t3/routing-research-checkpoint`). It uses public
-`Layout.place_rows`, `MatchedNets`, collectors, explicit orders and reflected
-routing groups. There is no private row reconstruction or automatic routing in
-this implementation. `double_tail_layout` uses it by default for the plain input
-pair on both PDKs.
-The explicit input-quad choice retains automatic routing, also callable as
-`automatic_double_tail_layout`. SKY130 uses a qualified 7 um PMOS latch and
-28 um PMOS tail; GF180 sizes and all spec limits are unchanged.
+The double tail has two layouts of the same rows, in
+`double_tail_layout.py`: `double_tail_layout`, routed from the block's
+three routing pictures, which is the block's layout, and
+`double_tail_authored_layout`, the authored construction that the
+pictures were drawn from, kept beside them as the authored routing API's
+example of routes that depend on the parameters (see the block's
+[README](../README.md#layout)). Both place the stages' rows with
+`Layout.place_rows`, with explicit gaps between their envelopes, and use
+no automatic routing. SKY130 uses a 7 µm PMOS latch with a 28 µm tail;
+GF180 sizes and every spec limit are as they were set.
 
-## Construction and interface
+## Both layouts against the spec
 
-Both stages keep their original device picture and orientations. The input pair
-is plain, with M0 between its halves. Explicit minimum native-envelope gaps retain
-the checkpoint's transistor row coordinates at nominal sizes; PDK device/body
-clearances still apply. Native tap rails span transistor diffusion, rather than
-inheriting automatic-routing column extents. This intentionally changes the
-checkpoint geometry, particularly the SKY130 supply trunk positions.
+The complete spec passes before and after layout on both PDKs with either
+layout as the block's: all 60 conditions of the decisions, delayed
+`clkb`, coupling, area, the offset without mismatch, 30-sample Monte
+Carlo and gradients. Both pass DRC, LVS, the symmetry test and the
+matching test, with the same nine (GF180) and eleven (SKY130) geometric
+shortfalls and four unchecked drops, as a clocked comparator has no DC
+operating point. After layout, the worst over each test's conditions:
 
-M1 straps connect diffusion supplies to body rails, and M2 collectors join each
-stage's local terminals. Reflected M3 integrating-node trunks flank the input
-pair; output trunks stand outside them. M3 feedback-gate spines connect to two
-M4 crossing tracks. The complementary clock leaves the PMOS gates downwards,
-then runs above that row on M3. Explicit orders keep its via pads below the
-PMOS tail collector, including for wider PMOS fingers.
-
-The selected default has reflected supply trunks and paired outer-output
-tracks. Each output reaches both crossing heights through an outer M3 trunk
-and an inner M4 turn, forming a deliberate same-net loop. The central crossing
-still differs under vertical reflection; equal per-layer output metal areas do
-not establish equal extracted capacitance or behavior.
-
-Four layout entry points retain the comparison sequence:
-
-* `double_tail_direct_layout`: one supply trunk and direct feedback.
-* `double_tail_paired_supply_layout`: reflected supply trunks and direct feedback.
-* `double_tail_reversed_layout`: reflected supplies, exchanged feedback heights.
-* `double_tail_authored_layout`: reflected supplies and paired output tracks.
-
-They are in `ic.blocks.double_tail.double_tail_authored_layout`. The helper
-`draw_double_tail` returns public native geometry, the retained routing and the
-lowering result for inspection. It explicitly rejects the cross-coupled input
-quad; that alternative remains available through the automatic generator.
-Reflection axes use corresponding extreme contacts, so collected PMOS drains
-can have several contacts. Supply vias use a separate lane on the native rail
-when it fits, or an explicit M1 extension beyond the outer strap when it does
-not. Feedback branches choose the channel between the gates when both minimum
-areas fit, or approach both gates from the axis side. Coincident ground straps
-share an explicit rail joint. These choices preserve the nominal drawings.
-
-The authored interface exports `inp`/`inn` on M2, `clk`/`vss` on M1 and the
-remaining ports on M3. The retained automatic layout exports M3 columns. No
-schematic port declares
-an edge requirement. Native-layer exports are the chosen default interface;
-parents connect through their actual pin layers. The SKY130 known failure gate
-is removed after full qualification, so other blocks can now use this block.
-
-## Reproduce
-
-Use the pinned Bazel version through bazelisk. These commands explicitly override
-any shell-level Bazel version selection and give each sweep a finite timeout:
-
-```sh
-for pdk in gf180mcuD sky130A; do
-  USE_BAZEL_VERSION=9.3.0 timeout 1500s bazelisk run \
-    //ic/blocks/double_tail:double_tail_sweep -- \
-    ic/blocks/double_tail/qualification/$pdk.textproto \
-    --out=scratch/double_tail_authored_$pdk
-  USE_BAZEL_VERSION=9.3.0 timeout 1500s bazelisk run \
-    //ic/blocks/double_tail:double_tail_sweep -- \
-    ic/blocks/double_tail/qualification/$pdk.textproto \
-    --layout=ic.blocks.double_tail.double_tail_layout:automatic_double_tail_layout \
-    --out=scratch/double_tail_automatic_$pdk
-done
-```
-
-For the original SKY130 sizes in the comparison below, use
-`original_sky130A.textproto` instead of `sky130A.textproto`, and run it once with
-each layout override. The retained automatic generator at the new 7/28 um sizes
-is a separate comparison, not the historical baseline. `candidate_sky130A.textproto`
-pins the selected 7/28 um point explicitly and runs the full spec.
-
-The nominal sweeps run every test: decisions at all 60 conditions, delayed
-`clkb`, coupling, area, systematic offset, 30-sample Monte Carlo and gradients,
-before and after extraction. Each output directory retains parameters, GDS,
-SPICE, verification logs and the complete `ledare.SweepReport` textproto.
-A completed sweep can contain failed expectations or errors; inspect the report.
-
-`parameters_gf180mcuD.textproto` runs the full spec at four additional discrete
-parameter points. `timing_sky130A.textproto` explores switch width/finger count,
-a larger latch and a stronger input tail, selecting area, decisions, coupling
-and systematic offset. `latch_sky130A.textproto` extends the latch screening
-after adding explicit clock/tail-collector clearance. Run these files through
-the same sweep binary with the authored layout override. Timing screening does not qualify Monte Carlo or gradients.
-
-## Original-size routing comparison
-
-Measured on 2026-10-21 against the automatic default at `1782b8e`, with the
-original SKY130 4/16 um PMOS sizes and unchanged GF180 sizes, using the
-repository's pinned PDKs, extraction and simulation. Both nominal full-spec
-sweeps completed without errors. GF180 passes every electrical expectation;
-SKY130 fails only decision time, at five of 60 conditions rather than six.
-Monte Carlo, gradients, delayed-clock decisions, reset/precharge, kickback,
-residual, coupling, energy, systematic offset and area pass on both PDKs.
-
-| Post-layout metric | GF180 automatic | GF180 authored | SKY130 automatic | SKY130 authored |
+| Post-layout | GF180, pictures | GF180, authored | SKY130, pictures | SKY130, authored |
 |---|---:|---:|---:|---:|
-| Width x height (um) | 12.34 x 21.93 | 15.36 x 19.64 | 10.77 x 20.69 | 9.75 x 18.95 |
-| Area (um²) | 270.62 | 301.67 | 222.83 | 184.76 |
-| Worst decision time (ps) | 628 | 587 | 877 | 601 |
-| Conditions over timing limit | 0 | 0 | 6 | 5 |
-| Worst supply/clock energy (pJ) | 2.95 | 2.78 | 1.009 | 0.954 |
-| Weighted input coupling (fC) | 0.06125 | 0.01827 | 0.09406 | 0.01444 |
-| Systematic offset magnitude (mV) | 0.162 | 0.782 | 0.0639 | 0.0828 |
-| Monte Carlo offset, 3 sigma (mV) | 20.3 | 19.3 | 26.3 | 26.0 |
-| Monte Carlo mean magnitude (mV) | 2.84 | 2.44 | 0.895 | 1.06 |
-| Threshold-gradient sensitivity (um) | 6.92 | 6.93 | 4.00 | 3.99 |
-| Extracted parasitic mismatches | 0 | 0 | 0 | 0 |
-| Geometric matching shortfalls | 10 | 9 | 11 | 11 |
+| Width x height (µm) | 14.41 x 19.64 | 14.81 x 19.64 | 9.16 x 20.45 | 9.16 x 20.45 |
+| Area (µm², limit 339 / 279) | 283.0 | 290.9 | 187.3 | 187.3 |
+| Worst decision (ps, limit 1500 / 500) | 586.7 | 586.4 | 495.4 | 494.8 |
+| Supply and clock energy (pJ, limit 3.69 / 1.2625) | 2.774 | 2.775 | 1.216 | 1.214 |
+| Kickback (µV, limit 1000) | 169.9 | 169.6 | 411.6 | 411.1 |
+| Residual (µV, limit 1000) | 2.6 | 1.1 | 75.2 | 74.0 |
+| `fn`, `fp` after the reset (V, at least 2.82 / 1.539) | 2.967 | 2.967 | 1.588 | 1.588 |
+| Offset without mismatch (mV, limit 1) | 0.579 | 0.782 | 0.074 | 0.074 |
+| Offset, 3 sigma (mV, limit 30) | 19.0 | 19.3 | 26.6 | 26.6 |
+| Mean offset magnitude (mV, limit 5) | 2.51 | 2.44 | 1.12 | 1.12 |
+| Threshold-gradient sensitivity (µm, limit 300) | 6.93 | 6.93 | 4.06 | 4.06 |
+| Current-factor sensitivity (µV per %/mm, limit 3000) | 9.62 | 9.60 | 1.18 | 1.17 |
+| Weighted input coupling (fC, limit 0.077 / 0.118) | 0.0183 | 0.0183 | 0.0143 | 0.0143 |
+| `clkb` to `outn` / `outp` (fF) | 0.1675 / 0.1657 | 0.1677 / 0.1654 | 0.2527 / 0.2521 | 0.2511 / 0.2497 |
+| `outp` to `outn` (fF) | 0.538 | 0.533 | 0.725 | 0.727 |
 
-GF180 area grows 11.5% and SKY130 shrinks 17.1%; both remain within the original
-area limits. Output mutual wiring capacitance falls from 1.806 to 0.533 fF on
-GF180 and from 2.261 to 0.678 fF on SKY130. Output-to-ground wiring capacitance
-rises from 1.353 to 1.559 fF and from 1.439 to 1.635 fF, respectively. These are
-extracted SPICE capacitances with resistive subnodes grouped into their logical
-nets, excluding intrinsic MOS model capacitance. The routing change is not a
-uniform reduction of every capacitance. Likewise, GF180 systematic offset grows,
-although it stays below the unchanged 1 mV limit. The Monte Carlo estimates use
-30 samples and do not establish a statistically significant improvement.
+SKY130's decision time is the tightest margin, 4.6 ps inside its 500 ps
+limit with the pictures and 5.2 ps with the authored construction, at ss,
+-40 °C, 0.9 of the supply and a common mode of half of it. The pictures'
+crossing's ends at nothing cost 0.5 ps of it (494.9 ps without them),
+and pass the symmetry test, which `clkb`'s coupling to the outputs
+failed without them (0.249 against 0.236 fF): see the README's "The
+picture's crossing". The authored construction's figures are those of
+`main` before the pictures became the block's layout; this change leaves
+what it draws as it was.
 
-The candidate retains the automatic layout's matching shortfalls except that
-GF180's input pair now passes "no unrelated metal". Four groups' wiring-drop
-requirements remain explicitly unchecked, as before, because the clocked block
-has no DC operating point. No intent or spec limit is weakened; the now-passing GF180 metal exception is
-removed from the default.
+## SKY130 sizing
 
-## Qualified default and SKY130 sizing
+A sweep of the PMOS latch and its tail, changed together, and of the
+switches in two fingers, through layout, with the decisions, the area, the
+coupling and the offset without mismatch (`latch_sky130A.textproto`), with
+the pictures' layout, and before them with the authored construction:
 
-The complete spec passes before and after layout on both PDKs with the final
-default. SKY130's selected 7/28 um PMOS sizes retain one-finger switches and the
-original input stage. Its 494.8 ps worst decision leaves 5.2 ps within the fixed
-500 ps limit over all 60 conditions. No parasitic mismatch is reported. The
-normal Bazel pre/post-layout targets and the independent full-spec sweep agree;
-both cover 30-sample Monte Carlo, gradients and delayed `clkb`. The table is
-the normal targets' since the rows' bounds stand for their own layers
-([routing pictures](../../../ledare/docs/proposals/routing_pictures.md), gap
-5), which made the cell 0.55 and 0.59 µm narrower, and a run meets its minimum
-area with the pads at its ends (gap 9), which moved its routing within the
-same cell; the sweep was before.
+| PMOS latch / tail (µm), switch fingers | Worst decision, pictures (ps) | Energy, pictures (pJ) | Parasitic mismatches, pictures | Worst decision, authored (ps) | Parasitic mismatches, authored | Result |
+|---|---:|---:|---:|---:|---:|---|
+| 4 / 16, one | 597.2 | 0.954 | 0 | 600.5 | 0 | Timing fails at five conditions |
+| 6 / 24, one | 514.8 | 1.151 | 0 | 515.7 | 0 | Timing fails at two conditions |
+| 7 / 28, one | 495.4 | 1.216 | 0 | 496.2 | 0 | Full spec passes; adopted |
+| 8 / 32, one | 479.4 | 1.267 | 0 | 480.1 | 1 | Energy exceeds 1.2625 pJ, by 4.1 fJ |
+| 6 / 24, two | 491.8 | 1.118 | 0 | 492.6 | 1 | Passes these tests with the pictures |
+| 7 / 28, two | 473.0 | 1.180 | 0 | 475.9 | 1 | Passes these tests with the pictures |
 
-| Final post-layout default | GF180 | SKY130 |
-|---|---:|---:|
-| Width x height (um) | 14.81 x 19.64 | 9.16 x 20.45 |
-| Area (um²) | 290.87 | 187.32 |
-| Worst decision (ps) | 586.4 | 494.8 |
-| Supply/clock energy (pJ) | 2.775 | 1.214 |
-| Kickback (uV) | 169.6 | 411.1 |
-| Residual (uV) | 1.14 | 74.0 |
-| Systematic offset magnitude (mV) | 0.782 | 0.0738 |
-| Offset, 3 sigma (mV) | 19.3 | 26.6 |
-| Mean offset magnitude (mV) | 2.44 | 1.12 |
-| Threshold-gradient sensitivity (um) | 6.93 | 4.06 |
-| Current-factor sensitivity (uV per %/mm) | 9.60 | 1.17 |
-| Parasitic mismatches | 0 | 0 |
-| Geometric matching shortfalls | 9 | 11 |
-
-The SKY130 latch sweep measures why this point is selected:
-
-| PMOS latch / tail (um), switch fingers | Worst decision (ps) | Energy (pJ) | Parasitic mismatches | Result |
-|---|---:|---:|---:|---|
-| 4 / 16, one | 600.5 | 0.954 | 0 | Timing fails at five conditions |
-| 6 / 24, one | 515.7 | 1.152 | 0 | Timing fails at two conditions |
-| 7 / 28, one | 496.2 | 1.216 | 0 | Full spec passes; adopted |
-| 8 / 32, one | 480.1 | 1.267 | 1 | Energy exceeds 1.2625 pJ |
-| 6 / 24, two | 492.6 | 1.118 | 1 | Output/ground capacitance mismatch |
-| 7 / 28, two | 475.9 | 1.178 | 1 | Output/ground capacitance mismatch |
-
-The two-finger switch choices reduce a geometric matching shortfall but do not
-meet parasitic intent. Doubling the input tail instead loses a decision at the
-slow cold low-supply corner and high common mode. In the initial screen, two
-1 um switch fingers could not fit the selected feedback-spine lane and were not
-electrically qualified. These are rejected alternatives, not waived failures.
-The initial broad sweep exposed a missing clock/tail-via
-order for wider PMOS fingers. After adding that explicit order, the latch sweep
-rechecked the physical and electrical candidates reported here.
-
-No new matching exception is added. GF180's now-passing input-pair "no unrelated
-metal" exception is removed. The remaining nine/eleven geometric shortfalls and
-four unchecked DC wiring-drop requirements are the pre-existing ones. The
-explicit quad remains callable through the retained automatic construction;
-its old electrical studies do not qualify it at the new SKY130 latch sizes.
+At the one-finger points the pictures decide within a picosecond of the
+authored construction, and keep its outcomes. The two-finger
+switches differ: with the authored construction they added a capacitance
+mismatch between the outputs and ground, which the symmetry test failed,
+and the parameter file kept one finger; drawn from the pictures they pass
+it, decide sooner, in less energy and a smaller cell (169 and 174 rather
+than 187 µm²), and meet the switches' current direction (ten geometric
+shortfalls rather than eleven). They haven't been through the whole spec
+(Monte Carlo, gradients, delayed `clkb`), which adopting them would need.
+Doubling the input tail instead loses a decision at the slow cold
+low-supply corner and high common mode (the authored construction's first
+screen, `timing_sky130A.textproto`). The authored construction's sweep
+was before the rows' bounds stood for their own layers
+(proposals/routing_pictures.md, gap 5) and a run met its minimum area with
+the pads at its ends (gap 9), which moved its routing within the same
+cell.
 
 ## Parameter coverage
 
-The four additional GF180 full-spec points pass DRC, LVS, extracted parasitic
-checks and every electrical expectation, including Monte Carlo and gradients.
-`input.w=2.7 um`, `input.w=3.3 um` and two precharge fingers retain the candidate's
-nine geometric shortfalls. Four switch fingers add a missing-dummy shortfall
-for M5/M6; that point is an electrical/physical boundary probe, not a qualified
-matching choice. These are discrete points, not a continuous support range.
+Four more GF180 points pass DRC, LVS, the extracted parasitic checks and
+every electrical expectation, Monte Carlo and gradients included, with the
+pictures' layout (`parameters_gf180mcuD.textproto`), as they did with the
+authored construction. After layout, the worst over each test's
+conditions:
 
-Independent review identified parameter regressions hidden by updated error
-goldens. Multi-contact PMOS drains, narrow supply-rail landings and coincident
-GF180 ground straps were repaired without changing either qualified nominal
-drawing. Three SKY130 golden variants still fail where the automatic construction
-drew a layout: doubling `tail1.fingers` or `tail1.multiplier` leaves nearby ground
-straps without a separation proof, and doubling `latch_p.l` cannot fit the
-feedback-spine branches alongside the selected clock and crossing lanes. These
-are known reductions in parameter coverage, not qualified operating points.
-Use the explicitly named automatic layout to explore them; there is no automatic
-fallback. The default adoption applies to the fully qualified nominal points.
+| GF180 point | Cell (µm) | Worst decision (ps) | Energy (pJ) | Offset without mismatch (mV) | Offset, 3 sigma (mV) | Threshold-gradient sensitivity (µm) | Shortfalls |
+|---|---|---:|---:|---:|---:|---:|---:|
+| `input.w=2.7 µm` | 14.4 x 19.3 | 585 | 2.68 | 0.580 | 19.4 | 6.93 | 9 |
+| `input.w=3.3 µm` | 14.4 x 19.9 | 589 | 2.87 | 0.572 | 17.9 | 6.92 | 9 |
+| Four switch fingers | 14.4 x 19.6 | 593 | 2.79 | 0.375 | 20.6 | 6.29 | 10 |
+| Two precharge fingers | 14.4 x 19.1 | 586 | 2.78 | 0.573 | 13.9 | 6.93 | 9 |
 
-## Regression and inspection
+Four switch fingers add a missing-dummy shortfall for M5/M6; that point is
+a boundary probe, not a qualified matching choice. These are discrete
+points, not a continuous range.
 
-`bazel test //...` includes the authored construction's tests: all four nominal
-variants pass connectivity, DRC and LVS on both PDKs. They compare native geometry,
-non-supply geometry after supply pairing, non-output geometry after feedback
-changes, reversed crossing correspondence, balanced output metal area and
-inspection purity/provenance. A wider PMOS latch, additional PMOS/tail fingers,
-standalone PMOS width changes and GF180's doubled input-tail multiplier also have
-DRC/LVS coverage.
-Eight golden entries pin the complete nominal drawings, alongside the block's 86-entry parameter-variant golden. Its entries recognize
-all successfully drawn transistor fingers; named invalid constructions remain
-explicit errors. The retained automatic quad has plan and geometry comparisons. Update them with:
+The layout goldens pin what each layout draws from the parameters and
+from variants of their sizes: `:double_tail_layout_golden`, the pictures',
+and `:double_tail_authored_layout_golden`. Of their 86 layouts, the
+pictures draw 72 and the authored construction 80; the eight between all
+fail at the PMOS row's supply via, which the authored construction lands
+beyond the rail (the README's "The authored construction"). The parameter
+files say which sizes those are, and how to sweep them. DRC and LVS check
+the pictures' layout at the parameter files' sizes, and the authored
+construction's at those and at five variants that take the other sides of
+its routes that depend on the sizes (`:double_tail_authored_check_test_<pdk>`).
+A variant that draws isn't qualified by that: only the parameter files'
+sizes run the spec.
+
+## Reproduce
+
+Use the pinned Bazel version through bazelisk, with a finite timeout. The
+sweeps run every test of the spec, before and after extraction, and keep
+each variant's parameters, GDS, SPICE, verification logs and the complete
+`ledare.SweepReport` textproto:
 
 ```sh
-USE_BAZEL_VERSION=9.3.0 timeout 180s bazelisk run \
-  //ic/blocks/double_tail:double_tail_authored_golden -- --update
+for pdk in gf180mcuD sky130A; do
+  timeout 1500s bazel run //ic/blocks/double_tail:double_tail_sweep -- \
+    ic/blocks/double_tail/qualification/$pdk.textproto \
+    --out=scratch/double_tail_$pdk
+done
 ```
 
-Generate GDS and exact route/environment inspection reports for `inp`, `fn` and
-`outp`, choosing `direct`, `paired_supply`, `reversed` or `balanced`:
+Append
+`--layout=ic.blocks.double_tail.double_tail_layout:double_tail_authored_layout`
+to sweep the authored construction. `parameters_gf180mcuD.textproto` runs
+the full spec at the four GF180 points above, and `timing_sky130A.textproto`
+and `latch_sky130A.textproto` the SKY130 sizing screens (area, decisions,
+coupling and the offset without mismatch; they don't qualify Monte Carlo
+or gradients). A completed sweep can contain failed expectations or
+errors; read its report.
+
+Update the goldens after a change meant to draw something else:
 
 ```sh
-USE_BAZEL_VERSION=9.3.0 timeout 180s bazelisk run \
-  //ic/blocks/double_tail:double_tail_inspection -- \
-  sky130A balanced --out="$PWD/scratch/double_tail_inspection"
-USE_BAZEL_VERSION=9.3.0 timeout 180s bazelisk run \
-  //ic/ledare/layout:render -- --pdk=sky130A \
+timeout 900s bazel run --test_sharding_strategy=disabled \
+  //ic/blocks/double_tail:double_tail_layout_golden -- --update
+timeout 900s bazel run --test_sharding_strategy=disabled \
+  //ic/blocks/double_tail:double_tail_authored_layout_golden -- --update
+```
+
+Write either layout's GDS and route inspection reports for `inp`, `fn` and
+`outp`, each route against its mirror image about x = 0 within 1 µm, and
+render it:
+
+```sh
+timeout 180s bazel run //ic/blocks/double_tail:double_tail_inspection -- \
+  sky130A --layout=authored --out="$PWD/scratch/double_tail_inspection"
+timeout 180s bazel run //ic/ledare/layout:render -- --pdk=sky130A \
   --gds="$PWD/scratch/double_tail_inspection/layout.gds" \
   --out="$PWD/scratch/double_tail_inspection.png"
 ```
 
-Inspection uses the chosen native-row reflection frame x=0 and a 1 um viewing
-radius. Route differences retain candidate construction names, including the
-central crossing's `cross_p`/`cross_n` and via pads. The reports are geometric
-diagnostics; they do not replace extracted parasitic or spec checks. Normal
-`double_tail_<pdk>_render` targets render the authored default. The inspection
-tool accepts the current parameter files, so its default balanced construction
-matches those renders. The full variant golden is sized `large`: metric lowering
-of 86 parameter/PDK cases exceeds the usual small-test budget. Each lowering
-retains finite 60 CPU-second and 300 wall-second limits; this separates solver
-work from scheduling delays during parallel Bazel checks.
+The reports are geometric diagnostics, which name each difference's
+candidate routing objects (the authored crossing's `cross_p` and `cross_n`,
+the pictures' elements by their columns and lines); they don't replace the
+extracted parasitic checks or the spec. `double_tail_<pdk>_render` renders
+the pictures' layout.
