@@ -2,7 +2,7 @@ load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_test.bzl", "py_test")
-load("//ic/ledare:ledare.bzl", "known_mismatches_args", "ledare_block", "picture_explain", "simulation_schedule")
+load("//ic/ledare:ledare.bzl", "known_mismatches_args", "layout_golden_test", "ledare_block", "picture_explain", "simulation_schedule")
 load("//ic/ledare:parallel.bzl", "parallel_py_test")
 
 package(default_visibility = ["//ic/blocks:users"])
@@ -110,8 +110,6 @@ ledare_block(
     },
     layout = "double_tail_layout:double_tail_layout",
     layout_golden = "golden/double_tail_layout_golden.textproto",
-    layout_golden_shard_count = 16,
-    layout_golden_size = "large",
     params = {
         "gf180mcuD": "params/gf180mcuD.textproto",
         "sky130A": "params/sky130A.textproto",
@@ -242,6 +240,17 @@ _AUTHORED_PARAMS = {
     ]
 }
 
+# Its own sizes on each PDK, for Ledare's tests of its size variants
+# (//ic/framework_tests:double_tail_authored_size_variants_golden and
+# :double_tail_authored_variants_check_test_<pdk>).
+[
+    alias(
+        name = "double_tail_authored_" + pdk + "_sizes",
+        actual = params,
+    )
+    for pdk, params in _AUTHORED_PARAMS.items()
+]
+
 # What it falls short of at its own sizes.
 _AUTHORED_SHORTFALLS = {
     "gf180mcuD": _SHORTFALLS["gf180mcuD"],
@@ -252,19 +261,17 @@ _AUTHORED_SHORTFALLS = {
 # routing API's example of routes that depend on the parameters. It isn't
 # the block's layout, so the block's own targets don't check it: DRC, LVS
 # and the parasitic-symmetry check at its own sizes, the symmetry check on
-# an extraction that runs after LVS; and DRC and LVS of the few size
-# variants that take its routes' other sides, and on sky130A of the
-# parameter file's sizes (VARIANTS in the test), as those routes are why it
-# is kept. All of it took 7.5 s on gf180mcuD (three variants) and 6 s on
-# sky130A (then two) on an idle machine, 26.6 s on gf180mcuD and 24.0 s on
-# sky130A (three variants each) beside the block's and its framework tests,
-# and the nominal sizes' part alone 10 to 11 s in a whole `bazel test
-# //...`: medium, so that the layouts' DRC and LVS, one after the other,
-# keep a margin under load.
+# an extraction that runs after LVS; and DRC and LVS on sky130A of the
+# parameter file's sizes (VARIANTS in the test), at which the block draws
+# it. DRC and LVS of the size variants that take its routes' other sides
+# are Ledare's tests:
+# //ic/framework_tests:double_tail_authored_variants_check_test_<pdk>.
+# Small: the own sizes' part took 10 to 11 s in a whole `bazel test
+# //...`, and the parameter file's DRC and LVS on sky130A add a few.
 [
     py_test(
         name = "double_tail_authored_check_test_" + pdk,
-        size = "medium",
+        size = "small",
         srcs = ["double_tail_authored_check_test.py"],
         args = [
             pdk,
@@ -329,32 +336,16 @@ _AUTHORED_SHORTFALLS = {
     ]
 ]
 
-# What the authored construction draws, from its own sizes and from
-# variants of them, as :double_tail_layout_golden pins the pictures': its
-# routes that depend on the parameters among them. Large, in 16 shards, as
-# the block's own: the metric lowering of 86 cases.
-py_test(
+# What the authored construction draws at its own sizes, as
+# :double_tail_layout_golden pins the pictures'. Its size variants, which
+# take its routes' other sides, are Ledare's tests:
+# //ic/framework_tests:double_tail_authored_size_variants_golden.
+layout_golden_test(
     name = "double_tail_authored_layout_golden",
-    size = "large",
-    args = [
-        "--layout=ic.blocks.double_tail.double_tail_authored_layout:double_tail_authored_layout",
-        "--source=ic/blocks/double_tail/golden/double_tail_authored_layout_golden.textproto",
-        "--target=//ic/blocks/double_tail:double_tail_authored_layout_golden",
-        "--golden=$(rlocationpath golden/double_tail_authored_layout_golden.textproto)",
-    ] + [
-        "--params=" + pdk + "=$(rlocationpath " + params + ")"
-        for pdk, params in _AUTHORED_PARAMS.items()
-    ],
-    data = ["golden/double_tail_authored_layout_golden.textproto"] + _AUTHORED_PARAMS.values(),
-    main_module = "ic.ledare.layout.block_golden",
-    shard_count = 16,
-    tags = ["layout_golden"],
-    deps = [
-        ":double_tail",
-        "//ic/ledare/layout:block_golden",
-        "//ic/ledare/pdk:gf180mcuD_descriptor",
-        "//ic/ledare/pdk:sky130A_descriptor",
-    ],
+    block = ":double_tail",
+    golden = "golden/double_tail_authored_layout_golden.textproto",
+    layout = "double_tail_authored_layout:double_tail_authored_layout",
+    params = _AUTHORED_PARAMS,
 )
 
 # Keep the focused extracted-coupling regression alongside the full spec.

@@ -26,6 +26,17 @@ What belongs here, for any block:
   its schematic and placement, as `current_mirror_case.py`'s m3 collector
   and `miller_ota_routing_test.py`'s repaired plans are, with their DRC,
   LVS and golden;
+- a block's layout at sizes that no block declares: the size variants of
+  the picture layouts and of the double tail's authored construction
+  (`<layout>_size_variants_golden`, made by `layout_golden_test` with
+  `changes`, its golden file in `golden/`), each `ledare.MosfetSize` field
+  with one more finger, twice the fingers, each half as wide, or twice
+  the length; and the
+  authored construction's DRC and LVS at the variants that take its
+  routes' other sides (`double_tail_authored_variants_check_test_<pdk>`).
+  A block's own golden pins its parameters only. See "The picture
+  layouts' size variants are Ledare's tests, of three changes" in
+  [decisions/layout_library.md](../ledare/docs/decisions/layout_library.md);
 - the tools run on a real block, as `sweep_inverter_test` sweeps the
   inverter.
 
@@ -35,6 +46,8 @@ layout that it keeps), and a test of Ledare that a fixture of Ledare's own
 can serve, one that copies no block, stays in `ic/ledare`.
 
 A change to a block's picture, or to Ledare, can fail a test here that
-pins what the picture means; the change updates the pinned values, saying
-why. `//ic/ledare/...` doesn't run these tests: after a change to Ledare or
-to a block's picture, run `bazel test //ic/framework_tests/...` too.
+pins what the picture means or draws; the change updates the pinned
+values, saying why, and `bazel run //ic/ledare/layout:golden_update`
+writes the golden files here as it does the blocks'. `//ic/ledare/...`
+doesn't run these tests: after a change to Ledare or to a block's
+picture, run `bazel test //ic/framework_tests/...` too.

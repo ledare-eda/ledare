@@ -1163,13 +1163,17 @@ The picture's limits, which the rows-engine layout didn't have:
   `quad_crossings`) and the pair kept clear (`input_pair_columns`), so
   that a sweep over them fails rather than drawing the same picture for
   each variant;
-- it draws fewer of the golden test's variants of the sizes: 54 of its 62,
-  where the rows engine drew 60 (neither drew the tail with an odd
-  number of fingers, as the native placement that both share splits a
-  mirrored row's fingers evenly between its sides): not the NMOS latch
-  with more fingers or a multiplier, as the picture writes one label for
-  `M1.d`'s contact, so a second contact fails (`M1.d.sd: 2 contacts, 1
-  labels`); collecting them might draw it. The reset switches with more
+- it draws fewer sizes: of the 62 size variants that the block's golden
+  test pinned before it pinned the parameters only, it drew 54, where the
+  rows engine drew 60, and it draws 24 of the 30 that Ledare's tests pin
+  (`//ic/framework_tests:strongarm_size_variants_golden`, one more
+  finger, twice the fingers, each half as wide, or twice the length).
+  Neither drew the tail with an odd number of fingers, as the native
+  placement that both share splits a mirrored row's fingers evenly
+  between its sides; nor does the picture draw the NMOS latch with more
+  fingers or a multiplier, as it writes one label for `M1.d`'s contact,
+  so a second contact fails (`M1.d.sd: 2 contacts, 1 labels`);
+  collecting them might draw it. The reset switches with more
   fingers or a multiplier on gf180mcuD, and the tail with twice its
   fingers or a multiplier on sky130A, draw since rows stand for their own
   layers (proposals/routing_pictures.md, gap 5): a column beside a row
@@ -1216,8 +1220,9 @@ and 0.8 aF apart to `vdd`, against 5.8 and 3.3 aF), but cost each output
 larger (two more lines of tracks). The default still crosses on three
 levels. The four tracks' picture has the limits above, and refuses
 `outputs_crossing`, `FOUR_TRACKS` included, as it refuses every
-rows-engine choice; it draws the same 54 of the golden test's 62 variants,
-which `:strongarm_four_tracks_layout_golden` pins, and
+rows-engine choice. It draws the same sizes as the default, 24 of the 30
+size variants that `//ic/framework_tests:strongarm_four_tracks_size_variants_golden`
+pins; `:strongarm_four_tracks_layout_golden` pins its parameters, and
 `:strongarm_four_tracks_matching_test_<pdk>` and
 `:strongarm_four_tracks_check_test_<pdk>` check it as the block's
 own tests check the default. Since two vias that one column joins have no
@@ -1284,7 +1289,7 @@ accesses on `m2`, and on the axis, where the clock's column runs between
 the outputs' trunks on `m3`. On gf180mcuD the trunks already stood 0.74 µm
 from the column, and the channel is 100 nm taller for the tracks
 (`_SPACED_GATES`): the parameter files' sizes fit in 50 nm more, but twice
-the reset switches' fingers, one of the golden test's variants, needs 100,
+the reset switches' fingers, one of the size variants, needs 100,
 and the picture draws every variant that it drew before; on sky130A both fit as drawn, the
 trunks moving from 0.315 to 0.6 µm from the column and the tracks from
 0.15 to 0.29 µm apart. Against the picture without it, after layout, the

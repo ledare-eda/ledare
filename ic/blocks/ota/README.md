@@ -23,9 +23,11 @@ diode-connected M6, `tail_ratio` times. `out` rises when `inp` rises above
   their routing as a [routing picture](../../ledare/docs/pictures.md) (see
   [Layout](#layout)). `ota_layout_test.py` checks that the picture is
   kept formatted, the fingers and pins that it draws and the parameters
-  that it refuses; the layout golden (`golden/`) pins what it draws, and
-  `ic/framework_tests/ota_picture_test.py` the picture's symmetry, what it
-  expands to and every edit that the edit tools accept on it.
+  that it refuses; the layout golden (`golden/`) pins what it draws from
+  the parameters, and `ic/framework_tests` what it draws at other sizes
+  (`ota_size_variants_golden`) and, in `ota_picture_test.py`, the
+  picture's symmetry, what it expands to and every edit that the edit
+  tools accept on it.
 * `ota_spec.py`: with the bias current of the parameters (10 µA), a
   1 pF load and the inputs at half the supply, over corners and
   temperatures (-40, 27 and 125 °C): DC gain, unity-gain frequency, phase
@@ -104,11 +106,13 @@ The cell is 31.46 × 12.50 µm (393 µm²) on gf180mcuD and 27.97 × 11.95 µm
 shortfalls that [Matching](#matching) lists, and the symmetry test, whose
 70 parasitics all match their mirror images'. `x` has 7.71 fF of wiring
 on gf180mcuD and 10.7 fF on sky130A, `out` 2.29 and 3.76 fF, and each
-input 4.88 and 6.66 fF. The layout golden's variants show which sizes
-the picture draws: twice the pair's or the load's length moves their
-drains' contacts apart, so that `x`'s and `out`'s columns can't stand on
-both, and an odd number of bias fingers can't be split between the
-axis's two sides.
+input 4.88 and 6.66 fF. Ledare's size variants of the OTA and of
+`ota_fast` (`//ic/framework_tests:ota_size_variants_golden` and
+`:ota_fast_size_variants_golden`) show which other sizes the picture
+draws: 12 of the 18 of each. An odd number of bias fingers can't be
+split between the axis's two sides, and twice the pair's or the load's
+length moves their drains' contacts apart, so that `x`'s and `out`'s
+columns can't stand on both.
 
 Before and after layout, the worst case over each test's conditions:
 

@@ -1068,10 +1068,13 @@ found missing:
   draws the rows engine's crossing, and the block's README compares it
   with three levels. See also [What the rows engine draws that a picture
   can't](#what-the-rows-engine-draws-that-a-picture-cant).
-- **Sizes that one picture can't draw.** The picture draws 54 of the
-  golden test's 62 size variants, where the rows engine draws 60. A label
-  names one contact, so an NMOS latch with more fingers, which gives the
-  internal node `M1.d` a second, fails; collecting them might draw it.
+- **Sizes that one picture can't draw.** The picture drew 54 of the
+  62 size variants that the block's golden test then pinned, where the
+  rows engine drew 60; of the 30 that Ledare's tests pin now (one more
+  finger, twice the fingers, each half as wide, or twice the length), it
+  draws 24. A label names one contact, so an NMOS latch with more
+  fingers, which gives the internal node `M1.d` a second, fails;
+  collecting them might draw it.
   Wider rows moved what a column must stand over past where it had to
   stand, five variants more, until rows stood for their own layers (gap 5
   of [What the rows engine draws that a picture
@@ -1428,7 +1431,8 @@ What a picture can't draw, from the ports and from the plan's statements
     lists constraints that can't all hold, each of them needed, with each
     element's line and column, what each states in um and the sum that
     shows the contradiction (routing.md, "When constraints contradict");
-    the StrongARM's undrawable size variants give 3 or 4 lines.
+    the double tail picture's size variants without room for `vdd_top`'s
+    landing give 4 lines.
 17. **A route that depends on the parameters.** The double tail's authored
     construction lands a supply's via beside the rail's outer strap where
     the rail has room for it, else beyond the rail on an `m1` extension. A
@@ -1436,11 +1440,14 @@ What a picture can't draw, from the ports and from the plan's statements
     the rail, but it states one route for every size (finding 3 of the
     double tail), and can't switch from one landing to another as the
     parameters change. The double tail's picture lands each `vdd` via
-    beside the outer strap, drawn at the rail's end, so of its golden's 86
-    layouts the picture draws 74 and the authored construction 80, the
-    eight that only the construction draws all failing there (the PMOS
-    latch's or its tail's width changed alone on SKY130, or either's
-    fingers doubled); any other
+    beside the outer strap, drawn at the rail's end, so of the 42 size
+    variants of each that Ledare's tests pin (`ic/framework_tests`: one
+    more finger, twice the fingers, each half as wide, or twice the
+    length) the picture draws 34 and the authored construction 37, the
+    four that only the
+    construction draws all failing there (the PMOS latch's or its tail's
+    fingers doubled; on SKY130 either's width changed alone fails there
+    too); any other
     landing would change what the picture draws at the parameter files'
     sizes.
     The construction's other choices that depend on the sizes are no
@@ -1451,8 +1458,8 @@ What a picture can't draw, from the ports and from the plan's statements
     one x, which join. *Proposal:* not designed yet. The authored
     construction stays beside the double tail's picture
     (`double_tail_authored_layout`) as the authored API's example of such
-    routes, and its golden and its check of DRC and LVS at the variants
-    pin them.
+    routes, and Ledare's tests pin them: the golden of its size variants,
+    and DRC and LVS at the variants that take their other sides.
 
 What a picture already draws of the plan's statements: rows and their
 turning (`place_rows`), dummies (native placement draws them, and exposes

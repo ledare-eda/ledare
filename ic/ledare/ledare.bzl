@@ -179,8 +179,6 @@ def ledare_block(
         simulations = None,
         symmetry_batch_timeout = 300,
         visibility = None,
-        layout_golden_size = "small",
-        layout_golden_shard_count = 1,
         layout_golden = None):
     """An IC block: its code, and tests that check it against its spec.
 
@@ -247,14 +245,14 @@ def ledare_block(
 
     and once, for all PDKs:
 
-    * `name_layout_golden`: a test that what the layout generator draws, on
-      each PDK, from the parameters and from variants of their
-      `ledare.MosfetSize` fields, has the hashes in
+    * `name_layout_golden`: a test that what the layout generator draws from
+      the parameters on each PDK has the hashes in
       `name_layout_golden.textproto` (or `layout_golden`), and that the
       transistors' fingers recognised in each layout are the schematic's (see
       ic/ledare/layout/fingers.py); `bazel run` it with `-- --update` to
       write the file (which leaves a failure for fingers as it is). See
-      "Changing what layout code draws" in ic/ledare/docs/layout.md.
+      `layout_golden_test`, and "Changing what layout code draws" in
+      ic/ledare/docs/layout.md.
 
     Args:
       name: Name of the block.
@@ -320,10 +318,6 @@ def ledare_block(
       symmetry_batch_timeout: Seconds for planning and each calibration action
         (default 300). The final symmetry check uses the medium test timeout.
       visibility: Visibility of the library.
-      layout_golden_size: Size of the layout geometry regression (default small).
-        Larger authored constructions can use medium's finite timeout.
-      layout_golden_shard_count: Shards of the layout geometry regression
-        (default 1); PDK/size variants are spread over them before drawing.
       layout_golden: Golden file's path within the package (default
         name_layout_golden.textproto); may include a subdirectory.
     """
@@ -405,8 +399,6 @@ def ledare_block(
             generator,
             spec,
             symmetry_batch_timeout,
-            layout_golden_size,
-            layout_golden_shard_count,
             layout_golden,
         )
 
@@ -602,8 +594,6 @@ def _layout(
         generator,
         spec,
         symmetry_batch_timeout,
-        layout_golden_size,
-        layout_golden_shard_count,
         layout_golden):
     # The layout's targets are private to the package: elsewhere, a layout is
     # only used through name_<pdk>_gds, which exists only if the block passes
@@ -611,31 +601,15 @@ def _layout(
     private = ["//visibility:private"]
     layout_module, _, layout_function = layout.partition(":")
 
-    # Golden hashes of what the layout generator draws, from the parameters
-    # and from variants of their sizes, on every PDK; see "Changing what
-    # layout code draws" in ic/ledare/docs/layout.md. The golden file may
-    # not exist yet: the test then says how to write it.
-    golden_file = layout_golden or name + "_layout_golden.textproto"
-    golden = native.glob([golden_file], allow_empty = True)
-    py_test(
+    # Golden hashes of what the layout generator draws from the parameters
+    # on every PDK; see "Changing what layout code draws" in
+    # ic/ledare/docs/layout.md.
+    layout_golden_test(
         name = name + "_layout_golden",
-        size = layout_golden_size,
-        shard_count = layout_golden_shard_count,
-        main_module = "ic.ledare.layout.block_golden",
-        args = [
-            "--layout=" + _module(package, layout_module) + ":" + layout_function,
-            "--source=" + package + "/" + golden_file,
-            "--target=//" + package + ":" + name + "_layout_golden",
-        ] + [
-            "--params=" + pdk + "=$(rlocationpath " + params_file + ")"
-            for pdk, params_file in params.items()
-        ] + ["--golden=$(rlocationpath " + file + ")" for file in golden],
-        data = list(params.values()) + golden,
-        deps = [
-            ":" + library,
-            "//ic/ledare/layout:block_golden",
-        ] + ["//ic/ledare/pdk:" + pdk + "_descriptor" for pdk in params],
-        tags = ["layout_golden"],
+        block = ":" + library,
+        layout = layout,
+        params = params,
+        golden = layout_golden or name + "_layout_golden.textproto",
     )
 
     generate = name + "_layout_generator"
@@ -881,6 +855,84 @@ def _layout(
                 "//ic/ledare/pdk:" + pdk + "_descriptor",
             ],
         )
+
+def _in_package(package, path):
+    """`path`, a file's path in `package`, as a label; a label as it is."""
+    if path.startswith(("//", "@", ":")):
+        return path
+    return "//" + package + ":" + path
+
+def layout_golden_test(
+        name,
+        block,
+        layout,
+        params,
+        golden = None,
+        changes = [],
+        size = "small",
+        shard_count = 1):
+    """A golden test of what a layout generator draws.
+
+    The test draws the layout from the parameters on each PDK of `params`,
+    or, given `changes`, the variants that they make of the parameters'
+    `ledare.MosfetSize` fields instead, and checks the drawings' hashes
+    against the golden file and the fingers recognised in each layout
+    against the schematic (ic/ledare/layout/block_golden.py). `bazel run`
+    it with `-- --update` to write the file; `bazel run
+    //ic/ledare/layout:golden_update` finds it by its tag, `layout_golden`,
+    and updates it with the others. `ledare_block` makes one for a block's
+    own parameters, `name_layout_golden`; a block's package makes one for
+    another layout that it keeps, and ic/framework_tests one of the size
+    variants of a block's layout. See "Changing what layout code draws" in
+    ic/ledare/docs/layout.md.
+
+    Args:
+      name: the test.
+      block: the library that holds the layout generator, e.g.
+        "//ic/blocks/ota" or ":ota", whose package holds the layout's file.
+      layout: the layout generator, as "module:function", where module is
+        a file in the block's package without ".py".
+      params: dict from PDK name to the parameter file: its path in the
+        block's package, or a label.
+      golden: the golden file's path in this package (default
+        name.textproto); may include a subdirectory. It may not exist yet:
+        the test then says how to write it.
+      changes: the changes to the sizes whose variants the test draws in
+        place of the parameters, names in CHANGES in block_golden.py (e.g.
+        "fingers+1"); by default none, and the test draws the parameters.
+      size: the test's size (default small).
+      shard_count: shards that the entries are spread over, round-robin,
+        before they are drawn (default 1).
+    """
+    package = native.package_name()
+    block_package = native.package_relative_label(block).package
+    layout_module, _, layout_function = layout.partition(":")
+    labels = {pdk: _in_package(block_package, path) for pdk, path in params.items()}
+    golden_file = golden or name + ".textproto"
+    found = native.glob([golden_file], allow_empty = True)
+    py_test(
+        name = name,
+        size = size,
+        shard_count = shard_count,
+        main_module = "ic.ledare.layout.block_golden",
+        args = [
+            "--layout=" + _module(block_package, layout_module) + ":" + layout_function,
+            "--source=" + package + "/" + golden_file,
+            "--target=//" + package + ":" + name,
+        ] + [
+            "--params=" + pdk + "=$(rlocationpath " + label + ")"
+            for pdk, label in labels.items()
+        ] + ["--changes=" + change for change in changes] + [
+            "--golden=$(rlocationpath " + file + ")"
+            for file in found
+        ],
+        data = list(labels.values()) + found,
+        deps = [
+            block,
+            "//ic/ledare/layout:block_golden",
+        ] + ["//ic/ledare/pdk:" + pdk + "_descriptor" for pdk in labels],
+        tags = ["layout_golden"],
+    )
 
 def _explain_args(package, layouts, params):
     """The explain binary's arguments, and the modules of `layouts`.

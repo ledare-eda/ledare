@@ -3,6 +3,7 @@ load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
+load("//ic/ledare:ledare.bzl", "layout_golden_test")
 
 package(default_visibility = ["//ic/blocks:users"])
 
@@ -99,32 +100,13 @@ py_test(
 
 # Golden hashes of what the layout draws from the parameters on each PDK,
 # as a block's (see "Changing what layout code draws" in
-# ic/ledare/docs/layout.md), but without variants of the sizes: they are
-# the comparator's, whose own golden test draws them
-# (//ic/blocks/strongarm:strongarm_layout_golden).
-py_test(
+# ic/ledare/docs/layout.md).
+layout_golden_test(
     name = "dac_comparator_layout_golden",
-    size = "small",
-    args = [
-        "--layout=ic.blocks.dac_comparator.dac_comparator_layout:dac_comparator_layout",
-        "--source=ic/blocks/dac_comparator/dac_comparator_layout_golden.textproto",
-        "--target=//ic/blocks/dac_comparator:dac_comparator_layout_golden",
-        "--no_variants",
-        "--golden=$(rlocationpath dac_comparator_layout_golden.textproto)",
-    ] + [
-        "--params=" + pdk + "=$(rlocationpath :dac_comparator_" + pdk + "_params)"
-        for pdk in _PDKS
-    ],
-    data = ["dac_comparator_layout_golden.textproto"] + [
-        ":dac_comparator_" + pdk + "_params"
-        for pdk in _PDKS
-    ],
-    main_module = "ic.ledare.layout.block_golden",
-    tags = ["layout_golden"],
-    deps = [
-        ":dac_comparator",
-        "//ic/ledare/layout:block_golden",
-    ] + ["//ic/ledare/pdk:" + pdk + "_descriptor" for pdk in _PDKS],
+    block = ":dac_comparator",
+    golden = "dac_comparator_layout_golden.textproto",
+    layout = "dac_comparator_layout:dac_comparator_layout",
+    params = {pdk: ":dac_comparator_" + pdk + "_params" for pdk in _PDKS},
 )
 
 # DRC, LVS and the symmetry check of the composed cell, on each PDK.

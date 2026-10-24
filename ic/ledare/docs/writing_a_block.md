@@ -663,11 +663,11 @@ Without symmetric or mirrored pairs, or matched groups, it passes
 trivially.
 
 Once for all PDKs, `:inverter_layout_golden` checks that what the layout
-generator draws from the parameters has the hashes in
-`inverter_layout_golden.textproto`; for a
-block whose parameters have `ledare.MosfetSize` fields, such as the OTA, it
-checks variants of those sizes too (the inverter's sizes are
-`ledare.Length`s, so it has none). It also recognises the transistors'
+generator draws from the parameters on each PDK has the hashes in
+`inverter_layout_golden.textproto`, an entry per PDK: the block's own
+parameters only, as a size that no target declares needn't draw (what
+the picture layouts draw at other sizes is Ledare's, in
+`ic/framework_tests`). It also recognises the transistors'
 fingers in each layout it draws, from the shapes
 (`ic/ledare/layout/fingers.py`), and fails if they aren't the schematic's
 devices'. A new block writes that file with
@@ -676,11 +676,9 @@ change that draws something else updates it (see
 [Changing what layout code draws](layout.md#changing-what-layout-code-draws)).
 Set `layout_golden = "golden/inverter_layout_golden.textproto"` on
 `ledare_block` to keep the file in a subdirectory; the test and update command
-use that path, creating its directory when needed.
-For an expensive geometry regression, set `layout_golden_shard_count` on
-`ledare_block` to spread its PDK/size variants across Bazel shards (default
-one). `layout_golden_size` sets each shard's finite timeout independently.
-Updates and dumps through `bazel run` still include every entry.
+use that path, creating its directory when needed. Another layout that
+the block's package keeps, such as the StrongARM's four tracks, has a
+golden test of its own, `layout_golden_test` in `ic/ledare/ledare.bzl`.
 These targets are private to the block's package; elsewhere, the layout is
 `:inverter_sky130A_gds`. If a block is known to fail its spec post-layout on a
 PDK, `known_postlayout_failures` records why, tags that test manual, and makes

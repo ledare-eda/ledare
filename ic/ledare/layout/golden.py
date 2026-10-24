@@ -464,7 +464,10 @@ def run(
     in the complete sequence select the corresponding golden entries too.
     Sharded tests write partial golden files; updates must be unsharded."""
     if args.update and shard.count > 1:
-        print("--update needs every entry: run it unsharded with bazel run")
+        print(
+            "--update needs every entry: run it unsharded, with bazel run "
+            "--test_sharding_strategy=disabled"
+        )
         return 2
     entries = list(made)
     names = [e.name for e in entries]
@@ -509,6 +512,9 @@ def run(
     if old is not None and not found:
         print(f"{_entries(len(new))}, as in {args.source}")
         return 0
+    # `bazel run` refuses a sharded test unless it runs unsharded.
+    unsharded = " --test_sharding_strategy=disabled" if shard.count > 1 else ""
+    command = f"bazel run{unsharded} {args.target}"
     source = Path(args.source)
     file = source.name
     if shard.count > 1:
@@ -527,7 +533,7 @@ def run(
             print(f"  {line}")
         print("To see which shapes changed, write each entry's Drawing to a")
         print("directory before and after the change, and diff them:")
-        print(f"  bazel run {args.target} -- --dump=<directory>")
+        print(f"  {command} -- --dump=<directory>")
         if outputs:
             if shard.count > 1:
                 print("This shard's partial golden file, with every error in")
@@ -536,7 +542,7 @@ def run(
             print(f"full, is {_test_outputs(args.target, shard)}/{file}")
         print("If the change is intended, update every golden file with")
     print(f"  {UPDATE_ALL}")
-    print(f"or this one with\n  bazel run {args.target} -- --update")
+    print(f"or this one with\n  {command} -- --update")
     return 1
 
 

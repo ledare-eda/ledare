@@ -620,13 +620,14 @@ bazel run //ic/blocks/miller_ota:miller_ota_sweep -- \
 ```
 
 The selected GF180 picture is qualified at its fixed device sizes. Several
-size perturbations in the layout goldens now report corridor arm/via conflicts;
-the evaluator does not search for a repair. All six newly failing perturbations
+size variants (`block_golden.variants`, which the layout golden pinned until it
+pinned the parameters only) report corridor arm/via conflicts;
+the evaluator does not search for a repair. All six newly failing variants
 have explicit repairs using the existing plan API, retained in
 [`ic/framework_tests/miller_ota_routing_test.py`](../../framework_tests/miller_ota_routing_test.py),
 a test of the plan API rather than of this block:
 
-| Golden perturbation | Authored repair |
+| Size variant | Authored repair |
 |---|---|
 | Input `fingers*2` | Put the ground corridor lane before the signal lane |
 | Input `width*2/3` | Take the core's ground access from its substrate tap |
@@ -658,9 +659,10 @@ rows, three RZ strips under CC and the extra compensation clearance. It was rend
 inspected after the size change. The detailed critique, matching numbers
 and extraction experiments below were measured on the original 1544 µm²
 SKY130 layout described above; they have not been repeated on the smaller
-cell. Some smaller MOS-size perturbations now leave insufficient height
-for the longer RZ and CC stack, or put the output track below CC; their
-layout goldens record those explicit fit errors. The selected geometry
+cell. Some smaller MOS sizes then left too little height for the longer
+RZ and CC stack, or put the output track below CC, and the layout golden
+recorded those fit errors until it pinned the parameters only. The
+selected geometry
 fits without changing the placement algorithm. GF180 still used the single stack
 at this point. The ordinary layout, symmetry and matching tests
 check the selected cell against the existing requirements and waivers.

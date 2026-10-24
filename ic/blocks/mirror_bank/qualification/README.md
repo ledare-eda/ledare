@@ -46,9 +46,11 @@ GF180, and 600 and 1520 nm on SKY130; width and length changes keep them.
 The picture is drawn for four reference fingers (`unit.fingers *
 unit.multiplier * reference_units == 4`), one a place, so that each unit
 output has one source/drain contact in each middle row, which the crossing
-joins. Other counts raise a named `LayoutError` before placement, which the
-golden's finger and multiplier variants record. Its width and length variants
-draw, on both PDKs.
+joins. Other counts raise a named `LayoutError` before placement, which
+Ledare's size variants of the bank record
+(`//ic/framework_tests:mirror_bank_size_variants_golden`), where twice the
+unit's length draws, on both PDKs. Other widths and lengths draw too, as
+the sweep points below do.
 
 `outa` and `outb` export their `m2` crossing tracks, across the middle of the
 cell; `ibias`, `vss`, `outc` and `outd` export lengths of their `m3` columns,

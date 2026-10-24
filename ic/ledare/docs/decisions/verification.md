@@ -782,14 +782,15 @@ group may hold together); the n-wells' rectangles for their outline (a
 well drawn as several rectangles has edges inside it that are none).
 
 **Every block's golden test recognises its layouts' fingers.**
-`block_golden` runs `fingers` on each layout that it draws, of the
-block's parameters and of their variants, the blocks it places included,
-and fails, naming the entries, if they aren't the schematic's; the
-entries are pinned as before. `--update` writes the golden file all the
-same, and names those entries without failing, so that `golden_update`
-goes on to the other blocks' files; the test fails until they are fixed.
-So the recognition that the matching test relies on is tried on every
-block's layout, at sizes that change the fingers' parity and widths,
+`block_golden` runs `fingers` on each layout that it draws, the blocks it
+places included: of the block's parameters in its own golden test, and of
+the size variants in `ic/framework_tests`' tests of them. It fails,
+naming the entries, if they aren't the schematic's; the entries are
+pinned as before. `--update` writes the golden file all the same, and
+names those entries without failing, so that `golden_update` goes on to
+the other files; the test fails until they are fixed. So the recognition
+that the matching test relies on is tried on every block's layout, and on
+the picture layouts at sizes that change the fingers' parity and widths,
 where the matching test (below) draws only the layouts of the block's
 parameters. Every block and variant passes.
 *Rejected:* a test per block for the fingers alone (a target in every
@@ -843,8 +844,8 @@ a mean or of the gate area, a fraction of the group's extent for
 interdigitation, a number of fingers for dummies and gate direction. A
 sweep's `match` column counts the rules that the groups fall short of
 (sweeps.md).
-*Rejected:* measuring the golden test's variants too (the golden test
-recognises their fingers already, and a block lists its shortfalls for
+*Rejected:* measuring the size variants too (their golden tests
+recognise their fingers already, and a block lists its shortfalls for
 its parameters); the rows' account of what they drew, or failing
 `Layout.rows` for a picture that falls short (proposals/matching.md's
 "Rejected"); a test target per rule (thirteen per block and PDK for what

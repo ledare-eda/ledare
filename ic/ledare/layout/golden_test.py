@@ -620,6 +620,10 @@ class RunTest(unittest.TestCase):
             f"shard_1_of_2/test.outputs/{file}",
             out,
         )
+        # `bazel run` refuses a sharded test unless it runs unsharded.
+        unsharded = f"bazel run --test_sharding_strategy=disabled {TARGET}"
+        self.assertIn(f"{unsharded} -- --dump=<directory>", out)
+        self.assertIn(f"{unsharded} -- --update", out)
         self.assertEqual(
             golden.parse((outputs / file).read_text()),
             [golden.golden(entry) for entry in selected],

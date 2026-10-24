@@ -1715,19 +1715,30 @@ zooming in.
 
 ## Changing what layout code draws
 
-Golden files pin every block's layout and the rows engine's pictures, so
-that a change meant to draw the same (a refactor of the rows engine, a
-port) shows that it does, and one meant to draw something else shows which
-layouts it changes:
+Golden files pin every block's layout, the picture layouts' size
+variants and the rows engine's pictures, so that a change meant to draw
+the same (a refactor of the rows engine, a port) shows that it does, and
+one meant to draw something else shows which layouts it changes:
 
 * `<block>_layout_golden.textproto` in each block's package (or the path in
   `ledare_block`'s `layout_golden` attribute), checked by
   `:<block>_layout_golden`: the block's layout on every PDK of its
-  parameters, with the cells of the blocks it places, and variants of its
-  sizes, each `ledare.MosfetSize` field with one more finger, twice the
-  fingers (each half as wide), fingers 3/2 and 2/3 as wide, twice the
-  length or twice the multiplier (see `ic/ledare/layout/block_golden.py`);
-  a block without MosfetSize fields has no variants;
+  parameters, with the cells of the blocks it places, an entry per PDK;
+  a layout that a block keeps beside its own (the StrongARM's four tracks,
+  the double tail's authored construction) has one of its own, of the
+  same parameters;
+* `ic/framework_tests/golden/<layout>_size_variants_golden.textproto`,
+  checked by `//ic/framework_tests:<layout>_size_variants_golden`: the
+  picture layouts and the double tail's authored construction at sizes
+  that no block declares, each `ledare.MosfetSize` field of the
+  parameters with one more finger, twice the fingers, each half as wide,
+  or twice the length (`layout_golden_test`'s `changes`; see
+  `ic/ledare/layout/block_golden.py`). They are Ledare's tests: what a
+  change to Ledare draws at other sizes, and how far a picture draws
+  beyond its block's ([decisions/layout_library.md](decisions/layout_library.md),
+  "The picture layouts' size variants are Ledare's tests, of three
+  changes"). `bazel test //ic/ledare/...` doesn't run them: after a
+  change to Ledare, run `bazel test //ic/framework_tests/...` too;
 * `ic/ledare/layout/rows/golden.textproto`, checked by
   `//ic/ledare/layout/rows:golden_test`: on every PDK, the nine pictures of
   `rows/testing.py`, with their ports and without, the eight that can't be
@@ -1761,22 +1772,23 @@ only the description differs, or how the error changed. It also writes the
 golden file that `--update` would write, with every error in full, to
 `bazel-testlogs/<package>/<test>/test.outputs/`.
 
-Expensive block goldens can set `ledare_block.layout_golden_shard_count`
-(default one). Bazel distributes the ordered PDK/size variants round-robin,
-and each shard draws only its own entries, retaining checks of the golden
-file's complete entry order and membership. Failed shards write partial files
-named `<block>_layout_golden.shard_<i>_of_<n>.textproto` under
+An expensive golden test of size variants sets `layout_golden_test`'s
+`shard_count`. Bazel distributes the ordered entries round-robin, and each
+shard draws only its own, checking them against its share of the golden
+file's entries in order. A failed shard writes its partial golden file,
+named with `.shard_<i>_of_<n>` before `.textproto`, under
 `bazel-testlogs/<package>/<test>/shard_<i>_of_<n>/test.outputs/`.
-`bazel run <test> -- --update` and `--dump` still draw every entry; updates
-cannot run with multiple shards.
+`bazel run <test> -- --update` and `--dump` draw every entry, and `bazel
+run` refuses a sharded test without `--test_sharding_strategy=disabled`,
+which `golden_update` passes.
 
-A block's golden test also recognises the transistor fingers of each
-layout it draws (`ic/ledare/layout/fingers.py`; see [Checks](#checks)),
-and fails, naming the entries, if they aren't the schematic's devices'.
-That isn't in the golden file, so `--update` doesn't clear it: it writes
-the file, names those entries and doesn't fail for them, so that
-`golden_update` goes on to the other blocks' files, and the test fails
-until the layout draws the schematic's fingers.
+A block's golden test, and a test of size variants, also recognises the
+transistor fingers of each layout it draws (`ic/ledare/layout/fingers.py`;
+see [Checks](#checks)), and fails, naming the entries, if they aren't the
+schematic's devices'. That isn't in the golden file, so `--update`
+doesn't clear it: it writes the file, names those entries and doesn't fail
+for them, so that `golden_update` goes on to the other files, and the
+test fails until the layout draws the schematic's fingers.
 
 After a change to what is drawn, or to a block's parameters (such as
 adopting a sweep's variant), update every golden file and commit them with

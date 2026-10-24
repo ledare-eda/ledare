@@ -2,7 +2,7 @@ load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_test.bzl", "py_test")
-load("//ic/ledare:ledare.bzl", "known_mismatches_args", "ledare_block", "picture_explain", "simulation_schedule")
+load("//ic/ledare:ledare.bzl", "known_mismatches_args", "layout_golden_test", "ledare_block", "picture_explain", "simulation_schedule")
 load("//ic/ledare:parallel.bzl", "parallel_py_test")
 
 package(default_visibility = ["//ic/blocks:users"])
@@ -147,11 +147,6 @@ ledare_block(
     known_mismatches = _PICTURE_SHORTFALLS,
     layout = "strongarm_layout:strongarm_layout",
     layout_golden = "golden/strongarm_layout_golden.textproto",
-    # The golden draws the picture from the parameters and 60 variants of
-    # their sizes, lowering it again for each order that draw() completes,
-    # 13 to 15 s of CPU each: medium, in eight shards.
-    layout_golden_shard_count = 8,
-    layout_golden_size = "medium",
     params = {
         "gf180mcuD": "params/gf180mcuD.textproto",
         "sky130A": "params/sky130A.textproto",
@@ -371,35 +366,19 @@ _ALTERNATIVES = {
     ]
 ]
 
-# What the four tracks' picture draws, from the parameters and from variants
-# of their sizes, as :strongarm_layout_golden pins the default's: a golden
-# of a layout with ends at nothing. Medium, in four shards: they
-# took 50 to 61 s.
-py_test(
+# What the four tracks' picture draws from the parameters, as
+# :strongarm_layout_golden pins the default's: a golden of a layout with
+# ends at nothing. Its size variants are Ledare's tests:
+# //ic/framework_tests:strongarm_four_tracks_size_variants_golden.
+layout_golden_test(
     name = "strongarm_four_tracks_layout_golden",
-    size = "medium",
-    args = [
-        "--layout=ic.blocks.strongarm.strongarm_four_tracks_layout:strongarm_four_tracks_layout",
-        "--source=ic/blocks/strongarm/golden/strongarm_four_tracks_layout_golden.textproto",
-        "--target=//ic/blocks/strongarm:strongarm_four_tracks_layout_golden",
-        "--params=gf180mcuD=$(rlocationpath params/gf180mcuD.textproto)",
-        "--params=sky130A=$(rlocationpath params/sky130A.textproto)",
-        "--golden=$(rlocationpath golden/strongarm_four_tracks_layout_golden.textproto)",
-    ],
-    data = [
-        "golden/strongarm_four_tracks_layout_golden.textproto",
-        "params/gf180mcuD.textproto",
-        "params/sky130A.textproto",
-    ],
-    main_module = "ic.ledare.layout.block_golden",
-    shard_count = 4,
-    tags = ["layout_golden"],
-    deps = [
-        ":strongarm",
-        "//ic/ledare/layout:block_golden",
-        "//ic/ledare/pdk:gf180mcuD_descriptor",
-        "//ic/ledare/pdk:sky130A_descriptor",
-    ],
+    block = ":strongarm",
+    golden = "golden/strongarm_four_tracks_layout_golden.textproto",
+    layout = "strongarm_four_tracks_layout:strongarm_four_tracks_layout",
+    params = {
+        "gf180mcuD": "params/gf180mcuD.textproto",
+        "sky130A": "params/sky130A.textproto",
+    },
 )
 
 # Each picture's kept form; where the default draws its pins and rails,

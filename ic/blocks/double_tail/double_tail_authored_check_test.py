@@ -2,10 +2,11 @@
 construction (`double_tail_authored_layout`, in
 double_tail_authored_layout.py), which the block keeps beside its pictures,
 at its own sizes, which its BUILD file gives (on sky130A the switches in
-one finger, where the parameter file has two); and DRC and LVS of the size
-variants that take the other side of each of its routes that depend on the
-parameters, which its own sizes don't reach, and of the parameter file's
-sizes where they differ (`VARIANTS`).
+one finger, where the parameter file has two); and DRC and LVS at the
+parameter file's sizes where they differ (`VARIANTS`). DRC and LVS of the
+size variants that take the other side of each of its routes that depend
+on the parameters, which its own sizes don't reach, are Ledare's tests:
+//ic/framework_tests:double_tail_authored_variants_check_test_<pdk>.
 
 The layout is drawn, checked and extracted once, LVS and the extraction one
 after the other (tests run with one worker, LEDARE_WORKERS=1 in .bazelrc).
@@ -42,31 +43,12 @@ from ic.ledare.schematic.schematic import Block
 PDK = PARAMS = MAGIC = NETGEN = KLAYOUT = ""
 KNOWN: list[str] = []
 
-# The smallest set of the golden's size variants, of the construction's own
-# sizes, that takes the other side of each choice that those sizes take one
-# side of (a variant as block_golden names it: a size field and a change),
-# by PDK; and on sky130A the parameter file's sizes. Its own sizes land
-# each supply's via on its rail, beside the outer strap, approach the
-# latch's gates between them, and join two rows' ground straps at one point
-# on the axis.
+# The parameter file's sizes, where they differ from the construction's
+# own, as the change to its own sizes that makes them (a size field and a
+# change, as block_golden names them), by PDK.
 VARIANTS = {
-    "gf180mcuD": {
-        # The rail has no room beyond the PMOS row's outer strap: an m1
-        # extension to a landing beyond it, beside which the lowering fills
-        # a notch; and the feedback's branches from the axis side.
-        ("latch_p", "fingers*2"): "m1 rail extension, axis-side feedback",
-        # The extension with the feedback's branches between the gates.
-        ("tail2", "fingers*2"): "m1 rail extension",
-        # Three pairs of the two stages' ground straps meet the rail at one
-        # x, two of them off the axis.
-        ("tail1", "multiplier*2"): "ground joints off the axis",
-    },
+    "gf180mcuD": {},
     "sky130A": {
-        # The feedback's branches from the axis side, the supplies' vias on
-        # their rails.
-        ("latch_p", "length*2"): "axis-side feedback",
-        # A width that the pictures can't draw: an m1 rail extension.
-        ("tail2", "width*3/2"): "m1 rail extension",
         # The parameter file's switches, two fingers rather than its own
         # one, at which its symmetry check would fail (BUILD.bazel).
         ("switches", "fingers*2"): "the parameter file's sizes",
