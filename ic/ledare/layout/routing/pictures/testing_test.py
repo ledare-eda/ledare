@@ -2,6 +2,7 @@
 what it compares through an edit, and which orders a move of a column may
 change."""
 
+import sys
 import unittest
 from collections.abc import Sequence
 from dataclasses import replace
@@ -14,6 +15,7 @@ from ic.ledare.layout.routing.pictures import (
     Picture,
     PictureError,
     Symmetry,
+    parse,
 )
 from ic.ledare.layout.routing.pictures.editing import Operation
 from ic.ledare.layout.routing.pictures.naming import Names
@@ -23,6 +25,7 @@ from ic.ledare.layout.routing.pictures.testing import (
     Composition,
     Expand,
     Outcome,
+    assert_edits_keep_routing,
     edit_outcomes,
 )
 
@@ -104,6 +107,31 @@ def verdicts(
         for o in edit_outcomes(sources, composition, refusing)
         if o.to is None
     }
+
+
+class DeclarationsTest(unittest.TestCase):
+    def test_declarations_by_composition_must_name_the_compositions(self) -> None:
+        # Declarations by composition, as for a layout and its alternative
+        # in one module, give each composition's: a mapping that leaves one
+        # out, or names one that isn't checked, is refused before any edit.
+        stacked = Composition(("UPPER", "LOWER"), "TOP")
+        other = Composition(("BASE",), "BESIDE")
+        for symmetry in ({}, {stacked: (), other: ()}):
+            with (
+                self.subTest(compositions=[str(c) for c in symmetry]),
+                self.assertRaisesRegex(
+                    AssertionError,
+                    "the declarations by composition must name the compositions",
+                ),
+            ):
+                assert_edits_keep_routing(
+                    self,
+                    sys.modules[__name__],
+                    [(stacked, parse(BASE))],
+                    lambda picture, declarations: nothing(),
+                    symmetry=symmetry,
+                    expected="",
+                )
 
 
 class AlignedTest(unittest.TestCase):

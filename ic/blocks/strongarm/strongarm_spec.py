@@ -87,7 +87,7 @@ _GRADIENT_SHARE = 0.1
 # they regenerate: a charge of this capacitance times the supply. A ceiling
 # on it, a regression limit as the double tail's coupling ceilings are and
 # not an allocation of a decision's time or energy, states that the
-# picture keeps the clock from the outputs (strongarm_picture.TECHNIQUES):
+# picture keeps the clock from the outputs (strongarm_layout.TECHNIQUES):
 # halfway between the adopted layout's coupling and the picture's without
 # the clock kept from the outputs, 508.8 and 534.5 aF on gf180mcuD and 621.7
 # and 726.7 aF on sky130A (README.md, "The clock kept from the outputs"),

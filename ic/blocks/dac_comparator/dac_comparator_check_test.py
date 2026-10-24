@@ -1,5 +1,5 @@
 """DRC, LVS and the parasitic-symmetry check of the DAC and the comparator
-composed (dac_comparator.py), on one PDK; that the comparator's inputs
+composed (dac_comparator_layout.py), on one PDK; that the comparator's inputs
 meet the arrays' top plates by abutment; and that the arrays are mirror
 images about its axis.
 
@@ -25,10 +25,8 @@ from pathlib import Path
 from google.protobuf import text_format
 from python.runfiles import runfiles
 
-from ic.blocks.dac_comparator.dac_comparator import (
-    dac_comparator,
-    dac_comparator_layout,
-)
+from ic.blocks.dac_comparator.dac_comparator import dac_comparator
+from ic.blocks.dac_comparator.dac_comparator_layout import dac_comparator_layout
 from ic.blocks.dac_comparator.dac_comparator_pb2 import DacComparatorParams
 from ic.ledare import parameters
 from ic.ledare.layout import check, dummies, extracted, gds, verification_pb2

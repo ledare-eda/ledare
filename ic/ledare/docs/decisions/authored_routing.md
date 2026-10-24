@@ -355,7 +355,7 @@ the steps, away from the axis, past the trunks to 0.61 µm from the gates'
 columns on gf180mcuD (drawn without the middle tracks' stubs, which only the
 half turn below holds), and the facing order never bound; with the pull, the
 steps and the stubs end with the rows engine's gaps, on both PDKs
-(`strongarm_four_tracks_picture_test`). An end whose only image is another end
+(`strongarm_layout_test`). An end whose only image is another end
 (the middle tracks' stubs, which a half turn pairs) is held too: the two
 approach each other until an order stops them. One glyph serves every layer and
 way: the one run that the dot touches says which way it goes out, so `parse`

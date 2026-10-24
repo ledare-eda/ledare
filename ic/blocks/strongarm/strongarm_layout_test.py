@@ -1,13 +1,21 @@
-"""The StrongARM's picture is kept formatted, symmetric but for the outputs'
-steps and trunks' vias in their crossing, drawable, draws its inputs' pins
-where the parameters state and its rails to its left and right edges,
-refuses the parameters' choices that it doesn't draw, and keeps its routing
-through every edit that the edit tools accept, on both PDKs, but for the
-edits that change what its symmetry check finds, which it pins.
+"""The StrongARM's layout. The default's picture is kept formatted,
+symmetric but for the outputs' steps and trunks' vias in their crossing,
+drawable, draws its inputs' pins where the parameters state and its rails to
+its left and right edges, and refuses the parameters' choices that it
+doesn't draw. The four tracks' picture, the alternative, is kept formatted,
+draws what the default's does but for the crossing, is symmetric, crosses
+its outputs with the rows engine's gaps, and refuses those choices too. Each
+keeps its routing through every edit that the edit tools accept, on both
+PDKs, but for the edits that change what its symmetry check finds, which the
+test pins.
 
-The picture is the block's default layout, so DRC, LVS and the
-parasitic-symmetry check are the block's own (:strongarm_<pdk>_drc,
-:strongarm_<pdk>_lvs and :strongarm_<pdk>_symmetry).
+The default is the block's layout, so DRC, LVS and the parasitic-symmetry
+check are the block's own (:strongarm_<pdk>_drc, :strongarm_<pdk>_lvs and
+:strongarm_<pdk>_symmetry), and :strongarm_layout_golden pins what it
+draws. The alternative's DRC, LVS and parasitic-symmetry check are
+:strongarm_four_tracks_check_test_<pdk>, the matched groups' geometry
+:strongarm_four_tracks_matching_test_<pdk>, and what it draws
+:strongarm_four_tracks_layout_golden.
 """
 
 import re
@@ -19,19 +27,23 @@ from unittest import mock
 
 from python.runfiles import runfiles
 
-from ic.blocks.strongarm import strongarm_picture
+from ic.blocks.strongarm import strongarm_layout as layout_module
 from ic.blocks.strongarm.strongarm import strongarm
-from ic.blocks.strongarm.strongarm_pb2 import StrongArmParams
-from ic.blocks.strongarm.strongarm_picture import (
+from ic.blocks.strongarm.strongarm_layout import (
+    FOUR_TRACKS,
+    FOUR_TRACKS_SYMMETRY,
     ROUTING,
     SYMMETRY,
     TAIL,
     TECHNIQUES,
-    draw_strongarm_picture,
+    draw_four_tracks,
+    draw_strongarm,
+    four_tracks_routing,
     place_strongarm,
     routing,
     undrawn,
 )
+from ic.blocks.strongarm.strongarm_pb2 import StrongArmParams
 from ic.ledare import parameters, units
 from ic.ledare.layout.layout import Layout, LayoutError, NativeRows
 from ic.ledare.layout.routing import lowering
@@ -60,7 +72,10 @@ from ic.ledare.layout.routing.renaming import (
     relabelled_fingerprints,
     relabelling,
 )
+from ic.ledare.layout.rows.dimensions import dimensions
+from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import pdk as pdks
+from tools.python import sharded_unittest
 
 
 def params(name: str) -> StrongArmParams:
@@ -83,11 +98,30 @@ def with_choice(p: StrongArmParams, field: str, value: str) -> StrongArmParams:
     return changed
 
 
-# How many edits the tools accept on the picture, and what they do, alike on
-# both PDKs. An edit of ROUTING alone that moves it against TAIL, which
-# composing or expanding them refuses, is misaligned: a column inserted or
-# deleted left of T, which moves T, or a line among those that TAIL draws
-# on; and so is every edit of TAIL alone but one. Made in both alike, as
+# The rows-engine layout's choices, deprecated fields that the parameter
+# files don't set, which both pictures refuse.
+DEPRECATED_CHOICES = [
+    ("input_pair", "PLAIN"),
+    ("input_pair", "CROSS_COUPLED_QUAD"),
+    ("quad_crossings", "BELOW_QUAD"),
+    ("input_pair_columns", "ANY"),
+    ("input_pair_columns", "CLEAR"),
+    ("outputs_reach", "TOP"),
+    ("outputs_reach", "FULL"),
+    ("inputs_reach", "BOTTOM"),
+    ("outputs_pins", "ONE"),
+    ("outputs_crossing", "TWO_TRACKS"),
+    ("outputs_crossing", "FOUR_TRACKS"),
+]
+
+
+# How many edits the tools accept on each picture, and what they do, alike
+# on both PDKs, the default's, ROUTING under TAIL, first.
+#
+# An edit of ROUTING alone that moves it against TAIL, which composing or
+# expanding them refuses, is misaligned: a column inserted or deleted left
+# of T, which moves T, or a line among those that TAIL draws on; and so is
+# every edit of TAIL alone but one. Made in both alike, as
 # "all alike" counts them, they are checked as the others are. The symmetry
 # check finds otherwise after these, those left of T made alike:
 # - a column inserted or deleted between two named columns on one side of
@@ -119,6 +153,20 @@ def with_choice(p: StrongArmParams, field: str, value: str) -> StrongArmParams:
 # track below the clock's via, which they imply only where a track stands
 # at its ends: G's column joins that via to the one on the PMOS gates'
 # track, and the expansion orders no two vias that one column joins.
+#
+# The four tracks', FOUR_TRACKS under TAIL: as for the three levels'
+# picture, but for the crossing's. A line inserted among the four tracks
+# (5, 6, 9 or 10) moves the half turn's centre half a line off them, so
+# that the steps' bends and the ends that they hold lose their images, and
+# the declarations refuse the picture: an end needs one. So do the moves of a
+# trunk's column that the three levels refuse (47>45, 95>98). An edit of
+# FOUR_TRACKS alone that moves it against TAIL is misaligned, as there, and
+# made in both alike it is checked as the others are.
+# A column inserted between the steps and the axis (68, 69), which would
+# move the axis half a column off the steps, the tools refuse, as the
+# three levels' picture's, for the tail band's labels below. The swaps
+# that the three levels' tolerate, 50>58 and 84>92, are tolerated here
+# too.
 EDITS = """
 ROUTING under TAIL
   ROUTING: 25 same, 30 symmetry, 22 misaligned
@@ -135,10 +183,25 @@ ROUTING under TAIL
     symmetry: insert_columns 25-29 43-47, delete_columns 25 43 45 46, move_column 47>(46 49) 95>(94 97) 115>(117), swap_columns 27>29 29>33 29>35 33>35 50>51 50>54 50>58 51>54 54>58 84>88 84>92 88>91 88>92 91>92 107>109 107>113 109>113 113>115
     tolerated: swap_columns 50>58: via.G.pmos+5 below via.T.pmos+2
     tolerated: swap_columns 84>92: via.H.pmos+5 below via.T.pmos+2
+FOUR_TRACKS under TAIL
+  FOUR_TRACKS: 23 same, 34 symmetry, 22 misaligned
+    moves and swaps: 25 symmetry
+    symmetry: insert_columns 96-109 115-127, delete_columns 96 97 116, insert_lines 5 6 9 10, move_column 47>(45 46 49) 95>(94 97 98) 115>(117), swap_columns 27>29 29>33 29>35 33>35 50>51 50>54 50>58 51>54 54>58 84>88 84>92 88>91 88>92 91>92 107>109 107>113 109>113 113>115
+    tolerated: insert_lines 11: wire.C10.L3-low+2 left of wire.G.low-pmos+3
+    tolerated: insert_lines 16: wire.T.L1-pmos+3 left of wire.P.pmos+1-drain
+    tolerated: swap_columns 50>58: via.G.pmos+5 below via.T.pmos+2
+    tolerated: swap_columns 84>92: via.H.pmos+5 below via.T.pmos+2
+  TAIL: 1 same, 141 misaligned
+    moves and swaps: 64 misaligned
+  all alike: 8 same, 14 symmetry
+    moves and swaps: 25 symmetry
+    symmetry: insert_columns 25-29 43-47, delete_columns 25 43 45 46, move_column 47>(45 46 49) 95>(94 97 98) 115>(117), swap_columns 27>29 29>33 29>35 33>35 50>51 50>54 50>58 51>54 54>58 84>88 84>92 88>91 88>92 91>92 107>109 107>113 109>113 113>115
+    tolerated: swap_columns 50>58: via.G.pmos+5 below via.T.pmos+2
+    tolerated: swap_columns 84>92: via.H.pmos+5 below via.T.pmos+2
 """
 
 
-class StrongArmPictureTest(unittest.TestCase):
+class StrongArmLayoutTest(unittest.TestCase):
     def test_pictures_are_kept_formatted(self) -> None:
         for text in (ROUTING, TAIL):
             source = textwrap.dedent(text).strip("\n") + "\n"
@@ -272,7 +335,7 @@ class StrongArmPictureTest(unittest.TestCase):
                     wraps=lowering.lower,
                 )
                 with counted as lower:
-                    drawn = draw_strongarm_picture(params(pdk_name), layout)
+                    drawn = draw_strongarm(params(pdk_name), layout)
                 self.assertEqual(lower.call_count, 2)
                 orders = [(o.direction, o.items, o.layers) for o in drawn.completed]
                 self.assertEqual(len(orders), count)
@@ -302,7 +365,7 @@ class StrongArmPictureTest(unittest.TestCase):
                 pdk = pdks.load(pdk_name)
                 p = params(pdk_name)
                 layout = Layout(strongarm(p, pdk), pdk)
-                draw_strongarm_picture(p, layout)
+                draw_strongarm(p, layout)
                 cell = layout.finish()
                 box = cell.bbox
                 stated = {pin.port: units.length_nm(pin.at) for pin in p.pins}
@@ -348,28 +411,15 @@ class StrongArmPictureTest(unittest.TestCase):
             mirror_x({"inp": "inn"}, inp="inn")
 
     def test_refuses_the_choices_that_it_does_not_draw(self) -> None:
-        # The rows-engine layout's choices, deprecated fields that the
-        # parameter files don't set, are refused, by name, set to anything,
-        # the picture's own drawing among them, so that a sweep over one
-        # fails rather than drawing the same picture for each variant.
-        choices = [
-            ("input_pair", "PLAIN"),
-            ("input_pair", "CROSS_COUPLED_QUAD"),
-            ("quad_crossings", "BELOW_QUAD"),
-            ("input_pair_columns", "ANY"),
-            ("input_pair_columns", "CLEAR"),
-            ("outputs_reach", "TOP"),
-            ("outputs_reach", "FULL"),
-            ("inputs_reach", "BOTTOM"),
-            ("outputs_pins", "ONE"),
-            ("outputs_crossing", "TWO_TRACKS"),
-            ("outputs_crossing", "FOUR_TRACKS"),
-        ]
+        # The rows-engine layout's choices (DEPRECATED_CHOICES) are refused,
+        # by name, set to anything, the picture's own drawing among them, so
+        # that a sweep over one fails rather than drawing the same picture
+        # for each variant.
         for pdk_name in ("gf180mcuD", "sky130A"):
             pdk = pdks.load(pdk_name)
             files = params(pdk_name)
             self.assertEqual(undrawn(files), [])
-            for field, value in choices:
+            for field, value in DEPRECATED_CHOICES:
                 with self.subTest(pdk=pdk_name, field=field, value=value):
                     p = with_choice(files, field, value)
                     layout = Layout(strongarm(p, pdk), pdk)
@@ -378,7 +428,7 @@ class StrongArmPictureTest(unittest.TestCase):
                         f"doesn't draw {field}: {value}: .*so these fields are "
                         "deprecated",
                     ):
-                        draw_strongarm_picture(p, layout)
+                        draw_strongarm(p, layout)
 
     def test_keeps_the_clock_from_the_outputs(self) -> None:
         # On each layer from m2 up where both are drawn, m2 and m3, twice the
@@ -404,7 +454,7 @@ class StrongArmPictureTest(unittest.TestCase):
                 self.assertEqual(verdict.problems, ())
                 self.assertEqual(verdict.layers, ("m2", "m3"))
                 layout = Layout(strongarm(p, pdk), pdk)
-                draw_strongarm_picture(p, layout)
+                draw_strongarm(p, layout)
                 cell = layout.finish()
                 tech = layout.tech
                 for m in ("m2", "m3"):
@@ -465,33 +515,6 @@ class StrongArmPictureTest(unittest.TestCase):
                         techniques=[*TECHNIQUES, clear("pair")],
                     )
 
-    def test_accepted_edits_keep_the_routing(self) -> None:
-        for pdk_name in ("gf180mcuD", "sky130A"):
-            with self.subTest(pdk=pdk_name):
-                self.edits_keep_the_routing(pdk_name)
-
-    def edits_keep_the_routing(self, pdk_name: str) -> None:
-        pdk = pdks.load(pdk_name)
-        native = place_strongarm(Layout(strongarm(params(pdk.name), pdk), pdk))
-
-        def expanded(picture: Picture, symmetry: Sequence[Symmetry]) -> Expansion:
-            return expand(
-                picture,
-                native,
-                name="strongarm",
-                symmetry=symmetry,
-                techniques=TECHNIQUES,
-            )
-
-        assert_edits_keep_routing(
-            self,
-            strongarm_picture,
-            [(Composition(("ROUTING",), "TAIL"), routing())],
-            expanded,
-            symmetry=[SYMMETRY],
-            expected=EDITS,
-        )
-
     def test_reversed_names_draw_the_same(self) -> None:
         # The lowering draws the graph the same whatever its objects are
         # called (ic/ledare/layout/routing/renaming.py): renaming the column
@@ -547,5 +570,274 @@ class StrongArmPictureTest(unittest.TestCase):
                     self.assertEqual(relabelled, first)
 
 
+class FourTracksLayoutTest(unittest.TestCase):
+    def test_picture_is_kept_formatted(self) -> None:
+        # TAIL, drawn over it too, is StrongArmLayoutTest's.
+        source = textwrap.dedent(FOUR_TRACKS).strip("\n") + "\n"
+        self.assertEqual(parse(FOUR_TRACKS).formatted(), source)
+
+    def expanded(self, pdk_name: str) -> Expansion:
+        pdk = pdks.load(pdk_name)
+        native = place_strongarm(Layout(strongarm(params(pdk_name), pdk), pdk))
+        return expand(
+            four_tracks_routing(),
+            native,
+            name="strongarm",
+            symmetry=FOUR_TRACKS_SYMMETRY,
+            techniques=TECHNIQUES,
+        )
+
+    def test_it_draws_what_the_default_picture_does_but_the_crossing(self) -> None:
+        # The two pictures name the same columns, and draw the same pins
+        # and everything from the vdd rail down, the tail's column that an
+        # overlay draws there included (TAIL, over both): they differ in the
+        # lines between the outputs' arrows and the vdd rail, where the
+        # outputs cross, on three levels or on four tracks.
+        default = ROUTING.split("\n")
+        four = FOUR_TRACKS.split("\n")
+
+        def at(lines: Sequence[str], label: str) -> int:
+            return next(i for i, line in enumerate(lines) if line.startswith(label))
+
+        # The columns' names; the outputs' and the clock's arrows and ports,
+        # whose line the default names top.
+        self.assertEqual(four[1], default[1])
+        self.assertEqual(four[2:4], [default[2].replace("top", "   ", 1), default[3]])
+        # From the vdd rail down.
+        self.assertEqual(four[at(four, "vdd") :], default[at(default, "vdd") :])
+        # Twenty-one lines and the text's last line break.
+        self.assertEqual(len(default) - at(default, "vdd"), 22)
+
+    def test_symmetric(self) -> None:
+        # The steps and the ends that mirror_x pairs are drawn unlike each
+        # other, but the half turn pairs each with its like.
+        self.assertEqual(self.expanded("gf180mcuD").asymmetric, ())
+
+    def test_explain_gives_each_end_its_images(self) -> None:
+        notes = dict(self.expanded("gf180mcuD").notes)
+        self.assertEqual(
+            notes[(9, 73)],
+            "◦ end.T+3.low: wire.low.T+3-H ends at nothing, held at the image of "
+            "bend.E+4.low (L10C68) under mirror_x 0, and at the image of "
+            "end.E+4.high (L4C68) under half_turn 1",
+        )
+        self.assertEqual(
+            notes[(7, 64)],
+            "◦ end.E+1.high+4: wire.high+4.N-E+1 ends at nothing, held at the image of "
+            "end.T+6.high+2 (L6C77) under half_turn 1",
+        )
+
+    def test_draws_the_crossing_with_the_rows_engines_gaps(self) -> None:
+        # The orders draw() completes, all in one pass, by PDK, each on the
+        # layers that the proof names: as the three levels' picture's
+        # (StrongArmLayoutTest), but for its step, which the ends hold;
+        # all of them by a digest, which the failure lists to re-pin. With
+        # the clock kept from the outputs, 115 and 103 (93 and 107 without).
+        everywhere = [
+            ("bottom_to_top", ("via.E.clock+1", "via.C.clock"), ("m3",)),
+            ("bottom_to_top", ("vdd.landing", "via.C10.low+1"), ("via2", "m2")),
+            ("bottom_to_top", ("via.C.jog", "via.N.drain"), ("m3",)),
+            (
+                "bottom_to_top",
+                ("via.N.drain", "latch.M1.d.sd.access.via"),
+                ("m2",),
+            ),
+        ]
+        completed = {
+            "gf180mcuD": (
+                115,
+                [
+                    *everywhere,
+                    (
+                        "bottom_to_top",
+                        ("pair.M1.d.sd.collect.via0", "via.C.jog"),
+                        ("m2",),
+                    ),
+                    (
+                        "bottom_to_top",
+                        ("latch.outp.gate.access.via", "pmos.outp.gate.access.via"),
+                        ("m1",),
+                    ),
+                ],
+            ),
+            "sky130A": (
+                103,
+                [
+                    *everywhere,
+                    ("bottom_to_top", ("via.A.pmos+1", "vdd.landing"), ("m3",)),
+                    (
+                        "bottom_to_top",
+                        ("latch.outp.gate.access.via", "pmos.outp.gate.access.via"),
+                        ("m1",),
+                    ),
+                    (
+                        "bottom_to_top",
+                        ("pair.M1.d.sd.collect.via1", "via.C.jog"),
+                        ("m2",),
+                    ),
+                    (
+                        "bottom_to_top",
+                        ("latch.outn.sd.access.via", "latch.M1.d.sd.access.via"),
+                        ("m2",),
+                    ),
+                ],
+            ),
+        }
+        digests = {"gf180mcuD": "412cda80834cf870", "sky130A": "fe1637ab97d3cf6d"}
+        for pdk_name, (count, among) in completed.items():
+            with self.subTest(pdk=pdk_name):
+                pdk = pdks.load(pdk_name)
+                layout = Layout(strongarm(params(pdk_name), pdk), pdk)
+                counted = mock.patch(
+                    "ic.ledare.layout.routing.pictures.expansion.lower",
+                    wraps=lowering.lower,
+                )
+                with counted as lower:
+                    drawn = draw_four_tracks(params(pdk_name), layout)
+                self.assertEqual(lower.call_count, 2)
+                orders = [(o.direction, o.items, o.layers) for o in drawn.completed]
+                self.assertEqual(len(orders), count)
+                for order in among:
+                    self.assertIn(order, orders)
+                # And all of them, by their digest.
+                digest, listed = completed_digest(drawn.completed)
+                self.assertEqual(digest, digests[pdk_name], listed)
+                at = {n: x for n, x, _ in drawn.lowered.points}
+                at_y = {n: y for n, _, y in drawn.lowered.points}
+                shapes = {owner: s.rect for owner, s in drawn.lowered.shapes}
+                axis = (at["via.G.low"] + at["via.H.low"]) // 2
+                rows = dimensions(Tech(pdk))
+                # The rows engine's tracks are as wide as a via's pad, which
+                # on sky130A is wider than m2's least width that the
+                # picture draws, so the metal's edges are compared: on the
+                # outer tracks, each step and the end at its image across
+                # the axis as far apart as rows/crossing.py puts them...
+                for step, end in (
+                    ("wire.low.G-E+4", "wire.low.T+3-H"),
+                    ("wire.high.G-E+4", "wire.high.T+3-H"),
+                ):
+                    left, right = shapes[step], shapes[end]
+                    self.assertEqual(left.x1 + right.x0, 2 * axis, (step, end))
+                    gap = right.x0 - left.x1
+                    self.assertEqual(gap, 2 * (rows.jog - rows.track // 2))
+                # ...and on the middle tracks, each stub a spacing short of
+                # the other's step.
+                for left, right in (
+                    ("wire.high+4.N-E+1", "wire.high+4.E+4-P"),
+                    ("wire.high+2.N-T+3", "wire.high+2.T+6-P"),
+                ):
+                    gap = shapes[right].x0 - shapes[left].x1
+                    self.assertEqual(gap, rows.track_space, (left, right))
+                # The four tracks are a pitch of m2 apart, the middle two
+                # too, whose vias on N and on P one column joins: their m3
+                # pads, which are wider, aren't kept a spacing apart.
+                vias = ("via.G.high", "via.N.high+2", "via.N.high+4", "via.G.low")
+                ys = [at_y[via] for via in vias]
+                self.assertEqual(len({a - b for a, b in zip(ys, ys[1:])}), 1, ys)
+
+    def test_refuses_the_choices_that_it_does_not_draw(self) -> None:
+        # As the three levels' picture (StrongArmLayoutTest): every
+        # rows-engine choice, four tracks among them.
+        pdk = pdks.load("sky130A")
+        files = params(pdk.name)
+        self.assertEqual(undrawn(files), [])
+        for field, value in DEPRECATED_CHOICES:
+            with self.subTest(field=field, value=value):
+                p = with_choice(files, field, value)
+                layout = Layout(strongarm(p, pdk), pdk)
+                with self.assertRaisesRegex(
+                    LayoutError,
+                    f"doesn't draw {field}: {value}: .*so these fields are deprecated",
+                ):
+                    draw_four_tracks(p, layout)
+
+    def test_reversed_names_draw_the_same(self) -> None:
+        # The lowering draws the graph the same whatever its objects are
+        # called (ic/ledare/layout/routing/renaming.py), the ends that the
+        # pulls hold included.
+        for pdk_name in ("gf180mcuD", "sky130A"):
+            pdk = pdks.load(pdk_name)
+            p = params(pdk_name)
+
+            def placed() -> tuple[Layout, NativeRows]:
+                layout = Layout(strongarm(p, pdk), pdk)
+                return layout, place_strongarm(layout)
+
+            with self.subTest(pdk=pdk_name):
+                layout, native = placed()
+                expansion = expand(
+                    four_tracks_routing(),
+                    native,
+                    name="strongarm",
+                    symmetry=FOUR_TRACKS_SYMMETRY,
+                    techniques=TECHNIQUES,
+                )
+                first, renamed = fingerprints(placed, drawn(layout, expansion, native))
+                self.assertEqual(renamed, first)
+
+    def test_relabelled_columns_and_lines_draw_the_same(self) -> None:
+        # The picture's columns and lines relabelled so that their names
+        # sort the other way round, its half turn's centre and lines with
+        # them, draw the same layout (ic/ledare/layout/routing/renaming.py).
+        names = relabelling(FOUR_TRACKS, TAIL)
+        for pdk_name in ("gf180mcuD", "sky130A"):
+            pdk = pdks.load(pdk_name)
+            p = params(pdk_name)
+
+            def draws(texts: Sequence[str], symmetry: Sequence[Symmetry]) -> str:
+                layout = Layout(strongarm(p, pdk), pdk)
+                native = place_strongarm(layout)
+                below, top = texts
+                expansion = expand(
+                    overlay(parse(below), parse(top)),
+                    native,
+                    name="strongarm",
+                    symmetry=symmetry,
+                    techniques=TECHNIQUES,
+                )
+                draw(layout, expansion, native)
+                return layout.cell.fingerprint()
+
+            with self.subTest(pdk=pdk_name):
+                first, relabelled = relabelled_fingerprints(
+                    draws, [FOUR_TRACKS, TAIL], FOUR_TRACKS_SYMMETRY, names
+                )
+                self.assertEqual(relabelled, first)
+
+
+class AcceptedEditsTest(unittest.TestCase):
+    """Both pictures, with each one's declarations: the check needs every
+    picture of the module."""
+
+    def test_accepted_edits_keep_the_routing(self) -> None:
+        for pdk_name in ("gf180mcuD", "sky130A"):
+            with self.subTest(pdk=pdk_name):
+                self.edits_keep_the_routing(pdk_name)
+
+    def edits_keep_the_routing(self, pdk_name: str) -> None:
+        pdk = pdks.load(pdk_name)
+        native = place_strongarm(Layout(strongarm(params(pdk.name), pdk), pdk))
+
+        def expanded(picture: Picture, symmetry: Sequence[Symmetry]) -> Expansion:
+            return expand(
+                picture,
+                native,
+                name="strongarm",
+                symmetry=symmetry,
+                techniques=TECHNIQUES,
+            )
+
+        default = Composition(("ROUTING",), "TAIL")
+        four_tracks = Composition(("FOUR_TRACKS",), "TAIL")
+        assert_edits_keep_routing(
+            self,
+            layout_module,
+            [(default, routing()), (four_tracks, four_tracks_routing())],
+            expanded,
+            symmetry={default: [SYMMETRY], four_tracks: FOUR_TRACKS_SYMMETRY},
+            expected=EDITS,
+        )
+
+
 if __name__ == "__main__":
-    unittest.main()
+    sharded_unittest.main()

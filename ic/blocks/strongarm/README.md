@@ -12,17 +12,17 @@ nodes while the clock is low. `outp` ends high when `inp` is above `inn`.
   offset by stepping the input difference, or, for what a gradient
   across the die changes it by, from where the latch's regeneration
   starts.
-* `strongarm_picture.py`: the layout, the plain pair routed from a
-  routing picture ([pictures.md](../../ledare/docs/pictures.md)), drawn
-  to abut its neighbours, its inputs' pins where a SAR ADC's DAC meets
-  them; see [The picture's layout](#the-pictures-layout) and
+* `strongarm_layout.py`: the layout, `strongarm_layout`, the plain pair
+  routed from a routing picture ([pictures.md](../../ledare/docs/pictures.md)),
+  drawn to abut its neighbours, its inputs' pins where a SAR ADC's DAC
+  meets them; see [The picture's layout](#the-pictures-layout) and
   [Standing on the DAC](#standing-on-the-dac). The symmetry tests
   (`:strongarm_<pdk>_symmetry`) check the electrical equalities declared
   by the schematic, allowing unequal output-to-supply capacitances under
-  the contract below.
-* `strongarm_four_tracks_picture.py`: the alternative, the picture
-  with its outputs crossing on four tracks, as the rows engine crosses
-  them; see [The picture's layout](#the-pictures-layout).
+  the contract below. Beside it is the alternative,
+  `strongarm_four_tracks_layout`, the picture with its outputs crossing on
+  four tracks, as the rows engine crosses them; see [The picture's
+  layout](#the-pictures-layout).
 * `strongarm_spec.py`: correct decisions for ±5 mV inputs, decision time,
   reset level and the energy of a decision over corners, temperatures and
   common-mode levels; the 3-sigma offset from mismatch over 30 Monte Carlo
@@ -978,8 +978,8 @@ edges (see "Pins" for what that changed).
 
 ### The picture's layout
 
-`strongarm_picture_layout` places the plain pair's rows natively and routes
-them from the picture in `strongarm_picture.py`. The NMOS latch's gates face
+`strongarm_layout` places the plain pair's rows natively and routes
+them from the picture in `strongarm_layout.py`. The NMOS latch's gates face
 up, so that both latches' gates meet in the channel between them; each
 output's drains join on a trunk on its own side and its gates on a column on
 the other. Above the supply's tap the outputs cross from column to trunk on
@@ -997,7 +997,7 @@ the schematic declares; the inputs jog below the clock's track to columns
 beside the tail's, and the cell abuts its neighbours, its rails going on to
 its left and right edges (see Standing on the DAC, below). It is the block's
 default layout: the block's DRC, LVS, symmetry, matching and golden tests
-and its spec after layout check it, with `:strongarm_picture_test` (the
+and its spec after layout check it, with `:strongarm_layout_test` (the
 picture's kept form, its symmetry check's report, the orders that `draw()`
 completes, the parameters' choices that it refuses and what each accepted
 edit does) and `:strongarm_picture_explain_test`. It states the clock
@@ -1179,13 +1179,13 @@ The picture's limits, which the rows-engine layout didn't have:
 The four-track variants above approximated the rows engine's crossing,
 whose stubs end at nothing. A picture now draws its own (pictures.md, "Ends
 at nothing"):
-`strongarm_four_tracks_picture.py`, an alternative to the default, crosses
-the outputs on four tracks above the upper `vdd` track, each output
-stepping just beside the axis and running on the other's tracks to the
-image of its step, and its steps and stubs end with the rows engine's
-gaps (`:strongarm_four_tracks_picture_test`). Against three levels, with
-the parameter files, after layout (worst over the spec's conditions;
-`--layout=ic.blocks.strongarm.strongarm_four_tracks_picture:strongarm_four_tracks_layout`;
+`strongarm_four_tracks_layout` (in `strongarm_layout.py`), an alternative
+to the default, crosses the outputs on four tracks above the upper `vdd`
+track, each output stepping just beside the axis and running on the
+other's tracks to the image of its step, and its steps and stubs end with
+the rows engine's gaps (`:strongarm_layout_test`). Against three levels,
+with the parameter files, after layout (worst over the spec's conditions;
+`--layout=ic.blocks.strongarm.strongarm_layout:strongarm_four_tracks_layout`;
 capacitances extracted, each output's wiring to everything):
 
 | | gf180mcuD three levels | four tracks | sky130A three levels | four tracks |
@@ -1208,12 +1208,12 @@ and 0.8 aF apart to `vdd`, against 5.8 and 3.3 aF), but cost each output
 0.50 and 0.44 fF, 0.36 and 0.29 fF of it to the other output, decisions
 3.0 and 3.3 % slower, 1.4 and 0.8 % more energy and cells 3.8 and 4.2 %
 larger (two more lines of tracks). The default still crosses on three
-levels. The four tracks' picture has the limits above, but takes
-`outputs_crossing: FOUR_TRACKS`, which it draws, besides the parameter
-file's choice; it draws the same 54 of the golden test's 62 variants,
-which `:strongarm_four_tracks_picture_layout_golden` pins, and
-`:strongarm_four_tracks_picture_matching_test_<pdk>` and
-`:strongarm_four_tracks_picture_check_test_<pdk>` check it as the block's
+levels. The four tracks' picture has the limits above, and refuses
+`outputs_crossing`, `FOUR_TRACKS` included, as it refuses every
+rows-engine choice; it draws the same 54 of the golden test's 62 variants,
+which `:strongarm_four_tracks_layout_golden` pins, and
+`:strongarm_four_tracks_matching_test_<pdk>` and
+`:strongarm_four_tracks_check_test_<pdk>` check it as the block's
 own tests check the default. Since two vias that one column joins have no
 order, and rows stand for their own layers (proposals/routing_pictures.md,
 gaps 4 and 5), the four tracks are each a pitch of `m2` apart, the middle
@@ -1248,7 +1248,7 @@ shapes keep their margins from its edges, but for its pins and its
 rails, which go on to its left and right edges (`←`, `→`), named as
 ports, so that they are its supplies' pins there and continue into a
 neighbour's rails. The four tracks' picture draws the same below its
-crossing (`:strongarm_four_tracks_picture_test` keeps their lines alike).
+crossing (`:strongarm_layout_test` keeps their lines alike).
 
 Standing on the DAC costs area and little else. Against the picture
 before, after layout, and before the clock was kept from the outputs
