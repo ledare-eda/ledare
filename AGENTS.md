@@ -58,7 +58,7 @@ before running DRC and LVS (see "When a layout fails" in layout.md).
 
 ## Editing a routing picture
 
-Edit a block's routing pictures (`*_picture.py`) with `bazel run
+Edit a block's routing pictures (in its `*_layout.py`) with `bazel run
 //ic/ledare/layout/routing/pictures:edit -- ...`: insert or delete columns
 and lines, move or swap columns, `check`, `ruler`. An edit that would change
 what the picture says is refused, but the tool checks only the constant it

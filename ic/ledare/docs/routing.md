@@ -152,14 +152,14 @@ d.order("output_channel", "bottom_to_top", [ground_bound, output.spine, device_b
 
 The [current-mirror block](../../blocks/current_mirror/current_mirror_layout.py)
 uses native rows and M1/M2 routing drawn from its
-[picture](../../blocks/current_mirror/current_mirror_picture.py) as its default,
+[picture](../../blocks/current_mirror/current_mirror_layout.py) as its default,
 without private Layout access or automatic routing. Its [qualification](../../blocks/current_mirror/qualification/README.md)
-compares it with the retained automatic implementation using the unchanged spec.
-The [routing test adapter](../layout/routing/mirror_case.py) calls that same
-block-owned construction: eight fixtures cover M2/M3 collectors and zero/one
+documents the tested parameter points and their layout and electrical measurements.
+The [routing test adapter](../layout/routing/mirror_case.py) uses that picture
+with test-only placement: eight fixtures cover M2/M3 collectors and zero/one
 dummy at each end of the nominal row, with DRC/LVS and geometry goldens on both
 PDKs. These extra fixtures do not extend the block's electrical qualification.
-The helper rejects dummy configurations whose gates need separate routing.
+The fixtures reject dummy configurations whose gates need separate routing.
 
 The [OTA construction](../../blocks/ota/README.md#routing-alternatives)
 adds native bundles, collectors and partially reflected groups. Its compact M3

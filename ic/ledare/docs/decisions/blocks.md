@@ -20,6 +20,21 @@ alternatives; see "Recording decisions" in AGENTS.md.
 
 ## All blocks
 
+**A block is its schematic, bench, spec and layout.** Its code is
+`<block>.py`, `<block>_bench.py`, `<block>_spec.py` and `<block>_layout.py`,
+with their tests, beside its parameters' proto and files. The layout's
+routing pictures, and an alternative layout that the block keeps, are in
+`<block>_layout.py`; a variant of its parameters that the block qualifies
+is a `ledare_block` with `overrides` that runs the whole spec, as the
+current mirror's are, and a sweep explores the rest. Another module needs a
+reason that these files can't meet.
+A layout that a better one replaces goes, with its comparisons: git keeps
+them. The blocks are examples of the API as well as its tests, and a new
+block copies their shape. *Rejected:* a picture module beside the layout,
+which splits one layout over two files; layout cases and check tests of a
+block's own, which a variant with the spec replaces; keeping a replaced
+layout to compare against.
+
 **Blocks declare their groups at the levels their targets ask for, and
 list what their layouts fall short of, each with why.** Every block whose
 transistors must match declares them (the current mirror, the three OTAs,

@@ -5,11 +5,26 @@ from __future__ import annotations
 import unittest
 from unittest.mock import patch
 
+from ic.ledare.layout.layout import Layout, LayoutError
 from ic.ledare.layout.routing import mirror_case
 from ic.ledare.pdk import pdk as pdks
 
 
 class MirrorCaseTest(unittest.TestCase):
+    def test_separate_dummy_gates_have_named_error(self) -> None:
+        for pdk_name in ("gf180mcuD", "sky130A"):
+            pdk = pdks.load(pdk_name)
+            for count, ratio in ((1, 2), (3, 2), (2, 1), (2, 3)):
+                with self.subTest(pdk=pdk_name, fingers=count, ratio=ratio):
+                    params = mirror_case.Params(
+                        width_nm=count * 1200, fingers=count, ratio=ratio
+                    )
+                    block = mirror_case.schematic(params, pdk)
+                    with self.assertRaisesRegex(
+                        LayoutError, "separate dummy gate contacts"
+                    ):
+                        mirror_case.place_mirror(Layout(block, pdk), dummies=1)
+
     def test_complete_routing_without_automatic_routing(self) -> None:
         for pdk in ("gf180mcuD", "sky130A"):
             for layer in ("m2", "m3"):

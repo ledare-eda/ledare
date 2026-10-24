@@ -492,7 +492,9 @@ def run(
         if not workspace:
             print("--update writes into the source tree: run it with bazel run")
             return 2
-        Path(workspace, args.source).write_text(content)
+        destination = Path(workspace, args.source)
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        destination.write_text(content)
         if unreadable:
             print(unreadable)
             print(f"Wrote {args.source} anew: {_entries(len(new))}")

@@ -1,5 +1,5 @@
 """Run Ruff import sorting and formatting as one formatter, then keep the
-routing pictures in `*_picture.py` files in their kept form."""
+routing pictures in `*_picture.py` and `*_layout.py` files in their kept form."""
 
 import os
 import subprocess
@@ -21,7 +21,7 @@ def _run(ruff: str, args: Sequence[str], files: Sequence[str]) -> int:
 
 
 def _pictures(files: Sequence[str], *, check: bool) -> int:
-    pictures = [file for file in files if file.endswith("_picture.py")]
+    pictures = [file for file in files if file.endswith(("_picture.py", "_layout.py"))]
     if not pictures:
         return 0
     # Imported only when needed: it brings the layout library with it.

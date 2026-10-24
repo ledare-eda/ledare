@@ -1,6 +1,5 @@
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
-load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//ic/ledare:ledare.bzl", "ledare_block", "picture_explain")
 
@@ -17,9 +16,14 @@ py_proto_library(
     deps = [":current_mirror_proto"],
 )
 
-_DUMMIES = "the layout doesn't put the rows' dummies at its row's ends (row(..., dummies=1), proposals/matching.md, step 6): the row ends on vss, so they would be tied where they are and meet this rule, but they make the cell 31 % larger, past its area limit of a quarter more (README.md, Matching)"
+_DUMMIES = "the layout doesn't put the rows' dummies at its row's ends (row(..., dummies=1), proposals/matching.md, step 6): the row ends on vss, so they would be tied where they are and meet this rule, but they make the cell 31 % larger, past its area limit (README.md, Matching)"
 
 _DIFFUSION = "M2's outer fingers end the row's diffusion and M1's are in its middle; the rows' dummies at the row's ends would bring them from 67 or 68 % apart to 30 %, not make them equal"
+
+_PARAMS = {
+    "gf180mcuD": "params/gf180mcuD.textproto",
+    "sky130A": "params/sky130A.textproto",
+}
 
 ledare_block(
     name = "current_mirror",
@@ -27,7 +31,6 @@ ledare_block(
         "current_mirror.py",
         "current_mirror_bench.py",
         "current_mirror_layout.py",
-        "current_mirror_picture.py",
         "current_mirror_spec.py",
     ],
     generator = "current_mirror:current_mirror",
@@ -43,42 +46,49 @@ ledare_block(
         }},
     },
     layout = "current_mirror_layout:current_mirror_layout",
-    params = {
-        "gf180mcuD": "params/gf180mcuD.textproto",
-        "sky130A": "params/sky130A.textproto",
-    },
+    layout_golden = "golden/current_mirror_layout_golden.textproto",
+    params = _PARAMS,
     spec = "current_mirror_spec:CurrentMirrorSpec",
     deps = [
         ":current_mirror_py_pb2",
-        "//ic/ledare/layout/routing",
         "//ic/ledare/layout/routing/pictures",
     ],
 )
 
-py_library(
-    name = "layout_cases",
-    testonly = True,
-    srcs = ["layout_cases.py"],
-    deps = [":current_mirror_py_pb2"],
-)
+# Qualified variants run the same complete spec and physical checks as the base.
+# Sizes that exceed that spec remain boundary probes in qualification/*.textproto.
+_VARIANTS = {
+    "length0p9": "l { um: 0.9 }",
+    "length1p1": "l { um: 1.1 }",
+    "ratio1": "ratio: 1",
+    "width3p6": "w { um: 3.6 }",
+    "width4p4": "w { um: 4.4 }",
+}
 
-py_test(
-    name = "current_mirror_picture_test",
-    size = "small",
-    srcs = ["current_mirror_picture_test.py"],
-    deps = [
-        ":current_mirror",
-        ":current_mirror_py_pb2",
-        ":layout_cases",
-        "//ic/ledare/layout",
-        "//ic/ledare/layout:cells",
-        "//ic/ledare/layout/routing:renaming",
-        "//ic/ledare/layout/routing/pictures",
-        "//ic/ledare/layout/routing/pictures:testing",
-        "//ic/ledare/pdk:gf180mcuD",
-        "//ic/ledare/pdk:sky130A",
-    ],
-)
+[
+    ledare_block(
+        name = "current_mirror_" + variant,
+        srcs = [],
+        generator = "current_mirror:current_mirror",
+        known_mismatches = {
+            pdk: {"M1/M2": {
+                "dummies": "keeps the base mirror's M2 M1 M2 construction without end dummies",
+                "same diffusion lengths": "M2's outer fingers end the diffusion while M1's are inside it",
+            }}
+            for pdk in _PARAMS
+        },
+        layout = "current_mirror_layout:current_mirror_layout",
+        layout_golden = "golden/current_mirror_" + variant + "_layout_golden.textproto",
+        overrides = overrides,
+        params = _PARAMS,
+        spec = "current_mirror_spec:CurrentMirrorSpec",
+        deps = [
+            ":current_mirror",
+            ":current_mirror_py_pb2",
+        ],
+    )
+    for variant, overrides in _VARIANTS.items()
+]
 
 py_test(
     name = "current_mirror_layout_test",
@@ -86,56 +96,18 @@ py_test(
     srcs = ["current_mirror_layout_test.py"],
     deps = [
         ":current_mirror",
-        ":layout_cases",
+        ":current_mirror_py_pb2",
         "//ic/ledare/layout",
-        "//ic/ledare/layout:fingers",
         "//ic/ledare/pdk:gf180mcuD",
         "//ic/ledare/pdk:sky130A",
     ],
 )
-
-[
-    py_test(
-        name = "current_mirror_layout_check_test_" + pdk,
-        size = "medium",
-        srcs = ["current_mirror_layout_check_test.py"],
-        args = [
-            pdk,
-            "$(rlocationpath //tools/magic)",
-            "$(rlocationpath @eda//:netgen)",
-            "$(rlocationpath //tools/klayout:strmrun)",
-        ],
-        data = [
-            "//tools/klayout:strmrun",
-            "//tools/magic",
-            "@eda//:netgen",
-        ],
-        main = "current_mirror_layout_check_test.py",
-        deps = [
-            ":current_mirror",
-            ":layout_cases",
-            "//ic/ledare/layout:cells",
-            "//ic/ledare/layout:check",
-            "//ic/ledare/layout:dummies",
-            "//ic/ledare/layout:gds",
-            "//ic/ledare/pdk:" + pdk,
-            "@rules_python//python/runfiles",
-        ],
-    )
-    for pdk in [
-        "gf180mcuD",
-        "sky130A",
-    ]
-]
 
 # What each element of the routing picture expands to, for reading it:
 # `bazel run //ic/blocks/current_mirror:current_mirror_picture_explain`.
 picture_explain(
     name = "current_mirror_picture_explain",
     layout = "current_mirror_layout:current_mirror_layout",
-    params = {
-        "gf180mcuD": "params/gf180mcuD.textproto",
-        "sky130A": "params/sky130A.textproto",
-    },
+    params = _PARAMS,
     deps = [":current_mirror"],
 )

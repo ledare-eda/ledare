@@ -67,16 +67,17 @@ default remains separate from this placement integration.
 
 **Adopt authored routing one complete block at a time.** The interleaved current
 mirror owns its native-row/M1/M2 construction and uses it by default. The core's
-mirror regression fixtures call that construction through a test-only adapter,
-so there is one implementation and no production dependency from routing to
-blocks. The previous automatic generator remains callable for paired sweeps.
-Parameters, electrical limits and the two existing dummy/diffusion matching
-exceptions are unchanged; SKY130's obsolete same-metal exception is removed.
-Geometry goldens, physical parameter tests and paired full-spec sweeps establish
+mirror regression fixtures own their schematic, sizing, picture and placement,
+including M3/dummy variants; the block's layout stays one function for its M2
+construction, without test-only options. Routing and its tests do not depend on
+`ic.blocks`, so a block's changes cannot change the framework specimens.
+The two matching exceptions concern end dummies and unequal diffusion lengths.
+Geometry goldens, physical parameter tests and full-spec sweeps establish
 the documented discrete qualification points. Larger or odd-finger cases remain
 useful boundary probes, not implicitly qualified variants. *Rejected:* adopting
 all experimental blocks together; weakening limits to pass a new default;
-claiming that DRC/LVS alone qualifies every accepted parameter combination.
+claiming that DRC/LVS alone qualifies every accepted parameter combination;
+importing a block's generators, parameters or pictures into framework fixtures.
 
 **Keep terminal-specific topology in the block construction.** Odd finger groups
 can expose multiple native gate bars. The mirror's picture joins every bar and
@@ -84,8 +85,8 @@ reference drain with M1 through its diode connection (`sd+g`), which the
 expansion does for any row, merging coincident x positions and connecting the
 resulting points in physical order. It explicitly reserves a 2 um collector channel rather than
 searching placements during lowering. This favors an inspectable first adoption
-over minimum area; the SKY130 area overhead and parasitic tradeoffs are recorded
-in the block's qualification. The optional regression-fixture dummies require
+over minimum area; its area and parasitic measurements are recorded in the
+block's qualification. The optional regression-fixture dummies require
 native ties to VSS; isolated dummy gates raise a named error. *Rejected:* relying
 on the nominal row's single gate/drain contact; silently leaving dummy gates
 open; adding new routing or topology-inference machinery for this block.
@@ -575,13 +576,16 @@ layout code, so the purity boundary admits it beside `ic.ledare.layout.routing`.
 *Rejected:* re-exporting the pictures from `ic.ledare.layout.routing`, which would
 make the IR package depend on its own front end.
 
-**A block's pictures are module-level constants that its `*_picture.py`
-parses.** The formatter in `bazel run //:format` and the edit tool find them
-that way, with the layer defaults of the `parse` call (string literals). An
-edit refuses to change what a picture says rather than change it silently.
-*Rejected:* wrapping each picture in a marker call, which adds ceremony to
-block code; formatting every string constant, which would rewrite pictures
-that tests write in ASCII on purpose.
+**A block's pictures are module-level constants that its `*_layout.py`
+parses,** beside the placement that they route (blocks.md, "A block is its
+schematic, bench, spec and layout"). The formatter in `bazel run //:format`
+and the edit tool find them that way, with the layer defaults of the `parse`
+call (string literals); the formatter also reads the `*_picture.py` files of
+the blocks not yet ported. An edit refuses to change what a picture says
+rather than change it silently. *Rejected:* a `*_picture.py` module beside
+the layout, which splits one layout over two files; wrapping each picture in
+a marker call, which adds ceremony to block code; formatting every string
+constant, which would rewrite pictures that tests write in ASCII on purpose.
 
 **A picture's kept form writes each label's arrow against its word, and
 keeps what the picture says.** The formatter and the edit tools model every

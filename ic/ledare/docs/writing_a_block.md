@@ -452,7 +452,7 @@ A function from the block's parameters to its layout, drawn with
 `ic.ledare.layout.routing` package (see [routing.md](routing.md) and the
 [current mirror](../../blocks/current_mirror/current_mirror_layout.py)) and its
 pictures, `ic.ledare.layout.routing.pictures` (see the mirror's
-[picture](../../blocks/current_mirror/current_mirror_picture.py)); internal
+[picture](../../blocks/current_mirror/current_mirror_layout.py)); internal
 layout modules remain outside the block import boundary. For transistors,
 automatic rows are written in Python, from
 the top down:
@@ -605,6 +605,9 @@ devices'. A new block writes that file with
 `bazel run //ic/blocks/inverter:inverter_layout_golden -- --update`, and a
 change that draws something else updates it (see
 [Changing what layout code draws](layout.md#changing-what-layout-code-draws)).
+Set `layout_golden = "golden/inverter_layout_golden.textproto"` on
+`ledare_block` to keep the file in a subdirectory; the test and update command
+use that path, creating its directory when needed.
 For an expensive geometry regression, set `layout_golden_shard_count` on
 `ledare_block` to spread its PDK/size variants across Bazel shards (default
 one). `layout_golden_size` sets each shard's finite timeout independently.
@@ -637,8 +640,9 @@ its own. `:<name>_<pdk>_params` builds each PDK's file
 (`<name>_<pdk>_params.textproto`) and checks the snippet against the
 block's parameters message, so that a misspelled field fails the build,
 naming the block and the PDK; every target of the block uses it. The
-generator is imported from `deps`, the base block's library. No block
-uses `overrides` yet.
+generator is imported from `deps`, the base block's library. The current
+mirror's variants use `overrides`
+(`ic/blocks/current_mirror/BUILD.bazel`).
 
 A layout that falls short of its matched groups' levels on purpose (a
 StrongARM's input pair drawn side by side, because the quad is too slow)

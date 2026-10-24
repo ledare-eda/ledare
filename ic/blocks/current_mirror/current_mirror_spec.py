@@ -27,11 +27,9 @@ _HIGHEST_INPUT = 20e-6
 # less relative to its target, pays for its current.
 _MAX_OUTPUT_CURRENT = {"sky130A": 1.25 * 40.6e-6, "gf180mcuD": 1.25 * 40.9e-6}
 
-# No use gives the mirror room. The limit is its cell's area when the
-# limit was set, 8.18 x 4.48 um on sky130A and 9.94 x 5.27 um on
-# gf180mcuD, with a quarter more: a search pays for the area that it adds,
-# and a change of the rows engine that makes cells a little larger passes.
-_MAX_AREA_M2 = {"sky130A": 1.25 * 36.6e-12, "gf180mcuD": 1.25 * 52.4e-12}
+# No use gives the mirror room. Fixed exploration ceilings make a search
+# pay for the area it adds while leaving room above the nominal layout.
+_MAX_AREA_M2 = {"sky130A": 45.75e-12, "gf180mcuD": 65.5e-12}
 
 
 class CurrentMirrorSpec(Spec[CurrentMirrorParams]):

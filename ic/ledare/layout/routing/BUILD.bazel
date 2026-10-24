@@ -127,11 +127,9 @@ py_library(
     testonly = True,
     srcs = ["mirror_case.py"],
     deps = [
-        ":routing",
-        "//ic/blocks/current_mirror",
-        "//ic/blocks/current_mirror:current_mirror_py_pb2",
         "//ic/ledare/layout",
         "//ic/ledare/layout:cells",
+        "//ic/ledare/layout/routing/pictures",
         "//ic/ledare/pdk",
         "//ic/ledare/schematic",
     ],
@@ -143,6 +141,23 @@ py_test(
     srcs = ["mirror_case_test.py"],
     deps = [
         ":mirror_case",
+        "//ic/ledare/layout",
+        "//ic/ledare/pdk:gf180mcuD",
+        "//ic/ledare/pdk:sky130A",
+    ],
+)
+
+py_test(
+    name = "mirror_picture_test",
+    size = "small",
+    srcs = ["mirror_picture_test.py"],
+    deps = [
+        ":mirror_case",
+        ":renaming",
+        "//ic/ledare/layout",
+        "//ic/ledare/layout:cells",
+        "//ic/ledare/layout/routing/pictures",
+        "//ic/ledare/layout/routing/pictures:testing",
         "//ic/ledare/pdk:gf180mcuD",
         "//ic/ledare/pdk:sky130A",
     ],
