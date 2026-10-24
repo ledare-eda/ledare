@@ -1,0 +1,319 @@
+# Proposal: every use of a block is a declared, fully tested target
+
+Status: proposed; nothing is built. The rule is decided; this proposes
+its design. It builds on !152 and on the golden change, which makes each
+target's golden pin only its own parameters; both have merged.
+
+## The buffer, before and after
+
+Today the buffer's parameter files state both inverters' sizes:
+
+```text
+first { wn { um: 0.84 } wp { um: 2.1 } l { um: 0.15 } }   # the inverter's
+second { wn { um: 2.52 } wp { um: 6.3 } l { um: 0.15 } }  # 3x: no target
+```
+
+Only the buffer's tests check the second inverter. The inverter's spec
+is for an inverter driving 10 fF: it caps the delay, the energy per
+cycle (twice that load's C V²) and the area. At 3× the stage fails that
+energy budget (69.3 fJ after layout on sky130A, against 64.8 fJ;
+gf180mcuD fails from 2×), though it isn't broken: in the buffer it
+drives 100 fF, and the buffer meets its own limits. Its use differs, so
+it needs a target that states that use.
+
+After the change, the buffer declares the variant that it needs, in its
+own package, and names its children:
+
+```starlark
+# ic/blocks/buffer/BUILD.bazel
+ledare_variant(
+    name = "inverter_x3",
+    block = "//ic/blocks/inverter",
+    parameters = {  # widths, which the inverter exposes to variants
+        "gf180mcuD": {"wn": {"um": 3.0}, "wp": {"um": 7.5}},
+        "sky130A": {"wn": {"um": 2.52}, "wp": {"um": 6.3}},
+    },
+    requirements_files = {  # the buffer's 100 fF load, and limits for it
+        "gf180mcuD": "requirements/inverter_x3/gf180mcuD.textproto",
+        "sky130A": "requirements/inverter_x3/sky130A.textproto",
+    },
+)
+
+ledare_block(
+    name = "buffer",
+    ...
+    children = {"first": "//ic/blocks/inverter", "second": ":inverter_x3"},
+)
+```
+
+The buffer's parameter files no longer state `first` and `second`; the
+build fills them in from those targets. The buffer's generator and
+layout don't change, and every cell that it places has a whole suite.
+
+## The rule
+
+**Every use of a block depends on a declared target, whose whole suite
+runs at that use's parameters and requirements.**
+
+A use is an instance of a block in another block's schematic, layout or
+bench, or in a library that composes blocks (`dac_comparator`). This is
+a guideline: the framework offers `ledare_block` and `children`; a
+package could bypass them with a plain `py_library`, but that isn't the
+intended use.
+
+* **A module made by another block's code** (another `ledare_block`'s
+  generator) is a use, and names a target.
+* **A module made by the parent's own code** (a generator in its `srcs`,
+  such as an array's unit cell) is part of the parent, which the
+  parent's tests check. Otherwise every module would need a spec and a
+  bench of its own.
+* **Benches** count: a block that a bench places is a condition of the
+  use, a requirements field that `children` names. None does today
+  (`resistor_preamp_bench.py` only reuses a class), so this closes the
+  hole for a real preamplifier driving a comparator, or a real array
+  loading an OTA.
+* **Not uses:** sweeps, searches, scratch code, and tests that draw a
+  block at other sizes to check its layout generator
+  (`buffer_layout_test`). A sweep's winner becomes a target.
+
+Uses differ by degree: the buffer's first stage drives 15.8 fF on
+gf180mcuD, against the inverter's 10 fF. The parent judges whether a
+target's requirements cover its use.
+
+## A use's requirements are data
+
+Each block gets a requirements message beside its parameters message,
+for what a use requires: conditions (a load) and limits (a delay, an
+energy factor, an area). Per-process textprotos hold the values, with
+comments that explain each one, as the parameter files' comments do:
+
+```proto
+message InverterRequirements {
+  ledare.Capacitance load = 1;   // the delay test's load
+  ledare.Duration max_delay = 2;
+  double max_energy_per_load_cv2 = 3;  // a cycle's energy, per load C V²
+  ledare.Area max_area = 4;
+}
+```
+
+* **Attributes.** `ledare_block` and `ledare_variant` take the same
+  four, each keyed by process (the PDK's name): `parameters_files` and
+  `requirements_files` of textproto files, and `parameters` and
+  `requirements` of Starlark dicts, such as `{"w": {"um": 6},
+  "input_pair": "PLAIN"}`. Per process, values merge in order: the
+  block's (for a variant), the file, the dict. `overrides` goes. A
+  block's processes are the keys that it names; a variant's are the
+  keys of its dictionaries, each one of its block's, and `{}` keeps a
+  process as the block has it.
+* **Dicts** reach the step that merges and checks parameters as
+  `json.encode` on its command line, an action's argument, not a file
+  format, so the rule against JSON files stands. The step maps each
+  onto the message by its descriptor: nested dicts become messages,
+  enum names resolve, and `{"um": 6}` becomes a `Length`. A misspelled
+  or ill-typed field fails the build, naming the target, the process
+  and the field's path.
+* **Files** stay textproto, with comments, as most values live there and
+  sweeps and agents read them. `parameters/<process>.textproto` beside
+  `requirements/<process>.textproto` is a convention only.
+* **The spec** reads `self.requirements` instead of its private
+  constants; a value that a bench declaration takes (the delay's load)
+  moves into the bench factory, which has `self`. Derived limits stay
+  derived: the file holds the load and the energy factor.
+* **Units** are typed messages (`units.proto` gains `Energy` and
+  `Area`). **Every block has one**, possibly empty; blocks move their
+  constants as they are touched.
+* **A shared budget** is a `.bzl` constant. Seven specs import the SAR
+  ADC's column width and stage load from `ic/blocks/cdac/sar_adc.py`;
+  they move into `ic/blocks/cdac/sar_adc.bzl`, and each block's BUILD
+  file puts them into its requirements:
+
+  ```starlark
+  load("//ic/blocks/cdac:sar_adc.bzl", "SAR_ADC")
+
+  ledare_block(
+      name = "strongarm",
+      ...
+      requirements = {
+          process: {"max_width": budget["column_width"]}
+          for process, budget in SAR_ADC.items()
+      },
+  )
+  ```
+
+  Each number is written once, a variant can still change it, and specs
+  get it only through requirements. The `.bzl` states its load
+  `visibility()` for the packages of `//ic/blocks:users`.
+* **A guideline:** `.bzl` files hold data and simple composition
+  (constants, small functions for shared defaults), never sizing logic,
+  as Starlark is a full language. Composition is by plain functions and
+  dicts, with nothing like GCL's inheritance or late binding; a wrong
+  value shows at build time, not loading time, hence the error's path.
+* **How a measurement is made stays code.** `ota_fast` measures the
+  unity-gain frequency on the follower's loop, so it stays a block unless
+  the OTA's spec measures the loop too; `ota_low_offset` draws its own
+  layout, so it stays a block.
+
+## Variants
+
+`ledare_variant(name, block, ...)` declares a parameter set of an
+existing block, in any package. In the block's own package it may set
+any parameter; elsewhere, only the fields that the block exposes with
+`[(ledare.variant) = true]`, which the build checks. It may set any
+requirement, tighter or looser.
+
+`ledare_block` and `ledare_variant` share one implementation. A block's
+`name` becomes a rule that forwards its library (parents still import
+its code) and returns `LedareBlockInfo`: the generator, spec and layout
+by module, the tools that the checks run, the parameter and requirement
+files per process, and the simulation schedule. A variant's `name`
+returns the same provider with its own merged files. Every check is a
+rule that builds its actions from the provider at analysis time, as
+`_matching_tested` does, so a variant depends on the block's targets,
+never on its sources.
+
+* **Targets.** A variant gets a block's fixed set, all known at loading
+  time from its dictionaries' keys: per process, the layout, DRC, LVS,
+  extraction, the spec before and after layout, symmetry, matching, the
+  children test and `_gds`; once, the golden and the sweep.
+* **Sizes and known failures** are loading-time attributes, so a variant
+  states its own `size`, `shard_count` and `known_*`. Ledare's defaults
+  rarely need changing, as solver work runs in actions whose timeouts
+  come from the provider. No reason is inherited, as each is a claim
+  about sizes (the current mirror's `_DUMMIES` is false for `ratio1`). A
+  known post-layout failure makes the variant's `name` fail to build.
+* **Simulations.** `simulation_pool` is already a rule that builds
+  actions from data; it reads the runner and schedule from the
+  provider, and the spec test reads its output groups at analysis time,
+  so the number of stages needn't be known at loading time.
+* **Where.** A size point that keeps the block's requirements lives
+  with the block (the current mirror's five, with `parameters =
+  {"gf180mcuD": "ratio: 1", ...}`). A variant for one parent's use lives
+  with that parent (`//ic/blocks/buffer:inverter_x3`).
+
+In `ledare.bzl`, `_BlockParamsInfo` becomes `LedareBlockInfo`, the
+macros that format each check's arguments (`_spec_check`, `_layout`, the
+golden, symmetry and matching tests) become rules that read it, and
+`_overridden` becomes the merging of the four attributes. `ledare_block`
+keeps its targets' names.
+
+## Children
+
+`children` maps each child field of the parent's parameters to a
+target. The build fills those fields in, and a test checks the result.
+
+* **Filling in.** `name_<pdk>_parameters` parses the parent's merged
+  parameters without the required-field check, sets each child's field
+  from the child's on the process, then checks the whole. It fails if
+  the parent sets a child's field itself. It replaces
+  `composed_params.py`.
+* **Known failures.** `children` adds each child's `name` target to
+  `deps`, so a child with a known post-layout failure still fails the
+  parent with its reason.
+* **The children test,** `name_<pdk>_children`, builds the parent's
+  schematic and its benches from the complete parameters, and fails,
+  naming the instance, if a module made by another block's code doesn't
+  have the generator and parameters of one of the children. Nothing
+  depends on a test, so there is no cycle. Each child checks its own.
+* **Layouts.** A parent still draws each child in process, now only at
+  a declared target's parameters, so what `name_<pdk>_gds` guarantees,
+  a spec that passes after layout, holds for every placed cell.
+* **Sweeps** of a parent may vary a child's fields, and report the
+  undeclared instances.
+
+## Cost
+
+A variant of the mirror bank takes about 6400 s of simulation on both
+PDKs, with its 100-sample Monte Carlo. Bazel reruns no simulation for an
+edit that leaves a target's requests alike, but each target's pool
+simulates under its own name: a size declared twice is simulated twice,
+and a change to the block reruns every variant, as the rule promises.
+That is acceptable without tiers of qualification if sizes are declared
+only when a parent needs them or their owner wants them checked (the
+current mirror's five); the rest stay sweep points.
+
+## Migration
+
+0. Intents: the schematic's `Block.requirements` and the names around
+   it become intents, so that "requirements" means a use's. A separate
+   MR, starting now.
+1. Spelled-out names, a mechanical rename that changes no behaviour:
+   `*Params` messages become `*Parameters` (`InverterParameters`),
+   `params/` becomes `parameters/`, `ledare_block`'s `params` (files)
+   becomes `parameters_files`, and generated targets follow
+   (`<name>_<pdk>_parameters`), in code, textproto headers and docs.
+2. Requirements and the four attributes, with `Energy`, `Area` and
+   `Spec.requirements`, and the dicts mapped onto messages. `overrides`
+   goes, and the current mirror's variants state theirs in `parameters`.
+   The inverter and the buffer move their constants.
+3. The SAR ADC's budget: `sar_adc.bzl`, which the seven blocks' BUILD
+   files load into their requirements; `sar_adc.py` goes.
+4. Tests and binaries read the built `:<name>_<pdk>_parameters` and
+   requirements that BUILD passes them. Block and framework tests and
+   `double_tail_inspection.py` build `params/` runfiles paths by hand
+   (`git grep -n 'params/' -- 'ic/**/*.py'`), reading raw files, not the
+   merged values.
+5. `LedareBlockInfo`, and `ledare_block`'s checks as rules that read it,
+   a kind of check per MR, with the same targets and goldens.
+6. `children`, the filling in and the children test. `dac_comparator`
+   names the array's and the StrongARM's targets, and
+   `composed_params.py` and their `exports_files` go.
+7. `ledare_variant` and `(ledare.variant)`. The current mirror's five
+   variants become `ledare_variant`s.
+8. The buffer: `inverter_x3` and `children`.
+9. The matching test: a placed cell that no test of its own draws can
+   now only be the parent's own module. Sweeps, which call
+   `matching.report` without the tested cells, keep reporting.
+
+## Decisions this changes
+
+* **decisions.md, "A block's parameters contain the parameters of the
+  blocks inside it"**, and "Blocks of blocks" in concepts.md and
+  writing_a_block.md: the children test forbids "or the generator
+  computes them", and filling in adopts what the entry rejected,
+  "pointing at the inner block's own parameter files", in the build.
+* **"A block sized for another target is another block"** (decisions.md,
+  schematics.md): such a target is a variant with its own requirements,
+  and a block of its own only where its measurements or layout differ.
+* **schematics.md, "… states its parameters as what differs from its
+  base's"**: the four attributes replace `overrides`; outside the
+  block's package, only exposed parameters.
+* **specs.md, "Every block's spec bounds its area and power …"**: the
+  limits move to requirement files; concepts.md's table of a block's
+  parts gains them.
+* **layout_library.md, "A block's layout is made in the process that
+  needs it, not read from its GDS"**: its reason narrows to sweeps and
+  tests.
+* **verification.md, "A placed block's groups are measured in the
+  parent, …"**, and its passages in layout.md and writing_a_block.md:
+  step 9.
+* **blocks.md, "All blocks"**, gets the rule and the guideline for
+  `.bzl` files, and decisions.md their summary, replacing the deferred
+  "Running an inner block's spec at the sizes a parent gives it".
+
+## Rejected
+
+* **A qualified parameter grid, as for a pcell.** Most points would be
+  sizes that nobody uses, at a whole suite each (a 3 × 3 × 3 grid of the
+  mirror bank: 48 hours of simulation), and nothing between the points
+  is checked, where results change in steps.
+* **Composition as it is, with unqualified child parameters.** No test
+  of the child draws the cell placed, and the parent's spec checks the
+  parent's conditions, not the child's.
+* **Spec subclasses for another use**: subclasses of a class with
+  state are fragile. **Per-block variant macros, or a struct of the
+  block's arguments**: boilerplate in every block, and a package naming
+  another package's sources.
+* **Other ways to pass a child's parameters.** Without the children's
+  fields, every composing generator changes and a sweep can't vary a
+  child; restated in the parent's file, they are written twice.
+* **`proto.encode_text` on structs**: neither runs in BUILD files, it
+  quotes enum names, which the parser refuses, and it encodes nested
+  dicts as maps. **Inline textproto strings**: they don't compose, and
+  Starlark doesn't check them.
+* **A budget target** filled into requirements: more machinery for the
+  same result. **Copies of the budget**, kept alike by a test: each
+  number written seven times.
+
+## Open questions
+
+None.
