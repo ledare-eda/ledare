@@ -433,9 +433,8 @@ typed objects, not coordinates).
 at the picture's top to one at its bottom through vias, exports the whole
 column as one pin, through an export of a straight run (`Design.export(...,
 run=True)`), whose pin is the run's shape as the lowering draws it.
-`expand` refuses the mark anywhere else. No block draws a strap yet; a
-specimen's tests do. *Rejected:* exporting the whole column for every
-port beside such a column, which the audit's gap 1
+`expand` refuses the mark anywhere else. *Rejected:* exporting the whole
+column for every port beside such a column, which the audit's gap 1
 proposed (it changed existing pictures' pins: the crossing cases' latch
 on sky130A, whose ground columns run from edge to edge, then had 2 % more
 capacitance between one output and ground than the other, 2.46 against

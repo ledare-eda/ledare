@@ -58,7 +58,7 @@ Each limit comes from the first of these that the block has:
   as much again for the block's own capacitance, the current through
   both transistors at each edge and the wiring. That is a budget, not a
   rule of fanout: after layout it holds the inverter to a fanout of at
-  least about 1.2 on sky130A and 1.3 on gf180mcuD
+  least about 1.1 on sky130A and 1.2 on gf180mcuD
   ([inverter](inverter#what-it-costs)), and a chain such as the buffer
   has more capacitance of its own than a gate
   ([buffer](buffer#what-it-costs)). And an alternative for a use gives a
@@ -77,8 +77,8 @@ Each limit comes from the first of these that the block has:
   converter a power budget: the converter's READMEs give its clock, its
   resolution and its rate, but not what it may cost. A quarter more
   bounds what a variant may add: within the quarter it passes as the
-  block does (twice the inverter's NMOS passes on gf180mcuD), beyond it
-  it fails. It also lets a change of layout code that makes a cell a
+  block does (twice the inverter's NMOS passed on gf180mcuD in the
+  layout that set the limit), beyond it it fails. It also lets a change of layout code that makes a cell a
   little larger pass without a new limit: since the golden files came
   (6fd9f52), no change of the rows engine has moved a block's cell, and
   the StrongARM's own changes moved its cell by 16 % (its new layout) and
@@ -101,7 +101,7 @@ entry in the block's `<block>_layout_golden.textproto`) updates it.
 
 | Block | Area, sky130A / gf180mcuD | Area limit | Power, sky130A / gf180mcuD | Power limit | Where the limits come from |
 |---|---|---|---|---|---|
-| inverter | 24 / 31 µm² | 30.5 / 38.3 µm² | 49.3 / 188 fJ a cycle, driving 10 fF | 64.8 / 218 fJ | Power: its load, twice its C V², a budget that holds it to a fanout of about 1.2 (sky130A) and 1.3 (gf180mcuD) after layout, 2.3 and 1.5 times its width. Area: what it took; it is the reference block for checking Ledare, and the buffer's stages. |
+| inverter | 14 / 22 µm² | 30.5 / 38.3 µm² | 47.0 / 182 fJ a cycle, driving 10 fF | 64.8 / 218 fJ | Power: its load, twice its C V², a budget that holds it to a fanout of about 1.1 (sky130A) and 1.2 (gf180mcuD) after layout, 2.5 and 1.6 times its width. Area: what its rows-engine layout took; it is the reference block for checking Ledare, and the buffer's stages. |
 | current_mirror | 41 / 52 µm² | 45.8 / 65.5 µm² | 40.6 / 40.9 µA out, at 20 µA in | 50.8 / 51.1 µA | Fixed area exploration ceilings; no use gives it a floorplan. It has no supply: what it costs is its output's current, `ratio` times its input's, which the output's load draws from its supply. |
 | rc_lowpass | 696 / 599 µm² | 870 / 749 µm² | 858 / 826 fF at its input | 1.07 / 1.03 pF | What it took. It is passive: what it costs its driver is the capacitance that the driver charges. |
 | voltage_divider | 27 / 39 µm² | 68.4 / 67.0 µm² | 99.6 / 224 µA from `vin` | 124.5 / 280 µA | What it took when the limits were set, before authored routing removed its M3 columns; no use is described. |
@@ -109,7 +109,7 @@ entry in the block's `<block>_layout_golden.textproto`) updates it.
 | ota_fast | 186 / 259 µm² | 230 / 356 µm² | 28.3 / 31.1 µA | 33 µA | As the base OTA. |
 | ota_low_offset | 3536 / 1033 µm² | 4420 / 1291 µm² | 29.4 / 30.2 µA | 33 µA | As the base OTA; the README weighs the cell's width, but gives it no room. |
 | strongarm | 176 / 269 µm² | 194 / 321 µm², 37.575 / 57.58 µm wide | 0.399 / 1.47 pJ a decision | 0.504 / 1.89 pJ | Width: the array's column. Area and energy: what the rows-engine layout took when the limits were set, before GF180 adopted two tracks; the default is now the routing picture. |
-| buffer | 108 / 134 µm² | 135 / 168 µm² | 436 / 1608 fJ a cycle, driving 100 fF | 648 / 2178 fJ | As the inverter; no use is described. |
+| buffer | 59 / 96 µm² | 135 / 168 µm² | 426 / 1581 fJ a cycle, driving 100 fF | 648 / 2178 fJ | As the inverter; no use is described. |
 | cdac | 1790 / 3995 µm² | 2238 / 4994 µm², at least 37.575 / 57.58 µm wide | 682 / 1782 fF, the array's with its top plate's to `vss` | 0.9 / 1.9 pF | Capacitance: the switched-capacitor stage's load, less 100 fF for the wiring. Width: the column that it gives the comparator. Area: what it took. It has no supply: switching it takes its drivers' energy, in proportion to its capacitance. |
 | preamp | - / 638 µm² | - / 798 µm², 57.58 µm wide | - / 168.9 µA | - / 184.8 µA | Width: the array's column. Power: the 168 µA of its parameter file. Area: what it took. |
 | mirror_bank | 1757 / 2095 µm² | 2240 / 2709 µm² | 45.3 / 45.3 µA, the reference's and the outputs' | 49.5 µA | Power: the 45 µA of its parameter file. It has no supply: what it costs is the current that its parent's supply feeds it. Area: what it took. |

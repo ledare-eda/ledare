@@ -177,8 +177,8 @@ power budget. A limit comes from the first of these that the block has:
   drains to have its input's capacitance, one that drives at least that
   much would have no more of its own than its load; but the current and
   the wiring come on top, and the PDKs' devices differ. After layout the
-  limit is reached at a fanout of about 1.2 on SKY130 and 1.3 on
-  GF180MCU, by the charge that the input's source drives in: 2.3 and 1.5
+  limit is reached at a fanout of about 1.1 on SKY130 and 1.2 on
+  GF180MCU, by the charge that the input's source drives in: 2.5 and 1.6
   times the inverter's widths (ic/blocks/inverter, "What it costs"). A
   chain has more capacitance of its own than a gate: a buffer's is the
   second inverter's gates and both inverters' drains, within its load's
@@ -200,8 +200,9 @@ power budget. A limit comes from the first of these that the block has:
 * Otherwise, what it took when the limit was set, the worst over the
   spec's conditions before and after layout, with a quarter more. That
   bounds what a variant may add: within the quarter it passes as the
-  block does (twice the inverter's NMOS passes on GF180MCU, at 34.2
-  against 38.3 µm²), beyond it it fails. It also lets a change of layout
+  block does (twice the inverter's NMOS passed on GF180MCU in the
+  rows-engine layout that set the limit, at 34.2 against 38.3 µm²),
+  beyond it it fails. It also lets a change of layout
   code that makes a cell a little larger pass without a new limit: since
   the golden files came (6fd9f52), no change of the rows engine has
   moved a block's cell, and the StrongARM's own changes moved its cell

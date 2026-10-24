@@ -4,7 +4,9 @@ A block's layout generator draws its layout with a `Layout`, which holds the
 block's schematic: sizes come from the schematic, every shape carries the
 net it belongs to, and `finish` checks the connections before DRC and LVS
 run. The result is a `Cell`: data (`ic/ledare/layout/cell.proto`), which
-the framework writes to GDS.
+the framework writes to GDS. An inverter drawn by the rows engine (the
+inverter block's own layout is a [routing picture](pictures.md),
+`ic/blocks/inverter/inverter_layout.py`):
 
 ```python
 @layout(schematic=inverter)
@@ -896,7 +898,8 @@ the rest decided for it states the turning in its items instead (see
 
 ### A plan written in full
 
-The inverter's, which draws what its items draw:
+An inverter's, drawn by the rows engine (not the inverter block's
+layout), which draws what its items draw:
 
 ```python
 layout.rows(

@@ -361,9 +361,11 @@ needed by side-by-side blocks, and hard to keep predictable).
 and moves each until its shapes keep the PDK's spacing rules (on one layer,
 and between layers, such as n-well to diffusion) from those of the blocks
 before it, horizontally wherever two shapes are closer together vertically
-than the rule. The buffer's inverters are then as far apart as their n-wells
-must be (1.27 µm on SKY130, 1.4 µm on GF180MCU), where its glayout layout had
-a fixed 4 µm gap. `Layout.connect` puts a net's wire at the lowest height
+than the rule. The buffer's inverters, whose `vss` rails reach their cells'
+sides at one height, are then as close as those rails' `m1` spacing allows
+(0.14 µm on SKY130, 0.23 µm on GF180MCU), their n-wells 1.62 and 1.63 µm
+apart, as each keeps its margin from its cell's sides; its glayout layout
+had a fixed 4 µm gap. `Layout.connect` puts a net's wire at the lowest height
 where it and its vias keep the rules' space from the shapes drawn so far (in
 the cell, inside the blocks placed in it, and the resistors and capacitors
 that join the cell when it is finished), and where the vias' pads stay on the

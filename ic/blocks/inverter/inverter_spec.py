@@ -23,9 +23,9 @@ _MAX_DELAY_S = {"sky130A": 100e-12, "gf180mcuD": 400e-12}
 # wiring come on top, and the PDKs' devices differ: with no load, a cycle
 # takes 0.61 times the input's C V^2 on sky130A and 0.95 times on
 # gf180mcuD before layout. By the README's sweep of widths ("What it
-# costs"), the limit is reached after layout at about 2.3 times the
-# parameters' widths on sky130A and 1.5 times on gf180mcuD: at a fanout
-# of about 1.2 and 1.3, by the charge that the input's source drives in,
+# costs"), the limit is reached after layout at about 2.5 times the
+# parameters' widths on sky130A and 1.6 times on gf180mcuD: at a fanout
+# of about 1.1 and 1.2, by the charge that the input's source drives in,
 # where the parameters' are 2.7 and 1.9.
 _MAX_ENERGY_PER_LOAD_CV2 = 2.0
 
@@ -33,7 +33,7 @@ _MAX_ENERGY_PER_LOAD_CV2 = 2.0
 # Ledare, and the buffer's stages, which the buffer's limit bounds. The
 # limit is its cell's area when the limit was set, 3.64 x 6.71 um on
 # sky130A and 3.62 x 8.44 um on gf180mcuD, with a quarter more: a search
-# pays for the area that it adds, and a change of the rows engine that
+# pays for the area that it adds, and a change of the layout code that
 # makes cells a little larger passes.
 _MAX_AREA_M2 = {"sky130A": 1.25 * 24.4e-12, "gf180mcuD": 1.25 * 30.6e-12}
 
