@@ -1501,6 +1501,26 @@ What a picture can't draw, from the ports and from the plan's statements
     and a same-net drain strap. *Proposal:* the proof takes two shapes of
     one net that touch or overlap as one conductor, or the lowering fills
     between them as it fills that notch.
+19. **Row gaps that the routing needs.** A picture is lowered onto rows
+    placed at the gaps that the layout states (`Layout.place_rows(...,
+    gaps=[...])`), and the lowering never moves a row. Where a channel is
+    too small, it fails (no room, a lacking proven separation, or
+    contradictory constraints), and the author widens a gap and tries
+    again: the OTA's gaps came from a gap sweep (`routing_gaps_nm`), the
+    preamplifier's and the inverter's (200 nm on sky130A, 20 nm more on
+    gf180mcuD) by trial. Each declared variant's sizes would need the same
+    tuning (proposals/block_instances.md). *Proposal:* two steps, each
+    keeping every row's order and its x. First, a lowering that fails for
+    lack of room reports the least extra gap that would fit, by the pair
+    of rows. Then the gaps become variables of the lowering's solve, the
+    stated gaps their lower bounds (or `auto`), the cell's height
+    minimized; the rows' own vertical rules (wells, implants, taps), which
+    native placement checks for the gaps it is given, enter the solve. A
+    gap the layout pins stays exact, so that a layout can be held still.
+    This revisits the current mirror's choice to reserve its channel
+    rather than search placements during lowering
+    (decisions/authored_routing.md). Reordering rows or fingers stays a
+    placement solver's job.
 
 What a picture already draws of the plan's statements: rows and their
 turning (`place_rows`), dummies (native placement draws them, and exposes
