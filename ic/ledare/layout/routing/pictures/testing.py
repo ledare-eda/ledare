@@ -497,7 +497,7 @@ def assert_edits_keep_routing(
     compositions: Sequence[tuple[Composition, Picture]],
     expand: Expand,
     *,
-    symmetry: Sequence[Symmetry] = (),
+    symmetry: Sequence[Symmetry] | Mapping[Composition, Sequence[Symmetry]] = (),
     expected: str,
 ) -> None:
     """Assert that no edit of one line or column, and no move or swap of
@@ -509,7 +509,20 @@ def assert_edits_keep_routing(
     move the picture against one it is composed with, and, pinned by name,
     which change them. Each composition comes with the picture
     the block composes, which it must give, and together they must use
-    every picture that the tools find in ``module``."""
+    every picture that the tools find in ``module``. ``symmetry`` holds the
+    declarations that the block expands every composition with, or, where
+    it expands them with different ones, as a layout and its alternative
+    in one module, each composition's."""
+    declarations: dict[Composition, Sequence[Symmetry]]
+    if isinstance(symmetry, Mapping):
+        test.assertEqual(
+            set(symmetry),
+            {composition for composition, _ in compositions},
+            "the declarations by composition must name the compositions",
+        )
+        declarations = dict(symmetry)
+    else:
+        declarations = {composition: symmetry for composition, _ in compositions}
     found = pictures(inspect.getsource(module))
     test.assertEqual(
         {source.name for source in found},
@@ -522,7 +535,9 @@ def assert_edits_keep_routing(
         outcomes: list[Outcome] = []
         with test.subTest(composition=str(composition)):
             test.assertEqual(composition.picture(by_name), drawn)
-            outcomes = edit_outcomes(found, composition, expand, symmetry)
+            outcomes = edit_outcomes(
+                found, composition, expand, declarations[composition]
+            )
             wrong = [o for o in outcomes if o.verdict == "error"]
             test.assertEqual([str(outcome) for outcome in wrong], [])
         summaries.append(summary(composition, outcomes))

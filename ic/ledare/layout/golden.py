@@ -86,7 +86,7 @@ def drawn(name: str, drawing: golden_pb2.Drawing) -> Entry:
     return Entry(name, drawing=drawing)
 
 
-# A source location in an error's text, `strongarm_picture.py:128:`.
+# A source location in an error's text, `strongarm_layout.py:128:`.
 _SOURCE_LINE = re.compile(r"(\b[\w.-]+\.py):\d+\b")
 
 

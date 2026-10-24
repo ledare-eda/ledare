@@ -11,7 +11,7 @@
 # has 3.9 fF. The default layout decides in 375 ps at worst after layout,
 # and its 3-sigma offset is 9.7 mV.
 #
-# The default layout is the routing picture (strongarm_picture.py). The
+# The default layout is the routing picture (strongarm_layout.py). The
 # pins, the outputs' crossing, the input pair and its columns below were
 # the choices of the rows-engine layout, the alternative until it was
 # removed, and the figures in their comments are its. Their fields are

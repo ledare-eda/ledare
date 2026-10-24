@@ -11,7 +11,7 @@ the routing construction (see [routing.md](routing.md)).
 placed rows (`Design` calls and spatial orders), and `draw` lowers that like
 any authored routing. Block code imports them from
 `ic.ledare.layout.routing.pictures`. The blocks drawn so far are the
-examples: `ic/blocks/{current_mirror,inverter,ota,mirror_bank}/*_layout.py`
+examples: `ic/blocks/{current_mirror,inverter,ota,mirror_bank,strongarm}/*_layout.py`
 and `ic/blocks/double_tail/*_picture.py`.
 The design and its history are in
 [proposals/routing_pictures.md](proposals/routing_pictures.md).
@@ -266,7 +266,7 @@ run's end; the edit tools refuse an edit that leaves one so.
   arrow that ends the port's pin there: its x at the top or the bottom
   edge, its y at the left or the right. The pin's column must be free to stand there,
   joined to what it serves by a track whose length takes up the difference
-  (the StrongARM's inputs in `strongarm_picture.py`); a column on a
+  (the StrongARM's inputs in `strongarm_layout.py`); a column on a
   contact's x can stand nowhere else, and the lowering is infeasible.
 - **A cell that abuts its neighbours** (`layout.abut("bottom", ...)`,
   before `draw`, see
@@ -364,7 +364,7 @@ half_turn(outp="outn", G="H", N="P", center="T", within=("high", "low"))
   that is as near the axis as the order between the end and what faces it
   allows: the steps come a spacing apart, either side of the axis, and the
   middle tracks' stubs end a spacing short of the other net's step, with
-  the rows engine's gaps (`strongarm_four_tracks_picture_test` compares
+  the rows engine's gaps (`strongarm_layout_test` compares
   them on both PDKs). Without that, the wire-length objective would
   shorten the outer stubs by moving their images, the steps, away from the
   axis: past the trunks, to the gates' columns.
@@ -452,7 +452,7 @@ half_turn(outp="outn", G="H", N="P", center="T", within=("high", "low"))
   ```
 
   The second picture, `TAIL`, is drawn with `overlay(parse(ROUTING),
-  parse(TAIL))` (`strongarm_picture.py`): its `pair` is the pair row's first
+  parse(TAIL))` (`strongarm_layout.py`): its `pair` is the pair row's first
   line, and its other lines follow on. Without it the via would stand beside
   the column, where the lowering doesn't keep it (see [One picture on
   several PDKs](#one-picture-on-several-pdks)).
@@ -1082,7 +1082,9 @@ The tools find pictures that way, with the layer defaults the call gives.
 A block's picture test checks the tools on its pictures with
 `assert_edits_keep_routing` (`pictures/testing.py`). It makes every edit of
 one line or column that they accept, at every position, and expands the
-block's composed picture with its symmetry declarations. Through the names
+block's composed picture with its symmetry declarations (each composition's
+own, where a layout and its alternative in one module declare different
+ones, as the StrongARM's do). Through the names
 of what the edit moved (most stay the same, see [How elements are
 named](#how-elements-are-named)), the edit must keep the routing graph, up to orders that
 the orders before imply, and the order that the picture states between any

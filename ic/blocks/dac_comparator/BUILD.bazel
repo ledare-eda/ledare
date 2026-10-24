@@ -29,7 +29,10 @@ py_proto_library(
 # library and tests rather than a ledare_block.
 py_library(
     name = "dac_comparator",
-    srcs = ["dac_comparator.py"],
+    srcs = [
+        "dac_comparator.py",
+        "dac_comparator_layout.py",
+    ],
     deps = [
         ":dac_comparator_py_pb2",
         "//ic/blocks/cdac",
@@ -78,12 +81,18 @@ py_binary(
     for pdk in _PDKS
 ]
 
-# The layout's code has no side effects, as a block's.
+# The schematic's and the layout's code has no side effects, as a block's.
 py_test(
     name = "dac_comparator_purity",
     size = "small",
-    args = ["$(rootpaths dac_comparator.py)"],
-    data = ["dac_comparator.py"],
+    args = [
+        "$(rootpaths dac_comparator.py)",
+        "$(rootpaths dac_comparator_layout.py)",
+    ],
+    data = [
+        "dac_comparator.py",
+        "dac_comparator_layout.py",
+    ],
     main_module = "ic.ledare.lint.purity",
     deps = ["//ic/ledare/lint:purity"],
 )
@@ -97,7 +106,7 @@ py_test(
     name = "dac_comparator_layout_golden",
     size = "small",
     args = [
-        "--layout=ic.blocks.dac_comparator.dac_comparator:dac_comparator_layout",
+        "--layout=ic.blocks.dac_comparator.dac_comparator_layout:dac_comparator_layout",
         "--source=ic/blocks/dac_comparator/dac_comparator_layout_golden.textproto",
         "--target=//ic/blocks/dac_comparator:dac_comparator_layout_golden",
         "--no_variants",

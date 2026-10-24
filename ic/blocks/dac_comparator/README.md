@@ -18,7 +18,9 @@ drives its clock from above (`ic/blocks/cdac/sar_adc.py`).
 * `dac_comparator.py`: the schematic, which declares the arrays a
   symmetric pair, the comparator on their axis, and `ParasiticSymmetry`
   but for the outputs' capacitances to the supplies, which the
-  comparator's own schematic lets differ; and the layout.
+  comparator's own schematic lets differ.
+* `dac_comparator_layout.py`: the layout, which places the blocks' own
+  cells (see [Layout](#layout)).
 * `dac_comparator_check_test.py`: DRC, LVS and the parasitic-symmetry
   check of the composed cell on each PDK, that the comparator's inputs
   meet the arrays' top plates by abutment, and that the arrays are mirror

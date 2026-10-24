@@ -6,9 +6,9 @@ out on paper, expanded by hand and checked against each block's
 the paper prototype" are that paper design. It is now implemented as a parser
 and an expansion into the routing IR, and the implemented pictures are in
 `ic/blocks/<block>/<block>_picture.py` (the current mirror, the inverter, the
-OTA and the mirror bank keep theirs in `<block>_layout.py`). Where the
-implementation departs from the paper, a note marked **Implemented** says so,
-and [Implementation (prototype)](#implementation-prototype) gives the
+OTA, the mirror bank and the StrongARM keep theirs in `<block>_layout.py`).
+Where the implementation departs from the paper, a note marked **Implemented**
+says so, and [Implementation (prototype)](#implementation-prototype) gives the
 details.
 The notation as implemented, and the tools for reading and editing pictures,
 are in [pictures.md](../pictures.md).
@@ -1039,7 +1039,7 @@ found missing:
   StrongARM uses (its decision in decisions/blocks.md). **Fixed:** a run
   may end at nothing where its image under a symmetry declaration holds
   it, and the lowering draws it as near its image as the orders allow
-  (pictures.md, "Ends at nothing"); `strongarm_four_tracks_picture.py`
+  (pictures.md, "Ends at nothing"); `strongarm_four_tracks_layout`
   draws the rows engine's crossing, and the block's README compares it
   with three levels. See also [What the rows engine draws that a picture
   can't](#what-the-rows-engine-draws-that-a-picture-cant).
