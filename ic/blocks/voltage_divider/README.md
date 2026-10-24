@@ -8,18 +8,20 @@ written as code: the chains follow from the parameters.
   group at the moderate level, as resistors that set a ratio are (see
   "Symmetry and matching" in `ic/ledare/docs/concepts.md`).
 * `voltage_divider_bench.py`: measures the ratio and the total resistance.
-* `voltage_divider_layout.py`: the layout: the matched unit resistors in one
-  row, in the order of the chain, every other one turned over so that each
-  meets the next at the end they share, where a straight M1 wire joins them,
-  and the last upright so that a straight M1 wire joins its ground end to the
+* `voltage_divider_layout.py`: the layout, and the small example of authored
+  routing on resistor terminals: the matched unit resistors in one row, in
+  the order of the chain, every other one turned over so that each meets the
+  next at the end they share, where a straight M1 wire joins them, and the
+  last upright so that a straight M1 wire joins its ground end to the
   substrate tap's rail below the row. The wires are authored with the
   routing-construction API ([routing.md](../../ledare/docs/routing.md)); the
-  ports' pins are on M1, at the units' heads, rather than on M3 columns over
-  the cell's height. Post-layout, the ratio is within 0.004 % of the
-  schematic's on GF180MCU and 0.001 % on SKY130, and the total resistance
-  0.01 % (GF180MCU) and 0.23 % (SKY130) higher. The previous construction,
-  with the M3 columns, remains as `column_voltage_divider_layout`; its wiring
-  to the columns moved the ratio by 0.05 %.
+  ports' pins are on M1, at the units' heads. It is the divider's only
+  layout, as routing pictures don't route resistor terminals yet (gap 15 in
+  [proposals/routing_pictures.md](../../ledare/docs/proposals/routing_pictures.md)),
+  and it stays as the example when they do (`decisions/blocks.md`, "Voltage
+  divider"). Post-layout, the ratio is within 0.004 % of its target on
+  GF180MCU and 0.001 % on SKY130, and the total resistance 0.01 % (GF180MCU)
+  and 0.23 % (SKY130) above the schematic's.
 * `voltage_divider_spec.py`: the ratio is within 0.1 % over corners and
   temperatures; the total resistance is within 10 % of the estimate from the
   PDK's sheet and end resistance. The divider draws its input's voltage
@@ -28,16 +30,20 @@ written as code: the chains follow from the parameters.
   most a quarter more than it drew when the limit was set: 99.6 µA on
   SKY130 (at -40 °C, where its 18.1 kΩ is lowest) and 224 µA on GF180MCU
   (at 125 °C, 14.7 kΩ), before layout and within 0.4 µA after. Its area
-  may be at most a quarter more than the cell's when the limit was set,
-  5.32 × 10.29 µm on SKY130 and 6.84 × 7.84 µm on GF180MCU; the cell is now
-  2.64 × 10.135 µm and 4.92 × 7.84 µm. As the divider of a reference, such as
-  the one that `ota_low_offset` buffers, it would draw several times the
-  buffer's 30 µA: such a divider needs longer units.
+  may be at most a quarter more than the cell's when the limit was set, with
+  M3 port columns beside the row, 5.32 × 10.29 µm on SKY130 and
+  6.84 × 7.84 µm on GF180MCU; the cell is now 2.64 × 10.135 µm and
+  4.92 × 7.84 µm. As the divider of a reference, such as the one that
+  `ota_low_offset` buffers, it would draw several times the buffer's
+  30 µA: such a divider needs longer units.
 
-The [qualification record](qualification/README.md) compares the authored and
-column layouts over the full spec, at the nominal sizes and seven variants of
-the chain and the unit length on both PDKs, and says what the M1 pins mean for
-a parent.
+`bazel test //...` runs the whole suite at the parameter files' sizes and at
+`voltage_divider_units2_2`, an even chain of 2 + 2 units, which turns the first
+unit over: the two qualified variants. The
+[qualification record](qualification/README.md) gives the layout's results
+over the full spec at those sizes and at six sweep points of the chain and the
+unit length on both PDKs, which its sweep reruns on demand, and says what the
+M1 pins mean for a parent.
 
 ## Matching
 

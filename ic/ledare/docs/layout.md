@@ -1491,9 +1491,8 @@ def rc_lowpass_layout(p: RcLowpassParams, layout: Layout) -> None:
   block need NDMY over both, and `side_by_side` keeps blocks with it that
   far apart.
 
-See `ic/blocks/rc_lowpass`, and `column_voltage_divider_layout` in
-`ic/blocks/voltage_divider` (whose default joins its resistors with authored
-routing instead; see [routing.md](routing.md)).
+See `ic/blocks/rc_lowpass`. `ic/blocks/voltage_divider` joins its resistors
+with authored routing instead (see [routing.md](routing.md)).
 
 ## Shapes
 

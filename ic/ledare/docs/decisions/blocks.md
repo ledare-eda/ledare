@@ -45,6 +45,31 @@ which splits one layout over two files and belongs to no layout; layout
 cases and check tests of a block's own, which a variant with the spec
 replaces; keeping a replaced layout to compare against.
 
+**A block's default layout is a routing picture wherever pictures can
+draw it; authored routing is a complement, kept as examples.** Each block's
+default layout is drawn from routing pictures in its `<block>_layout.py`
+wherever the picture language can state it, so that the blocks prove,
+through DRC, LVS and their specs, that the language is expressive enough to
+draw real layouts, and show where it isn't, as gaps for it to close
+(proposals/routing_pictures.md). A picture is also a layout that its reader
+can see, and the edit tools and explain read it. Authored routing, the
+`Design` calls that pictures expand into, is a complement for what pictures
+can't state, and two blocks keep constructions of it as examples of the
+API: the double tail, beside its picture, for complex routes that depend on
+the parameters, and the voltage divider, small, on resistor terminals, its
+only layout until pictures route passives (gap 15). A block that pictures
+can't draw yet keeps the layout that it has; once they can, a picture
+becomes its default. *Rejected:* authored constructions as the defaults
+wherever they already pass (the language would be proven only on the blocks
+that happened to be ported, and the same routing takes many more lines that
+neither the edit tools nor explain read: the double tail's some 450 against
+three pictures of 26 lines, the mirror bank's some 300 against a picture of
+37); one style per block (no block would show a route that a picture can't
+state beside the picture that draws the rest, and the double tail's example
+would go); more authored examples than these two (another would be a
+second construction of what a picture draws, kept and checked beside it,
+showing nothing of the API that these two don't).
+
 **Tests of Ledare that need real blocks are in ic/framework_tests.** A
 block's package holds what a production block would have: the tests that
 `ledare_block` makes (the spec before and after layout, DRC, LVS,
@@ -1043,29 +1068,45 @@ would cross the other nets' tracks).
 
 ## Voltage divider
 
-**Adopt authored routing for the voltage divider.** The divider is the fourth
-block to use the routing-construction API by default, and the first without
-transistor rows: `Layout.resistors` still places the units and their tap, and
-straight M1 wires join neighbouring units and the last unit to the tap's rail.
-The research checkpoint's edited divider program is the starting point; its
-baseline generator, which sent every other joint over the array, is not ported,
-since the straight joint replaced it there. The last unit is upright for every
-chain length, turning the first over when the chain is even, so that the ground
-return stays a straight wire. The previous M3-column construction remains
-callable for paired sweeps. Parameters and spec limits are unchanged; the
-qualification record covers eight discrete points on both PDKs. *Rejected:* a
-path around the row for even chains, which would need an order and a detour where
-turning the units differently needs neither; keeping the research program's
-odd-only restriction.
+**The voltage divider's layout is its authored construction, kept as the
+small example of authored routing on resistor terminals.**
+`voltage_divider_layout.py` places the units and their tap with
+`Layout.resistors` and joins them with the routing API: a `Design` pin on each
+placed terminal, a straight M1 wire between neighbouring units and one from the
+last unit to the tap's rail, and the first unit's free terminal exported as the
+input's pin. The last unit is upright for every chain length, turning the first
+over when the chain is even, so that the ground return stays a straight wire.
+It is the divider's default and only layout, as routing pictures route native
+transistor rows and their rails, not resistor terminals
+(proposals/routing_pictures.md, gap 15). Once they do, a picture is to become
+the divider's default, and this construction is to stay beside it as the
+example of authored routing on passive terminals ("A block's default layout is
+a routing picture wherever pictures can draw it; authored routing is a
+complement, kept as examples"), as the double tail keeps its own on transistor
+rows. Its one choice that depends on the parameters is an orientation, which
+units `flipped` turns over, which keeps every wire straight at every size. The
+parameter files' chain of three takes one side of it, so
+`voltage_divider_units2_2`, an even chain, runs the whole suite too, for about
+two minutes of action time from a cold cache; the qualification sweep reruns
+the other points on demand.
+*Rejected:* keeping the M3-column construction that it replaced, for
+comparisons ("A block is its schematic, bench, spec and layout"); layout cases
+with DRC and LVS checks of the block's own, which that entry rejects too, as a
+declared variant with the spec replaces them; replacing this construction with
+the picture once pictures route passives (no block would show authored routing
+on passive terminals, or without rows); a path around the row for even chains,
+which would need an order and a detour where turning the units differently
+needs neither; the research program's restriction to odd chains.
 
 **Give the divider native M1 pins.** The ports' pins are on the units' M1
 terminals and joints, not on M3 columns over the cell's height. No block places
-the divider, the current mirror's authored pins are on M1 and M2 as well, and
-columns are the convention of automatic rows and the imperative `column` helper,
-which authored blocks should not need. The cost is a parent's: its `connect`
-must find a height that every joined pin shares, and its wiring to `vin` and
-`vss` is now outside the cell, in series with the chain. At the nominal sizes the
-ratio's post-layout error falls from 0.05 % to below 0.005 %, partly because that wiring moved out.
+the divider, the current mirror's pins are on M1 and M2 as well, and columns are
+the convention of automatic rows and the imperative `column` helper, which
+authored blocks should not need. The cost is a parent's: its `connect` must find
+a height that every joined pin shares, and its wiring to `vin` and `vss` is
+outside the cell, in series with the chain. At the nominal sizes, the wiring to
+M3 columns moved the ratio by 0.05 % after layout, and with the pins it moves
+it by less than 0.005 %, partly because that wiring moved out.
 *Rejected:* M3 columns drawn with `Layout.column` beside authored M1 joints,
 which keeps the old helper alive in a default layout; M3 columns built from
 routing wires and vias, whose extent to the cell's edges the routing API couldn't

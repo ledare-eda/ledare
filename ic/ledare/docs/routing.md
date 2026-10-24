@@ -194,10 +194,12 @@ the axis side where their lane closes). Its
 layouts' results against the full spec on both PDKs.
 
 The [voltage divider](../../blocks/voltage_divider/voltage_divider_layout.py)
-uses the same API on passive terminals: `Layout.resistors` places the units and
-their tap, straight M1 wires join them, and its ports' pins are on M1. Its
-[qualification](../../blocks/voltage_divider/qualification/README.md) compares it
-with the retained M3-column construction over the unchanged spec.
+is this API's small example on passive terminals: `Layout.resistors` places the
+units and their tap, straight M1 wires join them, and its ports' pins are on M1,
+the input's a terminal exported without a wire. It is the divider's only layout,
+as routing pictures don't route resistor terminals yet. Its
+[qualification](../../blocks/voltage_divider/qualification/README.md) gives the
+parameter points swept through the full spec.
 
 `place_rows` takes one flat picture, top to bottom. Each row and tap needs a
 unique name (letters, digits and underscores); transistor rows must state `sd`.
