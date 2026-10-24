@@ -11,6 +11,7 @@ from ic.blocks import process
 from ic.blocks.cdac.sar_adc import STAGE_LOAD_FARADS
 from ic.blocks.folded_cascode.folded_cascode_bench import FoldedCascodeBench
 from ic.blocks.folded_cascode.folded_cascode_pb2 import FoldedCascodeParameters
+from ic.ledare.parameters_pb2 import NoRequirements
 from ic.ledare.schematic.schematic import Block
 from ic.ledare.spec.bench import BenchUse, use
 from ic.ledare.spec.conditions import Condition, pvt
@@ -122,7 +123,7 @@ _SAMPLES = 50
 _GRADIENT_SHARE = 0.1
 
 
-class FoldedCascodeSpec(Spec[FoldedCascodeParameters]):
+class FoldedCascodeSpec(Spec[FoldedCascodeParameters, NoRequirements]):
     def _bench(self, condition: Condition) -> FoldedCascodeBench:
         return FoldedCascodeBench(
             self.dut,

@@ -9,6 +9,7 @@ from ic.blocks import process
 from ic.blocks.cdac.sar_adc import COLUMN_WIDTH_M
 from ic.blocks.preamp.preamp_bench import PreampBench
 from ic.blocks.preamp.preamp_pb2 import PreampParameters
+from ic.ledare.parameters_pb2 import NoRequirements
 from ic.ledare.schematic.schematic import Block
 from ic.ledare.spec.bench import BenchUse, use
 from ic.ledare.spec.conditions import Condition, corners, pvt, temperatures
@@ -112,7 +113,7 @@ _MAX_SUPPLY_CURRENT = {"gf180mcuD": 1.1 * 168e-6}
 _MAX_AREA_M2 = {"gf180mcuD": 1.25 * 638e-12}
 
 
-class PreampSpec(Spec[PreampParameters]):
+class PreampSpec(Spec[PreampParameters, NoRequirements]):
     def _bench(self, condition: Condition) -> PreampBench:
         """With the inputs at half the supply, the common mode of the
         capacitor DAC's top plates in a SAR ADC."""

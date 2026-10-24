@@ -1,7 +1,8 @@
 # Ledare design decisions: specs
 
-What a spec bounds (area, power, offsets under gradients across the die),
-the operating point it names, and sweeps. How measurements run is in
+Where a spec's conditions and limits live (a use's requirements), what a
+spec bounds (area, power, offsets under gradients across the die), the
+operating point it names, and sweeps. How measurements run is in
 [netlists_and_simulation.md](netlists_and_simulation.md).
 
 The gradient entries name `per_gradient`, `per_gradients` and `evaluate`,
@@ -17,6 +18,76 @@ this directory or in ../decisions.md. A new entry records a choice that
 later changes must respect, with the reason and the rejected
 alternatives; see "Recording decisions" in AGENTS.md.
 
+## Requirements
+
+**What a use requires of a block is data, which its spec reads.** A
+block's requirements are the conditions under which its spec measures (a
+load) and the limits that the spec holds the measurements to (a delay,
+an energy factor, an area), as its parameters are its sizes. A block
+declares a message for them beside its parameters message
+(`InverterRequirements` in `inverter.proto`), and
+`requirements/<pdk>.textproto` holds the values, with comments that say
+where each comes from, as the parameter files' comments do. Its fields
+are required, as a limit of 0 would pass or fail without a word.
+What a use sets is a requirement: its conditions, such as a load, and
+the bounds that the spec checks the block's figures against. What
+defines how a test measures, and the physical checks of the circuit,
+stay in the spec's code: the conditions over which it measures (corners,
+temperatures, supplies), the output levels at 0.95 of the supply, the
+switching threshold's window, the swing at 0.7 of the supply.
+`ledare_block` builds `:<name>_<pdk>_requirements` for each process,
+from the file of `requirements_files` (keyed by process as
+`parameters_files` is, with the same keys), or from none for a block
+without them, and checks it against the message that the spec declares:
+a misspelled field, a missing one, or a unit without its value
+(`min_phase_margin {}`, which reads as 0) fails the build, naming the
+block and the process, and so does a spec whose message has required
+fields and no file. The spec tests before and after layout, their
+simulation pools, the symmetry test and the sweep read the built file.
+The spec declares both types, `Spec[InverterParameters,
+InverterRequirements]`, and reads `self.requirements`, which ty checks
+field by field. A bench declaration in `@spec(benches=...)` runs when
+the class is defined, before there is a `self`, so a measurement that
+takes a value of the requirements is declared by a bench factory, a
+method that has `self` and returns `use(bench, *calls)`. A limit that
+depends on what the spec varies stays derived: the file holds the
+energy per load C V², and the spec multiplies it by the load and the
+supply's square at each condition. A limit that is a constant per
+process is one value, with its provenance in its comment: the
+inverter's area on sky130A is `max_area { square_meters: 30.5e-12 }`,
+"1.25 times the 24.4 µm² that its cell took when the limit was set".
+The requirements are part of what a spec's prepared measurements are for
+(the catalog's identity), as its parameters are. A sweep varies
+parameters only, and checks every variant with the block's requirements
+on the sweep's process.
+
+A block whose limits are still constants of its spec gives no
+`requirements_files` and declares `NoRequirements`,
+`Spec[StrongArmParameters, NoRequirements]`, which it reads, empty; so
+`git grep 'NoRequirements]'` lists the blocks still to move their limits
+(proposals/block_instances.md), until every block has a message of its
+own, possibly empty. A spec given no requirements gets its message with
+nothing set, which fails, naming the fields, if the message has required
+ones.
+*Rejected:* requirements as fields of the parameters message (a sweep
+varies parameters, and a variant would carry its own limits; a use's
+requirements and a block's sizes are chosen by different people, the
+parent's designer and the block's); the limits as constants of the spec
+(another use of the block, such as the buffer's second inverter, would
+need another spec, the subclass that proposals/block_instances.md
+rejects); a limit that is constant per process stored as its inputs,
+`area_taken` and `area_room: 1.25` (two fields for one number, which
+the comment gives as well); the area in µm² (every measurement is in SI
+units, which the report's limits are compared in); a default for the
+requirements type, so that a spec not yet moved writes
+`Spec[StrongArmParameters]` (Python 3.12's `TypeVar` has no default:
+it needs typing_extensions' or Python 3.13's, and it would serve only
+while the blocks move, as every block is to have requirements); the type
+as an annotation of the attribute in the spec's body,
+`requirements: InverterRequirements` (ty doesn't check it against the
+base's, and the framework would find it otherwise than the parameters'
+type).
+
 ## Sweeps
 
 **Sweeps run the block's own spec, through layout.** A sweep
@@ -27,7 +98,9 @@ part matters: five hand-picked conditions missed the real worst one, so a
 change predicted to reach 1.28 ns reached 1.34 ns (with the extraction of
 the time); and without LVS, a layout whose n-well wasn't connected to the
 supply looked 10 % faster than it was. Variants are textproto merged over the block's parameter file, so a
-sweep states only what changes, and the result is a parameter file to copy.
+sweep states only what changes, and the result is a parameter file to copy;
+every variant keeps the block's requirements (see "What a use requires of
+a block is data").
 Each variant runs in a process of its own, as many at once as the CPUs and
 memory allow, and the report keeps every measurement. *Rejected:* a sweep
 with its own conditions or figures of merit, which would drift from the
@@ -74,7 +147,8 @@ reading the cell's size from the GDS after layout (only the
 post-layout test has the GDS, and it holds the same cell); a limit
 declared as data on the spec, which the framework checks (an area is a
 measurement like any other, and specs are tests that record
-expectations; see "Arrange-Act-Assert specs"); the area of the devices'
+expectations; see "Arrange-Act-Assert specs": the limit's value is a
+requirement, data, but the spec checks it); the area of the devices'
 gates or diffusion (a parent places the cell, and the devices' area
 follows from their sizes, which the schematic has); the cell itself for
 specs (they need only its size, and would depend on the layout library's
@@ -207,9 +281,11 @@ power budget. A limit comes from the first of these that the block has:
   the golden files came (6fd9f52), no change of the rows engine has
   moved a block's cell, and the StrongARM's own changes moved its cell
   by 16 % (its new layout, 5fb7514) and 18 % (its pins, !49), both
-  smaller. The spec's comment says that the limit is what the block
-  took, so that a search reads it as a budget, not as what a use
-  requires, and a change that needs more raises it, with its reason.
+  smaller. The limit's comment, in the block's requirement files (or in
+  its spec, for a block that hasn't moved its limits), says that the
+  limit is what the block took, so that a search reads it as a budget,
+  not as what a use requires, and a change that needs more raises it,
+  with its reason.
 
 [ic/blocks/README.md](../../../blocks/README.md#area-and-power) lists each
 block's limits and where they come from. This replaces the rule that a

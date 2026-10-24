@@ -96,7 +96,10 @@ A sweep file is a textproto of `ledare.Sweep`
 ([sweep.proto](../sweep/sweep.proto)):
 
 * `pdk`: the PDK. The block's parameter file for it is the base that
-  variants change.
+  variants change, and its requirement file gives every variant the
+  conditions and limits of the block's use (see
+  [Requirements](writing_a_block.md#requirements)): a sweep varies the
+  parameters only.
 * `variants`: each has a `name` (for the table and its output directory) and
   `parameters`, a textproto of the block's parameters message that is
   merged over the base: the fields it sets replace the base's, recursively
@@ -218,9 +221,9 @@ bazel run //ic/blocks/strongarm:strongarm_layout_golden -- --update
 
 ## Things to know
 
-* A sweep explores parameters, using the block's current generators. To
-  try a different layout, change the layout generator (or a copy of it in
-  `scratch/`) and sweep again.
+* A sweep explores parameters, using the block's current generators and
+  requirements. To try a different layout, change the layout generator
+  (or a copy of it in `scratch/`) and sweep again.
 * Post-layout results need a layout that passes LVS. An exploration that
   skips LVS can be badly misleading: an n-well that wasn't connected to the
   supply once made a StrongARM look 10 % faster than it was. So a variant

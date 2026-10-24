@@ -9,6 +9,7 @@ from ic.blocks.cdac.sar_adc import COLUMN_WIDTH_M
 from ic.blocks.preamp.preamp_bench import PreampBench
 from ic.blocks.resistor_preamp.resistor_preamp_bench import ResistorPreampBench
 from ic.blocks.resistor_preamp.resistor_preamp_pb2 import ResistorPreampParameters
+from ic.ledare.parameters_pb2 import NoRequirements
 from ic.ledare.schematic.schematic import Block
 from ic.ledare.spec.bench import BenchUse, use
 from ic.ledare.spec.conditions import Condition, corners, pvt, temperatures
@@ -33,7 +34,7 @@ _MAX_CURRENT = 500e-6
 _MAX_AREA = 1000e-12
 
 
-class ResistorPreampSpec(Spec[ResistorPreampParameters]):
+class ResistorPreampSpec(Spec[ResistorPreampParameters, NoRequirements]):
     def _bench(self, condition: Condition) -> ResistorPreampBench:
         return ResistorPreampBench(
             self.dut,

@@ -1,0 +1,7 @@
+# proto-file: ic/ledare/requirements_files_test/required.proto
+# proto-message: ledare.requirements_files_test.Required
+
+# The level that the bench's source drives, which its declaration takes.
+level { volts: 0.25 }
+# Above the level, so that the test passes only with these requirements.
+max_level { volts: 0.5 }

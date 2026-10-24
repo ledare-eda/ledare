@@ -3,7 +3,7 @@
 from dataclasses import replace
 
 from ic.ledare.circuit import circuit_pb2
-from ic.ledare.parameters_pb2 import NoParameters
+from ic.ledare.parameters_pb2 import NoParameters, NoRequirements
 from ic.ledare.pdk.pdk import Pdk
 from ic.ledare.schematic import parts
 from ic.ledare.schematic.schematic import (
@@ -58,7 +58,7 @@ class ScheduledBench(Bench):
         return data.sessions[0][0].scalar_v("value")
 
 
-class ScheduledSpec(Spec[NoParameters]):
+class ScheduledSpec(Spec[NoParameters, NoRequirements]):
     def _bench(self, condition: Condition) -> ScheduledBench:
         return ScheduledBench(self.dut, condition)
 

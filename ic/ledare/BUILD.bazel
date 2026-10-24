@@ -119,3 +119,40 @@ py_test(
         "//ic/ledare/sweep:sweep_py_pb2",
     ],
 )
+
+# Reads a block's requirement files, and checks them when they are built
+# (ledare_block's `requirements_files`).
+py_library(
+    name = "requirements",
+    srcs = ["requirements.py"],
+    deps = [
+        "//ic/ledare/spec",
+        "//tools/python:protobuf",
+    ],
+)
+
+# Requirements with required fields, for requirements_test: a load and a
+# limit, as a block's requirements message has them.
+proto_library(
+    name = "requirements_test_proto",
+    srcs = ["requirements_test.proto"],
+    deps = [":units_proto"],
+)
+
+py_proto_library(
+    name = "requirements_test_py_pb2",
+    deps = [":requirements_test_proto"],
+)
+
+py_test(
+    name = "requirements_test",
+    size = "small",
+    srcs = ["requirements_test.py"],
+    deps = [
+        ":parameters_py_pb2",
+        ":requirements",
+        ":requirements_test_py_pb2",
+        "//ic/ledare/spec",
+        "//tools/python:protobuf",
+    ],
+)

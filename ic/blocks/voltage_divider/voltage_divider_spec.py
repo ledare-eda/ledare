@@ -5,6 +5,7 @@ from __future__ import annotations
 from ic.blocks.voltage_divider.voltage_divider_bench import VoltageDividerBench
 from ic.blocks.voltage_divider.voltage_divider_pb2 import VoltageDividerParameters
 from ic.ledare import units
+from ic.ledare.parameters_pb2 import NoRequirements
 from ic.ledare.spec.conditions import Condition, corners, temperatures
 from ic.ledare.spec.spec import Spec, expect, spec
 
@@ -24,7 +25,7 @@ _MAX_CURRENT = {"sky130A": 1.25 * 99.6e-6, "gf180mcuD": 1.25 * 224e-6}
 _MAX_AREA_M2 = {"sky130A": 1.25 * 54.7e-12, "gf180mcuD": 1.25 * 53.6e-12}
 
 
-class VoltageDividerSpec(Spec[VoltageDividerParameters]):
+class VoltageDividerSpec(Spec[VoltageDividerParameters, NoRequirements]):
     def _bench(self, condition: Condition) -> VoltageDividerBench:
         return VoltageDividerBench(self.dut, condition)
 

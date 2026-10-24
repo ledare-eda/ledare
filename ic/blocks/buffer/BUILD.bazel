@@ -8,7 +8,10 @@ package(default_visibility = ["//ic/blocks:users"])
 proto_library(
     name = "buffer_proto",
     srcs = ["buffer.proto"],
-    deps = ["//ic/blocks/inverter:inverter_proto"],
+    deps = [
+        "//ic/blocks/inverter:inverter_proto",
+        "//ic/ledare:units_proto",
+    ],
 )
 
 py_proto_library(
@@ -29,6 +32,10 @@ ledare_block(
     parameters_files = {
         "gf180mcuD": "parameters/gf180mcuD.textproto",
         "sky130A": "parameters/sky130A.textproto",
+    },
+    requirements_files = {
+        "gf180mcuD": "requirements/gf180mcuD.textproto",
+        "sky130A": "requirements/sky130A.textproto",
     },
     spec = "buffer_spec:BufferSpec",
     deps = [

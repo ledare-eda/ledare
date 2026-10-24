@@ -7,6 +7,7 @@ import numpy as np
 from ic.blocks.cdac.cdac_bench import CdacBench
 from ic.blocks.cdac.cdac_pb2 import CdacParameters
 from ic.blocks.cdac.sar_adc import COLUMN_WIDTH_M, STAGE_LOAD_FARADS
+from ic.ledare.parameters_pb2 import NoRequirements
 from ic.ledare.spec.conditions import Condition
 from ic.ledare.spec.spec import BenchSamples, MonteCarlo, Spec, expect, spec
 
@@ -46,7 +47,7 @@ _WIRING_FARADS = 100e-15
 _MAX_AREA_M2 = {"sky130A": 1.25 * 1790e-12, "gf180mcuD": 1.25 * 3995e-12}
 
 
-class CdacSpec(Spec[CdacParameters]):
+class CdacSpec(Spec[CdacParameters, NoRequirements]):
     def _bench(self, condition: Condition) -> CdacBench:
         return CdacBench(self.dut, condition, self.parameters.bits)
 

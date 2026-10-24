@@ -90,6 +90,10 @@ ledare_block(
         "gf180mcuD": "parameters/gf180mcuD.textproto",
         "sky130A": "parameters/sky130A.textproto",
     },
+    requirements_files = {
+        "gf180mcuD": "requirements/gf180mcuD.textproto",
+        "sky130A": "requirements/sky130A.textproto",
+    },
     spec = "ota_spec:OtaSpec",
     deps = [
         ":ota_py_pb2",

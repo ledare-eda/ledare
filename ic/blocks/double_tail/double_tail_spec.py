@@ -9,6 +9,7 @@ from ic.blocks import process
 from ic.blocks.cdac.sar_adc import COLUMN_WIDTH_M
 from ic.blocks.double_tail.double_tail_bench import DoubleTailBench
 from ic.blocks.double_tail.double_tail_pb2 import DoubleTailParameters
+from ic.ledare.parameters_pb2 import NoRequirements
 from ic.ledare.spec.bench import BenchUse, use
 from ic.ledare.spec.conditions import (
     Condition,
@@ -126,7 +127,7 @@ _MAX_AREA_M2 = {"sky130A": 1.25 * 223e-12, "gf180mcuD": 1.25 * 271e-12}
 _MAX_INPUT_COUPLING_C = {"gf180mcuD": 0.077e-15, "sky130A": 0.118e-15}
 
 
-class DoubleTailSpec(Spec[DoubleTailParameters]):
+class DoubleTailSpec(Spec[DoubleTailParameters, NoRequirements]):
     @spec()
     def test_coupling(self, condition: Condition) -> None:
         """Aggressor wiring's charge into each input's differential signal."""

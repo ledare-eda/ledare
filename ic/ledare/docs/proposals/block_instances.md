@@ -1,6 +1,6 @@
 # Proposal: every use of a block is a declared, fully tested target
 
-Status: proposed; steps 0 and 1 are built. The rule is decided; this proposes
+Status: proposed; steps 0, 1 and 2a are built. The rule is decided; this proposes
 its design. It builds on !152 and on the golden change, which makes each
 target's golden pin only its own parameters; both have merged.
 
@@ -119,8 +119,8 @@ message InverterRequirements {
   constants; a value that a bench declaration takes (the delay's load)
   moves into the bench factory, which has `self`. Derived limits stay
   derived: the file holds the load and the energy factor.
-* **Units** are typed messages (`units.proto` gains `Energy` and
-  `Area`). **Every block has one**, possibly empty; blocks move their
+* **Units** are typed messages (`units.proto` gains `Energy`, `Area`
+  and `Angle`). **Every block has one**, possibly empty; blocks move their
   constants as they are touched.
 * **A shared budget** is a `.bzl` constant. Seven specs import the SAR
   ADC's column width and stage load from `ic/blocks/cdac/sar_adc.py`;
@@ -244,10 +244,22 @@ current mirror's five); the rest stay sweep points.
    generated targets followed (`<name>_<pdk>_parameters`), in code,
    textproto headers and docs; so did `Spec.parameters`, the generators'
    `parameters=` and a sweep variant's `parameters`.
-2. Requirements and the four attributes, with `Energy`, `Area` and
-   `Spec.requirements`, and the dicts mapped onto messages. `overrides`
-   goes, and the current mirror's variants state theirs in `parameters`.
-   The inverter and the buffer move their constants.
+2. Requirements and the four attributes, in two parts:
+   * 2a, built (!164): requirements as data. `units.proto` gained
+     `Energy`, `Area` and `Angle`; a block's requirements message stands
+     beside its parameters message, its `requirements/<pdk>.textproto`
+     hold the values, and `ledare_block` checks each process's when built
+     (`<name>_<pdk>_requirements`). The spec declares both types,
+     `Spec[InverterParameters, InverterRequirements]`, and reads
+     `self.requirements`; the spec runner, the symmetry test and sweeps
+     load the files, and a sweep varies parameters only. The inverter,
+     the buffer and the base OTA moved their limits. A block not yet
+     moved declares `NoRequirements`, so `git grep 'NoRequirements]'`
+     lists the blocks still to move (decisions/specs.md, "What a use
+     requires of a block is data").
+   * 2b, to do: the `parameters` and `requirements` dicts mapped onto
+     messages. `overrides` goes, and the current mirror's variants state
+     theirs in `parameters`.
 3. The SAR ADC's budget: `sar_adc.bzl`, which the seven blocks' BUILD
    files load into their requirements; `sar_adc.py` goes.
 4. Tests and binaries read the built `:<name>_<pdk>_parameters` and

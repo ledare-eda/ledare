@@ -7,9 +7,11 @@ layout and post-layout simulation. The main module of `ledare_block`'s
 Worker processes check variants, reusing each worker for several variants
 when --jobs is greater than one: the schematic's spec tests, then (with a
 layout generator) the layout, DRC, LVS, extraction and the spec tests on
-the extracted netlist. A table of the worst value of each expectation is
-printed, and the full SweepReport, with every measurement, is written to the
-output directory along with each variant's parameters, layout and netlists.
+the extracted netlist. A sweep varies the parameters only: every variant
+is checked with the block's requirements on the sweep's PDK. A table of the
+worst value of each expectation is printed, and the full SweepReport, with
+every measurement, is written to the output directory along with each
+variant's parameters, layout and netlists.
 """
 
 from __future__ import annotations
@@ -35,6 +37,7 @@ from google.protobuf.message import Message
 from python.runfiles import runfiles
 
 from ic.ledare import parameters
+from ic.ledare import requirements as requirements_lib
 from ic.ledare.layout import (
     check,
     dummies,
@@ -108,13 +111,16 @@ def merged(base: Message, changes: str, source: str) -> Message:
 @dataclass(frozen=True)
 class Block:
     """What a sweep needs to know about a block: references to its code, as
-    "module:attribute", and its parameter files and tools as paths."""
+    "module:attribute", and its parameter and requirement files and tools as
+    paths. A block without requirement files (`{}`) gives its spec none
+    (see `Spec`)."""
 
     label: str
     generator: str
     spec: str
     layout: str | None
     parameters_files: dict[str, Path]
+    requirements_files: dict[str, Path]
     magic: Path | None
     netgen: Path | None
     # //tools/klayout:strmrun, for PDKs with a KLayout DRC deck.
@@ -171,6 +177,11 @@ def _check_variant(
     params = merged(base, variant.parameters, f"variant {variant.name}")
     report.parameters = text_format.MessageToString(params)
     (directory / "parameters.textproto").write_text(report.parameters)
+    requirements = requirements_lib.read(
+        spec_class,
+        block.requirements_files.get(sweep.pdk),
+        f"{block.label} on {sweep.pdk}",
+    )
 
     schematic = generator(params, pdk)
     layout = runner.layout_generator(block.layout, generator) if block.layout else None
@@ -182,6 +193,7 @@ def _check_variant(
         report.schematic,
         sweep.tests,
         layout,
+        requirements,
     )
     report.schematic.block = block.label
     report.schematic.pdk = pdk.name
@@ -218,13 +230,24 @@ def _check_variant(
     shutil.copyfile(post_layout.netlist, directory / "extracted.spice")
     dut = post_layout.block
     report.extracted.lvs.CopyFrom(post_layout.lvs)
-    runner.run_spec(spec_class, dut, pdk, params, report.extracted, sweep.tests, layout)
+    runner.run_spec(
+        spec_class,
+        dut,
+        pdk,
+        params,
+        report.extracted,
+        sweep.tests,
+        layout,
+        requirements,
+    )
     report.extracted.block = block.label
     report.extracted.pdk = pdk.name
     report.extracted.module = dut.name
     report.extracted.netlist = spec_report_pb2.SpecReport.EXTRACTED
     operating = (
-        operating_point.measure(spec_class(schematic, pdk, params))
+        operating_point.measure(
+            spec_class(schematic, pdk, params, requirements=requirements)
+        )
         if mirror.needs_operating_point(schematic.package)
         else None
     )
@@ -315,6 +338,13 @@ def run(
     unknown = sorted(set(sweep.tests) - set(known))
     if unknown:
         raise SweepError(f"no test {', '.join(unknown)}; there are {', '.join(known)}")
+    # Every variant reads the same requirements: a broken file is the
+    # sweep's error, not each variant's.
+    requirements_lib.read(
+        _spec_class(block),
+        block.requirements_files.get(sweep.pdk),
+        f"{block.label} on {sweep.pdk}",
+    )
     todo = variants(sweep, _generator(block).parameters_type)
     output.mkdir(parents=True, exist_ok=True)
     report = sweep_pb2.SweepReport(block=block.label, pdk=sweep.pdk)
@@ -566,6 +596,13 @@ def main(argv: Sequence[str]) -> int:
         dest="parameters_files",
         help="pdk=rlocation",
     )
+    parser.add_argument(
+        "--requirements-file",
+        action="append",
+        default=[],
+        dest="requirements_files",
+        help="pdk=rlocation",
+    )
     parser.add_argument("--magic")
     parser.add_argument("--netgen")
     parser.add_argument("--klayout")
@@ -580,6 +617,12 @@ def main(argv: Sequence[str]) -> int:
             pdk: _runfile(path)
             for pdk, _, path in (
                 entry.partition("=") for entry in args.parameters_files
+            )
+        },
+        requirements_files={
+            pdk: _runfile(path)
+            for pdk, _, path in (
+                entry.partition("=") for entry in args.requirements_files
             )
         },
         magic=_runfile(args.magic) if args.magic else None,

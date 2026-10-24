@@ -11,11 +11,11 @@ inside the spec class; `self` does not exist while decorators are evaluated.
 The outer tuple needs its trailing comma:
 
 ```python
-class OtaSpec(Spec[OtaParameters]):
+class OtaSpec(Spec[OtaParameters, OtaRequirements]):
     def _bench(self, condition: Condition) -> OtaBench:
         return OtaBench(
             self.dut, condition, self.parameters.bias_current.amperes,
-            condition.vdd / 2, _LOAD_FARADS,
+            condition.vdd / 2, self.requirements.load.farads,
         )
 
     @spec(pvt, benches=((_bench, OtaBench.follower.call()),))
@@ -38,8 +38,9 @@ raise an error; they never fall back to running a solver. Argument identity
 preserves types and signed zeros; positional/keyword spelling and omitted
 defaults are normalized through the preparation signature.
 
-When measurement arguments depend on the condition or parameters, use a
-factory returning `BenchUse` instead of evaluating them in the decorator:
+When measurement arguments depend on the condition, the parameters or the
+requirements (a load), use a factory returning `BenchUse` instead of
+evaluating them in the decorator:
 
 ```python
 def _swing(self, condition: Condition) -> BenchUse[OtaBench]:

@@ -12,12 +12,13 @@ from unittest import mock
 
 from google.protobuf import text_format
 
-from ic.ledare import units
+from ic.ledare import requirements, units
 from ic.ledare.layout import verification_pb2
 from ic.ledare.layout.layout import Cell, Layout, LayoutGenerator, layout, tap
 from ic.ledare.layout.rows.plan import stack
-from ic.ledare.parameters_pb2 import NoParameters
+from ic.ledare.parameters_pb2 import NoParameters, NoRequirements
 from ic.ledare.pdk import pdk as pdk_lib
+from ic.ledare.requirements_test_pb2 import Requirements
 from ic.ledare.schematic.schematic import (
     Block,
     Netlist,
@@ -27,7 +28,7 @@ from ic.ledare.schematic.schematic import (
     out,
     supply,
 )
-from ic.ledare.spec import runner, spec_report_pb2
+from ic.ledare.spec import preparation, runner, spec_report_pb2
 from ic.ledare.spec.conditions import (
     Condition,
     corners,
@@ -44,6 +45,7 @@ from ic.ledare.spec.spec import (
     expect_true,
     parameters_type,
     record,
+    requirements_type,
     spec,
 )
 from tools.python.sharded_unittest import shard_tests
@@ -114,7 +116,7 @@ class ExpectTest(unittest.TestCase):
         self.assertEqual(by_label["a"].condition.corner, "tt")
 
 
-class _ExampleSpec(Spec[NoParameters]):
+class _ExampleSpec(Spec[NoParameters, NoRequirements]):
     @spec(corners("ss", "tt", "ff"))
     def test_threshold(self, condition: Condition) -> None:
         value = {"ss": 0.4, "tt": 0.5, "ff": 0.7}[condition.corner]
@@ -344,7 +346,7 @@ def resistor_layout(p: NoParameters, layout: Layout) -> None:
     layout.resistors("R1")
 
 
-class _AreaSpec(Spec[NoParameters]):
+class _AreaSpec(Spec[NoParameters, NoRequirements]):
     @spec()
     def test_area(self, condition: Condition) -> None:
         size = self.layout_size()
@@ -372,7 +374,7 @@ class _CountingLayout(LayoutGenerator[NoParameters]):
         return super().__call__(parameters, pdk)
 
 
-class _AreaAtConditionsSpec(Spec[NoParameters]):
+class _AreaAtConditionsSpec(Spec[NoParameters, NoRequirements]):
     """A test that measures the layout at nine conditions, which run at
     once, and one that doesn't measure it."""
 
@@ -493,6 +495,102 @@ class LayoutSizeTest(unittest.TestCase):
                     f"--layout={__name__}:resistor_layout",
                 ]
             )
+
+
+class _RequirementsSpec(Spec[NoParameters, Requirements]):
+    """A limit on the layout's area that the requirements give."""
+
+    @spec()
+    def test_area(self, condition: Condition) -> None:
+        expect(self.layout_size().area, "area", "m^2").at_most(
+            self.requirements.max_area.square_meters
+        )
+
+
+class RequirementsTest(unittest.TestCase):
+    """A spec reads what a use requires as `self.requirements`, of the type
+    that it declares."""
+
+    def test_declared_type(self) -> None:
+        self.assertIs(requirements_type(_RequirementsSpec), Requirements)
+
+        class Derived(_RequirementsSpec):
+            pass
+
+        self.assertIs(requirements_type(Derived), Requirements)
+
+    def test_no_requirements(self) -> None:
+        self.assertIs(requirements_type(_ExampleSpec), NoRequirements)
+        example = _ExampleSpec(_empty_block(), _sky130(), NoParameters())
+        self.assertEqual(example.requirements, NoRequirements())
+        # `Spec` itself, which framework tests construct, declares none.
+        self.assertIs(requirements_type(Spec), NoRequirements)
+
+    def test_required_fields_need_requirements(self) -> None:
+        with self.assertRaisesRegex(
+            ValueError,
+            "_RequirementsSpec, given no requirements: required fields are not "
+            "set: load, max_area$",
+        ):
+            _RequirementsSpec(_empty_block(), _sky130(), NoParameters())
+
+    def test_prepared_measurements_are_for_their_requirements(self) -> None:
+        def identity(farads: float) -> str:
+            given = Requirements()
+            given.load.farads = farads
+            given.max_area.square_meters = 1e-6
+            instance = _RequirementsSpec(
+                _empty_block(), _sky130(), NoParameters(), requirements=given
+            )
+            return preparation.Catalog(instance).identity
+
+        self.assertEqual(identity(1e-15), identity(1e-15))
+        self.assertNotEqual(identity(1e-15), identity(2e-15))
+
+    def _main(self, directory: Path, *requirements_file: str) -> int:
+        (directory / "parameters.textproto").write_text("")
+        with (
+            mock.patch.dict(
+                os.environ, {"TEST_UNDECLARED_OUTPUTS_DIR": str(directory)}
+            ),
+            contextlib.redirect_stdout(io.StringIO()),
+            contextlib.redirect_stderr(io.StringIO()),
+        ):
+            return runner.main(
+                [
+                    f"--generator={__name__}:inverter",
+                    f"--spec={__name__}:_RequirementsSpec",
+                    f"--parameters-file={directory / 'parameters.textproto'}",
+                    "--pdk=sky130A",
+                    "--block=//test:inverter",
+                    f"--layout={__name__}:inverter_layout",
+                    *requirements_file,
+                ]
+            )
+
+    def test_runner_reads_the_requirements_file(self) -> None:
+        directory = Path(tempfile.mkdtemp())
+        (directory / "requirements.textproto").write_text(
+            "load { farads: 1e-15 } max_area { square_meters: 1.5e-10 }"
+        )
+        code = self._main(
+            directory, f"--requirements-file={directory / 'requirements.textproto'}"
+        )
+        self.assertEqual(code, 0)
+        report = text_format.Parse(
+            (directory / "spec_report.textproto").read_text(),
+            spec_report_pb2.SpecReport(),
+        )
+        (area,) = report.measurements
+        self.assertEqual(area.limit.at_most, 1.5e-10)
+
+    def test_runner_without_a_requirements_file(self) -> None:
+        with self.assertRaisesRegex(
+            requirements.RequirementError,
+            "//test:inverter on sky130A, which has no requirement file: "
+            ".* load, max_area$",
+        ):
+            self._main(Path(tempfile.mkdtemp()))
 
 
 if __name__ == "__main__":

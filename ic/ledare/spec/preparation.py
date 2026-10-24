@@ -155,6 +155,7 @@ def _configuration(value: object) -> object:
             _configuration(value.dut),
             _configuration(value.pdk),
             _configuration(value.parameters),
+            _configuration(value.requirements),
         )
     if isinstance(value, (tuple, list)):
         return (type(value).__name__, tuple(_configuration(item) for item in value))
@@ -195,6 +196,7 @@ class Catalog:
         identity.update(instance.dut.package.SerializeToString(deterministic=True))
         identity.update(instance.pdk.descriptor.SerializeToString(deterministic=True))
         identity.update(instance.parameters.SerializeToString(deterministic=True))
+        identity.update(instance.requirements.SerializeToString(deterministic=True))
         names = {
             name
             for name in dir(type(instance))

@@ -31,6 +31,10 @@ ledare_block(
     generator = "inverter:inverter",
     layout = "inverter_layout:inverter_layout",
     parameters_files = _PARAMETERS_FILES,
+    requirements_files = {
+        "gf180mcuD": "requirements/gf180mcuD.textproto",
+        "sky130A": "requirements/sky130A.textproto",
+    },
     spec = "inverter_spec:InverterSpec",
     deps = [
         ":inverter_py_pb2",

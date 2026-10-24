@@ -15,7 +15,7 @@ from ic.ledare.layout import (
     names,
     operating_point,
 )
-from ic.ledare.parameters_pb2 import NoParameters
+from ic.ledare.parameters_pb2 import NoParameters, NoRequirements
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.schematic.intents import moderate_match
 from ic.ledare.schematic.schematic import Block, Netlist, ground, inp, out
@@ -23,7 +23,7 @@ from ic.ledare.spec.conditions import Condition
 from ic.ledare.spec.spec import Spec
 
 
-class BiasedSpec(Spec[NoParameters]):
+class BiasedSpec(Spec[NoParameters, NoRequirements]):
     def operating_point(self, condition: Condition) -> Block:
         return self.dut  # The current simulation is replaced with known currents.
 

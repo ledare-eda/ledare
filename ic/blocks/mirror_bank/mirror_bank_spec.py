@@ -14,6 +14,7 @@ from ic.blocks import process
 from ic.blocks.mirror_bank.mirror_bank import OUTPUTS
 from ic.blocks.mirror_bank.mirror_bank_bench import MirrorBankBench
 from ic.blocks.mirror_bank.mirror_bank_pb2 import MirrorBankParameters
+from ic.ledare.parameters_pb2 import NoRequirements
 from ic.ledare.schematic.schematic import Block
 from ic.ledare.spec.bench import BenchUse, use
 from ic.ledare.spec.conditions import Condition, corners, pvt, sweep, temperatures
@@ -121,7 +122,7 @@ _MAX_STEP_SETTLING_0P2PCT_S = {"gf180mcuD": 210e-9, "sky130A": 295e-9}
 _MAX_IBIAS_COUPLING_F = {"gf180mcuD": 13.8e-15, "sky130A": 24.1e-15}
 
 
-class MirrorBankSpec(Spec[MirrorBankParameters]):
+class MirrorBankSpec(Spec[MirrorBankParameters, NoRequirements]):
     @spec()
     def test_coupling(self, condition: Condition) -> None:
         """Wiring from outputs that may step together into the common bias."""

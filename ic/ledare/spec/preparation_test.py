@@ -12,7 +12,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from ic.ledare.circuit import circuit_pb2
-from ic.ledare.parameters_pb2 import NoParameters
+from ic.ledare.parameters_pb2 import NoParameters, NoRequirements
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.schematic import parts
 from ic.ledare.schematic.schematic import GROUND, Block, Netlist, ground
@@ -91,7 +91,7 @@ class AdaptiveBench(ExampleBench):
         return data.state_as(spec_report_pb2.NamedValue).value
 
 
-class ExampleSpec(Spec[NoParameters]):
+class ExampleSpec(Spec[NoParameters, NoRequirements]):
     def _bench(self, condition: Condition) -> ExampleBench:
         return ExampleBench(condition)
 

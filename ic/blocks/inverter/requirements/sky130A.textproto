@@ -1,0 +1,29 @@
+# proto-file: ic/blocks/inverter/inverter.proto
+# proto-message: ic.blocks.inverter.InverterRequirements
+#
+# What a use of the inverter requires on sky130A. No use gives the
+# inverter its own: it is the reference block for checking Ledare, and
+# the buffer's stages, which the buffer's limits bound.
+
+# The load of the delay test, 10 fF.
+load { farads: 10e-15 }
+max_delay { seconds: 100e-12 }
+
+# A cycle's energy, in units of the load's C V^2: the load's, and as much
+# again for the inverter's own, its drains' capacitance, the current
+# through both transistors at each edge and its wiring. It is a budget,
+# not a rule of fanout. Were its drains to have its input's capacitance,
+# an inverter that drives at least that much (a fanout of at least 1)
+# would have no more of its own than its load; but the current and the
+# wiring come on top: with no load, a cycle takes 0.61 times the input's
+# C V^2 before layout. By the README's sweep of widths ("What it costs"),
+# the limit is reached after layout at about 2.6 times the parameters'
+# widths: at a fanout of about 1.05, by the charge that the input's
+# source drives in, where the parameters' is 2.7.
+max_energy_per_load_cv2: 2.0
+
+# No use gives the inverter room: 1.25 times the 24.4 um^2 (3.64 x
+# 6.71 um) that its cell took when the limit was set, a quarter more, so
+# that a search pays for the area that it adds, and a change of the layout
+# code that makes cells a little larger passes.
+max_area { square_meters: 30.5e-12 }

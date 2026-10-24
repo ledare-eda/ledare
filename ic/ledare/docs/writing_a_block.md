@@ -8,15 +8,17 @@ A walkthrough of the files of a block, using the inverter in
 ic/blocks/inverter/
   BUILD.bazel             how to build and test it
   README.md               what it is
-  inverter.proto          the type of its parameters
+  inverter.proto          the types of its parameters and requirements
   inverter.py             schematic generator
   inverter_layout.py      layout generator
   inverter_layout_golden.textproto
                           hashes of what the layout generator draws
   inverter_bench.py       measurements
-  inverter_spec.py        requirements
+  inverter_spec.py        what it must do, as tests
   parameters/sky130A.textproto
   parameters/gf180mcuD.textproto
+  requirements/sky130A.textproto
+  requirements/gf180mcuD.textproto
 ```
 
 ## Parameters
@@ -50,6 +52,62 @@ wn { um: 0.84 }
 wp { um: 2.1 }
 l { um: 0.15 }
 ```
+
+## Requirements
+
+What a use requires of the block, the conditions under which its spec
+measures and the limits that the spec holds the measurements to, are a
+message beside the parameters' (in `inverter.proto`), with a file per
+PDK:
+
+```proto
+message InverterRequirements {
+  ledare.Capacitance load = 1 [features.field_presence = LEGACY_REQUIRED];
+  ledare.Duration max_delay = 2 [features.field_presence = LEGACY_REQUIRED];
+  double max_energy_per_load_cv2 = 3 [features.field_presence = LEGACY_REQUIRED];
+  ledare.Area max_area = 4 [features.field_presence = LEGACY_REQUIRED];
+}
+```
+
+```text
+# proto-file: ic/blocks/inverter/inverter.proto
+# proto-message: ic.blocks.inverter.InverterRequirements
+
+# The load of the delay test, 10 fF.
+load { farads: 10e-15 }
+max_delay { seconds: 100e-12 }
+
+# A cycle's energy, in units of the load's C V^2: the load's, and as much
+# again for the inverter's own, ...
+max_energy_per_load_cv2: 2.0
+
+# No use gives the inverter room: 1.25 times the 24.4 um^2 (3.64 x
+# 6.71 um) that its cell took when the limit was set, a quarter more, ...
+max_area { square_meters: 30.5e-12 }
+```
+
+* The comments say where each value comes from: the use that gives it,
+  or where no use gives one, what the block took when the limit was set
+  (see [What the block costs](#what-the-block-costs)).
+* What a use sets is a requirement: its conditions, such as the load, and
+  the bounds that the spec checks the block's figures against. How a test
+  measures, and the physical checks of the circuit (the conditions over
+  which it measures, the output levels at 0.95 of the supply, the
+  switching threshold's window), stay in the spec's code.
+* A limit that depends on what the spec varies stays derived: the file
+  holds the energy per load C V², not an energy, and the spec multiplies
+  it by the load and the supply's square at each condition. A limit that
+  is a constant per process is one value, with where it comes from in its
+  comment, as `max_area` is.
+* Values are in SI units, as measurements are (`Area` in square meters).
+* Make every field required: a file that leaves one out fails the build,
+  where a limit of 0 would pass or fail without a word. So does a unit
+  without its value, `max_area {}`.
+* A sweep varies the parameters only: every variant has the block's
+  requirements.
+* A block whose limits are still constants of its spec has no
+  requirement files, and its spec declares `NoRequirements` (see
+  [Spec](#spec)).
 
 ## Schematic generator
 
@@ -231,17 +289,32 @@ reusable examples:
 
 ## Spec
 
-The requirements, as test methods run at each of their conditions:
+What the block must do, as test methods run at each of their conditions,
+with the requirements' conditions and limits:
 
 ```python
-class InverterSpec(Spec):
+class InverterSpec(Spec[InverterParameters, InverterRequirements]):
     def _bench(self, condition: Condition) -> InverterBench:
         return InverterBench(self.dut, condition)
+
+    def _load_bench(self, condition: Condition) -> BenchUse[InverterBench]:
+        load = self.requirements.load.farads
+        return use(
+            self._bench(condition),
+            InverterBench.propagation_delay.call(load),
+            InverterBench.energy_per_cycle.call(load),
+        )
 
     @spec(pvt, benches=((_bench, InverterBench.transfer_curve.call()),))
     def test_static_levels(self, condition: Condition, bench: InverterBench) -> None:
         curve = bench.transfer_curve()
         expect(curve.high, "output_high", "V").at_least(0.95 * condition.vdd)
+
+    @spec(corners(), benches=(_load_bench,))
+    def test_delay(self, condition: Condition, bench: InverterBench) -> None:
+        required = self.requirements
+        delay = bench.propagation_delay(required.load.farads)
+        expect(delay, "delay_10ff", "s").at_most(required.max_delay.seconds)
 ```
 
 * Conditions combine with `*`: `corners()`, `temperatures(...)`,
@@ -250,10 +323,24 @@ class InverterSpec(Spec):
 * `expect(value, label, unit)` followed by `at_least`, `at_most`, `between`,
   `within` or `within_relative`; `expect_true(...)` for functional checks.
   Keep labels stable: reports track them over time.
-* `self.dut`, `self.pdk` and `self.parameters` are the block under test,
-  its PDK and its parameters, and `self.layout_size()` the size of its
-  layout (see [What the block costs](#what-the-block-costs)). Limits that
-  differ between PDKs go in a dict keyed by `self.pdk.name`.
+* `self.dut`, `self.pdk`, `self.parameters` and `self.requirements` are
+  the block under test, its PDK, its parameters and what its use
+  requires on the PDK, from its requirement file, and `self.layout_size()`
+  the size of its layout (see [What the block costs](#what-the-block-costs)).
+  The spec's class names the types of the parameters and the
+  requirements, `Spec[InverterParameters, InverterRequirements]`, so ty
+  checks every field that the spec reads.
+* Limits, and conditions of the use such as a load, go in the
+  requirements, not in constants of the spec. A block not yet moved
+  keeps them as constants (in a dict keyed by `self.pdk.name` where they
+  differ between PDKs) and declares `NoRequirements`,
+  `Spec[StrongArmParameters, NoRequirements]`; `git grep
+  'NoRequirements]'` lists those blocks.
+* A bench declaration in `@spec(benches=...)` runs when the class is
+  defined, before there is a `self`, so a measurement that takes a value
+  of the requirements, such as the load, is declared by a bench factory
+  that returns `use(bench, *calls)`, as `_load_bench` does (see
+  [simulations.md](simulations.md#ordinary-specs)).
 * For statistics, wrap a bench declaration in `MonteCarlo(declaration, samples=n)`
   or `Gradients(declaration)`. The check receives `BenchSamples[BenchType]` and
   computes its statistic over prepared data. There are no inline simulation or
@@ -381,8 +468,9 @@ the block is used, as its README describes it: the room that a parent
 or a floorplan leaves it, what its load needs, or the current that its
 design is for. Where nothing gives a budget, the limit is what the block
 takes, the worst over the spec's conditions before and after layout,
-with a quarter more, and its comment says so, so that a change that
-needs more raises it with its reason. [The blocks'
+with a quarter more, and its comment in the requirement file says so,
+with what the block took, so that a change that needs more raises it
+with its reason. [The blocks'
 table](../../blocks/README.md#area-and-power) lists each block's limits
 and where they come from.
 
@@ -425,10 +513,13 @@ and where they come from.
   parameters, such as the OTA's supply current within 20 % of its bias
   current times 1 + `tail_ratio`, checks that the bias works, but a
   variant with twice the bias passes it; keep it for that, and add the
-  budget, as `ic/blocks/ota/ota_spec.py` does:
+  budget, as `ic/blocks/ota/ota_spec.py` does, 33 µA in its requirement
+  files:
 
   ```python
-  expect(follower.supply_current, "supply_current_budget", "A").at_most(33e-6)
+  expect(follower.supply_current, "supply_current_budget", "A").at_most(
+      self.requirements.max_supply_current.amperes
+  )
   ```
 
   A budget bounds a measurement only from above, so a broken measurement
@@ -615,6 +706,10 @@ ledare_block(
         "gf180mcuD": "parameters/gf180mcuD.textproto",
         "sky130A": "parameters/sky130A.textproto",
     },
+    requirements_files = {
+        "gf180mcuD": "requirements/gf180mcuD.textproto",
+        "sky130A": "requirements/sky130A.textproto",
+    },
     deps = [
         ":inverter_py_pb2",
         "//ic/ledare/layout/routing/pictures",
@@ -624,8 +719,11 @@ ledare_block(
 
 This creates the library `:inverter`, a spec test per PDK
 (`:inverter_sky130A`, `:inverter_gf180mcuD`) and `:inverter_purity`, which
-checks that the block's code has no side effects. With a layout generator,
-the spec tests get it, for tests that measure the layout
+checks that the block's code has no side effects. Each PDK's requirement
+file is checked against the message that the spec declares when it is
+built, `:inverter_sky130A_requirements`, so that a misspelled or missing
+field fails the build, and every target of the block reads that one.
+With a layout generator, the spec tests get it, for tests that measure the layout
 (`self.layout_size()`), and it also creates, per PDK, the layout
 (`:inverter_sky130A_layout`, which builds `inverter_sky130A.gds`) and its
 DRC and LVS tests

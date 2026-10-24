@@ -5,7 +5,7 @@ import unittest
 from ic.ledare import units
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout import operating_point
-from ic.ledare.parameters_pb2 import NoParameters
+from ic.ledare.parameters_pb2 import NoParameters, NoRequirements
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.schematic import parts
 from ic.ledare.schematic.intents import moderate_match
@@ -50,7 +50,7 @@ def _bench(dut: Block, condition: Condition) -> Block:
     return netlist.build("testbench", [ground(GROUND)])
 
 
-class _MirrorSpec(Spec[NoParameters]):
+class _MirrorSpec(Spec[NoParameters, NoRequirements]):
     def operating_point(self, condition: Condition) -> Block:
         return _bench(self.dut, condition)
 
